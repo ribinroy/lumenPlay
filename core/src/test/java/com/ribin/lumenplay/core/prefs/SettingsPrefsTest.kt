@@ -213,7 +213,7 @@ class SettingsPrefsTest {
         store.set(Prefs.LIGHTWEIGHT, true)
         assertTrue("state flips synchronously", store.state.value.display.lightweightMode)
         // Rapid toggling never ends on a stale value.
-        repeat(5) { i -> store.set(Prefs.NAV_SOUND, i % 2 == 0) }
+        repeat(201) { i -> store.set(Prefs.NAV_SOUND, i % 2 == 0) }
         store.set(Prefs.SEEK_BACK, 30)
         store.flush()
         assertTrue(store.state.value.sound.navSound)

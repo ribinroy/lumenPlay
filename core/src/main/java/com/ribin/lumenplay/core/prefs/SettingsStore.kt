@@ -22,8 +22,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.channels.Channel
 import java.io.IOException
 
 /**
@@ -34,7 +33,7 @@ import java.io.IOException
  *   never per collector. Section flows ([playback], [lightweight]…) are created once here,
  *   so composables can collect them without `remember`-ing anything.
  * - **Optimistic writes**: [set] updates [state] synchronously (the toggle flips on the same
- *   frame), then persists in the background. Writes are serialized; disk emissions are
+ *   frame), then persists in the background. Writes go to disk in issue order; disk emissions are
  *   ignored while writes are pending, so rapid toggling never flickers back.
  *
  * Create ONE instance per process (the app graph owns it).
@@ -49,7 +48,6 @@ class SettingsStore internal constructor(
     )
 
     private val lock = Any()
-    private val writeMutex = Mutex()
     @Volatile private var pending = 0
     private var current: Preferences = emptyPreferences()
     private val loadedSignal = CompletableDeferred<Unit>()
@@ -120,10 +118,7 @@ class SettingsStore internal constructor(
 
     /** Suspends until every write issued so far is on disk (tests, before process death). */
     suspend fun flush() {
-        while (synchronized(lock) { pending } > 0) {
-            writeMutex.withLock { }
-            kotlinx.coroutines.delay(2)
-        }
+        while (synchronized(lock) { pending } > 0) kotlinx.coroutines.delay(2)
     }
 
     private fun mutate(change: (MutablePreferences) -> Unit) {
@@ -132,23 +127,33 @@ class SettingsStore internal constructor(
             current = next
             _state.value = SettingsCodec.decode(next)
             pending++
+            // Inside the lock: queue order == issue order (one writer drains it in order).
+            writes.trySend(change)
         }
+    }
+
+    /** Unbounded FIFO of pending edits, drained by ONE coroutine so disk order == issue order. */
+    private val writes = Channel<(MutablePreferences) -> Unit>(Channel.UNLIMITED)
+
+    init {
         scope.launch {
-            var saved: Preferences? = null
-            try {
-                writeMutex.withLock { saved = dataStore.edit { change(it) } }
-            } catch (e: IOException) {
-                CoreLog.w("SettingsStore", "settings write failed", e)
-            } finally {
-                synchronized(lock) {
-                    pending--
-                    // Last pending write: adopt what is really on disk (also merges values that
-                    // were loaded while writes were in flight). Writes are serialized, so this
-                    // is the newest snapshot.
-                    val disk = saved
-                    if (pending == 0 && disk != null && disk != current) {
-                        current = disk
-                        _state.value = SettingsCodec.decode(disk)
+            for (change in writes) {
+                var saved: Preferences? = null
+                try {
+                    saved = dataStore.edit { change(it) }
+                } catch (e: IOException) {
+                    CoreLog.w("SettingsStore", "settings write failed", e)
+                } finally {
+                    synchronized(lock) {
+                        pending--
+                        // Last pending write: adopt what is really on disk (also merges values
+                        // loaded while writes were in flight). Writes are in order, so this is
+                        // the newest snapshot.
+                        val disk = saved
+                        if (pending == 0 && disk != null && disk != current) {
+                            current = disk
+                            _state.value = SettingsCodec.decode(disk)
+                        }
                     }
                 }
             }
