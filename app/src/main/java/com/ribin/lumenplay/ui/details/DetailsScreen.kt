@@ -34,6 +34,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusProperties
@@ -93,6 +97,7 @@ import java.util.Locale
  * Entry motion (§7): backdrop fades in 230 ms while scaling 1.04 → 1.0; the text column
  * follows 40 ms later with a 16 dp slide-up + fade. The primary button has focus at once.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
     val ui by vm.state.collectAsState()
@@ -100,6 +105,7 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
     val light = LocalLightweight.current
     val display = LocalAppSettings.current.display
     val primaryFocus = remember { FocusRequester() }
+    var pageHasFocus by remember { mutableStateOf(false) }
 
     val backdropIn = remember { Animatable(0f) }
     val textIn = remember { Animatable(0f) }
@@ -137,9 +143,15 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
         }
 
         val scroll = rememberScrollState()
+        // The page scrolls only when the focused element would be cut off (Compose's TV
+        // default pivots every focus move to 30 % of the height, which scrolled the title
+        // under the header on open). Rows inside keep the platform default.
+        val rowsSpec = LocalBringIntoViewSpec.current
+        CompositionLocalProvider(LocalBringIntoViewSpec provides OnlyIfNeeded) {
         Column(
             Modifier
                 .fillMaxSize()
+                .onFocusChanged { pageHasFocus = it.hasFocus }
                 .graphicsLayer {
                     alpha = textIn.value
                     translationY = (1f - textIn.value) * 16.dp.toPx()
@@ -156,7 +168,7 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
                 }
                 .verticalScroll(scroll)
                 .padding(top = 66.dp, bottom = 24.dp),
-        ) {
+        ) { CompositionLocalProvider(LocalBringIntoViewSpec provides rowsSpec) {
             Column(Modifier.padding(start = Grid.EdgeX).widthIn(max = 480.dp)) {
                 SourceLine(ui)
                 TitleBlock(item, Modifier.padding(top = 10.dp))
@@ -178,12 +190,34 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
             if (ui.episodes.isNotEmpty()) Episodes(ui, onPlay, Modifier.padding(top = 18.dp))
             val cast = item.people.take(16)
             if (cast.isNotEmpty()) Cast(item, cast, Modifier.padding(top = 16.dp))
+        } }
         }
     }
     // primary action focused immediately (no wait for the entry animation)
-    LaunchedEffect(item != null) {
-        if (item == null) return@LaunchedEffect
-        repeat(10) { withFrameNanos { }; if (runCatching { primaryFocus.requestFocus() }.isSuccess) return@LaunchedEffect }
+    // (a show's button appears only once its episodes are known: focus it then, unless the
+    // user has already moved somewhere on the page)
+    val openedAt = remember { android.os.SystemClock.uptimeMillis() }
+    LaunchedEffect(item != null, ui.playTarget != null) {
+        if (item == null || ui.playTarget == null) return@LaunchedEffect
+        // the user already moved on this page: leave their focus alone
+        if (com.ribin.lumenplay.ui.components.NavInput.lastUserMoveAt > openedAt) return@LaunchedEffect
+        repeat(10) {
+            withFrameNanos { }
+            if (runCatching { primaryFocus.requestFocus() }.isSuccess && pageHasFocus) return@LaunchedEffect
+        }
+    }
+}
+
+/** Scroll only as far as needed to show the focused element (never "pivot"). */
+@OptIn(ExperimentalFoundationApi::class)
+private val OnlyIfNeeded = object : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val end = offset + size
+        return when {
+            offset >= 0f && end <= containerSize -> 0f
+            offset < 0f || size > containerSize -> offset
+            else -> end - containerSize
+        }
     }
 }
 
