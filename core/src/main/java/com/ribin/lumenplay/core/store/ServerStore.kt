@@ -86,9 +86,26 @@ data class StoredServers(
     val jellyfin: JellyfinConfig? = null,
     /** Whose sign-ins these are ("owner" = the stored ones; see core profiles). */
     val profileId: String = com.ribin.lumenplay.core.profiles.Profile.OWNER,
+    /** Signed-in servers the user switched off ("Show in LumenPlay"; see [visibleOnly]). */
+    val hidden: Set<ServerKind> = emptySet(),
 ) {
     val sessions get() = listOfNotNull(plex?.toSession(), jellyfin?.toSession())
     val isEmpty get() = plex == null && jellyfin == null
+
+    fun isVisible(kind: ServerKind) = kind !in hidden
+
+    /**
+     * THE server-visibility filter: a hidden server is dropped here, so nothing downstream
+     * (Home, grids, search, details, player, screensaver, deep links…) ever sees its session,
+     * and nothing is fetched from it. Never hides everything (that would look "signed out").
+     */
+    fun visibleOnly(): StoredServers {
+        if (hidden.isEmpty()) return this
+        val p = plex?.takeIf { ServerKind.PLEX !in hidden }
+        val j = jellyfin?.takeIf { ServerKind.JELLYFIN !in hidden }
+        if (p == null && j == null) return this
+        return copy(plex = p, jellyfin = j)
+    }
 
     /** The active profile's view of the owner's servers (see [ProfileOverlay]). */
     fun withOverlay(o: ProfileOverlay?): StoredServers {
@@ -109,7 +126,7 @@ data class StoredServers(
         }
         // never leave a profile with no server at all (that would look like "signed out")
         if (p == null && j == null) return this
-        return StoredServers(p, j, o.profileId)
+        return StoredServers(p, j, o.profileId, hidden)
     }
 }
 
@@ -143,21 +160,54 @@ class ServerStore(context: Context) {
     private val appContext = context.applicationContext
     private val store get() = appContext.serverDataStore
 
-    /** The stored sign-ins (the owner profile's); re-emits on every change. Decrypted off the main thread. */
-    val ownerServers: Flow<StoredServers> = store.data
+    /**
+     * Every stored sign-in, hidden ones included (Settings' server cards, the LumenTV link,
+     * "Change server"). Content screens never use this — see [ownerServers] / [servers].
+     * Decrypted off the main thread.
+     */
+    val signedInOwner: Flow<StoredServers> = store.data
         .map { decode(it) }
         .distinctUntilChanged()
         .flowOn(Dispatchers.IO)
 
+    /** The owner's VISIBLE sign-ins ([StoredServers.visibleOnly]); re-emits on every change. */
+    val ownerServers: Flow<StoredServers> = signedInOwner.map { it.visibleOnly() }.distinctUntilChanged()
+
     private val overlay = kotlinx.coroutines.flow.MutableStateFlow<ProfileOverlay?>(null)
 
-    /** The active profile's servers (what every screen uses); re-emits on every change. */
+    /** The active profile's visible servers (what every screen uses); re-emits on every change. */
     val servers: Flow<StoredServers> = kotlinx.coroutines.flow.combine(ownerServers, overlay) { s, o -> s.withOverlay(o) }
+        .distinctUntilChanged()
+
+    /** Like [servers] but hidden servers included (Settings → Servers cards only). */
+    val signedInServers: Flow<StoredServers> = kotlinx.coroutines.flow.combine(signedInOwner, overlay) { s, o -> s.withOverlay(o) }
         .distinctUntilChanged()
 
     suspend fun read(): StoredServers = servers.first()
 
     suspend fun readOwner(): StoredServers = ownerServers.first()
+
+    suspend fun readSignedIn(): StoredServers = signedInServers.first()
+
+    suspend fun readSignedInOwner(): StoredServers = signedInOwner.first()
+
+    /**
+     * "Show in LumenPlay" for a signed-in server. Hiding keeps the sign-in (token) and is
+     * refused (false) unless another server stays visible.
+     */
+    suspend fun setVisible(kind: ServerKind, visible: Boolean): Boolean {
+        var ok = true
+        store.edit { p ->
+            if (visible) { p.remove(hiddenKey(kind)); return@edit }
+            val s = decode(p)
+            val other = if (kind == ServerKind.PLEX) ServerKind.JELLYFIN else ServerKind.PLEX
+            val otherShown = (if (other == ServerKind.PLEX) s.plex else s.jellyfin) != null && s.isVisible(other)
+            if (otherShown) p[hiddenKey(kind)] = true else ok = false
+        }
+        return ok
+    }
+
+    private fun hiddenKey(kind: ServerKind) = if (kind == ServerKind.PLEX) PLEX_HIDDEN else JF_HIDDEN
 
     /** Switch whose sign-ins [servers] shows (null = the owner's). In memory only. */
     fun setOverlay(o: ProfileOverlay?) { overlay.value = o }
@@ -215,12 +265,15 @@ class ServerStore(context: Context) {
         store.edit { p ->
             listOf(PLEX_URL, PLEX_TOKEN, PLEX_MACHINE_ID, PLEX_NAME, PLEX_USER_NAME, PLEX_USER_AVATAR).forEach { p.remove(it) }
             p.remove(PLEX_CAN_WRITE)
+            // the server that remains must be visible (never "signed in to nothing shown")
+            p.remove(PLEX_HIDDEN); p.remove(JF_HIDDEN)
         }
     }
 
     suspend fun clearJellyfin() {
         store.edit { p ->
             listOf(JF_URL, JF_TOKEN, JF_USER_ID, JF_USER_NAME, JF_SERVER_ID, JF_SERVER_NAME, JF_AVATAR_TAG).forEach { p.remove(it) }
+            p.remove(PLEX_HIDDEN); p.remove(JF_HIDDEN)
         }
     }
 
@@ -247,7 +300,11 @@ class ServerStore(context: Context) {
             serverName = p[JF_SERVER_NAME].orEmpty(),
             avatarTag = p[JF_AVATAR_TAG]?.takeIf { it.isNotBlank() },
         ).takeIf { it.ready() }
-        return StoredServers(plex, jellyfin)
+        val hidden = buildSet {
+            if (plex != null && p[PLEX_HIDDEN] == true) add(ServerKind.PLEX)
+            if (jellyfin != null && p[JF_HIDDEN] == true) add(ServerKind.JELLYFIN)
+        }
+        return StoredServers(plex, jellyfin, hidden = hidden)
     }
 
     private companion object {
@@ -266,6 +323,9 @@ class ServerStore(context: Context) {
         val JF_USER_NAME = stringPreferencesKey("jellyfin_user_name")
         val JF_SERVER_ID = stringPreferencesKey("jellyfin_server_id")
         val JF_SERVER_NAME = stringPreferencesKey("jellyfin_server_name")
+        /** "Show in LumenPlay" off (absent = shown). */
+        val PLEX_HIDDEN = booleanPreferencesKey("plex_hidden")
+        val JF_HIDDEN = booleanPreferencesKey("jellyfin_hidden")
     }
 }
 

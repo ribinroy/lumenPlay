@@ -43,12 +43,14 @@ class ServerLinkProvider : ContentProvider() {
         // Application.onCreate (which builds the graph) is still running on the main thread.
         val store = store ?: return null
         // Binder thread, never the main thread: a short blocking read is fine here.
+        // Server keys = the servers shown in LumenPlay (a hidden one's titles open in its own
+        // app); the sign-in export below includes hidden servers — hiding is about display.
         if (method == LinkContract.METHOD_SERVER_KEYS) {
             val keys = runBlocking { store.read() }.sessions
                 .map { "${it.server.kind.name.lowercase()}:${it.server.id}" }
             return Bundle().apply { putStringArrayList(LinkContract.KEY_SERVER_KEYS, ArrayList(keys)) }
         }
-        val payload = runBlocking { store.read().toLinkedServers(store.deviceId()) }
+        val payload = runBlocking { store.readSignedInOwner().toLinkedServers(store.deviceId()) }
         return Bundle().apply {
             putInt(LinkContract.KEY_VERSION, LinkContract.VERSION)
             putString(LinkContract.KEY_PAYLOAD, LinkCodec.encode(payload))

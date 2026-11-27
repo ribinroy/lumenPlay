@@ -60,6 +60,28 @@ data class HomeSnapshot(
     }
 
     val isEmpty: Boolean get() = rows.all { it.items.isEmpty() }
+
+    /**
+     * Only what [servers] have: other servers' versions are dropped (the next version becomes
+     * the card), titles left with none disappear, then empty rows. The same snapshot when
+     * nothing changes. (Home: rows still on screen when a server is hidden.)
+     */
+    fun onlyFrom(servers: Collection<Server>): HomeSnapshot {
+        val keep = servers.mapTo(HashSet()) { it.kind to it.id }
+        fun ok(s: Server) = (s.kind to s.id) in keep
+        if (libraries.all { ok(it.server) } && rows.all { r -> r.items.all { t -> t.versions.all { ok(it.server) } } }) return this
+        val kept = rows.map { r ->
+            r.copy(items = r.items.mapNotNull { t ->
+                val v = t.versions.filter { ok(it.server) }
+                when {
+                    v.isEmpty() -> null
+                    v.size == t.versions.size -> t
+                    else -> MergedTitle(v.first(), v)
+                }
+            })
+        }.filter { it.items.isNotEmpty() }
+        return copy(rows = kept, libraries = libraries.filter { ok(it.server) }, failedServers = failedServers.filter(::ok))
+    }
 }
 
 /** Row keys used both for built rows and the persisted row configuration. */

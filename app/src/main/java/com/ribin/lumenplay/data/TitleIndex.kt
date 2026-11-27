@@ -16,4 +16,7 @@ object TitleIndex {
     }
 
     fun find(key: String): MergedTitle? = cache[key]
+
+    /** Forget everything (a server was hidden: its versions must not come back via Details). */
+    fun clear() = cache.evictAll()
 }

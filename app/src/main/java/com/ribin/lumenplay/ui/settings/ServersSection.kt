@@ -107,7 +107,7 @@ fun ServersSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
         contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 2.dp, bottom = 56.dp),
     ) {
         item(key = "cards") {
-            Row(Modifier.fillMaxWidth().height(366.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(Modifier.fillMaxWidth().height(396.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 val plexEntry = Modifier.focusKey(vm, SettingsSection.SERVERS, KEY_PLEX)
                 val jfEntry = Modifier.focusKey(vm, SettingsSection.SERVERS, KEY_JF)
                 val focusPlex: (Boolean) -> Unit = { if (it) vm.lastFocusedKey[SettingsSection.SERVERS] = KEY_PLEX }
@@ -243,6 +243,7 @@ private fun ColumnScope.PlexCard(
                     signedVia = "plex.tv", serverName = config.serverName, url = config.baseUrl, health = health,
                     access = { Badge("Read-only", LumenColors.Muted, lock = true) },
                     note = "LumenPlay reads this library and its resume points but never writes to it — progress and “watched” stay as Plex has them.",
+                    visibility = vm.visibility(ServerKind.PLEX),
                     entryMod = entryMod, onFocus = onFocus,
                     onChange = { vm.plexConnect.changeServer() },
                     onSignOut = { vm.signOut(ServerKind.PLEX) },
@@ -335,6 +336,7 @@ private fun ColumnScope.JellyfinCard(
                     },
                     note = if (reportProgress) "Playback progress and watched state sync back to Jellyfin as you watch."
                     else "Progress sync is off — Jellyfin keeps its own resume points. Turn it on below.",
+                    visibility = vm.visibility(ServerKind.JELLYFIN),
                     entryMod = entryMod, onFocus = onFocus,
                     onChange = onChange,
                     onSignOut = { vm.signOut(ServerKind.JELLYFIN) },
@@ -417,15 +419,17 @@ private fun ColumnScope.ConnectedBody(
     health: ServerHealth?,
     access: @Composable () -> Unit,
     note: String,
+    visibility: ServerVisibility,
     entryMod: Modifier,
     onFocus: (Boolean) -> Unit,
     onChange: () -> Unit,
     onSignOut: () -> Unit,
 ) {
-    // the info lines between the user row and the buttons aren't focusable: Down goes
-    // straight to this card's buttons (never across to the other card)
+    // the info lines between the user row and the toggle aren't focusable: Down goes
+    // straight to this card's toggle, then its buttons (never across to the other card)
     val buttons = remember { androidx.compose.ui.focus.FocusRequester() }
-    GlassRow(entryMod.focusProperties { down = buttons }, radius = 12.dp, minHeight = 50.dp, onFocus = onFocus, onClick = {}) {
+    val show = remember { androidx.compose.ui.focus.FocusRequester() }
+    GlassRow(entryMod.focusProperties { down = show }, radius = 12.dp, minHeight = 50.dp, onFocus = onFocus, onClick = {}) {
         Avatar(server, kind, user, 32.dp)
         Column(Modifier.padding(start = 11.dp).weight(1f)) {
             Txt(user?.name ?: serverName, LumenType.style(14.sp, FontWeight.SemiBold, LumenColors.Text))
@@ -443,6 +447,26 @@ private fun ColumnScope.ConnectedBody(
     Row(Modifier.fillMaxWidth().height(27.dp), verticalAlignment = Alignment.CenterVertically) {
         Txt("Access", SK.Body.copy(color = LumenColors.Muted2), Modifier.weight(1f))
         access()
+    }
+    VSpace(10.dp)
+    // "Show in LumenPlay": hidden = still signed in, but nothing is loaded from it or shown
+    val canToggle = !visibility.shown || visibility.canHide
+    GlassRow(
+        Modifier.focusRequester(show).focusProperties { down = buttons },
+        enabled = canToggle, radius = 12.dp, onFocus = onFocus,
+        onClick = { visibility.set(!visibility.shown) },
+    ) {
+        RowText(
+            "Show in LumenPlay",
+            when {
+                !visibility.shown -> "Hidden · still signed in, nothing is loaded from it."
+                !visibility.canHide -> "Your only visible server — show another one first."
+                else -> "Its titles appear on Home, in Movies, Shows and Search."
+            },
+            enabled = canToggle,
+        )
+        HSpace(14.dp)
+        Toggle(visibility.shown, canToggle)
     }
     VSpace(10.dp)
     Txt(note, SK.Summary.copy(lineHeight = 14.sp), maxLines = 3)
@@ -513,4 +537,17 @@ private fun ColumnScope.LoadingBody(entryMod: Modifier, onFocus: (Boolean) -> Un
     WaitingLine(null, text = "Contacting plex.tv…")
     Spacer(Modifier.weight(1f))
     PillButton("Cancel", entryMod, onFocus = onFocus, onClick = cancel)
+}
+
+/** A signed-in server's "Show in LumenPlay" state for its card. */
+class ServerVisibility(val shown: Boolean, val canHide: Boolean, val set: (Boolean) -> Unit)
+
+/** [kind]'s "Show in LumenPlay": hiding needs another signed-in server that stays visible. */
+@Composable
+private fun SettingsViewModel.visibility(kind: ServerKind): ServerVisibility {
+    val s = servers.collectAsState().value
+    val other = if (kind == ServerKind.PLEX) ServerKind.JELLYFIN else ServerKind.PLEX
+    val shown = s?.isVisible(kind) != false
+    val otherShown = s != null && (if (other == ServerKind.PLEX) s.plex else s.jellyfin) != null && s.isVisible(other)
+    return remember(shown, otherShown) { ServerVisibility(shown, otherShown) { setServerVisible(kind, it) } }
 }

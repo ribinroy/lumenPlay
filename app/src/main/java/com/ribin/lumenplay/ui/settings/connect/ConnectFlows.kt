@@ -133,7 +133,7 @@ class PlexConnect(private val graph: AppGraph, private val scope: CoroutineScope
         job?.cancel()
         _state.value = CodeState.Loading
         job = scope.launch {
-            val saved = graph.serverStore.readOwner().plex ?: run { _state.value = CodeState.Idle; return@launch }
+            val saved = graph.serverStore.readSignedInOwner().plex ?: run { _state.value = CodeState.Idle; return@launch }
             token = saved.token
             val servers = PlexAuth(graph.identity()).discoverServers(saved.token).getOrNull().orEmpty()
             _state.value = if (servers.isEmpty()) CodeState.Error("No other reachable Plex server was found.", retry = false)

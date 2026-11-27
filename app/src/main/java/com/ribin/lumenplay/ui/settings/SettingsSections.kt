@@ -374,10 +374,11 @@ suspend fun diagnostics(ctx: Context, vm: SettingsViewModel): List<Pair<String, 
             .filter { has(it.second) }.joinToString(", ") { it.first }
         out += "Video decoders" to v.ifEmpty { "—" }
     }
-    val s = vm.graph.serverStore.read()
+    val s = vm.graph.serverStore.readSignedIn()
     val h = vm.health.value
-    s.plex?.let { out += "Plex" to "${it.serverName} · ${it.baseUrl} · ${healthText(h[ServerKind.PLEX])} · read-only" }
-    s.jellyfin?.let { out += "Jellyfin" to "${it.serverName} · ${it.baseUrl} · ${healthText(h[ServerKind.JELLYFIN])}" }
+    fun shown(k: ServerKind) = if (s.isVisible(k)) "" else " · hidden"
+    s.plex?.let { out += "Plex" to "${it.serverName} · ${it.baseUrl} · ${healthText(h[ServerKind.PLEX])} · read-only${shown(ServerKind.PLEX)}" }
+    s.jellyfin?.let { out += "Jellyfin" to "${it.serverName} · ${it.baseUrl} · ${healthText(h[ServerKind.JELLYFIN])}${shown(ServerKind.JELLYFIN)}" }
     if (s.isEmpty) out += "Servers" to "None connected"
     out += "Lightweight mode" to if (vm.settings.value.display.lightweightMode) "On" else "Off"
     out

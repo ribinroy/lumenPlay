@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -60,7 +61,8 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     val settings: StateFlow<AppSettings> = store.state
 
-    val servers: StateFlow<StoredServers?> = graph.serverStore.servers
+    /** Every signed-in server, hidden ones included (the server cards). */
+    val servers: StateFlow<StoredServers?> = graph.serverStore.signedInServers
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val plexConnect = PlexConnect(graph, viewModelScope)
@@ -107,7 +109,8 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun checkServers() {
         healthJob?.cancel()
         healthJob = viewModelScope.launch {
-            val s = graph.serverStore.read()
+            // a hidden server's card still shows its status (Settings only; no content is loaded)
+            val s = graph.serverStore.readSignedIn()
             _health.value = buildMap {
                 if (s.plex != null) put(ServerKind.PLEX, ServerHealth(checking = true))
                 if (s.jellyfin != null) put(ServerKind.JELLYFIN, ServerHealth(checking = true))
@@ -139,6 +142,25 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             }
             graph.homeCache.clear()
             _health.value = _health.value - kind
+        }
+    }
+
+    /**
+     * "Show in LumenPlay": a hidden server stays signed in but disappears from every screen
+     * (the filter is [StoredServers.visibleOnly]); Home reloads on the change by itself.
+     */
+    fun setServerVisible(kind: ServerKind, visible: Boolean) {
+        viewModelScope.launch {
+            if (!graph.serverStore.setVisible(kind, visible)) return@launch
+            graph.homeCache.clear()
+            com.ribin.lumenplay.data.TitleIndex.clear()
+            withTimeoutOrNull(2_000) { servers.first { it?.isVisible(kind) == visible } }
+            _genres.value = null
+            // the Home-rows editor lists only the visible servers' libraries
+            _libraries.value = _libraries.value.filter { it.server.kind != kind || visible }
+            working = HomeRowsConfig(working).resolve(_libraries.value)
+            publishRows()
+            if (visible) loadLibraries()
         }
     }
 
@@ -178,7 +200,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun publishRows() {
         val libs = _libraries.value
-        val servers = servers.value ?: StoredServers()
+        val servers = servers.value?.visibleOnly() ?: StoredServers()
         val kinds = listOfNotNull(servers.plex?.let { ServerKind.PLEX }, servers.jellyfin?.let { ServerKind.JELLYFIN })
         val both = if (kinds.size > 1) "Both servers" else kinds.firstOrNull()?.label() ?: "Your servers"
         _homeRows.value = working.map { r ->

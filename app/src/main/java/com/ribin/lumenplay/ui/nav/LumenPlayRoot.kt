@@ -73,14 +73,16 @@ fun LumenPlayRoot(graph: AppGraph) {
     var seeded by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { DevSeed.seedIfNeeded(graph); seeded = true }
     val servers by graph.serverStore.servers.collectAsState(initial = null)
+    // image auth only (no fetching): Settings still shows a hidden server's signed-in user
+    val signedIn by graph.serverStore.signedInServers.collectAsState(initial = null)
     val settings by graph.settingsStore.state.collectAsState()
     val settingsLoaded by graph.settingsStore.isLoaded.collectAsState()
     val lightweight by UiFlags.lightweight.collectAsState()
     val soundOn by UiFlags.navSoundEnabled.collectAsState()
     val volume by UiFlags.navSoundVolume.collectAsState()
     val sound = rememberNavSound(soundOn, volume)
-    val resolver = remember(servers) {
-        ArtworkResolver(servers?.sessions.orEmpty().associateBy { ArtworkResolver.keyOf(it.server) })
+    val resolver = remember(signedIn) {
+        ArtworkResolver(signedIn?.sessions.orEmpty().associateBy { ArtworkResolver.keyOf(it.server) })
     }
 
     val videoHost = remember { VideoHostState() }

@@ -58,6 +58,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /** Home as the servers (or the cache) gave it; [state] shows it with local resume memory applied. */
     private val raw = MutableStateFlow<HomeSnapshot?>(null)
 
+    /** The servers Home may show (hidden ones are already gone from [StoredServers]). */
+    private val shown = MutableStateFlow<List<Server>?>(null)
+
     private var servers: StoredServers? = null
     private var config: HomeRowsConfig = HomeRowsConfig()
     private var loadJob: Job? = null
@@ -67,15 +70,22 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             var first = true
             combine(graph.serverStore.servers, graph.homeRowsStore.config) { s, c -> s to c }.collect { (s, c) ->
-                val serversChanged = servers?.let { tag(it) } != tag(s)
+                val old = servers
+                val serversChanged = old?.let { tag(it) } != tag(s)
                 servers = s
                 config = c
+                shown.value = s.sessions.map { it.server }
                 _state.update { it.copy(users = users(s), writable = writable(s)) }
                 if (first || serversChanged) {
                     val cached = graph.homeCache.read(tag(s))
-                    // another profile's rows never stay on screen: replace them (even with nothing)
-                    if (!first) raw.value = cached
-                    else if (cached != null && raw.value == null) raw.value = cached
+                    when {
+                        first -> if (cached != null && raw.value == null) raw.value = cached
+                        // a server shown / hidden (same profile): keep the other server's rows
+                        // on screen — a hidden server's titles drop out now — until the reload
+                        old?.profileId == s.profileId && raw.value != null -> raw.value = raw.value?.onlyFrom(shown.value.orEmpty())
+                        // another profile's rows never stay on screen: replace them (even with nothing)
+                        else -> raw.value = cached
+                    }
                     first = false
                 }
                 load()
@@ -83,7 +93,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
         // server rows + local resume memory (progress, Continue Watching) → what Home shows
         viewModelScope.launch {
-            combine(raw, graph.resume.book) { r, b -> r?.let { b.overlay(it, continueWatchingAt(it)) } }.collect { snap ->
+            // (local resume memory may hold titles of a hidden server: they're filtered out too)
+            combine(raw, graph.resume.book, shown) { r, b, sh ->
+                r?.let { b.overlay(it, continueWatchingAt(it)) }?.let { if (sh == null) it else it.onlyFrom(sh) }
+            }.collect { snap ->
                 graph.snapshot.value = snap
                 _state.update { it.copy(snapshot = snap) }
             }
