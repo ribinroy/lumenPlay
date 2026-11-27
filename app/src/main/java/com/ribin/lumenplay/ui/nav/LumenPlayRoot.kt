@@ -116,7 +116,10 @@ private fun AppNav(startAtOnboarding: Boolean, configured: Boolean, videoActive:
         }
     }
 
-    val openDetails: (MediaItem) -> Unit = { nav.navigate(Routes.details(it)) { launchSingleTop = true } }
+    val openDetails: (MediaItem) -> Unit = {
+        val route = if (it.type == com.ribin.lumenplay.core.model.MediaType.COLLECTION) Routes.collection(it) else Routes.details(it)
+        nav.navigate(route) { launchSingleTop = true }
+    }
     val play: (MediaItem, Long) -> Unit = { item, pos -> nav.navigate(Routes.player(item, pos)) { launchSingleTop = true } }
     // Top-nav tabs: Movies / Shows / Search sit one level above Home (Back returns Home);
     // switching tabs saves the one being left and restores the one opened (focus memory).
@@ -210,6 +213,19 @@ private fun AppNav(startAtOnboarding: Boolean, configured: Boolean, videoActive:
             ) {
                 val vm: DetailsViewModel = viewModel()
                 DetailsScreen(vm, onPlay = play)
+            }
+            composable(
+                Routes.COLLECTION,
+                arguments = listOf(
+                    navArgument(Routes.ARG_SERVER) { type = NavType.StringType },
+                    navArgument(Routes.ARG_ID) { type = NavType.StringType },
+                ),
+                enterTransition = { fadeIn(tween(180)) },
+                exitTransition = { fadeOut(tween(150)) },
+                popEnterTransition = { fadeIn(tween(184)) },
+            ) {
+                val vm: com.ribin.lumenplay.ui.collection.CollectionViewModel = viewModel()
+                com.ribin.lumenplay.ui.collection.CollectionScreen(vm, onOpenDetails = { openDetails(it.primary) })
             }
             composable(
                 Routes.SETTINGS,

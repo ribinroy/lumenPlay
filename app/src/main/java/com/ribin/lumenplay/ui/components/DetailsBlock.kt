@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.library.inLibrary
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.ui.theme.LocalLightweight
@@ -239,6 +240,7 @@ private fun DetailsContent(p: PreparedDetails) {
 
 /** Meta parts: "2024 · 2h 46m · Sci-Fi · PG-13" (episodes lead with S·E · name). */
 private fun metaParts(item: MediaItem): List<String> = buildList {
+    if (item.type == MediaType.COLLECTION) { add(Format.collectionSize(item)); return@buildList }
     if (item.type == MediaType.EPISODE) {
         Format.episodeCode(item)?.let(::add)
         item.title.takeIf { it.isNotBlank() }?.let(::add)
@@ -246,6 +248,7 @@ private fun metaParts(item: MediaItem): List<String> = buildList {
     Format.runtime(item.durationMs)?.let(::add)
     if (item.type != MediaType.EPISODE) item.genres.firstOrNull()?.let(::add)
     item.contentRating?.let(::add)
+    if (!item.inLibrary) add(Format.NOT_IN_LIBRARY)
 }
 
 /** "2024 · 2h 46m · Sci-Fi · PG-13  [progress] 1h 01m left" (episodes lead with S·E · name). */

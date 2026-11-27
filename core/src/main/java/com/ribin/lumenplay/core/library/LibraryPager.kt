@@ -160,6 +160,7 @@ class LibraryPager(
                 MediaType.SERIES -> 1
                 MediaType.SEASON -> 2
                 MediaType.EPISODE -> 3
+                MediaType.COLLECTION -> 5
                 MediaType.OTHER -> 4
             }
             return listOfNotNull(ids.imdb?.let { "$fam:imdb:$it" }, ids.tmdb?.let { "$fam:tmdb:$it" }, ids.tvdb?.let { "$fam:tvdb:$it" })

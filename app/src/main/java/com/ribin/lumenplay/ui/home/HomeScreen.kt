@@ -472,7 +472,10 @@ fun HomeScreen(
             val item = t.primary
             val resumable = item.resumePositionMs > 0L && !item.played
             val canWrite = HomeViewModel.key(item.server) in ui.writable
-            val options = buildList {
+            // collections and Watchlist titles that aren't on a server have nothing to play
+            val playable = item.type != com.ribin.lumenplay.core.model.MediaType.COLLECTION &&
+                with(com.ribin.lumenplay.core.library.Watchlist) { item.server.id != SERVER.id }
+            val options = if (!playable) listOf(MenuOption("Open") { menuFor = null; onOpenDetails(t) }) else buildList {
                 add(MenuOption(if (resumable) "Resume" else "Play") { menuFor = null; onPlay(item, if (resumable) item.resumePositionMs else 0L) })
                 if (resumable) add(MenuOption("Play from start") { menuFor = null; onPlay(item, 0L) })
                 add(MenuOption("Details") { menuFor = null; onOpenDetails(t) })

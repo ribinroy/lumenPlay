@@ -66,6 +66,23 @@ interface LibrarySource {
     /** Movies + shows featuring [person] (a [PersonRef] from this server's [search]). */
     suspend fun personTitles(person: PersonRef): Result<List<MediaItem>> = Result.success(emptyList())
 
+    // ---- Collections / Watchlist / Favourites rows (all reads) -------------------------
+
+    /** Collections (Plex) / box sets (Jellyfin) of this server; [libraries] are this server's. */
+    suspend fun collections(libraries: List<Library>): Result<List<MediaItem>> = Result.success(emptyList())
+
+    /** The titles in [collection] (a [MediaType.COLLECTION] item of this server). */
+    suspend fun collectionItems(collection: MediaItem): Result<List<MediaItem>> = Result.success(emptyList())
+
+    /** The account's Watchlist (Plex only — plex.tv, read-only). */
+    suspend fun watchlist(): Result<List<WatchlistEntry>> = Result.success(emptyList())
+
+    /** Favourite movies + shows (Jellyfin's equivalent of a watchlist). */
+    suspend fun favourites(): Result<List<MediaItem>> = Result.success(emptyList())
+
+    /** This server's titles that match any of [entries] (GUID / provider ids); any order. */
+    suspend fun matchWatchlist(entries: List<WatchlistEntry>): Result<List<MediaItem>> = Result.success(emptyList())
+
     companion object {
         const val SEARCH_LIMIT = 20
     }
@@ -75,6 +92,9 @@ class PlexLibrarySource(
     override val session: PlexSession,
     override val capabilities: ServerCapabilities,
     private val client: PlexClient,
+    /** Watchlist source + the plex.tv account token it needs (null = no Watchlist). */
+    private val discover: com.ribin.lumenplay.core.plex.PlexDiscover? = null,
+    private val accountToken: String? = null,
 ) : LibrarySource {
     override val server: Server get() = session.server
 
@@ -191,7 +211,36 @@ class PlexLibrarySource(
             .map { it.items }
     }
 
+    override suspend fun collections(libraries: List<Library>): Result<List<MediaItem>> = runCatching {
+        coroutineScope {
+            val libs = libraries.filter { it.server == server && (it.kind == LibraryKind.MOVIES || it.kind == LibraryKind.SHOWS) }
+            val results = libs.map { lib -> async { client.collections(session, lib.id) } }.awaitAll()
+            // one library failing doesn't hide the others' collections; all failing is a failure
+            if (results.isNotEmpty() && results.all { it.isFailure }) results.first().getOrThrow()
+            results.flatMap { it.getOrDefault(emptyList()) }
+        }
+    }
+
+    override suspend fun collectionItems(collection: MediaItem): Result<List<MediaItem>> =
+        client.collectionItems(session, collection.id).map { list -> list.filter { it.type == MediaType.MOVIE || it.type == MediaType.SERIES } }
+
+    override suspend fun watchlist(): Result<List<WatchlistEntry>> {
+        val d = discover ?: return Result.success(emptyList())
+        val token = accountToken?.takeIf { it.isNotBlank() } ?: return Result.success(emptyList())
+        return d.watchlist(token)
+    }
+
+    /** One GET per [GUID_CHUNK] GUIDs (PMS ORs a comma-separated `guid` filter). */
+    override suspend fun matchWatchlist(entries: List<WatchlistEntry>): Result<List<MediaItem>> = runCatching {
+        coroutineScope {
+            entries.mapNotNull { it.plexGuid }.distinct().chunked(GUID_CHUNK)
+                .map { chunk -> async { client.byGuids(session, chunk).getOrThrow() } }
+                .awaitAll().flatten()
+        }
+    }
+
     private companion object {
+        const val GUID_CHUNK = 20
         const val MAX_FOLLOW_UPS = 8
         const val PERSON_LIMIT = 100
 
@@ -293,6 +342,24 @@ class JellyfinLibrarySource(
     }
 
     override suspend fun personTitles(person: PersonRef): Result<List<MediaItem>> = client.personItems(session, person.id)
+
+    override suspend fun collections(libraries: List<Library>): Result<List<MediaItem>> = client.boxSets(session)
+
+    override suspend fun collectionItems(collection: MediaItem): Result<List<MediaItem>> = client.boxSetItems(session, collection.id)
+
+    override suspend fun favourites(): Result<List<MediaItem>> = client.favourites(session)
+
+    override suspend fun matchWatchlist(entries: List<WatchlistEntry>): Result<List<MediaItem>> = runCatching {
+        coroutineScope {
+            entries.map { it.item.ids }.filter { !it.isEmpty }.chunked(ID_CHUNK)
+                .map { chunk -> async { client.byAnyProviderIds(session, chunk).getOrThrow() } }
+                .awaitAll().flatten()
+        }
+    }
+
+    private companion object {
+        const val ID_CHUNK = 25
+    }
 }
 
 /**
@@ -325,7 +392,7 @@ fun foldIntoShows(items: List<MediaItem>): List<MediaItem> {
                 )
             }
             MediaType.MOVIE, MediaType.SERIES -> it
-            MediaType.OTHER -> continue
+            MediaType.COLLECTION, MediaType.OTHER -> continue
         }
         if (seen.add(folded.key)) out += folded
     }
@@ -339,8 +406,11 @@ fun librarySourceFor(
     plex: PlexClient,
     jellyfin: JellyfinClient,
     nextUp: NextUpOptions = NextUpOptions(),
+    /** Plex Watchlist: the discover client + the plex.tv account token (may differ from the server token). */
+    plexDiscover: com.ribin.lumenplay.core.plex.PlexDiscover? = null,
+    plexAccountToken: String? = null,
 ): LibrarySource = when (session) {
-    is PlexSession -> PlexLibrarySource(session, capabilities, plex)
+    is PlexSession -> PlexLibrarySource(session, capabilities, plex, plexDiscover, plexAccountToken)
     is JellyfinSession -> JellyfinLibrarySource(session, capabilities, jellyfin, nextUp)
 }
 

@@ -93,6 +93,7 @@ object PlexParser {
             "show" -> MediaType.SERIES
             "season" -> MediaType.SEASON
             "episode" -> MediaType.EPISODE
+            "collection" -> MediaType.COLLECTION
             else -> MediaType.OTHER
         }
         val isEpisode = type == MediaType.EPISODE
@@ -154,6 +155,7 @@ object PlexParser {
             },
             sortTitle = o.str("titleSort"),
             rating = (o.double("audienceRating") ?: o.double("rating"))?.takeIf { it > 0.0 },
+            childCount = if (type == MediaType.COLLECTION) o.int("childCount") else null,
         )
     }
 

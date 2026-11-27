@@ -186,6 +186,65 @@ class JellyfinClient(
         ) { JellyfinParser.items(it, session.server).items }
     }
 
+    /** Box sets (Jellyfin collections) the user can see, A–Z. */
+    suspend fun boxSets(session: JellyfinSession, limit: Int = 60): Result<List<MediaItem>> = get(
+        url(session, "Users/${session.userId}/Items") {
+            addQueryParameter("Recursive", "true")
+            addQueryParameter("IncludeItemTypes", "BoxSet")
+            addQueryParameter("Fields", "$FIELDS,ChildCount")
+            addQueryParameter("SortBy", "SortName")
+            addQueryParameter("SortOrder", "Ascending")
+            addQueryParameter("Limit", limit.coerceIn(1, 200).toString())
+        },
+        session.token,
+    ) { JellyfinParser.items(it, session.server).items }
+
+    /** The movies + shows in a box set, oldest release first (the order collections are told in). */
+    suspend fun boxSetItems(session: JellyfinSession, boxSetId: String, limit: Int = 200): Result<List<MediaItem>> = get(
+        url(session, "Users/${session.userId}/Items") {
+            addQueryParameter("ParentId", boxSetId)
+            addQueryParameter("IncludeItemTypes", "Movie,Series")
+            addQueryParameter("Fields", FIELDS)
+            addQueryParameter("SortBy", "PremiereDate,ProductionYear,SortName")
+            addQueryParameter("SortOrder", "Ascending")
+            addQueryParameter("Limit", limit.coerceIn(1, 500).toString())
+        },
+        session.token,
+    ) { JellyfinParser.items(it, session.server).items }
+
+    /** The user's favourite movies + shows (Jellyfin's stand-in for a watchlist), newest added first. */
+    suspend fun favourites(session: JellyfinSession, limit: Int = 60): Result<List<MediaItem>> = get(
+        url(session, "Users/${session.userId}/Items") {
+            addQueryParameter("Recursive", "true")
+            addQueryParameter("IsFavorite", "true")
+            addQueryParameter("IncludeItemTypes", "Movie,Series")
+            addQueryParameter("Fields", FIELDS)
+            addQueryParameter("SortBy", "DateCreated,SortName")
+            addQueryParameter("SortOrder", "Descending")
+            addQueryParameter("Limit", limit.coerceIn(1, 200).toString())
+        },
+        session.token,
+    ) { JellyfinParser.items(it, session.server).items }
+
+    /**
+     * Movies / series carrying any of the provider ids of [idSets] — one request for a whole
+     * Watchlist (callers match the results back per title).
+     */
+    suspend fun byAnyProviderIds(session: JellyfinSession, idSets: List<com.ribin.lumenplay.core.model.ExternalIds>, limit: Int = 200): Result<List<MediaItem>> {
+        val any = idSets.flatMap { ids -> listOfNotNull(ids.imdb?.let { "Imdb.$it" }, ids.tmdb?.let { "Tmdb.$it" }, ids.tvdb?.let { "Tvdb.$it" }) }.distinct()
+        if (any.isEmpty()) return Result.success(emptyList())
+        return get(
+            url(session, "Users/${session.userId}/Items") {
+                addQueryParameter("Recursive", "true")
+                addQueryParameter("IncludeItemTypes", "Movie,Series")
+                addQueryParameter("AnyProviderIdEquals", any.joinToString(","))
+                addQueryParameter("Fields", FIELDS)
+                addQueryParameter("Limit", limit.coerceIn(1, 500).toString())
+            },
+            session.token,
+        ) { JellyfinParser.items(it, session.server).items }
+    }
+
     /** GET /Users/{uid}/Items/{id}/LocalTrailers → playable trailers. */
     suspend fun localTrailers(session: JellyfinSession, itemId: String): Result<List<MediaItem>> = get(
         url(session, "Users/${session.userId}/Items/$itemId/LocalTrailers"),

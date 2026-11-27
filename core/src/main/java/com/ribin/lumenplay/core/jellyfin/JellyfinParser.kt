@@ -81,6 +81,7 @@ object JellyfinParser {
             "Series" -> MediaType.SERIES
             "Season" -> MediaType.SEASON
             "Episode" -> MediaType.EPISODE
+            "BoxSet" -> MediaType.COLLECTION
             else -> MediaType.OTHER
         }
         val isEpisode = type == MediaType.EPISODE
@@ -129,6 +130,7 @@ object JellyfinParser {
             unwatchedCount = if (type == MediaType.SERIES || type == MediaType.SEASON) user?.int("UnplayedItemCount") else null,
             sortTitle = o.str("SortName"),
             rating = o.double("CommunityRating")?.takeIf { it > 0.0 },
+            childCount = if (type == MediaType.COLLECTION) o.int("ChildCount") else null,
         )
     }
 

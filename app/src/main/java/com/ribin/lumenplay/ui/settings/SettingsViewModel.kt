@@ -188,6 +188,9 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                 HomeRowKeys.RECENTLY_ADDED -> HomeRowItem(r.key, "Recently Added", both, kinds, r.enabled, false)
                 HomeRowKeys.MOVIES -> HomeRowItem(r.key, "Movies", if (kinds.size > 1) "Merged" else "All movie libraries", kinds, r.enabled, false)
                 HomeRowKeys.SHOWS -> HomeRowItem(r.key, "Shows", if (kinds.size > 1) "Merged" else "All show libraries", kinds, r.enabled, false)
+                HomeRowKeys.COLLECTIONS -> HomeRowItem(r.key, "Collections", if (kinds.size > 1) "Collections · box sets" else "Collections", kinds, r.enabled, false)
+                HomeRowKeys.WATCHLIST -> HomeRowItem(r.key, "Watchlist", "Plex Watchlist", listOf(ServerKind.PLEX), r.enabled, false)
+                HomeRowKeys.FAVOURITES -> HomeRowItem(r.key, "Favourites", "Jellyfin favourites", listOf(ServerKind.JELLYFIN), r.enabled, false)
                 else -> if (HomeRowKeys.isGenre(r.key)) {
                     HomeRowItem(r.key, HomeRowKeys.genreName(r.key).orEmpty(), "Genre", emptyList(), r.enabled, false)
                 } else {

@@ -67,6 +67,7 @@ class AppGraph(context: Context) {
     private val identityLock = Mutex()
     @Volatile private var identity: ClientIdentity? = null
     @Volatile private var clients: Pair<PlexClient, JellyfinClient>? = null
+    @Volatile private var discover: com.ribin.lumenplay.core.plex.PlexDiscover? = null
 
     suspend fun identity(): ClientIdentity = identity ?: identityLock.withLock {
         identity ?: ClientIdentity(deviceId = serverStore.deviceId(), version = BuildConfig.VERSION_NAME)
@@ -86,8 +87,10 @@ class AppGraph(context: Context) {
         val (plex, jf) = clients()
         val home = settingsStore.state.value.home
         val nextUp = com.ribin.lumenplay.core.library.NextUpOptions(home.nextUpMaxDays, home.nextUpRewatching)
+        val discover = discover ?: com.ribin.lumenplay.core.plex.PlexDiscover(identity()).also { discover = it }
         return listOfNotNull(
-            servers.plex?.let { librarySourceFor(it.toSession(), it.capabilities, plex, jf) },
+            // Watchlist (plex.tv, read-only) uses the account token
+            servers.plex?.let { librarySourceFor(it.toSession(), it.capabilities, plex, jf, plexDiscover = discover, plexAccountToken = it.token) },
             servers.jellyfin?.let { librarySourceFor(it.toSession(), it.capabilities, plex, jf, nextUp) },
         )
     }

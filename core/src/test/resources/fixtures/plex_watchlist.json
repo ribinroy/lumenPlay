@@ -1,0 +1,7 @@
+{"MediaContainer":{"librarySectionID":"watchlist","identifier":"tv.plex.provider.discover","offset":0,"totalSize":3,"size":3,"Metadata":[
+ {"guid":"plex://movie/5d776a8b9ab544002150aa01","key":"/library/metadata/5d776a8b9ab544002150aa01","ratingKey":"5d776a8b9ab544002150aa01","type":"movie","title":"Dune: Part Two","year":2024,
+  "thumb":"https://metadata-static.plex.tv/a/poster.jpg","art":"https://metadata-static.plex.tv/2/art.jpg","Guid":[{"id":"imdb://tt15239678"},{"id":"tmdb://693134"}]},
+ {"guid":"plex://movie/60115036e7e9f7002c202971","key":"/library/metadata/60115036e7e9f7002c202971","ratingKey":"60115036e7e9f7002c202971","type":"movie","title":"I.S.S.","year":2024,
+  "thumb":"https://metadata-static.plex.tv/a/iss.jpg","art":"/library/metadata/x/art","Guid":[{"id":"imdb://tt13655120"},{"id":"tmdb://790462"}]},
+ {"guid":"plex://show/5d9c086c46115600200aa2fe","ratingKey":"5d9c086c46115600200aa2fe","type":"show","title":"Severance","year":2022,"Guid":[{"id":"imdb://tt11280740"},{"id":"tvdb://371980"}]},
+ {"guid":"plex://episode/xyz","ratingKey":"ep1","type":"episode","title":"An episode"}]}}

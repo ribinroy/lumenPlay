@@ -62,6 +62,39 @@ class PlexClient(
         ),
     ) { PlexParser.items(it, session.server, start) }
 
+    /** GET /library/sections/{id}/collections → the section's collections (read-only listing). */
+    suspend fun collections(session: PlexSession, sectionId: String, size: Int = 60): Result<List<MediaItem>> = get(
+        url(session, "library/sections/$sectionId/collections"),
+        session.token,
+        extraHeaders = mapOf("X-Plex-Container-Start" to "0", "X-Plex-Container-Size" to size.coerceIn(1, 200).toString()),
+    ) { json ->
+        PlexParser.items(json, session.server).items
+            .filter { it.type == com.ribin.lumenplay.core.model.MediaType.COLLECTION }
+            .map { if (it.libraryId == null) it.copy(libraryId = sectionId) else it }
+    }
+
+    /** GET /library/collections/{id}/children → the titles in a collection. */
+    suspend fun collectionItems(session: PlexSession, collectionId: String, size: Int = 200): Result<List<MediaItem>> = get(
+        url(session, "library/collections/$collectionId/children") { addQueryParameter("includeGuids", "1") },
+        session.token,
+        extraHeaders = mapOf("X-Plex-Container-Start" to "0", "X-Plex-Container-Size" to size.coerceIn(1, 500).toString()),
+    ) { PlexParser.items(it, session.server).items }
+
+    /**
+     * GET /library/all?guid=a,b,… → this server's items carrying any of the given Plex GUIDs
+     * (`plex://movie/…`, `plex://show/…`): maps Watchlist entries to playable titles.
+     */
+    suspend fun byGuids(session: PlexSession, guids: List<String>): Result<List<MediaItem>> {
+        if (guids.isEmpty()) return Result.success(emptyList())
+        return get(
+            url(session, "library/all") {
+                addQueryParameter("guid", guids.joinToString(","))
+                addQueryParameter("includeGuids", "1")
+            },
+            session.token,
+        ) { PlexParser.items(it, session.server).items }
+    }
+
     /** GET /library/sections/{id}/genre → genre title → key (a read-only listing). */
     suspend fun genres(session: PlexSession, sectionId: String): Result<Map<String, String>> =
         get(url(session, "library/sections/$sectionId/genre"), session.token) { PlexParser.genres(it) }

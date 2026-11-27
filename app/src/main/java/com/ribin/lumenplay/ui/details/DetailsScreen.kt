@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.ribin.lumenplay.core.library.CardStyle
+import com.ribin.lumenplay.core.library.inLibrary
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
@@ -374,8 +375,10 @@ private fun Meta(item: MediaItem, modifier: Modifier) {
 
 @Composable
 private fun Actions(ui: DetailsUiState, primaryFocus: FocusRequester, onPlay: (MediaItem, Long) -> Unit, modifier: Modifier) {
-    val target = ui.playTarget ?: return
     val item = ui.item ?: return
+    // a Watchlist title none of the user's servers has: nothing to play
+    if (!item.inLibrary) { ReadOnlyHint(Format.NOT_IN_LIBRARY, "On your Plex Watchlist", modifier); return }
+    val target = ui.playTarget ?: return
     val resumable = target.resumePositionMs > 0L && !target.played
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         val playLabel = when {

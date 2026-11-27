@@ -49,7 +49,8 @@ data class Library(
     val kind: LibraryKind,
 ) : java.io.Serializable
 
-enum class MediaType { MOVIE, SERIES, SEASON, EPISODE, OTHER }
+/** [COLLECTION] = a Plex collection / Jellyfin box set (its titles are its children). */
+enum class MediaType { MOVIE, SERIES, SEASON, EPISODE, COLLECTION, OTHER }
 
 /** Cross-server identifiers used to de-duplicate titles between Plex and Jellyfin. */
 data class ExternalIds(
@@ -175,6 +176,8 @@ data class MediaItem(
     val sortTitle: String? = null,
     /** Audience / community rating on a 0–10 scale, if known. */
     val rating: Double? = null,
+    /** Collections: how many titles they hold, if known. */
+    val childCount: Int? = null,
 ) : java.io.Serializable {
     /** Watched fraction 0..1 (0 when unknown). */
     val progress: Float

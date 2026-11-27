@@ -13,6 +13,8 @@ object Routes {
     const val ONBOARDING = "onboarding"
     const val SETTINGS = "settings"
     const val DETAILS = "details/{server}/{id}"
+    /** A Plex collection / Jellyfin box set: its titles (merged across servers). */
+    const val COLLECTION = "collection/{server}/{id}"
     const val PLAYER = "player/{server}/{id}?pos={pos}"
     /** Top-nav tabs. Movies and Shows are separate destinations (saved / restored independently). */
     const val MOVIES = "movies"
@@ -27,6 +29,8 @@ object Routes {
     fun serverKey(server: Server) = "${server.kind}:${server.id}"
 
     fun details(item: MediaItem) = "details/${Uri.encode(serverKey(item.server))}/${Uri.encode(item.id)}"
+
+    fun collection(item: MediaItem) = "collection/${Uri.encode(serverKey(item.server))}/${Uri.encode(item.id)}"
 
     /**
      * Play [item] (the chosen version) from [positionMs] (0 = from the start). Pass

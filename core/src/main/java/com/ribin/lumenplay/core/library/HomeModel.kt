@@ -27,7 +27,7 @@ data class MergedTitle(
 enum class CardStyle { LANDSCAPE, PORTRAIT }
 
 /** The kinds of Home row. Library rows carry the library they show. */
-enum class HomeRowKind { CONTINUE_WATCHING, UP_NEXT, RECENTLY_ADDED, MOVIES, SHOWS, LIBRARY, GENRE }
+enum class HomeRowKind { CONTINUE_WATCHING, UP_NEXT, RECENTLY_ADDED, MOVIES, SHOWS, LIBRARY, GENRE, COLLECTIONS, WATCHLIST, FAVOURITES }
 
 /** A built Home row, ready to render. */
 data class HomeRow(
@@ -69,10 +69,29 @@ object HomeRowKeys {
     const val RECENTLY_ADDED = "recently_added"
     const val MOVIES = "movies"
     const val SHOWS = "shows"
+    /** Plex collections + Jellyfin box sets (opt-in). */
+    const val COLLECTIONS = "collections"
+    /** Plex Watchlist (plex.tv, read-only; opt-in). */
+    const val WATCHLIST = "watchlist"
+    /** Jellyfin favourites — Jellyfin's stand-in for a watchlist (opt-in). */
+    const val FAVOURITES = "favourites"
     private const val LIBRARY_PREFIX = "lib:"
     private const val GENRE_PREFIX = "genre:"
 
     val BUILT_IN = listOf(CONTINUE_WATCHING, UP_NEXT, RECENTLY_ADDED, MOVIES, SHOWS)
+
+    /** Off until the user adds them (Settings → Home screen). */
+    val OPTIONAL = listOf(COLLECTIONS, WATCHLIST, FAVOURITES)
+
+    /** The optional rows that make sense for the servers [libraries] come from. */
+    fun optionalFor(libraries: List<Library>): List<String> {
+        val kinds = libraries.mapTo(HashSet()) { it.server.kind }
+        return buildList {
+            if (libraries.isNotEmpty()) add(COLLECTIONS)
+            if (com.ribin.lumenplay.core.model.ServerKind.PLEX in kinds) add(WATCHLIST)
+            if (com.ribin.lumenplay.core.model.ServerKind.JELLYFIN in kinds) add(FAVOURITES)
+        }
+    }
 
     /** "lib:PLEX:<serverId>:<libraryId>". */
     fun library(lib: Library) = "$LIBRARY_PREFIX${lib.server.kind}:${lib.server.id}:${lib.id}"
@@ -92,6 +111,9 @@ object HomeRowKeys {
         RECENTLY_ADDED -> HomeRowKind.RECENTLY_ADDED
         MOVIES -> HomeRowKind.MOVIES
         SHOWS -> HomeRowKind.SHOWS
+        COLLECTIONS -> HomeRowKind.COLLECTIONS
+        WATCHLIST -> HomeRowKind.WATCHLIST
+        FAVOURITES -> HomeRowKind.FAVOURITES
         else -> when {
             isLibrary(key) -> HomeRowKind.LIBRARY
             isGenre(key) -> HomeRowKind.GENRE
@@ -112,9 +134,13 @@ data class HomeRowsConfig(val rows: List<RowSetting> = DEFAULT) {
 
     /** The full ordered list for [libraries]: stored entries first, then new ones with defaults. */
     fun resolve(libraries: List<Library>): List<RowSetting> {
-        val available = HomeRowKeys.BUILT_IN + libraries.map(HomeRowKeys::library)
-        // genre rows exist only once the user added them (Settings → Home screen → Add row)
-        val known = rows.filter { it.key in available || HomeRowKeys.isGenre(it.key) || HomeRowKeys.isLibrary(it.key) && libraries.isEmpty() }
+        val available = HomeRowKeys.BUILT_IN + HomeRowKeys.optionalFor(libraries) + libraries.map(HomeRowKeys::library)
+        // genre rows exist only once the user added them (Settings → Home screen → Add row);
+        // with no libraries known yet, stored library / optional rows are kept as they are
+        val known = rows.filter {
+            it.key in available || HomeRowKeys.isGenre(it.key) ||
+                libraries.isEmpty() && (HomeRowKeys.isLibrary(it.key) || it.key in HomeRowKeys.OPTIONAL)
+        }
         val seen = known.mapTo(HashSet()) { it.key }
         val added = available.filter { it !in seen }.map { RowSetting(it, defaultEnabled(it)) }
         return known.distinctBy { it.key } + added
@@ -131,7 +157,7 @@ data class HomeRowsConfig(val rows: List<RowSetting> = DEFAULT) {
     companion object {
         val DEFAULT = HomeRowKeys.BUILT_IN.map { RowSetting(it, true) }
 
-        fun defaultEnabled(key: String) = !HomeRowKeys.isLibrary(key) && !HomeRowKeys.isGenre(key)
+        fun defaultEnabled(key: String) = !HomeRowKeys.isLibrary(key) && !HomeRowKeys.isGenre(key) && key !in HomeRowKeys.OPTIONAL
 
         fun decode(raw: String?): HomeRowsConfig {
             if (raw.isNullOrBlank()) return HomeRowsConfig()

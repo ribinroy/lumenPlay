@@ -82,6 +82,7 @@ object HomeRowsBuilder {
         MediaType.SERIES -> 1
         MediaType.SEASON -> 2
         MediaType.EPISODE -> 3
+        MediaType.COLLECTION -> 5
         MediaType.OTHER -> 4
     }
 

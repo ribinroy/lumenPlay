@@ -1,0 +1,4 @@
+{"Items":[
+ {"Id":"bs1","Name":"Dune Collection","Type":"BoxSet","ChildCount":2,"ImageTags":{"Primary":"bstag"},"ProviderIds":{"Tmdb":"726871"}},
+ {"Id":"bs2","Name":"Mad Max","Type":"BoxSet","ChildCount":4}],
+ "TotalRecordCount":2,"StartIndex":0}

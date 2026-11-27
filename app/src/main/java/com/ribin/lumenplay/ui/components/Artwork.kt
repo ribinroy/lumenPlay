@@ -23,6 +23,10 @@ class ArtworkResolver(private val sessions: Map<String, ServerSession>) {
     /** [widthPx]/[heightPx]: the size to ask the server to scale to (real pixels). */
     fun coil(ctx: Context, server: Server, art: Artwork?, widthPx: Int, heightPx: Int): CoilRequest? {
         art ?: return null
+        // Watchlist titles that aren't on any server carry plex.tv's public https art (no token)
+        if (art.path.startsWith("https://") && server.id == com.ribin.lumenplay.core.library.Watchlist.SERVER.id) {
+            return CoilRequest.Builder(ctx).data(art.path).size(widthPx, heightPx).allowHardware(true).crossfade(false).build()
+        }
         val s = session(server) ?: return null
         val req = ArtworkUrls.request(s, art, widthPx, heightPx) ?: return null
         return CoilRequest.Builder(ctx)

@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.ui.components
 
 import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.library.inLibrary
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.MediaVersion
 import java.util.Locale
@@ -52,12 +53,20 @@ object Format {
     }
 
     /** Card second line ("Movie · 2h 46m", "S2 · E4 · Woe's Hollow", "Series"). */
-    fun cardSub(item: MediaItem, long: Boolean): String? = when (item.type) {
+    fun cardSub(item: MediaItem, long: Boolean): String? = if (!item.inLibrary) NOT_IN_LIBRARY else when (item.type) {
         MediaType.EPISODE -> listOfNotNull(episodeCode(item), item.title.takeIf { long && it.isNotBlank() }).joinToString(" · ").ifBlank { null }
         MediaType.MOVIE -> listOfNotNull("Movie", runtime(item.durationMs).takeIf { long }).joinToString(" · ")
         MediaType.SERIES -> item.unwatchedCount?.takeIf { it > 0 }?.let { "$it unwatched" } ?: "Series"
+        MediaType.COLLECTION -> collectionSize(item)
         else -> null
     }
+
+    /** Watchlist titles none of the user's servers has. */
+    const val NOT_IN_LIBRARY = "Not in your libraries"
+
+    /** "Collection · 4 titles". */
+    fun collectionSize(item: MediaItem): String =
+        listOfNotNull("Collection", item.childCount?.takeIf { it > 0 }?.let { if (it == 1) "1 title" else "$it titles" }).joinToString(" · ")
 
     /** "4K", "HDR10", "ATMOS" chips for a version. */
     fun chips(v: MediaVersion?): List<String> {

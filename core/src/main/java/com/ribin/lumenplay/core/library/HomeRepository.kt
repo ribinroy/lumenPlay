@@ -33,6 +33,13 @@ class HomeRepository(
             return value
         }
 
+        /** Like [call], but a failure doesn't count against the server (plex.tv lookups). */
+        suspend fun <T> soft(src: LibrarySource, what: String, block: suspend () -> Result<T>): T? {
+            val r = withTimeoutOrNull(perCallTimeoutMs) { block() }
+            r?.exceptionOrNull()?.let { CoreLog.w(TAG, "${src.server.kind} $what failed", it) }
+            return r?.getOrNull()
+        }
+
         val librariesJob = sources.map { s -> async { call(s, "libraries") { s.libraries() }.orEmpty() } }
         val libraries = librariesJob.awaitAll().flatten()
         val keys = config.enabledKeys(libraries)
@@ -77,6 +84,26 @@ class HomeRepository(
             }
         }
 
+        // Collections / Watchlist / Favourites (opt-in rows)
+        val collectionsJob = sources.map { s ->
+            async {
+                if (HomeRowKeys.COLLECTIONS !in keys) emptyList()
+                else call(s, "collections") { s.collections(libraries.filter { it.server == s.server }) }.orEmpty()
+            }
+        }
+        val favouritesJob = sources.map { s ->
+            async { if (HomeRowKeys.FAVOURITES in keys) call(s, "favourites") { s.favourites() }.orEmpty() else emptyList() }
+        }
+        val watchlistJob = async {
+            if (HomeRowKeys.WATCHLIST !in keys) return@async emptyList<MergedTitle>()
+            // plex.tv being unreachable must not mark the (LAN) server as failed: soft calls
+            val entries = sources.map { s -> async { soft(s, "watchlist") { s.watchlist() }.orEmpty() } }
+                .awaitAll().flatten().distinctBy { it.item.key }.take(HomeRowsBuilder.ROW_LIMIT)
+            if (entries.isEmpty()) return@async emptyList<MergedTitle>()
+            val matched = sources.map { s -> async { soft(s, "watchlist match") { s.matchWatchlist(entries) }.orEmpty() } }.awaitAll()
+            CollectionRows.watchlist(entries, matched)
+        }
+
         val watching = watchingJob.awaitAll()
         val cw = HomeRowsBuilder.continueWatching(watching.map { it?.continueWatching.orEmpty() })
         val upNext = HomeRowsBuilder.upNext(watching.map { it?.upNext.orEmpty() }, cw)
@@ -85,6 +112,9 @@ class HomeRepository(
         val shows = HomeRowsBuilder.byRelease(showsJob.awaitAll())
         val libRows = libraryJobs.mapValues { (_, d) -> HomeRowsBuilder.library(d.await()) }
         val genreRows = genreJobs.mapValues { (_, d) -> HomeRowsBuilder.recentlyAdded(listOf(d.await())) }
+        val collections = CollectionRows.collections(collectionsJob.awaitAll())
+        val favourites = HomeRowsBuilder.library(HomeRowsBuilder.interleave(favouritesJob.awaitAll()))
+        val watchlist = watchlistJob.await()
 
         val serverNames = sources.map { it.server.kind.label() }.distinct()
         val rows = keys.mapNotNull { key ->
@@ -95,6 +125,10 @@ class HomeRepository(
                 HomeRowKeys.RECENTLY_ADDED -> HomeRow(key, HomeRowKind.RECENTLY_ADDED, "Recently Added", null, CardStyle.PORTRAIT, recent)
                 HomeRowKeys.MOVIES -> HomeRow(key, HomeRowKind.MOVIES, "Movies", "Latest releases", CardStyle.PORTRAIT, movies)
                 HomeRowKeys.SHOWS -> HomeRow(key, HomeRowKind.SHOWS, "Shows", "Latest releases", CardStyle.PORTRAIT, shows)
+                HomeRowKeys.COLLECTIONS -> HomeRow(key, HomeRowKind.COLLECTIONS, "Collections",
+                    serverNames.joinToString(" + ").ifEmpty { null }, CardStyle.PORTRAIT, collections)
+                HomeRowKeys.WATCHLIST -> HomeRow(key, HomeRowKind.WATCHLIST, "Watchlist", "Plex", CardStyle.PORTRAIT, watchlist)
+                HomeRowKeys.FAVOURITES -> HomeRow(key, HomeRowKind.FAVOURITES, "Favourites", "Jellyfin", CardStyle.PORTRAIT, favourites)
                 else -> if (HomeRowKeys.isGenre(key)) {
                     HomeRow(key, HomeRowKind.GENRE, HomeRowKeys.genreName(key).orEmpty(), "Genre", CardStyle.PORTRAIT, genreRows[key].orEmpty())
                 } else libraries.firstOrNull { HomeRowKeys.library(it) == key }?.let { lib ->
@@ -117,6 +151,20 @@ class HomeRepository(
             .map { s -> async { withTimeoutOrNull(perCallTimeoutMs) { s.findSame(item) }?.getOrNull().orEmpty() } }
             .awaitAll().flatten()
         (base + found).distinctBy { it.key }
+    }
+
+    /**
+     * The titles of [collection] (every server's version of it), merged across servers and
+     * in release order. Null when every server failed.
+     */
+    suspend fun collectionTitles(collection: MergedTitle, sources: List<LibrarySource>): List<MergedTitle>? = coroutineScope {
+        val results = collection.versions.map { v ->
+            async {
+                val src = sources.firstOrNull { it.server == v.server } ?: return@async null
+                withTimeoutOrNull(perCallTimeoutMs) { src.collectionItems(v) }?.getOrNull()
+            }
+        }.awaitAll()
+        if (results.all { it == null }) null else CollectionRows.collectionTitles(results.map { it.orEmpty() })
     }
 
     private companion object {
