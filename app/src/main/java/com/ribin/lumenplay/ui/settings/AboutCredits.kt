@@ -30,41 +30,24 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.ribin.lumenplay.R
 import com.ribin.lumenplay.core.prefs.SettingsSection
 
-/** Who built LumenPlay: shown in About with a QR code per link (TVs rarely have a browser). */
-internal val CREDIT_LINKS = listOf(
-    Triple("site", "ribinroy.com", "https://ribinroy.com"),
-    Triple("github", "github.com/ribinroy", "https://github.com/ribinroy"),
-)
+/** Who built LumenPlay (Settings → About), as in LumenTV. TVs rarely have a browser, so the site gets a QR code. */
+private const val SITE_URL = "https://ribinroy.com"
 
-/** "Built by Ribin Roy" with the logo mark. */
+/** One credit card (LumenTV's About): logo, "Built by Ribin Roy", both links, and a single QR to the site. */
 @Composable
 fun CreditRow(vm: SettingsViewModel) {
+    val context = LocalContext.current
     GlassRow(
         Modifier.focusKey(vm, SettingsSection.ABOUT, "credit"),
-        minHeight = 48.dp,
+        minHeight = 76.dp,
         onFocus = { if (it) vm.lastFocusedKey[SettingsSection.ABOUT] = "credit" },
-        onClick = {},
+        onClick = { browserIntent(context, SITE_URL)?.let { runCatching { context.startActivity(it) } } },
     ) {
-        Image(painterResource(R.drawable.lumen_logo), contentDescription = null, modifier = Modifier.size(22.dp))
-        HSpace(12.dp)
-        RowText("Built by Ribin Roy", "Design and code. Scan a code below with your phone.")
-    }
-}
-
-/** One link: clean text + a small QR code. OK opens a browser only if one is installed. */
-@Composable
-fun CreditLinkRow(vm: SettingsViewModel, id: String, label: String, url: String) {
-    val context = LocalContext.current
-    val canOpen = remember(url) { browserIntent(context, url) != null }
-    GlassRow(
-        Modifier.focusKey(vm, SettingsSection.ABOUT, id),
-        minHeight = 72.dp,
-        onFocus = { if (it) vm.lastFocusedKey[SettingsSection.ABOUT] = id },
-        onClick = { browserIntent(context, url)?.let { runCatching { context.startActivity(it) } } },
-    ) {
-        RowText(label, if (canOpen) "Scan the code, or press OK to open" else "Scan the code with your phone")
+        Image(painterResource(R.drawable.lumen_logo), contentDescription = null, modifier = Modifier.size(26.dp))
         HSpace(14.dp)
-        QrCode(url, size = 60.dp)
+        RowText("Built by Ribin Roy", "ribinroy.com  ·  github.com/ribinroy")
+        HSpace(14.dp)
+        QrCode(SITE_URL, size = 56.dp)
     }
 }
 
