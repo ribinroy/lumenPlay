@@ -23,7 +23,9 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
@@ -121,23 +123,34 @@ private fun BoxScope.Blob(
             }
             .drawWithCache {
                 // CSS: radial-gradient(circle, c, transparent 66%) + blur(60px) ≈ a wider,
-                // multi-stop soft falloff (pre-blurred — no RenderEffect).
-                val c = if (mixAmt > 0f) lerp(color.value, mix, mixAmt) else color.value
+                // multi-stop soft falloff (pre-blurred — no RenderEffect). The gradient is a
+                // WHITE alpha falloff built once per size; the colour is applied as a tint
+                // filter at draw time, so the slow 5.5 s colour cross-fade never rebuilds the
+                // shader (no per-frame Brush allocation) — only the cheap filter changes.
                 val r = minOf(size.width, size.height) / 2f
                 // eased (smoothstep-like) tail: a linear fade's slope kink at the edge reads
                 // as a visible "rectangle" seam on the dark background (Mach banding)
                 val brush = Brush.radialGradient(
-                    0f to c.copy(alpha = alpha),
-                    0.2f to c.copy(alpha = alpha * 0.86f),
-                    0.4f to c.copy(alpha = alpha * 0.6f),
-                    0.6f to c.copy(alpha = alpha * 0.32f),
-                    0.75f to c.copy(alpha = alpha * 0.15f),
-                    0.88f to c.copy(alpha = alpha * 0.05f),
+                    0f to Color.White.copy(alpha = alpha),
+                    0.2f to Color.White.copy(alpha = alpha * 0.86f),
+                    0.4f to Color.White.copy(alpha = alpha * 0.6f),
+                    0.6f to Color.White.copy(alpha = alpha * 0.32f),
+                    0.75f to Color.White.copy(alpha = alpha * 0.15f),
+                    0.88f to Color.White.copy(alpha = alpha * 0.05f),
                     1f to Color.Transparent,
                     center = Offset(size.width / 2f, size.height / 2f),
                     radius = r,
                 )
-                onDrawBehind { drawRect(brush) }
+                var lastColor = Color.Unspecified
+                var filter: ColorFilter? = null
+                onDrawBehind {
+                    val c = if (mixAmt > 0f) lerp(color.value, mix, mixAmt) else color.value
+                    if (c != lastColor || filter == null) {
+                        lastColor = c
+                        filter = ColorFilter.tint(c.copy(alpha = 1f), BlendMode.Modulate)
+                    }
+                    drawRect(brush, colorFilter = filter)
+                }
             },
     )
 }
