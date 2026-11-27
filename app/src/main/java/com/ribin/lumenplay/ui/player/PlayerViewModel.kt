@@ -211,7 +211,12 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         val fromServer = r.load(s, id).getOrElse { return fail("Couldn't load this title from ${s.server.name}.") }
         // local resume memory wins when it is newer than the server's last-played time
         // (Plex never learns positions from LumenPlay: it is read-only)
-        val loaded = fromServer.copy(item = graph.resume.book.value.apply(fromServer.item))
+        val book = graph.resume.book.value
+        val local = book.apply(fromServer.item)
+        // cross-server resume: the other server's copy (or LumenPlay's memory of it) may be newer
+        val key = "${Routes.serverKey(s.server)}:$id"
+        val others = (graph.snapshot.value?.find(key) ?: com.ribin.lumenplay.data.TitleIndex.find(key))?.versions.orEmpty().map(book::apply)
+        val loaded = fromServer.copy(item = com.ribin.lumenplay.core.resume.CrossResume.apply(local, others))
         val src = pickSource(loaded) ?: return fail("This title has no playable file.")
         item = loaded
         source = src

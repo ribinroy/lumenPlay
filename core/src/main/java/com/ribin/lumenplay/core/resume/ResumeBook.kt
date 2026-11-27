@@ -98,9 +98,9 @@ class ResumeBook private constructor(
         )
     }
 
+    /** A merged title: local memory per copy, then every copy follows the most recently played one ([CrossResume]). */
     fun apply(t: MergedTitle): MergedTitle {
-        if (entries.isEmpty()) return t
-        val versions = t.versions.map(::apply)
+        val versions = CrossResume.align(if (entries.isEmpty()) t.versions else t.versions.map(::apply))
         val primary = versions.firstOrNull { it.key == t.primary.key } ?: apply(t.primary)
         return if (primary == t.primary && versions == t.versions) t else MergedTitle(primary, versions)
     }
@@ -113,7 +113,11 @@ class ResumeBook private constructor(
      * order) but the servers had nothing for it, the row is created.
      */
     fun overlay(snapshot: HomeSnapshot, continueWatchingAt: Int?): HomeSnapshot {
-        if (entries.isEmpty()) return snapshot
+        if (entries.isEmpty()) {
+            // only cross-server alignment to do; the same snapshot when nothing changes
+            val rows = snapshot.rows.map { r -> val items = r.items.map(::apply); if (items.indices.all { items[it] === r.items[it] }) r else r.copy(items = items) }
+            return if (rows.indices.all { rows[it] === snapshot.rows[it] }) snapshot else snapshot.copy(rows = rows)
+        }
         val rows = snapshot.rows.map { r -> r.copy(items = r.items.map(::apply)) }.toMutableList()
         val cwIndex = rows.indexOfFirst { it.kind == HomeRowKind.CONTINUE_WATCHING }
         val serverCw = if (cwIndex >= 0) rows[cwIndex].items else emptyList()

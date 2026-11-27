@@ -75,7 +75,11 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
         .stateIn(viewModelScope, SharingStarted.Eagerly, withResume(_state.value, graph.resume.book.value))
 
     private fun withResume(s: DetailsUiState, b: com.ribin.lumenplay.core.resume.ResumeBook): DetailsUiState =
-        if (b.isEmpty) s else s.copy(versions = s.versions.map(b::apply), episodes = s.episodes.map(b::apply))
+        // local memory first, then every copy follows the one played most recently (cross-server resume)
+        s.copy(
+            versions = com.ribin.lumenplay.core.resume.CrossResume.align(if (b.isEmpty) s.versions else s.versions.map(b::apply)),
+            episodes = if (b.isEmpty) s.episodes else s.episodes.map(b::apply),
+        )
 
     private suspend fun load() {
         val servers = graph.serverStore.read()
