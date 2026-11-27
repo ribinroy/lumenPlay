@@ -212,6 +212,15 @@ fun BrowseScreen(
             val r = requesters[index]
             if (r != null) runCatching { r.requestFocus() }
         }
+        if (gridHasFocus) return true
+        // the wanted cell never became focusable: take the nearest cell that is composed, so a
+        // key press is never swallowed (focus must not be left on the chips / nav)
+        val near = requesters.keys.filter { it <= titles.lastIndex }.sortedBy { kotlin.math.abs(it - index) }.take(24)
+        for (i in near) {
+            runCatching { requesters[i]?.requestFocus() }
+            withFrameNanos { }
+            if (gridHasFocus) return true
+        }
         return gridHasFocus
     }
     fun moveTo(target: Int) {
@@ -498,8 +507,11 @@ private fun GridRow(
         items.forEachIndexed { c, t ->
             val index = r * g.cols + c
             key(t.key) {
-                val req = remember { requesters.getOrPut(index) { FocusRequester() } }
-                DisposableEffect(Unit) { onDispose { if (requesters[index] === req) requesters.remove(index) } }
+                // One requester per grid POSITION, looked up on every composition: a title can
+                // move to another index when a page merges in (and a cell leaving the window must
+                // never delete a requester the cell now at that index is using). Never removed:
+                // the map is bounded by the title count.
+                val req = requesters.getOrPut(index) { FocusRequester() }
                 PosterCard(
                     item = t.primary,
                     style = g.style,
