@@ -49,6 +49,23 @@ LumenTV, so these apply here too.
 - If animations "don't animate", check `settings get global animator_duration_scale` (a device
   setting; the projector shipped with 0).
 
+## Measuring + fixing jank on the stick (LumenPlay, verified)
+- The stick outputs **50 Hz** (20 ms budget), CPU is 4× Cortex-A35, GPU Mali-G31.
+- Home's ambient drift renders every vsync, so after one slow frame Android 11's buffer queue
+  stays "stuffed": gfxinfo then reports ~21–26 ms for *every* frame (and "High input latency"
+  on injected keys) although a frame is presented on every vsync. Judge smoothness by
+  **missed vsyncs** in `dumpsys SurfaceFlinger --latency '<layer>'` (sample repeatedly during a
+  monkey run); use gfxinfo stage times to find the cost. On screens that idle between
+  moves (Details), SF gaps are idle time — use gfxinfo there.
+- AOT-compile before measuring (`cmd package compile -m speed -f <pkg>`); JIT warm-up of app
+  code dominated first-run drops. The app ships baseline-profile rules for all its code.
+- Biggest wins, all pixel-identical: text layout off the main thread (TextMeasurer → draw the
+  layouts); cache resting cards / static stages as one Offscreen layer (draw directly while
+  zooming so 1.1× stays crisp); group alpha via a DstIn band inside an already-offscreen layer
+  instead of a saveLayer per card; read animated values only in draw/graphicsLayer.
+- Compose 1.7 on TV pivots scroll-on-focus to 30 % of the container: give pages an
+  "only if needed" BringIntoViewSpec.
+
 ## Security (from the LumenTV audit)
 - Tokens encrypted at rest (Keystore AES-GCM), `allowBackup=false` + data extraction rules.
 - Tokens never in URLs or logs — send them as headers (incl. Coil image requests).
