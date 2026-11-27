@@ -385,7 +385,8 @@ fun BrowseScreen(
                     key(gen, r) {
                         GridRow(
                             r = r,
-                            items = titles.subList(r * COLS, minOf(titles.size, (r + 1) * COLS)),
+                            // same list instance until a page lands → the row skips on focus moves
+                            items = remember(titles) { titles.subList(r * COLS, minOf(titles.size, (r + 1) * COLS)) },
                             sort = ui.sort,
                             scrollY = scrollY,
                             requesters = requesters,
