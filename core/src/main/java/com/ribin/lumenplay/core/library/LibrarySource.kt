@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.core.library
 
+import kotlinx.coroutines.sync.withPermit
 import com.ribin.lumenplay.core.jellyfin.JellyfinClient
 import com.ribin.lumenplay.core.model.ExternalIds
 import com.ribin.lumenplay.core.model.JellyfinSession
@@ -152,7 +153,28 @@ class PlexLibrarySource(
 
     /** Movies as-is; seasons / episodes fold into their show (one card per show). */
     override suspend fun recentlyAdded(limit: Int): Result<List<MediaItem>> =
-        client.recentlyAdded(session, limit).map { items -> foldIntoShows(items) }
+        client.recentlyAdded(session, limit).map { items -> withShowIds(foldIntoShows(items)) }
+
+    /**
+     * Plex lists a new season / episode, which folds into its show without the show's provider
+     * ids (a season's ids aren't the show's), so it could never merge with the same show on
+     * Jellyfin. Fetch those shows' own metadata (read-only GETs, a few at a time) for ids,
+     * title and year; keep the recently-added time. A failed lookup keeps the folded item.
+     */
+    private suspend fun withShowIds(items: List<MediaItem>): List<MediaItem> = kotlinx.coroutines.coroutineScope {
+        val gate = kotlinx.coroutines.sync.Semaphore(4)
+        items.map { it ->
+            if (it.type != MediaType.SERIES || !it.ids.isEmpty) return@map kotlinx.coroutines.CompletableDeferred(it)
+            async {
+                gate.withPermit {
+                    client.item(session, it.id).getOrNull()
+                        ?.takeIf { show -> show.type == MediaType.SERIES }
+                        ?.let { show -> show.copy(addedAtMs = it.addedAtMs ?: show.addedAtMs) }
+                        ?: it
+                }
+            }
+        }.map { it.await() }
+    }
 
     override suspend fun libraryItems(library: Library, sort: RowSort, limit: Int): Result<List<MediaItem>> =
         client.libraryItems(
