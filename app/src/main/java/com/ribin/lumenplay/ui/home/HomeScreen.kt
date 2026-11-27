@@ -504,15 +504,16 @@ private fun greeting(): String = when (Calendar.getInstance().get(Calendar.HOUR_
 }
 
 /**
- * Skeleton of Home's first three rows: Continue Watching's landscape thumbs, then library rows
- * (posters, or thumbs with Settings → Display → Card artwork = landscape), at CARD_HEIGHT.
+ * Skeleton of Home's first three rows: Continue Watching + Up Next (landscape thumbs, the
+ * default first two rows), then a library row (posters, or thumbs with Settings → Display →
+ * Card artwork = landscape), at CARD_HEIGHT.
  */
 @Composable
 private fun HomeSkeletonRows(art: CardArt) {
     val portraitW = CARD_HEIGHT * (2f / 3f)
     val landscapeW = CARD_HEIGHT * (16f / 9f)
     repeat(3) { r ->
-        val landscape = r == 0 || art == CardArt.LANDSCAPE
+        val landscape = r <= 1 || art == CardArt.LANDSCAPE
         SkeletonRail(
             headingW = if (r == 0) 128.dp else 96.dp,
             cardW = if (landscape) landscapeW else portraitW,
