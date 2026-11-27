@@ -217,6 +217,7 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit) {
             bufferedMs = buffered,
             durationMs = dur,
             scrubMs = osd.scrubMs,
+            previewMs = osd.scrubMs ?: osd.previewMs,
             chapters = ui.chapters,
             playing = playWhenReady,
             audioLabel = ui.audio?.let { TrackPicker.audioLabel(it) },
@@ -265,6 +266,8 @@ class OsdState {
     var touchedAt by mutableLongStateOf(0L)
     /** Pending seek target while scrubbing (null = following playback). */
     var scrubMs by mutableStateOf<Long?>(null)
+    /** The committed seek target, held ~1.2 s so the preview stays up after the seek. */
+    var previewMs by mutableStateOf<Long?>(null)
     var panel by mutableStateOf<Int?>(null)
     var panelRow by mutableIntStateOf(0)
     var promptRow by mutableIntStateOf(0)
@@ -274,6 +277,12 @@ class OsdState {
     var holdStartedAt = 0L
     var lastStepAt = 0L
     var commitJob: Job? = null
+    var previewJob: Job? = null
+
+    fun clearPreview() {
+        previewJob?.cancel()
+        previewMs = null
+    }
 
     fun show(slot: Slot? = null) {
         if (slot != null && !visible) this.slot = slot
@@ -359,14 +368,16 @@ private class KeyHandler(
                 KeyEvent.KEYCODE_DPAD_UP -> when {
                     skipVisible -> move(Slot.SKIP)
                     upNextVisible -> move(Slot.UPNEXT)
+                    else -> hide()
                 }
             }
             Slot.SKIP -> when (code) {
                 KeyEvent.KEYCODE_DPAD_DOWN -> move(Slot.SCRUB)
-                KeyEvent.KEYCODE_DPAD_UP -> if (upNextVisible) move(Slot.UPNEXT)
+                KeyEvent.KEYCODE_DPAD_UP -> if (upNextVisible) move(Slot.UPNEXT) else hide()
             }
             Slot.UPNEXT -> when (code) {
                 KeyEvent.KEYCODE_DPAD_DOWN -> move(if (skipVisible) Slot.SKIP else Slot.SCRUB)
+                KeyEvent.KEYCODE_DPAD_UP -> hide()
             }
             else -> {
                 val row = listOfNotNull(Slot.AUDIO.takeIf { ui.audioTracks.isNotEmpty() }, Slot.SUBS, Slot.BACK, Slot.PLAY, Slot.FWD)
@@ -379,6 +390,15 @@ private class KeyHandler(
             }
         }
         return true
+    }
+
+    /**
+     * YouTube-style: Up with nothing further up hides the OSD (normal fade-out). A pending
+     * scrub still commits; playback is untouched.
+     */
+    private fun hide() {
+        osd.clearPreview()
+        osd.visible = false
     }
 
     private fun move(to: Slot) {
@@ -408,9 +428,11 @@ private class KeyHandler(
             else -> maxOf(base, 60_000L)
         }
         val dur = vm.durationMs()
-        val from = osd.scrubMs ?: position
+        // live position (the poll runs at 1 Hz while the OSD is hidden)
+        val from = osd.scrubMs ?: vm.mediaPositionMs()
         val to = (from + dir * stepMs).let { if (dur > 0) it.coerceIn(0L, dur - 1_000L) else it.coerceAtLeast(0L) }
         osd.commitJob?.cancel()
+        osd.clearPreview()
         osd.scrubMs = to
         osd.touch()
     }
@@ -428,6 +450,13 @@ private class KeyHandler(
     private fun commit(target: Long) {
         osd.commitJob?.cancel()
         vm.seekTo(target)
+        // keep the preview up a moment after the seek commits
+        osd.clearPreview()
+        osd.previewMs = target
+        osd.previewJob = scope.launch {
+            delay(1200)
+            osd.previewMs = null
+        }
         osd.scrubMs = null
         osd.touch()
     }
@@ -467,7 +496,7 @@ private class KeyHandler(
             Slot.BACK, Slot.FWD -> {
                 val sec = if (osd.slot == Slot.FWD) vm.settings.playback.seekForwardSec else -vm.settings.playback.seekBackSec
                 val dur = vm.durationMs()
-                val to = ((osd.scrubMs ?: position) + sec * 1000L).let { if (dur > 0) it.coerceIn(0L, dur - 1_000L) else it.coerceAtLeast(0L) }
+                val to = ((osd.scrubMs ?: vm.mediaPositionMs()) + sec * 1000L).let { if (dur > 0) it.coerceIn(0L, dur - 1_000L) else it.coerceAtLeast(0L) }
                 osd.scrubMs = to
                 scheduleCommit()
             }
@@ -478,8 +507,8 @@ private class KeyHandler(
         when {
             ui.phase == PlayerPhase.ASK_RESUME || ui.phase == PlayerPhase.ERROR || ui.phase == PlayerPhase.ENDED -> exit()
             osd.panel != null -> { osd.panel = null; osd.touch() }
-            osd.scrubMs != null -> { osd.commitJob?.cancel(); osd.scrubMs = null; osd.touch() }
-            osd.visible && ui.phase == PlayerPhase.PLAYING -> osd.visible = false
+            osd.scrubMs != null -> { osd.commitJob?.cancel(); osd.scrubMs = null; osd.clearPreview(); osd.touch() }
+            osd.visible && ui.phase == PlayerPhase.PLAYING -> { osd.clearPreview(); osd.visible = false }
             ui.upNext != null -> vm.dismissUpNext()
             else -> exit()
         }

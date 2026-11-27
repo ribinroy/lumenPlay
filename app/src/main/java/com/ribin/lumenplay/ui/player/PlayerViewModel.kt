@@ -261,6 +261,9 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     )
 
     private fun play(startMs: Long) {
+        // trick-play: index + the frames around the start load in the background now, so the
+        // first scrub shows a picture at once
+        thumbnails?.prefetch(startMs)
         attempts = PlaybackDecider.plan(decisionInput())
         attemptIndex = 0
         lastFailure = null

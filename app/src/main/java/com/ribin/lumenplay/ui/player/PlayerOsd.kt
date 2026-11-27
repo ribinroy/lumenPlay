@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -76,6 +77,8 @@ class OsdFrame(
     val bufferedMs: Long,
     val durationMs: Long,
     val scrubMs: Long?,
+    /** Where the trick-play preview points: the scrub target, then the committed seek for ~1.2 s. */
+    val previewMs: Long?,
     val chapters: List<Chapter>,
     val playing: Boolean,
     val audioLabel: Pair<String, String?>?,
@@ -124,7 +127,7 @@ fun BoxScope.Osd(f: OsdFrame, shown: Float, rise: Float, slot: Slot?, pressed: S
     val bottom = Modifier.graphicsLayer { alpha = shown; translationY = rise * density }
     val scrubFocused = slot == Slot.SCRUB
     Scrubber(f, scrubFocused, bottom)
-    Thumbnail(f, scrubFocused && f.scrubMs != null, thumbnails, bottom)
+    Thumbnail(f, scrubFocused && f.previewMs != null, thumbnails, bottom)
 
     // times (top 448)
     val shownPos = f.scrubMs ?: f.positionMs
@@ -195,22 +198,36 @@ private fun segments(chapters: List<Chapter>, d: Long): List<Pair<Float, Float>>
         .ifEmpty { listOf(0f to 1f) }
 }
 
-/** Trick-play preview above the knob (fades in 120 ms, follows the knob with springRow). */
+/**
+ * Trick-play preview above the knob (fades in 120 ms, follows the knob with springRow).
+ * Shows the exact frame when decoded, else the nearest decoded one (never an empty box once
+ * anything is cached), and asks [Thumbnails] for the exact frame; the fetch itself lives in
+ * [Thumbnails], so scrubbing on never cancels it.
+ */
 @Composable
 private fun Thumbnail(f: OsdFrame, visible: Boolean, thumbnails: Thumbnails?, layer: Modifier) {
     val light = LocalLightweight.current
     val a by animateFloatAsState(if (visible) 1f else 0f, tween(Motion.T_FAST), label = "thumbA")
-    val pos = f.scrubMs ?: f.positionMs
+    // while fading out keep pointing where the preview was (not back at the playhead)
+    val lastPos = remember { longArrayOf(f.positionMs) }
+    f.previewMs?.let { lastPos[0] = it }
+    val pos = f.previewMs ?: if (a > 0.001f) lastPos[0] else f.positionMs
     val d = f.durationMs.coerceAtLeast(1L)
     val targetX = (TRACK_X + TRACK_W * (pos.toFloat() / d).coerceIn(0f, 1f) - 75f).coerceIn(24f, 960f - 24f - 150f)
     val x = remember { Animatable(targetX) }
     LaunchedEffect(targetX) { if (light || a < 0.01f) x.snapTo(targetX) else x.animateTo(targetX, Motion.springRow()) }
-    var bmp by remember { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(thumbnails, pos / 1000, visible) {
-        if (!visible || thumbnails == null) return@LaunchedEffect
-        thumbnails.cached(pos)?.let { bmp = it; return@LaunchedEffect }
-        kotlinx.coroutines.delay(40) // let a fast glide pass before fetching
-        thumbnails.frame(pos)?.let { bmp = it }
+    val key = thumbnails?.keyFor(pos)
+    LaunchedEffect(thumbnails, key, visible) { if (visible) thumbnails?.request(pos) }
+    val version = thumbnails?.loaded?.collectAsState()?.value ?: 0
+    // last picture shown (plain holder: written during composition, never observed)
+    val last = remember(thumbnails) { arrayOfNulls<ImageBitmap>(1) }
+    val bmp = remember(thumbnails, key, version) { thumbnails?.nearest(pos) } ?: last[0]
+    if (bmp != null) last[0] = bmp
+    if (com.ribin.lumenplay.BuildConfig.DEV_LOGS) {
+        val exact = bmp != null && thumbnails?.cached(pos) === bmp
+        LaunchedEffect(visible, key, bmp) {
+            android.util.Log.i("LumenThumbs", "preview visible=$visible pos=${pos}ms key=$key picture=${if (bmp == null) "none" else if (exact) "exact" else "nearest"}")
+        }
     }
     if (a <= 0.001f) return
     val chapter = chapterLabel(f.chapters, pos)
