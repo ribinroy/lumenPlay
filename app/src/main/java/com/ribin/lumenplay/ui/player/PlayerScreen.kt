@@ -316,6 +316,9 @@ class OsdState {
 
     var holdStartedAt = 0L
     var lastStepAt = 0L
+    /** Last seek-key release and its key: HDMI-CEC remotes send a hold as press/release pairs. */
+    var lastSeekUpAt = 0L
+    var lastSeekKey = 0
     var commitJob: Job? = null
     var previewJob: Job? = null
 
@@ -332,6 +335,9 @@ class OsdState {
 
     fun touch() { touchedAt = SystemClock.uptimeMillis() }
 }
+
+/** A press of the same seek key within this long after its release continues the hold. */
+private const val HOLD_GAP_MS = 700L
 
 /** The single key handler (see [PlayerScreen] for the map). Returns true when consumed. */
 private class KeyHandler(
@@ -363,7 +369,11 @@ private class KeyHandler(
             return true
         }
         if (e.action == KeyEvent.ACTION_UP) {
-            if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) scheduleCommit()
+            if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT ||
+                code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD || code == KeyEvent.KEYCODE_MEDIA_REWIND) {
+                osd.lastSeekUpAt = SystemClock.uptimeMillis()
+                scheduleCommit()
+            }
             return code in NavInput.NAV_KEYS
         }
         if (e.action != KeyEvent.ACTION_DOWN) return false
@@ -371,8 +381,8 @@ private class KeyHandler(
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> { toggle(); return true }
             KeyEvent.KEYCODE_MEDIA_PLAY -> { if (!playWhenReady) toggle(); return true }
             KeyEvent.KEYCODE_MEDIA_PAUSE -> { if (playWhenReady) toggle(); return true }
-            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { osd.show(Slot.SCRUB); osd.slot = Slot.SCRUB; step(+1, e); scheduleCommit(); return true }
-            KeyEvent.KEYCODE_MEDIA_REWIND -> { osd.show(Slot.SCRUB); osd.slot = Slot.SCRUB; step(-1, e); scheduleCommit(); return true }
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { osd.show(Slot.SCRUB); osd.slot = Slot.SCRUB; step(+1, e); return true }
+            KeyEvent.KEYCODE_MEDIA_REWIND -> { osd.show(Slot.SCRUB); osd.slot = Slot.SCRUB; step(-1, e); return true }
             KeyEvent.KEYCODE_MEDIA_NEXT -> { vm.playNext(); return true }
             KeyEvent.KEYCODE_MEDIA_STOP -> { exit(); return true }
         }
@@ -464,13 +474,19 @@ private class KeyHandler(
     /** Accelerating seek: base step (Settings) → 30 s → 60 s, escalating every 600 ms of holding. */
     private fun step(dir: Int, e: KeyEvent) {
         val now = SystemClock.uptimeMillis()
-        if (e.repeatCount == 0) osd.holdStartedAt = now
-        else if (now - osd.lastStepAt < 150) return // throttle key-repeat to ~7 steps/s
+        // A hold: real key-repeat, or (TV remotes over HDMI-CEC) a fresh press of the same key
+        // within HOLD_GAP_MS of its release — those remotes send a held key as press/release
+        // pairs every ~230 ms with gaps up to ~550 ms, never with repeatCount > 0.
+        val holding = e.repeatCount > 0 || (e.keyCode == osd.lastSeekKey && now - osd.lastSeekUpAt < HOLD_GAP_MS)
+        osd.lastSeekKey = e.keyCode
+        if (!holding) osd.holdStartedAt = now
+        else if (now - osd.lastStepAt < 150) return // throttle to ~7 steps/s
+        osd.commitJob?.cancel() // still scrubbing: the pending commit waits for the real release
         osd.lastStepAt = now
         val held = now - osd.holdStartedAt
         val base = 1000L * (if (dir > 0) vm.settings.playback.seekForwardSec else vm.settings.playback.seekBackSec)
         val stepMs = when {
-            e.repeatCount == 0 || held < 600 -> base
+            !holding || held < 600 -> base
             held < 1200 -> maxOf(base, 30_000L)
             else -> maxOf(base, 60_000L)
         }
@@ -484,12 +500,16 @@ private class KeyHandler(
         osd.touch()
     }
 
-    /** The video seeks only on release / 400 ms idle (§9). */
+    /**
+     * The video seeks only once scrubbing has stopped: HOLD_GAP_MS after the last release
+     * (longer than the widest gap an HDMI-CEC remote leaves between the press/release pairs of
+     * a held key, so a hold never commits half-way).
+     */
     private fun scheduleCommit() {
         val target = osd.scrubMs ?: return
         osd.commitJob?.cancel()
         osd.commitJob = scope.launch {
-            delay(400)
+            delay(HOLD_GAP_MS)
             commit(target)
         }
     }
