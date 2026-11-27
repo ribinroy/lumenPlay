@@ -11,7 +11,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 
 /** Player glyphs, drawn from the mock's 24×24 SVG paths (no icon fonts / vector assets). */
-enum class PlayerGlyph { PLAY, PAUSE, SKIP_BACK, SKIP_FWD, AUDIO, SUBTITLES, CHECK, NEXT }
+enum class PlayerGlyph { PLAY, PAUSE, SKIP_BACK, SKIP_FWD, AUDIO, SUBTITLES, CHECK, NEXT, MOON }
 
 fun DrawScope.drawGlyph(g: PlayerGlyph, c: Color) {
     val s = size.width / 24f
@@ -50,6 +50,12 @@ fun DrawScope.drawGlyph(g: PlayerGlyph, c: Color) {
             Path().apply { moveTo(4.5f * s, 12.5f * s); lineTo(9f * s, 17f * s); lineTo(19.5f * s, 6.5f * s) }, c,
             style = Stroke(2.6f * s, cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
+        // crescent: a disc with an offset disc cut out
+        PlayerGlyph.MOON -> {
+            val disc = Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset(12f * s, 12.5f * s), 8.5f * s)) }
+            val cut = Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset(17.5f * s, 7.5f * s), 7f * s)) }
+            drawPath(Path.combine(androidx.compose.ui.graphics.PathOperation.Difference, disc, cut), c)
+        }
         PlayerGlyph.NEXT -> {
             drawPath(Path().apply { moveTo(5f * s, 5f * s); lineTo(5f * s, 19f * s); lineTo(16f * s, 12f * s); close() }, c)
             drawRoundRect(c, Offset(16.5f * s, 5f * s), Size(2.8f * s, 14f * s), CornerRadius(1f * s))

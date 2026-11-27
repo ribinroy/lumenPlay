@@ -56,7 +56,7 @@ import java.util.Date
  * Media keys: play/pause, ff/rew, next, stop.
  */
 @Composable
-fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit) {
+fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = onExit) {
     // exit exactly once (the end-of-playback effect and a Back press must not pop twice)
     val exitFlag = remember { booleanArrayOf(false) }
     val exitOnce: () -> Unit = { if (!exitFlag[0]) { exitFlag[0] = true; onExit() } }
@@ -168,8 +168,8 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit) {
     val timeFmt = remember { android.text.format.DateFormat.getTimeFormat(ctx) }
 
     // ── OSD auto-hide: 4 s idle while playing (paused, panels and scrubs keep it up) ─────
-    LaunchedEffect(osd.visible, osd.touchedAt, playing, osd.panel, osd.scrubMs, ui.phase) {
-        if (!osd.visible || !playing || osd.panel != null || osd.scrubMs != null || ui.phase != PlayerPhase.PLAYING) return@LaunchedEffect
+    LaunchedEffect(osd.visible, osd.touchedAt, playing, osd.panel, osd.sleepRow, osd.scrubMs, ui.phase) {
+        if (!osd.visible || !playing || osd.panel != null || osd.sleepRow != null || osd.scrubMs != null || ui.phase != PlayerPhase.PLAYING) return@LaunchedEffect
         delay(4000)
         osd.visible = false
     }
@@ -177,6 +177,13 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit) {
     LaunchedEffect(ui.firstFrame) { if (ui.firstFrame) osd.show(Slot.PLAY) }
     // leaving the end / error → back
     LaunchedEffect(ui.phase) { if (ui.phase == PlayerPhase.ENDED) exitOnce() }
+    // sleep timer ran out (audio already faded, paused): back to Home so the device can idle
+    LaunchedEffect(ui.sleepExpired) {
+        if (!ui.sleepExpired) return@LaunchedEffect
+        osd.visible = false
+        delay(400)
+        if (!exitFlag[0]) { exitFlag[0] = true; onHome() }
+    }
     // a skip button / up-next card that disappears can't keep focus
     LaunchedEffect(ui.skip, ui.upNext != null) {
         if (osd.slot == Slot.SKIP && ui.skip == null) osd.slot = Slot.SCRUB
@@ -233,9 +240,12 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit) {
             stats = ui.stats,
             seekBackSec = vm.settings.playback.seekBackSec,
             seekFwdSec = vm.settings.playback.seekForwardSec,
+            sleepLabel = com.ribin.lumenplay.core.playback.SleepTimer.chipLabel(ui.sleep, ui.sleepLeftMs),
+            sleepOn = ui.sleep != com.ribin.lumenplay.core.playback.SleepOption.OFF,
         )
         val osdOn = ui.phase == PlayerPhase.PLAYING || ui.phase == PlayerPhase.LOADING
-        if (osdOn) Osd(frame, shownA.value, riseA.value, osd.slot.takeIf { osd.visible && osd.panel == null }, osd.pressed.takeIf { osd.panel == null }, vm.thumbnails)
+        val sheetOpen = osd.panel != null || osd.sleepRow != null
+        if (osdOn) Osd(frame, shownA.value, riseA.value, osd.slot.takeIf { osd.visible && !sheetOpen }, osd.pressed.takeIf { !sheetOpen }, vm.thumbnails)
 
         val skipShown = ui.phase == PlayerPhase.PLAYING && ui.skip != null && (ui.skipInWindow || osd.visible)
         SkipButton(
@@ -262,10 +272,19 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit) {
             audioList = audioList,
             subtitleList = subList,
         )
+        SleepPanel(
+            open = osd.sleepRow != null,
+            rows = SLEEP_OPTIONS.map { it.label(ui.item?.type == com.ribin.lumenplay.core.model.MediaType.EPISODE) },
+            selected = SLEEP_OPTIONS.indexOf(ui.sleep),
+            row = osd.sleepRow ?: 0,
+            pressed = osd.pressed != null && osd.sleepRow != null,
+        )
         ResumePrompt(ui.title, ui.resumeAskMs.takeIf { ui.phase == PlayerPhase.ASK_RESUME }, osd.promptRow, osd.pressed != null)
         ErrorCard(ui.error.takeIf { ui.phase == PlayerPhase.ERROR }, osd.pressed != null)
     }
 }
+
+private val SLEEP_OPTIONS = com.ribin.lumenplay.core.playback.SleepOption.entries
 
 /** UI-only OSD state (focus slot, scrub target, panel). */
 class OsdState {
@@ -277,6 +296,8 @@ class OsdState {
     /** The committed seek target, held ~1.2 s so the preview stays up after the seek. */
     var previewMs by mutableStateOf<Long?>(null)
     var panel by mutableStateOf<Int?>(null)
+    /** Sleep sheet focused row (null = closed). */
+    var sleepRow by mutableStateOf<Int?>(null)
     var panelRow by mutableIntStateOf(0)
     var promptRow by mutableIntStateOf(0)
     var pulse by mutableIntStateOf(0)
@@ -357,6 +378,13 @@ private class KeyHandler(
             else -> Unit
         }
         osd.panel?.let { col -> panelKey(code, col); return true }
+        osd.sleepRow?.let { r ->
+            when (code) {
+                KeyEvent.KEYCODE_DPAD_UP -> if (r > 0) { osd.sleepRow = r - 1; chime() }
+                KeyEvent.KEYCODE_DPAD_DOWN -> if (r < SLEEP_OPTIONS.lastIndex) { osd.sleepRow = r + 1; chime() }
+            }
+            return true
+        }
         if (!osd.visible) {
             when (code) {
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
@@ -388,7 +416,7 @@ private class KeyHandler(
                 KeyEvent.KEYCODE_DPAD_UP -> hide()
             }
             else -> {
-                val row = listOfNotNull(Slot.AUDIO.takeIf { ui.audioTracks.isNotEmpty() }, Slot.SUBS, Slot.BACK, Slot.PLAY, Slot.FWD)
+                val row = listOfNotNull(Slot.AUDIO.takeIf { ui.audioTracks.isNotEmpty() }, Slot.SUBS, Slot.SLEEP, Slot.BACK, Slot.PLAY, Slot.FWD)
                 val i = row.indexOf(osd.slot).coerceAtLeast(0)
                 when (code) {
                     KeyEvent.KEYCODE_DPAD_LEFT -> if (i > 0) move(row[i - 1])
@@ -417,7 +445,7 @@ private class KeyHandler(
 
     private fun pressedTarget(): Slot? = when {
         ui.phase != PlayerPhase.PLAYING -> Slot.PLAY
-        osd.panel != null -> Slot.PLAY
+        osd.panel != null || osd.sleepRow != null -> Slot.PLAY
         osd.visible -> osd.slot
         else -> null
     }
@@ -484,6 +512,11 @@ private class KeyHandler(
             PlayerPhase.PLAYING -> Unit
         }
         osd.panel?.let { col -> panelSelect(col); return }
+        osd.sleepRow?.let { r ->
+            vm.setSleep(SLEEP_OPTIONS[r])
+            scope.launch { delay(320); osd.sleepRow = null; osd.touch() }
+            return
+        }
         if (!osd.visible) {
             when {
                 skipVisible && ui.upNext == null -> vm.skipMarker()
@@ -500,6 +533,7 @@ private class KeyHandler(
             Slot.UPNEXT -> vm.playNext()
             Slot.AUDIO -> openPanel(0)
             Slot.SUBS -> openPanel(1)
+            Slot.SLEEP -> { osd.sleepRow = SLEEP_OPTIONS.indexOf(ui.sleep).coerceAtLeast(0); chime() }
             Slot.PLAY -> toggle()
             Slot.BACK, Slot.FWD -> {
                 val sec = if (osd.slot == Slot.FWD) vm.settings.playback.seekForwardSec else -vm.settings.playback.seekBackSec
@@ -515,6 +549,7 @@ private class KeyHandler(
         when {
             ui.phase == PlayerPhase.ASK_RESUME || ui.phase == PlayerPhase.ERROR || ui.phase == PlayerPhase.ENDED -> exit()
             osd.panel != null -> { osd.panel = null; osd.touch() }
+            osd.sleepRow != null -> { osd.sleepRow = null; osd.touch() }
             osd.scrubMs != null -> { osd.commitJob?.cancel(); osd.scrubMs = null; osd.clearPreview(); osd.touch() }
             osd.visible && ui.phase == PlayerPhase.PLAYING -> { osd.clearPreview(); osd.visible = false }
             ui.upNext != null -> vm.dismissUpNext()

@@ -58,7 +58,7 @@ import com.ribin.lumenplay.ui.theme.Motion
 import com.ribin.lumenplay.ui.theme.TextShadowSoft
 
 /** Focus targets of the OSD (driven by one key handler, see PlayerScreen). */
-enum class Slot { SKIP, UPNEXT, SCRUB, AUDIO, SUBS, BACK, PLAY, FWD }
+enum class Slot { SKIP, UPNEXT, SCRUB, AUDIO, SUBS, SLEEP, BACK, PLAY, FWD }
 
 private const val TRACK_W = 864f   // 960 - 2 × 48
 private const val TRACK_X = 48f
@@ -87,6 +87,9 @@ class OsdFrame(
     val stats: String?,
     val seekBackSec: Int,
     val seekFwdSec: Int,
+    /** Sleep chip value ("Off", "End", "28 min"); highlighted when a timer runs. */
+    val sleepLabel: String,
+    val sleepOn: Boolean,
 )
 
 /**
@@ -142,6 +145,7 @@ fun BoxScope.Osd(f: OsdFrame, shown: Float, rise: Float, slot: Slot?, pressed: S
         Row(Modifier.padding(start = 48.dp, top = 7.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             f.audioLabel?.let { Chip(PlayerGlyph.AUDIO, it.first, it.second, slot == Slot.AUDIO, pressed == Slot.AUDIO) }
             Chip(PlayerGlyph.SUBTITLES, f.subtitleLabel.first, f.subtitleLabel.second, slot == Slot.SUBS, pressed == Slot.SUBS)
+            Chip(PlayerGlyph.MOON, if (f.sleepOn) f.sleepLabel else "Sleep", null, slot == Slot.SLEEP, pressed == Slot.SLEEP, accent = f.sleepOn)
         }
         Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundIcon(PlayerGlyph.SKIP_BACK, f.seekBackSec.toString(), big = false, focused = slot == Slot.BACK, pressed = pressed == Slot.BACK)
@@ -255,10 +259,10 @@ private fun chapterLabel(chapters: List<Chapter>, pos: Long): String? {
 
 /** Audio / subtitle chip (`.pc`): focus → 1.06 (springPress), fill → white, text → near-black (110 ms). */
 @Composable
-private fun Chip(glyph: PlayerGlyph, label: String, tag: String?, focused: Boolean, pressed: Boolean) {
+private fun Chip(glyph: PlayerGlyph, label: String, tag: String?, focused: Boolean, pressed: Boolean, accent: Boolean = false) {
     val fill by animateFloatAsState(if (focused) 1f else 0f, tween(110), label = "chipF")
     val scale by animateFloatAsState(if (pressed) 0.96f else if (focused) 1.06f else 1f, if (pressed) tween(70) else Motion.springPress(), label = "chipS")
-    val fg = lerp(TextMain, LumenColors.OnLight, fill)
+    val fg = lerp(if (accent) LumenColors.Accent else TextMain, LumenColors.OnLight, fill)
     val shape = RoundedCornerShape(15.dp)
     Row(
         Modifier.graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0f, 0.5f) }

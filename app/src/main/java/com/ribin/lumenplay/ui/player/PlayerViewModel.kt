@@ -97,6 +97,11 @@ data class PlayerUi(
     val buffering: Boolean = true,
     /** The network / server dropped out: retrying (buffered video keeps playing). */
     val reconnecting: Boolean = false,
+    /** Sleep timer (OSD → Sleep) and the time it has left (null = off / unknown). */
+    val sleep: com.ribin.lumenplay.core.playback.SleepOption = com.ribin.lumenplay.core.playback.SleepOption.OFF,
+    val sleepLeftMs: Long? = null,
+    /** The sleep timer ran out: playback paused, the screen goes back to Home. */
+    val sleepExpired: Boolean = false,
 )
 
 /**
@@ -145,6 +150,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     /** When the current run of network failures began (elapsedRealtime; 0 = healthy). */
     private var netSince = 0L
     private var reconnectJob: Job? = null
+    private var sleepDeadline: Long? = null
     private var lastFailure: String? = null
 
     private var next: MediaItem? = null
@@ -447,6 +453,10 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     private fun onEnded() {
         report { r, st -> r.stopped(st) }
         recordResume(ended = true)
+        if (_ui.value.sleep == com.ribin.lumenplay.core.playback.SleepOption.END_OF_ITEM && !_ui.value.sleepExpired) {
+            sleepExpire()
+            return
+        }
         val n = next
         if (n != null && settings.playback.autoPlayNext && !upNextDismissed) playNext() else _ui.update { it.copy(phase = PlayerPhase.ENDED) }
     }
@@ -566,6 +576,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
                 if (_ui.value.phase != PlayerPhase.PLAYING) continue
                 val pos = mediaPositionMs()
                 tickSkip(pos)
+                tickSleep(pos)
                 tickUpNext(pos, dt, p.isPlaying)
                 if (reporter != null && p.isPlaying && now - lastReportAt > 10_000L) report { r, st -> r.progress(st) }
                 if (p.isPlaying && now - lastResumeAt > 10_000L) recordResume()
@@ -590,7 +601,51 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         if (marker != _ui.value.skip || inWindow != _ui.value.skipInWindow) _ui.update { it.copy(skip = marker, skipInWindow = inWindow) }
     }
 
+    // ── sleep timer ───────────────────────────────────────────────────────────────────
+
+    fun setSleep(option: com.ribin.lumenplay.core.playback.SleepOption) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        sleepDeadline = com.ribin.lumenplay.core.playback.SleepTimer.deadline(option, now)
+        player?.volume = 1f
+        val left = com.ribin.lumenplay.core.playback.SleepTimer.remainingMs(option, sleepDeadline, now, mediaPositionMs(), durationMs())
+        _ui.update { it.copy(sleep = option, sleepLeftMs = left, sleepExpired = false) }
+        if (option != com.ribin.lumenplay.core.playback.SleepOption.OFF) {
+            notice("Sleep timer: ${option.label(_ui.value.item?.type == MediaType.EPISODE).lowercase()}")
+        }
+    }
+
+    /** Fade the audio out over the last 10 s, then pause and hand back to Home. */
+    private fun tickSleep(pos: Long) {
+        val option = _ui.value.sleep
+        if (option == com.ribin.lumenplay.core.playback.SleepOption.OFF || _ui.value.sleepExpired) return
+        val p = player ?: return
+        val left = com.ribin.lumenplay.core.playback.SleepTimer.remainingMs(option, sleepDeadline, android.os.SystemClock.elapsedRealtime(), pos, durationMs())
+        p.volume = com.ribin.lumenplay.core.playback.SleepTimer.volume(left)
+        if (com.ribin.lumenplay.core.playback.SleepTimer.expired(option, left)) {
+            if (BuildConfig.DEV_LOGS) Log.i(TAG, "sleep timer expired ($option) at ${pos}ms")
+            sleepExpire()
+            return
+        }
+        // the chip shows whole minutes: only publish when that changes (or inside the fade)
+        val prev = _ui.value.sleepLeftMs
+        if (prev == null || left == null || prev / 60_000L != left / 60_000L || left < com.ribin.lumenplay.core.playback.SleepTimer.FADE_MS) {
+            _ui.update { it.copy(sleepLeftMs = left) }
+        }
+    }
+
+    private fun sleepExpire() {
+        player?.pause()
+        recordResume()
+        graph.resume.flush()
+        _ui.update { it.copy(sleepExpired = true, upNext = null) }
+    }
+
     private fun tickUpNext(pos: Long, dt: Long, playing: Boolean) {
+        if (_ui.value.sleep == com.ribin.lumenplay.core.playback.SleepOption.END_OF_ITEM) {
+            // sleeping at the end of this item: no Up Next countdown
+            if (_ui.value.upNext != null) _ui.update { it.copy(upNext = null) }
+            return
+        }
         val n = next
         val cur = _ui.value.upNext
         if (n == null || upNextDismissed || pos < upNextAt) {

@@ -278,7 +278,12 @@ private fun AppNav(startAtOnboarding: Boolean, configured: Boolean, videoActive:
                 // Details → Player: everything fades to black 180 ms (easeIn); no zoom
                 enterTransition = { fadeIn(tween(180, easing = Motion.EaseIn)) },
             ) {
-                PlayerScreen(viewModel(), onExit = { nav.popBackStack() })
+                PlayerScreen(
+                    viewModel(),
+                    onExit = { nav.popBackStack() },
+                    // sleep timer: straight back to Home (the device then idles normally)
+                    onHome = { if (!nav.popBackStack(Routes.HOME, inclusive = false)) nav.popBackStack() },
+                )
             }
         }
         }

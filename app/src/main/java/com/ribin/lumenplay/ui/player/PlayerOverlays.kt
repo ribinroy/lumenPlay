@@ -369,3 +369,23 @@ fun BoxScope.ReconnectingPill(show: Boolean) {
         Txt("Reconnecting…", LumenType.style(11.sp, FontWeight.SemiBold, LumenColors.Text2))
     }
 }
+
+/** Sleep timer sheet (OSD → Sleep): same glass sheet + rows as the track picker, rising from the chip row. */
+@Composable
+fun BoxScope.SleepPanel(open: Boolean, rows: List<String>, selected: Int, row: Int, pressed: Boolean) {
+    val p by animateFloatAsState(if (open) 1f else 0f, tween(if (open) 200 else 160, easing = if (open) Motion.EaseOut else Motion.EaseIn), label = "sleepPanel")
+    if (p <= 0.001f) return
+    Box(Modifier.matchParentSize().graphicsLayer { alpha = p }.background(Color(0x99000000)))
+    Column(
+        Modifier.align(Alignment.BottomStart).padding(start = 48.dp, bottom = 84.dp).width(260.dp)
+            .graphicsLayer { alpha = p; translationY = (1f - p) * 24.dp.toPx() }
+            .background(SheetBrush, SheetShape).border(1.dp, Color(0x24FFFFFF), SheetShape)
+            .padding(horizontal = 14.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Txt("SLEEP TIMER", LumenType.Label, Modifier.padding(start = 8.dp, bottom = 8.dp))
+        rows.forEachIndexed { i, label ->
+            SheetRow(label, focused = i == row, selected = i == selected, pressed = pressed && i == row)
+        }
+    }
+}
