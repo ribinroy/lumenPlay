@@ -1,0 +1,20 @@
+{"MediaContainer":{"size":1,"Metadata":[{
+  "ratingKey":"601","type":"episode","title":"Blood on Their Hands","grandparentTitle":"Test Show","grandparentRatingKey":"600",
+  "parentRatingKey":"610","parentIndex":1,"index":5,"duration":3598304,"viewOffset":1547108,
+  "Media":[{"id":9201,"duration":3598304,"bitrate":7913,"width":1920,"height":1080,"audioChannels":6,"audioCodec":"ac3","videoCodec":"h264",
+    "videoResolution":"1080","container":"mkv","videoProfile":"high",
+    "Part":[{"id":9301,"key":"/library/parts/9301/1793561935/file.mkv","duration":3598304,"size":3560191532,"container":"mkv","indexes":"sd",
+      "Stream":[
+        {"id":200,"streamType":1,"default":true,"codec":"h264","index":0,"bitDepth":8,"frameRate":23.976,"height":1080,"width":1920,"profile":"high"},
+        {"id":201,"streamType":2,"default":true,"codec":"ac3","index":1,"channels":6,"language":"Русский","languageCode":"rus","title":"Dub"},
+        {"id":202,"streamType":2,"selected":true,"codec":"eac3","index":2,"channels":6,"language":"English","languageCode":"eng","title":"Original"},
+        {"id":203,"streamType":3,"codec":"srt","index":3,"language":"Русский","languageCode":"rus"},
+        {"id":204,"streamType":3,"selected":true,"codec":"srt","index":4,"language":"English","languageCode":"eng"},
+        {"id":205,"streamType":3,"codec":"pgs","index":5,"language":"English","languageCode":"eng","title":"English SDH"},
+        {"id":206,"streamType":3,"codec":"srt","key":"/library/streams/206","language":"Français","languageCode":"fra","displayTitle":"Français (SRT External)"}
+      ]}]}],
+  "Marker":[
+    {"id":1,"type":"intro","startTimeOffset":60000,"endTimeOffset":120000},
+    {"id":2,"type":"credits","startTimeOffset":3480000,"endTimeOffset":3598304,"final":true}
+  ]
+}]}}

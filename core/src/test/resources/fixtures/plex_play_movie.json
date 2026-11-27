@@ -1,0 +1,21 @@
+{"MediaContainer":{"size":1,"Metadata":[{
+  "ratingKey":"501","type":"movie","title":"Test Movie","year":2025,"duration":6000000,"viewOffset":2277302,
+  "thumb":"/library/metadata/501/thumb/1","art":"/library/metadata/501/art/1",
+  "Media":[{"id":9001,"duration":6000000,"bitrate":27175,"width":3840,"height":1608,"audioChannels":6,"audioCodec":"eac3",
+    "videoCodec":"hevc","videoResolution":"4k","container":"mp4","videoProfile":"main 10",
+    "Part":[{"id":9101,"key":"/library/parts/9101/1794659173/file.mp4","duration":6000000,"size":21413312432,"container":"mp4","indexes":"sd",
+      "Stream":[
+        {"id":100,"streamType":1,"default":true,"codec":"hevc","index":0,"bitrate":23233,"DOVIBLCompatID":1,"DOVIPresent":true,"DOVIProfile":8,
+         "bitDepth":10,"colorTrc":"smpte2084","frameRate":23.976,"height":1608,"width":3840,"profile":"main 10","displayTitle":"4K DoVi/HDR10"},
+        {"id":101,"streamType":2,"selected":true,"default":true,"codec":"eac3","index":1,"channels":6,"language":"English","languageCode":"eng","displayTitle":"English (EAC3 5.1)"},
+        {"id":102,"streamType":2,"codec":"eac3","index":2,"channels":6,"language":"Deutsch","languageCode":"deu","displayTitle":"Deutsch (EAC3 5.1)"},
+        {"id":103,"streamType":3,"selected":true,"default":true,"codec":"mov_text","index":3,"language":"English","languageCode":"eng","displayTitle":"English"},
+        {"id":104,"streamType":3,"codec":"mov_text","index":4,"language":"Deutsch","languageCode":"deu","displayTitle":"Deutsch"},
+        {"id":105,"streamType":3,"codec":"mov_text","index":5,"forced":true,"language":"Deutsch","languageCode":"deu","displayTitle":"Deutsch (Forced)"}
+      ]}]}],
+  "Chapter":[
+    {"id":1,"index":1,"startTimeOffset":0,"endTimeOffset":1080000,"thumb":"/library/media/9001/chapterImages/1"},
+    {"id":2,"index":2,"tag":"The Retreat","startTimeOffset":1080000,"endTimeOffset":3000000,"thumb":"/library/media/9001/chapterImages/2"},
+    {"id":3,"index":3,"startTimeOffset":3000000,"endTimeOffset":6000000}
+  ]
+}]}}

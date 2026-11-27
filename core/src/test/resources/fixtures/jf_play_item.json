@@ -1,0 +1,22 @@
+{"Id":"ep1","Name":"Woe's Hollow","Type":"Episode","SeriesName":"Severance","SeriesId":"ser1","SeasonId":"sea2",
+ "ParentIndexNumber":2,"IndexNumber":4,"RunTimeTicks":29920000000,
+ "UserData":{"PlaybackPositionTicks":18720000000,"Played":false},
+ "MediaSources":[{"Id":"ms1","Container":"mkv","Bitrate":18000000,"Size":6000000000,"RunTimeTicks":29920000000,"ETag":"etag1",
+   "SupportsDirectPlay":true,"SupportsDirectStream":true,"Name":"4K",
+   "MediaStreams":[
+     {"Type":"Video","Index":0,"Codec":"hevc","Profile":"Main 10","BitDepth":10,"Width":3840,"Height":2160,"RealFrameRate":23.976,
+      "VideoRange":"HDR","VideoRangeType":"HDR10","BitRate":16000000},
+     {"Type":"Audio","Index":1,"Codec":"truehd","Profile":"Dolby TrueHD + Dolby Atmos","Channels":8,"Language":"eng","IsDefault":true,"DisplayTitle":"English - Dolby TrueHD + Dolby Atmos 7.1"},
+     {"Type":"Audio","Index":2,"Codec":"ac3","Channels":6,"Language":"eng","DisplayTitle":"English - Dolby Digital 5.1"},
+     {"Type":"Subtitle","Index":3,"Codec":"subrip","Language":"eng","IsDefault":false,"DisplayTitle":"English - SUBRIP"},
+     {"Type":"Subtitle","Index":4,"Codec":"PGSSUB","Language":"eng","IsForced":true,"DisplayTitle":"English Forced - PGS"},
+     {"Type":"Subtitle","Index":5,"Codec":"ass","Language":"ger","IsExternal":true,"DisplayTitle":"German - ASS - External"}
+   ]}],
+ "Chapters":[
+   {"StartPositionTicks":0,"Name":"Chapter 1","ImageTag":"t1"},
+   {"StartPositionTicks":6000000000,"Name":"Chapter 2"},
+   {"StartPositionTicks":15000000000,"Name":"The Retreat","ImageTag":"t3"}
+ ],
+ "Trickplay":{"ms1":{"320":{"Width":320,"Height":180,"TileWidth":10,"TileHeight":10,"ThumbnailCount":300,"Interval":10000},
+                     "160":{"Width":160,"Height":90,"TileWidth":10,"TileHeight":10,"ThumbnailCount":300,"Interval":10000}}}
+}
