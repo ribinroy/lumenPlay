@@ -6,7 +6,16 @@ play everything in one player. LumenTV's Continue Watching cards should eventual
 in LumenPlay instead of the Plex / Jellyfin apps.
 
 ## Status
-- **Phase:** planning. Folder + git initialised; no code yet.
+- **Phase:** scaffolding + design mocks in progress (background agents).
+
+## Product requirements (from the user)
+- Looks and feels like LumenTV — snappier, best animations, fully professional.
+- Home: **separate carousels** per category — Continue Watching (in progress, both servers),
+  Up Next (next episode of followed shows), then Recently Added / Movies / Shows / per-library /
+  genre rows. Details row at top follows the focused card.
+- Settings: configure **both Plex and Jellyfin**; choose **which Home rows appear and their order**.
+- First run (nothing configured): show the Plex + Jellyfin marks and ask to connect; both via a
+  **quick-connect style** code flow (Jellyfin Quick Connect; Plex PIN link) with identical UI.
 
 ## Decisions (agreed)
 - **Name:** LumenPlay · **package (proposed):** `com.ribin.lumenplay`
