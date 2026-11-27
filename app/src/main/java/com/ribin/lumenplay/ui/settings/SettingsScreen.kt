@@ -148,6 +148,8 @@ private fun Modifier.settingsBackground() = this.drawWithCache {
         drawImage(
             bmp, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
             filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
+            // opaque: no blending needed (cheaper fill)
+            blendMode = androidx.compose.ui.graphics.BlendMode.Src,
         )
     }
 }
@@ -220,9 +222,11 @@ private fun NavItem(section: SettingsSection, selected: Boolean, req: FocusReque
             .drawBehind {
                 val r = fx.ring.value
                 val cr = CornerRadius(10.dp.toPx())
-                drawRoundRect(Color.White.copy(alpha = 0.07f * sel.value + 0.05f * r), cornerRadius = cr)
+                val s = sel.value
+                if (s + r <= 0.001f) return@drawBehind // unselected, unfocused: nothing to draw
+                drawRoundRect(Color.White.copy(alpha = 0.07f * s + 0.05f * r), cornerRadius = cr)
                 val w = (1f + r).dp.toPx()
-                val bc = lerp(Color.White.copy(alpha = 0.06f * sel.value), LumenColors.Accent, r)
+                val bc = lerp(Color.White.copy(alpha = 0.06f * s), LumenColors.Accent, r)
                 drawRoundRect(bc, topLeft = Offset(w / 2, w / 2), size = Size(size.width - w, size.height - w), cornerRadius = CornerRadius(cr.x - w / 2), style = Stroke(w))
             }
             .padding(horizontal = 12.dp),

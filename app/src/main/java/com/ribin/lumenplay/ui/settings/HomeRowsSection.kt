@@ -74,6 +74,8 @@ fun HomeRowsSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
     val listState = remember { vm.listState(SettingsSection.HOME) }
 
     val active = LocalPaneActive.current
+    val genres by vm.genres.collectAsState()
+    LaunchedEffect(active) { if (active) vm.loadGenres() }
     LaunchedEffect(active) { if (!active && moving != null) { vm.endMove(original, commit = false); moving = null; original = null } }
     BackHandler(enabled = moving != null && active) {
         vm.endMove(original, commit = false); moving = null; original = null
@@ -131,12 +133,19 @@ fun HomeRowsSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
                     Modifier.focusKey(vm, SettingsSection.HOME, KEY_ADD),
                     onFocus = { if (it) vm.lastFocusedKey[SettingsSection.HOME] = KEY_ADD },
                 ) {
-                    val off = rows.filter { !it.enabled }
+                    val off = rows.filter { !it.enabled }.map { SheetOption(it.key, it.title, it.source) }
+                    val present = rows.mapTo(HashSet()) { it.key }
+                    val genreOpts = genres.orEmpty().map { com.ribin.lumenplay.core.library.HomeRowKeys.genre(it) to it }
+                        .filter { it.first !in present }.map { (k, n) -> SheetOption(k, n, "Genre · movies and shows") }
+                    val all = off + genreOpts
                     openSheet(
-                        if (off.isEmpty()) SheetRequest.Info("Add row", "Every available row is already on Home.", listOf("Tip" to "Switch a row off above to hide it, or hold OK to reorder."))
+                        if (all.isEmpty()) SheetRequest.Info(
+                            "Add row", if (genres == null) "Still loading genres from your servers — try again in a moment." else "Every available row is already on Home.",
+                            listOf("Tip" to "Switch a row off above to hide it, or hold OK to reorder."),
+                        )
                         else SheetRequest.Options(
-                            "Add row", "Turn a library row on — it's added after your last row.",
-                            off.map { SheetOption(it.key, it.title, it.source) }, emptyList(),
+                            "Add row", "Libraries and genres — the row is added after your last row.",
+                            all, emptyList(),
                         ) { key -> vm.addRow(key) },
                     )
                 }
@@ -229,7 +238,7 @@ private fun AddRowLine(modifier: Modifier, onFocus: (Boolean) -> Unit, onClick: 
         GlassRow(minHeight = 31.dp, onFocus = onFocus, onClick = onClick) {
             GlyphIcon(Glyph.PLUS, LumenColors.Accent, Modifier.padding(start = 26.dp).size(12.dp))
             Txt("Add row", LumenType.style(13.5.sp, FontWeight.SemiBold, LumenColors.Accent), Modifier.padding(start = 10.dp).weight(1f))
-            Txt("Library rows", LumenType.style(10.5.sp, FontWeight.Medium, LumenColors.Muted2))
+            Txt("Library · Genre", LumenType.style(10.5.sp, FontWeight.Medium, LumenColors.Muted2))
         }
     }
 }

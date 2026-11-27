@@ -17,6 +17,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val graph = (application as LumenPlayApp).graph
         setContent { LumenPlayRoot(graph) }
+        // The design canvas paints an opaque background on every frame, so the window's own
+        // background is pure overdraw (one full-screen fill per frame on a fill-bound GPU).
+        window.setBackgroundDrawable(null)
     }
 
     /** Record real D-pad presses: the nav chime only sounds for user moves. */

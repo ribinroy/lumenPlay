@@ -188,7 +188,9 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                 HomeRowKeys.RECENTLY_ADDED -> HomeRowItem(r.key, "Recently Added", both, kinds, r.enabled, false)
                 HomeRowKeys.MOVIES -> HomeRowItem(r.key, "Movies", if (kinds.size > 1) "Merged" else "All movie libraries", kinds, r.enabled, false)
                 HomeRowKeys.SHOWS -> HomeRowItem(r.key, "Shows", if (kinds.size > 1) "Merged" else "All show libraries", kinds, r.enabled, false)
-                else -> {
+                else -> if (HomeRowKeys.isGenre(r.key)) {
+                    HomeRowItem(r.key, HomeRowKeys.genreName(r.key).orEmpty(), "Genre", emptyList(), r.enabled, false)
+                } else {
                     val lib = libs.firstOrNull { HomeRowKeys.library(it) == r.key }
                     if (lib != null) HomeRowItem(r.key, lib.title, "${lib.server.kind.label()} library", listOf(lib.server.kind), r.enabled, false)
                     else HomeRowItem(r.key, r.key.substringAfterLast(':'), "Library", emptyList(), r.enabled, false)
@@ -225,9 +227,30 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun rowOrder(): List<String> = working.map { it.key }
 
-    /** "Add row": turn [key] on and place it after the last enabled row. */
+    private val _genres = MutableStateFlow<List<String>?>(null)
+    /** Genres across every movie + show library (null = not loaded yet). */
+    val genres: StateFlow<List<String>?> = _genres.asStateFlow()
+    private var genresJob: Job? = null
+
+    /** Load the genre list for "Add row" (GETs only; once per Settings visit). */
+    fun loadGenres() {
+        if (_genres.value != null || genresJob?.isActive == true) return
+        genresJob = viewModelScope.launch {
+            val s = graph.serverStore.read()
+            if (s.isEmpty) { _genres.value = emptyList(); return@launch }
+            if (_libraries.value.isEmpty()) loadLibraries()
+            val libs = _libraries.value.filter { it.kind == com.ribin.lumenplay.core.model.LibraryKind.MOVIES || it.kind == com.ribin.lumenplay.core.model.LibraryKind.SHOWS }
+            val sources = graph.sources(s)
+            val names = libs.map { lib ->
+                async { withTimeoutOrNull(8_000) { sources.firstOrNull { it.server == lib.server }?.genres(lib)?.getOrNull() }.orEmpty() }
+            }.flatMap { it.await() }
+            _genres.value = names.distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
+        }
+    }
+
+    /** "Add row": turn [key] on (adding it if it's a new genre row) and place it after the last enabled row. */
     fun addRow(key: String) {
-        val row = working.firstOrNull { it.key == key } ?: return
+        val row = working.firstOrNull { it.key == key } ?: if (HomeRowKeys.isGenre(key)) RowSetting(key, true) else return
         val rest = working.filter { it.key != key }
         val at = rest.indexOfLast { it.enabled } + 1
         working = rest.toMutableList().apply { add(at, row.copy(enabled = true)) }
