@@ -81,19 +81,29 @@ fun SourceBadge(kind: ServerKind, modifier: Modifier = Modifier, size: Dp = 13.d
 }
 
 /**
- * Source badge for a title on one or more servers: the primary server's mark, with the other
- * servers' marks stacked behind it (offset down-left, like a fanned card stack).
+ * Source marks for a title on one or more servers, always in alphabetical order (Jellyfin,
+ * Plex) so the same pair looks the same on every card. Each tile is OPAQUE with a thin dark
+ * separator ring, overlapping the previous one like a fanned stack (semi-transparent tiles
+ * let the mark underneath show through).
  */
 @Composable
 fun SourceBadges(primary: ServerKind, others: List<ServerKind>, modifier: Modifier = Modifier, size: Dp = 13.dp) {
-    val rest = others.filter { it != primary }.distinct()
-    if (rest.isEmpty()) { SourceBadge(primary, modifier, size); return }
-    val step = size * 0.62f
-    Box(modifier.size(size + step * rest.size, size)) {
-        rest.asReversed().forEachIndexed { i, k ->
-            SourceBadge(k, Modifier.align(Alignment.TopEnd).offset(x = -step * (rest.size - i)), size)
+    val kinds = (others + primary).distinct().sortedBy { it.name }
+    if (kinds.size == 1) { SourceBadge(primary, modifier, size); return }
+    val step = size * 0.72f
+    Box(modifier.size(size + step * (kinds.size - 1), size)) {
+        kinds.forEachIndexed { i, k ->
+            val shape = RoundedCornerShape(size * 0.3f)
+            Box(
+                Modifier.offset(x = step * i).size(size)
+                    .background(Color(0xFF0A0C12), shape)
+                    .border(0.75.dp, Color(0xFF05060A), shape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.matchParentSize().border(0.5.dp, Color(0x2EFFFFFF), shape))
+                ServerMark(k, size = size * 0.62f)
+            }
         }
-        SourceBadge(primary, Modifier.align(Alignment.TopEnd), size)
     }
 }
 
