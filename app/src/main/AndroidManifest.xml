@@ -8,6 +8,10 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- In-app updater (Settings → About): install a downloaded LumenPlay APK via
+         PackageInstaller. The user still has to allow "Install unknown apps" once. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <!-- Search's voice key: lets the app see whether a speech recogniser is installed
          (package visibility, API 30+). The app itself never records audio. -->
     <queries>
@@ -66,6 +70,11 @@
                 <data android:scheme="lumenplay" android:host="details" />
             </intent-filter>
         </activity>
+
+        <!-- PackageInstaller session results for the in-app updater (explicit, not exported). -->
+        <receiver
+            android:name=".update.UpdateInstallReceiver"
+            android:exported="false" />
 
         <!-- Read-only server link for LumenTV (call() only; caller package + signing
              certificate are verified in code). -->

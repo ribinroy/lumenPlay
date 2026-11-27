@@ -75,6 +75,9 @@ android {
         targetSdk = 34
         versionCode = appVersionCode
         versionName = appVersionName
+        // Public repo the in-app updater checks for releases (owner/repo). The code repo
+        // stays private; CI publishes signed APKs there (see RELEASING.md).
+        buildConfigField("String", "UPDATE_REPO", "\"ribinroy/lumen-play-releases\"")
         // empty by default (release); the debug build type overrides them from dev.properties
         buildConfigField("String", "DEV_PLEX_URL", javaString(""))
         buildConfigField("String", "DEV_PLEX_TOKEN", javaString(""))
