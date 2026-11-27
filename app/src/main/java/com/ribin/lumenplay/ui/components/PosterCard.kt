@@ -73,6 +73,10 @@ fun dominantColor(bitmap: Bitmap, fallback: Color = LumenColors.DefaultAmbient):
 
 /** Home / Search card height (104 in the mock; +10 % — the user wanted bigger cards). */
 val CARD_HEIGHT = 114.dp
+/** Portrait (poster) cards another ~10 % taller than the landscape thumbs (user request). */
+val POSTER_CARD_HEIGHT = 125.dp
+/** Home / Search / Collection card height for a row style: posters taller, thumbs at CARD_HEIGHT. */
+fun cardHeight(style: CardStyle): Dp = if (style == CardStyle.PORTRAIT) POSTER_CARD_HEIGHT else CARD_HEIGHT
 private val CardShape = RoundedCornerShape(12.dp)
 
 /**

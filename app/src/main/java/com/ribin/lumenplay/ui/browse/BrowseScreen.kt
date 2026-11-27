@@ -90,16 +90,19 @@ import com.ribin.lumenplay.ui.theme.Motion
 import kotlinx.coroutines.delay
 import java.util.Locale
 
-// Grid geometry on the 960×540 canvas: 8 portrait columns of 92 × 138 dp between the 48 dp
-// edges (17 dp gutters leave room for the 1.1× zoom). The details block keeps Home's
+// Grid geometry on the 960×540 canvas: 7 portrait columns of 101 × 152 dp between the 48 dp
+// edges (26 dp gutters leave room for the 1.1× zoom). The details block keeps Home's
 // position (48, 68, 110 tall); the filter chips sit at y = 184; the focused row's top rests
-// on the anchor line y = 220, so two full rows show plus a peek of the third.
+// on the anchor line y = 220, the next row peeking under the bottom fade.
 /** Grid geometry for one card style (Settings → Display → Card artwork). */
 private class GridSpec(val cols: Int, val cellW: Dp, val cellH: Dp, val pitch: Dp, val style: CardStyle) {
     val gapX: Dp = (Grid.W - Grid.EdgeX * 2 - cellW * cols) / (cols - 1)
 }
-/** Posters: 8 columns of 92 × 138 (the mock's 9 × 84 × 126, ~10 % bigger), 14 dp row gap. */
-private val POSTER_GRID = GridSpec(8, 92.dp, 138.dp, 152.dp, CardStyle.PORTRAIT)
+/**
+ * Posters: 7 columns of 101 × 152 (the mock's 9 × 84 × 126, ~10 % bigger, then posters another
+ * ~10 %), 16 dp row gap (the row above stays hidden in the top fade).
+ */
+private val POSTER_GRID = GridSpec(7, 101.dp, 152.dp, 168.dp, CardStyle.PORTRAIT)
 /** Landscape thumbs: 4 columns of 190 × 107 (16:9; 5 × 162 no longer fit bigger), 18 dp row gap. */
 private val LANDSCAPE_GRID = GridSpec(4, 190.dp, 107.dp, 125.dp, CardStyle.LANDSCAPE)
 private val CHIPS_Y = 184.dp

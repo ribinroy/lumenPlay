@@ -46,6 +46,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -61,6 +62,7 @@ import com.ribin.lumenplay.ui.components.AmbientGlow
 import com.ribin.lumenplay.ui.components.CardColors
 import com.ribin.lumenplay.ui.components.CardMenu
 import com.ribin.lumenplay.ui.components.CARD_HEIGHT
+import com.ribin.lumenplay.ui.components.cardHeight
 import com.ribin.lumenplay.ui.components.DetailsBlock
 import com.ribin.lumenplay.ui.components.DetailsSkeleton
 import com.ribin.lumenplay.ui.components.SkeletonFade
@@ -86,13 +88,25 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
-// Row geometry (mock/home.html, cards 10 % bigger than the mock's 104 dp): headings at
-// y = 188 / 344 / 500 → 156 dp pitch, so the third row still peeks under the bottom fade.
-// The rows area starts at y = 168 (just under the details block); the focused row's heading
-// rests on the anchor line 20 dp into it (the top fade ends there).
+// Row geometry (mock/home.html, cards 10 % bigger than the mock's 104 dp): a landscape row
+// is 156 dp (heading + rail padding 42 dp + 114 dp thumbs); poster rows are taller by their
+// cards' extra height (125 dp posters → 167 dp). Rows stack at their own heights, so the
+// row after the focused one shows in full and the one after that peeks under the bottom
+// fade. The rows area starts at y = 168 (just under the details block); the focused row's
+// heading rests on the anchor line 20 dp into it (the top fade ends there).
 private val ROWS_TOP = 168.dp
 private val ROW_ANCHOR = 20.dp
 private val ROW_PITCH = 156.dp
+
+/** A row's height for its card style: landscape rows ROW_PITCH, poster rows taller. */
+private fun rowPitch(style: CardStyle): Dp = ROW_PITCH + (cardHeight(style) - CARD_HEIGHT)
+
+/** Row tops (dp, from the anchor line) for rows of these styles; one extra entry = total. */
+private fun rowTops(styles: List<CardStyle>): FloatArray {
+    val tops = FloatArray(styles.size + 1)
+    styles.forEachIndexed { r, st -> tops[r + 1] = tops[r] + rowPitch(st).value }
+    return tops
+}
 /** Frames the first screen gets to itself before the rows around it are composed. */
 private const val AHEAD_AFTER_FRAMES = 6
 
@@ -194,9 +208,13 @@ fun HomeScreen(
     }
 
     // ---- vertical row motion ----------------------------------------------------------
-    val pitchPx = with(density) { ROW_PITCH.toPx() }
-    val scrollY = remember { Animatable(activeRow * pitchPx) }
-    LaunchedEffect(activeRow, pitchPx) { scrollY.animateTo(activeRow * pitchPx, Motion.springRow()) }
+    // per-row heights (poster rows are taller): tops computed once per row list, used for
+    // the row offsets, the scroll target, the dim bands and nothing else
+    val tops = remember(rows) { rowTops(rows.map { it.style }) }
+    val topsNow by rememberUpdatedState(tops)
+    val targetPx = with(density) { tops[activeRow.coerceIn(0, tops.size - 1)].dp.toPx() }
+    val scrollY = remember { Animatable(targetPx) }
+    LaunchedEffect(targetPx) { scrollY.animateTo(targetPx, Motion.springRow()) }
 
     // ---- inactive-row dim (cards rest at alpha 0.72, 180 ms tween) ----------------------
     // Applied per ROW as a DstIn band over the card strip inside the rows layer below (which
@@ -411,16 +429,18 @@ fun HomeScreen(
                     val botSize = androidx.compose.ui.geometry.Size(size.width, botH)
                     val botAt = androidx.compose.ui.geometry.Offset(0f, size.height - botH)
                     val bandTop = (ROW_ANCHOR + DIM_BAND_TOP).toPx()
-                    val bandH = (ROW_PITCH - DIM_BAND_TOP).toPx()
-                    val pitch = ROW_PITCH.toPx()
+                    val bandInset = DIM_BAND_TOP.toPx()
                     onDrawWithContent {
                         drawContent()
                         // inactive rows' card strips (below each heading) × their dim alpha
                         val y0 = scrollY.value
+                        val rt = topsNow
                         for (r in rowsNow.indices) {
+                            if (r + 1 >= rt.size) break
                             val a = rowDim[rowsNow[r].key]?.value ?: continue
                             if (a >= 0.999f) continue
-                            val top = bandTop + pitch * r - y0
+                            val top = bandTop + rt[r] * dp - y0
+                            val bandH = (rt[r + 1] - rt[r]) * dp - bandInset
                             if (top > size.height || top + bandH < 0f) continue
                             drawRect(
                                 Color.Black.copy(alpha = a),
@@ -454,6 +474,8 @@ fun HomeScreen(
                     HomeRowItem(
                         row = row,
                         r = r,
+                        top = tops[r].dp,
+                        height = (tops[r + 1] - tops[r]).dp,
                         idxOf = idxOf,
                         active = r == activeRow,
                         loadArt = artLoadsNow(r, activeRow, artWarm),
@@ -547,18 +569,19 @@ private fun greeting(): String = when (Calendar.getInstance().get(Calendar.HOUR_
  */
 @Composable
 private fun HomeSkeletonRows(art: CardArt) {
-    val portraitW = CARD_HEIGHT * (2f / 3f)
-    val landscapeW = CARD_HEIGHT * (16f / 9f)
-    repeat(3) { r ->
-        val landscape = r <= 1 || art == CardArt.LANDSCAPE
+    val styles = List(3) { r -> if (r <= 1 || art == CardArt.LANDSCAPE) CardStyle.LANDSCAPE else CardStyle.PORTRAIT }
+    val tops = remember(art) { rowTops(styles) }
+    styles.forEachIndexed { r, style ->
+        val landscape = style == CardStyle.LANDSCAPE
+        val h = cardHeight(style)
         SkeletonRail(
             headingW = if (r == 0) 128.dp else 96.dp,
-            cardW = if (landscape) landscapeW else portraitW,
-            cardH = CARD_HEIGHT,
+            cardW = if (landscape) h * (16f / 9f) else h * (2f / 3f),
+            cardH = h,
             count = if (landscape) 5 else 12,
             startX = Grid.EdgeX,
             // RowHeading sits at the row top; Rail's cards 24 dp below (8 + 16 padding)
-            modifier = Modifier.offset(y = ROW_ANCHOR + ROW_PITCH * r),
+            modifier = Modifier.offset(y = ROW_ANCHOR + tops[r].dp),
         )
     }
 }
@@ -568,6 +591,9 @@ private fun HomeSkeletonRows(art: CardArt) {
 private fun HomeRowItem(
     row: HomeRow,
     r: Int,
+    /** The row's top below the anchor line and its height (poster rows are taller). */
+    top: Dp,
+    height: Dp,
     /** Reads the row's focused index inside this row's own scope. */
     idxOf: (HomeRow) -> Int,
     active: Boolean,
@@ -585,9 +611,9 @@ private fun HomeRowItem(
 ) {
     Box(
         Modifier
-            .offset(y = ROW_ANCHOR + ROW_PITCH * r)
+            .offset(y = ROW_ANCHOR + top)
             .fillMaxWidth()
-            .height(ROW_PITCH)
+            .height(height)
             .graphicsLayer { translationY = -scrollY.value }
             .onPreviewKeyEvent { e -> onKey(e.nativeKeyEvent, r, row) },
     ) {

@@ -79,6 +79,7 @@ import com.ribin.lumenplay.ui.components.LocalNavSound
 import com.ribin.lumenplay.ui.components.NavTab
 import com.ribin.lumenplay.ui.components.Rail
 import com.ribin.lumenplay.ui.components.CARD_HEIGHT
+import com.ribin.lumenplay.ui.components.cardHeight
 import com.ribin.lumenplay.ui.components.SkeletonFade
 import com.ribin.lumenplay.ui.components.SkeletonRail
 import com.ribin.lumenplay.ui.components.skeletonVisible
@@ -100,6 +101,18 @@ private val RESULTS_X = 282.dp
 private val RESULTS_TOP = 52.dp
 private val ROW_ANCHOR = 14.dp
 private val ROW_PITCH = 156.dp
+
+/** Row tops (dp, from the anchor line) at each row's own height: poster rows are taller
+ *  by their cards' extra height (see Home); people / landscape rows ROW_PITCH. One extra
+ *  entry = total. */
+private fun rowTops(styles: List<CardStyle?>): FloatArray {
+    val tops = FloatArray(styles.size + 1)
+    styles.forEachIndexed { r, st ->
+        val pitch = if (st == null) ROW_PITCH else ROW_PITCH + (cardHeight(st) - CARD_HEIGHT)
+        tops[r + 1] = tops[r] + pitch.value
+    }
+    return tops
+}
 private const val MAX_RECENT = 4
 
 private sealed interface ResultRow {
@@ -171,9 +184,10 @@ fun SearchScreen(
     }
     val restoreKey = remember { if (vm.hasFocused) vm.focusedRowKey?.let { vm.focusedItemByRow[it] } else null }
 
-    val pitchPx = with(density) { ROW_PITCH.toPx() }
-    val scrollY = remember { Animatable(activeRow * pitchPx) }
-    LaunchedEffect(activeRow, pitchPx) { scrollY.animateTo(activeRow * pitchPx, Motion.springRow()) }
+    val tops = remember(rows) { rowTops(rows.map { (it as? TitlesRow)?.row?.style }) }
+    val targetPx = with(density) { tops[activeRow.coerceIn(0, tops.size - 1)].dp.toPx() }
+    val scrollY = remember { Animatable(targetPx) }
+    LaunchedEffect(targetPx) { scrollY.animateTo(targetPx, Motion.springRow()) }
     // a new result set starts at its first row; per-row state of old sets is dropped
     LaunchedEffect(rows.map { it.key }) {
         val live = rows.mapTo(HashSet()) { it.key }
@@ -325,7 +339,7 @@ fun SearchScreen(
         } ?: return@LaunchedEffect
         backToPeople = false
         activeRowKey = target.key
-        scrollY.snapTo(rows.indexOf(target) * pitchPx)
+        scrollY.snapTo(with(density) { tops[rows.indexOf(target)].dp.toPx() })
         repeat(10) { withFrameNanos { }; if (runCatching { rowReq(target.key).requestFocus() }.isSuccess) return@LaunchedEffect }
     }
 
@@ -459,9 +473,9 @@ fun SearchScreen(
                         val idx = indexIn(row)
                         Box(
                             Modifier
-                                .offset(y = ROW_ANCHOR + ROW_PITCH * r)
+                                .offset(y = ROW_ANCHOR + tops[r].dp)
                                 .fillMaxWidth()
-                                .height(ROW_PITCH)
+                                .height((tops[r + 1] - tops[r]).dp)
                                 .graphicsLayer { translationY = -scrollY.value }
                                 .onPreviewKeyEvent { e -> onRowKey(e.nativeKeyEvent, r, row) },
                         ) {
@@ -581,14 +595,16 @@ private fun searchPending(ui: SearchUiState): Boolean {
 @Composable
 private fun ResultsSkeleton(style: CardStyle) {
     val landscape = style == CardStyle.LANDSCAPE
+    val h = cardHeight(style)
+    val tops = remember(style) { rowTops(listOf(style, style)) }
     repeat(2) { r ->
         SkeletonRail(
             headingW = if (r == 0) 70.dp else 56.dp,
-            cardW = if (landscape) CARD_HEIGHT * (16f / 9f) else CARD_HEIGHT * (2f / 3f),
-            cardH = CARD_HEIGHT,
+            cardW = if (landscape) h * (16f / 9f) else h * (2f / 3f),
+            cardH = h,
             count = if (landscape) 4 else 8,
             startX = Grid.EdgeX,
-            modifier = Modifier.offset(y = ROW_ANCHOR + ROW_PITCH * r),
+            modifier = Modifier.offset(y = ROW_ANCHOR + tops[r].dp),
         )
     }
 }
