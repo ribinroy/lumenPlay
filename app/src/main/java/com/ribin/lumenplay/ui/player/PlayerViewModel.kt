@@ -277,6 +277,8 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             is com.ribin.lumenplay.core.playback.TrickplayInfo.PlexBif -> "plex bif"
             is com.ribin.lumenplay.core.playback.TrickplayInfo.JellyfinTiles -> "jellyfin tiles ${tp.width}x${tp.height} x${tp.count}"
         }} → ${if (thumbnails == null) "none" else "on"}")
+        previewJob?.cancel()
+        if (thumbnails == null) previewJob = viewModelScope.launch { borrowPreviews(s, loaded, duration) }
         if (m.type == MediaType.EPISODE) viewModelScope.launch { next = r.nextEpisode(s, m).getOrNull() }
         return duration
     }
@@ -935,6 +937,42 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         }
     }
 
+    private var previewJob: Job? = null
+
+    /**
+     * The copy being played has no seek previews (e.g. a Jellyfin library without trickplay):
+     * borrow them from the same title on another server — found like the fallback copy (Home's
+     * merge, the title index, then a provider-id search) — when its running time matches
+     * (within 1 %, at least 3 s), so the frames line up. Read-only GETs only.
+     */
+    private suspend fun borrowPreviews(s: ServerSession, loaded: com.ribin.lumenplay.core.playback.PlaybackItem, duration: Long) {
+        val cur = loaded.item
+        val key = "${Routes.serverKey(s.server)}:${cur.id}"
+        val known = graph.snapshot.value?.find(key) ?: com.ribin.lumenplay.data.TitleIndex.find(key)
+        val servers = graph.serverStore.read()
+        val sources = graph.sources(servers)
+        val versions = runCatching { withContext(Dispatchers.IO) { graph.homeRepository.versionsOf(cur, known, sources) } }.getOrNull().orEmpty()
+        val r = repo ?: return
+        for (v in versions) {
+            if (v.server == s.server) continue
+            val s2 = servers.sessions.firstOrNull { it.server == v.server } ?: continue
+            val other = withContext(Dispatchers.IO) { r.load(s2, v.id) }.getOrNull() ?: continue
+            val src2 = other.sources.firstOrNull { it.trickplay != null } ?: continue
+            val d2 = src2.durationMs ?: other.item.durationMs ?: continue
+            if (duration > 0 && kotlin.math.abs(d2 - duration) > maxOf(3_000L, duration / 100)) {
+                if (BuildConfig.DEV_LOGS) Log.i(TAG, "seek previews: ${s2.server.kind} copy runs ${d2}ms vs ${duration}ms — not borrowed")
+                continue
+            }
+            val t = Thumbnails.create(StreamHttp.client(s2, graph.identity()), s2.baseUrl, src2.trickplay, emptyList()) ?: continue
+            if (item?.item?.key != cur.key) { t.close(); return } // moved on meanwhile
+            thumbnails?.close()
+            thumbnails = t
+            t.prefetch(engine?.player?.currentPosition ?: 0L)
+            if (BuildConfig.DEV_LOGS) Log.i(TAG, "seek previews: borrowed from the ${s2.server.kind} copy")
+            return
+        }
+    }
+
     /** The same title on a server not tried yet (Home's merge, the title index, then a provider-id search). */
     private suspend fun findOtherCopy(s: ServerSession): MediaItem? {
         val key = "${Routes.serverKey(s.server)}:$loadingId"
@@ -960,6 +998,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         reconnectJob?.cancel()
         fallbackJob?.cancel()
         prepareJob?.cancel()
+        previewJob?.cancel()
         engine?.let { it.player.removeListener(listener); it.release() }
         engine = null
         player = null
