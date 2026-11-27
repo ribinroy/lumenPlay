@@ -63,6 +63,20 @@ class HomeRepository(
                 }
             }
 
+        // genre rows: every movie + show library on every server, newest added first
+        val genreJobs: Map<String, kotlinx.coroutines.Deferred<List<MediaItem>>> = keys.filter(HomeRowKeys::isGenre).associateWith { key ->
+            val name = HomeRowKeys.genreName(key).orEmpty()
+            async {
+                sources.map { s ->
+                    async {
+                        libraries.filter { it.server == s.server && (it.kind == LibraryKind.MOVIES || it.kind == LibraryKind.SHOWS) }
+                            .map { lib -> async { call(s, "genre ${lib.id}") { s.genreItems(lib, name) }.orEmpty() } }
+                            .awaitAll().flatten()
+                    }
+                }.awaitAll().flatten()
+            }
+        }
+
         val watching = watchingJob.awaitAll()
         val cw = HomeRowsBuilder.continueWatching(watching.map { it?.continueWatching.orEmpty() })
         val upNext = HomeRowsBuilder.upNext(watching.map { it?.upNext.orEmpty() }, cw)
@@ -70,6 +84,7 @@ class HomeRepository(
         val movies = HomeRowsBuilder.byRelease(moviesJob.awaitAll())
         val shows = HomeRowsBuilder.byRelease(showsJob.awaitAll())
         val libRows = libraryJobs.mapValues { (_, d) -> HomeRowsBuilder.library(d.await()) }
+        val genreRows = genreJobs.mapValues { (_, d) -> HomeRowsBuilder.recentlyAdded(listOf(d.await())) }
 
         val serverNames = sources.map { it.server.kind.label() }.distinct()
         val rows = keys.mapNotNull { key ->
@@ -80,7 +95,9 @@ class HomeRepository(
                 HomeRowKeys.RECENTLY_ADDED -> HomeRow(key, HomeRowKind.RECENTLY_ADDED, "Recently Added", null, CardStyle.PORTRAIT, recent)
                 HomeRowKeys.MOVIES -> HomeRow(key, HomeRowKind.MOVIES, "Movies", "Latest releases", CardStyle.PORTRAIT, movies)
                 HomeRowKeys.SHOWS -> HomeRow(key, HomeRowKind.SHOWS, "Shows", "Latest releases", CardStyle.PORTRAIT, shows)
-                else -> libraries.firstOrNull { HomeRowKeys.library(it) == key }?.let { lib ->
+                else -> if (HomeRowKeys.isGenre(key)) {
+                    HomeRow(key, HomeRowKind.GENRE, HomeRowKeys.genreName(key).orEmpty(), "Genre", CardStyle.PORTRAIT, genreRows[key].orEmpty())
+                } else libraries.firstOrNull { HomeRowKeys.library(it) == key }?.let { lib ->
                     HomeRow(key, HomeRowKind.LIBRARY, lib.title, lib.server.kind.label(), CardStyle.PORTRAIT, libRows[key].orEmpty())
                 }
             }

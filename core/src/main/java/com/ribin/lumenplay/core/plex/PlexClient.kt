@@ -47,10 +47,13 @@ class PlexClient(
         size: Int = 50,
         /** Plex sort, e.g. "addedAt:desc", "originallyAvailableAt:desc"; null = server default (title). */
         sort: String? = null,
+        /** Extra listing filters, e.g. "genre" to a genre key. */
+        filters: Map<String, String> = emptyMap(),
     ): Result<Page<MediaItem>> = get(
         url(session, "library/sections/$sectionId/all") {
             addQueryParameter("includeGuids", "1")
             if (sort != null) addQueryParameter("sort", sort)
+            filters.forEach { (k, v) -> addQueryParameter(k, v) }
         },
         session.token,
         extraHeaders = mapOf(
@@ -58,6 +61,10 @@ class PlexClient(
             "X-Plex-Container-Size" to size.coerceIn(1, 500).toString(),
         ),
     ) { PlexParser.items(it, session.server, start) }
+
+    /** GET /library/sections/{id}/genre → genre title → key (a read-only listing). */
+    suspend fun genres(session: PlexSession, sectionId: String): Result<Map<String, String>> =
+        get(url(session, "library/sections/$sectionId/genre"), session.token) { PlexParser.genres(it) }
 
     /** GET /library/onDeck → Continue Watching. */
     suspend fun onDeck(session: PlexSession, size: Int = 24): Result<List<MediaItem>> = get(

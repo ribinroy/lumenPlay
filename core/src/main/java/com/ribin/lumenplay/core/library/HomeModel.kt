@@ -26,7 +26,7 @@ data class MergedTitle(
 enum class CardStyle { LANDSCAPE, PORTRAIT }
 
 /** The kinds of Home row. Library rows carry the library they show. */
-enum class HomeRowKind { CONTINUE_WATCHING, UP_NEXT, RECENTLY_ADDED, MOVIES, SHOWS, LIBRARY }
+enum class HomeRowKind { CONTINUE_WATCHING, UP_NEXT, RECENTLY_ADDED, MOVIES, SHOWS, LIBRARY, GENRE }
 
 /** A built Home row, ready to render. */
 data class HomeRow(
@@ -69,6 +69,7 @@ object HomeRowKeys {
     const val MOVIES = "movies"
     const val SHOWS = "shows"
     private const val LIBRARY_PREFIX = "lib:"
+    private const val GENRE_PREFIX = "genre:"
 
     val BUILT_IN = listOf(CONTINUE_WATCHING, UP_NEXT, RECENTLY_ADDED, MOVIES, SHOWS)
 
@@ -77,13 +78,24 @@ object HomeRowKeys {
 
     fun isLibrary(key: String) = key.startsWith(LIBRARY_PREFIX)
 
+    /** "genre:Comedy" — every movie + show library on every server, filtered by genre. */
+    fun genre(name: String) = GENRE_PREFIX + name.trim().replace("|", "").replace("=", "")
+
+    fun isGenre(key: String) = key.startsWith(GENRE_PREFIX)
+
+    fun genreName(key: String): String? = if (isGenre(key)) key.removePrefix(GENRE_PREFIX).ifBlank { null } else null
+
     fun kindOf(key: String): HomeRowKind? = when (key) {
         CONTINUE_WATCHING -> HomeRowKind.CONTINUE_WATCHING
         UP_NEXT -> HomeRowKind.UP_NEXT
         RECENTLY_ADDED -> HomeRowKind.RECENTLY_ADDED
         MOVIES -> HomeRowKind.MOVIES
         SHOWS -> HomeRowKind.SHOWS
-        else -> if (isLibrary(key)) HomeRowKind.LIBRARY else null
+        else -> when {
+            isLibrary(key) -> HomeRowKind.LIBRARY
+            isGenre(key) -> HomeRowKind.GENRE
+            else -> null
+        }
     }
 }
 
@@ -100,7 +112,8 @@ data class HomeRowsConfig(val rows: List<RowSetting> = DEFAULT) {
     /** The full ordered list for [libraries]: stored entries first, then new ones with defaults. */
     fun resolve(libraries: List<Library>): List<RowSetting> {
         val available = HomeRowKeys.BUILT_IN + libraries.map(HomeRowKeys::library)
-        val known = rows.filter { it.key in available || HomeRowKeys.isLibrary(it.key) && libraries.isEmpty() }
+        // genre rows exist only once the user added them (Settings → Home screen → Add row)
+        val known = rows.filter { it.key in available || HomeRowKeys.isGenre(it.key) || HomeRowKeys.isLibrary(it.key) && libraries.isEmpty() }
         val seen = known.mapTo(HashSet()) { it.key }
         val added = available.filter { it !in seen }.map { RowSetting(it, defaultEnabled(it)) }
         return known.distinctBy { it.key } + added
@@ -117,7 +130,7 @@ data class HomeRowsConfig(val rows: List<RowSetting> = DEFAULT) {
     companion object {
         val DEFAULT = HomeRowKeys.BUILT_IN.map { RowSetting(it, true) }
 
-        fun defaultEnabled(key: String) = !HomeRowKeys.isLibrary(key)
+        fun defaultEnabled(key: String) = !HomeRowKeys.isLibrary(key) && !HomeRowKeys.isGenre(key)
 
         fun decode(raw: String?): HomeRowsConfig {
             if (raw.isNullOrBlank()) return HomeRowsConfig()

@@ -54,6 +54,18 @@ object PlexParser {
         }
     }
 
+    /** /library/sections/{id}/genre → genre title → filter key (insertion order kept). */
+    fun genres(json: String): Map<String, String> {
+        val dirs = Js.parseObject(json).obj("MediaContainer")?.arr("Directory") ?: return emptyMap()
+        val out = LinkedHashMap<String, String>()
+        dirs.objects().forEach { d ->
+            val title = d.str("title")?.trim()?.takeIf { it.isNotEmpty() } ?: return@forEach
+            val key = d.str("key") ?: d.str("fastKey")?.substringAfter("genre=", "")?.takeIf { it.isNotEmpty() } ?: return@forEach
+            out.putIfAbsent(title, key)
+        }
+        return out
+    }
+
     /** A Metadata listing; [requestedStart] is used when the container has no `offset`. */
     fun items(json: String, server: Server, requestedStart: Int = 0): Page<MediaItem> {
         val mc = Js.parseObject(json).obj("MediaContainer") ?: return Page(emptyList(), requestedStart, 0)

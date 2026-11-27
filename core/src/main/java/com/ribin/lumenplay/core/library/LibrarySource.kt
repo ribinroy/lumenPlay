@@ -44,6 +44,13 @@ interface LibrarySource {
     suspend fun findSame(item: MediaItem): Result<List<MediaItem>>
     /** A playable trailer item id for [item], if any. */
     suspend fun trailer(item: MediaItem): Result<String?>
+
+    /** Genre names used in [library] (for "Add row → Genre"). */
+    suspend fun genres(library: Library): Result<List<String>> = Result.success(emptyList())
+
+    /** Newest-added titles of [genre] in [library]. */
+    suspend fun genreItems(library: Library, genre: String, limit: Int = HomeRowsBuilder.ROW_LIMIT): Result<List<MediaItem>> =
+        Result.success(emptyList())
 }
 
 class PlexLibrarySource(
@@ -122,6 +129,21 @@ class PlexLibrarySource(
 
     override suspend fun children(parentId: String) = client.children(session, parentId)
 
+    // genre title → PMS genre key, per section (PMS filters by key, not by name)
+    private val genreKeys = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
+
+    private suspend fun genreMap(library: Library): Result<Map<String, String>> =
+        genreKeys[library.id]?.let { Result.success(it) }
+            ?: client.genres(session, library.id).onSuccess { genreKeys[library.id] = it }
+
+    override suspend fun genres(library: Library): Result<List<String>> = genreMap(library).map { it.keys.toList() }
+
+    override suspend fun genreItems(library: Library, genre: String, limit: Int): Result<List<MediaItem>> = runCatching {
+        val key = genreMap(library).getOrThrow().entries.firstOrNull { it.key.equals(genre, ignoreCase = true) }?.value
+            ?: return@runCatching emptyList()
+        client.libraryItems(session, library.id, 0, limit, sort = "addedAt:desc", filters = mapOf("genre" to key)).getOrThrow().items
+    }
+
     /** PMS has no provider-id search for new-agent items; versions come from Home's merge. */
     override suspend fun findSame(item: MediaItem): Result<List<MediaItem>> = Result.success(emptyList())
 
@@ -161,6 +183,12 @@ class JellyfinLibrarySource(
             },
             descending = true,
         ).map { page -> page.items.map { it.copy(libraryId = library.id) } }
+
+    override suspend fun genres(library: Library): Result<List<String>> = client.genres(session, library.id)
+
+    override suspend fun genreItems(library: Library, genre: String, limit: Int): Result<List<MediaItem>> =
+        client.libraryItems(session, library.id, 0, limit, sortBy = "DateCreated,SortName", descending = true, genres = genre)
+            .map { page -> page.items.map { it.copy(libraryId = library.id) } }
 
     override suspend fun details(id: String) = client.item(session, id)
 

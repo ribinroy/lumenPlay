@@ -51,9 +51,12 @@ class JellyfinClient(
         descending: Boolean = false,
         /** Restrict to these types; null = movies + series. */
         types: String = "Movie,Series",
+        /** Only items of this genre (by name). */
+        genres: String? = null,
     ): Result<Page<MediaItem>> = get(
         url(session, "Users/${session.userId}/Items") {
             addQueryParameter("ParentId", parentId)
+            if (genres != null) addQueryParameter("Genres", genres)
             addQueryParameter("Recursive", "true")
             addQueryParameter("IncludeItemTypes", types)
             addQueryParameter("Fields", FIELDS)
@@ -64,6 +67,17 @@ class JellyfinClient(
         },
         session.token,
     ) { JellyfinParser.items(it, session.server, start) }
+
+    /** GET /Genres → genre names used in a library (movies + series). */
+    suspend fun genres(session: JellyfinSession, parentId: String): Result<List<String>> = get(
+        url(session, "Genres") {
+            addQueryParameter("UserId", session.userId)
+            addQueryParameter("ParentId", parentId)
+            addQueryParameter("IncludeItemTypes", "Movie,Series")
+            addQueryParameter("SortBy", "SortName")
+        },
+        session.token,
+    ) { JellyfinParser.genres(it) }
 
     /** GET /Users/{uid}/Items/Resume → Continue Watching. */
     suspend fun resume(session: JellyfinSession, limit: Int = 24): Result<List<MediaItem>> = get(

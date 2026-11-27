@@ -37,6 +37,10 @@ object JellyfinParser {
         return Server(ServerKind.JELLYFIN, id, o.str("ServerName") ?: "Jellyfin")
     }
 
+    /** /Genres → names. */
+    fun genres(json: String): List<String> =
+        Js.parseObject(json).arr("Items")?.objects().orEmpty().mapNotNull { it.str("Name")?.trim()?.takeIf { n -> n.isNotEmpty() } }.distinct()
+
     /** /Users/{uid}/Views → libraries. */
     fun views(json: String, server: Server): List<Library> =
         Js.parseObject(json).arr("Items")?.objects().orEmpty().mapNotNull { v ->
