@@ -280,6 +280,8 @@ fun AboutSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
                 if (id == "diagnostics") { HSpace(14.dp); ValuePill("Open", chevron = true) }
             }
         }
+        item(key = "credit") { CreditRow(vm) }
+        items(CREDIT_LINKS, key = { it.first }) { (id, label, url) -> CreditLinkRow(vm, id, label, url) }
     }
 }
 

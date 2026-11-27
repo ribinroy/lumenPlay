@@ -180,6 +180,8 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.8.2")
     implementation("androidx.palette:palette-ktx:1.0.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    // QR codes for the About links (encoder only; R8 keeps just what's used).
+    implementation("com.google.zxing:core:3.5.3")
 
     // Player. Media3 1.4.x is the newest line that builds against compileSdk 34 (1.5+
     // requires compileSdk 35). HLS for server transcodes, OkHttp data source so media
