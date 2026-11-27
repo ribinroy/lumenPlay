@@ -1,0 +1,210 @@
+package com.ribin.lumenplay.core.store
+
+import android.content.Context
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.ribin.lumenplay.core.model.Artwork
+import com.ribin.lumenplay.core.model.JellyfinSession
+import com.ribin.lumenplay.core.model.PlexSession
+import com.ribin.lumenplay.core.model.Server
+import com.ribin.lumenplay.core.model.ServerCapabilities
+import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.model.SignedInUser
+import com.ribin.lumenplay.core.net.trimUrl
+import com.ribin.lumenplay.core.security.SecretBox
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import java.util.UUID
+
+/** Saved Plex server. [token] is plaintext in memory only; stored Keystore-encrypted. */
+data class PlexConfig(
+    val baseUrl: String,
+    val token: String,
+    val machineId: String,
+    val serverName: String,
+    /** Cached signed-in account, for display (refresh via PlexClient.account / PlexAuth.account). */
+    val user: SignedInUser? = null,
+    /** Writes stay OFF unless explicitly verified — the user's Plex access is read-only. */
+    val capabilities: ServerCapabilities = ServerCapabilities.READ_ONLY,
+) {
+    fun ready() = baseUrl.isNotBlank() && token.isNotBlank()
+    fun toSession() = PlexSession(
+        server = Server(ServerKind.PLEX, machineId, serverName.ifBlank { "Plex" }),
+        baseUrl = baseUrl,
+        token = token,
+    )
+    override fun toString() =
+        "PlexConfig(baseUrl=$baseUrl, machineId=$machineId, serverName=$serverName, user=$user, capabilities=$capabilities, token=***)"
+}
+
+/** Saved Jellyfin server + signed-in user. */
+data class JellyfinConfig(
+    val baseUrl: String,
+    val token: String,
+    val userId: String,
+    val userName: String,
+    val serverId: String,
+    val serverName: String,
+    /** Jellyfin user image tag (from /Users/Me PrimaryImageTag), if any. */
+    val avatarTag: String? = null,
+    val capabilities: ServerCapabilities = ServerCapabilities(canWrite = true),
+) {
+    /** Signed-in user for display; avatar is a server-relative image (token goes in a header). */
+    val user: SignedInUser
+        get() = SignedInUser(
+            name = userName,
+            avatar = avatarTag?.let { Artwork("/Users/$userId/Images/Primary", it) },
+        )
+
+    fun ready() = baseUrl.isNotBlank() && token.isNotBlank() && userId.isNotBlank()
+    fun toSession() = JellyfinSession(
+        server = Server(ServerKind.JELLYFIN, serverId, serverName.ifBlank { "Jellyfin" }),
+        baseUrl = baseUrl,
+        token = token,
+        userId = userId,
+    )
+    override fun toString() =
+        "JellyfinConfig(baseUrl=$baseUrl, userId=$userId, userName=$userName, serverId=$serverId, serverName=$serverName, token=***)"
+}
+
+data class StoredServers(
+    val plex: PlexConfig? = null,
+    val jellyfin: JellyfinConfig? = null,
+) {
+    val sessions get() = listOfNotNull(plex?.toSession(), jellyfin?.toSession())
+    val isEmpty get() = plex == null && jellyfin == null
+}
+
+/**
+ * DataStore-backed store for the configured servers (adapted from LumenTV's SettingsStore).
+ * Tokens are AES-GCM encrypted with a Keystore key ([SecretBox]); everything else is plain.
+ * Also owns the per-install device id used as Plex client identifier / Jellyfin DeviceId.
+ */
+class ServerStore(context: Context) {
+    private val appContext = context.applicationContext
+    private val store get() = appContext.serverDataStore
+
+    /** Saved servers; re-emits on every change. Decryption runs off the main thread. */
+    val servers: Flow<StoredServers> = store.data
+        .map { decode(it) }
+        .distinctUntilChanged()
+        .flowOn(Dispatchers.IO)
+
+    suspend fun read(): StoredServers = servers.first()
+
+    /** Stable random id for this install (created on first use). */
+    suspend fun deviceId(): String {
+        store.data.first()[DEVICE_ID]?.let { return it }
+        var id = ""
+        store.edit { p -> id = p[DEVICE_ID] ?: "lumenplay-${UUID.randomUUID()}".also { p[DEVICE_ID] = it } }
+        return id
+    }
+
+    suspend fun savePlex(config: PlexConfig) {
+        val enc = encrypt(config.token.trim())
+        store.edit { p ->
+            p[PLEX_URL] = config.baseUrl.trimUrl()
+            p[PLEX_TOKEN] = enc
+            p[PLEX_MACHINE_ID] = config.machineId
+            p[PLEX_NAME] = config.serverName
+            p[PLEX_USER_NAME] = config.user?.name.orEmpty()
+            p[PLEX_USER_AVATAR] = config.user?.avatarUrl.orEmpty()
+            p[PLEX_CAN_WRITE] = config.capabilities.canWrite
+        }
+    }
+
+    suspend fun saveJellyfin(config: JellyfinConfig) {
+        val enc = encrypt(config.token.trim())
+        store.edit { p ->
+            p[JF_URL] = config.baseUrl.trimUrl()
+            p[JF_TOKEN] = enc
+            p[JF_USER_ID] = config.userId
+            p[JF_USER_NAME] = config.userName
+            p[JF_SERVER_ID] = config.serverId
+            p[JF_SERVER_NAME] = config.serverName
+            p[JF_AVATAR_TAG] = config.avatarTag.orEmpty()
+        }
+    }
+
+    /** Update only the cached display user (e.g. after a background refresh). */
+    suspend fun updatePlexUser(user: SignedInUser) {
+        store.edit { p ->
+            p[PLEX_USER_NAME] = user.name
+            p[PLEX_USER_AVATAR] = user.avatarUrl.orEmpty()
+        }
+    }
+
+    suspend fun updateJellyfinUser(name: String, avatarTag: String?) {
+        store.edit { p ->
+            p[JF_USER_NAME] = name
+            p[JF_AVATAR_TAG] = avatarTag.orEmpty()
+        }
+    }
+
+    suspend fun clearPlex() {
+        store.edit { p ->
+            listOf(PLEX_URL, PLEX_TOKEN, PLEX_MACHINE_ID, PLEX_NAME, PLEX_USER_NAME, PLEX_USER_AVATAR).forEach { p.remove(it) }
+            p.remove(PLEX_CAN_WRITE)
+        }
+    }
+
+    suspend fun clearJellyfin() {
+        store.edit { p ->
+            listOf(JF_URL, JF_TOKEN, JF_USER_ID, JF_USER_NAME, JF_SERVER_ID, JF_SERVER_NAME, JF_AVATAR_TAG).forEach { p.remove(it) }
+        }
+    }
+
+    private suspend fun encrypt(token: String) =
+        kotlinx.coroutines.withContext(Dispatchers.IO) { SecretBox.encrypt(token) }
+
+    private fun decode(p: Preferences): StoredServers {
+        val plex = PlexConfig(
+            baseUrl = p[PLEX_URL].orEmpty(),
+            token = SecretBox.decrypt(p[PLEX_TOKEN].orEmpty()),
+            machineId = p[PLEX_MACHINE_ID].orEmpty(),
+            serverName = p[PLEX_NAME].orEmpty(),
+            user = p[PLEX_USER_NAME]?.takeIf { it.isNotBlank() }?.let {
+                SignedInUser(name = it, avatarUrl = p[PLEX_USER_AVATAR]?.takeIf { a -> a.isNotBlank() })
+            },
+            capabilities = ServerCapabilities(canWrite = p[PLEX_CAN_WRITE] ?: false),
+        ).takeIf { it.ready() }
+        val jellyfin = JellyfinConfig(
+            baseUrl = p[JF_URL].orEmpty(),
+            token = SecretBox.decrypt(p[JF_TOKEN].orEmpty()),
+            userId = p[JF_USER_ID].orEmpty(),
+            userName = p[JF_USER_NAME].orEmpty(),
+            serverId = p[JF_SERVER_ID].orEmpty(),
+            serverName = p[JF_SERVER_NAME].orEmpty(),
+            avatarTag = p[JF_AVATAR_TAG]?.takeIf { it.isNotBlank() },
+        ).takeIf { it.ready() }
+        return StoredServers(plex, jellyfin)
+    }
+
+    private companion object {
+        val DEVICE_ID = stringPreferencesKey("device_id")
+        val PLEX_URL = stringPreferencesKey("plex_url")
+        val PLEX_TOKEN = stringPreferencesKey("plex_token")
+        val PLEX_MACHINE_ID = stringPreferencesKey("plex_machine_id")
+        val PLEX_NAME = stringPreferencesKey("plex_server_name")
+        val PLEX_USER_NAME = stringPreferencesKey("plex_user_name")
+        val PLEX_USER_AVATAR = stringPreferencesKey("plex_user_avatar_url")
+        val PLEX_CAN_WRITE = booleanPreferencesKey("plex_can_write")
+        val JF_AVATAR_TAG = stringPreferencesKey("jellyfin_user_avatar_tag")
+        val JF_URL = stringPreferencesKey("jellyfin_url")
+        val JF_TOKEN = stringPreferencesKey("jellyfin_token")
+        val JF_USER_ID = stringPreferencesKey("jellyfin_user_id")
+        val JF_USER_NAME = stringPreferencesKey("jellyfin_user_name")
+        val JF_SERVER_ID = stringPreferencesKey("jellyfin_server_id")
+        val JF_SERVER_NAME = stringPreferencesKey("jellyfin_server_name")
+    }
+}
+
+// Single DataStore instance per process (DataStore forbids two for the same file).
+private val Context.serverDataStore by preferencesDataStore(name = "lumenplay_servers")

@@ -1,0 +1,83 @@
+package com.ribin.lumenplay.core.net
+
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import okhttp3.Response
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+/**
+ * Shared OkHttp stack for the whole app (API calls AND image loading via Coil). One
+ * dispatcher + one connection pool keeps thread and socket count low on a ~2 GB stick.
+ * Adapted from LumenTV's MediaRepository.kt `Http`.
+ */
+object Http {
+    /** Max JSON body we are willing to read (S5c). */
+    const val MAX_JSON_BYTES: Long = 2L * 1024 * 1024
+
+    /**
+     * Default client: 8s connect/read timeouts, 15s overall per call. The cleartext guard
+     * runs as an application interceptor (fail before connecting) AND a network
+     * interceptor (also catches https -> http redirects).
+     */
+    val client: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(8, TimeUnit.SECONDS)
+        .callTimeout(15, TimeUnit.SECONDS)
+        .addInterceptor(CleartextGuard)
+        .addNetworkInterceptor(CleartextGuard)
+        .build()
+
+    /** Short-timeout probe for reachability checks; shares the pool + dispatcher. */
+    val probe: OkHttpClient = client.newBuilder()
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(4, TimeUnit.SECONDS)
+        .callTimeout(6, TimeUnit.SECONDS)
+        .build()
+}
+
+/**
+ * S4: plain http:// is only allowed to LAN / private hosts (the user's Plex/Jellyfin
+ * box). Anything public must be https, so tokens can't leak over the internet.
+ */
+object CleartextGuard : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val url = chain.request().url
+        if (!url.isHttps && !isPrivateHost(url.host)) {
+            throw IOException("Blocked cleartext HTTP to public host ${url.host}")
+        }
+        return chain.proceed(chain.request())
+    }
+}
+
+/** True for LAN/loopback/link-local addresses and local-only hostnames. */
+fun isPrivateHost(rawHost: String): Boolean {
+    val host = rawHost.lowercase().trim().removePrefix("[").removeSuffix("]")
+    if (host.isEmpty()) return false
+    if (host == "localhost" || host.endsWith(".local") || host.endsWith(".lan") ||
+        host.endsWith(".home.arpa")) return true
+    val v4 = host.split('.')
+    if (v4.size == 4 && v4.all { p -> p.toIntOrNull()?.let { it in 0..255 } == true }) {
+        val a = v4[0].toInt(); val b = v4[1].toInt()
+        return a == 10 || a == 127 ||
+            (a == 172 && b in 16..31) ||
+            (a == 192 && b == 168) ||
+            (a == 169 && b == 254)
+    }
+    if (host.contains(':')) { // IPv6 literal
+        return host == "::1" || host.startsWith("fc") || host.startsWith("fd") ||
+            host.startsWith("fe8") || host.startsWith("fe9") || host.startsWith("fea") || host.startsWith("feb")
+    }
+    // a bare hostname with no dots (e.g. "nas") only resolves on the LAN
+    return !host.contains('.')
+}
+
+/** Read a (JSON) response body, refusing anything over [max] bytes (S5c). */
+fun Response.limitedBody(max: Long = Http.MAX_JSON_BYTES): String {
+    val src = body?.source() ?: return ""
+    if (src.request(max + 1)) throw IOException("Response too large")
+    return src.buffer.readUtf8()
+}
+
+/** Normalise a base URL: strip surrounding whitespace and any trailing slash. */
+fun String.trimUrl(): String = trim().trimEnd('/')
