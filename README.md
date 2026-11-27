@@ -13,6 +13,7 @@ dark-glass design language as its sibling launcher, [LumenTV](https://github.com
 - Titles that exist on both servers become **one card** with both source marks stacked; the Details
   page offers a **version picker** ("4K HDR · Plex" / "1080p · Jellyfin") with an animated switch and remembers your choice.
 - Resume positions follow you across servers; if one copy can't play, LumenPlay **falls back to the other server** and tells you.
+- **Show / hide a server** (Settings → Servers): a hidden server stays signed in but nothing from it is loaded or shown.
 
 **Home**
 - Separate rows for **Continue Watching**, **Up Next**, Recently Added, Movies, Shows, per-library and genre rows,
@@ -31,6 +32,8 @@ dark-glass design language as its sibling launcher, [LumenTV](https://github.com
 - Works hand in hand with LumenTV: LumenTV picks up the servers you signed in to here, and its Continue Watching cards open straight into LumenPlay.
 
 ## Screenshots
+
+_Captured in the debug-only demo mode: every title, poster, server and user below is made up._
 
 | | |
 |---|---|
