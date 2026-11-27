@@ -110,6 +110,10 @@ import java.util.Locale
 fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
     val ui by vm.state.collectAsState()
     val item = ui.item
+    // Settings → Theme music: the title's (or its show's) theme, quietly, while this page is up
+    ThemeMusicEffect(item)
+    val theme = (LocalContext.current.applicationContext as com.ribin.lumenplay.LumenPlayApp).graph.themeMusic
+    val play: (MediaItem, Long) -> Unit = remember(onPlay, theme) { { m, pos -> theme.stopForPlayback(block = false); onPlay(m, pos) } }
     val light = LocalLightweight.current
     val display = LocalAppSettings.current.display
     val primaryFocus = remember { FocusRequester() }
@@ -198,9 +202,9 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
             }
             // a show's buttons wait for its episodes: skeleton pills hold their place
             if (ui.playTarget == null && ui.loading) ButtonsSkeleton(Modifier.padding(start = Grid.EdgeX, top = 19.dp))
-            else Actions(ui, primaryFocus, onPlay, Modifier.padding(start = Grid.EdgeX, top = 19.dp))
+            else Actions(ui, primaryFocus, play, Modifier.padding(start = Grid.EdgeX, top = 19.dp))
             if (ui.versions.size > 1) Versions(ui, vm, Modifier.padding(start = Grid.EdgeX, top = 20.dp))
-            if (ui.episodes.isNotEmpty()) Episodes(ui, onPlay, Modifier.padding(top = 18.dp))
+            if (ui.episodes.isNotEmpty()) Episodes(ui, play, Modifier.padding(top = 18.dp))
             else if (ui.loading && item.type.hasEpisodes()) EpisodesSkeleton(Modifier.padding(top = 18.dp))
             val cast = item.people.take(16)
             if (cast.isNotEmpty()) Cast(item, cast, Modifier.padding(top = 16.dp))

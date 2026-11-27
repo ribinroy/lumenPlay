@@ -69,6 +69,13 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit) {
     val scope = rememberCoroutineScope()
     val view = LocalView.current
 
+    // ── Details theme music never plays over the video ───────────────────────────────
+    DisposableEffect(Unit) {
+        val theme = (ctx.applicationContext as com.ribin.lumenplay.LumenPlayApp).graph.themeMusic
+        theme.stopForPlayback(block = true)
+        onDispose { theme.unblock() }
+    }
+
     // ── video layer: activate while this screen is up ────────────────────────────────
     DisposableEffect(host) {
         host?.active = true

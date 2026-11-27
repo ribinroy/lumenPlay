@@ -59,6 +59,9 @@ class AppGraph(context: Context) {
         }
     }
 
+    /** Details theme songs (one lazily-created audio player for the whole app). */
+    val themeMusic: ThemeMusic by lazy { ThemeMusic(app, this) }
+
     /** Same store (the player reads playback / audio / subtitle prefs through this name). */
     val settings: SettingsStore get() = settingsStore
 
