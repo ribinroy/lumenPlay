@@ -68,6 +68,7 @@ class WatchedLookup(context: Context) {
                 .map { s -> Triple(key(scopeTag, item.key, s), item, s) }
         }.distinctBy { it.first }
         val todo = lock.withLock { jobs.filter { (k) -> cache[k]?.let { now - it.atMs > TTL_MS } ?: true } }
+        if (BuildConfig.DEV_LOGS) Log.i(TAG, "${titles.size} candidates, ${jobs.size} lookups, ${todo.size} to do")
         if (todo.isEmpty()) return
         val gate = Semaphore(PARALLEL)
         val results = coroutineScope {
@@ -118,7 +119,6 @@ class WatchedLookup(context: Context) {
     @Suppress("UNCHECKED_CAST")
     private suspend fun ensureLoaded() {
         if (loaded) return
-        loaded = true
         val disk = withContext(Dispatchers.IO) {
             runCatching {
                 if (!file.exists()) return@runCatching null
@@ -128,6 +128,8 @@ class WatchedLookup(context: Context) {
             }.getOrNull()
         }
         disk?.forEach { (k, e) -> cache.putIfAbsent(k, e) }
+        loaded = true
+        if (BuildConfig.DEV_LOGS) Log.i(TAG, "cache: ${disk?.size ?: 0} from disk")
     }
 
     private suspend fun save() {

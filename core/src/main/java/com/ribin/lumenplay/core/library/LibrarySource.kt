@@ -360,8 +360,24 @@ class JellyfinLibrarySource(
             MediaType.EPISODE -> "Episode"
             else -> return Result.success(emptyList())
         }
-        return client.byProviderIds(session, item.ids, types).map { found ->
-            found.filter { HomeRowsBuilder.sameTitle(it, item) }
+        return client.byProviderIds(session, item.ids, types).mapCatching { found ->
+            val byIds = found.filter { HomeRowsBuilder.sameTitle(it, item) }
+            if (byIds.isNotEmpty()) return@mapCatching byIds
+            // no provider-id hit (the copy here may carry other ids, or the server's id
+            // lookup misses it): search by title, confirmed by ids / title + year, or for an
+            // episode by its show's title + season / episode numbers
+            val norm = { t: String? -> t.orEmpty().lowercase().filter { it.isLetterOrDigit() } }
+            if (item.type == MediaType.EPISODE) {
+                val series = norm(item.seriesTitle).takeIf { it.length >= 2 } ?: return@mapCatching emptyList()
+                val q = item.title.trim().takeIf { it.length >= 2 } ?: return@mapCatching emptyList()
+                client.search(session, q, types, 20).getOrThrow().filter {
+                    it.type == MediaType.EPISODE && norm(it.seriesTitle) == series &&
+                        it.seasonNumber == item.seasonNumber && it.episodeNumber == item.episodeNumber
+                }
+            } else {
+                val q = item.title.trim().takeIf { it.length >= 2 } ?: return@mapCatching emptyList()
+                client.search(session, q, types, 10).getOrThrow().filter { HomeRowsBuilder.sameTitle(it, item) }
+            }
         }
     }
 

@@ -124,6 +124,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                     .filter { it.kind == HomeRowKind.CONTINUE_WATCHING || it.kind == HomeRowKind.UP_NEXT }
                     .flatMap { it.items }
                 val sources = graph.sources(s).filter { src -> shown.value?.contains(src.server) != false }
+                if (BuildConfig.DEV_LOGS) Log.i(TAG, "watched lookups: ${candidates.size} candidates on ${sources.size} servers")
                 if (sources.size > 1) graph.watchedLookup.lookUp(tag(s), candidates, sources)
             }
         }
