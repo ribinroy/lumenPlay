@@ -246,6 +246,14 @@ enum class ClockFormat(override val id: String, override val label: String) : Ch
     H24("24", "24-hour"),
 }
 
+/** Idle time on Home / Movies / Shows before the ambient screensaver fades in. */
+enum class ScreensaverDelay(override val id: String, override val label: String, val minutes: Int) : Choice {
+    OFF("off", "Off", 0),
+    MIN_2("2", "After 2 minutes", 2),
+    MIN_5("5", "After 5 minutes", 5),
+    MIN_10("10", "After 10 minutes", 10),
+}
+
 data class DisplaySettings(
     val ambientBackground: Boolean = true,
     val backdrops: Boolean = true,
@@ -263,6 +271,8 @@ data class DisplaySettings(
      * navigation stay identical.
      */
     val lightweightMode: Boolean = false,
+    /** Ambient screensaver (backdrops from your libraries + clock); never during playback. */
+    val screensaver: ScreensaverDelay = ScreensaverDelay.MIN_5,
 )
 
 data class HomeSettings(

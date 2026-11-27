@@ -79,6 +79,7 @@ android {
         buildConfigField("String", "DEV_PLEX_URL", javaString(""))
         buildConfigField("String", "DEV_PLEX_TOKEN", javaString(""))
         buildConfigField("boolean", "DEV_LOGS", "false")
+        buildConfigField("int", "SCREENSAVER_DEBUG_SECONDS", "0")
     }
 
     signingConfigs {
@@ -105,6 +106,7 @@ android {
             buildConfigField("String", "DEV_PLEX_URL", javaString(""))
             buildConfigField("String", "DEV_PLEX_TOKEN", javaString(""))
             buildConfigField("boolean", "DEV_LOGS", "false")
+            buildConfigField("int", "SCREENSAVER_DEBUG_SECONDS", "0")
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
@@ -124,6 +126,10 @@ android {
             // isDebuggable is false (AOT speed), so BuildConfig.DEBUG is false too: dev logging
             // keys off this flag instead. Never logs tokens.
             buildConfigField("boolean", "DEV_LOGS", "true")
+            // Testing aid: `-PscreensaverSeconds=20` (or SCREENSAVER_SECONDS in dev.properties)
+            // starts the screensaver after that many idle seconds instead of minutes. 0 = off.
+            buildConfigField("int", "SCREENSAVER_DEBUG_SECONDS",
+                ((project.findProperty("screensaverSeconds") as String?) ?: devProps.getProperty("SCREENSAVER_SECONDS") ?: "0").trim().toIntOrNull()?.coerceAtLeast(0)?.toString() ?: "0")
             // Non-debuggable lets ART AOT-compile it (speed-profile + the bundled Compose
             // baseline profiles) instead of JIT-only interpreted debug mode — much faster
             // cold start on the stick. Flip to true temporarily to attach a debugger / run-as.

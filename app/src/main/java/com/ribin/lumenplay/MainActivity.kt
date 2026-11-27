@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import com.ribin.lumenplay.ui.components.NavInput
 import com.ribin.lumenplay.ui.nav.LumenPlayRoot
+import com.ribin.lumenplay.ui.screensaver.Idle
 import com.ribin.lumenplay.ui.search.VoiceSearch
 
 /** Single activity: everything is Compose navigation (see LumenPlayRoot). */
@@ -31,6 +32,8 @@ class MainActivity : ComponentActivity() {
 
     /** Record real D-pad presses: the nav chime only sounds for user moves. */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // any key wakes the screensaver and is swallowed (never also an action)
+        if (Idle.onKey(event)) return true
         if (event.keyCode in VOICE_KEYS && VoiceSearch.keyEnabled) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) startVoiceSearch()
             return true
@@ -48,6 +51,8 @@ class MainActivity : ComponentActivity() {
 
     /** Remote scroll wheels / mice: each notch steps the focus like a D-pad press (LumenTV). */
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        if (Idle.asleep.value) { Idle.onInput(); return true }
+        Idle.onInput()
         if (ev.action == MotionEvent.ACTION_SCROLL) {
             val v = ev.getAxisValue(MotionEvent.AXIS_VSCROLL)
             val h = ev.getAxisValue(MotionEvent.AXIS_HSCROLL)

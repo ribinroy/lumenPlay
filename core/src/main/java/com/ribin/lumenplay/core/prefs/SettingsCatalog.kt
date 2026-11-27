@@ -166,6 +166,8 @@ object SettingsCatalog {
             "Plex “Play theme music” · Jellyfin “Theme songs”"),
         s(Prefs.SHOW_CLOCK, "Clock", null, "LumenTV clock"),
         s(Prefs.CLOCK, "Clock format", null, "Android system 12/24-hour", enabledWhen = { it.display.showClock }),
+        s(Prefs.SCREENSAVER, "Screensaver", "Backdrops from your libraries with the clock when Home sits idle. Never during playback.",
+            "Android TV ambient mode"),
     )
 
     /** Shown under the Home-row editor. */

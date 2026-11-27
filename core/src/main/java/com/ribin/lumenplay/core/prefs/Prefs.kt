@@ -69,6 +69,7 @@ object Prefs {
     val SHOW_CLOCK = BoolPref("display.show_clock") { it.display.showClock }
     val CLOCK = ChoicePref("display.clock", ClockFormat.entries) { it.display.clock }
     val LIGHTWEIGHT = BoolPref("display.lightweight") { it.display.lightweightMode }
+    val SCREENSAVER = ChoicePref("display.screensaver", ScreensaverDelay.entries) { it.display.screensaver }
 
     // Home
     val NEXT_UP_DAYS = IntPref("home.next_up_days", listOf(30, 90, 180, 365, 0), { if (it == 0) "Unlimited" else "$it days" }) { it.home.nextUpMaxDays }
@@ -96,7 +97,7 @@ object Prefs {
         PLAY_DEFAULT_TRACK, NIGHT_MODE, BOOST,
         SUB_MODE, SUB_LANGUAGES, SUB_SIZE, SUB_COLOR, SUB_BACKGROUND, SUB_EDGE, SUB_BOLD, SUB_POSITION, SUB_BURN_IN,
         AMBIENT, BACKDROPS, CARD_ART, WATCHED_BADGES, BLUR_UNWATCHED, HIDE_SUMMARIES, THEME_MUSIC,
-        SHOW_CLOCK, CLOCK, LIGHTWEIGHT,
+        SHOW_CLOCK, CLOCK, LIGHTWEIGHT, SCREENSAVER,
         NEXT_UP_DAYS, NEXT_UP_REWATCH, HIDE_WATCHED,
         NAV_SOUND, NAV_VOLUME,
         PLEX_CONNECTION, JELLYFIN_CONNECTION, JELLYFIN_REPORT_PROGRESS, PREFERRED_SOURCE,
@@ -167,6 +168,7 @@ object SettingsCodec {
                 showClock = SHOW_CLOCK.read(p),
                 clock = CLOCK.read(p),
                 lightweightMode = LIGHTWEIGHT.read(p),
+                screensaver = SCREENSAVER.read(p),
             ),
             home = HomeSettings(
                 nextUpMaxDays = NEXT_UP_DAYS.read(p),

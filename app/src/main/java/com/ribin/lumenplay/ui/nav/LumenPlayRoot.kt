@@ -39,6 +39,8 @@ import com.ribin.lumenplay.ui.browse.BrowseViewModel
 import com.ribin.lumenplay.ui.search.SearchScreen
 import com.ribin.lumenplay.ui.search.SearchViewModel
 import com.ribin.lumenplay.ui.search.VoiceSearch
+import com.ribin.lumenplay.ui.screensaver.ScreensaverHost
+import androidx.compose.ui.draw.drawWithContent
 import com.ribin.lumenplay.ui.components.rememberNavSound
 import com.ribin.lumenplay.ui.details.DetailsScreen
 import com.ribin.lumenplay.ui.details.DetailsViewModel
@@ -93,14 +95,14 @@ fun LumenPlayRoot(graph: AppGraph) {
                 // brief: DataStore + seed + settings (black, like the window) — never a flash of
                 // the wrong lightweight / sound state
                 if (!seeded || s == null || !settingsLoaded) return@DesignCanvas
-                AppNav(startAtOnboarding = s.isEmpty, configured = !s.isEmpty)
+                AppNav(startAtOnboarding = s.isEmpty, configured = !s.isEmpty, videoActive = videoHost.active)
             }
         }
     }
 }
 
 @Composable
-private fun AppNav(startAtOnboarding: Boolean, configured: Boolean) {
+private fun AppNav(startAtOnboarding: Boolean, configured: Boolean, videoActive: Boolean) {
     val nav = rememberNavController()
     val start = remember { if (startAtOnboarding) Routes.ONBOARDING else Routes.HOME }
     val slidePx = with(LocalDensity.current) { 24.dp.roundToPx() }
@@ -139,7 +141,13 @@ private fun AppNav(startAtOnboarding: Boolean, configured: Boolean) {
     LaunchedEffect(route) { VoiceSearch.keyEnabled = route != null && route != Routes.PLAYER && route != Routes.ONBOARDING }
     LaunchedEffect(Unit) { VoiceSearch.openRequests.collect { openTab(NavTab.SEARCH) } }
 
+    // ambient screensaver: only on the browsing screens, never with video up
+    val screensaverOk = !videoActive && (route == Routes.HOME || route == Routes.MOVIES || route == Routes.SHOWS)
+    var covered by remember { mutableStateOf(false) }
+
     Box(Modifier.fillMaxSize()) {
+        // fully hidden under the screensaver: skip drawing the screens underneath
+        Box(Modifier.fillMaxSize().drawWithContent { if (!covered) drawContent() }) {
         NavHost(
             navController = nav,
             startDestination = start,
@@ -222,5 +230,7 @@ private fun AppNav(startAtOnboarding: Boolean, configured: Boolean) {
                 PlayerScreen(viewModel(), onExit = { nav.popBackStack() })
             }
         }
+        }
+        ScreensaverHost(enabled = screensaverOk, onCovered = { covered = it })
     }
 }
