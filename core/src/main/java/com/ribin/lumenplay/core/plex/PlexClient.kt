@@ -45,8 +45,13 @@ class PlexClient(
         sectionId: String,
         start: Int = 0,
         size: Int = 50,
+        /** Plex sort, e.g. "addedAt:desc", "originallyAvailableAt:desc"; null = server default (title). */
+        sort: String? = null,
     ): Result<Page<MediaItem>> = get(
-        url(session, "library/sections/$sectionId/all") { addQueryParameter("includeGuids", "1") },
+        url(session, "library/sections/$sectionId/all") {
+            addQueryParameter("includeGuids", "1")
+            if (sort != null) addQueryParameter("sort", sort)
+        },
         session.token,
         extraHeaders = mapOf(
             "X-Plex-Container-Start" to start.coerceAtLeast(0).toString(),
@@ -59,6 +64,16 @@ class PlexClient(
         url(session, "library/onDeck") { addQueryParameter("includeGuids", "1") },
         session.token,
         extraHeaders = mapOf("X-Plex-Container-Start" to "0", "X-Plex-Container-Size" to size.toString()),
+    ) { PlexParser.items(it, session.server).items }
+
+    /**
+     * GET /library/recentlyAdded → newest additions across all libraries (movies, plus
+     * seasons / episodes for shows — callers fold those into their show).
+     */
+    suspend fun recentlyAdded(session: PlexSession, size: Int = 40): Result<List<MediaItem>> = get(
+        url(session, "library/recentlyAdded") { addQueryParameter("includeGuids", "1") },
+        session.token,
+        extraHeaders = mapOf("X-Plex-Container-Start" to "0", "X-Plex-Container-Size" to size.coerceIn(1, 200).toString()),
     ) { PlexParser.items(it, session.server).items }
 
     /** GET /library/metadata/{id}?includeGuids=1 → full item details. */

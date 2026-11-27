@@ -6,6 +6,9 @@ import com.ribin.lumenplay.core.model.Library
 import com.ribin.lumenplay.core.model.LibraryKind
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.core.model.MediaVersion
+import com.ribin.lumenplay.core.model.Person
+import com.ribin.lumenplay.core.model.PersonKind
 import com.ribin.lumenplay.core.model.Page
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
@@ -106,8 +109,99 @@ object JellyfinParser {
                 else -> null
             },
             episodeNumber = if (isEpisode) o.int("IndexNumber") else null,
+            seasonId = if (isEpisode) o.str("SeasonId") else null,
+            genres = o.arr("Genres")?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf { g -> g.isNotBlank() } }.orEmpty(),
+            contentRating = o.str("OfficialRating"),
+            releaseDate = o.str("PremiereDate")?.take(10)?.takeIf { it.length == 10 },
+            addedAtMs = isoMillis(o.str("DateCreated")),
+            lastPlayedAtMs = isoMillis(user?.str("LastPlayedDate")),
+            libraryId = null,
+            versions = o.arr("MediaSources")?.objects()?.map(::version)
+                ?: listOfNotNull(listVersion(o)),
+            people = o.arr("People")?.objects()?.mapNotNull(::person).orEmpty(),
+            hasLocalTrailer = (o.int("LocalTrailerCount") ?: 0) > 0,
+            unwatchedCount = if (type == MediaType.SERIES || type == MediaType.SEASON) user?.int("UnplayedItemCount") else null,
         )
     }
+
+    /** Listing items carry Width/Height but no MediaSources: resolution only. */
+    private fun listVersion(o: JsonObject): MediaVersion? {
+        val res = resolutionLabel(o.int("Width"), o.int("Height")) ?: return null
+        return MediaVersion(resolution = res)
+    }
+
+    /** A Jellyfin MediaSource → version info. */
+    fun version(src: JsonObject): MediaVersion {
+        val streams = src.arr("MediaStreams")?.objects().orEmpty()
+        val video = streams.firstOrNull { it.str("Type") == "Video" }
+        val defaultAudio = src.int("DefaultAudioStreamIndex")
+        val audios = streams.filter { it.str("Type") == "Audio" }
+        val audio = audios.firstOrNull { defaultAudio != null && it.int("Index") == defaultAudio }
+            ?: audios.firstOrNull { it.bool("IsDefault") == true } ?: audios.firstOrNull()
+        val rangeType = video?.str("VideoRangeType")?.uppercase().orEmpty()
+        val hdr = when {
+            rangeType.startsWith("DOVI") -> "DV"
+            rangeType.startsWith("HDR10") -> "HDR10"
+            rangeType == "HLG" -> "HLG"
+            video?.str("VideoRange")?.uppercase() == "HDR" -> "HDR"
+            else -> null
+        }
+        val atmos = audio?.let { a ->
+            listOfNotNull(a.str("Profile"), a.str("DisplayTitle"), a.str("Title")).any { it.contains("atmos", ignoreCase = true) }
+        } ?: false
+        return MediaVersion(
+            id = src.str("Id"),
+            resolution = resolutionLabel(video?.int("Width"), video?.int("Height")),
+            hdr = hdr,
+            audio = if (atmos) "Atmos" else com.ribin.lumenplay.core.plex.PlexParser.channelsLabel(audio?.int("Channels")),
+            videoCodec = video?.str("Codec"),
+            container = src.str("Container"),
+            sizeBytes = src.long("Size")?.takeIf { it > 0 },
+        )
+    }
+
+    fun resolutionLabel(width: Int?, height: Int?): String? {
+        val w = width ?: 0
+        val h = height ?: 0
+        return when {
+            w >= 3200 || h >= 1600 -> "4K"
+            w >= 1800 || h >= 800 -> "1080p"
+            w >= 1200 || h >= 600 -> "720p"
+            w > 0 || h > 0 -> "SD"
+            else -> null
+        }
+    }
+
+    private fun person(p: JsonObject): Person? {
+        val name = p.str("Name") ?: return null
+        val kind = when (p.str("Type")) {
+            "Actor", "GuestStar" -> PersonKind.ACTOR
+            "Director" -> PersonKind.DIRECTOR
+            "Writer" -> PersonKind.WRITER
+            "Producer" -> PersonKind.PRODUCER
+            else -> PersonKind.OTHER
+        }
+        val id = p.str("Id")
+        return Person(
+            name = name,
+            role = p.str("Role") ?: if (kind == PersonKind.DIRECTOR) "Director" else null,
+            kind = kind,
+            photo = if (id != null) p.str("PrimaryImageTag")?.let { Artwork(imagePath(id, "Primary"), it) } else null,
+        )
+    }
+
+    /** Jellyfin ISO-8601 timestamps ("2024-05-01T18:22:03.1234567Z") → epoch ms. */
+    fun isoMillis(value: String?): Long? {
+        if (value.isNullOrBlank() || value.startsWith("0001-")) return null
+        return runCatching { java.time.Instant.parse(value).toEpochMilli() }
+            .recoverCatching { java.time.OffsetDateTime.parse(value).toInstant().toEpochMilli() }
+            .recoverCatching { java.time.LocalDateTime.parse(value).toInstant(java.time.ZoneOffset.UTC).toEpochMilli() }
+            .getOrNull()
+    }
+
+    /** A bare BaseItemDto array (e.g. /Users/{uid}/Items/Latest). */
+    fun itemArray(json: String, server: Server): List<MediaItem> =
+        Js.parseArray(json).objects().mapNotNull { item(it, server) }
 
     /** `ProviderIds` ({"Imdb": "tt…", "Tmdb": "…", "Tvdb": "…"}), keys case-insensitive. */
     fun externalIds(o: JsonObject): ExternalIds {

@@ -1,0 +1,14 @@
+{"MediaContainer":{"size":1,"Metadata":[
+ {"ratingKey":"501","type":"movie","title":"Example Movie","year":2024,"summary":"A test.",
+  "contentRating":"PG-13","originallyAvailableAt":"2024-03-01","addedAt":1700000000,"lastViewedAt":1700500000,
+  "librarySectionID":1,"duration":10000000,"viewOffset":4000000,"thumb":"/library/metadata/501/thumb/1",
+  "art":"/library/metadata/501/art/1","primaryExtraKey":"/library/metadata/777",
+  "Genre":[{"tag":"Science Fiction"},{"tag":"Adventure"}],
+  "Guid":[{"id":"imdb://tt1111111"},{"id":"tmdb://2222"}],
+  "Media":[{"id":9001,"videoResolution":"4k","height":2160,"audioChannels":8,"videoCodec":"hevc","container":"mkv",
+    "Part":[{"id":9002,"size":58200000000,"Stream":[
+      {"streamType":1,"codec":"hevc","colorTrc":"smpte2084"},
+      {"streamType":2,"codec":"truehd","channels":8,"displayTitle":"English (TrueHD 7.1 Atmos)","selected":true}]}]},
+   {"id":9003,"videoResolution":"1080","audioChannels":6,"container":"mp4","Part":[{"id":9004,"size":12000000000}]}],
+  "Role":[{"tag":"Actor One","role":"Hero","thumb":"https://metadata-static.plex.tv/a.jpg"},{"tag":"Actor Two","role":"Villain","thumb":"/library/people/2"}],
+  "Director":[{"tag":"Some Director"}]}]}}

@@ -1,0 +1,9 @@
+{"MediaContainer":{"size":3,"Metadata":[
+ {"ratingKey":"303","type":"episode","title":"Pilot","grandparentTitle":"Example Show","grandparentRatingKey":"202","parentRatingKey":"201",
+  "parentIndex":1,"index":2,"duration":2400000,"viewOffset":600000,"lastViewedAt":1700000300,
+  "grandparentThumb":"/library/metadata/202/thumb/1","grandparentArt":"/library/metadata/202/art/1",
+  "Guid":[{"id":"imdb://tt0000303"}]},
+ {"ratingKey":"501","type":"movie","title":"Example Movie","duration":10000000,"viewOffset":4000000,"lastViewedAt":1700000100,
+  "Guid":[{"id":"imdb://tt1111111"}]},
+ {"ratingKey":"404","type":"episode","title":"Next Up Ep","grandparentTitle":"Other Show","grandparentRatingKey":"402","parentRatingKey":"401",
+  "parentIndex":2,"index":1,"duration":2400000}]}}

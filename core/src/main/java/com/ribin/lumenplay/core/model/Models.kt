@@ -13,7 +13,7 @@ data class Server(
     val kind: ServerKind,
     val id: String,
     val name: String,
-)
+) : java.io.Serializable
 
 /** Everything needed to call a server: where it is and who we are. */
 sealed interface ServerSession {
@@ -47,7 +47,7 @@ data class Library(
     val id: String,
     val title: String,
     val kind: LibraryKind,
-)
+) : java.io.Serializable
 
 enum class MediaType { MOVIE, SERIES, SEASON, EPISODE, OTHER }
 
@@ -56,7 +56,7 @@ data class ExternalIds(
     val imdb: String? = null,
     val tmdb: String? = null,
     val tvdb: String? = null,
-) {
+) : java.io.Serializable {
     val isEmpty: Boolean get() = imdb == null && tmdb == null && tvdb == null
 
     /** True when both items share at least one provider id. */
@@ -86,7 +86,7 @@ data class ExternalIds(
 data class Artwork(
     val path: String,
     val tag: String? = null,
-)
+) : java.io.Serializable
 
 /** A fetchable image: URL without credentials + the headers that carry them. */
 data class ImageRequest(
@@ -95,6 +95,35 @@ data class ImageRequest(
 ) {
     override fun toString() = "ImageRequest(url=$url, headers=${headers.keys})"
 }
+
+/** One playable file/version of a title (Plex Media / Jellyfin MediaSource), for chips + version picker. */
+data class MediaVersion(
+    val id: String? = null,
+    /** "4K", "1080p", "720p", "SD"… */
+    val resolution: String? = null,
+    /** "HDR10", "HLG", "DV" — null for SDR / unknown. */
+    val hdr: String? = null,
+    /** "Atmos", "5.1", "7.1", "Stereo"… */
+    val audio: String? = null,
+    val videoCodec: String? = null,
+    val container: String? = null,
+    val sizeBytes: Long? = null,
+) : java.io.Serializable
+
+enum class PersonKind { ACTOR, DIRECTOR, WRITER, PRODUCER, OTHER }
+
+/**
+ * Cast / crew. [photoUrl] is an absolute https URL that needs no token (Plex metadata
+ * agents host people images on metadata-static.plex.tv); [photo] is a server-relative
+ * image (Jellyfin person image — fetch via `ArtworkUrls`, token in a header).
+ */
+data class Person(
+    val name: String,
+    val role: String? = null,
+    val kind: PersonKind = PersonKind.ACTOR,
+    val photoUrl: String? = null,
+    val photo: Artwork? = null,
+) : java.io.Serializable
 
 data class MediaItem(
     val server: Server,
@@ -119,7 +148,30 @@ data class MediaItem(
     val seriesId: String? = null,
     val seasonNumber: Int? = null,
     val episodeNumber: Int? = null,
-) {
+    /** Season id (episodes only): Plex parentRatingKey / Jellyfin SeasonId. */
+    val seasonId: String? = null,
+    val genres: List<String> = emptyList(),
+    /** "PG-13", "TV-MA"… */
+    val contentRating: String? = null,
+    /** ISO date "yyyy-MM-dd" of first release, if known. */
+    val releaseDate: String? = null,
+    /** When it was added to the library (epoch ms). */
+    val addedAtMs: Long? = null,
+    /** When the signed-in user last played it (epoch ms). */
+    val lastPlayedAtMs: Long? = null,
+    /** Library (Plex section / Jellyfin view) the item belongs to, when the server says. */
+    val libraryId: String? = null,
+    /** Files / versions (details responses carry the most info; listings at least resolution). */
+    val versions: List<MediaVersion> = emptyList(),
+    /** Cast & crew (details responses only). */
+    val people: List<Person> = emptyList(),
+    /** Server-side id of a playable trailer, if the server has one (Plex primary extra). */
+    val trailerId: String? = null,
+    /** Jellyfin: the item has local trailers (fetch them via the client). */
+    val hasLocalTrailer: Boolean = false,
+    /** Episodes left to watch (series / seasons), if known. */
+    val unwatchedCount: Int? = null,
+) : java.io.Serializable {
     /** Watched fraction 0..1 (0 when unknown). */
     val progress: Float
         get() {
@@ -150,7 +202,7 @@ data class SignedInUser(
     val name: String,
     val avatarUrl: String? = null,
     val avatar: Artwork? = null,
-)
+) : java.io.Serializable
 
 /**
  * What LumenPlay may do on a server. Writes (progress reports, scrobble / mark watched) are

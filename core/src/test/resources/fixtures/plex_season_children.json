@@ -1,0 +1,4 @@
+{"MediaContainer":{"size":3,"Metadata":[
+ {"ratingKey":"301","type":"episode","title":"One","grandparentTitle":"Example Show","grandparentRatingKey":"202","parentRatingKey":"201","parentIndex":1,"index":1,"viewCount":1},
+ {"ratingKey":"303","type":"episode","title":"Pilot","grandparentTitle":"Example Show","grandparentRatingKey":"202","parentRatingKey":"201","parentIndex":1,"index":2,"viewOffset":600000},
+ {"ratingKey":"304","type":"episode","title":"Three","grandparentTitle":"Example Show","grandparentRatingKey":"202","parentRatingKey":"201","parentIndex":1,"index":3,"thumb":"/library/metadata/304/thumb/1"}]}}

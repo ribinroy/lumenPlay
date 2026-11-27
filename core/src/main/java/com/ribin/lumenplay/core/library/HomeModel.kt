@@ -1,0 +1,132 @@
+package com.ribin.lumenplay.core.library
+
+import com.ribin.lumenplay.core.model.Library
+import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.Server
+import com.ribin.lumenplay.core.model.ServerKind
+
+/**
+ * One title as shown on Home: the [primary] item (the card + default playback source) and
+ * every [versions] entry that is the same title on another server / library (matched by
+ * IMDb / TMDb / TVDb ids). [versions] always contains [primary] first.
+ */
+data class MergedTitle(
+    val primary: MediaItem,
+    val versions: List<MediaItem> = listOf(primary),
+) : java.io.Serializable {
+    val key: String get() = primary.key
+
+    /** Servers other than the primary's that also have this title. */
+    val alsoOn: List<Server> get() = versions.drop(1).map { it.server }.distinct().filter { it != primary.server }
+
+    fun versionOn(kind: ServerKind): MediaItem? = versions.firstOrNull { it.server.kind == kind }
+}
+
+/** How a row's cards are shaped. */
+enum class CardStyle { LANDSCAPE, PORTRAIT }
+
+/** The kinds of Home row. Library rows carry the library they show. */
+enum class HomeRowKind { CONTINUE_WATCHING, UP_NEXT, RECENTLY_ADDED, MOVIES, SHOWS, LIBRARY }
+
+/** A built Home row, ready to render. */
+data class HomeRow(
+    /** Stable id (also the config key): see [HomeRowKeys]. */
+    val key: String,
+    val kind: HomeRowKind,
+    val title: String,
+    val subtitle: String?,
+    val style: CardStyle,
+    val items: List<MergedTitle>,
+) : java.io.Serializable
+
+/** Everything Home shows, from one load across all servers. */
+data class HomeSnapshot(
+    val rows: List<HomeRow>,
+    /** Every library on every configured server (for Settings → Home rows). */
+    val libraries: List<Library> = emptyList(),
+    /** Servers that failed to answer during this load (rows may be partial). */
+    val failedServers: List<Server> = emptyList(),
+    val loadedAtMs: Long = 0L,
+) : java.io.Serializable {
+    /** Lookup by any version's key → its merged title (for Details' version picker). */
+    @Transient private var indexCache: Map<String, MergedTitle>? = null
+
+    fun find(key: String): MergedTitle? {
+        val idx = indexCache ?: buildMap {
+            rows.forEach { r -> r.items.forEach { t -> t.versions.forEach { v -> putIfAbsent(v.key, t) } } }
+        }.also { indexCache = it }
+        return idx[key]
+    }
+
+    val isEmpty: Boolean get() = rows.all { it.items.isEmpty() }
+}
+
+/** Row keys used both for built rows and the persisted row configuration. */
+object HomeRowKeys {
+    const val CONTINUE_WATCHING = "continue_watching"
+    const val UP_NEXT = "up_next"
+    const val RECENTLY_ADDED = "recently_added"
+    const val MOVIES = "movies"
+    const val SHOWS = "shows"
+    private const val LIBRARY_PREFIX = "lib:"
+
+    val BUILT_IN = listOf(CONTINUE_WATCHING, UP_NEXT, RECENTLY_ADDED, MOVIES, SHOWS)
+
+    /** "lib:PLEX:<serverId>:<libraryId>". */
+    fun library(lib: Library) = "$LIBRARY_PREFIX${lib.server.kind}:${lib.server.id}:${lib.id}"
+
+    fun isLibrary(key: String) = key.startsWith(LIBRARY_PREFIX)
+
+    fun kindOf(key: String): HomeRowKind? = when (key) {
+        CONTINUE_WATCHING -> HomeRowKind.CONTINUE_WATCHING
+        UP_NEXT -> HomeRowKind.UP_NEXT
+        RECENTLY_ADDED -> HomeRowKind.RECENTLY_ADDED
+        MOVIES -> HomeRowKind.MOVIES
+        SHOWS -> HomeRowKind.SHOWS
+        else -> if (isLibrary(key)) HomeRowKind.LIBRARY else null
+    }
+}
+
+/** One entry of the user's Home row configuration. */
+data class RowSetting(val key: String, val enabled: Boolean)
+
+/**
+ * The user's ordered Home rows (Settings edits this). Rows not mentioned yet (new
+ * libraries, or a fresh install) are appended with their default: built-ins on, per-library
+ * rows off (Movies / Shows already cover them).
+ */
+data class HomeRowsConfig(val rows: List<RowSetting> = DEFAULT) {
+
+    /** The full ordered list for [libraries]: stored entries first, then new ones with defaults. */
+    fun resolve(libraries: List<Library>): List<RowSetting> {
+        val available = HomeRowKeys.BUILT_IN + libraries.map(HomeRowKeys::library)
+        val known = rows.filter { it.key in available || HomeRowKeys.isLibrary(it.key) && libraries.isEmpty() }
+        val seen = known.mapTo(HashSet()) { it.key }
+        val added = available.filter { it !in seen }.map { RowSetting(it, defaultEnabled(it)) }
+        return known.distinctBy { it.key } + added
+    }
+
+    /** Ordered keys of the rows to show. */
+    fun enabledKeys(libraries: List<Library>): List<String> = resolve(libraries).filter { it.enabled }.map { it.key }
+
+    fun isEnabled(key: String): Boolean = rows.firstOrNull { it.key == key }?.enabled ?: defaultEnabled(key)
+
+    /** Persisted form: "key=1|key=0|…" (keys never contain "|" or "="). */
+    fun encode(): String = rows.joinToString("|") { "${it.key}=${if (it.enabled) 1 else 0}" }
+
+    companion object {
+        val DEFAULT = HomeRowKeys.BUILT_IN.map { RowSetting(it, true) }
+
+        fun defaultEnabled(key: String) = !HomeRowKeys.isLibrary(key)
+
+        fun decode(raw: String?): HomeRowsConfig {
+            if (raw.isNullOrBlank()) return HomeRowsConfig()
+            val rows = raw.split('|').mapNotNull { e ->
+                val k = e.substringBeforeLast('=', "")
+                val v = e.substringAfterLast('=', "")
+                if (k.isBlank() || (v != "1" && v != "0")) null else RowSetting(k, v == "1")
+            }.distinctBy { it.key }
+            return if (rows.isEmpty()) HomeRowsConfig() else HomeRowsConfig(rows)
+        }
+    }
+}

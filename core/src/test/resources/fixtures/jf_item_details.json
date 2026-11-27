@@ -1,0 +1,9 @@
+{"Id":"m1","Name":"Example Movie","Type":"Movie","ProductionYear":2024,"OfficialRating":"PG-13",
+ "PremiereDate":"2024-03-01T00:00:00.0000000Z","DateCreated":"2024-05-01T18:22:03.1234567Z",
+ "Genres":["Sci-Fi","Adventure"],"LocalTrailerCount":1,"RunTimeTicks":100000000000,
+ "ProviderIds":{"Imdb":"tt1111111","Tmdb":"2222"},"ImageTags":{"Primary":"p"},"BackdropImageTags":["b"],
+ "UserData":{"PlaybackPositionTicks":40000000000,"Played":false,"LastPlayedDate":"2024-06-01T10:00:00Z"},
+ "MediaSources":[{"Id":"src1","Container":"mkv","Size":14600000000,"DefaultAudioStreamIndex":1,"MediaStreams":[
+   {"Type":"Video","Index":0,"Codec":"h264","Width":1920,"Height":1080,"VideoRange":"SDR","VideoRangeType":"SDR"},
+   {"Type":"Audio","Index":1,"Codec":"ac3","Channels":6,"IsDefault":true,"DisplayTitle":"English - Dolby Digital - 5.1"}]}],
+ "People":[{"Id":"p1","Name":"Actor One","Role":"Hero","Type":"Actor","PrimaryImageTag":"pt"},{"Id":"p2","Name":"Some Director","Type":"Director"}]}
