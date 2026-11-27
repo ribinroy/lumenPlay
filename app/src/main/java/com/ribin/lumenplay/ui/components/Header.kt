@@ -265,10 +265,13 @@ private fun NavPill(tab: NavTab, active: Boolean, modifier: Modifier, onFocused:
             }
             .focusable()
             .background(Color.White.copy(alpha = 0.94f * fill), RoundedCornerShape(99.dp))
-            .padding(horizontal = 11.dp, vertical = 5.dp),
+            // fixed pill height; the label's line box is trimmed to the glyphs (no font padding),
+            // so the word sits on the pill's optical centre instead of riding high
+            .height(24.dp)
+            .padding(horizontal = 11.dp),
         contentAlignment = Alignment.Center,
     ) {
-        if (tab.label != null) Txt(tab.label, LumenType.Nav.copy(color = fg))
+        if (tab.label != null) Txt(tab.label, NavLabel.copy(color = fg))
         else Canvas(Modifier.size(12.dp)) {
             val s = size.width / 24f
             val stroke = Stroke(width = 2.3f * s, cap = StrokeCap.Round)
@@ -291,3 +294,13 @@ private fun NavPill(tab: NavTab, active: Boolean, modifier: Modifier, onFocused:
         }
     }
 }
+
+/** Nav label: line box trimmed to the cap/descender area and centred (Manrope's padding is uneven). */
+private val NavLabel = LumenType.Nav.copy(
+    lineHeight = 12.5.sp,
+    lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+        alignment = androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+        trim = androidx.compose.ui.text.style.LineHeightStyle.Trim.Both,
+    ),
+    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+)
