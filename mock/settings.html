@@ -1,0 +1,94 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>LumenPlay · Settings · Servers</title>
+<link rel="stylesheet" href="assets/lumen.css">
+<link rel="stylesheet" href="assets/settings.css">
+<script src="assets/art.js"></script><script src="assets/snav.js"></script>
+<style>
+  .cards { position: absolute; left: 0; right: 0; top: 52px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .scard { padding: 16px; height: 366px; display: flex; flex-direction: column; }
+  .ch { display: flex; align-items: center; gap: 10px; }
+  .ch .nm b { display: block; font-size: 15px; font-weight: 800; }
+  .ch .nm span { display: block; font-size: 10px; font-weight: 500; color: var(--muted-2); margin-top: 1px; }
+  .ch .status-p { margin-left: auto; }
+  .user { margin-top: 14px; height: 50px; padding: 0 12px; gap: 10px; }
+  .user .av { width: 32px; height: 32px; font-size: 13px; }
+  .user b { display: block; font-size: 13.5px; font-weight: 700; }
+  .user div span { display: block; font-size: 10px; font-weight: 500; color: var(--muted-2); margin-top: 1px; }
+  .kv { margin-top: 12px; display: flex; flex-direction: column; gap: 0; }
+  .kv div { display: flex; justify-content: space-between; align-items: center; height: 27px; border-bottom: 1px solid rgba(255,255,255,.05); font-size: 11.5px; }
+  .kv div:last-child { border-bottom: 0; }
+  .kv dt { color: var(--muted-2); font-weight: 500; }
+  .kv dd { font-weight: 600; color: #E6EAF2; display: flex; align-items: center; gap: 6px; }
+  .ro { display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 7px; border-radius: 5px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.1); font-size: 9.5px; font-weight: 700; color: var(--muted); }
+  .ro svg { width: 9px; height: 9px; }
+  .rw { color: var(--on); background: rgba(99,214,160,.08); border-color: rgba(99,214,160,.2); }
+  .note { margin-top: 10px; font-size: 10px; line-height: 1.45; font-weight: 500; color: rgba(138,147,166,.85); }
+  .btns { margin-top: auto; display: flex; gap: 8px; }
+
+  .step { margin-top: 12px; display: flex; align-items: center; gap: 7px; font-size: 10px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; color: rgba(174,182,196,.8); }
+  .step i { font-style: normal; width: 15px; height: 15px; border-radius: 50%; display: grid; place-items: center; font-size: 9px; background: rgba(143,185,255,.16); color: var(--accent); letter-spacing: 0; }
+  .list { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .srv { height: 34px; padding: 0 12px; gap: 10px; }
+  .srv .rad { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.3); flex: none; display: grid; place-items: center; }
+  .srv .rad.on { border-color: var(--accent); }
+  .srv .rad.on::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  .srv b { font-size: 12px; font-weight: 700; }
+  .srv .addr { margin-left: auto; font-size: 10px; font-weight: 600; color: var(--muted-2); font-variant-numeric: tabular-nums; }
+  .srv.add b { font-weight: 600; color: var(--muted); }
+  .srv.add .plus { width: 14px; text-align: center; color: var(--accent); font-weight: 700; font-size: 14px; }
+  .qc { margin-top: 8px; display: flex; align-items: center; gap: 14px; }
+  .qc p { font-size: 10.5px; line-height: 1.45; font-weight: 500; color: var(--muted); }
+  .qc p b { color: #E6EAF2; font-weight: 700; }
+  .code b { width: 28px; height: 36px; font-size: 19px; }
+  .wait { margin-top: 8px; display: flex; align-items: center; gap: 8px; font-size: 10.5px; font-weight: 600; color: var(--muted); }
+  .wait em { font-style: normal; margin-left: auto; color: rgba(138,147,166,.75); font-variant-numeric: tabular-nums; }
+  .foot { position: absolute; left: 0; top: 432px; font-size: 10px; font-weight: 500; color: rgba(138,147,166,.6); display: flex; align-items: center; gap: 6px; }
+  .foot svg { width: 10px; height: 10px; }
+</style></head>
+<body>
+<div class="stage">
+  <div class="sbg"></div>
+  <div id="nav"></div>
+  <div class="content">
+    <h2>Servers</h2>
+    <div class="lead">Sign in once — both libraries merge into one Home.</div>
+    <div class="cards" id="cards"></div>
+    <div class="foot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>Sign-in tokens are encrypted on this device and never leave your network.</div>
+  </div>
+</div>
+<script>
+document.getElementById('nav').innerHTML = snav('servers');
+const lock = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>';
+function connected(o) {
+  return `<div class="scard"><div class="ch"><span class="mark-tile">${o.mark}</span><div class="nm"><b>${o.name}</b><span>${o.via}</span></div><span class="status-p ok">Connected</span></div>
+    <div class="row-i user ${o.focus ? 'focus' : ''}"><span class="av" style="background:${o.avbg}">${o.init}</span><div><b>${o.user}</b><span>Signed in · ${o.via}</span></div></div>
+    <dl class="kv">
+      <div><dt>Server</dt><dd>${o.server}</dd></div>
+      <div><dt>Address</dt><dd>${o.addr}</dd></div>
+      <div><dt>Libraries</dt><dd>${o.libs}</dd></div>
+      <div><dt>Access</dt><dd>${o.access}</dd></div>
+    </dl>
+    <div class="note">${o.note}</div>
+    <div class="btns"><span class="pill">Change server</span><span class="pill">Sign out</span></div></div>`;
+}
+const plex = connected({ mark: plexMark(16), name: 'Plex', via: 'plex.tv', init: 'R', user: 'ribinroy', avbg: 'linear-gradient(135deg,#3b4f7a,#1c2540)',
+  server: 'Ribin’s Plex', addr: '192.168.0.135:32400 · LAN', libs: '4 libraries · 1,284 titles',
+  access: `<span class="ro">${lock}Read-only</span>`, note: 'LumenPlay reads this library and its resume points but never writes to it — progress and “watched” stay as Plex has them.' });
+const jfConnected = connected({ mark: jfMark(16), name: 'Jellyfin', via: 'Quick Connect', init: 'R', user: 'Ribin', avbg: 'linear-gradient(135deg,#4a3f6e,#262040)', focus: true,
+  server: 'Living Room NAS', addr: '192.168.0.20:8096 · LAN', libs: '3 libraries · 862 titles',
+  access: '<span class="ro rw">Progress syncs</span>', note: 'Playback progress and watched state sync back to Jellyfin as you watch.' });
+const jfSetup = `<div class="scard" style="border-color:rgba(143,185,255,.28)"><div class="ch"><span class="mark-tile">${jfMark(16)}</span><div class="nm"><b>Jellyfin</b><span>Quick Connect</span></div><span class="status-p wait">Waiting</span></div>
+  <div class="step"><i>1</i>Server · found on your network</div>
+  <div class="list">
+    <div class="row-i srv focus"><span class="rad on"></span><b>Living Room NAS</b><span class="addr">192.168.0.20:8096</span></div>
+    <div class="row-i srv"><span class="rad"></span><b>jellyfin-docker</b><span class="addr">192.168.0.31:8096</span></div>
+    <div class="row-i srv add"><span class="plus">+</span><b>Enter address manually</b></div>
+  </div>
+  <div class="step"><i>2</i>Quick Connect code</div>
+  <div class="qc"><div class="code"><b>4</b><b>8</b><b>2</b><span class="gap"></span><b>9</b><b>1</b><b>3</b></div></div>
+  <div class="qc"><p>On your phone open <b>Jellyfin → Settings → Quick Connect</b> and enter this code.</p></div>
+  <div class="wait"><span class="spin"></span>Waiting for approval…<em>expires 4:52</em></div></div>`;
+const connectedMode = location.search.includes('connected');
+document.getElementById('cards').innerHTML = plex + (connectedMode ? jfConnected : jfSetup);
+</script>
+</body></html>

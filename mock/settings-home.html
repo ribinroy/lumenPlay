@@ -1,0 +1,95 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>LumenPlay · Settings · Home screen</title>
+<link rel="stylesheet" href="assets/lumen.css">
+<link rel="stylesheet" href="assets/settings.css">
+<script src="assets/art.js"></script><script src="assets/snav.js"></script>
+<style>
+  .list { position: absolute; left: 0; top: 50px; width: 420px; display: flex; flex-direction: column; gap: 4px; }
+  .ri { height: 30px; padding: 0 12px 0 10px; gap: 10px; position: relative; }
+  .ri .grip { width: 10px; display: grid; grid-template-columns: 3px 3px; gap: 2px 3px; opacity: .35; flex: none; }
+  .ri .grip i { width: 3px; height: 3px; border-radius: 50%; background: #fff; }
+  .ri b { font-size: 12.5px; font-weight: 700; }
+  .ri .kind { font-size: 9.5px; font-weight: 600; color: var(--muted-2); display: inline-flex; align-items: center; gap: 4px; }
+  .ri .kind svg { width: 9px; height: 9px; }
+  .ri .toggle { margin-left: auto; }
+  .ri.off b { color: rgba(238,241,246,.5); }
+  .ri.moving { background: rgba(255,255,255,.13); border: 2px solid var(--accent); transform: scale(1.03) translateX(6px); box-shadow: 0 12px 26px rgba(0,0,0,.5); z-index: 3; }
+  .ri.moving .grip { opacity: .9; }
+  .ri .arrows { display: flex; flex-direction: column; gap: 1px; margin-left: 4px; }
+  .ri .arrows svg { width: 9px; height: 7px; }
+  .movehint { position: absolute; left: -40px; top: 50%; transform: translateY(-50%); font-size: 9px; font-weight: 800; color: var(--accent); }
+  .ri.add { background: transparent; border: 1px dashed rgba(255,255,255,.16); }
+  .ri.add b { color: var(--accent); font-weight: 700; }
+  .ri.add .what { margin-left: auto; font-size: 10px; font-weight: 600; color: var(--muted-2); }
+  .idx { width: 14px; font-size: 10px; font-weight: 700; color: rgba(174,182,196,.5); text-align: right; font-variant-numeric: tabular-nums; flex: none; }
+
+  .hint { margin-top: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; line-height: 1; font-size: 10.5px; font-weight: 600; color: #BFD0EA; }
+  .hint .kbd { margin-left: 6px; }
+  .hint { font-size: 10px; }
+  .hint .who { width: 100%; margin-bottom: 4px; color: var(--accent); font-weight: 700; }
+
+  .prev { position: absolute; left: 446px; right: 0; top: 52px; }
+  .prev .lab2 { font-size: 10px; font-weight: 700; letter-spacing: 1.1px; text-transform: uppercase; color: rgba(174,182,196,.7); margin-bottom: 8px; }
+  .screen { position: relative; height: 150px; border-radius: 12px; background: #05070D; border: 1px solid rgba(255,255,255,.1); overflow: hidden; }
+  .screen .a { position: absolute; left: -40px; top: -50px; width: 220px; height: 160px; border-radius: 50%; background: radial-gradient(circle, rgba(184,115,42,.35), transparent 66%); }
+  .screen .t { position: absolute; left: 12px; top: 14px; width: 70px; height: 8px; border-radius: 3px; background: rgba(255,255,255,.75); }
+  .screen .t2 { position: absolute; left: 12px; top: 27px; width: 46px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.3); }
+  .mrow { position: absolute; left: 12px; right: 0; display: flex; gap: 4px; }
+  .mrow i { height: 20px; width: 35px; border-radius: 3px; background: rgba(255,255,255,.16); flex: none; }
+  .mrow.p i { width: 14px; }
+  .mrow.hl i { background: rgba(143,185,255,.55); }
+  .mlab { position: absolute; left: 12px; font-size: 5.5px; font-weight: 700; color: rgba(255,255,255,.55); }
+  .mlab.hl { color: var(--accent); }
+  .order { margin-top: 12px; display: flex; flex-direction: column; gap: 4px; }
+  .order div { font-size: 10px; font-weight: 600; color: var(--muted-2); display: flex; gap: 8px; }
+  .order div b { width: 12px; text-align: right; color: rgba(174,182,196,.45); font-weight: 700; }
+  .order div.hl { color: var(--accent); }
+  .tip { margin-top: 14px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.07); font-size: 10px; line-height: 1.5; font-weight: 500; color: var(--muted); }
+  .tip b { color: #E6EAF2; }
+</style></head>
+<body>
+<div class="stage">
+  <div class="sbg"></div>
+  <div id="nav"></div>
+  <div class="content">
+    <h2>Home screen</h2>
+    <div class="lead">Choose which rows appear on Home, and in what order.</div>
+    <div class="list" id="list"></div>
+    <div class="prev">
+      <div class="lab2">Preview</div>
+      <div class="screen" id="screen"></div>
+      <div class="tip">Hold <b>OK</b> on a row to pick it up, then move it with <b>▲ ▼</b>. Press <b>OK</b> on the switch to show or hide a row.</div>
+      <div class="hint"><span class="who">Moving “4K Movies”</span><span class="kbd">▲ ▼</span>move<span class="kbd">OK</span>place<span class="kbd">BACK</span>cancel</div>
+    </div>
+  </div>
+</div>
+<script>
+document.getElementById('nav').innerHTML = snav('home');
+const both = `${plexMark(9)}${jfMark(9)}`;
+const rows = [
+  ['Continue Watching', `${both} Both servers`, 1],
+  ['Up Next', `${both} Next episodes`, 1],
+  ['Recently Added', `${both} Both servers`, 1],
+  ['4K Movies', `${plexMark(9)} Plex library`, 1, 'moving'],
+  ['Movies', `${both} Merged`, 1],
+  ['Shows', `${both} Merged`, 1],
+  ['Anime', `${jfMark(9)} Jellyfin library`, 1],
+  ['Thriller', 'Genre', 0],
+  ['Comedy', 'Genre', 0],
+];
+const grip = '<span class="grip">' + '<i></i>'.repeat(6) + '</span>';
+const up = '<svg viewBox="0 0 10 7"><path d="M1 6l4-4.5L9 6" fill="none" stroke="#8FB9FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const dn = '<svg viewBox="0 0 10 7"><path d="M1 1l4 4.5L9 1" fill="none" stroke="#8FB9FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+document.getElementById('list').innerHTML = rows.map(([n, k, on, st], i) =>
+  `<div class="row-i ri ${on ? '' : 'off'} ${st || ''}"><span class="idx">${i + 1}</span>${grip}<b>${n}</b>${st ? `<span class="arrows">${up}${dn}</span>` : ''}<span class="kind">${k}</span><span class="toggle ${on ? 'on' : ''}"><i></i></span></div>`).join('')
+  + `<div class="row-i ri add"><span class="idx"></span><span style="width:10px;color:#8FB9FF;font-weight:800;font-size:14px;text-align:center">+</span><b>Add row</b><span class="what">Library · Genre · Collection</span></div>`;
+// miniature live preview of the Home layout in the current order (visible rows only)
+const vis = rows.filter(r => r[2]);
+let sc = '<div class="a"></div><div class="t"></div><div class="t2"></div>';
+vis.slice(0, 4).forEach((r, i) => {
+  const y = 40 + i * 26, hl = r[3] ? 'hl' : '';
+  sc += `<div class="mlab ${hl}" style="top:${y}px">${r[0]}</div><div class="mrow ${hl} ${i > 1 ? 'p' : ''}" style="top:${y + 7}px">${'<i></i>'.repeat(i > 1 ? 14 : 7)}</div>`;
+});
+document.getElementById('screen').innerHTML = sc;
+</script>
+</body></html>

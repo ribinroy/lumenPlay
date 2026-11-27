@@ -1,0 +1,102 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>LumenPlay · Player</title>
+<link rel="stylesheet" href="assets/lumen.css">
+<script src="assets/art.js"></script>
+<style>
+  .frame { position: absolute; inset: 0; }
+  .dim { position: absolute; inset: 0; background: rgba(0,0,0,.42); }
+  .frame svg { width: 100%; height: 100%; }
+  .top { position: absolute; inset: 0 0 auto 0; height: 150px; background: linear-gradient(180deg, rgba(0,0,0,.72), rgba(0,0,0,0)); }
+  .bot { position: absolute; inset: auto 0 0 0; height: 250px; background: linear-gradient(0deg, rgba(0,0,0,.88) 0%, rgba(0,0,0,.6) 45%, rgba(0,0,0,0) 100%); }
+
+  .ttl { position: absolute; left: 48px; top: 28px; }
+  .ttl .srcline { display: flex; align-items: center; gap: 6px; }
+  .ttl .srcline svg { width: 9px; height: 9px; }
+  .ttl h1 { margin-top: 5px; font-size: 22px; font-weight: 800; letter-spacing: -.2px; text-shadow: 0 2px 14px rgba(0,0,0,.6); }
+  .ttl p { margin-top: 3px; font-size: 12px; font-weight: 600; color: rgba(238,241,246,.78); text-shadow: 0 1px 10px rgba(0,0,0,.8); }
+
+  .thumb { position: absolute; top: 300px; width: 150px; }
+  .thumb .img { position: relative; width: 150px; height: 84px; border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1.5px rgba(255,255,255,.95); }
+  .thumb .img svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .thumb .cap { margin-top: 7px; text-align: center; font-size: 10px; font-weight: 600; color: rgba(238,241,246,.8); text-shadow: 0 1px 8px #000; }
+  .thumb .cap b { display: block; font-size: 13px; font-weight: 800; color: #fff; margin-bottom: 1px; }
+
+  .scrub { position: absolute; left: 48px; right: 48px; top: 434px; height: 6px; }
+  .seg { position: absolute; top: 0; height: 6px; border-radius: 3px; background: rgba(255,255,255,.2); overflow: hidden; }
+  .seg i { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(255,255,255,.32); }
+  .seg b { position: absolute; left: 0; top: 0; bottom: 0; background: #fff; }
+  .knob { position: absolute; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px rgba(255,255,255,.18), 0 2px 8px rgba(0,0,0,.5); }
+  .times { position: absolute; left: 48px; right: 48px; top: 448px; display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; color: rgba(238,241,246,.85); }
+  .times span:last-child { color: rgba(174,182,196,.9); }
+
+  .ctl { position: absolute; left: 0; right: 0; top: 464px; height: 44px; }
+  .mid { position: absolute; left: 50%; top: 0; transform: translateX(-50%); display: flex; align-items: center; gap: 18px; }
+  .ib { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: rgba(255,255,255,.88); }
+  .ib svg { width: 20px; height: 20px; }
+  .ib.big { width: 44px; height: 44px; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.14); }
+  .ib.big svg { width: 18px; height: 18px; }
+  .chips { position: absolute; left: 48px; top: 6px; display: flex; gap: 8px; }
+  .pc { height: 30px; padding: 0 12px 0 10px; border-radius: 15px; display: flex; align-items: center; gap: 7px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.1); font-size: 11px; font-weight: 700; color: #E6EAF2; }
+  .pc svg { width: 13px; height: 13px; opacity: .85; }
+  .pc span { font-weight: 600; color: rgba(174,182,196,.95); }
+  .tech { position: absolute; right: 48px; top: 6px; height: 30px; display: flex; align-items: center; gap: 7px; font-size: 10.5px; font-weight: 600; color: rgba(174,182,196,.9); }
+  .tech svg { width: 10px; height: 10px; }
+  .tech b { color: #E6EAF2; font-weight: 700; }
+  .tech .dp { color: var(--on); font-weight: 700; }
+  .next { position: absolute; right: 48px; top: 74px; width: 220px; display: flex; gap: 10px; align-items: center; padding: 8px; border-radius: 12px; background: rgba(10,12,18,.55); border: 1px solid rgba(255,255,255,.1); }
+  .next .n-img { position: relative; width: 82px; height: 46px; border-radius: 7px; overflow: hidden; flex: none; }
+  .next .n-img svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .next small { display: block; font-size: 8.5px; font-weight: 700; letter-spacing: 1px; color: var(--accent); text-transform: uppercase; }
+  .next b { display: block; font-size: 11px; font-weight: 700; margin-top: 2px; }
+  .next span { display: block; font-size: 9.5px; font-weight: 600; color: var(--muted); margin-top: 1px; }
+</style></head>
+<body>
+<div class="stage">
+  <div class="frame" id="fr"></div><div class="dim"></div>
+  <div class="top"></div><div class="bot"></div>
+
+  <div class="ttl">
+    <div class="srcline"><span id="jm"></span><span class="src">Jellyfin</span></div>
+    <h1>Severance</h1>
+    <p>S2 · E4 · Woe’s Hollow</p>
+  </div>
+  <div class="status">9:41 PM<span style="opacity:.6;font-size:12px;margin-left:2px">· ends 10:00 PM</span></div>
+
+  <div class="thumb" id="thumb"><div class="img" id="ti"></div><div class="cap"><b>31:12</b>Chapter 4 · The Retreat</div></div>
+
+  <div class="scrub" id="scrub"></div>
+  <div class="times"><span>31:12</span><span>−18:40</span></div>
+
+  <div class="ctl">
+    <div class="chips">
+      <span class="pc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg>English 5.1 <span>EAC3</span></span>
+      <span class="pc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 11h4M13 11h4M7 15h7"/></svg>English <span>SDH</span></span>
+    </div>
+    <div class="mid">
+      <span class="ib"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4.5v4.5h4.5"/><text x="12" y="15.2" font-size="7" font-family="Manrope" font-weight="800" text-anchor="middle" fill="currentColor" stroke="none">10</text></svg></span>
+      <span class="ib big"><svg viewBox="0 0 24 24"><rect x="6" y="4.5" width="4" height="15" rx="1.2" fill="#fff"/><rect x="14" y="4.5" width="4" height="15" rx="1.2" fill="#fff"/></svg></span>
+      <span class="ib"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4.5v4.5h-4.5"/><text x="12" y="15.2" font-size="7" font-family="Manrope" font-weight="800" text-anchor="middle" fill="currentColor" stroke="none">10</text></svg></span>
+    </div>
+    <div class="tech"><span id="jm2"></span>Playing from <b>Jellyfin</b> · <span class="dp">Direct Play</span> · 4K HEVC · HDR10</div>
+  </div>
+</div>
+<script>
+const hall = ['#9fb3ae','#7f9893','#2c5a55','#0f2624','#f2fbf8'];
+document.getElementById('fr').innerHTML = art('hall', hall, 2);
+document.getElementById('ti').innerHTML = art('hall', ['#b8c9c4','#9fb5ae','#2f5550','#173230','#ffffff'], 5).replace('viewBox="0 0 300 300"', 'viewBox="60 70 180 101"');
+document.getElementById('jm').innerHTML = jfMark(10);
+document.getElementById('jm2').innerHTML = jfMark(10);
+// chapters: segmented scrubber (gaps between chapters), played / buffered fill
+const W = 864, total = 49.87, pos = 31.2, buf = 36.5, ch = [0, 4.2, 13.5, 24.8, 33.1, 41.6, total];
+let h = '';
+for (let i = 0; i < ch.length - 1; i++) {
+  const x0 = ch[i] / total * W + (i ? 2 : 0), x1 = ch[i + 1] / total * W - (i < ch.length - 2 ? 2 : 0), w = x1 - x0;
+  const pf = Math.max(0, Math.min(1, (pos - ch[i]) / (ch[i + 1] - ch[i]))), bf = Math.max(0, Math.min(1, (buf - ch[i]) / (ch[i + 1] - ch[i])));
+  h += `<div class="seg" style="left:${x0}px;width:${w}px"><i style="width:${bf * 100}%"></i><b style="width:${pf * 100}%"></b></div>`;
+}
+const kx = pos / total * W;
+h += `<div class="knob" style="left:${kx}px"></div>`;
+document.getElementById('scrub').innerHTML = h;
+document.getElementById('thumb').style.left = (48 + kx - 75) + 'px';
+</script>
+</body></html>

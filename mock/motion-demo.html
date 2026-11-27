@@ -1,0 +1,123 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>LumenPlay · Motion demo</title>
+<link rel="stylesheet" href="assets/lumen.css">
+<script src="assets/art.js"></script>
+<style>
+  /* Live approximation of motion.md in CSS. Springs are approximated with cubic-beziers:
+     springFocus (d .7, k 1100) ≈ 260ms cubic-bezier(.34,1.32,.64,1); springRow ≈ 420ms power3-out. */
+  html, body { width: 100%; height: 100%; background: #000; }
+  @property --amb { syntax: '<color>'; inherits: true; initial-value: #B8732A; }
+  .stage { transition: --amb 420ms linear; }
+  .amb .b1 { animation: d1 17s ease-in-out infinite alternate; }
+  .amb .b2 { animation: d2 23s ease-in-out infinite alternate; }
+  .amb .b3 { animation: d3 29s ease-in-out infinite alternate; }
+  @keyframes d1 { to { transform: translate(11%, 8%) scale(1.14); } }
+  @keyframes d2 { to { transform: translate(-9%, 6%) scale(.92); } }
+  @keyframes d3 { to { transform: translate(7%, -9%) scale(1.12); } }
+
+  .details { position: absolute; left: 48px; top: 72px; width: 600px; height: 110px; }
+  .dv { position: absolute; inset: 0; transition: transform 230ms cubic-bezier(.22,1,.36,1), opacity 190ms linear; }
+  .dv.out { transition-duration: 170ms, 130ms; }
+  .dv .h-title { margin-top: 5px; white-space: nowrap; }
+  .dv .meta { margin-top: 6px; }
+
+  .rows { position: absolute; left: 0; right: 0; top: 0; transition: transform 420ms cubic-bezier(.22,1,.36,1); }
+  .row { position: absolute; left: 0; right: 0; height: 150px; }
+  .row h3 { position: absolute; left: 48px; top: 0; font-size: 12.5px; font-weight: 700; color: rgba(238,241,246,.5); transition: color 180ms linear; }
+  .row.active h3 { color: #fff; }
+  .viewport { position: absolute; left: 0; right: 0; top: 8px; height: 140px; -webkit-mask-image: linear-gradient(90deg, transparent 14px, rgba(0,0,0,.35) 26px, #000 36px); }
+  .track { position: absolute; left: 0; top: 0; height: 140px; transition: transform 420ms cubic-bezier(.22,1,.36,1); }
+  .card { top: 16px; transition: transform 260ms cubic-bezier(.34,1.32,.64,1), opacity 180ms linear; }
+  .row:not(.active) .card { opacity: .72; }
+  .card::after { content: ""; position: absolute; inset: 0; border-radius: 12px; border: 1.5px solid rgba(255,255,255,.95); opacity: 0; transition: opacity 120ms linear; }
+  .card.focused::after { opacity: 1; }
+  .card .badge { transition: opacity 120ms linear; }
+  .card.focused .badge { opacity: 0; }
+  .card.focused { transform: scale(1.1); }
+  .card.press { transform: scale(1.0); transition-duration: 70ms; }
+  .rowclip { position: absolute; left: 0; right: 0; top: 186px; bottom: 0; overflow: hidden; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 14px, #000 88%, transparent 100%); }
+  .legend { position: absolute; right: 36px; bottom: 18px; font-size: 10px; font-weight: 600; color: rgba(174,182,196,.7); text-align: right; }
+  .legend b { color: var(--accent); }
+  .key { position: absolute; right: 36px; top: 60px; display: grid; grid-template-columns: repeat(3, 22px); grid-template-rows: repeat(2, 22px); gap: 4px; }
+  .key span { border-radius: 6px; border: 1px solid rgba(255,255,255,.18); display: grid; place-items: center; font-size: 10px; color: rgba(255,255,255,.6); transition: background 120ms, color 120ms; }
+  .key span.on { background: #fff; color: #0A0E16; }
+</style></head>
+<body>
+<div class="stage" id="st">
+  <div class="amb"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
+  <div class="vignette"></div>
+  <img class="logo" src="assets/lumen_logo.png">
+  <div class="status">9:41 PM</div>
+  <div class="key"><span style="grid-column:2" id="kU">▲</span><span style="grid-column:1;grid-row:2" id="kL">◀</span><span style="grid-column:2;grid-row:2" id="kD">▼</span><span style="grid-column:3;grid-row:2" id="kR">▶</span></div>
+  <div class="details" id="det"></div>
+  <div class="rowclip"><div class="rows" id="rows"></div></div>
+  <div class="legend"><b>motion-demo</b> · focus zoom springFocus · row scroll springRow · details 230/170 ms · ambient 420 ms</div>
+</div>
+<script>
+// fit the 960x540 stage to the window
+function fit() { const s = Math.min(innerWidth / 960, innerHeight / 540); const st = document.getElementById('st'); st.style.transform = `scale(${s})`; }
+addEventListener('resize', fit); fit();
+
+const H = 104, GAP = 12, X0 = 48, ROWH = 150;
+const data = [
+  { t: 'Continue Watching', items: [
+    ['Dune: Part Two', 'dunes', ['#3a1c0c','#c46a28','#f0a04a','#ffd08a','#a8541f','#7a3a14','#4a2009'], 3, '#B8732A', 'plex', 'Movie · 2h 46m · Sci-Fi'],
+    ['Severance', 'hall', ['#dfe7e4','#c9d6d2','#3f6d68','#1d3b38','#f7fbfa'], 2, '#3f8a80', 'jf', 'S2 · E4 · Woe’s Hollow'],
+    ['Shōgun', 'moon', ['#0b0d1a','#3b2238','#f4d7c4','#1a1020','#0a0710'], 9, '#7a4a7a', 'plex', 'S1 · E7 · A Stick of Time'],
+    ['Past Lives', 'city', ['#1a2340','#6a4a7a','#d98a7a','#0c0f1c','#ffd59a'], 11, '#6a5a9a', 'jf', 'Movie · 1h 46m · Drama'],
+    ['Blade Runner 2049', 'road', ['#2b0f1a','#b4472e','#f08a3c','#ffd27a','#3a1a14','#1a0d0c'], 4, '#c0502a', 'plex', 'Movie · 2h 44m · Sci-Fi'],
+    ['The Bear', 'blinds', ['#1d1410','#5a3a24','#ffd9a8','#120c08'], 5, '#8a5a30', 'jf', 'S3 · E2 · Next'] ]},
+  { t: 'Up Next', items: [
+    ['Slow Horses', 'city', ['#0c1418','#284048','#5b7d80','#080c0e','#f2e3a0'], 21, '#3a6a70', 'plex', 'S4 · E3 · New episode'],
+    ['Andor', 'planet', ['#1a0d08','#8c4a22','#f0b070','#ffb070'], 8, '#a05a28', 'jf', 'S2 · E1 · New episode'],
+    ['The Last of Us', 'forest', ['#4a5a55','#9db0a6','#3a4a44','#26322e','#141c1a','#e8efe4'], 6, '#4a6a5a', 'plex', 'S2 · E5'],
+    ['Fallout', 'road', ['#1a2a3a','#5a7a8a','#c8b890','#f8e8b0','#2a3020','#17130c'], 14, '#8a8a60', 'jf', 'S1 · E6'],
+    ['Silo', 'hall', ['#2a3030','#3a4444','#6a5a3a','#2a2416','#f0c878'], 3, '#8a7040', 'plex', 'S2 · E2'] ]},
+  { t: 'Recently Added', items: [] },
+];
+let html = '';
+data.forEach((r, ri) => {
+  html += `<div class="row" id="row${ri}" style="top:${ri * ROWH}px"><h3>${r.t}</h3><div class="viewport"><div class="track" id="tr${ri}">`;
+  let x = X0; r.xs = [];
+  r.items.forEach((it, i) => { const w = H * 16 / 9; r.xs.push(x);
+    html += `<div class="card" id="c${ri}_${i}" style="left:${x}px;width:${w}px;height:${H}px">${art(it[1], it[2], it[3])}<div class="scrim"></div>${badge(it[5])}<div class="lbl">${it[0]}</div><div class="bar" style="display:${ri ? 'none' : 'block'}"><i style="width:${30 + i * 11}%"></i></div></div>`;
+    x += w + GAP; });
+  html += `</div></div></div>`;
+});
+document.getElementById('rows').innerHTML = html;
+
+const st = document.getElementById('st'), det = document.getElementById('det');
+let cur = null, mem = [0, 0, 0], row = 0;
+function showDetails(it, dir) {
+  const old = det.querySelector('.dv:not(.out)');
+  if (old) { old.classList.add('out'); old.style.opacity = 0; old.style.transform = `translate(${-dir[0] * 12}px, ${-dir[1] * 12}px)`; setTimeout(() => old.remove(), 200); }
+  const n = document.createElement('div'); n.className = 'dv';
+  n.innerHTML = `<div class="src">${it[5] === 'plex' ? 'Plex' : 'Jellyfin'}</div><div class="h-title">${it[0]}</div><div class="meta">${it[6]}</div>`;
+  n.style.opacity = 0; n.style.transform = `translate(${dir[0] * 12}px, ${dir[1] * 12}px)`; det.appendChild(n);
+  void n.offsetWidth; n.style.opacity = 1; n.style.transform = 'none';
+}
+function focus(r, i, dir) {
+  if (cur) cur.classList.remove('focused');
+  row = r; mem[r] = i;
+  document.querySelectorAll('.row').forEach((e, k) => e.classList.toggle('active', k === r));
+  // left-anchor: scroll the track so the focused card's unscaled edge sits at X0
+  document.getElementById('tr' + r).style.transform = `translateX(${X0 - data[r].xs[i]}px)`;
+  // vertical: the focused row slides to the anchor line
+  document.getElementById('rows').style.transform = `translateY(${-r * ROWH}px)`;
+  cur = document.getElementById(`c${r}_${i}`); cur.classList.add('focused');
+  const it = data[r].items[i]; st.style.setProperty('--amb', it[4]); showDetails(it, dir);
+}
+function press(k) { const e = document.getElementById(k); e.classList.add('on'); setTimeout(() => e.classList.remove('on'), 160); }
+const script = ['R','R','R','D','R','R','U','L','L','L','D','L'];
+let step = 0;
+focus(0, 0, [1, 0]);
+setInterval(() => {
+  const k = script[step++ % script.length];
+  press('k' + k);
+  if (k === 'R') focus(row, Math.min(mem[row] + 1, data[row].items.length - 1), [1, 0]);
+  if (k === 'L') focus(row, Math.max(mem[row] - 1, 0), [-1, 0]);
+  if (k === 'D') focus(row + 1, mem[row + 1], [0, 1]);
+  if (k === 'U') focus(row - 1, mem[row - 1], [0, -1]);
+}, 900);
+</script>
+</body></html>

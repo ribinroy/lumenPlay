@@ -1,0 +1,106 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>LumenPlay · Details</title>
+<link rel="stylesheet" href="assets/lumen.css">
+<script src="assets/art.js"></script>
+<style>
+  :root { --amb: #B8732A; }
+  .backdrop { position: absolute; inset: 0; }
+  .backdrop svg { width: 100%; height: 100%; }
+  /* scrims: left (for text) + bottom (for the cast row) — gradients only, no hard bands */
+  .scrim-l { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(5,7,13,.97) 0%, rgba(5,7,13,.88) 32%, rgba(5,7,13,.4) 56%, rgba(5,7,13,0) 74%); }
+  .scrim-b { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(5,7,13,.55) 0%, rgba(5,7,13,0) 22%, rgba(5,7,13,0) 50%, rgba(5,7,13,.92) 82%, #05070D 100%); }
+
+  .col { position: absolute; left: 48px; top: 66px; width: 480px; }
+  .srcline { display: flex; align-items: center; gap: 8px; }
+  .also { font-size: 10px; font-weight: 600; color: var(--muted); letter-spacing: .3px; display: inline-flex; align-items: center; gap: 5px; }
+  .also svg { width: 9px; height: 9px; }
+  .tlogo { margin-top: 10px; line-height: .9; text-shadow: 0 4px 30px rgba(0,0,0,.45); }
+  .tlogo b { display: block; font-size: 50px; font-weight: 800; letter-spacing: 13px; }
+  .tlogo i { display: block; font-style: normal; font-size: 12px; font-weight: 700; letter-spacing: 9px; color: #F3E3CC; margin-top: 8px; padding-left: 3px; }
+  .meta { margin-top: 12px; display: flex; align-items: center; flex-wrap: nowrap; }
+  .meta .dot { margin: 0 6px; }
+  .meta .chip-t { margin-left: 6px; }
+  .ov { margin-top: 8px; font-size: 12px; line-height: 1.55; font-weight: 500; color: rgba(214,220,230,.86); max-width: 450px; }
+  .pr { margin-top: 10px; display: flex; align-items: center; gap: 10px; font-size: 11px; font-weight: 600; color: var(--muted); }
+  .pr .prog { width: 180px; }
+
+  .actions { position: absolute; left: 48px; top: 282px; display: flex; gap: 10px; align-items: center; }
+  .actions .btn.focus { transform: scale(1.06); transform-origin: left center; margin-right: 12px; }
+  .actions .btn .sub { font-weight: 600; opacity: .6; }
+  .ro { display: flex; align-items: center; gap: 6px; margin-left: 4px; }
+  .ro .round { width: 38px; height: 38px; border-radius: 50%; border: 1px solid rgba(255,255,255,.08); display: grid; place-items: center; background: rgba(255,255,255,.03); }
+  .ro .round svg { width: 14px; height: 14px; opacity: .3; }
+  .ro small { font-size: 9.5px; font-weight: 600; color: rgba(160,168,184,.8); line-height: 1.35; text-shadow: 0 1px 8px rgba(0,0,0,.8); }
+
+  .vers { position: absolute; left: 48px; top: 340px; }
+  .lab { font-size: 10px; font-weight: 700; letter-spacing: 1.2px; color: rgba(174,182,196,.7); text-transform: uppercase; }
+  .vchips { margin-top: 8px; display: flex; gap: 10px; }
+  .vchip { height: 40px; padding: 0 14px 0 10px; border-radius: 10px; display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,.05); border: 1px solid var(--border); }
+  .vchip .m { width: 22px; height: 22px; border-radius: 6px; background: rgba(0,0,0,.35); display: grid; place-items: center; }
+  .vchip .m svg { width: 12px; height: 12px; }
+  .vchip b { display: block; font-size: 12px; font-weight: 700; }
+  .vchip span { display: block; font-size: 9.5px; font-weight: 600; color: var(--muted); margin-top: 1px; }
+  .vchip.sel { border-color: rgba(143,185,255,.75); background: rgba(143,185,255,.10); }
+  .vchip .ck { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); display: grid; place-items: center; margin-left: 4px; }
+  .vchip .ck svg { width: 8px; height: 8px; }
+
+  .cast { position: absolute; left: 48px; right: 0; top: 418px; }
+  .people { margin-top: 10px; display: flex; gap: 10px; }
+  .p { width: 78px; text-align: center; }
+  .p .face { width: 46px; height: 46px; margin: 0 auto; border-radius: 50%; overflow: hidden; position: relative; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); }
+  .p .face svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .p b { display: block; margin-top: 6px; font-size: 9.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .p span { display: block; font-size: 8.5px; font-weight: 500; color: var(--muted-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tabs { display: flex; gap: 18px; align-items: baseline; }
+  .tabs .lab.on { color: #fff; }
+</style></head>
+<body>
+<div class="stage">
+  <div class="backdrop" id="bd"></div>
+  <div class="scrim-l"></div><div class="scrim-b"></div>
+  <div class="grain"></div>
+
+  <img class="logo" src="assets/lumen_logo.png">
+  <div class="status">9:41 PM<svg class="wifi" viewBox="0 0 24 24"><path d="M12 20.5 1.2 8.4a15.5 15.5 0 0 1 21.6 0Z" fill="#EAF1FF"/></svg></div>
+
+  <div class="col">
+    <div class="srcline"><span class="src">Plex</span><span class="also" id="also"></span></div>
+    <div class="tlogo"><b>DUNE</b><i>PART TWO</i></div>
+    <div class="meta">2024<span class="dot">·</span>2h 46m<span class="dot">·</span>PG-13<span class="dot">·</span>Sci-Fi, Adventure<span class="chip-t" style="margin-left:10px">4K</span><span class="chip-t">HDR10</span><span class="chip-t">ATMOS</span></div>
+    <div class="ov">Paul Atreides unites with Chani and the Fremen on a warpath of revenge against the conspirators who destroyed his family — and must choose between the love of his life and the fate of the universe.</div>
+    <div class="pr"><div class="prog"><i style="width:63%"></i></div>1h 45m of 2h 46m</div>
+  </div>
+
+  <div class="actions">
+    <span class="btn focus"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg>Resume <span class="sub">· 1h 01m left</span></span>
+    <span class="btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3.5 4v5h5"/></svg>Play from start</span>
+    <span class="btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.2v5.6l4.6-2.8z" fill="currentColor"/></svg>Trailer</span>
+    <span class="ro"><span class="round"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5l4.5 4.5L19.5 6.5"/></svg></span><small>Mark watched<br>Plex is read-only</small></span>
+  </div>
+
+  <div class="vers">
+    <div class="lab">Version · 2 available</div>
+    <div class="vchips">
+      <div class="vchip sel"><span class="m" id="m1"></span><div><b>4K HDR10 · Atmos</b><span>Plex · Direct Play · 58.2 GB</span></div><span class="ck"><svg viewBox="0 0 24 24" fill="none" stroke="#0A0E16" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></div>
+      <div class="vchip"><span class="m" id="m2"></span><div><b>1080p · 5.1</b><span>Jellyfin · Direct Play · 14.6 GB</span></div></div>
+    </div>
+  </div>
+
+  <div class="cast">
+    <div class="tabs"><span class="lab on">Cast &amp; Crew</span><span class="lab">More like this</span><span class="lab">Extras</span></div>
+    <div class="people" id="people"></div>
+  </div>
+</div>
+<script>
+document.getElementById('bd').innerHTML = art('dunes', ['#3a1c0c','#c46a28','#f0a04a','#ffd08a','#a8541f','#7a3a14','#4a2009'], 3)
+  .replace('xMidYMid slice', 'xMidYMid slice').replace('viewBox="0 0 300 300"', 'viewBox="0 80 260 146"');
+document.getElementById('also').innerHTML = 'also on ' + jfMark(9) + ' Jellyfin';
+document.getElementById('m1').innerHTML = plexMark(12);
+document.getElementById('m2').innerHTML = jfMark(12);
+const cast = [['Timothée Chalamet','Paul Atreides','#5a3a2a','#d9a27a'],['Zendaya','Chani','#3a2a30','#c88a6a'],['Rebecca Ferguson','Lady Jessica','#2a2a3a','#e0b8a0'],
+  ['Javier Bardem','Stilgar','#30281e','#b08060'],['Austin Butler','Feyd-Rautha','#1a1a1e','#e8e8ec'],['Florence Pugh','Princess Irulan','#2e2a36','#e0c0a8'],
+  ['Josh Brolin','Gurney Halleck','#2a2620','#a87a5a'],['Denis Villeneuve','Director','#1e2430','#8fb9ff']];
+document.getElementById('people').innerHTML = cast.map(([n, r, a, b], i) =>
+  `<div class="p"><div class="face">${art('portrait', [a, a, b, '#fff'], i)}</div><b>${n}</b><span>${r}</span></div>`).join('');
+</script>
+</body></html>

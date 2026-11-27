@@ -1,0 +1,75 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>LumenPlay · Welcome</title>
+<link rel="stylesheet" href="assets/lumen.css">
+<script src="assets/art.js"></script>
+<style>
+  :root { --amb: #C9891E; }
+  .amb .b2 { opacity: .16; }
+  /* teaser wall: what Home will look like once libraries are connected */
+  .wall { position: absolute; right: -60px; top: 40px; width: 560px; height: 520px; transform: perspective(900px) rotateY(-16deg) rotateZ(2deg); transform-origin: right center;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,.55) 35%, #000 70%), linear-gradient(180deg, transparent 0%, #000 22%, #000 70%, transparent 100%); -webkit-mask-composite: source-in; opacity: .5; }
+  .wall .c { position: absolute; width: 84px; height: 126px; border-radius: 10px; overflow: hidden; }
+  .wall .c svg { width: 100%; height: 100%; }
+
+  .hello { position: absolute; left: 48px; top: 100px; width: 520px; }
+  .hello .k { font-size: 10px; font-weight: 700; letter-spacing: 1.2px; color: var(--accent); }
+  .hello h1 { margin-top: 6px; font-size: 38px; font-weight: 800; letter-spacing: -.6px; line-height: 1.08; }
+  .hello p { margin-top: 10px; font-size: 13px; font-weight: 500; color: var(--muted); line-height: 1.5; max-width: 480px; }
+
+  .opts { position: absolute; left: 48px; top: 262px; display: flex; gap: 16px; }
+  .opt { position: relative; width: 236px; height: 156px; border-radius: 16px; padding: 18px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.10); overflow: hidden; }
+  .opt .glow { position: absolute; right: -50px; top: -60px; width: 190px; height: 170px; border-radius: 50%; opacity: .35; }
+  .opt .mk { position: relative; width: 44px; height: 44px; border-radius: 12px; background: rgba(0,0,0,.4); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); display: grid; place-items: center; }
+  .opt .mk svg { width: 26px; height: 26px; }
+  .opt b { position: relative; display: block; margin-top: 16px; font-size: 17px; font-weight: 800; letter-spacing: -.2px; }
+  .opt span { position: relative; display: block; margin-top: 4px; font-size: 11px; font-weight: 500; color: var(--muted); line-height: 1.45; }
+  .opt .found { position: absolute; right: 14px; top: 16px; display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: 10px; font-size: 9px; font-weight: 700; color: var(--on); background: rgba(99,214,160,.1); }
+  .opt .found::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+  .opt.focus { transform: scale(1.06); transform-origin: left center; margin-right: 14px; background: rgba(255,255,255,.10); border-color: transparent; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.95); }
+  .opt .go { position: absolute; right: 16px; top: 18px; width: 26px; height: 26px; border-radius: 50%; background: #fff; display: grid; place-items: center; }
+  .opt .go svg { width: 12px; height: 12px; }
+  .later { position: absolute; left: 48px; top: 446px; font-size: 11px; font-weight: 500; color: rgba(138,147,166,.85); }
+  .later b { color: #CFD6E2; font-weight: 600; }
+</style></head>
+<body>
+<div class="stage">
+  <div class="amb"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
+  <div class="wall" id="wall"></div>
+  <div class="vignette"></div>
+
+  <img class="logo" src="assets/lumen_logo.png">
+  <div class="status">9:41 PM<svg class="wifi" viewBox="0 0 24 24"><path d="M12 20.5 1.2 8.4a15.5 15.5 0 0 1 21.6 0Z" fill="#EAF1FF"/></svg></div>
+
+  <div class="hello">
+    <div class="k">WELCOME TO LUMENPLAY</div>
+    <h1>Connect your libraries</h1>
+    <p>Sign in to Plex, Jellyfin — or both. Everything lands in one Home, with one player.</p>
+  </div>
+
+  <div class="opts">
+    <div class="opt focus"><div class="glow" style="background:radial-gradient(circle,#E5A00D,transparent 66%)"></div>
+      <div class="mk" id="pm"></div><b>Connect Plex</b><span>Enter a short code at<br>plex.tv/link — no typing on the TV.</span>
+      <span class="go"><svg viewBox="0 0 24 24" fill="none" stroke="#0A0E16" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></span></div>
+    <div class="opt"><div class="glow" style="background:radial-gradient(circle,#7a5cd0,transparent 66%)"></div>
+      <span class="found">1 server found</span>
+      <div class="mk" id="jm"></div><b>Connect Jellyfin</b><span>Approve a Quick Connect code<br>from any signed-in device.</span></div>
+  </div>
+  <div class="later">Connect one now and add the other any time in <b>Settings → Servers</b>.</div>
+  <div class="grain"></div>
+</div>
+<script>
+document.getElementById('pm').innerHTML = plexMark(26);
+document.getElementById('jm').innerHTML = jfMark(26);
+const S = [['dunes',['#3a1c0c','#c46a28','#f0a04a','#ffd08a','#a8541f','#7a3a14','#4a2009'],3],['hall',['#dfe7e4','#c9d6d2','#3f6d68','#1d3b38','#f7fbfa'],2],
+  ['moon',['#0b0d1a','#3b2238','#f4d7c4','#1a1020','#0a0710'],9],['city',['#1a2340','#6a4a7a','#d98a7a','#0c0f1c','#ffd59a'],11],['neon',['#0b0614','#2a1030','#ff5fa8','#ff8ac0'],2],
+  ['forest',['#4a5a55','#9db0a6','#3a4a44','#26322e','#141c1a','#e8efe4'],6],['road',['#2b0f1a','#b4472e','#f08a3c','#ffd27a','#3a1a14','#1a0d0c'],4],['planet',['#1a0d08','#8c4a22','#f0b070','#ffb070'],8],
+  ['sea',['#e0a070','#f8d8a8','#3a8aa0','#14485a','#ffffff','#fff8e0'],7],['snow',['#c8d0d8','#8090a0','#4a5866','#2a343e','#141a20'],3],['blinds',['#14080a','#6a1018','#ff6a5a','#0c0406'],12],
+  ['portrait',['#0a0c14','#2a3a5a','#0c0e16','#8fb9ff'],1]];
+let w = '', k = 0;
+for (let c = 0; c < 6; c++) for (let r = 0; r < 4; r++) {
+  const s = S[(k++ * 5 + c) % S.length];
+  w += `<div class="c" style="left:${c * 96}px;top:${r * 138 - (c % 2) * 60}px">${art(s[0], s[1], s[2] + k)}</div>`;
+}
+document.getElementById('wall').innerHTML = w;
+</script>
+</body></html>
