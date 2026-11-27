@@ -79,6 +79,42 @@ class JellyfinClient(
         session.token,
     ) { JellyfinParser.genres(it) }
 
+    /** Movies / series / episodes whose name matches [term] (GET /Users/{uid}/Items?searchTerm=…). */
+    suspend fun search(session: JellyfinSession, term: String, types: String, limit: Int = 20): Result<List<MediaItem>> = get(
+        url(session, "Users/${session.userId}/Items") {
+            addQueryParameter("searchTerm", term)
+            addQueryParameter("Recursive", "true")
+            addQueryParameter("IncludeItemTypes", types)
+            addQueryParameter("Fields", FIELDS)
+            addQueryParameter("Limit", limit.coerceIn(1, 100).toString())
+        },
+        session.token,
+    ) { JellyfinParser.items(it, session.server).items }
+
+    /** People whose name matches [term] (GET /Persons?searchTerm=…). */
+    suspend fun persons(session: JellyfinSession, term: String, limit: Int = 20): Result<List<com.ribin.lumenplay.core.library.PersonRef>> = get(
+        url(session, "Persons") {
+            addQueryParameter("searchTerm", term)
+            addQueryParameter("userId", session.userId)
+            addQueryParameter("limit", limit.coerceIn(1, 100).toString())
+        },
+        session.token,
+    ) { JellyfinParser.persons(it, session.server) }
+
+    /** Movies + series featuring a person, newest first. */
+    suspend fun personItems(session: JellyfinSession, personId: String, limit: Int = 100): Result<List<MediaItem>> = get(
+        url(session, "Users/${session.userId}/Items") {
+            addQueryParameter("PersonIds", personId)
+            addQueryParameter("Recursive", "true")
+            addQueryParameter("IncludeItemTypes", "Movie,Series")
+            addQueryParameter("Fields", FIELDS)
+            addQueryParameter("SortBy", "PremiereDate,SortName")
+            addQueryParameter("SortOrder", "Descending")
+            addQueryParameter("Limit", limit.coerceIn(1, 200).toString())
+        },
+        session.token,
+    ) { JellyfinParser.items(it, session.server).items }
+
     /** GET /Users/{uid}/Items/Resume → Continue Watching. */
     suspend fun resume(session: JellyfinSession, limit: Int = 24): Result<List<MediaItem>> = get(
         url(session, "Users/${session.userId}/Items/Resume") {
@@ -175,7 +211,7 @@ class JellyfinClient(
     private companion object {
         const val TAG = "JellyfinClient"
         const val FIELDS = "ProviderIds,Overview,ProductionYear,ParentBackdropItemId,ParentBackdropImageTags," +
-            "Genres,OfficialRating,PremiereDate,DateCreated"
+            "Genres,OfficialRating,PremiereDate,DateCreated,SortName"
         const val DETAIL_FIELDS = "$FIELDS,MediaSources,People,LocalTrailerCount"
     }
 }

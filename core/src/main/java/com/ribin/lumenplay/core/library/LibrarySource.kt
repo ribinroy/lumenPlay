@@ -4,6 +4,8 @@ import com.ribin.lumenplay.core.jellyfin.JellyfinClient
 import com.ribin.lumenplay.core.model.ExternalIds
 import com.ribin.lumenplay.core.model.JellyfinSession
 import com.ribin.lumenplay.core.model.Library
+import com.ribin.lumenplay.core.model.LibraryKind
+import com.ribin.lumenplay.core.model.Page
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.PlexSession
@@ -51,6 +53,22 @@ interface LibrarySource {
     /** Newest-added titles of [genre] in [library]. */
     suspend fun genreItems(library: Library, genre: String, limit: Int = HomeRowsBuilder.ROW_LIMIT): Result<List<MediaItem>> =
         Result.success(emptyList())
+
+    // ---- Movies / Shows grids + search (defaults keep simple fakes compiling) ----------
+
+    /** One page of [library], sorted / filtered SERVER-side, for the merged browse grids. */
+    suspend fun browse(library: Library, query: BrowseQuery, start: Int, size: Int): Result<Page<MediaItem>> =
+        Result.failure(UnsupportedOperationException("browse"))
+
+    /** Movies, shows, episodes and people matching [query]. */
+    suspend fun search(query: String, limit: Int = SEARCH_LIMIT): Result<SearchHits> = Result.success(SearchHits())
+
+    /** Movies + shows featuring [person] (a [PersonRef] from this server's [search]). */
+    suspend fun personTitles(person: PersonRef): Result<List<MediaItem>> = Result.success(emptyList())
+
+    companion object {
+        const val SEARCH_LIMIT = 20
+    }
 }
 
 class PlexLibrarySource(
@@ -149,8 +167,41 @@ class PlexLibrarySource(
 
     override suspend fun trailer(item: MediaItem): Result<String?> = Result.success(item.trailerId)
 
+    override suspend fun browse(library: Library, query: BrowseQuery, start: Int, size: Int): Result<Page<MediaItem>> {
+        val filters = when (val genre = query.genre) {
+            null -> emptyMap()
+            else -> {
+                val keys = genreMap(library).getOrElse { return Result.failure(it) }
+                // a genre this section doesn't have → nothing here (not "everything")
+                val key = keys.entries.firstOrNull { it.key.equals(genre, ignoreCase = true) }?.value
+                    ?: return Result.success(Page(emptyList(), start, 0))
+                mapOf("genre" to key)
+            }
+        }
+        return client.libraryItems(session, library.id, start, size, sort = plexSort(query.sort), filters = filters)
+            .map { page -> page.copy(items = page.items.map { if (it.libraryId == null) it.copy(libraryId = library.id) else it }) }
+    }
+
+    override suspend fun search(query: String, limit: Int): Result<SearchHits> = client.search(session, query, limit)
+
+    override suspend fun personTitles(person: PersonRef): Result<List<MediaItem>> {
+        val section = person.sectionId ?: return Result.success(emptyList())
+        val role = person.role?.takeIf { it == "actor" || it == "director" } ?: "actor"
+        return client.libraryItems(session, section, 0, PERSON_LIMIT, sort = "originallyAvailableAt:desc", filters = mapOf(role to person.id))
+            .map { it.items }
+    }
+
     private companion object {
         const val MAX_FOLLOW_UPS = 8
+        const val PERSON_LIMIT = 100
+
+        fun plexSort(sort: BrowseSort) = when (sort) {
+            BrowseSort.ADDED -> "addedAt:desc"
+            BrowseSort.TITLE -> "titleSort"
+            BrowseSort.YEAR -> "originallyAvailableAt:desc"
+            BrowseSort.RATING -> "audienceRating:desc"
+            BrowseSort.LAST_PLAYED -> "lastViewedAt:desc"
+        }
     }
 }
 
@@ -209,6 +260,39 @@ class JellyfinLibrarySource(
     override suspend fun trailer(item: MediaItem): Result<String?> =
         if (!item.hasLocalTrailer) Result.success(null)
         else client.localTrailers(session, item.id).map { it.firstOrNull()?.id }
+
+
+    override suspend fun browse(library: Library, query: BrowseQuery, start: Int, size: Int): Result<Page<MediaItem>> {
+        val (sortBy, descending) = when (query.sort) {
+            BrowseSort.ADDED -> "DateCreated,SortName" to true
+            BrowseSort.TITLE -> "SortName" to false
+            BrowseSort.YEAR -> "PremiereDate,ProductionYear,SortName" to true
+            BrowseSort.RATING -> "CommunityRating,SortName" to true
+            BrowseSort.LAST_PLAYED -> "DatePlayed,SortName" to true
+        }
+        val types = when (library.kind) {
+            LibraryKind.MOVIES -> "Movie"
+            LibraryKind.SHOWS -> "Series"
+            else -> "Movie,Series"
+        }
+        return client.libraryItems(session, library.id, start, size, sortBy = sortBy, descending = descending, types = types, genres = query.genre)
+            .map { page -> page.copy(items = page.items.map { it.copy(libraryId = library.id) }) }
+    }
+
+    /** Titles + episodes + people, concurrently; only the title search failing fails the call. */
+    override suspend fun search(query: String, limit: Int): Result<SearchHits> = runCatching {
+        coroutineScope {
+            val titles = async { client.search(session, query, "Movie,Series", limit) }
+            val episodes = async { client.search(session, query, "Episode", limit) }
+            val people = async { client.persons(session, query, limit) }
+            SearchHits(
+                items = titles.await().getOrThrow() + episodes.await().getOrDefault(emptyList()),
+                people = people.await().getOrDefault(emptyList()),
+            )
+        }
+    }
+
+    override suspend fun personTitles(person: PersonRef): Result<List<MediaItem>> = client.personItems(session, person.id)
 }
 
 /**

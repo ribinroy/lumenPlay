@@ -37,6 +37,9 @@ internal fun JsonObject.long(key: String): Long? =
 
 internal fun JsonObject.int(key: String): Int? = long(key)?.toInt()
 
+internal fun JsonObject.double(key: String): Double? =
+    prim(key)?.let { it.doubleOrNull ?: it.contentOrNull?.toDoubleOrNull() }?.takeIf { !it.isNaN() }
+
 internal fun JsonObject.bool(key: String): Boolean? =
     prim(key)?.let { it.booleanOrNull ?: it.contentOrNull?.let { c -> c == "1" } }
 

@@ -7,6 +7,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.ribin.lumenplay.BuildConfig
 import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.core.library.LibrarySource
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
@@ -59,7 +60,7 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
     private var sources: List<LibrarySource> = emptyList()
 
     init {
-        val known = graph.snapshot.value?.find("$serverKey:$itemId")
+        val known = graph.snapshot.value?.find("$serverKey:$itemId") ?: TitleIndex.find("$serverKey:$itemId")
         known?.let { t ->
             val opened = t.versions.firstOrNull { "${it.server.kind}:${it.server.id}" == serverKey && it.id == itemId } ?: t.primary
             _state.update { it.copy(versions = listOf(opened) + t.versions.filter { v -> v.key != opened.key }) }
@@ -79,7 +80,7 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
         val detail = src.details(itemId).getOrNull()
         if (detail == null) { _state.update { it.copy(loading = false, error = it.versions.isEmpty(), writable = writable) }; return }
         val cached = _state.value.versions.firstOrNull()
-        val merged = graph.snapshot.value?.find(detail.key)
+        val merged = graph.snapshot.value?.find(detail.key) ?: TitleIndex.find(detail.key)
         // keep any list-only fields the details response lacks (e.g. folded show art)
         val primary = detail.copy(
             poster = detail.poster ?: cached?.poster,

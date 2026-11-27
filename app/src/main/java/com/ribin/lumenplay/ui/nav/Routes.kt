@@ -14,10 +14,15 @@ object Routes {
     const val SETTINGS = "settings"
     const val DETAILS = "details/{server}/{id}"
     const val PLAYER = "player/{server}/{id}?pos={pos}"
+    /** Top-nav tabs. Movies and Shows are separate destinations (saved / restored independently). */
+    const val MOVIES = "movies"
+    const val SHOWS = "shows"
+    const val SEARCH = "search"
 
     const val ARG_SERVER = "server"
     const val ARG_ID = "id"
     const val ARG_POS = "pos"
+    const val ARG_KIND = "kind"
 
     fun serverKey(server: Server) = "${server.kind}:${server.id}"
 

@@ -1,0 +1,166 @@
+package com.ribin.lumenplay.ui.search
+
+import android.app.Application
+import android.content.Context
+import android.os.SystemClock
+import android.util.Log
+import androidx.collection.LruCache
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.ribin.lumenplay.BuildConfig
+import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.core.library.LibrarySource
+import com.ribin.lumenplay.core.library.PersonResult
+import com.ribin.lumenplay.core.library.SearchGroups
+import com.ribin.lumenplay.core.library.SearchRepository
+import com.ribin.lumenplay.core.model.SignedInUser
+import com.ribin.lumenplay.ui.components.HeaderUser
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class SearchUiState(
+    val query: String = "",
+    /** Results for [SearchGroups.query] (may lag [query] by the debounce). */
+    val results: SearchGroups = SearchGroups(),
+    val searching: Boolean = false,
+    /** A person picked from the results: their titles replace the groups until Back. */
+    val person: PersonResult? = null,
+    val personResults: SearchGroups? = null,
+    val recent: List<String> = emptyList(),
+    val users: List<HeaderUser> = emptyList(),
+)
+
+/**
+ * Unified search: debounced (300 ms) queries against every configured server concurrently
+ * (core [SearchRepository]); recent queries cached in memory so Backspace is instant; the
+ * last queries that led somewhere are kept as "recent searches" on the device.
+ */
+class SearchViewModel(app: Application) : AndroidViewModel(app) {
+    private val graph = (app as LumenPlayApp).graph
+    private val repo = SearchRepository()
+    private val recentStore = RecentSearches(app)
+    private val _state = MutableStateFlow(SearchUiState(recent = recentStore.read()))
+    val state: StateFlow<SearchUiState> = _state.asStateFlow()
+
+    // ---- focus memory ----
+    var focusedRowKey: String? = null
+    val focusedItemByRow = HashMap<String, String>()
+    var hasFocused = false
+    var lastKey: String? = null
+
+    private var sources: List<LibrarySource>? = null
+    private var job: Job? = null
+    private var personJob: Job? = null
+    private val cache = LruCache<String, SearchGroups>(24)
+
+    init {
+        viewModelScope.launch {
+            val servers = graph.serverStore.servers.first()
+            sources = graph.sources(servers)
+            _state.update {
+                it.copy(users = buildList {
+                    servers.plex?.let { p -> add(HeaderUser(p.toSession().server, p.user ?: SignedInUser(p.serverName.ifBlank { "Plex" }))) }
+                    servers.jellyfin?.let { j -> add(HeaderUser(j.toSession().server, j.user)) }
+                })
+            }
+            // a query typed before the sources were ready
+            if (_state.value.query.isNotBlank()) schedule(_state.value.query, 0L)
+        }
+    }
+
+    fun type(c: Char) = setQuery(_state.value.query + c)
+    fun backspace() = setQuery(_state.value.query.dropLast(1))
+    fun clear() = setQuery("")
+
+    fun setQuery(raw: String) {
+        val q = raw.take(MAX_LEN)
+        if (q == _state.value.query) return
+        _state.update { it.copy(query = q, person = null, personResults = null) }
+        personJob?.cancel()
+        val norm = q.trim()
+        if (norm.length < MIN_LEN) {
+            job?.cancel()
+            _state.update { it.copy(results = SearchGroups(query = norm), searching = false) }
+            return
+        }
+        val cached = cache[norm.lowercase()]
+        if (cached != null) {
+            job?.cancel()
+            _state.update { it.copy(results = cached, searching = false) }
+            return
+        }
+        schedule(norm, DEBOUNCE_MS)
+    }
+
+    private fun schedule(q: String, delayMs: Long) {
+        job?.cancel()
+        job = viewModelScope.launch {
+            _state.update { it.copy(searching = true) }
+            delay(delayMs)
+            val src = sources ?: return@launch
+            val t0 = SystemClock.elapsedRealtime()
+            val groups = withContext(Dispatchers.Default) { repo.search(src, q) }
+            if (BuildConfig.DEV_LOGS) Log.i(TAG, "search ${q.length} chars: m=${groups.movies.size} s=${groups.shows.size} " +
+                "e=${groups.episodes.size} p=${groups.people.size} failed=${groups.failedServers.map { it.kind }} in ${SystemClock.elapsedRealtime() - t0} ms")
+            if (groups.failedServers.isEmpty()) cache.put(q.lowercase(), groups)
+            if (_state.value.query.trim() == q) _state.update { it.copy(results = groups, searching = false) }
+        }
+    }
+
+    fun openPerson(p: PersonResult) {
+        _state.update { it.copy(person = p, personResults = null) }
+        personJob?.cancel()
+        personJob = viewModelScope.launch {
+            val src = sources ?: return@launch
+            val groups = withContext(Dispatchers.Default) { repo.filmography(src, p) }
+            if (_state.value.person?.key == p.key) _state.update { it.copy(personResults = groups) }
+        }
+    }
+
+    fun closePerson() {
+        personJob?.cancel()
+        _state.update { it.copy(person = null, personResults = null) }
+    }
+
+    /** The current query led somewhere (a title / person was opened): remember it. */
+    fun commitRecent() {
+        val q = _state.value.query.trim()
+        if (q.length < MIN_LEN) return
+        _state.update { it.copy(recent = recentStore.add(q)) }
+    }
+
+    companion object {
+        private const val TAG = "LumenSearch"
+        const val DEBOUNCE_MS = 300L
+        const val MIN_LEN = 2
+        const val MAX_LEN = 60
+    }
+}
+
+/** Recent searches, newest first (max 8, case-insensitive de-dup). Plain app-private prefs. */
+class RecentSearches(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences("search", Context.MODE_PRIVATE)
+
+    fun read(): List<String> =
+        prefs.getString(KEY, null)?.split('\n')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty().take(MAX)
+
+    fun add(query: String): List<String> {
+        val q = query.trim().replace('\n', ' ')
+        val list = (listOf(q) + read().filterNot { it.equals(q, ignoreCase = true) }).take(MAX)
+        prefs.edit().putString(KEY, list.joinToString("\n")).apply()
+        return list
+    }
+
+    private companion object {
+        const val KEY = "recent"
+        const val MAX = 8
+    }
+}
