@@ -207,8 +207,22 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         loadingId = id
         loadingPos = routePos
         loadingMode = resumeMode
+        cancelPrepared()
         _ui.update { it.copy(phase = PlayerPhase.LOADING, buffering = true, error = null, upNext = null, skip = null, firstFrame = false) }
         val fromServer = r.load(s, id).getOrElse { return fail("Couldn't load this title from ${s.server.name}.") }
+        val res = resolve(s, id, fromServer) ?: return fail("This title has no playable file.")
+        val duration = applyResolved(s, r, res)
+        val m = res.loaded.item
+        when (val d = ResumePolicy.start(routePos, m.resumePositionMs, duration.takeIf { it > 0 }, resumeMode)) {
+            is StartDecision.At -> play(d.positionMs)
+            is StartDecision.Ask -> _ui.update { it.copy(phase = PlayerPhase.ASK_RESUME, resumeAskMs = d.resumeMs, buffering = false) }
+        }
+    }
+
+    /** A loaded title with its version and tracks picked (no state touched). */
+    private class Resolved(val loaded: PlaybackItem, val src: PlaybackSource, val audio: AudioTrack?, val subtitle: SubtitleTrack?)
+
+    private fun resolve(s: ServerSession, id: String, fromServer: PlaybackItem): Resolved? {
         // local resume memory wins when it is newer than the server's last-played time
         // (Plex never learns positions from LumenPlay: it is read-only)
         val book = graph.resume.book.value
@@ -217,11 +231,20 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         val key = "${Routes.serverKey(s.server)}:$id"
         val others = (graph.snapshot.value?.find(key) ?: com.ribin.lumenplay.data.TitleIndex.find(key))?.versions.orEmpty().map(book::apply)
         val loaded = fromServer.copy(item = com.ribin.lumenplay.core.resume.CrossResume.apply(local, others))
-        val src = pickSource(loaded) ?: return fail("This title has no playable file.")
+        val src = pickSource(loaded) ?: return null
+        val a = TrackPicker.audio(src.audio, settings.audio, Locale.getDefault().language)
+        val sub = TrackPicker.subtitle(src.subtitles, a, settings.subtitles, Locale.getDefault().language)
+        return Resolved(loaded, src, a, sub)
+    }
+
+    /** Make [res] the current title (state, OSD, previews, next-episode lookup). Returns its duration. */
+    private fun applyResolved(s: ServerSession, r: PlaybackRepository, res: Resolved): Long {
+        val loaded = res.loaded
+        val src = res.src
         item = loaded
         source = src
-        audio = TrackPicker.audio(src.audio, settings.audio, Locale.getDefault().language)
-        subtitle = TrackPicker.subtitle(src.subtitles, audio, settings.subtitles, Locale.getDefault().language)
+        audio = res.audio
+        subtitle = res.subtitle
         next = null
         everPlayed = false
         upNextDismissed = false
@@ -250,11 +273,96 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         thumbnails?.close()
         thumbnails = client?.let { c -> Thumbnails.create(c, s.baseUrl, src.trickplay, loaded.chapters) }
         if (m.type == MediaType.EPISODE) viewModelScope.launch { next = r.nextEpisode(s, m).getOrNull() }
+        return duration
+    }
 
-        when (val d = ResumePolicy.start(routePos, m.resumePositionMs, duration.takeIf { it > 0 }, resumeMode)) {
-            is StartDecision.At -> play(d.positionMs)
-            is StartDecision.Ask -> _ui.update { it.copy(phase = PlayerPhase.ASK_RESUME, resumeAskMs = d.resumeMs, buffering = false) }
+    // ── Up Next pre-buffer ────────────────────────────────────────────────────────────
+
+    /** The next episode, resolved and queued in the player behind the current one. */
+    private class Prepared(val id: String, val res: Resolved, val attempts: List<PlaybackAttempt>, val spec: StreamSpec, val startMs: Long)
+
+    private var prepared: Prepared? = null
+    private var prepareJob: Job? = null
+
+    /**
+     * During the Up Next countdown: resolve the next episode and queue its stream so the
+     * player buffers it (inside the same byte-capped buffer) and it starts with no spinner.
+     * Only direct-play streams from the start are queued (a transcode session or a resume
+     * point would need a fresh open anyway); everything else falls back to the normal path.
+     */
+    private fun prepareNext(n: MediaItem) {
+        if (prepareJob != null || prepared != null) return
+        val s = session ?: return
+        val r = repo ?: return
+        prepareJob = viewModelScope.launch {
+            val fromServer = r.load(s, n.id).getOrNull() ?: return@launch
+            val res = resolve(s, n.id, fromServer) ?: return@launch
+            val m = res.loaded.item
+            val dur = res.src.durationMs ?: m.durationMs
+            val mode = if (settings.playback.resume == ResumeMode.START_OVER) ResumeMode.START_OVER else ResumeMode.RESUME
+            val start = (ResumePolicy.start(ResumePolicy.AUTO, m.resumePositionMs, dur, mode) as? StartDecision.At)?.positionMs ?: return@launch
+            if (start > 0L) return@launch
+            val attempts = PlaybackDecider.plan(DecisionInput(s.server.kind, res.src, res.audio, res.subtitle, caps, settings.playback, settings.audio, settings.subtitles, isLocal()))
+            val a = attempts.firstOrNull()?.takeIf { it.method == PlayMethod.DIRECT_PLAY && it.burnSubtitle == null } ?: return@launch
+            val req = StreamRequest(res.loaded, res.src, a, res.audio, res.subtitle, 0L, newId(), isLocal())
+            if (r.preflight(s, req).isFailure) return@launch
+            val sp = runCatching { r.stream(s, req) }.getOrNull()?.takeIf { it.method == PlayMethod.DIRECT_PLAY && it.startOffsetMs == 0L } ?: return@launch
+            // queued requests go out with the current stream's headers: only when they match
+            if (r.streamHeaders(s, req) != extraHeaders) return@launch
+            val e = engine ?: return@launch
+            if (_ui.value.upNext == null || upNextDismissed) return@launch
+            e.queue(sp)
+            prepared = Prepared(n.id, res, attempts, sp, 0L)
+            if (BuildConfig.DEV_LOGS) Log.i(TAG, "pre-buffering next episode ${m.id} (${sp.method})")
         }
+    }
+
+    private fun cancelPrepared() {
+        prepareJob?.cancel()
+        prepareJob = null
+        if (prepared != null) {
+            engine?.dequeue()
+            if (BuildConfig.DEV_LOGS) Log.i(TAG, "dropped the pre-buffered next episode")
+        }
+        prepared = null
+    }
+
+    /** Move on to the pre-buffered next episode (already playing when [auto]). */
+    private fun switchToPrepared(p: Prepared, auto: Boolean) {
+        val s = session ?: return
+        val r = repo ?: return
+        val e = engine ?: return
+        // (after an automatic move the player already reports the NEW item's position: the
+        // finished episode is reported at its end)
+        val endMs = durationMs()
+        report { rep, st -> rep.stopped(if (auto && endMs > 0) st.copy(positionMs = endMs) else st) }
+        recordResume(ended = auto)
+        stopPlexTranscode()
+        reportedStart = false
+        playSessionId = newId()
+        prepared = null
+        prepareJob = null
+        loadingId = p.id
+        loadingPos = p.startMs
+        triedServers.clear()
+        applyResolved(s, r, p.res)
+        attempts = p.attempts
+        attemptIndex = 0
+        lastFailure = null
+        spec = p.spec
+        plexStreamSession = null
+        tracksApplied = false
+        e.trackPrefs(subtitleForStream(attempts[0]), audio)
+        _ui.update {
+            it.copy(
+                phase = PlayerPhase.PLAYING, upNext = null, skip = null, error = null,
+                tech = TechLines.describe(s.server.kind, p.res.src, attempts[0], caps), stats = statsLine(p.res.src, attempts[0]),
+            )
+        }
+        thumbnails?.prefetch(0L)
+        if (!auto) e.player.seekToNextMediaItem()
+        e.dropPlayed()
+        if (BuildConfig.DEV_LOGS) Log.i(TAG, "next episode from the pre-buffer (${if (auto) "auto" else "Up Next"})")
     }
 
     /** Best version for this device: one that direct-plays, then the tallest picture. */
@@ -412,6 +520,11 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         }
 
         override fun onPlayerError(error: PlaybackException) = handleError(error)
+
+        override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+            // the current episode ran out with the next one queued: the player moved on by itself
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) prepared?.let { switchToPrepared(it, auto = true) }
+        }
     }
 
     private fun handleError(error: PlaybackException) {
@@ -479,6 +592,12 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     fun playNext() {
         val n = next ?: return
+        prepared?.takeIf { it.id == n.id && engine != null && (player?.mediaItemCount ?: 0) > (player?.currentMediaItemIndex ?: 0) + 1 }?.let { p ->
+            if (player?.playbackState != Player.STATE_ENDED) recordResume()
+            switchToPrepared(p, auto = false)
+            return
+        }
+        cancelPrepared()
         report { r, st -> r.stopped(st) }
         if (player?.playbackState != Player.STATE_ENDED) recordResume() // (credits → ≥ 90 % = finished)
         stopPlexTranscode()
@@ -494,6 +613,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     fun dismissUpNext() {
         upNextDismissed = true
+        cancelPrepared()
         _ui.update { it.copy(upNext = null) }
     }
 
@@ -524,6 +644,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         if (t < upNextAt) {
             upNextDismissed = false
             if (_ui.value.upNext != null) _ui.update { it.copy(upNext = null) }
+            cancelPrepared()
         }
         if (sp.seekByRestart) {
             val rel = t - sp.startOffsetMs
@@ -658,16 +779,19 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     private fun tickUpNext(pos: Long, dt: Long, playing: Boolean) {
         if (_ui.value.sleep == com.ribin.lumenplay.core.playback.SleepOption.END_OF_ITEM) {
-            // sleeping at the end of this item: no Up Next countdown
+            // sleeping at the end of this item: no Up Next countdown (and nothing queued)
             if (_ui.value.upNext != null) _ui.update { it.copy(upNext = null) }
+            cancelPrepared()
             return
         }
         val n = next
         val cur = _ui.value.upNext
         if (n == null || upNextDismissed || pos < upNextAt) {
             if (cur != null) _ui.update { it.copy(upNext = null) }
+            if (prepared != null || prepareJob != null) cancelPrepared()
             return
         }
+        if (settings.playback.autoPlayNext) prepareNext(n)
         val total = settings.playback.autoPlayCountdownSec * 1000L
         val auto = settings.playback.autoPlayNext
         if (cur == null) {
@@ -746,6 +870,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         report { r, st -> r.stopped(st.copy(paused = true)) }
         reportedStart = false
         stopPlexTranscode()
+        prepareJob?.cancel(); prepareJob = null; prepared = null
         e.player.removeListener(listener)
         e.release()
         engine = null
@@ -787,6 +912,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             if (wasPlaying) recordResume()
             report { r, st -> r.stopped(st) }
             stopPlexTranscode()
+            prepareJob?.cancel(); prepareJob = null; prepared = null
             engine?.let { it.player.removeListener(listener); it.release() }
             engine = null
             player = null
@@ -828,6 +954,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         ticker?.cancel()
         reconnectJob?.cancel()
         fallbackJob?.cancel()
+        prepareJob?.cancel()
         engine?.let { it.player.removeListener(listener); it.release() }
         engine = null
         player = null

@@ -138,7 +138,38 @@ class PlayerEngine(
 
     /** Open [spec] at [positionMs] (position within the stream, i.e. minus its start offset). */
     fun open(spec: StreamSpec, positionMs: Long, playWhenReady: Boolean, subtitle: SubtitleTrack?, audio: AudioTrack?) {
-        val item = MediaItem.Builder()
+        val item = mediaItem(spec)
+        trackPrefs(subtitle, audio)
+        player.setMediaItem(item, positionMs.coerceAtLeast(0L))
+        player.playWhenReady = playWhenReady
+        player.prepare()
+    }
+
+    /**
+     * Up Next pre-buffer: queue [spec] after the current item. The player starts loading it
+     * once the current one is buffered to its end (same byte-capped buffer — nothing extra on
+     * the 2 GB stick), so the next episode starts without a spinner. [dequeue] drops it.
+     */
+    fun queue(spec: StreamSpec) {
+        dequeue()
+        player.addMediaItem(mediaItem(spec))
+    }
+
+    /** Drop anything queued after the current item (frees its buffer). */
+    fun dequeue() {
+        val n = player.mediaItemCount
+        val cur = player.currentMediaItemIndex
+        if (n > cur + 1) player.removeMediaItems(cur + 1, n)
+    }
+
+    /** Remove the items before the current one (after moving on to a queued item). */
+    fun dropPlayed() {
+        val cur = player.currentMediaItemIndex
+        if (cur > 0) player.removeMediaItems(0, cur)
+    }
+
+    private fun mediaItem(spec: StreamSpec): MediaItem {
+        return MediaItem.Builder()
             .setUri(Uri.parse(spec.url))
             .apply { if (spec.isHls) setMimeType(MimeTypes.APPLICATION_M3U8) }
             .setSubtitleConfigurations(spec.sidecars.map { sc ->
@@ -151,7 +182,10 @@ class PlayerEngine(
                     .build()
             })
             .build()
-        // initial preferences so the right tracks are picked before the exact overrides apply
+    }
+
+    /** Initial preferences so the right tracks are picked before the exact overrides apply. */
+    fun trackPrefs(subtitle: SubtitleTrack?, audio: AudioTrack?) {
         trackSelector.parameters = trackSelector.buildUponParameters()
             .clearOverrides()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subtitle == null)
@@ -159,9 +193,6 @@ class PlayerEngine(
             .setPreferredAudioLanguage(audio?.language)
             .setSelectUndeterminedTextLanguage(false)
             .build()
-        player.setMediaItem(item, positionMs.coerceAtLeast(0L))
-        player.playWhenReady = playWhenReady
-        player.prepare()
     }
 
     /**
