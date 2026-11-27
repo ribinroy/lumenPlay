@@ -82,6 +82,10 @@ LumenTV, so these apply here too.
 
 ## On-device testing (waipu stick 192.168.0.64:5555 only — never the projector)
 - `export ANDROID_SERIAL=192.168.0.64:5555`.
+- **Check the foreground app before EVERY key/text batch** (`dumpsys activity activities |
+  grep mResumedActivity` must be `com.ribin.lumenplay`) and abort otherwise. Unchecked key batches
+  once leaked into LumenTV's Settings and changed the stick's sleep timer. Never change device
+  settings over adb (`settings put` etc.).
 - Cold start after install takes ~8–10 s — wait before screenshots
   (`adb exec-out screencap -p > f.png`).
 - Video player screens are FLAG_SECURE (blank screenshots): verify with `uiautomator dump`
