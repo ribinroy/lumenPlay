@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
@@ -52,13 +53,6 @@ import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.LumenType
 import java.util.Locale
 
-/** Direction of the focus move that changed the details (drives the slide). */
-data class Travel(val dx: Int, val dy: Int) {
-    companion object {
-        val NONE = Travel(0, 0)
-    }
-}
-
 /**
  * The details block at the top of Home (mock `.details`, pinned at 48,68, 600 wide, fixed
  * 110 dp tall): source + tech chips · 1-line title · meta (year · runtime · genre · rating,
@@ -77,27 +71,46 @@ fun DetailsBlock(title: MergedTitle?, travel: Travel, modifier: Modifier = Modif
     // places and draws ready layouts. Measuring it inline cost 7–14 ms of the UI thread on
     // the stick at every focus move.
     val measurer = rememberTextMeasurer(cacheSize = 0)
-    var prepared by remember { mutableStateOf<PreparedDetails?>(null) }
+    // The travel rides WITH the state it animates to: the text is prepared asynchronously, so
+    // a transitionSpec reading the latest `travel` parameter could pair a swap with another
+    // move's direction. Each swap uses exactly the travel of the move that produced it.
+    var shown by remember { mutableStateOf(Shown(null, Travel.NONE)) }
+    val travelNow by rememberUpdatedState(travel)
     LaunchedEffect(title, display.hideUnwatchedSummaries, density) {
-        prepared = title?.let { t -> withContext(DetailsPrep) { PreparedDetails.of(t, measurer, density, display) } }
+        val move = travelNow // the move that changed `title` (set in the same snapshot)
+        val p = title?.let { t -> withContext(DetailsPrep) { PreparedDetails.of(t, measurer, density, display) } }
+        shown = Shown(p, move)
     }
     AnimatedContent(
-        targetState = prepared,
+        targetState = shown,
         modifier = modifier.height(110.dp),
         contentAlignment = Alignment.TopStart,
-        contentKey = { it?.title?.key },
+        contentKey = { it.prepared?.title?.key },
         transitionSpec = {
-            val dx = travel.dx.coerceIn(-1, 1)
-            val dy = if (dx == 0) travel.dy.coerceIn(-1, 1) else 0
+            val (dx, dy) = slideAxis(targetState.travel)
             val k = if (light) 0.5f else 1f
             (slideIn(tween((230 * k).toInt())) { IntOffset(dx * shiftPx, dy * shiftPx) } + fadeIn(tween((190 * k).toInt()))) togetherWith
                 (slideOut(tween((170 * k).toInt())) { IntOffset(-dx * shiftPx, -dy * shiftPx) } + fadeOut(tween((130 * k).toInt()))) using
                 SizeTransform(clip = false)
         },
         label = "details",
-    ) { p ->
+    ) { s ->
+        val p = s.prepared
         if (p == null) placeholder() else DetailsContent(p)
     }
+}
+
+/** What the block shows + the move that led to it. */
+private class Shown(val prepared: PreparedDetails?, val travel: Travel)
+
+/**
+ * One slide axis per swap (horizontal wins), each component -1..1: content enters from the
+ * travel side (+x = from the right, +y = from below) and leaves to the opposite side.
+ */
+internal fun slideAxis(t: Travel): Pair<Int, Int> {
+    val dx = t.dx.coerceIn(-1, 1)
+    val dy = if (dx == 0) t.dy.coerceIn(-1, 1) else 0
+    return dx to dy
 }
 
 /** One background thread for details text layout (layouts never race each other). */

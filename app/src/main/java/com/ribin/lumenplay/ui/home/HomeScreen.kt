@@ -283,12 +283,11 @@ fun HomeScreen(
     }
     val rowFocusImpl by rememberUpdatedState { r: Int, row: HomeRow, i: Int, t: MergedTitle ->
         val now = SystemClock.uptimeMillis()
-        val prevIdx = indexState(row.key).intValue.takeIf { it >= 0 } ?: i
-        pendingTravel = when {
-            row.key != activeRowKey && activeRowKey != null -> Travel(0, if (r > activeRow) 1 else -1)
-            i != prevIdx -> Travel(if (i > prevIdx) 1 else -1, 0)
-            else -> Travel.NONE
-        }
+        // previous row from the live key (not the `activeRow` of the last composition, which
+        // can lag a move behind); a row without a remembered card counts as no sideways move
+        val prevRow = activeRowKey?.let { k -> rowsNow.indexOfFirst { it.key == k } } ?: -1
+        val prevIdx = indexState(row.key).intValue
+        pendingTravel = Travel.rows(prevRow, r, prevIdx, i)
         focusGap = now - lastFocusAt
         lastFocusAt = now
         indexState(row.key).intValue = i

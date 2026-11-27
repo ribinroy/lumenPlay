@@ -144,12 +144,17 @@ fun BrowseScreen(
     var lastFocusAt by remember { mutableLongStateOf(0L) }
     var focusGap by remember { mutableLongStateOf(Long.MAX_VALUE) }
     var gridHasFocus by remember { mutableStateOf(false) }
+    // Did the last focus live in the grid? Set by the cell callback; cleared only when another
+    // region (header, chips, menu, sheet) actually TAKES focus. The grid container's own
+    // onFocusChanged can't tell: it reports hasFocus = false while focus moves between two of
+    // its cells (and fires after the cell's callback), so every move looked like an entry.
+    var focusInGrid by remember { mutableStateOf(false) }
     var chipsHaveFocus by remember { mutableStateOf(false) }
     var headerHasFocus by remember { mutableStateOf(false) }
     LaunchedEffect(focusedTitle?.key, gridHasFocus) {
         val target = if (gridHasFocus) focusedTitle else null
         if (shownTitle != null && target != null && focusGap < 150L) delay(90L)
-        shownTravel = if (target == null) Travel(0, -1) else pendingTravel
+        shownTravel = if (target == null) Travel.LEAVE_UP else pendingTravel
         shownTitle = target
     }
     // keep the shown title's data fresh when a page merges another version into it
@@ -237,12 +242,8 @@ fun BrowseScreen(
     val onCellFocusImpl by rememberUpdatedState { i: Int, t: MergedTitle ->
         val now = SystemClock.uptimeMillis()
         val prev = focusedIndex
-        pendingTravel = when {
-            !gridHasFocus -> Travel(0, 1)
-            i / g.cols != prev / g.cols -> Travel(0, if (i > prev) 1 else -1)
-            i != prev -> Travel(if (i > prev) 1 else -1, 0)
-            else -> Travel.NONE
-        }
+        pendingTravel = Travel.grid(prev, i, g.cols, fromOutside = !focusInGrid)
+        focusInGrid = true
         focusGap = now - lastFocusAt
         lastFocusAt = now
         focusedIndex = i
@@ -258,6 +259,8 @@ fun BrowseScreen(
     val onCellLongPress = remember { { t: MergedTitle -> menuFor = t } }
 
     BackHandler(enabled = menuFor != null) { menuFor = null }
+    val overlayOpen = menuFor != null || sheet != null
+    LaunchedEffect(overlayOpen) { if (overlayOpen) focusInGrid = false }
     LaunchedEffect(menuFor) { if (menuFor == null && vm.hasFocused && sheet == null) focusGrid(focusedIndex) }
     LaunchedEffect(sheet) {
         if (sheet == null) sheetFrom?.let { from ->
@@ -269,7 +272,7 @@ fun BrowseScreen(
         AmbientGlow(ambient, Modifier.fillMaxSize())
 
         HeaderLogo()
-        Box(Modifier.fillMaxWidth().onFocusChanged { headerHasFocus = it.hasFocus }) {
+        Box(Modifier.fillMaxWidth().onFocusChanged { headerHasFocus = it.hasFocus; if (it.hasFocus) focusInGrid = false }) {
             TopNav(
                 active = ui.kind.tab,
                 firstFocus = navFocus,
@@ -291,7 +294,7 @@ fun BrowseScreen(
         Row(
             Modifier
                 .padding(start = Grid.EdgeX, top = CHIPS_Y)
-                .onFocusChanged { chipsHaveFocus = it.hasFocus }
+                .onFocusChanged { chipsHaveFocus = it.hasFocus; if (it.hasFocus) focusInGrid = false }
                 .onPreviewKeyEvent { e ->
                     val ev = e.nativeKeyEvent
                     if (ev.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
