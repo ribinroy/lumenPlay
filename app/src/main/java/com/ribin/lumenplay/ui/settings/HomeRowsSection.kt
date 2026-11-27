@@ -197,6 +197,7 @@ private fun HomeRowLine(
                 translationX = with(density) { 6.dp.toPx() } * l
                 scaleX = 1f + 0.018f * l; scaleY = 1f + 0.018f * l
                 alpha = dim.value
+                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
             }
             .drawBehind {
                 val l = lift.value

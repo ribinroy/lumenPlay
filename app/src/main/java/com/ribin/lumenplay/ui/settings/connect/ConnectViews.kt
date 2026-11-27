@@ -87,6 +87,7 @@ fun CodeTiles(code: String, spec: TileSpec, modifier: Modifier = Modifier) {
                         val o = out.value
                         val p = a.value
                         alpha = p * (1f - o)
+                        compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
                         translationY = with(density) { (-10).dp.toPx() * (1f - p) - 6.dp.toPx() * o }
                     }
                     .size(spec.w, spec.h)
@@ -164,6 +165,7 @@ fun SuccessMark(state: CodeState.Success, kind: ServerKind, ringSize: Dp, modifi
         Column(
             Modifier.padding(top = 14.dp).graphicsLayer {
                 alpha = text.value
+                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
                 translationY = with(density) { 8.dp.toPx() } * (1f - text.value)
             },
             horizontalAlignment = Alignment.CenterHorizontally,

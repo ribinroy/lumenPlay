@@ -101,7 +101,10 @@ fun SettingsScreen(onExit: () -> Unit) {
     BackHandler(enabled = contentFocused && sheet == null) { runCatching { navReq.getValue(selected).requestFocus() } }
     BackHandler(enabled = !contentFocused && sheet == null) { onExit() }
 
-    Box(Modifier.fillMaxSize().settingsBackground()) {
+    // remembered: a new drawWithCache lambda on every recomposition (each nav move) would
+    // re-bake and re-upload the background bitmap
+    val background = remember { Modifier.fillMaxSize().settingsBackground() }
+    Box(background) {
         HeaderLogo()
         SettingsNav(
             sections = sections,
@@ -148,8 +151,6 @@ private fun Modifier.settingsBackground() = this.drawWithCache {
         drawImage(
             bmp, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
             filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
-            // opaque: no blending needed (cheaper fill)
-            blendMode = androidx.compose.ui.graphics.BlendMode.Src,
         )
     }
 }
@@ -232,7 +233,7 @@ private fun NavItem(section: SettingsSection, selected: Boolean, req: FocusReque
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Canvas(Modifier.size(15.dp).graphicsLayer { alpha = 0.85f }) { drawSectionIcon(section, fg) }
+        Canvas(Modifier.size(15.dp).graphicsLayer { alpha = 0.85f; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }) { drawSectionIcon(section, fg) }
         Txt(section.title, LumenType.style(13.sp, FontWeight.SemiBold, fg), Modifier.padding(start = 10.dp))
     }
 }
@@ -370,6 +371,7 @@ private fun Pane(active: Boolean, dir: Int, lightweight: Boolean, content: @Comp
         Modifier.fillMaxSize().graphicsLayer {
             val v = vis.value
             alpha = v
+            compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
             // incoming slides in from the travel direction, outgoing leaves the other way
             translationY = if (lightweight) 0f else if (active) slide * dir * (1f - v) else -slide * dir * (1f - v)
         },

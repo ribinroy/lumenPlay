@@ -79,7 +79,7 @@ fun BoxScope.SideSheet(
     LaunchedEffect(Unit) { enter.animateTo(1f, tween(if (lightweight) 120 else 230, easing = Motion.EaseOut)) }
     BackHandler(onBack = onClose)
     val density = LocalDensity.current
-    Box(Modifier.fillMaxSize().graphicsLayer { alpha = enter.value }.background(Color(0x99000000)))
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = enter.value; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }.background(Color(0x99000000)))
     Column(
         Modifier
             .align(Alignment.CenterEnd)
@@ -87,6 +87,7 @@ fun BoxScope.SideSheet(
             .width(width)
             .graphicsLayer {
                 alpha = enter.value
+                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
                 translationX = with(density) { 40.dp.toPx() } * (1f - enter.value)
             }
             .background(Brush.horizontalGradient(listOf(Color(0xF20E121B), Color(0xFA0A0D14))))

@@ -170,7 +170,7 @@ fun GlassRow(
 /** Title + optional summary column (dimmed when disabled). */
 @Composable
 fun RowScope.RowText(title: String, summary: String?, enabled: Boolean = true, titleStyle: androidx.compose.ui.text.TextStyle = SK.Title) {
-    Column(Modifier.weight(1f).graphicsLayer { alpha = if (enabled) 1f else 0.45f }) {
+    Column(Modifier.weight(1f).graphicsLayer { alpha = if (enabled) 1f else 0.45f; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }) {
         Txt(title, titleStyle)
         if (summary != null) Txt(summary, SK.Summary, Modifier.padding(top = 2.dp), maxLines = 2)
     }
@@ -184,7 +184,7 @@ fun Toggle(on: Boolean, enabled: Boolean = true) {
     val cS = animateColorAsState(if (on) LumenColors.On else SK.ToggleOff, tween(160), label = "tglC")
     Box(
         Modifier
-            .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
+            .graphicsLayer { alpha = if (enabled) 1f else 0.45f; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
             .size(44.dp, 22.dp)
             .drawBehind {
                 val t = tS.value.coerceIn(-0.1f, 1.1f)
@@ -206,7 +206,7 @@ fun ValuePill(text: String, enabled: Boolean = true, dim: Boolean = false, chevr
     val shape = RoundedCornerShape(9.dp)
     Row(
         Modifier
-            .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
+            .graphicsLayer { alpha = if (enabled) 1f else 0.45f; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
             .widthIn(max = 260.dp)
             .height(26.dp)
             .background(Color(0x14FFFFFF), shape)

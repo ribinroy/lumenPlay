@@ -263,10 +263,10 @@ private fun OptionCard(
             Txt(title, LumenType.style(17.sp, FontWeight.ExtraBold, LumenColors.Text, letterSpacing = (-0.2).sp), Modifier.padding(top = 16.dp))
             Txt(text, LumenType.style(11.sp, FontWeight.Medium, LumenColors.Muted, lineHeight = 16.sp), Modifier.padding(top = 4.dp), maxLines = 2)
         }
-        if (found != null) StatusPill(found, Status.OK, Modifier.align(Alignment.TopEnd).graphicsLayer { alpha = 1f - rim.value })
+        if (found != null) StatusPill(found, Status.OK, Modifier.align(Alignment.TopEnd).graphicsLayer { alpha = 1f - rim.value; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha })
         Box(
             Modifier.align(Alignment.TopEnd).size(26.dp)
-                .graphicsLayer { alpha = rim.value; scaleX = 0.8f + 0.2f * rim.value; scaleY = 0.8f + 0.2f * rim.value }
+                .graphicsLayer { alpha = rim.value; scaleX = 0.8f + 0.2f * rim.value; scaleY = 0.8f + 0.2f * rim.value; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
                 .background(Color.White, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
