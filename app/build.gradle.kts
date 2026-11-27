@@ -1,0 +1,150 @@
+import java.util.Properties
+
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+// ---------------------------------------------------------------------------
+// Versioning (same scheme as LumenTV)
+// ---------------------------------------------------------------------------
+// Version is sourced from /version.properties, overridable (in priority order)
+// by a Gradle property (-PVERSION_NAME / ORG_GRADLE_PROJECT_VERSION_NAME) or an
+// environment variable (e.g. CI deriving it from a git tag).
+val versionProps = Properties().apply {
+    val f = rootProject.file("version.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
+fun versionValue(key: String, fallback: String): String =
+    (project.findProperty(key) as String?)       // -Pkey=... or ORG_GRADLE_PROJECT_key
+        ?: System.getenv(key)                    // plain env var
+        ?: versionProps.getProperty(key)         // version.properties
+        ?: fallback
+
+val appVersionName: String = versionValue("VERSION_NAME", "0.1.0")
+val appVersionCode: Int = versionValue("VERSION_CODE", "100").toInt()
+
+// ---------------------------------------------------------------------------
+// Release signing (opt-in)
+// ---------------------------------------------------------------------------
+// Only wired up when a keystore is available, so a bare `assembleRelease` and every
+// `assembleDebug` keep working without it. Accepted keys, looked up in order:
+// Gradle property, env var (CI), then the local untracked app/keystore/signing.properties
+// (gitignored — never commit it):
+//   LUMEN_KEYSTORE   - path to the .jks/.keystore file (relative = repo root)
+//   LUMEN_KS_PASS    - keystore (store) password
+//   LUMEN_KEY_ALIAS  - key alias
+//   LUMEN_KEY_PASS   - key password
+val localSigning = Properties().apply {
+    val f = rootProject.file("app/keystore/signing.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
+fun signingValue(key: String): String? =
+    (project.findProperty(key) as String?) ?: System.getenv(key) ?: localSigning.getProperty(key)
+
+val releaseKeystoreFile: File? = signingValue("LUMEN_KEYSTORE")?.let { path ->
+    File(path).let { if (it.isAbsolute) it else rootProject.file(path) }
+}
+val hasReleaseSigning: Boolean = releaseKeystoreFile?.exists() == true
+
+android {
+    namespace = "com.ribin.lumenplay"
+    compileSdk = 34
+
+    defaultConfig {
+        applicationId = "com.ribin.lumenplay"
+        minSdk = 28
+        targetSdk = 34
+        versionCode = appVersionCode
+        versionName = appVersionName
+    }
+
+    signingConfigs {
+        // Created only when signing material is present; otherwise release falls
+        // back to debug signing (below) so the APK is still installable.
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseKeystoreFile
+                storePassword = signingValue("LUMEN_KS_PASS")
+                keyAlias = signingValue("LUMEN_KEY_ALIAS")
+                keyPassword = signingValue("LUMEN_KEY_PASS")
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            // R8 code shrinking + resource shrinking for release only (keep rules in
+            // proguard-rules.pro). Debug stays unminified for fast incremental builds.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            isDebuggable = false
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                // No release keystore provided: sign with the debug key so the
+                // APK still installs (handy for local test builds).
+                signingConfigs.getByName("debug")
+            }
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+        getByName("debug") {
+            isMinifyEnabled = false
+            // Non-debuggable lets ART AOT-compile it (speed-profile + the bundled Compose
+            // baseline profiles) instead of JIT-only interpreted debug mode — much faster
+            // cold start on the stick. Flip to true temporarily to attach a debugger / run-as.
+            isDebuggable = false
+            // Sign local debug builds with the release key when the local keystore is
+            // present, so `adb install -r` of a dev build upgrades a release install in
+            // place — a debug-key build would force an uninstall and wipe the server
+            // sign-ins. Without a keystore it keeps the debug key.
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+    packaging {
+        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+    }
+}
+
+dependencies {
+    implementation(project(":core"))
+
+    val composeBom = platform("androidx.compose:compose-bom:2024.09.03")
+    implementation(composeBom)
+
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.activity:activity-compose:1.9.2")
+    // Installs the Compose/AndroidX baseline profiles on first run so ART AOT-compiles
+    // the hot startup paths (needs a non-debuggable build to take effect).
+    implementation("androidx.profileinstaller:profileinstaller:1.3.1")
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-graphics")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.tv:tv-material:1.0.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
+    implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+
+    // Player (not wired up yet). Media3 1.4.x is the newest line that builds against
+    // compileSdk 34 (1.5+ requires compileSdk 35).
+    val media3 = "1.4.1"
+    implementation("androidx.media3:media3-exoplayer:$media3")
+    implementation("androidx.media3:media3-ui:$media3")
+}

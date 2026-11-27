@@ -1,0 +1,19 @@
+.DS_Store
+local.properties
+.gradle/
+build/
+**/build/
+.idea/
+.kotlin/
+*.iml
+
+# APKs
+*.apk
+*.aab
+
+# Signing material — NEVER commit these
+app/keystore/
+keystore/
+signing.properties
+*.jks
+*.keystore
