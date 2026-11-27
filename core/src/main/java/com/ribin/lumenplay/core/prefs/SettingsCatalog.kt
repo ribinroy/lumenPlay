@@ -180,7 +180,7 @@ object SettingsCatalog {
         s(Prefs.HIDE_WATCHED, "Hide watched titles in library rows", null, "Plex / Jellyfin “Unwatched” filter"),
         h("watched", "Watched"),
         s(Prefs.WATCHED_ANYWHERE, "Watched on any server counts as watched",
-            "A title watched on Plex or Jellyfin (or finished here) leaves Continue Watching and Up Next everywhere. Nothing is written to your servers.",
+            "Watched on Plex, Jellyfin or here: it leaves Continue Watching and Up Next. Your servers aren't changed.",
             "LumenPlay cross-server watched state"),
         h(PROFILES_HEADER, "Profiles"),
         s(Prefs.PROFILE_ON_LAUNCH, "On launch", "With several people on your servers.",
