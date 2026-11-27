@@ -1,0 +1,135 @@
+package com.ribin.lumenplay.ui.details
+
+import android.app.Application
+import android.util.Log
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
+import com.ribin.lumenplay.BuildConfig
+import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.core.library.LibrarySource
+import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.ui.nav.Routes
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class DetailsUiState(
+    /** Every version of the title (other servers), the opened one first. */
+    val versions: List<MediaItem> = emptyList(),
+    val selected: Int = 0,
+    /** Episodes row (shows / episodes): the relevant season's episodes. */
+    val episodes: List<MediaItem> = emptyList(),
+    val seasonLabel: String? = null,
+    /** Trailer item id on the selected version's server, if any. */
+    val trailerId: String? = null,
+    val writable: Set<String> = emptySet(),
+    val loading: Boolean = true,
+    val error: Boolean = false,
+) {
+    val item: MediaItem? get() = versions.getOrNull(selected) ?: versions.firstOrNull()
+
+    /** What the primary button plays: the title itself, or for a show its next episode. */
+    val playTarget: MediaItem?
+        get() {
+            val it = item ?: return null
+            if (it.type != MediaType.SERIES) return it
+            return episodes.firstOrNull { e -> e.resumePositionMs > 0L && !e.played }
+                ?: episodes.firstOrNull { e -> !e.played } ?: episodes.firstOrNull()
+        }
+}
+
+/**
+ * Details for `details/{server}/{id}`: shows Home's cached item instantly, then loads full
+ * metadata (versions, people, trailer) from its server, every other version of the same
+ * title (Home's merge + provider-id search on the other servers) and, for shows /
+ * episodes, the season's episodes. GETs only.
+ */
+class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidViewModel(app) {
+    private val graph = (app as LumenPlayApp).graph
+    private val serverKey: String = handle[Routes.ARG_SERVER] ?: ""
+    private val itemId: String = handle[Routes.ARG_ID] ?: ""
+    private val _state = MutableStateFlow(DetailsUiState())
+    val state: StateFlow<DetailsUiState> = _state.asStateFlow()
+    private var sources: List<LibrarySource> = emptyList()
+
+    init {
+        val known = graph.snapshot.value?.find("$serverKey:$itemId")
+        known?.let { t ->
+            val opened = t.versions.firstOrNull { "${it.server.kind}:${it.server.id}" == serverKey && it.id == itemId } ?: t.primary
+            _state.update { it.copy(versions = listOf(opened) + t.versions.filter { v -> v.key != opened.key }) }
+        }
+        viewModelScope.launch { load() }
+    }
+
+    private suspend fun load() {
+        val servers = graph.serverStore.read()
+        sources = graph.sources(servers)
+        val writable = buildSet {
+            servers.plex?.takeIf { it.capabilities.canWrite }?.let { add(Routes.serverKey(it.toSession().server)) }
+            servers.jellyfin?.takeIf { it.capabilities.canWrite }?.let { add(Routes.serverKey(it.toSession().server)) }
+        }
+        val src = sources.firstOrNull { Routes.serverKey(it.server) == serverKey }
+        if (src == null) { _state.update { it.copy(loading = false, error = it.versions.isEmpty(), writable = writable) }; return }
+        val detail = src.details(itemId).getOrNull()
+        if (detail == null) { _state.update { it.copy(loading = false, error = it.versions.isEmpty(), writable = writable) }; return }
+        val cached = _state.value.versions.firstOrNull()
+        val merged = graph.snapshot.value?.find(detail.key)
+        // keep any list-only fields the details response lacks (e.g. folded show art)
+        val primary = detail.copy(
+            poster = detail.poster ?: cached?.poster,
+            backdrop = detail.backdrop ?: cached?.backdrop,
+        )
+        _state.update { it.copy(versions = listOf(primary) + it.versions.drop(1), writable = writable) }
+
+        val all = graph.homeRepository.versionsOf(primary, merged, sources)
+        // full metadata for the other versions too (resolution / size for the picker)
+        val others = all.drop(1).map { v ->
+            viewModelScope.async {
+                sources.firstOrNull { it.server == v.server }?.details(v.id)?.getOrNull() ?: v
+            }
+        }.awaitAll()
+        _state.update { it.copy(versions = listOf(primary) + others) }
+        if (BuildConfig.DEV_LOGS) Log.i("LumenDetails", "versions=${(listOf(primary) + others).map { it.server.kind }} people=${primary.people.size}")
+
+        loadEpisodes(src, primary)
+        loadTrailer()
+        _state.update { it.copy(loading = false) }
+    }
+
+    private suspend fun loadEpisodes(src: LibrarySource, item: MediaItem) {
+        val (seasonId, label) = when (item.type) {
+            MediaType.EPISODE -> item.seasonId to item.seasonNumber?.let { "Season $it" }
+            MediaType.SERIES -> {
+                val seasons = src.children(item.id).getOrNull().orEmpty().filter { it.type == MediaType.SEASON }
+                val pick = seasons.firstOrNull { (it.unwatchedCount ?: 0) > 0 && !it.played } ?: seasons.firstOrNull()
+                pick?.id to pick?.let { s -> s.seasonNumber?.let { "Season $it" } ?: s.title }
+            }
+            else -> null to null
+        }
+        if (seasonId == null) return
+        val eps = src.children(seasonId).getOrNull().orEmpty()
+            .filter { it.type == MediaType.EPISODE }
+            .sortedBy { it.episodeNumber ?: Int.MAX_VALUE }
+            .map { e -> e.copy(poster = item.poster ?: e.poster, seriesTitle = e.seriesTitle ?: item.seriesTitle ?: item.title.takeIf { item.type == MediaType.SERIES }) }
+        _state.update { it.copy(episodes = eps, seasonLabel = label) }
+    }
+
+    private suspend fun loadTrailer() {
+        val v = _state.value.item ?: return
+        val src = sources.firstOrNull { it.server == v.server } ?: return
+        val id = src.trailer(v).getOrNull()
+        _state.update { it.copy(trailerId = id) }
+    }
+
+    fun select(index: Int) {
+        if (index == _state.value.selected || index !in _state.value.versions.indices) return
+        _state.update { it.copy(selected = index, trailerId = null) }
+        viewModelScope.launch { loadTrailer() }
+    }
+}

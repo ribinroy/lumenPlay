@@ -1,0 +1,362 @@
+package com.ribin.lumenplay.ui.details
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.ribin.lumenplay.core.library.CardStyle
+import com.ribin.lumenplay.core.library.label
+import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.core.model.Person
+import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.ui.components.ButtonIcon
+import com.ribin.lumenplay.ui.components.Dot
+import com.ribin.lumenplay.ui.components.Format
+import com.ribin.lumenplay.ui.components.HeaderLogo
+import com.ribin.lumenplay.ui.components.HeaderStatus
+import com.ribin.lumenplay.ui.components.LocalArtwork
+import com.ribin.lumenplay.ui.components.LocalNavSound
+import com.ribin.lumenplay.ui.components.LumenButton
+import com.ribin.lumenplay.ui.components.PosterCard
+import com.ribin.lumenplay.ui.components.ProgressBar
+import com.ribin.lumenplay.ui.components.ReadOnlyHint
+import com.ribin.lumenplay.ui.components.ServerMark
+import com.ribin.lumenplay.ui.components.TechChip
+import com.ribin.lumenplay.ui.components.Txt
+import com.ribin.lumenplay.ui.components.VersionChip
+import com.ribin.lumenplay.ui.nav.Routes
+import com.ribin.lumenplay.ui.theme.Grid
+import com.ribin.lumenplay.ui.theme.LocalLightweight
+import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.ui.theme.LumenType
+import com.ribin.lumenplay.ui.theme.Motion
+import kotlinx.coroutines.delay
+import java.util.Locale
+
+/**
+ * Details (mock/details.png): full-bleed backdrop with left + bottom scrims, source line
+ * ("PLEX · also on Jellyfin"), the title set large, meta + tech chips, overview, progress,
+ * actions (Resume · Play from start · Trailer, read-only hint for Plex), the version picker
+ * when the title is on several servers, and an episodes / cast row. Play actions open the
+ * Player route with the chosen version + position.
+ *
+ * Entry motion (§7): backdrop fades in 230 ms while scaling 1.04 → 1.0; the text column
+ * follows 40 ms later with a 16 dp slide-up + fade. The primary button has focus at once.
+ */
+@Composable
+fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
+    val ui by vm.state.collectAsState()
+    val item = ui.item
+    val light = LocalLightweight.current
+    val primaryFocus = remember { FocusRequester() }
+
+    val backdropIn = remember { Animatable(0f) }
+    val textIn = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { backdropIn.animateTo(1f, tween(if (light) 150 else 230, easing = Motion.EaseOut)) }
+    LaunchedEffect(Unit) { delay(40); textIn.animateTo(1f, tween(if (light) 150 else 260, easing = Motion.EaseOut)) }
+
+    Box(Modifier.fillMaxSize()) {
+        Backdrop(item, Modifier.fillMaxSize().graphicsLayer {
+            alpha = backdropIn.value
+            val s = 1.04f - 0.04f * backdropIn.value
+            scaleX = s; scaleY = s
+        })
+        // scrims (gradients only — no hard bands): left for the text, bottom for the rows
+        Box(Modifier.fillMaxSize().background(ScrimLeft))
+        Box(Modifier.fillMaxSize().background(ScrimBottom))
+
+        HeaderLogo()
+        HeaderStatus()
+
+        if (item == null) {
+            Txt(if (ui.error) "Couldn't load this title" else "", LumenType.Meta, Modifier.align(Alignment.Center))
+            return@Box
+        }
+
+        val scroll = rememberScrollState()
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(scroll)
+                .graphicsLayer {
+                    alpha = textIn.value
+                    translationY = (1f - textIn.value) * 16.dp.toPx()
+                }
+                .padding(top = 66.dp, bottom = 24.dp),
+        ) {
+            Column(Modifier.padding(start = Grid.EdgeX).widthIn(max = 480.dp)) {
+                SourceLine(ui)
+                TitleBlock(item, Modifier.padding(top = 10.dp))
+                Meta(item, Modifier.padding(top = 12.dp))
+                item.overview?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                    Txt(it, LumenType.style(12.sp, FontWeight.Medium, Color(0xDBD6DCE6), lineHeight = 18.6.sp),
+                        Modifier.padding(top = 8.dp).widthIn(max = 450.dp), maxLines = 3)
+                }
+                val target = ui.playTarget
+                if (target != null && target.resumePositionMs > 0L && !target.played) {
+                    Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ProgressBar(target.progress, 180.dp)
+                        Format.positionOf(target)?.let { Txt(it, LumenType.style(11.sp, FontWeight.SemiBold, LumenColors.Muted), Modifier.padding(start = 10.dp)) }
+                    }
+                }
+            }
+            Actions(ui, primaryFocus, onPlay, Modifier.padding(start = Grid.EdgeX, top = 19.dp))
+            if (ui.versions.size > 1) Versions(ui, vm, Modifier.padding(start = Grid.EdgeX, top = 20.dp))
+            if (ui.episodes.isNotEmpty()) Episodes(ui, onPlay, Modifier.padding(top = 18.dp))
+            val cast = item.people.take(16)
+            if (cast.isNotEmpty()) Cast(item, cast, Modifier.padding(top = 16.dp))
+        }
+    }
+    // primary action focused immediately (no wait for the entry animation)
+    LaunchedEffect(item != null) {
+        if (item == null) return@LaunchedEffect
+        repeat(10) { withFrameNanos { }; if (runCatching { primaryFocus.requestFocus() }.isSuccess) return@LaunchedEffect }
+    }
+}
+
+private val ScrimLeft = Brush.horizontalGradient(
+    0f to Color(0xF705070D), 0.32f to Color(0xE005070D), 0.56f to Color(0x6605070D), 0.74f to Color(0x0005070D),
+)
+private val ScrimBottom = Brush.verticalGradient(
+    0f to Color(0x8C05070D), 0.22f to Color(0x0005070D), 0.5f to Color(0x0005070D), 0.82f to Color(0xEB05070D), 1f to LumenColors.Bg,
+)
+
+/** A downscaled backdrop (no runtime blur), cropped to fill. */
+@Composable
+private fun Backdrop(item: MediaItem?, modifier: Modifier) {
+    val ctx = LocalContext.current
+    val resolver = LocalArtwork.current
+    val art = item?.backdrop ?: item?.poster
+    val request = remember(item?.server, art) { item?.let { resolver.coil(ctx, it.server, art, 1280, 720) } }
+    if (request != null) AsyncImage(request, null, contentScale = ContentScale.Crop, modifier = modifier)
+}
+
+@Composable
+private fun SourceLine(ui: DetailsUiState) {
+    val item = ui.item ?: return
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Txt(item.server.kind.label().uppercase(Locale.ROOT), LumenType.Source)
+        val others = ui.versions.map { it.server }.distinct().filter { it != item.server }
+        others.firstOrNull()?.let { o ->
+            Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                val st = LumenType.style(10.sp, FontWeight.SemiBold, LumenColors.Muted, letterSpacing = 0.3.sp)
+                Txt("also on", st)
+                ServerMark(o.kind, Modifier.padding(start = 5.dp, end = 5.dp), size = 9.dp)
+                Txt(o.kind.label(), st)
+            }
+        }
+    }
+}
+
+/**
+ * The title set like the mock's "DUNE / PART TWO": the main part large and letter-spaced,
+ * the part after ':' (or the episode line) small-caps underneath. Long titles step down in
+ * size so they never overflow the 480 dp column.
+ */
+@Composable
+private fun TitleBlock(item: MediaItem, modifier: Modifier) {
+    val (main, sub) = when (item.type) {
+        MediaType.EPISODE -> (item.seriesTitle ?: item.title) to listOfNotNull(Format.episodeCode(item), item.title).joinToString("  ·  ")
+        else -> {
+            val i = item.title.indexOf(": ")
+            if (i > 0) item.title.substring(0, i) to item.title.substring(i + 2) else item.title to null
+        }
+    }
+    val upper = main.uppercase(Locale.getDefault())
+    val (size, spacing) = when {
+        upper.length <= 6 -> 50.sp to 13.sp
+        upper.length <= 10 -> 42.sp to 6.sp
+        upper.length <= 16 -> 34.sp to 2.sp
+        else -> 28.sp to 0.sp
+    }
+    val shadow = androidx.compose.ui.graphics.Shadow(Color(0x73000000), androidx.compose.ui.geometry.Offset(0f, 4f), 30f)
+    Column(modifier) {
+        Txt(upper, LumenType.style(size, FontWeight.ExtraBold, Color.White, letterSpacing = spacing, shadow = shadow, lineHeight = size * 0.95f), maxLines = 2)
+        if (!sub.isNullOrBlank()) {
+            // the mock's wide 9 sp tracking suits short subtitles ("PART TWO"); longer ones tighten
+            val track = when { sub.length <= 12 -> 9.sp; sub.length <= 24 -> 4.sp; else -> 1.5.sp }
+            Txt(sub.uppercase(Locale.getDefault()), LumenType.style(12.sp, FontWeight.Bold, Color(0xFFF3E3CC), letterSpacing = track, shadow = shadow),
+                Modifier.padding(top = 8.dp, start = 3.dp))
+        }
+    }
+}
+
+@Composable
+private fun Meta(item: MediaItem, modifier: Modifier) {
+    val parts = buildList {
+        item.year?.let { add(it.toString()) }
+        Format.runtime(item.durationMs)?.let(::add)
+        item.contentRating?.let(::add)
+        item.genres.take(2).takeIf { it.isNotEmpty() }?.let { add(it.joinToString(", ")) }
+    }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        parts.forEachIndexed { i, p -> if (i > 0) Dot(); Txt(p, LumenType.Meta) }
+        val chips = Format.chips(item.versions.firstOrNull()).ifEmpty { listOfNotNull(item.versions.firstOrNull()?.resolution) }
+        chips.forEachIndexed { i, c -> TechChip(c, Modifier.padding(start = if (i == 0) 10.dp else 6.dp)) }
+    }
+}
+
+@Composable
+private fun Actions(ui: DetailsUiState, primaryFocus: FocusRequester, onPlay: (MediaItem, Long) -> Unit, modifier: Modifier) {
+    val target = ui.playTarget ?: return
+    val item = ui.item ?: return
+    val resumable = target.resumePositionMs > 0L && !target.played
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        val playLabel = when {
+            resumable -> "Resume"
+            item.type == MediaType.SERIES && target.type == MediaType.EPISODE -> "Play ${Format.episodeCode(target) ?: ""}".trim()
+            else -> "Play"
+        }
+        LumenButton(playLabel, ButtonIcon.PLAY, Modifier.focusRequester(primaryFocus), sub = if (resumable) Format.timeLeft(target) else null) {
+            onPlay(target, if (resumable) target.resumePositionMs else 0L)
+        }
+        // the focused primary is scaled 1.06 about its left edge: leave it room
+        Spacer(Modifier.width(22.dp))
+        if (resumable) {
+            LumenButton("Play from start", ButtonIcon.RESTART) { onPlay(target, 0L) }
+            Spacer(Modifier.width(10.dp))
+        }
+        ui.trailerId?.let { tid ->
+            LumenButton("Trailer", ButtonIcon.TRAILER) { onPlay(item.copy(id = tid, type = MediaType.OTHER), 0L) }
+            Spacer(Modifier.width(10.dp))
+        }
+        val canWrite = Routes.serverKey(item.server) in ui.writable
+        if (!canWrite && item.server.kind == ServerKind.PLEX) ReadOnlyHint("Mark watched", "Plex is read-only")
+    }
+}
+
+@Composable
+private fun Versions(ui: DetailsUiState, vm: DetailsViewModel, modifier: Modifier) {
+    Column(modifier) {
+        Txt("Version · ${ui.versions.size} available".uppercase(Locale.ROOT), LumenType.Label)
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ui.versions.forEachIndexed { i, v ->
+                val ver = v.versions.firstOrNull()
+                val sub = listOfNotNull(v.server.kind.label(), ver?.container?.uppercase(Locale.ROOT), Format.size(ver?.sizeBytes)).joinToString(" · ")
+                VersionChip(v.server.kind, Format.versionTitle(ver), sub, selected = i == ui.selected) { vm.select(i) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+    Txt(text.uppercase(Locale.ROOT), LumenType.Label.copy(color = Color.White), modifier.padding(start = Grid.EdgeX))
+}
+
+@Composable
+private fun Episodes(ui: DetailsUiState, onPlay: (MediaItem, Long) -> Unit, modifier: Modifier) {
+    // open the row at the episode being looked at / played next
+    val current = ui.playTarget?.takeIf { it.type == MediaType.EPISODE } ?: ui.item
+    val start = ui.episodes.indexOfFirst { it.key == current?.key }.coerceAtLeast(0)
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = start)
+    Column(modifier) {
+        SectionLabel(listOfNotNull("Episodes", ui.seasonLabel).joinToString(" · "))
+        LazyRow(
+            Modifier.fillMaxWidth(),
+            state = listState,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(start = Grid.EdgeX, end = Grid.EdgeX, top = 12.dp, bottom = 10.dp),
+        ) {
+            items(ui.episodes, key = { it.key }) { e ->
+                PosterCard(
+                    item = e, style = CardStyle.LANDSCAPE, height = 72.dp, showBadge = false,
+                    label = e.title.ifBlank { Format.episodeCode(e) ?: "" },
+                    subLabel = listOfNotNull(Format.episodeCode(e), Format.runtime(e.durationMs)).joinToString(" · "),
+                    onClick = { onPlay(e, if (e.resumePositionMs > 0L && !e.played) e.resumePositionMs else 0L) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Cast(item: MediaItem, people: List<Person>, modifier: Modifier) {
+    Column(modifier) {
+        SectionLabel("Cast & Crew")
+        LazyRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(start = Grid.EdgeX, end = Grid.EdgeX, top = 10.dp, bottom = 6.dp),
+        ) {
+            items(people, key = { "${it.name}|${it.role}|${it.kind}" }) { p -> PersonTile(item, p) }
+        }
+    }
+}
+
+/** Mock `.p`: 46 dp face, name + role; focus zooms the face 1.1× with the white rim. */
+@Composable
+private fun PersonTile(item: MediaItem, p: Person) {
+    val ctx = LocalContext.current
+    val resolver = LocalArtwork.current
+    val sound = LocalNavSound.current
+    var focused by remember { mutableStateOf(false) }
+    val zoom by animateFloatAsState(if (focused) 1.1f else 1f, Motion.springFocus(), label = "face")
+    val rim by animateFloatAsState(if (focused) 1f else 0f, tween(Motion.T_FAST), label = "faceRim")
+    val request = remember(p) {
+        resolver.public(ctx, p.photoUrl, 120) ?: p.photo?.let { resolver.coil(ctx, item.server, it, 120, 120) }
+    }
+    Column(
+        Modifier.width(78.dp).onFocusChanged { val f = it.isFocused; if (f && !focused) sound.play(); focused = f }.focusable(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier.size(46.dp).graphicsLayer { scaleX = zoom; scaleY = zoom }.clip(CircleShape)
+                .background(Brush.linearGradient(listOf(Color(0xFF2A3348), Color(0xFF161B26)))),
+            contentAlignment = Alignment.Center,
+        ) {
+            Txt(p.name.take(1).uppercase(Locale.getDefault()), LumenType.style(16.sp, FontWeight.ExtraBold, Color(0x99FFFFFF)))
+            if (request != null) AsyncImage(request, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+            Box(Modifier.matchParentSize().border(1.dp, Color(0x1AFFFFFF), CircleShape))
+            if (rim > 0.001f) Box(Modifier.matchParentSize().graphicsLayer { alpha = rim }.border(1.5.dp, Color(0xF2FFFFFF), CircleShape))
+        }
+        Txt(p.name, LumenType.style(9.5.sp, FontWeight.Bold, Color.White, ).copy(textAlign = TextAlign.Center), Modifier.padding(top = 6.dp).fillMaxWidth())
+        p.role?.let { Txt(it, LumenType.style(8.5.sp, FontWeight.Medium, LumenColors.Muted2).copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth()) }
+    }
+    Spacer(Modifier.height(0.dp))
+}
