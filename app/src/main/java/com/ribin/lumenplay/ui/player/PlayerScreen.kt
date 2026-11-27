@@ -1,32 +1,512 @@
 package com.ribin.lumenplay.ui.player
 
+import android.os.SystemClock
+import android.view.KeyEvent
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.ribin.lumenplay.ui.components.Format
-import com.ribin.lumenplay.ui.components.Txt
-import com.ribin.lumenplay.ui.theme.LumenColors
-import com.ribin.lumenplay.ui.theme.LumenType
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.media3.common.Player
+import com.ribin.lumenplay.core.playback.SubtitleTrack
+import com.ribin.lumenplay.core.playback.TrackPicker
+import com.ribin.lumenplay.ui.components.LocalNavSound
+import com.ribin.lumenplay.ui.components.NavInput
+import com.ribin.lumenplay.ui.components.isSelectKey
+import com.ribin.lumenplay.ui.theme.LocalLightweight
+import com.ribin.lumenplay.ui.theme.Motion
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.util.Date
 
 /**
- * STUB — the Media3 player is built separately. Receives the chosen version
- * ([serverKey] = "<KIND>:<serverId>", [itemId]) and the start position in ms.
+ * The player screen: full-screen video (VideoHost, under the canvas) + the Compose OSD.
+ *
+ * D-pad (one deterministic key handler, no focus search):
+ *  - OSD hidden: OK = play/pause (pulse glyph; pausing shows the OSD), or the visible Skip /
+ *    Up Next action; ←/→ = seek (hold accelerates); ↑/↓ = show the OSD; Back = cancel Up Next,
+ *    else exit.
+ *  - OSD shown: scrubber (←/→ scrub, OK commit / play-pause), ↓ to chips + transport, ↑ to
+ *    Skip / Up Next; Back = cancel the scrub, else hide the OSD.
+ *  - Track sheet: ↑/↓ rows, ←/→ Audio ↔ Subtitles, OK select, Back close.
+ * Media keys: play/pause, ff/rew, next, stop.
  */
 @Composable
-fun PlayerScreen(serverKey: String, itemId: String, positionMs: Long) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Txt("Player", LumenType.style(24.sp, FontWeight.ExtraBold, LumenColors.Text))
-            val from = if (positionMs > 0) "from ${Format.runtime(positionMs) ?: "0m"}" else "from the start"
-            Txt("Would play item $itemId on ${serverKey.substringBefore(':')} $from", LumenType.Meta, Modifier.padding(top = 6.dp))
-            Txt("Coming soon · press Back", LumenType.Meta, Modifier.padding(top = 4.dp))
+fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit) {
+    // exit exactly once (the end-of-playback effect and a Back press must not pop twice)
+    val exitFlag = remember { booleanArrayOf(false) }
+    val exitOnce: () -> Unit = { if (!exitFlag[0]) { exitFlag[0] = true; onExit() } }
+    val ui by vm.ui.collectAsState()
+    val host = LocalVideoHost.current
+    val player = vm.player
+    val ctx = LocalContext.current
+    val sound = LocalNavSound.current
+    val light = LocalLightweight.current
+    val scope = rememberCoroutineScope()
+    val view = LocalView.current
+
+    // ── video layer: activate while this screen is up ────────────────────────────────
+    DisposableEffect(host) {
+        host?.active = true
+        onDispose { host?.player = null; host?.active = false }
+    }
+    LaunchedEffect(host, player) { host?.player = player }
+    LaunchedEffect(host, vm.settings.subtitles) { host?.subtitles = vm.settings.subtitles }
+
+    // ── lifecycle: pause on background, release on stop, restore on start ────────────
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val obs = LifecycleEventObserver { _, e ->
+            when (e) {
+                Lifecycle.Event.ON_PAUSE -> vm.onPause()
+                Lifecycle.Event.ON_STOP -> vm.onStop()
+                Lifecycle.Event.ON_START -> vm.onStart()
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(obs)
+        onDispose { lifecycle.removeObserver(obs) }
+    }
+
+    // ── playback polling (cheap: 4 Hz while the OSD shows, 1 Hz otherwise) ────────────
+    var position by remember { mutableLongStateOf(0L) }
+    var buffered by remember { mutableLongStateOf(0L) }
+    var playing by remember { mutableStateOf(false) }
+    var playWhenReady by remember { mutableStateOf(true) }
+    val osd = remember { OsdState() }
+    LaunchedEffect(player) {
+        val p = player ?: return@LaunchedEffect
+        val l = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+            override fun onPlayWhenReadyChanged(pwr: Boolean, reason: Int) { playWhenReady = pwr }
+        }
+        p.addListener(l)
+        playing = p.isPlaying
+        playWhenReady = p.playWhenReady
+        try {
+            while (true) {
+                position = vm.mediaPositionMs()
+                buffered = vm.bufferedPositionMs()
+                delay(if (osd.visible) 250 else 1000)
+            }
+        } finally {
+            p.removeListener(l)
+        }
+    }
+
+    // keep the screen on while playing
+    DisposableEffect(playing) {
+        view.keepScreenOn = playing
+        onDispose { view.keepScreenOn = false }
+    }
+
+    // ── clock ─────────────────────────────────────────────────────────────────────────
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000L - now % 1000L) } }
+    val timeFmt = remember { android.text.format.DateFormat.getTimeFormat(ctx) }
+
+    // ── OSD auto-hide: 4 s idle while playing (paused, panels and scrubs keep it up) ─────
+    LaunchedEffect(osd.visible, osd.touchedAt, playing, osd.panel, osd.scrubMs, ui.phase) {
+        if (!osd.visible || !playing || osd.panel != null || osd.scrubMs != null || ui.phase != PlayerPhase.PLAYING) return@LaunchedEffect
+        delay(4000)
+        osd.visible = false
+    }
+    // first frame: show the OSD briefly with the title (then auto-hide)
+    LaunchedEffect(ui.firstFrame) { if (ui.firstFrame) osd.show(Slot.PLAY) }
+    // leaving the end / error → back
+    LaunchedEffect(ui.phase) { if (ui.phase == PlayerPhase.ENDED) exitOnce() }
+    // a skip button / up-next card that disappears can't keep focus
+    LaunchedEffect(ui.skip, ui.upNext != null) {
+        if (osd.slot == Slot.SKIP && ui.skip == null) osd.slot = Slot.SCRUB
+        if (osd.slot == Slot.UPNEXT && ui.upNext == null) osd.slot = Slot.SCRUB
+    }
+
+    val shownA = remember { Animatable(1f) }
+    val riseA = remember { Animatable(0f) }
+    LaunchedEffect(osd.visible) {
+        if (osd.visible) {
+            launch { shownA.animateTo(1f, tween(if (light) 120 else 180, easing = Motion.EaseOut)) }
+            if (!light && shownA.value < 0.5f) { riseA.snapTo(12f); riseA.animateTo(0f, tween(180, easing = Motion.EaseOut)) }
+        } else {
+            shownA.animateTo(0f, tween(if (light) 160 else 300, easing = Motion.EaseIn))
+        }
+    }
+
+    val audioList = rememberLazyListState()
+    val subList = rememberLazyListState()
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+
+    val keys = KeyHandler(vm, ui, osd, position, playWhenReady, sound::play, exitOnce, scope, audioList, subList)
+    BackHandler { keys.back() }
+
+    Box(
+        Modifier.fillMaxSize()
+            .focusRequester(focus)
+            .onPreviewKeyEvent { keys.handle(it.nativeKeyEvent) }
+            .focusable(),
+    ) {
+        Cover(ui.item, show = !ui.firstFrame || ui.phase == PlayerPhase.ERROR)
+        Spinner(ui.buffering && (ui.phase == PlayerPhase.LOADING || ui.phase == PlayerPhase.PLAYING) && osd.scrubMs == null)
+        PulseGlyph(osd.pulse, playWhenReady)
+
+        val dur = vm.durationMs()
+        val remaining = (dur - position).coerceAtLeast(0L)
+        val frame = OsdFrame(
+            kind = ui.item?.server?.kind,
+            title = ui.title,
+            subtitle = ui.subtitle,
+            clock = timeFmt.format(Date(now)),
+            endsAt = if (dur > 0) timeFmt.format(Date(now + remaining)) else null,
+            positionMs = position,
+            bufferedMs = buffered,
+            durationMs = dur,
+            scrubMs = osd.scrubMs,
+            chapters = ui.chapters,
+            playing = playWhenReady,
+            audioLabel = ui.audio?.let { TrackPicker.audioLabel(it) },
+            subtitleLabel = ui.subtitleTrack?.let { TrackPicker.subtitleLabel(it) } ?: ("Off" to null),
+            tech = ui.tech,
+            stats = ui.stats,
+            seekBackSec = vm.settings.playback.seekBackSec,
+            seekFwdSec = vm.settings.playback.seekForwardSec,
+        )
+        val osdOn = ui.phase == PlayerPhase.PLAYING || ui.phase == PlayerPhase.LOADING
+        if (osdOn) Osd(frame, shownA.value, riseA.value, osd.slot.takeIf { osd.visible && osd.panel == null }, osd.pressed.takeIf { osd.panel == null }, vm.thumbnails)
+
+        val skipShown = ui.phase == PlayerPhase.PLAYING && ui.skip != null && (ui.skipInWindow || osd.visible)
+        SkipButton(
+            label = if (skipShown) ui.skip?.kind?.skipLabel else null,
+            armed = skipShown && ((!osd.visible && ui.upNext == null) || (osd.visible && osd.slot == Slot.SKIP)),
+            osdVisible = osd.visible,
+        )
+        UpNextCard(
+            next = ui.upNext.takeIf { ui.phase == PlayerPhase.PLAYING },
+            focused = (!osd.visible && !skipShown) || (osd.visible && osd.slot == Slot.UPNEXT),
+        )
+        NoticeToast(ui.notice, ui.noticeId)
+
+        TrackPanel(
+            open = osd.panel != null,
+            audioRows = ui.audioTracks.map { TrackPicker.audioLabel(it) },
+            subtitleRows = listOf("Off" to null) + ui.subtitleTracks.map { TrackPicker.subtitleLabel(it) },
+            selectedAudio = ui.audioTracks.indexOfFirst { it.id == ui.audio?.id },
+            selectedSubtitle = ui.subtitleTrack?.let { s -> 1 + ui.subtitleTracks.indexOfFirst { it.id == s.id } } ?: 0,
+            column = osd.panel ?: 0,
+            row = osd.panelRow,
+            pressed = osd.pressed != null && osd.panel != null,
+            audioList = audioList,
+            subtitleList = subList,
+        )
+        ResumePrompt(ui.title, ui.resumeAskMs.takeIf { ui.phase == PlayerPhase.ASK_RESUME }, osd.promptRow, osd.pressed != null)
+        ErrorCard(ui.error.takeIf { ui.phase == PlayerPhase.ERROR }, osd.pressed != null)
+    }
+}
+
+/** UI-only OSD state (focus slot, scrub target, panel). */
+class OsdState {
+    var visible by mutableStateOf(true)
+    var slot by mutableStateOf(Slot.PLAY)
+    var touchedAt by mutableLongStateOf(0L)
+    /** Pending seek target while scrubbing (null = following playback). */
+    var scrubMs by mutableStateOf<Long?>(null)
+    var panel by mutableStateOf<Int?>(null)
+    var panelRow by mutableIntStateOf(0)
+    var promptRow by mutableIntStateOf(0)
+    var pulse by mutableIntStateOf(0)
+    var pressed by mutableStateOf<Slot?>(null)
+
+    var holdStartedAt = 0L
+    var lastStepAt = 0L
+    var commitJob: Job? = null
+
+    fun show(slot: Slot? = null) {
+        if (slot != null && !visible) this.slot = slot
+        visible = true
+        touch()
+    }
+
+    fun touch() { touchedAt = SystemClock.uptimeMillis() }
+}
+
+/** The single key handler (see [PlayerScreen] for the map). Returns true when consumed. */
+private class KeyHandler(
+    private val vm: PlayerViewModel,
+    private val ui: PlayerUi,
+    private val osd: OsdState,
+    private val position: Long,
+    private val playWhenReady: Boolean,
+    private val chime: () -> Unit,
+    private val exit: () -> Unit,
+    private val scope: kotlinx.coroutines.CoroutineScope,
+    private val audioList: LazyListState,
+    private val subList: LazyListState,
+) {
+    private val skipVisible get() = ui.phase == PlayerPhase.PLAYING && ui.skip != null && (ui.skipInWindow || osd.visible)
+    private val upNextVisible get() = ui.phase == PlayerPhase.PLAYING && ui.upNext != null
+
+    fun handle(e: KeyEvent): Boolean {
+        val code = e.keyCode
+        if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
+            if (e.action == KeyEvent.ACTION_UP) back()
+            return true
+        }
+        if (isSelectKey(code)) {
+            when (e.action) {
+                KeyEvent.ACTION_DOWN -> if (e.repeatCount == 0) osd.pressed = pressedTarget()
+                KeyEvent.ACTION_UP -> { osd.pressed = null; select() }
+            }
+            return true
+        }
+        if (e.action == KeyEvent.ACTION_UP) {
+            if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) scheduleCommit()
+            return code in NavInput.NAV_KEYS
+        }
+        if (e.action != KeyEvent.ACTION_DOWN) return false
+        when (code) {
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> { toggle(); return true }
+            KeyEvent.KEYCODE_MEDIA_PLAY -> { if (!playWhenReady) toggle(); return true }
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> { if (playWhenReady) toggle(); return true }
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { osd.show(Slot.SCRUB); osd.slot = Slot.SCRUB; step(+1, e); scheduleCommit(); return true }
+            KeyEvent.KEYCODE_MEDIA_REWIND -> { osd.show(Slot.SCRUB); osd.slot = Slot.SCRUB; step(-1, e); scheduleCommit(); return true }
+            KeyEvent.KEYCODE_MEDIA_NEXT -> { vm.playNext(); return true }
+            KeyEvent.KEYCODE_MEDIA_STOP -> { exit(); return true }
+        }
+        if (code !in NavInput.NAV_KEYS) return false
+        when (ui.phase) {
+            PlayerPhase.ASK_RESUME -> {
+                if (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN) {
+                    val n = if (code == KeyEvent.KEYCODE_DPAD_UP) 0 else 1
+                    if (n != osd.promptRow) { osd.promptRow = n; chime() }
+                }
+                return true
+            }
+            PlayerPhase.ERROR, PlayerPhase.ENDED -> return true
+            else -> Unit
+        }
+        osd.panel?.let { col -> panelKey(code, col); return true }
+        if (!osd.visible) {
+            when (code) {
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    osd.show(Slot.SCRUB); osd.slot = Slot.SCRUB
+                    step(if (code == KeyEvent.KEYCODE_DPAD_RIGHT) +1 else -1, e)
+                }
+                else -> osd.show(Slot.PLAY)
+            }
+            return true
+        }
+        osd.touch()
+        when (osd.slot) {
+            Slot.SCRUB -> when (code) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> step(-1, e)
+                KeyEvent.KEYCODE_DPAD_RIGHT -> step(+1, e)
+                KeyEvent.KEYCODE_DPAD_DOWN -> move(Slot.PLAY)
+                KeyEvent.KEYCODE_DPAD_UP -> when {
+                    skipVisible -> move(Slot.SKIP)
+                    upNextVisible -> move(Slot.UPNEXT)
+                }
+            }
+            Slot.SKIP -> when (code) {
+                KeyEvent.KEYCODE_DPAD_DOWN -> move(Slot.SCRUB)
+                KeyEvent.KEYCODE_DPAD_UP -> if (upNextVisible) move(Slot.UPNEXT)
+            }
+            Slot.UPNEXT -> when (code) {
+                KeyEvent.KEYCODE_DPAD_DOWN -> move(if (skipVisible) Slot.SKIP else Slot.SCRUB)
+            }
+            else -> {
+                val row = listOfNotNull(Slot.AUDIO.takeIf { ui.audioTracks.isNotEmpty() }, Slot.SUBS, Slot.BACK, Slot.PLAY, Slot.FWD)
+                val i = row.indexOf(osd.slot).coerceAtLeast(0)
+                when (code) {
+                    KeyEvent.KEYCODE_DPAD_LEFT -> if (i > 0) move(row[i - 1])
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> if (i < row.lastIndex) move(row[i + 1])
+                    KeyEvent.KEYCODE_DPAD_UP -> move(Slot.SCRUB)
+                }
+            }
+        }
+        return true
+    }
+
+    private fun move(to: Slot) {
+        if (to == osd.slot) return
+        osd.slot = to
+        chime()
+    }
+
+    private fun pressedTarget(): Slot? = when {
+        ui.phase != PlayerPhase.PLAYING -> Slot.PLAY
+        osd.panel != null -> Slot.PLAY
+        osd.visible -> osd.slot
+        else -> null
+    }
+
+    /** Accelerating seek: base step (Settings) → 30 s → 60 s, escalating every 600 ms of holding. */
+    private fun step(dir: Int, e: KeyEvent) {
+        val now = SystemClock.uptimeMillis()
+        if (e.repeatCount == 0) osd.holdStartedAt = now
+        else if (now - osd.lastStepAt < 150) return // throttle key-repeat to ~7 steps/s
+        osd.lastStepAt = now
+        val held = now - osd.holdStartedAt
+        val base = 1000L * (if (dir > 0) vm.settings.playback.seekForwardSec else vm.settings.playback.seekBackSec)
+        val stepMs = when {
+            e.repeatCount == 0 || held < 600 -> base
+            held < 1200 -> maxOf(base, 30_000L)
+            else -> maxOf(base, 60_000L)
+        }
+        val dur = vm.durationMs()
+        val from = osd.scrubMs ?: position
+        val to = (from + dir * stepMs).let { if (dur > 0) it.coerceIn(0L, dur - 1_000L) else it.coerceAtLeast(0L) }
+        osd.commitJob?.cancel()
+        osd.scrubMs = to
+        osd.touch()
+    }
+
+    /** The video seeks only on release / 400 ms idle (§9). */
+    private fun scheduleCommit() {
+        val target = osd.scrubMs ?: return
+        osd.commitJob?.cancel()
+        osd.commitJob = scope.launch {
+            delay(400)
+            commit(target)
+        }
+    }
+
+    private fun commit(target: Long) {
+        osd.commitJob?.cancel()
+        vm.seekTo(target)
+        osd.scrubMs = null
+        osd.touch()
+    }
+
+    private fun toggle() {
+        val pausing = playWhenReady
+        vm.togglePlay()
+        if (!osd.visible) osd.pulse++
+        if (pausing) osd.show(Slot.PLAY) else osd.touch()
+    }
+
+    private fun select() {
+        when (ui.phase) {
+            PlayerPhase.ASK_RESUME -> { vm.answerResume(osd.promptRow == 0); return }
+            PlayerPhase.ERROR, PlayerPhase.ENDED -> { exit(); return }
+            PlayerPhase.LOADING -> return
+            PlayerPhase.PLAYING -> Unit
+        }
+        osd.panel?.let { col -> panelSelect(col); return }
+        if (!osd.visible) {
+            when {
+                skipVisible && ui.upNext == null -> vm.skipMarker()
+                upNextVisible -> vm.playNext()
+                skipVisible -> vm.skipMarker()
+                else -> toggle()
+            }
+            return
+        }
+        osd.touch()
+        when (osd.slot) {
+            Slot.SCRUB -> { val t = osd.scrubMs; if (t != null) commit(t) else toggle() }
+            Slot.SKIP -> { vm.skipMarker(); osd.slot = Slot.SCRUB }
+            Slot.UPNEXT -> vm.playNext()
+            Slot.AUDIO -> openPanel(0)
+            Slot.SUBS -> openPanel(1)
+            Slot.PLAY -> toggle()
+            Slot.BACK, Slot.FWD -> {
+                val sec = if (osd.slot == Slot.FWD) vm.settings.playback.seekForwardSec else -vm.settings.playback.seekBackSec
+                val dur = vm.durationMs()
+                val to = ((osd.scrubMs ?: position) + sec * 1000L).let { if (dur > 0) it.coerceIn(0L, dur - 1_000L) else it.coerceAtLeast(0L) }
+                osd.scrubMs = to
+                scheduleCommit()
+            }
+        }
+    }
+
+    fun back() {
+        when {
+            ui.phase == PlayerPhase.ASK_RESUME || ui.phase == PlayerPhase.ERROR || ui.phase == PlayerPhase.ENDED -> exit()
+            osd.panel != null -> { osd.panel = null; osd.touch() }
+            osd.scrubMs != null -> { osd.commitJob?.cancel(); osd.scrubMs = null; osd.touch() }
+            osd.visible && ui.phase == PlayerPhase.PLAYING -> osd.visible = false
+            ui.upNext != null -> vm.dismissUpNext()
+            else -> exit()
+        }
+    }
+
+    // ── track sheet ───────────────────────────────────────────────────────────────────
+
+    private fun rows(col: Int) = if (col == 0) ui.audioTracks.size else ui.subtitleTracks.size + 1
+
+    private fun selectedRow(col: Int) =
+        if (col == 0) ui.audioTracks.indexOfFirst { it.id == ui.audio?.id }.coerceAtLeast(0)
+        else ui.subtitleTrack?.let { s -> 1 + ui.subtitleTracks.indexOfFirst { it.id == s.id } }?.coerceAtLeast(0) ?: 0
+
+    private fun openPanel(col: Int) {
+        val c = if (col == 0 && ui.audioTracks.isEmpty()) 1 else col
+        osd.panel = c
+        osd.panelRow = selectedRow(c)
+        scroll(c, osd.panelRow, animate = false)
+        chime()
+    }
+
+    private fun panelKey(code: Int, col: Int) {
+        when (code) {
+            KeyEvent.KEYCODE_DPAD_UP -> if (osd.panelRow > 0) { osd.panelRow--; chime(); scroll(col, osd.panelRow) }
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (osd.panelRow < rows(col) - 1) { osd.panelRow++; chime(); scroll(col, osd.panelRow) }
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                val other = if (code == KeyEvent.KEYCODE_DPAD_LEFT) 0 else 1
+                if (other != col && rows(other) > 0) {
+                    osd.panel = other
+                    osd.panelRow = selectedRow(other)
+                    scroll(other, osd.panelRow, animate = false)
+                    chime()
+                }
+            }
+        }
+    }
+
+    private fun panelSelect(col: Int) {
+        if (col == 0) ui.audioTracks.getOrNull(osd.panelRow)?.let(vm::selectAudio)
+        else {
+            val t: SubtitleTrack? = if (osd.panelRow == 0) null else ui.subtitleTracks.getOrNull(osd.panelRow - 1)
+            vm.selectSubtitle(t)
+        }
+        // let the check mark animate, then close
+        scope.launch { delay(320); osd.panel = null; osd.touch() }
+    }
+
+    private fun scroll(col: Int, row: Int, animate: Boolean = true) {
+        val state = if (col == 0) audioList else subList
+        scope.launch {
+            val first = state.firstVisibleItemIndex
+            val visible = 6
+            val target = when {
+                row < first -> row
+                row >= first + visible -> row - visible + 1
+                else -> return@launch
+            }
+            if (animate) state.animateScrollToItem(target) else state.scrollToItem(target)
         }
     }
 }

@@ -1,0 +1,379 @@
+package com.ribin.lumenplay.core.playback
+
+import com.ribin.lumenplay.core.ClientIdentity
+import com.ribin.lumenplay.core.jellyfin.JellyfinParser
+import com.ribin.lumenplay.core.model.JellyfinSession
+import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.core.model.Server
+import com.ribin.lumenplay.core.net.Http
+import com.ribin.lumenplay.core.net.limitedBody
+import com.ribin.lumenplay.core.net.trimUrl
+import com.ribin.lumenplay.core.prefs.Languages
+import com.ribin.lumenplay.core.util.CoreLog
+import com.ribin.lumenplay.core.util.Js
+import com.ribin.lumenplay.core.util.arr
+import com.ribin.lumenplay.core.util.bool
+import com.ribin.lumenplay.core.util.int
+import com.ribin.lumenplay.core.util.long
+import com.ribin.lumenplay.core.util.obj
+import com.ribin.lumenplay.core.util.objects
+import com.ribin.lumenplay.core.util.str
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+
+/** Pure Jellyfin JSON → playback model (MediaSources / MediaStreams, Chapters, Trickplay, segments). */
+object JellyfinPlaybackParser {
+    private const val TICKS = JellyfinParser.TICKS_PER_MS
+
+    fun item(json: String, server: Server, segmentsJson: String? = null): PlaybackItem? {
+        val o = Js.parseObject(json)
+        val item = JellyfinParser.item(o, server) ?: return null
+        val sources = o.arr("MediaSources")?.objects().orEmpty().mapIndexed { i, s -> source(s, i, item.id, o) }
+        return PlaybackItem(
+            item = item,
+            sources = sources,
+            chapters = chapters(o, item.durationMs),
+            markers = segmentsJson?.let { runCatching { segments(it) }.getOrNull() }.orEmpty(),
+        )
+    }
+
+    fun source(s: JsonObject, index: Int, itemId: String, item: JsonObject): PlaybackSource {
+        val streams = s.arr("MediaStreams")?.objects().orEmpty().sortedBy { it.int("Index") ?: Int.MAX_VALUE }
+        val v = streams.firstOrNull { it.str("Type") == "Video" }
+        var aOrd = 0
+        var sOrd = 0
+        val audio = mutableListOf<AudioTrack>()
+        val subs = mutableListOf<SubtitleTrack>()
+        for (st in streams) {
+            val external = st.bool("IsExternal") == true
+            when (st.str("Type")) {
+                "Audio" -> if (!external) audio += audioTrack(st, aOrd++)
+                "Subtitle" -> subs += subtitleTrack(st, if (external) -1 else sOrd++, external)
+            }
+        }
+        val id = s.str("Id") ?: itemId
+        return PlaybackSource(
+            id = id,
+            index = index,
+            container = Codecs.container(s.str("Container")),
+            durationMs = s.long("RunTimeTicks")?.takeIf { it > 0 }?.div(TICKS),
+            bitrateKbps = s.long("Bitrate")?.takeIf { it > 0 }?.div(1000)?.toInt(),
+            sizeBytes = s.long("Size")?.takeIf { it > 0 },
+            video = v?.let(::video),
+            audio = audio,
+            subtitles = subs,
+            partId = id,
+            etag = s.str("ETag"),
+            supportsDirectPlay = s.bool("SupportsDirectPlay") != false,
+            supportsDirectStream = s.bool("SupportsDirectStream") != false,
+            trickplay = trickplay(item, itemId, id),
+            name = s.str("Name"),
+        )
+    }
+
+    fun video(s: JsonObject): VideoInfo {
+        val range = s.str("VideoRangeType")?.uppercase().orEmpty()
+        val hdr = when {
+            range.startsWith("DOVI") -> HdrKind.DOLBY_VISION
+            range == "HDR10PLUS" || range == "HDR10+" -> HdrKind.HDR10_PLUS
+            range.startsWith("HDR10") -> HdrKind.HDR10
+            range == "HLG" -> HdrKind.HLG
+            s.str("VideoRange")?.uppercase() == "HDR" -> HdrKind.HDR10
+            else -> HdrKind.SDR
+        }
+        val dvCompat = s.int("DvBlSignalCompatibilityId") ?: when (range) {
+            "DOVIWITHHDR10" -> 1
+            "DOVIWITHHLG" -> 4
+            "DOVIWITHSDR" -> 2
+            else -> null
+        }
+        return VideoInfo(
+            codec = Codecs.video(s.str("Codec")),
+            profile = s.str("Profile"),
+            bitDepth = s.int("BitDepth"),
+            width = s.int("Width"),
+            height = s.int("Height"),
+            frameRate = (s.str("RealFrameRate") ?: s.str("AverageFrameRate"))?.toFloatOrNull(),
+            bitrateKbps = s.long("BitRate")?.div(1000)?.toInt(),
+            hdr = hdr,
+            doviProfile = if (hdr == HdrKind.DOLBY_VISION) s.int("DvProfile") else null,
+            doviBlCompatId = if (hdr == HdrKind.DOLBY_VISION) dvCompat else null,
+            hdr10Fallback = range == "DOVIWITHHDR10",
+        )
+    }
+
+    fun audioTrack(s: JsonObject, ordinal: Int): AudioTrack {
+        val lang = s.str("Language")
+        val profile = s.str("Profile")
+        return AudioTrack(
+            id = (s.int("Index") ?: ordinal).toString(),
+            ordinal = ordinal,
+            codec = Codecs.audio(s.str("Codec"), profile),
+            channels = s.int("Channels"),
+            language = Languages.normalize(lang) ?: lang,
+            languageName = null,
+            title = s.str("Title"),
+            displayTitle = s.str("DisplayTitle"),
+            isDefault = s.bool("IsDefault") == true,
+            atmos = listOfNotNull(profile, s.str("DisplayTitle"), s.str("Title")).any { it.contains("atmos", ignoreCase = true) },
+            serverIndex = s.int("Index"),
+        )
+    }
+
+    fun subtitleTrack(s: JsonObject, ordinal: Int, external: Boolean): SubtitleTrack {
+        val lang = s.str("Language")
+        val title = s.str("Title")
+        return SubtitleTrack(
+            id = (s.int("Index") ?: ordinal).toString(),
+            ordinal = ordinal,
+            codec = s.str("Codec") ?: "unknown",
+            language = Languages.normalize(lang) ?: lang,
+            title = title,
+            displayTitle = s.str("DisplayTitle"),
+            isDefault = s.bool("IsDefault") == true,
+            isForced = s.bool("IsForced") == true,
+            isHearingImpaired = s.bool("IsHearingImpaired") == true || title?.contains("SDH") == true,
+            external = external,
+            serverIndex = s.int("Index"),
+        )
+    }
+
+    fun chapters(o: JsonObject, durationMs: Long?): List<Chapter> {
+        val id = o.str("Id")
+        val raw = o.arr("Chapters")?.objects().orEmpty().mapIndexedNotNull { i, c ->
+            val start = c.long("StartPositionTicks")?.div(TICKS) ?: return@mapIndexedNotNull null
+            val thumb = if (id != null && c.str("ImageTag") != null) "/Items/$id/Images/Chapter/$i" else null
+            Chapter(c.str("Name"), start, -1L, thumb)
+        }.sortedBy { it.startMs }
+        return normalizeChapters(raw, durationMs)
+    }
+
+    /** `Trickplay: { "<mediaSourceId>": { "<width>": {…} } }` → the smallest resolution ≥ 240 px. */
+    fun trickplay(item: JsonObject, itemId: String, mediaSourceId: String): TrickplayInfo? {
+        val tp = item.obj("Trickplay") ?: return null
+        val forSource = tp.obj(mediaSourceId) ?: tp.values.firstOrNull() as? JsonObject ?: return null
+        val options = forSource.values.mapNotNull { it as? JsonObject }.mapNotNull { r ->
+            val w = r.int("Width") ?: return@mapNotNull null
+            TrickplayInfo.JellyfinTiles(
+                itemId = itemId,
+                mediaSourceId = mediaSourceId,
+                width = w,
+                height = r.int("Height") ?: return@mapNotNull null,
+                tileWidth = r.int("TileWidth") ?: 10,
+                tileHeight = r.int("TileHeight") ?: 10,
+                count = r.int("ThumbnailCount") ?: return@mapNotNull null,
+                intervalMs = r.long("Interval") ?: 10_000L,
+            )
+        }
+        return options.filter { it.width >= 240 }.minByOrNull { it.width } ?: options.maxByOrNull { it.width }
+    }
+
+    /** `/MediaSegments/{id}` (Jellyfin 10.10+) → markers. */
+    fun segments(json: String): List<Marker> = Js.parseObject(json).arr("Items")?.objects().orEmpty().mapNotNull { s ->
+        val kind = when (s.str("Type")?.lowercase()) {
+            "intro" -> MarkerKind.INTRO
+            "outro" -> MarkerKind.CREDITS
+            "recap" -> MarkerKind.RECAP
+            "preview" -> MarkerKind.PREVIEW
+            "commercial" -> MarkerKind.COMMERCIAL
+            else -> return@mapNotNull null
+        }
+        val start = s.long("StartTicks")?.div(TICKS) ?: return@mapNotNull null
+        val end = s.long("EndTicks")?.div(TICKS) ?: return@mapNotNull null
+        if (end <= start) null else Marker(kind, start, end)
+    }.sortedBy { it.startMs }
+}
+
+/** Token-free Jellyfin stream URLs. */
+object JellyfinStreams {
+    fun directPlay(baseUrl: String, itemId: String, source: PlaybackSource): String =
+        baseUrl.trimUrl().toHttpUrl().newBuilder()
+            .addPathSegments("Videos/$itemId/stream")
+            .addQueryParameter("static", "true")
+            .addQueryParameter("MediaSourceId", source.id)
+            .apply { source.etag?.let { addQueryParameter("Tag", it) } }
+            .build().toString()
+
+    /** HLS remux (video copied) or transcode, with the server's VOD playlist (seekable). */
+    fun hls(
+        baseUrl: String,
+        itemId: String,
+        source: PlaybackSource,
+        attempt: PlaybackAttempt,
+        audio: AudioTrack?,
+        playSessionId: String,
+        deviceId: String,
+    ): String {
+        val t = attempt.target
+        val videoCodec = if (attempt.copyVideo) source.video?.codec ?: "h264"
+            else (if (t.toneMap) listOf("h264") else t.videoCodecs).joinToString(",")
+        val audioCodec = if (attempt.copyAudio) audio?.codec ?: "aac" else t.audioCodecs.joinToString(",")
+        return baseUrl.trimUrl().toHttpUrl().newBuilder()
+            .addPathSegments("Videos/$itemId/master.m3u8")
+            .addQueryParameter("MediaSourceId", source.id)
+            .addQueryParameter("PlaySessionId", playSessionId)
+            .addQueryParameter("DeviceId", deviceId)
+            .addQueryParameter("VideoCodec", videoCodec)
+            .addQueryParameter("AudioCodec", audioCodec)
+            .addQueryParameter("AllowVideoStreamCopy", attempt.copyVideo.toString())
+            .addQueryParameter("AllowAudioStreamCopy", attempt.copyAudio.toString())
+            .addQueryParameter("EnableAutoStreamCopy", attempt.copyVideo.toString())
+            .addQueryParameter("MaxStreamingBitrate", (t.maxBitrateKbps * 1000L).toString())
+            .addQueryParameter("VideoBitrate", (t.maxBitrateKbps * 1000L).toString())
+            .addQueryParameter("MaxWidth", t.maxWidth.toString())
+            .addQueryParameter("MaxHeight", t.maxHeight.toString())
+            .addQueryParameter("TranscodingMaxAudioChannels", t.maxAudioChannels.toString())
+            .addQueryParameter("SegmentContainer", "ts")
+            .addQueryParameter("MinSegments", "1")
+            .addQueryParameter("BreakOnNonKeyFrames", "true")
+            .addQueryParameter("RequireAvc", "false")
+            .apply {
+                audio?.serverIndex?.let { addQueryParameter("AudioStreamIndex", it.toString()) }
+                val burn = attempt.burnSubtitle
+                if (burn != null) {
+                    burn.serverIndex?.let { addQueryParameter("SubtitleStreamIndex", it.toString()) }
+                    addQueryParameter("SubtitleMethod", "Encode")
+                }
+                source.etag?.let { addQueryParameter("Tag", it) }
+            }
+            .build().toString()
+    }
+
+    /** Text subtitle (embedded or external) as a sidecar file the player loads itself. */
+    fun subtitle(baseUrl: String, itemId: String, source: PlaybackSource, sub: SubtitleTrack): SidecarSubtitle? {
+        val idx = sub.serverIndex ?: return null
+        if (sub.format.isImage) return null
+        val (ext, mime) = when (sub.format) {
+            SubtitleFormat.ASS, SubtitleFormat.SSA -> "ass" to "text/x-ssa"
+            SubtitleFormat.VTT -> "vtt" to "text/vtt"
+            else -> "srt" to "application/x-subrip"
+        }
+        val url = baseUrl.trimUrl().toHttpUrl().newBuilder()
+            .addPathSegments("Videos/$itemId/${source.id}/Subtitles/$idx/0/Stream.$ext")
+            .build().toString()
+        return SidecarSubtitle(sub.id, url, mime, sub.language, sub.displayTitle ?: sub.title, sub.isForced)
+    }
+}
+
+/**
+ * Jellyfin playback API: item + media sources (GET), media segments (GET), next episode (GET).
+ * Progress reporting lives in [JellyfinReporter] and only runs when Settings allow it.
+ */
+class JellyfinPlaybackApi(
+    private val identity: ClientIdentity,
+    private val http: OkHttpClient = Http.client,
+) {
+    suspend fun load(session: JellyfinSession, itemId: String): Result<PlaybackItem> = withContext(Dispatchers.IO) {
+        runCatching {
+            val itemJson = get(url(session, "Users/${session.userId}/Items/$itemId") {
+                addQueryParameter("Fields", FIELDS)
+            }, session)
+            val segments = runCatching { get(url(session, "MediaSegments/$itemId"), session) }.getOrNull()
+            JellyfinPlaybackParser.item(itemJson, session.server, segments) ?: error("item: not found")
+        }.onFailure { CoreLog.w(TAG, "load failed", it) }
+    }
+
+    suspend fun nextEpisode(session: JellyfinSession, ep: MediaItem): Result<MediaItem?> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (ep.type != MediaType.EPISODE) return@runCatching null
+            val seriesId = ep.seriesId ?: return@runCatching null
+            val json = get(url(session, "Shows/$seriesId/Episodes") {
+                addQueryParameter("UserId", session.userId)
+                addQueryParameter("StartItemId", ep.id)
+                addQueryParameter("Limit", "2")
+                addQueryParameter("Fields", "Overview,PrimaryImageAspectRatio")
+            }, session)
+            val items = JellyfinParser.items(json, session.server).items
+            if (items.firstOrNull()?.id == ep.id) items.getOrNull(1) else items.firstOrNull { it.id != ep.id }
+        }.onFailure { CoreLog.w(TAG, "nextEpisode failed", it) }
+    }
+
+    private fun url(session: JellyfinSession, path: String, extra: HttpUrl.Builder.() -> Unit = {}): HttpUrl =
+        session.baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments(path).apply(extra).build()
+
+    private fun get(url: HttpUrl, session: JellyfinSession): String {
+        val req = Request.Builder().url(url).get()
+            .header("Accept", "application/json")
+            .header("X-Emby-Authorization", identity.jellyfinAuthorization(session.token))
+            .header("X-Emby-Token", session.token)
+            .build()
+        return http.newCall(req).execute().use { resp ->
+            val text = resp.limitedBody()
+            if (!resp.isSuccessful) error("GET ${url.encodedPath} failed: HTTP ${resp.code}")
+            text
+        }
+    }
+
+    private companion object {
+        const val TAG = "JellyfinPlayback"
+        const val FIELDS = "MediaSources,MediaStreams,Chapters,Trickplay,ProviderIds,Overview,Genres,OfficialRating," +
+            "ParentBackdropItemId,ParentBackdropImageTags,PremiereDate,DateCreated"
+    }
+}
+
+/**
+ * Jellyfin "now playing" reports (POST /Sessions/Playing, /Progress, /Stopped). Only created
+ * when Settings → Jellyfin sync is on AND the server allows writes; failures are swallowed
+ * (playback never depends on them). Plex has no reporter at all (read-only).
+ */
+class JellyfinReporter(
+    private val identity: ClientIdentity,
+    private val session: JellyfinSession,
+    private val http: OkHttpClient = Http.client,
+) {
+    data class State(
+        val itemId: String,
+        val mediaSourceId: String,
+        val playSessionId: String,
+        val positionMs: Long,
+        val paused: Boolean,
+        val method: PlayMethod,
+        val audioIndex: Int?,
+        val subtitleIndex: Int?,
+    )
+
+    suspend fun started(s: State) = post("Sessions/Playing", s)
+    suspend fun progress(s: State) = post("Sessions/Playing/Progress", s)
+    suspend fun stopped(s: State) = post("Sessions/Playing/Stopped", s)
+
+    private suspend fun post(path: String, s: State): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = body(s).toString().toRequestBody("application/json".toMediaType())
+            val req = Request.Builder()
+                .url(session.baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments(path).build())
+                .post(body)
+                .header("X-Emby-Authorization", identity.jellyfinAuthorization(session.token))
+                .header("X-Emby-Token", session.token)
+                .build()
+            http.newCall(req).execute().use { if (!it.isSuccessful) error("POST $path: HTTP ${it.code}") }
+        }.onFailure { CoreLog.w("JellyfinReporter", "POST $path failed", it) }
+    }
+
+    companion object {
+        fun body(s: State): JsonObject = buildJsonObject {
+            put("ItemId", s.itemId)
+            put("MediaSourceId", s.mediaSourceId)
+            put("PlaySessionId", s.playSessionId)
+            put("PositionTicks", s.positionMs.coerceAtLeast(0) * JellyfinParser.TICKS_PER_MS)
+            put("IsPaused", s.paused)
+            put("CanSeek", true)
+            put("PlayMethod", when (s.method) {
+                PlayMethod.DIRECT_PLAY -> "DirectPlay"
+                PlayMethod.DIRECT_STREAM -> "DirectStream"
+                PlayMethod.TRANSCODE -> "Transcode"
+            })
+            s.audioIndex?.let { put("AudioStreamIndex", it) }
+            put("SubtitleStreamIndex", s.subtitleIndex ?: -1)
+        }
+    }
+}

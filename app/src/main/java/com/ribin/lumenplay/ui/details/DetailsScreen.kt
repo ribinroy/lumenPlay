@@ -308,7 +308,8 @@ private fun Episodes(ui: DetailsUiState, onPlay: (MediaItem, Long) -> Unit, modi
                     item = e, style = CardStyle.LANDSCAPE, height = 72.dp, showBadge = false,
                     label = e.title.ifBlank { Format.episodeCode(e) ?: "" },
                     subLabel = listOfNotNull(Format.episodeCode(e), Format.runtime(e.durationMs)).joinToString(" · "),
-                    onClick = { onPlay(e, if (e.resumePositionMs > 0L && !e.played) e.resumePositionMs else 0L) },
+                    // an episode tile is an implicit "play": Settings → Resume decides (may ask)
+                    onClick = { onPlay(e, if (e.resumePositionMs > 0L && !e.played) Routes.POS_AUTO else 0L) },
                 )
             }
         }

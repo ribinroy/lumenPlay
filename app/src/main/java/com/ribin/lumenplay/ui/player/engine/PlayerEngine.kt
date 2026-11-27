@@ -1,0 +1,224 @@
+package com.ribin.lumenplay.ui.player.engine
+
+import android.content.Context
+import android.media.audiofx.LoudnessEnhancer
+import android.net.Uri
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioCapabilities
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.session.MediaSession
+import com.ribin.lumenplay.core.playback.AudioTrack
+import com.ribin.lumenplay.core.playback.StreamSpec
+import com.ribin.lumenplay.core.playback.SubtitleTrack
+import com.ribin.lumenplay.core.prefs.AppSettings
+import com.ribin.lumenplay.core.prefs.AudioBoost
+import com.ribin.lumenplay.core.prefs.BufferSize
+import com.ribin.lumenplay.core.prefs.FrameRateMatch
+import com.ribin.lumenplay.core.prefs.PassthroughMode
+import okhttp3.OkHttpClient
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Builds and owns one Media3 ExoPlayer (+ its MediaSession) for a [StreamSpec]:
+ *  - media requests go through an OkHttp data source on :core's shared client (cleartext guard,
+ *    pool) with the server token injected as a HEADER for that host only;
+ *  - passthrough limited to the formats the user enabled (Settings → Audio);
+ *  - buffer from Settings, capped in bytes for the 2 GB stick;
+ *  - frame-rate switching from Settings.
+ * Main thread only. [release] frees everything (decoders, session, effects).
+ */
+@OptIn(UnstableApi::class)
+class PlayerEngine(
+    private val context: Context,
+    private val client: OkHttpClient,
+    private val extraHeaders: Map<String, String>,
+    private val settings: AppSettings,
+    /** Passthrough formats from the decision (already filtered by Settings + sink). */
+    private val passthrough: Set<String>,
+) {
+    val player: ExoPlayer
+    private val session: MediaSession
+    private val trackSelector = DefaultTrackSelector(context)
+    private var boost: LoudnessEnhancer? = null
+
+    init {
+        val renderers = object : DefaultRenderersFactory(context) {
+            override fun buildAudioSink(ctx: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
+                DefaultAudioSink.Builder(ctx)
+                    .setAudioCapabilities(audioCapabilities())
+                    .setEnableFloatOutput(false)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .build()
+        }.setEnableDecoderFallback(true)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
+
+        val buffer = settings.playback.buffer
+        val load = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(minOf(15_000, buffer.maxBufferMs), buffer.maxBufferMs, 2_500, 5_000)
+            .setTargetBufferBytes(bufferBytes(buffer))
+            .setPrioritizeTimeOverSizeThresholds(false)
+            .build()
+
+        val dataSource = OkHttpDataSource.Factory(client).setDefaultRequestProperties(extraHeaders)
+        player = ExoPlayer.Builder(context, renderers)
+            .setTrackSelector(trackSelector)
+            .setLoadControl(load)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+            .setHandleAudioBecomingNoisy(true)
+            .setVideoChangeFrameRateStrategy(
+                if (settings.playback.frameRateMatch == FrameRateMatch.OFF) C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
+                else C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS,
+            )
+            .build()
+        session = MediaSession.Builder(context, player).setId("lumenplay-${SESSION_IDS.incrementAndGet()}").build()
+
+        if (settings.audio.boost != AudioBoost.NONE) {
+            player.addListener(object : Player.Listener {
+                override fun onAudioSessionIdChanged(audioSessionId: Int) = attachBoost(audioSessionId)
+            })
+        }
+    }
+
+    /** Open [spec] at [positionMs] (position within the stream, i.e. minus its start offset). */
+    fun open(spec: StreamSpec, positionMs: Long, playWhenReady: Boolean, subtitle: SubtitleTrack?, audio: AudioTrack?) {
+        val item = MediaItem.Builder()
+            .setUri(Uri.parse(spec.url))
+            .apply { if (spec.isHls) setMimeType(MimeTypes.APPLICATION_M3U8) }
+            .setSubtitleConfigurations(spec.sidecars.map { sc ->
+                MediaItem.SubtitleConfiguration.Builder(Uri.parse(sc.url))
+                    .setId(sidecarId(sc.trackId))
+                    .setMimeType(sc.mimeType)
+                    .setLanguage(sc.language)
+                    .setLabel(sc.label)
+                    .setSelectionFlags(if (sc.forced) C.SELECTION_FLAG_FORCED else 0)
+                    .build()
+            })
+            .build()
+        // initial preferences so the right tracks are picked before the exact overrides apply
+        trackSelector.parameters = trackSelector.buildUponParameters()
+            .clearOverrides()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subtitle == null)
+            .setPreferredTextLanguage(subtitle?.language)
+            .setPreferredAudioLanguage(audio?.language)
+            .setSelectUndeterminedTextLanguage(false)
+            .build()
+        player.setMediaItem(item, positionMs.coerceAtLeast(0L))
+        player.playWhenReady = playWhenReady
+        player.prepare()
+    }
+
+    /**
+     * Pin the audio / subtitle choice once the player knows the tracks. Embedded streams map by
+     * their order in the container ([AudioTrack.ordinal]); sidecars by their Format id.
+     * Returns false if the wanted track isn't in this stream (caller re-plans the stream).
+     */
+    fun applyTracks(tracks: Tracks, audio: AudioTrack?, subtitle: SubtitleTrack?): Boolean {
+        var ok = true
+        val b = trackSelector.buildUponParameters()
+        val audioGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+        if (audio != null && audioGroups.size > 1) {
+            val g = audioGroups.getOrNull(audio.ordinal)?.takeIf { audioGroups.size > audio.ordinal }
+                ?: audioGroups.firstOrNull { grp -> grp.getTrackFormat(0).language?.let { com.ribin.lumenplay.core.prefs.Languages.normalize(it) } == com.ribin.lumenplay.core.prefs.Languages.normalize(audio.language) }
+            if (g != null) b.setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, 0)) else ok = false
+        }
+        val textGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
+        if (subtitle == null) {
+            b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+        } else {
+            val sidecar = textGroups.firstOrNull { g -> (0 until g.length).any { g.getTrackFormat(it).id?.contains(sidecarId(subtitle.id)) == true } }
+            val embedded = textGroups.filter { g -> (0 until g.length).none { g.getTrackFormat(it).id?.contains(SIDECAR) == true } }
+            val g = if (subtitle.external) sidecar else (sidecar ?: embedded.getOrNull(subtitle.ordinal))
+            if (g != null) {
+                b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                b.setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, 0))
+            } else {
+                b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                ok = false
+            }
+        }
+        trackSelector.parameters = b.build()
+        return ok
+    }
+
+    fun release() {
+        runCatching { boost?.release() }
+        boost = null
+        runCatching { session.release() }
+        runCatching { player.release() }
+    }
+
+    private fun attachBoost(audioSessionId: Int) {
+        runCatching { boost?.release() }
+        boost = null
+        if (audioSessionId == C.AUDIO_SESSION_ID_UNSET) return
+        boost = runCatching {
+            LoudnessEnhancer(audioSessionId).apply {
+                setTargetGain((settings.audio.boost.gainDb * 100).toInt()) // millibels
+                enabled = true
+            }
+        }.getOrNull()
+    }
+
+    /** Passthrough encodings allowed by Settings ∩ what the HDMI sink takes. */
+    private fun audioCapabilities(): AudioCapabilities {
+        val sink = runCatching { AudioCapabilities.getCapabilities(context) }.getOrDefault(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
+        if (settings.audio.passthrough == PassthroughMode.OFF || passthrough.isEmpty()) return AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES
+        val enc = buildList {
+            add(C.ENCODING_PCM_16BIT)
+            if ("ac3" in passthrough) add(C.ENCODING_AC3)
+            if ("eac3" in passthrough) { add(C.ENCODING_E_AC3); add(C.ENCODING_E_AC3_JOC) }
+            if ("dts" in passthrough) add(C.ENCODING_DTS)
+            if ("dtshd" in passthrough) add(C.ENCODING_DTS_HD)
+            if ("truehd" in passthrough) add(C.ENCODING_DOLBY_TRUEHD)
+        }.filter { it == C.ENCODING_PCM_16BIT || sink.supportsEncoding(it) }
+        @Suppress("DEPRECATION")
+        return AudioCapabilities(enc.toIntArray(), sink.maxChannelCount)
+    }
+
+    companion object {
+        private val SESSION_IDS = AtomicInteger()
+        const val SIDECAR = "ext:"
+        fun sidecarId(trackId: String) = "$SIDECAR$trackId"
+
+        /** Bytes of media kept in memory (Java heap) — bounded for a 2 GB device. */
+        fun bufferBytes(b: BufferSize): Int = when (b) {
+            BufferSize.SMALL -> 32 * 1024 * 1024
+            BufferSize.NORMAL -> 64 * 1024 * 1024
+            BufferSize.LARGE -> 100 * 1024 * 1024
+        }
+
+        /** Passthrough set for the engine: only when the decision bitstreams. */
+        fun passthroughFor(settings: AppSettings, sinkPassthrough: Set<String>): Set<String> {
+            val a = settings.audio
+            if (a.passthrough == PassthroughMode.OFF) return emptySet()
+            val max = a.channels.max
+            if (max != null && max <= 2) return emptySet()
+            return sinkPassthrough.filter {
+                when (it) {
+                    "ac3" -> a.passthroughAc3
+                    "eac3" -> a.passthroughEac3
+                    "dts" -> a.passthroughDts
+                    "dtshd" -> a.passthroughDtsHd
+                    "truehd" -> a.passthroughTrueHd
+                    else -> false
+                }
+            }.toSet()
+        }
+    }
+}

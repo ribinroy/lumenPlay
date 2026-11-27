@@ -172,9 +172,14 @@ dependencies {
     implementation("androidx.palette:palette-ktx:1.0.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
-    // Player (not wired up yet). Media3 1.4.x is the newest line that builds against
-    // compileSdk 34 (1.5+ requires compileSdk 35).
+    // Player. Media3 1.4.x is the newest line that builds against compileSdk 34 (1.5+
+    // requires compileSdk 35). HLS for server transcodes, OkHttp data source so media
+    // requests share :core's client (cleartext guard, pool) with tokens in headers, and a
+    // MediaSession so remotes / the system see the playback state.
     val media3 = "1.4.1"
     implementation("androidx.media3:media3-exoplayer:$media3")
+    implementation("androidx.media3:media3-exoplayer-hls:$media3")
+    implementation("androidx.media3:media3-datasource-okhttp:$media3")
+    implementation("androidx.media3:media3-session:$media3")
     implementation("androidx.media3:media3-ui:$media3")
 }

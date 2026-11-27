@@ -1,0 +1,244 @@
+package com.ribin.lumenplay.core.playback
+
+import com.ribin.lumenplay.core.ClientIdentity
+import com.ribin.lumenplay.core.model.JellyfinSession
+import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.PlexSession
+import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.model.ServerSession
+import com.ribin.lumenplay.core.net.Http
+import com.ribin.lumenplay.core.net.isPrivateHost
+import com.ribin.lumenplay.core.net.trimUrl
+import com.ribin.lumenplay.core.plex.PlexClient
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+
+/** "Playing from Plex · Direct Play · 4K HEVC · HDR10". */
+data class TechLine(val server: String, val method: PlayMethod, val video: String?, val hdr: String?, val bestEffort: Boolean = false) {
+    override fun toString() = listOfNotNull("Playing from $server", method.label, video, hdr).joinToString(" · ")
+}
+
+object TechLines {
+    fun describe(kind: ServerKind, source: PlaybackSource, attempt: PlaybackAttempt, caps: DeviceCaps): TechLine {
+        val v = source.video
+        val server = if (kind == ServerKind.PLEX) "Plex" else "Jellyfin"
+        if (v == null) return TechLine(server, attempt.method, null, null, attempt.bestEffort)
+        return if (attempt.copyVideo) {
+            val res = MediaLabels.resolution(v.height, v.width).ifBlank { null }
+            val hdr = when (v.hdr) {
+                HdrKind.SDR -> null
+                HdrKind.DOLBY_VISION -> {
+                    val native = v.doviProfile != null && v.doviProfile in caps.dolbyVisionProfiles && HdrKind.DOLBY_VISION in caps.displayHdr
+                    when {
+                        native -> "Dolby Vision"
+                        v.doviBlCompatId == 1 || v.hdr10Fallback -> "HDR10"
+                        v.doviBlCompatId == 4 -> "HLG"
+                        v.doviBlCompatId == 2 -> null
+                        else -> "Dolby Vision"
+                    }
+                }
+                else -> v.hdr.label
+            }
+            TechLine(server, attempt.method, listOfNotNull(res, PlaybackDecider.label(v.codec)).joinToString(" "), hdr, attempt.bestEffort)
+        } else {
+            val h = minOf(attempt.target.maxHeight, v.height ?: attempt.target.maxHeight)
+            val codec = if (attempt.target.toneMap) "h264" else attempt.target.videoCodecs.first()
+            TechLine(server, attempt.method, "${MediaLabels.resolution(h)} ${PlaybackDecider.label(codec)}".trim(), null, attempt.bestEffort)
+        }
+    }
+}
+
+/**
+ * Playback facade over both servers: load a title's playback model, find the next episode,
+ * check a server conversion before starting it, and build token-free stream URLs.
+ * GETs only for Plex (the read-only guard backs this up at the HTTP layer).
+ */
+class PlaybackRepository(
+    private val identity: ClientIdentity,
+    plexClient: PlexClient,
+    http: OkHttpClient = Http.client,
+) {
+    private val plex = PlexPlaybackApi(identity, plexClient, http)
+    private val jellyfin = JellyfinPlaybackApi(identity, http)
+
+    suspend fun load(session: ServerSession, id: String): Result<PlaybackItem> = when (session) {
+        is PlexSession -> plex.load(session, id)
+        is JellyfinSession -> jellyfin.load(session, id)
+    }
+
+    suspend fun nextEpisode(session: ServerSession, item: MediaItem): Result<MediaItem?> = when (session) {
+        is PlexSession -> plex.nextEpisode(session, item)
+        is JellyfinSession -> jellyfin.nextEpisode(session, item)
+    }
+
+    /**
+     * Before a Plex stream/transcode: ask the transcoder (GET …/decision) so a server that can't
+     * convert fails fast with its own reason instead of a broken playlist. Direct play and
+     * Jellyfin need no preflight.
+     */
+    suspend fun preflight(session: ServerSession, req: StreamRequest): Result<Unit> {
+        if (session !is PlexSession || req.attempt.method == PlayMethod.DIRECT_PLAY) return Result.success(Unit)
+        val url = PlexStreams.transcode(
+            session.baseUrl, req.item.item.id, req.source, req.attempt, req.audio,
+            req.sessionId, req.startMs, isLocal(session), endpoint = "decision",
+        )
+        val headers = mapOf(
+            "X-Plex-Session-Identifier" to req.sessionId,
+            "X-Plex-Client-Profile-Extra" to PlexStreams.profileExtra(req.attempt.target),
+        )
+        return plex.decision(session, url, headers).mapCatching { d ->
+            if (!d.ok) throw ServerRefusedException(d.message ?: "The server can't convert this video")
+        }
+    }
+
+    fun stream(session: ServerSession, req: StreamRequest): StreamSpec = StreamPlanner.build(session, req, identity.deviceId)
+
+    /** Extra request headers for a stream (beyond auth): Plex transcode profile. */
+    fun streamHeaders(session: ServerSession, req: StreamRequest): Map<String, String> =
+        if (session is PlexSession && req.attempt.method != PlayMethod.DIRECT_PLAY) {
+            mapOf("X-Plex-Client-Profile-Extra" to PlexStreams.profileExtra(req.attempt.target))
+        } else emptyMap()
+
+    fun reporter(session: ServerSession, enabled: Boolean, http: OkHttpClient = Http.client): JellyfinReporter? =
+        if (enabled && session is JellyfinSession) JellyfinReporter(identity, session, http) else null
+
+    companion object {
+        fun isLocal(session: ServerSession): Boolean =
+            session.baseUrl.trimUrl().toHttpUrlOrNull()?.host?.let(::isPrivateHost) ?: false
+    }
+}
+
+class ServerRefusedException(message: String) : Exception(message)
+
+/** Inputs for one stream. */
+data class StreamRequest(
+    val item: PlaybackItem,
+    val source: PlaybackSource,
+    val attempt: PlaybackAttempt,
+    val audio: AudioTrack?,
+    val subtitle: SubtitleTrack?,
+    val startMs: Long,
+    /** Unique per stream (Plex transcode session / Jellyfin PlaySessionId). */
+    val sessionId: String,
+    val isLocal: Boolean,
+)
+
+/** Builds the [StreamSpec] for a request (pure). */
+object StreamPlanner {
+    fun build(session: ServerSession, req: StreamRequest, deviceId: String): StreamSpec {
+        val base = session.baseUrl
+        val a = req.attempt
+        return when (session) {
+            is PlexSession -> when (a.method) {
+                PlayMethod.DIRECT_PLAY -> StreamSpec(
+                    url = PlexStreams.directPlay(base, req.source) ?: error("No playable file for this version"),
+                    method = a.method,
+                    isHls = false,
+                    sidecars = listOfNotNull(req.subtitle?.let { plexSidecar(base, it) }),
+                )
+                else -> {
+                    val offset = (req.startMs / 1000) * 1000
+                    StreamSpec(
+                        url = PlexStreams.transcode(base, req.item.item.id, req.source, a, req.audio, req.sessionId, offset, req.isLocal).toString(),
+                        method = a.method,
+                        isHls = true,
+                        startOffsetMs = offset,
+                        seekByRestart = true,
+                        sessionId = req.sessionId,
+                    )
+                }
+            }
+            is JellyfinSession -> when (a.method) {
+                PlayMethod.DIRECT_PLAY -> StreamSpec(
+                    url = JellyfinStreams.directPlay(base, req.item.item.id, req.source),
+                    method = a.method,
+                    isHls = false,
+                    sidecars = listOfNotNull(req.subtitle?.takeIf { it.external }?.let { JellyfinStreams.subtitle(base, req.item.item.id, req.source, it) }),
+                )
+                else -> StreamSpec(
+                    url = JellyfinStreams.hls(base, req.item.item.id, req.source, a, req.audio, req.sessionId, deviceId),
+                    method = a.method,
+                    isHls = true,
+                    sidecars = listOfNotNull(
+                        req.subtitle?.takeIf { a.burnSubtitle == null }?.let { JellyfinStreams.subtitle(base, req.item.item.id, req.source, it) },
+                    ),
+                    sessionId = req.sessionId,
+                )
+            }
+        }
+    }
+
+    private fun plexSidecar(base: String, sub: SubtitleTrack): SidecarSubtitle? {
+        if (!sub.external || sub.format.isImage) return null
+        val url = PlexStreams.externalSubtitle(base, sub) ?: return null
+        val mime = when (sub.format) {
+            SubtitleFormat.ASS, SubtitleFormat.SSA -> "text/x-ssa"
+            SubtitleFormat.VTT -> "text/vtt"
+            SubtitleFormat.TTML -> "application/ttml+xml"
+            else -> "application/x-subrip"
+        }
+        return SidecarSubtitle(sub.id, url, mime, sub.language, sub.displayTitle ?: sub.title, sub.isForced)
+    }
+}
+
+/** Roku BIF trick-play index (Plex `indexes/sd`). Pure parsing; bytes are fetched by range. */
+object Bif {
+    const val HEADER_SIZE = 64
+    private val MAGIC = byteArrayOf(0x89.toByte(), 0x42, 0x49, 0x46, 0x0d, 0x0a, 0x1a, 0x0a)
+
+    data class Header(val count: Int, val intervalMs: Long)
+
+    /** Frame [i] lives at bytes [offsets[i], offsets[i+1]). */
+    class Index(val intervalMs: Long, val timestampsMs: LongArray, val offsets: LongArray) {
+        val count: Int get() = timestampsMs.size
+
+        /** The frame shown at [positionMs] (last frame whose time ≤ position). */
+        fun frameAt(positionMs: Long): Int {
+            if (count == 0) return -1
+            var lo = 0
+            var hi = count - 1
+            while (lo < hi) {
+                val mid = (lo + hi + 1) ushr 1
+                if (timestampsMs[mid] <= positionMs) lo = mid else hi = mid - 1
+            }
+            return lo
+        }
+
+        fun range(frame: Int): LongRange? {
+            if (frame !in 0 until count) return null
+            val start = offsets[frame]
+            val end = offsets[frame + 1] - 1
+            return if (end >= start) start..end else null
+        }
+    }
+
+    fun header(b: ByteArray): Header? {
+        if (b.size < HEADER_SIZE) return null
+        for (i in MAGIC.indices) if (b[i] != MAGIC[i]) return null
+        val count = u32(b, 12).toInt()
+        val interval = u32(b, 16).let { if (it == 0L) 1000L else it }
+        if (count <= 0 || count > 200_000) return null
+        return Header(count, interval)
+    }
+
+    /** Bytes needed for the header + index table (count + 1 entries, 8 bytes each). */
+    fun indexBytes(h: Header): Int = HEADER_SIZE + (h.count + 1) * 8
+
+    /** [b] = the file's first [indexBytes] bytes. */
+    fun index(b: ByteArray, h: Header): Index? {
+        if (b.size < indexBytes(h)) return null
+        val ts = LongArray(h.count)
+        val off = LongArray(h.count + 1)
+        for (i in 0..h.count) {
+            val p = HEADER_SIZE + i * 8
+            val t = u32(b, p)
+            off[i] = u32(b, p + 4)
+            if (i < h.count) ts[i] = if (t == 0xFFFFFFFFL) Long.MAX_VALUE else t * h.intervalMs
+        }
+        return Index(h.intervalMs, ts, off)
+    }
+
+    private fun u32(b: ByteArray, p: Int): Long =
+        (b[p].toLong() and 0xFF) or ((b[p + 1].toLong() and 0xFF) shl 8) or
+            ((b[p + 2].toLong() and 0xFF) shl 16) or ((b[p + 3].toLong() and 0xFF) shl 24)
+}
