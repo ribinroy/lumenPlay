@@ -72,7 +72,10 @@ private class VideoHostView(context: Context) : FrameLayout(context), Player.Lis
         descendantFocusability = FOCUS_BLOCK_DESCENDANTS
         setBackgroundColor(Color.BLACK)
     }
+    /** Image cues (PGS / VobSub / DVB) only: Media3 draws those bitmaps. */
     private val subtitleView = SubtitleView(context)
+    /** Text cues: our own renderer (soft drop shadow + thin outline, Manrope). */
+    private val textCues = LumenCueView(context)
     private var bound: Player? = null
     private var position = SubtitlePosition.BOTTOM
     private var lastStyle: SubtitleSettings? = null
@@ -82,6 +85,7 @@ private class VideoHostView(context: Context) : FrameLayout(context), Player.Lis
         descendantFocusability = FOCUS_BLOCK_DESCENDANTS
         addView(playerView, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         addView(subtitleView, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        addView(textCues, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
     fun bind(p: Player?) {
@@ -89,7 +93,7 @@ private class VideoHostView(context: Context) : FrameLayout(context), Player.Lis
         bound?.removeListener(this)
         bound = p
         playerView.player = p
-        subtitleView.setCues(emptyList())
+        show(emptyList())
         p?.addListener(this)
     }
 
@@ -109,7 +113,7 @@ private class VideoHostView(context: Context) : FrameLayout(context), Player.Lis
             ResourcesCompat.getFont(context, if (s.bold) R.font.manrope_extrabold else R.font.manrope_semibold)
         }.getOrNull() ?: if (s.bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         subtitleView.setStyle(CaptionStyleCompat(s.color.argb.toInt(), Color.argb(bgAlpha, 0, 0, 0), Color.TRANSPARENT, edge, Color.BLACK, typeface))
-        subtitleView.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * s.size.scale)
+        subtitleView.setFractionalTextSize(BASE_TEXT_FRACTION * s.size.scale)
         subtitleView.setApplyEmbeddedStyles(true)
         subtitleView.setApplyEmbeddedFontSizes(false)
         subtitleView.setBottomPaddingFraction(
@@ -119,11 +123,18 @@ private class VideoHostView(context: Context) : FrameLayout(context), Player.Lis
                 SubtitlePosition.TOP -> SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION
             },
         )
-        bound?.let { subtitleView.setCues(place(it.currentCues.cues)) }
+        textCues.style(s, typeface)
+        bound?.let { show(it.currentCues.cues) }
     }
 
     override fun onCues(cueGroup: CueGroup) {
-        subtitleView.setCues(place(cueGroup.cues))
+        show(cueGroup.cues)
+    }
+
+    private fun show(cues: List<Cue>) {
+        val placed = place(cues)
+        subtitleView.setCues(placed.filter { it.bitmap != null })
+        textCues.setCues(placed.filter { it.bitmap == null && !it.text.isNullOrBlank() })
     }
 
     /** "Top" moves bottom-anchored text cues to the top of the frame (positioned cues stay). */
@@ -132,6 +143,108 @@ private class VideoHostView(context: Context) : FrameLayout(context), Player.Lis
         return cues.map { c ->
             if (c.bitmap != null || c.line != Cue.DIMEN_UNSET) c
             else c.buildUpon().setLine(0.06f, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_START).build()
+        }
+    }
+}
+
+/** Subtitle text height as a fraction of the video area at "Normal" (Media3's default ×0.85). */
+private const val BASE_TEXT_FRACTION = SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 0.85f
+
+/**
+ * Text subtitles, drawn like LumenTV's text over art: a soft, generous drop shadow plus a thin
+ * dark outline (Media3's edge styles are fixed and too faint on bright scenes). Honours size,
+ * colour, background, bold, edge style and position; cues with an explicit line position keep it.
+ */
+@OptIn(UnstableApi::class)
+private class LumenCueView(context: Context) : android.view.View(context) {
+    private var cues: List<Cue> = emptyList()
+    private var settings = SubtitleSettings()
+    private val fill = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val stroke = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE
+        strokeJoin = android.graphics.Paint.Join.ROUND
+    }
+    private val bg = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val rect = android.graphics.RectF()
+
+    init { isFocusable = false; setWillNotDraw(false) }
+
+    fun style(s: SubtitleSettings, typeface: Typeface) {
+        settings = s
+        fill.typeface = typeface
+        stroke.typeface = typeface
+        invalidate()
+    }
+
+    fun setCues(c: List<Cue>) {
+        if (c == cues) return
+        cues = c
+        invalidate()
+    }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        if (cues.isEmpty() || width == 0 || height == 0) return
+        val s = settings
+        val ts = height * BASE_TEXT_FRACTION * s.size.scale
+        fill.textSize = ts
+        stroke.textSize = ts
+        fill.color = s.color.argb.toInt()
+        val shadowR = ts * 0.22f
+        val shadowDy = ts * 0.07f
+        when (s.edge) {
+            SubtitleEdge.NONE -> fill.clearShadowLayer()
+            SubtitleEdge.RAISED -> fill.setShadowLayer(ts * 0.04f, -ts * 0.04f, -ts * 0.04f, Color.argb(230, 0, 0, 0))
+            SubtitleEdge.DEPRESSED -> fill.setShadowLayer(ts * 0.04f, ts * 0.04f, ts * 0.04f, Color.argb(230, 0, 0, 0))
+            else -> fill.setShadowLayer(shadowR, 0f, shadowDy, Color.argb(235, 0, 0, 0))
+        }
+        val outline = s.edge == SubtitleEdge.OUTLINE || s.edge == SubtitleEdge.DROP_SHADOW
+        stroke.strokeWidth = if (s.edge == SubtitleEdge.OUTLINE) ts * 0.10f else ts * 0.06f
+        stroke.color = Color.argb(if (s.edge == SubtitleEdge.OUTLINE) 230 else 150, 0, 0, 0)
+        stroke.setShadowLayer(shadowR, 0f, shadowDy, Color.argb(200, 0, 0, 0))
+        bg.color = Color.argb((s.background.alpha * 255).toInt(), 0, 0, 0)
+
+        val maxW = (width * 0.82f).toInt()
+        val bottomPad = height * when (s.position) {
+            SubtitlePosition.RAISED -> 0.2f
+            else -> SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION
+        }
+        var bottom = height - bottomPad
+        // last cue at the bottom, earlier ones stacked above it
+        for (cue in cues.asReversed()) {
+            val text = cue.text ?: continue
+            val layout = android.text.StaticLayout.Builder.obtain(text, 0, text.length, fill, maxW)
+                .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+                .setLineSpacing(0f, 1.05f)
+                .setIncludePad(false)
+                .build()
+            val h = layout.height.toFloat()
+            val top = if (cue.line != Cue.DIMEN_UNSET && cue.lineType == Cue.LINE_TYPE_FRACTION) {
+                val y = cue.line * height
+                when (cue.lineAnchor) {
+                    Cue.ANCHOR_TYPE_END -> y - h
+                    Cue.ANCHOR_TYPE_MIDDLE -> y - h / 2f
+                    else -> y
+                }
+            } else (bottom - h).also { bottom = it - ts * 0.25f }
+            val left = (width - maxW) / 2f
+            canvas.save()
+            canvas.translate(left, top)
+            if (bg.alpha > 0) for (i in 0 until layout.lineCount) {
+                val pad = ts * 0.25f
+                rect.set(layout.getLineLeft(i) - pad, layout.getLineTop(i).toFloat(), layout.getLineRight(i) + pad, layout.getLineBottom(i).toFloat())
+                canvas.drawRoundRect(rect, ts * 0.15f, ts * 0.15f, bg)
+            }
+            if (outline) {
+                // the same layout re-drawn with the stroke paint
+                val strokeLayout = android.text.StaticLayout.Builder.obtain(text, 0, text.length, stroke, maxW)
+                    .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+                    .setLineSpacing(0f, 1.05f)
+                    .setIncludePad(false)
+                    .build()
+                strokeLayout.draw(canvas)
+            }
+            layout.draw(canvas)
+            canvas.restore()
         }
     }
 }

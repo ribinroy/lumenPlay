@@ -227,7 +227,7 @@ data class SubtitleSettings(
     val size: SubtitleSize = SubtitleSize.NORMAL,
     val color: SubtitleColor = SubtitleColor.WHITE,
     val background: SubtitleBackground = SubtitleBackground.NONE,
-    val edge: SubtitleEdge = SubtitleEdge.OUTLINE,
+    val edge: SubtitleEdge = SubtitleEdge.DROP_SHADOW,
     val bold: Boolean = false,
     val position: SubtitlePosition = SubtitlePosition.BOTTOM,
     val burnIn: BurnInPolicy = BurnInPolicy.AUTO,
