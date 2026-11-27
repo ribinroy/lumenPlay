@@ -230,7 +230,11 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         // cross-server resume: the other server's copy (or LumenPlay's memory of it) may be newer
         val key = "${Routes.serverKey(s.server)}:$id"
         val others = (graph.snapshot.value?.find(key) ?: com.ribin.lumenplay.data.TitleIndex.find(key))?.versions.orEmpty().map(book::apply)
-        val loaded = fromServer.copy(item = com.ribin.lumenplay.core.resume.CrossResume.apply(local, others))
+        val crossed = com.ribin.lumenplay.core.resume.CrossResume.apply(local, others)
+        // "Watched on any server counts as watched": a copy watched anywhere starts from the top
+        val watchedSomewhere = graph.settings.state.value.home.watchedAnywhere &&
+            (listOf(local) + others).any { com.ribin.lumenplay.core.resume.WatchedAnywhere.watched(it, book) }
+        val loaded = fromServer.copy(item = if (watchedSomewhere) crossed.copy(played = true, resumePositionMs = 0L) else crossed)
         val src = pickSource(loaded) ?: return null
         val a = TrackPicker.audio(src.audio, settings.audio, Locale.getDefault().language)
         val sub = TrackPicker.subtitle(src.subtitles, a, settings.subtitles, Locale.getDefault().language)

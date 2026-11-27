@@ -36,10 +36,17 @@ class CollectionViewModel(app: Application, handle: SavedStateHandle) : AndroidV
     private val _state = MutableStateFlow(CollectionUiState(collection = graph.snapshot.value?.find("$serverKey:$itemId")))
 
     /** Titles with LumenPlay's local resume memory applied (progress bars). */
-    val state: StateFlow<CollectionUiState> = combine(_state, graph.resume.book, ::withResume)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, withResume(_state.value, graph.resume.book.value))
+    val state: StateFlow<CollectionUiState> = combine(_state, graph.resume.book, graph.settingsStore.state, ::withResume)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, withResume(_state.value, graph.resume.book.value, graph.settingsStore.state.value))
 
-    private fun withResume(s: CollectionUiState, b: ResumeBook) = if (b.isEmpty) s else s.copy(titles = s.titles.map(b::apply))
+    private fun withResume(s: CollectionUiState, b: ResumeBook, prefs: com.ribin.lumenplay.core.prefs.AppSettings): CollectionUiState {
+        val anywhere = prefs.home.watchedAnywhere
+        if (b.isEmpty && !anywhere) return s
+        return s.copy(titles = s.titles.map { t ->
+            val r = if (b.isEmpty) t else b.apply(t)
+            if (anywhere) com.ribin.lumenplay.core.resume.WatchedAnywhere.title(r, emptyList(), b) else r
+        })
+    }
 
     init { viewModelScope.launch { load() } }
 

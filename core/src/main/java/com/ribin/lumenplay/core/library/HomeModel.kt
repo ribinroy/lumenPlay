@@ -14,8 +14,17 @@ import com.ribin.lumenplay.core.model.ServerKind
 data class MergedTitle(
     val primary: MediaItem,
     val versions: List<MediaItem> = listOf(primary),
+    /**
+     * Servers the title is marked watched ON, when known before cross-server alignment (which
+     * copies one copy's watched state onto the others); null = read it from [versions].
+     */
+    val watched: List<ServerKind>? = null,
 ) : java.io.Serializable {
     val key: String get() = primary.key
+
+    /** Where it is watched (Jellyfin, Plex — alphabetical, like the source marks). */
+    val watchedOn: List<ServerKind>
+        get() = (watched ?: versions.filter { it.played }.map { it.server.kind }).distinct().sortedBy { it.name }
 
     /** Servers other than the primary's that also have this title. */
     val alsoOn: List<Server> get() = versions.drop(1).map { it.server }.distinct().filter { it != primary.server }

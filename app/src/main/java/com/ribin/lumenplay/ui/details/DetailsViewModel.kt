@@ -19,6 +19,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import com.ribin.lumenplay.core.resume.WatchedAnywhere
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -39,6 +42,10 @@ data class DetailsUiState(
     val switchSeq: Int = 0,
     /** … and its direction: +1 = picked a version to the right (content moves left), -1 = left. */
     val switchDir: Int = 0,
+    /** Servers where this title is watched (alphabetical), for "Watched on Plex · Jellyfin". */
+    val watchedOn: List<com.ribin.lumenplay.core.model.ServerKind> = emptyList(),
+    /** The same season's episodes on another server (watched there = watched here, when that setting is on). */
+    val episodesElsewhere: List<MediaItem> = emptyList(),
 ) {
     val item: MediaItem? get() = versions.getOrNull(selected) ?: versions.firstOrNull()
 
@@ -78,15 +85,27 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
     }
 
     /** Server data with LumenPlay's local resume memory applied (Play → Resume at the newer position). */
-    val state: StateFlow<DetailsUiState> = combine(_state, graph.resume.book, ::withResume)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, withResume(_state.value, graph.resume.book.value))
+    val state: StateFlow<DetailsUiState> = combine(_state, graph.resume.book, anywhere(), ::withResume)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, withResume(_state.value, graph.resume.book.value, graph.settingsStore.state.value.home.watchedAnywhere))
 
-    private fun withResume(s: DetailsUiState, b: com.ribin.lumenplay.core.resume.ResumeBook): DetailsUiState =
+    private fun anywhere() = graph.settingsStore.state.map { it.home.watchedAnywhere }.distinctUntilChanged()
+
+    private fun withResume(s: DetailsUiState, b: com.ribin.lumenplay.core.resume.ResumeBook, anywhere: Boolean): DetailsUiState {
         // local memory first, then every copy follows the one played most recently (cross-server resume)
-        s.copy(
-            versions = com.ribin.lumenplay.core.resume.CrossResume.align(if (b.isEmpty) s.versions else s.versions.map(b::apply)),
-            episodes = if (b.isEmpty) s.episodes else s.episodes.map(b::apply),
-        )
+        val own = if (b.isEmpty) s.versions else s.versions.map(b::apply)
+        val watchedOn = WatchedAnywhere.watchedOn(own, b)
+        val aligned = com.ribin.lumenplay.core.resume.CrossResume.align(own)
+        // "Watched on any server counts as watched": one watched copy = watched, no resume offered
+        val versions = if (anywhere && watchedOn.isNotEmpty()) WatchedAnywhere.markWatched(aligned) else aligned
+        var episodes = if (b.isEmpty) s.episodes else s.episodes.map(b::apply)
+        if (anywhere && s.episodesElsewhere.isNotEmpty()) {
+            val done = s.episodesElsewhere.filter { WatchedAnywhere.watched(it, b) }.mapNotNullTo(HashSet()) { it.episodeNumber }
+            if (done.isNotEmpty()) episodes = episodes.map { e ->
+                if (e.episodeNumber in done && !(e.played && e.resumePositionMs == 0L)) e.copy(played = true, resumePositionMs = 0L) else e
+            }
+        }
+        return s.copy(versions = versions, episodes = episodes, watchedOn = watchedOn)
+    }
 
     private suspend fun load() {
         val servers = graph.serverStore.read()
@@ -143,6 +162,28 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
             .sortedBy { it.episodeNumber ?: Int.MAX_VALUE }
             .map { e -> e.copy(poster = item.poster ?: e.poster, seriesTitle = e.seriesTitle ?: item.seriesTitle ?: item.title.takeIf { item.type == MediaType.SERIES }) }
         _state.update { it.copy(episodes = eps, seasonLabel = label) }
+        if (graph.settingsStore.state.value.home.watchedAnywhere) {
+            val season = eps.firstOrNull()?.seasonNumber ?: item.seasonNumber
+            if (season != null) loadEpisodesElsewhere(item, season)
+        }
+    }
+
+    /** The same season on the other servers' copies (GETs), so episodes watched there count here. */
+    private suspend fun loadEpisodesElsewhere(item: MediaItem, season: Int) {
+        val others = _state.value.versions.filter { it.server != item.server }.distinctBy { it.server }
+        val found = others.map { v ->
+            viewModelScope.async {
+                val src = sources.firstOrNull { it.server == v.server } ?: return@async emptyList()
+                val seasonId = when (v.type) {
+                    MediaType.EPISODE -> v.seasonId.takeIf { v.seasonNumber == season }
+                    MediaType.SERIES -> src.children(v.id).getOrNull().orEmpty()
+                        .firstOrNull { it.type == MediaType.SEASON && it.seasonNumber == season }?.id
+                    else -> null
+                } ?: return@async emptyList()
+                src.children(seasonId).getOrNull().orEmpty().filter { it.type == MediaType.EPISODE }
+            }
+        }.awaitAll().flatten()
+        if (found.isNotEmpty()) _state.update { it.copy(episodesElsewhere = found) }
     }
 
     private suspend fun loadTrailer() {

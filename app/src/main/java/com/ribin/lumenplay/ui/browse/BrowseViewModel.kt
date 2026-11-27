@@ -30,6 +30,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -82,16 +84,24 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     // re-map only when the titles or the book change: the grid keys its rows on the list instance
     private var mappedFrom: Pair<List<MergedTitle>, com.ribin.lumenplay.core.resume.ResumeBook>? = null
     private var mapped: List<MergedTitle> = emptyList()
+    private var mappedAnywhere = false
     /** Grid state with local resume memory applied to the cards (progress bars, watched). */
-    val state: StateFlow<BrowseUiState> = combine(_state, graph.resume.book, ::withResume)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, withResume(_state.value, graph.resume.book.value))
+    val state: StateFlow<BrowseUiState> = combine(_state, graph.resume.book, anywhere, ::withResume)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, withResume(_state.value, graph.resume.book.value, graph.settingsStore.state.value.home.watchedAnywhere))
 
-    private fun withResume(s: BrowseUiState, b: com.ribin.lumenplay.core.resume.ResumeBook): BrowseUiState {
-        if (b.isEmpty) return s
+    private val anywhere get() = graph.settingsStore.state.map { it.home.watchedAnywhere }.distinctUntilChanged()
+
+    private fun withResume(s: BrowseUiState, b: com.ribin.lumenplay.core.resume.ResumeBook, anywhere: Boolean): BrowseUiState {
+        if (b.isEmpty && !anywhere) return s
         val from = mappedFrom
-        if (from == null || from.first !== s.titles || from.second !== b) {
-            mapped = s.titles.map(b::apply)
+        if (from == null || from.first !== s.titles || from.second !== b || mappedAnywhere != anywhere) {
+            // local memory, then (setting on) a title watched on either server is watched
+            mapped = s.titles.map { t ->
+                val r = if (b.isEmpty) t else b.apply(t)
+                if (anywhere) com.ribin.lumenplay.core.resume.WatchedAnywhere.title(r, emptyList(), b) else r
+            }
             mappedFrom = s.titles to b
+            mappedAnywhere = anywhere
         }
         return s.copy(titles = mapped)
     }

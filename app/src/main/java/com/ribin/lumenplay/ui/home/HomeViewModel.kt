@@ -18,7 +18,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.delay
+import com.ribin.lumenplay.core.library.HomeRowKind
+import com.ribin.lumenplay.core.resume.WatchedAnywhere
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -66,6 +70,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private var loadJob: Job? = null
     private var lastLoadAt = 0L
 
+    /** Settings → Home → "Watched on any server counts as watched". */
+    private val watchedAnywhere = graph.settingsStore.state.map { it.home.watchedAnywhere }.distinctUntilChanged()
+
     init {
         viewModelScope.launch {
             var first = true
@@ -94,11 +101,30 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         // server rows + local resume memory (progress, Continue Watching) → what Home shows
         viewModelScope.launch {
             // (local resume memory may hold titles of a hidden server: they're filtered out too)
-            combine(raw, graph.resume.book, shown) { r, b, sh ->
-                r?.let { b.overlay(it, continueWatchingAt(it)) }?.let { if (sh == null) it else it.onlyFrom(sh) }
+            // "Watched on any server counts as watched": then drop / mark what any copy has watched
+            combine(raw, graph.resume.book, shown, graph.watchedLookup.found, watchedAnywhere) { r, b, sh, found, anywhere ->
+                r?.let { b.overlay(it, continueWatchingAt(it)) }
+                    ?.let { if (anywhere) WatchedAnywhere.overlay(it, found, b) else it }
+                    ?.let { if (sh == null) it else it.onlyFrom(sh) }
             }.collect { snap ->
                 graph.snapshot.value = snap
                 _state.update { it.copy(snapshot = snap) }
+            }
+        }
+        // the other servers' copies of Continue Watching / Up Next titles (are they watched
+        // there?): looked up after Home is on screen, applied when the answers arrive
+        viewModelScope.launch {
+            combine(raw, watchedAnywhere) { r, on -> r.takeIf { on } }.collectLatest { r ->
+                val s = servers ?: return@collectLatest
+                graph.watchedLookup.use(tag(s))
+                r ?: return@collectLatest
+                delay(LOOKUP_DELAY_MS)
+                val withLocal = graph.resume.book.value.overlay(r, continueWatchingAt(r))
+                val candidates = withLocal.rows
+                    .filter { it.kind == HomeRowKind.CONTINUE_WATCHING || it.kind == HomeRowKind.UP_NEXT }
+                    .flatMap { it.items }
+                val sources = graph.sources(s).filter { src -> shown.value?.contains(src.server) != false }
+                if (sources.size > 1) graph.watchedLookup.lookUp(tag(s), candidates, sources)
             }
         }
         // Settings → Home (Up Next look-back / rewatching) changes what the servers return
@@ -158,6 +184,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         private const val TAG = "LumenHome"
+        /** Lookups wait until Home's first screen (and its posters) has had its turn. */
+        private const val LOOKUP_DELAY_MS = 1_500L
         fun key(server: Server) = "${server.kind}:${server.id}"
     }
 }

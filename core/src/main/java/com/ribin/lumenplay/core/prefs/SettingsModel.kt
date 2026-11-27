@@ -282,6 +282,12 @@ data class HomeSettings(
     val nextUpRewatching: Boolean = false,
     /** Hide fully watched titles from the library rows. */
     val hideWatched: Boolean = false,
+    /**
+     * A title watched on any server (or finished in LumenPlay) counts as watched everywhere:
+     * it leaves Continue Watching / Up Next and offers no resume. Display only — nothing is
+     * written to a server.
+     */
+    val watchedAnywhere: Boolean = true,
     /** With several profiles: ask "Who's watching?" on every launch, or reopen the last one. */
     val profileOnLaunch: ProfileLaunch = ProfileLaunch.ASK,
 )

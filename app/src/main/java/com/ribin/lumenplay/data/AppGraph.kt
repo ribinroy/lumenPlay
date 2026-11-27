@@ -59,6 +59,9 @@ class AppGraph(context: Context) {
         }
     }
 
+    /** Other servers' copies of Continue Watching / Up Next titles ("watched on any server"). */
+    val watchedLookup: WatchedLookup by lazy { WatchedLookup(app) }
+
     /** Details: the version picked per title. */
     val versionChoices: VersionChoices by lazy { VersionChoices(app) }
 

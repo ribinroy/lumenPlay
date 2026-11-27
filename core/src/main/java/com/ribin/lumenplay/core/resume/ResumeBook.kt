@@ -100,9 +100,13 @@ class ResumeBook private constructor(
 
     /** A merged title: local memory per copy, then every copy follows the most recently played one ([CrossResume]). */
     fun apply(t: MergedTitle): MergedTitle {
-        val versions = CrossResume.align(if (entries.isEmpty()) t.versions else t.versions.map(::apply))
+        val own = if (entries.isEmpty()) t.versions else t.versions.map(::apply)
+        val versions = CrossResume.align(own)
         val primary = versions.firstOrNull { it.key == t.primary.key } ?: apply(t.primary)
-        return if (primary == t.primary && versions == t.versions) t else MergedTitle(primary, versions)
+        if (primary == t.primary && versions == t.versions) return t
+        // where it is really watched (before alignment copies one copy's state onto the others)
+        val watched = t.watched ?: own.filter { it.played }.map { it.server.kind }.distinct()
+        return MergedTitle(primary, versions, watched)
     }
 
     /**

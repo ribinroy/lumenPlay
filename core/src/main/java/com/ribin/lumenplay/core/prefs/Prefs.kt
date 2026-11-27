@@ -75,6 +75,7 @@ object Prefs {
     val NEXT_UP_DAYS = IntPref("home.next_up_days", listOf(30, 90, 180, 365, 0), { if (it == 0) "Unlimited" else "$it days" }) { it.home.nextUpMaxDays }
     val NEXT_UP_REWATCH = BoolPref("home.next_up_rewatching") { it.home.nextUpRewatching }
     val HIDE_WATCHED = BoolPref("home.hide_watched") { it.home.hideWatched }
+    val WATCHED_ANYWHERE = BoolPref("home.watched_anywhere") { it.home.watchedAnywhere }
     val PROFILE_ON_LAUNCH = ChoicePref("home.profile_on_launch", ProfileLaunch.entries) { it.home.profileOnLaunch }
 
     // Sound
@@ -99,7 +100,7 @@ object Prefs {
         SUB_MODE, SUB_LANGUAGES, SUB_SIZE, SUB_COLOR, SUB_BACKGROUND, SUB_EDGE, SUB_BOLD, SUB_POSITION, SUB_BURN_IN,
         AMBIENT, BACKDROPS, CARD_ART, WATCHED_BADGES, BLUR_UNWATCHED, HIDE_SUMMARIES, THEME_MUSIC,
         SHOW_CLOCK, CLOCK, LIGHTWEIGHT, SCREENSAVER,
-        NEXT_UP_DAYS, NEXT_UP_REWATCH, HIDE_WATCHED, PROFILE_ON_LAUNCH,
+        NEXT_UP_DAYS, NEXT_UP_REWATCH, HIDE_WATCHED, WATCHED_ANYWHERE, PROFILE_ON_LAUNCH,
         NAV_SOUND, NAV_VOLUME,
         PLEX_CONNECTION, JELLYFIN_CONNECTION, JELLYFIN_REPORT_PROGRESS, PREFERRED_SOURCE,
     )
@@ -175,6 +176,7 @@ object SettingsCodec {
                 nextUpMaxDays = NEXT_UP_DAYS.read(p),
                 nextUpRewatching = NEXT_UP_REWATCH.read(p),
                 hideWatched = HIDE_WATCHED.read(p),
+                watchedAnywhere = WATCHED_ANYWHERE.read(p),
                 profileOnLaunch = PROFILE_ON_LAUNCH.read(p),
             ),
             sound = SoundSettings(

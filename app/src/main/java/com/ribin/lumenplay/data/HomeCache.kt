@@ -43,6 +43,6 @@ class HomeCache(context: Context) {
     fun clear() { runCatching { file.delete() } }
 
     private companion object {
-        const val FORMAT = 1
+        const val FORMAT = 2
     }
 }
