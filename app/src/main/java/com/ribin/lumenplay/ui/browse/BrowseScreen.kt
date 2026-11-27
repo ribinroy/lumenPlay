@@ -413,25 +413,31 @@ fun BrowseScreen(
                 // first frames: only the visible rows; the ones composed ahead follow (see Home)
                 var composeAhead by remember(gen) { mutableStateOf(gen in vm.revealed) }
                 LaunchedEffect(gen) { if (!composeAhead) { repeat(6) { withFrameNanos { } }; composeAhead = true } }
-                for (r in (activeRow - 2).coerceAtLeast(0)..minOf(rows - 1, activeRow + 3)) {
-                    if (!composedNow(r, activeRow, composeAhead, above = 2, below = 3)) continue
-                    key(gen, g.cols, r) {
-                        GridRow(
-                            g = g,
-                            r = r,
-                            // same list instance until a page lands → the row skips on focus moves
-                            items = remember(titles, g) { titles.subList(r * g.cols, minOf(titles.size, (r + 1) * g.cols)) },
-                            sort = ui.sort,
-                            scrollY = scrollY,
-                            requesters = requesters,
-                            restoreKey = restoreKey,
-                            enter = enter && r <= 2,
-                            loadArt = artLoadsNow(r, activeRow, artWarm),
-                            onFocus = onCellFocus,
-                            onColor = onCellColor,
-                            onClick = onCellClick,
-                            onLongPress = onCellLongPress,
-                        )
+                // The composed window, as a plain list: every row is a keyed group with a STABLE
+                // key (its index), emitted by one forEach with no conditional skips. A `continue`
+                // between keyed groups made Compose dispose and rebuild EVERY row whenever the
+                // window's first row changed — including the focused card, so focus fell to the nav.
+                val window = (0 until rows).filter { r -> composedNow(r, activeRow, composeAhead, above = 2, below = 3) }
+                key(gen, g.cols) {
+                    window.forEach { r ->
+                        key(r) {
+                            GridRow(
+                                g = g,
+                                r = r,
+                                // same list instance until a page lands → the row skips on focus moves
+                                items = remember(titles, g) { titles.subList(r * g.cols, minOf(titles.size, (r + 1) * g.cols)) },
+                                sort = ui.sort,
+                                scrollY = scrollY,
+                                requesters = requesters,
+                                restoreKey = restoreKey,
+                                enter = enter && r <= 2,
+                                loadArt = artLoadsNow(r, activeRow, artWarm),
+                                onFocus = onCellFocus,
+                                onColor = onCellColor,
+                                onClick = onCellClick,
+                                onLongPress = onCellLongPress,
+                            )
+                        }
                     }
                 }
             }

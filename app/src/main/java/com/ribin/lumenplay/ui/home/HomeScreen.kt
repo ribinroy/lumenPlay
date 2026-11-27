@@ -439,10 +439,14 @@ fun HomeScreen(
             SkeletonFade(visible = skeletonVisible(ui.loading, rows.isNotEmpty())) {
                 HomeSkeletonRows(prefs.display.cardArt)
             }
-            rows.forEachIndexed { r, row ->
-                // compose the rows around the focused one ahead of time (a row composing at the
-                // moment it scrolls in costs a frame); far-away rows are fully masked anyway
-                if (!composedNow(r, activeRow, composeAhead, above = 3, below = 4)) return@forEachIndexed
+            // compose the rows around the focused one ahead of time (a row composing at the
+            // moment it scrolls in costs a frame); far-away rows are fully masked anyway.
+            // The window is a plain list emitted by one loop with no conditional skips between
+            // keyed groups (a skip made Compose rebuild every row when the window moved —
+            // focused card included — and focus fell to the nav).
+            val window = rows.indices.filter { r -> composedNow(r, activeRow, composeAhead, above = 3, below = 4) }
+            window.forEach { r ->
+                val row = rows[r]
                 key(row.key) {
                     val enter = remember { row.key !in vm.revealedRows }
                     LaunchedEffect(Unit) { vm.revealedRows += row.key }
