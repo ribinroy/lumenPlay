@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -373,7 +374,10 @@ private fun ColumnScope.ConnectedBody(
     onChange: () -> Unit,
     onSignOut: () -> Unit,
 ) {
-    GlassRow(entryMod, radius = 12.dp, minHeight = 50.dp, onFocus = onFocus, onClick = {}) {
+    // the info lines between the user row and the buttons aren't focusable: Down goes
+    // straight to this card's buttons (never across to the other card)
+    val buttons = remember { androidx.compose.ui.focus.FocusRequester() }
+    GlassRow(entryMod.focusProperties { down = buttons }, radius = 12.dp, minHeight = 50.dp, onFocus = onFocus, onClick = {}) {
         Avatar(server, kind, user, 32.dp)
         Column(Modifier.padding(start = 11.dp).weight(1f)) {
             Txt(user?.name ?: serverName, LumenType.style(14.sp, FontWeight.SemiBold, LumenColors.Text))
@@ -398,7 +402,7 @@ private fun ColumnScope.ConnectedBody(
     var confirm by remember { mutableStateOf(false) }
     LaunchedEffect(confirm) { if (confirm) { delay(3000); confirm = false } }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        PillButton("Change server", onFocus = onFocus, onClick = onChange)
+        PillButton("Change server", Modifier.focusRequester(buttons).focusProperties { up = FocusRequester.Default }, onFocus = onFocus, onClick = onChange)
         PillButton(if (confirm) "Press again to sign out" else "Sign out", onFocus = { onFocus(it); if (!it) confirm = false }) {
             if (confirm) onSignOut() else confirm = true
         }
