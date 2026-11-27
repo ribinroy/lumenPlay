@@ -13,10 +13,16 @@ import com.ribin.lumenplay.core.util.CoreLog
  * must carry server tokens as headers (see core ArtworkUrls → ImageRequest.headers).
  */
 class LumenPlayApp : Application(), ImageLoaderFactory {
+    /** Process-wide singletons (stores, clients, repository, Home cache). */
+    lateinit var graph: com.ribin.lumenplay.data.AppGraph
+        private set
+
     override fun onCreate() {
         super.onCreate()
-        // :core logging only in debuggable builds (never logs tokens either way).
-        CoreLog.enabled = BuildConfig.DEBUG
+        graph = com.ribin.lumenplay.data.AppGraph(this)
+        // :core logging only in dev builds (DEBUG is false: debug builds are non-debuggable
+        // for AOT speed, so DEV_LOGS marks them). Never logs tokens either way.
+        CoreLog.enabled = BuildConfig.DEBUG || BuildConfig.DEV_LOGS
         CoreLog.sink = { tag, msg, err -> Log.w(tag, msg, err) }
     }
 

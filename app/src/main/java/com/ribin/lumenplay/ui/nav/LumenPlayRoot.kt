@@ -1,0 +1,160 @@
+package com.ribin.lumenplay.ui.nav
+
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.data.AppGraph
+import com.ribin.lumenplay.data.DevSeed
+import com.ribin.lumenplay.data.UiFlags
+import com.ribin.lumenplay.ui.components.ArtworkResolver
+import com.ribin.lumenplay.ui.components.DesignCanvas
+import com.ribin.lumenplay.ui.components.LocalArtwork
+import com.ribin.lumenplay.ui.components.LocalNavSound
+import com.ribin.lumenplay.ui.components.rememberNavSound
+import com.ribin.lumenplay.ui.details.DetailsScreen
+import com.ribin.lumenplay.ui.details.DetailsViewModel
+import com.ribin.lumenplay.ui.home.HomeScreen
+import com.ribin.lumenplay.ui.home.HomeViewModel
+import com.ribin.lumenplay.ui.onboarding.OnboardingScreen
+import com.ribin.lumenplay.ui.player.PlayerScreen
+import com.ribin.lumenplay.ui.settings.SettingsScreen
+import com.ribin.lumenplay.ui.theme.LocalLightweight
+import com.ribin.lumenplay.ui.theme.Motion
+
+/**
+ * App root: provides the design canvas, artwork resolver (sessions → header-token image
+ * requests), nav chime and lightweight flag, then the navigation graph. Starts at
+ * Onboarding when no server is configured (after the debug-only dev seed had its chance).
+ */
+@Composable
+fun LumenPlayRoot(graph: AppGraph) {
+    var seeded by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { DevSeed.seedIfNeeded(graph); seeded = true }
+    val servers by graph.serverStore.servers.collectAsState(initial = null)
+    val lightweight by UiFlags.lightweight.collectAsState()
+    val soundOn by UiFlags.navSoundEnabled.collectAsState()
+    val volume by UiFlags.navSoundVolume.collectAsState()
+    val sound = rememberNavSound(soundOn, volume)
+    val resolver = remember(servers) {
+        ArtworkResolver(servers?.sessions.orEmpty().associateBy { ArtworkResolver.keyOf(it.server) })
+    }
+
+    CompositionLocalProvider(
+        LocalArtwork provides resolver,
+        LocalNavSound provides sound,
+        LocalLightweight provides lightweight,
+    ) {
+        DesignCanvas {
+            val s = servers
+            if (!seeded || s == null) return@DesignCanvas // brief: DataStore + seed (black, like the window)
+            AppNav(startAtOnboarding = s.isEmpty, configured = !s.isEmpty)
+        }
+    }
+}
+
+@Composable
+private fun AppNav(startAtOnboarding: Boolean, configured: Boolean) {
+    val nav = rememberNavController()
+    val start = remember { if (startAtOnboarding) Routes.ONBOARDING else Routes.HOME }
+    val slidePx = with(LocalDensity.current) { 24.dp.roundToPx() }
+
+    // servers added / removed while running → hop between Onboarding and Home
+    LaunchedEffect(configured) {
+        val current = nav.currentDestination?.route ?: return@LaunchedEffect
+        if (configured && current == Routes.ONBOARDING) {
+            nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } }
+        } else if (!configured && current != Routes.ONBOARDING) {
+            nav.navigate(Routes.ONBOARDING) { popUpTo(0) { inclusive = true } }
+        }
+    }
+
+    val openDetails: (MediaItem) -> Unit = { nav.navigate(Routes.details(it)) { launchSingleTop = true } }
+    val play: (MediaItem, Long) -> Unit = { item, pos -> nav.navigate(Routes.player(item, pos)) { launchSingleTop = true } }
+
+    Box(Modifier.fillMaxSize()) {
+        NavHost(
+            navController = nav,
+            startDestination = start,
+            // defaults: cross-fade (§7 "Top nav tab" / generic); per-route overrides below
+            enterTransition = { fadeIn(tween(Motion.T_UI)) },
+            exitTransition = { fadeOut(tween(150)) },
+            popEnterTransition = { fadeIn(tween(160)) },
+            popExitTransition = { fadeOut(tween(184)) },
+        ) {
+            composable(Routes.ONBOARDING) { OnboardingScreen() }
+            composable(
+                Routes.HOME,
+                // Home fades out 150 ms under Details / Player; back fades it in (0.8×)
+                exitTransition = { fadeOut(tween(150)) },
+                popEnterTransition = { fadeIn(tween(184)) },
+            ) {
+                val vm: HomeViewModel = viewModel()
+                HomeScreen(
+                    vm = vm,
+                    onOpenDetails = { openDetails(it.primary) },
+                    onPlay = play,
+                    onOpenSettings = { nav.navigate(Routes.SETTINGS) { launchSingleTop = true } },
+                )
+            }
+            composable(
+                Routes.DETAILS,
+                arguments = listOf(
+                    navArgument(Routes.ARG_SERVER) { type = NavType.StringType },
+                    navArgument(Routes.ARG_ID) { type = NavType.StringType },
+                ),
+                // Details animates its own backdrop/text entry; the container just fades
+                enterTransition = { fadeIn(tween(1)) },
+                exitTransition = { fadeOut(tween(180, easing = Motion.EaseIn)) },
+                popExitTransition = { fadeOut(tween(184)) },
+            ) {
+                val vm: DetailsViewModel = viewModel()
+                DetailsScreen(vm, onPlay = play)
+            }
+            composable(
+                Routes.SETTINGS,
+                // Settings enters from the right: cross-fade 200 ms + 24 dp slide
+                enterTransition = { fadeIn(tween(200)) + slideInHorizontally(tween(200)) { slidePx } },
+                popExitTransition = { fadeOut(tween(160)) + slideOutHorizontally(tween(160)) { slidePx } },
+            ) { SettingsScreen() }
+            composable(
+                Routes.PLAYER,
+                arguments = listOf(
+                    navArgument(Routes.ARG_SERVER) { type = NavType.StringType },
+                    navArgument(Routes.ARG_ID) { type = NavType.StringType },
+                    navArgument(Routes.ARG_POS) { type = NavType.LongType; defaultValue = 0L },
+                ),
+                // Details → Player: everything fades to black 180 ms (easeIn); no zoom
+                enterTransition = { fadeIn(tween(180, easing = Motion.EaseIn)) },
+            ) { entry ->
+                val a = entry.arguments
+                PlayerScreen(
+                    serverKey = a?.getString(Routes.ARG_SERVER).orEmpty(),
+                    itemId = a?.getString(Routes.ARG_ID).orEmpty(),
+                    positionMs = a?.getLong(Routes.ARG_POS) ?: 0L,
+                )
+            }
+        }
+    }
+}

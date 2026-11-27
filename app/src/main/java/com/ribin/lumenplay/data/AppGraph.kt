@@ -1,0 +1,59 @@
+package com.ribin.lumenplay.data
+
+import android.content.Context
+import com.ribin.lumenplay.BuildConfig
+import com.ribin.lumenplay.core.ClientIdentity
+import com.ribin.lumenplay.core.jellyfin.JellyfinClient
+import com.ribin.lumenplay.core.library.HomeRepository
+import com.ribin.lumenplay.core.library.HomeSnapshot
+import com.ribin.lumenplay.core.library.LibrarySource
+import com.ribin.lumenplay.core.library.librarySourceFor
+import com.ribin.lumenplay.core.plex.PlexClient
+import com.ribin.lumenplay.core.store.HomeRowsStore
+import com.ribin.lumenplay.core.store.ServerStore
+import com.ribin.lumenplay.core.store.StoredServers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/**
+ * Process-wide singletons (a tiny manual DI graph). Everything here is cheap to create;
+ * clients share :core's single OkHttp client.
+ */
+class AppGraph(context: Context) {
+    private val app = context.applicationContext
+
+    val serverStore = ServerStore(app)
+    val homeRowsStore = HomeRowsStore(app)
+    val homeRepository = HomeRepository()
+    val homeCache = HomeCache(app)
+
+    /** Latest Home result (cache or network) — Details reads its merged versions from here. */
+    val snapshot = MutableStateFlow<HomeSnapshot?>(null)
+
+    private val identityLock = Mutex()
+    @Volatile private var identity: ClientIdentity? = null
+    @Volatile private var clients: Pair<PlexClient, JellyfinClient>? = null
+
+    suspend fun identity(): ClientIdentity = identity ?: identityLock.withLock {
+        identity ?: ClientIdentity(deviceId = serverStore.deviceId(), version = BuildConfig.VERSION_NAME)
+            .also { identity = it }
+    }
+
+    suspend fun plexClient(): PlexClient = clients().first
+    suspend fun jellyfinClient(): JellyfinClient = clients().second
+
+    private suspend fun clients(): Pair<PlexClient, JellyfinClient> = clients ?: run {
+        val id = identity()
+        (PlexClient(id) to JellyfinClient(id)).also { clients = it }
+    }
+
+    /** One read-only browse source per configured server. */
+    suspend fun sources(servers: StoredServers): List<LibrarySource> {
+        val (plex, jf) = clients()
+        return listOfNotNull(
+            servers.plex?.let { librarySourceFor(it.toSession(), it.capabilities, plex, jf) },
+            servers.jellyfin?.let { librarySourceFor(it.toSession(), it.capabilities, plex, jf) },
+        )
+    }
+}

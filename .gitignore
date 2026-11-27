@@ -17,3 +17,6 @@ keystore/
 signing.properties
 *.jks
 *.keystore
+
+# Local dev seed (debug builds only) — NEVER commit
+dev.properties

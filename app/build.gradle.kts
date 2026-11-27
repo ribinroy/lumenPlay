@@ -50,6 +50,21 @@ val releaseKeystoreFile: File? = signingValue("LUMEN_KEYSTORE")?.let { path ->
 }
 val hasReleaseSigning: Boolean = releaseKeystoreFile?.exists() == true
 
+// ---------------------------------------------------------------------------
+// Dev seed (DEBUG builds only)
+// ---------------------------------------------------------------------------
+// The untracked, gitignored /dev.properties may hold PLEX_URL / PLEX_TOKEN for a test
+// server. They are compiled ONLY into the debug BuildConfig; release always gets empty
+// strings, so the token can never ship in a release APK. Never commit dev.properties.
+val devProps = Properties().apply {
+    val f = rootProject.file("dev.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
+/** Java string literal for a buildConfigField (escapes quotes/backslashes). */
+fun javaString(v: String?): String =
+    "\"" + (v ?: "").trim().replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
 android {
     namespace = "com.ribin.lumenplay"
     compileSdk = 34
@@ -60,6 +75,10 @@ android {
         targetSdk = 34
         versionCode = appVersionCode
         versionName = appVersionName
+        // empty by default (release); the debug build type overrides them from dev.properties
+        buildConfigField("String", "DEV_PLEX_URL", javaString(""))
+        buildConfigField("String", "DEV_PLEX_TOKEN", javaString(""))
+        buildConfigField("boolean", "DEV_LOGS", "false")
     }
 
     signingConfigs {
@@ -82,6 +101,10 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             isDebuggable = false
+            // release NEVER carries dev credentials
+            buildConfigField("String", "DEV_PLEX_URL", javaString(""))
+            buildConfigField("String", "DEV_PLEX_TOKEN", javaString(""))
+            buildConfigField("boolean", "DEV_LOGS", "false")
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
@@ -96,6 +119,11 @@ android {
         }
         getByName("debug") {
             isMinifyEnabled = false
+            buildConfigField("String", "DEV_PLEX_URL", javaString(devProps.getProperty("PLEX_URL")))
+            buildConfigField("String", "DEV_PLEX_TOKEN", javaString(devProps.getProperty("PLEX_TOKEN")))
+            // isDebuggable is false (AOT speed), so BuildConfig.DEBUG is false too: dev logging
+            // keys off this flag instead. Never logs tokens.
+            buildConfigField("boolean", "DEV_LOGS", "true")
             // Non-debuggable lets ART AOT-compile it (speed-profile + the bundled Compose
             // baseline profiles) instead of JIT-only interpreted debug mode — much faster
             // cold start on the stick. Flip to true temporarily to attach a debugger / run-as.
@@ -140,6 +168,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
     implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("androidx.navigation:navigation-compose:2.8.2")
+    implementation("androidx.palette:palette-ktx:1.0.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
     // Player (not wired up yet). Media3 1.4.x is the newest line that builds against

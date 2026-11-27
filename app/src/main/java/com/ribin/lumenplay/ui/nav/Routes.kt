@@ -1,0 +1,29 @@
+package com.ribin.lumenplay.ui.nav
+
+import android.net.Uri
+import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.Server
+
+/**
+ * Navigation routes (single activity, Compose navigation). A server is addressed as
+ * "<KIND>:<serverId>" (URL-encoded in the route).
+ */
+object Routes {
+    const val HOME = "home"
+    const val ONBOARDING = "onboarding"
+    const val SETTINGS = "settings"
+    const val DETAILS = "details/{server}/{id}"
+    const val PLAYER = "player/{server}/{id}?pos={pos}"
+
+    const val ARG_SERVER = "server"
+    const val ARG_ID = "id"
+    const val ARG_POS = "pos"
+
+    fun serverKey(server: Server) = "${server.kind}:${server.id}"
+
+    fun details(item: MediaItem) = "details/${Uri.encode(serverKey(item.server))}/${Uri.encode(item.id)}"
+
+    /** Play [item] (the chosen version) from [positionMs] (0 = from the start). */
+    fun player(item: MediaItem, positionMs: Long) =
+        "player/${Uri.encode(serverKey(item.server))}/${Uri.encode(item.id)}?pos=${positionMs.coerceAtLeast(0L)}"
+}
