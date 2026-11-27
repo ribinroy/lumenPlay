@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.ui.details
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -120,6 +121,7 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
     var pageHasFocus by remember { mutableStateOf(false) }
 
     val backdropIn = remember { Animatable(0f) }
+    val crossfading = remember { mutableStateOf(false) }
     val textIn = remember { Animatable(0f) }
     LaunchedEffect(Unit) { backdropIn.animateTo(1f, tween(if (light) 150 else 230, easing = Motion.EaseOut)) }
     LaunchedEffect(Unit) { delay(40); textIn.animateTo(1f, tween(if (light) 150 else 260, easing = Motion.EaseOut)) }
@@ -130,11 +132,13 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
         // backdrop and two full-screen gradients on every focus-animation frame (~18 ms).
         Box(
             Modifier.fillMaxSize().graphicsLayer {
-                compositingStrategy = if (backdropIn.value >= 1f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                // (not while a version switch cross-fades two backdrops: the cached texture would
+                // be re-rendered every frame — one extra full-screen pass on the stick's GPU)
+                compositingStrategy = if (backdropIn.value >= 1f && !crossfading.value) CompositingStrategy.Offscreen else CompositingStrategy.Auto
             },
         ) {
             // Settings → Display → Backdrops (off = the plain dark stage under the same scrims)
-            if (display.backdrops) Backdrop(item, Modifier.fillMaxSize().graphicsLayer {
+            if (display.backdrops) Backdrop(item, crossfading, Modifier.fillMaxSize().graphicsLayer {
                 alpha = backdropIn.value
                 val s = 1.04f - 0.04f * backdropIn.value
                 scaleX = s; scaleY = s
@@ -183,20 +187,24 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
                 }
                 .verticalScroll(scroll)
                 .padding(top = 66.dp, bottom = 24.dp),
-        ) { CompositionLocalProvider(LocalBringIntoViewSpec provides rowsSpec) {
+        ) { CompositionLocalProvider(LocalBringIntoViewSpec provides rowsSpec) { ProvideSwitch(ui.switchSeq, ui.switchDir) {
             Column(Modifier.padding(start = Grid.EdgeX).widthIn(max = 480.dp)) {
                 SourceLine(ui)
                 TitleBlock(item, Modifier.padding(top = 10.dp))
                 Meta(item, Modifier.padding(top = 12.dp))
-                item.overview?.trim()?.takeIf { it.isNotEmpty() && !Format.summaryHidden(item, display) }?.let {
-                    Txt(it, LumenType.style(12.sp, FontWeight.Medium, Color(0xDBD6DCE6), lineHeight = 18.6.sp),
-                        Modifier.padding(top = 8.dp).widthIn(max = 450.dp), maxLines = 3)
+                item.overview?.trim()?.takeIf { it.isNotEmpty() && !Format.summaryHidden(item, display) }?.let { ov ->
+                    Swap(ov, line = 3, Modifier.padding(top = 8.dp)) {
+                        Txt(it, LumenType.style(12.sp, FontWeight.Medium, Color(0xDBD6DCE6), lineHeight = 18.6.sp),
+                            Modifier.widthIn(max = 450.dp), maxLines = 3)
+                    }
                 }
                 val target = ui.playTarget
                 if (target != null && target.resumePositionMs > 0L && !target.played) {
                     Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        ProgressBar(target.progress, 180.dp)
-                        Format.positionOf(target)?.let { Txt(it, LumenType.style(11.sp, FontWeight.SemiBold, LumenColors.Muted), Modifier.padding(start = 10.dp)) }
+                        ProgressBar(target.progress, 180.dp) // animates its fill to the new copy's position
+                        Format.positionOf(target)?.let { pos ->
+                            Swap(pos, line = 4, Modifier.padding(start = 10.dp)) { Txt(it, LumenType.style(11.sp, FontWeight.SemiBold, LumenColors.Muted)) }
+                        }
                     }
                 }
             }
@@ -209,7 +217,7 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
             val cast = item.people.take(16)
             if (cast.isNotEmpty()) Cast(item, cast, Modifier.padding(top = 16.dp))
             else if (ui.loading) CastSkeleton(Modifier.padding(top = 16.dp))
-        } }
+        } } }
         }
     }
     // primary action focused immediately (no wait for the entry animation)
@@ -304,29 +312,69 @@ private val ScrimBottom = Brush.verticalGradient(
 
 /** A downscaled backdrop (no runtime blur), cropped to fill. */
 @Composable
-private fun Backdrop(item: MediaItem?, modifier: Modifier) {
+private fun Backdrop(item: MediaItem?, crossfading: androidx.compose.runtime.MutableState<Boolean>, modifier: Modifier) {
     val ctx = LocalContext.current
     val resolver = LocalArtwork.current
     val art = item?.backdrop ?: item?.poster
     val request = remember(item?.server, art) { item?.let { resolver.coil(ctx, it.server, art, 1280, 720) } }
-    if (request != null) AsyncImage(request, null, contentScale = ContentScale.Crop, modifier = modifier)
+    val sw = LocalSwitch.current
+    val light = LocalLightweight.current
+    // Version switch: the new backdrop is loaded first (no blank frame), then the old one fades
+    // and zooms out slightly while the new one fades in with a gentle 1.04 → 1.0 settle. Data
+    // arriving without a switch swaps in place. Both layers are plain images driven by one
+    // Animatable read in graphicsLayer (no recomposition per frame).
+    var shown by remember { mutableStateOf(request) }
+    var previous by remember { mutableStateOf<coil.request.ImageRequest?>(null) }
+    val t = remember { Animatable(1f) }
+    val seq = remember { intArrayOf(sw.seq) }
+    LaunchedEffect(request) {
+        if (request == shown) return@LaunchedEffect
+        val switched = sw.seq != seq[0]
+        seq[0] = sw.seq
+        if (!switched || shown == null || request == null) { shown = request; return@LaunchedEffect }
+        runCatching { coil.Coil.imageLoader(ctx).execute(request) } // into the memory cache
+        previous = shown
+        shown = request
+        crossfading.value = true
+        try {
+            t.snapTo(0f)
+            t.animateTo(1f, tween(if (light) 160 else 380, easing = Motion.EaseOut))
+        } finally {
+            previous = null
+            crossfading.value = false
+        }
+    }
+    Box(modifier) {
+        previous?.let { old ->
+            AsyncImage(old, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer {
+                alpha = 1f - t.value
+                if (!light) { val sc = 1f + 0.02f * t.value; scaleX = sc; scaleY = sc }
+            })
+        }
+        shown?.let { cur ->
+            AsyncImage(cur, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer {
+                alpha = t.value
+                if (!light) { val sc = 1.04f - 0.04f * t.value; scaleX = sc; scaleY = sc }
+            })
+        }
+    }
 }
 
 @Composable
 private fun SourceLine(ui: DetailsUiState) {
     val item = ui.item ?: return
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Txt(item.server.kind.label().uppercase(Locale.ROOT), LumenType.Source)
-        val others = ui.versions.map { it.server }.distinct().filter { it != item.server }
-        others.firstOrNull()?.let { o ->
+    val other = ui.versions.map { it.server }.distinct().firstOrNull { it != item.server }
+    Swap(item.server.kind to other?.kind, line = 0) { (kind, otherKind) -> Row(verticalAlignment = Alignment.CenterVertically) {
+        Txt(kind.label().uppercase(Locale.ROOT), LumenType.Source)
+        otherKind?.let { o ->
             Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 val st = LumenType.style(10.sp, FontWeight.SemiBold, LumenColors.Muted, letterSpacing = 0.3.sp)
                 Txt("also on", st)
-                ServerMark(o.kind, Modifier.padding(start = 5.dp, end = 5.dp), size = 9.dp)
-                Txt(o.kind.label(), st)
+                ServerMark(o, Modifier.padding(start = 5.dp, end = 5.dp), size = 9.dp)
+                Txt(o.label(), st)
             }
         }
-    }
+    } }
 }
 
 /**
@@ -352,12 +400,14 @@ private fun TitleBlock(item: MediaItem, modifier: Modifier) {
     }
     val shadow = androidx.compose.ui.graphics.Shadow(Color(0x73000000), androidx.compose.ui.geometry.Offset(0f, 4f), 30f)
     Column(modifier) {
-        Txt(upper, LumenType.style(size, FontWeight.ExtraBold, Color.White, letterSpacing = spacing, shadow = shadow, lineHeight = size * 0.95f), maxLines = 2)
+        // a copy whose server names the title differently swaps it like the other fields
+        Swap(upper, line = 1) { Txt(it, LumenType.style(size, FontWeight.ExtraBold, Color.White, letterSpacing = spacing, shadow = shadow, lineHeight = size * 0.95f), maxLines = 2) }
         if (!sub.isNullOrBlank()) {
             // the mock's wide 9 sp tracking suits short subtitles ("PART TWO"); longer ones tighten
             val track = when { sub.length <= 12 -> 9.sp; sub.length <= 24 -> 4.sp; else -> 1.5.sp }
-            Txt(sub.uppercase(Locale.getDefault()), LumenType.style(12.sp, FontWeight.Bold, Color(0xFFF3E3CC), letterSpacing = track, shadow = shadow),
-                Modifier.padding(top = 8.dp, start = 3.dp))
+            Swap(sub.uppercase(Locale.getDefault()), line = 1, Modifier.padding(top = 8.dp, start = 3.dp)) {
+                Txt(it, LumenType.style(12.sp, FontWeight.Bold, Color(0xFFF3E3CC), letterSpacing = track, shadow = shadow))
+            }
         }
     }
 }
@@ -371,9 +421,11 @@ private fun Meta(item: MediaItem, modifier: Modifier) {
         item.genres.take(2).takeIf { it.isNotEmpty() }?.let { add(it.joinToString(", ")) }
     }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        parts.forEachIndexed { i, p -> if (i > 0) Dot(); Txt(p, LumenType.Meta) }
+        // each field animates on its own when a version switch changes it (unchanged ones stay still)
+        parts.forEachIndexed { i, p -> if (i > 0) Dot(); Swap(p, line = 2) { Txt(it, LumenType.Meta) } }
         val chips = Format.chips(item.versions.firstOrNull()).ifEmpty { listOfNotNull(item.versions.firstOrNull()?.resolution) }
-        chips.forEachIndexed { i, c -> TechChip(c, Modifier.padding(start = if (i == 0) 10.dp else 6.dp)) }
+        Spacer(Modifier.width(4.dp))
+        SwapChips(chips) { c -> TechChip(c, Modifier.padding(start = 6.dp)) }
     }
 }
 

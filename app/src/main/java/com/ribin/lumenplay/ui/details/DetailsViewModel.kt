@@ -35,6 +35,10 @@ data class DetailsUiState(
     val writable: Set<String> = emptySet(),
     val loading: Boolean = true,
     val error: Boolean = false,
+    /** Bumps on every version switch the user makes (drives the switch animation) … */
+    val switchSeq: Int = 0,
+    /** … and its direction: +1 = picked a version to the right (content moves left), -1 = left. */
+    val switchDir: Int = 0,
 ) {
     val item: MediaItem? get() = versions.getOrNull(selected) ?: versions.firstOrNull()
 
@@ -60,12 +64,15 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
     private val itemId: String = handle[Routes.ARG_ID] ?: ""
     private val _state = MutableStateFlow(DetailsUiState())
     private var sources: List<LibrarySource> = emptyList()
+    /** The user picked a version on this page (then loads never change the selection). */
+    private var userPickedKey: String? = null
 
     init {
         val known = graph.snapshot.value?.find("$serverKey:$itemId") ?: TitleIndex.find("$serverKey:$itemId")
         known?.let { t ->
             val opened = t.versions.firstOrNull { "${it.server.kind}:${it.server.id}" == serverKey && it.id == itemId } ?: t.primary
-            _state.update { it.copy(versions = listOf(opened) + t.versions.filter { v -> v.key != opened.key }) }
+            val versions = listOf(opened) + t.versions.filter { v -> v.key != opened.key }
+            _state.update { it.copy(versions = versions, selected = defaultIndex(versions)) }
         }
         viewModelScope.launch { load() }
     }
@@ -108,7 +115,11 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
                 sources.firstOrNull { it.server == v.server }?.details(v.id)?.getOrNull() ?: v
             }
         }.awaitAll()
-        _state.update { it.copy(versions = listOf(primary) + others) }
+        _state.update { s ->
+            val all = listOf(primary) + others
+            val keep = userPickedKey?.let { k -> all.indexOfFirst { it.key == k }.takeIf { it >= 0 } }
+            s.copy(versions = all, selected = keep ?: defaultIndex(all))
+        }
         if (BuildConfig.DEV_LOGS) Log.i("LumenDetails", "versions=${(listOf(primary) + others).map { it.server.kind }} people=${primary.people.size}")
 
         loadEpisodes(src, primary)
@@ -141,9 +152,20 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
         _state.update { it.copy(trailerId = id) }
     }
 
+    /** Remembered choice for this title, else the best-quality copy. */
+    private fun defaultIndex(versions: List<MediaItem>): Int {
+        if (versions.size < 2) return 0
+        val remembered = com.ribin.lumenplay.core.playback.VersionRanking.titleKey(versions)?.let(graph.versionChoices::get)
+        return com.ribin.lumenplay.core.playback.VersionRanking.pick(versions, remembered)
+    }
+
     fun select(index: Int) {
-        if (index == _state.value.selected || index !in _state.value.versions.indices) return
-        _state.update { it.copy(selected = index, trailerId = null) }
+        val old = _state.value.selected
+        if (index == old || index !in _state.value.versions.indices) return
+        val v = _state.value.versions[index]
+        userPickedKey = v.key
+        com.ribin.lumenplay.core.playback.VersionRanking.titleKey(_state.value.versions)?.let { graph.versionChoices.put(it, "${v.server.kind}:${v.server.id}") }
+        _state.update { it.copy(selected = index, trailerId = null, switchSeq = it.switchSeq + 1, switchDir = if (index > old) 1 else -1) }
         viewModelScope.launch { loadTrailer() }
     }
 }

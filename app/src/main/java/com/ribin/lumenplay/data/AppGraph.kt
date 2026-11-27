@@ -59,6 +59,9 @@ class AppGraph(context: Context) {
         }
     }
 
+    /** Details: the version picked per title. */
+    val versionChoices: VersionChoices by lazy { VersionChoices(app) }
+
     /** Details theme songs (one lazily-created audio player for the whole app). */
     val themeMusic: ThemeMusic by lazy { ThemeMusic(app, this) }
 
