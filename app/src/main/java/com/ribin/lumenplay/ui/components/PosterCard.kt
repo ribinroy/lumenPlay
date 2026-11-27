@@ -282,7 +282,7 @@ fun PosterCard(
         }
         // full-height scrim (transparent top → dark bottom): no band edge
         Box(Modifier.matchParentSize().background(ScrimBrush))
-        if (Format.isNew(item)) NewTag(Modifier.align(Alignment.TopStart).padding(top = 7.dp, start = 7.dp))
+        if (Format.isNew(item)) NewTag(Modifier.align(Alignment.TopStart).padding(top = 6.dp, start = 6.dp))
         else if (display.watchedBadges && (item.played || (item.unwatchedCount ?: 0) > 0)) {
             WatchedBadge(
                 item.played, item.unwatchedCount, Modifier.align(Alignment.TopStart).padding(top = 6.dp, start = 6.dp),
@@ -337,8 +337,9 @@ private val ScrimBrush = Brush.verticalGradient(
 
 @Composable
 private fun NewTag(modifier: Modifier) {
-    Box(modifier.height(14.dp).background(LumenColors.Accent, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
-        Txt("NEW", LumenType.style(7.5.sp, FontWeight.ExtraBold, LumenColors.OnLight, letterSpacing = 0.6.sp))
+    // same height, corner radius and top line as the source marks (13 dp tiles, top-right)
+    Box(modifier.height(13.dp).background(LumenColors.Accent, RoundedCornerShape(3.9.dp)).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+        Txt("NEW", LumenType.style(6.5.sp, FontWeight.ExtraBold, LumenColors.OnLight, letterSpacing = 0.5.sp))
     }
 }
 
