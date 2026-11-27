@@ -522,6 +522,7 @@ private fun GridRow(
                     item = t.primary,
                     style = g.style,
                     alsoOn = t.alsoOn.map { it.kind },
+                    watchedOn = t.watchedOn,
                     // the cell width wins over the card's own art-aspect width: a grid never reflows
                     modifier = Modifier.width(g.cellW).focusRequester(req),
                     height = g.cellH,

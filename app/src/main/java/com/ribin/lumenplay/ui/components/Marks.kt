@@ -108,20 +108,44 @@ fun SourceBadges(primary: ServerKind, others: List<ServerKind>, modifier: Modifi
 }
 
 /**
- * Settings → Display → Watched badges: a tiny dark-glass tile (same family as [SourceBadge])
- * with a check for a watched title, or a pill with the unwatched-episode count for a show.
+ * Settings → Display → Watched badges. A watched title: an opaque dark-glass tile (the source
+ * badges' family) with a crisp gold tick and, under a hairline, the tiny mark(s) of where it
+ * was watched — Plex, Jellyfin or both (alphabetical, like the stacked source marks). A show
+ * with episodes left: a pill with the unwatched count.
  */
 @Composable
-fun WatchedBadge(watched: Boolean, unwatched: Int?, modifier: Modifier = Modifier, size: Dp = 13.dp) {
+fun WatchedBadge(
+    watched: Boolean,
+    unwatched: Int?,
+    modifier: Modifier = Modifier,
+    /** Where it was watched (alphabetical); empty = no marks, just the tick. */
+    watchedOn: List<ServerKind> = emptyList(),
+    size: Dp = 13.dp,
+) {
     val shape = RoundedCornerShape(size * 0.3f)
-    val glass = modifier.height(size).background(Color(0xB8080A10), shape).border(0.5.dp, Color(0x2EFFFFFF), shape)
     if (!watched && unwatched != null && unwatched > 0) {
+        val glass = modifier.height(size).background(Color(0xB8080A10), shape).border(0.5.dp, Color(0x2EFFFFFF), shape)
         Box(glass.padding(horizontal = 3.5.dp), contentAlignment = Alignment.Center) {
             Txt(if (unwatched > 99) "99+" else unwatched.toString(), LumenType.Chip.copy(fontSize = 7.5.sp, letterSpacing = 0.sp, color = Color.White))
         }
-    } else if (watched) {
+        return
+    }
+    if (!watched) return
+    val kinds = watchedOn.distinct().sortedBy { it.name }
+    val mark = size * 0.5f
+    val gap = size * 0.12f
+    val width = if (kinds.size <= 1) size else maxOf(size, mark * kinds.size + gap * (kinds.size - 1) + size * 0.4f)
+    val height = if (kinds.isEmpty()) size else size + mark + size * 0.3f
+    Box(
+        modifier.size(width, height)
+            // opaque, with a thin dark separator ring (as the stacked source marks)
+            .background(Color(0xFF0A0C12), shape)
+            .border(0.75.dp, Color(0xFF05060A), shape),
+    ) {
+        Box(Modifier.matchParentSize().border(0.5.dp, Color(0x2EFFFFFF), shape))
+        // the tick, in the top square
         Box(
-            glass.width(size).drawWithCache {
+            Modifier.align(Alignment.TopCenter).size(size).drawWithCache {
                 val w = this.size.width
                 val check = Path().apply {
                     moveTo(w * 0.27f, w * 0.52f); lineTo(w * 0.44f, w * 0.68f); lineTo(w * 0.74f, w * 0.34f)
@@ -132,5 +156,16 @@ fun WatchedBadge(watched: Boolean, unwatched: Int?, modifier: Modifier = Modifie
                 onDrawBehind { drawPath(check, LumenColors.Accent, style = stroke) }
             },
         )
+        if (kinds.isNotEmpty()) {
+            // hairline between the tick and the marks
+            Box(
+                Modifier.align(Alignment.TopCenter).offset(y = size * 0.98f)
+                    .size(width - size * 0.36f, 0.5.dp).background(Color(0x24FFFFFF)),
+            )
+            androidx.compose.foundation.layout.Row(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = size * 0.17f),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(gap),
+            ) { kinds.forEach { ServerMark(it, size = mark) } }
+        }
     }
 }

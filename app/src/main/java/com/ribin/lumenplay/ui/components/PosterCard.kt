@@ -95,6 +95,8 @@ fun PosterCard(
     showBadge: Boolean = true,
     /** Other servers that also have this title: their marks stack under the source badge. */
     alsoOn: List<com.ribin.lumenplay.core.model.ServerKind> = emptyList(),
+    /** Where it is watched (marks under the watched tick); empty = this card's own server. */
+    watchedOn: List<com.ribin.lumenplay.core.model.ServerKind> = emptyList(),
     height: Dp = CARD_HEIGHT,
     /** Override the label (e.g. episode rows show the episode name, not the show). */
     label: String? = null,
@@ -261,7 +263,10 @@ fun PosterCard(
         Box(Modifier.matchParentSize().background(ScrimBrush))
         if (Format.isNew(item)) NewTag(Modifier.align(Alignment.TopStart).padding(top = 7.dp, start = 7.dp))
         else if (display.watchedBadges && (item.played || (item.unwatchedCount ?: 0) > 0)) {
-            WatchedBadge(item.played, item.unwatchedCount, Modifier.align(Alignment.TopStart).padding(top = 6.dp, start = 6.dp))
+            WatchedBadge(
+                item.played, item.unwatchedCount, Modifier.align(Alignment.TopStart).padding(top = 6.dp, start = 6.dp),
+                watchedOn = watchedOn.ifEmpty { listOf(item.server.kind) },
+            )
         }
         Column(Modifier.align(Alignment.BottomStart).padding(start = 9.dp, end = 8.dp, bottom = 9.dp)) {
             Txt(label ?: Format.cardTitle(item), LumenType.CardTitle)

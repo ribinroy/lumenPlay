@@ -114,6 +114,7 @@ fun Rail(
                     item = t.primary,
                     style = row.style,
                     alsoOn = t.alsoOn.map { it.kind },
+                    watchedOn = t.watchedOn,
                     modifier = if (isCurrent) Modifier.focusRequester(rowFocus) else Modifier,
                     dimmed = dimInactive && !active,
                     initiallyFocused = restoreKey != null && restoreKey == t.key,

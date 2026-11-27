@@ -77,6 +77,7 @@ import com.ribin.lumenplay.ui.components.PosterCard
 import com.ribin.lumenplay.ui.components.ProgressBar
 import com.ribin.lumenplay.ui.components.ReadOnlyHint
 import com.ribin.lumenplay.ui.components.ServerMark
+import com.ribin.lumenplay.ui.components.WatchedBadge
 import com.ribin.lumenplay.ui.components.SkeletonBlock
 import com.ribin.lumenplay.ui.components.SkeletonCardRow
 import com.ribin.lumenplay.ui.components.SkeletonCircle
@@ -192,6 +193,7 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
                 SourceLine(ui)
                 TitleBlock(item, Modifier.padding(top = 10.dp))
                 Meta(item, Modifier.padding(top = 12.dp))
+                if (ui.watchedOn.isNotEmpty()) WatchedOnLine(ui.watchedOn, Modifier.padding(top = 7.dp))
                 item.overview?.trim()?.takeIf { it.isNotEmpty() && !Format.summaryHidden(item, display) }?.let { ov ->
                     Swap(ov, line = 3, Modifier.padding(top = 8.dp)) {
                         Txt(it, LumenType.style(12.sp, FontWeight.Medium, Color(0xDBD6DCE6), lineHeight = 18.6.sp),
@@ -429,6 +431,23 @@ private fun Meta(item: MediaItem, modifier: Modifier) {
     }
 }
 
+/** "✓ Watched on Plex · Jellyfin" under the meta line (marks + names, alphabetical). */
+@Composable
+private fun WatchedOnLine(kinds: List<com.ribin.lumenplay.core.model.ServerKind>, modifier: Modifier) {
+    Swap(kinds, line = 3) { ks ->
+        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+            WatchedBadge(watched = true, unwatched = null, size = 13.dp)
+            val st = LumenType.style(11.sp, FontWeight.SemiBold, LumenColors.Muted, letterSpacing = 0.2.sp)
+            Txt("Watched on", st, Modifier.padding(start = 7.dp))
+            ks.forEachIndexed { i, k ->
+                if (i > 0) Txt("·", st, Modifier.padding(start = 6.dp))
+                ServerMark(k, Modifier.padding(start = 6.dp, end = 4.dp), size = 10.dp)
+                Txt(k.label(), st)
+            }
+        }
+    }
+}
+
 @Composable
 private fun Actions(ui: DetailsUiState, primaryFocus: FocusRequester, onPlay: (MediaItem, Long) -> Unit, modifier: Modifier) {
     val item = ui.item ?: return
@@ -503,6 +522,7 @@ private fun Episodes(ui: DetailsUiState, onPlay: (MediaItem, Long) -> Unit, modi
             items(ui.episodes, key = { it.key }) { e ->
                 PosterCard(
                     item = e, style = CardStyle.LANDSCAPE, height = 72.dp, showBadge = false,
+                    watchedOn = ui.episodeWatchedOn[e.key].orEmpty(),
                     modifier = if (e.key == current?.key) Modifier.focusRequester(currentReq) else Modifier,
                     label = e.title.ifBlank { Format.episodeCode(e) ?: "" },
                     subLabel = listOfNotNull(Format.episodeCode(e), Format.runtime(e.durationMs)).joinToString(" · "),

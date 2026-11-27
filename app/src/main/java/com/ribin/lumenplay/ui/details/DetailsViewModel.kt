@@ -46,6 +46,8 @@ data class DetailsUiState(
     val watchedOn: List<com.ribin.lumenplay.core.model.ServerKind> = emptyList(),
     /** The same season's episodes on another server (watched there = watched here, when that setting is on). */
     val episodesElsewhere: List<MediaItem> = emptyList(),
+    /** Per episode key: where it is watched (episode tiles' badge marks). */
+    val episodeWatchedOn: Map<String, List<com.ribin.lumenplay.core.model.ServerKind>> = emptyMap(),
 ) {
     val item: MediaItem? get() = versions.getOrNull(selected) ?: versions.firstOrNull()
 
@@ -98,13 +100,16 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
         // "Watched on any server counts as watched": one watched copy = watched, no resume offered
         val versions = if (anywhere && watchedOn.isNotEmpty()) WatchedAnywhere.markWatched(aligned) else aligned
         var episodes = if (b.isEmpty) s.episodes else s.episodes.map(b::apply)
-        if (anywhere && s.episodesElsewhere.isNotEmpty()) {
-            val done = s.episodesElsewhere.filter { WatchedAnywhere.watched(it, b) }.mapNotNullTo(HashSet()) { it.episodeNumber }
-            if (done.isNotEmpty()) episodes = episodes.map { e ->
-                if (e.episodeNumber in done && !(e.played && e.resumePositionMs == 0L)) e.copy(played = true, resumePositionMs = 0L) else e
-            }
+        // where each episode is watched: this server, and the same episode on the others
+        val elsewhere = s.episodesElsewhere.filter { WatchedAnywhere.watched(it, b) }.groupBy({ it.episodeNumber }, { it.server.kind })
+        val epWatchedOn = episodes.associate { e ->
+            e.key to (listOfNotNull(e.server.kind.takeIf { WatchedAnywhere.watched(e, b) }) + elsewhere[e.episodeNumber].orEmpty())
+                .distinct().sortedBy { it.name }
+        }.filterValues { it.isNotEmpty() }
+        if (anywhere && elsewhere.isNotEmpty()) episodes = episodes.map { e ->
+            if (elsewhere.containsKey(e.episodeNumber) && !(e.played && e.resumePositionMs == 0L)) e.copy(played = true, resumePositionMs = 0L) else e
         }
-        return s.copy(versions = versions, episodes = episodes, watchedOn = watchedOn)
+        return s.copy(versions = versions, episodes = episodes, watchedOn = watchedOn, episodeWatchedOn = epWatchedOn)
     }
 
     private suspend fun load() {
