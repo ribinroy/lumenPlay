@@ -151,6 +151,13 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     private var netSince = 0L
     private var reconnectJob: Job? = null
     private var sleepDeadline: Long? = null
+
+    /** Cross-server fallback: servers already tried for this title, and what was asked for. */
+    private val triedServers = HashSet<String>()
+    private var loadingId: String = ""
+    private var loadingPos: Long = 0L
+    private var loadingMode: ResumeMode = ResumeMode.RESUME
+    private var fallbackJob: Job? = null
     private var lastFailure: String? = null
 
     private var next: MediaItem? = null
@@ -196,6 +203,10 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     private suspend fun loadItem(id: String, routePos: Long, resumeMode: ResumeMode) {
         val s = session ?: return
         val r = repo ?: return
+        if (id != loadingId) triedServers.clear() // a new title (next episode): every server is fair game again
+        loadingId = id
+        loadingPos = routePos
+        loadingMode = resumeMode
         _ui.update { it.copy(phase = PlayerPhase.LOADING, buffering = true, error = null, upNext = null, skip = null, firstFrame = false) }
         val fromServer = r.load(s, id).getOrElse { return fail("Couldn't load this title from ${s.server.name}.") }
         // local resume memory wins when it is newer than the server's last-played time
@@ -750,7 +761,55 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         _ui.update { it.copy(notice = text, noticeId = noticeSeq) }
     }
 
+    /**
+     * This server's copy can't play: if the same title is on another server, switch to it at
+     * the same position (with a clear notice); otherwise show the error.
+     */
     private fun fail(message: String) {
+        val s = session
+        if (s == null || repo == null || fallbackJob?.isActive == true) return showError(message)
+        triedServers += Routes.serverKey(s.server)
+        val pos = com.ribin.lumenplay.core.playback.ServerFallback.startAt(mediaPositionMs(), everPlayed, loadingPos)
+        val wasPlaying = everPlayed
+        _ui.update { it.copy(buffering = true) }
+        fallbackJob = viewModelScope.launch {
+            val alt = runCatching { findOtherCopy(s) }.getOrNull()
+            val servers = graph.serverStore.read()
+            val s2 = alt?.let { a -> servers.sessions.firstOrNull { it.server == a.server } }
+            if (alt == null || s2 == null) return@launch showError(message)
+            if (BuildConfig.DEV_LOGS) Log.i(TAG, "fallback ${s.server.kind} → ${s2.server.kind} at ${pos}ms (after: $message)")
+            // tear down the failed copy's stream, then open the other server's
+            if (wasPlaying) recordResume()
+            report { r, st -> r.stopped(st) }
+            stopPlexTranscode()
+            engine?.let { it.player.removeListener(listener); it.release() }
+            engine = null
+            player = null
+            spec = null
+            session = s2
+            client = StreamHttp.client(s2, graph.identity(), plexSessionId = { plexStreamSession })
+            reporter = repo!!.reporter(s2, enabled = settings.servers.jellyfinReportProgress && servers.jellyfin?.capabilities?.canWrite == true)
+            reportedStart = false
+            playSessionId = newId()
+            ioRetries = 0
+            netSince = 0L
+            setReconnecting(false)
+            notice(com.ribin.lumenplay.core.playback.ServerFallback.message(s.server.kind, s2.server.kind))
+            loadItem(alt.id, pos, if (pos > 0) ResumeMode.RESUME else loadingMode)
+        }
+    }
+
+    /** The same title on a server not tried yet (Home's merge, the title index, then a provider-id search). */
+    private suspend fun findOtherCopy(s: ServerSession): MediaItem? {
+        val key = "${Routes.serverKey(s.server)}:$loadingId"
+        val known = graph.snapshot.value?.find(key) ?: com.ribin.lumenplay.data.TitleIndex.find(key)
+        val current = item?.item ?: known?.versions?.firstOrNull { it.key == key } ?: return null
+        val sources = graph.sources(graph.serverStore.read())
+        val versions = withContext(Dispatchers.IO) { graph.homeRepository.versionsOf(current, known, sources) }
+        return com.ribin.lumenplay.core.playback.ServerFallback.pick(current, versions, triedServers)
+    }
+
+    private fun showError(message: String) {
         if (BuildConfig.DEV_LOGS) Log.w(TAG, "fail: $message")
         engine?.player?.stop()
         _ui.update { it.copy(phase = PlayerPhase.ERROR, error = message, buffering = false) }
@@ -763,6 +822,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         stopPlexTranscode()
         ticker?.cancel()
         reconnectJob?.cancel()
+        fallbackJob?.cancel()
         engine?.let { it.player.removeListener(listener); it.release() }
         engine = null
         player = null
