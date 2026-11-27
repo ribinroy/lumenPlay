@@ -205,7 +205,39 @@ class PlexLibrarySource(
     }
 
     /** PMS has no provider-id search for new-agent items; versions come from Home's merge. */
-    override suspend fun findSame(item: MediaItem): Result<List<MediaItem>> = Result.success(emptyList())
+    /**
+     * The same movie / show on this Plex server. PMS can't filter by IMDb / TMDb / TVDb id, so
+     * this asks each matching section for the title (read-only GET, `title` filter) and keeps
+     * only results whose provider ids match (or title + year when one side has no ids).
+     * Episodes: the same show by title, then its season / episode numbers.
+     */
+    override suspend fun findSame(item: MediaItem): Result<List<MediaItem>> = runCatching {
+        val (kind, title) = when (item.type) {
+            MediaType.MOVIE -> LibraryKind.MOVIES to item.title
+            MediaType.SERIES -> LibraryKind.SHOWS to item.title
+            MediaType.EPISODE -> LibraryKind.SHOWS to (item.seriesTitle ?: return@runCatching emptyList())
+            else -> return@runCatching emptyList()
+        }
+        val query = title.trim().takeIf { it.length >= 2 } ?: return@runCatching emptyList()
+        val libs = client.libraries(session).getOrThrow().filter { it.kind == kind }
+        val hits = coroutineScope {
+            libs.map { lib ->
+                async { client.libraryItems(session, lib.id, 0, 20, filters = mapOf("title" to query)).getOrNull()?.items.orEmpty() }
+            }.awaitAll().flatten()
+        }
+        if (item.type != MediaType.EPISODE) return@runCatching hits.filter { HomeRowsBuilder.sameTitle(it, item) }
+        // an episode: the show by title (its ids aren't on the episode), then S/E numbers
+        val season = item.seasonNumber ?: return@runCatching emptyList()
+        val episode = item.episodeNumber ?: return@runCatching emptyList()
+        val norm = { t: String -> t.lowercase().filter { it.isLetterOrDigit() } }
+        val shows = hits.filter { it.type == MediaType.SERIES && norm(it.title) == norm(query) }.take(2)
+        shows.flatMap { show ->
+            client.children(session, show.id).getOrNull().orEmpty()
+                .firstOrNull { it.type == MediaType.SEASON && it.seasonNumber == season }
+                ?.let { s -> client.children(session, s.id).getOrNull().orEmpty().filter { it.type == MediaType.EPISODE && it.episodeNumber == episode } }
+                .orEmpty()
+        }
+    }
 
     override suspend fun trailer(item: MediaItem): Result<String?> = Result.success(item.trailerId)
 
