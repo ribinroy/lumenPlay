@@ -30,7 +30,10 @@ class AppGraph(context: Context) {
     private val app = context.applicationContext
 
     val serverStore = ServerStore(app)
-    val homeRowsStore = HomeRowsStore(app)
+
+    /** The active "Who's watching?" profile (scopes Home rows + resume memory); see [profiles]. */
+    val profileId = MutableStateFlow(com.ribin.lumenplay.core.profiles.Profile.OWNER)
+    val homeRowsStore = HomeRowsStore(app, profileId)
     val homeRepository = HomeRepository()
     val homeCache = HomeCache(app)
 
@@ -41,6 +44,9 @@ class AppGraph(context: Context) {
 
     /** Local resume memory written by LumenPlay's player (Plex is never written to). */
     val resume = ResumeStore(app, appScope)
+
+    /** Profiles across the servers + switching ("Who's watching?"). */
+    val profiles = ProfileManager(app, this, appScope)
 
     init {
         // Settings → the app-wide UI flags (lightweight mode, nav chime), applied live.
@@ -90,7 +96,7 @@ class AppGraph(context: Context) {
         val discover = discover ?: com.ribin.lumenplay.core.plex.PlexDiscover(identity()).also { discover = it }
         return listOfNotNull(
             // Watchlist (plex.tv, read-only) uses the account token
-            servers.plex?.let { librarySourceFor(it.toSession(), it.capabilities, plex, jf, plexDiscover = discover, plexAccountToken = it.token) },
+            servers.plex?.let { librarySourceFor(it.toSession(), it.capabilities, plex, jf, plexDiscover = discover, plexAccountToken = it.plexTvToken) },
             servers.jellyfin?.let { librarySourceFor(it.toSession(), it.capabilities, plex, jf, nextUp) },
         )
     }

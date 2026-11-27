@@ -1,0 +1,4 @@
+[{"Name":"tester","Id":"jf-owner","HasPassword":true,"PrimaryImageTag":"t0"},
+ {"Name":"SAMR","Id":"jf-sam","HasPassword":false},
+ {"Name":"Anna","Id":"jf-anna","PrimaryImageTag":"ta"},
+ {"Id":"jf-noname"}]

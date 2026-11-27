@@ -6,7 +6,12 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.ribin.lumenplay.core.library.HomeRowsConfig
 import com.ribin.lumenplay.core.library.RowSetting
+import com.ribin.lumenplay.core.profiles.Profile
+import com.ribin.lumenplay.core.profiles.ProfileScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -15,19 +20,28 @@ import kotlinx.coroutines.flow.map
  * Which Home rows appear and in what order. The Home screen only reads this; Settings
  * edits it via [save] / [setEnabled] / [move]. Rows not stored yet get their defaults
  * (see [HomeRowsConfig.resolve]).
+ *
+ * Per profile: each "Who's watching?" profile ([profile] = the active one) keeps its own
+ * rows; a profile that never edited them starts from the owner's.
  */
-class HomeRowsStore(context: Context) {
+class HomeRowsStore(
+    context: Context,
+    private val profile: StateFlow<String> = MutableStateFlow(Profile.OWNER),
+) {
     private val appContext = context.applicationContext
 
-    val config: Flow<HomeRowsConfig> = appContext.homeRowsDataStore.data
-        .map { HomeRowsConfig.decode(it[ROWS]) }
-        .distinctUntilChanged()
+    val config: Flow<HomeRowsConfig> = combine(appContext.homeRowsDataStore.data, profile) { p, id ->
+        HomeRowsConfig.decode(p[key(id)] ?: p[ROWS])
+    }.distinctUntilChanged()
+
+    private fun key(id: String) = stringPreferencesKey(ProfileScope.key("home_rows", id))
 
     suspend fun read(): HomeRowsConfig = config.first()
 
     /** Replace the whole ordered list (e.g. after a reorder in Settings). */
     suspend fun save(rows: List<RowSetting>) {
-        appContext.homeRowsDataStore.edit { it[ROWS] = HomeRowsConfig(rows.distinctBy { r -> r.key }).encode() }
+        val k = key(profile.value)
+        appContext.homeRowsDataStore.edit { it[k] = HomeRowsConfig(rows.distinctBy { r -> r.key }).encode() }
     }
 
     suspend fun setEnabled(resolved: List<RowSetting>, key: String, enabled: Boolean) =
@@ -44,7 +58,8 @@ class HomeRowsStore(context: Context) {
     }
 
     suspend fun reset() {
-        appContext.homeRowsDataStore.edit { it.remove(ROWS) }
+        val k = key(profile.value)
+        appContext.homeRowsDataStore.edit { it.remove(k) }
     }
 
     private companion object {

@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.ribin.lumenplay.BuildConfig
 import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.profiles.ProfileScope
 import com.ribin.lumenplay.core.resume.ResumeBook
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -28,21 +29,46 @@ import java.io.File
  * and persisted ~1.5 s later (atomic temp-file rename), or immediately via [flush].
  */
 class ResumeStore(context: Context, private val scope: CoroutineScope) {
-    private val file = File(context.filesDir, FILE)
+    private val dir: File = context.filesDir
+    /** Per profile ("Who's watching?"): the owner keeps resume.json, others resume.<id>.json. */
+    @Volatile private var file = File(dir, FILE)
     private val _book = MutableStateFlow(ResumeBook.EMPTY)
     val book: StateFlow<ResumeBook> = _book.asStateFlow()
-    private val loaded = CompletableDeferred<Unit>()
+    @Volatile private var loaded = CompletableDeferred<Unit>()
     private val writeLock = Mutex()
     private var pendingWrite: Job? = null
+    private var loadJob: Job? = null
 
-    init {
-        scope.launch(Dispatchers.IO) {
-            val text = runCatching { if (file.exists()) file.readText() else null }.getOrNull()
+    init { load(file) }
+
+    private fun load(from: File) {
+        val done = CompletableDeferred<Unit>().also { loaded = it }
+        loadJob = scope.launch(Dispatchers.IO) {
+            val text = runCatching { if (from.exists()) from.readText() else null }.getOrNull()
             val disk = ResumeBook.decode(text)
             // records made before the file was read are newer: keep them on top
             _book.update { mem -> if (mem.isEmpty) disk else ResumeBook.of(mem.entries + disk.entries.filter { mem[it.key] == null }) }
-            loaded.complete(Unit)
+            done.complete(Unit)
         }
+    }
+
+    /**
+     * Switch to [profileId]'s resume memory: the current book is written to its own file
+     * first, then the other profile's file is loaded (nothing carries over between people).
+     */
+    suspend fun switchTo(profileId: String) {
+        val next = File(dir, ProfileScope.fileName("resume", "json", profileId))
+        if (next == file) return
+        pendingWrite?.cancel()
+        loaded.await()
+        write()
+        loadJob?.cancel()
+        writeLock.withLock {
+            file = next
+            _book.value = ResumeBook.EMPTY
+            load(next)
+        }
+        loaded.await()
     }
 
     /** Record where [item] stopped (wall-clock time, comparable to the servers' last-played times). */
@@ -66,10 +92,11 @@ class ResumeStore(context: Context, private val scope: CoroutineScope) {
     private suspend fun write() {
         loaded.await()
         writeLock.withLock {
+            val target = file
             runCatching {
-                val tmp = File(file.parentFile, "$FILE.tmp")
+                val tmp = File(target.parentFile, "${target.name}.tmp")
                 tmp.writeText(_book.value.encode())
-                if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
+                if (!tmp.renameTo(target)) { target.delete(); tmp.renameTo(target) }
             }.onFailure { if (BuildConfig.DEV_LOGS) Log.w(TAG, "write failed", it) }
         }
     }

@@ -72,9 +72,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 config = c
                 _state.update { it.copy(users = users(s), writable = writable(s)) }
                 if (first || serversChanged) {
-                    first = false
                     val cached = graph.homeCache.read(tag(s))
-                    if (cached != null && raw.value == null) raw.value = cached
+                    // another profile's rows never stay on screen: replace them (even with nothing)
+                    if (!first) raw.value = cached
+                    else if (cached != null && raw.value == null) raw.value = cached
+                    first = false
                 }
                 load()
             }
@@ -129,7 +131,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         return snap.rows.count { r -> keys.indexOf(r.key).let { it in 0 until at } }
     }
 
-    private fun tag(s: StoredServers) = s.sessions.joinToString(",") { "${it.server.kind}:${it.server.id}" }
+    private fun tag(s: StoredServers) = s.sessions.joinToString(",") { "${it.server.kind}:${it.server.id}" } + "|" + s.profileId
 
     private fun users(s: StoredServers): List<HeaderUser> = buildList {
         s.plex?.let { add(HeaderUser(it.toSession().server, it.user ?: SignedInUser(it.serverName.ifBlank { "Plex" }))) }

@@ -25,9 +25,25 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val graph = (application as LumenPlayApp).graph
         setContent { LumenPlayRoot(graph) }
+        devProfilesDemo(intent)
         // The design canvas paints an opaque background on every frame, so the window's own
         // background is pure overdraw (one full-screen fill per frame on a fill-bound GPU).
         window.setBackgroundDrawable(null)
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        devProfilesDemo(intent)
+    }
+
+    /**
+     * Debug builds: `am start … --ez dev_profiles_demo true` shows "Who's watching?" with
+     * made-up profiles (no network, nothing switched) for checking the picker on a one-user setup.
+     */
+    private fun devProfilesDemo(intent: android.content.Intent?) {
+        if ((BuildConfig.DEBUG || BuildConfig.DEV_LOGS) && intent?.getBooleanExtra("dev_profiles_demo", false) == true) {
+            (application as LumenPlayApp).graph.profiles.startDemo()
+        }
     }
 
     /** Record real D-pad presses: the nav chime only sounds for user moves. */

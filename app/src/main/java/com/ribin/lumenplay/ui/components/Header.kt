@@ -83,6 +83,14 @@ fun netStatus(ctx: Context): NetStatus {
 /** Who is signed in where, for the header chips. */
 data class HeaderUser(val server: Server, val user: SignedInUser?)
 
+/**
+ * "Who's watching?" from the header: provided by the root only when there is more than one
+ * profile. The avatar chips then take focus (1.1× + white rim) and OK opens the picker.
+ */
+class ProfileSwitch(val focus: FocusRequester, val open: () -> Unit)
+
+val LocalProfileSwitch = androidx.compose.runtime.staticCompositionLocalOf<ProfileSwitch?> { null }
+
 /** Logo top-left (36, 22, 26 dp). */
 @Composable
 fun BoxScope.HeaderLogo() {
@@ -122,7 +130,9 @@ fun BoxScope.HeaderStatus(users: List<HeaderUser> = emptyList()) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (users.isNotEmpty()) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            val switch = LocalProfileSwitch.current
+            if (switch != null) SwitchableChips(users, switch)
+            else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 users.forEach { UserChip(it) }
             }
             Box(Modifier.padding(horizontal = 2.dp).width(1.dp).height(12.dp).background(Color(0x2EFFFFFF)))
@@ -130,6 +140,28 @@ fun BoxScope.HeaderStatus(users: List<HeaderUser> = emptyList()) {
         if (display.showClock) Txt(clock, LumenType.Clock)
         WifiIcon(net, Modifier.size(15.dp))
     }
+}
+
+/** The avatar chips as one focusable switcher (TopNav-pill focus: 1.1× spring, crisp white rim). */
+@Composable
+private fun SwitchableChips(users: List<HeaderUser>, switch: ProfileSwitch) {
+    val sound = LocalNavSound.current
+    var focused by remember { mutableStateOf(false) }
+    val keys = remember { SelectKeyState() }
+    val scale by animateFloatAsState(if (focused) 1.1f else 1f, Motion.springFocus(), label = "chipScale")
+    val rim by animateFloatAsState(if (focused) 1f else 0f, tween(110), label = "chipRim")
+    Row(
+        Modifier
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .focusRequester(switch.focus)
+            .onFocusChanged { val f = it.isFocused; if (f && !focused) sound.play(); focused = f }
+            .onKeyEvent { keys.handle(it.nativeKeyEvent, switch.open) }
+            .focusable()
+            .border(1.5.dp, Color.White.copy(alpha = rim), RoundedCornerShape(99.dp))
+            .padding(horizontal = 4.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) { users.forEach { UserChip(it) } }
 }
 
 @Composable

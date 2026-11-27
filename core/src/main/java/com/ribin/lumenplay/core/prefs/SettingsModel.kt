@@ -282,7 +282,14 @@ data class HomeSettings(
     val nextUpRewatching: Boolean = false,
     /** Hide fully watched titles from the library rows. */
     val hideWatched: Boolean = false,
+    /** With several profiles: ask "Who's watching?" on every launch, or reopen the last one. */
+    val profileOnLaunch: ProfileLaunch = ProfileLaunch.ASK,
 )
+
+enum class ProfileLaunch(override val id: String, override val label: String) : Choice {
+    ASK("ask", "Ask who's watching"),
+    REMEMBER("remember", "Remember last profile"),
+}
 
 // ── Sound (UI) ──────────────────────────────────────────────────────────────────────────
 

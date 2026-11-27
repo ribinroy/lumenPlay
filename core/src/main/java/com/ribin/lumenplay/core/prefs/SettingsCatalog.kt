@@ -50,6 +50,7 @@ object SettingsCatalog {
     const val ACTION_RESET_HOME_ROWS = "action.reset_home_rows"
     const val ACTION_DIAGNOSTICS = "action.diagnostics"
     const val LOCKED_PLEX_WRITES = "locked.plex_writes"
+    private const val PROFILES_HEADER = "profiles"
 
     private fun h(id: String, title: String) = SettingItem.Header("h.$id", title)
     private fun s(
@@ -177,7 +178,13 @@ object SettingsCatalog {
             "Jellyfin “Max days in Next Up” · Plex “Weeks to consider for Continue Watching”"),
         s(Prefs.NEXT_UP_REWATCH, "Include rewatches", null, "Jellyfin “Enable rewatching in Next Up”"),
         s(Prefs.HIDE_WATCHED, "Hide watched titles in library rows", null, "Plex / Jellyfin “Unwatched” filter"),
+        h(PROFILES_HEADER, "Profiles"),
+        s(Prefs.PROFILE_ON_LAUNCH, "On launch", "With several people on your servers.",
+            "Plex Home “Who's watching?” · Jellyfin user switching"),
     )
+
+    /** Shown only when there is more than one profile (the feature is invisible otherwise). */
+    val PROFILE_ITEMS: Set<String> get() = setOf("h.$PROFILES_HEADER", Prefs.PROFILE_ON_LAUNCH.key)
 
     val SOUND: List<SettingItem> = listOf(
         s(Prefs.NAV_SOUND, "Navigation sound", "A soft chime as you move around.", "LumenTV navigation sound"),

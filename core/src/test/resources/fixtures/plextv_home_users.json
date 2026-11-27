@@ -1,0 +1,5 @@
+{"id":1,"name":"Home","guestUserID":null,"subscription":false,"users":[
+ {"id":11,"uuid":"u-1","title":"Test User","username":"tester","thumb":"https://plex.tv/users/u-1/avatar?c=1","admin":true,"guest":false,"restricted":false,"protected":false},
+ {"id":12,"uuid":"u-kids","title":"Kids","username":"","thumb":"https://plex.tv/users/u-kids/avatar?c=2","admin":false,"restricted":true,"protected":true},
+ {"id":13,"uuid":"u-sam","title":"Sam","username":"samr","thumb":"http://insecure.example/avatar","admin":false,"protected":false},
+ {"id":14,"title":"No uuid"}]}

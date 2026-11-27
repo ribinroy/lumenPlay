@@ -32,6 +32,15 @@ class JellyfinClient(
             JellyfinParser.publicInfo(it) ?: error("publicInfo: no Id")
         }
 
+    /**
+     * GET /Users/Public (no auth) → the users the server lists on its sign-in screen (empty
+     * when the admin hides them).
+     */
+    suspend fun publicUsers(baseUrl: String): Result<List<com.ribin.lumenplay.core.profiles.ProfileUser>> =
+        get(baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments("Users/Public").build(), null) {
+            com.ribin.lumenplay.core.profiles.ProfileJson.jellyfinUsers(it)
+        }
+
     /** GET /Users/Me → the signed-in user (name + avatar). */
     suspend fun me(session: JellyfinSession): Result<SignedInUser> =
         get(url(session, "Users/Me"), session.token) { JellyfinParser.user(it) ?: error("Users/Me: no Name") }

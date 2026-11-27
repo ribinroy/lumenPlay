@@ -33,7 +33,14 @@ data class PlexConfig(
     val user: SignedInUser? = null,
     /** Writes stay OFF unless explicitly verified — the user's Plex access is read-only. */
     val capabilities: ServerCapabilities = ServerCapabilities.READ_ONLY,
+    /**
+     * plex.tv token of the active profile's user (Watchlist, Home users) when it differs
+     * from [token] (a Home user's server access token). In memory only, never stored here.
+     */
+    val accountToken: String? = null,
 ) {
+    /** The token for plex.tv account calls. */
+    val plexTvToken: String get() = accountToken ?: token
     fun ready() = baseUrl.isNotBlank() && token.isNotBlank()
     fun toSession() = PlexSession(
         server = Server(ServerKind.PLEX, machineId, serverName.ifBlank { "Plex" }),
@@ -41,7 +48,7 @@ data class PlexConfig(
         token = token,
     )
     override fun toString() =
-        "PlexConfig(baseUrl=$baseUrl, machineId=$machineId, serverName=$serverName, user=$user, capabilities=$capabilities, token=***)"
+        "PlexConfig(baseUrl=$baseUrl, machineId=$machineId, serverName=$serverName, user=$user, capabilities=$capabilities, token=***, accountToken=${if (accountToken == null) "null" else "***"})"
 }
 
 /** Saved Jellyfin server + signed-in user. */
@@ -77,9 +84,54 @@ data class JellyfinConfig(
 data class StoredServers(
     val plex: PlexConfig? = null,
     val jellyfin: JellyfinConfig? = null,
+    /** Whose sign-ins these are ("owner" = the stored ones; see core profiles). */
+    val profileId: String = com.ribin.lumenplay.core.profiles.Profile.OWNER,
 ) {
     val sessions get() = listOfNotNull(plex?.toSession(), jellyfin?.toSession())
     val isEmpty get() = plex == null && jellyfin == null
+
+    /** The active profile's view of the owner's servers (see [ProfileOverlay]). */
+    fun withOverlay(o: ProfileOverlay?): StoredServers {
+        if (o == null || o.profileId == com.ribin.lumenplay.core.profiles.Profile.OWNER) return this
+        val p = plex?.let { c ->
+            when {
+                o.plex != null -> c.copy(token = o.plex.serverToken, accountToken = o.plex.accountToken, user = o.plex.user)
+                o.hidePlex -> null
+                else -> c
+            }
+        }
+        val j = jellyfin?.let { c ->
+            when {
+                o.jellyfin != null -> c.copy(token = o.jellyfin.token, userId = o.jellyfin.userId, userName = o.jellyfin.userName, avatarTag = o.jellyfin.avatarTag)
+                o.hideJellyfin -> null
+                else -> c
+            }
+        }
+        // never leave a profile with no server at all (that would look like "signed out")
+        if (p == null && j == null) return this
+        return StoredServers(p, j, o.profileId)
+    }
+}
+
+/**
+ * A profile's replacement for the owner's sign-ins, applied in memory on top of the stored
+ * servers: its own user (token) on a server, or that server hidden when the profile has no
+ * user there.
+ */
+data class ProfileOverlay(
+    val profileId: String,
+    val plex: PlexOverride? = null,
+    val hidePlex: Boolean = false,
+    val jellyfin: JellyfinOverride? = null,
+    val hideJellyfin: Boolean = false,
+)
+
+data class PlexOverride(val serverToken: String, val accountToken: String, val user: SignedInUser) {
+    override fun toString() = "PlexOverride(user=$user, tokens=***)"
+}
+
+data class JellyfinOverride(val token: String, val userId: String, val userName: String, val avatarTag: String?) {
+    override fun toString() = "JellyfinOverride(userId=$userId, userName=$userName, token=***)"
 }
 
 /**
@@ -91,13 +143,24 @@ class ServerStore(context: Context) {
     private val appContext = context.applicationContext
     private val store get() = appContext.serverDataStore
 
-    /** Saved servers; re-emits on every change. Decryption runs off the main thread. */
-    val servers: Flow<StoredServers> = store.data
+    /** The stored sign-ins (the owner profile's); re-emits on every change. Decrypted off the main thread. */
+    val ownerServers: Flow<StoredServers> = store.data
         .map { decode(it) }
         .distinctUntilChanged()
         .flowOn(Dispatchers.IO)
 
+    private val overlay = kotlinx.coroutines.flow.MutableStateFlow<ProfileOverlay?>(null)
+
+    /** The active profile's servers (what every screen uses); re-emits on every change. */
+    val servers: Flow<StoredServers> = kotlinx.coroutines.flow.combine(ownerServers, overlay) { s, o -> s.withOverlay(o) }
+        .distinctUntilChanged()
+
     suspend fun read(): StoredServers = servers.first()
+
+    suspend fun readOwner(): StoredServers = ownerServers.first()
+
+    /** Switch whose sign-ins [servers] shows (null = the owner's). In memory only. */
+    fun setOverlay(o: ProfileOverlay?) { overlay.value = o }
 
     /** Stable random id for this install (created on first use). */
     suspend fun deviceId(): String {

@@ -150,7 +150,10 @@ fun HomeRowsSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
                     )
                 }
             }
-            catalogItems(SettingsSection.HOME, SettingsCatalog.HOME, settings, vm, openSheet)
+            // "Profiles" only when there is more than one ("Who's watching?" is invisible otherwise)
+            val items = if (vm.graph.profiles.profiles.value.size > 1) SettingsCatalog.HOME
+            else SettingsCatalog.HOME.filter { it.id !in SettingsCatalog.PROFILE_ITEMS }
+            catalogItems(SettingsSection.HOME, items, settings, vm, openSheet)
         }
         Column(Modifier.padding(start = 16.dp, top = 2.dp).fillMaxWidth()) {
             Txt("PREVIEW", LumenType.style(10.sp, FontWeight.Bold, Color(0xB3AEB6C4), letterSpacing = 1.4.sp))

@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -80,12 +81,36 @@ fun LumenPlayRoot(graph: AppGraph) {
 
     val videoHost = remember { VideoHostState() }
 
+    // "Who's watching?": restore / gate once servers + settings are known
+    val profilesReady by graph.profiles.ready.collectAsState()
+    val pickerOpen by graph.profiles.pickerOpen.collectAsState()
+    val launchGate by graph.profiles.launchGate.collectAsState()
+    val profileList by graph.profiles.profiles.collectAsState()
+    val activeProfile by graph.profileId.collectAsState()
+    val ownerServers by graph.serverStore.ownerServers.collectAsState(initial = null)
+    LaunchedEffect(seeded, settingsLoaded, servers != null) {
+        if (seeded && settingsLoaded && servers != null) graph.profiles.start(settings.home.profileOnLaunch)
+    }
+    val switchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val profileSwitch = remember(profileList.size > 1) {
+        if (profileList.size > 1) com.ribin.lumenplay.ui.components.ProfileSwitch(switchFocus) { graph.profiles.openPicker() } else null
+    }
+    // closing the picker without switching: focus goes back to the header avatar
+    var pickerWasOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(pickerOpen) {
+        if (pickerOpen) { pickerWasOpen = true; return@LaunchedEffect }
+        if (!pickerWasOpen) return@LaunchedEffect
+        pickerWasOpen = false
+        repeat(6) { androidx.compose.runtime.withFrameNanos { }; if (runCatching { switchFocus.requestFocus() }.isSuccess) return@LaunchedEffect }
+    }
+
     CompositionLocalProvider(
         LocalArtwork provides resolver,
         LocalNavSound provides sound,
         LocalLightweight provides lightweight,
         LocalAppSettings provides settings,
         LocalVideoHost provides videoHost,
+        com.ribin.lumenplay.ui.components.LocalProfileSwitch provides profileSwitch,
     ) { com.ribin.lumenplay.ui.components.ProvideSkeletonClock {
         Box(Modifier.fillMaxSize()) {
             // full-screen video layer under the (then transparent) design canvas
@@ -94,8 +119,18 @@ fun LumenPlayRoot(graph: AppGraph) {
                 val s = servers
                 // brief: DataStore + seed + settings (black, like the window) — never a flash of
                 // the wrong lightweight / sound state
-                if (!seeded || s == null || !settingsLoaded) return@DesignCanvas
-                AppNav(startAtOnboarding = s.isEmpty, configured = !s.isEmpty, videoActive = videoHost.active)
+                if (!seeded || s == null || !settingsLoaded || !profilesReady) return@DesignCanvas
+                // a new profile gets a fresh navigation graph (its own Home, rows, focus memory);
+                // at launch Home waits behind the picker (not even loaded) until someone is picked
+                if (!launchGate) Box(
+                    // while the picker is open nothing behind it takes keys
+                    Modifier.fillMaxSize().onPreviewKeyEvent { pickerOpen },
+                ) {
+                    androidx.compose.runtime.key(activeProfile) {
+                        AppNav(startAtOnboarding = s.isEmpty, configured = !s.isEmpty, videoActive = videoHost.active)
+                    }
+                }
+                if (pickerOpen && !s.isEmpty) com.ribin.lumenplay.ui.profiles.WhoIsWatching(graph.profiles, ownerServers)
             }
         }
     } }

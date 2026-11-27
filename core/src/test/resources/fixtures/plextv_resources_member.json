@@ -1,0 +1,2 @@
+[{"name":"Home Server","clientIdentifier":"machine-abc","provides":"server","owned":false,"accessToken":"MEMBER-SERVER-TOKEN","connections":[]},
+ {"name":"Other","clientIdentifier":"machine-zzz","provides":"server","owned":false,"accessToken":"OTHER"}]
