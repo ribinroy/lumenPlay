@@ -27,6 +27,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -199,6 +202,7 @@ private fun Screensaver() {
                             translationY = layer.move.yAt(p) * size.height
                         },
                     )
+                    CornerShade()
                     Caption(layer.slide)
                 }
             }
@@ -212,6 +216,33 @@ private suspend fun load(ctx: Context, resolver: ArtworkResolver, slides: List<S
     val req = resolver.coil(ctx, slide.item.server, slide.art, 1920, 1080) ?: return null
     val res = ctx.imageLoader.execute(req) as? SuccessResult ?: return null
     return runCatching { slide to res.drawable.toBitmap().asImageBitmap() }.getOrNull()
+}
+
+/**
+ * Soft radial shade in the bottom-left (title) and top-right (clock) corners, so white text
+ * stays readable on bright backdrops. A falloff, never a box: no visible edge. Brushes are
+ * built once per size (drawWithCache), so a frame only draws two rects.
+ */
+@Composable
+private fun CornerShade() {
+    Box(
+        Modifier.fillMaxSize().drawWithCache {
+            val w = size.width
+            val h = size.height
+            val bl = Brush.radialGradient(
+                0f to Color(0x8C000000), 0.55f to Color(0x40000000), 1f to Color.Transparent,
+                center = Offset(0f, h), radius = w * 0.62f,
+            )
+            val tr = Brush.radialGradient(
+                0f to Color(0x73000000), 0.5f to Color(0x30000000), 1f to Color.Transparent,
+                center = Offset(w, 0f), radius = w * 0.34f,
+            )
+            onDrawBehind {
+                drawRect(bl)
+                drawRect(tr)
+            }
+        },
+    )
 }
 
 @Composable
