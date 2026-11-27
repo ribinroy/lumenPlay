@@ -1,0 +1,106 @@
+package com.ribin.lumenplay.core.plex
+
+import com.ribin.lumenplay.core.ClientIdentity
+import com.ribin.lumenplay.core.model.Library
+import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.Page
+import com.ribin.lumenplay.core.model.PlexSession
+import com.ribin.lumenplay.core.model.Server
+import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.model.SignedInUser
+import com.ribin.lumenplay.core.net.Http
+import com.ribin.lumenplay.core.net.limitedBody
+import com.ribin.lumenplay.core.net.trimUrl
+import com.ribin.lumenplay.core.util.CoreLog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+
+/**
+ * READ-ONLY Plex Media Server browse client. Every call here is a GET; the token always
+ * travels in the `X-Plex-Token` header, never in the URL. Writes live in [PlexWrites].
+ */
+class PlexClient(
+    private val identity: ClientIdentity,
+    private val http: OkHttpClient = Http.client,
+) {
+    /** GET /identity → the server's machineIdentifier (validates URL + token). */
+    suspend fun identify(baseUrl: String, token: String, name: String = "Plex"): Result<Server> = get(
+        baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegment("identity").build(), token,
+    ) { PlexParser.machineId(it)?.let { id -> Server(ServerKind.PLEX, id, name) } ?: error("identity: no machineIdentifier") }
+
+    /** GET /library/sections → libraries. */
+    suspend fun libraries(session: PlexSession): Result<List<Library>> =
+        get(url(session, "library/sections"), session.token) { PlexParser.sections(it, session.server) }
+
+    /**
+     * GET /library/sections/{id}/all, paged with X-Plex-Container-Start/Size headers,
+     * with provider Guids (includeGuids=1) for cross-server de-duplication.
+     */
+    suspend fun libraryItems(
+        session: PlexSession,
+        sectionId: String,
+        start: Int = 0,
+        size: Int = 50,
+    ): Result<Page<MediaItem>> = get(
+        url(session, "library/sections/$sectionId/all") { addQueryParameter("includeGuids", "1") },
+        session.token,
+        extraHeaders = mapOf(
+            "X-Plex-Container-Start" to start.coerceAtLeast(0).toString(),
+            "X-Plex-Container-Size" to size.coerceIn(1, 500).toString(),
+        ),
+    ) { PlexParser.items(it, session.server, start) }
+
+    /** GET /library/onDeck → Continue Watching. */
+    suspend fun onDeck(session: PlexSession, size: Int = 24): Result<List<MediaItem>> = get(
+        url(session, "library/onDeck") { addQueryParameter("includeGuids", "1") },
+        session.token,
+        extraHeaders = mapOf("X-Plex-Container-Start" to "0", "X-Plex-Container-Size" to size.toString()),
+    ) { PlexParser.items(it, session.server).items }
+
+    /** GET /library/metadata/{id}?includeGuids=1 → full item details. */
+    suspend fun item(session: PlexSession, ratingKey: String): Result<MediaItem> = get(
+        url(session, "library/metadata/$ratingKey") { addQueryParameter("includeGuids", "1") },
+        session.token,
+    ) { PlexParser.metadata(it, session.server) ?: error("metadata: not found") }
+
+    /** GET /library/metadata/{id}/children → seasons of a show / episodes of a season. */
+    suspend fun children(session: PlexSession, ratingKey: String): Result<List<MediaItem>> = get(
+        url(session, "library/metadata/$ratingKey/children") { addQueryParameter("includeGuids", "1") },
+        session.token,
+    ) { PlexParser.items(it, session.server).items }
+
+    /** GET /myplex/account on the server → the signed-in Plex account (for display). */
+    suspend fun account(session: PlexSession): Result<SignedInUser> =
+        get(url(session, "myplex/account"), session.token) { PlexParser.account(it) ?: error("account: no name") }
+
+    private fun url(session: PlexSession, path: String, extra: HttpUrl.Builder.() -> Unit = {}): HttpUrl =
+        session.baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments(path).apply(extra).build()
+
+    private suspend fun <T> get(
+        url: HttpUrl,
+        token: String,
+        extraHeaders: Map<String, String> = emptyMap(),
+        parse: (String) -> T,
+    ): Result<T> = withContext(Dispatchers.IO) {
+        runCatching {
+            val req = Request.Builder().url(url).get().apply {
+                identity.plexHeaders().forEach { (k, v) -> header(k, v) }
+                extraHeaders.forEach { (k, v) -> header(k, v) }
+                header("X-Plex-Token", token)
+            }.build()
+            http.newCall(req).execute().use { resp ->
+                val text = resp.limitedBody()
+                if (!resp.isSuccessful) error("GET ${url.encodedPath} failed: HTTP ${resp.code}")
+                parse(text)
+            }
+        }.onFailure { CoreLog.w(TAG, "GET ${url.encodedPath} failed", it) }
+    }
+
+    private companion object {
+        const val TAG = "PlexClient"
+    }
+}
