@@ -73,7 +73,10 @@ import com.ribin.lumenplay.ui.components.MenuOption
 import com.ribin.lumenplay.ui.components.NavInput
 import com.ribin.lumenplay.ui.components.NavTab
 import com.ribin.lumenplay.ui.components.PosterCard
-import com.ribin.lumenplay.ui.components.Shimmer
+import com.ribin.lumenplay.ui.components.DetailsSkeleton
+import com.ribin.lumenplay.ui.components.SkeletonCardRow
+import com.ribin.lumenplay.ui.components.SkeletonFade
+import com.ribin.lumenplay.ui.components.skeletonVisible
 import com.ribin.lumenplay.ui.components.TopNav
 import com.ribin.lumenplay.ui.components.Travel
 import com.ribin.lumenplay.ui.components.Txt
@@ -384,9 +387,10 @@ fun BrowseScreen(
                     }
                 },
         ) {
+            // first load: skeleton cells at the real cells' places, fading out over them
+            SkeletonFade(visible = skeletonVisible(ui.loading, titles.isNotEmpty())) { SkeletonRows(g) }
             if (titles.isEmpty()) {
-                if (ui.loading) SkeletonRows(g)
-                else EmptyGrid(ui)
+                if (!ui.loading) EmptyGrid(ui)
             } else {
                 val enter = remember(gen, titles.isEmpty()) { gen !in vm.revealed }
                 LaunchedEffect(gen) { delay(900); vm.revealed += gen }
@@ -508,11 +512,7 @@ private fun GridRow(
 @Composable
 private fun SkeletonRows(g: GridSpec) {
     Column(Modifier.offset(y = GRID_ANCHOR).padding(start = Grid.EdgeX), verticalArrangement = Arrangement.spacedBy(g.pitch - g.cellH)) {
-        repeat(3) {
-            Row(horizontalArrangement = Arrangement.spacedBy(g.gapX)) {
-                repeat(g.cols) { Shimmer(Modifier.width(g.cellW).height(g.cellH).clip(RoundedCornerShape(12.dp))) }
-            }
-        }
+        repeat(3) { SkeletonCardRow(g.cols, g.cellW, g.cellH, g.gapX) }
     }
 }
 
@@ -532,10 +532,10 @@ private fun EmptyGrid(ui: BrowseUiState) {
 /** Details block when no poster is focused: the screen's name + what's in view. */
 @Composable
 private fun Summary(ui: BrowseUiState) {
+    if (ui.loading && ui.titles.isEmpty()) { DetailsSkeleton(); return }
     Column {
         Txt(ui.kind.title, LumenType.HeroTitle.copy(fontSize = 32.sp), Modifier.padding(top = 18.dp))
         val hint = when {
-            ui.loading && ui.titles.isEmpty() -> "Loading your library…"
             ui.offline -> "Can't reach your servers — retrying…"
             ui.libraries.isEmpty() && !ui.loading -> "No ${ui.kind.noun} libraries yet"
             else -> listOfNotNull(

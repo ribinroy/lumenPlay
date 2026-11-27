@@ -60,7 +60,12 @@ import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.ui.components.AmbientGlow
 import com.ribin.lumenplay.ui.components.CardColors
 import com.ribin.lumenplay.ui.components.CardMenu
+import com.ribin.lumenplay.ui.components.CARD_HEIGHT
 import com.ribin.lumenplay.ui.components.DetailsBlock
+import com.ribin.lumenplay.ui.components.DetailsSkeleton
+import com.ribin.lumenplay.ui.components.SkeletonFade
+import com.ribin.lumenplay.ui.components.SkeletonRail
+import com.ribin.lumenplay.ui.components.skeletonVisible
 import com.ribin.lumenplay.ui.components.HeaderLogo
 import com.ribin.lumenplay.ui.components.HeaderStatus
 import com.ribin.lumenplay.ui.components.LocalNavSound
@@ -402,6 +407,10 @@ fun HomeScreen(
                 }
                 .onFocusChanged { rowsHaveFocus = it.hasFocus },
         ) {
+            // first load: skeleton rows at the real rows' places, fading out over them
+            SkeletonFade(visible = skeletonVisible(ui.loading, rows.isNotEmpty())) {
+                HomeSkeletonRows(prefs.display.cardArt)
+            }
             rows.forEachIndexed { r, row ->
                 // compose the rows around the focused one ahead of time (a row composing at the
                 // moment it scrolls in costs a frame); far-away rows are fully masked anyway
@@ -477,10 +486,10 @@ private fun Deferred(content: @Composable () -> Unit) = content()
 /** Details block before any card is focused: greeting + status (LumenTV `Feature` empty state). */
 @Composable
 private fun EmptyDetails(loading: Boolean, offline: Boolean) {
+    if (loading) { DetailsSkeleton(); return }
     Column {
         Txt(greeting(), LumenType.HeroTitle.copy(fontSize = 32.sp), Modifier.padding(top = 18.dp))
         val hint = when {
-            loading -> "Loading your library…"
             offline -> "Can't reach your server — retrying…"
             else -> "Nothing to show yet"
         }
@@ -492,6 +501,28 @@ private fun greeting(): String = when (Calendar.getInstance().get(Calendar.HOUR_
     in 5..11 -> "Good morning"
     in 12..16 -> "Good afternoon"
     else -> "Good evening"
+}
+
+/**
+ * Skeleton of Home's first three rows: Continue Watching's landscape thumbs, then library rows
+ * (posters, or thumbs with Settings → Display → Card artwork = landscape), at CARD_HEIGHT.
+ */
+@Composable
+private fun HomeSkeletonRows(art: CardArt) {
+    val portraitW = CARD_HEIGHT * (2f / 3f)
+    val landscapeW = CARD_HEIGHT * (16f / 9f)
+    repeat(3) { r ->
+        val landscape = r == 0 || art == CardArt.LANDSCAPE
+        SkeletonRail(
+            headingW = if (r == 0) 128.dp else 96.dp,
+            cardW = if (landscape) landscapeW else portraitW,
+            cardH = CARD_HEIGHT,
+            count = if (landscape) 5 else 12,
+            startX = Grid.EdgeX,
+            // RowHeading sits at the row top; Rail's cards 24 dp below (8 + 16 padding)
+            modifier = Modifier.offset(y = ROW_ANCHOR + ROW_PITCH * r),
+        )
+    }
 }
 
 /** One Home row (heading + carousel) in its own recomposition scope. */

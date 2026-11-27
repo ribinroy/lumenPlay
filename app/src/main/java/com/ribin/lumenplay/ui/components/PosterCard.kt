@@ -6,10 +6,7 @@ import androidx.collection.LruCache
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,9 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -220,7 +215,7 @@ fun PosterCard(
         val reveal = animateFloatAsState(if (loaded) 1f else 0f, tween(Motion.T_REVEAL, easing = Motion.EaseOut), label = "reveal")
         val revealing by remember { derivedStateOf { reveal.value < 1f } }
         settled = !revealing || failed
-        if (revealing && !failed) Shimmer(Modifier.fillMaxSize())
+        if (revealing && !failed) SkeletonBlock(Modifier.fillMaxSize(), radius = 0.dp, tone = LumenColors.CardBase)
         if (failed) FallbackArt(item)
         if (request != null) {
             AsyncImage(
@@ -305,25 +300,3 @@ private fun FallbackArt(item: MediaItem) {
     val c = CardColors.get(item.key) ?: Color(0xFF26324A)
     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(c, c.copy(alpha = 0.45f), LumenColors.CardBase))))
 }
-
-/** Shimmer placeholder: a soft highlight sweeping every 1100 ms while art loads. */
-@Composable
-fun Shimmer(modifier: Modifier = Modifier) {
-    val tr = rememberInfiniteTransition(label = "shimmer")
-    val x = tr.animateFloat(-1f, 2f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "x")
-    Box(
-        modifier.background(LumenColors.CardBase).drawBehind {
-            val w = size.width
-            val p = x.value
-            drawRect(
-                Brush.linearGradient(
-                    colors = ShimmerColors,
-                    start = Offset(p * w, 0f),
-                    end = Offset((p + 0.6f) * w, size.height),
-                ),
-            )
-        },
-    )
-}
-
-private val ShimmerColors = listOf(Color.Transparent, Color(0x1AFFFFFF), Color.Transparent)

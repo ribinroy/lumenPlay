@@ -1,5 +1,9 @@
 package com.ribin.lumenplay.ui.settings
 
+import androidx.compose.foundation.layout.width
+import com.ribin.lumenplay.ui.components.SkeletonBlock
+import com.ribin.lumenplay.ui.components.SkeletonCircle
+import com.ribin.lumenplay.ui.components.SkeletonLine
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -108,12 +112,18 @@ fun ServersSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
                 val jfEntry = Modifier.focusKey(vm, SettingsSection.SERVERS, KEY_JF)
                 val focusPlex: (Boolean) -> Unit = { if (it) vm.lastFocusedKey[SettingsSection.SERVERS] = KEY_PLEX }
                 val focusJf: (Boolean) -> Unit = { if (it) vm.lastFocusedKey[SettingsSection.SERVERS] = KEY_JF }
+                // stored servers not read yet: the cards' skeletons (never a flash of "sign in")
+                if (s == null) {
+                    ServerCard(Modifier.weight(1f)) { ServerCardSkeleton() }
+                    ServerCard(Modifier.weight(1f)) { ServerCardSkeleton() }
+                    return@Row
+                }
                 ServerCard(Modifier.weight(1f)) {
-                    PlexCard(s?.plex, health[ServerKind.PLEX], plexState, vm, plexEntry, focusPlex, openSheet)
+                    PlexCard(s.plex, health[ServerKind.PLEX], plexState, vm, plexEntry, focusPlex, openSheet)
                 }
                 ServerCard(Modifier.weight(1f)) {
                     JellyfinCard(
-                        s?.jellyfin, health[ServerKind.JELLYFIN], jfState, discovery, changingJf,
+                        s.jellyfin, health[ServerKind.JELLYFIN], jfState, discovery, changingJf,
                         reportProgress = settings.value.servers.jellyfinReportProgress,
                         vm = vm, entryMod = jfEntry, onFocus = focusJf, openSheet = openSheet,
                         onChange = { changingJf = true; vm.jellyfinConnect.discover() },
@@ -129,6 +139,44 @@ fun ServersSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
             }
         }
         catalogItems(SettingsSection.SERVERS, SettingsCatalog.SERVERS, settings, vm, openSheet)
+    }
+}
+
+/** A server card before the stored servers are read: header, user row, info lines, buttons. */
+@Composable
+private fun ColumnScope.ServerCardSkeleton() {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        SkeletonBlock(Modifier.size(30.dp), radius = 8.dp)
+        Column(Modifier.padding(start = 11.dp).weight(1f)) {
+            SkeletonLine(64.dp, 11.dp, 20.dp)
+            SkeletonLine(90.dp, 7.dp, 14.dp, Modifier.padding(top = 1.dp))
+        }
+        SkeletonBlock(Modifier.width(70.dp).height(20.dp), radius = 10.dp)
+    }
+    VSpace(14.dp)
+    // user row (GlassRow, 50 dp): avatar + name / "Signed in" bars
+    Row(Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        SkeletonCircle(32.dp)
+        Column(Modifier.padding(start = 11.dp)) {
+            SkeletonLine(110.dp, 10.dp, 19.dp)
+            SkeletonLine(80.dp, 7.dp, 14.dp, Modifier.padding(top = 1.dp))
+        }
+    }
+    VSpace(14.dp)
+    repeat(4) { i ->
+        Column {
+            Row(Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically) {
+                SkeletonBlock(Modifier.width(listOf(44, 52, 56, 42)[i].dp).height(8.dp), radius = 4.dp)
+                Spacer(Modifier.weight(1f))
+                SkeletonBlock(Modifier.width(listOf(120, 140, 64, 76)[i].dp).height(8.dp), radius = 4.dp)
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x0FFFFFFF)))
+        }
+    }
+    Spacer(Modifier.weight(1f))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        SkeletonBlock(Modifier.width(118.dp).height(30.dp), radius = 15.dp)
+        SkeletonBlock(Modifier.width(80.dp).height(30.dp), radius = 15.dp)
     }
 }
 
@@ -388,7 +436,7 @@ private fun ColumnScope.ConnectedBody(
     InfoLine("Server", serverName.ifBlank { "—" })
     InfoLine("Address", address(url))
     InfoLine("Libraries", when {
-        health == null || health.checking -> "…"
+        health == null || health.checking -> null // skeleton bar while checking
         health.libraries != null -> "${health.libraries} ${if (health.libraries == 1) "library" else "libraries"}"
         else -> "Unavailable"
     })
@@ -410,11 +458,12 @@ private fun ColumnScope.ConnectedBody(
 }
 
 @Composable
-private fun InfoLine(label: String, value: String) {
+private fun InfoLine(label: String, value: String?) {
     Column {
         Row(Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically) {
             Txt(label, SK.Body.copy(color = LumenColors.Muted2), Modifier.weight(1f))
-            Txt(value, LumenType.style(11.5.sp, FontWeight.SemiBold, LumenColors.Text2))
+            if (value == null) SkeletonBlock(Modifier.width(64.dp).height(8.dp), radius = 4.dp)
+            else Txt(value, LumenType.style(11.5.sp, FontWeight.SemiBold, LumenColors.Text2))
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x0FFFFFFF)))
     }

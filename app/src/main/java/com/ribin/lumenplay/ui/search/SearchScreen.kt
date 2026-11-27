@@ -78,6 +78,10 @@ import com.ribin.lumenplay.ui.components.HeaderStatus
 import com.ribin.lumenplay.ui.components.LocalNavSound
 import com.ribin.lumenplay.ui.components.NavTab
 import com.ribin.lumenplay.ui.components.Rail
+import com.ribin.lumenplay.ui.components.CARD_HEIGHT
+import com.ribin.lumenplay.ui.components.SkeletonFade
+import com.ribin.lumenplay.ui.components.SkeletonRail
+import com.ribin.lumenplay.ui.components.skeletonVisible
 import com.ribin.lumenplay.ui.components.RowHeading
 import com.ribin.lumenplay.ui.components.TopNav
 import com.ribin.lumenplay.ui.components.Txt
@@ -444,8 +448,10 @@ fun SearchScreen(
                 }
                 .onFocusChanged { resultsHaveFocus = it.hasFocus },
         ) {
+            val pending = searchPending(ui)
+            SkeletonFade(visible = skeletonVisible(pending, rows.isNotEmpty())) { ResultsSkeleton(titleStyle) }
             if (rows.isEmpty()) {
-                ResultsHint(ui)
+                if (!pending) ResultsHint(ui)
             } else {
                 rows.forEachIndexed { r, row ->
                     if (r < activeRow - 2 || r > activeRow + 3) return@forEachIndexed
@@ -564,14 +570,36 @@ private fun Caret(blink: Boolean, modifier: Modifier) {
     )
 }
 
+/** A query (or a person's titles) is on its way. */
+private fun searchPending(ui: SearchUiState): Boolean {
+    if (ui.person != null) return ui.personResults == null
+    val q = ui.query.trim()
+    return q.length >= SearchViewModel.MIN_LEN && (ui.searching || ui.results.query != q)
+}
+
+/** Two result rows (heading + cards) at the real rows' places while searching. */
+@Composable
+private fun ResultsSkeleton(style: CardStyle) {
+    val landscape = style == CardStyle.LANDSCAPE
+    repeat(2) { r ->
+        SkeletonRail(
+            headingW = if (r == 0) 70.dp else 56.dp,
+            cardW = if (landscape) CARD_HEIGHT * (16f / 9f) else CARD_HEIGHT * (2f / 3f),
+            cardH = CARD_HEIGHT,
+            count = if (landscape) 4 else 8,
+            startX = Grid.EdgeX,
+            modifier = Modifier.offset(y = ROW_ANCHOR + ROW_PITCH * r),
+        )
+    }
+}
+
 /** Results area when there are no rows: hint, searching, or nothing found. */
 @Composable
 private fun ResultsHint(ui: SearchUiState) {
     val q = ui.query.trim()
     val (title, sub) = when {
-        ui.person != null -> ui.person.name to (if (ui.personResults == null) "Loading their titles…" else "No titles on your servers")
+        ui.person != null -> ui.person.name to "No titles on your servers"
         q.length < SearchViewModel.MIN_LEN -> "Search your libraries" to "Movies · Shows · Episodes · People — on every server"
-        ui.searching || ui.results.query != q -> "Searching…" to "“$q”"
         ui.results.failedServers.isNotEmpty() && ui.results.isEmpty -> "Can't reach your servers" to "Try again in a moment"
         else -> "No results" to "Nothing matches “$q”"
     }

@@ -86,7 +86,7 @@ fun LumenPlayRoot(graph: AppGraph) {
         LocalLightweight provides lightweight,
         LocalAppSettings provides settings,
         LocalVideoHost provides videoHost,
-    ) {
+    ) { com.ribin.lumenplay.ui.components.ProvideSkeletonClock {
         Box(Modifier.fillMaxSize()) {
             // full-screen video layer under the (then transparent) design canvas
             VideoSurface(videoHost)
@@ -98,7 +98,7 @@ fun LumenPlayRoot(graph: AppGraph) {
                 AppNav(startAtOnboarding = s.isEmpty, configured = !s.isEmpty, videoActive = videoHost.active)
             }
         }
-    }
+    } }
 }
 
 @Composable

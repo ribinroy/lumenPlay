@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -74,6 +75,12 @@ import com.ribin.lumenplay.ui.components.PosterCard
 import com.ribin.lumenplay.ui.components.ProgressBar
 import com.ribin.lumenplay.ui.components.ReadOnlyHint
 import com.ribin.lumenplay.ui.components.ServerMark
+import com.ribin.lumenplay.ui.components.SkeletonBlock
+import com.ribin.lumenplay.ui.components.SkeletonCardRow
+import com.ribin.lumenplay.ui.components.SkeletonCircle
+import com.ribin.lumenplay.ui.components.SkeletonFade
+import com.ribin.lumenplay.ui.components.SkeletonLine
+import com.ribin.lumenplay.ui.components.skeletonVisible
 import com.ribin.lumenplay.ui.components.TechChip
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.components.VersionChip
@@ -137,8 +144,11 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
         HeaderLogo()
         HeaderStatus()
 
+        // nothing known yet (opened by link, not from a card): the page's skeleton, fading
+        // out in place once the title arrives
+        SkeletonFade(visible = skeletonVisible(ui.loading, item != null)) { HeroSkeleton() }
         if (item == null) {
-            Txt(if (ui.error) "Couldn't load this title" else "", LumenType.Meta, Modifier.align(Alignment.Center))
+            if (ui.error) Txt("Couldn't load this title", LumenType.Meta, Modifier.align(Alignment.Center))
             return@Box
         }
 
@@ -185,11 +195,15 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
                     }
                 }
             }
-            Actions(ui, primaryFocus, onPlay, Modifier.padding(start = Grid.EdgeX, top = 19.dp))
+            // a show's buttons wait for its episodes: skeleton pills hold their place
+            if (ui.playTarget == null && ui.loading) ButtonsSkeleton(Modifier.padding(start = Grid.EdgeX, top = 19.dp))
+            else Actions(ui, primaryFocus, onPlay, Modifier.padding(start = Grid.EdgeX, top = 19.dp))
             if (ui.versions.size > 1) Versions(ui, vm, Modifier.padding(start = Grid.EdgeX, top = 20.dp))
             if (ui.episodes.isNotEmpty()) Episodes(ui, onPlay, Modifier.padding(top = 18.dp))
+            else if (ui.loading && item.type.hasEpisodes()) EpisodesSkeleton(Modifier.padding(top = 18.dp))
             val cast = item.people.take(16)
             if (cast.isNotEmpty()) Cast(item, cast, Modifier.padding(top = 16.dp))
+            else if (ui.loading) CastSkeleton(Modifier.padding(top = 16.dp))
         } }
         }
     }
@@ -204,6 +218,61 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
         repeat(10) {
             withFrameNanos { }
             if (runCatching { primaryFocus.requestFocus() }.isSuccess && pageHasFocus) return@LaunchedEffect
+        }
+    }
+}
+
+private fun MediaType.hasEpisodes() = this == MediaType.SERIES || this == MediaType.EPISODE || this == MediaType.SEASON
+
+/** Hero column (source · title · meta · overview · buttons) at the real column's place. */
+@Composable
+private fun HeroSkeleton() {
+    Column(Modifier.padding(start = Grid.EdgeX, top = 66.dp)) {
+        SkeletonLine(46.dp, 7.dp, 14.dp)
+        SkeletonLine(330.dp, 34.dp, 44.dp, Modifier.padding(top = 10.dp))
+        SkeletonLine(230.dp, 9.dp, 18.dp, Modifier.padding(top = 12.dp))
+        Column(Modifier.padding(top = 8.dp)) {
+            SkeletonLine(440.dp, 8.dp, 18.6.dp)
+            SkeletonLine(420.dp, 8.dp, 18.6.dp)
+            SkeletonLine(280.dp, 8.dp, 18.6.dp)
+        }
+        ButtonsSkeleton(Modifier.padding(top = 19.dp))
+        Box(Modifier.padding(top = 16.dp).offset(x = -Grid.EdgeX)) { CastSkeleton(Modifier) }
+    }
+}
+
+/** Primary + secondary action pills (LumenButton: 38 dp tall, 10 dp radius). */
+@Composable
+private fun ButtonsSkeleton(modifier: Modifier) {
+    Row(modifier) {
+        SkeletonBlock(Modifier.width(118.dp).height(38.dp), radius = 10.dp)
+        Spacer(Modifier.width(22.dp))
+        SkeletonBlock(Modifier.width(150.dp).height(38.dp), radius = 10.dp)
+    }
+}
+
+/** Episodes row: label + landscape tiles at the real row's size (72 dp tall). */
+@Composable
+private fun EpisodesSkeleton(modifier: Modifier) {
+    Column(modifier) {
+        SkeletonLine(110.dp, 7.dp, 13.dp, Modifier.padding(start = Grid.EdgeX))
+        SkeletonCardRow(7, 128.dp, 72.dp, 12.dp, Modifier.padding(start = Grid.EdgeX, top = 12.dp, bottom = 10.dp))
+    }
+}
+
+/** Cast row: label + 46 dp faces with name / role bars (PersonTile: 78 wide, 10 apart). */
+@Composable
+private fun CastSkeleton(modifier: Modifier) {
+    Column(modifier) {
+        SkeletonLine(90.dp, 7.dp, 13.dp, Modifier.padding(start = Grid.EdgeX))
+        Row(Modifier.padding(start = Grid.EdgeX, top = 10.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            repeat(10) {
+                Column(Modifier.width(78.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    SkeletonCircle(46.dp)
+                    SkeletonLine(52.dp, 6.dp, 13.dp, Modifier.padding(top = 6.dp))
+                    SkeletonLine(38.dp, 5.dp, 12.dp)
+                }
+            }
         }
     }
 }
