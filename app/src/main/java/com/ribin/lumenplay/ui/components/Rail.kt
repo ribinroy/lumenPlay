@@ -71,6 +71,8 @@ fun Rail(
      * offscreen layers).
      */
     dimInactive: Boolean = true,
+    /** false = cards show their skeleton and fetch no art yet (see PosterCard.loadArt). */
+    loadArt: Boolean = true,
     onFocusIndex: (Int, MergedTitle) -> Unit,
     onColor: (String, Color) -> Unit,
     onClick: (MergedTitle) -> Unit,
@@ -116,6 +118,7 @@ fun Rail(
                     dimmed = dimInactive && !active,
                     initiallyFocused = restoreKey != null && restoreKey == t.key,
                     enterDelayMs = if (enterAnimOnce) (i.coerceAtMost(6) * 30) else -1,
+                    loadArt = loadArt,
                     onFocused = { onFocusIndexNow(i, t) },
                     onColor = { c -> onColorNow(t.key, c) },
                     onClick = { onClickNow(t) },

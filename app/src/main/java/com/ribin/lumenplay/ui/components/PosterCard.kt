@@ -26,7 +26,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,7 +55,6 @@ import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Dominant poster colours, so revisiting a card never re-runs Palette. */
@@ -101,6 +99,11 @@ fun PosterCard(
     /** Override the label (e.g. episode rows show the episode name, not the show). */
     label: String? = null,
     subLabel: String? = null,
+    /**
+     * false = don't fetch the art yet (the card shows its skeleton): rows below the first
+     * screen wait until it has settled, so their posters never compete with the visible ones.
+     */
+    loadArt: Boolean = true,
     onFocused: () -> Unit = {},
     onColor: (Color) -> Unit = {},
     onClick: () -> Unit = {},
@@ -163,7 +166,19 @@ fun PosterCard(
 
     var cardColor by remember(item.key) { mutableStateOf(CardColors.get(item.key)) }
     LaunchedEffect(focused, cardColor) { if (focused) cardColor?.let { onColorNow(it) } }
-    val scope = rememberCoroutineScope()
+    /** The decoded art, kept for Palette (read only when this card is focused). */
+    var artBitmap by remember(item.key, style) { mutableStateOf<Bitmap?>(null) }
+    // Ambient colour only for the FOCUSED card, once its art is shown: debounced (gliding
+    // past cards costs nothing) and on one background thread — never a burst of Palette
+    // runs while a screenful of posters decodes.
+    LaunchedEffect(focused, artBitmap) {
+        val bmp = artBitmap
+        if (!focused || cardColor != null || bmp == null) return@LaunchedEffect
+        delay(PALETTE_DEBOUNCE_MS)
+        val c = withContext(PaletteThread) { dominantColor(bmp.softwareCopy()) }
+        CardColors.put(item.key, c)
+        cardColor = c
+    }
     /** Art revealed (or failed): the card's content is static. */
     var settled by remember(item.key, style) { mutableStateOf(false) }
 
@@ -208,7 +223,7 @@ fun PosterCard(
                 if (spoiler) SPOILER_W to (SPOILER_W / styleAspect(style)).toInt().coerceAtLeast(1)
                 else (hp * styleAspect(style)).toInt() to hp
             }
-            resolver.coil(ctx, item.server, art, w, h, forPalette = true)
+            resolver.coil(ctx, item.server, art, w, h)
         }
         var loaded by remember(request) { mutableStateOf(request == null) }
         var failed by remember(request) { mutableStateOf(request == null) }
@@ -217,7 +232,7 @@ fun PosterCard(
         settled = !revealing || failed
         if (revealing && !failed) SkeletonBlock(Modifier.fillMaxSize(), radius = 0.dp, tone = LumenColors.CardBase)
         if (failed) FallbackArt(item)
-        if (request != null) {
+        if (request != null && loadArt) {
             AsyncImage(
                 model = request,
                 contentDescription = null,
@@ -235,11 +250,7 @@ fun PosterCard(
                             // adopt the real art ratio only when it clearly differs from the row's shape
                             if (kotlin.math.abs(a - styleAspect(style)) / styleAspect(style) > 0.15f) aspect = a.coerceIn(0.6f, 1.85f)
                         }
-                        if (cardColor == null) scope.launch {
-                            val c = withContext(Dispatchers.Default) { dominantColor(bmp) }
-                            CardColors.put(item.key, c)
-                            cardColor = c
-                        }
+                        if (cardColor == null) artBitmap = bmp
                     }
                     loaded = true
                 },
@@ -276,6 +287,17 @@ fun PosterCard(
         }
     }
 }
+
+/** Focus must rest this long before Palette runs for a card. */
+private const val PALETTE_DEBOUNCE_MS = 120L
+
+/** One background thread for every Palette run. */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+private val PaletteThread = Dispatchers.Default.limitedParallelism(1)
+
+/** Palette reads pixels: a hardware bitmap (GPU-resident card art) is copied down first. */
+private fun Bitmap.softwareCopy(): Bitmap =
+    if (config == Bitmap.Config.HARDWARE) copy(Bitmap.Config.ARGB_8888, false) ?: this else this
 
 /** How long a restored card keeps its focused look while waiting for real focus. */
 private const val RESTORE_GRACE_MS = 700L

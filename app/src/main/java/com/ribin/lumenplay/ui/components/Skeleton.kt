@@ -85,6 +85,24 @@ internal fun sweepPosition(timeMs: Long, screenW: Float, bandW: Float): Float {
 /** Skeleton visibility: only while the first load runs and nothing real is there to show. */
 fun skeletonVisible(loading: Boolean, hasContent: Boolean): Boolean = loading && !hasContent
 
+/**
+ * May row [row] fetch its art now? The focused row and the two below it (the first screen:
+ * two rows + a peek) always; rows further away (composed ahead for smooth scrolling) only
+ * once the first screen has settled ([warm]). Rows above the focused one were seen already.
+ */
+fun artLoadsNow(row: Int, activeRow: Int, warm: Boolean): Boolean = warm || row <= activeRow + 2
+
+/**
+ * Is row [row] composed now? Rows within [above] / [below] of the focused one are kept
+ * composed for smooth scrolling, but until [ahead] (the first screen has had its first frames)
+ * only the first screen is: the focused row, one above and two below.
+ */
+fun composedNow(row: Int, activeRow: Int, ahead: Boolean, above: Int, below: Int): Boolean {
+    val up = if (ahead) above else minOf(1, above)
+    val down = if (ahead) below else minOf(2, below)
+    return row >= activeRow - up && row <= activeRow + down
+}
+
 /** Provides the app-wide [SkeletonClock]; place once at the root (inside LocalLightweight). */
 @Composable
 fun ProvideSkeletonClock(content: @Composable () -> Unit) {

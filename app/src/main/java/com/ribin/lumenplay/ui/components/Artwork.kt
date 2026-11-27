@@ -21,7 +21,7 @@ class ArtworkResolver(private val sessions: Map<String, ServerSession>) {
     fun session(server: Server): ServerSession? = sessions[keyOf(server)]
 
     /** [widthPx]/[heightPx]: the size to ask the server to scale to (real pixels). */
-    fun coil(ctx: Context, server: Server, art: Artwork?, widthPx: Int, heightPx: Int, forPalette: Boolean = false): CoilRequest? {
+    fun coil(ctx: Context, server: Server, art: Artwork?, widthPx: Int, heightPx: Int): CoilRequest? {
         art ?: return null
         val s = session(server) ?: return null
         val req = ArtworkUrls.request(s, art, widthPx, heightPx) ?: return null
@@ -29,8 +29,9 @@ class ArtworkResolver(private val sessions: Map<String, ServerSession>) {
             .data(req.url)
             .apply { req.headers.forEach { (k, v) -> addHeader(k, v) } }
             .size(widthPx, heightPx)
-            // Palette needs to read pixels → software bitmap (only for small card art)
-            .allowHardware(!forPalette)
+            // hardware bitmaps: uploaded to the GPU on the decoder thread, not on the
+            // RenderThread at first draw (Palette copies the focused card's art down itself)
+            .allowHardware(true)
             .crossfade(false)
             .build()
     }

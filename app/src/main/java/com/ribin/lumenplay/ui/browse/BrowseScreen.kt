@@ -78,6 +78,8 @@ import com.ribin.lumenplay.ui.components.SkeletonCardRow
 import com.ribin.lumenplay.ui.components.SkeletonFade
 import com.ribin.lumenplay.ui.components.skeletonVisible
 import com.ribin.lumenplay.ui.components.TopNav
+import com.ribin.lumenplay.ui.components.artLoadsNow
+import com.ribin.lumenplay.ui.components.composedNow
 import com.ribin.lumenplay.ui.components.Travel
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.nav.Routes
@@ -101,6 +103,7 @@ private val POSTER_GRID = GridSpec(9, 84.dp, 126.dp, 144.dp, CardStyle.PORTRAIT)
 /** Landscape thumbs: 5 columns of 162 × 91 (16:9), same 13.5 dp gutters and 18 dp row gap. */
 private val LANDSCAPE_GRID = GridSpec(5, 162.dp, 91.dp, 109.dp, CardStyle.LANDSCAPE)
 private val CHIPS_Y = 184.dp
+private const val GRID_ART_WARMUP_MS = 1200L
 private val GRID_TOP = 196.dp
 private val GRID_ANCHOR = 24.dp
 
@@ -393,9 +396,16 @@ fun BrowseScreen(
                 if (!ui.loading) EmptyGrid(ui)
             } else {
                 val enter = remember(gen, titles.isEmpty()) { gen !in vm.revealed }
+                // rows below the first screen fetch art once it has settled (see Home)
+                var artWarm by remember(gen) { mutableStateOf(gen in vm.revealed) }
+                LaunchedEffect(gen) { if (!artWarm) { delay(GRID_ART_WARMUP_MS); artWarm = true } }
                 LaunchedEffect(gen) { delay(900); vm.revealed += gen }
                 val rows = (titles.size + g.cols - 1) / g.cols
+                // first frames: only the visible rows; the ones composed ahead follow (see Home)
+                var composeAhead by remember(gen) { mutableStateOf(gen in vm.revealed) }
+                LaunchedEffect(gen) { if (!composeAhead) { repeat(6) { withFrameNanos { } }; composeAhead = true } }
                 for (r in (activeRow - 2).coerceAtLeast(0)..minOf(rows - 1, activeRow + 3)) {
+                    if (!composedNow(r, activeRow, composeAhead, above = 2, below = 3)) continue
                     key(gen, g.cols, r) {
                         GridRow(
                             g = g,
@@ -407,6 +417,7 @@ fun BrowseScreen(
                             requesters = requesters,
                             restoreKey = restoreKey,
                             enter = enter && r <= 2,
+                            loadArt = artLoadsNow(r, activeRow, artWarm),
                             onFocus = onCellFocus,
                             onColor = onCellColor,
                             onClick = onCellClick,
@@ -470,6 +481,7 @@ private fun GridRow(
     requesters: HashMap<Int, FocusRequester>,
     restoreKey: String?,
     enter: Boolean,
+    loadArt: Boolean,
     onFocus: (Int, MergedTitle) -> Unit,
     onColor: (String, Color) -> Unit,
     onClick: (MergedTitle) -> Unit,
@@ -498,6 +510,7 @@ private fun GridRow(
                     initiallyFocused = restoreKey != null && restoreKey == t.key,
                     enterDelayMs = if (enterOnce) (minOf(c + r, 6) * 30) else -1,
                     subLabel = subLabel(t.primary, sort),
+                    loadArt = loadArt,
                     onFocused = { onFocus(index, t) },
                     onColor = { col -> onColor(t.key, col) },
                     onClick = { onClick(t) },

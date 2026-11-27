@@ -4,6 +4,9 @@ import android.app.Application
 import android.util.Log
 import coil.ImageLoader
 import coil.ImageLoaderFactory
+import coil.disk.DiskCache
+import coil.memory.MemoryCache
+import kotlinx.coroutines.Dispatchers
 import com.ribin.lumenplay.core.net.Http
 import com.ribin.lumenplay.core.util.CoreLog
 
@@ -29,7 +32,25 @@ class LumenPlayApp : Application(), ImageLoaderFactory {
         CoreLog.sink = { tag, msg, err -> Log.w(tag, msg, err) }
     }
 
+    /**
+     * Sized for the 2 GB, 4 × Cortex-A35 stick: network waits overlap ([FETCH_PARALLELISM]),
+     * but only ONE bitmap decodes at a time, so a screenful of posters arriving together never
+     * starves the UI / RenderThread of cores (Coil's default decodes 4 at once). Requests
+     * already ask the server for the exact card size. Disk hits regardless of the servers'
+     * cache headers: artwork URLs change when the art does (Plex thumb timestamps, Jellyfin
+     * image tags), so a cold start reads posters from disk instead of re-transcoding them.
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
         .okHttpClient { Http.client }
+        .fetcherDispatcher(Dispatchers.IO.limitedParallelism(FETCH_PARALLELISM))
+        .decoderDispatcher(Dispatchers.IO.limitedParallelism(1))
+        .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.20).build() }
+        .diskCache { DiskCache.Builder().directory(cacheDir.resolve("image_cache")).maxSizeBytes(160L * 1024 * 1024).build() }
+        .respectCacheHeaders(false)
         .build()
+
+    private companion object {
+        const val FETCH_PARALLELISM = 3
+    }
 }

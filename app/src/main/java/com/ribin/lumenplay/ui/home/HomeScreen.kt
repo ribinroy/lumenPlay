@@ -74,6 +74,8 @@ import com.ribin.lumenplay.ui.components.NavTab
 import com.ribin.lumenplay.ui.components.Rail
 import com.ribin.lumenplay.ui.components.RowHeading
 import com.ribin.lumenplay.ui.components.TopNav
+import com.ribin.lumenplay.ui.components.artLoadsNow
+import com.ribin.lumenplay.ui.components.composedNow
 import com.ribin.lumenplay.ui.components.Travel
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.theme.Grid
@@ -90,6 +92,12 @@ import java.util.Calendar
 private val ROWS_TOP = 168.dp
 private val ROW_ANCHOR = 24.dp
 private val ROW_PITCH = 152.dp
+/** Frames the first screen gets to itself before the rows around it are composed. */
+private const val AHEAD_AFTER_FRAMES = 6
+
+/** After the first rows show, how long rows below the first screen wait before fetching art. */
+private const val ART_WARMUP_MS = 1500L
+
 /** Inactive rows' cards rest at this alpha (motion §3). */
 private const val DIM_ALPHA = 0.72f
 /** The dim band starts just under the row heading (cards at +24 dp; a zoomed card at +18.8). */
@@ -233,6 +241,20 @@ fun HomeScreen(
             if (focusActiveRow()) navAutoFocused = false
         }
     }
+
+    // First composition builds only the first screen's rows; the rows composed ahead (for
+    // smooth scrolling) follow a few frames later, so the first frame isn't paying for them.
+    var composeAhead by remember { mutableStateOf(false) }
+    LaunchedEffect(rows.isNotEmpty()) {
+        if (rows.isEmpty() || composeAhead) return@LaunchedEffect
+        repeat(AHEAD_AFTER_FRAMES) { withFrameNanos { } }
+        composeAhead = true
+    }
+
+    // Rows below the first screen fetch their art only once it has settled (or as soon as
+    // the user moves near them): the visible posters get the network + the one decoder first.
+    var artWarm by remember { mutableStateOf(false) }
+    LaunchedEffect(rows.isNotEmpty()) { if (rows.isNotEmpty() && !artWarm) { delay(ART_WARMUP_MS); artWarm = true } }
 
     val moveScope = androidx.compose.runtime.rememberCoroutineScope()
     var moveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -414,7 +436,7 @@ fun HomeScreen(
             rows.forEachIndexed { r, row ->
                 // compose the rows around the focused one ahead of time (a row composing at the
                 // moment it scrolls in costs a frame); far-away rows are fully masked anyway
-                if (r < activeRow - 3 || r > activeRow + 4) return@forEachIndexed
+                if (!composedNow(r, activeRow, composeAhead, above = 3, below = 4)) return@forEachIndexed
                 key(row.key) {
                     val enter = remember { row.key !in vm.revealedRows }
                     LaunchedEffect(Unit) { vm.revealedRows += row.key }
@@ -423,6 +445,7 @@ fun HomeScreen(
                         r = r,
                         idxOf = idxOf,
                         active = r == activeRow,
+                        loadArt = artLoadsNow(r, activeRow, artWarm),
                         // initial list position only (not observed: moves must not recompose Home)
                         state = listStates.getOrPut(row.key) {
                             LazyListState(firstVisibleItemIndex = Snapshot.withoutReadObservation { indexIn(row) })
@@ -534,6 +557,7 @@ private fun HomeRowItem(
     /** Reads the row's focused index inside this row's own scope. */
     idxOf: (HomeRow) -> Int,
     active: Boolean,
+    loadArt: Boolean,
     state: LazyListState,
     requester: FocusRequester,
     restoreKey: String?,
@@ -563,6 +587,7 @@ private fun HomeRowItem(
             restoreKey = restoreKey,
             enterAnim = enter,
             dimInactive = false, // dimmed per row by the rows layer (see rowDim)
+            loadArt = loadArt,
             // mock: track at row top + 8, cards 16 below it (y = 216 for the anchor row)
             modifier = Modifier.padding(top = 8.dp),
             onFocusIndex = { i, t -> onFocusIndex(r, row, i, t) },
