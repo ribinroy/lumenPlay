@@ -204,9 +204,15 @@ fun HomeScreen(
     // its own, without one offscreen layer per dimmed card per frame. Read only at draw time.
     val rowDim = remember { HashMap<String, Animatable<Float, *>>() }
     rows.forEachIndexed { r, row ->
-        val target = if (r == activeRow) 1f else DIM_ALPHA
+        // rows above the focused one leave completely: sliding up under the details block,
+        // their white progress bars / rims otherwise flickered through the top fade
+        val target = when {
+            r == activeRow -> 1f
+            r < activeRow -> 0f
+            else -> DIM_ALPHA
+        }
         val a = rowDim.getOrPut(row.key) { Animatable(target) }
-        LaunchedEffect(row.key, target) { a.animateTo(target, tween(180)) }
+        LaunchedEffect(row.key, target) { a.animateTo(target, tween(if (target == 0f) 110 else 180)) }
     }
 
     // ---- focus plumbing ---------------------------------------------------------------
