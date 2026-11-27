@@ -3,6 +3,7 @@ package com.ribin.lumenplay.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -77,6 +78,23 @@ fun SourceBadge(kind: ServerKind, modifier: Modifier = Modifier, size: Dp = 13.d
         modifier.size(size).background(Color(0xB8080A10), shape).border(0.5.dp, Color(0x2EFFFFFF), shape),
         contentAlignment = Alignment.Center,
     ) { ServerMark(kind, size = size * 0.62f) }
+}
+
+/**
+ * Source badge for a title on one or more servers: the primary server's mark, with the other
+ * servers' marks stacked behind it (offset down-left, like a fanned card stack).
+ */
+@Composable
+fun SourceBadges(primary: ServerKind, others: List<ServerKind>, modifier: Modifier = Modifier, size: Dp = 13.dp) {
+    val rest = others.filter { it != primary }.distinct()
+    if (rest.isEmpty()) { SourceBadge(primary, modifier, size); return }
+    val step = size * 0.62f
+    Box(modifier.size(size + step * rest.size, size)) {
+        rest.asReversed().forEachIndexed { i, k ->
+            SourceBadge(k, Modifier.align(Alignment.TopEnd).offset(x = -step * (rest.size - i)), size)
+        }
+        SourceBadge(primary, Modifier.align(Alignment.TopEnd), size)
+    }
 }
 
 /**

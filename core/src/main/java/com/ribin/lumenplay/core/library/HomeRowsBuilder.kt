@@ -57,15 +57,25 @@ object HomeRowsBuilder {
         val byKey = HashSet<String>()
         for (item in items) {
             if (!byKey.add(item.key)) continue
-            val group = if (item.ids.isEmpty) null else groups.firstOrNull { g -> g.any { sameTitle(it, item) } }
+            val group = groups.firstOrNull { g -> g.any { !it.ids.isEmpty && !item.ids.isEmpty && sameTitle(it, item) } }
+                // title + year pairing only adds a server the group doesn't have yet
+                ?: groups.firstOrNull { g -> g.none { it.server == item.server } && g.any { sameTitle(it, item) } }
             if (group != null) group += item else groups += mutableListOf(item)
         }
         return groups.map { MergedTitle(it.first(), it.toList()) }
     }
 
-    /** Same title on (possibly) different servers: compatible type + a shared provider id. */
-    fun sameTitle(a: MediaItem, b: MediaItem): Boolean =
-        typeFamily(a.type) == typeFamily(b.type) && !a.ids.isEmpty && a.ids.matches(b.ids)
+    /**
+     * Same title on (possibly) different servers: compatible type + a shared provider id; or,
+     * when one side has no ids, the same normalised title + year on different servers.
+     */
+    fun sameTitle(a: MediaItem, b: MediaItem): Boolean {
+        if (typeFamily(a.type) != typeFamily(b.type)) return false
+        if (!a.ids.isEmpty && !b.ids.isEmpty) return a.ids.matches(b.ids)
+        if (a.server == b.server) return false
+        val k = a.titleYearKey() ?: return false
+        return k == b.titleYearKey()
+    }
 
     private fun typeFamily(t: MediaType) = when (t) {
         MediaType.MOVIE -> 0

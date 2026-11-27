@@ -59,6 +59,7 @@ class LibraryPager(
     private val list = ArrayList<MergedTitle>()
     private val seenKeys = HashSet<String>()
     private val byId = HashMap<String, Int>()
+    private val byTitle = HashMap<String, Int>()
     private val headOrder = Comparator<Cursor> { a, b ->
         val c = comparator.compare(a.buffer.first(), b.buffer.first())
         if (c != 0) c else a.index.compareTo(b.index)
@@ -125,7 +126,13 @@ class LibraryPager(
     private fun absorb(item: MediaItem): Boolean {
         if (!seenKeys.add(item.key)) return false
         val ids = idKeys(item)
+        val tk = item.titleYearKey()
         val existing = ids.firstNotNullOfOrNull { byId[it] }
+            // no shared id: pair by title + year with a version on another server that lacks ids
+            ?: tk?.let { byTitle[it] }?.takeIf { i ->
+                val t = list[i]
+                t.versions.none { it.server == item.server } && (ids.isEmpty() || t.versions.all { it.ids.isEmpty })
+            }
         if (existing != null) {
             val t = list[existing]
             list[existing] = t.copy(versions = t.versions + item)
@@ -135,6 +142,7 @@ class LibraryPager(
         list += MergedTitle(item)
         val idx = list.lastIndex
         ids.forEach { byId.putIfAbsent(it, idx) }
+        tk?.let { byTitle.putIfAbsent(it, idx) }
         return true
     }
 

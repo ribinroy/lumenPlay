@@ -2,6 +2,7 @@ package com.ribin.lumenplay.core.library
 
 import com.ribin.lumenplay.core.model.Library
 import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
 
@@ -142,4 +143,15 @@ data class HomeRowsConfig(val rows: List<RowSetting> = DEFAULT) {
             return if (rows.isEmpty()) HomeRowsConfig() else HomeRowsConfig(rows)
         }
     }
+}
+
+/**
+ * Fallback identity for a movie / show with no provider ids on one side: normalised title +
+ * year ("0:t:theodyssey:2026"). Only used to pair titles across DIFFERENT servers.
+ */
+fun MediaItem.titleYearKey(): String? {
+    val fam = when (type) { MediaType.MOVIE -> 0; MediaType.SERIES -> 1; else -> return null }
+    val y = year ?: return null
+    val n = title.lowercase().filter { it.isLetterOrDigit() }.takeIf { it.length >= 2 } ?: return null
+    return "$fam:t:$n:$y"
 }

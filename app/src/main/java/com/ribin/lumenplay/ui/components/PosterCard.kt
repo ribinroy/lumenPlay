@@ -100,6 +100,8 @@ fun PosterCard(
     initiallyFocused: Boolean = false,
     enterDelayMs: Int = -1,
     showBadge: Boolean = true,
+    /** Other servers that also have this title: their marks stack under the source badge. */
+    alsoOn: List<com.ribin.lumenplay.core.model.ServerKind> = emptyList(),
     height: Dp = CARD_HEIGHT,
     /** Override the label (e.g. episode rows show the episode name, not the show). */
     label: String? = null,
@@ -260,7 +262,7 @@ fun PosterCard(
             (subLabel ?: Format.cardSub(item, long = style == CardStyle.LANDSCAPE))?.let { Txt(it, LumenType.CardSub, Modifier.padding(top = 2.dp)) }
         }
         if (showBadge && badgeShown) {
-            SourceBadge(item.server.kind, Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).graphicsLayer { alpha = 1f - rim.value })
+            SourceBadges(item.server.kind, alsoOn, Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).graphicsLayer { alpha = 1f - rim.value })
         }
         val progress = item.progress
         if (progress > 0f) {

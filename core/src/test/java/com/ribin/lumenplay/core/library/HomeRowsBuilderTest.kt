@@ -47,6 +47,19 @@ class HomeRowsBuilderTest {
         assertEquals(listOf(plex), dune.alsoOn)
     }
 
+    @Test fun mergeFallsBackToTitleAndYearAcrossServersOnly() {
+        val p = item(plex, "p-ody", title = "The Odyssey").copy(year = 2026)
+        val j = item(jf, "j-ody", title = "the  odyssey", imdb = "tt3333333").copy(year = 2026)
+        val other = item(jf, "j-ody-old", title = "The Odyssey").copy(year = 1997)
+        val samePlex = item(plex, "p-ody2", title = "The Odyssey").copy(year = 2026)
+        val merged = HomeRowsBuilder.merge(listOf(p, j, other, samePlex))
+        assertEquals(listOf(listOf("p-ody", "j-ody"), listOf("j-ody-old"), listOf("p-ody2")), merged.map { t -> t.versions.map { it.id } })
+        // both sides carry ids that differ → never merged by title
+        val a = item(plex, "a", title = "Dune", imdb = "tt1160419").copy(year = 2021)
+        val b = item(jf, "b", title = "Dune", imdb = "tt0087182").copy(year = 2021)
+        assertEquals(2, HomeRowsBuilder.merge(listOf(a, b)).size)
+    }
+
     @Test fun mergeNeedsSharedIdAndSameType() {
         val a = item(plex, "a", type = MediaType.MOVIE, tvdb = "123")
         val b = item(jf, "b", type = MediaType.SERIES, tvdb = "123") // same number, different kind
