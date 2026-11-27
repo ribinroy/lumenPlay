@@ -1,0 +1,463 @@
+package com.ribin.lumenplay.ui.settings
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.model.SignedInUser
+import com.ribin.lumenplay.core.net.isPrivateHost
+import com.ribin.lumenplay.core.prefs.SettingsCatalog
+import com.ribin.lumenplay.core.prefs.SettingsSection
+import com.ribin.lumenplay.core.store.JellyfinConfig
+import com.ribin.lumenplay.core.store.PlexConfig
+import com.ribin.lumenplay.ui.components.Txt
+import com.ribin.lumenplay.ui.settings.connect.CodeState
+import com.ribin.lumenplay.ui.settings.connect.CodeTiles
+import com.ribin.lumenplay.ui.settings.connect.Discovery
+import com.ribin.lumenplay.ui.settings.connect.ServerChoice
+import com.ribin.lumenplay.ui.settings.connect.SuccessMark
+import com.ribin.lumenplay.ui.settings.connect.TilesSmall
+import com.ribin.lumenplay.ui.settings.connect.WaitingLine
+import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.ui.theme.LumenType
+import kotlinx.coroutines.delay
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
+private const val KEY_PLEX = "card.plex"
+private const val KEY_JF = "card.jellyfin"
+
+/**
+ * Settings → Servers (mock/settings.png + settings-connected.png): a card per server with
+ * the signed-in user, status, address, libraries and access (Plex: read-only, locked), plus
+ * the shared quick-connect flow for a server that isn't connected yet. Below: sync and
+ * connection preferences.
+ */
+@Composable
+fun ServersSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
+    val servers by vm.servers.collectAsState()
+    val health by vm.health.collectAsState()
+    val settings = vm.settings.collectAsState()
+    val plexState by vm.plexConnect.state.collectAsState()
+    val jfState by vm.jellyfinConnect.state.collectAsState()
+    val discovery by vm.jellyfinConnect.discovery.collectAsState()
+    val s = servers
+    var changingJf by remember { mutableStateOf(false) }
+
+    // Only while this pane is the visible one (panes stay composed in the background):
+    // check the servers, start the sign-in flow of a server that isn't connected yet (mock:
+    // "Waiting"), and stop polling when the user leaves the pane.
+    val active = LocalPaneActive.current
+    LaunchedEffect(active) {
+        if (active) vm.checkServers()
+        else { vm.plexConnect.cancel(); vm.jellyfinConnect.cancel(); changingJf = false }
+    }
+    LaunchedEffect(active, s?.plex == null) {
+        if (active && s != null && s.plex == null && vm.plexConnect.state.value == CodeState.Idle) vm.plexConnect.start()
+    }
+    LaunchedEffect(active, s?.jellyfin == null) { if (active && s != null && s.jellyfin == null) vm.jellyfinConnect.discover() }
+    DisposableEffect(Unit) { onDispose { vm.plexConnect.cancel(); vm.jellyfinConnect.cancel() } }
+    // After the success animation, show the connected card.
+    LaunchedEffect(plexState) { if (plexState is CodeState.Success) { delay(2600); vm.plexConnect.cancel(); vm.checkServers() } }
+    LaunchedEffect(jfState) { if (jfState is CodeState.Success) { delay(2600); vm.jellyfinConnect.cancel(); changingJf = false; vm.checkServers() } }
+
+    val listState = remember { vm.listState(SettingsSection.SERVERS) }
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 2.dp, bottom = 56.dp),
+    ) {
+        item(key = "cards") {
+            Row(Modifier.fillMaxWidth().height(366.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                val plexEntry = Modifier.focusKey(vm, SettingsSection.SERVERS, KEY_PLEX)
+                val jfEntry = Modifier.focusKey(vm, SettingsSection.SERVERS, KEY_JF)
+                val focusPlex: (Boolean) -> Unit = { if (it) vm.lastFocusedKey[SettingsSection.SERVERS] = KEY_PLEX }
+                val focusJf: (Boolean) -> Unit = { if (it) vm.lastFocusedKey[SettingsSection.SERVERS] = KEY_JF }
+                ServerCard(Modifier.weight(1f)) {
+                    PlexCard(s?.plex, health[ServerKind.PLEX], plexState, vm, plexEntry, focusPlex, openSheet)
+                }
+                ServerCard(Modifier.weight(1f)) {
+                    JellyfinCard(
+                        s?.jellyfin, health[ServerKind.JELLYFIN], jfState, discovery, changingJf,
+                        reportProgress = settings.value.servers.jellyfinReportProgress,
+                        vm = vm, entryMod = jfEntry, onFocus = focusJf, openSheet = openSheet,
+                        onChange = { changingJf = true; vm.jellyfinConnect.discover() },
+                        onCancelChange = { changingJf = false; vm.jellyfinConnect.cancel() },
+                    )
+                }
+            }
+        }
+        item(key = "note") {
+            Row(Modifier.padding(start = 2.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                LockIcon(LumenColors.Muted2, Modifier.size(9.dp))
+                Txt("Sign-in tokens are encrypted on this device and never leave your network.", SK.Summary, Modifier.padding(start = 8.dp))
+            }
+        }
+        catalogItems(SettingsSection.SERVERS, SettingsCatalog.SERVERS, settings, vm, openSheet)
+    }
+}
+
+@Composable
+private fun ServerCard(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxSize().glassCard().padding(16.dp), content = content)
+}
+
+@Composable
+private fun CardHeader(kind: ServerKind, sub: String, status: String, st: Status) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        MarkTile(kind, 30.dp)
+        Column(Modifier.padding(start = 11.dp).weight(1f)) {
+            Txt(if (kind == ServerKind.PLEX) "Plex" else "Jellyfin", LumenType.style(15.sp, FontWeight.ExtraBold, LumenColors.Text))
+            Txt(sub, SK.Summary.copy(fontSize = 10.5.sp), Modifier.padding(top = 1.dp))
+        }
+        StatusPill(status, st)
+    }
+}
+
+private fun healthStatus(h: ServerHealth?): Pair<String, Status> = when {
+    h == null || h.checking -> "Checking" to Status.WAIT
+    h.reachable -> "Connected" to Status.OK
+    else -> "Offline" to Status.ERROR
+}
+
+private fun address(url: String): String {
+    val u = url.toHttpUrlOrNull() ?: return url
+    return "${u.host}:${u.port} · ${if (isPrivateHost(u.host)) "LAN" else "Remote"}"
+}
+
+// ------------------------------------------------------------------------------ Plex
+
+@Composable
+private fun ColumnScope.PlexCard(
+    config: PlexConfig?,
+    health: ServerHealth?,
+    state: CodeState,
+    vm: SettingsViewModel,
+    entryMod: Modifier,
+    onFocus: (Boolean) -> Unit,
+    openSheet: (SheetRequest) -> Unit,
+) {
+    val connected = config != null && state == CodeState.Idle
+    val (statusText, status) = when {
+        state is CodeState.Success -> "Connected" to Status.OK
+        config != null && state != CodeState.Idle -> "Changing" to Status.WAIT
+        connected -> healthStatus(health)
+        state is CodeState.Error -> "Not connected" to Status.OFF
+        else -> "Waiting" to Status.WAIT
+    }
+    CardHeader(ServerKind.PLEX, if (connected || config != null) "plex.tv" else "Sign in with a link code", statusText, status)
+    VSpace(14.dp)
+    AnimatedContent(
+        targetState = if (connected) "connected" else state::class.simpleName.orEmpty(),
+        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+        modifier = Modifier.weight(1f),
+        label = "plexCard",
+    ) { mode ->
+        Column(Modifier.fillMaxSize()) {
+            when {
+                mode == "connected" && config != null -> ConnectedBody(
+                    kind = ServerKind.PLEX, user = config.user, server = config.toSession().server,
+                    signedVia = "plex.tv", serverName = config.serverName, url = config.baseUrl, health = health,
+                    access = { Badge("Read-only", LumenColors.Muted, lock = true) },
+                    note = "LumenPlay reads this library and its resume points but never writes to it — progress and “watched” stay as Plex has them.",
+                    entryMod = entryMod, onFocus = onFocus,
+                    onChange = { vm.plexConnect.changeServer() },
+                    onSignOut = { vm.signOut(ServerKind.PLEX) },
+                )
+                else -> PlexFlow(state, config != null, vm, entryMod, onFocus)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.PlexFlow(state: CodeState, changing: Boolean, vm: SettingsViewModel, entryMod: Modifier, onFocus: (Boolean) -> Unit) {
+    when (state) {
+        is CodeState.Code -> {
+            StepLabel(1, "Go to plex.tv/link")
+            VSpace(14.dp)
+            CodeTiles(state.code, TilesSmall.copy(w = 40.dp, h = 52.dp, font = 28.sp), Modifier.align(Alignment.CenterHorizontally))
+            VSpace(14.dp)
+            Instructions("On your phone or computer go to ", "plex.tv/link", " and enter this code.")
+            Spacer(Modifier.weight(1f))
+            WaitingLine(state.expiresAtMs)
+            VSpace(12.dp)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PillButton("New code", entryMod, onFocus = onFocus) { vm.plexConnect.start() }
+                if (changing) PillButton("Cancel", onFocus = onFocus) { vm.plexConnect.cancel() }
+            }
+        }
+        is CodeState.PickServer -> {
+            StepLabel(2, "Choose your server")
+            VSpace(8.dp)
+            state.servers.take(4).forEachIndexed { i, c ->
+                RadioRow(c, selected = false, modifier = (if (i == 0) entryMod else Modifier).padding(bottom = 6.dp), onFocus = onFocus) { vm.plexConnect.pick(c) }
+            }
+            Spacer(Modifier.weight(1f))
+            PillButton("Cancel", onFocus = onFocus) { vm.plexConnect.cancel() }
+        }
+        is CodeState.Success -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            SuccessMark(state, ServerKind.PLEX, 64.dp)
+        }
+        is CodeState.Error -> ErrorBody(state.message, entryMod, onFocus, retry = { if (changing) vm.plexConnect.changeServer() else vm.plexConnect.start() }, cancel = if (changing) ({ vm.plexConnect.cancel() }) else null)
+        CodeState.Loading -> LoadingBody(entryMod, onFocus) { vm.plexConnect.cancel() }
+        CodeState.Idle -> {
+            Txt("Sign in with a short code at plex.tv/link — no typing on the TV.", SK.Body, maxLines = 3)
+            Spacer(Modifier.weight(1f))
+            PillButton("Get a code", entryMod, onFocus = onFocus) { vm.plexConnect.start() }
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------ Jellyfin
+
+@Composable
+private fun ColumnScope.JellyfinCard(
+    config: JellyfinConfig?,
+    health: ServerHealth?,
+    state: CodeState,
+    discovery: Discovery,
+    changing: Boolean,
+    reportProgress: Boolean,
+    vm: SettingsViewModel,
+    entryMod: Modifier,
+    onFocus: (Boolean) -> Unit,
+    openSheet: (SheetRequest) -> Unit,
+    onChange: () -> Unit,
+    onCancelChange: () -> Unit,
+) {
+    val connected = config != null && !changing && state !is CodeState.Success
+    val (statusText, status) = when {
+        state is CodeState.Success -> "Connected" to Status.OK
+        connected -> healthStatus(health)
+        state is CodeState.Error -> "Not connected" to Status.OFF
+        else -> "Waiting" to Status.WAIT
+    }
+    CardHeader(ServerKind.JELLYFIN, "Quick Connect", statusText, status)
+    VSpace(14.dp)
+    AnimatedContent(
+        targetState = if (connected) "connected" else if (state is CodeState.Success) "success" else "flow",
+        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+        modifier = Modifier.weight(1f),
+        label = "jfCard",
+    ) { mode ->
+        Column(Modifier.fillMaxSize()) {
+            when (mode) {
+                "connected" -> if (config != null) ConnectedBody(
+                    kind = ServerKind.JELLYFIN, user = config.user, server = config.toSession().server,
+                    signedVia = "Quick Connect", serverName = config.serverName, url = config.baseUrl, health = health,
+                    access = {
+                        if (reportProgress) Badge("Progress syncs", LumenColors.On)
+                        else Badge("Sync off", LumenColors.Muted)
+                    },
+                    note = if (reportProgress) "Playback progress and watched state sync back to Jellyfin as you watch."
+                    else "Progress sync is off — Jellyfin keeps its own resume points. Turn it on below.",
+                    entryMod = entryMod, onFocus = onFocus,
+                    onChange = onChange,
+                    onSignOut = { vm.signOut(ServerKind.JELLYFIN) },
+                )
+                "success" -> if (state is CodeState.Success) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    SuccessMark(state, ServerKind.JELLYFIN, 64.dp)
+                }
+                else -> JellyfinFlow(state, discovery, vm, entryMod, onFocus, openSheet, if (config != null) onCancelChange else null)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.JellyfinFlow(
+    state: CodeState,
+    discovery: Discovery,
+    vm: SettingsViewModel,
+    entryMod: Modifier,
+    onFocus: (Boolean) -> Unit,
+    openSheet: (SheetRequest) -> Unit,
+    onCancel: (() -> Unit)?,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        StepLabel(1, if (discovery.searching) "Server · searching your network" else if (discovery.servers.isEmpty()) "Server · none found" else "Server · found on your network")
+        if (discovery.searching) { HSpace(8.dp); Spinner(size = 10.dp) }
+    }
+    VSpace(8.dp)
+    val shown = discovery.servers.take(if (state is CodeState.Code || state is CodeState.Loading) 2 else 3)
+    shown.forEachIndexed { i, c ->
+        RadioRow(c, c.url == discovery.selected, (if (i == 0) entryMod else Modifier).padding(bottom = 6.dp), onFocus) { vm.jellyfinConnect.select(c.url) }
+    }
+    GlassRow(
+        modifier = if (shown.isEmpty()) entryMod else Modifier,
+        radius = 10.dp, minHeight = 32.dp, onFocus = onFocus,
+        onClick = {
+            openSheet(SheetRequest.Address("Jellyfin server address", "Type the address of your Jellyfin server, e.g. 192.168.0.20:8096 or https://jellyfin.example.com.") { raw ->
+                vm.jellyfinConnect.addManual(raw)
+            })
+        },
+    ) {
+        GlyphIcon(Glyph.PLUS, LumenColors.Accent, Modifier.size(12.dp))
+        Txt("Enter address manually", SK.Title.copy(fontSize = 12.5.sp), Modifier.padding(start = 10.dp))
+    }
+    VSpace(14.dp)
+    StepLabel(2, "Quick Connect code")
+    VSpace(10.dp)
+    when (state) {
+        is CodeState.Code -> {
+            CodeTiles(state.code, TilesSmall)
+            VSpace(10.dp)
+            Instructions("On your phone open ", "Jellyfin → Settings → Quick Connect", " and enter this code.", center = false)
+            Spacer(Modifier.weight(1f))
+            WaitingLine(state.expiresAtMs)
+        }
+        is CodeState.Error -> {
+            Txt(state.message, SK.Body.copy(color = SK.Danger), maxLines = 3)
+            Spacer(Modifier.weight(1f))
+            if (state.retry && discovery.selected != null) PillButton("Try again", onFocus = onFocus) { vm.jellyfinConnect.start() }
+        }
+        CodeState.Loading -> { WaitingLine(null, text = "Getting a code…"); Spacer(Modifier.weight(1f)) }
+        else -> {
+            Txt(if (discovery.selected == null) "Pick a server above, or enter its address." else "Select the server to get a code.", SK.Body)
+            Spacer(Modifier.weight(1f))
+        }
+    }
+    if (onCancel != null) { VSpace(10.dp); PillButton("Cancel", onFocus = onFocus) { onCancel() } }
+}
+
+// ------------------------------------------------------------------------------ shared bodies
+
+@Composable
+private fun ColumnScope.ConnectedBody(
+    kind: ServerKind,
+    user: SignedInUser?,
+    server: com.ribin.lumenplay.core.model.Server,
+    signedVia: String,
+    serverName: String,
+    url: String,
+    health: ServerHealth?,
+    access: @Composable () -> Unit,
+    note: String,
+    entryMod: Modifier,
+    onFocus: (Boolean) -> Unit,
+    onChange: () -> Unit,
+    onSignOut: () -> Unit,
+) {
+    GlassRow(entryMod, radius = 12.dp, minHeight = 50.dp, onFocus = onFocus, onClick = {}) {
+        Avatar(server, kind, user, 32.dp)
+        Column(Modifier.padding(start = 11.dp).weight(1f)) {
+            Txt(user?.name ?: serverName, LumenType.style(14.sp, FontWeight.SemiBold, LumenColors.Text))
+            Txt("Signed in · $signedVia", SK.Summary, Modifier.padding(top = 1.dp))
+        }
+    }
+    VSpace(14.dp)
+    InfoLine("Server", serverName.ifBlank { "—" })
+    InfoLine("Address", address(url))
+    InfoLine("Libraries", when {
+        health == null || health.checking -> "…"
+        health.libraries != null -> "${health.libraries} ${if (health.libraries == 1) "library" else "libraries"}"
+        else -> "Unavailable"
+    })
+    Row(Modifier.fillMaxWidth().height(27.dp), verticalAlignment = Alignment.CenterVertically) {
+        Txt("Access", SK.Body.copy(color = LumenColors.Muted2), Modifier.weight(1f))
+        access()
+    }
+    VSpace(10.dp)
+    Txt(note, SK.Summary.copy(lineHeight = 14.sp), maxLines = 3)
+    Spacer(Modifier.weight(1f))
+    var confirm by remember { mutableStateOf(false) }
+    LaunchedEffect(confirm) { if (confirm) { delay(3000); confirm = false } }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        PillButton("Change server", onFocus = onFocus, onClick = onChange)
+        PillButton(if (confirm) "Press again to sign out" else "Sign out", onFocus = { onFocus(it); if (!it) confirm = false }) {
+            if (confirm) onSignOut() else confirm = true
+        }
+    }
+}
+
+@Composable
+private fun InfoLine(label: String, value: String) {
+    Column {
+        Row(Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically) {
+            Txt(label, SK.Body.copy(color = LumenColors.Muted2), Modifier.weight(1f))
+            Txt(value, LumenType.style(11.5.sp, FontWeight.SemiBold, LumenColors.Text2))
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x0FFFFFFF)))
+    }
+}
+
+@Composable
+private fun RadioRow(c: ServerChoice, selected: Boolean, modifier: Modifier, onFocus: (Boolean) -> Unit, onClick: () -> Unit) {
+    GlassRow(modifier, selected = selected, radius = 10.dp, minHeight = 32.dp, onFocus = onFocus, onClick = onClick) {
+        Box(
+            Modifier.size(13.dp).border(1.5.dp, if (selected) LumenColors.Accent else Color(0x66AEB6C4), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { if (selected) Box(Modifier.size(6.dp).background(LumenColors.Accent, CircleShape)) }
+        Txt(c.name, SK.Title.copy(fontSize = 12.5.sp), Modifier.padding(start = 10.dp).weight(1f))
+        Txt(c.address, LumenType.style(10.sp, FontWeight.SemiBold, LumenColors.Muted2))
+    }
+}
+
+@Composable
+private fun Instructions(pre: String, bold: String, post: String, center: Boolean = true) {
+    val text = androidx.compose.ui.text.buildAnnotatedString {
+        append(pre)
+        pushStyle(androidx.compose.ui.text.SpanStyle(color = LumenColors.Text, fontWeight = FontWeight.Bold))
+        append(bold)
+        pop()
+        append(post)
+    }
+    androidx.compose.foundation.text.BasicText(
+        text,
+        style = SK.Body.copy(textAlign = if (center) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start),
+        modifier = Modifier.fillMaxWidth(),
+        maxLines = 3,
+    )
+}
+
+@Composable
+private fun ColumnScope.ErrorBody(message: String, entryMod: Modifier, onFocus: (Boolean) -> Unit, retry: () -> Unit, cancel: (() -> Unit)?) {
+    Txt(message, SK.Body.copy(color = SK.Danger), maxLines = 3)
+    Spacer(Modifier.weight(1f))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        PillButton("Try again", entryMod, onFocus = onFocus, onClick = retry)
+        if (cancel != null) PillButton("Cancel", onFocus = onFocus, onClick = cancel)
+    }
+}
+
+@Composable
+private fun ColumnScope.LoadingBody(entryMod: Modifier, onFocus: (Boolean) -> Unit, cancel: () -> Unit) {
+    WaitingLine(null, text = "Contacting plex.tv…")
+    Spacer(Modifier.weight(1f))
+    PillButton("Cancel", entryMod, onFocus = onFocus, onClick = cancel)
+}

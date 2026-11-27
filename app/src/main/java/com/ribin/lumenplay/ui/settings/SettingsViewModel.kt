@@ -1,0 +1,277 @@
+package com.ribin.lumenplay.ui.settings
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import coil.imageLoader
+import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.core.library.HomeRowKeys
+import com.ribin.lumenplay.core.library.HomeRowsConfig
+import com.ribin.lumenplay.core.library.RowSetting
+import com.ribin.lumenplay.core.library.label
+import com.ribin.lumenplay.core.model.Library
+import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.prefs.AppSettings
+import com.ribin.lumenplay.core.prefs.Pref
+import com.ribin.lumenplay.core.prefs.SettingsSection
+import com.ribin.lumenplay.core.store.StoredServers
+import com.ribin.lumenplay.ui.settings.connect.JellyfinConnect
+import com.ribin.lumenplay.ui.settings.connect.PlexConnect
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** Reachability + library count of a configured server (Settings → Servers). */
+data class ServerHealth(val checking: Boolean = true, val reachable: Boolean = false, val libraries: Int? = null)
+
+/** One row of the Home-screen editor. */
+data class HomeRowItem(
+    val key: String,
+    val title: String,
+    /** "Both servers" / "Plex library" / "Genre"… */
+    val source: String,
+    /** Which server mark(s) to show before [source]: empty = none. */
+    val marks: List<ServerKind>,
+    val enabled: Boolean,
+    /** Mini-preview tile shape. */
+    val landscape: Boolean,
+)
+
+/**
+ * Settings state: preferences (optimistic, from the one SettingsStore), servers + health,
+ * the two sign-in flows, and the Home-row editor working copy. Section switching never
+ * loads anything — every section renders from state already in memory.
+ */
+class SettingsViewModel(app: Application) : AndroidViewModel(app) {
+    val graph = (app as LumenPlayApp).graph
+    private val store = graph.settingsStore
+
+    val settings: StateFlow<AppSettings> = store.state
+
+    val servers: StateFlow<StoredServers?> = graph.serverStore.servers
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val plexConnect = PlexConnect(graph, viewModelScope)
+    val jellyfinConnect = JellyfinConnect(graph, viewModelScope)
+
+    private val _health = MutableStateFlow<Map<ServerKind, ServerHealth>>(emptyMap())
+    val health: StateFlow<Map<ServerKind, ServerHealth>> = _health.asStateFlow()
+
+    // ---- navigation memory (plain fields; survive Details/Back) ----
+    var section: SettingsSection = SettingsSection.SERVERS
+    val lastFocusedKey = HashMap<SettingsSection, String>()
+    /** Focus targets of the visible pane, by "<section>/<key>" (rows register themselves). */
+    private val focusTargets = HashMap<String, androidx.compose.ui.focus.FocusRequester>()
+
+    fun registerFocus(id: String, fr: androidx.compose.ui.focus.FocusRequester) { focusTargets[id] = fr }
+    fun unregisterFocus(id: String, fr: androidx.compose.ui.focus.FocusRequester) { if (focusTargets[id] === fr) focusTargets.remove(id) }
+
+    /** Focus [section]'s pane at the row last focused there (else its first row). */
+    fun focusContent(section: SettingsSection): Boolean {
+        fun tryKey(k: String?) = k != null && focusTargets["${section.id}/$k"]?.let { runCatching { it.requestFocus() }.isSuccess } == true
+        return tryKey(lastFocusedKey[section]) || tryKey(defaultFocusKey(section)) ||
+            focusTargets.entries.firstOrNull { it.key.startsWith("${section.id}/") }?.let { runCatching { it.value.requestFocus() }.isSuccess } == true
+    }
+
+    private fun defaultFocusKey(section: SettingsSection): String? = when (section) {
+        SettingsSection.SERVERS -> "card.plex"
+        SettingsSection.HOME -> _homeRows.value.firstOrNull()?.key
+        SettingsSection.ABOUT -> "version"
+        else -> com.ribin.lumenplay.core.prefs.SettingsCatalog.items(section).firstOrNull { it !is com.ribin.lumenplay.core.prefs.SettingItem.Header }?.id
+    }
+
+    private val listStates = HashMap<SettingsSection, androidx.compose.foundation.lazy.LazyListState>()
+
+    /** Each pane's scroll position survives switching panes. */
+    fun listState(section: SettingsSection) = listStates.getOrPut(section) { androidx.compose.foundation.lazy.LazyListState() }
+
+    fun <T> set(pref: Pref<T>, value: T) = store.set(pref, value)
+
+    // ---------------------------------------------------------------- servers
+
+    private var healthJob: Job? = null
+
+    /** (Re)check both servers: GET /identity (Plex) or /System/Info/Public (Jellyfin) + libraries. */
+    fun checkServers() {
+        healthJob?.cancel()
+        healthJob = viewModelScope.launch {
+            val s = graph.serverStore.read()
+            _health.value = buildMap {
+                if (s.plex != null) put(ServerKind.PLEX, ServerHealth(checking = true))
+                if (s.jellyfin != null) put(ServerKind.JELLYFIN, ServerHealth(checking = true))
+            }
+            val plex = async {
+                s.plex?.let { c ->
+                    val libs = withTimeoutOrNull(8_000) { graph.plexClient().libraries(c.toSession()).getOrNull() }
+                    ServerHealth(checking = false, reachable = libs != null, libraries = libs?.size)
+                }
+            }
+            val jf = async {
+                s.jellyfin?.let { c ->
+                    val libs = withTimeoutOrNull(8_000) { graph.jellyfinClient().libraries(c.toSession()).getOrNull() }
+                    ServerHealth(checking = false, reachable = libs != null, libraries = libs?.size)
+                }
+            }
+            _health.value = buildMap {
+                plex.await()?.let { put(ServerKind.PLEX, it) }
+                jf.await()?.let { put(ServerKind.JELLYFIN, it) }
+            }
+        }
+    }
+
+    fun signOut(kind: ServerKind) {
+        viewModelScope.launch {
+            when (kind) {
+                ServerKind.PLEX -> { plexConnect.cancel(); graph.serverStore.clearPlex() }
+                ServerKind.JELLYFIN -> { jellyfinConnect.cancel(); graph.serverStore.clearJellyfin() }
+            }
+            graph.homeCache.clear()
+            _health.value = _health.value - kind
+        }
+    }
+
+    // ---------------------------------------------------------------- home rows
+
+    private val _libraries = MutableStateFlow<List<Library>>(graph.snapshot.value?.libraries.orEmpty())
+    private val _rowsConfig = MutableStateFlow<HomeRowsConfig?>(null)
+    private val _homeRows = MutableStateFlow<List<HomeRowItem>>(emptyList())
+    val homeRows: StateFlow<List<HomeRowItem>> = _homeRows.asStateFlow()
+
+    /** Working order (keys) + enabled flags; committed to HomeRowsStore debounced. */
+    private var working: List<RowSetting> = emptyList()
+    private var commitJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            val cfg = graph.homeRowsStore.read()
+            _rowsConfig.value = cfg
+            working = cfg.resolve(_libraries.value)
+            publishRows()
+            if (_libraries.value.isEmpty()) loadLibraries()
+        }
+    }
+
+    private suspend fun loadLibraries() {
+        val s = graph.serverStore.read()
+        if (s.isEmpty) return
+        val libs = withContext(Dispatchers.IO) {
+            graph.sources(s).map { src -> async { withTimeoutOrNull(8_000) { src.libraries().getOrNull() }.orEmpty() } }
+                .flatMap { it.await() }
+        }
+        if (libs.isEmpty()) return
+        _libraries.value = libs
+        working = HomeRowsConfig(working).resolve(libs)
+        publishRows()
+    }
+
+    private fun publishRows() {
+        val libs = _libraries.value
+        val servers = servers.value ?: StoredServers()
+        val kinds = listOfNotNull(servers.plex?.let { ServerKind.PLEX }, servers.jellyfin?.let { ServerKind.JELLYFIN })
+        val both = if (kinds.size > 1) "Both servers" else kinds.firstOrNull()?.label() ?: "Your servers"
+        _homeRows.value = working.map { r ->
+            when (r.key) {
+                HomeRowKeys.CONTINUE_WATCHING -> HomeRowItem(r.key, "Continue Watching", both, kinds, r.enabled, true)
+                HomeRowKeys.UP_NEXT -> HomeRowItem(r.key, "Up Next", "Next episodes", kinds, r.enabled, true)
+                HomeRowKeys.RECENTLY_ADDED -> HomeRowItem(r.key, "Recently Added", both, kinds, r.enabled, false)
+                HomeRowKeys.MOVIES -> HomeRowItem(r.key, "Movies", if (kinds.size > 1) "Merged" else "All movie libraries", kinds, r.enabled, false)
+                HomeRowKeys.SHOWS -> HomeRowItem(r.key, "Shows", if (kinds.size > 1) "Merged" else "All show libraries", kinds, r.enabled, false)
+                else -> {
+                    val lib = libs.firstOrNull { HomeRowKeys.library(it) == r.key }
+                    if (lib != null) HomeRowItem(r.key, lib.title, "${lib.server.kind.label()} library", listOf(lib.server.kind), r.enabled, false)
+                    else HomeRowItem(r.key, r.key.substringAfterLast(':'), "Library", emptyList(), r.enabled, false)
+                }
+            }
+        }
+    }
+
+    fun toggleRow(key: String) {
+        working = working.map { if (it.key == key) it.copy(enabled = !it.enabled) else it }
+        publishRows(); scheduleCommit()
+    }
+
+    /** Live reorder (move mode): swap [key] with its neighbour; committed when placed. */
+    fun moveRow(key: String, delta: Int): Boolean {
+        val i = working.indexOfFirst { it.key == key }
+        val j = i + delta
+        if (i < 0 || j !in working.indices) return false
+        val l = working.toMutableList()
+        l[i] = l[j].also { l[j] = l[i] }
+        working = l
+        publishRows()
+        return true
+    }
+
+    /** Move mode ended: OK keeps the order ([commit] = true), Back restores [original]. */
+    fun endMove(original: List<String>?, commit: Boolean) {
+        if (!commit && original != null) {
+            val byKey = working.associateBy { it.key }
+            working = original.mapNotNull { byKey[it] }
+            publishRows()
+        } else scheduleCommit()
+    }
+
+    fun rowOrder(): List<String> = working.map { it.key }
+
+    /** "Add row": turn [key] on and place it after the last enabled row. */
+    fun addRow(key: String) {
+        val row = working.firstOrNull { it.key == key } ?: return
+        val rest = working.filter { it.key != key }
+        val at = rest.indexOfLast { it.enabled } + 1
+        working = rest.toMutableList().apply { add(at, row.copy(enabled = true)) }
+        publishRows(); scheduleCommit()
+    }
+
+    fun resetRows() {
+        viewModelScope.launch {
+            graph.homeRowsStore.reset()
+            working = HomeRowsConfig().resolve(_libraries.value)
+            publishRows()
+        }
+    }
+
+    // Debounced so a burst of edits reloads Home once, not per toggle.
+    private fun scheduleCommit() {
+        commitJob?.cancel()
+        commitJob = viewModelScope.launch { delay(700); commitNow() }
+    }
+
+    private suspend fun commitNow() {
+        val rows = working
+        withContext(NonCancellable) { graph.homeRowsStore.save(rows) }
+    }
+
+    override fun onCleared() {
+        if (commitJob?.isActive == true) {
+            commitJob?.cancel()
+            val rows = working
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { graph.homeRowsStore.save(rows) }
+        }
+        super.onCleared()
+    }
+
+    // ---------------------------------------------------------------- advanced
+
+    fun clearImageCache() {
+        val ctx = getApplication<Application>()
+        ctx.imageLoader.memoryCache?.clear()
+        viewModelScope.launch(Dispatchers.IO) { runCatching { ctx.imageLoader.diskCache?.clear() } }
+    }
+
+    /** Drop the on-disk Home snapshot (Home refreshes from the servers on its own schedule). */
+    fun clearHomeCache() = graph.homeCache.clear()
+
+    fun resetSettings() = store.resetAll()
+}

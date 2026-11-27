@@ -13,7 +13,7 @@ enum class SettingsSection(val id: String, val title: String, val subtitle: Stri
     SUBTITLES("subtitles", "Subtitles", "When subtitles appear and how they look."),
     DISPLAY("display", "Display", "Artwork, backgrounds and the clock."),
     SOUND("sound", "Sound", "The navigation chime."),
-    ADVANCED("advanced", "Advanced", "Connections, caches and diagnostics."),
+    ADVANCED("advanced", "Advanced", "Caches, resets and diagnostics."),
     ABOUT("about", "About", "Version and licences."),
 }
 
@@ -201,7 +201,7 @@ object SettingsCatalog {
     val ADVANCED: List<SettingItem> = listOf(
         h("storage", "Storage"),
         SettingItem.Action(ACTION_CLEAR_IMAGE_CACHE, "Clear image cache", "Posters re-download as you browse."),
-        SettingItem.Action(ACTION_CLEAR_HOME_CACHE, "Refresh Home", "Drop the cached Home rows and reload from the servers."),
+        SettingItem.Action(ACTION_CLEAR_HOME_CACHE, "Clear Home cache", "Cached rows are dropped; Home reloads them from your servers."),
         h("reset", "Reset"),
         SettingItem.Action(ACTION_RESET_HOME_ROWS, "Reset Home rows", "Back to the default rows and order."),
         SettingItem.Action(ACTION_RESET_SETTINGS, "Reset all settings", "Servers stay signed in.", destructive = true),
