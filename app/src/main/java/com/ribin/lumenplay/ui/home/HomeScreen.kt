@@ -76,6 +76,7 @@ import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.Calendar
 
 // Row geometry (mock/home.html): headings at y = 192 / 344 / 496 → 152 dp pitch. The rows
@@ -228,10 +229,38 @@ fun HomeScreen(
         }
     }
 
+    val moveScope = androidx.compose.runtime.rememberCoroutineScope()
+    var moveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     fun moveToRow(target: Int) {
         val row = rows.getOrNull(target) ?: return
         sound.play() // before the scroll animation
         runCatching { requester(row.key).requestFocus() }
+        // The row's remembered card can be off-screen (a refresh merged new titles in before
+        // it), so not laid out and unfocusable: bring it into view and retry; failing that,
+        // take the row's first visible card. Never leave the key swallowed.
+        moveJob?.cancel()
+        moveJob = moveScope.launch {
+            withFrameNanos { }
+            if (activeRowKey == row.key) return@launch
+            val st = listStates[row.key]
+            val want = indexIn(row)
+            if (st != null && st.layoutInfo.visibleItemsInfo.none { it.index == want }) {
+                runCatching { st.scrollToItem(want) }
+            }
+            repeat(6) {
+                withFrameNanos { }
+                if (activeRowKey == row.key) return@launch
+                runCatching { requester(row.key).requestFocus() }
+            }
+            if (activeRowKey == row.key || st == null) return@launch
+            val first = st.firstVisibleItemIndex.coerceIn(0, (row.items.size - 1).coerceAtLeast(0))
+            indexState(row.key).intValue = first
+            repeat(6) {
+                withFrameNanos { }
+                if (activeRowKey == row.key) return@launch
+                runCatching { requester(row.key).requestFocus() }
+            }
+        }
     }
 
     // Stable callbacks (remembered wrappers over the latest implementation): a focus move
