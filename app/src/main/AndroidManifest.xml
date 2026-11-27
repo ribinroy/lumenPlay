@@ -18,6 +18,8 @@
         <intent>
             <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
         </intent>
+        <!-- Server link: see the calling LumenTV's signing certificate (package visibility). -->
+        <package android:name="com.ribin.lumentv" />
         <!-- About: open ribinroy.com / GitHub only if a browser is installed. -->
         <intent>
             <action android:name="android.intent.action.VIEW" />
@@ -25,14 +27,6 @@
             <data android:scheme="https" />
         </intent>
     </queries>
-
-    <!-- "Easy link": LumenTV requests this to read the configured servers from
-         ServerLinkProvider. Normal level because the two apps are signed with different
-         keys; the provider itself only answers LumenTV with a pinned signing certificate. -->
-    <permission
-        android:name="com.ribin.lumenplay.permission.READ_LINKED_SERVERS"
-        android:label="Read LumenPlay's media servers"
-        android:protectionLevel="normal" />
 
     <!-- usesCleartextTraffic=true as in LumenTV: Plex/Jellyfin on the LAN are usually plain
          http. Every request goes through :core's CleartextGuard, which refuses http:// to
@@ -82,13 +76,16 @@
             android:name=".update.UpdateInstallReceiver"
             android:exported="false" />
 
-        <!-- Read-only server link for LumenTV (call() only; caller package + signing
-             certificate are verified in code). -->
+        <!-- Read-only server link for LumenTV (call() only). The gate is in code: the caller
+             UID must be exactly com.ribin.lumentv signed with the pinned certificate.
+             No manifest permission on purpose: the apps use different keys, so it could only
+             be a normal-level custom permission, and Android drops that grant whenever
+             LumenPlay is reinstalled/updated after LumenTV (verified on the stick), which
+             silently broke the link while adding no security over the certificate pin. -->
         <provider
             android:name=".link.ServerLinkProvider"
             android:authorities="com.ribin.lumenplay.serverlink"
             android:exported="true"
-            android:grantUriPermissions="false"
-            android:permission="com.ribin.lumenplay.permission.READ_LINKED_SERVERS" />
+            android:grantUriPermissions="false" />
     </application>
 </manifest>

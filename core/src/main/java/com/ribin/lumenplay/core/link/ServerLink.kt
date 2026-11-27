@@ -17,7 +17,9 @@ import kotlinx.serialization.json.put
  * ([METHOD_GET_SERVERS]) with a Bundle holding [KEY_PAYLOAD] = the JSON produced by
  * [LinkCodec.encode]. The two apps are signed with DIFFERENT keys, so a signature
  * permission can't protect it; instead the provider checks the calling UID's package name
- * AND signing-certificate SHA-256 against [LinkTrust] pins and refuses everyone else.
+ * AND signing-certificate SHA-256 against [LinkTrust] pins and refuses everyone else. (A
+ * normal-level custom permission was tried and dropped: Android revokes its grant when the
+ * defining app is updated after the requester, and it added nothing over the pin.)
  *
  * The payload contains access tokens: never log it, never put it in a URL.
  */
@@ -33,12 +35,6 @@ object LinkContract {
     const val KEY_PAYLOAD = "payload"
     const val KEY_VERSION = "v"
     const val VERSION = 1
-
-    /**
-     * Custom permission LumenTV requests (protectionLevel normal: signature level can't work
-     * across two signing keys). It only documents intent — the real gate is [LinkTrust].
-     */
-    const val PERMISSION = "com.ribin.lumenplay.permission.READ_LINKED_SERVERS"
 
     /** The only app allowed to read the servers. */
     const val LUMENTV_PACKAGE = "com.ribin.lumentv"

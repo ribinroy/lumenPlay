@@ -9,11 +9,11 @@ import android.os.Binder
 import android.os.Bundle
 import android.util.Log
 import com.ribin.lumenplay.BuildConfig
-import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.link.LinkCodec
 import com.ribin.lumenplay.core.link.LinkContract
 import com.ribin.lumenplay.core.link.LinkTrust
 import com.ribin.lumenplay.core.link.toLinkedServers
+import com.ribin.lumenplay.core.store.ServerStore
 import kotlinx.coroutines.runBlocking
 import java.security.MessageDigest
 
@@ -28,6 +28,8 @@ import java.security.MessageDigest
  */
 class ServerLinkProvider : ContentProvider() {
 
+    private val store: ServerStore? by lazy { context?.let { ServerStore(it.applicationContext) } }
+
     override fun onCreate(): Boolean = true
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
@@ -37,17 +39,16 @@ class ServerLinkProvider : ContentProvider() {
             if (BuildConfig.DEV_LOGS) Log.w(TAG, "refused server link for uid $uid")
             throw SecurityException("Not allowed")
         }
-        val ctx = context ?: return null
-        val graph = (ctx.applicationContext as LumenPlayApp).graph
+        // Our own store, not the app graph: a provider call can arrive while
+        // Application.onCreate (which builds the graph) is still running on the main thread.
+        val store = store ?: return null
         // Binder thread, never the main thread: a short blocking read is fine here.
         if (method == LinkContract.METHOD_SERVER_KEYS) {
-            val keys = runBlocking { graph.serverStore.read() }.sessions
+            val keys = runBlocking { store.read() }.sessions
                 .map { "${it.server.kind.name.lowercase()}:${it.server.id}" }
             return Bundle().apply { putStringArrayList(LinkContract.KEY_SERVER_KEYS, ArrayList(keys)) }
         }
-        val payload = runBlocking {
-            graph.serverStore.read().toLinkedServers(graph.serverStore.deviceId())
-        }
+        val payload = runBlocking { store.read().toLinkedServers(store.deviceId()) }
         return Bundle().apply {
             putInt(LinkContract.KEY_VERSION, LinkContract.VERSION)
             putString(LinkContract.KEY_PAYLOAD, LinkCodec.encode(payload))
