@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ribin.lumenplay.BuildConfig
 import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.core.library.HomeRowKeys
 import com.ribin.lumenplay.core.library.HomeRowsConfig
 import com.ribin.lumenplay.core.library.HomeSnapshot
 import com.ribin.lumenplay.core.model.Server
@@ -54,6 +55,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /** Rows that already played their first-appearance stagger. */
     val revealedRows = HashSet<String>()
 
+    /** Home as the servers (or the cache) gave it; [state] shows it with local resume memory applied. */
+    private val raw = MutableStateFlow<HomeSnapshot?>(null)
+
     private var servers: StoredServers? = null
     private var config: HomeRowsConfig = HomeRowsConfig()
     private var loadJob: Job? = null
@@ -70,12 +74,16 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 if (first || serversChanged) {
                     first = false
                     val cached = graph.homeCache.read(tag(s))
-                    if (cached != null && _state.value.snapshot == null) {
-                        graph.snapshot.value = cached
-                        _state.update { it.copy(snapshot = cached) }
-                    }
+                    if (cached != null && raw.value == null) raw.value = cached
                 }
                 load()
+            }
+        }
+        // server rows + local resume memory (progress, Continue Watching) → what Home shows
+        viewModelScope.launch {
+            combine(raw, graph.resume.book) { r, b -> r?.let { b.overlay(it, continueWatchingAt(it)) } }.collect { snap ->
+                graph.snapshot.value = snap
+                _state.update { it.copy(snapshot = snap) }
             }
         }
         // Settings → Home (Up Next look-back / rewatching) changes what the servers return
@@ -94,7 +102,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun load() {
         val s = servers ?: return
-        if (s.isEmpty) { _state.update { it.copy(snapshot = null, loading = false) }; return }
+        if (s.isEmpty) { raw.value = null; _state.update { it.copy(loading = false) }; return }
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             _state.update { it.copy(loading = true) }
@@ -105,14 +113,20 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             val allFailed = sources.isNotEmpty() && snap.failedServers.size >= sources.size
             if (BuildConfig.DEV_LOGS) Log.i(TAG, "home loaded in ${lastLoadAt - t0} ms: " +
                 snap.rows.joinToString { "${it.key}=${it.items.size}" } + " failed=${snap.failedServers.map { it.kind }}")
-            val keepOld = allFailed && _state.value.snapshot?.isEmpty == false
+            val keepOld = allFailed && raw.value?.isEmpty == false
             if (!keepOld) {
-                graph.snapshot.value = snap
-                _state.update { it.copy(snapshot = snap) }
+                raw.value = snap
                 if (!allFailed) graph.homeCache.write(tag(s), snap)
             }
             _state.update { it.copy(loading = false, offline = allFailed) }
         }
+    }
+
+    /** Where Continue Watching goes among [snap]'s rows (configured order), or null if it is off. */
+    private fun continueWatchingAt(snap: HomeSnapshot): Int? {
+        val keys = config.enabledKeys(snap.libraries)
+        val at = keys.indexOf(HomeRowKeys.CONTINUE_WATCHING).takeIf { it >= 0 } ?: return null
+        return snap.rows.count { r -> keys.indexOf(r.key).let { it in 0 until at } }
     }
 
     private fun tag(s: StoredServers) = s.sessions.joinToString(",") { "${it.server.kind}:${it.server.id}" }

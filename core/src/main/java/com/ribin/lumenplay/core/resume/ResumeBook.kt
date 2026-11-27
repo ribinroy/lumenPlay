@@ -1,0 +1,266 @@
+package com.ribin.lumenplay.core.resume
+
+import com.ribin.lumenplay.core.library.CardStyle
+import com.ribin.lumenplay.core.library.HomeRow
+import com.ribin.lumenplay.core.library.HomeRowKeys
+import com.ribin.lumenplay.core.library.HomeRowKind
+import com.ribin.lumenplay.core.library.HomeSnapshot
+import com.ribin.lumenplay.core.library.MergedTitle
+import com.ribin.lumenplay.core.model.Artwork
+import com.ribin.lumenplay.core.model.ExternalIds
+import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.core.model.MediaVersion
+import com.ribin.lumenplay.core.model.Server
+import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.util.Js
+import com.ribin.lumenplay.core.util.arr
+import com.ribin.lumenplay.core.util.bool
+import com.ribin.lumenplay.core.util.int
+import com.ribin.lumenplay.core.util.long
+import com.ribin.lumenplay.core.util.obj
+import com.ribin.lumenplay.core.util.objects
+import com.ribin.lumenplay.core.util.str
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+
+/**
+ * What LumenPlay's own player last saw for one title: where playback stopped, whether it was
+ * finished, and when. Plex is read-only for this user, so this local record is the only
+ * place a Plex resume point from LumenPlay lives; for Jellyfin it complements the server.
+ *
+ * [item] is a lean snapshot (no cast / extra versions) — enough to draw a Continue Watching
+ * card and open the title again.
+ */
+data class ResumeEntry(
+    val item: MediaItem,
+    val positionMs: Long,
+    val durationMs: Long?,
+    val finished: Boolean,
+    val updatedAtMs: Long,
+) {
+    val key: String get() = item.key
+}
+
+/**
+ * Local resume memory: an immutable, LRU-capped set of [ResumeEntry] (newest first) plus
+ * the rules that merge it with what the servers say. Pure Kotlin (JVM-tested).
+ *
+ * Rules:
+ * - A local entry wins only when it is NEWER than the server's last-played time for that
+ *   item (someone may have watched further on another device since).
+ * - ≥ [FINISHED_FRACTION] of the runtime, or reaching the end, counts as finished.
+ * - Under [MIN_POSITION_MS] counts as "not started" (position 0).
+ */
+class ResumeBook private constructor(
+    /** Newest first; at most [capacity]. */
+    val entries: List<ResumeEntry>,
+    val capacity: Int,
+) {
+    private val byKey: Map<String, ResumeEntry> = entries.associateBy { it.key }
+
+    val isEmpty: Boolean get() = entries.isEmpty()
+
+    operator fun get(key: String): ResumeEntry? = byKey[key]
+
+    /** Record playback of [item] stopped at [positionMs]; [ended] = playback reached the end. */
+    fun record(item: MediaItem, positionMs: Long, durationMs: Long?, nowMs: Long, ended: Boolean = false): ResumeBook {
+        val d = durationMs?.takeIf { it > 0 } ?: item.durationMs?.takeIf { it > 0 }
+        val finished = ended || (d != null && positionMs >= d * FINISHED_FRACTION)
+        val pos = when {
+            finished -> 0L
+            positionMs < MIN_POSITION_MS -> 0L
+            else -> positionMs
+        }
+        val e = ResumeEntry(lean(item), pos, d, finished, nowMs)
+        return copyWith(listOf(e) + entries.filter { it.key != e.key })
+    }
+
+    fun remove(key: String): ResumeBook = if (key !in byKey) this else copyWith(entries.filter { it.key != key })
+
+    private fun copyWith(list: List<ResumeEntry>) =
+        ResumeBook(list.sortedByDescending { it.updatedAtMs }.take(capacity), capacity)
+
+    /** [item] with the local position / finished state applied when the local record is newer. */
+    fun apply(item: MediaItem): MediaItem {
+        val e = byKey[item.key] ?: return item
+        if (!isNewer(e, item)) return item
+        return item.copy(
+            resumePositionMs = e.positionMs,
+            played = if (e.finished) true else item.played && e.positionMs == 0L,
+            lastPlayedAtMs = e.updatedAtMs,
+            durationMs = item.durationMs ?: e.durationMs,
+        )
+    }
+
+    fun apply(t: MergedTitle): MergedTitle {
+        if (entries.isEmpty()) return t
+        val versions = t.versions.map(::apply)
+        val primary = versions.firstOrNull { it.key == t.primary.key } ?: apply(t.primary)
+        return if (primary == t.primary && versions == t.versions) t else MergedTitle(primary, versions)
+    }
+
+    /**
+     * Home with local resume memory applied: every card's progress follows the newer record;
+     * Continue Watching drops titles finished here and gains titles started here (newest
+     * first, one per show); Up Next drops what is now in progress or finished. When Continue
+     * Watching is enabled ([continueWatchingAt] = its index among the rows, by configured
+     * order) but the servers had nothing for it, the row is created.
+     */
+    fun overlay(snapshot: HomeSnapshot, continueWatchingAt: Int?): HomeSnapshot {
+        if (entries.isEmpty()) return snapshot
+        val rows = snapshot.rows.map { r -> r.copy(items = r.items.map(::apply)) }.toMutableList()
+        val cwIndex = rows.indexOfFirst { it.kind == HomeRowKind.CONTINUE_WATCHING }
+        val serverCw = if (cwIndex >= 0) rows[cwIndex].items else emptyList()
+        val present = serverCw.flatMap { t -> t.versions.map { it.key } }.toHashSet()
+        val local = entries.filter { !it.finished && it.positionMs > 0L && it.key !in present }
+            .map { MergedTitle(apply(it.item)) }
+        val cw = (serverCw + local)
+            .filter { it.primary.resumePositionMs > 0L && !it.primary.played }
+            .sortedByDescending { it.primary.lastPlayedAtMs ?: Long.MIN_VALUE }
+            .let { onePerShow(it) }
+            .take(CW_LIMIT)
+        val cwKeys = cw.flatMap { t -> t.versions.map { it.key } }.toHashSet()
+        val cwShows = cw.mapNotNull { showOf(it.primary) }.toHashSet()
+        for (i in rows.indices) {
+            val r = rows[i]
+            if (r.kind == HomeRowKind.UP_NEXT) {
+                rows[i] = r.copy(items = r.items.filter { t ->
+                    !t.primary.played && t.versions.none { it.key in cwKeys } && showOf(t.primary).let { it == null || it !in cwShows }
+                })
+            }
+        }
+        when {
+            cwIndex >= 0 -> rows[cwIndex] = rows[cwIndex].copy(items = cw)
+            continueWatchingAt != null && cw.isNotEmpty() -> rows.add(
+                continueWatchingAt.coerceIn(0, rows.size),
+                HomeRow(HomeRowKeys.CONTINUE_WATCHING, HomeRowKind.CONTINUE_WATCHING, "Continue Watching", null, CardStyle.LANDSCAPE, cw),
+            )
+        }
+        return snapshot.copy(rows = rows.filter { it.items.isNotEmpty() })
+    }
+
+    fun encode(): String = buildJsonObject {
+        put("v", 1)
+        putJsonArray("entries") {
+            entries.forEach { e ->
+                add(buildJsonObject {
+                    put("pos", e.positionMs)
+                    e.durationMs?.let { put("dur", it) }
+                    put("fin", e.finished)
+                    put("at", e.updatedAtMs)
+                    put("item", encodeItem(e.item))
+                })
+            }
+        }
+    }.toString()
+
+    companion object {
+        const val FINISHED_FRACTION = 0.90
+        const val MIN_POSITION_MS = 15_000L
+        const val CAPACITY = 300
+        private const val CW_LIMIT = 40
+
+        val EMPTY = ResumeBook(emptyList(), CAPACITY)
+
+        fun of(entries: List<ResumeEntry>, capacity: Int = CAPACITY) =
+            ResumeBook(entries.distinctBy { it.key }.sortedByDescending { it.updatedAtMs }.take(capacity), capacity)
+
+        /** Local record newer than the server's own last-played time for this item. */
+        fun isNewer(e: ResumeEntry, server: MediaItem): Boolean = e.updatedAtMs > (server.lastPlayedAtMs ?: Long.MIN_VALUE)
+
+        /** Lenient: anything unreadable is skipped, a broken file is an empty book. */
+        fun decode(text: String?, capacity: Int = CAPACITY): ResumeBook {
+            if (text.isNullOrBlank()) return EMPTY
+            val root = runCatching { Js.parseObject(text) }.getOrNull() ?: return EMPTY
+            val list = root.arr("entries")?.objects().orEmpty().mapNotNull { o ->
+                val item = o.obj("item")?.let(::decodeItem) ?: return@mapNotNull null
+                ResumeEntry(
+                    item = item,
+                    positionMs = o.long("pos")?.coerceAtLeast(0L) ?: 0L,
+                    durationMs = o.long("dur"),
+                    finished = o.bool("fin") ?: false,
+                    updatedAtMs = o.long("at") ?: return@mapNotNull null,
+                )
+            }
+            return of(list, capacity)
+        }
+
+        private fun showOf(i: MediaItem): String? =
+            if (i.type == MediaType.EPISODE) i.seriesId?.let { "${i.server.kind}:${i.server.id}:$it" } else null
+
+        /** Continue Watching shows one episode per show (the most recently played). */
+        private fun onePerShow(sorted: List<MergedTitle>): List<MergedTitle> {
+            val seen = HashSet<String>()
+            return sorted.filter { t -> showOf(t.primary)?.let { seen.add(it) } ?: true }
+        }
+
+        /** What a resume record keeps of an item (no cast, one version). */
+        private fun lean(i: MediaItem) = i.copy(people = emptyList(), versions = i.versions.take(1))
+
+        private fun JsonObjectBuilder.putArt(name: String, a: Artwork?) {
+            a ?: return
+            put(name, buildJsonObject { put("p", a.path); a.tag?.let { put("t", it) } })
+        }
+
+        private fun art(o: JsonObject?): Artwork? = o?.str("p")?.let { Artwork(it, o.str("t")) }
+
+        private fun encodeItem(i: MediaItem): JsonObject = buildJsonObject {
+            put("sk", i.server.kind.name); put("sid", i.server.id); put("sn", i.server.name)
+            put("id", i.id); put("type", i.type.name); put("title", i.title)
+            i.year?.let { put("year", it) }
+            i.overview?.let { put("ov", it) }
+            i.durationMs?.let { put("dur", it) }
+            putArt("poster", i.poster); putArt("backdrop", i.backdrop); putArt("still", i.still)
+            i.seriesTitle?.let { put("st", it) }
+            i.seriesId?.let { put("sid2", it) }
+            i.seasonNumber?.let { put("sn2", it) }
+            i.episodeNumber?.let { put("en", it) }
+            i.seasonId?.let { put("seid", it) }
+            if (i.genres.isNotEmpty()) put("genres", buildJsonArray { i.genres.take(3).forEach { add(it) } })
+            i.contentRating?.let { put("cr", it) }
+            i.libraryId?.let { put("lib", it) }
+            i.ids.imdb?.let { put("imdb", it) }
+            i.ids.tmdb?.let { put("tmdb", it) }
+            i.ids.tvdb?.let { put("tvdb", it) }
+            i.versions.firstOrNull()?.let { v ->
+                put("ver", buildJsonObject {
+                    v.resolution?.let { put("res", it) }; v.hdr?.let { put("hdr", it) }; v.audio?.let { put("au", it) }
+                })
+            }
+        }
+
+        private fun decodeItem(o: JsonObject): MediaItem? {
+            val kind = o.str("sk")?.let { k -> ServerKind.entries.firstOrNull { it.name == k } } ?: return null
+            val server = Server(kind, o.str("sid") ?: return null, o.str("sn") ?: kind.name)
+            val type = o.str("type")?.let { t -> MediaType.entries.firstOrNull { it.name == t } } ?: return null
+            return MediaItem(
+                server = server,
+                id = o.str("id") ?: return null,
+                type = type,
+                title = o.str("title") ?: "",
+                year = o.int("year"),
+                overview = o.str("ov"),
+                ids = ExternalIds(o.str("imdb"), o.str("tmdb"), o.str("tvdb")),
+                durationMs = o.long("dur"),
+                poster = art(o.obj("poster")),
+                backdrop = art(o.obj("backdrop")),
+                still = art(o.obj("still")),
+                seriesTitle = o.str("st"),
+                seriesId = o.str("sid2"),
+                seasonNumber = o.int("sn2"),
+                episodeNumber = o.int("en"),
+                seasonId = o.str("seid"),
+                genres = o.arr("genres")?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }.orEmpty(),
+                contentRating = o.str("cr"),
+                libraryId = o.str("lib"),
+                versions = o.obj("ver")?.let { v -> listOf(MediaVersion(resolution = v.str("res"), hdr = v.str("hdr"), audio = v.str("au"))) }.orEmpty(),
+            )
+        }
+    }
+}

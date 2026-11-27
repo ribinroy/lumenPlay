@@ -27,7 +27,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -76,7 +79,22 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     private val graph = (app as LumenPlayApp).graph
     val kind = BrowseKind.of(handle[Routes.ARG_KIND])
     private val _state = MutableStateFlow(BrowseUiState(kind = kind, sort = BrowseCache.lastSort[kind] ?: BrowseSort.ADDED))
-    val state: StateFlow<BrowseUiState> = _state.asStateFlow()
+    // re-map only when the titles or the book change: the grid keys its rows on the list instance
+    private var mappedFrom: Pair<List<MergedTitle>, com.ribin.lumenplay.core.resume.ResumeBook>? = null
+    private var mapped: List<MergedTitle> = emptyList()
+    /** Grid state with local resume memory applied to the cards (progress bars, watched). */
+    val state: StateFlow<BrowseUiState> = combine(_state, graph.resume.book, ::withResume)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, withResume(_state.value, graph.resume.book.value))
+
+    private fun withResume(s: BrowseUiState, b: com.ribin.lumenplay.core.resume.ResumeBook): BrowseUiState {
+        if (b.isEmpty) return s
+        val from = mappedFrom
+        if (from == null || from.first !== s.titles || from.second !== b) {
+            mapped = s.titles.map(b::apply)
+            mappedFrom = s.titles to b
+        }
+        return s.copy(titles = mapped)
+    }
 
     // ---- focus memory (read on (re)composition only) ----
     @Volatile var focusedIndex = 0

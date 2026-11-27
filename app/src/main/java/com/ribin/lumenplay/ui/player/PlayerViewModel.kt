@@ -154,6 +154,9 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     private var reportedStart = false
 
     private var stopped = false
+    /** This title really played (resume memory records nothing for a failed or unopened stream). */
+    private var everPlayed = false
+    private var lastResumeAt = 0L
     private var savedPosMs = 0L
     private var ticker: Job? = null
     private var noticeSeq = 0
@@ -183,13 +186,17 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         val s = session ?: return
         val r = repo ?: return
         _ui.update { it.copy(phase = PlayerPhase.LOADING, buffering = true, error = null, upNext = null, skip = null, firstFrame = false) }
-        val loaded = r.load(s, id).getOrElse { return fail("Couldn't load this title from ${s.server.name}.") }
+        val fromServer = r.load(s, id).getOrElse { return fail("Couldn't load this title from ${s.server.name}.") }
+        // local resume memory wins when it is newer than the server's last-played time
+        // (Plex never learns positions from LumenPlay: it is read-only)
+        val loaded = fromServer.copy(item = graph.resume.book.value.apply(fromServer.item))
         val src = pickSource(loaded) ?: return fail("This title has no playable file.")
         item = loaded
         source = src
         audio = TrackPicker.audio(src.audio, settings.audio, Locale.getDefault().language)
         subtitle = TrackPicker.subtitle(src.subtitles, audio, settings.subtitles, Locale.getDefault().language)
         next = null
+        everPlayed = false
         upNextDismissed = false
         autoSkipped.clear()
         val m = loaded.item
@@ -357,7 +364,9 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying) everPlayed = true
             if (reportedStart) report { r, st -> r.progress(st) }
+            if (!isPlaying) recordResume()
         }
 
         override fun onPlayerError(error: PlaybackException) = handleError(error)
@@ -385,6 +394,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     private fun onEnded() {
         report { r, st -> r.stopped(st) }
+        recordResume(ended = true)
         val n = next
         if (n != null && settings.playback.autoPlayNext && !upNextDismissed) playNext() else _ui.update { it.copy(phase = PlayerPhase.ENDED) }
     }
@@ -392,6 +402,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     fun playNext() {
         val n = next ?: return
         report { r, st -> r.stopped(st) }
+        if (player?.playbackState != Player.STATE_ENDED) recordResume() // (credits → ≥ 90 % = finished)
         stopPlexTranscode()
         reportedStart = false
         playSessionId = newId()
@@ -505,6 +516,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
                 tickSkip(pos)
                 tickUpNext(pos, dt, p.isPlaying)
                 if (reporter != null && p.isPlaying && now - lastReportAt > 10_000L) report { r, st -> r.progress(st) }
+                if (p.isPlaying && now - lastResumeAt > 10_000L) recordResume()
             }
         }
     }
@@ -544,6 +556,17 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         countdownLeftMs -= dt
         if (countdownLeftMs <= 0) playNext()
         else _ui.update { it.copy(upNext = cur.copy(remainingMs = countdownLeftMs)) }
+    }
+
+    // ── local resume memory (both servers; stays on the device) ───────────────────────
+
+    /** Remember where this title stopped. Only once it has actually played (not on a failed open). */
+    private fun recordResume(ended: Boolean = false) {
+        val it0 = item ?: return
+        if (!everPlayed || _ui.value.phase == PlayerPhase.ERROR) return
+        lastResumeAt = System.currentTimeMillis()
+        val d = durationMs().takeIf { it > 0 }
+        graph.resume.record(it0.item, if (ended) (d ?: mediaPositionMs()) else mediaPositionMs(), d, ended)
     }
 
     // ── Jellyfin progress (only when enabled; Plex never) ─────────────────────────────
@@ -595,6 +618,8 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     fun onStop() {
         val e = engine ?: return
         savedPosMs = mediaPositionMs()
+        recordResume()
+        graph.resume.flush()
         report { r, st -> r.stopped(st.copy(paused = true)) }
         reportedStart = false
         stopPlexTranscode()
@@ -626,6 +651,8 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     override fun onCleared() {
         report { r, st -> r.stopped(st) }
+        if (engine != null) recordResume()
+        graph.resume.flush()
         stopPlexTranscode()
         ticker?.cancel()
         engine?.let { it.player.removeListener(listener); it.release() }

@@ -17,6 +17,9 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -56,7 +59,6 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
     private val serverKey: String = handle[Routes.ARG_SERVER] ?: ""
     private val itemId: String = handle[Routes.ARG_ID] ?: ""
     private val _state = MutableStateFlow(DetailsUiState())
-    val state: StateFlow<DetailsUiState> = _state.asStateFlow()
     private var sources: List<LibrarySource> = emptyList()
 
     init {
@@ -67,6 +69,13 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
         }
         viewModelScope.launch { load() }
     }
+
+    /** Server data with LumenPlay's local resume memory applied (Play → Resume at the newer position). */
+    val state: StateFlow<DetailsUiState> = combine(_state, graph.resume.book, ::withResume)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, withResume(_state.value, graph.resume.book.value))
+
+    private fun withResume(s: DetailsUiState, b: com.ribin.lumenplay.core.resume.ResumeBook): DetailsUiState =
+        if (b.isEmpty) s else s.copy(versions = s.versions.map(b::apply), episodes = s.episodes.map(b::apply))
 
     private suspend fun load() {
         val servers = graph.serverStore.read()

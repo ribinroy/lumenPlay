@@ -37,9 +37,14 @@ class AppGraph(context: Context) {
     /** All user preferences (one DataStore, optimistic writes); Settings edits it. */
     val settingsStore = SettingsStore(app)
 
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Local resume memory written by LumenPlay's player (Plex is never written to). */
+    val resume = ResumeStore(app, appScope)
+
     init {
         // Settings → the app-wide UI flags (lightweight mode, nav chime), applied live.
-        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+        appScope.launch {
             settingsStore.state.collect { s ->
                 UiFlags.lightweight.value = s.display.lightweightMode
                 UiFlags.navSoundEnabled.value = s.sound.navSound
