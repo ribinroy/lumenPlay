@@ -95,6 +95,8 @@ data class PlayerUi(
     val stats: String? = null,
     /** A stream (re)load is in progress (spinner). */
     val buffering: Boolean = true,
+    /** The network / server dropped out: retrying (buffered video keeps playing). */
+    val reconnecting: Boolean = false,
 )
 
 /**
@@ -140,6 +142,9 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     @Volatile private var plexStreamSession: String? = null
     private var tracksApplied = false
     private var ioRetries = 0
+    /** When the current run of network failures began (elapsedRealtime; 0 = healthy). */
+    private var netSince = 0L
+    private var reconnectJob: Job? = null
     private var lastFailure: String? = null
 
     private var next: MediaItem? = null
@@ -271,7 +276,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         viewModelScope.launch { startAttempt(startMs, playWhenReady = true) }
     }
 
-    private suspend fun startAttempt(mediaPosMs: Long, playWhenReady: Boolean) {
+    private suspend fun startAttempt(mediaPosMs: Long, playWhenReady: Boolean, reconnecting: Boolean = false) {
         val s = session ?: return
         val r = repo ?: return
         val it0 = item ?: return
@@ -285,6 +290,12 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             val built = pre.mapCatching { r.stream(s, req) }
             val sp = built.getOrNull()
             if (sp == null) {
+                // server unreachable while reconnecting: wait and try the same plan again
+                val err = built.exceptionOrNull()
+                if (reconnecting && err !is ServerRefusedException && com.ribin.lumenplay.core.playback.NetworkRetry.isTransient(null, err)) {
+                    reconnect(mediaPosMs, playWhenReady)
+                    return
+                }
                 lastFailure = built.exceptionOrNull()?.let(::friendly)
                 if (BuildConfig.DEV_LOGS) Log.w(TAG, "attempt ${attempt.method} unavailable: ${built.exceptionOrNull()?.message}")
                 attemptIndex++
@@ -334,6 +345,10 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             .build()
         val e = PlayerEngine(getApplication(), c, emptyMap(), settings, PlayerEngine.passthroughFor(settings, caps.passthrough))
         e.player.addListener(listener)
+        e.onNetworkTrouble = { trouble ->
+            if (trouble) { if (netSince == 0L) netSince = android.os.SystemClock.elapsedRealtime(); setReconnecting(true) }
+            else if (reconnectJob?.isActive != true) { netSince = 0L; setReconnecting(false) }
+        }
         engine = e
         player = e.player
         return e
@@ -357,6 +372,8 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             when (state) {
                 Player.STATE_READY -> {
                     ioRetries = 0
+                    netSince = 0L
+                    setReconnecting(false)
                     _ui.update { it.copy(buffering = false) }
                     if (!reportedStart) { reportedStart = true; report { r, st -> r.started(st) } }
                 }
@@ -378,11 +395,18 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     private fun handleError(error: PlaybackException) {
         val pos = mediaPositionMs()
         if (BuildConfig.DEV_LOGS) Log.w(TAG, "player error ${error.errorCodeName} on ${spec?.method}", error)
+        val status = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
         val io = error.errorCode in PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED..PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
-            error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED
-        if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW || (io && ioRetries < 2)) {
-            ioRetries++
-            viewModelScope.launch { delay(800L * ioRetries); startAttempt(pos, playWhenReady = true) }
+            error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED ||
+            (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && com.ribin.lumenplay.core.playback.NetworkRetry.isTransient(status, null))
+        if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+            viewModelScope.launch { startAttempt(pos, playWhenReady = true) }
+            return
+        }
+        if (io) {
+            // the loader already retried the same URL; re-resolve it (new session / URL) at the
+            // exact position, with backoff, until the give-up window ends
+            reconnect(pos, player?.playWhenReady ?: true)
             return
         }
         lastFailure = friendly(error)
@@ -393,6 +417,31 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         } else {
             fail(lastFailure ?: "Playback failed.")
         }
+    }
+
+    /** Re-open the stream at [pos] after a network failure (backoff; error after [NetworkRetry.GIVE_UP_MS]). */
+    private fun reconnect(pos: Long, playWhenReady: Boolean) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (netSince == 0L) netSince = now
+        ioRetries++
+        val wait = com.ribin.lumenplay.core.playback.NetworkRetry.delayMs(ioRetries, now - netSince)
+        if (wait == null) {
+            setReconnecting(false)
+            netSince = 0L
+            return fail("Lost the connection to the server.")
+        }
+        if (BuildConfig.DEV_LOGS) Log.i(TAG, "reconnect #$ioRetries in ${wait}ms at ${pos}ms (failing for ${now - netSince}ms)")
+        setReconnecting(true)
+        reconnectJob?.cancel()
+        reconnectJob = viewModelScope.launch {
+            delay(wait)
+            stopPlexTranscode()
+            startAttempt(pos, playWhenReady, reconnecting = true)
+        }
+    }
+
+    private fun setReconnecting(on: Boolean) {
+        if (_ui.value.reconnecting != on) _ui.update { it.copy(reconnecting = on) }
     }
 
     private fun onEnded() {
@@ -658,6 +707,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         graph.resume.flush()
         stopPlexTranscode()
         ticker?.cancel()
+        reconnectJob?.cancel()
         engine?.let { it.player.removeListener(listener); it.release() }
         engine = null
         player = null

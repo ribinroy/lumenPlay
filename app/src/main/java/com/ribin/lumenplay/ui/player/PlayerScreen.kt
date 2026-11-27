@@ -248,6 +248,7 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit) {
             focused = (!osd.visible && !skipShown) || (osd.visible && osd.slot == Slot.UPNEXT),
         )
         NoticeToast(ui.notice, ui.noticeId)
+        ReconnectingPill(ui.reconnecting && ui.phase == PlayerPhase.PLAYING)
 
         TrackPanel(
             open = osd.panel != null,

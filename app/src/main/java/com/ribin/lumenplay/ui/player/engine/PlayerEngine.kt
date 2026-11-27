@@ -31,6 +31,10 @@ import com.ribin.lumenplay.core.prefs.AudioBoost
 import com.ribin.lumenplay.core.prefs.BufferSize
 import com.ribin.lumenplay.core.prefs.FrameRateMatch
 import com.ribin.lumenplay.core.prefs.PassthroughMode
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import com.ribin.lumenplay.core.playback.NetworkRetry
 import okhttp3.OkHttpClient
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -57,6 +61,41 @@ class PlayerEngine(
     private val trackSelector = DefaultTrackSelector(context)
     private var boost: LoudnessEnhancer? = null
     private var night: DynamicsProcessing? = null
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** Network trouble while loading: true = retrying (buffered video keeps playing), false = recovered. */
+    var onNetworkTrouble: ((Boolean) -> Unit)? = null
+
+    /**
+     * Rides out transient network failures (Wi-Fi blip, server restart): the loader keeps
+     * retrying with backoff for [NetworkRetry.LOADER_WINDOW_MS] while the buffer plays on;
+     * only then is the error fatal (the view model then re-resolves the stream). Everything
+     * else keeps Media3's default handling.
+     */
+    private val loadPolicy = object : DefaultLoadErrorHandlingPolicy() {
+        @Volatile private var failingSince = 0L
+
+        override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+            val e = info.exception
+            val status = (e as? HttpDataSource.InvalidResponseCodeException)?.responseCode
+            if (!NetworkRetry.isTransient(status, e)) {
+                return if (info.errorCount > DEFAULT_MIN_LOADABLE_RETRY_COUNT) C.TIME_UNSET else super.getRetryDelayMsFor(info)
+            }
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (failingSince == 0L) failingSince = now
+            main.post { onNetworkTrouble?.invoke(true) }
+            return NetworkRetry.delayMs(info.errorCount, now - failingSince, NetworkRetry.LOADER_WINDOW_MS) ?: C.TIME_UNSET
+        }
+
+        override fun getMinimumLoadableRetryCount(dataType: Int) = Int.MAX_VALUE
+
+        override fun onLoadTaskConcluded(loadTaskId: Long) {
+            if (failingSince != 0L) {
+                failingSince = 0L
+                main.post { onNetworkTrouble?.invoke(false) }
+            }
+        }
+    }
 
     init {
         val renderers = object : DefaultRenderersFactory(context) {
@@ -80,7 +119,7 @@ class PlayerEngine(
         player = ExoPlayer.Builder(context, renderers)
             .setTrackSelector(trackSelector)
             .setLoadControl(load)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource).setLoadErrorHandlingPolicy(loadPolicy))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setHandleAudioBecomingNoisy(true)
             .setVideoChangeFrameRateStrategy(
@@ -159,6 +198,8 @@ class PlayerEngine(
     }
 
     fun release() {
+        onNetworkTrouble = null
+        main.removeCallbacksAndMessages(null)
         runCatching { boost?.release() }
         boost = null
         runCatching { night?.release() }

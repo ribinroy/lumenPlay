@@ -344,3 +344,28 @@ fun clockTime(ms: Long): String {
     val s = total % 60
     return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
 }
+
+/**
+ * "Reconnecting…" while the stream rides out a network drop: a small glass pill, top-centre,
+ * with a softly breathing dot. Appears after 600 ms (a blip never flashes it), fades out on
+ * recovery.
+ */
+@Composable
+fun BoxScope.ReconnectingPill(show: Boolean) {
+    val light = LocalLightweight.current
+    val a by animateFloatAsState(if (show) 1f else 0f, tween(if (show) 260 else 220, delayMillis = if (show) 600 else 0, easing = Motion.EaseOut), label = "recoA")
+    if (a <= 0.001f) return
+    val t = rememberInfiniteTransition(label = "recoT")
+    val pulse by t.animateFloat(0.35f, 1f, infiniteRepeatable(tween(900, easing = Motion.EaseOut), RepeatMode.Reverse), label = "recoP")
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        Modifier.align(Alignment.TopCenter).padding(top = 30.dp).graphicsLayer { alpha = a; translationY = (1f - a) * -6.dp.toPx() }
+            .background(Color(0xB30A0C12), shape).border(1.dp, Color(0x1FFFFFFF), shape)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(Modifier.size(6.dp).graphicsLayer { alpha = if (light) 1f else pulse }.background(Color(0xFFE5B45C), CircleShape))
+        Txt("Reconnecting…", LumenType.style(11.sp, FontWeight.SemiBold, LumenColors.Text2))
+    }
+}
