@@ -43,10 +43,23 @@ _Captured in the debug-only demo mode: every title, poster, server and user belo
 
 ## Install
 
-Download the latest `lumenplay-<version>.apk` from
-[ribinroy/lumen-play-releases](https://github.com/ribinroy/lumen-play-releases/releases) and sideload it
-(e.g. `adb install lumenplay-<version>.apk`, or "Send files to TV" + a file manager). Later updates
-install from **Settings → About → Check for updates**.
+### On a TV (no computer, no USB debugging)
+1. On the Android TV / Google TV device, install **Downloader** (by AFTVnews) from the Play Store.
+2. Allow it to install apps: **Settings → Apps → Security & restrictions** (on some devices
+   **Device Preferences → Security**) → **Unknown sources** → turn on **Downloader**.
+3. Open Downloader and enter the APK link from the
+   [latest release](https://github.com/ribinroy/lumen-play-releases/releases/latest) (`lumenplay-<version>.apk`).
+   Tip: make a short link (e.g. bit.ly) first — much easier to type with a remote.
+4. Install, then open LumenPlay.
+5. Sign in with the on-screen codes: Plex at **plex.tv/link**, Jellyfin with **Quick Connect**.
+
+**Other ways**
+- **Send Files to TV** (Play Store) on your phone and the TV: send the APK over Wi-Fi, open it on the TV.
+- **USB stick**: copy the APK, plug it into the TV device and open it with a file manager
+  (e.g. File Commander, X-plore).
+- **From a computer**: `adb install lumenplay-<version>.apk`.
+
+**Updates** install from inside the app: **Settings → About → Check for updates**.
 
 Requires Android TV 9+ (API 28). Developed and tuned on a 2 GB waipu.tv stick.
 
