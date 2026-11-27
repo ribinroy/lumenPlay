@@ -1,0 +1,652 @@
+package com.ribin.lumenplay.ui.player
+
+import android.app.Application
+import android.util.Log
+import androidx.annotation.OptIn
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import com.ribin.lumenplay.BuildConfig
+import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.core.model.ServerSession
+import com.ribin.lumenplay.core.playback.AudioTrack
+import com.ribin.lumenplay.core.playback.DecisionInput
+import com.ribin.lumenplay.core.playback.DeviceCaps
+import com.ribin.lumenplay.core.playback.JellyfinReporter
+import com.ribin.lumenplay.core.playback.Marker
+import com.ribin.lumenplay.core.playback.PlayMethod
+import com.ribin.lumenplay.core.playback.PlaybackAttempt
+import com.ribin.lumenplay.core.playback.PlaybackDecider
+import com.ribin.lumenplay.core.playback.PlaybackItem
+import com.ribin.lumenplay.core.playback.PlaybackRepository
+import com.ribin.lumenplay.core.playback.PlaybackSource
+import com.ribin.lumenplay.core.playback.ResumePolicy
+import com.ribin.lumenplay.core.playback.ServerRefusedException
+import com.ribin.lumenplay.core.playback.SkipPlanner
+import com.ribin.lumenplay.core.playback.StartDecision
+import com.ribin.lumenplay.core.playback.StreamHttp
+import com.ribin.lumenplay.core.playback.StreamRequest
+import com.ribin.lumenplay.core.playback.StreamSpec
+import com.ribin.lumenplay.core.playback.SubtitleTrack
+import com.ribin.lumenplay.core.playback.TechLine
+import com.ribin.lumenplay.core.playback.TechLines
+import com.ribin.lumenplay.core.playback.TrackPicker
+import com.ribin.lumenplay.core.playback.UpNextPolicy
+import com.ribin.lumenplay.core.prefs.AppSettings
+import com.ribin.lumenplay.core.prefs.ResumeMode
+import com.ribin.lumenplay.ui.nav.Routes
+import com.ribin.lumenplay.ui.player.engine.DeviceCapsProbe
+import com.ribin.lumenplay.ui.player.engine.PlayerEngine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.Locale
+import java.util.UUID
+
+enum class PlayerPhase { LOADING, ASK_RESUME, PLAYING, ERROR, ENDED }
+
+data class UpNextUi(val item: MediaItem, val totalMs: Long, val remainingMs: Long, val counting: Boolean)
+
+data class PlayerUi(
+    val phase: PlayerPhase = PlayerPhase.LOADING,
+    val item: MediaItem? = null,
+    val title: String = "",
+    val subtitle: String? = null,
+    val tech: TechLine? = null,
+    val audioTracks: List<AudioTrack> = emptyList(),
+    val subtitleTracks: List<SubtitleTrack> = emptyList(),
+    val audio: AudioTrack? = null,
+    val subtitleTrack: SubtitleTrack? = null,
+    val chapters: List<com.ribin.lumenplay.core.playback.Chapter> = emptyList(),
+    val durationMs: Long = 0L,
+    val resumeAskMs: Long? = null,
+    /** Skip button (intro / credits…) the OSD may show, and whether it is in its own show window. */
+    val skip: Marker? = null,
+    val skipInWindow: Boolean = false,
+    val upNext: UpNextUi? = null,
+    val error: String? = null,
+    /** Transient one-line message (auto-skip, fallback switch). [noticeId] changes per message. */
+    val notice: String? = null,
+    val noticeId: Int = 0,
+    val firstFrame: Boolean = false,
+    /** A stream (re)load is in progress (spinner). */
+    val buffering: Boolean = true,
+)
+
+/**
+ * The player's brain: resolves the title on its server, picks version + tracks, decides
+ * direct play / stream / transcode (with fallbacks), owns the Media3 engine, and runs skip
+ * markers, Up Next, Jellyfin progress reports (only if enabled) and lifecycle (pause on
+ * background, release on stop, restore on return). Plex is never written to.
+ */
+@OptIn(UnstableApi::class)
+class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewModel(app) {
+    private val graph = (app as LumenPlayApp).graph
+    private val serverKey: String = handle[Routes.ARG_SERVER] ?: ""
+    private val requestedItemId: String = handle[Routes.ARG_ID] ?: ""
+    private val requestedPos: Long = handle.get<Long>(Routes.ARG_POS) ?: 0L
+
+    private val _ui = MutableStateFlow(PlayerUi())
+    val ui: StateFlow<PlayerUi> = _ui.asStateFlow()
+
+    /** The live player (Compose state: the video layer + OSD bind to it). */
+    var player by mutableStateOf<ExoPlayer?>(null)
+        private set
+
+    /** Trick-play previews for the scrubber (null until loaded / if the server has none). */
+    var thumbnails by mutableStateOf<Thumbnails?>(null)
+        private set
+
+    var settings: AppSettings = AppSettings.DEFAULT
+        private set
+
+    private var repo: PlaybackRepository? = null
+    private var session: ServerSession? = null
+    private var caps = DeviceCaps()
+    private var client: OkHttpClient? = null
+    private var engine: PlayerEngine? = null
+
+    private var item: PlaybackItem? = null
+    private var source: PlaybackSource? = null
+    private var audio: AudioTrack? = null
+    private var subtitle: SubtitleTrack? = null
+    private var attempts: List<PlaybackAttempt> = emptyList()
+    private var attemptIndex = 0
+    private var spec: StreamSpec? = null
+    @Volatile private var plexStreamSession: String? = null
+    private var tracksApplied = false
+    private var ioRetries = 0
+    private var lastFailure: String? = null
+
+    private var next: MediaItem? = null
+    private var upNextAt = Long.MAX_VALUE
+    private var upNextDismissed = false
+    private var countdownLeftMs = 0L
+    private val autoSkipped = HashSet<Marker>()
+
+    private var reporter: JellyfinReporter? = null
+    private var playSessionId = newId()
+    private var lastReportAt = 0L
+    private var reportedStart = false
+
+    private var stopped = false
+    private var savedPosMs = 0L
+    private var ticker: Job? = null
+    private var noticeSeq = 0
+
+    init {
+        viewModelScope.launch { start() }
+    }
+
+    // ── setup ─────────────────────────────────────────────────────────────────────────
+
+    private suspend fun start() {
+        settings = graph.settings.read()
+        val servers = graph.serverStore.read()
+        val s = servers.sessions.firstOrNull { Routes.serverKey(it.server) == serverKey }
+            ?: return fail("This server isn't set up any more. Add it again in Settings.")
+        session = s
+        repo = graph.playback()
+        caps = DeviceCapsProbe.get(getApplication())
+        val identity = graph.identity()
+        client = StreamHttp.client(s, identity, plexSessionId = { plexStreamSession })
+        reporter = repo!!.reporter(s, enabled = settings.servers.jellyfinReportProgress && servers.jellyfin?.capabilities?.canWrite == true)
+        if (BuildConfig.DEV_LOGS) Log.i(TAG, "caps: video=${caps.video.values.map { "${it.codec}:${it.maxWidth}x${it.maxHeight}${if (it.tenBit) "/10b" else ""}" }} hdr=${caps.displayHdr} dv=${caps.dolbyVisionProfiles} audio=${caps.audioDecoders} pt=${caps.passthrough} ch=${caps.maxPcmChannels}")
+        loadItem(requestedItemId, requestedPos, resumeMode = settings.playback.resume)
+    }
+
+    private suspend fun loadItem(id: String, routePos: Long, resumeMode: ResumeMode) {
+        val s = session ?: return
+        val r = repo ?: return
+        _ui.update { it.copy(phase = PlayerPhase.LOADING, buffering = true, error = null, upNext = null, skip = null, firstFrame = false) }
+        val loaded = r.load(s, id).getOrElse { return fail("Couldn't load this title from ${s.server.name}.") }
+        val src = pickSource(loaded) ?: return fail("This title has no playable file.")
+        item = loaded
+        source = src
+        audio = TrackPicker.audio(src.audio, settings.audio, Locale.getDefault().language)
+        subtitle = TrackPicker.subtitle(src.subtitles, audio, settings.subtitles, Locale.getDefault().language)
+        next = null
+        upNextDismissed = false
+        autoSkipped.clear()
+        val m = loaded.item
+        val duration = src.durationMs ?: m.durationMs ?: 0L
+        upNextAt = if (duration > 0) UpNextPolicy.triggerAt(duration, loaded.markers, settings.playback.autoPlayCountdownSec) else Long.MAX_VALUE
+        _ui.update {
+            it.copy(
+                item = m,
+                title = if (m.type == MediaType.EPISODE) m.seriesTitle ?: m.title else m.title,
+                subtitle = when (m.type) {
+                    MediaType.EPISODE -> listOfNotNull(
+                        m.seasonNumber?.let { s -> "S$s" }, m.episodeNumber?.let { e -> "E$e" }, m.title.takeIf { t -> t.isNotBlank() },
+                    ).joinToString(" · ").ifBlank { null }
+                    else -> listOfNotNull(m.year?.toString(), m.contentRating).joinToString(" · ").ifBlank { null }
+                },
+                audioTracks = src.audio,
+                subtitleTracks = src.subtitles,
+                audio = audio,
+                subtitleTrack = subtitle,
+                chapters = loaded.chapters,
+                durationMs = duration,
+            )
+        }
+        thumbnails?.close()
+        thumbnails = client?.let { c -> Thumbnails.create(c, s.baseUrl, src.trickplay, loaded.chapters) }
+        if (m.type == MediaType.EPISODE) viewModelScope.launch { next = r.nextEpisode(s, m).getOrNull() }
+
+        when (val d = ResumePolicy.start(routePos, m.resumePositionMs, duration.takeIf { it > 0 }, resumeMode)) {
+            is StartDecision.At -> play(d.positionMs)
+            is StartDecision.Ask -> _ui.update { it.copy(phase = PlayerPhase.ASK_RESUME, resumeAskMs = d.resumeMs, buffering = false) }
+        }
+    }
+
+    /** Best version for this device: one that direct-plays, then the tallest picture. */
+    private fun pickSource(p: PlaybackItem): PlaybackSource? {
+        val kind = session?.server?.kind ?: return p.sources.firstOrNull()
+        return p.sources.maxWithOrNull(
+            compareBy<PlaybackSource>(
+                { src ->
+                    val a = TrackPicker.audio(src.audio, settings.audio, Locale.getDefault().language)
+                    val first = PlaybackDecider.plan(DecisionInput(kind, src, a, null, caps, settings.playback, settings.audio, settings.subtitles, isLocal())).first()
+                    when { first.bestEffort -> 0; first.method == PlayMethod.DIRECT_PLAY -> 3; first.method == PlayMethod.DIRECT_STREAM -> 2; else -> 1 }
+                },
+                { it.height ?: 0 },
+                { -it.index },
+            ),
+        )
+    }
+
+    fun answerResume(resume: Boolean) {
+        val at = _ui.value.resumeAskMs ?: 0L
+        _ui.update { it.copy(resumeAskMs = null) }
+        play(if (resume) at else 0L)
+    }
+
+    // ── playing ───────────────────────────────────────────────────────────────────────
+
+    private fun isLocal() = session?.let { PlaybackRepository.isLocal(it) } ?: true
+
+    private fun decisionInput() = DecisionInput(
+        session!!.server.kind, source!!, audio, subtitle, caps, settings.playback, settings.audio, settings.subtitles, isLocal(),
+    )
+
+    private fun play(startMs: Long) {
+        attempts = PlaybackDecider.plan(decisionInput())
+        attemptIndex = 0
+        lastFailure = null
+        _ui.update { it.copy(phase = PlayerPhase.PLAYING) }
+        viewModelScope.launch { startAttempt(startMs, playWhenReady = true) }
+    }
+
+    private suspend fun startAttempt(mediaPosMs: Long, playWhenReady: Boolean) {
+        val s = session ?: return
+        val r = repo ?: return
+        val it0 = item ?: return
+        val src = source ?: return
+        _ui.update { it.copy(buffering = true) }
+        while (attemptIndex < attempts.size) {
+            val attempt = attempts[attemptIndex]
+            val sid = newId()
+            val req = StreamRequest(it0, src, attempt, audio, subtitle, mediaPosMs, sid, isLocal())
+            val pre = r.preflight(s, req)
+            val built = pre.mapCatching { r.stream(s, req) }
+            val sp = built.getOrNull()
+            if (sp == null) {
+                lastFailure = built.exceptionOrNull()?.let(::friendly)
+                if (BuildConfig.DEV_LOGS) Log.w(TAG, "attempt ${attempt.method} unavailable: ${built.exceptionOrNull()?.message}")
+                attemptIndex++
+                continue
+            }
+            plexStreamSession = if (sp.method == PlayMethod.DIRECT_PLAY) null else sid
+            if (sp.sessionId != null && sp.method != PlayMethod.DIRECT_PLAY) playSessionId = sp.sessionId!!
+            spec = sp
+            val e = engine ?: createEngine()
+            extraHeaders = r.streamHeaders(s, req)
+            tracksApplied = false
+            e.open(sp, mediaPosMs - sp.startOffsetMs, playWhenReady, subtitleForStream(attempt), audio)
+            _ui.update { it.copy(tech = TechLines.describe(s.server.kind, src, attempt, caps)) }
+            if (BuildConfig.DEV_LOGS) Log.i(TAG, "playing ${sp.method} at ${mediaPosMs}ms reasons=${attempt.reasons} bestEffort=${attempt.bestEffort}")
+            ensureTicker()
+            return
+        }
+        fail(lastFailure ?: "This video can't be played on this device.")
+    }
+
+    /** The subtitle the player itself renders for this attempt (burned-in ones are in the picture). */
+    private fun subtitleForStream(a: PlaybackAttempt): SubtitleTrack? = if (a.burnSubtitle != null) null else subtitle
+
+    @Volatile private var extraHeaders: Map<String, String> = emptyMap()
+
+    private fun createEngine(): PlayerEngine {
+        val c = client!!.newBuilder()
+            .addInterceptor { chain ->
+                val req = chain.request()
+                val base = session?.baseUrl?.toHttpUrlOrNull()
+                val h = extraHeaders
+                if (h.isEmpty() || base == null || req.url.host != base.host || req.url.port != base.port) chain.proceed(req)
+                else chain.proceed(req.newBuilder().apply { h.forEach { (k, v) -> header(k, v) } }.build())
+            }
+            .build()
+        val e = PlayerEngine(getApplication(), c, emptyMap(), settings, PlayerEngine.passthroughFor(settings, caps.passthrough))
+        e.player.addListener(listener)
+        engine = e
+        player = e.player
+        return e
+    }
+
+    private val listener = object : Player.Listener {
+        override fun onTracksChanged(tracks: Tracks) {
+            val e = engine ?: return
+            val a = attempts.getOrNull(attemptIndex) ?: return
+            if (tracksApplied || tracks.groups.isEmpty()) return
+            tracksApplied = true
+            val ok = e.applyTracks(tracks, audio, subtitleForStream(a))
+            if (!ok && BuildConfig.DEV_LOGS) Log.w(TAG, "track mapping incomplete (audio=${audio?.id} sub=${subtitle?.id})")
+        }
+
+        override fun onRenderedFirstFrame() {
+            _ui.update { it.copy(firstFrame = true) }
+        }
+
+        override fun onPlaybackStateChanged(state: Int) {
+            when (state) {
+                Player.STATE_READY -> {
+                    ioRetries = 0
+                    _ui.update { it.copy(buffering = false) }
+                    if (!reportedStart) { reportedStart = true; report { r, st -> r.started(st) } }
+                }
+                Player.STATE_BUFFERING -> _ui.update { it.copy(buffering = true) }
+                Player.STATE_ENDED -> onEnded()
+                else -> Unit
+            }
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (reportedStart) report { r, st -> r.progress(st) }
+        }
+
+        override fun onPlayerError(error: PlaybackException) = handleError(error)
+    }
+
+    private fun handleError(error: PlaybackException) {
+        val pos = mediaPositionMs()
+        if (BuildConfig.DEV_LOGS) Log.w(TAG, "player error ${error.errorCodeName} on ${spec?.method}", error)
+        val io = error.errorCode in PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED..PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
+            error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED
+        if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW || (io && ioRetries < 2)) {
+            ioRetries++
+            viewModelScope.launch { delay(800L * ioRetries); startAttempt(pos, playWhenReady = true) }
+            return
+        }
+        lastFailure = friendly(error)
+        if (attemptIndex < attempts.lastIndex) {
+            attemptIndex++
+            notice("Switching to ${attempts[attemptIndex].method.label.lowercase()}…")
+            viewModelScope.launch { startAttempt(pos, playWhenReady = true) }
+        } else {
+            fail(lastFailure ?: "Playback failed.")
+        }
+    }
+
+    private fun onEnded() {
+        report { r, st -> r.stopped(st) }
+        val n = next
+        if (n != null && settings.playback.autoPlayNext && !upNextDismissed) playNext() else _ui.update { it.copy(phase = PlayerPhase.ENDED) }
+    }
+
+    fun playNext() {
+        val n = next ?: return
+        report { r, st -> r.stopped(st) }
+        stopPlexTranscode()
+        reportedStart = false
+        playSessionId = newId()
+        engine?.player?.stop()
+        _ui.update { it.copy(upNext = null, firstFrame = false) }
+        viewModelScope.launch {
+            val mode = if (settings.playback.resume == ResumeMode.START_OVER) ResumeMode.START_OVER else ResumeMode.RESUME
+            loadItem(n.id, ResumePolicy.AUTO, mode)
+        }
+    }
+
+    fun dismissUpNext() {
+        upNextDismissed = true
+        _ui.update { it.copy(upNext = null) }
+    }
+
+    // ── transport ─────────────────────────────────────────────────────────────────────
+
+    fun mediaPositionMs(): Long = (spec?.startOffsetMs ?: 0L) + (player?.currentPosition ?: savedPosMs - (spec?.startOffsetMs ?: 0L))
+
+    fun bufferedPositionMs(): Long = (spec?.startOffsetMs ?: 0L) + (player?.bufferedPosition ?: 0L)
+
+    fun durationMs(): Long {
+        val d = _ui.value.durationMs
+        if (d > 0) return d
+        val p = player?.duration ?: return 0L
+        return if (p > 0) p + (spec?.startOffsetMs ?: 0L) else 0L
+    }
+
+    fun togglePlay() {
+        val p = player ?: return
+        if (p.playbackState == Player.STATE_ENDED) { seekTo(0L); p.play(); return }
+        if (p.playWhenReady) p.pause() else p.play()
+    }
+
+    fun seekTo(targetMs: Long) {
+        val p = player ?: return
+        val sp = spec ?: return
+        val d = durationMs()
+        val t = if (d > 0) targetMs.coerceIn(0L, (d - 1_000L).coerceAtLeast(0L)) else targetMs.coerceAtLeast(0L)
+        if (t < upNextAt) {
+            upNextDismissed = false
+            if (_ui.value.upNext != null) _ui.update { it.copy(upNext = null) }
+        }
+        if (sp.seekByRestart) {
+            val rel = t - sp.startOffsetMs
+            if (rel >= 0 && rel <= p.bufferedPosition) p.seekTo(rel)
+            else {
+                stopPlexTranscode()
+                viewModelScope.launch { startAttempt(t, playWhenReady = p.playWhenReady) }
+            }
+        } else {
+            p.seekTo(t - sp.startOffsetMs)
+        }
+        if (reportedStart) report { r, st -> r.progress(st.copy(positionMs = t)) }
+    }
+
+    fun skipMarker() {
+        val m = _ui.value.skip ?: return
+        seekTo(SkipPlanner.target(m, durationMs().takeIf { it > 0 }))
+        _ui.update { it.copy(skip = null) }
+    }
+
+    // ── tracks ────────────────────────────────────────────────────────────────────────
+
+    fun selectAudio(t: AudioTrack) {
+        if (t.id == audio?.id) return
+        audio = t
+        _ui.update { it.copy(audio = t) }
+        applyOrReload()
+    }
+
+    fun selectSubtitle(t: SubtitleTrack?) {
+        if (t?.id == subtitle?.id) return
+        subtitle = t
+        _ui.update { it.copy(subtitleTrack = t) }
+        applyOrReload()
+    }
+
+    /** Switch inside the current stream when it can (direct play), else re-plan at this position. */
+    private fun applyOrReload() {
+        val e = engine ?: return
+        val sp = spec ?: return
+        val replan = PlaybackDecider.plan(decisionInput())
+        val sub = subtitle
+        val inStream = sp.method == PlayMethod.DIRECT_PLAY && replan.first().method == PlayMethod.DIRECT_PLAY &&
+            (sub == null || !sub.external || sp.sidecars.any { it.trackId == sub.id })
+        if (inStream && e.applyTracks(e.player.currentTracks, audio, sub)) return
+        val pos = mediaPositionMs()
+        val wasPlaying = e.player.playWhenReady
+        stopPlexTranscode()
+        attempts = replan
+        attemptIndex = 0
+        viewModelScope.launch { startAttempt(pos, wasPlaying) }
+    }
+
+    // ── ticker: skip markers, Up Next, progress reports ───────────────────────────────
+
+    private fun ensureTicker() {
+        if (ticker?.isActive == true) return
+        ticker = viewModelScope.launch {
+            var last = System.currentTimeMillis()
+            while (isActive) {
+                delay(250)
+                val now = System.currentTimeMillis()
+                val dt = now - last
+                last = now
+                val p = player ?: continue
+                if (_ui.value.phase != PlayerPhase.PLAYING) continue
+                val pos = mediaPositionMs()
+                tickSkip(pos)
+                tickUpNext(pos, dt, p.isPlaying)
+                if (reporter != null && p.isPlaying && now - lastReportAt > 10_000L) report { r, st -> r.progress(st) }
+            }
+        }
+    }
+
+    private fun tickSkip(pos: Long) {
+        val it0 = item ?: return
+        val d = durationMs().takeIf { it > 0 }
+        val prompt = SkipPlanner.active(it0.markers, pos, settings.playback, next != null, d)
+        if (prompt != null && prompt.auto) {
+            if (autoSkipped.add(prompt.marker)) {
+                seekTo(SkipPlanner.target(prompt.marker, d))
+                notice("Skipped ${prompt.marker.kind.name.lowercase()}")
+            }
+            if (_ui.value.skip != null) _ui.update { it.copy(skip = null) }
+            return
+        }
+        val marker = prompt?.marker
+        val inWindow = prompt != null && SkipPlanner.buttonVisible(prompt, pos)
+        if (marker != _ui.value.skip || inWindow != _ui.value.skipInWindow) _ui.update { it.copy(skip = marker, skipInWindow = inWindow) }
+    }
+
+    private fun tickUpNext(pos: Long, dt: Long, playing: Boolean) {
+        val n = next
+        val cur = _ui.value.upNext
+        if (n == null || upNextDismissed || pos < upNextAt) {
+            if (cur != null) _ui.update { it.copy(upNext = null) }
+            return
+        }
+        val total = settings.playback.autoPlayCountdownSec * 1000L
+        val auto = settings.playback.autoPlayNext
+        if (cur == null) {
+            countdownLeftMs = total
+            _ui.update { it.copy(upNext = UpNextUi(n, total, total, auto)) }
+            return
+        }
+        if (!auto || !playing) return
+        countdownLeftMs -= dt
+        if (countdownLeftMs <= 0) playNext()
+        else _ui.update { it.copy(upNext = cur.copy(remainingMs = countdownLeftMs)) }
+    }
+
+    // ── Jellyfin progress (only when enabled; Plex never) ─────────────────────────────
+
+    private fun report(block: suspend (JellyfinReporter, JellyfinReporter.State) -> Result<Unit>) {
+        val r = reporter ?: return
+        val st = reportState() ?: return
+        lastReportAt = System.currentTimeMillis()
+        viewModelScope.launch(Dispatchers.IO + NonCancellable) { block(r, st) }
+    }
+
+    private fun reportState(): JellyfinReporter.State? {
+        val it0 = item ?: return null
+        val src = source ?: return null
+        val sp = spec ?: return null
+        return JellyfinReporter.State(
+            itemId = it0.item.id,
+            mediaSourceId = src.id,
+            playSessionId = playSessionId,
+            positionMs = mediaPositionMs(),
+            paused = player?.isPlaying != true,
+            method = sp.method,
+            audioIndex = audio?.serverIndex,
+            subtitleIndex = subtitle?.serverIndex,
+        )
+    }
+
+    /** Plex: end a server transcode we started (GET /video/:/transcode/universal/stop). */
+    private fun stopPlexTranscode() {
+        val sid = plexStreamSession ?: return
+        val s = session ?: return
+        val c = client ?: return
+        if (s.server.kind != com.ribin.lumenplay.core.model.ServerKind.PLEX) return
+        plexStreamSession = null
+        val url = s.baseUrl.toHttpUrlOrNull()?.newBuilder()?.addPathSegments("video/:/transcode/universal/stop")
+            ?.addQueryParameter("session", sid)?.build() ?: return
+        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
+            runCatching { c.newCall(Request.Builder().url(url).get().build()).execute().close() }
+        }
+    }
+
+    // ── lifecycle ─────────────────────────────────────────────────────────────────────
+
+    fun onPause() {
+        player?.pause()
+    }
+
+    /** App in background: remember where we are and free the decoders. */
+    fun onStop() {
+        val e = engine ?: return
+        savedPosMs = mediaPositionMs()
+        report { r, st -> r.stopped(st.copy(paused = true)) }
+        reportedStart = false
+        stopPlexTranscode()
+        e.player.removeListener(listener)
+        e.release()
+        engine = null
+        player = null
+        stopped = true
+    }
+
+    /** Back in the foreground: rebuild at the saved position, paused (OSD shows). */
+    fun onStart() {
+        if (!stopped) return
+        stopped = false
+        if (_ui.value.phase != PlayerPhase.PLAYING || source == null) return
+        viewModelScope.launch { startAttempt(savedPosMs, playWhenReady = false) }
+    }
+
+    fun notice(text: String) {
+        noticeSeq++
+        _ui.update { it.copy(notice = text, noticeId = noticeSeq) }
+    }
+
+    private fun fail(message: String) {
+        if (BuildConfig.DEV_LOGS) Log.w(TAG, "fail: $message")
+        engine?.player?.stop()
+        _ui.update { it.copy(phase = PlayerPhase.ERROR, error = message, buffering = false) }
+    }
+
+    override fun onCleared() {
+        report { r, st -> r.stopped(st) }
+        stopPlexTranscode()
+        ticker?.cancel()
+        engine?.let { it.player.removeListener(listener); it.release() }
+        engine = null
+        player = null
+        thumbnails?.close()
+    }
+
+    private fun friendly(t: Throwable): String = when {
+        t is ServerRefusedException -> "The server can't convert this video: ${t.message}"
+        t is PlaybackException -> when (t.errorCode) {
+            PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+            PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
+            PlaybackException.ERROR_CODE_DECODING_FAILED,
+            PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+            PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED -> "This device can't decode this video."
+            PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+            PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+            PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED -> "The file's format isn't supported."
+            PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> when ((t.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode) {
+                401, 403 -> "The server refused access. Sign in again in Settings."
+                404 -> "The file is missing on the server."
+                else -> "The server returned an error."
+            }
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "Lost the connection to the server."
+            PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
+            PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED -> "The audio format isn't supported by this device."
+            else -> "Playback failed (${t.errorCodeName.removePrefix("ERROR_CODE_").lowercase().replace('_', ' ')})."
+        }
+        else -> t.message ?: "Playback failed."
+    }
+
+    private companion object {
+        const val TAG = "LumenPlayer"
+        fun newId() = UUID.randomUUID().toString().replace("-", "").take(20)
+    }
+}

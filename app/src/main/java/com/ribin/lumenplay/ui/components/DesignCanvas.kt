@@ -20,8 +20,13 @@ import com.ribin.lumenplay.ui.theme.LumenColors
  * Every screen lays out in canvas dp.
  */
 @Composable
-fun DesignCanvas(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
-    BoxWithConstraints(modifier.fillMaxSize().background(LumenColors.Bg), contentAlignment = Alignment.Center) {
+fun DesignCanvas(
+    modifier: Modifier = Modifier,
+    /** Transparent while the player shows video underneath (see ui/player/VideoHost). */
+    background: androidx.compose.ui.graphics.Color = LumenColors.Bg,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    BoxWithConstraints(modifier.fillMaxSize().background(background), contentAlignment = Alignment.Center) {
         val scale = minOf(maxWidth / Grid.W, maxHeight / Grid.H)
         Box(
             Modifier

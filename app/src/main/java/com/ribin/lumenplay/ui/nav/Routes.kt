@@ -23,7 +23,13 @@ object Routes {
 
     fun details(item: MediaItem) = "details/${Uri.encode(serverKey(item.server))}/${Uri.encode(item.id)}"
 
-    /** Play [item] (the chosen version) from [positionMs] (0 = from the start). */
+    /**
+     * Play [item] (the chosen version) from [positionMs] (0 = from the start). Pass
+     * [POS_AUTO] to apply Settings → Resume to the saved position (may ask first).
+     */
     fun player(item: MediaItem, positionMs: Long) =
-        "player/${Uri.encode(serverKey(item.server))}/${Uri.encode(item.id)}?pos=${positionMs.coerceAtLeast(0L)}"
+        "player/${Uri.encode(serverKey(item.server))}/${Uri.encode(item.id)}?pos=${positionMs.coerceAtLeast(POS_AUTO)}"
+
+    /** "Use the saved position and the Resume preference" (see core ResumePolicy.AUTO). */
+    const val POS_AUTO = -1L
 }

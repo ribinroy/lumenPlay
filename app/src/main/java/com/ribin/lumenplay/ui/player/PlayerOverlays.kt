@@ -1,0 +1,346 @@
+package com.ribin.lumenplay.ui.player
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.ui.components.Format
+import com.ribin.lumenplay.ui.components.LocalArtwork
+import com.ribin.lumenplay.ui.components.Txt
+import com.ribin.lumenplay.ui.theme.LocalLightweight
+import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.ui.theme.LumenType
+import com.ribin.lumenplay.ui.theme.Motion
+
+/** Shared dark-glass sheet look (LumenTV CardMenu). */
+private val SheetBrush = Brush.verticalGradient(listOf(Color(0xFF1A2130), Color(0xFF11161F)))
+private val SheetShape = RoundedCornerShape(18.dp)
+
+/** Backdrop + black, shown until the first video frame renders, then faded out (§7 Details → Player). */
+@Composable
+fun BoxScope.Cover(item: MediaItem?, show: Boolean) {
+    val alpha by animateFloatAsState(if (show) 1f else 0f, tween(if (show) 1 else 320, easing = Motion.EaseOut), label = "cover")
+    if (alpha <= 0.001f) return
+    Box(Modifier.matchParentSize().graphicsLayer { this.alpha = alpha }.background(Color.Black)) {
+        val ctx = LocalContext.current
+        val resolver = LocalArtwork.current
+        val art = item?.backdrop ?: item?.still
+        val req = remember(item?.key, art) { item?.let { resolver.coil(ctx, it.server, art, 1280, 720) } }
+        if (req != null) {
+            AsyncImage(req, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize().graphicsLayer { this.alpha = 0.38f })
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color(0x66000000), Color(0xCC000000)))))
+        }
+    }
+}
+
+/** Single-arc spinner (900 ms linear rotation — cheap), shown after a short delay. */
+@Composable
+fun BoxScope.Spinner(show: Boolean) {
+    val a by animateFloatAsState(if (show) 1f else 0f, tween(if (show) 300 else 180, delayMillis = if (show) 350 else 0), label = "spin")
+    if (a <= 0.001f) return
+    val t = rememberInfiniteTransition(label = "spinT")
+    val rot by t.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "rot")
+    Canvas(Modifier.align(Alignment.Center).size(30.dp).graphicsLayer { alpha = a; rotationZ = rot }) {
+        drawArc(Color.White.copy(alpha = 0.9f), 0f, 270f, false, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round))
+    }
+}
+
+/** Centred play/pause glyph that pulses once (scale 0.9 → 1.15, alpha 0.8 → 0, 450 ms) — §9. */
+@Composable
+fun BoxScope.PulseGlyph(trigger: Int, playing: Boolean) {
+    if (trigger == 0) return
+    val light = LocalLightweight.current
+    val p = remember { Animatable(1f) }
+    LaunchedEffect(trigger) { p.snapTo(0f); p.animateTo(1f, tween(if (light) 250 else 450, easing = Motion.EaseOut)) }
+    val v = p.value
+    if (v >= 1f) return
+    val scale = if (light) 1f else 0.9f + 0.25f * v
+    Box(
+        Modifier.align(Alignment.Center).size(84.dp).graphicsLayer { scaleX = scale; scaleY = scale; alpha = 0.8f * (1f - v) }
+            .background(Color(0x59000000), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(34.dp)) { drawGlyph(if (playing) PlayerGlyph.PLAY else PlayerGlyph.PAUSE, Color.White) }
+    }
+}
+
+/** "Skip intro" pill. [armed] = the one OK acts on (focused look). Rises above the scrubber with the OSD. */
+@Composable
+fun BoxScope.SkipButton(label: String?, armed: Boolean, osdVisible: Boolean) {
+    val shown by animateFloatAsState(if (label != null) 1f else 0f, tween(if (label != null) 200 else 260), label = "skipA")
+    val y by animateFloatAsState(if (osdVisible) 380f else 466f, Motion.springRow(), label = "skipY")
+    val f by animateFloatAsState(if (armed) 1f else 0f, tween(110), label = "skipF")
+    val scale by animateFloatAsState(if (armed) 1.06f else 1f, Motion.springPress(), label = "skipS")
+    if (shown <= 0.001f) return
+    val text = remember { mutableLabel() }
+    if (label != null) text.value = label
+    val fg = lerp(Color(0xFFE6EAF2), LumenColors.OnLight, f)
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        Modifier.align(Alignment.TopEnd).padding(end = 48.dp).offset(y = y.dp)
+            .graphicsLayer { alpha = shown; scaleX = scale; scaleY = scale; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f) }
+            .height(36.dp)
+            .background(lerp(Color(0x29000000), Color.White, f), shape)
+            .border(1.dp, lerp(Color(0x40FFFFFF), Color.White, f), shape)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Txt(text.value, LumenType.Button.copy(color = fg, fontSize = 13.sp))
+        Canvas(Modifier.size(12.dp)) { drawGlyph(PlayerGlyph.NEXT, fg) }
+    }
+}
+
+private class LabelHolder(var value: String)
+private fun mutableLabel() = LabelHolder("")
+
+/** Up Next card (mock `.next`): still, "UP NEXT", episode, countdown + thin progress line. */
+@Composable
+fun BoxScope.UpNextCard(next: UpNextUi?, focused: Boolean) {
+    val slidePx = with(LocalDensity.current) { 16.dp.roundToPx() }
+    AnimatedVisibility(
+        visible = next != null,
+        modifier = Modifier.align(Alignment.TopEnd).padding(top = 74.dp, end = 48.dp),
+        enter = fadeIn(tween(220)) + slideInHorizontally(tween(260, easing = Motion.EaseOut)) { slidePx },
+        exit = fadeOut(tween(180)) + slideOutHorizontally(tween(200, easing = Motion.EaseIn)) { slidePx },
+    ) {
+        val n = remember { arrayOfNulls<UpNextUi>(1) }
+        if (next != null) n[0] = next
+        val u = n[0] ?: return@AnimatedVisibility
+        val scale by animateFloatAsState(if (focused) 1.03f else 1f, Motion.springPress(), label = "nextS")
+        val rim by animateFloatAsState(if (focused) 1f else 0f, tween(Motion.T_FAST), label = "nextR")
+        val shape = RoundedCornerShape(12.dp)
+        Column(
+            Modifier.width(220.dp)
+                .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0f) }
+                .background(Color(0x8C0A0C12), shape)
+                .border((1f + 0.5f * rim).dp, lerp(Color(0x1AFFFFFF), Color(0xF2FFFFFF), rim), shape)
+                .clip(shape),
+        ) {
+            Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                val ctx = LocalContext.current
+                val resolver = LocalArtwork.current
+                val art = u.item.still ?: u.item.backdrop ?: u.item.poster
+                val req = remember(u.item.key) { resolver.coil(ctx, u.item.server, art, 164, 92) }
+                Box(Modifier.size(82.dp, 46.dp).clip(RoundedCornerShape(7.dp)).background(LumenColors.CardBase)) {
+                    if (req != null) AsyncImage(req, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+                }
+                Column(Modifier.padding(start = 10.dp)) {
+                    Txt("UP NEXT", LumenType.style(8.5.sp, FontWeight.Bold, LumenColors.Accent, letterSpacing = 1.sp))
+                    Txt(u.item.title, LumenType.style(11.sp, FontWeight.Bold, Color.White), Modifier.padding(top = 2.dp))
+                    val code = Format.episodeCode(u.item)
+                    val left = ((u.remainingMs + 999) / 1000).coerceAtLeast(0)
+                    val line = listOfNotNull(code, if (u.counting) "Playing in $left s" else "Press OK to play").joinToString(" · ")
+                    Txt(line, LumenType.style(9.5.sp, FontWeight.SemiBold, LumenColors.Muted), Modifier.padding(top = 1.dp))
+                }
+            }
+            if (u.counting && u.totalMs > 0) {
+                val frac by animateFloatAsState(1f - u.remainingMs.toFloat() / u.totalMs, tween(260, easing = LinearEasing), label = "nextP")
+                Box(Modifier.fillMaxWidth().height(2.dp).background(Color(0x1FFFFFFF))) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(frac.coerceIn(0f, 1f)).background(LumenColors.ProgressBrush))
+                }
+            }
+        }
+    }
+}
+
+/** One-line transient message (auto-skip, fallback switch), top-centre, 2.4 s. */
+@Composable
+fun BoxScope.NoticeToast(text: String?, id: Int) {
+    val a = remember { Animatable(0f) }
+    LaunchedEffect(id) {
+        if (text == null || id == 0) return@LaunchedEffect
+        a.animateTo(1f, tween(180))
+        kotlinx.coroutines.delay(2400)
+        a.animateTo(0f, tween(300, easing = Motion.EaseIn))
+    }
+    if (a.value <= 0.001f || text == null) return
+    Box(
+        Modifier.align(Alignment.TopCenter).padding(top = 30.dp).graphicsLayer { alpha = a.value }
+            .background(Color(0xB30A0C12), RoundedCornerShape(14.dp)).border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+    ) { Txt(text, LumenType.style(11.sp, FontWeight.SemiBold, LumenColors.Text2)) }
+}
+
+/** A row in a sheet (LumenTV MenuRow look): focused → white .92 + near-black text. */
+@Composable
+fun SheetRow(
+    label: String,
+    tag: String? = null,
+    focused: Boolean,
+    selected: Boolean? = null,
+    pressed: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val bg by animateFloatAsState(if (focused) 1f else 0f, tween(110), label = "rowBg")
+    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, if (pressed) tween(70) else Motion.springPress(), label = "rowP")
+    val fg by animateColorAsState(if (focused) LumenColors.OnLight else Color(0xFFE6EAF2), tween(110), label = "rowFg")
+    val shape = RoundedCornerShape(11.dp)
+    Row(
+        modifier.fillMaxWidth().height(38.dp).graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(shape).background(Color.White.copy(alpha = 0.92f * bg), shape).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (selected != null) {
+            val check by animateFloatAsState(if (selected) 1f else 0f, Motion.springPress(), label = "check")
+            Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
+                if (check > 0.001f) Box(
+                    Modifier.size(16.dp).graphicsLayer { scaleX = check; scaleY = check }
+                        .background(if (focused) LumenColors.OnLight else LumenColors.Accent, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) { Canvas(Modifier.size(9.dp)) { drawGlyph(PlayerGlyph.CHECK, if (focused) Color.White else LumenColors.OnLight) } }
+            }
+            Spacer(Modifier.width(10.dp))
+        }
+        Txt(label, LumenType.style(12.5.sp, FontWeight.SemiBold, fg))
+        if (tag != null) Txt("  $tag", LumenType.style(11.sp, FontWeight.Medium, fg.copy(alpha = fg.alpha * 0.62f)))
+    }
+}
+
+/** Track picker sheet (§9): Audio | Subtitles columns, slides up 24 dp + fades in over a 60 % scrim. */
+@Composable
+fun BoxScope.TrackPanel(
+    open: Boolean,
+    audioRows: List<Pair<String, String?>>,
+    subtitleRows: List<Pair<String, String?>>,
+    selectedAudio: Int,
+    selectedSubtitle: Int,
+    column: Int,
+    row: Int,
+    pressed: Boolean,
+    audioList: LazyListState,
+    subtitleList: LazyListState,
+) {
+    val p by animateFloatAsState(if (open) 1f else 0f, tween(if (open) 200 else 160, easing = if (open) Motion.EaseOut else Motion.EaseIn), label = "panel")
+    if (p <= 0.001f) return
+    Box(Modifier.matchParentSize().graphicsLayer { alpha = p }.background(Color(0x99000000)))
+    Row(
+        Modifier.align(Alignment.BottomCenter).padding(bottom = 56.dp).width(640.dp).height(300.dp)
+            .graphicsLayer { alpha = p; translationY = (1f - p) * 24.dp.toPx() }
+            .background(SheetBrush, SheetShape).border(1.dp, Color(0x24FFFFFF), SheetShape)
+            .padding(horizontal = 14.dp, vertical = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        TrackColumn("Audio", audioRows, selectedAudio, if (column == 0) row else -1, pressed && column == 0, audioList, Modifier.weight(1f))
+        Box(Modifier.width(1.dp).fillMaxHeight().background(Color(0x14FFFFFF)))
+        TrackColumn("Subtitles", subtitleRows, selectedSubtitle, if (column == 1) row else -1, pressed && column == 1, subtitleList, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun TrackColumn(
+    title: String, rows: List<Pair<String, String?>>, selected: Int, focusedRow: Int, pressed: Boolean,
+    state: LazyListState, modifier: Modifier,
+) {
+    Column(modifier) {
+        Txt(title.uppercase(), LumenType.Label, Modifier.padding(start = 8.dp, bottom = 10.dp))
+        if (rows.isEmpty()) {
+            Txt("None in this file", LumenType.style(12.sp, FontWeight.Medium, LumenColors.Muted2), Modifier.padding(start = 8.dp))
+        }
+        LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(2.dp), userScrollEnabled = false) {
+            itemsIndexed(rows) { i, r ->
+                SheetRow(r.first, r.second, focused = i == focusedRow, selected = i == selected, pressed = pressed && i == focusedRow)
+            }
+        }
+    }
+}
+
+/** Resume prompt (Settings → Resume = Ask): "Resume from 37:57" / "Start from the beginning". */
+@Composable
+fun BoxScope.ResumePrompt(title: String, resumeMs: Long?, row: Int, pressed: Boolean) {
+    val p by animateFloatAsState(if (resumeMs != null) 1f else 0f, tween(200, easing = Motion.EaseOut), label = "resume")
+    if (p <= 0.001f) return
+    val ms = remember { longArrayOf(0L) }
+    if (resumeMs != null) ms[0] = resumeMs
+    Column(
+        Modifier.align(Alignment.Center).width(320.dp)
+            .graphicsLayer { alpha = p; val s = 0.96f + 0.04f * p; scaleX = s; scaleY = s }
+            .background(SheetBrush, SheetShape).border(1.dp, Color(0x24FFFFFF), SheetShape)
+            .padding(horizontal = 14.dp, vertical = 16.dp),
+    ) {
+        Txt(title, LumenType.style(15.sp, FontWeight.ExtraBold, Color.White), Modifier.padding(start = 8.dp, bottom = 2.dp))
+        Txt("You were part-way through", LumenType.style(11.sp, FontWeight.Medium, Color(0xFF9AA3B2)), Modifier.padding(start = 8.dp, bottom = 12.dp))
+        SheetRow("Resume from ${clockTime(ms[0])}", focused = row == 0, pressed = pressed && row == 0)
+        SheetRow("Start from the beginning", focused = row == 1, pressed = pressed && row == 1)
+    }
+}
+
+/** Never a crash: a clear message and a way back. */
+@Composable
+fun BoxScope.ErrorCard(message: String?, pressed: Boolean) {
+    val p by animateFloatAsState(if (message != null) 1f else 0f, tween(220, easing = Motion.EaseOut), label = "err")
+    if (p <= 0.001f) return
+    val m = remember { arrayOf("") }
+    if (message != null) m[0] = message
+    Column(
+        Modifier.align(Alignment.Center).width(360.dp)
+            .graphicsLayer { alpha = p; val s = 0.96f + 0.04f * p; scaleX = s; scaleY = s }
+            .background(SheetBrush, SheetShape).border(1.dp, Color(0x24FFFFFF), SheetShape)
+            .padding(horizontal = 14.dp, vertical = 16.dp),
+    ) {
+        Txt("Can't play this", LumenType.style(15.sp, FontWeight.ExtraBold, Color.White), Modifier.padding(start = 8.dp, bottom = 4.dp))
+        Txt(m[0], LumenType.style(11.5.sp, FontWeight.Medium, Color(0xFFAEB6C4), lineHeight = 16.sp), Modifier.padding(start = 8.dp, end = 8.dp, bottom = 14.dp), maxLines = 4)
+        SheetRow("Back", focused = true, pressed = pressed)
+    }
+}
+
+/** "31:12" / "1:04:22". */
+fun clockTime(ms: Long): String {
+    val total = (ms.coerceAtLeast(0L) / 1000L)
+    val h = total / 3600
+    val m = (total % 3600) / 60
+    val s = total % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+}

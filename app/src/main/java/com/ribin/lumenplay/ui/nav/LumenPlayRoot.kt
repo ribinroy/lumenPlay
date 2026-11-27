@@ -38,7 +38,12 @@ import com.ribin.lumenplay.ui.details.DetailsViewModel
 import com.ribin.lumenplay.ui.home.HomeScreen
 import com.ribin.lumenplay.ui.home.HomeViewModel
 import com.ribin.lumenplay.ui.onboarding.OnboardingScreen
+import com.ribin.lumenplay.ui.player.LocalVideoHost
 import com.ribin.lumenplay.ui.player.PlayerScreen
+import com.ribin.lumenplay.ui.player.VideoHostState
+import com.ribin.lumenplay.ui.player.VideoSurface
+import com.ribin.lumenplay.ui.theme.LumenColors
+import androidx.compose.ui.graphics.Color
 import com.ribin.lumenplay.ui.settings.SettingsScreen
 import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.Motion
@@ -61,15 +66,22 @@ fun LumenPlayRoot(graph: AppGraph) {
         ArtworkResolver(servers?.sessions.orEmpty().associateBy { ArtworkResolver.keyOf(it.server) })
     }
 
+    val videoHost = remember { VideoHostState() }
+
     CompositionLocalProvider(
         LocalArtwork provides resolver,
         LocalNavSound provides sound,
         LocalLightweight provides lightweight,
+        LocalVideoHost provides videoHost,
     ) {
-        DesignCanvas {
-            val s = servers
-            if (!seeded || s == null) return@DesignCanvas // brief: DataStore + seed (black, like the window)
-            AppNav(startAtOnboarding = s.isEmpty, configured = !s.isEmpty)
+        Box(Modifier.fillMaxSize()) {
+            // full-screen video layer under the (then transparent) design canvas
+            VideoSurface(videoHost)
+            DesignCanvas(background = if (videoHost.active) Color.Transparent else LumenColors.Bg) {
+                val s = servers
+                if (!seeded || s == null) return@DesignCanvas // brief: DataStore + seed (black, like the window)
+                AppNav(startAtOnboarding = s.isEmpty, configured = !s.isEmpty)
+            }
         }
     }
 }
@@ -147,13 +159,8 @@ private fun AppNav(startAtOnboarding: Boolean, configured: Boolean) {
                 ),
                 // Details → Player: everything fades to black 180 ms (easeIn); no zoom
                 enterTransition = { fadeIn(tween(180, easing = Motion.EaseIn)) },
-            ) { entry ->
-                val a = entry.arguments
-                PlayerScreen(
-                    serverKey = a?.getString(Routes.ARG_SERVER).orEmpty(),
-                    itemId = a?.getString(Routes.ARG_ID).orEmpty(),
-                    positionMs = a?.getLong(Routes.ARG_POS) ?: 0L,
-                )
+            ) {
+                PlayerScreen(viewModel(), onExit = { nav.popBackStack() })
             }
         }
     }

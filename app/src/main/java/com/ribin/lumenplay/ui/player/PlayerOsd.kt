@@ -1,0 +1,308 @@
+package com.ribin.lumenplay.ui.player
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.playback.Chapter
+import com.ribin.lumenplay.core.playback.PlayMethod
+import com.ribin.lumenplay.core.playback.TechLine
+import com.ribin.lumenplay.ui.components.ServerMark
+import com.ribin.lumenplay.ui.components.Txt
+import com.ribin.lumenplay.ui.theme.LocalLightweight
+import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.ui.theme.LumenType
+import com.ribin.lumenplay.ui.theme.Motion
+import com.ribin.lumenplay.ui.theme.TextShadowSoft
+
+/** Focus targets of the OSD (driven by one key handler, see PlayerScreen). */
+enum class Slot { SKIP, UPNEXT, SCRUB, AUDIO, SUBS, BACK, PLAY, FWD }
+
+private const val TRACK_W = 864f   // 960 - 2 × 48
+private const val TRACK_X = 48f
+private const val TRACK_Y = 434f
+private val TextMain = Color(0xFFE6EAF2)
+private val TitleShadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 14f)
+
+/** Everything the OSD draws for one frame (plain values; the screen polls the player). */
+class OsdFrame(
+    val kind: ServerKind?,
+    val title: String,
+    val subtitle: String?,
+    val clock: String,
+    val endsAt: String?,
+    val positionMs: Long,
+    val bufferedMs: Long,
+    val durationMs: Long,
+    val scrubMs: Long?,
+    val chapters: List<Chapter>,
+    val playing: Boolean,
+    val audioLabel: Pair<String, String?>?,
+    val subtitleLabel: Pair<String, String?>,
+    val tech: TechLine?,
+    val seekBackSec: Int,
+    val seekFwdSec: Int,
+)
+
+/**
+ * The OSD (mock/player.png + motion §9): top + bottom gradients, title block, clock with
+ * "ends at", chaptered scrubber (buffered / played, knob + trick-play thumbnail when focused),
+ * times, audio / subtitle chips, transport, and the "Playing from …" tech line.
+ * [shown] 0..1 drives the fade; [rise] the 12 dp rise of the bottom controls.
+ */
+@Composable
+fun BoxScope.Osd(f: OsdFrame, shown: Float, rise: Float, slot: Slot?, pressed: Slot?, thumbnails: Thumbnails?) {
+    if (shown <= 0.001f) return
+    // gradients
+    Box(Modifier.align(Alignment.TopStart).fillMaxWidth().height(150.dp).graphicsLayer { alpha = shown }
+        .background(Brush.verticalGradient(listOf(Color(0xB8000000), Color.Transparent))))
+    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(250.dp).graphicsLayer { alpha = shown }
+        .background(Brush.verticalGradient(0f to Color.Transparent, 0.55f to Color(0x99000000), 1f to Color(0xE0000000))))
+
+    // title block (48, 28)
+    Column(Modifier.offset(x = 48.dp, y = 28.dp).width(560.dp).graphicsLayer { alpha = shown }) {
+        if (f.kind != null) Row(verticalAlignment = Alignment.CenterVertically) {
+            ServerMark(f.kind, size = 9.dp)
+            Txt(if (f.kind == ServerKind.PLEX) "PLEX" else "JELLYFIN", LumenType.Source, Modifier.padding(start = 6.dp))
+        }
+        Txt(f.title, LumenType.style(22.sp, FontWeight.ExtraBold, Color.White, letterSpacing = (-0.2).sp, shadow = TitleShadow), Modifier.padding(top = 5.dp))
+        f.subtitle?.let { Txt(it, LumenType.style(12.sp, FontWeight.SemiBold, Color(0xC7EEF1F6), shadow = TextShadowSoft), Modifier.padding(top = 3.dp)) }
+    }
+
+    // clock · ends at (right 36, top 22, height 26)
+    Row(
+        Modifier.align(Alignment.TopEnd).padding(end = 36.dp, top = 22.dp).height(26.dp).graphicsLayer { alpha = shown },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Txt(f.clock, LumenType.Clock)
+        f.endsAt?.let { Txt("  · ends $it", LumenType.style(12.sp, FontWeight.Medium, LumenColors.Text2.copy(alpha = 0.6f), shadow = TextShadowSoft)) }
+    }
+
+    val bottom = Modifier.graphicsLayer { alpha = shown; translationY = rise * density }
+    val scrubFocused = slot == Slot.SCRUB
+    Scrubber(f, scrubFocused, bottom)
+    Thumbnail(f, scrubFocused && f.scrubMs != null, thumbnails, bottom)
+
+    // times (top 448)
+    val shownPos = f.scrubMs ?: f.positionMs
+    Row(Modifier.offset(x = 48.dp, y = 448.dp).width(864.dp).then(bottom), horizontalArrangement = Arrangement.SpaceBetween) {
+        val st = LumenType.style(11.sp, FontWeight.Bold, Color(0xD9EEF1F6)).copy(fontFeatureSettings = "tnum")
+        Txt(clockTime(shownPos), st)
+        Txt("−" + clockTime((f.durationMs - shownPos).coerceAtLeast(0L)), st.copy(color = Color(0xE6AEB6C4)))
+    }
+
+    // controls row (top 464, height 44)
+    Box(Modifier.offset(y = 464.dp).width(960.dp).height(44.dp).then(bottom)) {
+        Row(Modifier.padding(start = 48.dp, top = 7.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            f.audioLabel?.let { Chip(PlayerGlyph.AUDIO, it.first, it.second, slot == Slot.AUDIO, pressed == Slot.AUDIO) }
+            Chip(PlayerGlyph.SUBTITLES, f.subtitleLabel.first, f.subtitleLabel.second, slot == Slot.SUBS, pressed == Slot.SUBS)
+        }
+        Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            RoundIcon(PlayerGlyph.SKIP_BACK, f.seekBackSec.toString(), big = false, focused = slot == Slot.BACK, pressed = pressed == Slot.BACK)
+            RoundIcon(if (f.playing) PlayerGlyph.PAUSE else PlayerGlyph.PLAY, null, big = true, focused = slot == Slot.PLAY, pressed = pressed == Slot.PLAY)
+            RoundIcon(PlayerGlyph.SKIP_FWD, f.seekFwdSec.toString(), big = false, focused = slot == Slot.FWD, pressed = pressed == Slot.FWD)
+        }
+        f.tech?.let { Tech(it, f.kind, Modifier.align(Alignment.CenterEnd).padding(end = 48.dp)) }
+    }
+}
+
+/** Segmented (chapters) scrubber with buffered / played fill; focus grows the track 4 → 6 dp and the knob 0 → 16 dp. */
+@Composable
+private fun Scrubber(f: OsdFrame, focused: Boolean, layer: Modifier) {
+    val light = LocalLightweight.current
+    val grow by animateFloatAsState(if (focused) 1f else 0f, Motion.springPress(), label = "scrubGrow")
+    val d = f.durationMs.coerceAtLeast(1L)
+    val target = ((f.scrubMs ?: f.positionMs).toFloat() / d).coerceIn(0f, 1f)
+    val knob = remember { Animatable(target) }
+    LaunchedEffect(target) { if (light) knob.snapTo(target) else knob.animateTo(target, Motion.springRow()) }
+    val segs = remember(f.chapters, d) { segments(f.chapters, d) }
+    Canvas(Modifier.offset(x = TRACK_X.dp, y = (TRACK_Y - 5f).dp).size(TRACK_W.dp, 16.dp).then(layer)) {
+        val w = size.width
+        val h = (4f + 2f * grow).dp.toPx()
+        val cy = size.height / 2f
+        val gap = 2.dp.toPx()
+        val played = knob.value
+        val buffered = (f.bufferedMs.toFloat() / d).coerceIn(0f, 1f)
+        val r = CornerRadius(h / 2f)
+        segs.forEachIndexed { i, (a, b) ->
+            val x0 = a * w + if (i > 0) gap else 0f
+            val x1 = b * w - if (i < segs.lastIndex) gap else 0f
+            if (x1 <= x0) return@forEachIndexed
+            val top = cy - h / 2f
+            drawRoundRect(Color(0x33FFFFFF), Offset(x0, top), Size(x1 - x0, h), r)
+            val bx = (buffered * w).coerceIn(x0, x1)
+            if (bx > x0) drawRoundRect(Color(0x52FFFFFF), Offset(x0, top), Size(bx - x0, h), r)
+            val px = (played * w).coerceIn(x0, x1)
+            if (px > x0) drawRoundRect(Color.White, Offset(x0, top), Size(px - x0, h), r)
+        }
+        if (grow > 0.01f) {
+            val kx = played * w
+            val kr = 8.dp.toPx() * grow
+            drawCircle(Color(0x59000000), kr + 2.dp.toPx(), Offset(kx, cy + 1.dp.toPx()))
+            drawCircle(Color(0x2EFFFFFF), kr + 4.dp.toPx() * grow, Offset(kx, cy))
+            drawCircle(Color.White, kr, Offset(kx, cy))
+        }
+    }
+}
+
+private fun segments(chapters: List<Chapter>, d: Long): List<Pair<Float, Float>> {
+    if (chapters.size < 2) return listOf(0f to 1f)
+    return chapters.map { (it.startMs.toFloat() / d).coerceIn(0f, 1f) to (it.endMs.toFloat() / d).coerceIn(0f, 1f) }
+        .filter { it.second > it.first }
+        .ifEmpty { listOf(0f to 1f) }
+}
+
+/** Trick-play preview above the knob (fades in 120 ms, follows the knob with springRow). */
+@Composable
+private fun Thumbnail(f: OsdFrame, visible: Boolean, thumbnails: Thumbnails?, layer: Modifier) {
+    val light = LocalLightweight.current
+    val a by animateFloatAsState(if (visible) 1f else 0f, tween(Motion.T_FAST), label = "thumbA")
+    val pos = f.scrubMs ?: f.positionMs
+    val d = f.durationMs.coerceAtLeast(1L)
+    val targetX = (TRACK_X + TRACK_W * (pos.toFloat() / d).coerceIn(0f, 1f) - 75f).coerceIn(24f, 960f - 24f - 150f)
+    val x = remember { Animatable(targetX) }
+    LaunchedEffect(targetX) { if (light || a < 0.01f) x.snapTo(targetX) else x.animateTo(targetX, Motion.springRow()) }
+    var bmp by remember { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(thumbnails, pos / 1000, visible) {
+        if (!visible || thumbnails == null) return@LaunchedEffect
+        thumbnails.cached(pos)?.let { bmp = it; return@LaunchedEffect }
+        kotlinx.coroutines.delay(40) // let a fast glide pass before fetching
+        thumbnails.frame(pos)?.let { bmp = it }
+    }
+    if (a <= 0.001f) return
+    val chapter = chapterLabel(f.chapters, pos)
+    Column(
+        Modifier.offset(x = x.value.dp, y = if (thumbnails != null) 300.dp else 352.dp).width(150.dp).then(layer).graphicsLayer { alpha = a },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (thumbnails != null) {
+            val shape = RoundedCornerShape(8.dp)
+            Box(Modifier.size(150.dp, 84.dp).clip(shape).background(Color(0xFF151A24)).border(1.5.dp, Color(0xF2FFFFFF), shape)) {
+                bmp?.let { Image(it, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
+            }
+        }
+        Txt(clockTime(pos), LumenType.style(13.sp, FontWeight.ExtraBold, Color.White, shadow = TextShadowSoft).copy(fontFeatureSettings = "tnum", textAlign = TextAlign.Center), Modifier.padding(top = 7.dp))
+        chapter?.let { Txt(it, LumenType.style(10.sp, FontWeight.SemiBold, Color(0xCCEEF1F6), shadow = TextShadowSoft).copy(textAlign = TextAlign.Center), Modifier.padding(top = 1.dp)) }
+    }
+}
+
+private fun chapterLabel(chapters: List<Chapter>, pos: Long): String? {
+    if (chapters.size < 2) return null
+    val i = chapters.indexOfLast { it.startMs <= pos }.takeIf { it >= 0 } ?: return null
+    val name = chapters[i].title?.trim()?.takeIf { it.isNotEmpty() && !it.matches(Regex("(?i)chapter\\s*\\d+")) }
+    return listOfNotNull("Chapter ${i + 1}", name).joinToString(" · ")
+}
+
+/** Audio / subtitle chip (`.pc`): focus → 1.06 (springPress), fill → white, text → near-black (110 ms). */
+@Composable
+private fun Chip(glyph: PlayerGlyph, label: String, tag: String?, focused: Boolean, pressed: Boolean) {
+    val fill by animateFloatAsState(if (focused) 1f else 0f, tween(110), label = "chipF")
+    val scale by animateFloatAsState(if (pressed) 0.96f else if (focused) 1.06f else 1f, if (pressed) tween(70) else Motion.springPress(), label = "chipS")
+    val fg = lerp(TextMain, LumenColors.OnLight, fill)
+    val shape = RoundedCornerShape(15.dp)
+    Row(
+        Modifier.graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0f, 0.5f) }
+            .height(30.dp)
+            .background(lerp(Color(0x14FFFFFF), Color.White, fill), shape)
+            .border(1.dp, lerp(Color(0x1AFFFFFF), Color.White, fill), shape)
+            .padding(start = 10.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Canvas(Modifier.size(13.dp).graphicsLayer { alpha = 0.85f }) { drawGlyph(glyph, fg) }
+        Txt(label, LumenType.style(11.sp, FontWeight.Bold, fg))
+        if (tag != null) Txt(tag, LumenType.style(11.sp, FontWeight.SemiBold, lerp(Color(0xF2AEB6C4), Color(0xB30A0E16), fill)))
+    }
+}
+
+/** Transport button (`.ib` / `.ib.big`). */
+@Composable
+private fun RoundIcon(glyph: PlayerGlyph, number: String?, big: Boolean, focused: Boolean, pressed: Boolean) {
+    val fill by animateFloatAsState(if (focused) 1f else 0f, tween(110), label = "ibF")
+    val scale by animateFloatAsState(if (pressed) 0.96f else if (focused) 1.06f else 1f, if (pressed) tween(70) else Motion.springPress(), label = "ibS")
+    val size = if (big) 44.dp else 36.dp
+    val restBg = if (big) Color(0x1FFFFFFF) else Color.Transparent
+    val fg = lerp(if (big) Color.White else Color(0xE0FFFFFF), LumenColors.OnLight, fill)
+    Box(
+        Modifier.size(size).graphicsLayer { scaleX = scale; scaleY = scale }
+            .background(lerp(restBg, Color.White, fill), CircleShape)
+            .then(if (big) Modifier.border(1.dp, lerp(Color(0x24FFFFFF), Color.White, fill), CircleShape) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        // play/pause morph: cross-fade + 90° rotate (160 ms) — §9
+        if (glyph == PlayerGlyph.PLAY || glyph == PlayerGlyph.PAUSE) {
+            val isPause = glyph == PlayerGlyph.PAUSE
+            val m by animateFloatAsState(if (isPause) 1f else 0f, tween(160), label = "ppMorph")
+            Canvas(Modifier.size(18.dp).graphicsLayer { rotationZ = 90f * (1f - m); alpha = m }) { drawGlyph(PlayerGlyph.PAUSE, fg) }
+            Canvas(Modifier.size(18.dp).graphicsLayer { rotationZ = -90f * m; alpha = 1f - m }) { drawGlyph(PlayerGlyph.PLAY, fg) }
+        } else {
+            Canvas(Modifier.size(20.dp)) { drawGlyph(glyph, fg) }
+            if (number != null) Txt(
+                number,
+                LumenType.style(6.sp, FontWeight.ExtraBold, fg).copy(textAlign = TextAlign.Center),
+                Modifier.offset(y = 0.8.dp),
+            )
+        }
+    }
+}
+
+/** "Playing from Plex · Direct Play · 4K HEVC · HDR10". */
+@Composable
+private fun Tech(t: TechLine, kind: ServerKind?, modifier: Modifier) {
+    val muted = LumenType.style(10.5.sp, FontWeight.SemiBold, Color(0xE6AEB6C4))
+    Row(modifier.height(30.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (kind != null) { ServerMark(kind, size = 10.dp); Box(Modifier.width(7.dp)) }
+        Txt("Playing from ", muted)
+        Txt(t.server, muted.copy(color = TextMain, fontWeight = FontWeight.Bold))
+        Txt("  ·  ", muted)
+        val methodColor = when (t.method) {
+            PlayMethod.DIRECT_PLAY -> LumenColors.On
+            PlayMethod.DIRECT_STREAM -> LumenColors.Accent
+            PlayMethod.TRANSCODE -> Color(0xFFE5B45C)
+        }
+        Txt(t.method.label, muted.copy(color = methodColor, fontWeight = FontWeight.Bold))
+        listOfNotNull(t.video, t.hdr).forEach { Txt(" · $it", muted) }
+    }
+}
+

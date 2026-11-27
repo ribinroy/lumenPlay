@@ -8,7 +8,9 @@ import com.ribin.lumenplay.core.library.HomeRepository
 import com.ribin.lumenplay.core.library.HomeSnapshot
 import com.ribin.lumenplay.core.library.LibrarySource
 import com.ribin.lumenplay.core.library.librarySourceFor
+import com.ribin.lumenplay.core.playback.PlaybackRepository
 import com.ribin.lumenplay.core.plex.PlexClient
+import com.ribin.lumenplay.core.prefs.SettingsStore
 import com.ribin.lumenplay.core.store.HomeRowsStore
 import com.ribin.lumenplay.core.store.ServerStore
 import com.ribin.lumenplay.core.store.StoredServers
@@ -27,6 +29,14 @@ class AppGraph(context: Context) {
     val homeRowsStore = HomeRowsStore(app)
     val homeRepository = HomeRepository()
     val homeCache = HomeCache(app)
+
+    /** User preferences (one store per process; the player reads playback/audio/subtitle prefs). */
+    val settings: SettingsStore by lazy { SettingsStore(app) }
+
+    /** Player: stream resolution for both servers (GET-only for Plex). */
+    suspend fun playback(): PlaybackRepository =
+        playback ?: PlaybackRepository(identity(), plexClient()).also { playback = it } // stateless: a rare double init is harmless
+    @Volatile private var playback: PlaybackRepository? = null
 
     /** Latest Home result (cache or network) — Details reads its merged versions from here. */
     val snapshot = MutableStateFlow<HomeSnapshot?>(null)
