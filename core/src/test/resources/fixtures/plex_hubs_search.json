@@ -1,0 +1,13 @@
+{"MediaContainer":{"size":5,"Hub":[
+ {"type":"movie","hubIdentifier":"movie","size":1,"title":"Movies","Metadata":[
+   {"ratingKey":"16894","key":"/library/metadata/16894","type":"movie","title":"The Fantastic Four: First Steps","titleSort":"Fantastic Four: First Steps","librarySectionID":1,"year":2025,"audienceRating":8.1,"thumb":"/library/metadata/16894/thumb/1795578720","Guid":[{"id":"imdb://tt10676052"},{"id":"tmdb://617126"}]}]},
+ {"type":"show","hubIdentifier":"show","size":1,"title":"Shows","Metadata":[
+   {"ratingKey":"500","type":"show","title":"Fantastic Voyage","librarySectionID":2,"leafCount":10,"viewedLeafCount":4}]},
+ {"type":"episode","hubIdentifier":"episode","size":1,"title":"Episodes","Metadata":[
+   {"ratingKey":"16387","type":"episode","title":"The Pilot","grandparentTitle":"IT: Welcome to Derry","grandparentRatingKey":"16380","parentIndex":1,"index":1,"librarySectionID":2}]},
+ {"type":"actor","hubIdentifier":"actor","size":2,"title":"Actors","Directory":[
+   {"key":"/library/sections/1/all?actor=27719","librarySectionID":1,"reason":"section","type":"tag","id":27719,"filter":"actor=27719","tag":"Charlize Theron","thumb":"https://metadata-static.plex.tv/1/people/1ce5.jpg"},
+   {"key":"/library/sections/1/all?actor=bad","librarySectionID":1,"type":"tag","id":"../x","tag":"Broken"}]},
+ {"type":"artist","hubIdentifier":"artist","size":1,"title":"Artists","Directory":[{"id":5,"tag":"Some Band"}]},
+ {"type":"collection","hubIdentifier":"collection","size":0,"title":"Collections"}
+]}}

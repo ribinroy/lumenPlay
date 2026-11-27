@@ -15,7 +15,9 @@ import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.core.util.Js
 import com.ribin.lumenplay.core.util.arr
+import com.ribin.lumenplay.core.library.PersonRef
 import com.ribin.lumenplay.core.util.bool
+import com.ribin.lumenplay.core.util.double
 import com.ribin.lumenplay.core.util.int
 import com.ribin.lumenplay.core.util.long
 import com.ribin.lumenplay.core.util.obj
@@ -121,8 +123,23 @@ object JellyfinParser {
             people = o.arr("People")?.objects()?.mapNotNull(::person).orEmpty(),
             hasLocalTrailer = (o.int("LocalTrailerCount") ?: 0) > 0,
             unwatchedCount = if (type == MediaType.SERIES || type == MediaType.SEASON) user?.int("UnplayedItemCount") else null,
+            sortTitle = o.str("SortName"),
+            rating = o.double("CommunityRating")?.takeIf { it > 0.0 },
         )
     }
+
+    /** `/Genres` (BaseItemDtoQueryResult of genre items) → genre names. */
+    fun genres(json: String): List<String> =
+        Js.parseObject(json).arr("Items")?.objects().orEmpty().mapNotNull { it.str("Name") }
+
+    /** `/Persons?searchTerm=…` → people, avatar as a server-relative image. */
+    fun persons(json: String, server: Server): List<PersonRef> =
+        Js.parseObject(json).arr("Items")?.objects().orEmpty().mapNotNull { p ->
+            val id = p.str("Id") ?: return@mapNotNull null
+            val name = p.str("Name") ?: return@mapNotNull null
+            val tag = p.obj("ImageTags")?.str("Primary") ?: p.str("PrimaryImageTag")
+            PersonRef(server = server, id = id, name = name, photo = tag?.let { Artwork(imagePath(id, "Primary"), it) })
+        }
 
     /** Listing items carry Width/Height but no MediaSources: resolution only. */
     private fun listVersion(o: JsonObject): MediaVersion? {

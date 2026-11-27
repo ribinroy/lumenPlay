@@ -47,10 +47,13 @@ class PlexClient(
         size: Int = 50,
         /** Plex sort, e.g. "addedAt:desc", "originallyAvailableAt:desc"; null = server default (title). */
         sort: String? = null,
+        /** Extra filters, e.g. "genre" to a genre tag id, "actor" to a person tag id. */
+        filters: Map<String, String> = emptyMap(),
     ): Result<Page<MediaItem>> = get(
         url(session, "library/sections/$sectionId/all") {
             addQueryParameter("includeGuids", "1")
             if (sort != null) addQueryParameter("sort", sort)
+            filters.forEach { (k, v) -> addQueryParameter(k, v) }
         },
         session.token,
         extraHeaders = mapOf(
@@ -58,6 +61,25 @@ class PlexClient(
             "X-Plex-Container-Size" to size.coerceIn(1, 500).toString(),
         ),
     ) { PlexParser.items(it, session.server, start) }
+
+    /** GET /library/sections/{id}/genre → (genre name, filter key) pairs. */
+    suspend fun genres(session: PlexSession, sectionId: String): Result<List<Pair<String, String>>> =
+        get(url(session, "library/sections/$sectionId/genre"), session.token) { PlexParser.genres(it) }
+
+    /**
+     * GET /hubs/search?query=… → movies, shows, episodes and people matching [query]
+     * ([limit] per hub). The query travels in the URL (it is not a secret); the token in a header.
+     */
+    suspend fun search(session: PlexSession, query: String, limit: Int = 20): Result<com.ribin.lumenplay.core.library.SearchHits> = get(
+        url(session, "hubs/search") {
+            addQueryParameter("query", query)
+            addQueryParameter("limit", limit.coerceIn(1, 100).toString())
+            addQueryParameter("includeGuids", "1")
+            addQueryParameter("includeCollections", "0")
+            addQueryParameter("includeExternalMedia", "0")
+        },
+        session.token,
+    ) { PlexParser.searchHubs(it, session.server) }
 
     /** GET /library/onDeck → Continue Watching. */
     suspend fun onDeck(session: PlexSession, size: Int = 24): Result<List<MediaItem>> = get(

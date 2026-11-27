@@ -15,7 +15,10 @@ import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.core.net.isPrivateHost
 import com.ribin.lumenplay.core.util.Js
 import com.ribin.lumenplay.core.util.arr
+import com.ribin.lumenplay.core.library.PersonRef
+import com.ribin.lumenplay.core.library.SearchHits
 import com.ribin.lumenplay.core.util.bool
+import com.ribin.lumenplay.core.util.double
 import com.ribin.lumenplay.core.util.int
 import com.ribin.lumenplay.core.util.long
 import com.ribin.lumenplay.core.util.obj
@@ -133,7 +136,50 @@ object PlexParser {
                 MediaType.SERIES, MediaType.SEASON -> o.int("leafCount")?.let { it - (o.int("viewedLeafCount") ?: 0) }?.coerceAtLeast(0)
                 else -> null
             },
+            sortTitle = o.str("titleSort"),
+            rating = (o.double("audienceRating") ?: o.double("rating"))?.takeIf { it > 0.0 },
         )
+    }
+
+    /** `/library/sections/{id}/genre` → (name, filter key) pairs. */
+    fun genres(json: String): List<Pair<String, String>> =
+        Js.parseObject(json).obj("MediaContainer")?.arr("Directory")?.objects().orEmpty().mapNotNull { d ->
+            val key = d.str("key") ?: return@mapNotNull null
+            val name = d.str("title") ?: return@mapNotNull null
+            // only a bare tag id is a usable filter value
+            if (!key.all { it.isDigit() }) return@mapNotNull null
+            name to key
+        }
+
+    /**
+     * `/hubs/search` → items (movie / show / episode hubs) + people (actor / director hubs,
+     * section-scoped `Directory` tags). Other hubs (music, photos, collections…) are ignored.
+     */
+    fun searchHubs(json: String, server: Server): SearchHits {
+        val hubs = Js.parseObject(json).obj("MediaContainer")?.arr("Hub")?.objects().orEmpty()
+        val items = ArrayList<MediaItem>()
+        val people = ArrayList<PersonRef>()
+        for (hub in hubs) {
+            when (val type = hub.str("type")) {
+                "movie", "show", "episode" -> hub.arr("Metadata")?.objects().orEmpty().forEach { m ->
+                    item(m, server)?.takeIf { it.type != MediaType.OTHER }?.let(items::add)
+                }
+                "actor", "director" -> hub.arr("Directory")?.objects().orEmpty().forEach { d ->
+                    val id = d.str("id") ?: return@forEach
+                    val name = d.str("tag") ?: return@forEach
+                    if (!id.all { it.isDigit() }) return@forEach
+                    people += PersonRef(
+                        server = server,
+                        id = id,
+                        name = name,
+                        photoUrl = d.str("thumb")?.takeIf { it.startsWith("https://") },
+                        sectionId = d.str("librarySectionID")?.takeIf { s -> s.all { it.isDigit() } },
+                        role = type,
+                    )
+                }
+            }
+        }
+        return SearchHits(items, people)
     }
 
     private fun tags(o: JsonObject, key: String): List<String> =

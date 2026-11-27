@@ -171,6 +171,10 @@ data class MediaItem(
     val hasLocalTrailer: Boolean = false,
     /** Episodes left to watch (series / seasons), if known. */
     val unwatchedCount: Int? = null,
+    /** Server sort title (Plex `titleSort`, Jellyfin `SortName`) when it differs from [title]. */
+    val sortTitle: String? = null,
+    /** Audience / community rating on a 0–10 scale, if known. */
+    val rating: Double? = null,
 ) : java.io.Serializable {
     /** Watched fraction 0..1 (0 when unknown). */
     val progress: Float
