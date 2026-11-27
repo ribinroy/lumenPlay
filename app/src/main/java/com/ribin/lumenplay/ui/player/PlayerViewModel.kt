@@ -91,6 +91,8 @@ data class PlayerUi(
     val notice: String? = null,
     val noticeId: Int = 0,
     val firstFrame: Boolean = false,
+    /** Settings → Playback stats: one technical line (method, why, streams, bitrate). */
+    val stats: String? = null,
     /** A stream (re)load is in progress (spinner). */
     val buffering: Boolean = true,
 )
@@ -285,12 +287,24 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             extraHeaders = r.streamHeaders(s, req)
             tracksApplied = false
             e.open(sp, mediaPosMs - sp.startOffsetMs, playWhenReady, subtitleForStream(attempt), audio)
-            _ui.update { it.copy(tech = TechLines.describe(s.server.kind, src, attempt, caps)) }
+            _ui.update { it.copy(tech = TechLines.describe(s.server.kind, src, attempt, caps), stats = statsLine(src, attempt)) }
+            if (attemptIndex > 0 && lastFailure != null) {
+                notice(if (attempt.bestEffort) "Playing the original file — ${lastFailure!!.removeSuffix(".")}" else "Switched to ${attempt.method.label}")
+            }
             if (BuildConfig.DEV_LOGS) Log.i(TAG, "playing ${sp.method} at ${mediaPosMs}ms reasons=${attempt.reasons} bestEffort=${attempt.bestEffort}")
             ensureTicker()
             return
         }
         fail(lastFailure ?: "This video can't be played on this device.")
+    }
+
+    private fun statsLine(src: PlaybackSource, a: PlaybackAttempt): String? {
+        if (!settings.playback.showPlaybackStats) return null
+        val v = src.video
+        val video = v?.let { "${it.width}×${it.height} ${PlaybackDecider.label(it.codec)}${it.bitDepth?.let { b -> " ${b}-bit" } ?: ""}" }
+        val au = audio?.let { "${PlaybackDecider.label(it.codec)} ${it.channels ?: "?"}ch${if (a.audioPassthrough) " passthrough" else ""}" }
+        val br = src.bitrateKbps?.let { "%.1f Mbps".format(Locale.US, it / 1000f) }
+        return listOfNotNull(a.method.label, src.container?.uppercase(), video, au, br, a.reasons.joinToString(", ").ifBlank { null }).joinToString(" · ")
     }
 
     /** The subtitle the player itself renders for this attempt (burned-in ones are in the picture). */

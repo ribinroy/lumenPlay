@@ -191,6 +191,7 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit) {
             audioLabel = ui.audio?.let { TrackPicker.audioLabel(it) },
             subtitleLabel = ui.subtitleTrack?.let { TrackPicker.subtitleLabel(it) } ?: ("Off" to null),
             tech = ui.tech,
+            stats = ui.stats,
             seekBackSec = vm.settings.playback.seekBackSec,
             seekFwdSec = vm.settings.playback.seekForwardSec,
         )

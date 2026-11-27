@@ -81,6 +81,7 @@ class OsdFrame(
     val audioLabel: Pair<String, String?>?,
     val subtitleLabel: Pair<String, String?>,
     val tech: TechLine?,
+    val stats: String?,
     val seekBackSec: Int,
     val seekFwdSec: Int,
 )
@@ -108,6 +109,7 @@ fun BoxScope.Osd(f: OsdFrame, shown: Float, rise: Float, slot: Slot?, pressed: S
         }
         Txt(f.title, LumenType.style(22.sp, FontWeight.ExtraBold, Color.White, letterSpacing = (-0.2).sp, shadow = TitleShadow), Modifier.padding(top = 5.dp))
         f.subtitle?.let { Txt(it, LumenType.style(12.sp, FontWeight.SemiBold, Color(0xC7EEF1F6), shadow = TextShadowSoft), Modifier.padding(top = 3.dp)) }
+        f.stats?.let { Txt(it, LumenType.style(9.5.sp, FontWeight.Medium, Color(0xB3AEB6C4), shadow = TextShadowSoft), Modifier.padding(top = 8.dp), maxLines = 2) }
     }
 
     // clock · ends at (right 36, top 22, height 26)
