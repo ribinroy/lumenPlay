@@ -1,6 +1,71 @@
 # LumenPlay
 
-A unified Plex + Jellyfin player for Android TV — configure both servers, browse one merged
-library, and play everything in one place. Sibling of the LumenTV launcher.
+**One player for Plex and Jellyfin on Android TV.** Sign in to both servers once, browse one
+merged library, and play everything in a single, fast, cinematic player — in the same
+dark-glass design language as its sibling launcher, [LumenTV](https://github.com/ribinroy/lumen-TV-releases).
 
-Status: planning. See [CLAUDE.md](CLAUDE.md) for decisions, architecture and phases.
+![Home](docs/screenshots/home.jpg)
+
+## Highlights
+
+**One library, two servers**
+- Plex (PIN link) and Jellyfin (Quick Connect) sign-in with the same code flow — no typing passwords on a remote.
+- Titles that exist on both servers become **one card** with both source marks stacked; the Details
+  page offers a **version picker** ("4K HDR · Plex" / "1080p · Jellyfin") with an animated switch and remembers your choice.
+- Resume positions follow you across servers; if one copy can't play, LumenPlay **falls back to the other server** and tells you.
+
+**Home**
+- Separate rows for **Continue Watching**, **Up Next**, Recently Added, Movies, Shows, per-library and genre rows,
+  plus opt-in **Collections**, Plex **Watchlist** and Jellyfin **Favourites** — choose and order them in Settings.
+- A details block that follows focus, ambient colour from the focused poster, 1.1× focus zoom, skeleton loaders while content arrives.
+- **Screensaver** with slow Ken-Burns backdrops from your library.
+
+**Player** (AndroidX Media3)
+- Direct play / direct stream / transcode, HDR, audio passthrough, audio & subtitle track picker, subtitle styling.
+- **Seek previews** (Plex BIF / Jellyfin trickplay), skip intro/credits, Up Next countdown with the next episode **pre-buffered**.
+- Sleep timer, night mode, automatic reconnect after a network hiccup.
+
+**Everything else**
+- **Voice search** from the remote's mic key, "Who's watching?" profiles (Plex Home / Jellyfin users), theme music on Details.
+- ~60 settings mirroring what Plex and Jellyfin offer, in Lumen's UI; a **Lightweight mode** for low-power devices.
+- Works hand in hand with LumenTV: LumenTV picks up the servers you signed in to here, and its Continue Watching cards open straight into LumenPlay.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Merged rows](docs/screenshots/home-merged.jpg) Merged rows — stacked Plex + Jellyfin marks | ![Shows](docs/screenshots/shows.jpg) Shows across both servers, filters and sort |
+| ![Details](docs/screenshots/details.jpg) Details with episodes and cast | ![Settings](docs/screenshots/settings.jpg) Settings — both servers, signed-in users |
+| ![Skeleton](docs/screenshots/skeleton.jpg) Skeleton loaders on first load | ![Screensaver](docs/screenshots/screensaver.jpg) Screensaver |
+
+## Install
+
+Download the latest `lumenplay-<version>.apk` from
+[ribinroy/lumen-play-releases](https://github.com/ribinroy/lumen-play-releases/releases) and sideload it
+(e.g. `adb install lumenplay-<version>.apk`, or "Send files to TV" + a file manager). Later updates
+install from **Settings → About → Check for updates**.
+
+Requires Android TV 9+ (API 28). Developed and tuned on a 2 GB waipu.tv stick.
+
+## Privacy & security
+
+- Sign-in tokens are encrypted on the device (Android Keystore, AES-GCM), sent only as headers, and never logged.
+- Plain HTTP is only allowed to servers on your local network.
+- Plex can be used strictly **read-only**: LumenPlay keeps its own resume memory and never writes progress or watched state back.
+- The LumenTV link only answers LumenTV builds signed with the pinned release certificate.
+
+## Building
+
+```bash
+JAVA_HOME=/opt/homebrew/opt/openjdk@17 ANDROID_HOME=~/Library/Android/sdk \
+  ./gradlew :core:testDebugUnitTest :app:assembleDebug
+```
+
+Kotlin · Jetpack Compose for TV · Media3 · Coil · OkHttp. The `core` module is UI-free (clients,
+auth, library merge, resume) so a future web client can reuse it. Releases: see [RELEASING.md](RELEASING.md).
+
+## Credits
+
+Designed and built by **Ribin Roy** — [ribinroy.com](https://ribinroy.com) · [github.com/ribinroy](https://github.com/ribinroy).
+
+Plex and Jellyfin are trademarks of their respective owners; LumenPlay is an independent client.
