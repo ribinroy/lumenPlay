@@ -8,26 +8,70 @@ import com.ribin.lumenplay.core.util.CoreLog
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Loads Home from ALL configured servers concurrently and builds the configured rows.
- * Only the rows the user enabled are fetched. A server that fails or times out just
- * contributes nothing (and is reported in [HomeSnapshot.failedServers]); it never blocks
- * the other server's rows.
+ * One step of a progressive Home load ([HomeRepository.loadProgressively]).
+ *
+ * [snapshot] holds the rows in the configured order: rows already (re)loaded, rows still
+ * showing from the previous snapshot (cache) until their refresh lands, and — on a load with
+ * nothing on screen yet — an empty placeholder row for every row still loading, whose key is
+ * in [pending] (Home draws a skeleton row there, at the real row's height).
+ */
+data class HomeProgress(
+    val snapshot: HomeSnapshot,
+    val pending: Set<String> = emptySet(),
+    /** Every row is in (the last step of a load). */
+    val done: Boolean = false,
+    /** Every server failed: [snapshot] is the previous one, unchanged. */
+    val allFailed: Boolean = false,
+)
+
+/**
+ * Loads Home from ALL configured servers and builds the configured rows. Only the rows the
+ * user enabled are fetched. A server that fails or times out just contributes nothing (and
+ * is reported in [HomeSnapshot.failedServers]); it never blocks the other server's rows.
  */
 class HomeRepository(
     private val clock: () -> Long = System::currentTimeMillis,
     private val perCallTimeoutMs: Long = 20_000L,
 ) {
-    suspend fun load(sources: List<LibrarySource>, config: HomeRowsConfig): HomeSnapshot = coroutineScope {
+    /** The whole Home in one go (the last step of [loadProgressively]). */
+    suspend fun load(sources: List<LibrarySource>, config: HomeRowsConfig): HomeSnapshot =
+        loadProgressively(sources, config).last().snapshot
+
+    /**
+     * Home ONE ROW AT A TIME, in the configured order — so a 2 GB stick never parses every
+     * row's JSON and decodes every row's artwork at once:
+     *  1. libraries (needed to know the rows) — Continue Watching's `watching()` call starts
+     *     alongside, and is shared with Up Next;
+     *  2. per row: await its data → [rowReady] (Home: wait for the row's first screenful of
+     *     art, capped) → emit it in place. The NEXT row's data is fetched while [rowReady]
+     *     runs — never more than one row ahead.
+     *
+     * [previous] (the cached / on-screen snapshot) keeps its rows until each one's refresh
+     * lands; a refreshed row equal to the old one keeps the old instance (no recomposition)
+     * and skips [rowReady]; a step that changes nothing isn't emitted. With nothing to show
+     * yet, every row still loading is an empty placeholder listed in [HomeProgress.pending].
+     */
+    fun loadProgressively(
+        sources: List<LibrarySource>,
+        config: HomeRowsConfig,
+        previous: HomeSnapshot? = null,
+        rowReady: suspend (HomeRow) -> Unit = {},
+    ): Flow<HomeProgress> = channelFlow {
         val failed = java.util.Collections.synchronizedSet(LinkedHashSet<Server>())
 
-        suspend fun <T> call(src: LibrarySource, what: String, block: suspend () -> Result<T>): T? {
+        /** A call to [src]; null when it failed (the server joins [failed], and [rowFailed]). */
+        suspend fun <T> call(src: LibrarySource, what: String, rowFailed: MutableSet<Server>? = null, block: suspend () -> Result<T>): T? {
             val r = withTimeoutOrNull(perCallTimeoutMs) { block() }
             val value = r?.getOrNull()
             if (value == null) {
                 failed += src.server
+                rowFailed?.add(src.server)
                 CoreLog.w(TAG, "${src.server.kind} $what failed", r?.exceptionOrNull())
             }
             return value
@@ -40,106 +84,154 @@ class HomeRepository(
             return r?.getOrNull()
         }
 
-        val librariesJob = sources.map { s -> async { call(s, "libraries") { s.libraries() }.orEmpty() } }
-        val libraries = librariesJob.awaitAll().flatten()
-        val keys = config.enabledKeys(libraries)
-        val wantCw = HomeRowKeys.CONTINUE_WATCHING in keys
-        val wantUpNext = HomeRowKeys.UP_NEXT in keys
-
-        val watchingJob = sources.map { s ->
-            async { if (wantCw || wantUpNext) call(s, "watching") { s.watching() } else null }
-        }
-        val recentJob = sources.map { s ->
-            async { if (HomeRowKeys.RECENTLY_ADDED in keys) call(s, "recentlyAdded") { s.recentlyAdded() }.orEmpty() else emptyList() }
-        }
-        fun kindRows(kind: LibraryKind) = sources.map { s ->
-            async {
-                libraries.filter { it.server == s.server && it.kind == kind }
-                    .map { lib -> async { call(s, "items ${lib.id}") { s.libraryItems(lib, RowSort.NEWEST_RELEASE) }.orEmpty() } }
-                    .awaitAll().flatten()
+        coroutineScope {
+            // Continue Watching / Up Next need no library list: their shared call starts now
+            val early = config.enabledKeys(emptyList())
+            val wantWatching = HomeRowKeys.CONTINUE_WATCHING in early || HomeRowKeys.UP_NEXT in early
+            val watchingFailed = java.util.Collections.synchronizedSet(LinkedHashSet<Server>())
+            val watching = sources.map { s ->
+                async { if (wantWatching) call(s, "watching", watchingFailed) { s.watching() } else null }
             }
-        }
-        val moviesJob = if (HomeRowKeys.MOVIES in keys) kindRows(LibraryKind.MOVIES) else emptyList()
-        val showsJob = if (HomeRowKeys.SHOWS in keys) kindRows(LibraryKind.SHOWS) else emptyList()
-        val libraryJobs: Map<String, kotlinx.coroutines.Deferred<List<MediaItem>>> = libraries
-            .filter { HomeRowKeys.library(it) in keys }
-            .associate { lib ->
-                val src = sources.first { it.server == lib.server }
-                HomeRowKeys.library(lib) to async {
-                    call(src, "library ${lib.id}") { src.libraryItems(lib, RowSort.NEWEST_ADDED) }.orEmpty()
+
+            val libResults = sources.map { s -> async { s to call(s, "libraries") { s.libraries() } } }.awaitAll()
+            // a server that can't even list its libraries is down: no row calls to it (each would
+            // wait for its own timeout, one row after another)
+            val live = libResults.filter { it.second != null }.map { it.first }
+            val libraries = libResults.flatMap { it.second.orEmpty() }
+            if (sources.isNotEmpty() && live.isEmpty()) {
+                watching.forEach { it.cancel() }
+                val old = previous ?: HomeSnapshot(emptyList(), failedServers = failed.toList(), loadedAtMs = clock())
+                send(HomeProgress(old, done = true, allFailed = true))
+                return@coroutineScope
+            }
+            val keys = config.enabledKeys(libraries)
+            val serverNames = sources.map { it.server.kind.label() }.distinct()
+
+            /** A row's items; ok = false when every server asked failed (keep the old row then). */
+            class Fetched(val items: List<MergedTitle>, val ok: Boolean)
+            suspend fun <T> perSource(what: String, block: suspend (LibrarySource, MutableSet<Server>) -> T?): Pair<List<T?>, Boolean> {
+                val rowFailed = java.util.Collections.synchronizedSet(LinkedHashSet<Server>())
+                val results = live.map { s -> async { block(s, rowFailed) } }.awaitAll()
+                return results to (live.isEmpty() || rowFailed.size < live.size)
+            }
+            fun libs(s: LibrarySource, kinds: Set<LibraryKind>?) =
+                libraries.filter { it.server == s.server && (kinds == null || it.kind in kinds) }
+            suspend fun items(s: LibrarySource, libs: List<Library>, f: MutableSet<Server>, what: String, get: suspend (Library) -> Result<List<MediaItem>>) =
+                libs.map { lib -> async { call(s, "$what ${lib.id}", f) { get(lib) }.orEmpty() } }.awaitAll().flatten()
+
+            val watchingNow = suspend {
+                val w = watching.awaitAll()
+                w to (sources.isEmpty() || watchingFailed.size < sources.size)
+            }
+            suspend fun cwOf(w: List<Watching?>) = HomeRowsBuilder.continueWatching(w.map { it?.continueWatching.orEmpty() })
+
+            suspend fun fetch(key: String): Fetched = when (key) {
+                HomeRowKeys.CONTINUE_WATCHING -> watchingNow().let { (w, ok) -> Fetched(cwOf(w), ok) }
+                HomeRowKeys.UP_NEXT -> watchingNow().let { (w, ok) -> Fetched(HomeRowsBuilder.upNext(w.map { it?.upNext.orEmpty() }, cwOf(w)), ok) }
+                HomeRowKeys.RECENTLY_ADDED -> perSource("recent") { s, f -> call(s, "recentlyAdded", f) { s.recentlyAdded() } }
+                    .let { (r, ok) -> Fetched(HomeRowsBuilder.recentlyAdded(r.map { it.orEmpty() }), ok) }
+                HomeRowKeys.MOVIES, HomeRowKeys.SHOWS -> {
+                    val kind = if (key == HomeRowKeys.MOVIES) LibraryKind.MOVIES else LibraryKind.SHOWS
+                    perSource("items") { s, f -> items(s, libs(s, setOf(kind)), f, "items") { s.libraryItems(it, RowSort.NEWEST_RELEASE) } }
+                        .let { (r, ok) -> Fetched(HomeRowsBuilder.byRelease(r.map { it.orEmpty() }), ok) }
+                }
+                HomeRowKeys.COLLECTIONS -> perSource("collections") { s, f -> call(s, "collections", f) { s.collections(libs(s, null)) } }
+                    .let { (r, ok) -> Fetched(CollectionRows.collections(r.map { it.orEmpty() }), ok) }
+                HomeRowKeys.FAVOURITES -> perSource("favourites") { s, f -> call(s, "favourites", f) { s.favourites() } }
+                    .let { (r, ok) -> Fetched(HomeRowsBuilder.library(HomeRowsBuilder.interleave(r.map { it.orEmpty() })), ok) }
+                HomeRowKeys.WATCHLIST -> {
+                    // plex.tv being unreachable must not mark the (LAN) server as failed: soft calls
+                    val entries = live.map { s -> async { soft(s, "watchlist") { s.watchlist() }.orEmpty() } }
+                        .awaitAll().flatten().distinctBy { it.item.key }.take(HomeRowsBuilder.ROW_LIMIT)
+                    if (entries.isEmpty()) Fetched(emptyList(), true)
+                    else {
+                        val matched = live.map { s -> async { soft(s, "watchlist match") { s.matchWatchlist(entries) }.orEmpty() } }.awaitAll()
+                        Fetched(CollectionRows.watchlist(entries, matched), true)
+                    }
+                }
+                else -> when {
+                    // genre rows: every movie + show library on every server, newest added first
+                    HomeRowKeys.isGenre(key) -> {
+                        val name = HomeRowKeys.genreName(key).orEmpty()
+                        perSource("genre") { s, f -> items(s, libs(s, setOf(LibraryKind.MOVIES, LibraryKind.SHOWS)), f, "genre") { s.genreItems(it, name) } }
+                            .let { (r, ok) -> Fetched(HomeRowsBuilder.recentlyAdded(listOf(r.flatMap { it.orEmpty() })), ok) }
+                    }
+                    else -> {
+                        val lib = libraries.firstOrNull { HomeRowKeys.library(it) == key }
+                        val src = lib?.let { l -> live.firstOrNull { it.server == l.server } }
+                        if (lib == null || src == null) Fetched(emptyList(), lib == null)
+                        else {
+                            val f = LinkedHashSet<Server>()
+                            val items = call(src, "library ${lib.id}", f) { src.libraryItems(lib, RowSort.NEWEST_ADDED) }
+                            Fetched(HomeRowsBuilder.library(items.orEmpty()), items != null)
+                        }
+                    }
                 }
             }
 
-        // genre rows: every movie + show library on every server, newest added first
-        val genreJobs: Map<String, kotlinx.coroutines.Deferred<List<MediaItem>>> = keys.filter(HomeRowKeys::isGenre).associateWith { key ->
-            val name = HomeRowKeys.genreName(key).orEmpty()
-            async {
-                sources.map { s ->
-                    async {
-                        libraries.filter { it.server == s.server && (it.kind == LibraryKind.MOVIES || it.kind == LibraryKind.SHOWS) }
-                            .map { lib -> async { call(s, "genre ${lib.id}") { s.genreItems(lib, name) }.orEmpty() } }
-                            .awaitAll().flatten()
-                    }
-                }.awaitAll().flatten()
-            }
-        }
-
-        // Collections / Watchlist / Favourites (opt-in rows)
-        val collectionsJob = sources.map { s ->
-            async {
-                if (HomeRowKeys.COLLECTIONS !in keys) emptyList()
-                else call(s, "collections") { s.collections(libraries.filter { it.server == s.server }) }.orEmpty()
-            }
-        }
-        val favouritesJob = sources.map { s ->
-            async { if (HomeRowKeys.FAVOURITES in keys) call(s, "favourites") { s.favourites() }.orEmpty() else emptyList() }
-        }
-        val watchlistJob = async {
-            if (HomeRowKeys.WATCHLIST !in keys) return@async emptyList<MergedTitle>()
-            // plex.tv being unreachable must not mark the (LAN) server as failed: soft calls
-            val entries = sources.map { s -> async { soft(s, "watchlist") { s.watchlist() }.orEmpty() } }
-                .awaitAll().flatten().distinctBy { it.item.key }.take(HomeRowsBuilder.ROW_LIMIT)
-            if (entries.isEmpty()) return@async emptyList<MergedTitle>()
-            val matched = sources.map { s -> async { soft(s, "watchlist match") { s.matchWatchlist(entries) }.orEmpty() } }.awaitAll()
-            CollectionRows.watchlist(entries, matched)
-        }
-
-        val watching = watchingJob.awaitAll()
-        val cw = HomeRowsBuilder.continueWatching(watching.map { it?.continueWatching.orEmpty() })
-        val upNext = HomeRowsBuilder.upNext(watching.map { it?.upNext.orEmpty() }, cw)
-        val recent = HomeRowsBuilder.recentlyAdded(recentJob.awaitAll())
-        val movies = HomeRowsBuilder.byRelease(moviesJob.awaitAll())
-        val shows = HomeRowsBuilder.byRelease(showsJob.awaitAll())
-        val libRows = libraryJobs.mapValues { (_, d) -> HomeRowsBuilder.library(d.await()) }
-        val genreRows = genreJobs.mapValues { (_, d) -> HomeRowsBuilder.recentlyAdded(listOf(d.await())) }
-        val collections = CollectionRows.collections(collectionsJob.awaitAll())
-        val favourites = HomeRowsBuilder.library(HomeRowsBuilder.interleave(favouritesJob.awaitAll()))
-        val watchlist = watchlistJob.await()
-
-        val serverNames = sources.map { it.server.kind.label() }.distinct()
-        val rows = keys.mapNotNull { key ->
-            when (key) {
+            fun row(key: String, items: List<MergedTitle>): HomeRow? = when (key) {
                 HomeRowKeys.CONTINUE_WATCHING -> HomeRow(key, HomeRowKind.CONTINUE_WATCHING, "Continue Watching",
-                    serverNames.joinToString(" + ").ifEmpty { null }, CardStyle.LANDSCAPE, cw)
-                HomeRowKeys.UP_NEXT -> HomeRow(key, HomeRowKind.UP_NEXT, "Up Next", "Next episodes", CardStyle.LANDSCAPE, upNext)
-                HomeRowKeys.RECENTLY_ADDED -> HomeRow(key, HomeRowKind.RECENTLY_ADDED, "Recently Added", null, CardStyle.PORTRAIT, recent)
-                HomeRowKeys.MOVIES -> HomeRow(key, HomeRowKind.MOVIES, "Movies", "Latest releases", CardStyle.PORTRAIT, movies)
-                HomeRowKeys.SHOWS -> HomeRow(key, HomeRowKind.SHOWS, "Shows", "Latest releases", CardStyle.PORTRAIT, shows)
+                    serverNames.joinToString(" + ").ifEmpty { null }, CardStyle.LANDSCAPE, items)
+                HomeRowKeys.UP_NEXT -> HomeRow(key, HomeRowKind.UP_NEXT, "Up Next", "Next episodes", CardStyle.LANDSCAPE, items)
+                HomeRowKeys.RECENTLY_ADDED -> HomeRow(key, HomeRowKind.RECENTLY_ADDED, "Recently Added", null, CardStyle.PORTRAIT, items)
+                HomeRowKeys.MOVIES -> HomeRow(key, HomeRowKind.MOVIES, "Movies", "Latest releases", CardStyle.PORTRAIT, items)
+                HomeRowKeys.SHOWS -> HomeRow(key, HomeRowKind.SHOWS, "Shows", "Latest releases", CardStyle.PORTRAIT, items)
                 HomeRowKeys.COLLECTIONS -> HomeRow(key, HomeRowKind.COLLECTIONS, "Collections",
                     // only the servers that actually have collections
-                    collections.flatMap { t -> t.versions.map { it.server.kind } }.distinct().sorted()
-                        .joinToString(" + ") { it.label() }.ifEmpty { null }, CardStyle.PORTRAIT, collections)
-                HomeRowKeys.WATCHLIST -> HomeRow(key, HomeRowKind.WATCHLIST, "Watchlist", "Plex", CardStyle.PORTRAIT, watchlist)
-                HomeRowKeys.FAVOURITES -> HomeRow(key, HomeRowKind.FAVOURITES, "Favourites", "Jellyfin", CardStyle.PORTRAIT, favourites)
+                    items.flatMap { t -> t.versions.map { it.server.kind } }.distinct().sorted()
+                        .joinToString(" + ") { it.label() }.ifEmpty { null }, CardStyle.PORTRAIT, items)
+                HomeRowKeys.WATCHLIST -> HomeRow(key, HomeRowKind.WATCHLIST, "Watchlist", "Plex", CardStyle.PORTRAIT, items)
+                HomeRowKeys.FAVOURITES -> HomeRow(key, HomeRowKind.FAVOURITES, "Favourites", "Jellyfin", CardStyle.PORTRAIT, items)
                 else -> if (HomeRowKeys.isGenre(key)) {
-                    HomeRow(key, HomeRowKind.GENRE, HomeRowKeys.genreName(key).orEmpty(), "Genre", CardStyle.PORTRAIT, genreRows[key].orEmpty())
+                    HomeRow(key, HomeRowKind.GENRE, HomeRowKeys.genreName(key).orEmpty(), "Genre", CardStyle.PORTRAIT, items)
                 } else libraries.firstOrNull { HomeRowKeys.library(it) == key }?.let { lib ->
-                    HomeRow(key, HomeRowKind.LIBRARY, lib.title, lib.server.kind.label(), CardStyle.PORTRAIT, libRows[key].orEmpty())
+                    HomeRow(key, HomeRowKind.LIBRARY, lib.title, lib.server.kind.label(), CardStyle.PORTRAIT, items)
                 }
             }
-        }.filter { it.items.isNotEmpty() }
 
-        HomeSnapshot(rows = rows, libraries = libraries, failedServers = failed.toList(), loadedAtMs = clock())
+            val prevRows = previous?.rows.orEmpty().associateBy { it.key }
+            val placeholders = prevRows.isEmpty()
+            /** Rows resolved so far (null = no row: empty, or failed with nothing to keep). */
+            val resolved = HashMap<String, HomeRow?>()
+            var lastRows: List<HomeRow>? = null
+
+            suspend fun publish(done: Boolean) {
+                val pending = LinkedHashSet<String>()
+                val rows = keys.mapNotNull { key ->
+                    when {
+                        key in resolved -> resolved[key]
+                        placeholders -> row(key, emptyList())?.also { pending += key }
+                        else -> prevRows[key]
+                    }
+                }
+                val same = lastRows?.let { l -> l.size == rows.size && l.indices.all { l[it] === rows[it] } } == true
+                if (same && !done) return
+                lastRows = rows
+                send(HomeProgress(
+                    HomeSnapshot(rows = rows, libraries = libraries, failedServers = failed.toList(), loadedAtMs = clock()),
+                    pending = pending, done = done,
+                ))
+            }
+
+            publish(done = false)
+            var next = keys.firstOrNull()?.let { k -> async { fetch(k) } }
+            keys.forEachIndexed { i, key ->
+                val got = next!!.await()
+                // prefetch the following row's data while this row's art loads
+                next = keys.getOrNull(i + 1)?.let { k -> async { fetch(k) } }
+                val old = prevRows[key]
+                val built = if (got.items.isEmpty()) null else row(key, got.items)
+                val use = when {
+                    !got.ok && built == null -> old // nobody answered: keep what was there
+                    built != null && built == old -> old // unchanged: same instance, no art wait
+                    else -> built
+                }
+                if (use != null && use !== old) rowReady(use)
+                resolved[key] = use
+                publish(done = false)
+            }
+            publish(done = true)
+        }
     }
 
     /**

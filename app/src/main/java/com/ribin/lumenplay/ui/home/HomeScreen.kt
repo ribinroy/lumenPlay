@@ -36,6 +36,8 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -137,7 +139,9 @@ fun HomeScreen(
 ) {
     val ui by vm.state.collectAsState()
     val prefs = LocalAppSettings.current
-    val rows = displayRows(ui.snapshot?.rows.orEmpty(), prefs.display.cardArt, prefs.home.hideWatched)
+    // rows still loading (one row at a time, see HomeViewModel) are skeleton rows in place
+    val pending = ui.pending
+    val rows = displayRows(ui.snapshot?.rows.orEmpty(), prefs.display.cardArt, prefs.home.hideWatched, pending)
     val rowsNow by rememberUpdatedState(rows)
     val sound = LocalNavSound.current
     val density = LocalDensity.current
@@ -232,6 +236,7 @@ fun HomeScreen(
         val target = when {
             r == activeRow -> 1f
             r < activeRow -> 0f
+            row.key in pending -> 1f // skeletons look like the first-load skeleton
             else -> DIM_ALPHA
         }
         val a = rowDim.getOrPut(row.key) { Animatable(target) }
@@ -363,6 +368,7 @@ fun HomeScreen(
     val onCardColor = remember { { k: String, c: Color -> if (k == focusedTitle?.key) ambientWanted = c; Unit } }
     val onCardClick = remember { { t: MergedTitle -> openDetailsNow(t) } }
     val onCardLongPress = remember { { t: MergedTitle -> menuFor = t } }
+    val onPendingFocus = remember { { row: HomeRow -> activeRowKey = row.key; vm.focusedRowKey = row.key } }
 
     BackHandler(enabled = menuFor != null) { menuFor = null }
     LaunchedEffect(menuFor) { if (menuFor == null && vm.hasFocused) focusActiveRow() }
@@ -396,7 +402,7 @@ fun HomeScreen(
         }
         HeaderStatus(ui.users)
 
-        val emptyLoading = ui.loading && rows.isEmpty()
+        val emptyLoading = ui.loading && rows.all { it.key in pending }
         val offline = ui.offline
         Deferred {
             DetailsBlock(
@@ -461,7 +467,8 @@ fun HomeScreen(
                 .onFocusChanged { rowsHaveFocus = it.hasFocus },
         ) {
             // first load: skeleton rows at the real rows' places, fading out over them
-            SkeletonFade(visible = skeletonVisible(ui.loading, rows.isNotEmpty())) {
+            // (until the per-row skeletons take over at the same places)
+            if (pending.isEmpty()) SkeletonFade(visible = skeletonVisible(ui.loading, rows.isNotEmpty())) {
                 HomeSkeletonRows(prefs.display.cardArt)
             }
             // compose the rows around the focused one ahead of time (a row composing at the
@@ -475,7 +482,12 @@ fun HomeScreen(
                 key(row.key) {
                     val enter = remember { row.key !in vm.revealedRows }
                     LaunchedEffect(Unit) { vm.revealedRows += row.key }
-                    HomeRowItem(
+                    val loading = row.key in pending
+                    // a row still loading holds focus (Up / Down work as usual) until its
+                    // cards arrive; then focus lands on its first card
+                    if (loading) PendingRowFocus(row, r, tops[r].dp, (tops[r + 1] - tops[r]).dp, requester(row.key), scrollY, onRowKey, onPendingFocus)
+                    SkeletonFade(visible = loading) { PendingRowSkeleton(row, r, tops[r].dp, scrollY) }
+                    if (!loading) HomeRowItem(
                         row = row,
                         r = r,
                         top = tops[r].dp,
@@ -531,11 +543,12 @@ fun HomeScreen(
  * their landscape cards and always show their items.
  */
 @Composable
-private fun displayRows(rows: List<HomeRow>, art: CardArt, hideWatched: Boolean): List<HomeRow> =
-    remember(rows, art, hideWatched) {
+private fun displayRows(rows: List<HomeRow>, art: CardArt, hideWatched: Boolean, pending: Set<String>): List<HomeRow> =
+    remember(rows, art, hideWatched, pending) {
         rows.mapNotNull { r ->
             val library = r.kind != HomeRowKind.CONTINUE_WATCHING && r.kind != HomeRowKind.UP_NEXT
             if (!library) return@mapNotNull r
+            if (r.key in pending) return@mapNotNull if (art == CardArt.LANDSCAPE) r.copy(style = CardStyle.LANDSCAPE) else r
             val items = if (hideWatched) r.items.filter { !it.primary.played } else r.items
             val style = if (art == CardArt.LANDSCAPE) CardStyle.LANDSCAPE else r.style
             if (items.isEmpty()) null else if (items === r.items && style == r.style) r else r.copy(style = style, items = items)
@@ -589,6 +602,49 @@ private fun HomeSkeletonRows(art: CardArt) {
             modifier = Modifier.offset(y = ROW_ANCHOR + tops[r].dp),
         )
     }
+}
+
+/**
+ * A row still loading: focusable at the row's place (so moving onto it works like any row,
+ * Up / Down included) until its cards arrive.
+ */
+@Composable
+private fun PendingRowFocus(
+    row: HomeRow,
+    r: Int,
+    top: Dp,
+    height: Dp,
+    requester: FocusRequester,
+    scrollY: Animatable<Float, *>,
+    onKey: (KeyEvent, Int, HomeRow) -> Boolean,
+    onFocused: (HomeRow) -> Unit,
+) {
+    Box(
+        Modifier
+            .offset(y = ROW_ANCHOR + top)
+            .fillMaxWidth()
+            .height(height)
+            .graphicsLayer { translationY = -scrollY.value }
+            .onPreviewKeyEvent { e -> onKey(e.nativeKeyEvent, r, row) }
+            .focusRequester(requester)
+            .onFocusChanged { if (it.isFocused) onFocused(row) }
+            .focusable(),
+    )
+}
+
+/** A loading row's skeleton: exactly HomeSkeletonRows' rail, at the row's own height. */
+@Composable
+private fun PendingRowSkeleton(row: HomeRow, r: Int, top: Dp, scrollY: Animatable<Float, *>) {
+    val landscape = row.style == CardStyle.LANDSCAPE
+    val h = cardHeight(row.style, cardScale())
+    SkeletonRail(
+        headingW = if (r == 0) 128.dp else 96.dp,
+        cardW = if (landscape) h * (16f / 9f) else h * (2f / 3f),
+        cardH = h,
+        count = if (landscape) 5 else 12,
+        startX = Grid.EdgeX,
+        modifier = Modifier.offset(y = ROW_ANCHOR + top).graphicsLayer { translationY = -scrollY.value },
+    )
 }
 
 /** One Home row (heading + carousel) in its own recomposition scope. */

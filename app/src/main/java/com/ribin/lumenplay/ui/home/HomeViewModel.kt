@@ -28,6 +28,9 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
+import com.ribin.lumenplay.ui.components.ArtworkResolver
 
 data class HomeUiState(
     val snapshot: HomeSnapshot? = null,
@@ -37,11 +40,18 @@ data class HomeUiState(
     val offline: Boolean = false,
     /** Which servers can take writes (Plex is read-only), by server key. */
     val writable: Set<String> = emptySet(),
+    /** Rows still loading (empty placeholders in [snapshot]: Home draws a skeleton row). */
+    val pending: Set<String> = emptySet(),
 )
 
+/** Home as the servers (or the cache) gave it so far, and which rows are still loading. */
+private data class Raw(val snap: HomeSnapshot? = null, val pending: Set<String> = emptySet(), val complete: Boolean = false)
+
 /**
- * Home data: last cached rows immediately, then a concurrent load from every configured
- * server. Reloads when servers or the row configuration change; [refreshIfStale] is called
+ * Home data: last cached rows immediately, then a load ONE ROW AT A TIME in the configured
+ * order (HomeRepository.loadProgressively; each row waits for its first screenful of art —
+ * [RowArt] — before the next one starts), each row swapped in place only if it changed.
+ * Post-load work (watched-anywhere lookups, the cache write) starts once every row is in. Reloads when servers or the row configuration change; [refreshIfStale] is called
  * by the screen while it is RESUMED only. All I/O off the main thread.
  *
  * Also owns Home's focus memory (row + per-row focused card), so Back from Details restores
@@ -60,7 +70,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     val revealedRows = HashSet<String>()
 
     /** Home as the servers (or the cache) gave it; [state] shows it with local resume memory applied. */
-    private val raw = MutableStateFlow<HomeSnapshot?>(null)
+    private val raw = MutableStateFlow(Raw())
+    private val rowArt = RowArt(app)
 
     /** The servers Home may show (hidden ones are already gone from [StoredServers]). */
     private val shown = MutableStateFlow<List<Server>?>(null)
@@ -86,12 +97,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 if (first || serversChanged) {
                     val cached = graph.homeCache.read(tag(s))
                     when {
-                        first -> if (cached != null && raw.value == null) raw.value = cached
+                        first -> if (cached != null && raw.value.snap == null) raw.value = Raw(cached)
                         // a server shown / hidden (same profile): keep the other server's rows
                         // on screen — a hidden server's titles drop out now — until the reload
-                        old?.profileId == s.profileId && raw.value != null -> raw.value = raw.value?.onlyFrom(shown.value.orEmpty())
+                        old?.profileId == s.profileId && raw.value.snap != null -> raw.value = raw.value.copy(snap = raw.value.snap?.onlyFrom(shown.value.orEmpty()), complete = false)
                         // another profile's rows never stay on screen: replace them (even with nothing)
-                        else -> raw.value = cached
+                        else -> raw.value = Raw(cached)
                     }
                     first = false
                 }
@@ -103,21 +114,23 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             // (local resume memory may hold titles of a hidden server: they're filtered out too)
             // "Watched on any server counts as watched": then drop / mark what any copy has watched
             combine(raw, graph.resume.book, shown, graph.watchedLookup.found, watchedAnywhere) { r, b, sh, found, anywhere ->
-                r?.let { b.overlay(it, continueWatchingAt(it)) }
+                r.snap?.let { b.overlay(it, continueWatchingAt(it)) }
                     ?.let { if (anywhere) WatchedAnywhere.overlay(it, found, b) else it }
-                    ?.let { if (sh == null) it else it.onlyFrom(sh) }
-            }.collect { snap ->
+                    ?.let { if (sh == null) it else it.onlyFrom(sh) } to r.pending
+            }.collect { (snap, pending) ->
                 graph.snapshot.value = snap
-                _state.update { it.copy(snapshot = snap) }
+                _state.update { it.copy(snapshot = snap, pending = pending) }
             }
         }
         // the other servers' copies of Continue Watching / Up Next titles (are they watched
-        // there?): looked up after Home is on screen, applied when the answers arrive
+        // there?): cached answers apply at once; new lookups start only once EVERY row is in
+        // (and its art has had its turn), applied when the answers arrive
         viewModelScope.launch {
-            combine(raw, watchedAnywhere) { r, on -> r.takeIf { on } }.collectLatest { r ->
+            combine(raw, watchedAnywhere) { r, on -> r.takeIf { on } }.collectLatest { rr ->
                 val s = servers ?: return@collectLatest
                 graph.watchedLookup.use(tag(s))
-                r ?: return@collectLatest
+                if (rr == null || !rr.complete) return@collectLatest
+                val r = rr.snap ?: return@collectLatest
                 delay(LOOKUP_DELAY_MS)
                 val withLocal = graph.resume.book.value.overlay(r, continueWatchingAt(r))
                 val candidates = withLocal.rows
@@ -144,23 +157,32 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun load() {
         val s = servers ?: return
-        if (s.isEmpty) { raw.value = null; _state.update { it.copy(loading = false) }; return }
+        if (s.isEmpty) { raw.value = Raw(complete = true); _state.update { it.copy(loading = false) }; return }
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             _state.update { it.copy(loading = true) }
             val t0 = SystemClock.elapsedRealtime()
             val sources = graph.sources(s)
-            val snap = graph.homeRepository.load(sources, config)
-            lastLoadAt = SystemClock.elapsedRealtime()
-            val allFailed = sources.isNotEmpty() && snap.failedServers.size >= sources.size
-            if (BuildConfig.DEV_LOGS) Log.i(TAG, "home loaded in ${lastLoadAt - t0} ms: " +
-                snap.rows.joinToString { "${it.key}=${it.items.size}" } + " failed=${snap.failedServers.map { it.kind }}")
-            val keepOld = allFailed && raw.value?.isEmpty == false
-            if (!keepOld) {
-                raw.value = snap
-                if (!allFailed) graph.homeCache.write(tag(s), snap)
+            val resolver = ArtworkResolver(s.sessions.associateBy { ArtworkResolver.keyOf(it.server) })
+            // what is on screen now (cache / last load) stays until each row's refresh lands
+            // (rows of an interrupted load count; its placeholders don't)
+            val previous = raw.value.let { r -> r.snap?.let { sn -> sn.copy(rows = sn.rows.filter { it.key !in r.pending }) } }
+                ?.takeIf { !it.isEmpty }
+            graph.homeRepository.loadProgressively(sources, config, previous) { row ->
+                rowArt.firstScreen(row, resolver, graph.settingsStore.state.value)
+            }.flowOn(Dispatchers.Default).collect { p ->
+                val snap = p.snapshot
+                if (BuildConfig.DEV_LOGS) Log.i(TAG, "home +${SystemClock.elapsedRealtime() - t0} ms: " +
+                    snap.rows.joinToString { "${it.key}=${if (it.key in p.pending) "…" else it.items.size}" } +
+                    (if (p.done) " DONE failed=${snap.failedServers.map { it.kind }}" else ""))
+                if (!p.done) { raw.value = Raw(snap, p.pending); return@collect }
+                lastLoadAt = SystemClock.elapsedRealtime()
+                val allFailed = p.allFailed || (sources.isNotEmpty() && snap.failedServers.size >= sources.size)
+                val keepOld = allFailed && raw.value.snap?.isEmpty == false && raw.value.pending.isEmpty()
+                raw.value = if (keepOld) raw.value.copy(complete = true) else Raw(snap, complete = true)
+                if (!keepOld && !allFailed) graph.homeCache.write(tag(s), snap)
+                _state.update { it.copy(loading = false, offline = allFailed) }
             }
-            _state.update { it.copy(loading = false, offline = allFailed) }
         }
     }
 
