@@ -83,6 +83,11 @@ object Format {
         return if (gb >= 1) String.format(Locale.US, "%.1f GB", gb) else String.format(Locale.US, "%d MB", b / 1_000_000)
     }
 
+    /** Settings → Display → "Hide unwatched episode summaries" (spoilers). */
+    fun summaryHidden(item: MediaItem, display: com.ribin.lumenplay.core.prefs.DisplaySettings): Boolean =
+        display.hideUnwatchedSummaries && item.type == com.ribin.lumenplay.core.model.MediaType.EPISODE &&
+            !item.played && item.resumePositionMs <= 0L
+
     fun isNew(item: MediaItem, now: Long = System.currentTimeMillis()): Boolean {
         val added = item.addedAtMs ?: return false
         return !item.played && item.resumePositionMs == 0L && now - added in 0..NEW_WINDOW_MS

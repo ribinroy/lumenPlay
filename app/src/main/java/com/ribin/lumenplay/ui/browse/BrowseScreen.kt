@@ -58,6 +58,9 @@ import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.prefs.CardArt
+import com.ribin.lumenplay.ui.theme.LocalAppSettings
+import androidx.compose.ui.unit.Dp
 import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.ui.components.AmbientGlow
 import com.ribin.lumenplay.ui.components.CardColors
@@ -86,11 +89,14 @@ import java.util.Locale
 // edges (13.5 dp gutters leave room for the 1.1× zoom). The details block keeps Home's
 // position (48, 68, 110 tall); the filter chips sit at y = 184; the focused row's top rests
 // on the anchor line y = 220, so two full rows show plus a peek of the third.
-private const val COLS = 9
-private val CELL_W = 84.dp
-private val CELL_H = 126.dp
-private val GAP_X = (Grid.W - Grid.EdgeX * 2 - CELL_W * COLS) / (COLS - 1)
-private val ROW_PITCH = 144.dp
+/** Grid geometry for one card style (Settings → Display → Card artwork). */
+private class GridSpec(val cols: Int, val cellW: Dp, val cellH: Dp, val pitch: Dp, val style: CardStyle) {
+    val gapX: Dp = (Grid.W - Grid.EdgeX * 2 - cellW * cols) / (cols - 1)
+}
+/** Posters: 9 columns of 84 × 126 (the mock). */
+private val POSTER_GRID = GridSpec(9, 84.dp, 126.dp, 144.dp, CardStyle.PORTRAIT)
+/** Landscape thumbs: 5 columns of 162 × 91 (16:9), same 13.5 dp gutters and 18 dp row gap. */
+private val LANDSCAPE_GRID = GridSpec(5, 162.dp, 91.dp, 109.dp, CardStyle.LANDSCAPE)
 private val CHIPS_Y = 184.dp
 private val GRID_TOP = 196.dp
 private val GRID_ANCHOR = 24.dp
@@ -113,6 +119,7 @@ fun BrowseScreen(
 ) {
     val ui by vm.state.collectAsState()
     val titles = ui.titles
+    val g = if (LocalAppSettings.current.display.cardArt == CardArt.LANDSCAPE) LANDSCAPE_GRID else POSTER_GRID
     val sound = LocalNavSound.current
     val density = LocalDensity.current
     val gen = ui.generation
@@ -124,7 +131,7 @@ fun BrowseScreen(
 
     // ---- focus memory -------------------------------------------------------------------
     var focusedIndex by remember(gen) { mutableIntStateOf(vm.focusedIndex.coerceAtLeast(0)) }
-    val activeRow = focusedIndex / COLS
+    val activeRow = focusedIndex / g.cols
     val requesters = remember(gen) { HashMap<Int, FocusRequester>() }
     // restore-with-zoom only for the first composition after coming back from Details
     val restoreKey = remember { if (vm.hasFocused) titles.getOrNull(vm.focusedIndex)?.key else null }
@@ -161,9 +168,9 @@ fun BrowseScreen(
     }
 
     // ---- vertical motion: one Animatable read in graphicsLayer (no relayout) -----------
-    val pitchPx = with(density) { ROW_PITCH.toPx() }
+    val pitchPx = with(density) { g.pitch.toPx() }
     val scrollY = remember(gen) { Animatable(activeRow * pitchPx) }
-    LaunchedEffect(activeRow, scrollY) { scrollY.animateTo(activeRow * pitchPx, Motion.springRow()) }
+    LaunchedEffect(activeRow, scrollY, pitchPx) { scrollY.animateTo(activeRow * pitchPx, Motion.springRow()) }
 
     // ---- focus plumbing -----------------------------------------------------------------
     val navFocus = remember { FocusRequester() }
@@ -232,7 +239,7 @@ fun BrowseScreen(
         val prev = focusedIndex
         pendingTravel = when {
             !gridHasFocus -> Travel(0, 1)
-            i / COLS != prev / COLS -> Travel(0, if (i > prev) 1 else -1)
+            i / g.cols != prev / g.cols -> Travel(0, if (i > prev) 1 else -1)
             i != prev -> Travel(if (i > prev) 1 else -1, 0)
             else -> Travel.NONE
         }
@@ -360,33 +367,34 @@ fun BrowseScreen(
                     val last = titles.lastIndex
                     when (ev.keyCode) {
                         KeyEvent.KEYCODE_DPAD_DOWN -> {
-                            val t = i + COLS
+                            val t = i + g.cols
                             when {
                                 t <= last -> moveTo(t)
-                                i / COLS < last / COLS -> moveTo(last) // partial last row
+                                i / g.cols < last / g.cols -> moveTo(last) // partial last row
                             }
                             true
                         }
-                        KeyEvent.KEYCODE_DPAD_UP -> { if (i < COLS) focusChips() else moveTo(i - COLS); true }
-                        KeyEvent.KEYCODE_DPAD_LEFT -> { if (i % COLS != 0) moveTo(i - 1); true }
-                        KeyEvent.KEYCODE_DPAD_RIGHT -> { if (i % COLS != COLS - 1 && i < last) moveTo(i + 1); true }
+                        KeyEvent.KEYCODE_DPAD_UP -> { if (i < g.cols) focusChips() else moveTo(i - g.cols); true }
+                        KeyEvent.KEYCODE_DPAD_LEFT -> { if (i % g.cols != 0) moveTo(i - 1); true }
+                        KeyEvent.KEYCODE_DPAD_RIGHT -> { if (i % g.cols != g.cols - 1 && i < last) moveTo(i + 1); true }
                         else -> false
                     }
                 },
         ) {
             if (titles.isEmpty()) {
-                if (ui.loading) SkeletonRows()
+                if (ui.loading) SkeletonRows(g)
                 else EmptyGrid(ui)
             } else {
                 val enter = remember(gen, titles.isEmpty()) { gen !in vm.revealed }
                 LaunchedEffect(gen) { delay(900); vm.revealed += gen }
-                val rows = (titles.size + COLS - 1) / COLS
+                val rows = (titles.size + g.cols - 1) / g.cols
                 for (r in (activeRow - 2).coerceAtLeast(0)..minOf(rows - 1, activeRow + 3)) {
-                    key(gen, r) {
+                    key(gen, g.cols, r) {
                         GridRow(
+                            g = g,
                             r = r,
                             // same list instance until a page lands → the row skips on focus moves
-                            items = remember(titles) { titles.subList(r * COLS, minOf(titles.size, (r + 1) * COLS)) },
+                            items = remember(titles, g) { titles.subList(r * g.cols, minOf(titles.size, (r + 1) * g.cols)) },
                             sort = ui.sort,
                             scrollY = scrollY,
                             requesters = requesters,
@@ -447,6 +455,7 @@ private const val CHIP_GENRE = "chip:genre"
 /** One grid row in its own recomposition scope; positioned once, moved by translation. */
 @Composable
 private fun GridRow(
+    g: GridSpec,
     r: Int,
     items: List<MergedTitle>,
     sort: BrowseSort,
@@ -462,22 +471,22 @@ private fun GridRow(
     val enterOnce = remember { enter }
     Row(
         Modifier
-            .offset(y = GRID_ANCHOR + ROW_PITCH * r)
+            .offset(y = GRID_ANCHOR + g.pitch * r)
             .padding(start = Grid.EdgeX)
             .graphicsLayer { translationY = -scrollY.value },
-        horizontalArrangement = Arrangement.spacedBy(GAP_X),
+        horizontalArrangement = Arrangement.spacedBy(g.gapX),
     ) {
         items.forEachIndexed { c, t ->
-            val index = r * COLS + c
+            val index = r * g.cols + c
             key(t.key) {
                 val req = remember { requesters.getOrPut(index) { FocusRequester() } }
                 DisposableEffect(Unit) { onDispose { if (requesters[index] === req) requesters.remove(index) } }
                 PosterCard(
                     item = t.primary,
-                    style = CardStyle.PORTRAIT,
+                    style = g.style,
                     // the cell width wins over the card's own art-aspect width: a grid never reflows
-                    modifier = Modifier.width(CELL_W).focusRequester(req),
-                    height = CELL_H,
+                    modifier = Modifier.width(g.cellW).focusRequester(req),
+                    height = g.cellH,
                     initiallyFocused = restoreKey != null && restoreKey == t.key,
                     enterDelayMs = if (enterOnce) (minOf(c + r, 6) * 30) else -1,
                     subLabel = subLabel(t.primary, sort),
@@ -493,11 +502,11 @@ private fun GridRow(
 
 /** Placeholder rows while the first page loads (not focusable). */
 @Composable
-private fun SkeletonRows() {
-    Column(Modifier.offset(y = GRID_ANCHOR).padding(start = Grid.EdgeX), verticalArrangement = Arrangement.spacedBy(ROW_PITCH - CELL_H)) {
+private fun SkeletonRows(g: GridSpec) {
+    Column(Modifier.offset(y = GRID_ANCHOR).padding(start = Grid.EdgeX), verticalArrangement = Arrangement.spacedBy(g.pitch - g.cellH)) {
         repeat(3) {
-            Row(horizontalArrangement = Arrangement.spacedBy(GAP_X)) {
-                repeat(COLS) { Shimmer(Modifier.width(CELL_W).height(CELL_H).clip(RoundedCornerShape(12.dp))) }
+            Row(horizontalArrangement = Arrangement.spacedBy(g.gapX)) {
+                repeat(g.cols) { Shimmer(Modifier.width(g.cellW).height(g.cellH).clip(RoundedCornerShape(12.dp))) }
             }
         }
     }

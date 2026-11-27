@@ -4,6 +4,7 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,7 +20,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -43,7 +48,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import com.ribin.lumenplay.core.library.CardStyle
 import com.ribin.lumenplay.core.library.HomeRow
+import com.ribin.lumenplay.core.library.HomeRowKind
+import com.ribin.lumenplay.core.prefs.CardArt
+import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.ui.components.AmbientGlow
@@ -73,6 +82,10 @@ import java.util.Calendar
 private val ROWS_TOP = 168.dp
 private val ROW_ANCHOR = 24.dp
 private val ROW_PITCH = 152.dp
+/** Inactive rows' cards rest at this alpha (motion §3). */
+private const val DIM_ALPHA = 0.72f
+/** The dim band starts just under the row heading (cards at +24 dp; a zoomed card at +18.8). */
+private val DIM_BAND_TOP = 18.dp
 
 /**
  * Home (mock/home.png): header · details block following the focused card · a vertical
@@ -88,7 +101,9 @@ fun HomeScreen(
     onOpenTab: (NavTab) -> Unit = {},
 ) {
     val ui by vm.state.collectAsState()
-    val rows = ui.snapshot?.rows.orEmpty()
+    val prefs = LocalAppSettings.current
+    val rows = displayRows(ui.snapshot?.rows.orEmpty(), prefs.display.cardArt, prefs.home.hideWatched)
+    val rowsNow by rememberUpdatedState(rows)
     val sound = LocalNavSound.current
     val density = LocalDensity.current
 
@@ -103,12 +118,14 @@ fun HomeScreen(
     // ---- focus memory ------------------------------------------------------------------
     var activeRowKey by remember { mutableStateOf(vm.focusedRowKey) }
     val activeRow = rows.indexOfFirst { it.key == activeRowKey }.let { if (it < 0) 0 else it }
-    val rowIndex = remember { mutableStateMapOf<String, Int>() }
+    // per-row focused index, one state each: a move recomposes only its own row
+    val rowIndex = remember { HashMap<String, MutableIntState>() }
+    fun indexState(key: String) = rowIndex.getOrPut(key) { mutableIntStateOf(-1) }
     val listStates = remember { HashMap<String, LazyListState>() }
     val requesters = remember { HashMap<String, FocusRequester>() }
     fun requester(key: String) = requesters.getOrPut(key) { FocusRequester() }
     fun indexIn(row: HomeRow): Int {
-        rowIndex[row.key]?.let { return it.coerceIn(0, (row.items.size - 1).coerceAtLeast(0)) }
+        indexState(row.key).intValue.takeIf { it >= 0 }?.let { return it.coerceIn(0, (row.items.size - 1).coerceAtLeast(0)) }
         val remembered = vm.focusedItemByRow[row.key]?.let { k -> row.items.indexOfFirst { it.key == k } } ?: -1
         return remembered.coerceAtLeast(0)
     }
@@ -117,7 +134,8 @@ fun HomeScreen(
         rows.forEach { r ->
             val k = vm.focusedItemByRow[r.key] ?: return@forEach
             val i = r.items.indexOfFirst { it.key == k }
-            rowIndex[r.key] = if (i >= 0) i else (rowIndex[r.key] ?: 0).coerceIn(0, (r.items.size - 1).coerceAtLeast(0))
+            val st = indexState(r.key)
+            st.intValue = if (i >= 0) i else st.intValue.coerceAtLeast(0).coerceIn(0, (r.items.size - 1).coerceAtLeast(0))
         }
     }
     // restore-with-zoom only for the very first composition after coming back
@@ -130,11 +148,15 @@ fun HomeScreen(
     var shownTravel by remember { mutableStateOf(Travel.NONE) }
     var lastFocusAt by remember { mutableLongStateOf(0L) }
     var focusGap by remember { mutableLongStateOf(Long.MAX_VALUE) }
-    LaunchedEffect(focusedTitle?.key) {
-        // gliding (key repeat): only the card zoom runs; details settle when the glide stops
-        if (shownTitle != null && focusGap < 150L) delay(90L)
-        shownTravel = pendingTravel
-        shownTitle = focusedTitle
+    // (read through snapshotFlow / child scopes, not in this body: a focus move must not
+    // recompose the whole screen — only the moved row, the details block and the glow)
+    LaunchedEffect(Unit) {
+        snapshotFlow { focusedTitle?.key }.collectLatest {
+            // gliding (key repeat): only the card zoom runs; details settle when the glide stops
+            if (shownTitle != null && focusGap < 150L) delay(90L)
+            shownTravel = pendingTravel
+            shownTitle = focusedTitle
+        }
     }
     // keep the shown title's data fresh after a refresh (same key → no animation)
     LaunchedEffect(rows) {
@@ -144,17 +166,31 @@ fun HomeScreen(
     var ambientWanted by remember { mutableStateOf(vm.focusedRowKey?.let { rk -> vm.focusedItemByRow[rk] }?.let { CardColors.get(it) } ?: LumenColors.DefaultAmbient) }
     var ambient by remember { mutableStateOf(ambientWanted) }
     var ambientAt by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(ambientWanted) {
-        val wait = 250L - (SystemClock.uptimeMillis() - ambientAt)
-        if (wait > 0) delay(wait) // retarget at most every 250 ms (no strobing while gliding)
-        ambient = ambientWanted
-        ambientAt = SystemClock.uptimeMillis()
+    LaunchedEffect(Unit) {
+        snapshotFlow { ambientWanted }.collectLatest { wanted ->
+            val wait = 250L - (SystemClock.uptimeMillis() - ambientAt)
+            if (wait > 0) delay(wait) // retarget at most every 250 ms (no strobing while gliding)
+            ambient = wanted
+            ambientAt = SystemClock.uptimeMillis()
+        }
     }
 
     // ---- vertical row motion ----------------------------------------------------------
     val pitchPx = with(density) { ROW_PITCH.toPx() }
     val scrollY = remember { Animatable(activeRow * pitchPx) }
     LaunchedEffect(activeRow, pitchPx) { scrollY.animateTo(activeRow * pitchPx, Motion.springRow()) }
+
+    // ---- inactive-row dim (cards rest at alpha 0.72, 180 ms tween) ----------------------
+    // Applied per ROW as a DstIn band over the card strip inside the rows layer below (which
+    // is offscreen anyway for its edge masks): multiplying the layer's premultiplied pixels
+    // by 0.72 is exactly a 0.72 group opacity — the same pixels as dimming every card on
+    // its own, without one offscreen layer per dimmed card per frame. Read only at draw time.
+    val rowDim = remember { HashMap<String, Animatable<Float, *>>() }
+    rows.forEachIndexed { r, row ->
+        val target = if (r == activeRow) 1f else DIM_ALPHA
+        val a = rowDim.getOrPut(row.key) { Animatable(target) }
+        LaunchedEffect(row.key, target) { a.animateTo(target, tween(180)) }
+    }
 
     // ---- focus plumbing ---------------------------------------------------------------
     val navFocus = remember { FocusRequester() }
@@ -208,14 +244,14 @@ fun HomeScreen(
             }
             // a carousel's ends are walls: 2-D focus search would otherwise escape
             // sideways into the top nav (short rows especially)
-            KeyEvent.KEYCODE_DPAD_LEFT -> (rowIndex[row.key] ?: 0) <= 0
-            KeyEvent.KEYCODE_DPAD_RIGHT -> (rowIndex[row.key] ?: 0) >= row.items.lastIndex
+            KeyEvent.KEYCODE_DPAD_LEFT -> indexState(row.key).intValue.coerceAtLeast(0) <= 0
+            KeyEvent.KEYCODE_DPAD_RIGHT -> indexState(row.key).intValue.coerceAtLeast(0) >= row.items.lastIndex
             else -> false
         }
     }
     val rowFocusImpl by rememberUpdatedState { r: Int, row: HomeRow, i: Int, t: MergedTitle ->
         val now = SystemClock.uptimeMillis()
-        val prevIdx = rowIndex[row.key] ?: i
+        val prevIdx = indexState(row.key).intValue.takeIf { it >= 0 } ?: i
         pendingTravel = when {
             row.key != activeRowKey && activeRowKey != null -> Travel(0, if (r > activeRow) 1 else -1)
             i != prevIdx -> Travel(if (i > prevIdx) 1 else -1, 0)
@@ -223,7 +259,7 @@ fun HomeScreen(
         }
         focusGap = now - lastFocusAt
         lastFocusAt = now
-        rowIndex[row.key] = i
+        indexState(row.key).intValue = i
         activeRowKey = row.key
         vm.focusedRowKey = row.key
         vm.focusedItemByRow[row.key] = t.key
@@ -232,6 +268,8 @@ fun HomeScreen(
         CardColors.get(t.key)?.let { ambientWanted = it }
         Unit
     }
+    val indexInNow by rememberUpdatedState(::indexIn)
+    val idxOf = remember { { row: HomeRow -> indexInNow(row) } }
     val openDetailsNow by rememberUpdatedState(onOpenDetails)
     val onRowKey = remember { { ev: KeyEvent, r: Int, row: HomeRow -> rowKeyImpl(ev, r, row) } }
     val onRowFocus = remember { { r: Int, row: HomeRow, i: Int, t: MergedTitle -> rowFocusImpl(r, row, i, t) } }
@@ -243,7 +281,7 @@ fun HomeScreen(
     LaunchedEffect(menuFor) { if (menuFor == null && vm.hasFocused) focusActiveRow() }
 
     Box(Modifier.fillMaxSize()) {
-        AmbientGlow(ambient, Modifier.fillMaxSize())
+        Deferred { AmbientGlow(ambient, Modifier.fillMaxSize()) }
 
         HeaderLogo()
         Box(Modifier.fillMaxWidth().onFocusChanged { headerHasFocus = it.hasFocus }) {
@@ -263,12 +301,16 @@ fun HomeScreen(
         }
         HeaderStatus(ui.users)
 
-        DetailsBlock(
-            title = shownTitle,
-            travel = shownTravel,
-            modifier = Modifier.padding(start = Grid.EdgeX, top = 68.dp).width(600.dp),
-            placeholder = { EmptyDetails(loading = ui.loading && rows.isEmpty(), offline = ui.offline) },
-        )
+        val emptyLoading = ui.loading && rows.isEmpty()
+        val offline = ui.offline
+        Deferred {
+            DetailsBlock(
+                title = shownTitle,
+                travel = shownTravel,
+                modifier = Modifier.padding(start = Grid.EdgeX, top = 68.dp).width(600.dp),
+                placeholder = { EmptyDetails(loading = emptyLoading, offline = offline) },
+            )
+        }
 
         // ---- rows area: one offscreen layer masked by the left-edge fade (x 14→36 dp),
         // the top fade under the details block (24 dp) and the bottom peek fade (40 dp).
@@ -295,8 +337,25 @@ fun HomeScreen(
                     val topSize = androidx.compose.ui.geometry.Size(size.width, topH)
                     val botSize = androidx.compose.ui.geometry.Size(size.width, botH)
                     val botAt = androidx.compose.ui.geometry.Offset(0f, size.height - botH)
+                    val bandTop = (ROW_ANCHOR + DIM_BAND_TOP).toPx()
+                    val bandH = (ROW_PITCH - DIM_BAND_TOP).toPx()
+                    val pitch = ROW_PITCH.toPx()
                     onDrawWithContent {
                         drawContent()
+                        // inactive rows' card strips (below each heading) × their dim alpha
+                        val y0 = scrollY.value
+                        for (r in rowsNow.indices) {
+                            val a = rowDim[rowsNow[r].key]?.value ?: continue
+                            if (a >= 0.999f) continue
+                            val top = bandTop + pitch * r - y0
+                            if (top > size.height || top + bandH < 0f) continue
+                            drawRect(
+                                Color.Black.copy(alpha = a),
+                                topLeft = androidx.compose.ui.geometry.Offset(0f, top),
+                                size = androidx.compose.ui.geometry.Size(size.width, bandH),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        }
                         drawRect(left, size = leftSize, blendMode = BlendMode.DstIn)
                         drawRect(top, size = topSize, blendMode = BlendMode.DstIn)
                         drawRect(bottom, topLeft = botAt, size = botSize, blendMode = BlendMode.DstIn)
@@ -309,15 +368,17 @@ fun HomeScreen(
                 // moment it scrolls in costs a frame); far-away rows are fully masked anyway
                 if (r < activeRow - 3 || r > activeRow + 4) return@forEachIndexed
                 key(row.key) {
-                    val idx = indexIn(row)
                     val enter = remember { row.key !in vm.revealedRows }
                     LaunchedEffect(Unit) { vm.revealedRows += row.key }
                     HomeRowItem(
                         row = row,
                         r = r,
-                        idx = idx,
+                        idxOf = idxOf,
                         active = r == activeRow,
-                        state = listStates.getOrPut(row.key) { LazyListState(firstVisibleItemIndex = idx) },
+                        // initial list position only (not observed: moves must not recompose Home)
+                        state = listStates.getOrPut(row.key) {
+                            LazyListState(firstVisibleItemIndex = Snapshot.withoutReadObservation { indexIn(row) })
+                        },
                         requester = requester(row.key),
                         restoreKey = restoreKey,
                         enter = enter,
@@ -353,6 +414,27 @@ fun HomeScreen(
     }
 }
 
+/**
+ * Settings → Display "Card artwork" (library rows as posters or landscape thumbs) and
+ * Settings → Home "Hide watched titles in library rows". Continue Watching / Up Next keep
+ * their landscape cards and always show their items.
+ */
+@Composable
+private fun displayRows(rows: List<HomeRow>, art: CardArt, hideWatched: Boolean): List<HomeRow> =
+    remember(rows, art, hideWatched) {
+        rows.mapNotNull { r ->
+            val library = r.kind != HomeRowKind.CONTINUE_WATCHING && r.kind != HomeRowKind.UP_NEXT
+            if (!library) return@mapNotNull r
+            val items = if (hideWatched) r.items.filter { !it.primary.played } else r.items
+            val style = if (art == CardArt.LANDSCAPE) CardStyle.LANDSCAPE else r.style
+            if (items.isEmpty()) null else if (items === r.items && style == r.style) r else r.copy(style = style, items = items)
+        }
+    }
+
+/** A child recomposition scope: state read inside [content] recomposes only this. */
+@Composable
+private fun Deferred(content: @Composable () -> Unit) = content()
+
 /** Details block before any card is focused: greeting + status (LumenTV `Feature` empty state). */
 @Composable
 private fun EmptyDetails(loading: Boolean, offline: Boolean) {
@@ -378,7 +460,8 @@ private fun greeting(): String = when (Calendar.getInstance().get(Calendar.HOUR_
 private fun HomeRowItem(
     row: HomeRow,
     r: Int,
-    idx: Int,
+    /** Reads the row's focused index inside this row's own scope. */
+    idxOf: (HomeRow) -> Int,
     active: Boolean,
     state: LazyListState,
     requester: FocusRequester,
@@ -403,11 +486,12 @@ private fun HomeRowItem(
         Rail(
             row = row,
             state = state,
-            focusedIndex = idx,
+            focusedIndex = idxOf(row),
             active = active,
             rowFocus = requester,
             restoreKey = restoreKey,
             enterAnim = enter,
+            dimInactive = false, // dimmed per row by the rows layer (see rowDim)
             // mock: track at row top + 8, cards 16 below it (y = 216 for the anchor row)
             modifier = Modifier.padding(top = 8.dp),
             onFocusIndex = { i, t -> onFocusIndex(r, row, i, t) },

@@ -40,6 +40,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -71,6 +72,7 @@ import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.components.VersionChip
 import com.ribin.lumenplay.ui.nav.Routes
 import com.ribin.lumenplay.ui.theme.Grid
+import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
@@ -93,6 +95,7 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
     val ui by vm.state.collectAsState()
     val item = ui.item
     val light = LocalLightweight.current
+    val display = LocalAppSettings.current.display
     val primaryFocus = remember { FocusRequester() }
 
     val backdropIn = remember { Animatable(0f) }
@@ -101,10 +104,13 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
     LaunchedEffect(Unit) { delay(40); textIn.animateTo(1f, tween(if (light) 150 else 260, easing = Motion.EaseOut)) }
 
     Box(Modifier.fillMaxSize()) {
-        Backdrop(item, Modifier.fillMaxSize().graphicsLayer {
+        // Settings → Display → Backdrops (off = the plain dark stage under the same scrims)
+        if (display.backdrops) Backdrop(item, Modifier.fillMaxSize().graphicsLayer {
             alpha = backdropIn.value
             val s = 1.04f - 0.04f * backdropIn.value
             scaleX = s; scaleY = s
+            // one bitmap: per-draw alpha is pixel-identical and skips a full-screen offscreen layer
+            compositingStrategy = CompositingStrategy.ModulateAlpha
         })
         // scrims (gradients only — no hard bands): left for the text, bottom for the rows
         Box(Modifier.fillMaxSize().background(ScrimLeft))
@@ -133,7 +139,7 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
                 SourceLine(ui)
                 TitleBlock(item, Modifier.padding(top = 10.dp))
                 Meta(item, Modifier.padding(top = 12.dp))
-                item.overview?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                item.overview?.trim()?.takeIf { it.isNotEmpty() && !Format.summaryHidden(item, display) }?.let {
                     Txt(it, LumenType.style(12.sp, FontWeight.Medium, Color(0xDBD6DCE6), lineHeight = 18.6.sp),
                         Modifier.padding(top = 8.dp).widthIn(max = 450.dp), maxLines = 3)
                 }

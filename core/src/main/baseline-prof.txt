@@ -1,0 +1,3 @@
+# :core (parsing, home rows, playback decisions) — compiled ahead of time with the app.
+HSPLcom/ribin/lumenplay/core/**->**(**)**
+Lcom/ribin/lumenplay/core/**;

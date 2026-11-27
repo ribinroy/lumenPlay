@@ -126,14 +126,23 @@ class JellyfinClient(
     ) { JellyfinParser.items(it, session.server).items }
 
     /** GET /Shows/NextUp → the next unwatched episode of each show the user is watching. */
-    suspend fun nextUp(session: JellyfinSession, limit: Int = 24): Result<List<MediaItem>> = get(
+    suspend fun nextUp(
+        session: JellyfinSession,
+        limit: Int = 24,
+        /** Settings → Home "Up Next look-back": ignore shows not watched within this many days (0 = no limit). */
+        maxDays: Int = 0,
+        /** Settings → Home "Include rewatches" (Jellyfin "Enable rewatching in Next Up"). */
+        rewatching: Boolean = false,
+        now: java.time.Instant = java.time.Instant.now(),
+    ): Result<List<MediaItem>> = get(
         url(session, "Shows/NextUp") {
             addQueryParameter("UserId", session.userId)
             addQueryParameter("Limit", limit.toString())
             addQueryParameter("Fields", FIELDS)
+            if (maxDays > 0) addQueryParameter("NextUpDateCutoff", now.minus(java.time.Duration.ofDays(maxDays.toLong())).toString())
             // in-progress episodes already live in Continue Watching
             addQueryParameter("EnableResumable", "false")
-            addQueryParameter("EnableRewatching", "false")
+            addQueryParameter("EnableRewatching", rewatching.toString())
             addQueryParameter("DisableFirstEpisode", "false")
         },
         session.token,

@@ -65,6 +65,12 @@ fun Rail(
     restoreKey: String?,
     enterAnim: Boolean,
     modifier: Modifier = Modifier,
+    /**
+     * Dim the cards of an inactive row (alpha 0.72) per card. Home passes false and dims
+     * whole rows itself inside its already-offscreen rows layer (same pixels, no per-card
+     * offscreen layers).
+     */
+    dimInactive: Boolean = true,
     onFocusIndex: (Int, MergedTitle) -> Unit,
     onColor: (String, Color) -> Unit,
     onClick: (MergedTitle) -> Unit,
@@ -106,7 +112,7 @@ fun Rail(
                     item = t.primary,
                     style = row.style,
                     modifier = if (isCurrent) Modifier.focusRequester(rowFocus) else Modifier,
-                    dimmed = !active,
+                    dimmed = dimInactive && !active,
                     initiallyFocused = restoreKey != null && restoreKey == t.key,
                     enterDelayMs = if (enterAnimOnce) (i.coerceAtMost(6) * 30) else -1,
                     onFocused = { onFocusIndexNow(i, t) },

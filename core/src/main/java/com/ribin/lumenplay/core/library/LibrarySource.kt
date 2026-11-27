@@ -205,10 +205,14 @@ class PlexLibrarySource(
     }
 }
 
+/** Jellyfin Next Up options (Settings → Home). */
+data class NextUpOptions(val maxDays: Int = 0, val rewatching: Boolean = false)
+
 class JellyfinLibrarySource(
     override val session: JellyfinSession,
     override val capabilities: ServerCapabilities,
     private val client: JellyfinClient,
+    private val nextUp: NextUpOptions = NextUpOptions(),
 ) : LibrarySource {
     override val server: Server get() = session.server
 
@@ -217,7 +221,7 @@ class JellyfinLibrarySource(
     override suspend fun watching(): Result<Watching> = runCatching {
         coroutineScope {
             val resume = async { client.resume(session, 30) }
-            val next = async { client.nextUp(session, 30) }
+            val next = async { client.nextUp(session, 30, maxDays = nextUp.maxDays, rewatching = nextUp.rewatching) }
             Watching(resume.await().getOrThrow(), next.await().getOrDefault(emptyList()))
         }
     }
@@ -338,7 +342,8 @@ fun librarySourceFor(
     capabilities: ServerCapabilities,
     plex: PlexClient,
     jellyfin: JellyfinClient,
+    nextUp: NextUpOptions = NextUpOptions(),
 ): LibrarySource = when (session) {
     is PlexSession -> PlexLibrarySource(session, capabilities, plex)
-    is JellyfinSession -> JellyfinLibrarySource(session, capabilities, jellyfin)
+    is JellyfinSession -> JellyfinLibrarySource(session, capabilities, jellyfin, nextUp)
 }

@@ -206,6 +206,29 @@ class LibrarySourceHttpTest {
             val nextUp = reqs.first { it.requestUrl!!.encodedPath == "/Shows/NextUp" }
             assertEquals("false", nextUp.requestUrl!!.queryParameter("EnableResumable"))
             assertFalse(nextUp.path!!.contains(Fixtures.TOKEN))
+            // defaults: no look-back cutoff, no rewatching
+            assertNull(nextUp.requestUrl!!.queryParameter("NextUpDateCutoff"))
+            assertEquals("false", nextUp.requestUrl!!.queryParameter("EnableRewatching"))
+        } finally { srv.shutdown() }
+    }
+
+    @Test fun jellyfinNextUpFollowsTheHomeSettings() = runTest {
+        val srv = server(mapOf(
+            "/Users/user-1/Items/Resume" to "jf_resume_episode.json",
+            "/Shows/NextUp" to "jf_items.json",
+        ))
+        try {
+            val src = JellyfinLibrarySource(
+                Fixtures.jellyfinSession(srv.url("/").toString()), ServerCapabilities(), JellyfinClient(Fixtures.IDENTITY),
+                NextUpOptions(maxDays = 30, rewatching = true),
+            )
+            src.watching().getOrThrow()
+            val reqs = List(srv.requestCount) { srv.takeRequest() }
+            val nextUp = reqs.first { it.requestUrl!!.encodedPath == "/Shows/NextUp" }.requestUrl!!
+            assertEquals("true", nextUp.queryParameter("EnableRewatching"))
+            val cutoff = java.time.Instant.parse(nextUp.queryParameter("NextUpDateCutoff"))
+            val days = java.time.Duration.between(cutoff, java.time.Instant.now()).toDays()
+            assertTrue("cutoff ~30 days back, was $days", days in 29..30)
         } finally { srv.shutdown() }
     }
 }

@@ -18,6 +18,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -74,6 +77,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 load()
             }
+        }
+        // Settings → Home (Up Next look-back / rewatching) changes what the servers return
+        viewModelScope.launch {
+            graph.settingsStore.state.map { it.home.nextUpMaxDays to it.home.nextUpRewatching }
+                .distinctUntilChanged().drop(1).collect { load() }
         }
     }
 

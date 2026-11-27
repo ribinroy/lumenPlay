@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +40,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.layout.ContentScale
@@ -52,6 +54,7 @@ import androidx.palette.graphics.Palette
 import coil.compose.AsyncImage
 import com.ribin.lumenplay.core.library.CardStyle
 import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
@@ -110,6 +113,11 @@ fun PosterCard(
     val density = LocalDensity.current
     val lightweight = LocalLightweight.current
     val resolver = LocalArtwork.current
+    val display = LocalAppSettings.current.display
+    // Settings → Display → "Blur unwatched episode images": spoiler-free stills come from a
+    // tiny server-scaled image drawn large (bilinear) — a pre-blurred picture, no runtime blur
+    val spoiler = display.blurUnwatchedThumbs && style == CardStyle.LANDSCAPE &&
+        item.type == com.ribin.lumenplay.core.model.MediaType.EPISODE && !item.played && item.resumePositionMs <= 0L
     val onFocusedNow by rememberUpdatedState(onFocused)
     val onColorNow by rememberUpdatedState(onColor)
 
@@ -127,8 +135,12 @@ fun PosterCard(
         }
         if (pressed) zoom.animateTo(target, tween(70)) else zoom.animateTo(target, Motion.springFocus())
     }
-    val rim by animateFloatAsState(if (focused) 1f else 0f, tween(Motion.T_FAST, easing = LinearEasing), label = "rim")
-    val dim by animateFloatAsState(if (dimmed && !focused) 0.72f else 1f, tween(180), label = "dim")
+    // Animated values are read only in graphicsLayer / draw blocks (and composition only
+    // sees derived booleans), so a running animation redraws without recomposing the card.
+    val rim = animateFloatAsState(if (focused) 1f else 0f, tween(Motion.T_FAST, easing = LinearEasing), label = "rim")
+    val rimShown by remember { derivedStateOf { rim.value > 0.001f } }
+    val badgeShown by remember { derivedStateOf { rim.value < 0.999f } }
+    val dim = animateFloatAsState(if (dimmed && !focused) 0.72f else 1f, tween(180), label = "dim")
 
     // first-appearance stagger (rows entering): translateY 8 dp → 0 + alpha
     val enter = remember { Animatable(if (enterDelayMs >= 0) 0f else 1f) }
@@ -143,6 +155,8 @@ fun PosterCard(
     var cardColor by remember(item.key) { mutableStateOf(CardColors.get(item.key)) }
     LaunchedEffect(focused, cardColor) { if (focused) cardColor?.let { onColorNow(it) } }
     val scope = rememberCoroutineScope()
+    /** Art revealed (or failed): the card's content is static. */
+    var settled by remember(item.key, style) { mutableStateOf(false) }
 
     Box(
         modifier
@@ -151,7 +165,7 @@ fun PosterCard(
             .graphicsLayer {
                 val z = zoom.value
                 scaleX = z; scaleY = z
-                alpha = dim * enter.value
+                alpha = dim.value * enter.value
                 translationY = (1f - enter.value) * 8.dp.toPx()
             }
             .onFocusChanged {
@@ -164,21 +178,34 @@ fun PosterCard(
             }
             .onKeyEvent { e -> keys.handle(e.nativeKeyEvent, onClick, onLongPress) { pressed = it } }
             .focusable()
+            .graphicsLayer {
+                // A resting card (unfocused, zoom 1.0, rim gone, art revealed) is cached as one
+                // texture: the RenderThread then issues a single quad for it instead of its
+                // ~10 ops (clip, base, art, scrim, two texts, badge, progress) on every frame
+                // a row scrolls — at 1:1 scale, so the pixels are identical. Focused / zooming /
+                // revealing cards are drawn directly (crisp at 1.1×, no per-frame re-render).
+                compositingStrategy = if (!focused && !pressed && settled && zoom.value == 1f && rim.value == 0f) {
+                    CompositingStrategy.Offscreen
+                } else CompositingStrategy.Auto
+            }
             .clip(CardShape)
             .background(LumenColors.CardBase),
     ) {
-        val request = remember(item.key, style, art) {
+        val request = remember(item.key, style, art, spoiler) {
             val (w, h) = with(density) {
                 // ask the server for the zoomed on-screen size, so the 1.1× card stays sharp
                 val hp = (height * 1.1f).roundToPx()
-                (hp * styleAspect(style)).toInt() to hp
+                if (spoiler) SPOILER_W to (SPOILER_W / styleAspect(style)).toInt().coerceAtLeast(1)
+                else (hp * styleAspect(style)).toInt() to hp
             }
             resolver.coil(ctx, item.server, art, w, h, forPalette = true)
         }
         var loaded by remember(request) { mutableStateOf(request == null) }
         var failed by remember(request) { mutableStateOf(request == null) }
-        val reveal by animateFloatAsState(if (loaded) 1f else 0f, tween(Motion.T_REVEAL, easing = Motion.EaseOut), label = "reveal")
-        if (reveal < 1f && !failed) Shimmer(Modifier.fillMaxSize())
+        val reveal = animateFloatAsState(if (loaded) 1f else 0f, tween(Motion.T_REVEAL, easing = Motion.EaseOut), label = "reveal")
+        val revealing by remember { derivedStateOf { reveal.value < 1f } }
+        settled = !revealing || failed
+        if (revealing && !failed) Shimmer(Modifier.fillMaxSize())
         if (failed) FallbackArt(item)
         if (request != null) {
             AsyncImage(
@@ -186,8 +213,9 @@ fun PosterCard(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().graphicsLayer {
-                    alpha = reveal
-                    val s = if (lightweight) 1f else 1.08f - 0.08f * reveal
+                    val r = reveal.value
+                    alpha = r
+                    val s = if (lightweight) 1f else 1.08f - 0.08f * r
                     scaleX = s; scaleY = s
                 },
                 onSuccess = { st ->
@@ -211,12 +239,15 @@ fun PosterCard(
         // full-height scrim (transparent top → dark bottom): no band edge
         Box(Modifier.matchParentSize().background(ScrimBrush))
         if (Format.isNew(item)) NewTag(Modifier.align(Alignment.TopStart).padding(top = 7.dp, start = 7.dp))
+        else if (display.watchedBadges && (item.played || (item.unwatchedCount ?: 0) > 0)) {
+            WatchedBadge(item.played, item.unwatchedCount, Modifier.align(Alignment.TopStart).padding(top = 6.dp, start = 6.dp))
+        }
         Column(Modifier.align(Alignment.BottomStart).padding(start = 9.dp, end = 8.dp, bottom = 9.dp)) {
             Txt(label ?: Format.cardTitle(item), LumenType.CardTitle)
             (subLabel ?: Format.cardSub(item, long = style == CardStyle.LANDSCAPE))?.let { Txt(it, LumenType.CardSub, Modifier.padding(top = 2.dp)) }
         }
-        if (showBadge && rim < 0.999f) {
-            SourceBadge(item.server.kind, Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).graphicsLayer { alpha = 1f - rim })
+        if (showBadge && badgeShown) {
+            SourceBadge(item.server.kind, Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).graphicsLayer { alpha = 1f - rim.value })
         }
         val progress = item.progress
         if (progress > 0f) {
@@ -224,11 +255,20 @@ fun PosterCard(
                 Box(Modifier.fillMaxWidth(progress).height(3.dp).background(Color.White))
             }
         }
-        if (rim > 0.001f) {
-            Box(Modifier.matchParentSize().graphicsLayer { alpha = rim }.border(1.5.dp, Color(0xF2FFFFFF), CardShape))
+        if (rimShown) {
+            // a single stroke: per-op alpha (no offscreen layer) is pixel-identical
+            Box(
+                Modifier.matchParentSize().graphicsLayer {
+                    alpha = rim.value
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                }.border(1.5.dp, Color(0xF2FFFFFF), CardShape),
+            )
         }
     }
 }
+
+/** Width (px) of the server-scaled still behind a spoiler-blurred episode card. */
+private const val SPOILER_W = 40
 
 private val ScrimBrush = Brush.verticalGradient(
     0f to Color.Transparent, 0.52f to Color.Transparent, 1f to Color(0xE6000000),

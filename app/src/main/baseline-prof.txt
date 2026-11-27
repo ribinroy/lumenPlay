@@ -1,0 +1,5 @@
+# AOT-compile all of LumenPlay's own code (Home / Browse / Details / player UI paths). On the
+# waipu stick (Cortex-A35) JIT warm-up of these paths caused most of the remaining dropped
+# frames on the first D-pad runs; fully compiled, Home presents on every vsync.
+HSPLcom/ribin/lumenplay/**->**(**)**
+Lcom/ribin/lumenplay/**;

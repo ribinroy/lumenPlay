@@ -138,7 +138,9 @@ fun SearchScreen(
     val keyboard = LocalSoftwareKeyboardController.current
 
     // ---- rows -----------------------------------------------------------------------
-    val rows: List<ResultRow> = remember(ui.results, ui.person, ui.personResults) { buildRows(ui) }
+    val cardArt = com.ribin.lumenplay.ui.theme.LocalAppSettings.current.display.cardArt
+    val titleStyle = if (cardArt == com.ribin.lumenplay.core.prefs.CardArt.LANDSCAPE) CardStyle.LANDSCAPE else CardStyle.PORTRAIT
+    val rows: List<ResultRow> = remember(ui.results, ui.person, ui.personResults, titleStyle) { buildRows(ui, titleStyle) }
 
     // ---- focus plumbing -----------------------------------------------------------------
     val navFocus = remember { FocusRequester() }
@@ -576,14 +578,15 @@ private fun ResultsHint(ui: SearchUiState) {
     }
 }
 
-private fun buildRows(ui: SearchUiState): List<ResultRow> {
+/** [titleStyle]: Settings → Display "Card artwork" for the movie / show rows. */
+private fun buildRows(ui: SearchUiState, titleStyle: CardStyle): List<ResultRow> {
     val person = ui.person
     // until the person's titles arrive the current results stay (focus stays on the person)
     if (person != null && ui.personResults != null) {
         val g = ui.personResults
         return listOfNotNull(
-            g.movies.takeIf { it.isNotEmpty() }?.let { TitlesRow(HomeRow("p:${person.key}:movies", HomeRowKind.LIBRARY, "Movies", "with ${person.name}", CardStyle.PORTRAIT, it)) },
-            g.shows.takeIf { it.isNotEmpty() }?.let { TitlesRow(HomeRow("p:${person.key}:shows", HomeRowKind.LIBRARY, "Shows", "with ${person.name}", CardStyle.PORTRAIT, it)) },
+            g.movies.takeIf { it.isNotEmpty() }?.let { TitlesRow(HomeRow("p:${person.key}:movies", HomeRowKind.LIBRARY, "Movies", "with ${person.name}", titleStyle, it)) },
+            g.shows.takeIf { it.isNotEmpty() }?.let { TitlesRow(HomeRow("p:${person.key}:shows", HomeRowKind.LIBRARY, "Shows", "with ${person.name}", titleStyle, it)) },
         )
     }
     val g = ui.results
@@ -591,8 +594,8 @@ private fun buildRows(ui: SearchUiState): List<ResultRow> {
     fun servers(items: List<MergedTitle>) = items.flatMap { t -> t.versions.map { it.server.kind } }.distinct().joinToString(" + ") { it.label() }
     val q = g.query.lowercase()
     return listOfNotNull(
-        g.movies.takeIf { it.isNotEmpty() }?.let { TitlesRow(HomeRow("q:$q:movies", HomeRowKind.LIBRARY, "Movies", servers(it), CardStyle.PORTRAIT, it)) },
-        g.shows.takeIf { it.isNotEmpty() }?.let { TitlesRow(HomeRow("q:$q:shows", HomeRowKind.LIBRARY, "Shows", servers(it), CardStyle.PORTRAIT, it)) },
+        g.movies.takeIf { it.isNotEmpty() }?.let { TitlesRow(HomeRow("q:$q:movies", HomeRowKind.LIBRARY, "Movies", servers(it), titleStyle, it)) },
+        g.shows.takeIf { it.isNotEmpty() }?.let { TitlesRow(HomeRow("q:$q:shows", HomeRowKind.LIBRARY, "Shows", servers(it), titleStyle, it)) },
         g.episodes.takeIf { it.isNotEmpty() }?.let { TitlesRow(HomeRow("q:$q:episodes", HomeRowKind.LIBRARY, "Episodes", servers(it), CardStyle.LANDSCAPE, it)) },
         g.people.takeIf { it.isNotEmpty() }?.let { PeopleRow("q:$q:people", "People", it.flatMap { p -> p.refs.map { r -> r.server.kind } }.distinct().joinToString(" + ") { k -> k.label() }, it) },
     )

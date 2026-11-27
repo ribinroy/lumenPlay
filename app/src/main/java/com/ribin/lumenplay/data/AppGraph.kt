@@ -79,9 +79,11 @@ class AppGraph(context: Context) {
     /** One read-only browse source per configured server. */
     suspend fun sources(servers: StoredServers): List<LibrarySource> {
         val (plex, jf) = clients()
+        val home = settingsStore.state.value.home
+        val nextUp = com.ribin.lumenplay.core.library.NextUpOptions(home.nextUpMaxDays, home.nextUpRewatching)
         return listOfNotNull(
             servers.plex?.let { librarySourceFor(it.toSession(), it.capabilities, plex, jf) },
-            servers.jellyfin?.let { librarySourceFor(it.toSession(), it.capabilities, plex, jf) },
+            servers.jellyfin?.let { librarySourceFor(it.toSession(), it.capabilities, plex, jf, nextUp) },
         )
     }
 }

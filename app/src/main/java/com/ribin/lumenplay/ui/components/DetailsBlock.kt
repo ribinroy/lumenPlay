@@ -15,6 +15,29 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import com.ribin.lumenplay.core.model.ServerKind
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -24,6 +47,7 @@ import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.LumenType
 import java.util.Locale
@@ -44,13 +68,24 @@ data class Travel(val dx: Int, val dy: Int) {
  */
 @Composable
 fun DetailsBlock(title: MergedTitle?, travel: Travel, modifier: Modifier = Modifier, placeholder: @Composable () -> Unit = {}) {
-    val shiftPx = with(LocalDensity.current) { 12.dp.roundToPx() }
+    val density = LocalDensity.current
+    val shiftPx = with(density) { 12.dp.roundToPx() }
     val light = LocalLightweight.current
+    val display = LocalAppSettings.current.display
+    // Text is laid out OFF the main thread (Compose's own TextMeasurer — the same paragraph
+    // engine BasicText uses, so the glyphs and sizes are identical); the swap itself only
+    // places and draws ready layouts. Measuring it inline cost 7–14 ms of the UI thread on
+    // the stick at every focus move.
+    val measurer = rememberTextMeasurer(cacheSize = 0)
+    var prepared by remember { mutableStateOf<PreparedDetails?>(null) }
+    LaunchedEffect(title, display.hideUnwatchedSummaries, density) {
+        prepared = title?.let { t -> withContext(DetailsPrep) { PreparedDetails.of(t, measurer, density, display) } }
+    }
     AnimatedContent(
-        targetState = title,
+        targetState = prepared,
         modifier = modifier.height(110.dp),
         contentAlignment = Alignment.TopStart,
-        contentKey = { it?.key },
+        contentKey = { it?.title?.key },
         transitionSpec = {
             val dx = travel.dx.coerceIn(-1, 1)
             val dy = if (dx == 0) travel.dy.coerceIn(-1, 1) else 0
@@ -60,32 +95,144 @@ fun DetailsBlock(title: MergedTitle?, travel: Travel, modifier: Modifier = Modif
                 SizeTransform(clip = false)
         },
         label = "details",
-    ) { t ->
-        if (t == null) placeholder() else DetailsContent(t)
+    ) { p ->
+        if (p == null) placeholder() else DetailsContent(p)
     }
 }
 
+/** One background thread for details text layout (layouts never race each other). */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+private val DetailsPrep = Dispatchers.Default.limitedParallelism(1)
+
+/** Max widths of the block's parts (mock `.details`): 600 wide, title 600, meta part 260, overview 520. */
+private val BLOCK_W = 600.dp
+private val META_PART_W = 260.dp
+private val OVERVIEW_W = 520.dp
+private val DOT_PAD = 6.dp
+private val PROGRESS_W = 110.dp
+
+/**
+ * Every text of the details block, measured exactly as [Txt] would (single line, ellipsis,
+ * same style and the same max-width constraints its Row / Column would give it).
+ */
+private class PreparedDetails(
+    val title: MergedTitle,
+    val source: TextLayoutResult,
+    val chips: List<TextLayoutResult>,
+    val alsoOn: Triple<ServerKind, TextLayoutResult, TextLayoutResult>?,
+    val heroTitle: TextLayoutResult,
+    val meta: List<TextLayoutResult>,
+    val dot: TextLayoutResult?,
+    val timeLeft: TextLayoutResult?,
+    val overview: TextLayoutResult?,
+) {
+    companion object {
+        fun of(t: MergedTitle, m: TextMeasurer, d: Density, display: com.ribin.lumenplay.core.prefs.DisplaySettings): PreparedDetails = with(d) {
+            fun line(text: String, style: TextStyle, maxPx: Int) = m.measure(
+                text, style, overflow = TextOverflow.Ellipsis, softWrap = false, maxLines = 1,
+                constraints = Constraints(maxWidth = maxPx.coerceAtLeast(0)), density = d,
+            )
+            val item = t.primary
+            val block = BLOCK_W.roundToPx()
+            val alsoStyle = LumenType.Source.copy(color = LumenType.Meta.color, letterSpacing = LumenType.Chip.letterSpacing)
+            val other = t.alsoOn.firstOrNull()
+            // meta row: each part ≤ 260 dp and never more than what the Row has left
+            val parts = metaParts(item)
+            var left = block
+            val meta = ArrayList<TextLayoutResult>(parts.size)
+            val dotStyle = LumenType.Meta.copy(color = LumenType.Meta.color.copy(alpha = LumenType.Meta.color.alpha * 0.6f))
+            var dot: TextLayoutResult? = null
+            parts.forEachIndexed { i, p ->
+                if (i > 0) {
+                    val pad = (DOT_PAD * 2).roundToPx()
+                    val dl = line("·", dotStyle, left - pad)
+                    if (dot == null) dot = dl
+                    left -= dl.size.width + pad
+                }
+                val r = line(p, LumenType.Meta, minOf(META_PART_W.roundToPx(), left))
+                meta += r
+                left -= r.size.width
+            }
+            val timeLeft = if (item.progress > 0f && !item.played) {
+                left -= (PROGRESS_W + 10.dp).roundToPx()
+                Format.timeLeft(item)?.let { line(it, TimeLeftStyle, left - 9.dp.roundToPx()) }
+            } else null
+            val overview = item.overview?.replace('\n', ' ')?.trim().orEmpty()
+                .takeUnless { Format.summaryHidden(item, display) }.orEmpty()
+            PreparedDetails(
+                title = t,
+                source = line(item.server.kind.label().uppercase(Locale.ROOT), LumenType.Source, block),
+                chips = Format.chips(item.versions.firstOrNull()).map { line(it, LumenType.Chip, block) },
+                alsoOn = other?.let { Triple(it.kind, line("also on", alsoStyle, block), line(it.kind.label(), alsoStyle, block)) },
+                heroTitle = line(Format.cardTitle(item), LumenType.HeroTitle, block),
+                meta = meta,
+                dot = dot,
+                timeLeft = timeLeft,
+                overview = overview.takeIf { it.isNotEmpty() }?.let { line(it, LumenType.Overview, OVERVIEW_W.roundToPx()) },
+            )
+        }
+    }
+}
+
+private val TimeLeftStyle = LumenType.style(11.sp, androidx.compose.ui.text.font.FontWeight.SemiBold, LumenType.Meta.color)
+
+/** A pre-measured line: takes exactly its layout's size and draws it (as BasicText would). */
 @Composable
-private fun DetailsContent(t: MergedTitle) {
-    val item = t.primary
-    val version = item.versions.firstOrNull()
+private fun Laid(r: TextLayoutResult, modifier: Modifier = Modifier) {
+    Spacer(
+        modifier
+            .layout { m, _ ->
+                val p = m.measure(Constraints.fixed(r.size.width, r.size.height))
+                layout(p.width, p.height) { p.place(0, 0) }
+            }
+            .drawBehind { drawText(r) },
+    )
+}
+
+@Composable
+private fun DetailsContent(p: PreparedDetails) {
+    val item = p.title.primary
     Column {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Txt(item.server.kind.label().uppercase(Locale.ROOT), LumenType.Source)
-            Format.chips(version).forEach { TechChip(it) }
-            t.alsoOn.firstOrNull()?.let { other ->
+            Laid(p.source)
+            p.chips.forEach { c ->
+                Box(
+                    Modifier.height(16.dp).border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Laid(c) }
+            }
+            p.alsoOn?.let { (kind, label, name) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Txt("also on", LumenType.Source.copy(color = LumenType.Meta.color, letterSpacing = LumenType.Chip.letterSpacing))
-                    ServerMark(other.kind, Modifier.padding(start = 5.dp, end = 3.dp), size = 9.dp)
-                    Txt(other.kind.label(), LumenType.Source.copy(color = LumenType.Meta.color, letterSpacing = LumenType.Chip.letterSpacing))
+                    Laid(label)
+                    ServerMark(kind, Modifier.padding(start = 5.dp, end = 3.dp), size = 9.dp)
+                    Laid(name)
                 }
             }
         }
-        Txt(Format.cardTitle(item), LumenType.HeroTitle, Modifier.padding(top = 5.dp).widthIn(max = 600.dp))
-        MetaLine(item, Modifier.padding(top = 4.dp))
-        val overview = item.overview?.replace('\n', ' ')?.trim().orEmpty()
-        if (overview.isNotEmpty()) Txt(overview, LumenType.Overview, Modifier.padding(top = 7.dp).widthIn(max = 520.dp))
+        Laid(p.heroTitle, Modifier.padding(top = 5.dp))
+        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            p.meta.forEachIndexed { i, r ->
+                if (i > 0) p.dot?.let { Laid(it, Modifier.padding(horizontal = DOT_PAD)) }
+                Laid(r)
+            }
+            if (item.progress > 0f && !item.played) {
+                ProgressBar(item.progress, PROGRESS_W, Modifier.padding(start = 10.dp))
+                p.timeLeft?.let { Laid(it, Modifier.padding(start = 9.dp)) }
+            }
+        }
+        p.overview?.let { Laid(it, Modifier.padding(top = 7.dp)) }
     }
+}
+
+/** Meta parts: "2024 · 2h 46m · Sci-Fi · PG-13" (episodes lead with S·E · name). */
+private fun metaParts(item: MediaItem): List<String> = buildList {
+    if (item.type == MediaType.EPISODE) {
+        Format.episodeCode(item)?.let(::add)
+        item.title.takeIf { it.isNotBlank() }?.let(::add)
+    } else item.year?.let { add(it.toString()) }
+    Format.runtime(item.durationMs)?.let(::add)
+    if (item.type != MediaType.EPISODE) item.genres.firstOrNull()?.let(::add)
+    item.contentRating?.let(::add)
 }
 
 /** "2024 · 2h 46m · Sci-Fi · PG-13  [progress] 1h 01m left" (episodes lead with S·E · name). */
