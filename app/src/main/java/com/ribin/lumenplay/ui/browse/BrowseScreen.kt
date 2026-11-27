@@ -92,11 +92,20 @@ import java.util.Locale
 
 // Grid geometry on the 960×540 canvas: 7 portrait columns of 101 × 152 dp between the 48 dp
 // edges (26 dp gutters leave room for the 1.1× zoom). The details block keeps Home's
-// position (48, 68, 110 tall); the filter chips sit at y = 184; the focused row's top rests
-// on the anchor line y = 220, the next row peeking under the bottom fade.
+// position (48, 68, 110 tall); the filter chips sit at y = 184..206; the grid area starts
+// right under them (y = 206) and the focused row rests so its 1.1× zoom tops out at y = 222
+// (a clear 16 dp under the chips, where the top fade is opaque); the next row peeks under
+// the bottom fade.
+/** Grid area top: right under the chips (184 + 22). */
+private val GRID_TOP = 206.dp
+/** Height of the grid's top fade (transparent for its first 9 dp, opaque at 16). */
+private val GRID_FADE = 16.dp
 /** Grid geometry for one card style (Settings → Display → Card artwork). */
 private class GridSpec(val cols: Int, val cellW: Dp, val cellH: Dp, val pitch: Dp, val style: CardStyle) {
     val gapX: Dp = (Grid.W - Grid.EdgeX * 2 - cellW * cols) / (cols - 1)
+    /** The focused row's card top inside the grid area: its 1.1× zoom (cellH × 0.05 above
+     *  the card) starts exactly where the top fade turns opaque. */
+    val anchor: Dp = GRID_FADE + cellH * 0.05f
 }
 /**
  * Posters: 7 columns of 101 × 152 (the mock's 9 × 84 × 126, ~10 % bigger, then posters another
@@ -107,8 +116,6 @@ private val POSTER_GRID = GridSpec(7, 101.dp, 152.dp, 168.dp, CardStyle.PORTRAIT
 private val LANDSCAPE_GRID = GridSpec(4, 190.dp, 107.dp, 125.dp, CardStyle.LANDSCAPE)
 private val CHIPS_Y = 184.dp
 private const val GRID_ART_WARMUP_MS = 1200L
-private val GRID_TOP = 196.dp
-private val GRID_ANCHOR = 24.dp
 
 private enum class Sheet { SORT, GENRE }
 
@@ -367,7 +374,7 @@ fun BrowseScreen(
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithCache {
                     val dp = density.density
-                    val topH = 16f * dp
+                    val topH = GRID_FADE.toPx()
                     val botH = 40f * dp
                     val top = Brush.verticalGradient(0f to Color.Transparent, (9f / 16f) to Color.Transparent, 1f to Color.Black, startY = 0f, endY = topH)
                     val bottom = Brush.verticalGradient(0f to Color.Black, 1f to Color(0x4D000000), startY = size.height - botH, endY = size.height)
@@ -508,7 +515,7 @@ private fun GridRow(
     val enterOnce = remember { enter }
     Row(
         Modifier
-            .offset(y = GRID_ANCHOR + g.pitch * r)
+            .offset(y = g.anchor + g.pitch * r)
             .padding(start = Grid.EdgeX)
             .graphicsLayer { translationY = -scrollY.value },
         horizontalArrangement = Arrangement.spacedBy(g.gapX),
@@ -546,7 +553,7 @@ private fun GridRow(
 /** Placeholder rows while the first page loads (not focusable). */
 @Composable
 private fun SkeletonRows(g: GridSpec) {
-    Column(Modifier.offset(y = GRID_ANCHOR).padding(start = Grid.EdgeX), verticalArrangement = Arrangement.spacedBy(g.pitch - g.cellH)) {
+    Column(Modifier.offset(y = g.anchor).padding(start = Grid.EdgeX), verticalArrangement = Arrangement.spacedBy(g.pitch - g.cellH)) {
         repeat(3) { SkeletonCardRow(g.cols, g.cellW, g.cellH, g.gapX) }
     }
 }
