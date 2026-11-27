@@ -1,0 +1,568 @@
+package com.ribin.lumenplay.ui.browse
+
+import android.os.SystemClock
+import android.view.KeyEvent
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.ribin.lumenplay.core.library.BrowseSort
+import com.ribin.lumenplay.core.library.CardStyle
+import com.ribin.lumenplay.core.library.MergedTitle
+import com.ribin.lumenplay.core.library.label
+import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.data.TitleIndex
+import com.ribin.lumenplay.ui.components.AmbientGlow
+import com.ribin.lumenplay.ui.components.CardColors
+import com.ribin.lumenplay.ui.components.CardMenu
+import com.ribin.lumenplay.ui.components.DetailsBlock
+import com.ribin.lumenplay.ui.components.HeaderLogo
+import com.ribin.lumenplay.ui.components.HeaderStatus
+import com.ribin.lumenplay.ui.components.LocalNavSound
+import com.ribin.lumenplay.ui.components.MenuOption
+import com.ribin.lumenplay.ui.components.NavInput
+import com.ribin.lumenplay.ui.components.NavTab
+import com.ribin.lumenplay.ui.components.PosterCard
+import com.ribin.lumenplay.ui.components.Shimmer
+import com.ribin.lumenplay.ui.components.TopNav
+import com.ribin.lumenplay.ui.components.Travel
+import com.ribin.lumenplay.ui.components.Txt
+import com.ribin.lumenplay.ui.nav.Routes
+import com.ribin.lumenplay.ui.theme.Grid
+import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.ui.theme.LumenType
+import com.ribin.lumenplay.ui.theme.Motion
+import kotlinx.coroutines.delay
+import java.util.Locale
+
+// Grid geometry on the 960×540 canvas: 9 portrait columns of 84 × 126 dp between the 48 dp
+// edges (13.5 dp gutters leave room for the 1.1× zoom). The details block keeps Home's
+// position (48, 68, 110 tall); the filter chips sit at y = 184; the focused row's top rests
+// on the anchor line y = 220, so two full rows show plus a peek of the third.
+private const val COLS = 9
+private val CELL_W = 84.dp
+private val CELL_H = 126.dp
+private val GAP_X = (Grid.W - Grid.EdgeX * 2 - CELL_W * COLS) / (COLS - 1)
+private val ROW_PITCH = 144.dp
+private val CHIPS_Y = 184.dp
+private val GRID_TOP = 196.dp
+private val GRID_ANCHOR = 24.dp
+
+private enum class Sheet { SORT, GENRE }
+
+/**
+ * Movies / Shows (same family as Home): header + top nav · the details block following the
+ * focused poster · library / sort / genre chips · a 9-column poster grid. The focused row
+ * slides to one anchor line (springRow, translation only — no relayout per frame); rows
+ * above slide up under the chips and fade (mask). Focus look = LumenTV's PosterCard (1.1×,
+ * 1.5 dp rim, badge hidden on focus). Only the rows around the focused one are composed.
+ */
+@Composable
+fun BrowseScreen(
+    vm: BrowseViewModel,
+    onOpenDetails: (MergedTitle) -> Unit,
+    onPlay: (MediaItem, Long) -> Unit,
+    onOpenTab: (NavTab) -> Unit,
+) {
+    val ui by vm.state.collectAsState()
+    val titles = ui.titles
+    val sound = LocalNavSound.current
+    val density = LocalDensity.current
+    val gen = ui.generation
+
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(owner) {
+        owner.repeatOnLifecycle(Lifecycle.State.RESUMED) { vm.retryIfFailed() }
+    }
+
+    // ---- focus memory -------------------------------------------------------------------
+    var focusedIndex by remember(gen) { mutableIntStateOf(vm.focusedIndex.coerceAtLeast(0)) }
+    val activeRow = focusedIndex / COLS
+    val requesters = remember(gen) { HashMap<Int, FocusRequester>() }
+    // restore-with-zoom only for the first composition after coming back from Details
+    val restoreKey = remember { if (vm.hasFocused) titles.getOrNull(vm.focusedIndex)?.key else null }
+
+    // ---- details block + ambient (Home's logic: debounce while gliding) ---------------
+    var focusedTitle by remember { mutableStateOf<MergedTitle?>(null) }
+    var shownTitle by remember { mutableStateOf<MergedTitle?>(null) }
+    var pendingTravel by remember { mutableStateOf(Travel.NONE) }
+    var shownTravel by remember { mutableStateOf(Travel.NONE) }
+    var lastFocusAt by remember { mutableLongStateOf(0L) }
+    var focusGap by remember { mutableLongStateOf(Long.MAX_VALUE) }
+    var gridHasFocus by remember { mutableStateOf(false) }
+    var chipsHaveFocus by remember { mutableStateOf(false) }
+    var headerHasFocus by remember { mutableStateOf(false) }
+    LaunchedEffect(focusedTitle?.key, gridHasFocus) {
+        val target = if (gridHasFocus) focusedTitle else null
+        if (shownTitle != null && target != null && focusGap < 150L) delay(90L)
+        shownTravel = if (target == null) Travel(0, -1) else pendingTravel
+        shownTitle = target
+    }
+    // keep the shown title's data fresh when a page merges another version into it
+    LaunchedEffect(titles) {
+        val k = shownTitle?.key ?: return@LaunchedEffect
+        titles.getOrNull(focusedIndex)?.takeIf { it.key == k }?.let { shownTitle = it; focusedTitle = it }
+    }
+    var ambientWanted by remember { mutableStateOf(titles.getOrNull(focusedIndex)?.let { CardColors.get(it.key) } ?: LumenColors.DefaultAmbient) }
+    var ambient by remember { mutableStateOf(ambientWanted) }
+    var ambientAt by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(ambientWanted) {
+        val wait = 250L - (SystemClock.uptimeMillis() - ambientAt)
+        if (wait > 0) delay(wait)
+        ambient = ambientWanted
+        ambientAt = SystemClock.uptimeMillis()
+    }
+
+    // ---- vertical motion: one Animatable read in graphicsLayer (no relayout) -----------
+    val pitchPx = with(density) { ROW_PITCH.toPx() }
+    val scrollY = remember(gen) { Animatable(activeRow * pitchPx) }
+    LaunchedEffect(activeRow, scrollY) { scrollY.animateTo(activeRow * pitchPx, Motion.springRow()) }
+
+    // ---- focus plumbing -----------------------------------------------------------------
+    val navFocus = remember { FocusRequester() }
+    val chipReqs = remember { HashMap<String, FocusRequester>() }
+    fun chipReq(key: String) = chipReqs.getOrPut(key) { FocusRequester() }
+    var lastChip by remember { mutableStateOf<String?>(null) }
+    var sheet by remember { mutableStateOf<Sheet?>(null) }
+    var sheetFrom by remember { mutableStateOf<String?>(null) }
+    var menuFor by remember { mutableStateOf<MergedTitle?>(null) }
+    var pendingFocus by remember { mutableStateOf<Int?>(null) }
+
+    val showLibraryChips = ui.libraries.size > 1
+    val chipKeys = buildList {
+        if (showLibraryChips) { add(CHIP_ALL); ui.libraries.forEach { add(BrowseViewModel.libraryKey(it)) } }
+        add(CHIP_SORT)
+        if (ui.genres.isNotEmpty()) add(CHIP_GENRE)
+    }
+    fun defaultChip() = when {
+        lastChip != null && lastChip in chipKeys -> lastChip!!
+        showLibraryChips -> ui.filter ?: CHIP_ALL
+        else -> CHIP_SORT
+    }
+
+    suspend fun focusGrid(index: Int): Boolean {
+        repeat(20) {
+            withFrameNanos { }
+            if (gridHasFocus && focusedIndex == index) return true
+            val r = requesters[index]
+            if (r != null) runCatching { r.requestFocus() }
+        }
+        return gridHasFocus
+    }
+    fun moveTo(target: Int) {
+        sound.play() // before the scroll animation
+        val r = requesters[target]
+        if (r == null || runCatching { r.requestFocus() }.isFailure) pendingFocus = target
+    }
+    LaunchedEffect(pendingFocus) {
+        val p = pendingFocus ?: return@LaunchedEffect
+        focusGrid(p)
+        pendingFocus = null
+    }
+    fun focusChips() {
+        sound.play()
+        runCatching { chipReq(defaultChip()).requestFocus() }
+    }
+
+    // first focus: the nav while nothing is loaded (so tabs stay reachable); the grid once
+    // titles arrive, unless the user already moved somewhere themselves
+    var navAutoFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(titles.isEmpty(), gen) {
+        if (menuFor != null || sheet != null) return@LaunchedEffect
+        if (titles.isEmpty()) {
+            if (!headerHasFocus && !chipsHaveFocus) repeat(10) {
+                withFrameNanos { }
+                if (runCatching { navFocus.requestFocus() }.isSuccess) { navAutoFocused = true; return@LaunchedEffect }
+            }
+        } else if (!gridHasFocus && !chipsHaveFocus && (!headerHasFocus || navAutoFocused)) {
+            if (focusGrid(focusedIndex.coerceAtMost(titles.lastIndex))) navAutoFocused = false
+        }
+    }
+
+    // stable callbacks for the cells (updated-state holders → cards skip recomposition)
+    val onCellFocusImpl by rememberUpdatedState { i: Int, t: MergedTitle ->
+        val now = SystemClock.uptimeMillis()
+        val prev = focusedIndex
+        pendingTravel = when {
+            !gridHasFocus -> Travel(0, 1)
+            i / COLS != prev / COLS -> Travel(0, if (i > prev) 1 else -1)
+            i != prev -> Travel(if (i > prev) 1 else -1, 0)
+            else -> Travel.NONE
+        }
+        focusGap = now - lastFocusAt
+        lastFocusAt = now
+        focusedIndex = i
+        vm.onFocus(i)
+        focusedTitle = t
+        CardColors.get(t.key)?.let { ambientWanted = it }
+        Unit
+    }
+    val openNow by rememberUpdatedState(onOpenDetails)
+    val onCellFocus = remember { { i: Int, t: MergedTitle -> onCellFocusImpl(i, t) } }
+    val onCellColor = remember { { k: String, c: Color -> if (k == focusedTitle?.key) ambientWanted = c; Unit } }
+    val onCellClick = remember { { t: MergedTitle -> TitleIndex.put(t); openNow(t) } }
+    val onCellLongPress = remember { { t: MergedTitle -> menuFor = t } }
+
+    BackHandler(enabled = menuFor != null) { menuFor = null }
+    LaunchedEffect(menuFor) { if (menuFor == null && vm.hasFocused && sheet == null) focusGrid(focusedIndex) }
+    LaunchedEffect(sheet) {
+        if (sheet == null) sheetFrom?.let { from ->
+            repeat(10) { withFrameNanos { }; if (runCatching { chipReq(from).requestFocus() }.isSuccess) return@LaunchedEffect }
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        AmbientGlow(ambient, Modifier.fillMaxSize())
+
+        HeaderLogo()
+        Box(Modifier.fillMaxWidth().onFocusChanged { headerHasFocus = it.hasFocus }) {
+            TopNav(
+                active = ui.kind.tab,
+                firstFocus = navFocus,
+                onSelect = { tab -> if (tab == ui.kind.tab) focusChips() else onOpenTab(tab) },
+                onDown = { focusChips() },
+                onFocused = { if (NavInput.isUserMove()) navAutoFocused = false },
+            )
+        }
+        HeaderStatus(ui.users)
+
+        DetailsBlock(
+            title = shownTitle,
+            travel = shownTravel,
+            modifier = Modifier.padding(start = Grid.EdgeX, top = 68.dp).width(600.dp),
+            placeholder = { Summary(ui) },
+        )
+
+        // ---- chips: library filter · sort · genre -----------------------------------------
+        Row(
+            Modifier
+                .padding(start = Grid.EdgeX, top = CHIPS_Y)
+                .onFocusChanged { chipsHaveFocus = it.hasFocus }
+                .onPreviewKeyEvent { e ->
+                    val ev = e.nativeKeyEvent
+                    if (ev.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
+                    val at = chipKeys.indexOf(lastChip)
+                    when (ev.keyCode) {
+                        KeyEvent.KEYCODE_DPAD_UP -> { sound.play(); runCatching { navFocus.requestFocus() }; true }
+                        KeyEvent.KEYCODE_DPAD_DOWN -> {
+                            if (titles.isNotEmpty()) moveTo(focusedIndex.coerceAtMost(titles.lastIndex))
+                            true
+                        }
+                        // the bar's ends are walls (2-D search would otherwise escape)
+                        KeyEvent.KEYCODE_DPAD_LEFT -> at <= 0
+                        KeyEvent.KEYCODE_DPAD_RIGHT -> at >= chipKeys.lastIndex
+                        else -> false
+                    }
+                },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (showLibraryChips) {
+                FilterChip("All", Modifier.focusRequester(chipReq(CHIP_ALL)), selected = ui.filter == null,
+                    onFocused = { lastChip = CHIP_ALL }) { vm.setFilter(null) }
+                ui.libraries.forEach { lib ->
+                    val k = BrowseViewModel.libraryKey(lib)
+                    key(k) {
+                        FilterChip(lib.title, Modifier.focusRequester(chipReq(k)), selected = ui.filter == k, mark = lib.server.kind,
+                            onFocused = { lastChip = k }) { vm.setFilter(k) }
+                    }
+                }
+                Box(Modifier.padding(horizontal = 6.dp).width(1.dp).height(12.dp).background(Color(0x2EFFFFFF)))
+            }
+            FilterChip("Sort", Modifier.focusRequester(chipReq(CHIP_SORT)), value = ui.sort.label,
+                onFocused = { lastChip = CHIP_SORT }) { sheetFrom = CHIP_SORT; sheet = Sheet.SORT }
+            if (ui.genres.isNotEmpty()) {
+                FilterChip("Genre", Modifier.focusRequester(chipReq(CHIP_GENRE)), value = ui.genre ?: "All", selected = ui.genre != null,
+                    onFocused = { lastChip = CHIP_GENRE }) { sheetFrom = CHIP_GENRE; sheet = Sheet.GENRE }
+            }
+        }
+        countLabel(ui)?.let {
+            Txt(it, LumenType.style(10.5.sp, FontWeight.SemiBold, Color(0x99AEB6C4), letterSpacing = 0.2.sp),
+                Modifier.align(Alignment.TopEnd).padding(end = Grid.EdgeX, top = CHIPS_Y + 4.dp))
+        }
+
+        // ---- grid: one offscreen layer, masked at the top (rows slide under the chips and
+        // fade) and the bottom (peek fade). DstIn with alpha 1 is a no-op, so each mask only
+        // touches its own band.
+        Box(
+            Modifier
+                .padding(top = GRID_TOP)
+                .fillMaxWidth()
+                .height(Grid.H - GRID_TOP)
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithCache {
+                    val dp = density.density
+                    val topH = 16f * dp
+                    val botH = 40f * dp
+                    val top = Brush.verticalGradient(0f to Color.Transparent, (9f / 16f) to Color.Transparent, 1f to Color.Black, startY = 0f, endY = topH)
+                    val bottom = Brush.verticalGradient(0f to Color.Black, 1f to Color(0x4D000000), startY = size.height - botH, endY = size.height)
+                    val topSize = Size(size.width, topH)
+                    val botSize = Size(size.width, botH)
+                    val botAt = Offset(0f, size.height - botH)
+                    onDrawWithContent {
+                        drawContent()
+                        drawRect(top, size = topSize, blendMode = BlendMode.DstIn)
+                        drawRect(bottom, topLeft = botAt, size = botSize, blendMode = BlendMode.DstIn)
+                    }
+                }
+                .onFocusChanged { gridHasFocus = it.hasFocus }
+                .onPreviewKeyEvent { e ->
+                    val ev = e.nativeKeyEvent
+                    if (ev.action != KeyEvent.ACTION_DOWN || titles.isEmpty()) return@onPreviewKeyEvent false
+                    val i = focusedIndex
+                    val last = titles.lastIndex
+                    when (ev.keyCode) {
+                        KeyEvent.KEYCODE_DPAD_DOWN -> {
+                            val t = i + COLS
+                            when {
+                                t <= last -> moveTo(t)
+                                i / COLS < last / COLS -> moveTo(last) // partial last row
+                            }
+                            true
+                        }
+                        KeyEvent.KEYCODE_DPAD_UP -> { if (i < COLS) focusChips() else moveTo(i - COLS); true }
+                        KeyEvent.KEYCODE_DPAD_LEFT -> { if (i % COLS != 0) moveTo(i - 1); true }
+                        KeyEvent.KEYCODE_DPAD_RIGHT -> { if (i % COLS != COLS - 1 && i < last) moveTo(i + 1); true }
+                        else -> false
+                    }
+                },
+        ) {
+            if (titles.isEmpty()) {
+                if (ui.loading) SkeletonRows()
+                else EmptyGrid(ui)
+            } else {
+                val enter = remember(gen, titles.isEmpty()) { gen !in vm.revealed }
+                LaunchedEffect(gen) { delay(900); vm.revealed += gen }
+                val rows = (titles.size + COLS - 1) / COLS
+                for (r in (activeRow - 2).coerceAtLeast(0)..minOf(rows - 1, activeRow + 3)) {
+                    key(gen, r) {
+                        GridRow(
+                            r = r,
+                            items = titles.subList(r * COLS, minOf(titles.size, (r + 1) * COLS)),
+                            sort = ui.sort,
+                            scrollY = scrollY,
+                            requesters = requesters,
+                            restoreKey = restoreKey,
+                            enter = enter && r <= 2,
+                            onFocus = onCellFocus,
+                            onColor = onCellColor,
+                            onClick = onCellClick,
+                            onLongPress = onCellLongPress,
+                        )
+                    }
+                }
+            }
+        }
+
+        menuFor?.let { t ->
+            val item = t.primary
+            val resumable = item.resumePositionMs > 0L && !item.played
+            val canWrite = Routes.serverKey(item.server) in ui.writable
+            val options = buildList {
+                if (item.type == MediaType.MOVIE || item.type == MediaType.EPISODE) {
+                    add(MenuOption(if (resumable) "Resume" else "Play") { menuFor = null; onPlay(item, if (resumable) item.resumePositionMs else 0L) })
+                    if (resumable) add(MenuOption("Play from start") { menuFor = null; onPlay(item, 0L) })
+                }
+                add(MenuOption("Details") { menuFor = null; TitleIndex.put(t); onOpenDetails(t) })
+                if (!canWrite && item.server.kind == ServerKind.PLEX) add(MenuOption("Mark as watched", hint = "Plex is read-only", enabled = false))
+            }
+            CardMenu(t, options, onDismiss = { menuFor = null })
+        }
+
+        when (sheet) {
+            Sheet.SORT -> OptionSheet(
+                title = "Sort by",
+                options = BrowseSort.entries.map { it.label },
+                selected = ui.sort.ordinal,
+                onPick = { i -> sheet = null; vm.setSort(BrowseSort.entries[i]) },
+                onDismiss = { sheet = null },
+            )
+            Sheet.GENRE -> {
+                val options = listOf("All genres") + ui.genres
+                OptionSheet(
+                    title = "Genre",
+                    options = options,
+                    selected = ui.genre?.let { g -> ui.genres.indexOfFirst { it.equals(g, ignoreCase = true) } + 1 } ?: 0,
+                    onPick = { i -> sheet = null; vm.setGenre(if (i == 0) null else ui.genres[i - 1]) },
+                    onDismiss = { sheet = null },
+                )
+            }
+            null -> Unit
+        }
+    }
+}
+
+private const val CHIP_ALL = "chip:all"
+private const val CHIP_SORT = "chip:sort"
+private const val CHIP_GENRE = "chip:genre"
+
+/** One grid row in its own recomposition scope; positioned once, moved by translation. */
+@Composable
+private fun GridRow(
+    r: Int,
+    items: List<MergedTitle>,
+    sort: BrowseSort,
+    scrollY: Animatable<Float, *>,
+    requesters: HashMap<Int, FocusRequester>,
+    restoreKey: String?,
+    enter: Boolean,
+    onFocus: (Int, MergedTitle) -> Unit,
+    onColor: (String, Color) -> Unit,
+    onClick: (MergedTitle) -> Unit,
+    onLongPress: (MergedTitle) -> Unit,
+) {
+    val enterOnce = remember { enter }
+    Row(
+        Modifier
+            .offset(y = GRID_ANCHOR + ROW_PITCH * r)
+            .padding(start = Grid.EdgeX)
+            .graphicsLayer { translationY = -scrollY.value },
+        horizontalArrangement = Arrangement.spacedBy(GAP_X),
+    ) {
+        items.forEachIndexed { c, t ->
+            val index = r * COLS + c
+            key(t.key) {
+                val req = remember { requesters.getOrPut(index) { FocusRequester() } }
+                DisposableEffect(Unit) { onDispose { if (requesters[index] === req) requesters.remove(index) } }
+                PosterCard(
+                    item = t.primary,
+                    style = CardStyle.PORTRAIT,
+                    // the cell width wins over the card's own art-aspect width: a grid never reflows
+                    modifier = Modifier.width(CELL_W).focusRequester(req),
+                    height = CELL_H,
+                    initiallyFocused = restoreKey != null && restoreKey == t.key,
+                    enterDelayMs = if (enterOnce) (minOf(c + r, 6) * 30) else -1,
+                    subLabel = subLabel(t.primary, sort),
+                    onFocused = { onFocus(index, t) },
+                    onColor = { col -> onColor(t.key, col) },
+                    onClick = { onClick(t) },
+                    onLongPress = { onLongPress(t) },
+                )
+            }
+        }
+    }
+}
+
+/** Placeholder rows while the first page loads (not focusable). */
+@Composable
+private fun SkeletonRows() {
+    Column(Modifier.offset(y = GRID_ANCHOR).padding(start = Grid.EdgeX), verticalArrangement = Arrangement.spacedBy(ROW_PITCH - CELL_H)) {
+        repeat(3) {
+            Row(horizontalArrangement = Arrangement.spacedBy(GAP_X)) {
+                repeat(COLS) { Shimmer(Modifier.width(CELL_W).height(CELL_H).clip(RoundedCornerShape(12.dp))) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyGrid(ui: BrowseUiState) {
+    val text = when {
+        ui.offline -> "Can't reach your servers right now"
+        ui.libraries.isEmpty() -> "No ${ui.kind.noun} libraries on your servers"
+        ui.genre != null -> "No ${ui.genre} ${ui.kind.noun} here"
+        else -> "Nothing here yet"
+    }
+    Box(Modifier.fillMaxWidth().padding(top = 96.dp), contentAlignment = Alignment.TopCenter) {
+        Txt(text, LumenType.style(13.sp, FontWeight.SemiBold, LumenColors.Muted))
+    }
+}
+
+/** Details block when no poster is focused: the screen's name + what's in view. */
+@Composable
+private fun Summary(ui: BrowseUiState) {
+    Column {
+        Txt(ui.kind.title, LumenType.HeroTitle.copy(fontSize = 32.sp), Modifier.padding(top = 18.dp))
+        val hint = when {
+            ui.loading && ui.titles.isEmpty() -> "Loading your library…"
+            ui.offline -> "Can't reach your servers — retrying…"
+            ui.libraries.isEmpty() && !ui.loading -> "No ${ui.kind.noun} libraries yet"
+            else -> listOfNotNull(
+                countLabel(ui),
+                ui.libraries.map { it.server.kind.label() }.distinct().joinToString(" + ").ifEmpty { null },
+            ).joinToString("  ·  ").ifEmpty { "" }
+        }
+        Txt(hint, LumenType.Meta, Modifier.padding(top = 8.dp))
+    }
+}
+
+/** "33 films" / "120+ films" / "12 Action films". */
+private fun countLabel(ui: BrowseUiState): String? {
+    if (ui.titles.isEmpty()) return null
+    val n = if (ui.exhausted) "${ui.titles.size}" else "${ui.titles.size}+"
+    val noun = if (ui.titles.size == 1 && ui.exhausted) ui.kind.noun.removeSuffix("s") else ui.kind.noun
+    return listOfNotNull(n, ui.genre, noun).joinToString(" ")
+}
+
+/** Card second line, chosen to explain the current sort. */
+private fun subLabel(item: MediaItem, sort: BrowseSort): String? = when (sort) {
+    BrowseSort.RATING -> item.rating?.let { "★ " + String.format(Locale.US, "%.1f", it) } ?: baseSub(item)
+    BrowseSort.LAST_PLAYED -> item.lastPlayedAtMs?.let { "Played " + ago(System.currentTimeMillis() - it) } ?: baseSub(item)
+    else -> baseSub(item)
+}
+
+private fun baseSub(item: MediaItem): String? = when {
+    item.type == MediaType.SERIES && (item.unwatchedCount ?: 0) > 0 -> "${item.unwatchedCount} unwatched"
+    item.year != null -> item.year.toString()
+    item.type == MediaType.SERIES -> "Series"
+    else -> "Movie"
+}
+
+private fun ago(ms: Long): String {
+    val d = (ms / 86_400_000L).coerceAtLeast(0)
+    return when {
+        d == 0L -> "today"
+        d == 1L -> "yesterday"
+        d < 7 -> "${d}d ago"
+        d < 60 -> "${d / 7}w ago"
+        d < 730 -> "${d / 30}mo ago"
+        else -> "${d / 365}y ago"
+    }
+}

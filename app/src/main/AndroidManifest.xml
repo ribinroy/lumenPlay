@@ -8,6 +8,14 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- Search's voice key: lets the app see whether a speech recogniser is installed
+         (package visibility, API 30+). The app itself never records audio. -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+    </queries>
+
     <!-- usesCleartextTraffic=true as in LumenTV: Plex/Jellyfin on the LAN are usually plain
          http. Every request goes through :core's CleartextGuard, which refuses http:// to
          any non-private host, so tokens never cross the internet unencrypted. -->

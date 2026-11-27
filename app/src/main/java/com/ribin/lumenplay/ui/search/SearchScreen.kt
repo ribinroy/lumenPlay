@@ -1,0 +1,627 @@
+package com.ribin.lumenplay.ui.search
+
+import android.app.Activity
+import android.content.Intent
+import android.os.SystemClock
+import android.speech.RecognizerIntent
+import android.view.KeyEvent
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ribin.lumenplay.core.library.CardStyle
+import com.ribin.lumenplay.core.library.HomeRow
+import com.ribin.lumenplay.core.library.HomeRowKind
+import com.ribin.lumenplay.core.library.MergedTitle
+import com.ribin.lumenplay.core.library.PersonResult
+import com.ribin.lumenplay.core.library.label
+import com.ribin.lumenplay.data.TitleIndex
+import com.ribin.lumenplay.ui.components.AmbientGlow
+import com.ribin.lumenplay.ui.components.CardColors
+import com.ribin.lumenplay.ui.components.HeaderLogo
+import com.ribin.lumenplay.ui.components.HeaderStatus
+import com.ribin.lumenplay.ui.components.LocalNavSound
+import com.ribin.lumenplay.ui.components.NavTab
+import com.ribin.lumenplay.ui.components.Rail
+import com.ribin.lumenplay.ui.components.RowHeading
+import com.ribin.lumenplay.ui.components.TopNav
+import com.ribin.lumenplay.ui.components.Txt
+import com.ribin.lumenplay.ui.theme.Grid
+import com.ribin.lumenplay.ui.theme.LocalLightweight
+import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.ui.theme.LumenType
+import com.ribin.lumenplay.ui.theme.Motion
+import kotlinx.coroutines.delay
+
+// Left panel (x = 48): query line · 6 × 6 keyboard · actions · recent searches.
+// Results (x ≥ 282): Home-style stack of left-anchored rows, anchored at y = 66.
+private val QUERY_Y = 58.dp
+private val KB_Y = 104.dp
+private val RESULTS_X = 282.dp
+private val RESULTS_TOP = 52.dp
+private val ROW_ANCHOR = 14.dp
+private val ROW_PITCH = 152.dp
+private const val MAX_RECENT = 4
+
+private sealed interface ResultRow {
+    val key: String
+    val title: String
+    val subtitle: String?
+    val size: Int
+}
+
+private data class TitlesRow(val row: HomeRow) : ResultRow {
+    override val key get() = row.key
+    override val title get() = row.title
+    override val subtitle get() = row.subtitle
+    override val size get() = row.items.size
+}
+
+private data class PeopleRow(override val key: String, override val title: String, override val subtitle: String?, val people: List<PersonResult>) : ResultRow {
+    override val size get() = people.size
+}
+
+/**
+ * Unified search (Plex + Jellyfin): LumenTV-style on-screen keyboard on the left (physical
+ * keys, `adb input text`, the system IME and voice also type), results on the right grouped
+ * Movies / Shows / Episodes / People as Home-style rails. Picking a person shows their titles
+ * (Back returns). Typing is debounced; focus never jumps while results update.
+ */
+@Composable
+fun SearchScreen(
+    vm: SearchViewModel,
+    onOpenDetails: (MergedTitle) -> Unit,
+    onOpenTab: (NavTab) -> Unit,
+) {
+    val ui by vm.state.collectAsState()
+    val sound = LocalNavSound.current
+    val density = LocalDensity.current
+    val ctx = LocalContext.current
+    val keyboard = LocalSoftwareKeyboardController.current
+
+    // ---- rows -----------------------------------------------------------------------
+    val rows: List<ResultRow> = remember(ui.results, ui.person, ui.personResults) { buildRows(ui) }
+
+    // ---- focus plumbing -----------------------------------------------------------------
+    val navFocus = remember { FocusRequester() }
+    val kbReqs = remember { HashMap<KbTarget, FocusRequester>() }
+    fun kbReq(t: KbTarget) = kbReqs.getOrPut(t) { FocusRequester() }
+    val fieldFocus = remember { FocusRequester() }
+    var lastKb by remember { mutableStateOf<KbTarget>(restoreKb(vm.lastKey)) }
+    var kbHasFocus by remember { mutableStateOf(false) }
+    var resultsHaveFocus by remember { mutableStateOf(false) }
+    var imeActive by remember { mutableStateOf(false) }
+
+    var activeRowKey by remember { mutableStateOf(vm.focusedRowKey) }
+    val activeRow = rows.indexOfFirst { it.key == activeRowKey }.let { if (it < 0) 0 else it }
+    val rowIndex = remember { mutableStateMapOf<String, Int>() }
+    val listStates = remember { HashMap<String, LazyListState>() }
+    val rowReqs = remember { HashMap<String, FocusRequester>() }
+    fun rowReq(key: String) = rowReqs.getOrPut(key) { FocusRequester() }
+    fun indexIn(row: ResultRow): Int {
+        rowIndex[row.key]?.let { return it.coerceIn(0, (row.size - 1).coerceAtLeast(0)) }
+        val remembered = vm.focusedItemByRow[row.key]?.let { k ->
+            when (row) {
+                is TitlesRow -> row.row.items.indexOfFirst { it.key == k }
+                is PeopleRow -> row.people.indexOfFirst { it.key == k }
+            }
+        } ?: -1
+        return remembered.coerceAtLeast(0)
+    }
+    val restoreKey = remember { if (vm.hasFocused) vm.focusedRowKey?.let { vm.focusedItemByRow[it] } else null }
+
+    val pitchPx = with(density) { ROW_PITCH.toPx() }
+    val scrollY = remember { Animatable(activeRow * pitchPx) }
+    LaunchedEffect(activeRow, pitchPx) { scrollY.animateTo(activeRow * pitchPx, Motion.springRow()) }
+    // a new result set starts at its first row; per-row state of old sets is dropped
+    LaunchedEffect(rows.map { it.key }) {
+        val live = rows.mapTo(HashSet()) { it.key }
+        listStates.keys.retainAll(live)
+        rowReqs.keys.retainAll(live)
+        rowIndex.keys.retainAll(live)
+        if (!resultsHaveFocus && rows.none { it.key == activeRowKey }) { activeRowKey = rows.firstOrNull()?.key; scrollY.snapTo(0f) }
+    }
+
+    // ambient follows the focused result
+    var ambientWanted by remember { mutableStateOf(LumenColors.DefaultAmbient) }
+    var ambient by remember { mutableStateOf(ambientWanted) }
+    var ambientAt by remember { mutableLongStateOf(0L) }
+    var focusedKey by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(ambientWanted) {
+        val wait = 250L - (SystemClock.uptimeMillis() - ambientAt)
+        if (wait > 0) delay(wait)
+        ambient = ambientWanted
+        ambientAt = SystemClock.uptimeMillis()
+    }
+
+    fun focusKb(t: KbTarget = lastKb) { runCatching { kbReq(t).requestFocus() } }
+    fun moveToRow(target: Int): Boolean {
+        val row = rows.getOrNull(target) ?: return false
+        sound.play()
+        return runCatching { rowReq(row.key).requestFocus() }.isSuccess
+    }
+    fun toResults(): Boolean {
+        if (rows.isEmpty()) return false
+        return moveToRow(activeRow.coerceIn(0, rows.lastIndex))
+    }
+
+    // initial focus: back from Details → the card / key we left; otherwise the keyboard
+    LaunchedEffect(Unit) {
+        repeat(20) {
+            withFrameNanos { }
+            if (kbHasFocus || resultsHaveFocus) return@LaunchedEffect
+            if (vm.hasFocused && restoreKey != null && rows.isNotEmpty()) runCatching { rowReq(rows[activeRow].key).requestFocus() }
+            else runCatching { kbReq(lastKb).requestFocus() }
+        }
+    }
+    // the focused result disappeared (new query, empty person) -> back to the keyboard
+    var navHasFocus by remember { mutableStateOf(false) }
+    LaunchedEffect(rows) {
+        withFrameNanos { }
+        if (!kbHasFocus && !resultsHaveFocus && !navHasFocus && !imeActive && ui.person == null) focusKb()
+    }
+
+    // keyboard D-pad routing (by hand: deterministic, never escapes into results / nav)
+    val recent = ui.recent.take(MAX_RECENT)
+    val canVoice = remember { voiceIntent().resolveActivity(ctx.packageManager) != null }
+    fun moveKb(from: KbTarget, code: Int): Boolean {
+        val up = code == KeyEvent.KEYCODE_DPAD_UP
+        val down = code == KeyEvent.KEYCODE_DPAD_DOWN
+        val left = code == KeyEvent.KEYCODE_DPAD_LEFT
+        val right = code == KeyEvent.KEYCODE_DPAD_RIGHT
+        val bottomAction = if (canVoice) KbTarget.Voice else KbTarget.Ime
+        val target: KbTarget? = when (from) {
+            is KbTarget.Char -> {
+                val r = from.index / KB_COLS
+                val c = from.index % KB_COLS
+                val lastRow = (KB_CHARS.size - 1) / KB_COLS
+                when {
+                    up -> if (r == 0) { sound.play(); runCatching { navFocus.requestFocus() }; return true } else KbTarget.Char(from.index - KB_COLS)
+                    down -> if (r < lastRow) KbTarget.Char(from.index + KB_COLS) else when (c) { 0, 1 -> KbTarget.Space; 2, 3 -> KbTarget.Delete; else -> KbTarget.Clear }
+                    left -> if (c == 0) null else KbTarget.Char(from.index - 1)
+                    else -> if (c == KB_COLS - 1) { toResults(); return true } else KbTarget.Char(from.index + 1)
+                }
+            }
+            KbTarget.Space -> when { up -> KbTarget.Char(30); down -> bottomAction; left -> null; else -> KbTarget.Delete }
+            KbTarget.Delete -> when { up -> KbTarget.Char(32); down -> KbTarget.Ime; left -> KbTarget.Space; else -> KbTarget.Clear }
+            KbTarget.Clear -> when { up -> KbTarget.Char(34); down -> KbTarget.Ime; left -> KbTarget.Delete; else -> { toResults(); return true } }
+            KbTarget.Voice -> when { up -> KbTarget.Space; down -> recent.indices.firstOrNull()?.let { KbTarget.Recent(it) }; left -> null; else -> KbTarget.Ime }
+            KbTarget.Ime -> when {
+                up -> KbTarget.Clear
+                down -> recent.indices.firstOrNull()?.let { KbTarget.Recent(it) }
+                left -> if (canVoice) KbTarget.Voice else null
+                else -> { toResults(); return true }
+            }
+            is KbTarget.Recent -> when {
+                up -> if (from.index == 0) KbTarget.Ime else KbTarget.Recent(from.index - 1)
+                down -> if (from.index < recent.lastIndex) KbTarget.Recent(from.index + 1) else null
+                left -> null
+                else -> { toResults(); return true }
+            }
+        }
+        if (target != null) { sound.play(); focusKb(target) }
+        return true
+    }
+
+    // voice: the platform recogniser, if the device has one
+    val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        if (res.resultCode == Activity.RESULT_OK) {
+            res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.takeIf { it.isNotBlank() }?.let { vm.setQuery(it) }
+        }
+    }
+
+    // stable callbacks for rails
+    val rowKeyImpl by rememberUpdatedState { ev: KeyEvent, r: Int, row: ResultRow ->
+        if (ev.action != KeyEvent.ACTION_DOWN) false
+        else when (ev.keyCode) {
+            KeyEvent.KEYCODE_DPAD_DOWN -> { if (r < rows.lastIndex) moveToRow(r + 1); true }
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                if (r > 0) moveToRow(r - 1) else { sound.play(); runCatching { navFocus.requestFocus() } }
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_LEFT -> if ((rowIndex[row.key] ?: 0) <= 0) { sound.play(); focusKb(); true } else false
+            KeyEvent.KEYCODE_DPAD_RIGHT -> (rowIndex[row.key] ?: 0) >= row.size - 1
+            else -> false
+        }
+    }
+    val focusIndexImpl by rememberUpdatedState { row: ResultRow, i: Int, key: String ->
+        rowIndex[row.key] = i
+        activeRowKey = row.key
+        vm.focusedRowKey = row.key
+        vm.focusedItemByRow[row.key] = key
+        vm.hasFocused = true
+        focusedKey = key
+        CardColors.get(key)?.let { ambientWanted = it }
+        Unit
+    }
+    val openNow by rememberUpdatedState(onOpenDetails)
+    val onRowKey = remember { { ev: KeyEvent, r: Int, row: ResultRow -> rowKeyImpl(ev, r, row) } }
+    val onFocusIndex = remember { { row: ResultRow, i: Int, key: String -> focusIndexImpl(row, i, key) } }
+    val onColor = remember { { k: String, c: Color -> if (k == focusedKey) ambientWanted = c; Unit } }
+    val onOpenTitle = remember { { t: MergedTitle -> vm.commitRecent(); TitleIndex.put(t); openNow(t) } }
+    val onOpenPerson = remember { { p: PersonResult -> vm.commitRecent(); vm.openPerson(p) } }
+
+    // person mode: Back returns to the results, on the person who was picked
+    var backToPeople by remember { mutableStateOf(false) }
+    BackHandler(enabled = ui.person != null) {
+        backToPeople = resultsHaveFocus
+        vm.closePerson()
+    }
+    val firstRowKey = rows.firstOrNull()?.key
+    LaunchedEffect(ui.person?.key, firstRowKey) {
+        val firstRow = rows.firstOrNull() ?: return@LaunchedEffect
+        val target = when {
+            // the person's titles arrived: their first row takes focus
+            ui.person != null && firstRow.key.startsWith("p:") -> firstRow
+            ui.person == null && backToPeople -> rows.firstOrNull { it is PeopleRow }
+            else -> null
+        } ?: return@LaunchedEffect
+        backToPeople = false
+        activeRowKey = target.key
+        scrollY.snapTo(rows.indexOf(target) * pitchPx)
+        repeat(10) { withFrameNanos { }; if (runCatching { rowReq(target.key).requestFocus() }.isSuccess) return@LaunchedEffect }
+    }
+
+    // IME mode: the query line becomes a real text field (system keyboard / its mic)
+    LaunchedEffect(imeActive) {
+        if (!imeActive) return@LaunchedEffect
+        repeat(10) { withFrameNanos { }; if (runCatching { fieldFocus.requestFocus() }.isSuccess) { keyboard?.show(); return@LaunchedEffect } }
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            // physical keyboards / `adb shell input text` type anywhere on the screen
+            .onPreviewKeyEvent { e ->
+                val ev = e.nativeKeyEvent
+                if (imeActive || ev.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
+                when {
+                    ev.keyCode == KeyEvent.KEYCODE_DEL -> { vm.backspace(); true }
+                    else -> {
+                        val ch = ev.unicodeChar.toChar()
+                        if (ev.unicodeChar != 0 && (ch.isLetterOrDigit() || ch == ' ' || ch in "'-:&.!?")) {
+                            if (resultsHaveFocus) focusKb()
+                            vm.setQuery(ui.query + ch)
+                            true
+                        } else false
+                    }
+                }
+            },
+    ) {
+        AmbientGlow(ambient, Modifier.fillMaxSize())
+
+        HeaderLogo()
+        Box(Modifier.fillMaxWidth().onFocusChanged { navHasFocus = it.hasFocus }) {
+        TopNav(
+            active = NavTab.SEARCH,
+            firstFocus = navFocus,
+            onSelect = { tab -> if (tab == NavTab.SEARCH) { sound.play(); focusKb() } else onOpenTab(tab) },
+            onDown = { sound.play(); focusKb() },
+            onFocused = {},
+        )
+        }
+        HeaderStatus(ui.users)
+
+        // ---- left panel ---------------------------------------------------------------------
+        QueryLine(
+            query = ui.query,
+            caretOn = kbHasFocus,
+            imeActive = imeActive,
+            fieldFocus = fieldFocus,
+            onValue = { vm.setQuery(it) },
+            onImeDone = { keyboard?.hide(); imeActive = false; focusKb(KbTarget.Ime) },
+            onFieldFocusLost = { imeActive = false },
+            modifier = Modifier.padding(start = Grid.EdgeX, top = QUERY_Y),
+        )
+        Column(
+            Modifier
+                .padding(start = Grid.EdgeX, top = KB_Y)
+                .onFocusChanged { kbHasFocus = it.hasFocus },
+        ) {
+            SearchKeyboard(
+                requester = ::kbReq,
+                canVoice = canVoice,
+                onFocused = { t -> lastKb = t; vm.lastKey = keyName(t) },
+                onMove = ::moveKb,
+                onChar = { vm.type(it) },
+                onSpace = { if (ui.query.isNotEmpty() && !ui.query.endsWith(' ')) vm.type(' ') },
+                onDelete = { vm.backspace() },
+                onClear = { vm.clear() },
+                onVoice = { runCatching { voiceLauncher.launch(voiceIntent()) } },
+                onIme = { imeActive = true },
+            )
+            if (recent.isNotEmpty()) {
+                Txt("RECENT", LumenType.Label, Modifier.padding(top = 14.dp, bottom = 6.dp, start = 2.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    recent.forEachIndexed { i, q ->
+                        val t = KbTarget.Recent(i)
+                        key(q) {
+                            RecentRow(
+                                q,
+                                Modifier.focusRequester(kbReq(t)).onPreviewKeyEvent { e ->
+                                    val ev = e.nativeKeyEvent
+                                    ev.action == KeyEvent.ACTION_DOWN && ev.keyCode in DPAD_KEYS && moveKb(t, ev.keyCode)
+                                },
+                                onFocused = { lastKb = t; vm.lastKey = keyName(t) },
+                            ) { vm.setQuery(q) }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---- results ------------------------------------------------------------------------
+        Box(
+            Modifier
+                .padding(start = RESULTS_X, top = RESULTS_TOP)
+                .fillMaxWidth()
+                .height(Grid.H - RESULTS_TOP)
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithCache {
+                    val dp = density.density
+                    val leftW = 36f * dp
+                    val topH = 14f * dp
+                    val botH = 40f * dp
+                    val left = Brush.horizontalGradient(
+                        0f to Color.Transparent, (14f / 36f) to Color.Transparent, (26f / 36f) to Color(0x59000000), 1f to Color.Black,
+                        startX = 0f, endX = leftW,
+                    )
+                    val top = Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = topH)
+                    val bottom = Brush.verticalGradient(0f to Color.Black, 1f to Color(0x4D000000), startY = size.height - botH, endY = size.height)
+                    val leftSize = Size(leftW, size.height)
+                    val topSize = Size(size.width, topH)
+                    val botSize = Size(size.width, botH)
+                    val botAt = Offset(0f, size.height - botH)
+                    onDrawWithContent {
+                        drawContent()
+                        drawRect(left, size = leftSize, blendMode = BlendMode.DstIn)
+                        drawRect(top, size = topSize, blendMode = BlendMode.DstIn)
+                        drawRect(bottom, topLeft = botAt, size = botSize, blendMode = BlendMode.DstIn)
+                    }
+                }
+                .onFocusChanged { resultsHaveFocus = it.hasFocus },
+        ) {
+            if (rows.isEmpty()) {
+                ResultsHint(ui)
+            } else {
+                rows.forEachIndexed { r, row ->
+                    if (r < activeRow - 2 || r > activeRow + 3) return@forEachIndexed
+                    key(row.key) {
+                        val idx = indexIn(row)
+                        Box(
+                            Modifier
+                                .offset(y = ROW_ANCHOR + ROW_PITCH * r)
+                                .fillMaxWidth()
+                                .height(ROW_PITCH)
+                                .graphicsLayer { translationY = -scrollY.value }
+                                .onPreviewKeyEvent { e -> onRowKey(e.nativeKeyEvent, r, row) },
+                        ) {
+                            // while typing every row reads at full strength; in the results only the focused one
+                            val lit = !resultsHaveFocus || r == activeRow
+                            RowHeading(row.title, row.subtitle, lit)
+                            val state = listStates.getOrPut(row.key) { LazyListState(firstVisibleItemIndex = idx) }
+                            when (row) {
+                                is TitlesRow -> Rail(
+                                    row = row.row,
+                                    state = state,
+                                    focusedIndex = idx,
+                                    active = lit,
+                                    rowFocus = rowReq(row.key),
+                                    restoreKey = restoreKey,
+                                    enterAnim = true,
+                                    modifier = Modifier.padding(top = 8.dp),
+                                    onFocusIndex = { i, t -> onFocusIndex(row, i, t.key) },
+                                    onColor = onColor,
+                                    onClick = onOpenTitle,
+                                    onLongPress = onOpenTitle,
+                                )
+                                is PeopleRow -> PeopleRail(
+                                    people = row.people,
+                                    state = state,
+                                    focusedIndex = idx,
+                                    active = lit,
+                                    rowFocus = rowReq(row.key),
+                                    modifier = Modifier.padding(top = 8.dp),
+                                    onFocusIndex = { i, p -> onFocusIndex(row, i, p.key) },
+                                    onClick = onOpenPerson,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The query as typed (with a blinking caret while the keyboard has focus), or the IME field. */
+@Composable
+private fun QueryLine(
+    query: String,
+    caretOn: Boolean,
+    imeActive: Boolean,
+    fieldFocus: FocusRequester,
+    onValue: (String) -> Unit,
+    onImeDone: () -> Unit,
+    onFieldFocusLost: () -> Unit,
+    modifier: Modifier,
+) {
+    val light = LocalLightweight.current
+    val style = LumenType.style(22.sp, FontWeight.ExtraBold, Color.White, letterSpacing = (-0.2).sp)
+    val underline by animateFloatAsState(if (imeActive) 1f else 0f, tween(Motion.T_FAST), label = "qLine")
+    Column(modifier.width(KB_WIDTH)) {
+        Box(Modifier.height(32.dp).fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+            if (imeActive) {
+                var had by remember { mutableStateOf(false) }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onValue,
+                    singleLine = true,
+                    textStyle = style,
+                    cursorBrush = SolidColor(LumenColors.Accent),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onImeDone() }, onDone = { onImeDone() }),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(fieldFocus)
+                        .focusProperties { canFocus = imeActive }
+                        .onFocusChanged { if (it.isFocused) had = true else if (had) onFieldFocusLost() }
+                        .onPreviewKeyEvent { e ->
+                            val ev = e.nativeKeyEvent
+                            ev.action == KeyEvent.ACTION_DOWN && ev.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && run { onImeDone(); true }
+                        },
+                )
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (query.isEmpty()) Txt("Search", style.copy(color = Color(0x47FFFFFF)))
+                    else Txt(query, style)
+                    if (caretOn) Caret(blink = !light, Modifier.padding(start = if (query.isEmpty()) 0.dp else 2.dp))
+                }
+            }
+        }
+        Box(
+            Modifier.padding(top = 4.dp).fillMaxWidth().height(1.dp)
+                .background(androidx.compose.ui.graphics.lerp(Color(0x24FFFFFF), LumenColors.Accent, underline)),
+        )
+    }
+}
+
+@Composable
+private fun Caret(blink: Boolean, modifier: Modifier) {
+    val alpha = if (blink) {
+        val tr = rememberInfiniteTransition(label = "caret")
+        tr.animateFloat(1f, 0f, infiniteRepeatable(tween(530, easing = LinearEasing), RepeatMode.Reverse), label = "caretA")
+    } else null
+    Box(
+        modifier
+            .width(2.dp)
+            .height(22.dp)
+            .graphicsLayer { this.alpha = alpha?.value?.let { if (it > 0.5f) 1f else 0.15f } ?: 1f }
+            .background(LumenColors.Accent),
+    )
+}
+
+/** Results area when there are no rows: hint, searching, or nothing found. */
+@Composable
+private fun ResultsHint(ui: SearchUiState) {
+    val q = ui.query.trim()
+    val (title, sub) = when {
+        ui.person != null -> ui.person.name to (if (ui.personResults == null) "Loading their titles…" else "No titles on your servers")
+        q.length < SearchViewModel.MIN_LEN -> "Search your libraries" to "Movies · Shows · Episodes · People — on every server"
+        ui.searching || ui.results.query != q -> "Searching…" to "“$q”"
+        ui.results.failedServers.isNotEmpty() && ui.results.isEmpty -> "Can't reach your servers" to "Try again in a moment"
+        else -> "No results" to "Nothing matches “$q”"
+    }
+    Column(Modifier.padding(start = Grid.EdgeX, top = ROW_ANCHOR + 4.dp)) {
+        Txt(title, LumenType.style(20.sp, FontWeight.ExtraBold, Color.White, shadow = com.ribin.lumenplay.ui.theme.TextShadowTitle))
+        Txt(sub, LumenType.Meta, Modifier.padding(top = 6.dp))
+    }
+}
+
+private fun buildRows(ui: SearchUiState): List<ResultRow> {
+    val person = ui.person
+    // until the person's titles arrive the current results stay (focus stays on the person)
+    if (person != null && ui.personResults != null) {
+        val g = ui.personResults
+        return listOfNotNull(
+            g.movies.takeIf { it.isNotEmpty() }?.let { TitlesRow(HomeRow("p:${person.key}:movies", HomeRowKind.LIBRARY, "Movies", "with ${person.name}", CardStyle.PORTRAIT, it)) },
+            g.shows.takeIf { it.isNotEmpty() }?.let { TitlesRow(HomeRow("p:${person.key}:shows", HomeRowKind.LIBRARY, "Shows", "with ${person.name}", CardStyle.PORTRAIT, it)) },
+        )
+    }
+    val g = ui.results
+    if (g.query.isEmpty()) return emptyList()
+    fun servers(items: List<MergedTitle>) = items.flatMap { t -> t.versions.map { it.server.kind } }.distinct().joinToString(" + ") { it.label() }
+    val q = g.query.lowercase()
+    return listOfNotNull(
+        g.movies.takeIf { it.isNotEmpty() }?.let { TitlesRow(HomeRow("q:$q:movies", HomeRowKind.LIBRARY, "Movies", servers(it), CardStyle.PORTRAIT, it)) },
+        g.shows.takeIf { it.isNotEmpty() }?.let { TitlesRow(HomeRow("q:$q:shows", HomeRowKind.LIBRARY, "Shows", servers(it), CardStyle.PORTRAIT, it)) },
+        g.episodes.takeIf { it.isNotEmpty() }?.let { TitlesRow(HomeRow("q:$q:episodes", HomeRowKind.LIBRARY, "Episodes", servers(it), CardStyle.LANDSCAPE, it)) },
+        g.people.takeIf { it.isNotEmpty() }?.let { PeopleRow("q:$q:people", "People", it.flatMap { p -> p.refs.map { r -> r.server.kind } }.distinct().joinToString(" + ") { k -> k.label() }, it) },
+    )
+}
+
+private fun voiceIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+    .putExtra(RecognizerIntent.EXTRA_PROMPT, "Search movies, shows and people")
+    .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+
+private val DPAD_KEYS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
+
+private fun keyName(t: KbTarget): String = when (t) {
+    is KbTarget.Char -> "c${t.index}"
+    KbTarget.Space -> "space"
+    KbTarget.Delete -> "del"
+    KbTarget.Clear -> "clear"
+    KbTarget.Voice -> "voice"
+    KbTarget.Ime -> "ime"
+    is KbTarget.Recent -> "r${t.index}"
+}
+
+private fun restoreKb(name: String?): KbTarget = when {
+    name == null -> KbTarget.Char(0)
+    name.startsWith("c") -> name.drop(1).toIntOrNull()?.let { KbTarget.Char(it.coerceIn(0, KB_CHARS.lastIndex)) } ?: KbTarget.Char(0)
+    name == "space" -> KbTarget.Space
+    name == "del" -> KbTarget.Delete
+    name == "clear" -> KbTarget.Clear
+    name == "ime" -> KbTarget.Ime
+    // voice / recents may not exist any more: fall back to the first key
+    else -> KbTarget.Char(0)
+}

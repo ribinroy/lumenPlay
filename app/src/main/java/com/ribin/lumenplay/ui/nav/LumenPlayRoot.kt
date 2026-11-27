@@ -32,6 +32,11 @@ import com.ribin.lumenplay.ui.components.ArtworkResolver
 import com.ribin.lumenplay.ui.components.DesignCanvas
 import com.ribin.lumenplay.ui.components.LocalArtwork
 import com.ribin.lumenplay.ui.components.LocalNavSound
+import com.ribin.lumenplay.ui.components.NavTab
+import com.ribin.lumenplay.ui.browse.BrowseScreen
+import com.ribin.lumenplay.ui.browse.BrowseViewModel
+import com.ribin.lumenplay.ui.search.SearchScreen
+import com.ribin.lumenplay.ui.search.SearchViewModel
 import com.ribin.lumenplay.ui.components.rememberNavSound
 import com.ribin.lumenplay.ui.details.DetailsScreen
 import com.ribin.lumenplay.ui.details.DetailsViewModel
@@ -92,6 +97,22 @@ private fun AppNav(startAtOnboarding: Boolean, configured: Boolean) {
 
     val openDetails: (MediaItem) -> Unit = { nav.navigate(Routes.details(it)) { launchSingleTop = true } }
     val play: (MediaItem, Long) -> Unit = { item, pos -> nav.navigate(Routes.player(item, pos)) { launchSingleTop = true } }
+    // Top-nav tabs: Movies / Shows / Search sit one level above Home (Back returns Home);
+    // switching tabs saves the one being left and restores the one opened (focus memory).
+    val openTab: (NavTab) -> Unit = { tab ->
+        fun tabRoute(route: String) = nav.navigate(route) {
+            popUpTo(Routes.HOME) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+        when (tab) {
+            NavTab.HOME -> nav.popBackStack(Routes.HOME, inclusive = false)
+            NavTab.MOVIES -> tabRoute(Routes.MOVIES)
+            NavTab.SHOWS -> tabRoute(Routes.SHOWS)
+            NavTab.SEARCH -> tabRoute(Routes.SEARCH)
+            NavTab.SETTINGS -> nav.navigate(Routes.SETTINGS) { launchSingleTop = true }
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
         NavHost(
@@ -116,7 +137,30 @@ private fun AppNav(startAtOnboarding: Boolean, configured: Boolean) {
                     onOpenDetails = { openDetails(it.primary) },
                     onPlay = play,
                     onOpenSettings = { nav.navigate(Routes.SETTINGS) { launchSingleTop = true } },
+                    onOpenTab = openTab,
                 )
+            }
+            listOf(Routes.MOVIES, Routes.SHOWS).forEach { route ->
+                composable(
+                    route,
+                    arguments = listOf(navArgument(Routes.ARG_KIND) { type = NavType.StringType; defaultValue = route }),
+                    // tab content cross-fades 180 ms (§7); under Details it fades out like Home
+                    enterTransition = { fadeIn(tween(180)) },
+                    exitTransition = { fadeOut(tween(150)) },
+                    popEnterTransition = { fadeIn(tween(184)) },
+                ) {
+                    val vm: BrowseViewModel = viewModel()
+                    BrowseScreen(vm, onOpenDetails = { openDetails(it.primary) }, onPlay = play, onOpenTab = openTab)
+                }
+            }
+            composable(
+                Routes.SEARCH,
+                enterTransition = { fadeIn(tween(180)) },
+                exitTransition = { fadeOut(tween(150)) },
+                popEnterTransition = { fadeIn(tween(184)) },
+            ) {
+                val vm: SearchViewModel = viewModel()
+                SearchScreen(vm, onOpenDetails = { openDetails(it.primary) }, onOpenTab = openTab)
             }
             composable(
                 Routes.DETAILS,

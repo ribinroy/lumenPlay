@@ -85,6 +85,7 @@ fun HomeScreen(
     onOpenDetails: (MergedTitle) -> Unit,
     onPlay: (MediaItem, Long) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenTab: (NavTab) -> Unit = {},
 ) {
     val ui by vm.state.collectAsState()
     val rows = ui.snapshot?.rows.orEmpty()
@@ -253,7 +254,7 @@ fun HomeScreen(
                     when (tab) {
                         NavTab.HOME -> moveToRow(activeRow)
                         NavTab.SETTINGS -> onOpenSettings()
-                        else -> notice = "${tab.label ?: "Search"} — coming soon"
+                        else -> onOpenTab(tab)
                     }
                 },
                 onDown = { moveToRow(activeRow) },
