@@ -196,8 +196,9 @@ class JellyfinClient(
     }
 
     /** Box sets (Jellyfin collections) the user can see, A–Z. */
-    suspend fun boxSets(session: JellyfinSession, limit: Int = 60): Result<List<MediaItem>> = get(
+    suspend fun boxSets(session: JellyfinSession, limit: Int = 60, parentId: String? = null): Result<List<MediaItem>> = get(
         url(session, "Users/${session.userId}/Items") {
+            if (parentId != null) addQueryParameter("ParentId", parentId)
             addQueryParameter("Recursive", "true")
             addQueryParameter("IncludeItemTypes", "BoxSet")
             addQueryParameter("Fields", "$FIELDS,ChildCount")
@@ -209,10 +210,11 @@ class JellyfinClient(
     ) { JellyfinParser.items(it, session.server).items }
 
     /** The movies + shows in a box set, oldest release first (the order collections are told in). */
-    suspend fun boxSetItems(session: JellyfinSession, boxSetId: String, limit: Int = 200): Result<List<MediaItem>> = get(
+    suspend fun boxSetItems(session: JellyfinSession, boxSetId: String, limit: Int = 200, recursive: Boolean = false): Result<List<MediaItem>> = get(
         url(session, "Users/${session.userId}/Items") {
             addQueryParameter("ParentId", boxSetId)
-            addQueryParameter("IncludeItemTypes", "Movie,Series")
+            // (no IncludeItemTypes: some servers return no linked children with it — filtered by the caller)
+            if (recursive) addQueryParameter("Recursive", "true")
             addQueryParameter("Fields", FIELDS)
             addQueryParameter("SortBy", "PremiereDate,ProductionYear,SortName")
             addQueryParameter("SortOrder", "Ascending")

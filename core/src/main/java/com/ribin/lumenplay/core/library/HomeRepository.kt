@@ -126,7 +126,9 @@ class HomeRepository(
                 HomeRowKeys.MOVIES -> HomeRow(key, HomeRowKind.MOVIES, "Movies", "Latest releases", CardStyle.PORTRAIT, movies)
                 HomeRowKeys.SHOWS -> HomeRow(key, HomeRowKind.SHOWS, "Shows", "Latest releases", CardStyle.PORTRAIT, shows)
                 HomeRowKeys.COLLECTIONS -> HomeRow(key, HomeRowKind.COLLECTIONS, "Collections",
-                    serverNames.joinToString(" + ").ifEmpty { null }, CardStyle.PORTRAIT, collections)
+                    // only the servers that actually have collections
+                    collections.flatMap { t -> t.versions.map { it.server.kind } }.distinct().sorted()
+                        .joinToString(" + ") { it.label() }.ifEmpty { null }, CardStyle.PORTRAIT, collections)
                 HomeRowKeys.WATCHLIST -> HomeRow(key, HomeRowKind.WATCHLIST, "Watchlist", "Plex", CardStyle.PORTRAIT, watchlist)
                 HomeRowKeys.FAVOURITES -> HomeRow(key, HomeRowKind.FAVOURITES, "Favourites", "Jellyfin", CardStyle.PORTRAIT, favourites)
                 else -> if (HomeRowKeys.isGenre(key)) {

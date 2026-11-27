@@ -343,9 +343,26 @@ class JellyfinLibrarySource(
 
     override suspend fun personTitles(person: PersonRef): Result<List<MediaItem>> = client.personItems(session, person.id)
 
-    override suspend fun collections(libraries: List<Library>): Result<List<MediaItem>> = client.boxSets(session)
+    /**
+     * Box sets from the user's root; some servers only list them under the "Collections"
+     * view itself, so with none at the root each mixed view of this server is asked too.
+     */
+    override suspend fun collections(libraries: List<Library>): Result<List<MediaItem>> = runCatching {
+        val root = client.boxSets(session).getOrThrow()
+        if (root.isNotEmpty()) return@runCatching root
+        coroutineScope {
+            libraries.filter { it.server == server && it.kind == LibraryKind.MIXED }
+                .map { lib -> async { client.boxSets(session, parentId = lib.id).getOrDefault(emptyList()) } }
+                .awaitAll().flatten().distinctBy { it.id }
+        }
+    }
 
-    override suspend fun collectionItems(collection: MediaItem): Result<List<MediaItem>> = client.boxSetItems(session, collection.id)
+    /** A box set's movies + shows: its direct (linked) children, else a recursive look. */
+    override suspend fun collectionItems(collection: MediaItem): Result<List<MediaItem>> = runCatching {
+        fun titles(l: List<MediaItem>) = l.filter { it.type == MediaType.MOVIE || it.type == MediaType.SERIES }
+        val direct = titles(client.boxSetItems(session, collection.id).getOrThrow())
+        direct.ifEmpty { titles(client.boxSetItems(session, collection.id, recursive = true).getOrDefault(emptyList())) }
+    }
 
     override suspend fun favourites(): Result<List<MediaItem>> = client.favourites(session)
 

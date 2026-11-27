@@ -104,7 +104,8 @@ object JellyfinParser {
             ids = externalIds(o),
             durationMs = o.long("RunTimeTicks")?.takeIf { it > 0 }?.div(TICKS_PER_MS),
             resumePositionMs = (user?.long("PlaybackPositionTicks") ?: 0L).coerceAtLeast(0L) / TICKS_PER_MS,
-            played = user?.bool("Played") == true,
+            // a box set's "played" isn't a title's: never badge / hide a collection as watched
+            played = type != MediaType.COLLECTION && user?.bool("Played") == true,
             poster = if (isEpisode) (seriesPrimary ?: ownPrimary) else ownPrimary,
             backdrop = backdrop,
             still = if (isEpisode) ownPrimary else null,

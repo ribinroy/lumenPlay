@@ -272,7 +272,8 @@ class CollectionsHttpTest {
             src.matchWatchlist(entries).getOrThrow()
             val any = seen.last().requestUrl!!.queryParameter("AnyProviderIdEquals")!!
             assertTrue(any.contains("Imdb.tt15239678") && any.contains("Tvdb.371980"))
-            assertEquals(4, seen.size) // one request for the whole Watchlist
+            // box set children: direct, then (fixture has none) one recursive retry; one request for the whole Watchlist
+            assertEquals(5, seen.size)
             assertTrue(seen.all { it.method == "GET" && !it.path!!.contains(TOKEN) })
         } finally { srv.shutdown() }
     }
