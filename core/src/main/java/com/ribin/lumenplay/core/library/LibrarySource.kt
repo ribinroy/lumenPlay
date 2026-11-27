@@ -237,12 +237,13 @@ class JellyfinLibrarySource(
                 RowSort.NEWEST_RELEASE -> "PremiereDate,SortName"
             },
             descending = true,
+            types = jfTypes(library),
         ).map { page -> page.items.map { it.copy(libraryId = library.id) } }
 
     override suspend fun genres(library: Library): Result<List<String>> = client.genres(session, library.id)
 
     override suspend fun genreItems(library: Library, genre: String, limit: Int): Result<List<MediaItem>> =
-        client.libraryItems(session, library.id, 0, limit, sortBy = "DateCreated,SortName", descending = true, genres = genre)
+        client.libraryItems(session, library.id, 0, limit, sortBy = "DateCreated,SortName", descending = true, types = jfTypes(library), genres = genre)
             .map { page -> page.items.map { it.copy(libraryId = library.id) } }
 
     override suspend fun details(id: String) = client.item(session, id)
@@ -274,12 +275,7 @@ class JellyfinLibrarySource(
             BrowseSort.RATING -> "CommunityRating,SortName" to true
             BrowseSort.LAST_PLAYED -> "DatePlayed,SortName" to true
         }
-        val types = when (library.kind) {
-            LibraryKind.MOVIES -> "Movie"
-            LibraryKind.SHOWS -> "Series"
-            else -> "Movie,Series"
-        }
-        return client.libraryItems(session, library.id, start, size, sortBy = sortBy, descending = descending, types = types, genres = query.genre)
+        return client.libraryItems(session, library.id, start, size, sortBy = sortBy, descending = descending, types = jfTypes(library), genres = query.genre)
             .map { page -> page.copy(items = page.items.map { it.copy(libraryId = library.id) }) }
     }
 
@@ -346,4 +342,11 @@ fun librarySourceFor(
 ): LibrarySource = when (session) {
     is PlexSession -> PlexLibrarySource(session, capabilities, plex)
     is JellyfinSession -> JellyfinLibrarySource(session, capabilities, jellyfin, nextUp)
+}
+
+/** Jellyfin item types for a library: a TV library can hold stray movie files (and vice versa). */
+private fun jfTypes(library: Library): String = when (library.kind) {
+    LibraryKind.MOVIES -> "Movie"
+    LibraryKind.SHOWS -> "Series"
+    else -> "Movie,Series"
 }
