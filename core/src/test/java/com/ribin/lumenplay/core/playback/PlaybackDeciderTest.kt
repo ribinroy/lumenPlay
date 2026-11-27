@@ -135,6 +135,15 @@ class PlaybackDeciderTest {
         assertFalse(plan.first().audioPassthrough)
     }
 
+    @Test fun nightModeAndBoostDecodeInsteadOfBitstreaming() {
+        assertTrue(PlaybackDecider.plan(input()).first().audioPassthrough) // baseline: AC-3 bitstreams
+        val night = PlaybackDecider.plan(input(audioPrefs = AudioSettings(nightMode = true)))
+        assertEquals(PlayMethod.DIRECT_PLAY, night.first().method)
+        assertFalse(night.first().audioPassthrough)
+        val boost = PlaybackDecider.plan(input(audioPrefs = AudioSettings(boost = com.ribin.lumenplay.core.prefs.AudioBoost.SMALL)))
+        assertFalse(boost.first().audioPassthrough)
+    }
+
     @Test fun stereoDownmixDisablesPassthrough() {
         val plan = PlaybackDecider.plan(input(audioPrefs = AudioSettings(channels = AudioChannels.STEREO)))
         assertFalse(plan.first().audioPassthrough)

@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.ui.player.engine
 
 import android.content.Context
+import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import androidx.annotation.OptIn
@@ -55,6 +56,7 @@ class PlayerEngine(
     private val session: MediaSession
     private val trackSelector = DefaultTrackSelector(context)
     private var boost: LoudnessEnhancer? = null
+    private var night: DynamicsProcessing? = null
 
     init {
         val renderers = object : DefaultRenderersFactory(context) {
@@ -88,9 +90,9 @@ class PlayerEngine(
             .build()
         session = MediaSession.Builder(context, player).setId("lumenplay-${SESSION_IDS.incrementAndGet()}").build()
 
-        if (settings.audio.boost != AudioBoost.NONE) {
+        if (settings.audio.needsPcm) {
             player.addListener(object : Player.Listener {
-                override fun onAudioSessionIdChanged(audioSessionId: Int) = attachBoost(audioSessionId)
+                override fun onAudioSessionIdChanged(audioSessionId: Int) = attachAudioFx(audioSessionId)
             })
         }
     }
@@ -159,8 +161,39 @@ class PlayerEngine(
     fun release() {
         runCatching { boost?.release() }
         boost = null
+        runCatching { night?.release() }
+        night = null
         runCatching { session.release() }
         runCatching { player.release() }
+    }
+
+    /** Settings → Audio: night mode (compressor + limiter) and boost on the decoded audio. */
+    private fun attachAudioFx(audioSessionId: Int) {
+        runCatching { night?.release() }
+        night = null
+        if (audioSessionId != C.AUDIO_SESSION_ID_UNSET && settings.audio.nightMode) {
+            night = runCatching { nightMode(audioSessionId) }.getOrNull()
+        }
+        if (settings.audio.boost != AudioBoost.NONE) attachBoost(audioSessionId)
+    }
+
+    /**
+     * Night mode: one full-band compressor (−30 dBFS threshold, 3:1, +8 dB make-up gain lifts
+     * dialogue) followed by a −2 dBFS limiter that catches what is still loud.
+     */
+    private fun nightMode(audioSessionId: Int): DynamicsProcessing {
+        val ch = 8
+        val cfg = DynamicsProcessing.Config.Builder(
+            DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, ch,
+            false, 0, true, 1, false, 0, true,
+        ).build()
+        val band = DynamicsProcessing.MbcBand(true, 20_000f, 8f, 120f, 3f, -30f, 0f, -90f, 1f, 0f, 8f)
+        val limiter = DynamicsProcessing.Limiter(true, true, 0, 1f, 60f, 10f, -2f, 0f)
+        for (c in 0 until ch) {
+            cfg.setMbcBandByChannelIndex(c, 0, band)
+            cfg.setLimiterByChannelIndex(c, limiter)
+        }
+        return DynamicsProcessing(0, audioSessionId, cfg).apply { enabled = true }
     }
 
     private fun attachBoost(audioSessionId: Int) {
@@ -206,7 +239,7 @@ class PlayerEngine(
         /** Passthrough set for the engine: only when the decision bitstreams. */
         fun passthroughFor(settings: AppSettings, sinkPassthrough: Set<String>): Set<String> {
             val a = settings.audio
-            if (a.passthrough == PassthroughMode.OFF) return emptySet()
+            if (a.passthrough == PassthroughMode.OFF || a.needsPcm) return emptySet()
             val max = a.channels.max
             if (max != null && max <= 2) return emptySet()
             return sinkPassthrough.filter {

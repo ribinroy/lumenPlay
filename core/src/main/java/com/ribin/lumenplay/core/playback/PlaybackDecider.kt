@@ -209,6 +209,7 @@ object PlaybackDecider {
         a ?: return false
         val prefs = input.audioPrefs
         if (prefs.passthrough != PassthroughMode.AUTO) return false
+        if (prefs.needsPcm) return false // night mode / boost only work on decoded audio
         val max = prefs.channels.max
         if (max != null && max <= 2) return false // stereo downmix requested: decode to PCM
         val enabled = when (a.codec) {

@@ -149,7 +149,13 @@ data class AudioSettings(
     val playDefaultTrack: Boolean = true,
     val nightMode: Boolean = false,
     val boost: AudioBoost = AudioBoost.NONE,
-)
+) {
+    /**
+     * Night mode / audio boost process the decoded PCM on the device; a bitstreamed
+     * (passthrough) track would bypass them, so either one means "decode, don't bitstream".
+     */
+    val needsPcm: Boolean get() = nightMode || boost != AudioBoost.NONE
+}
 
 // ── Subtitles ───────────────────────────────────────────────────────────────────────────
 

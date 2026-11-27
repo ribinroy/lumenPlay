@@ -77,6 +77,37 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit) {
     LaunchedEffect(host, player) { host?.player = player }
     LaunchedEffect(host, vm.settings.subtitles) { host?.subtitles = vm.settings.subtitles }
 
+    // ── Settings → Playback → Match resolution: ask for the display mode closest to the
+    // video (same refresh rate; frame-rate matching is Media3's job). Window-scoped: the
+    // previous mode comes back when the player closes. A no-op on single-mode displays.
+    if (vm.settings.playback.resolutionMatch) {
+        DisposableEffect(player) {
+            val p = player ?: return@DisposableEffect onDispose { }
+            val window = generateSequence(ctx) { (it as? android.content.ContextWrapper)?.baseContext }
+                .filterIsInstance<android.app.Activity>().firstOrNull()?.window
+            val original = window?.attributes?.preferredDisplayModeId ?: 0
+            val l = object : Player.Listener {
+                override fun onVideoSizeChanged(size: androidx.media3.common.VideoSize) {
+                    val w = window ?: return
+                    val display = view.display ?: return
+                    if (size.height <= 0) return
+                    val cur = display.mode
+                    val best = display.supportedModes
+                        .filter { kotlin.math.abs(it.refreshRate - cur.refreshRate) < 0.5f && it.physicalHeight >= size.height }
+                        .minByOrNull { it.physicalHeight } ?: return
+                    if (best.modeId != w.attributes.preferredDisplayModeId) {
+                        w.attributes = w.attributes.apply { preferredDisplayModeId = best.modeId }
+                    }
+                }
+            }
+            p.addListener(l)
+            onDispose {
+                p.removeListener(l)
+                window?.let { it.attributes = it.attributes.apply { preferredDisplayModeId = original } }
+            }
+        }
+    }
+
     // ── lifecycle: pause on background, release on stop, restore on start ────────────
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
