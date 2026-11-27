@@ -62,6 +62,7 @@ object Prefs {
     val AMBIENT = BoolPref("display.ambient") { it.display.ambientBackground }
     val BACKDROPS = BoolPref("display.backdrops") { it.display.backdrops }
     val CARD_ART = ChoicePref("display.card_art", CardArt.entries) { it.display.cardArt }
+    val CARD_SIZE = ChoicePref("display.card_size", CardSize.entries) { it.display.cardSize }
     val WATCHED_BADGES = BoolPref("display.watched_badges") { it.display.watchedBadges }
     val BLUR_UNWATCHED = BoolPref("display.blur_unwatched") { it.display.blurUnwatchedThumbs }
     val HIDE_SUMMARIES = BoolPref("display.hide_unwatched_summaries") { it.display.hideUnwatchedSummaries }
@@ -98,7 +99,7 @@ object Prefs {
         PASSTHROUGH, PT_AC3, PT_EAC3, PT_DTS, PT_DTS_HD, PT_TRUEHD, CHANNELS, AUDIO_LANGUAGES,
         PLAY_DEFAULT_TRACK, NIGHT_MODE, BOOST,
         SUB_MODE, SUB_LANGUAGES, SUB_SIZE, SUB_COLOR, SUB_BACKGROUND, SUB_EDGE, SUB_BOLD, SUB_POSITION, SUB_BURN_IN,
-        AMBIENT, BACKDROPS, CARD_ART, WATCHED_BADGES, BLUR_UNWATCHED, HIDE_SUMMARIES, THEME_MUSIC,
+        AMBIENT, BACKDROPS, CARD_ART, CARD_SIZE, WATCHED_BADGES, BLUR_UNWATCHED, HIDE_SUMMARIES, THEME_MUSIC,
         SHOW_CLOCK, CLOCK, LIGHTWEIGHT, SCREENSAVER,
         NEXT_UP_DAYS, NEXT_UP_REWATCH, HIDE_WATCHED, WATCHED_ANYWHERE, PROFILE_ON_LAUNCH,
         NAV_SOUND, NAV_VOLUME,
@@ -163,6 +164,7 @@ object SettingsCodec {
                 ambientBackground = AMBIENT.read(p),
                 backdrops = BACKDROPS.read(p),
                 cardArt = CARD_ART.read(p),
+                cardSize = CARD_SIZE.read(p),
                 watchedBadges = WATCHED_BADGES.read(p),
                 blurUnwatchedThumbs = BLUR_UNWATCHED.read(p),
                 hideUnwatchedSummaries = HIDE_SUMMARIES.read(p),

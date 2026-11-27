@@ -63,6 +63,7 @@ import com.ribin.lumenplay.ui.components.CardColors
 import com.ribin.lumenplay.ui.components.CardMenu
 import com.ribin.lumenplay.ui.components.CARD_HEIGHT
 import com.ribin.lumenplay.ui.components.cardHeight
+import com.ribin.lumenplay.ui.components.cardScale
 import com.ribin.lumenplay.ui.components.DetailsBlock
 import com.ribin.lumenplay.ui.components.DetailsSkeleton
 import com.ribin.lumenplay.ui.components.SkeletonFade
@@ -98,13 +99,13 @@ private val ROWS_TOP = 168.dp
 private val ROW_ANCHOR = 20.dp
 private val ROW_PITCH = 156.dp
 
-/** A row's height for its card style: landscape rows ROW_PITCH, poster rows taller. */
-private fun rowPitch(style: CardStyle): Dp = ROW_PITCH + (cardHeight(style) - CARD_HEIGHT)
+/** A row's height for its card style and card-size scale: heading + rail padding + cards. */
+private fun rowPitch(style: CardStyle, scale: Float): Dp = ROW_PITCH - CARD_HEIGHT + cardHeight(style, scale)
 
 /** Row tops (dp, from the anchor line) for rows of these styles; one extra entry = total. */
-private fun rowTops(styles: List<CardStyle>): FloatArray {
+private fun rowTops(styles: List<CardStyle>, scale: Float): FloatArray {
     val tops = FloatArray(styles.size + 1)
-    styles.forEachIndexed { r, st -> tops[r + 1] = tops[r] + rowPitch(st).value }
+    styles.forEachIndexed { r, st -> tops[r + 1] = tops[r] + rowPitch(st, scale).value }
     return tops
 }
 /** Frames the first screen gets to itself before the rows around it are composed. */
@@ -210,7 +211,8 @@ fun HomeScreen(
     // ---- vertical row motion ----------------------------------------------------------
     // per-row heights (poster rows are taller): tops computed once per row list, used for
     // the row offsets, the scroll target, the dim bands and nothing else
-    val tops = remember(rows) { rowTops(rows.map { it.style }) }
+    val scale = cardScale()
+    val tops = remember(rows, scale) { rowTops(rows.map { it.style }, scale) }
     val topsNow by rememberUpdatedState(tops)
     val targetPx = with(density) { tops[activeRow.coerceIn(0, tops.size - 1)].dp.toPx() }
     val scrollY = remember { Animatable(targetPx) }
@@ -570,10 +572,11 @@ private fun greeting(): String = when (Calendar.getInstance().get(Calendar.HOUR_
 @Composable
 private fun HomeSkeletonRows(art: CardArt) {
     val styles = List(3) { r -> if (r <= 1 || art == CardArt.LANDSCAPE) CardStyle.LANDSCAPE else CardStyle.PORTRAIT }
-    val tops = remember(art) { rowTops(styles) }
+    val scale = cardScale()
+    val tops = remember(art, scale) { rowTops(styles, scale) }
     styles.forEachIndexed { r, style ->
         val landscape = style == CardStyle.LANDSCAPE
-        val h = cardHeight(style)
+        val h = cardHeight(style, scale)
         SkeletonRail(
             headingW = if (r == 0) 128.dp else 96.dp,
             cardW = if (landscape) h * (16f / 9f) else h * (2f / 3f),

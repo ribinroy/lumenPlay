@@ -240,6 +240,19 @@ enum class CardArt(override val id: String, override val label: String) : Choice
     LANDSCAPE("landscape", "Landscape"),
 }
 
+/**
+ * Size of every card (Home / Search rows, Movies / Shows grids, collections, episodes),
+ * relative to L — the default and the reference size. Grids derive their column count from
+ * the scaled card width, so bigger cards mean fewer columns, never squeezed ones.
+ */
+enum class CardSize(override val id: String, override val label: String, val scale: Float) : Choice {
+    S("s", "S", 0.82f),
+    M("m", "M", 0.91f),
+    L("l", "L", 1.0f),
+    XL("xl", "XL", 1.1f),
+    XXL("xxl", "XXL", 1.2f),
+}
+
 enum class ClockFormat(override val id: String, override val label: String) : Choice {
     SYSTEM("system", "Follow system"),
     H12("12", "12-hour"),
@@ -258,6 +271,7 @@ data class DisplaySettings(
     val ambientBackground: Boolean = true,
     val backdrops: Boolean = true,
     val cardArt: CardArt = CardArt.POSTER,
+    val cardSize: CardSize = CardSize.L,
     val watchedBadges: Boolean = true,
     val blurUnwatchedThumbs: Boolean = false,
     val hideUnwatchedSummaries: Boolean = false,

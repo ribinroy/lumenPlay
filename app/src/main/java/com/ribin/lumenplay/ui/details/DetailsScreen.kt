@@ -266,15 +266,21 @@ private fun ButtonsSkeleton(modifier: Modifier) {
     }
 }
 
-/** Episode tiles: 80 dp tall (72 in the mock, ~10 % bigger like every card). */
+/**
+ * Episode tiles: 80 dp tall at card size L (72 in the mock, ~10 % bigger like every card),
+ * scaled with Settings → Display → Card size.
+ */
 private val EPISODE_H = 80.dp
+@Composable
+private fun episodeH() = EPISODE_H * com.ribin.lumenplay.ui.components.cardScale()
 
 /** Episodes row: label + landscape tiles at the real row's size. */
 @Composable
 private fun EpisodesSkeleton(modifier: Modifier) {
     Column(modifier) {
         SkeletonLine(110.dp, 7.dp, 13.dp, Modifier.padding(start = Grid.EdgeX))
-        SkeletonCardRow(7, EPISODE_H * (16f / 9f), EPISODE_H, 12.dp, Modifier.padding(start = Grid.EdgeX, top = 12.dp, bottom = 10.dp))
+        val h = episodeH()
+        SkeletonCardRow(7, h * (16f / 9f), h, 12.dp, Modifier.padding(start = Grid.EdgeX, top = 12.dp, bottom = 10.dp))
     }
 }
 
@@ -509,6 +515,7 @@ private fun Episodes(ui: DetailsUiState, onPlay: (MediaItem, Long) -> Unit, modi
     val start = ui.episodes.indexOfFirst { it.key == current?.key }.coerceAtLeast(0)
     val listState = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = start)
     val currentReq = remember { FocusRequester() }
+    val epH = episodeH()
     Column(modifier) {
         SectionLabel(listOfNotNull("Episodes", ui.seasonLabel).joinToString(" · "))
         LazyRow(
@@ -524,7 +531,7 @@ private fun Episodes(ui: DetailsUiState, onPlay: (MediaItem, Long) -> Unit, modi
         ) {
             items(ui.episodes, key = { it.key }) { e ->
                 PosterCard(
-                    item = e, style = CardStyle.LANDSCAPE, height = EPISODE_H, showBadge = false,
+                    item = e, style = CardStyle.LANDSCAPE, height = epH, showBadge = false,
                     watchedOn = ui.episodeWatchedOn[e.key].orEmpty(),
                     modifier = if (e.key == current?.key) Modifier.focusRequester(currentReq) else Modifier,
                     label = e.title.ifBlank { Format.episodeCode(e) ?: "" },

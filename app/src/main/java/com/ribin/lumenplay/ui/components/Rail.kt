@@ -113,7 +113,7 @@ fun Rail(
                 PosterCard(
                     item = t.primary,
                     style = row.style,
-                    height = cardHeight(row.style),
+                    height = cardHeight(row.style, cardScale()),
                     alsoOn = t.alsoOn.map { it.kind },
                     watchedOn = t.watchedOn,
                     modifier = if (isCurrent) Modifier.focusRequester(rowFocus) else Modifier,

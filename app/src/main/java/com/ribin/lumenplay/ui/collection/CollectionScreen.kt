@@ -91,7 +91,8 @@ fun CollectionScreen(vm: CollectionViewModel, onOpenDetails: (MergedTitle) -> Un
             Modifier
                 .padding(top = 192.dp)
                 .fillMaxWidth()
-                .height(200.dp)
+                // heading + rail padding + the posters (200 dp at card size L)
+                .height(75.dp + com.ribin.lumenplay.ui.components.cardHeight(CardStyle.PORTRAIT, com.ribin.lumenplay.ui.components.cardScale()))
                 // left-edge fade (Home's x 14 → 36 dp), cards slide off under it
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithCache {

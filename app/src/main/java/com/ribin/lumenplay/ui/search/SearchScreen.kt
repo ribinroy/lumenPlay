@@ -80,6 +80,7 @@ import com.ribin.lumenplay.ui.components.NavTab
 import com.ribin.lumenplay.ui.components.Rail
 import com.ribin.lumenplay.ui.components.CARD_HEIGHT
 import com.ribin.lumenplay.ui.components.cardHeight
+import com.ribin.lumenplay.ui.components.cardScale
 import com.ribin.lumenplay.ui.components.SkeletonFade
 import com.ribin.lumenplay.ui.components.SkeletonRail
 import com.ribin.lumenplay.ui.components.skeletonVisible
@@ -105,10 +106,10 @@ private val ROW_PITCH = 156.dp
 /** Row tops (dp, from the anchor line) at each row's own height: poster rows are taller
  *  by their cards' extra height (see Home); people / landscape rows ROW_PITCH. One extra
  *  entry = total. */
-private fun rowTops(styles: List<CardStyle?>): FloatArray {
+private fun rowTops(styles: List<CardStyle?>, scale: Float): FloatArray {
     val tops = FloatArray(styles.size + 1)
     styles.forEachIndexed { r, st ->
-        val pitch = if (st == null) ROW_PITCH else ROW_PITCH + (cardHeight(st) - CARD_HEIGHT)
+        val pitch = if (st == null) ROW_PITCH else ROW_PITCH - CARD_HEIGHT + cardHeight(st, scale)
         tops[r + 1] = tops[r] + pitch.value
     }
     return tops
@@ -184,7 +185,8 @@ fun SearchScreen(
     }
     val restoreKey = remember { if (vm.hasFocused) vm.focusedRowKey?.let { vm.focusedItemByRow[it] } else null }
 
-    val tops = remember(rows) { rowTops(rows.map { (it as? TitlesRow)?.row?.style }) }
+    val scale = cardScale()
+    val tops = remember(rows, scale) { rowTops(rows.map { (it as? TitlesRow)?.row?.style }, scale) }
     val targetPx = with(density) { tops[activeRow.coerceIn(0, tops.size - 1)].dp.toPx() }
     val scrollY = remember { Animatable(targetPx) }
     LaunchedEffect(targetPx) { scrollY.animateTo(targetPx, Motion.springRow()) }
@@ -595,8 +597,9 @@ private fun searchPending(ui: SearchUiState): Boolean {
 @Composable
 private fun ResultsSkeleton(style: CardStyle) {
     val landscape = style == CardStyle.LANDSCAPE
-    val h = cardHeight(style)
-    val tops = remember(style) { rowTops(listOf(style, style)) }
+    val scale = cardScale()
+    val h = cardHeight(style, scale)
+    val tops = remember(style, scale) { rowTops(listOf(style, style), scale) }
     repeat(2) { r ->
         SkeletonRail(
             headingW = if (r == 0) 70.dp else 56.dp,

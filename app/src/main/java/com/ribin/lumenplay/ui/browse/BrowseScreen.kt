@@ -107,13 +107,26 @@ private class GridSpec(val cols: Int, val cellW: Dp, val cellH: Dp, val pitch: D
      *  the card) starts exactly where the top fade turns opaque. */
     val anchor: Dp = GRID_FADE + cellH * 0.05f
 }
+/** Narrowest gutter between cells: room for both neighbours' 1.1× zoom plus air. */
+private const val MIN_GAP_X = 20f
+
 /**
- * Posters: 7 columns of 101 × 152 (the mock's 9 × 84 × 126, ~10 % bigger, then posters another
- * ~10 %), 16 dp row gap (the row above stays hidden in the top fade).
+ * The grid for a card style at a Settings → Display → Card size scale. At L: posters 7 columns
+ * of 101 × 152 (the mock's 9 × 84 × 126, ~10 % bigger, then posters another ~10 %), 16 dp row
+ * gap; landscape thumbs 4 columns of 190 × 107, 18 dp row gap. Other sizes scale the cell and
+ * take as many columns as fit with at least MIN_GAP_X between them (never squeezed); the row
+ * gap grows with the zoom so the row above always stays hidden in the top fade.
  */
-private val POSTER_GRID = GridSpec(7, 101.dp, 152.dp, 168.dp, CardStyle.PORTRAIT)
-/** Landscape thumbs: 4 columns of 190 × 107 (16:9; 5 × 162 no longer fit bigger), 18 dp row gap. */
-private val LANDSCAPE_GRID = GridSpec(4, 190.dp, 107.dp, 125.dp, CardStyle.LANDSCAPE)
+private fun gridSpec(art: CardArt, scale: Float): GridSpec {
+    val landscape = art == CardArt.LANDSCAPE
+    val w = (if (landscape) 190f else 101f) * scale
+    val h = (if (landscape) 107f else 152f) * scale
+    val avail = (Grid.W - Grid.EdgeX * 2).value
+    val cols = ((avail + MIN_GAP_X) / (w + MIN_GAP_X)).toInt().coerceAtLeast(2)
+    // previous row's bottom (anchor − gap) must stay in the fade's clear 9 dp
+    val gapY = maxOf(if (landscape) 18f else 16f, GRID_FADE.value - 9f + h * 0.05f)
+    return GridSpec(cols, w.dp, h.dp, (h + gapY).dp, if (landscape) CardStyle.LANDSCAPE else CardStyle.PORTRAIT)
+}
 private val CHIPS_Y = 184.dp
 private const val GRID_ART_WARMUP_MS = 1200L
 
@@ -135,7 +148,8 @@ fun BrowseScreen(
 ) {
     val ui by vm.state.collectAsState()
     val titles = ui.titles
-    val g = if (LocalAppSettings.current.display.cardArt == CardArt.LANDSCAPE) LANDSCAPE_GRID else POSTER_GRID
+    val display = LocalAppSettings.current.display
+    val g = remember(display.cardArt, display.cardSize) { gridSpec(display.cardArt, display.cardSize.scale) }
     val sound = LocalNavSound.current
     val density = LocalDensity.current
     val gen = ui.generation

@@ -156,6 +156,8 @@ object SettingsCatalog {
             "LumenTV ambient glow"),
         s(Prefs.BACKDROPS, "Backdrops", "Show background art on Details.", "Jellyfin “Backdrops”"),
         s(Prefs.CARD_ART, "Card artwork", null, "Plex / Jellyfin poster vs. thumb image type"),
+        s(Prefs.CARD_SIZE, "Card size", "Rows and grids. Bigger cards show fewer per row.",
+            "Plex / Jellyfin client card size"),
         s(Prefs.WATCHED_BADGES, "Watched badges", "Checkmarks and unwatched counts on cards.",
             "Plex “Show unwatched badges” · Jellyfin “Played indicator”"),
         h("spoilers", "Spoilers"),

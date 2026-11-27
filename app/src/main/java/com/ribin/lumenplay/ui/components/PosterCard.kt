@@ -75,8 +75,17 @@ fun dominantColor(bitmap: Bitmap, fallback: Color = LumenColors.DefaultAmbient):
 val CARD_HEIGHT = 114.dp
 /** Portrait (poster) cards another ~10 % taller than the landscape thumbs (user request). */
 val POSTER_CARD_HEIGHT = 125.dp
-/** Home / Search / Collection card height for a row style: posters taller, thumbs at CARD_HEIGHT. */
-fun cardHeight(style: CardStyle): Dp = if (style == CardStyle.PORTRAIT) POSTER_CARD_HEIGHT else CARD_HEIGHT
+/**
+ * Home / Search / Collection card height for a row style at a Settings → Display → Card size
+ * [scale] (L = 1): posters POSTER_CARD_HEIGHT, thumbs CARD_HEIGHT, both scaled.
+ */
+fun cardHeight(style: CardStyle, scale: Float = 1f): Dp =
+    (if (style == CardStyle.PORTRAIT) POSTER_CARD_HEIGHT else CARD_HEIGHT) * scale
+
+/** Settings → Display → Card size, as a scale relative to L. */
+@Composable
+@androidx.compose.runtime.ReadOnlyComposable
+fun cardScale(): Float = LocalAppSettings.current.display.cardSize.scale
 private val CardShape = RoundedCornerShape(12.dp)
 
 /**
