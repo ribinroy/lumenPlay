@@ -105,7 +105,7 @@ fun BoxScope.Osd(f: OsdFrame, shown: Float, rise: Float, slot: Slot?, pressed: S
     Box(Modifier.align(Alignment.TopStart).fillMaxWidth().height(150.dp).graphicsLayer { alpha = shown }
         .background(Brush.verticalGradient(listOf(Color(0xB8000000), Color.Transparent))))
     Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(250.dp).graphicsLayer { alpha = shown }
-        .background(Brush.verticalGradient(0f to Color.Transparent, 0.55f to Color(0x99000000), 1f to Color(0xE0000000))))
+        .background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color(0xA6000000), 1f to Color(0xF0000000))))
 
     // title block (48, 28)
     Column(Modifier.offset(x = 48.dp, y = 28.dp).width(560.dp).graphicsLayer { alpha = shown }) {
@@ -131,6 +131,15 @@ fun BoxScope.Osd(f: OsdFrame, shown: Float, rise: Float, slot: Slot?, pressed: S
     val scrubFocused = slot == Slot.SCRUB
     Scrubber(f, scrubFocused, bottom)
     Thumbnail(f, scrubFocused && f.previewMs != null, thumbnails, bottom)
+
+    // dark glass under the times + controls: readable over any frame (the video is a separate
+    // hardware layer, so a real blur of it isn't possible — a deep tint + soft edge instead)
+    val glass = RoundedCornerShape(18.dp)
+    Box(
+        Modifier.offset(x = 30.dp, y = 442.dp).size(900.dp, 76.dp).then(bottom)
+            .background(Brush.verticalGradient(listOf(Color(0xB30B0E15), Color(0xD906080D))), glass)
+            .border(1.dp, Brush.verticalGradient(listOf(Color(0x24FFFFFF), Color(0x08FFFFFF))), glass),
+    )
 
     // times (top 448)
     val shownPos = f.scrubMs ?: f.positionMs
