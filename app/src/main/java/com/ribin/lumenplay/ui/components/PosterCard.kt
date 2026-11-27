@@ -121,7 +121,19 @@ fun PosterCard(
     val onFocusedNow by rememberUpdatedState(onFocused)
     val onColorNow by rememberUpdatedState(onColor)
 
+    // [focused] drives the look; [hasFocus] is the real focus state. A card restored after
+    // Back starts LOOKING focused (no re-pop) until real focus arrives — or, if it does not
+    // within a moment, drops the look. Real focus gains are always reported.
     var focused by remember { mutableStateOf(initiallyFocused) }
+    var hasFocus by remember { mutableStateOf(false) }
+    var awaitingRestore by remember { mutableStateOf(initiallyFocused) }
+    LaunchedEffect(Unit) {
+        if (awaitingRestore) {
+            delay(RESTORE_GRACE_MS)
+            awaitingRestore = false
+            focused = hasFocus
+        }
+    }
     var pressed by remember { mutableStateOf(false) }
     val keys = remember { SelectKeyState() }
 
@@ -170,10 +182,11 @@ fun PosterCard(
             }
             .onFocusChanged {
                 val f = it.isFocused
-                if (f != focused) {
-                    focused = f
-                    if (f) onFocusedNow()
+                if (f != hasFocus) {
+                    hasFocus = f
+                    if (f) { awaitingRestore = false; onFocusedNow() }
                 }
+                focused = f || awaitingRestore
                 if (!f) pressed = false
             }
             .onKeyEvent { e -> keys.handle(e.nativeKeyEvent, onClick, onLongPress) { pressed = it } }
@@ -266,6 +279,9 @@ fun PosterCard(
         }
     }
 }
+
+/** How long a restored card keeps its focused look while waiting for real focus. */
+private const val RESTORE_GRACE_MS = 700L
 
 /** Width (px) of the server-scaled still behind a spoiler-blurred episode card. */
 private const val SPOILER_W = 40

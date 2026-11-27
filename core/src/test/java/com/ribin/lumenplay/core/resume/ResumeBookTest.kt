@@ -137,6 +137,19 @@ class ResumeBookTest {
         assertEquals(listOf("x1"), out.rows.first { it.kind == HomeRowKind.UP_NEXT }.items.map { it.primary.id })
     }
 
+    @Test fun upNextKeepsTheEpisodeAfterTheOneInProgress() {
+        val e5 = episode("e5", "m", 5, resume = 10 * 60_000L, lastPlayed = 1_000)
+        val e6 = episode("e6", "m", 6)
+        val snap = HomeSnapshot(listOf(
+            row(HomeRowKind.CONTINUE_WATCHING, HomeRowKeys.CONTINUE_WATCHING, e5),
+            row(HomeRowKind.UP_NEXT, HomeRowKeys.UP_NEXT, e6),
+        ))
+        // progress on e5 here: e5 stays in CW, e6 stays in Up Next
+        val out = ResumeBook.EMPTY.record(e5, 20 * 60_000L, hour, nowMs = 2_000).overlay(snap, 0)
+        assertEquals(listOf("e5"), out.rows.first { it.kind == HomeRowKind.CONTINUE_WATCHING }.items.map { it.primary.id })
+        assertEquals(listOf("e6"), out.rows.first { it.kind == HomeRowKind.UP_NEXT }.items.map { it.primary.id })
+    }
+
     @Test fun emptyBookLeavesHomeUntouched() {
         val snap = HomeSnapshot(listOf(row(HomeRowKind.MOVIES, HomeRowKeys.MOVIES, movie("3"))))
         assertSame(snap, ResumeBook.EMPTY.overlay(snap, 0))

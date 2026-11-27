@@ -34,6 +34,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -92,6 +94,7 @@ private val DIM_BAND_TOP = 18.dp
  * stack of independent, left-anchored carousels. Up/Down moves between rows and the focused
  * row slides to the anchor line (springRow); each row remembers its own card.
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun HomeScreen(
     vm: HomeViewModel,
@@ -280,7 +283,15 @@ fun HomeScreen(
     BackHandler(enabled = menuFor != null) { menuFor = null }
     LaunchedEffect(menuFor) { if (menuFor == null && vm.hasFocused) focusActiveRow() }
 
-    Box(Modifier.fillMaxSize()) {
+    // Focus entering Home from nowhere (a D-pad press that beats the restore after Back)
+    // goes to the active row's card, never to the top nav.
+    val enterRow by rememberUpdatedState(rows.getOrNull(activeRow)?.key)
+    Box(
+        Modifier
+            .fillMaxSize()
+            .focusProperties { enter = { enterRow?.let(::requester) ?: FocusRequester.Default } }
+            .focusGroup(),
+    ) {
         Deferred { AmbientGlow(ambient, Modifier.fillMaxSize()) }
 
         HeaderLogo()

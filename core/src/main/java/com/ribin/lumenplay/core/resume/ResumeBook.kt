@@ -125,14 +125,13 @@ class ResumeBook private constructor(
             .sortedByDescending { it.primary.lastPlayedAtMs ?: Long.MIN_VALUE }
             .let { onePerShow(it) }
             .take(CW_LIMIT)
+        // Up Next keeps "the episode after the one in progress"; it only loses episodes that
+        // are themselves in progress (now in Continue Watching) or finished here
         val cwKeys = cw.flatMap { t -> t.versions.map { it.key } }.toHashSet()
-        val cwShows = cw.mapNotNull { showOf(it.primary) }.toHashSet()
         for (i in rows.indices) {
             val r = rows[i]
             if (r.kind == HomeRowKind.UP_NEXT) {
-                rows[i] = r.copy(items = r.items.filter { t ->
-                    !t.primary.played && t.versions.none { it.key in cwKeys } && showOf(t.primary).let { it == null || it !in cwShows }
-                })
+                rows[i] = r.copy(items = r.items.filter { t -> !t.primary.played && t.versions.none { it.key in cwKeys } })
             }
         }
         when {

@@ -34,6 +34,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -104,17 +107,26 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
     LaunchedEffect(Unit) { delay(40); textIn.animateTo(1f, tween(if (light) 150 else 260, easing = Motion.EaseOut)) }
 
     Box(Modifier.fillMaxSize()) {
-        // Settings → Display → Backdrops (off = the plain dark stage under the same scrims)
-        if (display.backdrops) Backdrop(item, Modifier.fillMaxSize().graphicsLayer {
-            alpha = backdropIn.value
-            val s = 1.04f - 0.04f * backdropIn.value
-            scaleX = s; scaleY = s
-            // one bitmap: per-draw alpha is pixel-identical and skips a full-screen offscreen layer
-            compositingStrategy = CompositingStrategy.ModulateAlpha
-        })
-        // scrims (gradients only — no hard bands): left for the text, bottom for the rows
-        Box(Modifier.fillMaxSize().background(ScrimLeft))
-        Box(Modifier.fillMaxSize().background(ScrimBottom))
+        // The stage (backdrop + both full-screen scrims) is cached as ONE texture once the
+        // entry animation has settled: the stick's GPU otherwise re-blended the 1080p
+        // backdrop and two full-screen gradients on every focus-animation frame (~18 ms).
+        Box(
+            Modifier.fillMaxSize().graphicsLayer {
+                compositingStrategy = if (backdropIn.value >= 1f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+            },
+        ) {
+            // Settings → Display → Backdrops (off = the plain dark stage under the same scrims)
+            if (display.backdrops) Backdrop(item, Modifier.fillMaxSize().graphicsLayer {
+                alpha = backdropIn.value
+                val s = 1.04f - 0.04f * backdropIn.value
+                scaleX = s; scaleY = s
+                // one bitmap: per-draw alpha is pixel-identical and skips a full-screen offscreen layer
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+            })
+            // scrims (gradients only — no hard bands): left for the text, bottom for the rows
+            Box(Modifier.fillMaxSize().background(ScrimLeft))
+            Box(Modifier.fillMaxSize().background(ScrimBottom))
+        }
 
         HeaderLogo()
         HeaderStatus()
@@ -128,11 +140,21 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
         Column(
             Modifier
                 .fillMaxSize()
-                .verticalScroll(scroll)
                 .graphicsLayer {
                     alpha = textIn.value
                     translationY = (1f - textIn.value) * 16.dp.toPx()
+                    // scrolled: the text slides under a fade below the logo (never into it)
+                    compositingStrategy = if (scroll.value > 0) CompositingStrategy.Offscreen else CompositingStrategy.Auto
                 }
+                .drawWithCache {
+                    val fade = Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 52.dp.toPx(), endY = 76.dp.toPx())
+                    val h = 76.dp.toPx()
+                    onDrawWithContent {
+                        drawContent()
+                        if (scroll.value > 0) drawRect(fade, size = androidx.compose.ui.geometry.Size(size.width, h), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                    }
+                }
+                .verticalScroll(scroll)
                 .padding(top = 66.dp, bottom = 24.dp),
         ) {
             Column(Modifier.padding(start = Grid.EdgeX).widthIn(max = 480.dp)) {
@@ -295,16 +317,23 @@ private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Txt(text.uppercase(Locale.ROOT), LumenType.Label.copy(color = Color.White), modifier.padding(start = Grid.EdgeX))
 }
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun Episodes(ui: DetailsUiState, onPlay: (MediaItem, Long) -> Unit, modifier: Modifier) {
     // open the row at the episode being looked at / played next
     val current = ui.playTarget?.takeIf { it.type == MediaType.EPISODE } ?: ui.item
     val start = ui.episodes.indexOfFirst { it.key == current?.key }.coerceAtLeast(0)
     val listState = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = start)
+    val currentReq = remember { FocusRequester() }
     Column(modifier) {
         SectionLabel(listOfNotNull("Episodes", ui.seasonLabel).joinToString(" · "))
         LazyRow(
-            Modifier.fillMaxWidth(),
+            // entering the row (Down from the buttons) lands on the episode being looked at,
+            // not on whichever card happens to sit under the Play button
+            Modifier
+                .fillMaxWidth()
+                .focusProperties { enter = { if (current != null && ui.episodes.any { it.key == current.key }) currentReq else FocusRequester.Default } }
+                .focusGroup(),
             state = listState,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(start = Grid.EdgeX, end = Grid.EdgeX, top = 12.dp, bottom = 10.dp),
@@ -312,6 +341,7 @@ private fun Episodes(ui: DetailsUiState, onPlay: (MediaItem, Long) -> Unit, modi
             items(ui.episodes, key = { it.key }) { e ->
                 PosterCard(
                     item = e, style = CardStyle.LANDSCAPE, height = 72.dp, showBadge = false,
+                    modifier = if (e.key == current?.key) Modifier.focusRequester(currentReq) else Modifier,
                     label = e.title.ifBlank { Format.episodeCode(e) ?: "" },
                     subLabel = listOfNotNull(Format.episodeCode(e), Format.runtime(e.durationMs)).joinToString(" · "),
                     // an episode tile is an implicit "play": Settings → Resume decides (may ask)
