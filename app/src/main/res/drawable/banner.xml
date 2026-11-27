@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp" android:height="180dp"
+    android:viewportWidth="320" android:viewportHeight="180">
+    <!-- PLACEHOLDER banner (final art comes with the UI design). Dark cinematic background. -->
+    <path android:fillColor="#070A0F" android:pathData="M0,0 h320 v180 h-320 z" />
+    <!-- Ribin's brand mark (from LumenTV), shifted left -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M95.82,59.0 L113.61,59.0 L167.74,84.66 L142.83,100.21 L169.43,120.81 L153.88,121.0 L132.9,106.58 L109.68,120.81 L90.57,120.63 L144.89,85.79 Z" />
+    <!-- Play glyph, accent blue -->
+    <path android:fillColor="#8FB9FF" android:pathData="M190,62 L236,90 L190,118 Z" />
+</vector>

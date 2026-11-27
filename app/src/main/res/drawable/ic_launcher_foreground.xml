@@ -1,0 +1,7 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Ribin's "R / double-chevron" brand mark, white, centered in the 66dp safe zone. -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M27.99,30.41 L41.53,30.41 L82.72,49.94 L63.76,61.77 L84.0,77.44 L72.17,77.59 L56.21,66.61 L38.54,77.44 L24.0,77.3 L65.33,50.79 Z" />
+</vector>
