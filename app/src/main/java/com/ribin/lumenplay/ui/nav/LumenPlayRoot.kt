@@ -22,6 +22,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.ribin.lumenplay.core.model.MediaItem
@@ -37,6 +38,7 @@ import com.ribin.lumenplay.ui.browse.BrowseScreen
 import com.ribin.lumenplay.ui.browse.BrowseViewModel
 import com.ribin.lumenplay.ui.search.SearchScreen
 import com.ribin.lumenplay.ui.search.SearchViewModel
+import com.ribin.lumenplay.ui.search.VoiceSearch
 import com.ribin.lumenplay.ui.components.rememberNavSound
 import com.ribin.lumenplay.ui.details.DetailsScreen
 import com.ribin.lumenplay.ui.details.DetailsViewModel
@@ -130,6 +132,12 @@ private fun AppNav(startAtOnboarding: Boolean, configured: Boolean) {
             NavTab.SETTINGS -> nav.navigate(Routes.SETTINGS) { launchSingleTop = true }
         }
     }
+
+    // remote mic / search key: allowed everywhere but playback and onboarding; a recognised
+    // query (or a device without a recogniser) opens the Search tab
+    val route = nav.currentBackStackEntryAsState().value?.destination?.route
+    LaunchedEffect(route) { VoiceSearch.keyEnabled = route != null && route != Routes.PLAYER && route != Routes.ONBOARDING }
+    LaunchedEffect(Unit) { VoiceSearch.openRequests.collect { openTab(NavTab.SEARCH) } }
 
     Box(Modifier.fillMaxSize()) {
         NavHost(

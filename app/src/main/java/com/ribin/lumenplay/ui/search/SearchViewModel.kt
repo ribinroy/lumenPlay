@@ -80,6 +80,13 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     fun backspace() = setQuery(_state.value.query.dropLast(1))
     fun clear() = setQuery("")
 
+    /** A whole query at once (voice): replaces the text and searches without the debounce. */
+    fun submit(raw: String) {
+        setQuery(raw)
+        val q = _state.value.query.trim()
+        if (q.length >= MIN_LEN && _state.value.searching) schedule(q, 0L)
+    }
+
     fun setQuery(raw: String) {
         val q = raw.take(MAX_LEN)
         if (q == _state.value.query) return

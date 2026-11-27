@@ -1,9 +1,6 @@
 package com.ribin.lumenplay.ui.search
 
-import android.app.Activity
-import android.content.Intent
 import android.os.SystemClock
-import android.speech.RecognizerIntent
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -223,7 +220,7 @@ fun SearchScreen(
 
     // keyboard D-pad routing (by hand: deterministic, never escapes into results / nav)
     val recent = ui.recent.take(MAX_RECENT)
-    val canVoice = remember { voiceIntent().resolveActivity(ctx.packageManager) != null }
+    val canVoice = remember { VoiceSearch.available(ctx) }
     fun moveKb(from: KbTarget, code: Int): Boolean {
         val up = code == KeyEvent.KEYCODE_DPAD_UP
         val down = code == KeyEvent.KEYCODE_DPAD_DOWN
@@ -263,11 +260,17 @@ fun SearchScreen(
         return true
     }
 
-    // voice: the platform recogniser, if the device has one
+    // voice: the platform recogniser, if the device has one; what it heard runs at once
     val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        if (res.resultCode == Activity.RESULT_OK) {
-            res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.takeIf { it.isNotBlank() }?.let { vm.setQuery(it) }
-        }
+        VoiceSearch.queryOf(res)?.let { vm.submit(it) }
+    }
+    // the remote's mic key (MainActivity) heard something: run it here
+    val pendingVoice by VoiceSearch.pendingQuery.collectAsState()
+    LaunchedEffect(pendingVoice) {
+        val q = pendingVoice ?: return@LaunchedEffect
+        VoiceSearch.pendingQuery.value = null
+        if (resultsHaveFocus) focusKb()
+        vm.submit(q)
     }
 
     // stable callbacks for rails
@@ -387,7 +390,7 @@ fun SearchScreen(
                 onSpace = { if (ui.query.isNotEmpty() && !ui.query.endsWith(' ')) vm.type(' ') },
                 onDelete = { vm.backspace() },
                 onClear = { vm.clear() },
-                onVoice = { runCatching { voiceLauncher.launch(voiceIntent()) } },
+                onVoice = { runCatching { voiceLauncher.launch(VoiceSearch.intent()) } },
                 onIme = { imeActive = true },
             )
             if (recent.isNotEmpty()) {
@@ -600,11 +603,6 @@ private fun buildRows(ui: SearchUiState, titleStyle: CardStyle): List<ResultRow>
         g.people.takeIf { it.isNotEmpty() }?.let { PeopleRow("q:$q:people", "People", it.flatMap { p -> p.refs.map { r -> r.server.kind } }.distinct().joinToString(" + ") { k -> k.label() }, it) },
     )
 }
-
-private fun voiceIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-    .putExtra(RecognizerIntent.EXTRA_PROMPT, "Search movies, shows and people")
-    .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
 
 private val DPAD_KEYS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
 

@@ -6,12 +6,19 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import com.ribin.lumenplay.ui.components.NavInput
 import com.ribin.lumenplay.ui.nav.LumenPlayRoot
+import com.ribin.lumenplay.ui.search.VoiceSearch
 
 /** Single activity: everything is Compose navigation (see LumenPlayRoot). */
 class MainActivity : ComponentActivity() {
     private var lastStepAt = 0L
+
+    /** The remote's mic / search key → platform speech recogniser → Search runs the query. */
+    private val voice = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        VoiceSearch.queryOf(res)?.let { VoiceSearch.openSearch(it) }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -24,10 +31,19 @@ class MainActivity : ComponentActivity() {
 
     /** Record real D-pad presses: the nav chime only sounds for user moves. */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode in VOICE_KEYS && VoiceSearch.keyEnabled) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) startVoiceSearch()
+            return true
+        }
         if (event.action == KeyEvent.ACTION_DOWN && event.keyCode in NavInput.NAV_KEYS) {
             NavInput.lastUserMoveAt = SystemClock.uptimeMillis()
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    private fun startVoiceSearch() {
+        // no recogniser on this device: the key still opens Search (on-screen keyboard)
+        if (!VoiceSearch.available(this) || runCatching { voice.launch(VoiceSearch.intent()) }.isFailure) VoiceSearch.openSearch(null)
     }
 
     /** Remote scroll wheels / mice: each notch steps the focus like a D-pad press (LumenTV). */
@@ -49,5 +65,9 @@ class MainActivity : ComponentActivity() {
             }
         }
         return super.dispatchGenericMotionEvent(ev)
+    }
+
+    private companion object {
+        val VOICE_KEYS = setOf(KeyEvent.KEYCODE_SEARCH, KeyEvent.KEYCODE_VOICE_ASSIST)
     }
 }
