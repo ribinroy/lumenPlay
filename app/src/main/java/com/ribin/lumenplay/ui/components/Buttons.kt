@@ -1,0 +1,177 @@
+package com.ribin.lumenplay.ui.components
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.ui.theme.LumenType
+import com.ribin.lumenplay.ui.theme.Motion
+
+enum class ButtonIcon { PLAY, RESTART, TRAILER, CHECK }
+
+/**
+ * `.btn` (§8): 38 dp glass pill. Focus → scale 1.06 (springPress, pivot left like the
+ * mock), fill → white + text near-black in 110 ms. OK down → 0.96 in 70 ms; the action fires
+ * on key-up and the button springs back.
+ */
+@Composable
+fun LumenButton(
+    text: String,
+    icon: ButtonIcon?,
+    modifier: Modifier = Modifier,
+    sub: String? = null,
+    onFocused: () -> Unit = {},
+    onClick: () -> Unit,
+) {
+    val sound = LocalNavSound.current
+    var focused by remember { mutableStateOf(false) }
+    var pressed by remember { mutableStateOf(false) }
+    val keys = remember { SelectKeyState() }
+    val scale = remember { Animatable(1f) }
+    LaunchedEffect(focused, pressed) {
+        if (pressed) scale.animateTo(0.96f, tween(70)) else scale.animateTo(if (focused) 1.06f else 1f, Motion.springPress())
+    }
+    val fill by animateFloatAsState(if (focused) 1f else 0f, tween(110), label = "btnFill")
+    val fg by animateColorAsState(if (focused) LumenColors.OnLight else Color(0xFFE6EAF2), tween(110), label = "btnFg")
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        modifier
+            .graphicsLayer {
+                scaleX = scale.value; scaleY = scale.value
+                transformOrigin = TransformOrigin(0f, 0.5f)
+            }
+            .onFocusChanged { val f = it.isFocused; if (f && !focused) { sound.play(); onFocused() }; focused = f; if (!f) pressed = false }
+            .onKeyEvent { keys.handle(it.nativeKeyEvent, onClick) { p -> pressed = p } }
+            .focusable()
+            .height(38.dp)
+            .background(androidx.compose.ui.graphics.lerp(Color(0x14FFFFFF), Color.White, fill), shape)
+            .border(1.dp, androidx.compose.ui.graphics.lerp(LumenColors.Border, Color.White, fill), shape)
+            .padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (icon != null) Canvas(Modifier.size(13.dp)) { drawIcon(icon, fg) }
+        Txt(text, LumenType.Button.copy(color = fg))
+        if (sub != null) Txt("· $sub", LumenType.Button.copy(color = fg.copy(alpha = 0.6f), fontWeight = FontWeight.SemiBold))
+    }
+}
+
+fun DrawScope.drawIcon(icon: ButtonIcon, c: Color) {
+    val s = size.width / 24f
+    when (icon) {
+        ButtonIcon.PLAY -> drawPath(Path().apply { moveTo(7f * s, 4.5f * s); lineTo(7f * s, 19.5f * s); lineTo(20f * s, 12f * s); close() }, c)
+        ButtonIcon.RESTART -> {
+            val st = Stroke(2.6f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            drawArc(c, 200f, 290f, false, topLeft = Offset(3.5f * s, 3.5f * s), size = androidx.compose.ui.geometry.Size(17f * s, 17f * s), style = st)
+            drawPath(Path().apply { moveTo(3.5f * s, 4f * s); lineTo(3.5f * s, 9f * s); lineTo(8.5f * s, 9f * s) }, c, style = st)
+        }
+        ButtonIcon.TRAILER -> {
+            drawRoundRect(c, Offset(3f * s, 5f * s), androidx.compose.ui.geometry.Size(18f * s, 14f * s), androidx.compose.ui.geometry.CornerRadius(3f * s), style = Stroke(2.4f * s))
+            drawPath(Path().apply { moveTo(10f * s, 9.2f * s); lineTo(10f * s, 14.8f * s); lineTo(14.6f * s, 12f * s); close() }, c)
+        }
+        ButtonIcon.CHECK -> drawPath(
+            Path().apply { moveTo(4.5f * s, 12.5f * s); lineTo(9f * s, 17f * s); lineTo(19.5f * s, 6.5f * s) }, c,
+            style = Stroke(2.6f * s, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+    }
+}
+
+/** Mock `.ro`: a disabled round check + "Mark watched / Plex is read-only" (not focusable). */
+@Composable
+fun ReadOnlyHint(title: String, reason: String, modifier: Modifier = Modifier) {
+    Row(modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(
+            Modifier.size(38.dp).border(1.dp, Color(0x14FFFFFF), CircleShape).background(Color(0x08FFFFFF), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { Canvas(Modifier.size(14.dp).graphicsLayer { alpha = 0.3f }) { drawIcon(ButtonIcon.CHECK, Color.White) } }
+        Column {
+            val st = LumenType.style(9.5.sp, FontWeight.SemiBold, Color(0xCCA0A8B8), shadow = com.ribin.lumenplay.ui.theme.TextShadowSoft)
+            Txt(title, st)
+            Txt(reason, st)
+        }
+    }
+}
+
+/**
+ * `.vchip` version picker chip: server mark tile, "4K HDR10 · Atmos" / "Plex · 58.2 GB",
+ * selected → accent border + tint + check. Focus → 1.012× (springLift) + 2 dp accent border.
+ */
+@Composable
+fun VersionChip(
+    kind: ServerKind, title: String, sub: String, selected: Boolean,
+    modifier: Modifier = Modifier, onClick: () -> Unit,
+) {
+    val sound = LocalNavSound.current
+    var focused by remember { mutableStateOf(false) }
+    val keys = remember { SelectKeyState() }
+    val scale by animateFloatAsState(if (focused) 1.012f else 1f, Motion.springLift(), label = "vchip")
+    val ring by animateFloatAsState(if (focused) 1f else 0f, tween(Motion.T_FAST), label = "vring")
+    val shape = RoundedCornerShape(10.dp)
+    val border = when {
+        focused -> LumenColors.Accent
+        selected -> Color(0xBF8FB9FF)
+        else -> LumenColors.Border
+    }
+    Row(
+        modifier
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .onFocusChanged { val f = it.isFocused; if (f && !focused) sound.play(); focused = f }
+            .onKeyEvent { keys.handle(it.nativeKeyEvent, onClick) }
+            .focusable()
+            .height(40.dp)
+            .background(if (selected) Color(0x1A8FB9FF) else Color(0x0DFFFFFF), shape)
+            .border((1f + ring).dp, border, shape)
+            .padding(start = 10.dp, end = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.size(22.dp).background(Color(0x59000000), RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
+            ServerMark(kind, size = 12.dp)
+        }
+        Column {
+            Txt(title, LumenType.style(12.sp, FontWeight.Bold, Color.White))
+            Txt(sub, LumenType.style(9.5.sp, FontWeight.SemiBold, LumenColors.Muted), Modifier.padding(top = 1.dp))
+        }
+        if (selected) Box(Modifier.padding(start = 4.dp).size(14.dp).background(LumenColors.Accent, CircleShape), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(8.dp)) { drawIcon(ButtonIcon.CHECK, LumenColors.OnLight) }
+        }
+    }
+}
+

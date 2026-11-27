@@ -43,3 +43,17 @@
 -keepclassmembers class * extends androidx.datastore.preferences.protobuf.GeneratedMessageLite {
     <fields>;
 }
+
+# --- Home snapshot cache (java.io.Serializable) -------------------------------
+# The last Home result is cached with Java serialization for an instant cold start.
+# Keep the serialization members; field names may be obfuscated (a cache written by
+# another build simply fails to read and is discarded).
+-keepclassmembers class com.ribin.lumenplay.core.** implements java.io.Serializable {
+    static final long serialVersionUID;
+    private static final java.io.ObjectStreamField[] serialPersistentFields;
+    !static !transient <fields>;
+    private void writeObject(java.io.ObjectOutputStream);
+    private void readObject(java.io.ObjectInputStream);
+    java.lang.Object writeReplace();
+    java.lang.Object readResolve();
+}

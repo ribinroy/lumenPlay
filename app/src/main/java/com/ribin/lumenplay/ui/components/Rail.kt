@@ -1,0 +1,135 @@
+package com.ribin.lumenplay.ui.components
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.ribin.lumenplay.core.library.HomeRow
+import com.ribin.lumenplay.core.library.MergedTitle
+import com.ribin.lumenplay.ui.theme.Grid
+import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.ui.theme.LumenType
+import com.ribin.lumenplay.ui.theme.Motion
+
+/**
+ * Turns off Compose's automatic "bring focused child into view" scrolling: carousels
+ * scroll themselves (left-anchored, springRow), so the two never fight.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+val NoAutoScroll: BringIntoViewSpec = object : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = 0f
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun NoAutoBringIntoView(content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalBringIntoViewSpec provides NoAutoScroll, content = content)
+
+/**
+ * Left-anchored carousel (LumenTV `Rail`): the focused card rests at the 48 dp anchor;
+ * cards to its left slide off under the row-area edge fade; at the end of the list the
+ * scroll clamps and the highlight drifts right. Scrolling uses springRow and retargets on
+ * every key repeat. The chime is played BEFORE the scroll starts. Each row keeps its own
+ * [focusedIndex] (owned by the caller), and [rowFocus] sits on that card so Up/Down and
+ * Back can restore it.
+ */
+@Composable
+fun Rail(
+    row: HomeRow,
+    state: LazyListState,
+    focusedIndex: Int,
+    active: Boolean,
+    rowFocus: FocusRequester,
+    restoreKey: String?,
+    enterAnim: Boolean,
+    modifier: Modifier = Modifier,
+    onFocusIndex: (Int, MergedTitle) -> Unit,
+    onColor: (String, Color) -> Unit,
+    onClick: (MergedTitle) -> Unit,
+    onLongPress: (MergedTitle) -> Unit,
+) {
+    val sound = LocalNavSound.current
+    val armed = remember { booleanArrayOf(false) }
+    // every per-card callback goes through updated-state holders, so the card lambdas only
+    // capture (index, title) and stay equal across recompositions → untouched cards skip
+    val onFocusIndexNow by rememberUpdatedState(onFocusIndex)
+    val onColorNow by rememberUpdatedState(onColor)
+    val onClickNow by rememberUpdatedState(onClick)
+    val onLongPressNow by rememberUpdatedState(onLongPress)
+    val enterAnimOnce = remember { enterAnim }
+    LaunchedEffect(focusedIndex) {
+        if (armed[0]) {
+            sound.play()
+            val info = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == focusedIndex }
+            if (info != null) runCatching { state.animateScrollBy(info.offset.toFloat(), Motion.springRow()) }
+            else runCatching { state.animateScrollToItem(focusedIndex) }
+        } else {
+            armed[0] = true
+            if (state.firstVisibleItemIndex != focusedIndex || state.firstVisibleItemScrollOffset != 0) {
+                runCatching { state.scrollToItem(focusedIndex) }
+            }
+        }
+    }
+    NoAutoBringIntoView {
+        LazyRow(
+            state = state,
+            modifier = modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            // focused card's unscaled left edge = 48 dp; vertical room for the 1.1× zoom
+            contentPadding = PaddingValues(start = Grid.EdgeX, end = Grid.EdgeX, top = 16.dp, bottom = 20.dp),
+        ) {
+            itemsIndexed(row.items, key = { _, t -> t.key }, contentType = { _, _ -> row.style }) { i, t ->
+                val isCurrent = i == focusedIndex.coerceAtMost(row.items.lastIndex)
+                PosterCard(
+                    item = t.primary,
+                    style = row.style,
+                    modifier = if (isCurrent) Modifier.focusRequester(rowFocus) else Modifier,
+                    dimmed = !active,
+                    initiallyFocused = restoreKey != null && restoreKey == t.key,
+                    enterDelayMs = if (enterAnimOnce) (i.coerceAtMost(6) * 30) else -1,
+                    onFocused = { onFocusIndexNow(i, t) },
+                    onColor = { c -> onColorNow(t.key, c) },
+                    onClick = { onClickNow(t) },
+                    onLongPress = { onLongPressNow(t) },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Row heading (mock `.row h3`): bright when the row is focused, 50 % otherwise; the
+ * subtitle (`em`) 80 % / 45 %. Colour tweens over 180 ms.
+ */
+@Composable
+fun RowHeading(title: String, subtitle: String?, active: Boolean, modifier: Modifier = Modifier) {
+    val head by animateColorAsState(if (active) Color.White else Color(0x80EEF1F6), tween(180), label = "rowHead")
+    val sub by animateColorAsState(if (active) Color(0xCCAEB6C4) else Color(0x73AEB6C4), tween(180), label = "rowSub")
+    Row(modifier.padding(start = Grid.EdgeX), verticalAlignment = Alignment.Bottom) {
+        Txt(title, LumenType.RowHeading.copy(color = head))
+        if (!subtitle.isNullOrBlank()) Txt(subtitle, LumenType.RowSub.copy(color = sub), Modifier.padding(start = 8.dp, bottom = 0.5.dp))
+    }
+}
+

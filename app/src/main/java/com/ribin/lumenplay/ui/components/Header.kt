@@ -1,0 +1,254 @@
+package com.ribin.lumenplay.ui.components
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import coil.compose.AsyncImage
+import com.ribin.lumenplay.R
+import com.ribin.lumenplay.core.model.Server
+import com.ribin.lumenplay.core.model.SignedInUser
+import com.ribin.lumenplay.ui.theme.Grid
+import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.ui.theme.LumenType
+import com.ribin.lumenplay.ui.theme.Motion
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Date
+
+enum class NetStatus { CONNECTED, ATTENTION, DISCONNECTED }
+
+fun netStatus(ctx: Context): NetStatus {
+    val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return NetStatus.DISCONNECTED
+    val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return NetStatus.DISCONNECTED) ?: return NetStatus.DISCONNECTED
+    val internet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    return when {
+        internet && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) -> NetStatus.CONNECTED
+        internet -> NetStatus.ATTENTION
+        else -> NetStatus.DISCONNECTED
+    }
+}
+
+/** Who is signed in where, for the header chips. */
+data class HeaderUser(val server: Server, val user: SignedInUser?)
+
+/** Logo top-left (36, 22, 26 dp). */
+@Composable
+fun BoxScope.HeaderLogo() {
+    Image(
+        painterResource(R.drawable.lumen_logo), contentDescription = "LumenPlay",
+        modifier = Modifier.align(Alignment.TopStart).padding(start = Grid.HeaderSide, top = Grid.HeaderTop).size(26.dp),
+    )
+}
+
+/**
+ * Status cluster top-right: signed-in avatar chips (with server marks) · separator · clock
+ * (system 12/24 h, soft drop shadow) · Wi-Fi. Clock + network poll only while RESUMED.
+ */
+@Composable
+fun BoxScope.HeaderStatus(users: List<HeaderUser> = emptyList()) {
+    val ctx = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    var clock by remember { mutableStateOf("") }
+    var net by remember { mutableStateOf(NetStatus.CONNECTED) }
+    LaunchedEffect(owner) {
+        owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            val fmt = android.text.format.DateFormat.getTimeFormat(ctx)
+            launch { while (true) { clock = fmt.format(Date()); delay(1000) } }
+            while (true) { net = withContext(Dispatchers.IO) { netStatus(ctx) }; delay(5000) }
+        }
+    }
+    Row(
+        Modifier.align(Alignment.TopEnd).padding(end = Grid.HeaderSide, top = Grid.HeaderTop).height(26.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (users.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                users.forEach { UserChip(it) }
+            }
+            Box(Modifier.padding(horizontal = 2.dp).width(1.dp).height(12.dp).background(Color(0x2EFFFFFF)))
+        }
+        Txt(clock, LumenType.Clock)
+        WifiIcon(net, Modifier.size(15.dp))
+    }
+}
+
+@Composable
+private fun UserChip(u: HeaderUser) {
+    val ctx = LocalContext.current
+    val resolver = LocalArtwork.current
+    val initial = (u.user?.name?.firstOrNull() ?: u.server.name.firstOrNull() ?: '?').uppercaseChar().toString()
+    val bg = if (u.server.kind == com.ribin.lumenplay.core.model.ServerKind.PLEX)
+        Brush.linearGradient(listOf(Color(0xFF3B4F7A), Color(0xFF1C2540)))
+    else Brush.linearGradient(listOf(Color(0xFF4A3F6E), Color(0xFF262040)))
+    val px = 48
+    val request = remember(u) {
+        u.user?.avatarUrl?.let { resolver.public(ctx, it, px) }
+            ?: u.user?.avatar?.let { resolver.coil(ctx, u.server, it, px, px) }
+    }
+    Box(Modifier.size(20.dp)) {
+        Box(
+            Modifier.size(20.dp).border(1.5.dp, LumenColors.Bg, CircleShape).padding(0.5.dp).clip(CircleShape).background(bg),
+            contentAlignment = Alignment.Center,
+        ) {
+            Txt(initial, LumenType.style(9.5.sp, FontWeight.ExtraBold, Color(0xFFE8EEF8)))
+            if (request != null) AsyncImage(request, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+        }
+        Box(
+            Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp).size(11.dp)
+                .border(1.dp, LumenColors.Bg, CircleShape).background(Color(0xFF0B0E16), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { ServerMark(u.server.kind, size = 7.5.dp) }
+    }
+}
+
+@Composable
+fun WifiIcon(status: NetStatus, modifier: Modifier = Modifier) {
+    val color = when (status) {
+        NetStatus.CONNECTED -> Color(0xFFEAF1FF)
+        NetStatus.ATTENTION -> Color(0xFFE7B24A)
+        NetStatus.DISCONNECTED -> Color(0x998A94A6)
+    }
+    Canvas(modifier) {
+        val w = size.width; val h = size.height
+        val apex = Offset(w * 0.5f, h * 0.80f)
+        val r = w * 0.52f
+        drawArc(color, 231f, 78f, useCenter = true, topLeft = Offset(apex.x - r, apex.y - r), size = Size(2 * r, 2 * r))
+        if (status == NetStatus.DISCONNECTED) {
+            drawLine(Color(0xFFFF6B6B), Offset(w * 0.16f, h * 0.14f), Offset(w * 0.84f, h * 0.86f), strokeWidth = w * 0.11f, cap = StrokeCap.Round)
+        }
+    }
+}
+
+enum class NavTab(val label: String?) { HOME("Home"), MOVIES("Movies"), SHOWS("Shows"), SEARCH(null), SETTINGS(null) }
+
+/**
+ * Top nav (mock `.nav`): Home · Movies · Shows · search · settings, centred at y = 22.
+ * The active tab is white with a 4 dp accent dot under it; others 48 %. Focus: pill fills
+ * white, text near-black, 1.06× springPress (§8). Down returns to the content via [onDown].
+ */
+@Composable
+fun BoxScope.TopNav(
+    active: NavTab,
+    firstFocus: FocusRequester,
+    onSelect: (NavTab) -> Unit,
+    onDown: () -> Unit,
+    onFocused: () -> Unit,
+) {
+    val sound = LocalNavSound.current
+    Row(
+        Modifier.align(Alignment.TopCenter).padding(top = Grid.HeaderTop).height(26.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        NavTab.entries.forEach { tab ->
+            NavPill(
+                tab = tab,
+                active = tab == active,
+                modifier = if (tab == active) Modifier.focusRequester(firstFocus) else Modifier,
+                onFocused = { sound.play(); onFocused() },
+                onClick = { onSelect(tab) },
+                onDown = onDown,
+            )
+        }
+    }
+}
+
+@Composable
+private fun NavPill(tab: NavTab, active: Boolean, modifier: Modifier, onFocused: () -> Unit, onClick: () -> Unit, onDown: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val keys = remember { SelectKeyState() }
+    val fill by animateFloatAsState(if (focused) 1f else 0f, tween(110), label = "navFill")
+    val scale by animateFloatAsState(if (focused) 1.06f else 1f, Motion.springPress(), label = "navScale")
+    val fg by animateColorAsState(
+        when { focused -> LumenColors.OnLight; active -> Color.White; else -> Color(0x7AEEF1F6) }, tween(110), label = "navFg",
+    )
+    Box(
+        modifier
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .onFocusChanged { val f = it.isFocused; if (f && !focused) onFocused(); focused = f }
+            .onKeyEvent { e ->
+                val ev = e.nativeKeyEvent
+                if (ev.action == android.view.KeyEvent.ACTION_DOWN && ev.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN) { onDown(); true }
+                else keys.handle(ev, onClick)
+            }
+            .focusable()
+            .background(Color.White.copy(alpha = 0.94f * fill), RoundedCornerShape(99.dp))
+            .padding(horizontal = 11.dp, vertical = 5.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (tab.label != null) Txt(tab.label, LumenType.Nav.copy(color = fg))
+        else Canvas(Modifier.size(12.dp)) {
+            val s = size.width / 24f
+            val stroke = Stroke(width = 2.3f * s, cap = StrokeCap.Round)
+            if (tab == NavTab.SEARCH) {
+                drawCircle(fg, radius = 6.5f * s, center = Offset(10.5f * s, 10.5f * s), style = stroke)
+                drawLine(fg, Offset(15.4f * s, 15.4f * s), Offset(20f * s, 20f * s), strokeWidth = 2.4f * s, cap = StrokeCap.Round)
+            } else {
+                drawCircle(fg, radius = 3.2f * s, center = Offset(12f * s, 12f * s), style = Stroke(2.2f * s))
+                val c = 12f * s
+                for (k in 0 until 8) {
+                    val a = Math.toRadians(k * 45.0)
+                    val cos = Math.cos(a).toFloat(); val sin = Math.sin(a).toFloat()
+                    drawLine(fg, Offset(c + cos * 6.2f * s, c + sin * 6.2f * s), Offset(c + cos * 9.2f * s, c + sin * 9.2f * s), strokeWidth = 2.2f * s, cap = StrokeCap.Round)
+                }
+            }
+        }
+        if (active) {
+            // the dot sits 3 dp under the pill (outside it; the pill isn't clipped)
+            Box(Modifier.align(Alignment.BottomCenter).offset(y = 8.dp).size(4.dp).graphicsLayer { alpha = 1f - fill }.background(LumenColors.Accent, CircleShape))
+        }
+    }
+}

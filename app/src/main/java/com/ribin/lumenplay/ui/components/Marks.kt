@@ -1,0 +1,75 @@
+package com.ribin.lumenplay.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.ui.theme.LumenColors
+
+/**
+ * Generic server marks (not the trademarked logos): an amber chevron for Plex servers and a
+ * purple→blue rounded triangle for Jellyfin, drawn from the mock's 20×20 SVG paths. Paths
+ * are built once per size (drawWithCache), never per frame.
+ */
+@Composable
+fun ServerMark(kind: ServerKind, modifier: Modifier = Modifier, size: Dp = 10.dp) {
+    Box(
+        modifier.size(size).drawWithCache {
+            val s = this.size.width / 20f
+            when (kind) {
+                ServerKind.PLEX -> {
+                    val p = Path().apply {
+                        moveTo(5f * s, 2.5f * s); lineTo(10f * s, 2.5f * s); lineTo(15.5f * s, 10f * s)
+                        lineTo(10f * s, 17.5f * s); lineTo(5f * s, 17.5f * s); lineTo(10.5f * s, 10f * s); close()
+                    }
+                    onDrawBehind { drawPath(p, LumenColors.Plex) }
+                }
+                ServerKind.JELLYFIN -> {
+                    val outer = Path().apply {
+                        moveTo(10f * s, 2.2f * s)
+                        cubicTo(10.8f * s, 2.2f * s, 11.4f * s, 2.6f * s, 11.8f * s, 3.3f * s)
+                        lineTo(18f * s, 14.6f * s)
+                        cubicTo(18.7f * s, 15.9f * s, 17.8f * s, 17.4f * s, 16.3f * s, 17.4f * s)
+                        lineTo(3.7f * s, 17.4f * s)
+                        cubicTo(2.2f * s, 17.4f * s, 1.3f * s, 15.9f * s, 2f * s, 14.6f * s)
+                        lineTo(8.2f * s, 3.3f * s)
+                        cubicTo(8.6f * s, 2.6f * s, 9.2f * s, 2.2f * s, 10f * s, 2.2f * s); close()
+                    }
+                    val inner = Path().apply {
+                        moveTo(10f * s, 7.6f * s); lineTo(13.6f * s, 14.2f * s); lineTo(6.4f * s, 14.2f * s); close()
+                    }
+                    val brush = Brush.linearGradient(
+                        listOf(LumenColors.JellyfinA, LumenColors.JellyfinB),
+                        start = Offset.Zero, end = Offset(this.size.width, this.size.height),
+                    )
+                    onDrawBehind {
+                        drawPath(outer, brush)
+                        drawPath(inner, Color(0xE60B0D14))
+                    }
+                }
+            }
+        },
+    )
+}
+
+/** Tiny source badge (13 dp, dark glass tile with the server mark) — top-right of a card. */
+@Composable
+fun SourceBadge(kind: ServerKind, modifier: Modifier = Modifier, size: Dp = 13.dp) {
+    val shape = RoundedCornerShape(size * 0.3f)
+    Box(
+        modifier.size(size).background(Color(0xB8080A10), shape).border(0.5.dp, Color(0x2EFFFFFF), shape),
+        contentAlignment = Alignment.Center,
+    ) { ServerMark(kind, size = size * 0.62f) }
+}
