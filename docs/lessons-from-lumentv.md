@@ -37,6 +37,9 @@ LumenTV, so these apply here too.
   animation. SoundPool with 4 streams so tails overlap. On/off + volume in Settings.
 
 ## Performance on the 2 GB stick
+- **Never trade visuals for speed.** The UI must look and animate exactly like LumenTV (glass,
+  ambient glow, shadows, focus zoom/rim, every transition). Get speed from how it's built — e.g.
+  LumenTV's radial-gradient glows instead of real blur — never by removing or toning down effects.
 - No per-frame allocations in always-running Canvas code.
 - Polling/refresh only while **RESUMED**; refresh on resume.
 - One shared OkHttp client (Coil uses it too); Palette on a **48×48 sample off the main thread**;
