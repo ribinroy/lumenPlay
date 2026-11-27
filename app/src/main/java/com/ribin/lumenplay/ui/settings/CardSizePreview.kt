@@ -124,9 +124,11 @@ private fun Stage(cards: List<StageCard>?, scale: Float, label: String, settings
     }
     val fit = if (used > inner) inner / used else 1f
     val maxH = styles.take(count).maxOf { cardHeight(it, scale) }
-    // zoom headroom: the focused card grows 5 % on every side
-    val padY = maxH * 0.05f + 6.dp
-    val stageH = HEADING_H + (padY * 2 + maxH) * fit
+    // zoom headroom (the focused card grows 5 % on every side), plus Home's clear gap under
+    // the heading
+    val padTop = maxH * 0.05f + com.ribin.lumenplay.ui.components.HEADING_GAP
+    val padBottom = maxH * 0.05f + 8.dp
+    val stageH = HEADING_H + (padTop + padBottom + maxH) * fit
     val h by animateDpAsState(stageH, if (lightweight) snap() else Motion.springSize(), label = "stageH")
     // the panel hugs the cards it shows (they never reach past it)
     val stageW by animateDpAsState(PAD_X * 2 + used * fit, if (lightweight) snap() else Motion.springSize(), label = "stageW")
@@ -147,7 +149,7 @@ private fun Stage(cards: List<StageCard>?, scale: Float, label: String, settings
         }
         Box(
             Modifier
-                .padding(start = PAD_X, top = padY * fit)
+                .padding(start = PAD_X, top = padTop * fit)
                 .graphicsLayer {
                     // draw at the target size; while gliding, scale from the previous size
                     val s = shownScale / (scale * fit)

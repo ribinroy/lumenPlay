@@ -81,6 +81,8 @@ import com.ribin.lumenplay.ui.components.Rail
 import com.ribin.lumenplay.ui.components.CARD_HEIGHT
 import com.ribin.lumenplay.ui.components.cardHeight
 import com.ribin.lumenplay.ui.components.cardScale
+import com.ribin.lumenplay.ui.components.railRowPitch
+import com.ribin.lumenplay.ui.components.railTopPadding
 import com.ribin.lumenplay.ui.components.SkeletonFade
 import com.ribin.lumenplay.ui.components.SkeletonRail
 import com.ribin.lumenplay.ui.components.skeletonVisible
@@ -109,7 +111,7 @@ private val ROW_PITCH = 156.dp
 private fun rowTops(styles: List<CardStyle?>, scale: Float): FloatArray {
     val tops = FloatArray(styles.size + 1)
     styles.forEachIndexed { r, st ->
-        val pitch = if (st == null) ROW_PITCH else ROW_PITCH - CARD_HEIGHT + cardHeight(st, scale)
+        val pitch = if (st == null) ROW_PITCH else railRowPitch(cardHeight(st, scale))
         tops[r + 1] = tops[r] + pitch.value
     }
     return tops
@@ -494,7 +496,7 @@ fun SearchScreen(
                                     rowFocus = rowReq(row.key),
                                     restoreKey = restoreKey,
                                     enterAnim = true,
-                                    modifier = Modifier.padding(top = 8.dp),
+                                    modifier = Modifier.padding(top = railTopPadding(cardHeight(row.row.style, scale))),
                                     onFocusIndex = { i, t -> onFocusIndex(row, i, t.key) },
                                     onColor = onColor,
                                     onClick = onOpenTitle,

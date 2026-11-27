@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ribin.lumenplay.core.library.HomeRow
 import com.ribin.lumenplay.core.library.MergedTitle
@@ -106,7 +107,7 @@ fun Rail(
             modifier = modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             // focused card's unscaled left edge = 48 dp; vertical room for the 1.1× zoom
-            contentPadding = PaddingValues(start = Grid.EdgeX, end = Grid.EdgeX, top = 16.dp, bottom = 20.dp),
+            contentPadding = PaddingValues(start = Grid.EdgeX, end = Grid.EdgeX, top = RAIL_PAD_TOP, bottom = 20.dp),
         ) {
             itemsIndexed(row.items, key = { _, t -> t.key }, contentType = { _, _ -> row.style }) { i, t ->
                 val isCurrent = i == focusedIndex.coerceAtMost(row.items.lastIndex)
@@ -130,6 +131,23 @@ fun Rail(
         }
     }
 }
+
+/** RowHeading's height (one 12.5 sp line). */
+val ROW_HEADING_H = 17.dp
+/** Clear space between a row's heading and the TOP of its focused card's 1.1× zoom. */
+val HEADING_GAP = 13.dp
+/** Rail's content padding above the cards (zoom headroom inside the LazyRow). */
+private val RAIL_PAD_TOP = 16.dp
+
+/**
+ * Where a heading + carousel row's cards start (from the row top, heading at the top): the
+ * heading, [HEADING_GAP], then the 5 % the focused card grows upwards — at every card size.
+ */
+fun railCardTop(cardH: Dp): Dp = ROW_HEADING_H + HEADING_GAP + cardH * 0.05f
+/** The Rail's top padding in such a row. */
+fun railTopPadding(cardH: Dp): Dp = railCardTop(cardH) - RAIL_PAD_TOP
+/** Height of such a row: up to its cards' top, the cards, 18 dp under them. */
+fun railRowPitch(cardH: Dp): Dp = railCardTop(cardH) + cardH + 18.dp
 
 /**
  * Row heading (mock `.row h3`): bright when the row is focused, 50 % otherwise; the

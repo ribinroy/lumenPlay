@@ -64,6 +64,8 @@ import com.ribin.lumenplay.ui.components.CardMenu
 import com.ribin.lumenplay.ui.components.CARD_HEIGHT
 import com.ribin.lumenplay.ui.components.cardHeight
 import com.ribin.lumenplay.ui.components.cardScale
+import com.ribin.lumenplay.ui.components.railRowPitch
+import com.ribin.lumenplay.ui.components.railTopPadding
 import com.ribin.lumenplay.ui.components.DetailsBlock
 import com.ribin.lumenplay.ui.components.DetailsSkeleton
 import com.ribin.lumenplay.ui.components.SkeletonFade
@@ -99,8 +101,8 @@ private val ROWS_TOP = 168.dp
 private val ROW_ANCHOR = 20.dp
 private val ROW_PITCH = 156.dp
 
-/** A row's height for its card style and card-size scale: heading + rail padding + cards. */
-private fun rowPitch(style: CardStyle, scale: Float): Dp = ROW_PITCH - CARD_HEIGHT + cardHeight(style, scale)
+/** A row's height for its card style and card-size scale: heading, gap, zoom room, cards. */
+private fun rowPitch(style: CardStyle, scale: Float): Dp = railRowPitch(cardHeight(style, scale))
 
 /** Row tops (dp, from the anchor line) for rows of these styles; one extra entry = total. */
 private fun rowTops(styles: List<CardStyle>, scale: Float): FloatArray {
@@ -631,8 +633,8 @@ private fun HomeRowItem(
             enterAnim = enter,
             dimInactive = false, // dimmed per row by the rows layer (see rowDim)
             loadArt = loadArt,
-            // mock: track at row top + 8, cards 16 below it (y = 216 for the anchor row)
-            modifier = Modifier.padding(top = 8.dp),
+            // cards start a clear gap (plus the zoom's growth) under the heading
+            modifier = Modifier.padding(top = railTopPadding(cardHeight(row.style, cardScale()))),
             onFocusIndex = { i, t -> onFocusIndex(r, row, i, t) },
             onColor = onColor,
             onClick = onClick,

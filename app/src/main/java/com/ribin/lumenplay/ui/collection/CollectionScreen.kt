@@ -67,6 +67,7 @@ fun CollectionScreen(vm: CollectionViewModel, onOpenDetails: (MergedTitle) -> Un
     var ambient by remember { mutableStateOf(LumenColors.DefaultAmbient) }
     val listState = remember { LazyListState() }
     val rowFocus = remember { FocusRequester() }
+    val posterH = com.ribin.lumenplay.ui.components.cardHeight(CardStyle.PORTRAIT, com.ribin.lumenplay.ui.components.cardScale())
 
     // focus the first title once the list is there
     LaunchedEffect(ui.titles.isNotEmpty()) {
@@ -91,8 +92,8 @@ fun CollectionScreen(vm: CollectionViewModel, onOpenDetails: (MergedTitle) -> Un
             Modifier
                 .padding(top = 192.dp)
                 .fillMaxWidth()
-                // heading + rail padding + the posters (200 dp at card size L)
-                .height(75.dp + com.ribin.lumenplay.ui.components.cardHeight(CardStyle.PORTRAIT, com.ribin.lumenplay.ui.components.cardScale()))
+                // heading, gap, the posters and room under them (Home's row geometry)
+                .height(com.ribin.lumenplay.ui.components.railRowPitch(posterH) + 33.dp)
                 // left-edge fade (Home's x 14 → 36 dp), cards slide off under it
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithCache {
@@ -120,7 +121,7 @@ fun CollectionScreen(vm: CollectionViewModel, onOpenDetails: (MergedTitle) -> Un
                     rowFocus = rowFocus,
                     restoreKey = null,
                     enterAnim = true,
-                    modifier = Modifier.padding(top = 8.dp),
+                    modifier = Modifier.padding(top = com.ribin.lumenplay.ui.components.railTopPadding(posterH)),
                     onFocusIndex = { i, t ->
                         travel = if (focused == null || i == focusedIndex) Travel.NONE else Travel(if (i > focusedIndex) 1 else -1, 0)
                         focusedIndex = i

@@ -215,13 +215,13 @@ fun SkeletonCardRow(count: Int, cardW: Dp, cardH: Dp, gap: Dp, modifier: Modifie
 
 /**
  * A carousel row as Home / Search lay it out: heading bar at the row top (RowHeading line),
- * cards 24 dp below (Rail: 8 dp + 16 dp content padding), starting at [startX].
+ * cards from [railCardTop] below it, starting at [startX].
  */
 @Composable
 fun SkeletonRail(headingW: Dp, cardW: Dp, cardH: Dp, count: Int, startX: Dp, modifier: Modifier = Modifier) {
     Box(modifier) {
         SkeletonLine(headingW, 9.dp, 17.dp, Modifier.padding(start = startX))
-        SkeletonCardRow(count, cardW, cardH, 12.dp, Modifier.offset(y = 24.dp).padding(start = startX))
+        SkeletonCardRow(count, cardW, cardH, 12.dp, Modifier.offset(y = railCardTop(cardH)).padding(start = startX))
     }
 }
 
