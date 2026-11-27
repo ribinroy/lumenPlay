@@ -74,6 +74,9 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     // ---- navigation memory (plain fields; survive Details/Back) ----
     var section: SettingsSection = SettingsSection.SERVERS
     val lastFocusedKey = HashMap<SettingsSection, String>()
+    /** Card size preview: its row has focus / the size highlighted in its open picker. */
+    val cardSizeRowFocused = androidx.compose.runtime.mutableStateOf(false)
+    val cardSizeHighlight = androidx.compose.runtime.mutableStateOf<com.ribin.lumenplay.core.prefs.CardSize?>(null)
     /** Focus targets of the visible pane, by "<section>/<key>" (rows register themselves). */
     private val focusTargets = HashMap<String, androidx.compose.ui.focus.FocusRequester>()
 

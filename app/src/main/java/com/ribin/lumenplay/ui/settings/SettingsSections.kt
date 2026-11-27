@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -36,6 +37,7 @@ import com.ribin.lumenplay.R
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.prefs.AppSettings
 import com.ribin.lumenplay.core.prefs.BoolPref
+import com.ribin.lumenplay.core.prefs.CardSize
 import com.ribin.lumenplay.core.prefs.Choice
 import com.ribin.lumenplay.core.prefs.ChoicePref
 import com.ribin.lumenplay.core.prefs.IntPref
@@ -65,6 +67,8 @@ sealed interface SheetRequest {
         val multi: Boolean = false,
         /** Multi-select: the live selection (re-read as you pick). */
         val live: ((AppSettings) -> List<String>)? = null,
+        /** Previewing picker (Card size): narrow, no scrim, reports the focused option. */
+        val onHighlight: ((String?) -> Unit)? = null,
         val onPick: (String) -> Unit,
     ) : SheetRequest
 
@@ -78,7 +82,10 @@ fun BoxScope.SheetHost(req: SheetRequest, vm: SettingsViewModel, onClose: () -> 
         is SheetRequest.Options -> {
             val settings by vm.settings.collectAsState()
             val selected = req.live?.invoke(settings) ?: req.selected
-            OptionSheet(req.title, req.subtitle, req.options, selected, req.multi, req.onPick, onClose)
+            OptionSheet(
+                req.title, req.subtitle, req.options, selected, req.multi, req.onPick, onClose,
+                onHighlight = req.onHighlight, width = if (req.onHighlight != null) 200.dp else 330.dp,
+            )
         }
         is SheetRequest.Address -> AddressSheet(req.title, req.hint, req.onSubmit, onClose)
         is SheetRequest.Info -> InfoSheet(req.title, req.subtitle, req.lines, onClose)
@@ -164,6 +171,17 @@ fun LazyListScope.catalogItems(
                     ToggleRow(item.title, item.summary, on, enabled, mod, onFocus) {
                         vm.set(pref, !on)
                         if (pref == Prefs.NAV_SOUND && !on) chime?.play(vm.settings.value.sound.volume)
+                    }
+                } else if (pref == Prefs.CARD_SIZE) {
+                    // Card size: a live mini-Home preview opens under the row while it (or its
+                    // picker) has focus, following the highlighted size
+                    Column {
+                        ValueRow(item.title, item.summary, pref.labelOf(settings), enabled, mod, { f -> onFocus(f); vm.cardSizeRowFocused.value = f }) {
+                            (pickerFor(item, vm.settings.value, vm) as? SheetRequest.Options)
+                                ?.copy(onHighlight = { id -> vm.cardSizeHighlight.value = id?.let { i -> CardSize.entries.firstOrNull { it.id == i } } })
+                                ?.let(openSheet)
+                        }
+                        CardSizePreview(vm)
                     }
                 } else {
                     ValueRow(item.title, item.summary, pref.labelOf(settings), enabled, mod, onFocus) {

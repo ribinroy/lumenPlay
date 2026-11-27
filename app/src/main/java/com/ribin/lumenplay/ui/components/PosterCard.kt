@@ -120,6 +120,11 @@ fun PosterCard(
      * screen wait until it has settled, so their posters never compete with the visible ones.
      */
     loadArt: Boolean = true,
+    /**
+     * Non-null = a display-only card (Settings → Card size preview): never focusable, and it
+     * shows the focused look (zoom + rim) exactly when this is true.
+     */
+    previewFocused: Boolean? = null,
     onFocused: () -> Unit = {},
     onColor: (Color) -> Unit = {},
     onClick: () -> Unit = {},
@@ -140,7 +145,8 @@ fun PosterCard(
     // [focused] drives the look; [hasFocus] is the real focus state. A card restored after
     // Back starts LOOKING focused (no re-pop) until real focus arrives — or, if it does not
     // within a moment, drops the look. Real focus gains are always reported.
-    var focused by remember { mutableStateOf(initiallyFocused) }
+    var focused by remember { mutableStateOf(initiallyFocused || previewFocused == true) }
+    LaunchedEffect(previewFocused) { if (previewFocused != null) focused = previewFocused }
     var hasFocus by remember { mutableStateOf(false) }
     var awaitingRestore by remember { mutableStateOf(initiallyFocused) }
     LaunchedEffect(Unit) {
@@ -209,6 +215,7 @@ fun PosterCard(
                 translationY = (1f - enter.value) * 8.dp.toPx()
             }
             .onFocusChanged {
+                if (previewFocused != null) return@onFocusChanged
                 val f = it.isFocused
                 if (f != hasFocus) {
                     hasFocus = f
@@ -218,7 +225,7 @@ fun PosterCard(
                 if (!f) pressed = false
             }
             .onKeyEvent { e -> keys.handle(e.nativeKeyEvent, onClick, onLongPress) { pressed = it } }
-            .focusable()
+            .then(if (previewFocused == null) Modifier.focusable() else Modifier)
             .graphicsLayer {
                 // A resting card (unfocused, zoom 1.0, rim gone, art revealed) is cached as one
                 // texture: the RenderThread then issues a single quad for it instead of its

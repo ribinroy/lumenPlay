@@ -72,6 +72,8 @@ fun BoxScope.SideSheet(
     subtitle: String?,
     onClose: () -> Unit,
     width: Dp = 330.dp,
+    /** false = no dimming scrim (a sheet that previews its choice in the pane beside it). */
+    scrim: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val lightweight = LocalLightweight.current
@@ -79,7 +81,7 @@ fun BoxScope.SideSheet(
     LaunchedEffect(Unit) { enter.animateTo(1f, tween(if (lightweight) 120 else 230, easing = Motion.EaseOut)) }
     BackHandler(onBack = onClose)
     val density = LocalDensity.current
-    Box(Modifier.fillMaxSize().graphicsLayer { alpha = enter.value; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }.background(Color(0x99000000)))
+    if (scrim) Box(Modifier.fillMaxSize().graphicsLayer { alpha = enter.value; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }.background(Color(0x99000000)))
     Column(
         Modifier
             .align(Alignment.CenterEnd)
@@ -115,8 +117,15 @@ fun BoxScope.OptionSheet(
     multi: Boolean = false,
     onPick: (String) -> Unit,
     onClose: () -> Unit,
+    /** Previewing picker: the focused option is reported (null when the sheet closes). */
+    onHighlight: ((String?) -> Unit)? = null,
+    width: Dp = 330.dp,
 ) {
-    SideSheet(title, subtitle, onClose) {
+    if (onHighlight != null) {
+        val h by androidx.compose.runtime.rememberUpdatedState(onHighlight)
+        androidx.compose.runtime.DisposableEffect(Unit) { onDispose { h(null) } }
+    }
+    SideSheet(title, subtitle, onClose, width = width, scrim = onHighlight == null) {
         val first = remember { FocusRequester() }
         val startIndex = remember { options.indexOfFirst { it.id in selected }.coerceAtLeast(0) }
         val list = rememberLazyListState(initialFirstVisibleItemIndex = (startIndex - 3).coerceAtLeast(0))
@@ -132,6 +141,7 @@ fun BoxScope.OptionSheet(
                     modifier = if (i == startIndex) Modifier.focusRequester(first) else Modifier,
                     selected = rank >= 0,
                     minHeight = 36.dp,
+                    onFocus = { f -> if (f) onHighlight?.invoke(o.id) },
                     onClick = { onPick(o.id); if (!multi) onClose() },
                 ) {
                     RowText(o.label, o.sub)
