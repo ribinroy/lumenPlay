@@ -19,6 +19,9 @@ class LumenPlayApp : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        // first: crashes anywhere after this point leave a scrubbed local report (Settings → About)
+        com.ribin.lumenplay.data.CrashGuard.install(this)
+        Thread({ com.ribin.lumenplay.data.CrashGuard.recordExitReasons(this) }, "exit-reasons").apply { priority = Thread.MIN_PRIORITY }.start()
         graph = com.ribin.lumenplay.data.AppGraph(this)
         // :core logging only in dev builds (DEBUG is false: debug builds are non-debuggable
         // for AOT speed, so DEV_LOGS marks them). Never logs tokens either way.

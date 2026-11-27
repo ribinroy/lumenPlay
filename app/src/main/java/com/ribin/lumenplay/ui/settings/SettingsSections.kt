@@ -249,8 +249,14 @@ fun AboutSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
             Triple("licences", "Open-source licences", "Manrope, AndroidX, Jetpack Compose, OkHttp, Coil, Media3"),
             Triple("trademarks", "Trademarks", "Plex and Jellyfin are trademarks of their owners. LumenPlay is not affiliated with either."),
             Triple("privacy", "Privacy", "Sign-in tokens are encrypted on this device and only ever sent to your own servers and plex.tv."),
+            Triple("diagnostics", "Diagnostics", "Recent crashes and app exits"),
         )
     }
+    // Diagnostics: the local crash log (see CrashReportsSheet)
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var crashes by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { crashes = crashReportsSummary(ctx) }
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
@@ -263,10 +269,14 @@ fun AboutSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
                 onFocus = { if (it) vm.lastFocusedKey[SettingsSection.ABOUT] = id },
                 onClick = {
                     if (id == "licences") openSheet(SheetRequest.Info("Open-source licences", "LumenPlay is built on these projects.", LICENCES))
+                    if (id == "diagnostics") scope.launch {
+                        openSheet(crashReportsSheet(ctx, scope) { next -> openSheet(next); scope.launch { crashes = crashReportsSummary(ctx) } })
+                    }
                 },
             ) {
-                RowText(title, sub)
+                RowText(title, if (id == "diagnostics") crashes ?: sub else sub)
                 if (id == "licences") { HSpace(14.dp); ValuePill("View") }
+                if (id == "diagnostics") { HSpace(14.dp); ValuePill("Open", chevron = true) }
             }
         }
     }
