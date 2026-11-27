@@ -99,7 +99,7 @@ private val KB_Y = 104.dp
 private val RESULTS_X = 282.dp
 private val RESULTS_TOP = 52.dp
 private val ROW_ANCHOR = 14.dp
-private val ROW_PITCH = 152.dp
+private val ROW_PITCH = 156.dp
 private const val MAX_RECENT = 4
 
 private sealed interface ResultRow {

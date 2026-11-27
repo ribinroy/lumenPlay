@@ -86,12 +86,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
-// Row geometry (mock/home.html): headings at y = 192 / 344 / 496 → 152 dp pitch. The rows
-// area starts at y = 168 (just under the details block); the focused row's heading rests
-// on the anchor line 24 dp into it.
+// Row geometry (mock/home.html, cards 10 % bigger than the mock's 104 dp): headings at
+// y = 188 / 344 / 500 → 156 dp pitch, so the third row still peeks under the bottom fade.
+// The rows area starts at y = 168 (just under the details block); the focused row's heading
+// rests on the anchor line 20 dp into it (the top fade ends there).
 private val ROWS_TOP = 168.dp
-private val ROW_ANCHOR = 24.dp
-private val ROW_PITCH = 152.dp
+private val ROW_ANCHOR = 20.dp
+private val ROW_PITCH = 156.dp
 /** Frames the first screen gets to itself before the rows around it are composed. */
 private const val AHEAD_AFTER_FRAMES = 6
 
@@ -394,10 +395,10 @@ fun HomeScreen(
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithCache {
                     // DstIn with alpha 1 is a no-op, so each mask only covers its own edge band
-                    // (left 36 dp, top 24 dp, bottom 40 dp) — a fraction of a full-area pass.
+                    // (left 36 dp, top 20 dp, bottom 40 dp) — a fraction of a full-area pass.
                     val dp = density.density
                     val leftW = 36f * dp
-                    val topH = 24f * dp
+                    val topH = ROW_ANCHOR.value * dp
                     val botH = 40f * dp
                     val left = Brush.horizontalGradient(
                         0f to Color.Transparent, (14f / 36f) to Color.Transparent, (26f / 36f) to Color(0x59000000), 1f to Color.Black,

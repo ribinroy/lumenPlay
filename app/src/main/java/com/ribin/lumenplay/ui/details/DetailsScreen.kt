@@ -266,12 +266,15 @@ private fun ButtonsSkeleton(modifier: Modifier) {
     }
 }
 
-/** Episodes row: label + landscape tiles at the real row's size (72 dp tall). */
+/** Episode tiles: 80 dp tall (72 in the mock, ~10 % bigger like every card). */
+private val EPISODE_H = 80.dp
+
+/** Episodes row: label + landscape tiles at the real row's size. */
 @Composable
 private fun EpisodesSkeleton(modifier: Modifier) {
     Column(modifier) {
         SkeletonLine(110.dp, 7.dp, 13.dp, Modifier.padding(start = Grid.EdgeX))
-        SkeletonCardRow(7, 128.dp, 72.dp, 12.dp, Modifier.padding(start = Grid.EdgeX, top = 12.dp, bottom = 10.dp))
+        SkeletonCardRow(7, EPISODE_H * (16f / 9f), EPISODE_H, 12.dp, Modifier.padding(start = Grid.EdgeX, top = 12.dp, bottom = 10.dp))
     }
 }
 
@@ -521,7 +524,7 @@ private fun Episodes(ui: DetailsUiState, onPlay: (MediaItem, Long) -> Unit, modi
         ) {
             items(ui.episodes, key = { it.key }) { e ->
                 PosterCard(
-                    item = e, style = CardStyle.LANDSCAPE, height = 72.dp, showBadge = false,
+                    item = e, style = CardStyle.LANDSCAPE, height = EPISODE_H, showBadge = false,
                     watchedOn = ui.episodeWatchedOn[e.key].orEmpty(),
                     modifier = if (e.key == current?.key) Modifier.focusRequester(currentReq) else Modifier,
                     label = e.title.ifBlank { Format.episodeCode(e) ?: "" },

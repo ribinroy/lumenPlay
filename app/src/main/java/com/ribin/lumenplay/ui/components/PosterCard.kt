@@ -71,7 +71,8 @@ fun dominantColor(bitmap: Bitmap, fallback: Color = LumenColors.DefaultAmbient):
     Color(p.getVibrantColor(p.getLightVibrantColor(p.getMutedColor(p.getDominantColor(fb)))))
 }.getOrDefault(fallback)
 
-val CARD_HEIGHT = 104.dp
+/** Home / Search card height (104 in the mock; +10 % — the user wanted bigger cards). */
+val CARD_HEIGHT = 114.dp
 private val CardShape = RoundedCornerShape(12.dp)
 
 /**

@@ -90,18 +90,18 @@ import com.ribin.lumenplay.ui.theme.Motion
 import kotlinx.coroutines.delay
 import java.util.Locale
 
-// Grid geometry on the 960×540 canvas: 9 portrait columns of 84 × 126 dp between the 48 dp
-// edges (13.5 dp gutters leave room for the 1.1× zoom). The details block keeps Home's
+// Grid geometry on the 960×540 canvas: 8 portrait columns of 92 × 138 dp between the 48 dp
+// edges (17 dp gutters leave room for the 1.1× zoom). The details block keeps Home's
 // position (48, 68, 110 tall); the filter chips sit at y = 184; the focused row's top rests
 // on the anchor line y = 220, so two full rows show plus a peek of the third.
 /** Grid geometry for one card style (Settings → Display → Card artwork). */
 private class GridSpec(val cols: Int, val cellW: Dp, val cellH: Dp, val pitch: Dp, val style: CardStyle) {
     val gapX: Dp = (Grid.W - Grid.EdgeX * 2 - cellW * cols) / (cols - 1)
 }
-/** Posters: 9 columns of 84 × 126 (the mock). */
-private val POSTER_GRID = GridSpec(9, 84.dp, 126.dp, 144.dp, CardStyle.PORTRAIT)
-/** Landscape thumbs: 5 columns of 162 × 91 (16:9), same 13.5 dp gutters and 18 dp row gap. */
-private val LANDSCAPE_GRID = GridSpec(5, 162.dp, 91.dp, 109.dp, CardStyle.LANDSCAPE)
+/** Posters: 8 columns of 92 × 138 (the mock's 9 × 84 × 126, ~10 % bigger), 14 dp row gap. */
+private val POSTER_GRID = GridSpec(8, 92.dp, 138.dp, 152.dp, CardStyle.PORTRAIT)
+/** Landscape thumbs: 4 columns of 190 × 107 (16:9; 5 × 162 no longer fit bigger), 18 dp row gap. */
+private val LANDSCAPE_GRID = GridSpec(4, 190.dp, 107.dp, 125.dp, CardStyle.LANDSCAPE)
 private val CHIPS_Y = 184.dp
 private const val GRID_ART_WARMUP_MS = 1200L
 private val GRID_TOP = 196.dp
@@ -111,7 +111,7 @@ private enum class Sheet { SORT, GENRE }
 
 /**
  * Movies / Shows (same family as Home): header + top nav · the details block following the
- * focused poster · library / sort / genre chips · a 9-column poster grid. The focused row
+ * focused poster · library / sort / genre chips · an 8-column poster grid. The focused row
  * slides to one anchor line (springRow, translation only — no relayout per frame); rows
  * above slide up under the chips and fade (mask). Focus look = LumenTV's PosterCard (1.1×,
  * 1.5 dp rim, badge hidden on focus). Only the rows around the focused one are composed.
