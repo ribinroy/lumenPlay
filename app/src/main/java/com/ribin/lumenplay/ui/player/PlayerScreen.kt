@@ -149,6 +149,10 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
             while (true) {
                 position = vm.mediaPositionMs()
                 buffered = vm.bufferedPositionMs()
+                osd.settleMs?.let { t ->
+                    // arrived (or a restarted stream took too long): follow playback again
+                    if (kotlin.math.abs(position - t) < 1_500L || SystemClock.uptimeMillis() - osd.settleSince > 8_000L) osd.settleMs = null
+                }
                 delay(if (osd.visible) 250 else 1000)
             }
         } finally {
@@ -227,7 +231,7 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
             subtitle = ui.subtitle,
             clock = timeFmt.format(Date(now)),
             endsAt = if (dur > 0) timeFmt.format(Date(now + remaining)) else null,
-            positionMs = position,
+            positionMs = osd.settleMs ?: position,
             bufferedMs = buffered,
             durationMs = dur,
             scrubMs = osd.scrubMs,
@@ -293,6 +297,13 @@ class OsdState {
     var touchedAt by mutableLongStateOf(0L)
     /** Pending seek target while scrubbing (null = following playback). */
     var scrubMs by mutableStateOf<Long?>(null)
+    /**
+     * The committed seek target until the player reports being there: the bar, times and
+     * knob show it (not the last polled position), so a release never jumps back and
+     * re-animates forward. Cleared by the position poll (or a timeout).
+     */
+    var settleMs by mutableStateOf<Long?>(null)
+    var settleSince = 0L
     /** The committed seek target, held ~1.2 s so the preview stays up after the seek. */
     var previewMs by mutableStateOf<Long?>(null)
     var panel by mutableStateOf<Int?>(null)
@@ -465,7 +476,7 @@ private class KeyHandler(
         }
         val dur = vm.durationMs()
         // live position (the poll runs at 1 Hz while the OSD is hidden)
-        val from = osd.scrubMs ?: vm.mediaPositionMs()
+        val from = osd.scrubMs ?: osd.settleMs ?: vm.mediaPositionMs()
         val to = (from + dir * stepMs).let { if (dur > 0) it.coerceIn(0L, dur - 1_000L) else it.coerceAtLeast(0L) }
         osd.commitJob?.cancel()
         osd.clearPreview()
@@ -485,6 +496,8 @@ private class KeyHandler(
 
     private fun commit(target: Long) {
         osd.commitJob?.cancel()
+        osd.settleMs = target
+        osd.settleSince = SystemClock.uptimeMillis()
         vm.seekTo(target)
         // keep the preview up a moment after the seek commits
         osd.clearPreview()
@@ -538,7 +551,7 @@ private class KeyHandler(
             Slot.BACK, Slot.FWD -> {
                 val sec = if (osd.slot == Slot.FWD) vm.settings.playback.seekForwardSec else -vm.settings.playback.seekBackSec
                 val dur = vm.durationMs()
-                val to = ((osd.scrubMs ?: vm.mediaPositionMs()) + sec * 1000L).let { if (dur > 0) it.coerceIn(0L, dur - 1_000L) else it.coerceAtLeast(0L) }
+                val to = ((osd.scrubMs ?: osd.settleMs ?: vm.mediaPositionMs()) + sec * 1000L).let { if (dur > 0) it.coerceIn(0L, dur - 1_000L) else it.coerceAtLeast(0L) }
                 osd.scrubMs = to
                 scheduleCommit()
             }
