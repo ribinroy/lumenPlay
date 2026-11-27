@@ -16,6 +16,14 @@
         </intent>
     </queries>
 
+    <!-- "Easy link": LumenTV requests this to read the configured servers from
+         ServerLinkProvider. Normal level because the two apps are signed with different
+         keys; the provider itself only answers LumenTV with a pinned signing certificate. -->
+    <permission
+        android:name="com.ribin.lumenplay.permission.READ_LINKED_SERVERS"
+        android:label="Read LumenPlay's media servers"
+        android:protectionLevel="normal" />
+
     <!-- usesCleartextTraffic=true as in LumenTV: Plex/Jellyfin on the LAN are usually plain
          http. Every request goes through :core's CleartextGuard, which refuses http:// to
          any non-private host, so tokens never cross the internet unencrypted. -->
@@ -49,5 +57,14 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Read-only server link for LumenTV (call() only; caller package + signing
+             certificate are verified in code). -->
+        <provider
+            android:name=".link.ServerLinkProvider"
+            android:authorities="com.ribin.lumenplay.serverlink"
+            android:exported="true"
+            android:grantUriPermissions="false"
+            android:permission="com.ribin.lumenplay.permission.READ_LINKED_SERVERS" />
     </application>
 </manifest>

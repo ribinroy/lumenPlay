@@ -1,0 +1,79 @@
+package com.ribin.lumenplay.link
+
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.pm.PackageManager
+import android.database.Cursor
+import android.net.Uri
+import android.os.Binder
+import android.os.Bundle
+import android.util.Log
+import com.ribin.lumenplay.BuildConfig
+import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.core.link.LinkCodec
+import com.ribin.lumenplay.core.link.LinkContract
+import com.ribin.lumenplay.core.link.LinkTrust
+import com.ribin.lumenplay.core.link.toLinkedServers
+import kotlinx.coroutines.runBlocking
+import java.security.MessageDigest
+
+/**
+ * Read-only "easy link" for LumenTV: returns the configured Plex / Jellyfin servers
+ * (including their access tokens) so the launcher doesn't need a second sign-in.
+ *
+ * Only [ContentProvider.call] with [LinkContract.METHOD_GET_SERVERS] is answered, and only
+ * when the calling UID is exactly LumenTV signed with a pinned certificate ([LinkTrust]).
+ * The two apps use different signing keys, so a signature-level permission can't do this.
+ * Nothing can be written through it; the payload is never logged.
+ */
+class ServerLinkProvider : ContentProvider() {
+
+    override fun onCreate(): Boolean = true
+
+    override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
+        if (method != LinkContract.METHOD_GET_SERVERS) return null
+        val uid = Binder.getCallingUid()
+        if (!callerIsTrusted(uid)) {
+            if (BuildConfig.DEV_LOGS) Log.w(TAG, "refused server link for uid $uid")
+            throw SecurityException("Not allowed")
+        }
+        val ctx = context ?: return null
+        val graph = (ctx.applicationContext as LumenPlayApp).graph
+        // Binder thread, never the main thread: a short blocking read is fine here.
+        val payload = runBlocking {
+            graph.serverStore.read().toLinkedServers(graph.serverStore.deviceId())
+        }
+        return Bundle().apply {
+            putInt(LinkContract.KEY_VERSION, LinkContract.VERSION)
+            putString(LinkContract.KEY_PAYLOAD, LinkCodec.encode(payload))
+        }
+    }
+
+    private fun callerIsTrusted(uid: Int): Boolean {
+        val pm = context?.packageManager ?: return false
+        val packages = pm.getPackagesForUid(uid)?.toList().orEmpty()
+        val certs = if (packages.size == 1) signerDigests(pm, packages[0]) else emptyList()
+        return LinkTrust.isTrusted(packages, certs, LinkContract.LUMENTV_PACKAGE, LinkContract.LUMENTV_CERT_SHA256)
+    }
+
+    // --- read-only, cursor API unused ------------------------------------------------
+    override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor? = null
+    override fun getType(uri: Uri): String? = null
+    override fun insert(uri: Uri, values: ContentValues?): Uri? = throw UnsupportedOperationException()
+    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = throw UnsupportedOperationException()
+    override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = throw UnsupportedOperationException()
+
+    companion object {
+        private const val TAG = "ServerLink"
+
+        /** SHA-256 (hex) of each current signer of [pkg]; empty if unknown. */
+        fun signerDigests(pm: PackageManager, pkg: String): List<String> = runCatching {
+            val info = pm.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES)
+            val signing = info.signingInfo ?: return emptyList()
+            // the APK's current signer(s); every one of them must be pinned
+            signing.apkContentsSigners.orEmpty().map { sig ->
+                MessageDigest.getInstance("SHA-256").digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
+            }
+        }.getOrDefault(emptyList())
+    }
+}
