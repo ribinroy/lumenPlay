@@ -1,0 +1,8 @@
+{"MediaContainer":{"size":2,"totalSize":120,"offset":50,"Metadata":[
+ {"ratingKey":"101","key":"/library/metadata/101","type":"movie","title":"Example Movie","year":2010,
+  "summary":"A test movie.","duration":7200000,"viewOffset":1800000,"viewCount":0,
+  "thumb":"/library/metadata/101/thumb/1700000000","art":"/library/metadata/101/art/1700000000",
+  "guid":"plex://movie/5d7768000000000000000000",
+  "Guid":[{"id":"imdb://tt0000001"},{"id":"tmdb://12345"},{"id":"tvdb://67890"}]},
+ {"ratingKey":"202","type":"show","title":"Example Show","year":2015,"leafCount":10,"viewedLeafCount":10,
+  "thumb":"/library/metadata/202/thumb/1","guid":"com.plexapp.agents.thetvdb://99999?lang=en"}]}}

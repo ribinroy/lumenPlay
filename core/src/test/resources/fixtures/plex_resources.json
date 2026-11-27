@@ -1,0 +1,9 @@
+[
+ {"name":"Home Server","clientIdentifier":"machine-abc","provides":"server","owned":true,
+  "connections":[
+   {"uri":"https://relay.example.plex.direct:8443","address":"1.2.3.4","local":false,"relay":true},
+   {"uri":"https://public.example.plex.direct:32400","address":"5.6.7.8","local":false,"relay":false},
+   {"uri":"http://192.168.1.20:32400/","address":"192.168.1.20","local":true,"relay":false}]},
+ {"name":"Friend","clientIdentifier":"machine-def","provides":"server","owned":false,"connections":[]},
+ {"name":"My Phone","clientIdentifier":"phone","provides":"client,player","owned":true,"connections":[]}
+]

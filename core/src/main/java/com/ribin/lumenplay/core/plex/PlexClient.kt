@@ -73,7 +73,11 @@ class PlexClient(
         session.token,
     ) { PlexParser.items(it, session.server).items }
 
-    /** GET /myplex/account on the server → the signed-in Plex account (for display). */
+    /**
+     * GET /myplex/account on the server → the signed-in Plex account. Only carries
+     * `username` (often the e-mail) and no avatar — prefer `PlexAuth.account` (plex.tv
+     * /api/v2/user: display title + avatar) and use this as the LAN-only fallback.
+     */
     suspend fun account(session: PlexSession): Result<SignedInUser> =
         get(url(session, "myplex/account"), session.token) { PlexParser.account(it) ?: error("account: no name") }
 

@@ -1,0 +1,9 @@
+{"Items":[
+ {"Id":"m1","Name":"Example Movie","Type":"Movie","ProductionYear":2010,"Overview":"A test movie.",
+  "RunTimeTicks":72000000000,"ProviderIds":{"Imdb":"tt0000001","Tmdb":"12345"},
+  "ImageTags":{"Primary":"ptag"},"BackdropImageTags":["btag"],
+  "UserData":{"PlaybackPositionTicks":18000000000,"Played":false}},
+ {"Id":"s1","Name":"Example Show","Type":"Series","ProductionYear":2015,
+  "ProviderIds":{"tvdb":"99999","imdb":"not-an-imdb-id"},"ImageTags":{"Primary":"stag"},
+  "UserData":{"Played":true}}],
+ "TotalRecordCount":120,"StartIndex":50}

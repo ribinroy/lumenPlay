@@ -1,0 +1,4 @@
+{"Items":[
+ {"Id":"v1","Name":"Movies","CollectionType":"movies"},
+ {"Id":"v2","Name":"Shows","CollectionType":"tvshows"},
+ {"Id":"v3","Name":"Mixed"}],"TotalRecordCount":3}

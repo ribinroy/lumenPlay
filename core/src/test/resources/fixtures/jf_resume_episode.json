@@ -1,0 +1,6 @@
+{"Items":[
+ {"Id":"e1","Name":"Pilot","Type":"Episode","SeriesName":"Example Show","SeriesId":"s1",
+  "SeriesPrimaryImageTag":"stag","ParentIndexNumber":1,"IndexNumber":2,"RunTimeTicks":24000000000,
+  "ImageTags":{"Primary":"etag"},"BackdropImageTags":[],"ParentBackdropItemId":"s1",
+  "ParentBackdropImageTags":["sbtag"],"ProviderIds":{},
+  "UserData":{"PlaybackPositionTicks":6000000000}}],"TotalRecordCount":1}

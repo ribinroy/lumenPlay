@@ -1,0 +1,7 @@
+{"MediaContainer":{"size":1,"Metadata":[
+ {"ratingKey":"303","type":"episode","title":"Pilot","grandparentTitle":"Example Show",
+  "grandparentRatingKey":"202","parentIndex":1,"index":2,"duration":2400000,"viewOffset":600000,
+  "thumb":"/library/metadata/303/thumb/1","grandparentThumb":"/library/metadata/202/thumb/1",
+  "grandparentArt":"/library/metadata/202/art/1",
+  "guid":"com.plexapp.agents.thetvdb://99999/1/2?lang=en",
+  "Guid":[{"id":"imdb://tt0000303"},{"id":"tvdb://3030"}]}]}}
