@@ -7,6 +7,7 @@ import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import com.ribin.lumenplay.link.DeepLinks
 import com.ribin.lumenplay.ui.components.NavInput
 import com.ribin.lumenplay.ui.nav.LumenPlayRoot
 import com.ribin.lumenplay.ui.screensaver.Idle
@@ -24,6 +25,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val graph = (application as LumenPlayApp).graph
+        if (savedInstanceState == null) DeepLinks.handle(intent)
         setContent { LumenPlayRoot(graph) }
         devProfilesDemo(intent)
         // The design canvas paints an opaque background on every frame, so the window's own
@@ -31,8 +33,10 @@ class MainActivity : ComponentActivity() {
         window.setBackgroundDrawable(null)
     }
 
+    /** lumenplay:// links while already running (e.g. LumenTV opening another title). */
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
+        DeepLinks.handle(intent)
         devProfilesDemo(intent)
     }
 

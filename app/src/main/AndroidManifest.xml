@@ -56,6 +56,15 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
+            <!-- lumenplay://play?… / lumenplay://details?… (LumenTV's cards). Not BROWSABLE:
+                 web pages can't fire it. Parsed strictly (core DeepLink) and only for a
+                 configured server. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="lumenplay" android:host="play" />
+                <data android:scheme="lumenplay" android:host="details" />
+            </intent-filter>
         </activity>
 
         <!-- Read-only server link for LumenTV (call() only; caller package + signing

@@ -17,6 +17,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalContext
+import android.app.Activity
+import com.ribin.lumenplay.core.link.DeepLinkRequest
+import com.ribin.lumenplay.link.DeepLinks
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -127,7 +131,12 @@ fun LumenPlayRoot(graph: AppGraph) {
                     Modifier.fillMaxSize().onPreviewKeyEvent { pickerOpen },
                 ) {
                     androidx.compose.runtime.key(activeProfile) {
-                        AppNav(startAtOnboarding = s.isEmpty, configured = !s.isEmpty, videoActive = videoHost.active)
+                        AppNav(
+                            startAtOnboarding = s.isEmpty,
+                            configured = !s.isEmpty,
+                            videoActive = videoHost.active,
+                            serverKeys = s.sessions.map { Routes.serverKey(it.server) }.toSet(),
+                        )
                     }
                 }
                 if (pickerOpen && !s.isEmpty) com.ribin.lumenplay.ui.profiles.WhoIsWatching(graph.profiles, ownerServers)
@@ -137,8 +146,9 @@ fun LumenPlayRoot(graph: AppGraph) {
 }
 
 @Composable
-private fun AppNav(startAtOnboarding: Boolean, configured: Boolean, videoActive: Boolean) {
+private fun AppNav(startAtOnboarding: Boolean, configured: Boolean, videoActive: Boolean, serverKeys: Set<String>) {
     val nav = rememberNavController()
+    val activity = LocalContext.current as? Activity
     val start = remember { if (startAtOnboarding) Routes.ONBOARDING else Routes.HOME }
     val slidePx = with(LocalDensity.current) { 24.dp.roundToPx() }
 
@@ -149,6 +159,20 @@ private fun AppNav(startAtOnboarding: Boolean, configured: Boolean, videoActive:
         if (!configured && current != Routes.ONBOARDING) {
             nav.navigate(Routes.ONBOARDING) { popUpTo(0) { inclusive = true } }
         }
+    }
+
+    // lumenplay:// links (LumenTV's cards): already strictly parsed; act only for a configured
+    // server. The target becomes the ONLY entry, so Back returns straight to LumenTV.
+    val link by DeepLinks.pending.collectAsState()
+    LaunchedEffect(link, serverKeys) {
+        val r = link ?: return@LaunchedEffect
+        DeepLinks.consume()
+        if (r.serverKey !in serverKeys) return@LaunchedEffect
+        val route = when (r.action) {
+            DeepLinkRequest.Action.PLAY -> Routes.player(r.serverKey, r.itemId, r.positionMs ?: Routes.POS_AUTO)
+            DeepLinkRequest.Action.DETAILS -> Routes.details(r.serverKey, r.itemId)
+        }
+        nav.navigate(route) { popUpTo(0) { inclusive = true } }
     }
 
     val openDetails: (MediaItem) -> Unit = {
@@ -278,11 +302,16 @@ private fun AppNav(startAtOnboarding: Boolean, configured: Boolean, videoActive:
                 // Details → Player: everything fades to black 180 ms (easeIn); no zoom
                 enterTransition = { fadeIn(tween(180, easing = Motion.EaseIn)) },
             ) {
+                // a deep-linked player is the only entry: leaving it returns to LumenTV
                 PlayerScreen(
                     viewModel(),
-                    onExit = { nav.popBackStack() },
+                    onExit = { if (nav.previousBackStackEntry == null) activity?.finish() else nav.popBackStack() },
                     // sleep timer: straight back to Home (the device then idles normally)
-                    onHome = { if (!nav.popBackStack(Routes.HOME, inclusive = false)) nav.popBackStack() },
+                    onHome = {
+                        if (!nav.popBackStack(Routes.HOME, inclusive = false)) {
+                            if (nav.previousBackStackEntry == null) activity?.finish() else nav.popBackStack()
+                        }
+                    },
                 )
             }
         }

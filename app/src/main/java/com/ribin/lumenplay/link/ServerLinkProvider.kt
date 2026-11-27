@@ -31,7 +31,7 @@ class ServerLinkProvider : ContentProvider() {
     override fun onCreate(): Boolean = true
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
-        if (method != LinkContract.METHOD_GET_SERVERS) return null
+        if (method != LinkContract.METHOD_GET_SERVERS && method != LinkContract.METHOD_SERVER_KEYS) return null
         val uid = Binder.getCallingUid()
         if (!callerIsTrusted(uid)) {
             if (BuildConfig.DEV_LOGS) Log.w(TAG, "refused server link for uid $uid")
@@ -40,6 +40,11 @@ class ServerLinkProvider : ContentProvider() {
         val ctx = context ?: return null
         val graph = (ctx.applicationContext as LumenPlayApp).graph
         // Binder thread, never the main thread: a short blocking read is fine here.
+        if (method == LinkContract.METHOD_SERVER_KEYS) {
+            val keys = runBlocking { graph.serverStore.read() }.sessions
+                .map { "${it.server.kind.name.lowercase()}:${it.server.id}" }
+            return Bundle().apply { putStringArrayList(LinkContract.KEY_SERVER_KEYS, ArrayList(keys)) }
+        }
         val payload = runBlocking {
             graph.serverStore.read().toLinkedServers(graph.serverStore.deviceId())
         }

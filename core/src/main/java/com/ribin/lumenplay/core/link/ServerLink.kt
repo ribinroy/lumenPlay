@@ -24,6 +24,12 @@ import kotlinx.serialization.json.put
 object LinkContract {
     const val AUTHORITY = "com.ribin.lumenplay.serverlink"
     const val METHOD_GET_SERVERS = "getServers"
+    /**
+     * Which servers are configured, WITHOUT tokens: [KEY_SERVER_KEYS] = ["plex:<id>", …].
+     * LumenTV asks before opening a title here (deep link) instead of the server's own app.
+     */
+    const val METHOD_SERVER_KEYS = "serverKeys"
+    const val KEY_SERVER_KEYS = "serverKeys"
     const val KEY_PAYLOAD = "payload"
     const val KEY_VERSION = "v"
     const val VERSION = 1

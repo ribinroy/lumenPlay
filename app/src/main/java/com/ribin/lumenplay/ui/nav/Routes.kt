@@ -39,6 +39,11 @@ object Routes {
     fun player(item: MediaItem, positionMs: Long) =
         "player/${Uri.encode(serverKey(item.server))}/${Uri.encode(item.id)}?pos=${positionMs.coerceAtLeast(POS_AUTO)}"
 
+    /** Deep link targets (server key + item id from a validated lumenplay:// link). */
+    fun details(serverKey: String, id: String) = "details/${Uri.encode(serverKey)}/${Uri.encode(id)}"
+    fun player(serverKey: String, id: String, positionMs: Long) =
+        "player/${Uri.encode(serverKey)}/${Uri.encode(id)}?pos=${positionMs.coerceAtLeast(POS_AUTO)}"
+
     /** "Use the saved position and the Resume preference" (see core ResumePolicy.AUTO). */
     const val POS_AUTO = -1L
 }
