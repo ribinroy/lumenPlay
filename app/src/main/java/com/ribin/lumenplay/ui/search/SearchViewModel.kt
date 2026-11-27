@@ -156,12 +156,13 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
 class RecentSearches(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("search", Context.MODE_PRIVATE)
 
-    fun read(): List<String> =
+    fun read(): List<String> = if (com.ribin.lumenplay.data.demo.DemoMode.active) emptyList() else
         prefs.getString(KEY, null)?.split('\n')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty().take(MAX)
 
     fun add(query: String): List<String> {
         val q = query.trim().replace('\n', ' ')
         val list = (listOf(q) + read().filterNot { it.equals(q, ignoreCase = true) }).take(MAX)
+        if (com.ribin.lumenplay.data.demo.DemoMode.active) return list
         prefs.edit().putString(KEY, list.joinToString("\n")).apply()
         return list
     }

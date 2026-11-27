@@ -25,6 +25,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val graph = (application as LumenPlayApp).graph
+        // debug builds only (README screenshots): fictional in-memory servers, see DemoMode
+        com.ribin.lumenplay.data.demo.DemoMode.startIfRequested(graph, intent)
         if (savedInstanceState == null) DeepLinks.handle(intent)
         setContent { LumenPlayRoot(graph) }
         devProfilesDemo(intent)

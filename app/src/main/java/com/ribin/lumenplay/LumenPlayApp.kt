@@ -48,6 +48,8 @@ class LumenPlayApp : Application(), ImageLoaderFactory {
         .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.20).build() }
         .diskCache { DiskCache.Builder().directory(cacheDir.resolve("image_cache")).maxSizeBytes(160L * 1024 * 1024).build() }
         .respectCacheHeaders(false)
+        // debug demo mode: generated artwork for the fictional servers (release: compiled out)
+        .apply { if (BuildConfig.DEMO_MODE) components { add(com.ribin.lumenplay.data.demo.DemoArt.Factory(this@LumenPlayApp)) } }
         .build()
 
     private companion object {

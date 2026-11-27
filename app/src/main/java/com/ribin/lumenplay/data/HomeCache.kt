@@ -17,7 +17,11 @@ import java.io.ObjectOutputStream
 class HomeCache(context: Context) {
     private val file = File(context.applicationContext.filesDir, "home_snapshot.bin")
 
+    /** False in debug demo mode: the cache file is neither read nor written nor deleted. */
+    @Volatile var enabled = true
+
     suspend fun read(serversTag: String): HomeSnapshot? = withContext(Dispatchers.IO) {
+        if (!enabled) return@withContext null
         runCatching {
             if (!file.exists()) return@runCatching null
             ObjectInputStream(file.inputStream().buffered()).use { input ->
@@ -29,6 +33,7 @@ class HomeCache(context: Context) {
     }
 
     suspend fun write(serversTag: String, snapshot: HomeSnapshot) = withContext(Dispatchers.IO) {
+        if (!enabled) return@withContext Result.success(Unit)
         runCatching {
             val tmp = File(file.parentFile, file.name + ".tmp")
             ObjectOutputStream(tmp.outputStream().buffered()).use { out ->
@@ -40,7 +45,7 @@ class HomeCache(context: Context) {
         }
     }
 
-    fun clear() { runCatching { file.delete() } }
+    fun clear() { if (enabled) runCatching { file.delete() } }
 
     private companion object {
         const val FORMAT = 2

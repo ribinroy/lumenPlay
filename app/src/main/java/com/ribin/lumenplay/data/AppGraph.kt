@@ -99,6 +99,7 @@ class AppGraph(context: Context) {
 
     /** One read-only browse source per configured server. */
     suspend fun sources(servers: StoredServers): List<LibrarySource> {
+        if (com.ribin.lumenplay.data.demo.DemoMode.active) return com.ribin.lumenplay.data.demo.DemoMode.sources(servers)
         val (plex, jf) = clients()
         val home = settingsStore.state.value.home
         val nextUp = com.ribin.lumenplay.core.library.NextUpOptions(home.nextUpMaxDays, home.nextUpRewatching)

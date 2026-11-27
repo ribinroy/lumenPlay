@@ -111,6 +111,13 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         healthJob = viewModelScope.launch {
             // a hidden server's card still shows its status (Settings only; no content is loaded)
             val s = graph.serverStore.readSignedIn()
+            if (com.ribin.lumenplay.data.demo.DemoMode.active) {
+                _health.value = buildMap {
+                    if (s.plex != null) put(ServerKind.PLEX, ServerHealth(checking = false, reachable = true, libraries = com.ribin.lumenplay.data.demo.DemoMode.libraryCount(ServerKind.PLEX)))
+                    if (s.jellyfin != null) put(ServerKind.JELLYFIN, ServerHealth(checking = false, reachable = true, libraries = com.ribin.lumenplay.data.demo.DemoMode.libraryCount(ServerKind.JELLYFIN)))
+                }
+                return@launch
+            }
             _health.value = buildMap {
                 if (s.plex != null) put(ServerKind.PLEX, ServerHealth(checking = true))
                 if (s.jellyfin != null) put(ServerKind.JELLYFIN, ServerHealth(checking = true))

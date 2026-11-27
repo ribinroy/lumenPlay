@@ -83,6 +83,8 @@ android {
         buildConfigField("String", "DEV_PLEX_TOKEN", javaString(""))
         buildConfigField("boolean", "DEV_LOGS", "false")
         buildConfigField("int", "SCREENSAVER_DEBUG_SECONDS", "0")
+        // Debug demo mode (fictional servers for README screenshots); never in release.
+        buildConfigField("boolean", "DEMO_MODE", "false")
     }
 
     signingConfigs {
@@ -110,6 +112,7 @@ android {
             buildConfigField("String", "DEV_PLEX_TOKEN", javaString(""))
             buildConfigField("boolean", "DEV_LOGS", "false")
             buildConfigField("int", "SCREENSAVER_DEBUG_SECONDS", "0")
+            buildConfigField("boolean", "DEMO_MODE", "false")
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
@@ -129,6 +132,9 @@ android {
             // isDebuggable is false (AOT speed), so BuildConfig.DEBUG is false too: dev logging
             // keys off this flag instead. Never logs tokens.
             buildConfigField("boolean", "DEV_LOGS", "true")
+            // `am start -S -n com.ribin.lumenplay/.MainActivity --ez demo true`: fictional
+            // in-memory servers + generated artwork (see data/demo). Debug builds only.
+            buildConfigField("boolean", "DEMO_MODE", "true")
             // Testing aid: `-PscreensaverSeconds=20` (or SCREENSAVER_SECONDS in dev.properties)
             // starts the screensaver after that many idle seconds instead of minutes. 0 = off.
             buildConfigField("int", "SCREENSAVER_DEBUG_SECONDS",

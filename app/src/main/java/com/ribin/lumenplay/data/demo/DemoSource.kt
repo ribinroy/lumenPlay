@@ -1,0 +1,104 @@
+package com.ribin.lumenplay.data.demo
+
+import com.ribin.lumenplay.core.library.BrowseQuery
+import com.ribin.lumenplay.core.library.LibrarySource
+import com.ribin.lumenplay.core.library.PersonRef
+import com.ribin.lumenplay.core.library.RowSort
+import com.ribin.lumenplay.core.library.SearchHits
+import com.ribin.lumenplay.core.library.Watching
+import com.ribin.lumenplay.core.model.Library
+import com.ribin.lumenplay.core.model.LibraryKind
+import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.Page
+import com.ribin.lumenplay.core.model.Server
+import com.ribin.lumenplay.core.model.ServerCapabilities
+import com.ribin.lumenplay.core.model.ServerSession
+import kotlinx.coroutines.delay
+
+/**
+ * Debug demo mode: one fake server answering from [DemoCatalog] in memory. No network, no
+ * disk. [latencyMs] (first Home load only, see [DemoMode]) keeps the skeletons on screen.
+ */
+internal class DemoSource(
+    override val session: ServerSession,
+    private val latencyMs: () -> Long,
+) : LibrarySource {
+    override val server: Server get() = session.server
+    override val capabilities = ServerCapabilities.READ_ONLY
+    private val data = DemoCatalog.data.getValue(server.kind)
+
+    private suspend fun <T> answer(v: () -> T): Result<T> {
+        val wait = latencyMs()
+        delay(if (wait > 0) wait else 40L)
+        return Result.success(v())
+    }
+
+    override suspend fun libraries() = answer { DemoCatalog.libraries.getValue(server.kind) }
+
+    override suspend fun watching() = answer { Watching(data.continueWatching, data.upNext) }
+
+    override suspend fun recentlyAdded(limit: Int) = answer {
+        data.all.sortedByDescending { it.addedAtMs ?: 0L }.take(limit)
+    }
+
+    private fun itemsOf(library: Library): List<MediaItem> = when (library.kind) {
+        LibraryKind.MOVIES -> data.movies
+        LibraryKind.SHOWS -> data.shows
+        else -> data.all
+    }
+
+    override suspend fun libraryItems(library: Library, sort: RowSort, limit: Int) = answer {
+        itemsOf(library).sortedByDescending {
+            if (sort == RowSort.NEWEST_ADDED) it.addedAtMs ?: 0L else (it.year ?: 0).toLong()
+        }.take(limit)
+    }
+
+    override suspend fun details(id: String): Result<MediaItem> {
+        val item = data.byId[id] ?: return Result.failure(NoSuchElementException(id))
+        return answer { item }
+    }
+
+    override suspend fun children(parentId: String) = answer {
+        data.seasons[parentId] ?: data.episodes[parentId].orEmpty()
+    }
+
+    override suspend fun findSame(item: MediaItem) = answer {
+        if (item.ids.isEmpty) emptyList() else data.all.filter { it.type == item.type && it.ids.matches(item.ids) }
+    }
+
+    override suspend fun trailer(item: MediaItem): Result<String?> = Result.success(null)
+
+    override suspend fun genres(library: Library) = answer { itemsOf(library).flatMap { it.genres }.distinct().sorted() }
+
+    override suspend fun genreItems(library: Library, genre: String, limit: Int) = answer {
+        itemsOf(library).filter { genre in it.genres }.take(limit)
+    }
+
+    override suspend fun browse(library: Library, query: BrowseQuery, start: Int, size: Int) = answer {
+        val all = itemsOf(library)
+            .filter { query.genre == null || it.genres.any { g -> g.equals(query.genre, ignoreCase = true) } }
+            .sortedWith(query.sort.comparator)
+        Page(all.drop(start).take(size), start, all.size)
+    }
+
+    override suspend fun search(query: String, limit: Int) = answer {
+        val q = query.trim().lowercase()
+        val items = if (q.isEmpty()) emptyList() else
+            (data.all + data.episodes.values.flatten()).filter { it.title.lowercase().contains(q) }.take(limit)
+        val people = DemoCatalog.peopleNames.filter { q.isNotEmpty() && it.lowercase().contains(q) }.map {
+            PersonRef(server, it, it, photo = com.ribin.lumenplay.core.model.Artwork("/demo/person/" + it.lowercase().replace(' ', '-'), "1"))
+        }
+        SearchHits(items, people)
+    }
+
+    override suspend fun personTitles(person: PersonRef) = answer {
+        data.all.filter { t -> t.people.any { it.name == person.name } }
+    }
+
+    override suspend fun collections(libraries: List<Library>) = answer { emptyList<MediaItem>() }
+
+    override suspend fun favourites() = answer {
+        if (server.kind == com.ribin.lumenplay.core.model.ServerKind.JELLYFIN) data.all.filter { it.rating ?: 0.0 >= 7.8 } else emptyList()
+    }
+
+}

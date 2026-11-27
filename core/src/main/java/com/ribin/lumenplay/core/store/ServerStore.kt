@@ -94,6 +94,12 @@ data class StoredServers(
 
     fun isVisible(kind: ServerKind) = kind !in hidden
 
+    /** [kind] may be hidden only while another signed-in server stays visible. */
+    fun canHide(kind: ServerKind): Boolean {
+        val other = if (kind == ServerKind.PLEX) ServerKind.JELLYFIN else ServerKind.PLEX
+        return (if (other == ServerKind.PLEX) plex else jellyfin) != null && isVisible(other)
+    }
+
     /**
      * THE server-visibility filter: a hidden server is dropped here, so nothing downstream
      * (Home, grids, search, details, player, screensaver, deep links…) ever sees its session,
@@ -160,15 +166,33 @@ class ServerStore(context: Context) {
     private val appContext = context.applicationContext
     private val store get() = appContext.serverDataStore
 
+    /** In-memory servers replacing the stored ones (debug demo mode); never persisted. */
+    private val memory = kotlinx.coroutines.flow.MutableStateFlow<StoredServers?>(null)
+
+    /**
+     * Debug demo mode: show [servers] instead of the stored sign-ins until the process ends.
+     * Every write below then changes only this in-memory copy — the stored sign-ins are
+     * never touched.
+     */
+    fun useInMemory(servers: StoredServers) { memory.value = servers }
+
+    /** True when [useInMemory] applied [change] (so the caller must not touch the disk). */
+    private fun inMemory(change: (StoredServers) -> StoredServers): Boolean {
+        val m = memory.value ?: return false
+        memory.value = change(m)
+        return true
+    }
+
     /**
      * Every stored sign-in, hidden ones included (Settings' server cards, the LumenTV link,
      * "Change server"). Content screens never use this — see [ownerServers] / [servers].
      * Decrypted off the main thread.
      */
-    val signedInOwner: Flow<StoredServers> = store.data
-        .map { decode(it) }
+    val signedInOwner: Flow<StoredServers> = kotlinx.coroutines.flow.combine(
+        store.data.map { decode(it) }.flowOn(Dispatchers.IO),
+        memory,
+    ) { disk, mem -> mem ?: disk }
         .distinctUntilChanged()
-        .flowOn(Dispatchers.IO)
 
     /** The owner's VISIBLE sign-ins ([StoredServers.visibleOnly]); re-emits on every change. */
     val ownerServers: Flow<StoredServers> = signedInOwner.map { it.visibleOnly() }.distinctUntilChanged()
@@ -197,12 +221,10 @@ class ServerStore(context: Context) {
      */
     suspend fun setVisible(kind: ServerKind, visible: Boolean): Boolean {
         var ok = true
+        if (inMemory { s -> if (visible || s.canHide(kind)) s.copy(hidden = if (visible) s.hidden - kind else s.hidden + kind) else { ok = false; s } }) return ok
         store.edit { p ->
             if (visible) { p.remove(hiddenKey(kind)); return@edit }
-            val s = decode(p)
-            val other = if (kind == ServerKind.PLEX) ServerKind.JELLYFIN else ServerKind.PLEX
-            val otherShown = (if (other == ServerKind.PLEX) s.plex else s.jellyfin) != null && s.isVisible(other)
-            if (otherShown) p[hiddenKey(kind)] = true else ok = false
+            if (decode(p).canHide(kind)) p[hiddenKey(kind)] = true else ok = false
         }
         return ok
     }
@@ -221,6 +243,7 @@ class ServerStore(context: Context) {
     }
 
     suspend fun savePlex(config: PlexConfig) {
+        if (inMemory { it.copy(plex = config) }) return
         val enc = encrypt(config.token.trim())
         store.edit { p ->
             p[PLEX_URL] = config.baseUrl.trimUrl()
@@ -234,6 +257,7 @@ class ServerStore(context: Context) {
     }
 
     suspend fun saveJellyfin(config: JellyfinConfig) {
+        if (inMemory { it.copy(jellyfin = config) }) return
         val enc = encrypt(config.token.trim())
         store.edit { p ->
             p[JF_URL] = config.baseUrl.trimUrl()
@@ -248,6 +272,7 @@ class ServerStore(context: Context) {
 
     /** Update only the cached display user (e.g. after a background refresh). */
     suspend fun updatePlexUser(user: SignedInUser) {
+        if (inMemory { s -> s.copy(plex = s.plex?.copy(user = user)) }) return
         store.edit { p ->
             p[PLEX_USER_NAME] = user.name
             p[PLEX_USER_AVATAR] = user.avatarUrl.orEmpty()
@@ -255,6 +280,7 @@ class ServerStore(context: Context) {
     }
 
     suspend fun updateJellyfinUser(name: String, avatarTag: String?) {
+        if (inMemory { s -> s.copy(jellyfin = s.jellyfin?.copy(userName = name, avatarTag = avatarTag)) }) return
         store.edit { p ->
             p[JF_USER_NAME] = name
             p[JF_AVATAR_TAG] = avatarTag.orEmpty()
@@ -262,6 +288,7 @@ class ServerStore(context: Context) {
     }
 
     suspend fun clearPlex() {
+        if (inMemory { it.copy(plex = null, hidden = emptySet()) }) return
         store.edit { p ->
             listOf(PLEX_URL, PLEX_TOKEN, PLEX_MACHINE_ID, PLEX_NAME, PLEX_USER_NAME, PLEX_USER_AVATAR).forEach { p.remove(it) }
             p.remove(PLEX_CAN_WRITE)
@@ -271,6 +298,7 @@ class ServerStore(context: Context) {
     }
 
     suspend fun clearJellyfin() {
+        if (inMemory { it.copy(jellyfin = null, hidden = emptySet()) }) return
         store.edit { p ->
             listOf(JF_URL, JF_TOKEN, JF_USER_ID, JF_USER_NAME, JF_SERVER_ID, JF_SERVER_NAME, JF_AVATAR_TAG).forEach { p.remove(it) }
             p.remove(PLEX_HIDDEN); p.remove(JF_HIDDEN)

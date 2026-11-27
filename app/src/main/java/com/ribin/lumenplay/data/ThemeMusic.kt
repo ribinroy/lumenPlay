@@ -51,6 +51,7 @@ class ThemeMusic(context: Context, private val graph: AppGraph) {
     /** Details for [item] is showing and settled: play (or keep playing) its theme. */
     @MainThread
     fun want(item: MediaItem) {
+        if (com.ribin.lumenplay.data.demo.DemoMode.active) return
         if (blocked) { pending = item; return }
         pending = null
         val k = ThemeSongs.key(item)

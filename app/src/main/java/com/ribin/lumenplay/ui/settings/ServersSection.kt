@@ -107,7 +107,7 @@ fun ServersSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
         contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 2.dp, bottom = 56.dp),
     ) {
         item(key = "cards") {
-            Row(Modifier.fillMaxWidth().height(396.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(Modifier.fillMaxWidth().height(404.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 val plexEntry = Modifier.focusKey(vm, SettingsSection.SERVERS, KEY_PLEX)
                 val jfEntry = Modifier.focusKey(vm, SettingsSection.SERVERS, KEY_JF)
                 val focusPlex: (Boolean) -> Unit = { if (it) vm.lastFocusedKey[SettingsSection.SERVERS] = KEY_PLEX }
@@ -459,9 +459,9 @@ private fun ColumnScope.ConnectedBody(
         RowText(
             "Show in LumenPlay",
             when {
-                !visibility.shown -> "Hidden · still signed in, nothing is loaded from it."
-                !visibility.canHide -> "Your only visible server — show another one first."
-                else -> "Its titles appear on Home, in Movies, Shows and Search."
+                !visibility.shown -> "Hidden · still signed in, nothing is loaded."
+                !visibility.canHide -> "Your only shown server."
+                else -> "On Home, in Movies, Shows and Search."
             },
             enabled = canToggle,
         )
@@ -546,8 +546,7 @@ class ServerVisibility(val shown: Boolean, val canHide: Boolean, val set: (Boole
 @Composable
 private fun SettingsViewModel.visibility(kind: ServerKind): ServerVisibility {
     val s = servers.collectAsState().value
-    val other = if (kind == ServerKind.PLEX) ServerKind.JELLYFIN else ServerKind.PLEX
     val shown = s?.isVisible(kind) != false
-    val otherShown = s != null && (if (other == ServerKind.PLEX) s.plex else s.jellyfin) != null && s.isVisible(other)
-    return remember(shown, otherShown) { ServerVisibility(shown, otherShown) { setServerVisible(kind, it) } }
+    val canHide = s?.canHide(kind) == true
+    return remember(shown, canHide) { ServerVisibility(shown, canHide) { setServerVisible(kind, it) } }
 }

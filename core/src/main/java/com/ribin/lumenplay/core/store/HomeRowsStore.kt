@@ -30,9 +30,15 @@ class HomeRowsStore(
 ) {
     private val appContext = context.applicationContext
 
-    val config: Flow<HomeRowsConfig> = combine(appContext.homeRowsDataStore.data, profile) { p, id ->
-        HomeRowsConfig.decode(p[key(id)] ?: p[ROWS])
+    /** In-memory rows replacing the stored ones (debug demo mode); never persisted. */
+    private val memory = MutableStateFlow<HomeRowsConfig?>(null)
+
+    val config: Flow<HomeRowsConfig> = combine(appContext.homeRowsDataStore.data, profile, memory) { p, id, mem ->
+        mem ?: HomeRowsConfig.decode(p[key(id)] ?: p[ROWS])
     }.distinctUntilChanged()
+
+    /** Debug demo mode: use [rows] until the process ends; edits stay in memory. */
+    fun useInMemory(rows: HomeRowsConfig) { memory.value = rows }
 
     private fun key(id: String) = stringPreferencesKey(ProfileScope.key("home_rows", id))
 
@@ -40,6 +46,7 @@ class HomeRowsStore(
 
     /** Replace the whole ordered list (e.g. after a reorder in Settings). */
     suspend fun save(rows: List<RowSetting>) {
+        if (memory.value != null) { memory.value = HomeRowsConfig(rows.distinctBy { r -> r.key }); return }
         val k = key(profile.value)
         appContext.homeRowsDataStore.edit { it[k] = HomeRowsConfig(rows.distinctBy { r -> r.key }).encode() }
     }
@@ -58,6 +65,7 @@ class HomeRowsStore(
     }
 
     suspend fun reset() {
+        if (memory.value != null) { memory.value = HomeRowsConfig(); return }
         val k = key(profile.value)
         appContext.homeRowsDataStore.edit { it.remove(k) }
     }

@@ -108,7 +108,8 @@ object Idle {
 @Composable
 fun BoxScope.ScreensaverHost(enabled: Boolean, onCovered: (Boolean) -> Unit) {
     val delayChoice = LocalAppSettings.current.display.screensaver
-    val idleMs = ScreensaverTiming.idleMs(delayChoice, BuildConfig.SCREENSAVER_DEBUG_SECONDS)
+    val idleMs = com.ribin.lumenplay.data.demo.DemoMode.screensaverMs
+        ?: ScreensaverTiming.idleMs(delayChoice, BuildConfig.SCREENSAVER_DEBUG_SECONDS)
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(enabled, idleMs, owner) {
         if (!enabled || idleMs == null) { Idle.wake(); return@LaunchedEffect }

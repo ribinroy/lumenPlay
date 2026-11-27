@@ -41,13 +41,24 @@ class ResumeStore(context: Context, private val scope: CoroutineScope) {
 
     init { load(file) }
 
+    /** Debug demo mode: an empty book that is never loaded from or written to disk. */
+    @Volatile private var memoryOnly = false
+
+    fun useInMemory() {
+        memoryOnly = true
+        loadJob?.cancel()
+        pendingWrite?.cancel()
+        _book.value = ResumeBook.EMPTY
+        loaded.complete(Unit)
+    }
+
     private fun load(from: File) {
         val done = CompletableDeferred<Unit>().also { loaded = it }
         loadJob = scope.launch(Dispatchers.IO) {
             val text = runCatching { if (from.exists()) from.readText() else null }.getOrNull()
             val disk = ResumeBook.decode(text)
             // records made before the file was read are newer: keep them on top
-            _book.update { mem -> if (mem.isEmpty) disk else ResumeBook.of(mem.entries + disk.entries.filter { mem[it.key] == null }) }
+            _book.update { mem -> if (memoryOnly) mem else if (mem.isEmpty) disk else ResumeBook.of(mem.entries + disk.entries.filter { mem[it.key] == null }) }
             done.complete(Unit)
         }
     }
@@ -57,6 +68,7 @@ class ResumeStore(context: Context, private val scope: CoroutineScope) {
      * first, then the other profile's file is loaded (nothing carries over between people).
      */
     suspend fun switchTo(profileId: String) {
+        if (memoryOnly) return
         val next = File(dir, ProfileScope.fileName("resume", "json", profileId))
         if (next == file) return
         pendingWrite?.cancel()
@@ -79,17 +91,20 @@ class ResumeStore(context: Context, private val scope: CoroutineScope) {
     }
 
     private fun schedule() {
+        if (memoryOnly) return
         pendingWrite?.cancel()
         pendingWrite = scope.launch(Dispatchers.IO) { delay(1_500); write() }
     }
 
     /** Persist now (player exit / app background). */
     fun flush() {
+        if (memoryOnly) return
         pendingWrite?.cancel()
         scope.launch(Dispatchers.IO) { write() }
     }
 
     private suspend fun write() {
+        if (memoryOnly) return
         loaded.await()
         writeLock.withLock {
             val target = file

@@ -1,0 +1,60 @@
+package com.ribin.lumenplay.data.demo
+
+import android.content.Intent
+import android.os.SystemClock
+import android.util.Log
+import com.ribin.lumenplay.BuildConfig
+import com.ribin.lumenplay.core.library.HomeRowsConfig
+import com.ribin.lumenplay.core.library.LibrarySource
+import com.ribin.lumenplay.core.store.StoredServers
+import com.ribin.lumenplay.data.AppGraph
+
+/**
+ * DEBUG-ONLY demo mode, for README screenshots without real titles, artwork, addresses or
+ * names. Release builds compile [BuildConfig.DEMO_MODE] = false, so none of this can start.
+ *
+ *     adb shell am start -S -n com.ribin.lumenplay/.MainActivity --ez demo true \
+ *         [--ei demo_skeleton_s 20] [--ei demo_screensaver_s 15]
+ *
+ * Swaps in two fictional servers ([DemoCatalog]) with on-device generated artwork
+ * ([DemoArt]) for the life of the process. Everything is in memory: the stored sign-ins,
+ * Home rows, Home cache and resume memory are neither read for display nor written; nothing
+ * goes to the network for the fake servers. Leave with `am force-stop com.ribin.lumenplay`.
+ *
+ * Extras: `demo_skeleton_s` holds the first Home load that long (skeleton loaders);
+ * `demo_screensaver_s` starts the screensaver after that many idle seconds.
+ */
+object DemoMode {
+    @Volatile var active = false
+        private set
+
+    /** Idle time before the screensaver (null = the user's setting). */
+    @Volatile var screensaverMs: Long? = null
+        private set
+
+    private var slowUntil = 0L
+
+    const val EXTRA = "demo"
+
+    /** Called by MainActivity before any UI: starts demo mode if the launch asked for it. */
+    fun startIfRequested(graph: AppGraph, intent: Intent?) {
+        if (!BuildConfig.DEMO_MODE || active) return
+        if (intent?.getBooleanExtra(EXTRA, false) != true) return
+        active = true
+        intent.getIntExtra("demo_skeleton_s", 0).takeIf { it > 0 }?.let { slowUntil = SystemClock.elapsedRealtime() + it * 1000L }
+        intent.getIntExtra("demo_screensaver_s", 0).takeIf { it > 0 }?.let { screensaverMs = it * 1000L }
+        graph.serverStore.useInMemory(DemoCatalog.servers)
+        graph.homeRowsStore.useInMemory(HomeRowsConfig())
+        graph.resume.useInMemory()
+        graph.homeCache.enabled = false
+        graph.snapshot.value = null
+        if (BuildConfig.DEV_LOGS) Log.i("LumenDemo", "demo mode on")
+    }
+
+    /** The fake servers' sources (only while [active]). */
+    fun sources(servers: StoredServers): List<LibrarySource> =
+        servers.sessions.map { DemoSource(it) { (slowUntil - SystemClock.elapsedRealtime()).coerceAtLeast(0L) } }
+
+    /** Settings → Servers status for the fake servers: connected, with their library counts. */
+    fun libraryCount(kind: com.ribin.lumenplay.core.model.ServerKind): Int = DemoCatalog.libraries.getValue(kind).size
+}

@@ -9,9 +9,10 @@ import android.content.Context
 class VersionChoices(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("version_choices", Context.MODE_PRIVATE)
 
-    fun get(titleKey: String): String? = prefs.getString(titleKey, null)
+    fun get(titleKey: String): String? = if (com.ribin.lumenplay.data.demo.DemoMode.active) null else prefs.getString(titleKey, null)
 
     fun put(titleKey: String, server: String) {
+        if (com.ribin.lumenplay.data.demo.DemoMode.active) return
         prefs.edit().putString(titleKey, server).apply()
     }
 }
