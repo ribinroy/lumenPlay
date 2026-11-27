@@ -40,6 +40,7 @@ import com.ribin.lumenplay.ui.home.HomeViewModel
 import com.ribin.lumenplay.ui.onboarding.OnboardingScreen
 import com.ribin.lumenplay.ui.player.PlayerScreen
 import com.ribin.lumenplay.ui.settings.SettingsScreen
+import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.Motion
 
@@ -53,6 +54,8 @@ fun LumenPlayRoot(graph: AppGraph) {
     var seeded by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { DevSeed.seedIfNeeded(graph); seeded = true }
     val servers by graph.serverStore.servers.collectAsState(initial = null)
+    val settings by graph.settingsStore.state.collectAsState()
+    val settingsLoaded by graph.settingsStore.isLoaded.collectAsState()
     val lightweight by UiFlags.lightweight.collectAsState()
     val soundOn by UiFlags.navSoundEnabled.collectAsState()
     val volume by UiFlags.navSoundVolume.collectAsState()
@@ -65,10 +68,13 @@ fun LumenPlayRoot(graph: AppGraph) {
         LocalArtwork provides resolver,
         LocalNavSound provides sound,
         LocalLightweight provides lightweight,
+        LocalAppSettings provides settings,
     ) {
         DesignCanvas {
             val s = servers
-            if (!seeded || s == null) return@DesignCanvas // brief: DataStore + seed (black, like the window)
+            // brief: DataStore + seed + settings (black, like the window) — never a flash of
+            // the wrong lightweight / sound state
+            if (!seeded || s == null || !settingsLoaded) return@DesignCanvas
             AppNav(startAtOnboarding = s.isEmpty, configured = !s.isEmpty)
         }
     }
@@ -83,9 +89,8 @@ private fun AppNav(startAtOnboarding: Boolean, configured: Boolean) {
     // servers added / removed while running → hop between Onboarding and Home
     LaunchedEffect(configured) {
         val current = nav.currentDestination?.route ?: return@LaunchedEffect
-        if (configured && current == Routes.ONBOARDING) {
-            nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } }
-        } else if (!configured && current != Routes.ONBOARDING) {
+        // (signing in on Onboarding shows its success state; it leaves via onDone)
+        if (!configured && current != Routes.ONBOARDING) {
             nav.navigate(Routes.ONBOARDING) { popUpTo(0) { inclusive = true } }
         }
     }
@@ -103,7 +108,9 @@ private fun AppNav(startAtOnboarding: Boolean, configured: Boolean) {
             popEnterTransition = { fadeIn(tween(160)) },
             popExitTransition = { fadeOut(tween(184)) },
         ) {
-            composable(Routes.ONBOARDING) { OnboardingScreen() }
+            composable(Routes.ONBOARDING) {
+                OnboardingScreen(onDone = { nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } } })
+            }
             composable(
                 Routes.HOME,
                 // Home fades out 150 ms under Details / Player; back fades it in (0.8×)
@@ -137,7 +144,7 @@ private fun AppNav(startAtOnboarding: Boolean, configured: Boolean) {
                 // Settings enters from the right: cross-fade 200 ms + 24 dp slide
                 enterTransition = { fadeIn(tween(200)) + slideInHorizontally(tween(200)) { slidePx } },
                 popExitTransition = { fadeOut(tween(160)) + slideOutHorizontally(tween(160)) { slidePx } },
-            ) { SettingsScreen() }
+            ) { SettingsScreen(onExit = { nav.popBackStack() }) }
             composable(
                 Routes.PLAYER,
                 arguments = listOf(

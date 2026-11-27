@@ -102,9 +102,16 @@ fun BoxScope.HeaderStatus(users: List<HeaderUser> = emptyList()) {
     val owner = LocalLifecycleOwner.current
     var clock by remember { mutableStateOf("") }
     var net by remember { mutableStateOf(NetStatus.CONNECTED) }
-    LaunchedEffect(owner) {
+    val display = com.ribin.lumenplay.ui.theme.LocalAppSettings.current.display
+    val clockFormat = display.clock
+    LaunchedEffect(owner, clockFormat) {
         owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            val fmt = android.text.format.DateFormat.getTimeFormat(ctx)
+            // Settings → Display → Clock format (default: follow the system 12/24 h setting)
+            val fmt = when (clockFormat) {
+                com.ribin.lumenplay.core.prefs.ClockFormat.SYSTEM -> android.text.format.DateFormat.getTimeFormat(ctx)
+                com.ribin.lumenplay.core.prefs.ClockFormat.H12 -> java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault())
+                com.ribin.lumenplay.core.prefs.ClockFormat.H24 -> java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+            }
             launch { while (true) { clock = fmt.format(Date()); delay(1000) } }
             while (true) { net = withContext(Dispatchers.IO) { netStatus(ctx) }; delay(5000) }
         }
@@ -120,7 +127,7 @@ fun BoxScope.HeaderStatus(users: List<HeaderUser> = emptyList()) {
             }
             Box(Modifier.padding(horizontal = 2.dp).width(1.dp).height(12.dp).background(Color(0x2EFFFFFF)))
         }
-        Txt(clock, LumenType.Clock)
+        if (display.showClock) Txt(clock, LumenType.Clock)
         WifiIcon(net, Modifier.size(15.dp))
     }
 }

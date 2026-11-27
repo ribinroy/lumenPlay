@@ -6,6 +6,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -29,12 +30,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.ui.theme.LocalLightweight
+import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.Motion
 
 /**
  * Ambient colour behind Home: three pre-blurred radial blobs (mock `.amb .b1–.b3`) tinted by
- * the focused card's dominant colour, cross-fading in 420 ms, each drifting on its own
+ * the focused card's dominant colour, cross-fading over 5.5 s (LumenTV), each drifting on its own
  * 17 / 23 / 29 s reverse loop (translate ≤ 11 %, scale 0.92–1.14).
  *
  * Cost: the drift is read only inside `graphicsLayer {}` (no recomposition, no relayout,
@@ -43,11 +46,16 @@ import com.ribin.lumenplay.ui.theme.Motion
  */
 @Composable
 fun AmbientGlow(target: Color, modifier: Modifier = Modifier) {
-    val amb = animateColorAsState(target, tween(Motion.T_AMBIENT, easing = LinearEasing), label = "amb")
+    val lightweight = LocalLightweight.current
+    // Ambient tint can be switched off in Settings → Display (keeps the default blue glow).
+    val tint = if (LocalAppSettings.current.display.ambientBackground) target else LumenColors.DefaultAmbient
+    // LumenTV's slow 5.5 s colour drift (tween(5500)); Lightweight mode snaps instead, so the
+    // blob gradients aren't rebuilt every frame for seconds after each focus move.
+    val amb = animateColorAsState(tint, if (lightweight) snap() else tween(Motion.T_AMBIENT), label = "amb")
     val p1: State<Float>
     val p2: State<Float>
     val p3: State<Float>
-    if (LocalLightweight.current) {
+    if (lightweight) {
         // Lightweight mode: same tinted blobs, parked mid-drift (no infinite animation).
         p1 = HALF; p2 = HALF; p3 = HALF
     } else {

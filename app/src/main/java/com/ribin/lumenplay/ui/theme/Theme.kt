@@ -87,7 +87,8 @@ object Motion {
     const val T_FAST = 120
     const val T_UI = 200
     const val T_REVEAL = 450
-    const val T_AMBIENT = 420
+    /** Ambient colour cross-fade — LumenTV's real value (its AmbientGlow uses tween(5500)). */
+    const val T_AMBIENT = 5500
 }
 
 /** Layout constants of the 960×540 design canvas. */
@@ -106,3 +107,9 @@ object Grid {
  * are identical either way. Provided once at the app root (see LumenPlayRoot).
  */
 val LocalLightweight = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/**
+ * Every user preference (Settings), provided at the app root from the SettingsStore's hot
+ * state. Dynamic local: only composables that read it recompose when a setting changes.
+ */
+val LocalAppSettings = androidx.compose.runtime.compositionLocalOf { com.ribin.lumenplay.core.prefs.AppSettings.DEFAULT }

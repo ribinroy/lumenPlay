@@ -9,10 +9,15 @@ import com.ribin.lumenplay.core.library.HomeSnapshot
 import com.ribin.lumenplay.core.library.LibrarySource
 import com.ribin.lumenplay.core.library.librarySourceFor
 import com.ribin.lumenplay.core.plex.PlexClient
+import com.ribin.lumenplay.core.prefs.SettingsStore
 import com.ribin.lumenplay.core.store.HomeRowsStore
 import com.ribin.lumenplay.core.store.ServerStore
 import com.ribin.lumenplay.core.store.StoredServers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -27,6 +32,20 @@ class AppGraph(context: Context) {
     val homeRowsStore = HomeRowsStore(app)
     val homeRepository = HomeRepository()
     val homeCache = HomeCache(app)
+
+    /** All user preferences (one DataStore, optimistic writes); Settings edits it. */
+    val settingsStore = SettingsStore(app)
+
+    init {
+        // Settings → the app-wide UI flags (lightweight mode, nav chime), applied live.
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+            settingsStore.state.collect { s ->
+                UiFlags.lightweight.value = s.display.lightweightMode
+                UiFlags.navSoundEnabled.value = s.sound.navSound
+                UiFlags.navSoundVolume.value = s.sound.volume.gain
+            }
+        }
+    }
 
     /** Latest Home result (cache or network) — Details reads its merged versions from here. */
     val snapshot = MutableStateFlow<HomeSnapshot?>(null)
