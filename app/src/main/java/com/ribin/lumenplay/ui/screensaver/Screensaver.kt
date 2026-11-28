@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.screensaver
 
+import androidx.compose.foundation.layout.size
 import android.content.Context
 import android.os.SystemClock
 import android.view.KeyEvent
@@ -195,6 +196,8 @@ private fun Screensaver() {
                 Box(Modifier.fillMaxSize().graphicsLayer { alpha = layer.alpha.value }) {
                     Image(
                         layer.image, contentDescription = null, contentScale = ContentScale.Crop,
+                        // muted, slightly darker art: the screensaver is ambience, not a poster wall
+                        colorFilter = SLIDE_FILTER,
                         modifier = Modifier.fillMaxSize().graphicsLayer {
                             val p = layer.progress.value
                             val s = layer.move.scaleAt(p)
@@ -270,9 +273,94 @@ private fun BoxScope.ScreensaverClock() {
         }
         while (true) { now = fmt.format(Date()); delay(1000) }
     }
-    Txt(
-        now,
-        LumenType.style(34.sp, FontWeight.SemiBold, Color.White, letterSpacing = (-0.5).sp, shadow = TextShadowSoft),
+    // current weather under the time (refreshed while the screensaver is up; hidden if unknown)
+    val graph = (ctx.applicationContext as com.ribin.lumenplay.LumenPlayApp).graph
+    var weather by remember { mutableStateOf<com.ribin.lumenplay.core.weather.WeatherNow?>(null) }
+    LaunchedEffect(Unit) {
+        while (true) { graph.weather.current()?.let { weather = it }; delay(10 * 60_000L) }
+    }
+    Column(
         Modifier.align(Alignment.TopEnd).padding(end = Grid.HeaderSide, top = Grid.HeaderTop),
+        horizontalAlignment = Alignment.End,
+    ) {
+        Txt(
+            now,
+            // same size, lighter weight: calm over the art (Regular is Manrope's lightest bundled face)
+            LumenType.style(34.sp, FontWeight.Normal, Color(0xF2FFFFFF), letterSpacing = (-0.5).sp, shadow = TextShadowSoft),
+        )
+        weather?.let { w ->
+            androidx.compose.foundation.layout.Row(
+                Modifier.padding(top = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                WeatherGlyph(w.sky, w.isDay, Modifier.size(18.dp))
+                Txt(
+                    "${w.temp}°  ${w.condition}",
+                    LumenType.style(13.sp, FontWeight.Medium, LumenColors.Text2, shadow = TextShadowSoft),
+                    Modifier.padding(start = 7.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Line weather icons (LumenTV's set): sun / moon, cloud, rain, snow. */
+@Composable
+private fun WeatherGlyph(sky: com.ribin.lumenplay.core.weather.Sky, isDay: Boolean, modifier: Modifier) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val u = size.minDimension / 48f
+        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f * u, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+        fun cloud() {
+            val p = androidx.compose.ui.graphics.Path().apply {
+                moveTo(14f * u, 34f * u); lineTo(36f * u, 34f * u)
+                cubicTo(48f * u, 34f * u, 48f * u, 16f * u, 36f * u, 16f * u)
+                cubicTo(33f * u, 6f * u, 14f * u, 6f * u, 11f * u, 19f * u)
+                cubicTo(2f * u, 20f * u, 3f * u, 34f * u, 14f * u, 34f * u); close()
+            }
+            drawPath(p, Color(0xFFDDE3EE), style = stroke)
+        }
+        when (sky) {
+            com.ribin.lumenplay.core.weather.Sky.CLEAR -> if (isDay) {
+                val c = Offset(24f * u, 24f * u); val col = Color(0xFFFFD27A)
+                drawCircle(col, 8f * u, c, style = stroke)
+                for (k in 0 until 8) {
+                    val a = Math.toRadians(k * 45.0); val dx = Math.cos(a).toFloat(); val dy = Math.sin(a).toFloat()
+                    drawLine(col, Offset(c.x + dx * 13f * u, c.y + dy * 13f * u), Offset(c.x + dx * 18f * u, c.y + dy * 18f * u), 3f * u, androidx.compose.ui.graphics.StrokeCap.Round)
+                }
+            } else {
+                val p = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(30f * u, 8f * u)
+                    cubicTo(12f * u, 8f * u, 6f * u, 34f * u, 22f * u, 40f * u)
+                    cubicTo(30f * u, 43f * u, 37f * u, 38f * u, 40f * u, 30f * u)
+                    cubicTo(28f * u, 34f * u, 20f * u, 18f * u, 30f * u, 8f * u); close()
+                }
+                drawPath(p, Color(0xFFC9D3E6), style = stroke)
+            }
+            com.ribin.lumenplay.core.weather.Sky.CLOUDS -> cloud()
+            com.ribin.lumenplay.core.weather.Sky.RAIN -> {
+                cloud(); for (x in listOf(17f, 25f, 33f)) drawLine(Color(0xFF8FB9FF), Offset(x * u, 39f * u), Offset((x - 2f) * u, 44f * u), 3f * u, androidx.compose.ui.graphics.StrokeCap.Round)
+            }
+            com.ribin.lumenplay.core.weather.Sky.SNOW -> {
+                cloud(); for (x in listOf(17f, 25f, 33f)) drawCircle(Color(0xFFEAF1FF), 2f * u, Offset(x * u, 42f * u))
+            }
+        }
+    }
+}
+
+/** Screensaver art: saturation ~60 % (greyed) and brightness ~82 % (a little darker), in one matrix. */
+private val SLIDE_FILTER: androidx.compose.ui.graphics.ColorFilter = run {
+    val sat = 0.6f
+    val bright = 0.82f
+    // standard luminance-weighted saturation matrix, every row scaled by [bright]
+    val lr = 0.2126f * (1 - sat); val lg = 0.7152f * (1 - sat); val lb = 0.0722f * (1 - sat)
+    androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+        androidx.compose.ui.graphics.ColorMatrix(
+            floatArrayOf(
+                (lr + sat) * bright, lg * bright, lb * bright, 0f, 0f,
+                lr * bright, (lg + sat) * bright, lb * bright, 0f, 0f,
+                lr * bright, lg * bright, (lb + sat) * bright, 0f, 0f,
+                0f, 0f, 0f, 1f, 0f,
+            ),
+        ),
     )
 }

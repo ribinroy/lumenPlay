@@ -68,6 +68,9 @@ class AppGraph(context: Context) {
     /** Details theme songs (one lazily-created audio player for the whole app). */
     val themeMusic: ThemeMusic by lazy { ThemeMusic(app, this) }
 
+    /** Screensaver weather (IP location + Open-Meteo; cached). */
+    val weather: WeatherSource by lazy { WeatherSource(app) }
+
     /** OpenSubtitles.com key + optional sign-in (encrypted) and the player's on-demand search. */
     val subtitleAccounts = com.ribin.lumenplay.core.store.SubtitleAccountStore(app)
     val onlineSubtitles: OnlineSubtitles by lazy { OnlineSubtitles(app, subtitleAccounts) }
