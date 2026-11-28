@@ -95,10 +95,10 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .welcome-head h1 { margin: 14px 0 0; font-size: 84px; font-weight: 800; letter-spacing: -0.02em; }
 .welcome-head p { margin: 20px 0 0; font-size: 28px; color: var(--muted); }
 .opts { position: absolute; left: 96px; top: 520px; display: flex; }
-.opt { position: relative; width: 470px; height: 312px; padding: 36px; border-radius: 32px; background: var(--glass); border: 2px solid var(--glass-line); display: flex; flex-direction: column; transition: transform .2s var(--ease), border-color .15s, background .15s; transform-origin: 0 50%; }
+.opt { position: relative; width: 470px; height: 312px; padding: 36px; border-radius: 32px; background: var(--glass); border: 2px solid var(--glass-line); display: flex; flex-direction: column; transition: transform .2s var(--ease), border-color .15s, background .15s; }
 .opt b { margin-top: 32px; font-size: 34px; font-weight: 800; }
 .opt span { margin-top: 10px; font-size: 22px; line-height: 1.45; color: var(--muted); }
-.opt.focused { transform: scale(1.05); border-color: #fff; background: rgba(255, 255, 255, .1); }
+.opt.focused { transform: scale(1.05); border-color: #fff; z-index: 2; }
 .opt-plex { background: radial-gradient(340px 240px at 85% 0%, rgba(229, 160, 13, .25), transparent 70%), var(--glass); }
 .opt-jellyfin { background: radial-gradient(340px 240px at 85% 0%, rgba(122, 92, 208, .3), transparent 70%), var(--glass); }
 .opt-emby { background: radial-gradient(340px 240px at 85% 0%, rgba(82, 181, 75, .28), transparent 70%), var(--glass); }
