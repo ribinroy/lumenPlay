@@ -1,141 +1,201 @@
 /**
- * Home (as on Android): a details hero that follows the focused card, then the merged rails —
- * Continue Watching, Up Next, Recently Added, Movies. OK plays (resuming); a show plays its
- * first unwatched episode. Up from the first rail reaches Settings.
+ * Home, as on Android (home/HomeScreen.kt, components/Rail.kt, PosterCard.kt, DetailsBlock.kt)
+ * on the same 960×540 dp layout ×2: header (logo · top nav · status), the details block
+ * following the focused card, and a stack of left-anchored carousels. Up / Down moves between
+ * rows (the focused row slides to the anchor line, each row remembers its card); Left / Right
+ * moves along a row (the focused card rests at the 48 dp edge; at the end the highlight drifts
+ * right). Cards zoom 1.1× from the centre with a 1.5 dp white rim. The ambient glow takes the
+ * focused card's colour. OK plays (resuming); a show plays its first unwatched episode.
  */
 import type { App, Screen } from "../app";
-import { demoRows } from "../demo";
+import { artUrl, demoRows } from "../demo";
 import { homeRows, type Row } from "../library";
-import { KIND_LABEL, progress, subtitleOf, formatDuration, type MediaItem } from "../model";
+import { KIND_LABEL, progress, type MediaItem, type ServerKind } from "../model";
 import type { Action } from "../platform";
-import { clear, h, icon, logoMark, serverMark } from "../ui/dom";
+import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, topNav } from "../ui/chrome";
+import { clear, h, serverGlyph } from "../ui/dom";
 import { Focus } from "../ui/focus";
 import { playerScreen } from "./player";
 import { settingsScreen } from "./settings";
 
-const LANDSCAPE = new Set(["continue", "upnext"]);
-const ROW_TOP = 560; // the focused rail's title sits here (px on the 1920×1080 stage)
+// Geometry (px = dp × 2), HomeScreen.kt / Rail.kt
+const EDGE = 96;            // Grid.EdgeX: content left edge / carousel anchor
+const ANCHOR = 40;          // the focused row's heading rests here, inside the rows area
+const GAP = 24;             // card spacing
+const LAND_H = 228;         // CARD_HEIGHT 114 dp
+const PORT_H = 250;         // POSTER_CARD_HEIGHT 125 dp
+const CARD_SCALE: Record<string, number> = { s: 0.82, m: 0.91, l: 1, xl: 1.1, xxl: 1.2 };
+
+/** Where a row's cards start (heading 17 dp + 13 dp gap + the 5 % the zoom grows upwards). */
+const cardTop = (cardH: number) => 60 + cardH * 0.05;
+/** A row's height: up to its cards, the cards, 18 dp under them. */
+const rowPitch = (cardH: number) => cardTop(cardH) + cardH + 36;
+
+const NEW_WINDOW_MS = 10 * 24 * 3_600_000;
 
 export function homeScreen(app: App): Screen {
-  const backdropA = h("div", { class: "backdrop" });
-  const backdropB = h("div", { class: "backdrop" });
-  const heroTitle = h("div", { class: "hero-title" });
-  const heroMeta = h("div", { class: "hero-meta" });
-  const heroText = h("div", { class: "hero-text" });
-  const heroSource = h("div", { class: "hero-source" });
-  const rails = h("div", { class: "rails" });
-  const clock = h("div", { class: "clock" });
-  const settingsBtn = h("div", { class: "chip", "data-row": "top" }, icon('<path d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8zm8.3 4.6-1.6-.9.1-.9-.1-.9 1.6-.9a.6.6 0 0 0 .2-.8l-1.6-2.8a.6.6 0 0 0-.8-.2l-1.6.9a7 7 0 0 0-1.5-.9V3.8a.6.6 0 0 0-.6-.6h-3.2a.6.6 0 0 0-.6.6v1.9a7 7 0 0 0-1.5.9l-1.6-.9a.6.6 0 0 0-.8.2L3.5 8.7a.6.6 0 0 0 .2.8l1.6.9-.1.9.1.9-1.6.9a.6.6 0 0 0-.2.8l1.6 2.8c.2.3.5.4.8.2l1.6-.9c.5.4 1 .7 1.5.9v1.9c0 .3.3.6.6.6h3.2c.3 0 .6-.3.6-.6v-1.9c.5-.2 1-.5 1.5-.9l1.6.9c.3.2.6.1.8-.2l1.6-2.8a.6.6 0 0 0-.2-.8z" fill="currentColor"/>'), h("span", { text: "Settings" }));
-  const status = h("div", { class: "home-status" });
-  const el = h("div", { class: "screen home" },
-    backdropA, backdropB, h("div", { class: "scrim-left" }), h("div", { class: "scrim-bottom" }),
-    h("div", { class: "topbar" }, logoMark("logo"), h("div", { class: "spacer" }), settingsBtn, clock),
-    h("div", { class: "hero" }, heroSource, heroTitle, heroMeta, heroText),
-    rails, status,
-  );
+  const scale = cardScale(app);
+  const ambient = new Ambient(DEFAULT_AMBIENT);
+  const nav = topNav("home");
+  const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
+  const details = h("div", { class: "details" });
+  const rowsInner = h("div", { class: "rows-inner" });
+  const rowsArea = h("div", { class: "rows-area" }, rowsInner);
+  const notice = h("div", { class: "home-notice" });
+  const el = h("div", { class: "screen home" }, ambient.el, headerLogo(), nav.el, status.el, details, rowsArea, notice);
 
+  interface RowView { row: Row; el: HTMLElement; track: HTMLElement; cards: HTMLElement[]; widths: number[]; top: number; cardH: number; index: number; scrollX: number }
   let rows: Row[] = [];
-  const items = new Map<HTMLElement, MediaItem>();
-  let showingA = true;
-  let shownBackdrop = "";
-  let heroTimer: ReturnType<typeof setTimeout> | undefined;
+  let views: RowView[] = [];
+  const items = new Map<HTMLElement, { item: MediaItem; view: RowView; i: number }>();
+  const revealed = new Set<string>();
+  let active = 0;
   let loading = false;
+  let first = true;
 
   const focus = new Focus(el, (f) => onFocus(f));
 
+  // ── focus → rows, details, ambient ────────────────────────────────────────────────────
+  let lastFocusAt = 0;
+  let shownKey = "";
+  let detailsTimer: ReturnType<typeof setTimeout> | undefined;
+  let colorTimer: ReturnType<typeof setTimeout> | undefined;
+  let prevRow = -1;
+  let prevIdx = -1;
+
   function onFocus(f: HTMLElement): void {
-    const item = items.get(f);
-    const rowEl = f.closest(".rail") as HTMLElement | null;
-    if (rowEl) {
-      // vertical: the focused rail's title sits at ROW_TOP; horizontal: the focused card stays left
-      rails.style.transform = `translate3d(0, ${ROW_TOP - rowEl.offsetTop}px, 0)`;
-      const track = rowEl.querySelector(".track") as HTMLElement;
-      const x = Math.max(0, f.offsetLeft - 96);
-      track.style.transform = `translate3d(${-x}px, 0, 0)`;
-      el.classList.add("in-rails");
-      // rails above the focused one fade out (the hero owns the top of the screen)
-      let above = true;
-      for (let r = rails.firstElementChild; r; r = r.nextElementSibling) {
-        if (r === rowEl) above = false;
-        r.classList.toggle("above", above);
-      }
-    } else {
-      const firstRail = rails.firstElementChild as HTMLElement | null;
-      rails.style.transform = `translate3d(0, ${ROW_TOP - (firstRail ? firstRail.offsetTop : 0)}px, 0)`;
-      el.classList.remove("in-rails");
-      for (let r = rails.firstElementChild; r; r = r.nextElementSibling) r.classList.remove("above");
-    }
-    if (item) {
-      // the hero waits a beat so a fast scroll doesn't flash every title
-      if (heroTimer) clearTimeout(heroTimer);
-      heroTimer = setTimeout(() => hero(item), 120);
-    }
+    const hit = items.get(f);
+    if (!hit) return; // the top nav: rows and details stay as they are
+    const r = views.indexOf(hit.view);
+    const travel: [number, number] = prevRow < 0 ? [0, 1] : r !== prevRow ? [0, Math.sign(r - prevRow)] : hit.i !== prevIdx ? [Math.sign(hit.i - prevIdx), 0] : [0, 0];
+    prevRow = r; prevIdx = hit.i;
+    scrollTo(hit.view, hit.i);
+    // gliding (key repeat): only the card zoom runs; the details settle when the glide stops
+    const now = Date.now();
+    const gliding = now - lastFocusAt < 150;
+    lastFocusAt = now;
+    if (detailsTimer) clearTimeout(detailsTimer);
+    if (gliding && shownKey) detailsTimer = setTimeout(() => showDetails(hit.item, travel), 90);
+    else showDetails(hit.item, travel);
+    if (colorTimer) clearTimeout(colorTimer);
+    colorTimer = setTimeout(() => {
+      const art = cardArt(hit.item, hit.view.row.style === "landscape");
+      void dominantColor(hit.item.key, artUrl(art, hit.view.cards[hit.i].offsetWidth * 1.1, hit.view.cards[hit.i].offsetHeight * 1.1)).then((c) => { if (focus.element === f) ambient.set(c); });
+    }, 120);
   }
 
-  function hero(item: MediaItem): void {
-    heroTitle.textContent = item.type === "episode" ? item.seriesTitle ?? item.title : item.title;
-    const meta = item.type === "episode"
-      ? [subtitleOf(item), item.durationMs ? formatDuration(item.durationMs) : null]
-      : [item.year, item.durationMs ? formatDuration(item.durationMs) : null, item.rating, item.genres?.slice(0, 2).join(", ")];
-    heroMeta.textContent = meta.filter(Boolean).join("  ·  ");
-    heroText.textContent = item.overview ?? "";
-    clear(heroSource);
-    heroSource.appendChild(serverMark(item.kind, "mark small"));
-    heroSource.appendChild(h("span", { text: `${KIND_LABEL[item.kind]} · ${item.serverName}` }));
-    const bd = item.backdrop ?? item.thumb ?? "";
-    if (bd !== shownBackdrop) {
-      shownBackdrop = bd;
-      const next = showingA ? backdropB : backdropA;
-      const prev = showingA ? backdropA : backdropB;
-      next.style.backgroundImage = bd ? `url("${bd}")` : "none";
-      next.classList.add("shown");
-      prev.classList.remove("shown");
-      showingA = !showingA;
+  /**
+   * Focus-driven scrolling, in one place: the focused row slides to the anchor line, the other
+   * rows dim (rows above leave), and the row's carousel scrolls so the focused card rests at
+   * the left edge — clamped at the end of the row, where the highlight drifts right instead.
+   */
+  function scrollTo(view: RowView, i: number): void {
+    const r = views.indexOf(view);
+    if (r !== active || first) {
+      active = r;
+      rowsInner.style.transform = `translate3d(0, ${-view.top}px, 0)`;
+      views.forEach((v, k) => {
+        v.el.classList.toggle("active", k === r);
+        v.el.classList.toggle("above", k < r);
+        v.el.classList.toggle("below", k > r);
+      });
+    }
+    let left = 0;
+    for (let k = 0; k < i; k++) left += view.widths[k] + GAP;
+    const content = EDGE * 2 + view.widths.reduce((a, b) => a + b, 0) + GAP * Math.max(0, view.widths.length - 1);
+    const x = Math.max(0, Math.min(left, content - 1920));
+    view.index = i;
+    if (x !== view.scrollX) {
+      view.scrollX = x;
+      view.track.style.transform = `translate3d(${-x}px, 0, 0)`;
     }
   }
 
-  function card(item: MediaItem, row: Row): HTMLElement {
-    const land = LANDSCAPE.has(row.id);
-    const img = land ? item.thumb ?? item.backdrop ?? item.poster : item.poster ?? item.thumb;
-    const p = progress(item);
-    const c = h("div", { class: `card ${land ? "land" : "port"}`, "data-row": row.id },
-      h("div", { class: "art", style: img ? `background-image:url("${img}")` : undefined }),
-      h("div", { class: "badge" }, serverMark(item.kind, "mark tiny")),
-      p > 0 ? h("div", { class: "bar" }, h("i", { style: `width:${(p * 100).toFixed(1)}%` })) : null,
-      land ? h("div", { class: "cap" }, h("b", { text: item.type === "episode" ? item.seriesTitle ?? item.title : item.title }), h("span", { text: subtitleOf(item) })) : null,
-    );
-    items.set(c, item);
-    return c;
+  // ── details block (fixed 110 dp tall; cross-fade + 12 dp slide in the direction of travel) ──
+  function showDetails(item: MediaItem | null, travel: [number, number]): void {
+    const key = item ? item.key : "";
+    if (key === shownKey && details.firstChild) return;
+    shownKey = key;
+    const [dx, dy] = travel[0] !== 0 ? [travel[0], 0] : [0, travel[1]];
+    const old = details.lastElementChild as HTMLElement | null;
+    if (old) {
+      old.style.transform = `translate3d(${-dx * 24}px, ${-dy * 24}px, 0)`;
+      old.classList.add("out");
+      setTimeout(() => { if (old.parentNode) old.parentNode.removeChild(old); }, 180);
+    }
+    const node = item ? detailsContent(item) : emptyDetails();
+    node.style.transform = `translate3d(${dx * 24}px, ${dy * 24}px, 0)`;
+    node.classList.add("pre");
+    details.appendChild(node);
+    void node.offsetWidth;
+    node.classList.remove("pre");
+    node.style.transform = "";
   }
 
+  function emptyDetails(): HTMLElement {
+    const hour = new Date().getHours();
+    const greet = hour >= 5 && hour <= 11 ? "Good morning" : hour >= 12 && hour <= 16 ? "Good afternoon" : "Good evening";
+    return h("div", { class: "details-content empty" },
+      h("div", { class: "hero-title", text: loading ? "" : greet }),
+      h("div", { class: "hero-meta", text: loading ? "Loading your libraries…" : app.store.servers().length || app.demo ? "Nothing to show yet" : "Can't reach your server — retrying…" }));
+  }
+
+  // ── rows ──────────────────────────────────────────────────────────────────────────────
   function render(): void {
     items.clear();
-    clear(rails);
-    for (const row of rows) {
-      const track = h("div", { class: "track" });
-      for (const it of row.items) track.appendChild(card(it, row));
-      rails.appendChild(h("div", { class: LANDSCAPE.has(row.id) ? "rail rail-land" : "rail" }, h("div", { class: "rail-head" }, h("b", { text: row.title }), row.subtitle ? h("span", { text: row.subtitle }) : null), track));
-    }
+    clear(rowsInner);
+    views = [];
+    let y = 0;
+    rows.forEach((row) => {
+      const land = row.style === "landscape" || row.id === "continue" || row.id === "upnext";
+      const cardH = (land ? LAND_H : PORT_H) * scale;
+      const cardW = Math.round(cardH * (land ? 16 / 9 : 2 / 3) * 10) / 10;
+      // As on Android: the carousel's paddings leave the cards 2 dp less height than their
+      // nominal size (the width keeps the nominal aspect), so they render 4 px shorter.
+      const shownH = Math.round((cardH - 4) * 10) / 10;
+      const track = h("div", { class: "track", style: `top:${cardTop(cardH).toFixed(1)}px;height:${shownH}px` });
+      const head = h("div", { class: "row-head" }, h("b", { text: row.title }), row.subtitle ? h("span", { text: row.subtitle }) : null);
+      const rowEl = h("div", { class: "row below", style: `top:${ANCHOR + y}px;height:${rowPitch(cardH).toFixed(1)}px` }, head, track);
+      const view: RowView = { row, el: rowEl, track, cards: [], widths: [], top: y, cardH, index: 0, scrollX: 0 };
+      const enter = !revealed.has(row.id);
+      revealed.add(row.id);
+      row.items.forEach((it, i) => {
+        const c = card(it, row.id, land, cardW, shownH, enter ? Math.min(i, 6) * 60 : -1);
+        items.set(c, { item: it, view, i });
+        view.cards.push(c);
+        view.widths.push(cardW);
+        track.appendChild(c);
+      });
+      views.push(view);
+      rowsInner.appendChild(rowEl);
+      y += rowPitch(cardH);
+    });
   }
 
   async function load(keepFocus: boolean): Promise<void> {
     if (loading) return;
     loading = true;
-    const before = focus.element ? items.get(focus.element)?.key : undefined;
-    if (!rows.length) status.textContent = "Loading your libraries…";
+    const cur = focus.element ? items.get(focus.element) : undefined;
+    const before = cur ? { key: cur.item.key, row: cur.view.row.id } : undefined;
+    if (!rows.length) showDetails(null, [0, 0]);
+    let next: Row[] = [];
     try {
-      rows = app.demo ? demoRows() : await homeRows(app.apis());
-    } catch {
-      rows = [];
-    }
+      next = app.demo ? await demoReady().then(demoRows) : await homeRows(app.apis());
+    } catch { next = []; }
     loading = false;
-    status.textContent = rows.length ? "" : "Nothing here yet — your servers didn't answer, or their libraries are empty.";
+    rows = next.filter((r) => r.items.length > 0);
     render();
+    first = true;
     let target: HTMLElement | null = null;
-    if (keepFocus && before) items.forEach((it, c) => { if (!target && it.key === before) target = c; });
+    if (keepFocus && before) items.forEach((v, c) => { if (!target && v.item.key === before.key && v.view.row.id === before.row) target = c; });
+    if (!target && keepFocus && before) {
+      const v = views.filter((x) => x.row.id === before.row)[0];
+      if (v) target = v.cards[Math.min(v.index, v.cards.length - 1)] ?? null;
+    }
+    if (!target && views.length) target = views[0].cards[0];
     if (target) focus.set(target);
-    else if (rows.length) focus.first(rows[0].id);
-    else focus.first("top");
+    else { showDetails(null, [0, 0]); focus.first("nav"); }
+    first = false;
   }
 
   async function play(item: MediaItem): Promise<void> {
@@ -144,37 +204,296 @@ export function homeScreen(app: App): Screen {
       const api = app.apis().find((a) => a.kind === item.kind);
       target = api ? await api.firstEpisode(item).catch(() => null) : null;
     }
-    if (target) app.push(playerScreen(app, target));
+    if (target && !app.demo) app.push(playerScreen(app, target));
+    else if (app.demo) say("Demo mode: playback is off");
   }
 
-  const tick = () => { clock.textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); };
-  tick();
-  const clockTimer = setInterval(tick, 15_000);
-  let first = true;
+  let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+  function say(text: string): void {
+    notice.textContent = text;
+    notice.classList.add("on");
+    if (noticeTimer) clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => notice.classList.remove("on"), 2600);
+  }
 
   return {
     el,
     enter() {
       // first show: load; back from the player / settings: refresh resume points, keep focus
-      void load(!first);
-      first = false;
+      void load(!first || rows.length > 0);
     },
     action(a: Action) {
+      const f = focus.element;
+      const onNav = !!f && nav.pills.has(f);
+      if (a === "down" && onNav) {
+        const v = views[active];
+        if (v) focus.set(v.cards[Math.min(v.index, v.cards.length - 1)]);
+        return true;
+      }
+      if (a === "up" && !onNav && active === 0) {
+        focus.set(Array.prototype.filter.call(nav.el.children, (p: HTMLElement) => p.classList.contains("active"))[0] as HTMLElement);
+        return true;
+      }
+      const cur = f ? items.get(f) : undefined;
+      if ((a === "left" || a === "right") && cur) {
+        // a carousel's ends are walls
+        const next = cur.view.cards[cur.i + (a === "left" ? -1 : 1)];
+        if (next) focus.set(next);
+        return true;
+      }
+      if ((a === "up" || a === "down") && !onNav) {
+        // rows keep their own card (Android's per-row focus memory; a new row starts at its first card)
+        const v = views[active + (a === "up" ? -1 : 1)];
+        if (v) focus.set(v.cards[Math.min(v.index, v.cards.length - 1)]);
+        return true;
+      }
       if (a === "left" || a === "right" || a === "up" || a === "down") { focus.move(a); return true; }
       if (a === "ok") {
-        const f = focus.element;
-        if (f === settingsBtn) { app.push(settingsScreen(app)); return true; }
+        if (f && onNav) {
+          const tab = nav.pills.get(f);
+          if (tab === "settings") app.push(settingsScreen(app));
+          else if (tab === "home") { const v = views[active]; if (v) focus.set(v.cards[v.index]); }
+          else say("Coming soon to the TV app");
+          return true;
+        }
         const it = f ? items.get(f) : undefined;
-        if (it) void play(it);
+        if (it) void play(it.item);
         return true;
       }
       if (a === "play" || a === "playpause") {
-        const it = focus.element ? items.get(focus.element) : undefined;
-        if (it) void play(it);
+        const it = f ? items.get(f) : undefined;
+        if (it) void play(it.item);
         return true;
       }
       return false;
     },
-    destroy() { clearInterval(clockTimer); if (heroTimer) clearTimeout(heroTimer); },
+    destroy() {
+      status.destroy();
+      ambient.destroy();
+      if (detailsTimer) clearTimeout(detailsTimer);
+      if (colorTimer) clearTimeout(colorTimer);
+      if (noticeTimer) clearTimeout(noticeTimer);
+    },
   };
+}
+
+// ── cards (PosterCard.kt) ───────────────────────────────────────────────────────────────
+
+function cardArt(item: MediaItem, land: boolean): string | undefined {
+  if (land) return item.type === "episode" ? item.still ?? item.thumb ?? item.backdrop ?? item.poster : item.backdrop ?? item.thumb ?? item.poster;
+  return item.poster ?? item.thumb ?? item.backdrop;
+}
+
+function card(item: MediaItem, row: string, land: boolean, w: number, hh: number, enterDelay: number): HTMLElement {
+  const art = h("div", { class: "pc-art" });
+  const c = h("div", { class: `pcard${enterDelay >= 0 ? " pc-enter" : ""}`, "data-row": row, style: `width:${w}px;height:${hh}px${enterDelay >= 0 ? `;animation-delay:${enterDelay}ms` : ""}` },
+    art, h("div", { class: "pc-scrim" }));
+  // ask for the zoomed on-screen size, so the 1.1× card stays sharp
+  const src = artUrl(cardArt(item, land), w * 1.1, hh * 1.1);
+  if (src) {
+    const img = new Image();
+    img.onload = () => { art.style.backgroundImage = `url("${src}")`; art.classList.add("in"); };
+    img.src = src;
+  }
+  if (isNew(item)) c.appendChild(h("div", { class: "pc-new", text: "NEW" }));
+  c.appendChild(h("div", { class: "pc-text" }, h("b", { text: cardTitle(item) }), sub(item, land) ? h("span", { text: sub(item, land) }) : null));
+  c.appendChild(sourceBadges(item.kind, item.alsoOn ?? []));
+  const p = progress(item);
+  if (p > 0) c.appendChild(h("div", { class: "pc-clip" }, h("div", { class: "pc-bar" }, h("i", { style: `width:${(p * 100).toFixed(2)}%` }))));
+  return c;
+}
+
+/** Source marks, alphabetical (Emby, Jellyfin, Plex), fanned like a stack when there are several. */
+function sourceBadges(primary: ServerKind, others: ServerKind[]): HTMLElement {
+  const kinds = others.concat(primary).filter((k, i, a) => a.indexOf(k) === i).sort();
+  if (kinds.length === 1) return h("div", { class: "pc-badges" }, h("span", { class: "pc-badge single" }, serverGlyph(primary)));
+  const wrap = h("div", { class: "pc-badges", style: `width:${(26 + 18.72 * (kinds.length - 1)).toFixed(1)}px` });
+  kinds.forEach((k, i) => wrap.appendChild(h("span", { class: "pc-badge stacked", style: `left:${(18.72 * i).toFixed(1)}px` }, serverGlyph(k))));
+  return wrap;
+}
+
+function isNew(item: MediaItem, now = Date.now()): boolean {
+  if (!item.addedAt || item.played || (item.positionMs ?? 0) > 0) return false;
+  const age = now - item.addedAt;
+  return age >= 0 && age <= NEW_WINDOW_MS;
+}
+
+// ── formatting (components/Format.kt) ──────────────────────────────────────────────────
+
+/** "2h 46m", "52m", "2h". */
+export function runtime(ms?: number): string | null {
+  if (!ms) return null;
+  const m = Math.floor(ms / 60_000);
+  if (m <= 0) return null;
+  if (m < 60) return `${m}m`;
+  return m % 60 === 0 ? `${Math.floor(m / 60)}h` : `${Math.floor(m / 60)}h ${m % 60}m`;
+}
+
+/** "1h 06m left" / "34m left". */
+export function timeLeft(item: MediaItem): string | null {
+  if (!item.durationMs || !item.positionMs) return null;
+  const left = Math.floor((item.durationMs - item.positionMs) / 60_000);
+  if (left <= 0) return null;
+  return left >= 60 ? `${Math.floor(left / 60)}h ${String(left % 60).padStart(2, "0")}m left` : `${left}m left`;
+}
+
+function episodeCode(item: MediaItem): string | null {
+  if (item.season != null && item.episode != null) return `S${item.season} · E${item.episode}`;
+  return item.episode != null ? `E${item.episode}` : null;
+}
+
+export function cardTitle(item: MediaItem): string { return item.type === "episode" ? item.seriesTitle ?? item.title : item.title; }
+
+/** Card second line ("Movie · 2h 46m", "S2 · E4 · Woe's Hollow", "13 unwatched"). */
+export function sub(item: MediaItem, long: boolean): string | null {
+  if (item.type === "episode") return [episodeCode(item), long && item.title ? item.title : null].filter(Boolean).join(" · ") || null;
+  if (item.type === "movie") return ["Movie", long ? runtime(item.durationMs) : null].filter(Boolean).join(" · ");
+  if (item.type === "show") return item.unwatched && item.unwatched > 0 ? `${item.unwatched} unwatched` : "Series";
+  return null;
+}
+
+function metaParts(item: MediaItem): string[] {
+  const out: string[] = [];
+  if (item.type === "episode") {
+    const code = episodeCode(item);
+    if (code) out.push(code);
+    if (item.title) out.push(item.title);
+  } else if (item.year) out.push(String(item.year));
+  const rt = runtime(item.durationMs);
+  if (rt) out.push(rt);
+  if (item.type !== "episode" && item.genres && item.genres[0]) out.push(item.genres[0]);
+  if (item.rating) out.push(item.rating);
+  return out;
+}
+
+function detailsContent(item: MediaItem): HTMLElement {
+  const src = h("div", { class: "hero-source" }, h("span", { class: "src", text: KIND_LABEL[item.kind].toUpperCase() }));
+  for (const chip of item.chips ?? []) src.appendChild(h("span", { class: "chip-t", text: chip }));
+  const other = (item.alsoOn ?? [])[0];
+  if (other) src.appendChild(h("span", { class: "also" }, "also on", serverGlyph(other, "also-mark"), KIND_LABEL[other]));
+  const meta = h("div", { class: "hero-meta" });
+  metaParts(item).forEach((p, i) => {
+    if (i > 0) meta.appendChild(h("span", { class: "dot", text: "·" }));
+    meta.appendChild(h("span", { class: "part", text: p }));
+  });
+  const p = progress(item);
+  if (p > 0 && !item.played) {
+    meta.appendChild(h("span", { class: "prog" }, h("i", { style: `width:${(p * 100).toFixed(2)}%` })));
+    const tl = timeLeft(item);
+    if (tl) meta.appendChild(h("span", { class: "left", text: tl }));
+  }
+  const overview = (item.overview ?? "").replace(/\n/g, " ").trim();
+  return h("div", { class: "details-content" }, src,
+    h("div", { class: "hero-title", text: cardTitle(item) }), meta,
+    overview ? h("div", { class: "hero-text", text: overview }) : null);
+}
+
+// ── ambient colour (LumenTV's pick: vibrant → light vibrant → muted → dominant) ─────────
+
+const colorCache: Record<string, string> = {};
+
+function dominantColor(key: string, url: string | undefined): Promise<string> {
+  if (colorCache[key]) return Promise.resolve(colorCache[key]);
+  if (!url) return Promise.resolve(DEFAULT_AMBIENT);
+  return new Promise((resolve) => {
+    const img = new Image();
+    if (url.indexOf("data:") !== 0) img.crossOrigin = "anonymous";
+    img.onload = () => {
+      try {
+        // Palette.resizeBitmapArea(48 × 48), keeping the art's aspect
+        const k = Math.sqrt((48 * 48) / Math.max(1, img.width * img.height));
+        const w = Math.max(1, Math.round(img.width * Math.min(1, k))), hh = Math.max(1, Math.round(img.height * Math.min(1, k)));
+        const cv = document.createElement("canvas");
+        cv.width = w; cv.height = hh;
+        const g = cv.getContext("2d");
+        if (!g) throw new Error("no canvas");
+        g.drawImage(img, 0, 0, w, hh);
+        resolve(colorCache[key] = pickColor(g.getImageData(0, 0, w, hh).data));
+      } catch { resolve(DEFAULT_AMBIENT); }
+    };
+    img.onerror = () => resolve(DEFAULT_AMBIENT);
+    img.src = url;
+  });
+}
+
+/**
+ * androidx Palette, condensed: RGB555 histogram → median cut into ≤ 12 boxes (ColorCutQuantizer)
+ * → swatches; then the Vibrant target (lightness 0.3–0.7 → 0.5, saturation ≥ 0.35 → 1), falling
+ * back to Light Vibrant, Muted and the dominant swatch, scored with Palette's weights
+ * (saturation 0.24, lightness 0.52, population 0.24).
+ */
+export function pickColor(px: Uint8ClampedArray | number[], maxColors = 12): string {
+  const hist: Record<number, number> = {};
+  for (let i = 0; i < px.length; i += 4) {
+    const k = ((px[i] >> 3) << 10) | ((px[i + 1] >> 3) << 5) | (px[i + 2] >> 3);
+    hist[k] = (hist[k] || 0) + 1;
+  }
+  const colors = Object.keys(hist).map(Number);
+  if (!colors.length) return DEFAULT_AMBIENT;
+  const ch = (c: number, d: number) => (d === 0 ? c >> 10 : d === 1 ? (c >> 5) & 31 : c & 31);
+  type Box = { cs: number[]; vol: number };
+  const box = (cs: number[]): Box => {
+    let vol = 1;
+    for (let d = 0; d < 3; d++) { let lo = 31, hi = 0; for (const c of cs) { const v = ch(c, d); if (v < lo) lo = v; if (v > hi) hi = v; } vol *= hi - lo + 1; }
+    return { cs, vol };
+  };
+  let boxes: Box[] = [box(colors)];
+  while (boxes.length < maxColors) {
+    boxes.sort((x, y) => y.vol - x.vol);
+    const bx = boxes[0];
+    if (bx.cs.length < 2) break;
+    // split along the longest dimension at the population median
+    let dim = 0, len = -1;
+    for (let d = 0; d < 3; d++) { let lo = 31, hi = 0; for (const c of bx.cs) { const v = ch(c, d); if (v < lo) lo = v; if (v > hi) hi = v; } if (hi - lo > len) { len = hi - lo; dim = d; } }
+    const sorted = bx.cs.slice().sort((x, y) => ch(x, dim) - ch(y, dim));
+    const total = sorted.reduce((a, c) => a + hist[c], 0);
+    let acc = 0, cut = 1;
+    for (let i = 0; i < sorted.length - 1; i++) { acc += hist[sorted[i]]; if (acc >= total / 2) { cut = i + 1; break; } }
+    boxes = boxes.slice(1).concat([box(sorted.slice(0, cut)), box(sorted.slice(cut))]);
+  }
+  const sw = boxes.map((bx) => {
+    let n = 0, r = 0, g = 0, b = 0;
+    for (const c of bx.cs) { const k = hist[c]; n += k; r += ch(c, 0) * k; g += ch(c, 1) * k; b += ch(c, 2) * k; }
+    const rgb = [r / n, g / n, b / n].map((v) => Math.round((v * 255) / 31));
+    const rr = rgb[0] / 255, gg = rgb[1] / 255, bb = rgb[2] / 255;
+    const max = Math.max(rr, gg, bb), min = Math.min(rr, gg, bb), l = (max + min) / 2;
+    const s = max === min ? 0 : (max - min) / (1 - Math.abs(2 * l - 1));
+    return { n, rgb, s, l };
+  });
+  const maxN = Math.max(...sw.map((x) => x.n));
+  const pick = (lMin: number, lMax: number, lT: number, sMin: number, sMax: number, sT: number) => {
+    let best: (typeof sw)[0] | null = null, bestScore = -1;
+    for (const x of sw) {
+      if (x.l < lMin || x.l > lMax || x.s < sMin || x.s > sMax) continue;
+      const score = (1 - Math.abs(x.s - sT)) * 0.24 + (1 - Math.abs(x.l - lT)) * 0.52 + (x.n / maxN) * 0.24;
+      if (score > bestScore) { bestScore = score; best = x; }
+    }
+    return best;
+  };
+  const c = pick(0.3, 0.7, 0.5, 0.35, 1, 1) ?? pick(0.55, 1, 0.74, 0.35, 1, 1) ?? pick(0.3, 0.7, 0.5, 0, 0.4, 0.3)
+    ?? sw.reduce((a, b) => (b.n > a.n ? b : a), sw[0]);
+  return "#" + c.rgb.map((n) => (n < 16 ? "0" : "") + n.toString(16)).join("");
+}
+
+// ── misc ────────────────────────────────────────────────────────────────────────────────
+
+function cardScale(app: App): number {
+  const q = /[?&]cards=([a-z]+|[0-9.]+)/.exec(location.search);
+  if (q && /^[0-9.]+$/.test(q[1])) return Number(q[1]) || 1;
+  const size = q ? q[1] : (app.store.settings() as { cardSize?: string }).cardSize ?? "l";
+  return CARD_SCALE[size] ?? 1;
+}
+
+/** Demo art draws Manrope into canvases: wait for the faces first. */
+function demoReady(): Promise<void> {
+  const fonts = (document as Document & { fonts?: { load(f: string): Promise<unknown> } }).fonts;
+  if (!fonts) return Promise.resolve();
+  return Promise.all([fonts.load("800 20px Manrope"), fonts.load("600 20px Manrope")]).then(() => undefined, () => undefined);
+}
+
+function demoUsers() {
+  return [
+    { kind: "plex" as const, baseUrl: "", token: "", machineId: "", serverName: "Home Server", userName: "Alex" },
+    { kind: "jellyfin" as const, baseUrl: "", token: "", userId: "", serverId: "", serverName: "Media Room", userName: "Alex" },
+  ];
 }

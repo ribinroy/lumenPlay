@@ -117,12 +117,6 @@ function rgb(hex: string): [number, number, number] {
 function mix(a: [number, number, number], b: [number, number, number], t: number): [number, number, number] {
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 }
-/** The blob falloff of AmbientGlow.Blob (eased tail), as a CSS radial gradient. */
-function blobGradient(c: [number, number, number], alpha: number): string {
-  const col = (a: number) => `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${(alpha * a).toFixed(3)})`;
-  return `radial-gradient(circle closest-side, ${col(1)} 0%, ${col(0.86)} 20%, ${col(0.6)} 40%, ${col(0.32)} 60%, ${col(0.15)} 75%, ${col(0.05)} 88%, ${col(0)} 100%)`;
-}
-
 /** Blob geometry (dp, from AmbientGlow): x, y, w, h, alpha, mix colour, mix amount. */
 const BLOBS: Array<[number, number, number, number, number, [number, number, number], number, string]> = [
   [-120, -150, 560, 460, 0.55, [0, 0, 0], 0, "b1"],
@@ -130,45 +124,56 @@ const BLOBS: Array<[number, number, number, number, number, [number, number, num
   [620, -120, 480, 420, 0.30, [0, 0, 0], 0.3, "b3"],
 ];
 
+/** Blob falloff stops of AmbientGlow.Blob (eased tail). */
+const FALLOFF: Array<[number, number]> = [[0, 1], [0.2, 0.86], [0.4, 0.6], [0.6, 0.32], [0.75, 0.15], [0.88, 0.05], [1, 0]];
+/** Each blob parked mid-drift (Lightweight mode): translate (fraction of its box) + scale. */
+const PARKED: Array<[number, number, number]> = [[0.055, 0.04, 1.05], [-0.05, -0.035, 1.0], [-0.045, 0.05, 1.02]];
+
 /**
- * Ambient colour behind a page: three soft radial blobs tinted by [color] + a vignette, drawn
- * in a quarter-resolution layer scaled up 4× (soft gradients look the same; the TV's GPU fills
- * 1/16 of the pixels). A colour change cross-fades two such layers; each blob drifts slowly
- * (transform only).
+ * Ambient colour behind a page: three soft radial blobs tinted by [color] + a vignette. The
+ * blobs are drawn into a quarter-resolution canvas (480×270) shown scaled 4× — soft gradients
+ * look the same, and a colour change re-draws a tiny bitmap instead of re-rastering a
+ * full-screen layer (that cost the TV ~20 ms per focus move). A colour change cross-fades two
+ * such canvases over 5.5 s. The blobs rest mid-drift, as in Android's Lightweight mode.
  */
 export class Ambient {
   readonly el = h("div", { class: "amb" });
-  private layers: HTMLElement[] = [];
-  private front = 0;
-  private color = "";
+  private canvas = h("canvas", { class: "amb-layer", width: 480, height: 270 }) as HTMLCanvasElement;
+  /** The tint now, the move's start and target (LumenTV's tween(5500) colour lerp). */
+  private now: [number, number, number];
+  private from: [number, number, number];
+  private to: [number, number, number];
+  private startAt = 0;
   private wanted = "";
+  private shown = "";
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private tick: ReturnType<typeof setInterval> | undefined;
   private lastAt = 0;
 
   constructor(color: string = DEFAULT_AMBIENT) {
-    for (let i = 0; i < 2; i++) {
-      const layer = h("div", { class: "amb-layer" });
-      for (const b of BLOBS) {
-        // the box grows by the 60 dp blur on every side; the gradient fades out inside it
-        const [x, y, w, hh] = b;
-        const blob = h("div", { class: `amb-blob amb-${b[7]}`, style: `left:${(x - 60) / 2}px;top:${(y - 60) / 2}px;width:${(w + 120) / 2}px;height:${(hh + 120) / 2}px` });
-        layer.appendChild(blob);
-      }
-      this.layers.push(layer);
-      this.el.appendChild(layer);
-    }
+    this.el.appendChild(this.canvas);
     this.el.appendChild(h("div", { class: "amb-vignette" }));
-    this.paint(this.layers[0], color);
-    this.layers[0].classList.add("on");
-    this.color = this.wanted = color;
+    this.now = this.from = this.to = rgb(color);
+    this.wanted = this.shown = color;
+    this.paint(this.now);
   }
 
-  private paint(layer: HTMLElement, color: string): void {
-    const c = rgb(color);
-    const blobs = layer.children;
+  private paint(c: [number, number, number]): void {
+    const g = this.canvas.getContext("2d");
+    if (!g) return;
+    g.clearRect(0, 0, 480, 270);
     BLOBS.forEach((b, i) => {
-      const tint = b[6] > 0 ? mix(c, b[5], b[6]) : c;
-      (blobs[i] as HTMLElement).style.backgroundImage = blobGradient(tint, b[4]);
+      const [x, y, w, hh, alpha, mixWith, mixAmt] = b;
+      const tint = mixAmt > 0 ? mix(c, mixWith, mixAmt) : c;
+      // the box grows by the 60 dp blur on every side; dp → quarter-resolution px: ÷ 2
+      const bw = (w + 120) / 2, bh = (hh + 120) / 2;
+      const [tx, ty, sc] = PARKED[i];
+      const cx = (x - 60) / 2 + bw / 2 + bw * tx, cy = (y - 60) / 2 + bh / 2 + bh * ty;
+      const r = (Math.min(bw, bh) / 2) * sc;
+      const grad = g.createRadialGradient(cx, cy, 0, cx, cy, r);
+      for (const [at, a] of FALLOFF) grad.addColorStop(at, `rgba(${Math.round(tint[0])},${Math.round(tint[1])},${Math.round(tint[2])},${(alpha * a).toFixed(3)})`);
+      g.fillStyle = grad;
+      g.fillRect(cx - r, cy - r, r * 2, r * 2);
     });
   }
 
@@ -180,15 +185,23 @@ export class Ambient {
     this.timer = setTimeout(() => {
       this.timer = undefined;
       this.lastAt = Date.now();
-      if (this.wanted === this.color) return;
-      this.color = this.wanted;
-      const next = 1 - this.front;
-      this.paint(this.layers[next], this.color);
-      this.layers[next].classList.add("on");
-      this.layers[this.front].classList.remove("on");
-      this.front = next;
+      if (this.wanted === this.shown) return;
+      this.shown = this.wanted;
+      this.from = this.now;
+      this.to = rgb(this.wanted);
+      this.startAt = Date.now();
+      // a slow lerp needs no 60 fps: ~12 small redraws a second look continuous
+      if (!this.tick) this.tick = setInterval(() => this.step(), 80);
+      this.step();
     }, wait);
   }
 
-  destroy(): void { if (this.timer) clearTimeout(this.timer); }
+  private step(): void {
+    const t = document.documentElement.classList.contains("still") ? 1 : Math.min(1, (Date.now() - this.startAt) / 5500);
+    this.now = mix(this.from, this.to, t);
+    this.paint(this.now);
+    if (t >= 1 && this.tick) { clearInterval(this.tick); this.tick = undefined; }
+  }
+
+  destroy(): void { if (this.timer) clearTimeout(this.timer); if (this.tick) clearInterval(this.tick); }
 }

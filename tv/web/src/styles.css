@@ -10,9 +10,6 @@
    margins instead, placed first so later rules with the same specificity (e.g. margin-left: auto) win. */
 .topbar > * + * { margin-left: 24px; }
 .chip > * + * { margin-left: 10px; }
-.hero-source > * + * { margin-left: 12px; }
-.rail-head > * + * { margin-left: 16px; }
-.track > * + * { margin-left: 26px; }
 .opts > * + * { margin-left: 32px; }
 .connect-head > * + * { margin-left: 26px; }
 .connect-body > * + * { margin-top: 22px; }
@@ -54,41 +51,6 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .mark.big { width: 88px; height: 88px; border-radius: 22px; }
 .mark.small { width: 40px; height: 40px; border-radius: 10px; }
 .mark.tiny { width: 30px; height: 30px; border-radius: 8px; background: rgba(10, 12, 18, .82); }
-
-/* ── Home ── */
-.backdrop { position: absolute; inset: 0; background-size: cover; background-position: center top; opacity: 0; transition: opacity .6s ease; transform: scale(1.03); }
-.backdrop.shown { opacity: .55; }
-.scrim-left { position: absolute; inset: 0; background: linear-gradient(90deg, var(--bg) 18%, rgba(5, 7, 13, .75) 45%, rgba(5, 7, 13, 0) 75%); }
-.scrim-bottom { position: absolute; inset: 0; background: linear-gradient(0deg, var(--bg) 38%, rgba(5, 7, 13, .6) 62%, rgba(5, 7, 13, 0) 85%); }
-.hero { position: absolute; left: 96px; top: 168px; width: 900px; z-index: 2; }
-.hero-source { display: flex; align-items: center; font-size: 20px; font-weight: 700; color: var(--muted); letter-spacing: .02em; }
-.hero-title { margin-top: 18px; font-size: 64px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.05; max-height: 140px; overflow: hidden; }
-.hero-meta { margin-top: 14px; font-size: 22px; font-weight: 600; color: var(--text2); }
-.hero-text { margin-top: 14px; font-size: 22px; line-height: 1.5; color: var(--muted); max-height: 100px; overflow: hidden; }
-.rails { position: absolute; left: 0; right: 0; top: 0; z-index: 3; transition: transform .32s var(--ease); }
-.rail { padding: 0 0 26px; transition: opacity .25s; }
-.rail.above { opacity: 0; }
-.rail-land { padding-bottom: 84px; } /* room for the focused card's caption */
-.rail-head { display: flex; align-items: baseline; padding: 0 96px 16px; }
-.rail-head b { font-size: 28px; font-weight: 800; }
-.rail-head span { font-size: 19px; font-weight: 600; color: var(--muted2); }
-.track { display: flex; padding: 14px 96px; transition: transform .28s var(--ease); white-space: nowrap; }
-.card { position: relative; flex: none; border-radius: 16px; background: #10141d; transition: transform .2s var(--ease); }
-.card .art { position: absolute; inset: 0; border-radius: 16px; background-size: cover; background-position: center; }
-.card.land { width: 384px; height: 216px; }
-.card.port { width: 200px; height: 300px; }
-.card::after { content: ""; position: absolute; inset: -4px; border-radius: 20px; border: 4px solid #fff; opacity: 0; transition: opacity .15s; }
-.card.focused { transform: scale(1.08); z-index: 2; }
-.card.focused::after { opacity: 1; }
-.card .badge { position: absolute; right: 10px; top: 10px; }
-.card .bar { position: absolute; left: 14px; right: 14px; bottom: 12px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .25); overflow: hidden; }
-.card .bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
-.card .cap { position: absolute; left: 0; right: 0; top: 100%; padding-top: 12px; opacity: .0; transition: opacity .15s; }
-.card .cap b { display: block; font-size: 20px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; }
-.card .cap span { display: block; font-size: 17px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
-.card.land { margin-bottom: 0; }
-.card.focused .cap { opacity: 1; }
-.home-status { position: absolute; left: 96px; bottom: 120px; font-size: 26px; color: var(--muted); z-index: 4; }
 
 /* ── settings ── */
 .settings { background: radial-gradient(1200px 800px at 0% 0%, rgba(40, 70, 130, .3), transparent 60%), var(--bg); }
@@ -158,16 +120,7 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 
 /* ambient glow: drawn at ¼ resolution, scaled 4× */
 .amb { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; pointer-events: none; }
-.amb-layer { position: absolute; left: 0; top: 0; width: 480px; height: 270px; transform: scale(4); transform-origin: 0 0; opacity: 0; transition: opacity 3s linear; }
-.amb-layer.on { opacity: 1; }
-.amb-blob { position: absolute; }
-.amb-b1 { animation: amb1 17s linear infinite alternate; }
-.amb-b2 { animation: amb2 23s linear infinite alternate; }
-.amb-b3 { animation: amb3 29s linear infinite alternate; }
-@keyframes amb1 { from { transform: translate(0, 0) scale(.96); } to { transform: translate(11%, 8%) scale(1.14); } }
-@keyframes amb2 { from { transform: translate(0, 0) scale(1.08); } to { transform: translate(-10%, -7%) scale(.92); } }
-@keyframes amb3 { from { transform: translate(0, 0) scale(.94); } to { transform: translate(-9%, 10%) scale(1.10); } }
-.still .amb-blob { animation: none; }
+.amb-layer { position: absolute; left: 0; top: 0; width: 480px; height: 270px; transform: scale(4); transform-origin: 0 0; will-change: transform; }
 .amb-vignette { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: radial-gradient(1728px 923px at 40% 30%, rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, .55) 100%); }
 
 /* shared bits */
@@ -309,3 +262,67 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .sheet-error.top { margin: 0 0 20px; }
 .sheet-error:empty { display: none; }
 .sheet-hint { margin-top: 28px; font-size: 21px; font-weight: 500; color: var(--muted2); }
+
+/* ════ Home (home/HomeScreen.kt, Rail.kt, PosterCard.kt, DetailsBlock.kt) ════ */
+.home { background: var(--bg); }
+.details { position: absolute; left: 96px; top: 136px; width: 1200px; height: 220px; z-index: 4; }
+.details-content { position: absolute; left: 0; top: 0; width: 1200px; transition: transform .23s cubic-bezier(.22, 1, .36, 1), opacity .19s linear; }
+.details-content.pre { opacity: 0; transition: none; }
+.details-content.out { opacity: 0; transition: transform .17s cubic-bezier(.4, 0, 1, 1), opacity .13s linear; }
+.hero-source { display: flex; align-items: center; height: 32px; }
+.hero-source > * + * { margin-left: 16px; }
+.src { font-size: 20px; font-weight: 700; color: var(--accent); letter-spacing: 2.4px; }
+.chip-t { display: inline-flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 8px; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .22); font-size: 17px; font-weight: 700; color: #dde3ee; letter-spacing: 1px; }
+.also { display: inline-flex; align-items: center; font-size: 20px; font-weight: 700; color: var(--muted); letter-spacing: 1px; }
+.also-mark { width: 18px; height: 18px; margin: 0 6px 0 10px; }
+.hero-title { margin-top: 10px; font-size: 64px; font-weight: 800; letter-spacing: -.8px; color: var(--text); text-shadow: 0 2px 18px rgba(0, 0, 0, .5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hero-meta { margin-top: 8px; display: flex; align-items: center; font-size: 26px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+.hero-meta .dot { padding: 0 12px; color: rgba(174, 182, 196, .6); }
+.hero-meta .part { max-width: 520px; overflow: hidden; text-overflow: ellipsis; }
+.hero-meta .prog { position: relative; flex: none; width: 220px; height: 8px; margin-left: 20px; border-radius: 4px; overflow: hidden; background: rgba(255, 255, 255, .16); }
+.hero-meta .prog i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: linear-gradient(90deg, #cfe0ff, #7fa6ff); }
+.hero-meta .left { margin-left: 18px; font-size: 22px; font-weight: 600; }
+.hero-text { margin-top: 14px; max-width: 1040px; font-size: 24px; font-weight: 500; color: rgba(174, 182, 196, .82); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.details-content.empty .hero-title { margin-top: 36px; }
+.details-content.empty .hero-meta { margin-top: 16px; }
+
+.rows-area { position: absolute; left: 0; top: 336px; width: 1920px; height: 744px; overflow: hidden; z-index: 3;
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0, #000 40px, #000 664px, rgba(0, 0, 0, .3) 744px), linear-gradient(90deg, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 28px, rgba(0, 0, 0, .35) 52px, #000 72px);
+  -webkit-mask-composite: source-in; }
+.rows-inner { position: absolute; left: 0; top: 0; width: 1920px; will-change: transform; transition: transform .42s cubic-bezier(.2, .9, .25, 1); }
+.row { position: absolute; left: 0; width: 1920px; }
+.row-head { position: absolute; left: 96px; top: 0; display: flex; align-items: flex-end; white-space: nowrap; }
+.row-head b { font-size: 25px; font-weight: 700; letter-spacing: .4px; color: rgba(238, 241, 246, .5); transition: color .18s linear; }
+.row-head span { margin-left: 16px; padding-bottom: 1px; font-size: 22px; font-weight: 600; color: rgba(174, 182, 196, .45); transition: color .18s linear; }
+.row.active .row-head b { color: #fff; }
+.row.active .row-head span { color: rgba(174, 182, 196, .8); }
+.track { position: absolute; left: 96px; display: flex; will-change: transform; transition: transform .34s cubic-bezier(.2, .85, .25, 1), opacity .18s linear; }
+.track > * + * { margin-left: 24px; }
+.row.below .track { opacity: .72; }
+.row.above .track { opacity: 0; transition: transform .34s cubic-bezier(.2, .85, .25, 1), opacity .11s linear; }
+/* no overflow clip on the card: a rounded clip over composited children costs a mask layer per
+   card on the TV's GPU; the art, scrim and rim carry the radius themselves, the bar has its own clip */
+.pcard { position: relative; flex: none; border-radius: 24px; background: var(--card-base); transition: transform .26s cubic-bezier(.3, 1.3, .5, 1); }
+.pcard.focused { transform: scale(1.1); z-index: 2; }
+.pcard::after { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 24px; border: 3px solid rgba(255, 255, 255, .95); opacity: 0; transition: opacity .12s linear; }
+.pcard.focused::after { opacity: 1; }
+.pc-enter { animation: card-in .32s cubic-bezier(.22, 1, .36, 1) backwards; }
+@keyframes card-in { from { opacity: 0; transform: translateY(16px); } }
+.pc-art { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 24px; background-size: cover; background-position: center; opacity: 0; transform: scale(1.08); transition: opacity .45s cubic-bezier(.22, 1, .36, 1), transform .45s cubic-bezier(.22, 1, .36, 1); }
+.pc-art.in { opacity: 1; transform: none; }
+.pc-scrim { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 24px; background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 52%, rgba(0, 0, 0, .9) 100%); }
+.pc-new { position: absolute; left: 12px; top: 12px; height: 26px; padding: 0 8px; border-radius: 7.8px; background: var(--accent); color: var(--on-light); font-size: 13px; font-weight: 800; letter-spacing: 1px; display: flex; align-items: center; }
+.pc-text { position: absolute; left: 18px; right: 16px; bottom: 18px; }
+.pc-text b { display: block; font-size: 21px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pc-text span { display: block; margin-top: 4px; font-size: 17px; font-weight: 600; color: rgba(255, 255, 255, .72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pc-badges { position: absolute; right: 12px; top: 12px; height: 26px; transition: opacity .12s linear; }
+.pcard.focused .pc-badges { opacity: 0; }
+.pc-badge { display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 7.8px; }
+.pc-badge.single { background: rgba(8, 10, 16, .72); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); }
+.pc-badge.stacked { position: absolute; top: 0; background: #0a0c12; border: 1.5px solid #05060a; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); }
+.pc-badge .glyph { width: 16px; height: 16px; }
+.pc-clip { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 24px; overflow: hidden; }
+.pc-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; background: rgba(255, 255, 255, .22); }
+.pc-bar i { display: block; height: 100%; background: #fff; }
+.home-notice { position: absolute; left: 0; right: 0; bottom: 48px; text-align: center; font-size: 24px; font-weight: 500; color: #bfd0ea; opacity: 0; transition: opacity .2s linear; z-index: 6; }
+.home-notice.on { opacity: 1; }

@@ -8,7 +8,7 @@ import { PlexApi } from "./api/plex";
 import type { MediaItem } from "./model";
 import type { ServerConfig } from "./store";
 
-export interface Row { id: string; title: string; subtitle?: string; items: MediaItem[] }
+export interface Row { id: string; title: string; subtitle?: string; items: MediaItem[]; style?: "landscape" | "portrait" }
 
 /** Identity of a title across servers: movies by provider id, episodes by show + S/E. */
 export function dedupeKey(item: MediaItem): string | null {
@@ -23,13 +23,19 @@ export function dedupeKey(item: MediaItem): string | null {
 
 /** Keep the first occurrence of each title (callers order by preference first). */
 export function dedupe(items: MediaItem[]): MediaItem[] {
-  const seen = new Set<string>();
+  const seen = new Map<string, MediaItem>();
   const out: MediaItem[] = [];
   for (const it of items) {
     const k = dedupeKey(it) ?? it.key;
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push(it);
+    const first = seen.get(k);
+    if (first) {
+      // the card remembers the other servers that have it (stacked source marks)
+      if (it.kind !== first.kind && (first.alsoOn ?? []).indexOf(it.kind) < 0) first.alsoOn = (first.alsoOn ?? []).concat(it.kind);
+      continue;
+    }
+    const copy = { ...it, alsoOn: undefined };
+    seen.set(k, copy);
+    out.push(copy);
   }
   return out;
 }
@@ -82,10 +88,10 @@ export async function homeRows(apis: Api[]): Promise<Row[]> {
   const movies = dedupe(([] as MediaItem[]).concat(...movJf, ...recPlex.map((l) => l.filter((i) => i.type === "movie"))));
   const sources = apis.map((a) => labelOf(a)).join(" + ");
   const rows: Row[] = [
-    { id: "continue", title: "Continue Watching", subtitle: sources, items: cw },
-    { id: "upnext", title: "Up Next", subtitle: "Next episodes", items: up },
-    { id: "recent", title: "Recently Added", items: recent },
-    { id: "movies", title: "Movies", items: movies },
+    { id: "continue", title: "Continue Watching", subtitle: sources, items: cw, style: "landscape" },
+    { id: "upnext", title: "Up Next", subtitle: "Next episodes", items: up, style: "landscape" },
+    { id: "recent", title: "Recently Added", items: recent, style: "portrait" },
+    { id: "movies", title: "Movies", subtitle: "Latest releases", items: movies, style: "portrait" },
   ];
   return rows.filter((r) => r.items.length > 0);
 }

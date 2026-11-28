@@ -32,6 +32,16 @@ export interface MediaItem {
   poster?: string;
   backdrop?: string;
   thumb?: string;
+  /** Episode still (landscape cards of episodes). */
+  still?: string;
+  /** "2024-03-15" — Movies / Shows rows sort by it. */
+  releaseDate?: string;
+  /** Tech chips of the default version ("4K", "HDR10", "ATMOS"). */
+  chips?: string[];
+  /** Shows: unwatched episodes. */
+  unwatched?: number;
+  /** Other servers that also have this title (set when rows de-duplicate it). */
+  alsoOn?: ServerKind[];
   /** imdb / tmdb / tvdb ids (lower-case keys) — de-duplicates the same title across servers. */
   providerIds: Record<string, string>;
   /** Plex: Media/Part key for direct play. */
