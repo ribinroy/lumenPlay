@@ -32,4 +32,17 @@ fun StoredServers.toLinkedServers(deviceId: String): List<LinkedServer> = listOf
             deviceId = deviceId,
         )
     },
+    emby?.takeIf { it.ready() }?.let { e ->
+        LinkedServer(
+            kind = LinkedServer.Kind.EMBY,
+            baseUrl = e.baseUrl.trimEnd('/'),
+            serverId = e.serverId,
+            serverName = e.serverName,
+            userName = e.userName,
+            userAvatarUrl = e.avatarTag?.let { "${e.baseUrl.trimEnd('/')}/Users/${e.userId}/Images/Primary?tag=$it" },
+            token = e.token,
+            userId = e.userId,
+            deviceId = deviceId,
+        )
+    },
 )

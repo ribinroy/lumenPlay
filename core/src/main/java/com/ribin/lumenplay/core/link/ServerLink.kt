@@ -65,7 +65,8 @@ data class LinkedServer(
     /** Jellyfin only: the DeviceId the token is bound to (send it with the token). */
     val deviceId: String? = null,
 ) {
-    enum class Kind(val wire: String) { PLEX("plex"), JELLYFIN("jellyfin") }
+    /** EMBY: same shape as JELLYFIN (user id + bound DeviceId). Older LumenTVs drop unknown kinds. */
+    enum class Kind(val wire: String) { PLEX("plex"), JELLYFIN("jellyfin"), EMBY("emby") }
 
     override fun toString() =
         "LinkedServer(kind=$kind, baseUrl=$baseUrl, serverId=$serverId, serverName=$serverName, " +
@@ -107,7 +108,8 @@ object LinkCodec {
             if (!base.startsWith("http://") && !base.startsWith("https://")) return@mapNotNull null
             val token = str("token") ?: return@mapNotNull null
             val userId = str("userId")
-            if (kind == LinkedServer.Kind.JELLYFIN && userId == null) return@mapNotNull null
+            // Jellyfin / Emby tokens are bound to a user: an entry without one is unusable
+            if ((kind == LinkedServer.Kind.JELLYFIN || kind == LinkedServer.Kind.EMBY) && userId == null) return@mapNotNull null
             LinkedServer(
                 kind = kind,
                 baseUrl = base,

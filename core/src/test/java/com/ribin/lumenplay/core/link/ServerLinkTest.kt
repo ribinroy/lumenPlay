@@ -99,6 +99,7 @@ class ServerLinkTest {
               {"kind":"plex","baseUrl":"http://a"},
               {"kind":"jellyfin","baseUrl":"http://b","token":"t"},
               {"kind":"emby","baseUrl":"http://c","token":"t"},
+              {"kind":"kodi","baseUrl":"http://d","token":"t","userId":"u"},
               {"kind":"jellyfin","baseUrl":"http://b","token":"t","userId":"u"},
               "junk"
             ]}
@@ -118,5 +119,21 @@ class ServerLinkTest {
     @Test fun toStringNeverShowsToken() {
         val s = StoredServers(plex, jellyfin).toLinkedServers("d").joinToString()
         assertFalse(s.contains("secret"))
+    }
+
+    @Test fun exportsEmbyWithItsUserAndDevice() {
+        val emby = com.ribin.lumenplay.core.store.EmbyConfig("http://192.168.1.4:8096/", "E-TOKEN", "ue", "Anna", "srv-e", "Attic", avatarTag = "t1")
+        val out = StoredServers(listOf(emby)).toLinkedServers("lumenplay-dev")
+        val e = out.single()
+        org.junit.Assert.assertEquals(LinkedServer.Kind.EMBY, e.kind)
+        org.junit.Assert.assertEquals("http://192.168.1.4:8096", e.baseUrl)
+        org.junit.Assert.assertEquals("ue", e.userId)
+        org.junit.Assert.assertEquals("lumenplay-dev", e.deviceId)
+        org.junit.Assert.assertEquals("srv-e", e.serverId)
+        // round-trips through the wire format LumenTV reads
+        val back = LinkCodec.decode(LinkCodec.encode(out)).single()
+        org.junit.Assert.assertEquals(LinkedServer.Kind.EMBY, back.kind)
+        org.junit.Assert.assertEquals("E-TOKEN", back.token)
+        org.junit.Assert.assertFalse(e.toString().contains("E-TOKEN"))
     }
 }
