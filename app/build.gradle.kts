@@ -61,6 +61,22 @@ val devProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+// ---------------------------------------------------------------------------
+// OpenSubtitles API key (the app's own "API consumer" key)
+// ---------------------------------------------------------------------------
+// Built in so on-demand subtitle search works with no setup. Looked up as a Gradle property,
+// an env var (CI: secrets.OPENSUBTITLES_API_KEY), then the untracked /local.properties.
+// Missing = empty: the player then asks for a key in Settings. Never commit it.
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+val openSubtitlesKey: String =
+    (project.findProperty("OPENSUBTITLES_API_KEY") as String?)
+        ?: System.getenv("OPENSUBTITLES_API_KEY")?.takeIf { it.isNotBlank() }
+        ?: localProps.getProperty("OPENSUBTITLES_API_KEY")
+        ?: ""
+
 /** Java string literal for a buildConfigField (escapes quotes/backslashes). */
 fun javaString(v: String?): String =
     "\"" + (v ?: "").trim().replace("\\", "\\\\").replace("\"", "\\\"") + "\""
@@ -78,6 +94,7 @@ android {
         // Public repo the in-app updater checks for releases (owner/repo). The code repo
         // stays private; CI publishes signed APKs there (see RELEASING.md).
         buildConfigField("String", "UPDATE_REPO", "\"ribinroy/lumen-play-releases\"")
+        buildConfigField("String", "OPENSUBTITLES_API_KEY", javaString(openSubtitlesKey))
         // empty by default (release); the debug build type overrides them from dev.properties
         buildConfigField("String", "DEV_PLEX_URL", javaString(""))
         buildConfigField("String", "DEV_PLEX_TOKEN", javaString(""))

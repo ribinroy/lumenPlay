@@ -247,18 +247,19 @@ private fun ActionRow(item: SettingItem.Action, vm: SettingsViewModel, modifier:
             SettingsCatalog.ACTION_RESET_SETTINGS -> { vm.resetSettings(); note = "All settings reset" }
             SettingsCatalog.ACTION_OPENSUBTITLES_KEY -> openSheet(SheetRequest.Fields(
                 "OpenSubtitles API key",
-                "Create a free API consumer at opensubtitles.com (Profile → API consumers) and enter its key. It's stored encrypted on this TV.",
-                listOf(SheetField("API key", "32 characters", account.apiKey)),
+                if (vm.hasBuiltInSubtitleKey) "LumenPlay has its own key — only enter yours to use it instead. Leave empty for the built-in one."
+                else "Create a free API consumer at opensubtitles.com (Profile → API consumers) and enter its key. It's stored encrypted on this TV.",
+                listOf(SheetField("API key", if (vm.hasBuiltInSubtitleKey) "Built-in key" else "32 characters", account.apiKey)),
                 "Save",
             ) { v -> vm.saveSubtitleAccount(account.copy(apiKey = v[0].trim())) })
             SettingsCatalog.ACTION_OPENSUBTITLES_LOGIN -> openSheet(SheetRequest.Fields(
                 "OpenSubtitles sign-in",
-                if (account.configured) "Your opensubtitles.com account. Leave both empty to search without signing in."
+                if (account.configured || vm.hasBuiltInSubtitleKey) "Your opensubtitles.com account. Leave both empty to search without signing in."
                 else "Add the API key first — the sign-in is checked with it.",
                 listOf(SheetField("Username", "username", account.username.orEmpty()), SheetField("Password", "password", account.password.orEmpty(), secret = true)),
                 "Sign in",
             ) { v ->
-                if (!account.configured) "Add the API key first."
+                if (!account.configured && !vm.hasBuiltInSubtitleKey) "Add the API key first."
                 else vm.saveSubtitleAccount(account.copy(username = v[0].trim().ifEmpty { null }, password = v[1].ifEmpty { null }))
             })
             SettingsCatalog.ACTION_OPENSUBTITLES_REMOVE -> { vm.removeSubtitleAccount(); note = "Removed" }
@@ -277,7 +278,10 @@ private fun ActionRow(item: SettingItem.Action, vm: SettingsViewModel, modifier:
         when {
             note != null -> Badge(note!!, LumenColors.On)
             armed -> Badge("Confirm", SK.Danger)
-            item.id == SettingsCatalog.ACTION_OPENSUBTITLES_KEY -> ValuePill(if (account.configured) "Set" else "Not set", dim = !account.configured)
+            item.id == SettingsCatalog.ACTION_OPENSUBTITLES_KEY -> ValuePill(
+                when { account.configured -> "Your key"; vm.hasBuiltInSubtitleKey -> "Built in"; else -> "Not set" },
+                dim = !account.configured && !vm.hasBuiltInSubtitleKey,
+            )
             item.id == SettingsCatalog.ACTION_OPENSUBTITLES_LOGIN -> ValuePill(account.username?.takeIf { account.signsIn } ?: "Not signed in", dim = !account.signsIn)
             else -> ValuePill(if (item.id == SettingsCatalog.ACTION_DIAGNOSTICS) "Open" else "Run", chevron = item.id == SettingsCatalog.ACTION_DIAGNOSTICS)
         }

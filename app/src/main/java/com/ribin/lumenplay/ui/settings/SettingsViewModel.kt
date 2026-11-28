@@ -71,11 +71,13 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Check with OpenSubtitles, then save. Null = saved, else what went wrong. */
     suspend fun saveSubtitleAccount(a: com.ribin.lumenplay.core.subtitles.OpenSubtitlesAccount): String? {
-        if (a.apiKey.isBlank()) return "Enter the API key."
+        if (a.apiKey.isBlank() && !graph.onlineSubtitles.hasBuiltInKey) return "Enter the API key."
         graph.onlineSubtitles.verify(a)?.let { return it }
         graph.subtitleAccounts.save(a)
         return null
     }
+
+    val hasBuiltInSubtitleKey: Boolean get() = graph.onlineSubtitles.hasBuiltInKey
 
     fun removeSubtitleAccount() { viewModelScope.launch { graph.subtitleAccounts.clear() } }
 

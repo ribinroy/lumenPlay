@@ -150,7 +150,7 @@ object SettingsCatalog {
             "Plex “Burn subtitles” · Jellyfin “Burn subtitles”"),
         h("online", "Online subtitles"),
         SettingItem.Action(ACTION_OPENSUBTITLES_KEY, "OpenSubtitles API key",
-            "Lets the player search for subtitles a file doesn't have. Free key: opensubtitles.com → API consumers."),
+            "Player → Subtitles → Search online finds subtitles a file doesn't have. Optional: use your own key."),
         SettingItem.Action(ACTION_OPENSUBTITLES_LOGIN, "OpenSubtitles sign-in", "Optional — more downloads per day than without an account."),
         SettingItem.Action(ACTION_OPENSUBTITLES_REMOVE, "Remove OpenSubtitles account", "Downloaded subtitles stay on this device.", destructive = true),
     )

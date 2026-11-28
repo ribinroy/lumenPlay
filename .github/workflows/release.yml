@@ -100,6 +100,7 @@ jobs:
           LUMEN_KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
           LUMEN_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           LUMEN_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
+          OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
         run: ./gradlew :core:testDebugUnitTest :app:assembleRelease --no-daemon
 
       - name: Name the APK

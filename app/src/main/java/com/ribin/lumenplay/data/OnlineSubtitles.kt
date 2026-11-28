@@ -28,11 +28,20 @@ class OnlineSubtitles(context: Context, private val accounts: SubtitleAccountSto
     /** One client per account (keeps the sign-in token while the account is unchanged). */
     @Volatile private var cached: Pair<OpenSubtitlesAccount, OpenSubtitlesClient>? = null
 
-    private fun clientFor(a: OpenSubtitlesAccount): OpenSubtitlesClient =
-        cached?.takeIf { it.first == a }?.second
+    private fun clientFor(stored: OpenSubtitlesAccount): OpenSubtitlesClient {
+        val a = effective(stored)
+        return cached?.takeIf { it.first == a }?.second
             ?: OpenSubtitlesClient(a, USER_AGENT).also { cached = a to it }
+    }
 
-    suspend fun configured(): Boolean = accounts.read().configured
+    /** True when the build carries LumenPlay's own key (no setup needed). */
+    val hasBuiltInKey: Boolean get() = BuildConfig.OPENSUBTITLES_API_KEY.isNotBlank()
+
+    /** A key entered in Settings wins; otherwise the built-in one. */
+    fun effective(a: OpenSubtitlesAccount): OpenSubtitlesAccount =
+        if (a.apiKey.isBlank()) a.copy(apiKey = BuildConfig.OPENSUBTITLES_API_KEY) else a
+
+    suspend fun configured(): Boolean = effective(accounts.read()).configured
 
     suspend fun search(item: MediaItem, languages: List<String>): List<OnlineSubtitle> =
         clientFor(accounts.read()).search(SubtitleQuery.of(item), languages)
@@ -61,7 +70,7 @@ class OnlineSubtitles(context: Context, private val accounts: SubtitleAccountSto
 
     /** Check an account before saving it: null = fine, else a message. */
     suspend fun verify(a: OpenSubtitlesAccount): String? =
-        runCatching { OpenSubtitlesClient(a, USER_AGENT).verify() }.exceptionOrNull()?.let { it.message ?: "Couldn't reach OpenSubtitles." }
+        runCatching { OpenSubtitlesClient(effective(a), USER_AGENT).verify() }.exceptionOrNull()?.let { it.message ?: "Couldn't reach OpenSubtitles." }
 
     private fun track(dir: File, id: String): SubtitleTrack? {
         val srt = File(dir, "$id.srt").takeIf { it.isFile } ?: return null
