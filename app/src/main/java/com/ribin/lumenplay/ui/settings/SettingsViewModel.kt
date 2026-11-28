@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.ui.settings
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -88,6 +90,8 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     val health: StateFlow<Map<ServerKind, ServerHealth>> = _health.asStateFlow()
 
     // ---- navigation memory (plain fields; survive Details/Back) ----
+    /** Settings → Servers: the selected server tab (the card shown below the tabs). */
+    var serversTab by androidx.compose.runtime.mutableStateOf(ServerKind.PLEX)
     var section: SettingsSection = SettingsSection.SERVERS
     val lastFocusedKey = HashMap<SettingsSection, String>()
     /** Card size preview: its row has focus / the size highlighted in its open picker. */
@@ -107,7 +111,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun defaultFocusKey(section: SettingsSection): String? = when (section) {
-        SettingsSection.SERVERS -> "card.plex"
+        SettingsSection.SERVERS -> tabKey(serversTab)
         SettingsSection.HOME -> _homeRows.value.firstOrNull()?.key
         SettingsSection.ABOUT -> "version"
         else -> com.ribin.lumenplay.core.prefs.SettingsCatalog.items(section).firstOrNull { it !is com.ribin.lumenplay.core.prefs.SettingItem.Header }?.id

@@ -1,5 +1,10 @@
 package com.ribin.lumenplay.ui.settings
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.focusable
 import com.ribin.lumenplay.core.library.label
 import androidx.compose.foundation.layout.width
 import com.ribin.lumenplay.ui.components.SkeletonBlock
@@ -69,6 +74,45 @@ private const val KEY_PLEX = "card.plex"
 private const val KEY_JF = "card.jellyfin"
 private const val KEY_EMBY = "card.emby"
 
+/** Server tabs, in this order. */
+private val SERVER_TABS = listOf(ServerKind.PLEX, ServerKind.JELLYFIN, ServerKind.EMBY)
+
+fun tabKey(kind: ServerKind) = "tab.${kind.name.lowercase()}"
+
+/**
+ * One server tab: mark · name · status dot, its signed-in user (or "Not connected") below.
+ * Focus selects it (the card below switches); focused = white fill, selected = lit outline.
+ */
+@Composable
+private fun ServerTab(kind: ServerKind, selected: Boolean, status: Status, sub: String, modifier: Modifier, onFocus: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val fill by androidx.compose.animation.core.animateFloatAsState(if (focused) 1f else 0f, androidx.compose.animation.core.tween(110), label = "tabFill")
+    val scale by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.04f else 1f, com.ribin.lumenplay.ui.theme.Motion.springPress(), label = "tabScale")
+    val shape = RoundedCornerShape(14.dp)
+    val fg = androidx.compose.ui.graphics.lerp(LumenColors.Text, LumenColors.OnLight, fill)
+    val rim = if (selected) Color(0x66FFFFFF) else Color(0x14FFFFFF)
+    Row(
+        modifier
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .height(52.dp)
+            .background(androidx.compose.ui.graphics.lerp(if (selected) Color(0x24FFFFFF) else Color(0x0FFFFFFF), Color.White, fill), shape)
+            .border(1.dp, androidx.compose.ui.graphics.lerp(rim, Color.White, fill), shape)
+            .onFocusChanged { if (it.isFocused != focused) { focused = it.isFocused; if (it.isFocused) onFocus() } }
+            .focusable()
+            .padding(start = 12.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MarkTile(kind, 28.dp)
+        Column(Modifier.padding(start = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Txt(kind.label(), LumenType.style(13.5.sp, FontWeight.ExtraBold, fg))
+                Box(Modifier.padding(start = 7.dp).size(7.dp).background(status.color, CircleShape))
+            }
+            Txt(sub, LumenType.style(10.5.sp, FontWeight.Medium, fg.copy(alpha = 0.7f)), Modifier.padding(top = 1.dp).widthIn(max = 120.dp))
+        }
+    }
+}
+
 /**
  * Settings → Servers (mock/settings.png + settings-connected.png): a card per server with
  * the signed-in user, status, address, libraries and access (Plex: read-only, locked), plus
@@ -94,10 +138,17 @@ fun ServersSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
         if (active) vm.checkServers()
         else { vm.plexConnect.cancel(); vm.jellyfinConnect.cancel(); changingJf = false }
     }
-    LaunchedEffect(active, s?.plex == null) {
-        if (active && s != null && s.plex == null && vm.plexConnect.state.value == CodeState.Idle) vm.plexConnect.start()
+    // Servers are tabs: a sign-in flow runs only while its own tab is shown (no plex.tv polling or
+    // LAN discovery for a server the user isn't looking at); leaving the tab stops it.
+    val tab = vm.serversTab
+    LaunchedEffect(active, s?.plex == null, tab) {
+        if (active && tab == ServerKind.PLEX && s != null && s.plex == null && vm.plexConnect.state.value == CodeState.Idle) vm.plexConnect.start()
+        if (tab != ServerKind.PLEX && vm.plexConnect.state.value !is CodeState.Success) vm.plexConnect.cancel()
     }
-    LaunchedEffect(active, s?.jellyfin == null) { if (active && s != null && s.jellyfin == null) vm.jellyfinConnect.discover() }
+    LaunchedEffect(active, s?.jellyfin == null, tab) {
+        if (active && tab == ServerKind.JELLYFIN && s != null && s.jellyfin == null) vm.jellyfinConnect.discover()
+        if (tab != ServerKind.JELLYFIN && vm.jellyfinConnect.state.value !is CodeState.Success) { vm.jellyfinConnect.cancel(); changingJf = false }
+    }
     DisposableEffect(Unit) { onDispose { vm.plexConnect.cancel(); vm.jellyfinConnect.cancel() } }
     // After the success animation, show the connected card.
     LaunchedEffect(plexState) { if (plexState is CodeState.Success) { delay(2600); vm.plexConnect.cancel(); vm.checkServers() } }
@@ -110,35 +161,49 @@ fun ServersSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(6.dp),
         contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 2.dp, bottom = 56.dp),
     ) {
-        item(key = "cards") {
-            Row(Modifier.fillMaxWidth().height(404.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                val plexEntry = Modifier.focusKey(vm, SettingsSection.SERVERS, KEY_PLEX)
-                val jfEntry = Modifier.focusKey(vm, SettingsSection.SERVERS, KEY_JF)
-                val focusPlex: (Boolean) -> Unit = { if (it) vm.lastFocusedKey[SettingsSection.SERVERS] = KEY_PLEX }
-                val focusJf: (Boolean) -> Unit = { if (it) vm.lastFocusedKey[SettingsSection.SERVERS] = KEY_JF }
-                // stored servers not read yet: the cards' skeletons (never a flash of "sign in")
-                if (s == null) {
-                    ServerCard(Modifier.weight(1f)) { ServerCardSkeleton() }
-                    ServerCard(Modifier.weight(1f)) { ServerCardSkeleton() }
-                    return@Row
-                }
-                ServerCard(Modifier.weight(1f)) {
-                    PlexCard(s.plex, health[ServerKind.PLEX], plexState, vm, plexEntry, focusPlex, openSheet)
-                }
-                ServerCard(Modifier.weight(1f)) {
-                    JellyfinCard(
-                        s.jellyfin, health[ServerKind.JELLYFIN], jfState, discovery, changingJf,
-                        reportProgress = settings.value.servers.jellyfinReportProgress,
-                        vm = vm, entryMod = jfEntry, onFocus = focusJf, openSheet = openSheet,
-                        onChange = { changingJf = true; vm.jellyfinConnect.discover() },
-                        onCancelChange = { changingJf = false; vm.jellyfinConnect.cancel() },
+        // one tab per server; the selected server's card fills the width below
+        item(key = "tabs") {
+            Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SERVER_TABS.forEach { kind ->
+                    val connected = s?.config(kind) != null
+                    val st = when {
+                        s == null -> Status.WAIT
+                        !connected -> Status.OFF
+                        else -> healthStatus(health[kind]).second
+                    }
+                    ServerTab(
+                        kind, selected = tab == kind, status = st,
+                        sub = if (connected) (s?.config(kind)?.displayUser?.name ?: "Connected") else "Not connected",
+                        modifier = Modifier.focusKey(vm, SettingsSection.SERVERS, tabKey(kind)),
+                        onFocus = { vm.serversTab = kind; vm.lastFocusedKey[SettingsSection.SERVERS] = tabKey(kind) },
                     )
                 }
             }
         }
-        // Emby: full width under the two main cards (a third card side by side would be too narrow)
-        item(key = "emby") {
-            if (s != null) EmbyCard(s.emby, health[ServerKind.EMBY], settings.value.servers.jellyfinReportProgress, vm, openSheet)
+        item(key = "card") {
+            Box(Modifier.fillMaxWidth().height(404.dp)) {
+                // stored servers not read yet: the card's skeleton (never a flash of "sign in")
+                if (s == null) { ServerCard(Modifier) { ServerCardSkeleton() }; return@Box }
+                when (tab) {
+                    ServerKind.PLEX -> ServerCard(Modifier) {
+                        val entry = Modifier.focusKey(vm, SettingsSection.SERVERS, KEY_PLEX)
+                        PlexCard(s.plex, health[ServerKind.PLEX], plexState, vm, entry, { if (it) vm.lastFocusedKey[SettingsSection.SERVERS] = KEY_PLEX }, openSheet)
+                    }
+                    ServerKind.JELLYFIN -> ServerCard(Modifier) {
+                        JellyfinCard(
+                            s.jellyfin, health[ServerKind.JELLYFIN], jfState, discovery, changingJf,
+                            reportProgress = settings.value.servers.jellyfinReportProgress,
+                            vm = vm, entryMod = Modifier.focusKey(vm, SettingsSection.SERVERS, KEY_JF),
+                            onFocus = { if (it) vm.lastFocusedKey[SettingsSection.SERVERS] = KEY_JF }, openSheet = openSheet,
+                            onChange = { changingJf = true; vm.jellyfinConnect.discover() },
+                            onCancelChange = { changingJf = false; vm.jellyfinConnect.cancel() },
+                        )
+                    }
+                    ServerKind.EMBY -> ServerCard(Modifier) {
+                        EmbyCard(s.emby, health[ServerKind.EMBY], settings.value.servers.jellyfinReportProgress, vm, openSheet)
+                    }
+                }
+            }
         }
         item(key = "note") {
             Row(Modifier.padding(start = 2.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -155,7 +220,7 @@ fun ServersSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
  * has no link code / Quick Connect); signed in = the same card body as the other servers.
  */
 @Composable
-private fun EmbyCard(config: EmbyConfig?, health: ServerHealth?, reportProgress: Boolean, vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
+private fun ColumnScope.EmbyCard(config: EmbyConfig?, health: ServerHealth?, reportProgress: Boolean, vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
     val entry = Modifier.focusKey(vm, SettingsSection.SERVERS, KEY_EMBY)
     val onFocus: (Boolean) -> Unit = { if (it) vm.lastFocusedKey[SettingsSection.SERVERS] = KEY_EMBY }
     val connect: () -> Unit = {
@@ -173,18 +238,18 @@ private fun EmbyCard(config: EmbyConfig?, health: ServerHealth?, reportProgress:
         )
     }
     if (config == null) {
-        GlassRow(entry, radius = 12.dp, minHeight = 54.dp, onFocus = onFocus, onClick = connect) {
-            ServerMark(ServerKind.EMBY, size = 20.dp)
-            Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                Txt("Emby", LumenType.style(14.sp, FontWeight.SemiBold, LumenColors.Text))
-                Txt("Have an Emby server too? Its library joins the same Home.", SK.Summary, Modifier.padding(top = 1.dp))
-            }
-            HSpace(12.dp)
-            ValuePill("Connect")
+        CardHeader(ServerKind.EMBY, "Sign in with your Emby user", "Not connected", Status.OFF)
+        VSpace(18.dp)
+        Txt("Have an Emby server too? Its library joins the same Home, next to Plex and Jellyfin.", SK.Body.copy(color = LumenColors.Text2), maxLines = 2)
+        VSpace(6.dp)
+        Txt("Emby has no link code: you sign in once with its address, user name and password. The password is used to get a sign-in token and is never stored.", SK.Summary.copy(lineHeight = 15.sp), maxLines = 3)
+        Spacer(Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PillButton("Connect Emby", entry, primary = true, onFocus = onFocus, onClick = connect)
         }
         return
     }
-    ServerCard(Modifier.fillMaxWidth().height(404.dp)) {
+    run {
         val (statusText, status) = healthStatus(health)
         CardHeader(ServerKind.EMBY, "User sign-in", statusText, status)
         VSpace(14.dp)
