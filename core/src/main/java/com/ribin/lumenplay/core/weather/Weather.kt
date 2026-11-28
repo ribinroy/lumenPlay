@@ -6,6 +6,7 @@ import com.ribin.lumenplay.core.util.Js
 import com.ribin.lumenplay.core.util.double
 import com.ribin.lumenplay.core.util.int
 import com.ribin.lumenplay.core.util.obj
+import com.ribin.lumenplay.core.util.str
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -20,10 +21,21 @@ enum class Sky { CLEAR, CLOUDS, RAIN, SNOW }
 
 data class WeatherNow(val sky: Sky, val temp: Int, val isDay: Boolean, val condition: String, val fahrenheit: Boolean)
 
+/** Where the weather is for (from the IP lookup): coordinates + a display name + country code. */
+data class Place(val lat: Double, val lon: Double, val city: String? = null, val country: String? = null, val countryCode: String? = null) {
+    /** "Berlin, Germany" / "Germany" / null. */
+    val label: String? get() = listOfNotNull(city, country).joinToString(", ").ifBlank { null }
+
+    /** Fahrenheit where it's the everyday unit (by the place, not the TV's language region). */
+    val usesFahrenheit: Boolean? get() = countryCode?.uppercase()?.let { it in FAHRENHEIT_COUNTRIES }
+
+    companion object { val FAHRENHEIT_COUNTRIES = setOf("US", "LR", "MM", "BS", "BZ", "KY", "PW", "FM", "MH") }
+}
+
 class WeatherClient(private val http: OkHttpClient = Http.client, private val userAgent: String = "LumenPlay") {
 
     /** Approximate location from the public IP; null on any failure. */
-    suspend fun locate(): Pair<Double, Double>? = withContext(Dispatchers.IO) {
+    suspend fun locate(): Place? = withContext(Dispatchers.IO) {
         runCatching {
             http.newCall(Request.Builder().url("https://ipapi.co/json/").header("User-Agent", userAgent).build()).execute().use { r ->
                 if (!r.isSuccessful) return@use null
@@ -48,11 +60,11 @@ class WeatherClient(private val http: OkHttpClient = Http.client, private val us
 
 /** Pure parsing (JVM-tested). */
 object WeatherParser {
-    fun location(json: String): Pair<Double, Double>? {
+    fun location(json: String): Place? {
         val o = runCatching { Js.parseObject(json) }.getOrNull() ?: return null
         val lat = o.double("latitude") ?: return null
         val lon = o.double("longitude") ?: return null
-        return lat to lon
+        return Place(lat, lon, o.str("city"), o.str("country_name"), o.str("country_code") ?: o.str("country"))
     }
 
     fun current(json: String, fahrenheit: Boolean): WeatherNow? {

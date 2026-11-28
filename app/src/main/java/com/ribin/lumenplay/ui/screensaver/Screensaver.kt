@@ -249,12 +249,33 @@ private fun CornerShade() {
     )
 }
 
+/**
+ * Title + line under it, bottom-left. Every new slide's caption rises 14 dp and fades in after the
+ * picture has started to show (title first, the line 140 ms later); draw-phase only, so the Ken
+ * Burns pan underneath isn't disturbed. Lightweight mode: no motion, just the cross-fade.
+ */
 @Composable
 private fun BoxScope.Caption(slide: ScreensaverSlide) {
+    val light = com.ribin.lumenplay.ui.theme.LocalLightweight.current
+    val title = remember { Animatable(if (light) 1f else 0f) }
+    val sub = remember { Animatable(if (light) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        if (light) return@LaunchedEffect
+        delay(450)
+        launch { title.animateTo(1f, tween(800, easing = com.ribin.lumenplay.ui.theme.Motion.EaseOut)) }
+        delay(140)
+        sub.animateTo(1f, tween(800, easing = com.ribin.lumenplay.ui.theme.Motion.EaseOut))
+    }
     Column(Modifier.align(Alignment.BottomStart).padding(start = Grid.EdgeX, bottom = 44.dp).widthIn(max = 620.dp)) {
-        Txt(slide.title, LumenType.HeroTitle.copy(shadow = TextShadowSoft))
+        Txt(
+            slide.title, LumenType.HeroTitle.copy(shadow = TextShadowSoft),
+            Modifier.graphicsLayer { alpha = title.value; translationY = (1f - title.value) * 14.dp.toPx() },
+        )
         slide.subtitle?.let {
-            Txt(it, LumenType.style(14.sp, FontWeight.SemiBold, LumenColors.Text2, shadow = TextShadowSoft), Modifier.padding(top = 4.dp))
+            Txt(
+                it, LumenType.style(14.sp, FontWeight.SemiBold, LumenColors.Text2, shadow = TextShadowSoft),
+                Modifier.padding(top = 4.dp).graphicsLayer { alpha = sub.value; translationY = (1f - sub.value) * 14.dp.toPx() },
+            )
         }
     }
 }
@@ -275,7 +296,7 @@ private fun BoxScope.ScreensaverClock() {
     }
     // current weather under the time (refreshed while the screensaver is up; hidden if unknown)
     val graph = (ctx.applicationContext as com.ribin.lumenplay.LumenPlayApp).graph
-    var weather by remember { mutableStateOf<com.ribin.lumenplay.core.weather.WeatherNow?>(null) }
+    var weather by remember { mutableStateOf<com.ribin.lumenplay.data.WeatherSource.Reading?>(null) }
     LaunchedEffect(Unit) {
         while (true) { graph.weather.current()?.let { weather = it }; delay(10 * 60_000L) }
     }
@@ -288,17 +309,22 @@ private fun BoxScope.ScreensaverClock() {
             // same size, lighter weight: calm over the art (Regular is Manrope's lightest bundled face)
             LumenType.style(34.sp, FontWeight.Normal, Color(0xF2FFFFFF), letterSpacing = (-0.5).sp, shadow = TextShadowSoft),
         )
-        weather?.let { w ->
+        weather?.let { r ->
+            val w = r.now
             androidx.compose.foundation.layout.Row(
                 Modifier.padding(top = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 WeatherGlyph(w.sky, w.isDay, Modifier.size(18.dp))
                 Txt(
-                    "${w.temp}°  ${w.condition}",
+                    "${w.temp}°${if (w.fahrenheit) "F" else "C"}  ${w.condition}",
                     LumenType.style(13.sp, FontWeight.Medium, LumenColors.Text2, shadow = TextShadowSoft),
                     Modifier.padding(start = 7.dp),
                 )
+            }
+            // the place the weather is for (from the network's location), small and quiet
+            r.place.label?.let {
+                Txt(it, LumenType.style(10.5.sp, FontWeight.Medium, LumenColors.Muted, shadow = TextShadowSoft), Modifier.padding(top = 1.dp))
             }
         }
     }

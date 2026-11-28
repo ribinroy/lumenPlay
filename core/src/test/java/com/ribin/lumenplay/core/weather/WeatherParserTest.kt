@@ -25,7 +25,12 @@ class WeatherParserTest {
     }
 
     @Test fun location() {
-        assertEquals(52.52 to 13.4, WeatherParser.location("""{"city":"Berlin","latitude":52.52,"longitude":13.4}"""))
+        val p = WeatherParser.location("""{"city":"Berlin","country_name":"Germany","country_code":"DE","latitude":52.52,"longitude":13.4}""")!!
+        assertEquals(52.52, p.lat, 0.0); assertEquals(13.4, p.lon, 0.0)
+        assertEquals("Berlin, Germany", p.label)
+        assertEquals(false, p.usesFahrenheit) // Celsius in Germany even on an en-US TV
+        assertEquals(true, Place(0.0, 0.0, countryCode = "us").usesFahrenheit)
+        assertNull(Place(0.0, 0.0).usesFahrenheit)
         assertNull(WeatherParser.location("""{"error":true,"reason":"RateLimited"}"""))
     }
 }

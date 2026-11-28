@@ -132,7 +132,7 @@ android {
             buildConfigField("String", "DEV_PLEX_URL", javaString(""))
             buildConfigField("String", "DEV_PLEX_TOKEN", javaString(""))
             buildConfigField("boolean", "DEV_LOGS", if (project.findProperty("DEV_LOGS") == "true") "true" else "false") // -PDEV_LOGS=true: diagnostics in a release build
-            buildConfigField("int", "SCREENSAVER_DEBUG_SECONDS", "0")
+            buildConfigField("int", "SCREENSAVER_DEBUG_SECONDS", (project.findProperty("SCREENSAVER_SECONDS") as String? ?: "0")) // -PSCREENSAVER_SECONDS=N: test builds start it after N idle s
             buildConfigField("boolean", "DEMO_MODE", "false")
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
