@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -232,8 +233,8 @@ private fun BoxScope.WelcomePage(vm: OnboardingViewModel, openEmby: () -> Unit) 
 }
 
 /**
- * `.opt` card: glass, a soft brand-tinted glow, mark, title + text. Focus = 1.06× (left
- * pivot, springFocus) + crisp white rim + white "go" chevron. Rim / glow are drawn from a
+ * `.opt` card: glass, a soft brand-tinted glow, mark, title + text. Focus = like a poster card:
+ * 1.06× from the centre (springFocus), drawn above its neighbours, crisp white rim + white "go" chevron. Rim / glow are drawn from a
  * cached brush; focus animations are layer / draw-phase only.
  */
 @Composable
@@ -250,10 +251,8 @@ private fun OptionCard(
             .onFocusChanged { val f = it.isFocused; if (f && !focused) sound.play(); focused = f }
             .onKeyEvent { keys.handle(it.nativeKeyEvent, onClick) }
             .focusable()
-            .graphicsLayer {
-                val s = scale.value; scaleX = s; scaleY = s
-                transformOrigin = TransformOrigin(0f, 0.5f)
-            }
+            .zIndex(if (focused) 1f else 0f)
+            .graphicsLayer { val s = scale.value; scaleX = s; scaleY = s }
             .size(236.dp, 156.dp)
             .drawWithCache {
                 val cr = CornerRadius(16.dp.toPx())
