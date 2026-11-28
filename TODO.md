@@ -28,7 +28,7 @@ Saved 2026-11-28. Order is the suggested order of work.
 6. **Refresh the baseline profile.** `app/src/main/baseline-prof.txt` predates the recent
    Home / player / server changes; regenerate it so cold start stays ~0.5 s.
 
-7. **Product demo video (1920×1080, with music).** Needs the user's go-ahead first: the
+7. ~~**Product demo video (1920×1080, with music).**~~ — *done (2026-11-29): `mock/video/lumenplay-demo.mp4` (84 s, music only) + `lumenplay-demo.webp` in the README.* Needs the user's go-ahead first: the
    background agent was blocked by Claude Code's auto-mode check (unattended installs on the
    stick). Options: approve the background agent, do it in the foreground step by step, or build
    it from `mock/` designs without the stick. Plan: read
@@ -42,5 +42,17 @@ Saved 2026-11-28. Order is the suggested order of work.
    with the chosen icon + github.com/ribinroy/lumenPlay. Original synthesized music (no licensing).
    Restore the stick afterwards (normal build, signed in, on Home). Output in `mock/video/`
    (MP4 + project + README). No Artifacts, no commit.
+
+8. **Release the TV web app as a browser app too ("LumenPlay Web").** — *after the `tv-web` work
+   is merged (don't build it in parallel on the same files).* Same code as `tv/web`. Plan, option C:
+   - **Hosting:** GitHub Pages (https, a "try it" link; works with Plex's https `plex.direct`
+     addresses and https Jellyfin/Emby) **and** a self-hosted package (static zip + small Docker
+     image, attached to each GitHub release next to the LG `.ipk`) for LAN http servers —
+     https pages can't call http servers (mixed content).
+   - **Browser work (~1–2 days):** mouse / touch / hover + scrolling rows; responsive layout
+     (desktop page, later phone / tablet); hls.js for the server transcode in Chrome / Firefox;
+     verify CORS against Plex / Jellyfin / Emby; tokens in browser storage.
+   - Start with mouse support + hls.js + the Pages deploy (fastest shareable link).
+   - Name: "LumenPlay Web" (no Plex / Jellyfin in the name).
 
 Then: release v0.3.3 (Emby + FLAC chime + the above).
