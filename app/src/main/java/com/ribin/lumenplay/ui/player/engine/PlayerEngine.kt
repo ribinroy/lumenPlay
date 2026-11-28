@@ -115,7 +115,10 @@ class PlayerEngine(
             .setPrioritizeTimeOverSizeThresholds(false)
             .build()
 
-        val dataSource = OkHttpDataSource.Factory(client).setDefaultRequestProperties(extraHeaders)
+        // http(s) through OkHttp; file:// for subtitles downloaded on demand (DefaultDataSource routes by scheme)
+        val dataSource = androidx.media3.datasource.DefaultDataSource.Factory(
+            context, OkHttpDataSource.Factory(client).setDefaultRequestProperties(extraHeaders),
+        )
         player = ExoPlayer.Builder(context, renderers)
             .setTrackSelector(trackSelector)
             .setLoadControl(load)

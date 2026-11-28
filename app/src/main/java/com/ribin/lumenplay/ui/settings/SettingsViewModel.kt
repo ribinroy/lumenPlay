@@ -65,6 +65,20 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     val servers: StateFlow<StoredServers?> = graph.serverStore.signedInServers
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /** OpenSubtitles key / sign-in (Settings → Subtitles → Online subtitles). */
+    val subtitleAccount: StateFlow<com.ribin.lumenplay.core.subtitles.OpenSubtitlesAccount> = graph.subtitleAccounts.account
+        .stateIn(viewModelScope, SharingStarted.Eagerly, com.ribin.lumenplay.core.subtitles.OpenSubtitlesAccount(""))
+
+    /** Check with OpenSubtitles, then save. Null = saved, else what went wrong. */
+    suspend fun saveSubtitleAccount(a: com.ribin.lumenplay.core.subtitles.OpenSubtitlesAccount): String? {
+        if (a.apiKey.isBlank()) return "Enter the API key."
+        graph.onlineSubtitles.verify(a)?.let { return it }
+        graph.subtitleAccounts.save(a)
+        return null
+    }
+
+    fun removeSubtitleAccount() { viewModelScope.launch { graph.subtitleAccounts.clear() } }
+
     val plexConnect = PlexConnect(graph, viewModelScope)
     val jellyfinConnect = JellyfinConnect(graph, viewModelScope)
 

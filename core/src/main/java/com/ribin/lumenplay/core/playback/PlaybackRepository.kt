@@ -134,7 +134,7 @@ object StreamPlanner {
                     url = PlexStreams.directPlay(base, req.source) ?: error("No playable file for this version"),
                     method = a.method,
                     isHls = false,
-                    sidecars = listOfNotNull(req.subtitle?.let { plexSidecar(base, it) }),
+                    sidecars = listOfNotNull(req.subtitle?.let { localSidecar(it) ?: plexSidecar(base, it) }),
                 )
                 else -> {
                     val offset = (req.startMs / 1000) * 1000
@@ -142,6 +142,7 @@ object StreamPlanner {
                         url = PlexStreams.transcode(base, req.item.item.id, req.source, a, req.audio, req.sessionId, offset, req.isLocal).toString(),
                         method = a.method,
                         isHls = true,
+                        sidecars = listOfNotNull(req.subtitle?.let(::localSidecar)),
                         startOffsetMs = offset,
                         seekByRestart = true,
                         sessionId = req.sessionId,
@@ -153,14 +154,14 @@ object StreamPlanner {
                     url = JellyfinStreams.directPlay(base, req.item.item.id, req.source),
                     method = a.method,
                     isHls = false,
-                    sidecars = listOfNotNull(req.subtitle?.takeIf { it.external }?.let { JellyfinStreams.subtitle(base, req.item.item.id, req.source, it) }),
+                    sidecars = listOfNotNull(req.subtitle?.takeIf { it.external }?.let { localSidecar(it) ?: JellyfinStreams.subtitle(base, req.item.item.id, req.source, it) }),
                 )
                 else -> StreamSpec(
                     url = JellyfinStreams.hls(base, req.item.item.id, req.source, a, req.audio, req.sessionId, deviceId),
                     method = a.method,
                     isHls = true,
                     sidecars = listOfNotNull(
-                        req.subtitle?.takeIf { a.burnSubtitle == null }?.let { JellyfinStreams.subtitle(base, req.item.item.id, req.source, it) },
+                        req.subtitle?.takeIf { a.burnSubtitle == null }?.let { localSidecar(it) ?: JellyfinStreams.subtitle(base, req.item.item.id, req.source, it) },
                     ),
                     sessionId = req.sessionId,
                 )
@@ -168,16 +169,23 @@ object StreamPlanner {
         }
     }
 
+    /** A subtitle file on this device (downloaded on demand): loaded as-is next to any stream. */
+    private fun localSidecar(sub: SubtitleTrack): SidecarSubtitle? {
+        val uri = sub.localUri ?: return null
+        return SidecarSubtitle(sub.id, uri, sidecarMime(sub.format), sub.language, sub.displayTitle ?: sub.title, sub.isForced)
+    }
+
+    private fun sidecarMime(f: SubtitleFormat) = when (f) {
+        SubtitleFormat.ASS, SubtitleFormat.SSA -> "text/x-ssa"
+        SubtitleFormat.VTT -> "text/vtt"
+        SubtitleFormat.TTML -> "application/ttml+xml"
+        else -> "application/x-subrip"
+    }
+
     private fun plexSidecar(base: String, sub: SubtitleTrack): SidecarSubtitle? {
         if (!sub.external || sub.format.isImage) return null
         val url = PlexStreams.externalSubtitle(base, sub) ?: return null
-        val mime = when (sub.format) {
-            SubtitleFormat.ASS, SubtitleFormat.SSA -> "text/x-ssa"
-            SubtitleFormat.VTT -> "text/vtt"
-            SubtitleFormat.TTML -> "application/ttml+xml"
-            else -> "application/x-subrip"
-        }
-        return SidecarSubtitle(sub.id, url, mime, sub.language, sub.displayTitle ?: sub.title, sub.isForced)
+        return SidecarSubtitle(sub.id, url, sidecarMime(sub.format), sub.language, sub.displayTitle ?: sub.title, sub.isForced)
     }
 }
 

@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -223,6 +224,7 @@ fun SheetRow(
     selected: Boolean? = null,
     pressed: Boolean = false,
     modifier: Modifier = Modifier,
+    glyph: PlayerGlyph? = null,
 ) {
     val bg by animateFloatAsState(if (focused) 1f else 0f, tween(110), label = "rowBg")
     val scale by animateFloatAsState(if (pressed) 0.97f else 1f, if (pressed) tween(70) else Motion.springPress(), label = "rowP")
@@ -242,6 +244,9 @@ fun SheetRow(
                     contentAlignment = Alignment.Center,
                 ) { Canvas(Modifier.size(9.dp)) { drawGlyph(PlayerGlyph.CHECK, if (focused) Color.White else LumenColors.OnLight) } }
             }
+            Spacer(Modifier.width(10.dp))
+        } else if (glyph != null) {
+            Canvas(Modifier.size(16.dp)) { drawGlyph(glyph, fg) }
             Spacer(Modifier.width(10.dp))
         }
         Txt(label, LumenType.style(12.5.sp, FontWeight.SemiBold, fg))
@@ -275,7 +280,7 @@ fun BoxScope.TrackPanel(
     ) {
         TrackColumn("Audio", audioRows, selectedAudio, if (column == 0) row else -1, pressed && column == 0, audioList, Modifier.weight(1f))
         Box(Modifier.width(1.dp).fillMaxHeight().background(Color(0x14FFFFFF)))
-        TrackColumn("Subtitles", subtitleRows, selectedSubtitle, if (column == 1) row else -1, pressed && column == 1, subtitleList, Modifier.weight(1f))
+        TrackColumn("Subtitles", subtitleRows, selectedSubtitle, if (column == 1) row else -1, pressed && column == 1, subtitleList, Modifier.weight(1f), footer = "Search online…")
     }
 }
 
@@ -283,6 +288,8 @@ fun BoxScope.TrackPanel(
 private fun TrackColumn(
     title: String, rows: List<Pair<String, String?>>, selected: Int, focusedRow: Int, pressed: Boolean,
     state: LazyListState, modifier: Modifier,
+    /** An action row after the tracks (Subtitles → "Search online…"); focused as row [rows].size. */
+    footer: String? = null,
 ) {
     Column(modifier) {
         Txt(title.uppercase(), LumenType.Label, Modifier.padding(start = 8.dp, bottom = 10.dp))
@@ -292,6 +299,10 @@ private fun TrackColumn(
         LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(2.dp), userScrollEnabled = false) {
             itemsIndexed(rows) { i, r ->
                 SheetRow(r.first, r.second, focused = i == focusedRow, selected = i == selected, pressed = pressed && i == focusedRow)
+            }
+            if (footer != null) item {
+                val i = rows.size
+                SheetRow(footer, "OpenSubtitles", focused = i == focusedRow, pressed = pressed && i == focusedRow, glyph = PlayerGlyph.SEARCH)
             }
         }
     }
@@ -388,4 +399,93 @@ fun BoxScope.SleepPanel(open: Boolean, rows: List<String>, selected: Int, row: I
             SheetRow(label, focused = i == row, selected = i == selected, pressed = pressed && i == row)
         }
     }
+}
+
+/**
+ * Subtitles → "Search online…" (OpenSubtitles): the track sheet's glass, same place and size.
+ * Results show language + tags on top, the release name below (to match the file's version).
+ * [row] = focused result (or the single action row when there are none).
+ */
+@Composable
+fun BoxScope.SubtitleSearchPanel(state: SubtitleSearchUi?, row: Int, pressed: Boolean, list: LazyListState) {
+    val p by animateFloatAsState(if (state != null) 1f else 0f, tween(if (state != null) 200 else 160, easing = if (state != null) Motion.EaseOut else Motion.EaseIn), label = "subSearch")
+    if (p <= 0.001f) return
+    val held = remember { arrayOfNulls<SubtitleSearchUi>(1) }
+    if (state != null) held[0] = state
+    val s = held[0] ?: return
+    Box(Modifier.matchParentSize().graphicsLayer { alpha = p }.background(Color(0x99000000)))
+    Column(
+        Modifier.align(Alignment.BottomCenter).padding(bottom = 56.dp).width(640.dp).height(300.dp)
+            .graphicsLayer { alpha = p; translationY = (1f - p) * 24.dp.toPx() }
+            .background(SheetBrush, SheetShape).border(1.dp, Color(0x24FFFFFF), SheetShape)
+            .padding(horizontal = 14.dp, vertical = 16.dp),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Txt("FIND SUBTITLES", LumenType.Label)
+            Spacer(Modifier.weight(1f))
+            Txt("${s.languages} · OpenSubtitles", LumenType.style(10.5.sp, FontWeight.SemiBold, LumenColors.Muted2))
+        }
+        s.downloadError?.let {
+            Txt(it, LumenType.style(11.sp, FontWeight.SemiBold, Color(0xFFE5866B)), Modifier.padding(start = 8.dp, bottom = 8.dp), maxLines = 2)
+        }
+        when {
+            s.loading -> Row(Modifier.padding(start = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                val t = rememberInfiniteTransition(label = "ssT")
+                val rot by t.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "ssR")
+                Canvas(Modifier.size(14.dp).graphicsLayer { rotationZ = rot }) {
+                    drawArc(Color.White.copy(alpha = 0.8f), 0f, 270f, false, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+                }
+                Spacer(Modifier.width(10.dp))
+                Txt("Searching…", LumenType.style(12.sp, FontWeight.SemiBold, LumenColors.Text2))
+            }
+            s.results.isEmpty() -> {
+                Txt(
+                    if (s.needsKey) "Add your OpenSubtitles API key in Settings → Subtitles → Online subtitles to search from here." else s.error ?: "Nothing found.",
+                    LumenType.style(12.sp, FontWeight.Medium, Color(0xFFAEB6C4), lineHeight = 17.sp),
+                    Modifier.padding(start = 8.dp, end = 8.dp, bottom = 14.dp), maxLines = 3,
+                )
+                SheetRow(if (s.needsKey) "Back" else "Search again", focused = true, pressed = pressed)
+            }
+            else -> LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(2.dp), userScrollEnabled = false) {
+                itemsIndexed(s.results, key = { _, r -> r.fileId }) { i, r ->
+                    ResultRow(r, focused = i == row, pressed = pressed && i == row, downloading = s.downloading == r.fileId)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ResultRow(r: com.ribin.lumenplay.core.subtitles.OnlineSubtitle, focused: Boolean, pressed: Boolean, downloading: Boolean) {
+    val bg by animateFloatAsState(if (focused) 1f else 0f, tween(110), label = "resBg")
+    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, if (pressed) tween(70) else Motion.springPress(), label = "resP")
+    val fg by animateColorAsState(if (focused) LumenColors.OnLight else Color(0xFFE6EAF2), tween(110), label = "resFg")
+    val shape = RoundedCornerShape(11.dp)
+    val lang = r.language?.let { com.ribin.lumenplay.core.prefs.Languages.name(it) } ?: r.languageCode
+    val tags = if (downloading) "Downloading…" else listOfNotNull(
+        "SDH".takeIf { r.hearingImpaired },
+        "Foreign parts".takeIf { r.foreignPartsOnly },
+        "AI translated".takeIf { r.machineTranslated },
+        "Trusted".takeIf { r.trusted },
+        r.fps?.let { "%.3f fps".format(java.util.Locale.US, it).replace(".000", "") },
+        "${compactCount(r.downloads)} downloads",
+    ).joinToString(" · ")
+    Column(
+        Modifier.fillMaxWidth().height(46.dp).graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(shape).background(Color.White.copy(alpha = 0.92f * bg), shape).padding(horizontal = 12.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Txt(lang, LumenType.style(12.5.sp, FontWeight.SemiBold, fg))
+            Txt("  $tags", LumenType.style(11.sp, FontWeight.Medium, fg.copy(alpha = fg.alpha * 0.62f)))
+        }
+        Txt(r.release, LumenType.style(10.5.sp, FontWeight.Medium, fg.copy(alpha = fg.alpha * 0.7f)), Modifier.padding(top = 1.dp))
+    }
+}
+
+/** 1234 → "1.2k". */
+private fun compactCount(n: Int): String = when {
+    n >= 1_000_000 -> "%.1fM".format(java.util.Locale.US, n / 1_000_000f).replace(".0M", "M")
+    n >= 1_000 -> "%.1fk".format(java.util.Locale.US, n / 1_000f).replace(".0k", "k")
+    else -> n.toString()
 }

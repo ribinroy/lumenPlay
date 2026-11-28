@@ -91,6 +91,7 @@ object TrackPicker {
     fun subtitleLabel(t: SubtitleTrack): Pair<String, String?> {
         val lang = langName(t.language, t.languageName) ?: t.title ?: "Subtitles"
         val tag = when {
+            t.isLocal -> if (t.isHearingImpaired) "SDH · Downloaded" else "Downloaded"
             t.isForced -> "Forced"
             t.isHearingImpaired -> "SDH"
             else -> t.format.takeIf { it != SubtitleFormat.OTHER }?.name?.replace("_", " ")

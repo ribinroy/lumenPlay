@@ -105,7 +105,14 @@ data class SubtitleTrack(
     val externalPath: String? = null,
     /** Jellyfin: the server-side stream index. */
     val serverIndex: Int? = null,
-)
+    /**
+     * A file on THIS device (downloaded on demand, e.g. from OpenSubtitles): a `file://` URI.
+     * Always a sidecar the player renders itself, whatever the play method — never burned in.
+     */
+    val localUri: String? = null,
+) {
+    val isLocal: Boolean get() = localUri != null
+}
 
 data class Chapter(val title: String?, val startMs: Long, val endMs: Long, val thumbPath: String? = null)
 

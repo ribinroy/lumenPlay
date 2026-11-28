@@ -11,7 +11,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 
 /** Player glyphs, drawn from the mock's 24×24 SVG paths (no icon fonts / vector assets). */
-enum class PlayerGlyph { PLAY, PAUSE, SKIP_BACK, SKIP_FWD, AUDIO, SUBTITLES, CHECK, NEXT, MOON }
+enum class PlayerGlyph { PLAY, PAUSE, SKIP_BACK, SKIP_FWD, AUDIO, SUBTITLES, CHECK, NEXT, MOON, SEARCH }
 
 fun DrawScope.drawGlyph(g: PlayerGlyph, c: Color) {
     val s = size.width / 24f
@@ -55,6 +55,12 @@ fun DrawScope.drawGlyph(g: PlayerGlyph, c: Color) {
             val disc = Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset(12f * s, 12.5f * s), 8.5f * s)) }
             val cut = Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset(17.5f * s, 7.5f * s), 7f * s)) }
             drawPath(Path.combine(androidx.compose.ui.graphics.PathOperation.Difference, disc, cut), c)
+        }
+        // circle c(10.5,10.5) r6.5 + "M15.5 15.5l4.5 4.5"
+        PlayerGlyph.SEARCH -> {
+            val st = Stroke(2.4f * s, cap = StrokeCap.Round)
+            drawCircle(c, 6.5f * s, Offset(10.5f * s, 10.5f * s), style = st)
+            drawLine(c, Offset(15.5f * s, 15.5f * s), Offset(20f * s, 20f * s), st.width, StrokeCap.Round)
         }
         PlayerGlyph.NEXT -> {
             drawPath(Path().apply { moveTo(5f * s, 5f * s); lineTo(5f * s, 19f * s); lineTo(16f * s, 12f * s); close() }, c)

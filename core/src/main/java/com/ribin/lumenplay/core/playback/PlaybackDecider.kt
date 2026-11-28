@@ -234,6 +234,7 @@ object PlaybackDecider {
     /** Whether the selected subtitle must be burned into the video for [method]. */
     fun needsBurn(input: DecisionInput, method: PlayMethod): Boolean {
         val s = input.subtitle ?: return false
+        if (s.isLocal) return false // the server has never seen this file
         val byPolicy = when (input.subtitlePrefs.burnIn) {
             BurnInPolicy.ALWAYS -> true
             BurnInPolicy.COMPLEX -> s.format.isImage || s.format.isStyled

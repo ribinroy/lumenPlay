@@ -172,8 +172,8 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
     val timeFmt = remember { android.text.format.DateFormat.getTimeFormat(ctx) }
 
     // ── OSD auto-hide: 4 s idle while playing (paused, panels and scrubs keep it up) ─────
-    LaunchedEffect(osd.visible, osd.touchedAt, playing, osd.panel, osd.sleepRow, osd.scrubMs, ui.phase) {
-        if (!osd.visible || !playing || osd.panel != null || osd.sleepRow != null || osd.scrubMs != null || ui.phase != PlayerPhase.PLAYING) return@LaunchedEffect
+    LaunchedEffect(osd.visible, osd.touchedAt, playing, osd.panel, osd.sleepRow, osd.searchRow, osd.scrubMs, ui.phase) {
+        if (!osd.visible || !playing || osd.panel != null || osd.sleepRow != null || osd.searchRow != null || osd.scrubMs != null || ui.phase != PlayerPhase.PLAYING) return@LaunchedEffect
         delay(4000)
         osd.visible = false
     }
@@ -187,6 +187,10 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
         osd.visible = false
         delay(400)
         if (!exitFlag[0]) { exitFlag[0] = true; onHome() }
+    }
+    // the subtitle search sheet closed itself (subtitle added, next episode): drop its focus
+    LaunchedEffect(ui.subSearch == null) {
+        if (ui.subSearch == null && osd.searchRow != null) { osd.searchRow = null; osd.touch() }
     }
     // a skip button / up-next card that disappears can't keep focus
     LaunchedEffect(ui.skip, ui.upNext != null) {
@@ -207,10 +211,11 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
 
     val audioList = rememberLazyListState()
     val subList = rememberLazyListState()
+    val searchList = rememberLazyListState()
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
-    val keys = KeyHandler(vm, ui, osd, position, playWhenReady, sound::play, exitOnce, scope, audioList, subList)
+    val keys = KeyHandler(vm, ui, osd, position, playWhenReady, sound::play, exitOnce, scope, audioList, subList, searchList)
     BackHandler { keys.back() }
 
     Box(
@@ -248,7 +253,7 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
             sleepOn = ui.sleep != com.ribin.lumenplay.core.playback.SleepOption.OFF,
         )
         val osdOn = ui.phase == PlayerPhase.PLAYING || ui.phase == PlayerPhase.LOADING
-        val sheetOpen = osd.panel != null || osd.sleepRow != null
+        val sheetOpen = osd.panel != null || osd.sleepRow != null || osd.searchRow != null
         if (osdOn) Osd(frame, shownA.value, riseA.value, osd.slot.takeIf { osd.visible && !sheetOpen }, osd.pressed.takeIf { !sheetOpen }, vm.thumbnails)
 
         val skipShown = ui.phase == PlayerPhase.PLAYING && ui.skip != null && (ui.skipInWindow || osd.visible)
@@ -275,6 +280,12 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
             pressed = osd.pressed != null && osd.panel != null,
             audioList = audioList,
             subtitleList = subList,
+        )
+        SubtitleSearchPanel(
+            state = ui.subSearch.takeIf { osd.searchRow != null },
+            row = osd.searchRow ?: 0,
+            pressed = osd.pressed != null && osd.searchRow != null,
+            list = searchList,
         )
         SleepPanel(
             open = osd.sleepRow != null,
@@ -309,6 +320,8 @@ class OsdState {
     var panel by mutableStateOf<Int?>(null)
     /** Sleep sheet focused row (null = closed). */
     var sleepRow by mutableStateOf<Int?>(null)
+    /** Subtitle search sheet focused row (null = closed). */
+    var searchRow by mutableStateOf<Int?>(null)
     var panelRow by mutableIntStateOf(0)
     var promptRow by mutableIntStateOf(0)
     var pulse by mutableIntStateOf(0)
@@ -351,6 +364,7 @@ private class KeyHandler(
     private val scope: kotlinx.coroutines.CoroutineScope,
     private val audioList: LazyListState,
     private val subList: LazyListState,
+    private val searchList: LazyListState,
 ) {
     private val skipVisible get() = ui.phase == PlayerPhase.PLAYING && ui.skip != null && (ui.skipInWindow || osd.visible)
     private val upNextVisible get() = ui.phase == PlayerPhase.PLAYING && ui.upNext != null
@@ -398,6 +412,7 @@ private class KeyHandler(
             PlayerPhase.ERROR, PlayerPhase.ENDED -> return true
             else -> Unit
         }
+        osd.searchRow?.let { r -> searchKey(code, r); return true }
         osd.panel?.let { col -> panelKey(code, col); return true }
         osd.sleepRow?.let { r ->
             when (code) {
@@ -466,7 +481,7 @@ private class KeyHandler(
 
     private fun pressedTarget(): Slot? = when {
         ui.phase != PlayerPhase.PLAYING -> Slot.PLAY
-        osd.panel != null || osd.sleepRow != null -> Slot.PLAY
+        osd.panel != null || osd.sleepRow != null || osd.searchRow != null -> Slot.PLAY
         osd.visible -> osd.slot
         else -> null
     }
@@ -544,6 +559,7 @@ private class KeyHandler(
             PlayerPhase.LOADING -> return
             PlayerPhase.PLAYING -> Unit
         }
+        osd.searchRow?.let { r -> searchSelect(r); return }
         osd.panel?.let { col -> panelSelect(col); return }
         osd.sleepRow?.let { r ->
             vm.setSleep(SLEEP_OPTIONS[r])
@@ -581,6 +597,7 @@ private class KeyHandler(
     fun back() {
         when {
             ui.phase == PlayerPhase.ASK_RESUME || ui.phase == PlayerPhase.ERROR || ui.phase == PlayerPhase.ENDED -> exit()
+            osd.searchRow != null -> closeSearch()
             osd.panel != null -> { osd.panel = null; osd.touch() }
             osd.sleepRow != null -> { osd.sleepRow = null; osd.touch() }
             osd.scrubMs != null -> { osd.commitJob?.cancel(); osd.scrubMs = null; osd.clearPreview(); osd.touch() }
@@ -592,7 +609,10 @@ private class KeyHandler(
 
     // ── track sheet ───────────────────────────────────────────────────────────────────
 
-    private fun rows(col: Int) = if (col == 0) ui.audioTracks.size else ui.subtitleTracks.size + 1
+    /** Subtitles: "Off", the tracks, then "Search online…". */
+    private fun rows(col: Int) = if (col == 0) ui.audioTracks.size else ui.subtitleTracks.size + 2
+
+    private val searchOnlineRow get() = ui.subtitleTracks.size + 1
 
     private fun selectedRow(col: Int) =
         if (col == 0) ui.audioTracks.indexOfFirst { it.id == ui.audio?.id }.coerceAtLeast(0)
@@ -624,12 +644,61 @@ private class KeyHandler(
 
     private fun panelSelect(col: Int) {
         if (col == 0) ui.audioTracks.getOrNull(osd.panelRow)?.let(vm::selectAudio)
-        else {
+        else if (osd.panelRow == searchOnlineRow) {
+            vm.openSubtitleSearch()
+            osd.panel = null
+            osd.searchRow = 0
+            scope.launch { searchList.scrollToItem(0) }
+            chime()
+            return
+        } else {
             val t: SubtitleTrack? = if (osd.panelRow == 0) null else ui.subtitleTracks.getOrNull(osd.panelRow - 1)
             vm.selectSubtitle(t)
         }
         // let the check mark animate, then close
         scope.launch { delay(320); osd.panel = null; osd.touch() }
+    }
+
+    // ── subtitle search sheet ─────────────────────────────────────────────────────────
+
+    private fun searchKey(code: Int, r: Int) {
+        val n = ui.subSearch?.results?.size ?: 0
+        when (code) {
+            KeyEvent.KEYCODE_DPAD_UP -> if (r > 0) { osd.searchRow = r - 1; chime(); scrollSearch(r - 1) }
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (r < n - 1) { osd.searchRow = r + 1; chime(); scrollSearch(r + 1) }
+        }
+    }
+
+    private fun searchSelect(r: Int) {
+        val s = ui.subSearch ?: return
+        when {
+            s.loading -> Unit
+            s.results.isEmpty() -> if (s.needsKey) closeSearch() else vm.openSubtitleSearch()
+            else -> s.results.getOrNull(r)?.let(vm::downloadSubtitle)
+        }
+    }
+
+    /** Back from the search: to the track sheet, on "Search online…". */
+    private fun closeSearch() {
+        vm.closeSubtitleSearch()
+        osd.searchRow = null
+        osd.panel = 1
+        osd.panelRow = searchOnlineRow
+        scroll(1, osd.panelRow, animate = false)
+        osd.touch()
+    }
+
+    private fun scrollSearch(row: Int) {
+        scope.launch {
+            val first = searchList.firstVisibleItemIndex
+            val visible = 5
+            val target = when {
+                row < first -> row
+                row >= first + visible -> row - visible + 1
+                else -> return@launch
+            }
+            searchList.animateScrollToItem(target)
+        }
     }
 
     private fun scroll(col: Int, row: Int, animate: Boolean = true) {

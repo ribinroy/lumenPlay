@@ -50,6 +50,9 @@ object SettingsCatalog {
     const val ACTION_RESET_HOME_ROWS = "action.reset_home_rows"
     const val ACTION_DIAGNOSTICS = "action.diagnostics"
     const val LOCKED_PLEX_WRITES = "locked.plex_writes"
+    const val ACTION_OPENSUBTITLES_KEY = "action.opensubtitles_key"
+    const val ACTION_OPENSUBTITLES_LOGIN = "action.opensubtitles_login"
+    const val ACTION_OPENSUBTITLES_REMOVE = "action.opensubtitles_remove"
     private const val PROFILES_HEADER = "profiles"
 
     private fun h(id: String, title: String) = SettingItem.Header("h.$id", title)
@@ -145,6 +148,11 @@ object SettingsCatalog {
         h("burn", "Compatibility"),
         s(Prefs.SUB_BURN_IN, "Burn in subtitles", "Have the server draw subtitles into the video (PGS, VobSub, styled ASS).",
             "Plex “Burn subtitles” · Jellyfin “Burn subtitles”"),
+        h("online", "Online subtitles"),
+        SettingItem.Action(ACTION_OPENSUBTITLES_KEY, "OpenSubtitles API key",
+            "Lets the player search for subtitles a file doesn't have. Free key: opensubtitles.com → API consumers."),
+        SettingItem.Action(ACTION_OPENSUBTITLES_LOGIN, "OpenSubtitles sign-in", "Optional — more downloads per day than without an account."),
+        SettingItem.Action(ACTION_OPENSUBTITLES_REMOVE, "Remove OpenSubtitles account", "Downloaded subtitles stay on this device.", destructive = true),
     )
 
     val DISPLAY: List<SettingItem> = listOf(

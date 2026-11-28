@@ -213,6 +213,83 @@ fun BoxScope.AddressSheet(
     }
 }
 
+/** One field of a [FieldsSheet]. */
+data class SheetField(val label: String, val placeholder: String, val initial: String = "", val secret: Boolean = false)
+
+/**
+ * A few labelled text fields + a submit button (OpenSubtitles key / sign-in). The TV keyboard
+ * opens on the focused field; its Next / Done keys move on and submit. [onSubmit] returns null
+ * when done (the sheet closes) or an error to show.
+ */
+@Composable
+fun BoxScope.FieldsSheet(
+    title: String,
+    hint: String,
+    fields: List<SheetField>,
+    submitLabel: String,
+    onSubmit: suspend (List<String>) -> String?,
+    onClose: () -> Unit,
+) {
+    val values = remember { androidx.compose.runtime.mutableStateListOf(*fields.map { it.initial }.toTypedArray()) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val requesters = remember { fields.map { FocusRequester() } }
+    LaunchedEffect(Unit) { runCatching { requesters.first().requestFocus() } }
+    val submit: () -> Unit = {
+        if (!busy) {
+            busy = true; error = null
+            scope.launch {
+                val e = onSubmit(values.toList())
+                busy = false
+                if (e == null) onClose() else error = e
+            }
+        }
+    }
+    SideSheet(title, hint, onClose, width = 380.dp) {
+        val shape = RoundedCornerShape(10.dp)
+        fields.forEachIndexed { i, f ->
+            Txt(f.label.uppercase(), LumenType.Label, Modifier.padding(start = 2.dp, bottom = 6.dp, top = if (i == 0) 0.dp else 12.dp))
+            val last = i == fields.lastIndex
+            BasicTextField(
+                value = values[i],
+                onValueChange = { values[i] = it.take(200) },
+                singleLine = true,
+                textStyle = LumenType.style(14.sp, FontWeight.SemiBold, LumenColors.Text),
+                cursorBrush = SolidColor(LumenColors.Accent),
+                visualTransformation = if (f.secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = if (f.secret) KeyboardType.Password else KeyboardType.Ascii,
+                    imeAction = if (last) ImeAction.Done else ImeAction.Next,
+                    autoCorrect = false,
+                ),
+                keyboardActions = KeyboardActions(
+                    onNext = { runCatching { requesters[i + 1].requestFocus() } },
+                    onDone = { submit() },
+                ),
+                modifier = Modifier
+                    .focusRequester(requesters[i])
+                    .fillMaxWidth()
+                    .height(40.dp)
+                    .background(Color(0x14FFFFFF), shape)
+                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                decorationBox = { inner ->
+                    Box {
+                        if (values[i].isEmpty()) Txt(f.placeholder, LumenType.style(14.sp, FontWeight.Medium, Color(0x668A93A6)))
+                        inner()
+                    }
+                },
+            )
+        }
+        VSpace(14.dp)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PillButton(if (busy) "Checking…" else submitLabel, onClick = submit)
+            PillButton("Cancel", onClick = onClose)
+        }
+        if (error != null) Txt(error!!, SK.Body.copy(color = SK.Danger), Modifier.padding(top = 12.dp), maxLines = 3)
+    }
+}
+
 /** Read-only text pages (Diagnostics, licences): label/value lines in a scrolling list. */
 @Composable
 fun BoxScope.InfoSheet(title: String, subtitle: String?, lines: List<Pair<String, String>>, onClose: () -> Unit) {

@@ -44,7 +44,9 @@ import com.ribin.lumenplay.core.playback.TechLines
 import com.ribin.lumenplay.core.playback.TrackPicker
 import com.ribin.lumenplay.core.playback.UpNextPolicy
 import com.ribin.lumenplay.core.prefs.AppSettings
+import com.ribin.lumenplay.core.prefs.Languages
 import com.ribin.lumenplay.core.prefs.ResumeMode
+import com.ribin.lumenplay.core.subtitles.OpenSubtitlesException
 import com.ribin.lumenplay.ui.nav.Routes
 import com.ribin.lumenplay.ui.player.engine.DeviceCapsProbe
 import com.ribin.lumenplay.ui.player.engine.PlayerEngine
@@ -68,6 +70,22 @@ import java.util.UUID
 enum class PlayerPhase { LOADING, ASK_RESUME, PLAYING, ERROR, ENDED }
 
 data class UpNextUi(val item: MediaItem, val totalMs: Long, val remainingMs: Long, val counting: Boolean)
+
+/** Subtitles → "Search online…" sheet (OpenSubtitles). */
+data class SubtitleSearchUi(
+    /** "English · German" — the languages searched. */
+    val languages: String,
+    val loading: Boolean = true,
+    val results: List<com.ribin.lumenplay.core.subtitles.OnlineSubtitle> = emptyList(),
+    /** Search failed / nothing to search with (results stay empty). */
+    val error: String? = null,
+    /** No API key yet: the sheet points to Settings. */
+    val needsKey: Boolean = false,
+    /** A download that failed (the results stay up). */
+    val downloadError: String? = null,
+    /** File being downloaded (its row shows progress; other picks wait). */
+    val downloading: Long? = null,
+)
 
 data class PlayerUi(
     val phase: PlayerPhase = PlayerPhase.LOADING,
@@ -102,6 +120,8 @@ data class PlayerUi(
     val sleepLeftMs: Long? = null,
     /** The sleep timer ran out: playback paused, the screen goes back to Home. */
     val sleepExpired: Boolean = false,
+    /** Open "Search online" subtitle sheet (null = closed). */
+    val subSearch: SubtitleSearchUi? = null,
 )
 
 /**
@@ -235,7 +255,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         val watchedSomewhere = graph.settings.state.value.home.watchedAnywhere &&
             (listOf(local) + others).any { com.ribin.lumenplay.core.resume.WatchedAnywhere.watched(it, book) }
         val loaded = fromServer.copy(item = if (watchedSomewhere) crossed.copy(played = true, resumePositionMs = 0L) else crossed)
-        val src = pickSource(loaded) ?: return null
+        val src = pickSource(loaded)?.let { withDownloaded(it, loaded.item) } ?: return null
         val a = TrackPicker.audio(src.audio, settings.audio, Locale.getDefault().language)
         val sub = TrackPicker.subtitle(src.subtitles, a, settings.subtitles, Locale.getDefault().language)
         return Resolved(loaded, src, a, sub)
@@ -272,6 +292,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
                 subtitleTrack = subtitle,
                 chapters = loaded.chapters,
                 durationMs = duration,
+                subSearch = null,
             )
         }
         thumbnails?.close()
@@ -374,6 +395,12 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         if (!auto) e.player.seekToNextMediaItem()
         e.dropPlayed()
         if (BuildConfig.DEV_LOGS) Log.i(TAG, "next episode from the pre-buffer (${if (auto) "auto" else "Up Next"})")
+    }
+
+    /** [src] plus the subtitles downloaded earlier for this title (files on this device). */
+    private fun withDownloaded(src: PlaybackSource, m: MediaItem): PlaybackSource {
+        val saved = runCatching { graph.onlineSubtitles.saved(m) }.getOrNull().orEmpty()
+        return if (saved.isEmpty()) src else src.copy(subtitles = src.subtitles + saved.filter { s -> src.subtitles.none { it.id == s.id } })
     }
 
     /** Best version for this device: one that direct-plays, then the tallest picture. */
@@ -690,6 +717,59 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         subtitle = t
         _ui.update { it.copy(subtitleTrack = t) }
         applyOrReload()
+    }
+
+    // ── on-demand subtitles (OpenSubtitles; files stay on this device) ────────────────
+
+    private var subSearchJob: Job? = null
+
+    /** Subtitles → "Search online…": search in the preferred subtitle languages. */
+    fun openSubtitleSearch() {
+        val m = item?.item ?: return
+        val langs = Languages.effective(settings.subtitles.languages, Locale.getDefault().language).ifEmpty { listOf("eng") }
+        _ui.update { it.copy(subSearch = SubtitleSearchUi(languages = langs.joinToString(" · ") { l -> Languages.name(l) })) }
+        subSearchJob?.cancel()
+        subSearchJob = viewModelScope.launch {
+            val res = runCatching { graph.onlineSubtitles.search(m, langs) }
+            if (item?.item?.key != m.key) return@launch
+            _ui.update { cur ->
+                val s = cur.subSearch ?: return@update cur
+                cur.copy(subSearch = res.fold(
+                    { found -> s.copy(loading = false, results = found, error = if (found.isEmpty()) "Nothing found for this title in ${s.languages}." else null) },
+                    { e ->
+                        if (BuildConfig.DEV_LOGS) Log.w(TAG, "subtitle search failed", e)
+                        val noKey = (e as? OpenSubtitlesException)?.kind == OpenSubtitlesException.Kind.NO_KEY
+                        s.copy(loading = false, needsKey = noKey, error = e.message ?: "Couldn't search for subtitles.")
+                    },
+                ))
+            }
+        }
+    }
+
+    fun closeSubtitleSearch() {
+        subSearchJob?.cancel()
+        _ui.update { it.copy(subSearch = null) }
+    }
+
+    /** Download [r], add it to this title's subtitles and switch to it. */
+    fun downloadSubtitle(r: com.ribin.lumenplay.core.subtitles.OnlineSubtitle) {
+        val m = item?.item ?: return
+        val s0 = _ui.value.subSearch ?: return
+        if (s0.downloading != null) return
+        _ui.update { it.copy(subSearch = s0.copy(downloading = r.fileId, downloadError = null)) }
+        subSearchJob = viewModelScope.launch {
+            val res = runCatching { graph.onlineSubtitles.download(m, r) }
+            if (item?.item?.key != m.key) return@launch
+            res.onSuccess { t ->
+                source?.let { src -> source = src.copy(subtitles = src.subtitles.filterNot { it.id == t.id } + t) }
+                _ui.update { it.copy(subtitleTracks = source?.subtitles.orEmpty(), subSearch = null) }
+                selectSubtitle(t)
+                notice("Subtitles added — ${TrackPicker.subtitleLabel(t).first}")
+            }.onFailure { e ->
+                if (BuildConfig.DEV_LOGS) Log.w(TAG, "subtitle download failed", e)
+                _ui.update { cur -> cur.copy(subSearch = cur.subSearch?.copy(downloading = null, downloadError = e.message ?: "Download failed.")) }
+            }
+        }
     }
 
     /** Switch inside the current stream when it can (direct play), else re-plan at this position. */
