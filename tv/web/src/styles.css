@@ -309,3 +309,11 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .sheet-error.top { margin: 0 0 20px; }
 .sheet-error:empty { display: none; }
 .sheet-hint { margin-top: 28px; font-size: 21px; font-weight: 500; color: var(--muted2); }
+
+/* ── pointer (LG Magic Remote / mouse, ui/pointer.ts): hover = focus, so no :hover styles ── */
+html { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+input { -webkit-user-select: text; user-select: text; }
+img, svg { -webkit-user-drag: none; }
+.pointer-on body { cursor: default; }
+.rail.above { pointer-events: none; } /* faded rails can't be hovered */
+.pointer-on .osd-on .osd { pointer-events: auto; } /* OSD controls take clicks while shown */

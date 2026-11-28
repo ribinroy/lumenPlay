@@ -187,6 +187,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
         default: return false;
       }
     },
+    pointerMove() { showOsd(); },
     destroy() {
       if (started) report("stop");
       if (osdTimer) clearTimeout(osdTimer);

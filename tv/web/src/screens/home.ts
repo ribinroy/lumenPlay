@@ -41,12 +41,13 @@ export function homeScreen(app: App): Screen {
   let heroTimer: ReturnType<typeof setTimeout> | undefined;
   let loading = false;
 
-  const focus = new Focus(el, (f) => onFocus(f));
+  const focus = new Focus(el, (f, fromPointer) => onFocus(f, fromPointer));
 
-  function onFocus(f: HTMLElement): void {
+  function onFocus(f: HTMLElement, fromPointer = false): void {
     const item = items.get(f);
     const rowEl = f.closest(".rail") as HTMLElement | null;
-    if (rowEl) {
+    if (rowEl && fromPointer) pointerScroll(f, rowEl);
+    else if (rowEl) {
       // vertical: the focused rail's title sits at ROW_TOP; horizontal: the focused card stays left
       rails.style.transform = `translate3d(0, ${ROW_TOP - rowEl.offsetTop}px, 0)`;
       const track = rowEl.querySelector(".track") as HTMLElement;
@@ -59,7 +60,7 @@ export function homeScreen(app: App): Screen {
         if (r === rowEl) above = false;
         r.classList.toggle("above", above);
       }
-    } else {
+    } else if (!fromPointer) {
       const firstRail = rails.firstElementChild as HTMLElement | null;
       rails.style.transform = `translate3d(0, ${ROW_TOP - (firstRail ? firstRail.offsetTop : 0)}px, 0)`;
       el.classList.remove("in-rails");
@@ -70,6 +71,28 @@ export function homeScreen(app: App): Screen {
       if (heroTimer) clearTimeout(heroTimer);
       heroTimer = setTimeout(() => hero(item), 120);
     }
+  }
+
+  /**
+   * Pointer hover: the card stays under the pointer — a rail / row slides only to bring a card
+   * that is partly off screen into view (then as the remote would, per axis).
+   */
+  function pointerScroll(f: HTMLElement, rowEl: HTMLElement): void {
+    const box = el.getBoundingClientRect();
+    const r = f.getBoundingClientRect();
+    if (r.top < box.top || r.bottom > box.bottom) {
+      rails.style.transform = `translate3d(0, ${ROW_TOP - rowEl.offsetTop}px, 0)`;
+      for (let n = rails.firstElementChild, above = true; n; n = n.nextElementSibling) {
+        if (n === rowEl) above = false;
+        n.classList.toggle("above", above);
+      }
+    }
+    if (r.left < box.left || r.right > box.right) {
+      const track = rowEl.querySelector(".track") as HTMLElement;
+      const x = r.left < box.left ? f.offsetLeft - 96 : f.offsetLeft + f.offsetWidth - (1920 - 96);
+      track.style.transform = `translate3d(${-Math.max(0, x)}px, 0, 0)`;
+    }
+    el.classList.add("in-rails");
   }
 
   function hero(item: MediaItem): void {

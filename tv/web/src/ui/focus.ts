@@ -37,11 +37,29 @@ export function next(nodes: Node[], from: Node, dir: Dir, memory: Record<string,
   return best;
 }
 
+/** Each root's (latest) Focus engine, for the pointer (ui/pointer.ts). */
+const engines = new WeakMap<Element, Focus>();
+
 export class Focus {
   private current: HTMLElement | null = null;
   private memory: Record<string, number> = {};
 
-  constructor(private root: HTMLElement, private onChange?: (el: HTMLElement) => void) {}
+  /** [onChange]'s fromPointer = the pointer hovered / clicked it (not an arrow key). */
+  constructor(private root: HTMLElement, private onChange?: (el: HTMLElement, fromPointer: boolean) => void) {
+    engines.set(root, this);
+  }
+
+  /** The Focus engine nearest above [el] (a sheet's own engine inside it), null = none. */
+  static of(el: Element): Focus | null {
+    for (let n: Element | null = el; n; n = n.parentElement) {
+      const f = engines.get(n);
+      if (f) return f;
+    }
+    return null;
+  }
+
+  /** Whether [el] is one of this engine's focusable elements now. */
+  has(el: HTMLElement): boolean { return this.elements().indexOf(el) >= 0; }
 
   get element(): HTMLElement | null { return this.current && this.root.contains(this.current) ? this.current : null; }
 
@@ -58,7 +76,7 @@ export class Focus {
     return { row, index: all.filter((e) => e.getAttribute("data-row") === row).indexOf(el), x: r.left, w: r.width };
   }
 
-  set(el: HTMLElement | null): void {
+  set(el: HTMLElement | null, fromPointer = false): void {
     if (!el) return;
     if (this.current && this.current !== el) this.current.classList.remove("focused");
     this.current = el;
@@ -66,7 +84,7 @@ export class Focus {
     const all = this.elements();
     const n = this.nodeOf(el, all);
     this.memory[n.row] = n.index;
-    this.onChange?.(el);
+    this.onChange?.(el, fromPointer);
   }
 
   /** Focus the first element of [row] (or the first focusable at all). */

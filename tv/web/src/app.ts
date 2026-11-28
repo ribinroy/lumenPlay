@@ -4,6 +4,8 @@ import { apiFor, type Api } from "./library";
 import { deviceName, exitApp, type Action } from "./platform";
 import { Store } from "./store";
 import { clear } from "./ui/dom";
+import { Focus } from "./ui/focus";
+import { focusableAt } from "./ui/pointer";
 
 export const VERSION = "0.1.0";
 
@@ -15,6 +17,8 @@ export interface Screen {
   enter?(): void;
   /** Removed for good. */
   destroy?(): void;
+  /** The pointer moved (Magic Remote / mouse): e.g. the player shows its OSD. */
+  pointerMove?(): void;
 }
 
 export class App {
@@ -59,6 +63,24 @@ export class App {
     clear(this.root);
     this.root.appendChild(s.el);
     s.enter?.();
+  }
+
+  /** Pointer moved over the app (ui/pointer.ts). */
+  pointerMoved(): void { this.top?.pointerMove?.(); }
+
+  /**
+   * Pointer click (ui/pointer.ts) = OK: focus what was clicked (through the screen's Focus engine,
+   * so a sheet's input gets focused and the TV keyboard opens), then the screen's "ok". Empty
+   * space on a screen with focusable elements does nothing; a screen without any (the player)
+   * takes the click as OK.
+   */
+  click(target: EventTarget | null): void {
+    const s = this.top;
+    if (!s || !(target instanceof Element) || !s.el.contains(target)) return;
+    const hit = focusableAt(target);
+    if (hit) hit.focus.set(hit.el, true);
+    else if (Focus.of(target)) return;
+    this.dispatch("ok", false);
   }
 
   dispatch(a: Action, repeat: boolean): void {
