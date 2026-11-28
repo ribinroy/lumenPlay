@@ -679,6 +679,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         val sp = spec ?: return
         val d = durationMs()
         val t = if (d > 0) targetMs.coerceIn(0L, (d - 1_000L).coerceAtLeast(0L)) else targetMs.coerceAtLeast(0L)
+        if (BuildConfig.DEV_LOGS) Log.i(TAG, "seek ${mediaPositionMs()}ms → ${t}ms (${sp.method}${if (sp.seekByRestart) ", restart" else ""}, buffered to ${bufferedPositionMs()}ms)")
         if (t < upNextAt) {
             upNextDismissed = false
             if (_ui.value.upNext != null) _ui.update { it.copy(upNext = null) }

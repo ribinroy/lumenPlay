@@ -121,7 +121,7 @@ fun BoxScope.PulseGlyph(trigger: Int, playing: Boolean) {
 @Composable
 fun BoxScope.SkipButton(label: String?, armed: Boolean, osdVisible: Boolean) {
     val shown by animateFloatAsState(if (label != null) 1f else 0f, tween(if (label != null) 200 else 260), label = "skipA")
-    val y by animateFloatAsState(if (osdVisible) 380f else 466f, Motion.springRow(), label = "skipY")
+    val y by animateFloatAsState(if (osdVisible) PANEL_TOP - 48f else 466f, Motion.springRow(), label = "skipY")
     val f by animateFloatAsState(if (armed) 1f else 0f, tween(110), label = "skipF")
     val scale by animateFloatAsState(if (armed) 1.06f else 1f, Motion.springPress(), label = "skipS")
     if (shown <= 0.001f) return

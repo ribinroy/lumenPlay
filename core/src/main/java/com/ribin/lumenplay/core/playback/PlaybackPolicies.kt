@@ -106,3 +106,39 @@ object UpNextPolicy {
         return at.coerceIn(durationMs / 2, (durationMs - 1_000L).coerceAtLeast(0L))
     }
 }
+
+/**
+ * Held seek keys accelerate exponentially: the first [RAMP_AFTER_MS] steps by the user's
+ * setting, then the step doubles every [DOUBLING_MS] from 30 s, capped at a twelfth of the
+ * title (≥ 5 min), so a 2 h film can be crossed in about ten seconds while short holds stay
+ * precise. Steps of 30 s and more are whole 10 s. Pure (JVM-tested).
+ */
+object SeekRamp {
+    const val RAMP_AFTER_MS = 600L
+    const val DOUBLING_MS = 1_250.0
+    private const val RAMP_START_MS = 30_000.0
+    private const val MIN_CAP_MS = 5 * 60_000L
+    private const val NO_DURATION_CAP_MS = 10 * 60_000L
+
+    /** Steps per second the discrete curve was tuned for (one step per 150 ms). */
+    const val STEP_INTERVAL_MS = 150.0
+
+    /**
+     * Continuous scrub speed for a held key, in media ms per real ms: the [stepMs] curve
+     * spread over its step interval (no 10 s rounding), so holding glides instead of jumping.
+     * Never slower than the user's step per interval; capped like [stepMs].
+     */
+    fun speed(baseMs: Long, heldMs: Long, durationMs: Long): Double {
+        val ramp = RAMP_START_MS * Math.pow(2.0, (heldMs - RAMP_AFTER_MS) / DOUBLING_MS)
+        val cap = maxOf(if (durationMs > 0) maxOf(MIN_CAP_MS, durationMs / 12) else NO_DURATION_CAP_MS, baseMs).toDouble()
+        return ramp.coerceIn(baseMs.toDouble(), cap) / STEP_INTERVAL_MS
+    }
+
+    fun stepMs(baseMs: Long, heldMs: Long, durationMs: Long): Long {
+        if (heldMs < RAMP_AFTER_MS) return baseMs
+        val ramp = RAMP_START_MS * Math.pow(2.0, (heldMs - RAMP_AFTER_MS) / DOUBLING_MS)
+        val cap = maxOf(if (durationMs > 0) maxOf(MIN_CAP_MS, durationMs / 12) else NO_DURATION_CAP_MS, baseMs)
+        val step = ramp.toLong().coerceIn(baseMs, cap)
+        return if (step >= 30_000L) step / 10_000L * 10_000L else step
+    }
+}

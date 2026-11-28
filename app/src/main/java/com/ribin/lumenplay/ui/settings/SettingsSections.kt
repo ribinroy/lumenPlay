@@ -381,10 +381,20 @@ suspend fun diagnostics(ctx: Context, vm: SettingsViewModel): List<Pair<String, 
         out += "Memory" to "${mi.totalMem / (1024 * 1024)} MB total · ${mi.availMem / (1024 * 1024)} MB free · app limit ${am.memoryClass} MB${if (am.isLowRamDevice) " · low-RAM device" else ""}"
     }
     runCatching {
+        val caps = com.ribin.lumenplay.ui.player.engine.DeviceCapsProbe.get(ctx)
+        val best = caps.video.values.filter { it.codec in setOf("h264", "hevc", "av1", "vp9") }
+            .sortedWith(compareByDescending<com.ribin.lumenplay.core.playback.VideoDecoder> { it.maxWidth.toLong() * it.maxHeight }.thenBy { it.codec })
+        if (best.isNotEmpty()) out += "Video decoding" to best.joinToString(" · ") { d ->
+            "${com.ribin.lumenplay.core.playback.PlaybackDecider.label(d.codec)} ${if (d.maxHeight >= 2160) "4K" else "${d.maxHeight}p"}${if (d.tenBit) " 10-bit" else ""}"
+        }
+    }
+    runCatching {
         val dm = ctx.getSystemService(Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager
         val d = dm.getDisplay(Display.DEFAULT_DISPLAY)
         val mode = d.mode
-        out += "Display" to "${mode.physicalWidth}×${mode.physicalHeight} @ ${"%.2f".format(mode.refreshRate)} Hz"
+        // Android reports the menu layer's mode; TV sticks often draw menus at 1080p and send
+        // video on its own plane at the HDMI output resolution (e.g. 4K) — say so
+        out += "Menus drawn at" to "${mode.physicalWidth}×${mode.physicalHeight} @ ${"%.2f".format(mode.refreshRate)} Hz (video uses the HDMI output resolution)"
         val rates = d.supportedModes.map { "%.0f".format(it.refreshRate) }.distinct().joinToString(" / ")
         out += "Refresh rates" to rates.ifEmpty { "—" }
         @Suppress("DEPRECATION")

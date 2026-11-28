@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -240,6 +241,7 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
             bufferedMs = buffered,
             durationMs = dur,
             scrubMs = osd.scrubMs,
+            scrubLive = osd.scrubLive,
             previewMs = osd.scrubMs ?: osd.previewMs,
             chapters = ui.chapters,
             playing = playWhenReady,
@@ -334,6 +336,13 @@ class OsdState {
     var lastSeekKey = 0
     var commitJob: Job? = null
     var previewJob: Job? = null
+    /** Held seek key: the per-frame scrub motor, its direction and how the hold arrives. */
+    var motorJob: Job? = null
+    /** True while the motor glides (the bar and preview follow it directly, no spring). */
+    var scrubLive by mutableStateOf(false)
+    var lastSeekDownAt = 0L
+    /** The hold sends real key repeats (IR / BT remote) — release stops it at once. */
+    var repeatHold = false
 
     fun clearPreview() {
         previewJob?.cancel()
@@ -351,6 +360,12 @@ class OsdState {
 
 /** A press of the same seek key within this long after its release continues the hold. */
 private const val HOLD_GAP_MS = 700L
+
+/** After a real (key-repeat) hold is released, the video seeks this soon. */
+private const val RELEASE_COMMIT_MS = 120L
+
+/** HDMI-CEC holds arrive as press/release pairs: keep gliding this long after each release. */
+private const val CEC_COAST_MS = 280L
 
 /** The single key handler (see [PlayerScreen] for the map). Returns true when consumed. */
 private class KeyHandler(
@@ -386,7 +401,8 @@ private class KeyHandler(
             if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT ||
                 code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD || code == KeyEvent.KEYCODE_MEDIA_REWIND) {
                 osd.lastSeekUpAt = SystemClock.uptimeMillis()
-                scheduleCommit()
+                // a real hold ends with this release: stop gliding and land quickly
+                scheduleCommit(if (osd.repeatHold) RELEASE_COMMIT_MS else HOLD_GAP_MS)
             }
             return code in NavInput.NAV_KEYS
         }
@@ -486,33 +502,70 @@ private class KeyHandler(
         else -> null
     }
 
-    /** Accelerating seek: base step (Settings) → 30 s → 60 s, escalating every 600 ms of holding. */
+    /**
+     * Seek keys. A tap moves the scrub target by the user's step (the bar glides there). A hold
+     * — real key repeats, or (TV remotes over HDMI-CEC) a fresh press of the same key within
+     * HOLD_GAP_MS of its release, as those remotes send a held key as press/release pairs —
+     * runs a per-frame motor whose speed ramps up exponentially ([SeekRamp.speed]), so the bar,
+     * times and preview move continuously instead of jumping. The video seeks on release.
+     */
     private fun step(dir: Int, e: KeyEvent) {
         val now = SystemClock.uptimeMillis()
-        // A hold: real key-repeat, or (TV remotes over HDMI-CEC) a fresh press of the same key
-        // within HOLD_GAP_MS of its release — those remotes send a held key as press/release
-        // pairs every ~230 ms with gaps up to ~550 ms, never with repeatCount > 0.
         val holding = e.repeatCount > 0 || (e.keyCode == osd.lastSeekKey && now - osd.lastSeekUpAt < HOLD_GAP_MS)
+        if (holding && osd.lastSeekKey != e.keyCode) osd.holdStartedAt = now
         osd.lastSeekKey = e.keyCode
-        if (!holding) osd.holdStartedAt = now
-        else if (now - osd.lastStepAt < 150) return // throttle to ~7 steps/s
-        osd.commitJob?.cancel() // still scrubbing: the pending commit waits for the real release
-        osd.lastStepAt = now
-        val held = now - osd.holdStartedAt
-        val base = 1000L * (if (dir > 0) vm.settings.playback.seekForwardSec else vm.settings.playback.seekBackSec)
-        val stepMs = when {
-            !holding || held < 600 -> base
-            held < 1200 -> maxOf(base, 30_000L)
-            else -> maxOf(base, 60_000L)
-        }
-        val dur = vm.durationMs()
-        // live position (the poll runs at 1 Hz while the OSD is hidden)
-        val from = osd.scrubMs ?: osd.settleMs ?: vm.mediaPositionMs()
-        val to = (from + dir * stepMs).let { if (dur > 0) it.coerceIn(0L, dur - 1_000L) else it.coerceAtLeast(0L) }
-        osd.commitJob?.cancel()
+        osd.lastSeekDownAt = now
+        osd.commitJob?.cancel() // still scrubbing: the commit waits for the real release
         osd.clearPreview()
-        osd.scrubMs = to
         osd.touch()
+        if (!holding) {
+            osd.holdStartedAt = now
+            osd.repeatHold = false
+            stopMotor()
+            val base = baseStep(dir)
+            val dur = vm.durationMs()
+            val from = osd.scrubMs ?: osd.settleMs ?: vm.mediaPositionMs()
+            osd.scrubMs = clampScrub(from + dir * base, dur)
+            return
+        }
+        if (e.repeatCount > 0) osd.repeatHold = true
+        if (osd.motorJob?.isActive != true) startMotor(dir)
+    }
+
+    private fun baseStep(dir: Int) = 1000L * (if (dir > 0) vm.settings.playback.seekForwardSec else vm.settings.playback.seekBackSec)
+
+    private fun clampScrub(t: Long, dur: Long) = if (dur > 0) t.coerceIn(0L, (dur - 1_000L).coerceAtLeast(0L)) else t.coerceAtLeast(0L)
+
+    private fun startMotor(dir: Int) {
+        osd.scrubLive = true
+        osd.motorJob = scope.launch {
+            val base = baseStep(dir)
+            var pos = (osd.scrubMs ?: osd.settleMs ?: vm.mediaPositionMs()).toDouble()
+            var last = withFrameNanos { it }
+            while (true) {
+                val frame = withFrameNanos { it }
+                val dt = ((frame - last) / 1_000_000.0).coerceIn(0.0, 50.0) // a dropped frame never leaps
+                last = frame
+                val now = SystemClock.uptimeMillis()
+                val released = osd.lastSeekUpAt > osd.lastSeekDownAt
+                // real hold: stop on release; HDMI-CEC pairs: coast through the gap between them
+                if (released && (osd.repeatHold || now - osd.lastSeekUpAt > CEC_COAST_MS)) break
+                val dur = vm.durationMs()
+                val v = com.ribin.lumenplay.core.playback.SeekRamp.speed(base, now - osd.holdStartedAt, dur)
+                pos += dir * v * dt
+                val clamped = clampScrub(pos.toLong(), dur)
+                pos = clamped.toDouble()
+                osd.scrubMs = clamped
+                osd.touch()
+            }
+            osd.scrubLive = false
+        }
+    }
+
+    private fun stopMotor() {
+        osd.motorJob?.cancel()
+        osd.motorJob = null
+        osd.scrubLive = false
     }
 
     /**
@@ -520,16 +573,18 @@ private class KeyHandler(
      * (longer than the widest gap an HDMI-CEC remote leaves between the press/release pairs of
      * a held key, so a hold never commits half-way).
      */
-    private fun scheduleCommit() {
-        val target = osd.scrubMs ?: return
+    private fun scheduleCommit(delayMs: Long = HOLD_GAP_MS) {
+        if (osd.scrubMs == null) return
         osd.commitJob?.cancel()
         osd.commitJob = scope.launch {
-            delay(HOLD_GAP_MS)
-            commit(target)
+            delay(delayMs)
+            osd.motorJob?.join() // an HDMI-CEC hold may still be coasting: land where it stops
+            osd.scrubMs?.let { commit(it) }
         }
     }
 
     private fun commit(target: Long) {
+        stopMotor()
         osd.commitJob?.cancel()
         osd.settleMs = target
         osd.settleSince = SystemClock.uptimeMillis()
@@ -600,7 +655,7 @@ private class KeyHandler(
             osd.searchRow != null -> closeSearch()
             osd.panel != null -> { osd.panel = null; osd.touch() }
             osd.sleepRow != null -> { osd.sleepRow = null; osd.touch() }
-            osd.scrubMs != null -> { osd.commitJob?.cancel(); osd.scrubMs = null; osd.clearPreview(); osd.touch() }
+            osd.scrubMs != null -> { stopMotor(); osd.commitJob?.cancel(); osd.scrubMs = null; osd.clearPreview(); osd.touch() }
             osd.visible && ui.phase == PlayerPhase.PLAYING -> { osd.clearPreview(); osd.visible = false }
             ui.upNext != null -> vm.dismissUpNext()
             else -> exit()

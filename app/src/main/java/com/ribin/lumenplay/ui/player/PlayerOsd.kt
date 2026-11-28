@@ -60,9 +60,19 @@ import com.ribin.lumenplay.ui.theme.TextShadowSoft
 /** Focus targets of the OSD (driven by one key handler, see PlayerScreen). */
 enum class Slot { SKIP, UPNEXT, SCRUB, AUDIO, SUBS, SLEEP, BACK, PLAY, FWD }
 
+/**
+ * Bottom control panel (960 × 540 dp canvas): a dark-glass sheet attached to the bottom edge —
+ * rounded top corners, square bottom, no bottom border — holding the scrubber, the times and
+ * the controls. It slides up from below with the OSD.
+ */
+const val PANEL_TOP = 404f
+private const val PANEL_X = 24f
+private const val PANEL_W = 912f   // 960 - 2 × 24
 private const val TRACK_W = 864f   // 960 - 2 × 48
 private const val TRACK_X = 48f
-private const val TRACK_Y = 434f
+private const val TRACK_Y = PANEL_TOP + 26f
+private const val TIMES_Y = TRACK_Y + 10f
+private const val CONTROLS_Y = TIMES_Y + 18f
 private val TextMain = Color(0xFFE6EAF2)
 private val TitleShadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 14f)
 
@@ -77,6 +87,8 @@ class OsdFrame(
     val bufferedMs: Long,
     val durationMs: Long,
     val scrubMs: Long?,
+    /** A held key is gliding the scrub target every frame: follow it directly (no spring). */
+    val scrubLive: Boolean = false,
     /** Where the trick-play preview points: the scrub target, then the committed seek for ~1.2 s. */
     val previewMs: Long?,
     val chapters: List<Chapter>,
@@ -129,28 +141,29 @@ fun BoxScope.Osd(f: OsdFrame, shown: Float, rise: Float, slot: Slot?, pressed: S
 
     val bottom = Modifier.graphicsLayer { alpha = shown; translationY = rise * density }
     val scrubFocused = slot == Slot.SCRUB
+
+    // the control panel: dark glass rising from the bottom edge (the video is a separate
+    // hardware layer, so a real blur of it isn't possible — a deep tint + a lit top rim);
+    // its rim fades out down the sides, so there is no edge along the bottom of the screen
+    val glass = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 0.dp, bottomEnd = 0.dp)
+    Box(
+        Modifier.offset(x = PANEL_X.dp, y = PANEL_TOP.dp).size(PANEL_W.dp, (540f - PANEL_TOP + 24f).dp).then(bottom)
+            .background(Brush.verticalGradient(listOf(Color(0xC20B0E15), Color(0xEB06080D))), glass)
+            .border(1.dp, Brush.verticalGradient(0f to Color(0x2EFFFFFF), 0.45f to Color(0x0AFFFFFF), 0.8f to Color.Transparent), glass),
+    )
     Scrubber(f, scrubFocused, bottom)
     Thumbnail(f, scrubFocused && f.previewMs != null, thumbnails, bottom)
 
-    // dark glass under the times + controls: readable over any frame (the video is a separate
-    // hardware layer, so a real blur of it isn't possible — a deep tint + soft edge instead)
-    val glass = RoundedCornerShape(18.dp)
-    Box(
-        Modifier.offset(x = 30.dp, y = 442.dp).size(900.dp, 76.dp).then(bottom)
-            .background(Brush.verticalGradient(listOf(Color(0xB30B0E15), Color(0xD906080D))), glass)
-            .border(1.dp, Brush.verticalGradient(listOf(Color(0x24FFFFFF), Color(0x08FFFFFF))), glass),
-    )
-
-    // times (top 448)
+    // times, under the scrubber
     val shownPos = f.scrubMs ?: f.positionMs
-    Row(Modifier.offset(x = 48.dp, y = 448.dp).width(864.dp).then(bottom), horizontalArrangement = Arrangement.SpaceBetween) {
+    Row(Modifier.offset(x = TRACK_X.dp, y = TIMES_Y.dp).width(TRACK_W.dp).then(bottom), horizontalArrangement = Arrangement.SpaceBetween) {
         val st = LumenType.style(11.sp, FontWeight.Bold, Color(0xD9EEF1F6)).copy(fontFeatureSettings = "tnum")
         Txt(clockTime(shownPos), st)
         Txt("−" + clockTime((f.durationMs - shownPos).coerceAtLeast(0L)), st.copy(color = Color(0xE6AEB6C4)))
     }
 
-    // controls row (top 464, height 44)
-    Box(Modifier.offset(y = 464.dp).width(960.dp).height(44.dp).then(bottom)) {
+    // controls row (height 44)
+    Box(Modifier.offset(y = CONTROLS_Y.dp).width(960.dp).height(44.dp).then(bottom)) {
         Row(Modifier.padding(start = 48.dp, top = 7.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             f.audioLabel?.let { Chip(PlayerGlyph.AUDIO, it.first, it.second, slot == Slot.AUDIO, pressed == Slot.AUDIO) }
             Chip(PlayerGlyph.SUBTITLES, f.subtitleLabel.first, f.subtitleLabel.second, slot == Slot.SUBS, pressed == Slot.SUBS)
@@ -173,7 +186,8 @@ private fun Scrubber(f: OsdFrame, focused: Boolean, layer: Modifier) {
     val d = f.durationMs.coerceAtLeast(1L)
     val target = ((f.scrubMs ?: f.positionMs).toFloat() / d).coerceIn(0f, 1f)
     val knob = remember { Animatable(target) }
-    LaunchedEffect(target) { if (light) knob.snapTo(target) else knob.animateTo(target, Motion.springRow()) }
+    // taps glide (spring); a held key's motor already moves every frame — follow it exactly
+    LaunchedEffect(target) { if (light || f.scrubLive) knob.snapTo(target) else knob.animateTo(target, Motion.springRow()) }
     val segs = remember(f.chapters, d) { segments(f.chapters, d) }
     Canvas(Modifier.offset(x = TRACK_X.dp, y = (TRACK_Y - 5f).dp).size(TRACK_W.dp, 16.dp).then(layer)) {
         val w = size.width
@@ -228,7 +242,7 @@ private fun Thumbnail(f: OsdFrame, visible: Boolean, thumbnails: Thumbnails?, la
     val d = f.durationMs.coerceAtLeast(1L)
     val targetX = (TRACK_X + TRACK_W * (pos.toFloat() / d).coerceIn(0f, 1f) - 75f).coerceIn(24f, 960f - 24f - 150f)
     val x = remember { Animatable(targetX) }
-    LaunchedEffect(targetX) { if (light || a < 0.01f) x.snapTo(targetX) else x.animateTo(targetX, Motion.springRow()) }
+    LaunchedEffect(targetX) { if (light || a < 0.01f || f.scrubLive) x.snapTo(targetX) else x.animateTo(targetX, Motion.springRow()) }
     val key = thumbnails?.keyFor(pos)
     LaunchedEffect(thumbnails, key, visible) { if (visible) thumbnails?.request(pos) }
     val version = thumbnails?.loaded?.collectAsState()?.value ?: 0
@@ -245,7 +259,7 @@ private fun Thumbnail(f: OsdFrame, visible: Boolean, thumbnails: Thumbnails?, la
     if (a <= 0.001f) return
     val chapter = chapterLabel(f.chapters, pos)
     Column(
-        Modifier.offset(x = x.value.dp, y = if (thumbnails != null) 300.dp else 352.dp).width(150.dp).then(layer).graphicsLayer { alpha = a },
+        Modifier.offset(x = x.value.dp, y = (PANEL_TOP - if (thumbnails != null) 128f else 44f).dp).width(150.dp).then(layer).graphicsLayer { alpha = a },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (thumbnails != null) {
