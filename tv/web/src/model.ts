@@ -42,12 +42,41 @@ export interface MediaItem {
   unwatched?: number;
   /** Other servers that also have this title (set when rows de-duplicate it). */
   alsoOn?: ServerKind[];
+  /** Every copy of this title across servers, this one first (the Details version picker). */
+  versions?: MediaItem[];
+  /** The default version's file (Details: chips, version picker). */
+  media?: MediaInfo;
+  /** Cast & crew (Details), when the server sent them. */
+  people?: Person[];
   /** imdb / tmdb / tvdb ids (lower-case keys) — de-duplicates the same title across servers. */
   providerIds: Record<string, string>;
   /** Plex: Media/Part key for direct play. */
   partKey?: string;
   /** Jellyfin / Emby: the media source to play. */
   mediaSourceId?: string;
+}
+
+export interface MediaInfo { resolution?: string; hdr?: string; audio?: string; container?: string; sizeBytes?: number }
+export interface Person { name: string; role?: string; photo?: string }
+
+/** "4K", "HDR10", "ATMOS" chips for a version (Format.chips). */
+export function chipsOf(m?: MediaInfo): string[] {
+  if (!m) return [];
+  return [m.resolution === "4K" ? "4K" : null, m.hdr ?? null, m.audio === "Atmos" ? "ATMOS" : null].filter((x): x is string => !!x);
+}
+
+/** Version chip line 1: "4K HDR10 · Atmos", "1080p · 5.1" (Format.versionTitle). */
+export function versionTitle(m?: MediaInfo): string {
+  if (!m) return "Original";
+  const video = [m.resolution, m.hdr].filter(Boolean).join(" ");
+  return [video || null, m.audio ?? null].filter(Boolean).join(" · ") || (m.container ? m.container.toUpperCase() : "Original");
+}
+
+/** "58.2 GB" / "740 MB". */
+export function formatSize(bytes?: number): string | null {
+  if (!bytes) return null;
+  const gb = bytes / 1e9;
+  return gb >= 1 ? `${gb.toFixed(1)} GB` : `${Math.floor(bytes / 1e6)} MB`;
 }
 
 export const KIND_LABEL: Record<ServerKind, string> = { plex: "Plex", jellyfin: "Jellyfin", emby: "Emby" };

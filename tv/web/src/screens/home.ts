@@ -9,12 +9,13 @@
  */
 import type { App, Screen } from "../app";
 import { artUrl, demoRows } from "../demo";
-import { homeRows, type Row } from "../library";
+import { dedupeKey, homeRows, type Row } from "../library";
 import { KIND_LABEL, progress, type MediaItem, type ServerKind } from "../model";
 import type { Action } from "../platform";
 import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, topNav } from "../ui/chrome";
 import { clear, h, serverGlyph } from "../ui/dom";
 import { Focus } from "../ui/focus";
+import { detailsScreen } from "./details";
 import { playerScreen } from "./player";
 import { settingsScreen } from "./settings";
 
@@ -198,6 +199,17 @@ export function homeScreen(app: App): Screen {
     first = false;
   }
 
+  /** The title with every copy Home knows of (any row), this card's copy first: Details' version picker. */
+  function withVersions(item: MediaItem): MediaItem {
+    const k = dedupeKey(item);
+    if (!k) return item;
+    const all: MediaItem[] = [item];
+    for (const r of rows) for (const it of r.items) for (const v of it.versions ?? [it]) {
+      if (dedupeKey(v) === k && all.every((x) => x.key !== v.key && x.kind !== v.kind)) all.push(v);
+    }
+    return all.length > 1 ? { ...item, versions: all, alsoOn: all.slice(1).map((v) => v.kind) } : item;
+  }
+
   async function play(item: MediaItem): Promise<void> {
     let target: MediaItem | null = item;
     if (item.type === "show" && !app.demo) {
@@ -256,8 +268,9 @@ export function homeScreen(app: App): Screen {
           else say("Coming soon to the TV app");
           return true;
         }
+        // OK opens Details (as on Android); Play on the remote plays straight away
         const it = f ? items.get(f) : undefined;
-        if (it) void play(it.item);
+        if (it) app.push(detailsScreen(app, withVersions(it.item), scale));
         return true;
       }
       if (a === "play" || a === "playpause") {

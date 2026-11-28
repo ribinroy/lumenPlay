@@ -5,7 +5,7 @@
  * one to one. Image fields hold `demo:<kind>/<slug>` and are drawn on demand (see artUrl).
  */
 import { dedupe, type Row } from "./library";
-import type { MediaItem, ServerKind } from "./model";
+import { chipsOf, type MediaInfo, type MediaItem, type Person, type ServerKind } from "./model";
 import { demoArt, demoTitles } from "./demoArt";
 
 interface Title { slug: string; name: string; year: number; genres: string[]; overview: string; cert: string; minutes: number; on: string; seasons?: number[] }
@@ -65,10 +65,36 @@ const DAY = 86_400_000;
 const pad = (n: number) => (n < 10 ? "0" : "") + n;
 const SERVER: Record<"plex" | "jellyfin", string> = { plex: "Home Server", jellyfin: "Media Room" };
 
-function chipsFor(kind: ServerKind, i: number): string[] {
-  // versionsFor(): Plex every 3rd = 4K HDR10 Atmos, else 1080p 5.1; Jellyfin the other way round (4K Dolby Vision 7.1)
-  if (kind === "plex") return i % 3 === 0 ? ["4K", "HDR10", "ATMOS"] : [];
-  return i % 3 === 0 ? [] : ["4K", "Dolby Vision"];
+/** versionsFor(): Plex every 3rd = 4K HDR10 Atmos, else 1080p 5.1; Jellyfin the other way round. */
+function mediaFor(kind: ServerKind, i: number): MediaInfo {
+  if (kind === "plex") return i % 3 === 0 ? { resolution: "4K", hdr: "HDR10", audio: "Atmos", container: "mkv", sizeBytes: 38_400_000_000 } : { resolution: "1080p", audio: "5.1", container: "mkv", sizeBytes: 9_800_000_000 };
+  return i % 3 === 0 ? { resolution: "1080p", audio: "5.1", container: "mkv", sizeBytes: 7_600_000_000 } : { resolution: "4K", hdr: "Dolby Vision", audio: "7.1", container: "mkv", sizeBytes: 41_200_000_000 };
+}
+
+const PEOPLE = ["Mara Ellison", "Theo Vance", "Ines Okafor", "Jonah Pryce", "Lena Hart", "Ravi Castell", "Saoirse Lund", "Mateo Brandt",
+  "Yuki Haldane", "Corin Ashby", "Priya Nolan", "Elias Mercer", "Noor Calloway", "Felix Arden", "Hana Rowe", "Dmitri Vale"];
+const CHARACTERS = ["Wren", "Captain Hale", "Dr. Ivo Marsh", "Juniper", "Sheriff Dunn", "Odette", "Cass", "Father Lowell",
+  "Mika", "The Keeper", "Rosalind", "Tobias", "Agent Sorrel", "Nell", "August", "Vera"];
+const slugOf = (n: string) => n.toLowerCase().replace(/[^a-z0-9 ]/g, "").replace(/ /g, "-");
+
+function people(i: number): Person[] {
+  const out: Person[] = [];
+  for (let k = 0; k < 6; k++) {
+    const p = PEOPLE[(i * 5 + k * 3) % PEOPLE.length];
+    out.push({ name: p, role: CHARACTERS[(i + k * 7) % CHARACTERS.length], photo: `demo:person/${slugOf(p)}` });
+  }
+  const d = PEOPLE[(i * 7 + 11) % PEOPLE.length];
+  out.push({ name: d, role: "Director", photo: `demo:person/${slugOf(d)}` });
+  return out;
+}
+
+/** Episodes per show and season ("<item key of the show>|<season>"), for Details. */
+const EPISODES: Record<string, MediaItem[]> = {};
+
+/** Details' episodes row in demo mode: a show's first season, an episode's own season. */
+export function demoEpisodes(item: MediaItem): MediaItem[] {
+  const show = item.type === "show" ? item.key : `${item.kind}:demo-${item.kind}:${item.seriesId}`;
+  return EPISODES[`${show}|${item.type === "episode" ? item.season : 1}`] ?? [];
 }
 
 function base(kind: "plex" | "jellyfin", t: Title, id: string): MediaItem {
@@ -89,7 +115,7 @@ function build(kind: "plex" | "jellyfin", now: number) {
       providerIds: { imdb: `tt9${String(i + 100).padStart(6, "0")}`, tmdb: String(990_000 + i) },
       releaseDate: `${t.year}-${pad(1 + (i % 12))}-${pad(3 + (i % 25))}`,
       addedAt: now - (i * 2 + (kind === "plex" ? 1 : 3)) * DAY,
-      chips: chipsFor(kind, i),
+      media: mediaFor(kind, i), chips: chipsOf(mediaFor(kind, i)), people: people(i),
     });
   });
   const shows: MediaItem[] = [];
@@ -102,7 +128,7 @@ function build(kind: "plex" | "jellyfin", now: number) {
       providerIds: { imdb: `tt9${String(i + 500).padStart(6, "0")}`, tmdb: String(990_000 + i + 500) },
       releaseDate: `${t.year}-${pad(1 + (i % 12))}-${pad(5 + (i % 20))}`,
       addedAt: now - (i * 3 + (kind === "plex" ? 2 : 4)) * DAY,
-      unwatched: seasons.reduce((a, b) => a + b, 0) - 3,
+      unwatched: seasons.reduce((a, b) => a + b, 0) - 3, people: people(i + 20),
     };
     shows.push(sh);
     seasons.forEach((n, si) => {
@@ -114,10 +140,11 @@ function build(kind: "plex" | "jellyfin", now: number) {
           title: EPISODE_WORDS[(i * 7 + s * 5 + e) % EPISODE_WORDS.length], year: t.year + s - 1,
           overview: `${t.name}, season ${s}: ${EPISODE_LINES[(i + s + e) % EPISODE_LINES.length]}`,
           still: `demo:still/${t.slug}-${s}-${e}`, seriesTitle: t.name, seriesId: sh.id, season: s, episode: e,
-          chips: chipsFor(kind, i + e),
+          media: mediaFor(kind, i + e), chips: chipsOf(mediaFor(kind, i + e)),
         });
       }
       episodes[`${t.slug}-${s}`] = list;
+      EPISODES[`${sh.key}|${s}`] = list;
     });
   });
   const ep = (slug: string, s: number, e: number) => (episodes[`${slug}-${s}`] ?? [])[e - 1];

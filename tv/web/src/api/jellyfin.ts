@@ -3,7 +3,7 @@
  * playback URLs and progress reports. Mirrors the Android :core JellyfinClient / EmbyAuth.
  */
 import { json, qs, request } from "../http";
-import type { MediaItem, MediaType, ServerKind } from "../model";
+import type { MediaInfo, MediaItem, MediaType, ServerKind } from "../model";
 import type { JellyfinLikeConfig } from "../store";
 
 export const TICKS_PER_MS = 10_000;
@@ -124,13 +124,18 @@ export class JellyfinApi {
   }
 
   async item(itemId: string): Promise<MediaItem | null> {
-    return parseItem(await this.get<Record<string, unknown>>(`Users/${this.cfg.userId}/Items/${itemId}`, { Fields: FIELDS }), this.cfg);
+    return parseItem(await this.get<Record<string, unknown>>(`Users/${this.cfg.userId}/Items/${itemId}`, { Fields: FIELDS + ",People,MediaStreams" }), this.cfg);
   }
 
   /** A show: its first unwatched episode (else the first one). */
   async firstEpisode(show: MediaItem): Promise<MediaItem | null> {
-    const eps = this.items(await this.get(`Shows/${show.id}/Episodes`, { UserId: this.cfg.userId, Fields: FIELDS, IsMissing: false }));
+    const eps = await this.episodes(show);
     return eps.find((e) => !e.played) ?? eps[0] ?? null;
+  }
+
+  /** Every episode of a show (Details' episodes row). */
+  async episodes(show: MediaItem): Promise<MediaItem[]> {
+    return this.items(await this.get(`Shows/${show.id}/Episodes`, { UserId: this.cfg.userId, Fields: FIELDS, IsMissing: false }));
   }
 
   /** Direct play: the original file (the TV decodes HEVC / HDR / E-AC3 natively). */
@@ -228,5 +233,26 @@ export function parseItem(o: Record<string, unknown>, cfg: Pick<JellyfinLikeConf
     backdrop: img(id, "Backdrop", backdrops[0], 1080) ?? img(o.ParentBackdropItemId as string | undefined ?? seriesId, "Backdrop", parentBackdrops[0], 1080),
     providerIds: providers,
     mediaSourceId: (sources[0]?.Id as string | undefined) ?? undefined,
+    media: sources[0] ? jfMedia(sources[0]) : undefined,
+    people: Array.isArray(o.People) ? (o.People as Record<string, unknown>[]).slice(0, 16).map((pp) => ({
+      name: String(pp.Name ?? ""),
+      role: (pp.Type === "Director" ? "Director" : (pp.Role as string | undefined)) || undefined,
+      photo: img(pp.Id as string | undefined, "Primary", pp.PrimaryImageTag as string | undefined, 240),
+    })).filter((pp) => pp.name) : undefined,
   };
+}
+
+/** MediaSource → resolution / HDR / audio / container / size. Pure: unit-tested. */
+export function jfMedia(src: Record<string, unknown>): MediaInfo {
+  const streams = (src.MediaStreams ?? []) as Record<string, unknown>[];
+  const v = streams.filter((x) => x.Type === "Video")[0];
+  const a = streams.filter((x) => x.Type === "Audio" && x.IsDefault)[0] ?? streams.filter((x) => x.Type === "Audio")[0];
+  const w = Number(v?.Width ?? 0);
+  const resolution = w >= 3200 ? "4K" : w >= 1800 ? "1080p" : w >= 1200 ? "720p" : w > 0 ? "SD" : undefined;
+  const range = String(v?.VideoRangeType ?? v?.VideoRange ?? "");
+  const hdr = /DOVI/i.test(range) ? "Dolby Vision" : /HDR10\+/i.test(range) ? "HDR10+" : /HDR10|HDR/i.test(range) ? "HDR10" : /HLG/i.test(range) ? "HLG" : undefined;
+  const ch = Number(a?.Channels ?? 0);
+  const atmos = /atmos/i.test(String(a?.Profile ?? "") + String(a?.DisplayTitle ?? ""));
+  const audio = atmos ? "Atmos" : ch >= 8 ? "7.1" : ch >= 6 ? "5.1" : ch === 2 ? "Stereo" : undefined;
+  return { resolution, hdr, audio, container: (src.Container as string | undefined) || undefined, sizeBytes: Number(src.Size ?? 0) || undefined };
 }

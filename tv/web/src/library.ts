@@ -29,11 +29,12 @@ export function dedupe(items: MediaItem[]): MediaItem[] {
     const k = dedupeKey(it) ?? it.key;
     const first = seen.get(k);
     if (first) {
-      // the card remembers the other servers that have it (stacked source marks)
+      // the card remembers the other servers that have it (stacked source marks, version picker)
       if (it.kind !== first.kind && (first.alsoOn ?? []).indexOf(it.kind) < 0) first.alsoOn = (first.alsoOn ?? []).concat(it.kind);
+      if (it.key !== first.key) first.versions = (first.versions ?? [first]).concat(it);
       continue;
     }
-    const copy = { ...it, alsoOn: undefined };
+    const copy = { ...it, alsoOn: undefined, versions: undefined };
     seen.set(k, copy);
     out.push(copy);
   }

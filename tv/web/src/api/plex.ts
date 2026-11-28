@@ -4,7 +4,7 @@
  * (no timeline / scrobble writes) — Plex keeps its own resume points.
  */
 import { json, qs, request } from "../http";
-import type { MediaItem, MediaType } from "../model";
+import type { MediaItem, MediaType, Person } from "../model";
 import type { PlexConfig } from "../store";
 import type { Identity } from "./jellyfin";
 
@@ -115,8 +115,13 @@ export class PlexApi {
 
   /** A show (or season): its first unwatched episode (else the first one). */
   async firstEpisode(show: MediaItem): Promise<MediaItem | null> {
-    const eps = this.items(await this.get(`/library/metadata/${show.id}/allLeaves`, { includeGuids: 1 }));
+    const eps = await this.episodes(show);
     return eps.find((e) => !e.played) ?? eps[0] ?? null;
+  }
+
+  /** Every episode of a show (Details' episodes row). */
+  async episodes(show: MediaItem): Promise<MediaItem[]> {
+    return this.items(await this.get(`/library/metadata/${show.id}/allLeaves`, { includeGuids: 1 }));
   }
 
   /** Direct play: the part file itself (token in the query: <video> can't send headers). */
@@ -192,5 +197,23 @@ export function parseMetadata(m: Record<string, unknown>, cfg: Pick<PlexConfig, 
     backdrop: photo(m.art ?? (isEp ? m.grandparentArt : undefined), 1920, 1080),
     providerIds: providers,
     partKey: (part?.key as string | undefined) ?? undefined,
+    media: media ? {
+      resolution: media.videoResolution ? (/^4k$/i.test(String(media.videoResolution)) ? "4K" : /^\d+$/.test(String(media.videoResolution)) ? `${media.videoResolution}p` : String(media.videoResolution).toUpperCase()) : undefined,
+      audio: Number(media.audioChannels) >= 8 ? "7.1" : Number(media.audioChannels) >= 6 ? "5.1" : Number(media.audioChannels) === 2 ? "Stereo" : undefined,
+      container: (media.container as string | undefined) || undefined,
+      sizeBytes: Number(part?.size ?? 0) || undefined,
+    } : undefined,
+    people: plexPeople(m, cfg),
   };
+}
+
+/** Role (cast) + Director tags of a metadata detail answer. */
+function plexPeople(m: Record<string, unknown>, cfg: Pick<PlexConfig, "baseUrl" | "token">): Person[] | undefined {
+  const roles = (m.Role ?? []) as Record<string, unknown>[];
+  const dirs = (m.Director ?? []) as Record<string, unknown>[];
+  if (!roles.length && !dirs.length) return undefined;
+  const photo = (t: unknown) => (typeof t !== "string" || !t ? undefined : /^https?:/.test(t) ? t : `${cfg.baseUrl}${t}${t.indexOf("?") >= 0 ? "&" : "?"}X-Plex-Token=${cfg.token}`);
+  return roles.slice(0, 15).map((r) => ({ name: String(r.tag ?? ""), role: (r.role as string | undefined) || undefined, photo: photo(r.thumb) }))
+    .concat(dirs.slice(0, 1).map((d) => ({ name: String(d.tag ?? ""), role: "Director", photo: photo(d.thumb) })))
+    .filter((p) => p.name);
 }
