@@ -6,6 +6,7 @@
 import type { App, Screen } from "../app";
 import * as jf from "../api/jellyfin";
 import * as plex from "../api/plex";
+import { scanForServers, type Found } from "../discover";
 import { normalizeUrl } from "../http";
 import { KIND_LABEL, type ServerKind } from "../model";
 import { actionOf, type Action } from "../platform";
@@ -71,8 +72,9 @@ function field(label: string, placeholder: string, type = "text", value = ""): {
 }
 
 /** Focus + keyboard handling for pages with text fields and buttons. */
-function formScreen(el: HTMLElement, onOk: (f: HTMLElement) => void, cleanup?: () => void): Screen {
+function formScreen(el: HTMLElement, onOk: (f: HTMLElement) => void, cleanup?: () => void, withFocus?: (f: Focus) => void): Screen {
   const focus = new Focus(el);
+  withFocus?.(focus);
   const typingIn = () => (document.activeElement instanceof HTMLInputElement ? document.activeElement : null);
   // keys typed into an <input> arrive here first: leave the field on Up / Down / Enter
   el.addEventListener("keydown", (e) => {
@@ -112,6 +114,42 @@ function formScreen(el: HTMLElement, onOk: (f: HTMLElement) => void, cleanup?: (
 
 function button(text: string, row: string, primary = false): HTMLElement {
   return h("div", { class: `btn${primary ? " primary" : ""}`, "data-row": row, text });
+}
+
+/**
+ * "Found on your network": Jellyfin / Emby servers on the TV's LAN (see discover.ts), one button
+ * each, added as they answer. The first one found takes focus if the address field is still
+ * empty and focused, so OK straight away connects to it.
+ */
+function serverFinder(wantEmby: boolean, addr: HTMLInputElement, onPick: (f: Found) => void) {
+  const label = h("div", { class: "label", text: "LOOKING FOR SERVERS ON YOUR NETWORK…" });
+  const row = h("div", { class: "found" });
+  const wrap = h("div", { class: "finder" }, label, row);
+  const picks = new Map<HTMLElement, Found>();
+  let focus: Focus | undefined;
+  const scan = scanForServers((f) => {
+    if (f.emby !== wantEmby) return;
+    const b = h("div", { class: "btn found-btn", "data-row": "found" }, h("span", { text: f.info.name }), h("small", { text: f.host }));
+    picks.set(b, f);
+    row.appendChild(b);
+    label.textContent = "FOUND ON YOUR NETWORK";
+    const onAddr = focus?.element?.contains(addr) && document.activeElement !== addr && !addr.value.trim();
+    if (picks.size === 1 && onAddr) focus?.set(b);
+  }, () => { label.textContent = "TYPE YOUR SERVER'S ADDRESS"; });
+  void scan.done.then(() => { if (!picks.size) label.textContent = "NO SERVER FOUND AUTOMATICALLY — TYPE ITS ADDRESS BELOW"; });
+  return {
+    wrap,
+    /** OK on a found server: fill in its address and go. True if [el] was one. */
+    pick(el: HTMLElement): boolean {
+      const f = picks.get(el);
+      if (!f) return false;
+      addr.value = `${f.host}:${f.url.split(":").pop()}`;
+      onPick(f);
+      return true;
+    },
+    attach(f: Focus) { focus = f; },
+    stop() { scan.cancel(); },
+  };
 }
 
 // ── Plex ────────────────────────────────────────────────────────────────────────────────────
@@ -195,7 +233,8 @@ function jellyfinScreen(app: App, done: () => void): Screen {
   const addr = field("Server address", "192.168.0.20:8096");
   const go = button("Get a code", "actions", true);
   const err = h("div", { class: "status error" });
-  body.append(addr.wrap, go, err);
+  const finder = serverFinder(false, addr.input, () => void start());
+  body.append(finder.wrap, addr.wrap, go, err);
   let alive = true;
   let poll: ReturnType<typeof setTimeout> | undefined;
 
@@ -232,7 +271,8 @@ function jellyfinScreen(app: App, done: () => void): Screen {
     }
   }
 
-  return formScreen(el, (f) => { if (f === go) void start(); }, () => { alive = false; if (poll) clearTimeout(poll); });
+  return formScreen(el, (f) => { if (finder.pick(f)) return; if (f === go) void start(); },
+    () => { alive = false; finder.stop(); if (poll) clearTimeout(poll); }, (f) => finder.attach(f));
 }
 
 // ── Emby ────────────────────────────────────────────────────────────────────────────────────
@@ -245,7 +285,10 @@ function embyScreen(app: App, done: () => void): Screen {
   const pass = field("Password", "password", "password");
   const go = button("Connect", "actions", true);
   const err = h("div", { class: "status error" });
-  body.append(addr.wrap, user.wrap, pass.wrap, go, err,
+  let form: Focus | undefined;
+  // a found server fills in the address; the user name comes next
+  const finder = serverFinder(true, addr.input, () => { const u = el.querySelector<HTMLElement>(`[data-row="f-User name"]`); if (u && form) form.set(u); });
+  body.append(finder.wrap, addr.wrap, user.wrap, pass.wrap, go, err,
     h("p", { class: "hint", text: "The password is used once to get a sign-in token and is never stored." }));
 
   async function connect(): Promise<void> {
@@ -267,5 +310,5 @@ function embyScreen(app: App, done: () => void): Screen {
     }
   }
 
-  return formScreen(el, (f) => { if (f === go) void connect(); });
+  return formScreen(el, (f) => { if (finder.pick(f)) return; if (f === go) void connect(); }, () => finder.stop(), (f) => { form = f; finder.attach(f); });
 }

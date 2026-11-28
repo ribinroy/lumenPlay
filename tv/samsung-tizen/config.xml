@@ -11,6 +11,8 @@
     <!-- the servers are on the LAN / internet; media keys are registered at start (platform.ts) -->
     <tizen:privilege name="http://tizen.org/privilege/internet"/>
     <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
+    <!-- webapis.network.getIp(): the TV's LAN address, for finding Jellyfin / Emby servers -->
+    <tizen:privilege name="http://developer.samsung.com/privilege/network.public"/>
     <access origin="*" subdomains="true"/>
     <tizen:allow-navigation>*</tizen:allow-navigation>
     <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto" hwkey-event="enable"/>
