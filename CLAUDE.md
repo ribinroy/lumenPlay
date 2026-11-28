@@ -54,6 +54,30 @@ in LumenPlay instead of the Plex / Jellyfin apps.
 Known-good Plex Android deep link (for "open in Plex" fallback):
 `plex://server://<machineId>/com.plexapp.plugins.library/library/metadata/<id>?viewOffset=<ms>`.
 
+## On hold
+- **Online subtitles (OpenSubtitles)** — built and committed (`04bbd1d`, `7801d07`), **not yet tried
+  on the TV**. Player → Subtitles → "Search online…"; files stay on the device, never written to
+  Plex/Jellyfin. Built-in API key comes from untracked `local.properties`
+  (`OPENSUBTITLES_API_KEY`); release CI needs the `OPENSUBTITLES_API_KEY` secret. Next: install
+  the debug build on the stick, try a real search + download.
+- **LG webOS / Samsung Tizen app** — assessed (2026-11-28), not started. Waiting on: which TV
+  models/years the user has.
+  - Reuse: most of `:core` (≈9.3k lines) is platform-neutral (clients, parsers, merge,
+    HomeRowsBuilder, resume, PlaybackDecider, TrackPicker, OpenSubtitles). Android-only: 8 files
+    (DataStore prefs/stores, SecretBox). OkHttp in 15 files → would move to Ktor.
+  - Routes: (1) KMP `:core` → Kotlin/JS + a separate web UI (planned route; refactor risk to the
+    Android app; Compose for Web isn't an option on older TV browsers), or (2) TypeScript rewrite of
+    core (faster start, logic maintained twice).
+  - Platform differences: no ExoPlayer → HTML5 `<video>` / Tizen AVPlay / webOS media pipeline
+    (TV decodes HEVC/HDR/DV/E-AC3 natively; MKV + audio-track switching vary by model/year);
+    subtitles rendered by the app; cross-origin access to Plex/Jellyfin (OK) and OpenSubtitles
+    (unverified); remote key codes differ (Tizen must register media keys); weaker browsers →
+    lighter animations; tokens in browser storage (no Keystore).
+  - Sideloading: LG Developer Mode (session renew ~50 h, or root); Samsung Tizen Studio +
+    per-TV certificate. Store release = review.
+  - Suggested first step: 1–2 day throwaway spike on the real TV — Jellyfin sign-in, Continue
+    Watching, play a real MKV (HEVC/HDR, several audio tracks) — before picking a route.
+
 ## Notes / constraints
 - Remote (outside-home) Plex streaming rules may depend on the Plex account type; LAN playback is
   the baseline.
