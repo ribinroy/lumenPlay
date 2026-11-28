@@ -33,7 +33,7 @@ import com.ribin.lumenplay.core.prefs.SettingsSection
 /** Who built LumenPlay (Settings → About), as in LumenTV. TVs rarely have a browser, so the site gets a QR code. */
 private const val SITE_URL = "https://ribinroy.com"
 
-/** One credit card (LumenTV's About): logo, "Built by Ribin Roy", both links, and a single QR to the site. */
+/** One credit card (LumenTV's About): logo, "Built with love", the site, and a QR to it. */
 @Composable
 fun CreditRow(vm: SettingsViewModel) {
     val context = LocalContext.current
@@ -45,7 +45,7 @@ fun CreditRow(vm: SettingsViewModel) {
     ) {
         Image(painterResource(R.drawable.lumen_logo), contentDescription = null, modifier = Modifier.size(26.dp))
         HSpace(14.dp)
-        RowText("Built by Ribin Roy", "ribinroy.com  ·  github.com/ribinroy")
+        RowText("Built with love", "ribinroy.com")
         HSpace(14.dp)
         QrCode(SITE_URL, size = 56.dp)
     }
