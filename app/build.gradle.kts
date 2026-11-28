@@ -181,6 +181,13 @@ android {
         compose = true
         buildConfig = true
     }
+    // SoundPool opens raw sounds as file descriptors, which needs them STORED (uncompressed) in
+    // the APK. AAPT leaves wav / mp3 / ogg uncompressed by default but compresses flac: the nav
+    // chime (res/raw/nav_move.flac) then crashed SoundPool.load (Resources$NotFoundException).
+    androidResources {
+        noCompress += "flac"
+    }
+
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
