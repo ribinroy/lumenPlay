@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LumenPlay Animated Mark</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;600;800&display=swap">
+<style>
+/* Spectrum mark, animated (pose engine in the script below). 1.35 s. */
+:root { --bg:#070a14; --panel:#0f1424; --ink:#e8ebf2; --muted:#98a1b3; --accent:#9b7bff; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font-family:Manrope, ui-sans-serif, system-ui, sans-serif; }
+.wrap { max-width:1100px; margin:0 auto; padding:36px max(16px, 3vw) 56px; display:grid; gap:22px; }
+h1 { margin:0; font-size:28px; font-weight:800; letter-spacing:-.02em; }
+p { margin:0; color:var(--muted); max-width:70ch; }
+.stage { display:grid; grid-template-columns:minmax(0, 1.4fr) minmax(0, 1fr); gap:18px; }
+.hero { background:radial-gradient(120% 120% at 20% 0%, #1a2240, #070a14 70%); border-radius:20px; aspect-ratio:16/9; display:grid; place-items:center; position:relative; overflow:hidden; }
+.hero svg.mark { width:42%; }
+.side { display:grid; gap:18px; }
+.tile { background:var(--panel); border:1px solid #1d2438; border-radius:18px; padding:18px; display:flex; gap:22px; align-items:center; justify-content:center; }
+.icon { width:120px; height:120px; border-radius:26%; overflow:hidden; background:linear-gradient(135deg, #141b31, #070a14); display:grid; place-items:center; }
+.icon.round { border-radius:50%; }
+.icon svg { width:80%; }
+.small { width:40px; height:40px; border-radius:50%; overflow:hidden; background:linear-gradient(135deg, #141b31, #070a14); display:grid; place-items:center; }
+.small svg { width:80%; }
+.banner { background:linear-gradient(135deg, #11172a, #060811); border-radius:14px; aspect-ratio:16/9; display:flex; align-items:center; gap:4%; padding:0 6%; }
+.banner svg { width:34%; flex:none; }
+.banner span { font-size:clamp(18px, 3.2vw, 34px); font-weight:800; letter-spacing:-.02em; }
+.banner span i { font-style:normal; font-weight:300; color:#e6e8f1; }
+button { justify-self:start; background:#fff; color:#0b0d14; border:0; border-radius:999px; padding:10px 18px; font:700 14px Manrope, sans-serif; cursor:pointer; }
+button:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
+.timeline { display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; }
+.timeline div { background:var(--panel); border:1px solid #1d2438; border-radius:12px; padding:12px; font-size:13px; color:var(--muted); }
+.timeline b { color:var(--ink); display:block; font-size:12px; letter-spacing:.06em; text-transform:uppercase; margin-bottom:2px; }
+@media (max-width:760px) { .stage, .timeline { grid-template-columns:1fr; } }
+
+/* ── the animation: driven by the script below (exact poses per frame) ── */
+</style></head><body>
+<!-- the mark (same geometry as the static Spectrum logo, in its 100-unit box); cloned below -->
+<template id="mark">
+  <svg class="mark" viewBox="12 12 76 76" xmlns="http://www.w3.org/2000/svg" aria-label="LumenPlay">
+    <defs><linearGradient id="front-g" x1="0" y1="36" x2="0" y2="74" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d9e6ff"/></linearGradient></defs>
+    <rect class="card c1" x="26" y="36" width="56" height="38" rx="8" fill="#ffb35c" opacity="0"/>
+    <rect class="card c2" x="26" y="36" width="56" height="38" rx="8" fill="#9b7bff" opacity="0"/>
+    <rect class="card c3" x="26" y="36" width="56" height="38" rx="8" fill="#38d0e6" opacity="0"/>
+    <g class="front">
+      <rect x="26" y="36" width="56" height="38" rx="8" fill="url(#front-g)"/>
+      <path d="M48.6,49.3 Q48.6,47.5 50.2,48.4 L61,54.3 Q62.1,55 61,55.7 L50.2,61.6 Q48.6,62.5 48.6,60.7 Z" fill="#141b31"/>
+    </g>
+  </svg>
+</template>
+<div class="wrap">
+  <div>
+    <h1>Animated Spectrum mark</h1>
+    <p>The white card zooms in alone, swings to −20° on its bottom-left corner, then swings quickly back. As it passes each service card’s angle it leaves that card behind (amber, violet, cyan), and settles on the current logo. 1.35 s.</p>
+  </div>
+  <div class="stage">
+    <div class="hero" data-mark></div>
+    <div class="side">
+      <div class="tile"><div class="icon" data-mark></div><div class="icon round" data-mark></div><div class="small" data-mark></div></div>
+      <div class="banner"><span data-mark style="display:contents"></span><span>Lumen<i>Play</i></span></div>
+    </div>
+  </div>
+  <button id="replay" type="button">Replay</button>
+  <div class="timeline">
+    <div><b>0 – 0.35 s</b>Only the white card zooms in, centred.</div>
+    <div><b>0.42 – 0.78 s</b>It swings to −20°, its bottom-left corner pinned in place.</div>
+    <div><b>0.78 – 1.35 s</b>It swings back fast, dropping the amber, violet and cyan cards where it passes them, and settles on the logo.</div>
+  </div>
+</div>
+<script>
+const tpl = document.getElementById("mark").content;
+document.querySelectorAll("[data-mark]").forEach((host, i) => {
+  const svg = tpl.cloneNode(true).querySelector("svg");
+  // unique gradient id per copy
+  svg.querySelector("linearGradient").id = "front-g" + i;
+  svg.querySelector(".front rect").setAttribute("fill", `url(#front-g${i})`);
+  host.appendChild(svg);
+});
+// ── pose engine ──────────────────────────────────────────────────────────────────────
+// A card's pose = its bottom-left corner P and its angle a:
+//   translate(P) rotate(a) translate(-26 -74)  applied to the rect at (26,36).
+// Final poses equal the static logo (front: rotate(8) about 50,56; cards: offset + fan angle).
+const rad = (d) => d * Math.PI / 180;
+const rotAbout = (x, y, deg, cx = 50, cy = 56) => {
+  const c = Math.cos(rad(deg)), s = Math.sin(rad(deg)), dx = x - cx, dy = y - cy;
+  return [cx + dx * c - dy * s, cy + dx * s + dy * c];
+};
+const START = { p: [22, 69], a: -20 };                       // after the first swing (corner pinned)
+const FINAL = { p: rotAbout(26, 74, 8), a: 8 };              // the logo's front card
+const CARDS = [                                              // amber, violet, cyan: offset + fan angle
+  { cls: "c1", a: -18, d: [6, 8] }, { cls: "c2", a: -9, d: [4, 6] }, { cls: "c3", a: 0, d: [2, 4] },
+].map((c) => ({ ...c, p: rotAbout(26 - c.d[0], 74 - c.d[1], c.a) }));
+
+const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
+const lerp = (a, b, u) => a + (b - a) * u;
+const easeInOut = (u) => u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+const easeOut = (u) => 1 - Math.pow(1 - u, 3);
+const backOut = (u) => { const k = 2.2; return 1 + (k + 1) * Math.pow(u - 1, 3) + k * Math.pow(u - 1, 2); };
+const seg = (t, t0, t1) => clamp((t - t0) / (t1 - t0));
+const DURATION = 1.35;
+
+function frontAt(t) {
+  const zoom = t < .35 ? backOut(seg(t, 0, .35)) : 1;
+  let a;
+  if (t < .78) a = lerp(0, -20, easeInOut(seg(t, .42, .78)));        // swing out, corner pinned
+  else if (t < 1.1) a = lerp(-20, 11, easeOut(seg(t, .78, 1.1)));   // fast swing back (overshoot)
+  else a = lerp(11, 8, easeInOut(seg(t, 1.1, DURATION)));          // settle on the logo
+  // the corner stays pinned on the way out; on the way back it drifts to the logo's position
+  const u = t < .78 ? 0 : (a + 20) / 28;
+  return { p: [lerp(START.p[0], FINAL.p[0], u), lerp(START.p[1], FINAL.p[1], u)], a, zoom };
+}
+const pose = (p, a) => `translate(${p[0].toFixed(3)} ${p[1].toFixed(3)}) rotate(${a.toFixed(3)}) translate(-26 -74)`;
+
+function render(svg, t) {
+  const f = frontAt(t);
+  svg.querySelector(".front").setAttribute("transform",
+    pose(f.p, f.a) + ` translate(54 55) scale(${f.zoom.toFixed(4)}) translate(-54 -55)`);
+  for (const c of CARDS) {
+    const el = svg.querySelector("." + c.cls);
+    if (t < .78) { el.setAttribute("opacity", 0); continue; }
+    // the card rides under the front card until the front reaches the card's angle, then stays put
+    const ride = clamp((f.a + 20) / (c.a + 20 + 4));           // 0 = hidden under the front, 1 = dropped
+    const e = easeInOut(ride);
+    el.setAttribute("transform", pose([lerp(f.p[0], c.p[0], e), lerp(f.p[1], c.p[1], e)], Math.min(f.a, c.a)));
+    el.setAttribute("opacity", clamp(ride / .12).toFixed(3));
+  }
+}
+
+const svgs = () => document.querySelectorAll("svg.mark");
+let raf = 0;
+function play() {
+  cancelAnimationFrame(raf);
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { svgs().forEach((s) => render(s, DURATION)); return; }
+  const t0 = performance.now();
+  const tick = (now) => {
+    const t = Math.min(DURATION, (now - t0) / 1000);
+    svgs().forEach((s) => render(s, t));
+    if (t < DURATION) raf = requestAnimationFrame(tick);
+  };
+  raf = requestAnimationFrame(tick);
+}
+document.getElementById("replay").addEventListener("click", play);
+// ?solo → just the big mark on its tile (frame renders); ?t=0.8 → frozen at that second
+if (new URLSearchParams(location.search).has("solo")) {
+  document.body.innerHTML = "";
+  document.body.style.cssText = "margin:0;width:600px;height:600px;display:grid;place-items:center;background:radial-gradient(120% 120% at 20% 0%, #1a2240, #070a14 70%)";
+  const svg = tpl.cloneNode(true).querySelector("svg"); svg.style.width = "440px"; document.body.appendChild(svg);
+}
+const t = parseFloat(new URLSearchParams(location.search).get("t"));
+if (!Number.isNaN(t)) svgs().forEach((s) => render(s, Math.min(t, DURATION))); else play();
+</script>
+</body></html>

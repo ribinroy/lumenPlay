@@ -90,6 +90,10 @@ fun LumenPlayRoot(graph: AppGraph) {
 
     val videoHost = remember { VideoHostState() }
 
+    // cold-start intro (not for lumenplay:// links from LumenTV, not after a config change)
+    var introShowing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(DeepLinks.pending.value == null) }
+    var introSkip by remember { mutableStateOf(false) }
+
     // "Who's watching?": restore / gate once servers + settings are known
     val profilesReady by graph.profiles.ready.collectAsState()
     val pickerOpen by graph.profiles.pickerOpen.collectAsState()
@@ -121,7 +125,7 @@ fun LumenPlayRoot(graph: AppGraph) {
         LocalVideoHost provides videoHost,
         com.ribin.lumenplay.ui.components.LocalProfileSwitch provides profileSwitch,
     ) { com.ribin.lumenplay.ui.components.ProvideSkeletonClock {
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().onPreviewKeyEvent { if (introShowing) { introSkip = true; true } else false }) {
             // full-screen video layer under the (then transparent) design canvas
             VideoSurface(videoHost)
             DesignCanvas(background = if (videoHost.active) Color.Transparent else LumenColors.Bg) {
@@ -147,6 +151,11 @@ fun LumenPlayRoot(graph: AppGraph) {
                 }
                 if (pickerOpen && !s.isEmpty) com.ribin.lumenplay.ui.profiles.WhoIsWatching(graph.profiles, ownerServers)
             }
+            if (introShowing) com.ribin.lumenplay.ui.components.LaunchIntro(
+                ready = seeded && servers != null && settingsLoaded && profilesReady,
+                skip = introSkip,
+                onDone = { introShowing = false },
+            )
         }
     } }
 }
