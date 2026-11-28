@@ -202,7 +202,7 @@ private fun BoxScope.WelcomePage(vm: OnboardingViewModel, openEmby: () -> Unit) 
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
     PosterWall(Modifier.align(Alignment.TopEnd))
     Column(Modifier.offset(48.dp, 100.dp).width(560.dp)) {
-        Txt("WELCOME TO LUMENPLAY", LumenType.style(10.sp, FontWeight.Bold, LumenColors.Accent, letterSpacing = 1.2.sp))
+        Txt("WELCOME TO LUMEN PLAY", LumenType.style(10.sp, FontWeight.Bold, LumenColors.Accent, letterSpacing = 1.2.sp))
         Txt("Connect your libraries", LumenType.style(38.sp, FontWeight.ExtraBold, LumenColors.Text, letterSpacing = (-0.6).sp), Modifier.padding(top = 6.dp))
         Txt(
             "Sign in to Plex, Jellyfin or Emby — or all three. Everything lands in one Home, with one player.",
