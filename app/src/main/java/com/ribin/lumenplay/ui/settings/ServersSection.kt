@@ -48,8 +48,10 @@ import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.core.net.isPrivateHost
 import com.ribin.lumenplay.core.prefs.SettingsCatalog
 import com.ribin.lumenplay.core.prefs.SettingsSection
+import com.ribin.lumenplay.core.store.EmbyConfig
 import com.ribin.lumenplay.core.store.JellyfinConfig
 import com.ribin.lumenplay.core.store.PlexConfig
+import com.ribin.lumenplay.ui.components.ServerMark
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.settings.connect.CodeState
 import com.ribin.lumenplay.ui.settings.connect.CodeTiles
@@ -65,6 +67,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 private const val KEY_PLEX = "card.plex"
 private const val KEY_JF = "card.jellyfin"
+private const val KEY_EMBY = "card.emby"
 
 /**
  * Settings → Servers (mock/settings.png + settings-connected.png): a card per server with
@@ -133,6 +136,10 @@ fun ServersSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
                 }
             }
         }
+        // Emby: full width under the two main cards (a third card side by side would be too narrow)
+        item(key = "emby") {
+            if (s != null) EmbyCard(s.emby, health[ServerKind.EMBY], settings.value.servers.jellyfinReportProgress, vm, openSheet)
+        }
         item(key = "note") {
             Row(Modifier.padding(start = 2.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 LockIcon(LumenColors.Muted2, Modifier.size(9.dp))
@@ -140,6 +147,63 @@ fun ServersSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
             }
         }
         catalogItems(SettingsSection.SERVERS, SettingsCatalog.SERVERS, settings, vm, openSheet)
+    }
+}
+
+/**
+ * Emby: signed out = one row with "Connect" (address + user name + password in a sheet — Emby
+ * has no link code / Quick Connect); signed in = the same card body as the other servers.
+ */
+@Composable
+private fun EmbyCard(config: EmbyConfig?, health: ServerHealth?, reportProgress: Boolean, vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
+    val entry = Modifier.focusKey(vm, SettingsSection.SERVERS, KEY_EMBY)
+    val onFocus: (Boolean) -> Unit = { if (it) vm.lastFocusedKey[SettingsSection.SERVERS] = KEY_EMBY }
+    val connect: () -> Unit = {
+        openSheet(
+            SheetRequest.Fields(
+                "Connect Emby",
+                "Sign in with your Emby user. The password is used once to get a sign-in token and is never stored.",
+                listOf(
+                    SheetField("Server address", "192.168.0.20:8096", config?.baseUrl.orEmpty()),
+                    SheetField("User name", "user", config?.userName.orEmpty()),
+                    SheetField("Password", "password", secret = true),
+                ),
+                "Connect",
+            ) { v -> vm.connectEmby(v[0], v[1], v[2]) },
+        )
+    }
+    if (config == null) {
+        GlassRow(entry, radius = 12.dp, minHeight = 54.dp, onFocus = onFocus, onClick = connect) {
+            ServerMark(ServerKind.EMBY, size = 20.dp)
+            Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                Txt("Emby", LumenType.style(14.sp, FontWeight.SemiBold, LumenColors.Text))
+                Txt("Have an Emby server too? Its library joins the same Home.", SK.Summary, Modifier.padding(top = 1.dp))
+            }
+            HSpace(12.dp)
+            ValuePill("Connect")
+        }
+        return
+    }
+    ServerCard(Modifier.fillMaxWidth().height(404.dp)) {
+        val (statusText, status) = healthStatus(health)
+        CardHeader(ServerKind.EMBY, "User sign-in", statusText, status)
+        VSpace(14.dp)
+        Column(Modifier.weight(1f).fillMaxWidth()) {
+            ConnectedBody(
+                kind = ServerKind.EMBY, user = config.displayUser, server = config.toSession().server,
+                signedVia = "Emby user", serverName = config.serverName, url = config.baseUrl, health = health,
+                access = {
+                    if (reportProgress) Badge("Progress syncs", LumenColors.On)
+                    else Badge("Sync off", LumenColors.Muted)
+                },
+                note = if (reportProgress) "Playback progress and watched state sync back to Emby as you watch."
+                else "Progress sync is off — Emby keeps its own resume points.",
+                visibility = vm.visibility(ServerKind.EMBY),
+                entryMod = entry, onFocus = onFocus,
+                onChange = connect,
+                onSignOut = { vm.signOut(ServerKind.EMBY) },
+            )
+        }
     }
 }
 

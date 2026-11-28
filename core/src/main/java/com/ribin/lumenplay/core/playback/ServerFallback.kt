@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.core.playback
 
 import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.ServerKind
 
 /**
@@ -24,8 +25,5 @@ object ServerFallback {
     /** The notice shown in the player, e.g. "Switched to Jellyfin — the Plex copy couldn't play". */
     fun message(from: ServerKind, to: ServerKind): String = "Switched to ${name(to)} — the ${name(from)} copy couldn't play"
 
-    private fun name(k: ServerKind) = when (k) {
-        ServerKind.PLEX -> "Plex"
-        ServerKind.JELLYFIN -> "Jellyfin"
-    }
+    private fun name(k: ServerKind) = k.label()
 }

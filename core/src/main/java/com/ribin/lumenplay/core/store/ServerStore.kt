@@ -108,6 +108,33 @@ data class JellyfinConfig(
  * rows, avatars and sources come out in a stable order). Adding a service = a new
  * [ServerConfig] + its storage codec; everything generic here just iterates [configs].
  */
+/** Saved Emby server + signed-in user (Emby speaks Jellyfin's API: the session is a [JellyfinSession]). */
+data class EmbyConfig(
+    override val baseUrl: String,
+    override val token: String,
+    val userId: String,
+    val userName: String,
+    val serverId: String,
+    override val serverName: String,
+    /** Emby user image tag (PrimaryImageTag), if any. */
+    val avatarTag: String? = null,
+    override val capabilities: ServerCapabilities = ServerCapabilities(canWrite = true),
+) : ServerConfig {
+    override val kind: ServerKind get() = ServerKind.EMBY
+    override val displayUser: SignedInUser
+        get() = SignedInUser(name = userName, avatar = avatarTag?.let { Artwork("/Users/$userId/Images/Primary", it) })
+
+    override fun ready() = baseUrl.isNotBlank() && token.isNotBlank() && userId.isNotBlank()
+    override fun toSession() = JellyfinSession(
+        server = Server(ServerKind.EMBY, serverId, serverName.ifBlank { "Emby" }),
+        baseUrl = baseUrl,
+        token = token,
+        userId = userId,
+    )
+    override fun toString() =
+        "EmbyConfig(baseUrl=$baseUrl, userId=$userId, userName=$userName, serverId=$serverId, serverName=$serverName, token=***)"
+}
+
 data class StoredServers(
     val configs: List<ServerConfig> = emptyList(),
     /** Whose sign-ins these are ("owner" = the stored ones; see core profiles). */
@@ -130,6 +157,7 @@ data class StoredServers(
     fun config(kind: ServerKind): ServerConfig? = configs.firstOrNull { it.kind == kind }
     val plex: PlexConfig? get() = configs.firstNotNullOfOrNull { it as? PlexConfig }
     val jellyfin: JellyfinConfig? get() = configs.firstNotNullOfOrNull { it as? JellyfinConfig }
+    val emby: EmbyConfig? get() = configs.firstNotNullOfOrNull { it as? EmbyConfig }
 
     /** [config] added (or replacing the saved server of its kind). */
     fun with(config: ServerConfig): StoredServers =
@@ -179,6 +207,8 @@ data class StoredServers(
                     o.hideJellyfin -> null
                     else -> c
                 }
+                // profiles (Plex Home / Jellyfin users) don't cover Emby: the owner's sign-in stays
+                is EmbyConfig -> c
             }
         }
         // never leave a profile with no server at all (that would look like "signed out")
@@ -405,6 +435,32 @@ class ServerStore(context: Context) {
         ).takeIf { it.ready() }
     }
 
+    private object EmbyCodec : Codec(
+        ServerKind.EMBY, EMBY_HIDDEN,
+        listOf(EMBY_URL, EMBY_TOKEN, EMBY_USER_ID, EMBY_USER_NAME, EMBY_SERVER_ID, EMBY_SERVER_NAME, EMBY_AVATAR_TAG),
+    ) {
+        override fun write(p: androidx.datastore.preferences.core.MutablePreferences, c: ServerConfig, encryptedToken: String) {
+            val config = c as EmbyConfig
+            p[EMBY_URL] = config.baseUrl.trimUrl()
+            p[EMBY_TOKEN] = encryptedToken
+            p[EMBY_USER_ID] = config.userId
+            p[EMBY_USER_NAME] = config.userName
+            p[EMBY_SERVER_ID] = config.serverId
+            p[EMBY_SERVER_NAME] = config.serverName
+            p[EMBY_AVATAR_TAG] = config.avatarTag.orEmpty()
+        }
+
+        override fun read(p: Preferences): ServerConfig? = EmbyConfig(
+            baseUrl = p[EMBY_URL].orEmpty(),
+            token = SecretBox.decrypt(p[EMBY_TOKEN].orEmpty()),
+            userId = p[EMBY_USER_ID].orEmpty(),
+            userName = p[EMBY_USER_NAME].orEmpty(),
+            serverId = p[EMBY_SERVER_ID].orEmpty(),
+            serverName = p[EMBY_SERVER_NAME].orEmpty(),
+            avatarTag = p[EMBY_AVATAR_TAG]?.takeIf { it.isNotBlank() },
+        ).takeIf { it.ready() }
+    }
+
     private fun codec(kind: ServerKind): Codec = CODECS.first { it.kind == kind }
 
     private companion object {
@@ -428,7 +484,16 @@ class ServerStore(context: Context) {
         val JF_HIDDEN = booleanPreferencesKey("jellyfin_hidden")
 
         /** One codec per supported kind (in [ServerKind] order). */
-        val CODECS: List<Codec> by lazy { listOf(PlexCodec, JellyfinCodec) }
+        val EMBY_URL = stringPreferencesKey("emby_url")
+        val EMBY_TOKEN = stringPreferencesKey("emby_token")
+        val EMBY_USER_ID = stringPreferencesKey("emby_user_id")
+        val EMBY_USER_NAME = stringPreferencesKey("emby_user_name")
+        val EMBY_SERVER_ID = stringPreferencesKey("emby_server_id")
+        val EMBY_SERVER_NAME = stringPreferencesKey("emby_server_name")
+        val EMBY_AVATAR_TAG = stringPreferencesKey("emby_user_avatar_tag")
+        val EMBY_HIDDEN = booleanPreferencesKey("emby_hidden")
+
+        val CODECS: List<Codec> by lazy { listOf(PlexCodec, JellyfinCodec, EmbyCodec) }
     }
 }
 

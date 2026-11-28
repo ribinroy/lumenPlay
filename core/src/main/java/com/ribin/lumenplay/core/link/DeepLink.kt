@@ -40,6 +40,8 @@ object DeepLink {
     private val SERVER_ID = Regex("^[A-Za-z0-9-]{1,64}$")
     private val PLEX_ITEM = Regex("^[0-9]{1,12}$")
     private val JELLYFIN_ITEM = Regex("^[0-9a-fA-F]{32}$|^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+    /** Emby item ids are numeric (Jellyfin's are 32-hex GUIDs). */
+    private val EMBY_ITEM = Regex("^[0-9]{1,19}$")
     private val POSITION = Regex("^[0-9]{1,10}$")
     private const val MAX_POSITION_MS = 48L * 60 * 60 * 1000 // nothing runs longer than 2 days
     private const val MAX_LENGTH = 512
@@ -68,6 +70,7 @@ object DeepLink {
         val kind = when (server.substringBefore(':', "").lowercase()) {
             "plex" -> ServerKind.PLEX
             "jellyfin" -> ServerKind.JELLYFIN
+            "emby" -> ServerKind.EMBY
             else -> return null
         }
         val serverId = server.substringAfter(':')
@@ -77,6 +80,7 @@ object DeepLink {
         val idOk = when (kind) {
             ServerKind.PLEX -> PLEX_ITEM.matches(itemId)
             ServerKind.JELLYFIN -> JELLYFIN_ITEM.matches(itemId)
+            ServerKind.EMBY -> EMBY_ITEM.matches(itemId)
         }
         if (!idOk) return null
 

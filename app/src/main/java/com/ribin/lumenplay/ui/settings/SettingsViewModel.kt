@@ -137,27 +137,39 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 return@launch
             }
-            _health.value = buildMap {
-                if (s.plex != null) put(ServerKind.PLEX, ServerHealth(checking = true))
-                if (s.jellyfin != null) put(ServerKind.JELLYFIN, ServerHealth(checking = true))
-            }
-            val plex = async {
-                s.plex?.let { c ->
-                    val libs = withTimeoutOrNull(8_000) { graph.plexClient().libraries(c.toSession()).getOrNull() }
-                    ServerHealth(checking = false, reachable = libs != null, libraries = libs?.size)
+            // every saved server, whatever its kind: its library source answers "reachable + how many"
+            _health.value = s.configs.associate { it.kind to ServerHealth(checking = true) }
+            val checks = graph.sources(s).map { src ->
+                async {
+                    val libs = withTimeoutOrNull(8_000) { src.libraries().getOrNull() }
+                    src.server.kind to ServerHealth(checking = false, reachable = libs != null, libraries = libs?.size)
                 }
             }
-            val jf = async {
-                s.jellyfin?.let { c ->
-                    val libs = withTimeoutOrNull(8_000) { graph.jellyfinClient().libraries(c.toSession()).getOrNull() }
-                    ServerHealth(checking = false, reachable = libs != null, libraries = libs?.size)
-                }
-            }
-            _health.value = buildMap {
-                plex.await()?.let { put(ServerKind.PLEX, it) }
-                jf.await()?.let { put(ServerKind.JELLYFIN, it) }
-            }
+            _health.value = checks.map { it.await() }.toMap()
         }
+    }
+
+    /**
+     * Emby sign-in (no link code / Quick Connect on Emby): validate the address
+     * (GET /System/Info/Public, must be Emby), sign in with the user name + password (used
+     * once, never stored), save the token. Null = connected, else what went wrong.
+     */
+    suspend fun connectEmby(address: String, user: String, password: String): String? {
+        val url = com.ribin.lumenplay.ui.settings.connect.JellyfinConnect.normalize(address)
+            ?: return "Enter the server address, e.g. 192.168.0.20:8096."
+        if (user.isBlank()) return "Enter your Emby user name."
+        val auth = com.ribin.lumenplay.core.emby.EmbyAuth(graph.identity())
+        val server = auth.publicInfo(url).getOrElse { return "No Emby server answered at $url." }
+        val session = auth.signIn(url, user.trim(), password).getOrElse { return it.message ?: "Emby sign-in failed." }
+        graph.serverStore.save(
+            com.ribin.lumenplay.core.store.EmbyConfig(
+                baseUrl = url, token = session.token, userId = session.userId, userName = session.userName,
+                serverId = session.serverId ?: server.id, serverName = server.name, avatarTag = session.avatarTag,
+            ),
+        )
+        graph.homeCache.clear()
+        checkServers()
+        return null
     }
 
     fun signOut(kind: ServerKind) {
@@ -165,6 +177,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             when (kind) {
                 ServerKind.PLEX -> { plexConnect.cancel(); graph.serverStore.clearPlex() }
                 ServerKind.JELLYFIN -> { jellyfinConnect.cancel(); graph.serverStore.clearJellyfin() }
+                ServerKind.EMBY -> graph.serverStore.clear(ServerKind.EMBY)
             }
             graph.homeCache.clear()
             _health.value = _health.value - kind
@@ -227,8 +240,12 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private fun publishRows() {
         val libs = _libraries.value
         val servers = servers.value?.visibleOnly() ?: StoredServers()
-        val kinds = listOfNotNull(servers.plex?.let { ServerKind.PLEX }, servers.jellyfin?.let { ServerKind.JELLYFIN })
-        val both = if (kinds.size > 1) "Both servers" else kinds.firstOrNull()?.label() ?: "Your servers"
+        val kinds = servers.configs.map { it.kind }
+        val both = when {
+            kinds.size > 2 -> "All servers"
+            kinds.size == 2 -> "Both servers"
+            else -> kinds.firstOrNull()?.label() ?: "Your servers"
+        }
         _homeRows.value = working.map { r ->
             when (r.key) {
                 HomeRowKeys.CONTINUE_WATCHING -> HomeRowItem(r.key, "Continue Watching", both, kinds, r.enabled, true)
@@ -238,7 +255,10 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                 HomeRowKeys.SHOWS -> HomeRowItem(r.key, "Shows", if (kinds.size > 1) "Merged" else "All show libraries", kinds, r.enabled, false)
                 HomeRowKeys.COLLECTIONS -> HomeRowItem(r.key, "Collections", if (kinds.size > 1) "Collections · box sets" else "Collections", kinds, r.enabled, false)
                 HomeRowKeys.WATCHLIST -> HomeRowItem(r.key, "Watchlist", "Plex Watchlist", listOf(ServerKind.PLEX), r.enabled, false)
-                HomeRowKeys.FAVOURITES -> HomeRowItem(r.key, "Favourites", "Jellyfin favourites", listOf(ServerKind.JELLYFIN), r.enabled, false)
+                HomeRowKeys.FAVOURITES -> {
+                    val favKinds = kinds.filter { it.jellyfinApi }.ifEmpty { listOf(ServerKind.JELLYFIN) }
+                    HomeRowItem(r.key, "Favourites", favKinds.joinToString(" + ") { it.label() } + " favourites", favKinds, r.enabled, false)
+                }
                 else -> if (HomeRowKeys.isGenre(r.key)) {
                     HomeRowItem(r.key, HomeRowKeys.genreName(r.key).orEmpty(), "Genre", emptyList(), r.enabled, false)
                 } else {

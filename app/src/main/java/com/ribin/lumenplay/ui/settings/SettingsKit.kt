@@ -291,8 +291,11 @@ fun Avatar(server: Server?, kind: ServerKind, user: SignedInUser?, size: Dp, mod
     val ctx = LocalContext.current
     val resolver = LocalArtwork.current
     val initial = (user?.name?.firstOrNull() ?: '?').uppercaseChar().toString()
-    val bg = if (kind == ServerKind.PLEX) Brush.linearGradient(listOf(Color(0xFF3B4F7A), Color(0xFF1C2540)))
-    else Brush.linearGradient(listOf(Color(0xFF4A3F6E), Color(0xFF262040)))
+    val bg = when (kind) {
+        ServerKind.PLEX -> Brush.linearGradient(listOf(Color(0xFF3B4F7A), Color(0xFF1C2540)))
+        ServerKind.JELLYFIN -> Brush.linearGradient(listOf(Color(0xFF4A3F6E), Color(0xFF262040)))
+        ServerKind.EMBY -> Brush.linearGradient(listOf(Color(0xFF3C5E3A), Color(0xFF1F3020)))
+    }
     val px = (size.value * 2).toInt()
     val request = remember(user, server) {
         user?.avatarUrl?.let { resolver.public(ctx, it, px) }

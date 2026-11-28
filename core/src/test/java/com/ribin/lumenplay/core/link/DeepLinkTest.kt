@@ -44,7 +44,7 @@ class DeepLinkTest {
             "https://play?server=plex:$machine&id=1",                        // wrong scheme
             "lumenplay://delete?server=plex:$machine&id=1",                  // unknown action
             "lumenplay://play/extra?server=plex:$machine&id=1",              // path
-            "lumenplay://play?server=emby:$machine&id=1",                    // unknown kind
+            "lumenplay://play?server=kodi:$machine&id=1",                    // unknown kind
             "lumenplay://play?server=plex&id=1",                             // no server id
             "lumenplay://play?server=plex:../../x&id=1",                     // bad server id
             "lumenplay://play?server=plex:$machine&id=abc",                  // plex id must be numeric
@@ -64,5 +64,11 @@ class DeepLinkTest {
 
     @Test fun ignoresUnknownParameters() {
         assertEquals("1", DeepLink.parse("lumenplay://play?server=plex:$machine&id=1&from=lumentv")!!.itemId)
+    }
+
+    @Test fun acceptsEmbyLinksWithNumericIds() {
+        val r = DeepLink.parse("lumenplay://play?server=emby:0123456789abcdef0123456789abcdef&id=12345&pos=60000")
+        org.junit.Assert.assertEquals(com.ribin.lumenplay.core.model.ServerKind.EMBY, r?.kind)
+        org.junit.Assert.assertNull(DeepLink.parse("lumenplay://play?server=emby:0123456789abcdef0123456789abcdef&id=abc"))
     }
 }

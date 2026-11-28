@@ -133,7 +133,7 @@ object HomeRowKeys {
         return buildList {
             if (libraries.isNotEmpty()) add(COLLECTIONS)
             if (com.ribin.lumenplay.core.model.ServerKind.PLEX in kinds) add(WATCHLIST)
-            if (com.ribin.lumenplay.core.model.ServerKind.JELLYFIN in kinds) add(FAVOURITES)
+            if (kinds.any { it.jellyfinApi }) add(FAVOURITES)
         }
     }
 

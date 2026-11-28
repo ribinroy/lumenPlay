@@ -107,7 +107,7 @@ class WatchedLookup(context: Context) {
     private fun searchable(item: MediaItem, on: ServerKind): Boolean = when (item.type) {
         // Jellyfin searches by provider id; Plex by title (confirmed by ids / title + year)
         MediaType.MOVIE, MediaType.SERIES -> !item.ids.isEmpty || (on == ServerKind.PLEX && item.year != null)
-        MediaType.EPISODE -> if (on == ServerKind.JELLYFIN) !item.ids.isEmpty
+        MediaType.EPISODE -> if (on.jellyfinApi) !item.ids.isEmpty
             else item.seriesTitle != null && item.seasonNumber != null && item.episodeNumber != null
         else -> false
     }

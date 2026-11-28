@@ -6,7 +6,11 @@ package com.ribin.lumenplay.core.model
  * [ServerSession]s, which are built from secure storage at runtime and never persisted as-is.
  */
 
-enum class ServerKind { PLEX, JELLYFIN }
+/** Supported server kinds. EMBY speaks the same REST API as Jellyfin (Jellyfin forked Emby). */
+enum class ServerKind { PLEX, JELLYFIN, EMBY;
+    /** Speaks the Jellyfin / Emby REST API (shared client, playback and progress reporting). */
+    val jellyfinApi: Boolean get() = this == JELLYFIN || this == EMBY
+}
 
 /** A configured media server. [id] = Plex machineIdentifier / Jellyfin server Id. */
 data class Server(
@@ -30,6 +34,7 @@ data class PlexSession(
     override fun toString() = "PlexSession(server=$server, baseUrl=$baseUrl, token=***)"
 }
 
+/** A Jellyfin — or Emby (same API) — session; [server].kind says which. */
 data class JellyfinSession(
     override val server: Server,
     override val baseUrl: String,

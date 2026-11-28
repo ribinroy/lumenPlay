@@ -269,4 +269,5 @@ class HomeRepository(
 fun com.ribin.lumenplay.core.model.ServerKind.label(): String = when (this) {
     com.ribin.lumenplay.core.model.ServerKind.PLEX -> "Plex"
     com.ribin.lumenplay.core.model.ServerKind.JELLYFIN -> "Jellyfin"
+    com.ribin.lumenplay.core.model.ServerKind.EMBY -> "Emby"
 }

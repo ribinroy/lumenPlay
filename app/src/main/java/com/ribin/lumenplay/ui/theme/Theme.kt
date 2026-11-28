@@ -34,6 +34,7 @@ object LumenColors {
     val Plex = Color(0xFFE5A00D)
     val JellyfinA = Color(0xFFAA5CC3)
     val JellyfinB = Color(0xFF00A4DC)
+    val Emby = Color(0xFF52B54B)
     val DefaultAmbient = Color(0xFF2F6FB0)
     val OnLight = Color(0xFF0A0E16)
     val ProgressBrush = Brush.horizontalGradient(listOf(AccentSoft, AccentDeep))

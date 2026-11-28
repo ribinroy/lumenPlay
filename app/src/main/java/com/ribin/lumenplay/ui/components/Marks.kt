@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.sp
 
 /**
  * Generic server marks (not the trademarked logos): an amber chevron for Plex servers and a
- * purple→blue rounded triangle for Jellyfin, drawn from the mock's 20×20 SVG paths. Paths
+ * purple→blue rounded triangle for Jellyfin, a green disc with a play triangle for Emby, drawn from the mock's 20×20 SVG paths. Paths
  * are built once per size (drawWithCache), never per frame.
  */
 @Composable
@@ -63,6 +63,15 @@ fun ServerMark(kind: ServerKind, modifier: Modifier = Modifier, size: Dp = 10.dp
                     onDrawBehind {
                         drawPath(outer, brush)
                         drawPath(inner, Color(0xE60B0D14))
+                    }
+                }
+                ServerKind.EMBY -> {
+                    val play = Path().apply {
+                        moveTo(8.2f * s, 6.4f * s); lineTo(14.2f * s, 10f * s); lineTo(8.2f * s, 13.6f * s); close()
+                    }
+                    onDrawBehind {
+                        drawCircle(LumenColors.Emby, 7.8f * s, Offset(10f * s, 10f * s))
+                        drawPath(play, Color(0xE60B0D14))
                     }
                 }
             }

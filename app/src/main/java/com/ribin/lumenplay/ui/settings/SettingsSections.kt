@@ -439,6 +439,7 @@ suspend fun diagnostics(ctx: Context, vm: SettingsViewModel): List<Pair<String, 
     fun shown(k: ServerKind) = if (s.isVisible(k)) "" else " · hidden"
     s.plex?.let { out += "Plex" to "${it.serverName} · ${it.baseUrl} · ${healthText(h[ServerKind.PLEX])} · read-only${shown(ServerKind.PLEX)}" }
     s.jellyfin?.let { out += "Jellyfin" to "${it.serverName} · ${it.baseUrl} · ${healthText(h[ServerKind.JELLYFIN])}${shown(ServerKind.JELLYFIN)}" }
+    s.emby?.let { out += "Emby" to "${it.serverName} · ${it.baseUrl} · ${healthText(h[ServerKind.EMBY])}${shown(ServerKind.EMBY)}" }
     if (s.isEmpty) out += "Servers" to "None connected"
     out += "Lightweight mode" to if (vm.settings.value.display.lightweightMode) "On" else "Off"
     out

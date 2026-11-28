@@ -258,7 +258,7 @@ object PlaybackDecider {
             }
             // Through the server's HLS: Jellyfin extracts embedded TEXT subtitles as sidecars;
             // Plex (no sidecar extraction we can rely on read-only) burns them.
-            PlayMethod.DIRECT_STREAM, PlayMethod.TRANSCODE -> input.server == ServerKind.JELLYFIN && !f.isImage
+            PlayMethod.DIRECT_STREAM, PlayMethod.TRANSCODE -> input.server.jellyfinApi && !f.isImage
         }
     }
 
