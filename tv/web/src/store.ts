@@ -1,0 +1,75 @@
+/**
+ * Settings + sign-ins in the TV's web storage. Note: TVs have no Keystore for web apps — tokens
+ * sit in localStorage of the app's own origin (the packaged app; nothing else can read it).
+ */
+import type { ServerKind } from "./model";
+
+export interface PlexConfig { kind: "plex"; baseUrl: string; token: string; machineId: string; serverName: string; userName: string }
+export interface JellyfinLikeConfig { kind: "jellyfin" | "emby"; baseUrl: string; token: string; userId: string; serverId: string; serverName: string; userName: string }
+export type ServerConfig = PlexConfig | JellyfinLikeConfig;
+
+export interface Settings {
+  /** Report progress / watched back to Jellyfin and Emby (Plex is always read-only). */
+  syncProgress: boolean;
+}
+
+const KEY_SERVERS = "lumenplay.servers.v1";
+const KEY_SETTINGS = "lumenplay.settings.v1";
+const KEY_DEVICE = "lumenplay.deviceId";
+
+export interface KV { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
+
+function memoryKV(): KV {
+  const m = new Map<string, string>();
+  return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k) };
+}
+
+function defaultKV(): KV {
+  try { const s = window.localStorage; s.setItem("lp.probe", "1"); s.removeItem("lp.probe"); return s; } catch { return memoryKV(); }
+}
+
+export class Store {
+  constructor(private kv: KV = defaultKV()) {}
+
+  servers(): ServerConfig[] {
+    try {
+      const raw = JSON.parse(this.kv.getItem(KEY_SERVERS) ?? "[]");
+      return Array.isArray(raw) ? raw.filter(isConfig) : [];
+    } catch { return []; }
+  }
+
+  server(kind: ServerKind): ServerConfig | undefined { return this.servers().find((s) => s.kind === kind); }
+
+  /** One server per kind (as on Android): saving replaces that kind's sign-in. */
+  save(config: ServerConfig): void {
+    const rest = this.servers().filter((s) => s.kind !== config.kind);
+    this.kv.setItem(KEY_SERVERS, JSON.stringify([...rest, config]));
+  }
+
+  remove(kind: ServerKind): void {
+    this.kv.setItem(KEY_SERVERS, JSON.stringify(this.servers().filter((s) => s.kind !== kind)));
+  }
+
+  settings(): Settings {
+    try { return { syncProgress: true, ...JSON.parse(this.kv.getItem(KEY_SETTINGS) ?? "{}") }; } catch { return { syncProgress: true }; }
+  }
+
+  setSettings(s: Settings): void { this.kv.setItem(KEY_SETTINGS, JSON.stringify(s)); }
+
+  /** A stable random id for this TV (servers list it under their devices). */
+  deviceId(): string {
+    let id = this.kv.getItem(KEY_DEVICE);
+    if (!id) {
+      id = "lp-" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+      this.kv.setItem(KEY_DEVICE, id);
+    }
+    return id;
+  }
+}
+
+function isConfig(x: unknown): x is ServerConfig {
+  const o = x as Record<string, unknown>;
+  if (!o || typeof o.baseUrl !== "string" || typeof o.token !== "string") return false;
+  if (o.kind === "plex") return typeof o.machineId === "string";
+  return (o.kind === "jellyfin" || o.kind === "emby") && typeof o.userId === "string";
+}

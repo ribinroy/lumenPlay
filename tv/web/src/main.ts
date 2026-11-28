@@ -1,0 +1,54 @@
+/** Boot: scale the 1920×1080 stage to the screen, wire the remote, open Home or first run. */
+import "./styles.css";
+import { App } from "./app";
+import { actionOf, platform, registerMediaKeys } from "./platform";
+import { homeScreen } from "./screens/home";
+import { welcomeScreen } from "./screens/onboarding";
+
+const stage = document.getElementById("stage") as HTMLElement;
+const root = document.getElementById("app") as HTMLElement;
+
+/** The design is one 1920×1080 canvas (as the Android app's 960×540 DesignCanvas), scaled to fit. */
+function fit(): void {
+  const s = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+  root.style.transform = `scale(${s})`;
+  stage.style.width = `${1920 * s}px`;
+  stage.style.height = `${1080 * s}px`;
+}
+fit();
+window.addEventListener("resize", fit);
+document.documentElement.classList.add(`platform-${platform}`);
+
+registerMediaKeys();
+const app = new App(root);
+
+let lastKey = 0;
+let lastCode = -1;
+document.addEventListener("keydown", (e) => {
+  const typing = document.activeElement instanceof HTMLInputElement;
+  const a = actionOf(e.keyCode, typing);
+  if (!a) return;
+  e.preventDefault();
+  // TVs don't always set e.repeat: a held key = the same code again within 250 ms
+  const now = Date.now();
+  const repeat = e.repeat || (e.keyCode === lastCode && now - lastKey < 250);
+  lastKey = now;
+  lastCode = e.keyCode;
+  app.dispatch(a, repeat);
+});
+
+// webOS: the app is suspended / resumed by the TV — refresh Home when it comes back
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) app.top?.enter?.();
+});
+
+const params = new URLSearchParams(location.search);
+// screenshots: `?still` turns transitions off so a capture shows the settled state
+if (params.has("still")) document.documentElement.classList.add("still");
+app.reset(app.configured && params.get("screen") !== "welcome" ? homeScreen(app) : welcomeScreen(app));
+
+// demo previews (screenshots, no TV at hand): `?demo&keys=down,right,ok` replays remote keys
+if (app.demo && params.get("keys")) {
+  const keys = (params.get("keys") ?? "").split(",").filter(Boolean) as Parameters<App["dispatch"]>[0][];
+  keys.forEach((k, i) => setTimeout(() => app.dispatch(k, false), 400 + i * 250));
+}

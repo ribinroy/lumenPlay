@@ -1,0 +1,55 @@
+#!/usr/bin/env node
+/**
+ * Package the built web app (tv/web/dist) for a TV:
+ *   node tv/scripts/package.mjs webos   → tv/build/webos/ (+ .ipk when `ares-package` is installed)
+ *   node tv/scripts/package.mjs tizen   → tv/build/tizen/ (+ .wgt when the Tizen CLI is installed)
+ * The folders alone are what the SDKs package; the script only stages them and calls the CLI.
+ */
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const tv = join(here, "..");
+const target = process.argv[2];
+if (target !== "webos" && target !== "tizen") {
+  console.error("usage: package.mjs webos|tizen");
+  process.exit(2);
+}
+const dist = join(tv, "web", "dist");
+if (!existsSync(join(dist, "index.html"))) {
+  console.error("tv/web/dist is missing — run `npm run build` in tv/web first.");
+  process.exit(1);
+}
+const platformDir = join(tv, target === "webos" ? "lg-webos" : "samsung-tizen");
+const out = join(tv, "build", target);
+rmSync(out, { recursive: true, force: true });
+mkdirSync(out, { recursive: true });
+cpSync(dist, out, { recursive: true });
+for (const f of readdirSync(platformDir)) {
+  if (f === "README.md") continue;
+  cpSync(join(platformDir, f), join(out, f), { recursive: true });
+}
+console.log(`staged ${target} app in ${out}`);
+
+function has(cmd) {
+  try { execFileSync(process.platform === "win32" ? "where" : "which", [cmd], { stdio: "ignore" }); return true; } catch { return false; }
+}
+
+if (target === "webos") {
+  if (has("ares-package")) {
+    execFileSync("ares-package", [out, "-o", join(tv, "build")], { stdio: "inherit" });
+    console.log("ipk written to tv/build/ — install: ares-install -d <tv> tv/build/com.ribin.lumenplay_*.ipk");
+  } else {
+    console.log("ares-package not found: `npm i -g @webos-tools/cli`, then run this again (or `ares-package tv/build/webos`).");
+  }
+} else {
+  if (has("tizen")) {
+    // needs a signing profile made once in Tizen Studio's Certificate Manager (Samsung certificate)
+    execFileSync("tizen", ["package", "-t", "wgt", "-s", process.env.TIZEN_PROFILE ?? "LumenPlay", "--", out], { stdio: "inherit" });
+    console.log("wgt written into tv/build/tizen — install: tizen install -n LumenPlay.wgt -t <tv>");
+  } else {
+    console.log("Tizen CLI not found: install Tizen Studio (TV extensions + Samsung certificate), then run this again.");
+  }
+}
