@@ -46,7 +46,10 @@ export class Focus {
   get element(): HTMLElement | null { return this.current && this.root.contains(this.current) ? this.current : null; }
 
   private elements(): HTMLElement[] {
-    return Array.prototype.slice.call(this.root.querySelectorAll("[data-row]")).filter((e: HTMLElement) => !e.hasAttribute("data-disabled"));
+    // a sheet / overlay inside the page traps its own focus: the page's engine skips it
+    const inLayer = this.root.closest(".sheet-layer") !== null;
+    return Array.prototype.slice.call(this.root.querySelectorAll("[data-row]")).filter((e: HTMLElement) =>
+      !e.hasAttribute("data-disabled") && (inLayer || e.closest(".sheet-layer") === null));
   }
 
   private nodeOf(el: HTMLElement, all: HTMLElement[]): Node {
