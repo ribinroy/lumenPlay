@@ -315,7 +315,6 @@ fun AboutSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
         contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 2.dp, bottom = 56.dp),
     ) {
         item(key = "update") { UpdateRow(vm) }
-        item(key = "credit") { CreditRow(vm) }
         items(rows, key = { it.first }) { (id, title, sub) ->
             GlassRow(
                 Modifier.focusKey(vm, SettingsSection.ABOUT, id),
@@ -332,6 +331,8 @@ fun AboutSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
                 if (id == "diagnostics") { HSpace(14.dp); ValuePill("Open", chevron = true) }
             }
         }
+        // the maker credit closes the page, after Diagnostics
+        item(key = "credit") { CreditRow(vm) }
     }
 }
 
