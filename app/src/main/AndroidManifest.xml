@@ -46,6 +46,9 @@
         tools:targetApi="28">
 
         <!-- A normal app (NOT a HOME launcher): shows up in the Android TV app list. -->
+        <!-- -PPROFILEABLE=true test builds: let adb/perfetto trace a release build (off otherwise). -->
+        <profileable android:shell="${profileableShell}" tools:targetApi="29" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

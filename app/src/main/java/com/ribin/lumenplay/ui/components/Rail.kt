@@ -19,6 +19,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -101,6 +102,11 @@ fun Rail(
             }
         }
     }
+    // Items read the focused index / active flag through State, so their content lambdas
+    // capture nothing that changes per move: a move re-runs only the two items whose
+    // "current" flag flips (it re-ran every composed item before).
+    val focusedNow = rememberUpdatedState(focusedIndex)
+    val activeNow = rememberUpdatedState(active)
     NoAutoBringIntoView {
         LazyRow(
             state = state,
@@ -110,15 +116,17 @@ fun Rail(
             contentPadding = PaddingValues(start = Grid.EdgeX, end = Grid.EdgeX, top = RAIL_PAD_TOP, bottom = 20.dp),
         ) {
             itemsIndexed(row.items, key = { _, t -> t.key }, contentType = { _, _ -> row.style }) { i, t ->
-                val isCurrent = i == focusedIndex.coerceAtMost(row.items.lastIndex)
+                val last = row.items.lastIndex
+                val isCurrent by remember(i, last) { derivedStateOf { i == focusedNow.value.coerceAtMost(last) } }
+                val dimmedNow by remember { derivedStateOf { dimInactive && !activeNow.value } }
                 PosterCard(
                     item = t.primary,
                     style = row.style,
                     height = cardHeight(row.style, cardScale()),
-                    alsoOn = t.alsoOn.map { it.kind },
+                    alsoOn = t.alsoOnKinds,
                     watchedOn = t.watchedOn,
                     modifier = if (isCurrent) Modifier.focusRequester(rowFocus) else Modifier,
-                    dimmed = dimInactive && !active,
+                    dimmed = dimmedNow,
                     initiallyFocused = restoreKey != null && restoreKey == t.key,
                     enterDelayMs = if (enterAnimOnce) (i.coerceAtMost(6) * 30) else -1,
                     loadArt = loadArt,

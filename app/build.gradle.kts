@@ -96,6 +96,8 @@ android {
         buildConfigField("String", "UPDATE_REPO", "\"ribinroy/lumenPlay\"")
         buildConfigField("String", "OPENSUBTITLES_API_KEY", javaString(openSubtitlesKey))
         // -PTEXTURE_VIDEO=true (test builds): video in a TextureView so adb screenshots capture it
+        // -PPROFILEABLE=true (test builds): adb / perfetto may trace this build
+        manifestPlaceholders["profileableShell"] = if (project.findProperty("PROFILEABLE") == "true") "true" else "false"
         buildConfigField("boolean", "TEXTURE_VIDEO", if (project.findProperty("TEXTURE_VIDEO") == "true") "true" else "false")
         // empty by default (release); the debug build type overrides them from dev.properties
         buildConfigField("String", "DEV_PLEX_URL", javaString(""))
@@ -195,6 +197,12 @@ dependencies {
     // Installs the Compose/AndroidX baseline profiles on first run so ART AOT-compiles
     // the hot startup paths (needs a non-debuggable build to take effect).
     implementation("androidx.profileinstaller:profileinstaller:1.3.1")
+    // -PPROFILEABLE=true only: per-composable trace sections for Perfetto (never in normal builds)
+    if (project.findProperty("PROFILEABLE") == "true") {
+        implementation("androidx.compose.runtime:runtime-tracing:1.7.3")
+        implementation("androidx.tracing:tracing-perfetto:1.0.0")
+        implementation("androidx.tracing:tracing-perfetto-binary:1.0.0")
+    }
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.foundation:foundation")

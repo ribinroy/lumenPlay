@@ -381,6 +381,19 @@ fun HomeScreen(
     // unattached requester crashed the app ("FocusRequester is not initialized"); cancel
     // instead, and the rows-changed effect below focuses the card a frame later.
     val enterRow by rememberUpdatedState(rows.getOrNull(activeRow))
+    // the nav's callbacks are the same instances on every recomposition (they read the latest
+    // row through updated state): an up / down move no longer recomposes the whole top nav
+    val navSelectImpl by rememberUpdatedState { tab: NavTab ->
+        when (tab) {
+            NavTab.HOME -> moveToRow(activeRow)
+            NavTab.SETTINGS -> onOpenSettings()
+            else -> onOpenTab(tab)
+        }
+    }
+    val navDownImpl by rememberUpdatedState { moveToRow(activeRow) }
+    val onNavSelect = remember { { tab: NavTab -> navSelectImpl(tab) } }
+    val onNavDown = remember { { navDownImpl() } }
+    val onNavFocused = remember { { if (com.ribin.lumenplay.ui.components.NavInput.isUserMove()) navAutoFocused = false } }
     val pendingNow by rememberUpdatedState(pending)
     fun focusReady(row: HomeRow): Boolean {
         if (row.key in pendingNow) return true
@@ -410,15 +423,9 @@ fun HomeScreen(
             TopNav(
                 active = NavTab.HOME,
                 firstFocus = navFocus,
-                onSelect = { tab ->
-                    when (tab) {
-                        NavTab.HOME -> moveToRow(activeRow)
-                        NavTab.SETTINGS -> onOpenSettings()
-                        else -> onOpenTab(tab)
-                    }
-                },
-                onDown = { moveToRow(activeRow) },
-                onFocused = { if (com.ribin.lumenplay.ui.components.NavInput.isUserMove()) navAutoFocused = false },
+                onSelect = onNavSelect,
+                onDown = onNavDown,
+                onFocused = onNavFocused,
             )
         }
         HeaderStatus(ui.users)

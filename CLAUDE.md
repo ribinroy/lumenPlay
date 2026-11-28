@@ -88,6 +88,13 @@ Known-good Plex Android deep link (for "open in Plex" fallback):
   action 1) via `monkey -f`; `input keyevent` is ~1 s per call and `sendevent` is not permitted.
 - Smoothness: `dumpsys gfxinfo com.ribin.lumenplay reset` → hold → `dumpsys gfxinfo …`
   (screenrecord tops out ~7 fps on this stick — not a measure of the app).
+- Profiling: `-PPROFILEABLE=true` (profileable + Compose composition tracing). Record with a
+  text config piped to `adb shell perfetto --txt -c - -o /data/misc/perfetto-traces/x.pftrace`
+  (this Android 11 perfetto has no `-a`; use `atrace_apps` + a `track_event` source), enable
+  Compose sections with `am broadcast -a androidx.tracing.perfetto.action.ENABLE_TRACING
+  com.ribin.lumenplay/androidx.tracing.perfetto.TracingReceiver`, query with the `perfetto`
+  Python package. The display runs at **50 Hz** — the frame budget is 20 ms, not 16.7 (gfxinfo's
+  "janky" % overstates); judge smoothness by RenderThread `queueBuffer` intervals.
 - The stick's HDMI output is 4K (`4k2k-50hz`, 10-bit, "Always HDR"); Android reports only the
   1080p UI layer.
 

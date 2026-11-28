@@ -175,7 +175,7 @@ private fun Stage(cards: List<StageCard>?, scale: Float, label: String, settings
                                     PosterCard(
                                         item = c.title.primary,
                                         style = st,
-                                        alsoOn = c.title.alsoOn.map { it.kind },
+                                        alsoOn = c.title.alsoOnKinds,
                                         watchedOn = c.title.watchedOn,
                                         height = ch,
                                         previewFocused = i == 0,

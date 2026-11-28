@@ -172,8 +172,6 @@ fun PosterCard(
     // Animated values are read only in graphicsLayer / draw blocks (and composition only
     // sees derived booleans), so a running animation redraws without recomposing the card.
     val rim = animateFloatAsState(if (focused) 1f else 0f, tween(Motion.T_FAST, easing = LinearEasing), label = "rim")
-    val rimShown by remember { derivedStateOf { rim.value > 0.001f } }
-    val badgeShown by remember { derivedStateOf { rim.value < 0.999f } }
     val dim = animateFloatAsState(if (dimmed && !focused) 0.72f else 1f, tween(180), label = "dim")
 
     // first-appearance stagger (rows entering): translateY 8 dp → 0 + alpha
@@ -182,7 +180,6 @@ fun PosterCard(
         if (enterDelayMs >= 0) { delay(enterDelayMs.toLong()); enter.animateTo(1f, tween(320, easing = Motion.EaseOut)) }
     }
 
-    val art = remember(item.key, style) { cardArt(item, style) }
     var aspect by remember(item.key, style) { mutableFloatStateOf(styleAspect(style)) }
     val width by animateDpAsState(height * aspect, Motion.springSize(), label = "cardW")
 
@@ -203,6 +200,11 @@ fun PosterCard(
     }
     /** Art revealed (or failed): the card's content is static. */
     var settled by remember(item.key, style) { mutableStateOf(false) }
+
+    // stable callbacks for the content (same instances on every recomposition → it skips)
+    val onAspect = remember(item.key, style) { { a: Float -> aspect = a } }
+    val onArt = remember(item.key, style) { { bmp: Bitmap -> if (cardColor == null) artBitmap = bmp } }
+    val onSettled = remember(item.key, style) { { v: Boolean -> settled = v } }
 
     Box(
         modifier
@@ -239,7 +241,45 @@ fun PosterCard(
             .clip(CardShape)
             .background(LumenColors.CardBase),
     ) {
-        val request = remember(item.key, style, art, spoiler) {
+        // Everything inside depends only on the title, never on focus: a focus change
+        // recomposes this shell alone and the content skips (it was ~2 ms per recomposition).
+        CardContent(item, style, spoiler, height, loadArt, label, subLabel, showBadge, alsoOn, watchedOn, rim, onAspect, onArt, onSettled)
+        // the rim stays composed and fades in the draw phase (no recomposition when it shows / hides)
+        Box(
+            Modifier.matchParentSize().graphicsLayer {
+                alpha = rim.value
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+            }.border(1.5.dp, Color(0xF2FFFFFF), CardShape),
+        )
+    }
+}
+
+/** A card's static content: art (skeleton → reveal), scrim, tags, texts, source marks, progress. */
+@Composable
+private fun CardContent(
+    item: MediaItem,
+    style: CardStyle,
+    spoiler: Boolean,
+    height: Dp,
+    loadArt: Boolean,
+    label: String?,
+    subLabel: String?,
+    showBadge: Boolean,
+    alsoOn: List<com.ribin.lumenplay.core.model.ServerKind>,
+    watchedOn: List<com.ribin.lumenplay.core.model.ServerKind>,
+    rim: androidx.compose.runtime.State<Float>,
+    onAspect: (Float) -> Unit,
+    onArt: (Bitmap) -> Unit,
+    onSettled: (Boolean) -> Unit,
+) {
+    val ctx = LocalContext.current
+    val density = LocalDensity.current
+    val lightweight = LocalLightweight.current
+    val resolver = LocalArtwork.current
+    val display = LocalAppSettings.current.display
+    Box(Modifier.fillMaxSize()) {
+        val request = remember(item.key, style, spoiler) {
+            val art = cardArt(item, style)
             val (w, h) = with(density) {
                 // ask the server for the zoomed on-screen size, so the 1.1× card stays sharp
                 val hp = (height * 1.1f).roundToPx()
@@ -252,7 +292,7 @@ fun PosterCard(
         var failed by remember(request) { mutableStateOf(request == null) }
         val reveal = animateFloatAsState(if (loaded) 1f else 0f, tween(Motion.T_REVEAL, easing = Motion.EaseOut), label = "reveal")
         val revealing by remember { derivedStateOf { reveal.value < 1f } }
-        settled = !revealing || failed
+        onSettled(!revealing || failed)
         if (revealing && !failed) SkeletonBlock(Modifier.fillMaxSize(), radius = 0.dp, tone = LumenColors.CardBase)
         if (failed) FallbackArt(item)
         if (request != null && loadArt) {
@@ -271,9 +311,9 @@ fun PosterCard(
                         if (bmp.height > 0) {
                             val a = bmp.width.toFloat() / bmp.height
                             // adopt the real art ratio only when it clearly differs from the row's shape
-                            if (kotlin.math.abs(a - styleAspect(style)) / styleAspect(style) > 0.15f) aspect = a.coerceIn(0.6f, 1.85f)
+                            if (kotlin.math.abs(a - styleAspect(style)) / styleAspect(style) > 0.15f) onAspect(a.coerceIn(0.6f, 1.85f))
                         }
-                        if (cardColor == null) artBitmap = bmp
+                        onArt(bmp)
                     }
                     loaded = true
                 },
@@ -293,7 +333,8 @@ fun PosterCard(
             Txt(label ?: Format.cardTitle(item), LumenType.CardTitle)
             (subLabel ?: Format.cardSub(item, long = style == CardStyle.LANDSCAPE))?.let { Txt(it, LumenType.CardSub, Modifier.padding(top = 2.dp)) }
         }
-        if (showBadge && badgeShown) {
+        if (showBadge) {
+            // fades out as the rim fades in (draw phase only: no recomposition on focus)
             SourceBadges(item.server.kind, alsoOn, Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).graphicsLayer { alpha = 1f - rim.value })
         }
         val progress = item.progress
@@ -301,15 +342,6 @@ fun PosterCard(
             Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x38FFFFFF))) {
                 Box(Modifier.fillMaxWidth(progress).height(3.dp).background(Color.White))
             }
-        }
-        if (rimShown) {
-            // a single stroke: per-op alpha (no offscreen layer) is pixel-identical
-            Box(
-                Modifier.matchParentSize().graphicsLayer {
-                    alpha = rim.value
-                    compositingStrategy = CompositingStrategy.ModulateAlpha
-                }.border(1.5.dp, Color(0xF2FFFFFF), CardShape),
-            )
         }
     }
 }

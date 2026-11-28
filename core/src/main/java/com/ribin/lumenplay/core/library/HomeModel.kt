@@ -22,12 +22,25 @@ data class MergedTitle(
 ) : java.io.Serializable {
     val key: String get() = primary.key
 
+    // Derived lists are computed once per instance and kept (not part of equals; @Transient:
+    // rebuilt after deserialization). UI cards pass them as parameters, and a fresh list per
+    // read made every card in a row recompose on each focus move.
+    @Transient private var watchedOnCache: List<ServerKind>? = null
+    @Transient private var alsoOnCache: List<Server>? = null
+    @Transient private var alsoOnKindsCache: List<ServerKind>? = null
+
     /** Where it is watched (Jellyfin, Plex — alphabetical, like the source marks). */
     val watchedOn: List<ServerKind>
-        get() = (watched ?: versions.filter { it.played }.map { it.server.kind }).distinct().sortedBy { it.name }
+        get() = watchedOnCache ?: (watched ?: versions.filter { it.played }.map { it.server.kind }).distinct().sortedBy { it.name }
+            .also { watchedOnCache = it }
 
     /** Servers other than the primary's that also have this title. */
-    val alsoOn: List<Server> get() = versions.drop(1).map { it.server }.distinct().filter { it != primary.server }
+    val alsoOn: List<Server>
+        get() = alsoOnCache ?: versions.drop(1).map { it.server }.distinct().filter { it != primary.server }.also { alsoOnCache = it }
+
+    /** [alsoOn] as server kinds (the cards' source marks); same instance on every read. */
+    val alsoOnKinds: List<ServerKind>
+        get() = alsoOnKindsCache ?: alsoOn.map { it.kind }.also { alsoOnKindsCache = it }
 
     fun versionOn(kind: ServerKind): MediaItem? = versions.firstOrNull { it.server.kind == kind }
 }
