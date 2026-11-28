@@ -13,6 +13,11 @@ import com.ribin.lumenplay.ui.nav.LumenPlayRoot
 import com.ribin.lumenplay.ui.screensaver.Idle
 import com.ribin.lumenplay.ui.search.VoiceSearch
 
+/** Test-build switches set from launch extras (see MainActivity.onCreate). */
+object DevFlags {
+    @Volatile var forceOnboarding = false
+}
+
 /** Single activity: everything is Compose navigation (see LumenPlayRoot). */
 class MainActivity : ComponentActivity() {
     private var lastStepAt = 0L
@@ -28,6 +33,9 @@ class MainActivity : ComponentActivity() {
         // debug builds only (README screenshots): fictional in-memory servers, see DemoMode
         com.ribin.lumenplay.data.demo.DemoMode.startIfRequested(graph, intent)
         if (savedInstanceState == null) DeepLinks.handle(intent)
+        // test builds: `am start … --ez dev_onboarding true` opens first run over a configured app
+        // (screenshots / checks; stored sign-ins untouched, Continue goes Home)
+        if ((BuildConfig.DEBUG || BuildConfig.DEV_LOGS) && intent?.getBooleanExtra("dev_onboarding", false) == true) DevFlags.forceOnboarding = true
         setContent { LumenPlayRoot(graph) }
         devProfilesDemo(intent)
         // The design canvas paints an opaque background on every frame, so the window's own

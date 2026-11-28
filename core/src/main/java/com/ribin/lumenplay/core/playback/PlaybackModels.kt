@@ -125,8 +125,8 @@ data class Marker(val kind: MarkerKind, val startMs: Long, val endMs: Long, val 
 
 /** Trick-play preview source. */
 sealed interface TrickplayInfo {
-    /** Plex BIF index: `/library/parts/{partId}/indexes/sd`. */
-    data class PlexBif(val path: String) : TrickplayInfo
+    /** A Roku BIF index: Plex `/library/parts/{partId}/indexes/sd`, Emby `/Videos/{id}/index.bif`. */
+    data class Bif(val path: String) : TrickplayInfo
 
     /** Jellyfin tile sheets: `/Videos/{id}/Trickplay/{width}/{n}.jpg`. */
     data class JellyfinTiles(

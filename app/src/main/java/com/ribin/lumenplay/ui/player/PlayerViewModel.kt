@@ -299,7 +299,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         thumbnails = client?.let { c -> Thumbnails.create(c, s.baseUrl, src.trickplay, loaded.chapters) }
         if (BuildConfig.DEV_LOGS) Log.i(TAG, "seek previews: ${when (val tp = src.trickplay) {
             null -> "no trickplay; chapter images=${loaded.chapters.count { it.thumbPath != null }}/${loaded.chapters.size}"
-            is com.ribin.lumenplay.core.playback.TrickplayInfo.PlexBif -> "plex bif"
+            is com.ribin.lumenplay.core.playback.TrickplayInfo.Bif -> "bif"
             is com.ribin.lumenplay.core.playback.TrickplayInfo.JellyfinTiles -> "jellyfin tiles ${tp.width}x${tp.height} x${tp.count}"
         }} → ${if (thumbnails == null) "none" else "on"}")
         previewJob?.cancel()

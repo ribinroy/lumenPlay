@@ -226,13 +226,9 @@ private fun ColumnScope.EmbyCard(config: EmbyConfig?, health: ServerHealth?, rep
     val connect: () -> Unit = {
         openSheet(
             SheetRequest.Fields(
-                "Connect Emby",
-                "Sign in with your Emby user. The password is used once to get a sign-in token and is never stored.",
-                listOf(
-                    SheetField("Server address", "192.168.0.20:8096", config?.baseUrl.orEmpty()),
-                    SheetField("User name", "user", config?.userName.orEmpty()),
-                    SheetField("Password", "password", secret = true),
-                ),
+                com.ribin.lumenplay.ui.settings.connect.EmbyConnect.TITLE,
+                com.ribin.lumenplay.ui.settings.connect.EmbyConnect.HINT,
+                com.ribin.lumenplay.ui.settings.connect.EmbyConnect.fields(config?.baseUrl.orEmpty(), config?.userName.orEmpty()),
                 "Connect",
             ) { v -> vm.connectEmby(v[0], v[1], v[2]) },
         )
@@ -243,7 +239,8 @@ private fun ColumnScope.EmbyCard(config: EmbyConfig?, health: ServerHealth?, rep
         Txt("Have an Emby server too? Its library joins the same Home, next to Plex and Jellyfin.", SK.Body.copy(color = LumenColors.Text2), maxLines = 2)
         VSpace(6.dp)
         Txt("Emby has no link code: you sign in once with its address, user name and password. The password is used to get a sign-in token and is never stored.", SK.Summary.copy(lineHeight = 15.sp), maxLines = 3)
-        Spacer(Modifier.weight(1f))
+        // right under the text (not pinned to the card's bottom: no empty gap, never below the fold)
+        VSpace(18.dp)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PillButton("Connect Emby", entry, primary = true, onFocus = onFocus, onClick = connect)
         }

@@ -77,6 +77,7 @@ import com.ribin.lumenplay.ui.components.LumenButton
 import com.ribin.lumenplay.ui.components.SelectKeyState
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.settings.AddressSheet
+import com.ribin.lumenplay.ui.settings.FieldsSheet
 import com.ribin.lumenplay.ui.settings.GlassRow
 import com.ribin.lumenplay.ui.settings.MarkTile
 import com.ribin.lumenplay.ui.settings.OptionSheet
@@ -109,6 +110,10 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
 
     init { jellyfin.discover(autoStart = false) }
 
+    /** Emby: address + user name + password (no link code on Emby). Null = signed in. */
+    suspend fun connectEmby(v: List<String>): String? =
+        com.ribin.lumenplay.ui.settings.connect.EmbyConnect.connect(graph, v[0], v[1], v[2])
+
     fun startCodes() {
         codes = true
         newCodes()
@@ -130,14 +135,15 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
-private enum class OnbSheet { SERVERS, ADDRESS }
+private enum class OnbSheet { SERVERS, ADDRESS, EMBY }
 
 private const val MANUAL = "manual"
 
 /**
- * First run (mock/onboarding*.png): Plex + Jellyfin marks → "Connect Plex" / "Connect
+ * First run (mock/onboarding*.png): Plex + Jellyfin + Emby marks → "Connect Plex" / "Connect
  * Jellyfin" → both code panes side by side (Plex PIN at plex.tv/link, Jellyfin Quick
- * Connect — one visual pattern) → "Signed in as …" → Continue to Home.
+ * Connect — one visual pattern) → "Signed in as …" → Continue to Home. Emby has no link code:
+ * its card opens the address / user / password sheet (as in Settings) and goes Home on success.
  */
 @Composable
 fun OnboardingScreen(onDone: () -> Unit) {
@@ -152,7 +158,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
             label = "onb",
         ) { codes ->
             Box(Modifier.fillMaxSize()) {
-                if (codes) CodesPage(vm, onDone, openSheet = { sheet = it }) else WelcomePage(vm)
+                if (codes) CodesPage(vm, onDone, openSheet = { sheet = it }) else WelcomePage(vm, openEmby = { sheet = OnbSheet.EMBY })
             }
         }
         HeaderLogo()
@@ -173,6 +179,14 @@ fun OnboardingScreen(onDone: () -> Unit) {
                 onSubmit = { vm.jellyfin.addManual(it) },
                 onClose = { sheet = null },
             )
+            OnbSheet.EMBY -> FieldsSheet(
+                com.ribin.lumenplay.ui.settings.connect.EmbyConnect.TITLE,
+                com.ribin.lumenplay.ui.settings.connect.EmbyConnect.HINT,
+                com.ribin.lumenplay.ui.settings.connect.EmbyConnect.fields(),
+                "Connect",
+                onSubmit = { v -> vm.connectEmby(v).also { if (it == null) onDone() } },
+                onClose = { sheet = null },
+            )
             null -> Unit
         }
     }
@@ -181,7 +195,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
 // ------------------------------------------------------------------------------ welcome
 
 @Composable
-private fun BoxScope.WelcomePage(vm: OnboardingViewModel) {
+private fun BoxScope.WelcomePage(vm: OnboardingViewModel, openEmby: () -> Unit) {
     val discovery by vm.jellyfin.discovery.collectAsState()
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
@@ -190,7 +204,7 @@ private fun BoxScope.WelcomePage(vm: OnboardingViewModel) {
         Txt("WELCOME TO LUMENPLAY", LumenType.style(10.sp, FontWeight.Bold, LumenColors.Accent, letterSpacing = 1.2.sp))
         Txt("Connect your libraries", LumenType.style(38.sp, FontWeight.ExtraBold, LumenColors.Text, letterSpacing = (-0.6).sp), Modifier.padding(top = 6.dp))
         Txt(
-            "Sign in to Plex, Jellyfin — or both. Everything lands in one Home, with one player.",
+            "Sign in to Plex, Jellyfin or Emby — or all three. Everything lands in one Home, with one player.",
             LumenType.style(13.sp, FontWeight.Medium, LumenColors.Muted, lineHeight = 19.sp), Modifier.padding(top = 10.dp), maxLines = 2,
         )
     }
@@ -204,9 +218,13 @@ private fun BoxScope.WelcomePage(vm: OnboardingViewModel) {
             ServerKind.JELLYFIN, "Connect Jellyfin", "Approve a Quick Connect code\nfrom any signed-in device.",
             Color(0xFF7A5CD0), if (found > 0) "$found server${if (found == 1) "" else "s"} found" else null, Modifier,
         ) { vm.startCodes() }
+        OptionCard(
+            ServerKind.EMBY, "Connect Emby", "Sign in once with your Emby\nuser — the password isn't kept.",
+            LumenColors.Emby, null, Modifier, onClick = openEmby,
+        )
     }
     val later = buildAnnotatedString {
-        append("Connect one now and add the other any time in ")
+        append("Connect one now and add the others any time in ")
         pushStyle(SpanStyle(color = Color(0xFFCFD6E2), fontWeight = FontWeight.SemiBold)); append("Settings → Servers"); pop()
         append(".")
     }

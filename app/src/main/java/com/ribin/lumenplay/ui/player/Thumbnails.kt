@@ -36,9 +36,10 @@ import kotlin.math.abs
  * so a fast scrub never cancels a fetch that is already on the wire, and the newest wanted
  * position always wins (older wants are skipped, never queued).
  *
- *  - Plex BIF: header + index (a few KB, prefetched when playback starts), then one ranged
- *    GET per *window* of neighbouring frames (BIF frames are tiny JPEGs, ~1 KB), kept as raw
- *    bytes and decoded on demand — never the whole multi-MB file;
+ *  - BIF (Plex, Emby): header + index (a few KB, prefetched when playback starts), then one
+ *    ranged GET per *window* of neighbouring frames (BIF frames are tiny JPEGs, ~1 KB), kept as
+ *    raw bytes and decoded on demand — never the whole multi-MB file. Only a server that ignores
+ *    Range (answers 200 with the whole file) gets the file kept whole, up to [BIF_WHOLE_MAX];
  *  - Jellyfin tile sheets: one sheet at a time, the tile cut out with a region decoder
  *    (never a full 3200 px sheet bitmap);
  *  - otherwise chapter images.
@@ -50,7 +51,7 @@ class Thumbnails private constructor(
     private val kind: Kind,
 ) : Closeable {
     private sealed interface Kind {
-        data class PlexBif(val path: String) : Kind
+        data class Bif(val path: String) : Kind
         data class Tiles(val info: TrickplayInfo.JellyfinTiles) : Kind
         data class Chapters(val chapters: List<Chapter>) : Kind
     }
@@ -76,6 +77,8 @@ class Thumbnails private constructor(
     }
 
     @Volatile private var bif: Bif.Index? = null
+    /** The whole BIF, only when the server ignored Range (see [bytes]); frames are sliced from it. */
+    @Volatile private var bifWhole: ByteArray? = null
     private var bifFailures = 0
     private var bifRetryAt = 0L
 
@@ -97,7 +100,7 @@ class Thumbnails private constructor(
 
     /** Cache key for [positionMs] (positions showing the same frame share a key; -1 = unknown yet). */
     fun keyFor(positionMs: Long): Long = when (kind) {
-        is Kind.PlexBif -> bif?.frameAt(positionMs)?.toLong() ?: -1L
+        is Kind.Bif -> bif?.frameAt(positionMs)?.toLong() ?: -1L
         is Kind.Tiles -> positionMs / kind.info.intervalMs
         is Kind.Chapters -> kind.chapters.indexOfLast { it.startMs <= positionMs }.toLong()
     }
@@ -147,7 +150,7 @@ class Thumbnails private constructor(
     }
 
     private fun load(positionMs: Long): ImageBitmap? = when (kind) {
-        is Kind.PlexBif -> loadBif(kind.path, positionMs)
+        is Kind.Bif -> loadBif(kind.path, positionMs)
         is Kind.Tiles -> loadTile(kind.info, positionMs)
         is Kind.Chapters -> {
             val c = kind.chapters.lastOrNull { it.startMs <= positionMs }
@@ -155,7 +158,7 @@ class Thumbnails private constructor(
         }
     }
 
-    // ── Plex BIF ──────────────────────────────────────────────────────────────────────
+    // ── BIF (Plex, Emby) ──────────────────────────────────────────────────────────────────────
 
     /** Header + index, retried with backoff (one network hiccup must not disable previews). */
     private fun bifIndex(path: String): Bif.Index? {
@@ -163,9 +166,10 @@ class Thumbnails private constructor(
         val now = SystemClock.uptimeMillis()
         if (bifFailures >= 4 || now < bifRetryAt) return null
         val idx = runCatching {
-            val head = bytes(path, range = 0L..(Bif.HEADER_SIZE - 1).toLong()) ?: return@runCatching null
+            val head = bytes(path, range = 0L..(Bif.HEADER_SIZE - 1).toLong(), wholeMax = BIF_WHOLE_MAX) ?: return@runCatching null
+            if (head.size > Bif.HEADER_SIZE) bifWhole = head // Range ignored: this is the whole file
             val h = Bif.header(head) ?: return@runCatching null
-            val all = bytes(path, range = 0L..(Bif.indexBytes(h) - 1).toLong()) ?: return@runCatching null
+            val all = bifWhole ?: bytes(path, range = 0L..(Bif.indexBytes(h) - 1).toLong()) ?: return@runCatching null
             Bif.index(all, h)
         }.getOrNull()
         if (idx == null) {
@@ -183,7 +187,11 @@ class Thumbnails private constructor(
         val idx = bifIndex(path) ?: return null
         val frame = idx.frameAt(positionMs)
         if (frame < 0) return null
-        val jpeg = bifBytes.get(frame) ?: fetchBifWindow(path, idx, frame) ?: return null
+        val jpeg = bifBytes.get(frame) ?: bifWhole?.let { whole ->
+            val r = idx.range(frame) ?: return null
+            if (r.last >= whole.size) return null
+            whole.copyOfRange(r.first.toInt(), r.last.toInt() + 1)
+        } ?: fetchBifWindow(path, idx, frame) ?: return null
         return decode(jpeg)
     }
 
@@ -251,8 +259,12 @@ class Thumbnails private constructor(
         return BitmapFactory.decodeByteArray(b, 0, b.size, opts)?.asImageBitmap()
     }
 
-    /** One GET (optionally ranged) to the media server only; bodies over 4 MB are refused. */
-    private fun bytes(path: String, range: LongRange? = null, query: Map<String, String> = emptyMap()): ByteArray? {
+    /**
+     * One GET (optionally ranged) to the media server only; bodies over 4 MB are refused. A
+     * ranged request answered with the whole file (200) is refused too, unless [wholeMax] allows
+     * a whole body up to that size.
+     */
+    private fun bytes(path: String, range: LongRange? = null, query: Map<String, String> = emptyMap(), wholeMax: Long = 0L): ByteArray? {
         val base = baseUrl.trimUrl().toHttpUrlOrNull() ?: return null
         val url = base.resolve(path)?.newBuilder()?.apply { query.forEach { (k, v) -> setQueryParameter(k, v) } }?.build() ?: return null
         if (url.host != base.host || url.port != base.port) return null
@@ -263,10 +275,14 @@ class Thumbnails private constructor(
                 return null
             }
             // a server that ignores Range would send the whole file: refuse rather than download it
-            if (range != null && resp.code != 206) return null
+            val whole = range != null && resp.code != 206
+            if (whole && wholeMax <= 0L) return null
             val body = resp.body ?: return null
-            if (body.contentLength() > 4L * 1024 * 1024) return null
-            body.bytes()
+            val cap = if (whole) wholeMax else 4L * 1024 * 1024
+            if (body.contentLength() > cap) return null
+            // unknown length: read at most cap + 1 bytes, refuse if it was more
+            val data = body.source().let { src -> src.request(cap + 1); src.buffer.let { b -> b.readByteArray(minOf(b.size, cap + 1)) } }
+            if (data.size > cap) null else data
         }
     }
 
@@ -275,6 +291,7 @@ class Thumbnails private constructor(
         scope.cancel()
         frames.evictAll()
         bifBytes.evictAll()
+        bifWhole = null
         sheet = null // the worker may still be inside it; the decoder's finalizer frees it
     }
 
@@ -283,9 +300,11 @@ class Thumbnails private constructor(
         private const val BIF_BEHIND = 10
         private const val BIF_AHEAD = 30
         private const val BIF_WINDOW_MAX = 160L * 1024
+        /** A server that ignores Range: keep its whole BIF in memory up to this size. */
+        private const val BIF_WHOLE_MAX = 8L * 1024 * 1024
 
         fun create(client: OkHttpClient, baseUrl: String, trickplay: TrickplayInfo?, chapters: List<Chapter>): Thumbnails? = when {
-            trickplay is TrickplayInfo.PlexBif -> Thumbnails(client, baseUrl, Kind.PlexBif(trickplay.path))
+            trickplay is TrickplayInfo.Bif -> Thumbnails(client, baseUrl, Kind.Bif(trickplay.path))
             trickplay is TrickplayInfo.JellyfinTiles -> Thumbnails(client, baseUrl, Kind.Tiles(trickplay))
             chapters.any { it.thumbPath != null } -> Thumbnails(client, baseUrl, Kind.Chapters(chapters))
             else -> null

@@ -35,7 +35,7 @@ class PlaybackParsersTest {
         assertEquals(listOf(0, 1, 2), s.subtitles.map { it.ordinal })
         assertTrue(s.subtitles[2].isForced)
         assertEquals(SubtitleFormat.MOV_TEXT, s.subtitles[0].format)
-        assertEquals(TrickplayInfo.PlexBif("/library/parts/9101/indexes/sd"), s.trickplay)
+        assertEquals(TrickplayInfo.Bif("/library/parts/9101/indexes/sd"), s.trickplay)
         // chapters
         assertEquals(3, p.chapters.size)
         assertEquals("The Retreat", p.chapters[1].title)

@@ -270,3 +270,37 @@ class JellyfinConnect(private val graph: AppGraph, private val scope: CoroutineS
 fun ServerChoice.asServer(kind: ServerKind) = Server(kind, id.orEmpty(), name)
 
 fun plural(n: Int, one: String, many: String) = "$n ${if (n == 1) one else many}"
+
+/**
+ * Emby sign-in (Emby has no link code / Quick Connect), shared by Onboarding and Settings:
+ * validate the address (GET /System/Info/Public, must be Emby), sign in with the user name +
+ * password (used once, never stored), save the token. Null = connected, else what went wrong.
+ */
+object EmbyConnect {
+    suspend fun connect(graph: AppGraph, address: String, user: String, password: String): String? {
+        val url = JellyfinConnect.normalize(address)
+            ?: return "Enter the server address, e.g. 192.168.0.20:8096."
+        if (user.isBlank()) return "Enter your Emby user name."
+        val auth = com.ribin.lumenplay.core.emby.EmbyAuth(graph.identity())
+        val server = auth.publicInfo(url).getOrElse { return "No Emby server answered at $url." }
+        val session = auth.signIn(url, user.trim(), password).getOrElse { return it.message ?: "Emby sign-in failed." }
+        graph.serverStore.save(
+            com.ribin.lumenplay.core.store.EmbyConfig(
+                baseUrl = url, token = session.token, userId = session.userId, userName = session.userName,
+                serverId = session.serverId ?: server.id, serverName = server.name, avatarTag = session.avatarTag,
+            ),
+        )
+        graph.homeCache.clear()
+        return null
+    }
+
+    /** The sign-in sheet's fields (address, user, password), pre-filled from [address] / [user]. */
+    fun fields(address: String = "", user: String = "") = listOf(
+        com.ribin.lumenplay.ui.settings.SheetField("Server address", "192.168.0.20:8096", address),
+        com.ribin.lumenplay.ui.settings.SheetField("User name", "user", user),
+        com.ribin.lumenplay.ui.settings.SheetField("Password", "password", secret = true),
+    )
+
+    const val TITLE = "Connect Emby"
+    const val HINT = "Sign in with your Emby user. The password is used once to get a sign-in token and is never stored."
+}

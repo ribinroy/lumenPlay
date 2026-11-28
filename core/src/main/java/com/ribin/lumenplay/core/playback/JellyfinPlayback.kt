@@ -6,6 +6,7 @@ import com.ribin.lumenplay.core.model.JellyfinSession
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Server
+import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.net.Http
 import com.ribin.lumenplay.core.net.limitedBody
 import com.ribin.lumenplay.core.net.trimUrl
@@ -31,23 +32,30 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
-/** Pure Jellyfin JSON → playback model (MediaSources / MediaStreams, Chapters, Trickplay, segments). */
+/**
+ * Pure Jellyfin JSON → playback model (MediaSources / MediaStreams, Chapters, Trickplay, segments).
+ * Emby speaks the same item JSON with two differences handled here: skip markers come as chapter
+ * entries (`MarkerType` IntroStart / IntroEnd / CreditsStart) instead of /MediaSegments, and seek
+ * previews are a BIF index (`/Videos/{id}/index.bif`) instead of Trickplay tile sheets.
+ */
 object JellyfinPlaybackParser {
     private const val TICKS = JellyfinParser.TICKS_PER_MS
 
     fun item(json: String, server: Server, segmentsJson: String? = null): PlaybackItem? {
         val o = Js.parseObject(json)
         val item = JellyfinParser.item(o, server) ?: return null
-        val sources = o.arr("MediaSources")?.objects().orEmpty().mapIndexed { i, s -> source(s, i, item.id, o) }
+        val emby = server.kind == ServerKind.EMBY
+        val sources = o.arr("MediaSources")?.objects().orEmpty().mapIndexed { i, s -> source(s, i, item.id, o, emby) }
         return PlaybackItem(
             item = item,
             sources = sources,
             chapters = chapters(o, item.durationMs),
-            markers = segmentsJson?.let { runCatching { segments(it) }.getOrNull() }.orEmpty(),
+            markers = if (emby) embyMarkers(o, item.durationMs)
+            else segmentsJson?.let { runCatching { segments(it) }.getOrNull() }.orEmpty(),
         )
     }
 
-    fun source(s: JsonObject, index: Int, itemId: String, item: JsonObject): PlaybackSource {
+    fun source(s: JsonObject, index: Int, itemId: String, item: JsonObject, emby: Boolean = false): PlaybackSource {
         val streams = s.arr("MediaStreams")?.objects().orEmpty().sortedBy { it.int("Index") ?: Int.MAX_VALUE }
         val v = streams.firstOrNull { it.str("Type") == "Video" }
         var aOrd = 0
@@ -76,7 +84,7 @@ object JellyfinPlaybackParser {
             etag = s.str("ETag"),
             supportsDirectPlay = s.bool("SupportsDirectPlay") != false,
             supportsDirectStream = s.bool("SupportsDirectStream") != false,
-            trickplay = trickplay(item, itemId, id),
+            trickplay = if (emby) embyBif(itemId, id, v != null) else trickplay(item, itemId, id),
             name = s.str("Name"),
         )
     }
@@ -151,6 +159,8 @@ object JellyfinPlaybackParser {
     fun chapters(o: JsonObject, durationMs: Long?): List<Chapter> {
         val id = o.str("Id")
         val raw = o.arr("Chapters")?.objects().orEmpty().mapIndexedNotNull { i, c ->
+            // Emby's skip markers ride in the chapter list: they are not chapters
+            if (c.str("MarkerType")?.let { it != "Chapter" } == true) return@mapIndexedNotNull null
             val start = c.long("StartPositionTicks")?.div(TICKS) ?: return@mapIndexedNotNull null
             val thumb = if (id != null && c.str("ImageTag") != null) "/Items/$id/Images/Chapter/$i" else null
             Chapter(c.str("Name"), start, -1L, thumb)
@@ -176,6 +186,29 @@ object JellyfinPlaybackParser {
             )
         }
         return options.filter { it.width >= 240 }.minByOrNull { it.width } ?: options.maxByOrNull { it.width }
+    }
+
+    /** Emby seek previews: the server's BIF index (exists when thumbnail extraction is on). */
+    fun embyBif(itemId: String, mediaSourceId: String, hasVideo: Boolean): TrickplayInfo? =
+        if (!hasVideo) null else TrickplayInfo.Bif("/Videos/$itemId/index.bif?width=320&MediaSourceId=$mediaSourceId")
+
+    /**
+     * Emby intro / credits markers (chapter entries with `MarkerType`): IntroStart → IntroEnd is
+     * the intro; CreditsStart runs to the end (final, like Plex's last credits marker).
+     */
+    fun embyMarkers(o: JsonObject, durationMs: Long?): List<Marker> {
+        val marks = o.arr("Chapters")?.objects().orEmpty().mapNotNull { c ->
+            val type = c.str("MarkerType") ?: return@mapNotNull null
+            val at = c.long("StartPositionTicks")?.div(TICKS) ?: return@mapNotNull null
+            type to at
+        }
+        val out = mutableListOf<Marker>()
+        val introStart = marks.firstOrNull { it.first == "IntroStart" }?.second
+        val introEnd = marks.firstOrNull { it.first == "IntroEnd" }?.second
+        if (introStart != null && introEnd != null && introEnd > introStart) out += Marker(MarkerKind.INTRO, introStart, introEnd)
+        val credits = marks.firstOrNull { it.first == "CreditsStart" }?.second
+        if (credits != null && durationMs != null && durationMs > credits) out += Marker(MarkerKind.CREDITS, credits, durationMs, final = true)
+        return out
     }
 
     /** `/MediaSegments/{id}` (Jellyfin 10.10+) → markers. */
@@ -278,7 +311,9 @@ class JellyfinPlaybackApi(
             val itemJson = get(url(session, "Users/${session.userId}/Items/$itemId") {
                 addQueryParameter("Fields", FIELDS)
             }, session)
-            val segments = runCatching { get(url(session, "MediaSegments/$itemId"), session) }.getOrNull()
+            // Emby has no /MediaSegments (its markers come with the item's chapters)
+            val segments = if (session.server.kind == ServerKind.EMBY) null
+            else runCatching { get(url(session, "MediaSegments/$itemId"), session) }.getOrNull()
             JellyfinPlaybackParser.item(itemJson, session.server, segments) ?: error("item: not found")
         }.onFailure { CoreLog.w(TAG, "load failed", it) }
     }
