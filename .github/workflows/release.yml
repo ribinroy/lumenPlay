@@ -3,7 +3,8 @@ name: Release
 # Two jobs:
 #   * release        — on a pushed "v*" tag: builds a SIGNED release APK and publishes
 #                      it as a GitHub Release of THIS (public) repo — the in-app updater
-#                      reads its latest release unauthenticated.
+#                      reads its latest release unauthenticated. When the tagged commit has
+#                      the TV web app (tv/web), the LG webOS .ipk is attached to it too.
 #   * debug-artifact — on every push to main: builds a debug APK and uploads it as a
 #                      workflow artifact (convenience, no release created).
 #
@@ -116,6 +117,26 @@ jobs:
           name: LumenPlay ${{ steps.version.outputs.version_name }}
           files: lumenplay-${{ steps.version.outputs.version_name }}.apk
           fail_on_unmatched_files: true
+
+      - name: LG webOS app (.ipk), when the tagged commit has the TV app
+        # After the APK release, so a TV packaging problem never holds back the Android app.
+        # Asset name: lumenplay-<version>-lg-webos.ipk (not *.apk: the updater ignores it).
+        if: hashFiles('tv/web/package-lock.json') != ''
+        working-directory: tv/web
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          npm ci
+          npm test
+          npm run build
+          # the TV app's version follows the tag
+          node -e 'const fs=require("fs"),f="../lg-webos/appinfo.json",a=JSON.parse(fs.readFileSync(f,"utf8"));a.version=process.env.VERSION_NAME;fs.writeFileSync(f,JSON.stringify(a,null,2)+"\n")'
+          # LG's packager, pinned (not a dependency of the app itself)
+          npm install --no-save --no-package-lock @webos-tools/cli@3.2.6
+          PATH="$PWD/node_modules/.bin:$PATH" node ../scripts/package.mjs webos
+          IPK="lumenplay-${VERSION_NAME}-lg-webos.ipk"
+          cp "../build/com.ribin.lumenplay_${VERSION_NAME}_all.ipk" "$IPK"
+          gh release upload "$GITHUB_REF_NAME" "$IPK" --clobber
 
       - name: Remove decoded keystore
         if: always()
