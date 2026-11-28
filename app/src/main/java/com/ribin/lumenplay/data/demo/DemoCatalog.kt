@@ -324,7 +324,8 @@ internal object DemoCatalog {
         }
     }
 
-    val data: Map<ServerKind, ServerData> by lazy { ServerKind.entries.associateWith(::build) }
+    // only kinds with demo libraries (Emby has none yet: building it crashed demo mode)
+    val data: Map<ServerKind, ServerData> by lazy { ServerKind.entries.filter { it in libraries }.associateWith(::build) }
 
     private fun build(kind: ServerKind): ServerData {
         val c = code(kind)
