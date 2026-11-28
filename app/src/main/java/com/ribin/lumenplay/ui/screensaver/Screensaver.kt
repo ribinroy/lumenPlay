@@ -152,6 +152,8 @@ fun BoxScope.ScreensaverHost(enabled: Boolean, onCovered: (Boolean) -> Unit) {
 private class Layer(val slide: ScreensaverSlide, val image: ImageBitmap, val move: KenBurnsMove) {
     val alpha = Animatable(0f)
     val progress = Animatable(0f)
+    /** 1 = caption shown; fades to 0 as soon as the next slide starts (never two titles at once). */
+    val captionOut = Animatable(1f)
 }
 
 /** Full-screen ambient slideshow: one backdrop at a time, Ken-Burns drift, cross-fade every 12 s. */
@@ -175,6 +177,8 @@ private fun Screensaver() {
             if (cur == null) { delay(5_000); next = load(ctx, resolver, slides, ++i); continue }
             val (slide, image) = cur
             val layer = Layer(slide, image, if (lightweight) KenBurnsMove.STILL else KenBurns.move(shownCount))
+            // the outgoing slide's caption leaves first; the new one comes in after it (Caption)
+            layers.forEach { old -> launch { old.captionOut.animateTo(0f, tween(CAPTION_OUT_MS, easing = com.ribin.lumenplay.ui.theme.Motion.EaseIn)) } }
             layers += layer
             launch {
                 layer.progress.animateTo(1f, tween((ScreensaverTiming.SLIDE_MS + ScreensaverTiming.CROSSFADE_MS).toInt(), easing = LinearEasing))
@@ -207,7 +211,7 @@ private fun Screensaver() {
                         },
                     )
                     CornerShade()
-                    Caption(layer.slide)
+                    Caption(layer.slide, layer.captionOut)
                 }
             }
         }
@@ -250,18 +254,20 @@ private fun CornerShade() {
 }
 
 /**
- * Title + line under it, bottom-left. Every new slide's caption rises 14 dp and fades in after the
- * picture has started to show (title first, the line 140 ms later); draw-phase only, so the Ken
- * Burns pan underneath isn't disturbed. Lightweight mode: no motion, just the cross-fade.
+ * Title + line under it, bottom-left. When the next slide starts, this caption fades out first
+ * ([out], CAPTION_OUT_MS); the new slide's caption then rises 14 dp and fades in (title first, the
+ * line 140 ms later), so two titles never overlap. Draw-phase only, so the Ken Burns pan
+ * underneath isn't disturbed. Lightweight mode: no rise, just the fades.
  */
 @Composable
-private fun BoxScope.Caption(slide: ScreensaverSlide) {
+private fun BoxScope.Caption(slide: ScreensaverSlide, out: Animatable<Float, *>) {
     val light = com.ribin.lumenplay.ui.theme.LocalLightweight.current
     val title = remember { Animatable(if (light) 1f else 0f) }
     val sub = remember { Animatable(if (light) 1f else 0f) }
     LaunchedEffect(Unit) {
         if (light) return@LaunchedEffect
-        delay(450)
+        // after the previous caption has faded out (CAPTION_OUT_MS) — never two titles at once
+        delay(CAPTION_OUT_MS + 250L)
         launch { title.animateTo(1f, tween(800, easing = com.ribin.lumenplay.ui.theme.Motion.EaseOut)) }
         delay(140)
         sub.animateTo(1f, tween(800, easing = com.ribin.lumenplay.ui.theme.Motion.EaseOut))
@@ -269,12 +275,12 @@ private fun BoxScope.Caption(slide: ScreensaverSlide) {
     Column(Modifier.align(Alignment.BottomStart).padding(start = Grid.EdgeX, bottom = 44.dp).widthIn(max = 620.dp)) {
         Txt(
             slide.title, LumenType.HeroTitle.copy(shadow = TextShadowSoft),
-            Modifier.graphicsLayer { alpha = title.value; translationY = (1f - title.value) * 14.dp.toPx() },
+            Modifier.graphicsLayer { alpha = title.value * out.value; translationY = (1f - title.value) * 14.dp.toPx() },
         )
         slide.subtitle?.let {
             Txt(
                 it, LumenType.style(14.sp, FontWeight.SemiBold, LumenColors.Text2, shadow = TextShadowSoft),
-                Modifier.padding(top = 4.dp).graphicsLayer { alpha = sub.value; translationY = (1f - sub.value) * 14.dp.toPx() },
+                Modifier.padding(top = 4.dp).graphicsLayer { alpha = sub.value * out.value; translationY = (1f - sub.value) * 14.dp.toPx() },
             )
         }
     }
@@ -390,3 +396,6 @@ private val SLIDE_FILTER: androidx.compose.ui.graphics.ColorFilter = run {
         ),
     )
 }
+
+/** How fast the outgoing slide's caption fades before the next one rises in. */
+private const val CAPTION_OUT_MS = 400
