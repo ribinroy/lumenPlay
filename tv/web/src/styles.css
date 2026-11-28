@@ -6,6 +6,23 @@
 @font-face { font-family: Manrope; font-weight: 700; src: url("/fonts/manrope_bold.ttf"); }
 @font-face { font-family: Manrope; font-weight: 800; src: url("/fonts/manrope_extrabold.ttf"); }
 
+/* Flex `gap` needs Chrome 84; webOS 5/6 run Chrome 68/79 and Tizen 5 Chrome 63. Spacing as
+   margins instead, placed first so later rules with the same specificity (e.g. margin-left: auto) win. */
+.topbar > * + * { margin-left: 24px; }
+.chip > * + * { margin-left: 10px; }
+.hero-source > * + * { margin-left: 12px; }
+.rail-head > * + * { margin-left: 16px; }
+.track > * + * { margin-left: 26px; }
+.opts > * + * { margin-left: 32px; }
+.connect-head > * + * { margin-left: 26px; }
+.connect-body > * + * { margin-top: 22px; }
+.tiles > * + * { margin-left: 16px; }
+.field > * + * { margin-top: 10px; }
+.settings-list > * + * { margin-top: 14px; }
+.srow > * + * { margin-left: 22px; }
+.srow-text > * + * { margin-top: 4px; }
+.osd-top > * + * { margin-left: 20px; }
+
 :root {
   --bg: #05070d; --text: #eef1f7; --text2: #cfd6e2; --muted: #98a1b3; --muted2: #737c8f;
   --accent: #8fb4ff; --on: #4fd18b; --danger: #ff7a7a;
@@ -23,10 +40,10 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .still *, .still *::after { transition: none !important; }
 
 /* ── top bar ── */
-.topbar { position: absolute; left: 96px; right: 96px; top: 48px; height: 64px; display: flex; align-items: center; gap: 24px; z-index: 5; }
+.topbar { position: absolute; left: 96px; right: 96px; top: 48px; height: 64px; display: flex; align-items: center; z-index: 5; }
 .logo { width: 60px; height: 60px; }
 .clock { font-size: 30px; font-weight: 500; color: var(--text2); min-width: 120px; text-align: right; }
-.chip { display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 22px; border-radius: 28px; background: var(--glass); border: 2px solid transparent; color: var(--text2); font-size: 22px; font-weight: 700; transition: transform .18s var(--ease), background .18s; }
+.chip { display: flex; align-items: center; height: 56px; padding: 0 22px; border-radius: 28px; background: var(--glass); border: 2px solid transparent; color: var(--text2); font-size: 22px; font-weight: 700; transition: transform .18s var(--ease), background .18s; }
 .chip.focused { background: #fff; color: #0b0d14; transform: scale(1.06); }
 
 /* ── server marks ── */
@@ -42,7 +59,7 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .scrim-left { position: absolute; inset: 0; background: linear-gradient(90deg, var(--bg) 18%, rgba(5, 7, 13, .75) 45%, rgba(5, 7, 13, 0) 75%); }
 .scrim-bottom { position: absolute; inset: 0; background: linear-gradient(0deg, var(--bg) 38%, rgba(5, 7, 13, .6) 62%, rgba(5, 7, 13, 0) 85%); }
 .hero { position: absolute; left: 96px; top: 168px; width: 900px; z-index: 2; }
-.hero-source { display: flex; align-items: center; gap: 12px; font-size: 20px; font-weight: 700; color: var(--muted); letter-spacing: .02em; }
+.hero-source { display: flex; align-items: center; font-size: 20px; font-weight: 700; color: var(--muted); letter-spacing: .02em; }
 .hero-title { margin-top: 18px; font-size: 64px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.05; max-height: 140px; overflow: hidden; }
 .hero-meta { margin-top: 14px; font-size: 22px; font-weight: 600; color: var(--text2); }
 .hero-text { margin-top: 14px; font-size: 22px; line-height: 1.5; color: var(--muted); max-height: 100px; overflow: hidden; }
@@ -50,10 +67,10 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .rail { padding: 0 0 26px; transition: opacity .25s; }
 .rail.above { opacity: 0; }
 .rail-land { padding-bottom: 84px; } /* room for the focused card's caption */
-.rail-head { display: flex; align-items: baseline; gap: 16px; padding: 0 96px 16px; }
+.rail-head { display: flex; align-items: baseline; padding: 0 96px 16px; }
 .rail-head b { font-size: 28px; font-weight: 800; }
 .rail-head span { font-size: 19px; font-weight: 600; color: var(--muted2); }
-.track { display: flex; gap: 26px; padding: 14px 96px; transition: transform .28s var(--ease); white-space: nowrap; }
+.track { display: flex; padding: 14px 96px; transition: transform .28s var(--ease); white-space: nowrap; }
 .card { position: relative; flex: none; border-radius: 16px; background: #10141d; transition: transform .2s var(--ease); }
 .card .art { position: absolute; inset: 0; border-radius: 16px; background-size: cover; background-position: center; }
 .card.land { width: 384px; height: 216px; }
@@ -77,7 +94,7 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .eyebrow { font-size: 20px; font-weight: 700; color: var(--accent); letter-spacing: .12em; }
 .welcome-head h1 { margin: 14px 0 0; font-size: 84px; font-weight: 800; letter-spacing: -0.02em; }
 .welcome-head p { margin: 20px 0 0; font-size: 28px; color: var(--muted); }
-.opts { position: absolute; left: 96px; top: 520px; display: flex; gap: 32px; }
+.opts { position: absolute; left: 96px; top: 520px; display: flex; }
 .opt { position: relative; width: 470px; height: 312px; padding: 36px; border-radius: 32px; background: var(--glass); border: 2px solid var(--glass-line); display: flex; flex-direction: column; transition: transform .2s var(--ease), border-color .15s, background .15s; transform-origin: 0 50%; }
 .opt b { margin-top: 32px; font-size: 34px; font-weight: 800; }
 .opt span { margin-top: 10px; font-size: 22px; line-height: 1.45; color: var(--muted); }
@@ -89,12 +106,12 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 
 .connect { background: radial-gradient(1200px 800px at 50% 0%, rgba(80, 100, 170, .22), transparent 60%), var(--bg); }
 .connect-card { position: absolute; left: 50%; top: 170px; width: 900px; transform: translateX(-50%); padding: 48px; border-radius: 36px; background: var(--glass); border: 2px solid var(--glass-line); }
-.connect-head { display: flex; align-items: center; gap: 26px; }
+.connect-head { display: flex; align-items: center; }
 .connect-head h2 { margin: 0; font-size: 40px; font-weight: 800; }
 .connect-head p { margin: 4px 0 0; font-size: 22px; color: var(--muted); }
-.connect-body { margin-top: 40px; display: flex; flex-direction: column; align-items: center; gap: 22px; }
+.connect-body { margin-top: 40px; display: flex; flex-direction: column; align-items: center; }
 .label { font-size: 20px; font-weight: 700; color: var(--muted); letter-spacing: .14em; }
-.tiles { display: flex; gap: 16px; }
+.tiles { display: flex; }
 .tiles span { width: 104px; height: 128px; border-radius: 20px; background: rgba(255, 255, 255, .08); border: 2px solid var(--glass-line); display: flex; align-items: center; justify-content: center; font-size: 72px; font-weight: 800; }
 .instr { margin: 0; max-width: 680px; text-align: center; font-size: 24px; line-height: 1.5; color: var(--muted); }
 .instr b { color: var(--text); }
@@ -103,7 +120,7 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .status { font-size: 24px; color: var(--muted); text-align: center; }
 .status.error { color: var(--danger); min-height: 30px; }
 .hint { margin: 0; font-size: 19px; color: var(--muted2); text-align: center; }
-.field { align-self: stretch; display: flex; flex-direction: column; gap: 10px; padding: 4px; border-radius: 18px; border: 3px solid transparent; transition: border-color .15s; }
+.field { align-self: stretch; display: flex; flex-direction: column; padding: 4px; border-radius: 18px; border: 3px solid transparent; transition: border-color .15s; }
 .field span { font-size: 18px; font-weight: 700; color: var(--muted); letter-spacing: .12em; padding-left: 6px; }
 .field input { height: 72px; border-radius: 14px; border: 0; outline: 0; padding: 0 22px; background: rgba(255, 255, 255, .08); color: var(--text); font: 600 28px Manrope, sans-serif; }
 .field.focused { border-color: #fff; }
@@ -116,10 +133,10 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .page-head { position: absolute; left: 96px; top: 150px; }
 .page-head h1 { margin: 0; font-size: 64px; font-weight: 800; }
 .page-head p { margin: 8px 0 0; font-size: 24px; color: var(--muted); }
-.settings-list { position: absolute; left: 96px; top: 330px; width: 1200px; display: flex; flex-direction: column; gap: 14px; }
+.settings-list { position: absolute; left: 96px; top: 330px; width: 1200px; display: flex; flex-direction: column; }
 .section { margin-top: 18px; font-size: 20px; font-weight: 700; letter-spacing: .14em; color: var(--accent); }
-.srow { display: flex; align-items: center; gap: 22px; min-height: 96px; padding: 18px 28px; border-radius: 22px; background: var(--glass); border: 3px solid transparent; transition: transform .18s var(--ease), border-color .15s; }
-.srow-text { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.srow { display: flex; align-items: center; min-height: 96px; padding: 18px 28px; border-radius: 22px; background: var(--glass); border: 3px solid transparent; transition: transform .18s var(--ease), border-color .15s; }
+.srow-text { flex: 1; display: flex; flex-direction: column; }
 .srow-text b { font-size: 26px; font-weight: 700; }
 .srow-text span { font-size: 19px; color: var(--muted); }
 .pill { font-size: 20px; font-weight: 800; color: var(--text2); padding: 10px 22px; border-radius: 22px; background: rgba(255, 255, 255, .08); }
@@ -133,7 +150,7 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .video { position: absolute; inset: 0; width: 100%; height: 100%; background: #000; }
 .osd { position: absolute; inset: 0; opacity: 0; transition: opacity .25s; pointer-events: none; }
 .osd-on .osd { opacity: 1; }
-.osd-top { position: absolute; left: 96px; top: 64px; display: flex; align-items: center; gap: 20px; }
+.osd-top { position: absolute; left: 96px; top: 64px; display: flex; align-items: center; }
 .osd-title b { display: block; font-size: 40px; font-weight: 800; text-shadow: 0 2px 12px rgba(0, 0, 0, .6); }
 .osd-title span { display: block; font-size: 22px; color: var(--text2); text-shadow: 0 2px 8px rgba(0, 0, 0, .6); }
 .osd-panel { position: absolute; left: 0; right: 0; bottom: 0; height: 220px; padding: 56px 96px 0; border-radius: 40px 40px 0 0; background: linear-gradient(180deg, rgba(14, 18, 27, .86), rgba(8, 10, 16, .94)); border-top: 2px solid var(--glass-line); }
