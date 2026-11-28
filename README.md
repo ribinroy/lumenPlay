@@ -6,6 +6,13 @@ dark-glass design language as its sibling launcher, [LumenTV](https://github.com
 
 ![Home](docs/screenshots/home.jpg)
 
+## Demo
+
+![LumenPlay demo](mock/video/lumenplay-demo.webp)
+
+84-second walkthrough with music: [`mock/video/lumenplay-demo.mp4`](mock/video/lumenplay-demo.mp4).
+Every screen is a real capture from an Android TV stick in demo mode (made-up servers and titles).
+
 ## Highlights
 
 **One library, two servers**

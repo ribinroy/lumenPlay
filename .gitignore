@@ -20,3 +20,6 @@ signing.properties
 
 # Local dev seed (debug builds only) — NEVER commit
 dev.properties
+
+# demo video: local-only capture patch (never commit)
+mock/video/demo-server/demo-capture.patch
