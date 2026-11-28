@@ -2,21 +2,21 @@
 
 Saved 2026-11-28. Order is the suggested order of work.
 
-1. **Test Emby against a real server (throwaway Docker Emby on the Mac).**
+1. **Test Emby against a real server (throwaway Docker Emby on the Mac).** — *still open (2026-11-28): no Docker on the Mac; running the native Emby Server for macOS was blocked by Claude Code's auto-mode check. Needs the user to allow it or run a server.*
    Run `emby/embyserver` in Docker with a small sample video library, connect it from the app
    (Settings → Servers → Emby → Connect), then check: sign-in, Home rows, Details, Search,
    playback (direct play + transcode), resume, progress / watched sync back to Emby, sign-out.
    Delete the container and volume afterwards. Fix whatever doesn't hold (assumptions: Emby
    accepts Jellyfin-style paths without the `/emby` prefix and the `X-Emby-*` headers).
 
-2. **Keyboard covers the sheet buttons.** In text-entry sheets (Emby Connect, OpenSubtitles
+2. ~~**Keyboard covers the sheet buttons.**~~ — *done (PR #1): errors under the title, right-aligned buttons, hint below; checked on the stick.* In text-entry sheets (Emby Connect, OpenSubtitles
    key / sign-in) the TV keyboard hides the Connect / Save button. Make the sheet scroll so
    the focused field and the action button stay above the keyboard (IME insets).
 
-3. **Emby on the first-run (onboarding) screen.** Today Emby can only be added from
+3. ~~**Emby on the first-run (onboarding) screen.**~~ — *done (PR #1).* Today Emby can only be added from
    Settings → Servers; onboarding shows only Plex + Jellyfin.
 
-4. **Emby intro / credits skip and seek previews.** Both come from Jellyfin-only features
+4. ~~**Emby intro / credits skip and seek previews.**~~ — *done (PR #1), unit-tested only (needs a real Emby server to confirm).* Both come from Jellyfin-only features
    (media segments, trickplay). Wire Emby's own equivalents (chapter intro markers; Emby
    thumbnail / BIF images) so Emby titles get skip buttons and scrub previews.
 
