@@ -53,6 +53,7 @@ fun BoxScope.CardMenu(title: MergedTitle, options: List<MenuOption>, onDismiss: 
     LaunchedEffect(Unit) { enabledIdx.firstOrNull()?.let { runCatching { requesters[it].requestFocus() } } }
     val appear = remember { Animatable(0f) }
     LaunchedEffect(Unit) { appear.animateTo(1f, tween(180)) }
+    HeaderModal() // the app-wide header dims under this scrim too
     Box(Modifier.matchParentSize().graphicsLayer { alpha = appear.value }.background(Color(0xB805070D)))
     Column(
         Modifier

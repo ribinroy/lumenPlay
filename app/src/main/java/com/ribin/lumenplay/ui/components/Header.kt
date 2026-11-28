@@ -101,31 +101,56 @@ fun BoxScope.HeaderLogo() {
 }
 
 /**
+ * Overlays that dim the whole screen (card menus, side sheets) register here while they're up,
+ * so the app-wide header — drawn above the pages — dims with them instead of poking through.
+ */
+object HeaderChrome {
+    var modal by androidx.compose.runtime.mutableIntStateOf(0)
+        internal set
+}
+
+/** Call from a full-screen dimming overlay: the header dims while it's composed. */
+@Composable
+fun HeaderModal() {
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        HeaderChrome.modal++
+        onDispose { HeaderChrome.modal = (HeaderChrome.modal - 1).coerceAtLeast(0) }
+    }
+}
+
+private fun clockFormatter(ctx: android.content.Context, f: com.ribin.lumenplay.core.prefs.ClockFormat): java.text.DateFormat = when (f) {
+    // Settings → Display → Clock format (default: follow the system 12/24 h setting)
+    com.ribin.lumenplay.core.prefs.ClockFormat.SYSTEM -> android.text.format.DateFormat.getTimeFormat(ctx)
+    com.ribin.lumenplay.core.prefs.ClockFormat.H12 -> java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault())
+    com.ribin.lumenplay.core.prefs.ClockFormat.H24 -> java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+}
+
+/**
  * Status cluster top-right: signed-in avatar chips (with server marks) · separator · clock
- * (system 12/24 h, soft drop shadow) · Wi-Fi. Clock + network poll only while RESUMED.
+ * (system 12/24 h, soft drop shadow) · Wi-Fi. Drawn ONCE for the whole app (LumenPlayRoot,
+ * above the pages), so page changes never re-create it: the clock starts with the current
+ * time and just ticks. Clock + network poll only while RESUMED.
  */
 @Composable
 fun BoxScope.HeaderStatus(users: List<HeaderUser> = emptyList()) {
     val ctx = LocalContext.current
     val owner = LocalLifecycleOwner.current
-    var clock by remember { mutableStateOf("") }
-    var net by remember { mutableStateOf(NetStatus.CONNECTED) }
     val display = com.ribin.lumenplay.ui.theme.LocalAppSettings.current.display
     val clockFormat = display.clock
+    var clock by remember(clockFormat) { mutableStateOf(clockFormatter(ctx, clockFormat).format(Date())) }
+    var net by remember { mutableStateOf(NetStatus.CONNECTED) }
     LaunchedEffect(owner, clockFormat) {
         owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            // Settings → Display → Clock format (default: follow the system 12/24 h setting)
-            val fmt = when (clockFormat) {
-                com.ribin.lumenplay.core.prefs.ClockFormat.SYSTEM -> android.text.format.DateFormat.getTimeFormat(ctx)
-                com.ribin.lumenplay.core.prefs.ClockFormat.H12 -> java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault())
-                com.ribin.lumenplay.core.prefs.ClockFormat.H24 -> java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
-            }
+            val fmt = clockFormatter(ctx, clockFormat)
             launch { while (true) { clock = fmt.format(Date()); delay(1000) } }
             while (true) { net = withContext(Dispatchers.IO) { netStatus(ctx) }; delay(5000) }
         }
     }
+    // dims with a full-screen overlay below it (card menu / sheet scrims are ~60–72 % black)
+    val dim by animateFloatAsState(if (HeaderChrome.modal > 0) 0.3f else 1f, tween(180), label = "headerDim")
     Row(
-        Modifier.align(Alignment.TopEnd).padding(end = Grid.HeaderSide, top = Grid.HeaderTop).height(26.dp),
+        Modifier.align(Alignment.TopEnd).padding(end = Grid.HeaderSide, top = Grid.HeaderTop).height(26.dp)
+            .graphicsLayer { alpha = dim },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {

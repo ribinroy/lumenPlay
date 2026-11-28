@@ -38,7 +38,6 @@ import com.ribin.lumenplay.ui.components.AmbientGlow
 import com.ribin.lumenplay.ui.components.CardColors
 import com.ribin.lumenplay.ui.components.DetailsBlock
 import com.ribin.lumenplay.ui.components.HeaderLogo
-import com.ribin.lumenplay.ui.components.HeaderStatus
 import com.ribin.lumenplay.ui.components.Rail
 import com.ribin.lumenplay.ui.components.RowHeading
 import com.ribin.lumenplay.ui.components.ServerMark
@@ -78,7 +77,6 @@ fun CollectionScreen(vm: CollectionViewModel, onOpenDetails: (MergedTitle) -> Un
     Box(Modifier.fillMaxSize()) {
         AmbientGlow(ambient, Modifier.fillMaxSize())
         HeaderLogo()
-        HeaderStatus()
 
         // the collection itself until a title is focused, then the focused title
         DetailsBlock(

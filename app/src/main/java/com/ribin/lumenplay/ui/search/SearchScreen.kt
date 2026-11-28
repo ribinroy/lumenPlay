@@ -74,7 +74,6 @@ import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.ui.components.AmbientGlow
 import com.ribin.lumenplay.ui.components.CardColors
 import com.ribin.lumenplay.ui.components.HeaderLogo
-import com.ribin.lumenplay.ui.components.HeaderStatus
 import com.ribin.lumenplay.ui.components.LocalNavSound
 import com.ribin.lumenplay.ui.components.NavTab
 import com.ribin.lumenplay.ui.components.Rail
@@ -385,7 +384,6 @@ fun SearchScreen(
             onFocused = {},
         )
         }
-        HeaderStatus(ui.users)
 
         // ---- left panel ---------------------------------------------------------------------
         QueryLine(

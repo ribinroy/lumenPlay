@@ -1,5 +1,8 @@
 package com.ribin.lumenplay.ui.nav
 
+import com.ribin.lumenplay.ui.components.HeaderStatus
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -138,6 +141,7 @@ fun LumenPlayRoot(graph: AppGraph) {
                             configured = !s.isEmpty,
                             videoActive = videoHost.active,
                             serverKeys = s.sessions.map { Routes.serverKey(it.server) }.toSet(),
+                            headerUsers = s.users.map { (server, user) -> com.ribin.lumenplay.ui.components.HeaderUser(server, user) },
                         )
                     }
                 }
@@ -148,7 +152,13 @@ fun LumenPlayRoot(graph: AppGraph) {
 }
 
 @Composable
-private fun AppNav(startAtOnboarding: Boolean, configured: Boolean, videoActive: Boolean, serverKeys: Set<String>) {
+private fun AppNav(
+    startAtOnboarding: Boolean,
+    configured: Boolean,
+    videoActive: Boolean,
+    serverKeys: Set<String>,
+    headerUsers: List<com.ribin.lumenplay.ui.components.HeaderUser>,
+) {
     val nav = rememberNavController()
     val activity = LocalContext.current as? Activity
     val start = remember { if (startAtOnboarding) Routes.ONBOARDING else Routes.HOME }
@@ -318,6 +328,20 @@ private fun AppNav(startAtOnboarding: Boolean, configured: Boolean, videoActive:
             }
         }
         }
+        // The status header (avatars · clock · Wi-Fi) is drawn ONCE here, above the pages, so a
+        // page change never re-creates it (it used to cross-fade out and back in with every
+        // screen, the new clock blank until the transition ended). Shown on the browsing
+        // screens; it fades out for Settings and the player.
+        val headerOn = route in HEADER_ROUTES
+        val headerA by animateFloatAsState(if (headerOn) 1f else 0f, tween(if (headerOn) 180 else 150), label = "appHeader")
+        if (headerA > 0.001f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = headerA }.drawWithContent { if (!covered) drawContent() }) {
+            HeaderStatus(headerUsers)
+        }
         ScreensaverHost(enabled = screensaverOk, onCovered = { covered = it })
     }
 }
+
+/** Screens that show the app-wide status header (not Settings, not the player). */
+private val HEADER_ROUTES = setOf(
+    Routes.HOME, Routes.MOVIES, Routes.SHOWS, Routes.SEARCH, Routes.DETAILS, Routes.COLLECTION, Routes.ONBOARDING,
+)

@@ -74,7 +74,6 @@ import com.ribin.lumenplay.ui.components.SkeletonFade
 import com.ribin.lumenplay.ui.components.SkeletonRail
 import com.ribin.lumenplay.ui.components.skeletonVisible
 import com.ribin.lumenplay.ui.components.HeaderLogo
-import com.ribin.lumenplay.ui.components.HeaderStatus
 import com.ribin.lumenplay.ui.components.LocalNavSound
 import com.ribin.lumenplay.ui.components.MenuOption
 import com.ribin.lumenplay.ui.components.NavTab
@@ -428,7 +427,6 @@ fun HomeScreen(
                 onFocused = onNavFocused,
             )
         }
-        HeaderStatus(ui.users)
 
         val emptyLoading = ui.loading && rows.all { it.key in pending }
         val offline = ui.offline

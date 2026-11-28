@@ -67,7 +67,6 @@ import com.ribin.lumenplay.ui.components.CardColors
 import com.ribin.lumenplay.ui.components.CardMenu
 import com.ribin.lumenplay.ui.components.DetailsBlock
 import com.ribin.lumenplay.ui.components.HeaderLogo
-import com.ribin.lumenplay.ui.components.HeaderStatus
 import com.ribin.lumenplay.ui.components.LocalNavSound
 import com.ribin.lumenplay.ui.components.MenuOption
 import com.ribin.lumenplay.ui.components.NavInput
@@ -320,7 +319,6 @@ fun BrowseScreen(
                 onFocused = { if (NavInput.isUserMove()) navAutoFocused = false },
             )
         }
-        HeaderStatus(ui.users)
 
         DetailsBlock(
             title = shownTitle,

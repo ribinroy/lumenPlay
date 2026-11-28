@@ -72,7 +72,6 @@ import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.ui.components.AmbientGlow
 import com.ribin.lumenplay.ui.components.HeaderLogo
-import com.ribin.lumenplay.ui.components.HeaderStatus
 import com.ribin.lumenplay.ui.components.LocalNavSound
 import com.ribin.lumenplay.ui.components.LumenButton
 import com.ribin.lumenplay.ui.components.SelectKeyState
@@ -157,7 +156,6 @@ fun OnboardingScreen(onDone: () -> Unit) {
             }
         }
         HeaderLogo()
-        HeaderStatus()
         when (sheet) {
             OnbSheet.SERVERS -> {
                 val d by vm.jellyfin.discovery.collectAsState()

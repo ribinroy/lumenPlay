@@ -69,7 +69,6 @@ import com.ribin.lumenplay.ui.components.ButtonIcon
 import com.ribin.lumenplay.ui.components.Dot
 import com.ribin.lumenplay.ui.components.Format
 import com.ribin.lumenplay.ui.components.HeaderLogo
-import com.ribin.lumenplay.ui.components.HeaderStatus
 import com.ribin.lumenplay.ui.components.LocalArtwork
 import com.ribin.lumenplay.ui.components.LocalNavSound
 import com.ribin.lumenplay.ui.components.LumenButton
@@ -152,7 +151,6 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
         }
 
         HeaderLogo()
-        HeaderStatus()
 
         // nothing known yet (opened by link, not from a card): the page's skeleton, fading
         // out in place once the title arrives

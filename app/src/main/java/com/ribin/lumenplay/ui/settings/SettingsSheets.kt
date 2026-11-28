@@ -81,6 +81,7 @@ fun BoxScope.SideSheet(
     LaunchedEffect(Unit) { enter.animateTo(1f, tween(if (lightweight) 120 else 230, easing = Motion.EaseOut)) }
     BackHandler(onBack = onClose)
     val density = LocalDensity.current
+    if (scrim) com.ribin.lumenplay.ui.components.HeaderModal()
     if (scrim) Box(Modifier.fillMaxSize().graphicsLayer { alpha = enter.value; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }.background(Color(0x99000000)))
     Column(
         Modifier
