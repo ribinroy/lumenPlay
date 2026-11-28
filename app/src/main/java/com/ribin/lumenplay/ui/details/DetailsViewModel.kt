@@ -115,10 +115,7 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
     private suspend fun load() {
         val servers = graph.serverStore.read()
         sources = graph.sources(servers)
-        val writable = buildSet {
-            servers.plex?.takeIf { it.capabilities.canWrite }?.let { add(Routes.serverKey(it.toSession().server)) }
-            servers.jellyfin?.takeIf { it.capabilities.canWrite }?.let { add(Routes.serverKey(it.toSession().server)) }
-        }
+        val writable = servers.writable.map { Routes.serverKey(it) }.toSet()
         val src = sources.firstOrNull { Routes.serverKey(it.server) == serverKey }
         if (src == null) { _state.update { it.copy(loading = false, error = it.versions.isEmpty(), writable = writable) }; return }
         val detail = src.details(itemId).getOrNull()

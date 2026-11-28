@@ -245,15 +245,9 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     private fun genresFor(libs: List<Library>): List<String> = mergeGenres(libs.mapNotNull { genreCache[libraryKey(it)] })
 
-    private fun users(s: StoredServers): List<HeaderUser> = buildList {
-        s.plex?.let { add(HeaderUser(it.toSession().server, it.user ?: SignedInUser(it.serverName.ifBlank { "Plex" }))) }
-        s.jellyfin?.let { add(HeaderUser(it.toSession().server, it.user)) }
-    }
+    private fun users(s: StoredServers): List<HeaderUser> = s.users.map { (server, user) -> HeaderUser(server, user) }
 
-    private fun writable(s: StoredServers): Set<String> = buildSet {
-        s.plex?.takeIf { it.capabilities.canWrite }?.let { add(Routes.serverKey(it.toSession().server)) }
-        s.jellyfin?.takeIf { it.capabilities.canWrite }?.let { add(Routes.serverKey(it.toSession().server)) }
-    }
+    private fun writable(s: StoredServers): Set<String> = s.writable.map { Routes.serverKey(it) }.toSet()
 
     companion object {
         private const val TAG = "LumenBrowse"

@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.onboarding
 
+import com.ribin.lumenplay.core.library.label
 import android.app.Application
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -426,7 +427,7 @@ private fun PaneHeader(kind: ServerKind, sub: String, trailing: @Composable () -
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         MarkTile(kind, 36.dp)
         Column(Modifier.padding(start = 13.dp).weight(1f)) {
-            Txt(if (kind == ServerKind.PLEX) "Plex" else "Jellyfin", LumenType.style(17.sp, FontWeight.ExtraBold, LumenColors.Text))
+            Txt(kind.label(), LumenType.style(17.sp, FontWeight.ExtraBold, LumenColors.Text))
             Txt(sub, LumenType.style(11.sp, FontWeight.Medium, LumenColors.Muted2), Modifier.padding(top = 1.dp))
         }
         trailing()

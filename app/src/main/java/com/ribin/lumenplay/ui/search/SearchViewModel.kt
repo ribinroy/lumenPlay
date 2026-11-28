@@ -66,10 +66,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             val servers = graph.serverStore.servers.first()
             sources = graph.sources(servers)
             _state.update {
-                it.copy(users = buildList {
-                    servers.plex?.let { p -> add(HeaderUser(p.toSession().server, p.user ?: SignedInUser(p.serverName.ifBlank { "Plex" }))) }
-                    servers.jellyfin?.let { j -> add(HeaderUser(j.toSession().server, j.user)) }
-                })
+                it.copy(users = servers.users.map { (server, user) -> HeaderUser(server, user) })
             }
             // a query typed before the sources were ready
             if (_state.value.query.isNotBlank()) schedule(_state.value.query, 0L)

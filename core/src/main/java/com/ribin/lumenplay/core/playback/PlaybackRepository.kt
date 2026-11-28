@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.core.playback
 
+import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.ClientIdentity
 import com.ribin.lumenplay.core.model.JellyfinSession
 import com.ribin.lumenplay.core.model.MediaItem
@@ -21,7 +22,7 @@ data class TechLine(val server: String, val method: PlayMethod, val video: Strin
 object TechLines {
     fun describe(kind: ServerKind, source: PlaybackSource, attempt: PlaybackAttempt, caps: DeviceCaps): TechLine {
         val v = source.video
-        val server = if (kind == ServerKind.PLEX) "Plex" else "Jellyfin"
+        val server = kind.label()
         if (v == null) return TechLine(server, attempt.method, null, null, attempt.bestEffort)
         return if (attempt.copyVideo) {
             val res = MediaLabels.resolution(v.height, v.width).ifBlank { null }

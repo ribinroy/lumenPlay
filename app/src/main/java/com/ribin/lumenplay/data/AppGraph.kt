@@ -108,10 +108,13 @@ class AppGraph(context: Context) {
         val home = settingsStore.state.value.home
         val nextUp = com.ribin.lumenplay.core.library.NextUpOptions(home.nextUpMaxDays, home.nextUpRewatching)
         val discover = discover ?: com.ribin.lumenplay.core.plex.PlexDiscover(identity()).also { discover = it }
-        return listOfNotNull(
-            // Watchlist (plex.tv, read-only) uses the account token
-            servers.plex?.let { librarySourceFor(it.toSession(), it.capabilities, plex, jf, plexDiscover = discover, plexAccountToken = it.plexTvToken) },
-            servers.jellyfin?.let { librarySourceFor(it.toSession(), it.capabilities, plex, jf, nextUp) },
-        )
+        return servers.configs.map { c ->
+            when (c) {
+                // Watchlist (plex.tv, read-only) uses the account token
+                is com.ribin.lumenplay.core.store.PlexConfig ->
+                    librarySourceFor(c.toSession(), c.capabilities, plex, jf, plexDiscover = discover, plexAccountToken = c.plexTvToken)
+                else -> librarySourceFor(c.toSession(), c.capabilities, plex, jf, nextUp)
+            }
+        }
     }
 }

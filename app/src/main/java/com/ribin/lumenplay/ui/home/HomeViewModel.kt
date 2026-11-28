@@ -195,15 +195,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun tag(s: StoredServers) = s.sessions.joinToString(",") { "${it.server.kind}:${it.server.id}" } + "|" + s.profileId
 
-    private fun users(s: StoredServers): List<HeaderUser> = buildList {
-        s.plex?.let { add(HeaderUser(it.toSession().server, it.user ?: SignedInUser(it.serverName.ifBlank { "Plex" }))) }
-        s.jellyfin?.let { add(HeaderUser(it.toSession().server, it.user)) }
-    }
+    private fun users(s: StoredServers): List<HeaderUser> = s.users.map { (server, user) -> HeaderUser(server, user) }
 
-    private fun writable(s: StoredServers): Set<String> = buildSet {
-        s.plex?.takeIf { it.capabilities.canWrite }?.let { add(key(it.toSession().server)) }
-        s.jellyfin?.takeIf { it.capabilities.canWrite }?.let { add(key(it.toSession().server)) }
-    }
+    private fun writable(s: StoredServers): Set<String> = s.writable.map { key(it) }.toSet()
 
     companion object {
         private const val TAG = "LumenHome"

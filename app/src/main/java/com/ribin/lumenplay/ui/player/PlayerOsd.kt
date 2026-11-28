@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.player
 
+import com.ribin.lumenplay.core.library.label
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -130,7 +131,7 @@ fun BoxScope.Osd(f: OsdFrame, shown: Float, rise: Float, slot: Slot?, pressed: S
     Column(Modifier.offset(x = 48.dp, y = 28.dp).width(560.dp).graphicsLayer { alpha = shown }) {
         if (f.kind != null) Row(verticalAlignment = Alignment.CenterVertically) {
             ServerMark(f.kind, size = 9.dp)
-            Txt(if (f.kind == ServerKind.PLEX) "PLEX" else "JELLYFIN", LumenType.Source, Modifier.padding(start = 6.dp))
+            Txt(f.kind.label().uppercase(java.util.Locale.ROOT), LumenType.Source, Modifier.padding(start = 6.dp))
         }
         Txt(f.title, LumenType.style(22.sp, FontWeight.ExtraBold, Color.White, letterSpacing = (-0.2).sp, shadow = TitleShadow), Modifier.padding(top = 5.dp))
         f.subtitle?.let { Txt(it, LumenType.style(12.sp, FontWeight.SemiBold, Color(0xC7EEF1F6), shadow = TextShadowSoft), Modifier.padding(top = 3.dp)) }

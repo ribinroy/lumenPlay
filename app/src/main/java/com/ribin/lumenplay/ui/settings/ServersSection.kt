@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.settings
 
+import com.ribin.lumenplay.core.library.label
 import androidx.compose.foundation.layout.width
 import com.ribin.lumenplay.ui.components.SkeletonBlock
 import com.ribin.lumenplay.ui.components.SkeletonCircle
@@ -190,7 +191,7 @@ private fun CardHeader(kind: ServerKind, sub: String, status: String, st: Status
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         MarkTile(kind, 30.dp)
         Column(Modifier.padding(start = 11.dp).weight(1f)) {
-            Txt(if (kind == ServerKind.PLEX) "Plex" else "Jellyfin", LumenType.style(15.sp, FontWeight.ExtraBold, LumenColors.Text))
+            Txt(kind.label(), LumenType.style(15.sp, FontWeight.ExtraBold, LumenColors.Text))
             Txt(sub, SK.Summary.copy(fontSize = 10.5.sp), Modifier.padding(top = 1.dp))
         }
         StatusPill(status, st)
