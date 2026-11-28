@@ -158,23 +158,9 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
      * (GET /System/Info/Public, must be Emby), sign in with the user name + password (used
      * once, never stored), save the token. Null = connected, else what went wrong.
      */
-    suspend fun connectEmby(address: String, user: String, password: String): String? {
-        val url = com.ribin.lumenplay.ui.settings.connect.JellyfinConnect.normalize(address)
-            ?: return "Enter the server address, e.g. 192.168.0.20:8096."
-        if (user.isBlank()) return "Enter your Emby user name."
-        val auth = com.ribin.lumenplay.core.emby.EmbyAuth(graph.identity())
-        val server = auth.publicInfo(url).getOrElse { return "No Emby server answered at $url." }
-        val session = auth.signIn(url, user.trim(), password).getOrElse { return it.message ?: "Emby sign-in failed." }
-        graph.serverStore.save(
-            com.ribin.lumenplay.core.store.EmbyConfig(
-                baseUrl = url, token = session.token, userId = session.userId, userName = session.userName,
-                serverId = session.serverId ?: server.id, serverName = server.name, avatarTag = session.avatarTag,
-            ),
-        )
-        graph.homeCache.clear()
-        checkServers()
-        return null
-    }
+    suspend fun connectEmby(address: String, user: String, password: String): String? =
+        com.ribin.lumenplay.ui.settings.connect.EmbyConnect.connect(graph, address, user, password)
+            .also { if (it == null) checkServers() }
 
     fun signOut(kind: ServerKind) {
         viewModelScope.launch {

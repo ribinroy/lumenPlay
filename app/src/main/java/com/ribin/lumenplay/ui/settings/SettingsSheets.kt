@@ -218,9 +218,14 @@ fun BoxScope.AddressSheet(
 data class SheetField(val label: String, val placeholder: String, val initial: String = "", val secret: Boolean = false)
 
 /**
- * A few labelled text fields + a submit button (OpenSubtitles key / sign-in). The TV keyboard
- * opens on the focused field; its Next / Done keys move on and submit. [onSubmit] returns null
- * when done (the sheet closes) or an error to show.
+ * A few labelled text fields + a submit button (Emby sign-in, OpenSubtitles key / sign-in). The
+ * TV keyboard opens on the focused field; its Next / Done keys move on and submit. [onSubmit]
+ * returns null when done (the sheet closes) or an error to show.
+ *
+ * Laid out to stay usable with the keyboard up (it covers the lower half, centred — Gboard TV —
+ * or full width): the hint sits under the buttons instead of above the fields, errors show under
+ * the title, and the buttons are right-aligned (primary last) so they stay clear of a centred
+ * keyboard even where it reaches up to them.
  */
 @Composable
 fun BoxScope.FieldsSheet(
@@ -247,8 +252,9 @@ fun BoxScope.FieldsSheet(
             }
         }
     }
-    SideSheet(title, hint, onClose, width = 380.dp) {
+    SideSheet(title, null, onClose, width = 380.dp) {
         val shape = RoundedCornerShape(10.dp)
+        if (error != null) Txt(error!!, SK.Body.copy(color = SK.Danger), Modifier.padding(bottom = 10.dp), maxLines = 2)
         fields.forEachIndexed { i, f ->
             Txt(f.label.uppercase(), LumenType.Label, Modifier.padding(start = 2.dp, bottom = 6.dp, top = if (i == 0) 0.dp else 12.dp))
             val last = i == fields.lastIndex
@@ -283,11 +289,15 @@ fun BoxScope.FieldsSheet(
             )
         }
         VSpace(14.dp)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PillButton(if (busy) "Checking…" else submitLabel, onClick = submit)
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+        ) {
             PillButton("Cancel", onClick = onClose)
+            PillButton(if (busy) "Checking…" else submitLabel, primary = true, onClick = submit)
         }
-        if (error != null) Txt(error!!, SK.Body.copy(color = SK.Danger), Modifier.padding(top = 12.dp), maxLines = 3)
+        Txt(hint, SK.Summary, Modifier.padding(top = 14.dp), maxLines = 4)
     }
 }
 

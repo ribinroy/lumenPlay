@@ -141,7 +141,7 @@ fun LumenPlayRoot(graph: AppGraph) {
                 ) {
                     androidx.compose.runtime.key(activeProfile) {
                         AppNav(
-                            startAtOnboarding = s.isEmpty,
+                            startAtOnboarding = s.isEmpty || com.ribin.lumenplay.DevFlags.forceOnboarding,
                             configured = !s.isEmpty,
                             videoActive = videoHost.active,
                             serverKeys = s.sessions.map { Routes.serverKey(it.server) }.toSet(),
