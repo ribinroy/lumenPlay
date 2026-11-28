@@ -69,7 +69,7 @@ object PlexPlaybackParser {
             subtitles = subs,
             partId = partId,
             partKey = part.str("key"),
-            trickplay = if (partId != null && part.str("indexes")?.contains("sd") == true) TrickplayInfo.PlexBif("/library/parts/$partId/indexes/sd") else null,
+            trickplay = if (partId != null && part.str("indexes")?.contains("sd") == true) TrickplayInfo.Bif("/library/parts/$partId/indexes/sd") else null,
             name = m.str("title"),
         )
     }
