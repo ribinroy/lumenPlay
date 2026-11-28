@@ -55,11 +55,11 @@ Known-good Plex Android deep link (for "open in Plex" fallback):
 `plex://server://<machineId>/com.plexapp.plugins.library/library/metadata/<id>?viewOffset=<ms>`.
 
 ## On hold
-- **Online subtitles (OpenSubtitles)** — built and committed (`04bbd1d`, `7801d07`), **not yet tried
-  on the TV**. Player → Subtitles → "Search online…"; files stay on the device, never written to
-  Plex/Jellyfin. Built-in API key comes from untracked `local.properties`
-  (`OPENSUBTITLES_API_KEY`); release CI needs the `OPENSUBTITLES_API_KEY` secret. Next: install
-  the debug build on the stick, try a real search + download.
+- **Online subtitles (OpenSubtitles)** — done and tested on the stick (2026-11-28): search →
+  download → sidecar, lifted above the OSD panel. Built-in API key from untracked
+  `local.properties` (`OPENSUBTITLES_API_KEY`); release CI needs the `OPENSUBTITLES_API_KEY` secret.
+- **Open:** once (after the app was backgrounded/restored) a seek back to 55:56 landed at 1:28:10;
+  not reproduced since. Test builds log every seek (`-PDEV_LOGS=true`, tag `LumenPlayer`).
 - **LG webOS / Samsung Tizen app** — assessed (2026-11-28), not started. Waiting on: which TV
   models/years the user has.
   - Reuse: most of `:core` (≈9.3k lines) is platform-neutral (clients, parsers, merge,
@@ -77,6 +77,19 @@ Known-good Plex Android deep link (for "open in Plex" fallback):
     per-TV certificate. Store release = review.
   - Suggested first step: 1–2 day throwaway spike on the real TV — Jellyfin sign-in, Continue
     Watching, play a real MKV (HEVC/HDR, several audio tracks) — before picking a route.
+
+## Testing on the waipu stick (adb 192.168.0.64:5555)
+- Installed app is a release build: build `:app:assembleRelease -PVERSION_NAME=… -PVERSION_CODE=…`
+  (local keystore in `app/keystore/`) and `adb install -r` — a debug build can't replace it.
+- `-PDEV_LOGS=true` = player logs in a release build; `-PTEXTURE_VIDEO=true` = video in a
+  TextureView so `screencap` captures video + OSD (normal SurfaceView screenshots are blank white).
+- Read the OSD without screenshots: `uiautomator dump` (Compose text is in the tree).
+- Real held keys: a monkey script (`DispatchKey(0,0,0,<code>,<repeat>,0,-1,0)` every 50 ms, then
+  action 1) via `monkey -f`; `input keyevent` is ~1 s per call and `sendevent` is not permitted.
+- Smoothness: `dumpsys gfxinfo com.ribin.lumenplay reset` → hold → `dumpsys gfxinfo …`
+  (screenrecord tops out ~7 fps on this stick — not a measure of the app).
+- The stick's HDMI output is 4K (`4k2k-50hz`, 10-bit, "Always HDR"); Android reports only the
+  1080p UI layer.
 
 ## Notes / constraints
 - Remote (outside-home) Plex streaming rules may depend on the Plex account type; LAN playback is

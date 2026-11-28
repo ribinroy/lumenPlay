@@ -95,6 +95,8 @@ android {
         // stays private; CI publishes signed APKs there (see RELEASING.md).
         buildConfigField("String", "UPDATE_REPO", "\"ribinroy/lumen-play-releases\"")
         buildConfigField("String", "OPENSUBTITLES_API_KEY", javaString(openSubtitlesKey))
+        // -PTEXTURE_VIDEO=true (test builds): video in a TextureView so adb screenshots capture it
+        buildConfigField("boolean", "TEXTURE_VIDEO", if (project.findProperty("TEXTURE_VIDEO") == "true") "true" else "false")
         // empty by default (release); the debug build type overrides them from dev.properties
         buildConfigField("String", "DEV_PLEX_URL", javaString(""))
         buildConfigField("String", "DEV_PLEX_TOKEN", javaString(""))

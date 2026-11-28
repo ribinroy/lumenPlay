@@ -41,6 +41,8 @@ class VideoHostState {
     var active by mutableStateOf(false)
     var player by mutableStateOf<Player?>(null)
     var subtitles by mutableStateOf(SubtitleSettings())
+    /** Screen-height fraction subtitles must clear at the bottom (the OSD's control panel), 0 = none. */
+    var subtitleLift by mutableStateOf(0f)
 }
 
 val LocalVideoHost = staticCompositionLocalOf<VideoHostState?> { null }
@@ -54,6 +56,7 @@ fun VideoSurface(state: VideoHostState) {
         update = { v ->
             v.bind(state.player)
             v.style(state.subtitles)
+            v.lift(state.subtitleLift)
         },
         onRelease = { it.bind(null) },
     )
@@ -62,7 +65,10 @@ fun VideoSurface(state: VideoHostState) {
 /** PlayerView (surface + shutter, no controller) + our own SubtitleView (styled, repositionable). */
 @OptIn(UnstableApi::class)
 private class VideoHostView(context: Context) : FrameLayout(context), Player.Listener {
-    private val playerView = PlayerView(context).apply {
+    private val playerView = (
+        if (com.ribin.lumenplay.BuildConfig.TEXTURE_VIDEO) android.view.LayoutInflater.from(context).inflate(R.layout.video_texture, null) as PlayerView
+        else PlayerView(context)
+    ).apply {
         useController = false
         resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
         setShutterBackgroundColor(Color.BLACK)
@@ -97,6 +103,28 @@ private class VideoHostView(context: Context) : FrameLayout(context), Player.Lis
         p?.addListener(this)
     }
 
+    private var liftTarget = 0f
+    private var liftAnim: android.animation.ValueAnimator? = null
+
+    /** Raise bottom subtitles above the OSD panel ([f] = screen fraction), eased over 220 ms. */
+    fun lift(f: Float) {
+        if (f == liftTarget) return
+        liftTarget = f
+        liftAnim?.cancel()
+        liftAnim = android.animation.ValueAnimator.ofFloat(textCues.lift, f).apply {
+            duration = 220
+            interpolator = android.view.animation.DecelerateInterpolator()
+            addUpdateListener { a ->
+                val v = a.animatedValue as Float
+                textCues.lift = v
+                subtitleView.setBottomPaddingFraction(maxOf(basePadding(), v))
+            }
+            start()
+        }
+    }
+
+    private fun basePadding() = if (position == SubtitlePosition.RAISED) 0.2f else SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION
+
     fun style(s: SubtitleSettings) {
         if (s == lastStyle) return
         lastStyle = s
@@ -116,13 +144,7 @@ private class VideoHostView(context: Context) : FrameLayout(context), Player.Lis
         subtitleView.setFractionalTextSize(BASE_TEXT_FRACTION * s.size.scale)
         subtitleView.setApplyEmbeddedStyles(true)
         subtitleView.setApplyEmbeddedFontSizes(false)
-        subtitleView.setBottomPaddingFraction(
-            when (s.position) {
-                SubtitlePosition.BOTTOM -> SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION
-                SubtitlePosition.RAISED -> 0.2f
-                SubtitlePosition.TOP -> SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION
-            },
-        )
+        subtitleView.setBottomPaddingFraction(maxOf(basePadding(), textCues.lift))
         textCues.style(s, typeface)
         bound?.let { show(it.currentCues.cues) }
     }
@@ -167,6 +189,10 @@ private class LumenCueView(context: Context) : android.view.View(context) {
     private val bg = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     private val rect = android.graphics.RectF()
 
+    /** Extra clearance at the bottom (screen fraction) while the OSD panel is up. */
+    var lift = 0f
+        set(v) { if (field != v) { field = v; invalidate() } }
+
     init { isFocusable = false; setWillNotDraw(false) }
 
     fun style(s: SubtitleSettings, typeface: Typeface) {
@@ -204,10 +230,10 @@ private class LumenCueView(context: Context) : android.view.View(context) {
         bg.color = Color.argb((s.background.alpha * 255).toInt(), 0, 0, 0)
 
         val maxW = (width * 0.82f).toInt()
-        val bottomPad = height * when (s.position) {
+        val bottomPad = height * maxOf(lift, when (s.position) {
             SubtitlePosition.RAISED -> 0.2f
             else -> SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION
-        }
+        })
         var bottom = height - bottomPad
         // last cue at the bottom, earlier ones stacked above it
         for (cue in cues.asReversed()) {

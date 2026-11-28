@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -45,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.collectLatest
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.playback.Chapter
 import com.ribin.lumenplay.core.playback.PlayMethod
@@ -65,7 +67,7 @@ enum class Slot { SKIP, UPNEXT, SCRUB, AUDIO, SUBS, SLEEP, BACK, PLAY, FWD }
  * rounded top corners, square bottom, no bottom border — holding the scrubber, the times and
  * the controls. It slides up from below with the OSD.
  */
-const val PANEL_TOP = 404f
+const val PANEL_TOP = 414f
 private const val PANEL_X = 24f
 private const val PANEL_W = 912f   // 960 - 2 × 24
 private const val TRACK_W = 864f   // 960 - 2 × 48
@@ -86,11 +88,15 @@ class OsdFrame(
     val positionMs: Long,
     val bufferedMs: Long,
     val durationMs: Long,
-    val scrubMs: Long?,
+    /** Scrub target (read lazily: only the pieces that draw it re-run while it moves). */
+    val scrubMs: () -> Long?,
     /** A held key is gliding the scrub target every frame: follow it directly (no spring). */
     val scrubLive: Boolean = false,
     /** Where the trick-play preview points: the scrub target, then the committed seek for ~1.2 s. */
-    val previewMs: Long?,
+    val previewMs: () -> Long?,
+    /** The scrub target for labels (throttled while gliding) and the exact one for positions. */
+    val scrubLabelMs: () -> Long? = scrubMs,
+    val previewExactMs: () -> Long? = previewMs,
     val chapters: List<Chapter>,
     val playing: Boolean,
     val audioLabel: Pair<String, String?>?,
@@ -116,8 +122,9 @@ fun BoxScope.Osd(f: OsdFrame, shown: Float, rise: Float, slot: Slot?, pressed: S
     // gradients
     Box(Modifier.align(Alignment.TopStart).fillMaxWidth().height(150.dp).graphicsLayer { alpha = shown }
         .background(Brush.verticalGradient(listOf(Color(0xB8000000), Color.Transparent))))
-    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(250.dp).graphicsLayer { alpha = shown }
-        .background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color(0xA6000000), 1f to Color(0xF0000000))))
+    // short + light: the control panel carries the contrast, and subtitles lifted above it stay crisp
+    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(170.dp).graphicsLayer { alpha = shown }
+        .background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color(0x8C000000))))
 
     // title block (48, 28)
     Column(Modifier.offset(x = 48.dp, y = 28.dp).width(560.dp).graphicsLayer { alpha = shown }) {
@@ -152,29 +159,40 @@ fun BoxScope.Osd(f: OsdFrame, shown: Float, rise: Float, slot: Slot?, pressed: S
             .border(1.dp, Brush.verticalGradient(0f to Color(0x2EFFFFFF), 0.45f to Color(0x0AFFFFFF), 0.8f to Color.Transparent), glass),
     )
     Scrubber(f, scrubFocused, bottom)
-    Thumbnail(f, scrubFocused && f.previewMs != null, thumbnails, bottom)
+    Thumbnail(f, scrubFocused, thumbnails, bottom)
+    Times(f, bottom)
 
-    // times, under the scrubber
-    val shownPos = f.scrubMs ?: f.positionMs
-    Row(Modifier.offset(x = TRACK_X.dp, y = TIMES_Y.dp).width(TRACK_W.dp).then(bottom), horizontalArrangement = Arrangement.SpaceBetween) {
-        val st = LumenType.style(11.sp, FontWeight.Bold, Color(0xD9EEF1F6)).copy(fontFeatureSettings = "tnum")
-        Txt(clockTime(shownPos), st)
-        Txt("−" + clockTime((f.durationMs - shownPos).coerceAtLeast(0L)), st.copy(color = Color(0xE6AEB6C4)))
-    }
 
-    // controls row (height 44)
-    Box(Modifier.offset(y = CONTROLS_Y.dp).width(960.dp).height(44.dp).then(bottom)) {
-        Row(Modifier.padding(start = 48.dp, top = 7.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // controls row: chips | transport (always centred) | tech — equal side zones, so long
+    // chip labels shorten instead of running into the transport
+    Row(
+        Modifier.offset(x = TRACK_X.dp, y = CONTROLS_Y.dp).width(TRACK_W.dp).height(44.dp).then(bottom),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             f.audioLabel?.let { Chip(PlayerGlyph.AUDIO, it.first, it.second, slot == Slot.AUDIO, pressed == Slot.AUDIO) }
             Chip(PlayerGlyph.SUBTITLES, f.subtitleLabel.first, f.subtitleLabel.second, slot == Slot.SUBS, pressed == Slot.SUBS)
             Chip(PlayerGlyph.MOON, if (f.sleepOn) f.sleepLabel else "Sleep", null, slot == Slot.SLEEP, pressed == Slot.SLEEP, accent = f.sleepOn)
         }
-        Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundIcon(PlayerGlyph.SKIP_BACK, f.seekBackSec.toString(), big = false, focused = slot == Slot.BACK, pressed = pressed == Slot.BACK)
             RoundIcon(if (f.playing) PlayerGlyph.PAUSE else PlayerGlyph.PLAY, null, big = true, focused = slot == Slot.PLAY, pressed = pressed == Slot.PLAY)
             RoundIcon(PlayerGlyph.SKIP_FWD, f.seekFwdSec.toString(), big = false, focused = slot == Slot.FWD, pressed = pressed == Slot.FWD)
         }
-        f.tech?.let { Tech(it, f.kind, Modifier.align(Alignment.CenterEnd).padding(end = 48.dp)) }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+            f.tech?.let { Tech(it, f.kind, Modifier) }
+        }
+    }
+}
+
+/** Elapsed / remaining under the scrubber (its own scope: re-runs per scrub frame, alone). */
+@Composable
+private fun Times(f: OsdFrame, layer: Modifier) {
+    val shownPos = f.scrubLabelMs() ?: f.positionMs
+    Row(Modifier.offset(x = TRACK_X.dp, y = TIMES_Y.dp).width(TRACK_W.dp).then(layer), horizontalArrangement = Arrangement.SpaceBetween) {
+        val st = LumenType.style(11.sp, FontWeight.Bold, Color(0xD9EEF1F6)).copy(fontFeatureSettings = "tnum")
+        Txt(clockTime(shownPos), st)
+        Txt("−" + clockTime((f.durationMs - shownPos).coerceAtLeast(0L)), st.copy(color = Color(0xE6AEB6C4)))
     }
 }
 
@@ -184,10 +202,17 @@ private fun Scrubber(f: OsdFrame, focused: Boolean, layer: Modifier) {
     val light = LocalLightweight.current
     val grow by animateFloatAsState(if (focused) 1f else 0f, Motion.springPress(), label = "scrubGrow")
     val d = f.durationMs.coerceAtLeast(1L)
-    val target = ((f.scrubMs ?: f.positionMs).toFloat() / d).coerceIn(0f, 1f)
-    val knob = remember { Animatable(target) }
-    // taps glide (spring); a held key's motor already moves every frame — follow it exactly
-    LaunchedEffect(target) { if (light || f.scrubLive) knob.snapTo(target) else knob.animateTo(target, Motion.springRow()) }
+    val frame by androidx.compose.runtime.rememberUpdatedState(f)
+    val knob = remember { Animatable(((f.scrubMs() ?: f.positionMs).toFloat() / d).coerceIn(0f, 1f)) }
+    // taps glide (spring); a held key's motor already moves every frame — follow it exactly.
+    // Read in a snapshotFlow (not composition), and drawn from knob.value in the draw phase,
+    // so scrubbing redraws the bar without recomposing anything.
+    LaunchedEffect(light) {
+        androidx.compose.runtime.snapshotFlow {
+            val fr = frame
+            ((fr.scrubMs() ?: fr.positionMs).toFloat() / fr.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f) to fr.scrubLive
+        }.collectLatest { (t, live) -> if (light || live) knob.snapTo(t) else knob.animateTo(t, Motion.springRow()) }
+    }
     val segs = remember(f.chapters, d) { segments(f.chapters, d) }
     Canvas(Modifier.offset(x = TRACK_X.dp, y = (TRACK_Y - 5f).dp).size(TRACK_W.dp, 16.dp).then(layer)) {
         val w = size.width
@@ -232,19 +257,40 @@ private fun segments(chapters: List<Chapter>, d: Long): List<Pair<Float, Float>>
  * [Thumbnails], so scrubbing on never cancels it.
  */
 @Composable
-private fun Thumbnail(f: OsdFrame, visible: Boolean, thumbnails: Thumbnails?, layer: Modifier) {
+private fun Thumbnail(f: OsdFrame, scrubFocused: Boolean, thumbnails: Thumbnails?, layer: Modifier) {
     val light = LocalLightweight.current
+    val preview = f.previewMs()
+    val visible = scrubFocused && preview != null
     val a by animateFloatAsState(if (visible) 1f else 0f, tween(Motion.T_FAST), label = "thumbA")
     // while fading out keep pointing where the preview was (not back at the playhead)
     val lastPos = remember { longArrayOf(f.positionMs) }
-    f.previewMs?.let { lastPos[0] = it }
-    val pos = f.previewMs ?: if (a > 0.001f) lastPos[0] else f.positionMs
+    preview?.let { lastPos[0] = it }
+    val pos = preview ?: if (a > 0.001f) lastPos[0] else f.positionMs
     val d = f.durationMs.coerceAtLeast(1L)
-    val targetX = (TRACK_X + TRACK_W * (pos.toFloat() / d).coerceIn(0f, 1f) - 75f).coerceIn(24f, 960f - 24f - 150f)
-    val x = remember { Animatable(targetX) }
-    LaunchedEffect(targetX) { if (light || a < 0.01f || f.scrubLive) x.snapTo(targetX) else x.animateTo(targetX, Motion.springRow()) }
+    fun xFor(p: Long, dur: Long) = (TRACK_X + TRACK_W * (p.toFloat() / dur.coerceAtLeast(1L)).coerceIn(0f, 1f) - 75f).coerceIn(24f, 960f - 24f - 150f)
+    val x = remember { Animatable(xFor(pos, d)) }
+    // follows the knob from a snapshotFlow and is applied in the layout phase (offset lambda),
+    // so a held key's glide moves it without recomposing
+    val frame by androidx.compose.runtime.rememberUpdatedState(f)
+    val shownA by androidx.compose.runtime.rememberUpdatedState(a)
+    LaunchedEffect(light) {
+        androidx.compose.runtime.snapshotFlow { val fr = frame; xFor(fr.previewExactMs() ?: lastPos[0], fr.durationMs) to fr.scrubLive }
+            .collectLatest { (tx, live) -> if (light || live || shownA < 0.01f) x.snapTo(tx) else x.animateTo(tx, Motion.springRow()) }
+    }
     val key = thumbnails?.keyFor(pos)
-    LaunchedEffect(thumbnails, key, visible) { if (visible) thumbnails?.request(pos) }
+    // ask for the exact frame at most every 120 ms while gliding (always the latest position):
+    // a request per drawn frame meant a range read + JPEG decode per frame on the stick
+    LaunchedEffect(thumbnails, visible) {
+        if (!visible || thumbnails == null) return@LaunchedEffect
+        var lastAt = 0L
+        androidx.compose.runtime.snapshotFlow { frame.previewMs() }.collectLatest { p ->
+            if (p == null) return@collectLatest
+            val wait = 120L - (android.os.SystemClock.uptimeMillis() - lastAt)
+            if (wait > 0) kotlinx.coroutines.delay(wait)
+            lastAt = android.os.SystemClock.uptimeMillis()
+            thumbnails.request(p)
+        }
+    }
     val version = thumbnails?.loaded?.collectAsState()?.value ?: 0
     // last picture shown (plain holder: written during composition, never observed)
     val last = remember(thumbnails) { arrayOfNulls<ImageBitmap>(1) }
@@ -259,7 +305,8 @@ private fun Thumbnail(f: OsdFrame, visible: Boolean, thumbnails: Thumbnails?, la
     if (a <= 0.001f) return
     val chapter = chapterLabel(f.chapters, pos)
     Column(
-        Modifier.offset(x = x.value.dp, y = (PANEL_TOP - if (thumbnails != null) 128f else 44f).dp).width(150.dp).then(layer).graphicsLayer { alpha = a },
+        Modifier.offset { androidx.compose.ui.unit.IntOffset(x.value.dp.roundToPx(), (PANEL_TOP - if (thumbnails != null) 128f else 44f).dp.roundToPx()) }
+            .width(150.dp).then(layer).graphicsLayer { alpha = a },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (thumbnails != null) {
@@ -297,7 +344,7 @@ private fun Chip(glyph: PlayerGlyph, label: String, tag: String?, focused: Boole
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Canvas(Modifier.size(13.dp).graphicsLayer { alpha = 0.85f }) { drawGlyph(glyph, fg) }
-        Txt(label, LumenType.style(11.sp, FontWeight.Bold, fg))
+        Txt(label, LumenType.style(11.sp, FontWeight.Bold, fg), Modifier.widthIn(max = 92.dp))
         if (tag != null) Txt(tag, LumenType.style(11.sp, FontWeight.SemiBold, lerp(Color(0xF2AEB6C4), Color(0xB30A0E16), fill)))
     }
 }

@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -173,8 +174,11 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
     val timeFmt = remember { android.text.format.DateFormat.getTimeFormat(ctx) }
 
     // ── OSD auto-hide: 4 s idle while playing (paused, panels and scrubs keep it up) ─────
-    LaunchedEffect(osd.visible, osd.touchedAt, playing, osd.panel, osd.sleepRow, osd.searchRow, osd.scrubMs, ui.phase) {
-        if (!osd.visible || !playing || osd.panel != null || osd.sleepRow != null || osd.searchRow != null || osd.scrubMs != null || ui.phase != PlayerPhase.PLAYING) return@LaunchedEffect
+    // (scrubbing is read as a derived flag: the motor moves scrubMs every frame and must not
+    // recompose the whole screen — only the scrubber / times / preview read the live value)
+    val scrubbing by remember { derivedStateOf { osd.scrubMs != null } }
+    LaunchedEffect(osd.visible, osd.touchedAt, playing, osd.panel, osd.sleepRow, osd.searchRow, scrubbing, ui.phase) {
+        if (!osd.visible || !playing || osd.panel != null || osd.sleepRow != null || osd.searchRow != null || scrubbing || ui.phase != PlayerPhase.PLAYING) return@LaunchedEffect
         delay(4000)
         osd.visible = false
     }
@@ -226,7 +230,7 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
             .focusable(),
     ) {
         Cover(ui.item, show = !ui.firstFrame || ui.phase == PlayerPhase.ERROR)
-        Spinner(ui.buffering && (ui.phase == PlayerPhase.LOADING || ui.phase == PlayerPhase.PLAYING) && osd.scrubMs == null)
+        Spinner(ui.buffering && (ui.phase == PlayerPhase.LOADING || ui.phase == PlayerPhase.PLAYING) && !scrubbing)
         PulseGlyph(osd.pulse, playWhenReady)
 
         val dur = vm.durationMs()
@@ -240,13 +244,16 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
             positionMs = osd.settleMs ?: position,
             bufferedMs = buffered,
             durationMs = dur,
-            scrubMs = osd.scrubMs,
+            scrubMs = { osd.scrubMs },
+            scrubLabelMs = { osd.scrubLabelMs },
             scrubLive = osd.scrubLive,
-            previewMs = osd.scrubMs ?: osd.previewMs,
+            previewMs = { osd.scrubLabelMs ?: osd.previewMs },
+            previewExactMs = { osd.scrubMs ?: osd.previewMs },
             chapters = ui.chapters,
             playing = playWhenReady,
             audioLabel = ui.audio?.let { TrackPicker.audioLabel(it) },
-            subtitleLabel = ui.subtitleTrack?.let { TrackPicker.subtitleLabel(it) } ?: ("Off" to null),
+            // the chip keeps only meaningful tags (Forced / SDH); format / "Downloaded" stay in the sheet
+            subtitleLabel = ui.subtitleTrack?.let { TrackPicker.subtitleLabel(it) }?.let { (l, t) -> l to t?.takeIf { it == "Forced" || it.startsWith("SDH") }?.removeSuffix(" · Downloaded") } ?: ("Off" to null),
             tech = ui.tech,
             stats = ui.stats,
             seekBackSec = vm.settings.playback.seekBackSec,
@@ -255,6 +262,9 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
             sleepOn = ui.sleep != com.ribin.lumenplay.core.playback.SleepOption.OFF,
         )
         val osdOn = ui.phase == PlayerPhase.PLAYING || ui.phase == PlayerPhase.LOADING
+        // bottom subtitles rise above the control panel while it shows
+        val lift = if (osdOn && osd.visible) SUBTITLE_LIFT else 0f
+        LaunchedEffect(host, lift) { host?.subtitleLift = lift }
         val sheetOpen = osd.panel != null || osd.sleepRow != null || osd.searchRow != null
         if (osdOn) Osd(frame, shownA.value, riseA.value, osd.slot.takeIf { osd.visible && !sheetOpen }, osd.pressed.takeIf { !sheetOpen }, vm.thumbnails)
 
@@ -309,7 +319,18 @@ class OsdState {
     var slot by mutableStateOf(Slot.PLAY)
     var touchedAt by mutableLongStateOf(0L)
     /** Pending seek target while scrubbing (null = following playback). */
-    var scrubMs by mutableStateOf<Long?>(null)
+    private val scrub = mutableStateOf<Long?>(null)
+    var scrubMs: Long?
+        get() = scrub.value
+        set(v) { scrub.value = v; scrubLabelMs = v }
+    /** What the time labels / preview picture show: = [scrubMs], but at most every 50 ms while gliding. */
+    var scrubLabelMs by mutableStateOf<Long?>(null)
+
+    /** Motor: the knob position every frame; the labels only when [label]. */
+    fun glide(v: Long, label: Boolean) {
+        scrub.value = v
+        if (label) scrubLabelMs = v
+    }
     /**
      * The committed seek target until the player reports being there: the bar, times and
      * knob show it (not the last polled position), so a release never jumps back and
@@ -358,11 +379,17 @@ class OsdState {
     fun touch() { touchedAt = SystemClock.uptimeMillis() }
 }
 
+/** Screen fraction bottom subtitles clear while the OSD panel shows (panel top + a gap). */
+private const val SUBTITLE_LIFT = (540f - PANEL_TOP + 14f) / 540f
+
 /** A press of the same seek key within this long after its release continues the hold. */
 private const val HOLD_GAP_MS = 700L
 
 /** After a real (key-repeat) hold is released, the video seeks this soon. */
 private const val RELEASE_COMMIT_MS = 120L
+
+/** While gliding, time labels and the preview picture refresh at most this often (the knob every frame). */
+private const val LABEL_EVERY_MS = 50L
 
 /** HDMI-CEC holds arrive as press/release pairs: keep gliding this long after each release. */
 private const val CEC_COAST_MS = 280L
@@ -542,6 +569,7 @@ private class KeyHandler(
             val base = baseStep(dir)
             var pos = (osd.scrubMs ?: osd.settleMs ?: vm.mediaPositionMs()).toDouble()
             var last = withFrameNanos { it }
+            var labelAt = 0L
             while (true) {
                 val frame = withFrameNanos { it }
                 val dt = ((frame - last) / 1_000_000.0).coerceIn(0.0, 50.0) // a dropped frame never leaps
@@ -555,9 +583,12 @@ private class KeyHandler(
                 pos += dir * v * dt
                 val clamped = clampScrub(pos.toLong(), dur)
                 pos = clamped.toDouble()
-                osd.scrubMs = clamped
-                osd.touch()
+                // (no touch(): auto-hide already waits while scrubbing)
+                val label = now - labelAt >= LABEL_EVERY_MS
+                if (label) labelAt = now
+                osd.glide(clamped, label)
             }
+            osd.scrubMs?.let { osd.scrubMs = it } // labels land exactly where it stopped
             osd.scrubLive = false
         }
     }
