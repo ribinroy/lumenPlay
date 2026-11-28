@@ -39,7 +39,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -233,8 +232,8 @@ private fun BoxScope.WelcomePage(vm: OnboardingViewModel, openEmby: () -> Unit) 
 }
 
 /**
- * `.opt` card: glass, a soft brand-tinted glow, mark, title + text. Focus = like a poster card:
- * 1.06× from the centre (springFocus), drawn above its neighbours, crisp white rim + white "go" chevron. Rim / glow are drawn from a
+ * `.opt` card: frosted glass, a soft brand-tinted glow, mark, title + text. Focus highlights in
+ * place (no zoom, nothing moves): crisp white rim, slightly brighter glass, white "go" chevron. Rim / glow are drawn from a
  * cached brush; focus animations are layer / draw-phase only.
  */
 @Composable
@@ -244,15 +243,12 @@ private fun OptionCard(
     val sound = LocalNavSound.current
     var focused by remember { mutableStateOf(false) }
     val keys = remember { SelectKeyState() }
-    val scale = animateFloatAsState(if (focused) 1.06f else 1f, Motion.springFocus(), label = "opt")
     val rim = animateFloatAsState(if (focused) 1f else 0f, tween(Motion.T_FAST), label = "optRim")
     Box(
         modifier
             .onFocusChanged { val f = it.isFocused; if (f && !focused) sound.play(); focused = f }
             .onKeyEvent { keys.handle(it.nativeKeyEvent, onClick) }
             .focusable()
-            .zIndex(if (focused) 1f else 0f)
-            .graphicsLayer { val s = scale.value; scaleX = s; scaleY = s }
             .size(236.dp, 156.dp)
             .drawWithCache {
                 val cr = CornerRadius(16.dp.toPx())
@@ -263,6 +259,9 @@ private fun OptionCard(
                 val clip = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, cr)) }
                 onDrawBehind {
                     val r = rim.value
+                    // frosted base: the poster wall behind the right-hand card shouldn't show through
+                    // (no backdrop blur on Android 11, so a dark near-opaque fill stands in for it)
+                    drawRoundRect(FrostBase, cornerRadius = cr)
                     drawRoundRect(Color.White.copy(alpha = 0.06f + 0.04f * r), cornerRadius = cr)
                     clipPath(clip) { drawRect(g) }
                     drawRoundRect(Color.White.copy(alpha = 0.10f * (1f - r)), cornerRadius = cr, style = Stroke(1.dp.toPx()))
@@ -293,6 +292,8 @@ private fun OptionCard(
         }
     }
 }
+
+private val FrostBase = Color(0xFF0B0E15).copy(alpha = 0.86f)
 
 /**
  * Teaser wall (mock `.wall`): 6×4 poster tiles in the mock art's palettes, tilted in
@@ -363,11 +364,11 @@ private fun BoxScope.CodesPage(vm: OnboardingViewModel, onDone: () -> Unit, open
     val primary = remember { FocusRequester() }
     LaunchedEffect(anyDone) { runCatching { primary.requestFocus() } }
 
-    Column(Modifier.offset(48.dp, 66.dp)) {
+    Column(Modifier.offset(48.dp, 50.dp)) {
         Txt("Connect your libraries", LumenType.style(26.sp, FontWeight.ExtraBold, LumenColors.Text, letterSpacing = (-0.3).sp))
         Txt("Use your phone to approve — the TV never asks for a password.", LumenType.style(12.5.sp, FontWeight.Medium, LumenColors.Muted), Modifier.padding(top = 4.dp))
     }
-    Row(Modifier.offset(48.dp, 126.dp).width(864.dp).height(322.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+    Row(Modifier.offset(48.dp, 136.dp).width(864.dp).height(310.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
         Pane(Modifier.weight(1f), ServerKind.PLEX, Color(0xFFE5A00D)) {
             PaneHeader(ServerKind.PLEX, if (plex is CodeState.Success) "Signed in" else "Sign in with a link code") {}
             PaneBody(
