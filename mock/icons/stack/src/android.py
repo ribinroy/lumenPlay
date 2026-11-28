@@ -50,6 +50,12 @@ write("ic_launcher_foreground.xml",
       f'<vector {A} android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">'
       f'<group android:translateX="14" android:translateY="14" android:scaleX="0.8" android:scaleY="0.8">{mark()}</group></vector>')
 
+# in-app logo (header top-left): the mark alone, cropped tight (its bounds are ~13..87 × ~15..85)
+write("logo_mark.xml",
+      f'<!-- LumenPlay "Spectrum" mark, no background: the in-app header logo. -->\n'
+      f'<vector {A} android:width="26dp" android:height="26dp" android:viewportWidth="76" android:viewportHeight="76">'
+      f'<group android:translateX="-12" android:translateY="-12">{mark()}</group></vector>')
+
 # wordmark as outlines: "Lumen" ExtraBold + "Play" Regular, 31 px, tracking -0.8, baseline y=101
 def text_path(font_file, text, size, x, baseline, tracking):
     font = TTFont(os.path.join(FONTS, font_file))

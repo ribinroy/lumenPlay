@@ -91,11 +91,11 @@ class ProfileSwitch(val focus: FocusRequester, val open: () -> Unit)
 
 val LocalProfileSwitch = androidx.compose.runtime.staticCompositionLocalOf<ProfileSwitch?> { null }
 
-/** Logo top-left (36, 22, 26 dp). */
+/** Logo top-left (36, 22, 26 dp): LumenPlay's own "Spectrum" mark (the R mark is the maker credit in About). */
 @Composable
 fun BoxScope.HeaderLogo() {
     Image(
-        painterResource(R.drawable.lumen_logo), contentDescription = "LumenPlay",
+        painterResource(R.drawable.logo_mark), contentDescription = "LumenPlay",
         modifier = Modifier.align(Alignment.TopStart).padding(start = Grid.HeaderSide, top = Grid.HeaderTop).size(26.dp),
     )
 }
