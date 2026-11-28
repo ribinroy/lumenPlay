@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest";
+import { avplayApi, avplayEngine, type AvPlay, type EngineEvents } from "../src/engine";
+
+function fakeAvPlay() {
+  const calls: string[] = [];
+  let listener: Record<string, (...a: unknown[]) => void> = {};
+  let time = 0;
+  const av: AvPlay = {
+    open: (u) => calls.push(`open ${u}`),
+    close: () => calls.push("close"),
+    prepareAsync: (ok) => { calls.push("prepare"); ok(); },
+    play: () => calls.push("play"),
+    pause: () => calls.push("pause"),
+    stop: () => calls.push("stop"),
+    seekTo: (ms, ok) => { calls.push(`seek ${ms}`); time = ms; ok?.(); },
+    getCurrentTime: () => time,
+    getDuration: () => 3_600_000,
+    getState: () => "PLAYING",
+    setDisplayRect: (x, y, w, h) => calls.push(`rect ${x},${y},${w},${h}`),
+    setListener: (l) => { listener = l; },
+  };
+  return { av, calls, fire: (name: string, ...a: unknown[]) => listener[name]?.(...a) };
+}
+
+function events() {
+  const log: string[] = [];
+  const ev: EngineEvents = {
+    onPlaying: () => log.push("playing"),
+    onPause: () => log.push("pause"),
+    onTime: () => undefined,
+    onEnded: () => log.push("ended"),
+    onError: (before) => log.push(`error ${before}`),
+  };
+  return { ev, log };
+}
+
+describe("AVPlay engine (Samsung)", () => {
+  it("opens, sizes the video plane, resumes at the start position, then plays", () => {
+    const { av, calls } = fakeAvPlay();
+    const { ev, log } = events();
+    const e = avplayEngine(av, ev, () => [0, 0, 1920, 1080]);
+    e.load("http://jf/Videos/1/stream?static=true", 90_000);
+    expect(calls).toEqual(["stop", "close", "open http://jf/Videos/1/stream?static=true", "prepare", "rect 0,0,1920,1080", "seek 90000", "play"]);
+    expect(log).toEqual(["playing"]);
+    expect(e.positionMs()).toBe(90_000);
+    expect(e.durationMs()).toBe(3_600_000);
+    e.destroy();
+  });
+
+  it("reports pause, end and errors (before start = try the fallback)", () => {
+    const { av, fire } = fakeAvPlay();
+    const { ev, log } = events();
+    const e = avplayEngine(av, ev, () => [0, 0, 1920, 1080]);
+    e.load("u", 0);
+    e.pause();
+    expect(e.paused()).toBe(true);
+    fire("onerror", "PLAYER_ERROR_CONNECTION_FAILED");
+    fire("onstreamcompleted");
+    expect(log).toEqual(["playing", "pause", "error false", "ended"]);
+    e.destroy();
+  });
+
+  it("is only used where webapis.avplay exists", () => {
+    expect(avplayApi({})).toBeNull();
+    const { av } = fakeAvPlay();
+    expect(avplayApi({ webapis: { avplay: av } })).toBe(av);
+  });
+});

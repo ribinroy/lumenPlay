@@ -127,7 +127,9 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .srow.focused { border-color: #fff; transform: scale(1.02); }
 
 /* ── player ── */
-.player { background: #000; }
+.player { background: #000 center / cover no-repeat; }
+.video-plane body, .video-plane #app, .video-plane .player { background-color: transparent; }
+.avplayer { position: absolute; inset: 0; width: 100%; height: 100%; }
 .video { position: absolute; inset: 0; width: 100%; height: 100%; background: #000; }
 .osd { position: absolute; inset: 0; opacity: 0; transition: opacity .25s; pointer-events: none; }
 .osd-on .osd { opacity: 1; }

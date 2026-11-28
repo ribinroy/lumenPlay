@@ -5,7 +5,7 @@
  *   node tv/scripts/package.mjs tizen   → tv/build/tizen/ (+ .wgt when the Tizen CLI is installed)
  * The folders alone are what the SDKs package; the script only stages them and calls the CLI.
  */
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,6 +30,12 @@ cpSync(dist, out, { recursive: true });
 for (const f of readdirSync(platformDir)) {
   if (f === "README.md") continue;
   cpSync(join(platformDir, f), join(out, f), { recursive: true });
+}
+if (target === "tizen") {
+  // Samsung's TV Web API (AVPlay) comes from the TV itself: load it before the app
+  const index = join(out, "index.html");
+  const html = readFileSync(index, "utf8");
+  writeFileSync(index, html.replace('<script defer src="./app.js">', '<script src="$WEBAPIS/webapis/webapis.js"></script>\n  <script defer src="./app.js">'));
 }
 console.log(`staged ${target} app in ${out}`);
 

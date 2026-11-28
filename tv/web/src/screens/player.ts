@@ -1,5 +1,6 @@
 /**
- * Player: the TV's own <video> pipeline (it decodes HEVC / HDR / Dolby audio natively). Direct
+ * Player: the TV's own media pipeline — <video> on LG, AVPlay on Samsung (see engine.ts); the TV
+ * decodes HEVC / HDR / Dolby audio natively. Direct
  * play first; if the TV can't open the file, the server's HLS transcode. Resumes, seeks with
  * acceleration while the key repeats, and reports progress to Jellyfin / Emby when Settings
  * allow it (Plex stays read-only, like the Android app).
@@ -10,6 +11,15 @@ import type { PlexApi } from "../api/plex";
 import { formatClock, subtitleOf, type MediaItem } from "../model";
 import type { Action } from "../platform";
 import { h, serverMark } from "../ui/dom";
+import { avplayApi, avplayEngine, html5Engine, type Engine, type EngineEvents } from "../engine";
+import { platform } from "../platform";
+
+/** The stage's on-screen rectangle in real pixels (AVPlay draws on the video plane, unscaled). */
+function screenRect(): [number, number, number, number] {
+  const stage = document.getElementById("stage");
+  const r = stage ? stage.getBoundingClientRect() : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+  return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)];
+}
 
 const OSD_MS = 4000;
 const REPORT_EVERY_MS = 10_000;
@@ -23,8 +33,6 @@ export function seekStep(repeats: number): number {
 }
 
 export function playerScreen(app: App, item: MediaItem): Screen {
-  // the backdrop shows while the stream opens (and in demo mode, where there is no stream)
-  const video = h("video", { class: "video", preload: "auto", poster: item.backdrop ?? item.thumb }) as HTMLVideoElement;
   const fill = h("i");
   const knob = h("b");
   const pos = h("span", { class: "t-pos" });
@@ -37,7 +45,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
       h("span", { text: subtitleOf(item) }))),
     h("div", { class: "osd-panel" }, state, h("div", { class: "track-bar" }, fill, knob), h("div", { class: "times" }, pos, dur)),
   );
-  const el = h("div", { class: "screen player" }, video, osd, msg);
+  const el = h("div", { class: "screen player" }, osd, msg);
 
   const api = app.demo ? undefined : app.apis().find((a) => a.kind === item.kind) as PlexApi | JellyfinApi | undefined;
   const playSession = Math.random().toString(36).slice(2);
@@ -57,9 +65,36 @@ export function playerScreen(app: App, item: MediaItem): Screen {
   let demoPlaying = true;
   const demoTimer = app.demo ? setInterval(() => { if (demoPlaying) { demoPos += 500; paint(); } }, 500) : undefined;
 
-  const durationMs = () => (app.demo ? item.durationMs ?? 0 : isFinite(video.duration) ? video.duration * 1000 : item.durationMs ?? 0);
-  const positionMs = () => (pending ?? (app.demo ? demoPos : video.currentTime * 1000));
-  const paused = () => (app.demo ? !demoPlaying : video.paused);
+  const events: EngineEvents = {
+    onPlaying() {
+      msg.textContent = "";
+      if (av) el.style.backgroundImage = "none"; // the video plane shows through from here
+      if (!started) { started = true; report("start"); showOsd(); }
+      else showOsd();
+    },
+    onPause() { showOsd(true); report("progress"); },
+    onTime() {
+      if (el.classList.contains("osd-on")) paint();
+      if (started && Date.now() - lastReport > REPORT_EVERY_MS) report("progress");
+    },
+    onEnded() { report("stop"); app.pop(); },
+    onError(beforeStart) { if (beforeStart) fallback(); else msg.textContent = "Playback stopped: the stream failed."; },
+  };
+  // Samsung: AVPlay (native player); LG / browsers: <video>. The backdrop shows while it opens.
+  const av = platform === "tizen" ? avplayApi() : null;
+  const engine: Engine = av
+    ? avplayEngine(av, events, () => screenRect())
+    : html5Engine(events, item.backdrop ?? item.thumb);
+  el.insertBefore(engine.el, osd);
+  if (av) {
+    // AVPlay renders on a plane BEHIND the page: everything above it must be transparent
+    document.documentElement.classList.add("video-plane");
+    if (item.backdrop || item.thumb) el.style.backgroundImage = `url("${item.backdrop ?? item.thumb}")`;
+  }
+
+  const durationMs = () => (app.demo ? item.durationMs ?? 0 : engine.durationMs() || item.durationMs || 0);
+  const positionMs = () => (pending ?? (app.demo ? demoPos : engine.positionMs()));
+  const paused = () => (app.demo ? !demoPlaying : engine.paused());
 
   function paint(): void {
     const d = durationMs();
@@ -69,7 +104,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     knob.style.left = (f * 100).toFixed(2) + "%";
     pos.textContent = formatClock(p);
     dur.textContent = d > 0 ? "-" + formatClock(d - p) : "";
-    state.textContent = pending !== null ? (pending > (app.demo ? demoPos : video.currentTime * 1000) ? "▶▶" : "◀◀") : paused() ? "Paused" : "";
+    state.textContent = pending !== null ? (pending > (app.demo ? demoPos : engine.positionMs()) ? "▶▶" : "◀◀") : paused() ? "Paused" : "";
   }
 
   function showOsd(stay = false): void {
@@ -80,9 +115,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
   }
 
   function start(url: string): void {
-    video.src = url;
-    video.load();
-    void video.play().catch(() => undefined);
+    engine.load(url, item.positionMs ?? 0);
   }
 
   function open(): void {
@@ -106,27 +139,10 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     void (api as JellyfinApi).report(event, item, positionMs(), paused(), playSession, method);
   }
 
-  video.addEventListener("loadedmetadata", () => {
-    const resume = item.positionMs ?? 0;
-    if (resume > 0 && resume < durationMs() - 30_000 && video.currentTime < 1) video.currentTime = resume / 1000;
-  });
-  video.addEventListener("playing", () => {
-    msg.textContent = "";
-    if (!started) { started = true; report("start"); showOsd(); }
-  });
-  video.addEventListener("timeupdate", () => {
-    if (el.classList.contains("osd-on")) paint();
-    if (started && Date.now() - lastReport > REPORT_EVERY_MS) report("progress");
-  });
-  video.addEventListener("pause", () => { showOsd(true); report("progress"); });
-  video.addEventListener("waiting", () => { msg.textContent = ""; });
-  video.addEventListener("error", () => { if (!started) fallback(); else msg.textContent = "Playback stopped: the stream failed."; });
-  video.addEventListener("ended", () => { report("stop"); app.pop(); });
-
   function togglePlay(): void {
     if (app.demo) demoPlaying = !demoPlaying;
-    else if (video.paused) void video.play().catch(() => undefined);
-    else video.pause();
+    else if (engine.paused()) engine.play();
+    else engine.pause();
     showOsd(paused());
   }
 
@@ -145,7 +161,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
 
   function commit(): void {
     if (pending === null) return;
-    if (app.demo) demoPos = pending; else video.currentTime = pending / 1000;
+    if (app.demo) demoPos = pending; else engine.seek(pending);
     pending = null;
     repeats = 0;
     report("progress");
@@ -176,9 +192,8 @@ export function playerScreen(app: App, item: MediaItem): Screen {
       if (osdTimer) clearTimeout(osdTimer);
       if (commitTimer) clearTimeout(commitTimer);
       if (demoTimer) clearInterval(demoTimer);
-      video.pause();
-      video.removeAttribute("src");
-      video.load(); // release the decoder
+      engine.destroy(); // release the decoder
+      document.documentElement.classList.remove("video-plane");
     },
   };
 }

@@ -2,8 +2,9 @@
 
 One web app (`web/`) packaged twice: `lg-webos/` (LG webOS `.ipk`) and `samsung-tizen/`
 (Samsung Tizen `.wgt`). Both TVs run web apps in their own Chromium-based runtime, so one
-codebase covers both. The per-TV differences (Back key, media keys, exit) live in
-`web/src/platform.ts`.
+codebase covers both. The per-TV differences live in `web/src/platform.ts` (Back key, media
+keys, exit) and `web/src/engine.ts` (player: `<video>` on LG, Samsung's native **AVPlay** on
+Tizen, whose `<video>` handles MKV / multi-audio files poorly).
 
 ```
 tv/
@@ -11,6 +12,7 @@ tv/
 │   ├── src/api/     Plex (PIN, read-only) · Jellyfin / Emby (Quick Connect / password, progress sync)
 │   ├── src/library.ts   merged Home rows, de-duplicated by IMDb / TMDb / TVDb ids
 │   ├── src/screens/     first run · Home · player · Settings
+│   ├── src/engine.ts    playback: HTML5 <video> (LG, browsers) / AVPlay (Samsung)
 │   └── test/        vitest (parsers, merge, focus, keys, store)
 ├── lg-webos/        appinfo.json + icons
 ├── samsung-tizen/   config.xml + icon
@@ -66,7 +68,9 @@ Preview options (demo only): `?demo&screen=welcome` (first run), `?demo&keys=dow
   (address + user + password, password never stored) — the same three cards as Android.
 - Home: hero details following focus; Continue Watching (all servers, most recent first, one
   card per title), Up Next, Recently Added, Movies; server badges and progress bars.
-- Player: the TV's own `<video>` pipeline (HEVC / HDR / Dolby audio decoded by the TV).
+- Player: the TV's own pipeline — `<video>` on LG, AVPlay on Samsung (the Tizen package loads
+  `$WEBAPIS/webapis/webapis.js`; the page turns transparent over AVPlay's video plane) — HEVC /
+  HDR / Dolby audio decoded by the TV.
   Direct play first; if the TV can't open the file, the server's HLS transcode. Resume, ±10 s
   seek that speeds up while the key is held (one real seek on release), play / pause / stop /
   FF / RW keys, backdrop while loading.
