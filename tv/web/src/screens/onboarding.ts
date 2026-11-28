@@ -20,7 +20,7 @@ export function welcomeScreen(app: App, _fromSettings = false): Screen {
   const el = h("div", { class: "screen welcome" },
     h("div", { class: "topbar" }, logoMark("logo")),
     h("div", { class: "welcome-head" },
-      h("div", { class: "eyebrow", text: "WELCOME TO LUMENPLAY" }),
+      h("div", { class: "eyebrow", text: "WELCOME TO LUMEN PLAY" }),
       h("h1", { text: "Connect your libraries" }),
       h("p", { text: "Sign in to Plex, Jellyfin or Emby — or all three. Everything lands in one Home, with one player." })),
     h("div", { class: "opts" },
