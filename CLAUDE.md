@@ -96,5 +96,6 @@ Known-good Plex Android deep link (for "open in Plex" fallback):
   the baseline.
 - Target device: waipu.tv stick (Android 11, ~2 GB RAM, 32/64-bit) — keep it light.
 - Toolchain & device setup: see `../waipu-tv-dashboard/CLAUDE.md` (JDK 17, Android SDK, adb).
-- Git: commit per fix/feature; never push unless asked. Not yet on GitHub (create a private repo
-  when ready; releases could follow the LumenTV pattern — private code, public releases repo).
+- Git: commit per fix/feature; never push unless asked. Repo: **public** `ribinroy/lumenPlay`
+  (code + GitHub Releases; the in-app updater reads its latest release). Never commit secrets —
+  see RELEASING.md.

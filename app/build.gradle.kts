@@ -91,9 +91,9 @@ android {
         targetSdk = 34
         versionCode = appVersionCode
         versionName = appVersionName
-        // Public repo the in-app updater checks for releases (owner/repo). The code repo
-        // stays private; CI publishes signed APKs there (see RELEASING.md).
-        buildConfigField("String", "UPDATE_REPO", "\"ribinroy/lumen-play-releases\"")
+        // Public repo the in-app updater checks for releases (owner/repo): this repo — CI
+        // publishes the signed APK to its GitHub Releases (see RELEASING.md).
+        buildConfigField("String", "UPDATE_REPO", "\"ribinroy/lumenPlay\"")
         buildConfigField("String", "OPENSUBTITLES_API_KEY", javaString(openSubtitlesKey))
         // -PTEXTURE_VIDEO=true (test builds): video in a TextureView so adb screenshots capture it
         buildConfigField("boolean", "TEXTURE_VIDEO", if (project.findProperty("TEXTURE_VIDEO") == "true") "true" else "false")

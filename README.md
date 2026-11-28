@@ -48,7 +48,7 @@ _Captured in the debug-only demo mode: every title, poster, server and user belo
 2. Allow it to install apps: **Settings → Apps → Security & restrictions** (on some devices
    **Device Preferences → Security**) → **Unknown sources** → turn on **Downloader**.
 3. Open Downloader and enter the APK link from the
-   [latest release](https://github.com/ribinroy/lumen-play-releases/releases/latest) (`lumenplay-<version>.apk`).
+   [latest release](https://github.com/ribinroy/lumenPlay/releases/latest) (`lumenplay-<version>.apk`).
    Tip: make a short link (e.g. bit.ly) first — much easier to type with a remote.
 4. Install, then open LumenPlay.
 5. Sign in with the on-screen codes: Plex at **plex.tv/link**, Jellyfin with **Quick Connect**.

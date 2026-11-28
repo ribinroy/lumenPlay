@@ -2,8 +2,8 @@ name: Release
 
 # Two jobs:
 #   * release        — on a pushed "v*" tag: builds a SIGNED release APK and publishes
-#                      it as a GitHub Release in the PUBLIC repo ribinroy/lumen-play-releases
-#                      (this code repo stays private; the in-app updater reads the public one).
+#                      it as a GitHub Release of THIS (public) repo — the in-app updater
+#                      reads its latest release unauthenticated.
 #   * debug-artifact — on every push to main: builds a debug APK and uploads it as a
 #                      workflow artifact (convenience, no release created).
 #
@@ -16,23 +16,20 @@ on:
     branches:
       - main
 
-# Least privilege: nothing here writes to this repo. Publishing to the releases repo
-# uses the RELEASES_TOKEN secret (fine-grained PAT scoped to that repo only).
+# Least privilege: read-only by default; only the release job may write (to create the
+# GitHub Release + upload the APK, with the workflow's own GITHUB_TOKEN).
 permissions:
   contents: read
 
-env:
-  RELEASES_REPO: ribinroy/lumen-play-releases
-
 jobs:
   # ---------------------------------------------------------------------------
-  # Signed release on a version tag -> published to the public releases repo
+  # Signed release on a version tag -> a GitHub Release of this repo
   # ---------------------------------------------------------------------------
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
     steps:
       - name: Check required secrets
         env:
@@ -40,15 +37,18 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
         run: |
           missing=""
-          for s in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD RELEASES_TOKEN; do
+          for s in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
             if [ -z "${!s}" ]; then missing="$missing $s"; fi
           done
           if [ -n "$missing" ]; then
             echo "::error::Missing repository secret(s):$missing — see RELEASING.md"
             exit 1
+          fi
+          if [ -z "$OPENSUBTITLES_API_KEY" ]; then
+            echo "::warning::OPENSUBTITLES_API_KEY not set — this build has no built-in subtitle search key (users must add one in Settings)"
           fi
 
       - name: Checkout
@@ -109,11 +109,9 @@ jobs:
         run: |
           cp app/build/outputs/apk/release/app-release.apk "lumenplay-${VERSION_NAME}.apk"
 
-      - name: Publish release to the public releases repo
+      - name: Publish the GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
-          repository: ${{ env.RELEASES_REPO }}
-          token: ${{ secrets.RELEASES_TOKEN }}
           tag_name: ${{ github.ref_name }}
           name: LumenPlay ${{ steps.version.outputs.version_name }}
           files: lumenplay-${{ steps.version.outputs.version_name }}.apk

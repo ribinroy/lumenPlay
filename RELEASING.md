@@ -1,24 +1,24 @@
 # Releasing LumenPlay
 
-Same scheme as LumenTV. The code lives in the **private** repo `ribinroy/lumenPlay`; signed
-APKs are published to the **public** repo `ribinroy/lumen-play-releases` (releases only, no
-code). The in-app updater (Settings → About → Check for updates) reads
-`https://api.github.com/repos/ribinroy/lumen-play-releases/releases/latest` unauthenticated —
-no token ever lives on the device. The repo name is one constant: `UPDATE_REPO` in
-[`app/build.gradle.kts`](app/build.gradle.kts).
+Code and releases live in one **public** repo, `ribinroy/lumenPlay`: CI publishes each
+signed APK as a GitHub Release of this repo. The in-app updater (Settings → About → Check for
+updates) reads `https://api.github.com/repos/ribinroy/lumenPlay/releases/latest`
+unauthenticated — no token ever lives on the device. The repo name is one constant:
+`UPDATE_REPO` in [`app/build.gradle.kts`](app/build.gradle.kts).
 
 ## TL;DR
 
 ```bash
 git push
-git tag -a v0.2.0 -m "LumenPlay 0.2.0"
-git push origin v0.2.0
+git tag -a v0.3.0 -m "LumenPlay 0.3.0"
+git push origin v0.3.0
 ```
 
 CI ([`.github/workflows/release.yml`](.github/workflows/release.yml)) derives the version
 from the tag (`vMAJOR.MINOR.PATCH` → code `MAJOR·10000 + MINOR·100 + PATCH`; minor/patch
 ≤ 99; malformed tags fail), runs the :core unit tests, builds the R8-minified release APK
-signed with the release key and publishes `lumenplay-<version>.apk` to the releases repo.
+signed with the release key and publishes `lumenplay-<version>.apk` as this repo's GitHub
+Release (with the workflow's own `GITHUB_TOKEN`; only that job can write).
 Every push to `main` also builds a debug APK as a workflow artifact (no secrets needed).
 
 Optionally keep [`version.properties`](version.properties) ≈ the latest tag so local builds
@@ -35,7 +35,8 @@ this key's certificate for the server link).
 
 ## One-time GitHub setup
 
-Repository secrets on `ribinroy/lumenPlay` (Settings → Secrets and variables → Actions):
+Repository secrets on `ribinroy/lumenPlay` (Settings → Secrets and variables → Actions), or
+`gh secret set NAME -R ribinroy/lumenPlay`:
 
 | Secret | Value |
 |---|---|
@@ -43,11 +44,14 @@ Repository secrets on `ribinroy/lumenPlay` (Settings → Secrets and variables �
 | `KEYSTORE_PASSWORD` | `LUMEN_KS_PASS` from signing.properties |
 | `KEY_ALIAS` | `LUMEN_KEY_ALIAS` |
 | `KEY_PASSWORD` | `LUMEN_KEY_PASS` |
-| `RELEASES_TOKEN` | fine-grained PAT, repository access **only** `ribinroy/lumen-play-releases`, permission *Contents: Read and write* |
+| `OPENSUBTITLES_API_KEY` | the app's OpenSubtitles consumer key (`local.properties`); optional — without it the build warns and users enter a key in Settings |
 
-The workflow checks all five up front and fails with a clear message if one is missing.
-The workflow itself runs with `permissions: contents: read`; only `RELEASES_TOKEN` can write,
-and only to the releases repo.
+The workflow checks the four signing secrets up front and fails with a clear message if one
+is missing. Secrets are never available to pull requests from forks.
+
+**The repo is public:** never commit `local.properties`, `dev.properties`, `app/keystore/`
+or tokens (all git-ignored). Note that the built-in OpenSubtitles key ships inside the APK
+(as in every app that bundles one); if it is abused, issue a new key and update the secret.
 
 ## Updating on a device
 
