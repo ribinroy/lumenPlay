@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="512" height="512" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="db9" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#14123a"/><stop offset="1" stop-color="#2b1238"/></linearGradient></defs><rect width="100" height="100" fill="url(#db9)"/><g transform="translate(5 5) scale(.9)"><defs>
+        <linearGradient id="ds9" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c2a7a"/><stop offset=".55" stop-color="#b8457e"/><stop offset="1" stop-color="#ff9a5a"/></linearGradient>
+        <radialGradient id="dn9" cx=".5" cy=".55" r=".5"><stop offset="0" stop-color="#fff7d9"/><stop offset=".6" stop-color="#ffd27a"/><stop offset="1" stop-color="#ff9a5a"/></radialGradient>
+        <clipPath id="dc9"><rect x="16" y="22" width="68" height="50" rx="9"/></clipPath></defs>
+      <g clip-path="url(#dc9)">
+        <rect x="16" y="22" width="68" height="50" fill="url(#ds9)"/>
+        <circle cx="50" cy="63" r="17" fill="url(#dn9)"/>
+        <rect x="16" y="62" width="68" height="10" fill="#1b1033"/>
+        <rect x="16" y="62" width="68" height="1.6" fill="#ffd9a0" opacity=".9"/>
+      </g>
+      <rect x="16" y="22" width="68" height="50" rx="9" fill="none" stroke="#f3e9ff" stroke-opacity=".85" stroke-width="3"/>
+      <rect x="40" y="76" width="20" height="3.4" rx="1.7" fill="#f3e9ff" opacity=".7"/></g></svg>

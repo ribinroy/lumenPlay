@@ -1,0 +1,368 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LumenPlay Icon Concepts</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;600;700;800&display=swap">
+<style>
+:root { --bg:#0a0d14; --surface:#121722; --ink:#e8ebf2; --muted:#98a1b3; --line:#232a38; --accent:#ffbf6a; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font-family:Manrope, ui-sans-serif, system-ui, sans-serif; line-height:1.5; }
+.wrap { max-width:1180px; margin:0 auto; padding:40px max(16px, 3vw) 64px; }
+.eyebrow { font-size:12px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--accent); }
+h1 { margin:6px 0 8px; font-size:clamp(28px,4vw,40px); font-weight:800; letter-spacing:-.02em; }
+.lede { margin:0 0 28px; max-width:68ch; color:var(--muted); font-size:15px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 540px), 1fr)); gap:18px; }
+.card { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:18px; display:grid; gap:12px; }
+.card h2 { margin:0; font-size:19px; font-weight:800; }
+.idea { margin:0; color:var(--muted); font-size:14px; }
+.stage { background:#05070c; border-radius:12px; padding:16px; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:18px; align-items:center; }
+.banner svg { width:100%; max-width:320px; aspect-ratio:16/9; display:block; border-radius:8px; box-shadow:0 8px 22px rgba(0,0,0,.5); }
+.icons { display:grid; grid-template-columns:repeat(3,auto); gap:14px; align-items:end; justify-items:center; }
+figure { margin:0; display:grid; gap:6px; justify-items:center; }
+figcaption { font-size:10.5px; color:#7f889a; letter-spacing:.05em; }
+.m { overflow:hidden; } .m svg { width:100%; height:100%; display:block; }
+.circle { width:76px; height:76px; border-radius:50%; } .squircle { width:76px; height:76px; border-radius:23%; } .small { width:32px; height:32px; border-radius:50%; }
+.why { margin:0; padding-left:18px; font-size:13.5px; display:grid; gap:2px; } .why li::marker { color:var(--accent); }
+h3 { margin:36px 0 12px; font-size:20px; font-weight:800; }
+.launcher { background:radial-gradient(140% 120% at 0% 0%, #1b2233, #080b11 65%); border-radius:16px; padding:22px 18px; overflow-x:auto; }
+.track { display:flex; gap:14px; width:max-content; }
+.lb svg { width:208px; height:117px; display:block; border-radius:8px; }
+@media (max-width:600px) { .stage { grid-template-columns:1fr; } }
+</style></head><body><div class="wrap">
+<div class="eyebrow">LumenPlay · app icon · Stack variations</div>
+<h1>Stack, eight ways</h1>
+<p class="lede">Variations on Stack: fanned screens for the libraries from every service, the front screen as the player. Back cards use neutral colours, never a service's logo. Shown as the 320×180 Android TV banner, the app icon in round and rounded-square masks, and at 32 px.</p>
+<div class="grid">
+  <article class="card">
+    <h2>Classic + play</h2>
+    <p class="idea">The Stack you liked, with a play glyph on the lit front screen and its resume bar.</p>
+    <div class="stage">
+      <div class="banner"><svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Classic + play banner">
+  <g transform="scale(3.2 1.8)"><defs><linearGradient id="b17" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f3b4a"/><stop offset="1" stop-color="#071820"/></linearGradient></defs><rect width="100" height="100" fill="url(#b17)"/></g><rect width="320" height="180" fill="#000" opacity=".15"/>
+  <g transform="translate(12 27) scale(1.26)"><defs><linearGradient id="f17" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb35c"/><stop offset=".55" stop-color="#ff6f7d"/><stop offset="1" stop-color="#c04fd8"/></linearGradient><linearGradient id="sh17" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".42"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>
+      <g transform="rotate(-16 50 56)"><rect x="22" y="30" width="56" height="38" rx="8" fill="#3fb8c9" opacity=".32"/></g>
+      <g transform="rotate(-7 50 56)"><rect x="22" y="31" width="56" height="38" rx="8" fill="#52d1d9" opacity=".55"/></g>
+      <g transform="rotate(3 50 56)"><rect x="22" y="33" width="56" height="38" rx="8" fill="url(#f17)"/><rect x="22" y="33" width="56" height="38" rx="8" fill="url(#sh17)"/><path d="M 44.6 43.3 Q 44.6 41.5 46.22 42.4 L 56.84 48.28 Q 58.1 49 56.84 49.72 L 46.22 55.6 Q 44.6 56.5 44.6 54.7 Z" fill="#ffffff"/><rect x="30" y="62" width="40" height="3.4" rx="1.7" fill="#ffffff" opacity=".35"/><rect x="30" y="62" width="24" height="3.4" rx="1.7" fill="#ffffff"/></g></g>
+  <text x="146" y="101" fill="#f6f7fb" font-family="Manrope, 'Helvetica Neue', Arial, sans-serif" font-size="31" font-weight="800" letter-spacing="-0.8">Lumen<tspan font-weight="300" fill="#e6e8f1">Play</tspan></text></svg></div>
+      <div class="icons">
+        <figure><div class="m circle"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="b18" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f3b4a"/><stop offset="1" stop-color="#071820"/></linearGradient></defs><rect width="100" height="100" fill="url(#b18)"/><g transform="translate(5 5) scale(.9)"><defs><linearGradient id="f18" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb35c"/><stop offset=".55" stop-color="#ff6f7d"/><stop offset="1" stop-color="#c04fd8"/></linearGradient><linearGradient id="sh18" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".42"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>
+      <g transform="rotate(-16 50 56)"><rect x="22" y="30" width="56" height="38" rx="8" fill="#3fb8c9" opacity=".32"/></g>
+      <g transform="rotate(-7 50 56)"><rect x="22" y="31" width="56" height="38" rx="8" fill="#52d1d9" opacity=".55"/></g>
+      <g transform="rotate(3 50 56)"><rect x="22" y="33" width="56" height="38" rx="8" fill="url(#f18)"/><rect x="22" y="33" width="56" height="38" rx="8" fill="url(#sh18)"/><path d="M 44.6 43.3 Q 44.6 41.5 46.22 42.4 L 56.84 48.28 Q 58.1 49 56.84 49.72 L 46.22 55.6 Q 44.6 56.5 44.6 54.7 Z" fill="#ffffff"/><rect x="30" y="62" width="40" height="3.4" rx="1.7" fill="#ffffff" opacity=".35"/><rect x="30" y="62" width="24" height="3.4" rx="1.7" fill="#ffffff"/></g></g></svg></div><figcaption>ROUND</figcaption></figure>
+        <figure><div class="m squircle"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="b19" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f3b4a"/><stop offset="1" stop-color="#071820"/></linearGradient></defs><rect width="100" height="100" fill="url(#b19)"/><g transform="translate(5 5) scale(.9)"><defs><linearGradient id="f19" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb35c"/><stop offset=".55" stop-color="#ff6f7d"/><stop offset="1" stop-color="#c04fd8"/></linearGradient><linearGradient id="sh19" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".42"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>
+      <g transform="rotate(-16 50 56)"><rect x="22" y="30" width="56" height="38" rx="8" fill="#3fb8c9" opacity=".32"/></g>
+      <g transform="rotate(-7 50 56)"><rect x="22" y="31" width="56" height="38" rx="8" fill="#52d1d9" opacity=".55"/></g>
+      <g transform="rotate(3 50 56)"><rect x="22" y="33" width="56" height="38" rx="8" fill="url(#f19)"/><rect x="22" y="33" width="56" height="38" rx="8" fill="url(#sh19)"/><path d="M 44.6 43.3 Q 44.6 41.5 46.22 42.4 L 56.84 48.28 Q 58.1 49 56.84 49.72 L 46.22 55.6 Q 44.6 56.5 44.6 54.7 Z" fill="#ffffff"/><rect x="30" y="62" width="40" height="3.4" rx="1.7" fill="#ffffff" opacity=".35"/><rect x="30" y="62" width="24" height="3.4" rx="1.7" fill="#ffffff"/></g></g></svg></div><figcaption>SQUIRCLE</figcaption></figure>
+        <figure><div class="m small"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="b20" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f3b4a"/><stop offset="1" stop-color="#071820"/></linearGradient></defs><rect width="100" height="100" fill="url(#b20)"/><g transform="translate(5 5) scale(.9)"><defs><linearGradient id="f20" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb35c"/><stop offset=".55" stop-color="#ff6f7d"/><stop offset="1" stop-color="#c04fd8"/></linearGradient><linearGradient id="sh20" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".42"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>
+      <g transform="rotate(-16 50 56)"><rect x="22" y="30" width="56" height="38" rx="8" fill="#3fb8c9" opacity=".32"/></g>
+      <g transform="rotate(-7 50 56)"><rect x="22" y="31" width="56" height="38" rx="8" fill="#52d1d9" opacity=".55"/></g>
+      <g transform="rotate(3 50 56)"><rect x="22" y="33" width="56" height="38" rx="8" fill="url(#f20)"/><rect x="22" y="33" width="56" height="38" rx="8" fill="url(#sh20)"/><path d="M 44.6 43.3 Q 44.6 41.5 46.22 42.4 L 56.84 48.28 Q 58.1 49 56.84 49.72 L 46.22 55.6 Q 44.6 56.5 44.6 54.7 Z" fill="#ffffff"/><rect x="30" y="62" width="40" height="3.4" rx="1.7" fill="#ffffff" opacity=".35"/><rect x="30" y="62" width="24" height="3.4" rx="1.7" fill="#ffffff"/></g></g></svg></div><figcaption>32 PX</figcaption></figure>
+      </div>
+    </div>
+    <ul class="why"><li>Closest to the original</li><li>Play glyph makes 'video player' explicit</li><li>Teal back cards = other libraries</li></ul>
+  </article>
+  <article class="card">
+    <h2>Spectrum</h2>
+    <p class="idea">Each card behind is a different service colour (amber, violet, cyan), the front one is clean glass with a dark play.</p>
+    <div class="stage">
+      <div class="banner"><svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Spectrum banner">
+  <g transform="scale(3.2 1.8)"><defs><linearGradient id="b21" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#141b31"/><stop offset="1" stop-color="#070a14"/></linearGradient></defs><rect width="100" height="100" fill="url(#b21)"/></g><rect width="320" height="180" fill="#000" opacity=".15"/>
+  <g transform="translate(12 27) scale(1.26)"><defs><linearGradient id="g21" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d9e6ff"/></linearGradient></defs>
+      <g transform="rotate(-18 50 56)"><rect x="20" y="28" width="56" height="38" rx="8" fill="#ffb35c"/></g>
+      <g transform="rotate(-9 50 56)"><rect x="22" y="30" width="56" height="38" rx="8" fill="#9b7bff"/></g>
+      <g transform="rotate(0 50 56)"><rect x="24" y="32" width="56" height="38" rx="8" fill="#38d0e6"/></g>
+      <g transform="rotate(8 50 56)"><rect x="26" y="36" width="56" height="38" rx="8" fill="url(#g21)"/><path d="M 48.6 49.3 Q 48.6 47.5 50.22 48.4 L 60.84 54.28 Q 62.1 55 60.84 55.72 L 50.22 61.6 Q 48.6 62.5 48.6 60.7 Z" fill="#141b31"/></g></g>
+  <text x="146" y="101" fill="#f6f7fb" font-family="Manrope, 'Helvetica Neue', Arial, sans-serif" font-size="31" font-weight="800" letter-spacing="-0.8">Lumen<tspan font-weight="300" fill="#e6e8f1">Play</tspan></text></svg></div>
+      <div class="icons">
+        <figure><div class="m circle"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="b22" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#141b31"/><stop offset="1" stop-color="#070a14"/></linearGradient></defs><rect width="100" height="100" fill="url(#b22)"/><g transform="translate(5 5) scale(.9)"><defs><linearGradient id="g22" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d9e6ff"/></linearGradient></defs>
+      <g transform="rotate(-18 50 56)"><rect x="20" y="28" width="56" height="38" rx="8" fill="#ffb35c"/></g>
+      <g transform="rotate(-9 50 56)"><rect x="22" y="30" width="56" height="38" rx="8" fill="#9b7bff"/></g>
+      <g transform="rotate(0 50 56)"><rect x="24" y="32" width="56" height="38" rx="8" fill="#38d0e6"/></g>
+      <g transform="rotate(8 50 56)"><rect x="26" y="36" width="56" height="38" rx="8" fill="url(#g22)"/><path d="M 48.6 49.3 Q 48.6 47.5 50.22 48.4 L 60.84 54.28 Q 62.1 55 60.84 55.72 L 50.22 61.6 Q 48.6 62.5 48.6 60.7 Z" fill="#141b31"/></g></g></svg></div><figcaption>ROUND</figcaption></figure>
+        <figure><div class="m squircle"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="b23" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#141b31"/><stop offset="1" stop-color="#070a14"/></linearGradient></defs><rect width="100" height="100" fill="url(#b23)"/><g transform="translate(5 5) scale(.9)"><defs><linearGradient id="g23" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d9e6ff"/></linearGradient></defs>
+      <g transform="rotate(-18 50 56)"><rect x="20" y="28" width="56" height="38" rx="8" fill="#ffb35c"/></g>
+      <g transform="rotate(-9 50 56)"><rect x="22" y="30" width="56" height="38" rx="8" fill="#9b7bff"/></g>
+      <g transform="rotate(0 50 56)"><rect x="24" y="32" width="56" height="38" rx="8" fill="#38d0e6"/></g>
+      <g transform="rotate(8 50 56)"><rect x="26" y="36" width="56" height="38" rx="8" fill="url(#g23)"/><path d="M 48.6 49.3 Q 48.6 47.5 50.22 48.4 L 60.84 54.28 Q 62.1 55 60.84 55.72 L 50.22 61.6 Q 48.6 62.5 48.6 60.7 Z" fill="#141b31"/></g></g></svg></div><figcaption>SQUIRCLE</figcaption></figure>
+        <figure><div class="m small"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="b24" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#141b31"/><stop offset="1" stop-color="#070a14"/></linearGradient></defs><rect width="100" height="100" fill="url(#b24)"/><g transform="translate(5 5) scale(.9)"><defs><linearGradient id="g24" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d9e6ff"/></linearGradient></defs>
+      <g transform="rotate(-18 50 56)"><rect x="20" y="28" width="56" height="38" rx="8" fill="#ffb35c"/></g>
+      <g transform="rotate(-9 50 56)"><rect x="22" y="30" width="56" height="38" rx="8" fill="#9b7bff"/></g>
+      <g transform="rotate(0 50 56)"><rect x="24" y="32" width="56" height="38" rx="8" fill="#38d0e6"/></g>
+      <g transform="rotate(8 50 56)"><rect x="26" y="36" width="56" height="38" rx="8" fill="url(#g24)"/><path d="M 48.6 49.3 Q 48.6 47.5 50.22 48.4 L 60.84 54.28 Q 62.1 55 60.84 55.72 L 50.22 61.6 Q 48.6 62.5 48.6 60.7 Z" fill="#141b31"/></g></g></svg></div><figcaption>32 PX</figcaption></figure>
+      </div>
+    </div>
+    <ul class="why"><li>Reads as 'many services' at a glance</li><li>Neutral colours, no service logos</li><li>Front glass card looks like the app's panels</li></ul>
+  </article>
+  <article class="card">
+    <h2>Fan</h2>
+    <p class="idea">Three screens fanned from one point like a hand of cards, the centre one playing.</p>
+    <div class="stage">
+      <div class="banner"><svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Fan banner">
+  <g transform="scale(3.2 1.8)"><defs><linearGradient id="b25" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#123c3f"/><stop offset="1" stop-color="#061719"/></linearGradient></defs><rect width="100" height="100" fill="url(#b25)"/></g><rect width="320" height="180" fill="#000" opacity=".15"/>
+  <g transform="translate(12 27) scale(1.26)"><defs><linearGradient id="f25" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb35c"/><stop offset=".55" stop-color="#ff6f7d"/><stop offset="1" stop-color="#c04fd8"/></linearGradient><linearGradient id="sh25" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".42"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>
+      <g transform="rotate(-22 50 88)"><rect x="31" y="26" width="38" height="52" rx="8" fill="#4fd1c5" opacity=".55"/></g>
+      <g transform="rotate(22 50 88)"><rect x="31" y="26" width="38" height="52" rx="8" fill="#7a9cff" opacity=".55"/></g>
+      <rect x="31" y="22" width="38" height="54" rx="8" fill="url(#f25)"/><rect x="31" y="22" width="38" height="54" rx="8" fill="url(#sh25)"/>
+      <path d="M 44.96 40.68 Q 44.96 39 46.472 39.84 L 56.384 45.328 Q 57.56 46 56.384 46.672 L 46.472 52.16 Q 44.96 53 44.96 51.32 Z" fill="#ffffff"/>
+      <rect x="37" y="66" width="26" height="3.2" rx="1.6" fill="#ffffff" opacity=".35"/><rect x="37" y="66" width="15" height="3.2" rx="1.6" fill="#ffffff"/></g>
+  <text x="146" y="101" fill="#f6f7fb" font-family="Manrope, 'Helvetica Neue', Arial, sans-serif" font-size="31" font-weight="800" letter-spacing="-0.8">Lumen<tspan font-weight="300" fill="#e6e8f1">Play</tspan></text></svg></div>
+      <div class="icons">
+        <figure><div class="m circle"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="b26" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#123c3f"/><stop offset="1" stop-color="#061719"/></linearGradient></defs><rect width="100" height="100" fill="url(#b26)"/><g transform="translate(5 5) scale(.9)"><defs><linearGradient id="f26" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb35c"/><stop offset=".55" stop-color="#ff6f7d"/><stop offset="1" stop-color="#c04fd8"/></linearGradient><linearGradient id="sh26" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".42"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>
+      <g transform="rotate(-22 50 88)"><rect x="31" y="26" width="38" height="52" rx="8" fill="#4fd1c5" opacity=".55"/></g>
+      <g transform="rotate(22 50 88)"><rect x="31" y="26" width="38" height="52" rx="8" fill="#7a9cff" opacity=".55"/></g>
+      <rect x="31" y="22" width="38" height="54" rx="8" fill="url(#f26)"/><rect x="31" y="22" width="38" height="54" rx="8" fill="url(#sh26)"/>
+      <path d="M 44.96 40.68 Q 44.96 39 46.472 39.84 L 56.384 45.328 Q 57.56 46 56.384 46.672 L 46.472 52.16 Q 44.96 53 44.96 51.32 Z" fill="#ffffff"/>
+      <rect x="37" y="66" width="26" height="3.2" rx="1.6" fill="#ffffff" opacity=".35"/><rect x="37" y="66" width="15" height="3.2" rx="1.6" fill="#ffffff"/></g></svg></div><figcaption>ROUND</figcaption></figure>
+        <figure><div class="m squircle"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="b27" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#123c3f"/><stop offset="1" stop-color="#061719"/></linearGradient></defs><rect width="100" height="100" fill="url(#b27)"/><g transform="translate(5 5) scale(.9)"><defs><linearGradient id="f27" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb35c"/><stop offset=".55" stop-color="#ff6f7d"/><stop offset="1" stop-color="#c04fd8"/></linearGradient><linearGradient id="sh27" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".42"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>
+      <g transform="rotate(-22 50 88)"><rect x="31" y="26" width="38" height="52" rx="8" fill="#4fd1c5" opacity=".55"/></g>
+      <g transform="rotate(22 50 88)"><rect x="31" y="26" width="38" height="52" rx="8" fill="#7a9cff" opacity=".55"/></g>
+      <rect x="31" y="22" width="38" height="54" rx="8" fill="url(#f27)"/><rect x="31" y="22" width="38" height="54" rx="8" fill="url(#sh27)"/>
+      <path d="M 44.96 40.68 Q 44.96 39 46.472 39.84 L 56.384 45.328 Q 57.56 46 56.384 46.672 L 46.472 52.16 Q 44.96 53 44.96 51.32 Z" fill="#ffffff"/>
+      <rect x="37" y="66" width="26" height="3.2" rx="1.6" fill="#ffffff" opacity=".35"/><rect x="37" y="66" width="15" height="3.2" rx="1.6" fill="#ffffff"/></g></svg></div><figcaption>SQUIRCLE</figcaption></figure>
+        <figure><div class="m small"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="b28" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#123c3f"/><stop offset="1" stop-color="#061719"/></linearGradient></defs><rect width="100" height="100" fill="url(#b28)"/><g transform="translate(5 5) scale(.9)"><defs><linearGradient id="f28" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb35c"/><stop offset=".55" stop-color="#ff6f7d"/><stop offset="1" stop-color="#c04fd8"/></linearGradient><linearGradient id="sh28" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".42"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>
+      <g transform="rotate(-22 50 88)"><rect x="31" y="26" width="38" height="52" rx="8" fill="#4fd1c5" opacity=".55"/></g>
+      <g transform="rotate(22 50 88)"><rect x="31" y="26" width="38" height="52" rx="8" fill="#7a9cff" opacity=".55"/></g>
+      <rect x="31" y="22" width="38" height="54" rx="8" fill="url(#f28)"/><rect x="31" y="22" width="38" height="54" rx="8" fill="url(#sh28)"/>
+      <path d="M 44.96 40.68 Q 44.96 39 46.472 39.84 L 56.384 45.328 Q 57.56 46 56.384 46.672 L 46.472 52.16 Q 44.96 53 44.96 51.32 Z" fill="#ffffff"/>
+      <rect x="37" y="66" width="26" height="3.2" rx="1.6" fill="#ffffff" opacity=".35"/><rect x="37" y="66" width="15" height="3.2" rx="1.6" fill="#ffffff"/></g></svg></div><figcaption>32 PX</figcaption></figure>
+      </div>
+    </div>
+    <ul class="why"><li>Symmetric, very balanced silhouette</li><li>Strong at 32 px</li><li>Feels like choosing from your collection</li></ul>
+  </article>
+  <article class="card">
+    <h2>Depth</h2>
+    <p class="idea">Screens recede into the distance like a carousel, the nearest one lit and playing.</p>
+    <div class="stage">
+      <div class="banner"><svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Depth banner">
+  <g transform="scale(3.2 1.8)"><defs><linearGradient id="b29" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1a1640"/><stop offset="1" stop-color="#08071a"/></linearGradient></defs><rect width="100" height="100" fill="url(#b29)"/></g><rect width="320" height="180" fill="#000" opacity=".15"/>
+  <g transform="translate(12 27) scale(1.26)"><defs><linearGradient id="f29" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb35c"/><stop offset=".55" stop-color="#ff6f7d"/><stop offset="1" stop-color="#c04fd8"/></linearGradient><linearGradient id="sh29" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".42"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>
+      <rect x="36" y="14" width="40" height="26" rx="6" fill="#6f7bff" opacity=".32"/>
+      <rect x="29" y="22" width="48" height="31" rx="7" fill="#8a8dff" opacity=".55"/>
+      <rect x="18" y="34" width="64" height="42" rx="9" fill="url(#f29)"/><rect x="18" y="34" width="64" height="42" rx="9" fill="url(#sh29)"/>
+      <path d="M 44.24 46.92 Q 44.24 45 45.968 45.96 L 57.296 52.232 Q 58.64 53 57.296 53.768 L 45.968 60.04 Q 44.24 61 44.24 59.08 Z" fill="#ffffff"/>
+      <rect x="27" y="67" width="46" height="3.6" rx="1.8" fill="#ffffff" opacity=".35"/><rect x="27" y="67" width="27" height="3.6" rx="1.8" fill="#ffffff"/></g>
+  <text x="146" y="101" fill="#f6f7fb" font-family="Manrope, 'Helvetica Neue', Arial, sans-serif" font-size="31" font-weight="800" letter-spacing="-0.8">Lumen<tspan font-weight="300" fill="#e6e8f1">Play</tspan></text></svg></div>
+      <div class="icons">
+        <figure><div class="m circle"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="b30" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1a1640"/><stop offset="1" stop-color="#08071a"/></linearGradient></defs><rect width="100" height="100" fill="url(#b30)"/><g transform="translate(5 5) scale(.9)"><defs><linearGradient id="f30" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb35c"/><stop offset=".55" stop-color="#ff6f7d"/><stop offset="1" stop-color="#c04fd8"/></linearGradient><linearGradient id="sh30" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".42"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>
+      <rect x="36" y="14" width="40" height="26" rx="6" fill="#6f7bff" opacity=".32"/>
+      <rect x="29" y="22" width="48" height="31" rx="7" fill="#8a8dff" opacity=".55"/>
+      <rect x="18" y="34" width="64" height="42" rx="9" fill="url(#f30)"/><rect x="18" y="34" width="64" height="42" rx="9" fill="url(#sh30)"/>
+      <path d="M 44.24 46.92 Q 44.24 45 45.968 45.96 L 57.296 52.232 Q 58.64 53 57.296 53.768 L 45.968 60.04 Q 44.24 61 44.24 59.08 Z" fill="#ffffff"/>
+      <rect x="27" y="67" width="46" height="3.6" rx="1.8" fill="#ffffff" opacity=".35"/><rect x="27" y="67" width="27" height="3.6" rx="1.8" fill="#ffffff"/></g></svg></div><figcaption>ROUND</figcaption></figure>
+        <figure><div class="m squircle"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="b31" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1a1640"/><stop offset="1" stop-color="#08071a"/></linearGradient></defs><rect width="100" height="100" fill="url(#b31)"/><g transform="translate(5 5) scale(.9)"><defs><linearGradient id="f31" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb35c"/><stop offset=".55" stop-color="#ff6f7d"/><stop offset="1" stop-color="#c04fd8"/></linearGradient><linearGradient id="sh31" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".42"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>
+      <rect x="36" y="14" width="40" height="26" rx="6" fill="#6f7bff" opacity=".32"/>
+      <rect x="29" y="22" width="48" height="31" rx="7" fill="#8a8dff" opacity=".55"/>
+      <rect x="18" y="34" width="64" height="42" rx="9" fill="url(#f31)"/><rect x="18" y="34" width="64" height="42" rx="9" fill="url(#sh31)"/>
+      <path d="M 44.24 46.92 Q 44.24 45 45.968 45.96 L 57.296 52.232 Q 58.64 53 57.296 53.768 L 45.968 60.04 Q 44.24 61 44.24 59.08 Z" fill="#ffffff"/>
+      <rect x="27" y="67" width="46" height="3.6" rx="1.8" fill="#ffffff" opacity=".35"/><rect x="27" y="67" width="27" height="3.6" rx="1.8" fill="#ffffff"/></g></svg></div><figcaption>SQUIRCLE</figcaption></figure>
+        <figure><div class="m small"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="b32" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1a1640"/><stop offset="1" stop-color="#08071a"/></linearGradient></defs><rect width="100" height="100" fill="url(#b32)"/><g transform="translate(5 5) scale(.9)"><defs><linearGradient id="f32" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb35c"/><stop offset=".55" stop-color="#ff6f7d"/><stop offset="1" stop-color="#c04fd8"/></linearGradient><linearGradient id="sh32" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".42"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>
+      <rect x="36" y="14" width="40" height="26" rx="6" fill="#6f7bff" opacity=".32"/>
+      <rect x="29" y="22" width="48" height="31" rx="7" fill="#8a8dff" opacity=".55"/>
+      <rect x="18" y="34" width="64" height="42" rx="9" fill="url(#f32)"/><rect x="18" y="34" width="64" height="42" rx="9" fill="url(#sh32)"/>
+      <path d="M 44.24 46.92 Q 44.24 45 45.968 45.96 L 57.296 52.232 Q 58.64 53 57.296 53.768 L 45.968 60.04 Q 44.24 61 44.24 59.08 Z" fill="#ffffff"/>
+      <rect x="27" y="67" width="46" height="3.6" rx="1.8" fill="#ffffff" opacity=".35"/><rect x="27" y="67" width="27" height="3.6" rx="1.8" fill="#ffffff"/></g></svg></div><figcaption>32 PX</figcaption></figure>
+      </div>
+    </div>
+    <ul class="why"><li>Sense of a deep library behind</li><li>Echoes the app's Home rows</li><li>Front card big and clear</li></ul>
+  </article>
+  <article class="card">
+    <h2>Continue</h2>
+    <p class="idea">Three cards stacked like rows, each with its own resume bar: carry on from any service.</p>
+    <div class="stage">
+      <div class="banner"><svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Continue banner">
+  <g transform="scale(3.2 1.8)"><defs><linearGradient id="b33" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0e2f3c"/><stop offset="1" stop-color="#061219"/></linearGradient></defs><rect width="100" height="100" fill="url(#b33)"/></g><rect width="320" height="180" fill="#000" opacity=".15"/>
+  <g transform="translate(12 27) scale(1.26)"><defs><linearGradient id="f33" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb35c"/><stop offset=".55" stop-color="#ff6f7d"/><stop offset="1" stop-color="#c04fd8"/></linearGradient><linearGradient id="sh33" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".42"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>
+      <rect x="26" y="14" width="48" height="22" rx="6" fill="#2f8fa3" opacity=".55"/><rect x="31" y="30" width="22" height="2.6" rx="1.3" fill="#ffffff" opacity=".7"/>
+      <rect x="22" y="28" width="56" height="26" rx="7" fill="#3fb8c9" opacity=".8"/><rect x="28" y="47" width="34" height="2.8" rx="1.4" fill="#ffffff" opacity=".85"/>
+      <rect x="18" y="44" width="64" height="38" rx="9" fill="url(#f33)"/><rect x="18" y="44" width="64" height="38" rx="9" fill="url(#sh33)"/>
+      <path d="M 44.96 54.68 Q 44.96 53 46.472 53.84 L 56.384 59.328 Q 57.56 60 56.384 60.672 L 46.472 66.16 Q 44.96 67 44.96 65.32 Z" fill="#ffffff"/>
+      <rect x="26" y="73" width="48" height="3.4" rx="1.7" fill="#ffffff" opacity=".35"/><rect x="26" y="73" width="18" height="3.4" rx="1.7" fill="#ffffff"/></g>
+  <text x="146" y="101" fill="#f6f7fb" font-family="Manrope, 'Helvetica Neue', Arial, sans-serif" font-size="31" font-weight="800" letter-spacing="-0.8">Lumen<tspan font-weight="300" fill="#e6e8f1">Play</tspan></text></svg></div>
+      <div class="icons">
+        <figure><div class="m circle"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="b34" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0e2f3c"/><stop offset="1" stop-color="#061219"/></linearGradient></defs><rect width="100" height="100" fill="url(#b34)"/><g transform="translate(5 5) scale(.9)"><defs><linearGradient id="f34" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb35c"/><stop offset=".55" stop-color="#ff6f7d"/><stop offset="1" stop-color="#c04fd8"/></linearGradient><linearGradient id="sh34" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".42"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>
+      <rect x="26" y="14" width="48" height="22" rx="6" fill="#2f8fa3" opacity=".55"/><rect x="31" y="30" width="22" height="2.6" rx="1.3" fill="#ffffff" opacity=".7"/>
+      <rect x="22" y="28" width="56" height="26" rx="7" fill="#3fb8c9" opacity=".8"/><rect x="28" y="47" width="34" height="2.8" rx="1.4" fill="#ffffff" opacity=".85"/>
+      <rect x="18" y="44" width="64" height="38" rx="9" fill="url(#f34)"/><rect x="18" y="44" width="64" height="38" rx="9" fill="url(#sh34)"/>
+      <path d="M 44.96 54.68 Q 44.96 53 46.472 53.84 L 56.384 59.328 Q 57.56 60 56.384 60.672 L 46.472 66.16 Q 44.96 67 44.96 65.32 Z" fill="#ffffff"/>
+      <rect x="26" y="73" width="48" height="3.4" rx="1.7" fill="#ffffff" opacity=".35"/><rect x="26" y="73" width="18" height="3.4" rx="1.7" fill="#ffffff"/></g></svg></div><figcaption>ROUND</figcaption></figure>
+        <figure><div class="m squircle"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="b35" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0e2f3c"/><stop offset="1" stop-color="#061219"/></linearGradient></defs><rect width="100" height="100" fill="url(#b35)"/><g transform="translate(5 5) scale(.9)"><defs><linearGradient id="f35" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb35c"/><stop offset=".55" stop-color="#ff6f7d"/><stop offset="1" stop-color="#c04fd8"/></linearGradient><linearGradient id="sh35" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".42"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>
+      <rect x="26" y="14" width="48" height="22" rx="6" fill="#2f8fa3" opacity=".55"/><rect x="31" y="30" width="22" height="2.6" rx="1.3" fill="#ffffff" opacity=".7"/>
+      <rect x="22" y="28" width="56" height="26" rx="7" fill="#3fb8c9" opacity=".8"/><rect x="28" y="47" width="34" height="2.8" rx="1.4" fill="#ffffff" opacity=".85"/>
+      <rect x="18" y="44" width="64" height="38" rx="9" fill="url(#f35)"/><rect x="18" y="44" width="64" height="38" rx="9" fill="url(#sh35)"/>
+      <path d="M 44.96 54.68 Q 44.96 53 46.472 53.84 L 56.384 59.328 Q 57.56 60 56.384 60.672 L 46.472 66.16 Q 44.96 67 44.96 65.32 Z" fill="#ffffff"/>
+      <rect x="26" y="73" width="48" height="3.4" rx="1.7" fill="#ffffff" opacity=".35"/><rect x="26" y="73" width="18" height="3.4" rx="1.7" fill="#ffffff"/></g></svg></div><figcaption>SQUIRCLE</figcaption></figure>
+        <figure><div class="m small"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="b36" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0e2f3c"/><stop offset="1" stop-color="#061219"/></linearGradient></defs><rect width="100" height="100" fill="url(#b36)"/><g transform="translate(5 5) scale(.9)"><defs><linearGradient id="f36" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb35c"/><stop offset=".55" stop-color="#ff6f7d"/><stop offset="1" stop-color="#c04fd8"/></linearGradient><linearGradient id="sh36" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".42"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>
+      <rect x="26" y="14" width="48" height="22" rx="6" fill="#2f8fa3" opacity=".55"/><rect x="31" y="30" width="22" height="2.6" rx="1.3" fill="#ffffff" opacity=".7"/>
+      <rect x="22" y="28" width="56" height="26" rx="7" fill="#3fb8c9" opacity=".8"/><rect x="28" y="47" width="34" height="2.8" rx="1.4" fill="#ffffff" opacity=".85"/>
+      <rect x="18" y="44" width="64" height="38" rx="9" fill="url(#f36)"/><rect x="18" y="44" width="64" height="38" rx="9" fill="url(#sh36)"/>
+      <path d="M 44.96 54.68 Q 44.96 53 46.472 53.84 L 56.384 59.328 Q 57.56 60 56.384 60.672 L 46.472 66.16 Q 44.96 67 44.96 65.32 Z" fill="#ffffff"/>
+      <rect x="26" y="73" width="48" height="3.4" rx="1.7" fill="#ffffff" opacity=".35"/><rect x="26" y="73" width="18" height="3.4" rx="1.7" fill="#ffffff"/></g></svg></div><figcaption>32 PX</figcaption></figure>
+      </div>
+    </div>
+    <ul class="why"><li>Continue Watching is the app's heart</li><li>Different bar lengths tell the story</li><li>Calm, very 'TV app'</li></ul>
+  </article>
+  <article class="card">
+    <h2>Merge</h2>
+    <p class="idea">Two outlined screens slide in behind one solid screen: every service, one player.</p>
+    <div class="stage">
+      <div class="banner"><svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Merge banner">
+  <g transform="scale(3.2 1.8)"><defs><linearGradient id="b37" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1b1430"/><stop offset="1" stop-color="#0a0714"/></linearGradient></defs><rect width="100" height="100" fill="url(#b37)"/></g><rect width="320" height="180" fill="#000" opacity=".15"/>
+  <g transform="translate(12 27) scale(1.26)"><defs><linearGradient id="f37" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb35c"/><stop offset=".55" stop-color="#ff6f7d"/><stop offset="1" stop-color="#c04fd8"/></linearGradient><linearGradient id="sh37" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".42"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>
+      <rect x="10" y="28" width="52" height="36" rx="8" fill="none" stroke="#ffb35c" stroke-width="3" opacity=".85"/>
+      <rect x="38" y="28" width="52" height="36" rx="8" fill="none" stroke="#38d0e6" stroke-width="3" opacity=".85"/>
+      <rect x="22" y="38" width="56" height="38" rx="8" fill="url(#f37)"/><rect x="22" y="38" width="56" height="38" rx="8" fill="url(#sh37)"/>
+      <path d="M 44.6 49.3 Q 44.6 47.5 46.22 48.4 L 56.84 54.28 Q 58.1 55 56.84 55.72 L 46.22 61.6 Q 44.6 62.5 44.6 60.7 Z" fill="#ffffff"/>
+      <rect x="30" y="67" width="40" height="3.4" rx="1.7" fill="#ffffff" opacity=".35"/><rect x="30" y="67" width="23" height="3.4" rx="1.7" fill="#ffffff"/></g>
+  <text x="146" y="101" fill="#f6f7fb" font-family="Manrope, 'Helvetica Neue', Arial, sans-serif" font-size="31" font-weight="800" letter-spacing="-0.8">Lumen<tspan font-weight="300" fill="#e6e8f1">Play</tspan></text></svg></div>
+      <div class="icons">
+        <figure><div class="m circle"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="b38" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1b1430"/><stop offset="1" stop-color="#0a0714"/></linearGradient></defs><rect width="100" height="100" fill="url(#b38)"/><g transform="translate(5 5) scale(.9)"><defs><linearGradient id="f38" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb35c"/><stop offset=".55" stop-color="#ff6f7d"/><stop offset="1" stop-color="#c04fd8"/></linearGradient><linearGradient id="sh38" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".42"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>
+      <rect x="10" y="28" width="52" height="36" rx="8" fill="none" stroke="#ffb35c" stroke-width="3" opacity=".85"/>
+      <rect x="38" y="28" width="52" height="36" rx="8" fill="none" stroke="#38d0e6" stroke-width="3" opacity=".85"/>
+      <rect x="22" y="38" width="56" height="38" rx="8" fill="url(#f38)"/><rect x="22" y="38" width="56" height="38" rx="8" fill="url(#sh38)"/>
+      <path d="M 44.6 49.3 Q 44.6 47.5 46.22 48.4 L 56.84 54.28 Q 58.1 55 56.84 55.72 L 46.22 61.6 Q 44.6 62.5 44.6 60.7 Z" fill="#ffffff"/>
+      <rect x="30" y="67" width="40" height="3.4" rx="1.7" fill="#ffffff" opacity=".35"/><rect x="30" y="67" width="23" height="3.4" rx="1.7" fill="#ffffff"/></g></svg></div><figcaption>ROUND</figcaption></figure>
+        <figure><div class="m squircle"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="b39" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1b1430"/><stop offset="1" stop-color="#0a0714"/></linearGradient></defs><rect width="100" height="100" fill="url(#b39)"/><g transform="translate(5 5) scale(.9)"><defs><linearGradient id="f39" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb35c"/><stop offset=".55" stop-color="#ff6f7d"/><stop offset="1" stop-color="#c04fd8"/></linearGradient><linearGradient id="sh39" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".42"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>
+      <rect x="10" y="28" width="52" height="36" rx="8" fill="none" stroke="#ffb35c" stroke-width="3" opacity=".85"/>
+      <rect x="38" y="28" width="52" height="36" rx="8" fill="none" stroke="#38d0e6" stroke-width="3" opacity=".85"/>
+      <rect x="22" y="38" width="56" height="38" rx="8" fill="url(#f39)"/><rect x="22" y="38" width="56" height="38" rx="8" fill="url(#sh39)"/>
+      <path d="M 44.6 49.3 Q 44.6 47.5 46.22 48.4 L 56.84 54.28 Q 58.1 55 56.84 55.72 L 46.22 61.6 Q 44.6 62.5 44.6 60.7 Z" fill="#ffffff"/>
+      <rect x="30" y="67" width="40" height="3.4" rx="1.7" fill="#ffffff" opacity=".35"/><rect x="30" y="67" width="23" height="3.4" rx="1.7" fill="#ffffff"/></g></svg></div><figcaption>SQUIRCLE</figcaption></figure>
+        <figure><div class="m small"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="b40" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1b1430"/><stop offset="1" stop-color="#0a0714"/></linearGradient></defs><rect width="100" height="100" fill="url(#b40)"/><g transform="translate(5 5) scale(.9)"><defs><linearGradient id="f40" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb35c"/><stop offset=".55" stop-color="#ff6f7d"/><stop offset="1" stop-color="#c04fd8"/></linearGradient><linearGradient id="sh40" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".42"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>
+      <rect x="10" y="28" width="52" height="36" rx="8" fill="none" stroke="#ffb35c" stroke-width="3" opacity=".85"/>
+      <rect x="38" y="28" width="52" height="36" rx="8" fill="none" stroke="#38d0e6" stroke-width="3" opacity=".85"/>
+      <rect x="22" y="38" width="56" height="38" rx="8" fill="url(#f40)"/><rect x="22" y="38" width="56" height="38" rx="8" fill="url(#sh40)"/>
+      <path d="M 44.6 49.3 Q 44.6 47.5 46.22 48.4 L 56.84 54.28 Q 58.1 55 56.84 55.72 L 46.22 61.6 Q 44.6 62.5 44.6 60.7 Z" fill="#ffffff"/>
+      <rect x="30" y="67" width="40" height="3.4" rx="1.7" fill="#ffffff" opacity=".35"/><rect x="30" y="67" width="23" height="3.4" rx="1.7" fill="#ffffff"/></g></svg></div><figcaption>32 PX</figcaption></figure>
+      </div>
+    </div>
+    <ul class="why"><li>Literally 'merged into one'</li><li>Light outlines keep it airy</li><li>Strong single focal point</li></ul>
+  </article>
+  <article class="card">
+    <h2>Glass</h2>
+    <p class="idea">A frosted glass front screen with colourful screens glowing through from behind.</p>
+    <div class="stage">
+      <div class="banner"><svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Glass banner">
+  <g transform="scale(3.2 1.8)"><defs><linearGradient id="b41" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b1d2c"/><stop offset="1" stop-color="#05080f"/></linearGradient></defs><rect width="100" height="100" fill="url(#b41)"/></g><rect width="320" height="180" fill="#000" opacity=".15"/>
+  <g transform="translate(12 27) scale(1.26)"><defs><filter id="bl41" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.6"/></filter>
+        <linearGradient id="gl41" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".34"/><stop offset="1" stop-color="#ffffff" stop-opacity=".12"/></linearGradient></defs>
+      <g filter="url(#bl41)"><g transform="rotate(-14 50 56)"><rect x="18" y="26" width="40" height="32" rx="8" fill="#ff8a5c"/></g><g transform="rotate(10 50 56)"><rect x="44" y="24" width="38" height="32" rx="8" fill="#8f6bff"/></g><g transform="rotate(0 50 56)"><rect x="30" y="52" width="40" height="24" rx="8" fill="#2fd0c8"/></g></g>
+      <rect x="20" y="32" width="60" height="42" rx="10" fill="url(#gl41)" stroke="#ffffff" stroke-opacity=".55" stroke-width="1.4"/>
+      <path d="M 44.24 44.92 Q 44.24 43 45.968 43.96 L 57.296 50.232 Q 58.64 51 57.296 51.768 L 45.968 58.04 Q 44.24 59 44.24 57.08 Z" fill="#ffffff"/>
+      <rect x="30" y="64" width="40" height="3.2" rx="1.6" fill="#ffffff" opacity=".3"/><rect x="30" y="64" width="22" height="3.2" rx="1.6" fill="#ffffff"/></g>
+  <text x="146" y="101" fill="#f6f7fb" font-family="Manrope, 'Helvetica Neue', Arial, sans-serif" font-size="31" font-weight="800" letter-spacing="-0.8">Lumen<tspan font-weight="300" fill="#e6e8f1">Play</tspan></text></svg></div>
+      <div class="icons">
+        <figure><div class="m circle"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="b42" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b1d2c"/><stop offset="1" stop-color="#05080f"/></linearGradient></defs><rect width="100" height="100" fill="url(#b42)"/><g transform="translate(5 5) scale(.9)"><defs><filter id="bl42" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.6"/></filter>
+        <linearGradient id="gl42" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".34"/><stop offset="1" stop-color="#ffffff" stop-opacity=".12"/></linearGradient></defs>
+      <g filter="url(#bl42)"><g transform="rotate(-14 50 56)"><rect x="18" y="26" width="40" height="32" rx="8" fill="#ff8a5c"/></g><g transform="rotate(10 50 56)"><rect x="44" y="24" width="38" height="32" rx="8" fill="#8f6bff"/></g><g transform="rotate(0 50 56)"><rect x="30" y="52" width="40" height="24" rx="8" fill="#2fd0c8"/></g></g>
+      <rect x="20" y="32" width="60" height="42" rx="10" fill="url(#gl42)" stroke="#ffffff" stroke-opacity=".55" stroke-width="1.4"/>
+      <path d="M 44.24 44.92 Q 44.24 43 45.968 43.96 L 57.296 50.232 Q 58.64 51 57.296 51.768 L 45.968 58.04 Q 44.24 59 44.24 57.08 Z" fill="#ffffff"/>
+      <rect x="30" y="64" width="40" height="3.2" rx="1.6" fill="#ffffff" opacity=".3"/><rect x="30" y="64" width="22" height="3.2" rx="1.6" fill="#ffffff"/></g></svg></div><figcaption>ROUND</figcaption></figure>
+        <figure><div class="m squircle"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="b43" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b1d2c"/><stop offset="1" stop-color="#05080f"/></linearGradient></defs><rect width="100" height="100" fill="url(#b43)"/><g transform="translate(5 5) scale(.9)"><defs><filter id="bl43" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.6"/></filter>
+        <linearGradient id="gl43" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".34"/><stop offset="1" stop-color="#ffffff" stop-opacity=".12"/></linearGradient></defs>
+      <g filter="url(#bl43)"><g transform="rotate(-14 50 56)"><rect x="18" y="26" width="40" height="32" rx="8" fill="#ff8a5c"/></g><g transform="rotate(10 50 56)"><rect x="44" y="24" width="38" height="32" rx="8" fill="#8f6bff"/></g><g transform="rotate(0 50 56)"><rect x="30" y="52" width="40" height="24" rx="8" fill="#2fd0c8"/></g></g>
+      <rect x="20" y="32" width="60" height="42" rx="10" fill="url(#gl43)" stroke="#ffffff" stroke-opacity=".55" stroke-width="1.4"/>
+      <path d="M 44.24 44.92 Q 44.24 43 45.968 43.96 L 57.296 50.232 Q 58.64 51 57.296 51.768 L 45.968 58.04 Q 44.24 59 44.24 57.08 Z" fill="#ffffff"/>
+      <rect x="30" y="64" width="40" height="3.2" rx="1.6" fill="#ffffff" opacity=".3"/><rect x="30" y="64" width="22" height="3.2" rx="1.6" fill="#ffffff"/></g></svg></div><figcaption>SQUIRCLE</figcaption></figure>
+        <figure><div class="m small"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="b44" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b1d2c"/><stop offset="1" stop-color="#05080f"/></linearGradient></defs><rect width="100" height="100" fill="url(#b44)"/><g transform="translate(5 5) scale(.9)"><defs><filter id="bl44" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.6"/></filter>
+        <linearGradient id="gl44" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".34"/><stop offset="1" stop-color="#ffffff" stop-opacity=".12"/></linearGradient></defs>
+      <g filter="url(#bl44)"><g transform="rotate(-14 50 56)"><rect x="18" y="26" width="40" height="32" rx="8" fill="#ff8a5c"/></g><g transform="rotate(10 50 56)"><rect x="44" y="24" width="38" height="32" rx="8" fill="#8f6bff"/></g><g transform="rotate(0 50 56)"><rect x="30" y="52" width="40" height="24" rx="8" fill="#2fd0c8"/></g></g>
+      <rect x="20" y="32" width="60" height="42" rx="10" fill="url(#gl44)" stroke="#ffffff" stroke-opacity=".55" stroke-width="1.4"/>
+      <path d="M 44.24 44.92 Q 44.24 43 45.968 43.96 L 57.296 50.232 Q 58.64 51 57.296 51.768 L 45.968 58.04 Q 44.24 59 44.24 57.08 Z" fill="#ffffff"/>
+      <rect x="30" y="64" width="40" height="3.2" rx="1.6" fill="#ffffff" opacity=".3"/><rect x="30" y="64" width="22" height="3.2" rx="1.6" fill="#ffffff"/></g></svg></div><figcaption>32 PX</figcaption></figure>
+      </div>
+    </div>
+    <ul class="why"><li>Most premium, matches the app's glass UI</li><li>Colour without noise</li><li>Glowing play is the focal point</li></ul>
+  </article>
+  <article class="card">
+    <h2>Mono</h2>
+    <p class="idea">The stack as clean single-colour outlines: the version for notifications and small spaces.</p>
+    <div class="stage">
+      <div class="banner"><svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Mono banner">
+  <g transform="scale(3.2 1.8)"><defs><linearGradient id="b45" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f3b4a"/><stop offset="1" stop-color="#071820"/></linearGradient></defs><rect width="100" height="100" fill="url(#b45)"/></g><rect width="320" height="180" fill="#000" opacity=".15"/>
+  <g transform="translate(12 27) scale(1.26)"><g fill="none" stroke="#ffffff" stroke-width="4" stroke-linejoin="round">
+        <g transform="translate(-9 -11) rotate(-12 50 56)" opacity=".45"><rect x="24" y="31" width="52" height="36" rx="8"/></g>
+        <g transform="translate(-4.5 -5.5) rotate(-5 50 56)" opacity=".75"><rect x="24" y="32" width="52" height="36" rx="8" fill="#0f3b4a"/></g>
+        <g transform="rotate(3 50 56)"><rect x="24" y="34" width="52" height="36" rx="8" fill="#0f3b4a"/></g></g>
+      <g transform="rotate(3 50 56)"><path d="M 44.96 46.68 Q 44.96 45 46.472 45.84 L 56.384 51.328 Q 57.56 52 56.384 52.672 L 46.472 58.16 Q 44.96 59 44.96 57.32 Z" fill="#ffffff"/></g></g>
+  <text x="146" y="101" fill="#f6f7fb" font-family="Manrope, 'Helvetica Neue', Arial, sans-serif" font-size="31" font-weight="800" letter-spacing="-0.8">Lumen<tspan font-weight="300" fill="#e6e8f1">Play</tspan></text></svg></div>
+      <div class="icons">
+        <figure><div class="m circle"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="b46" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f3b4a"/><stop offset="1" stop-color="#071820"/></linearGradient></defs><rect width="100" height="100" fill="url(#b46)"/><g transform="translate(5 5) scale(.9)"><g fill="none" stroke="#ffffff" stroke-width="4" stroke-linejoin="round">
+        <g transform="translate(-9 -11) rotate(-12 50 56)" opacity=".45"><rect x="24" y="31" width="52" height="36" rx="8"/></g>
+        <g transform="translate(-4.5 -5.5) rotate(-5 50 56)" opacity=".75"><rect x="24" y="32" width="52" height="36" rx="8" fill="#0f3b4a"/></g>
+        <g transform="rotate(3 50 56)"><rect x="24" y="34" width="52" height="36" rx="8" fill="#0f3b4a"/></g></g>
+      <g transform="rotate(3 50 56)"><path d="M 44.96 46.68 Q 44.96 45 46.472 45.84 L 56.384 51.328 Q 57.56 52 56.384 52.672 L 46.472 58.16 Q 44.96 59 44.96 57.32 Z" fill="#ffffff"/></g></g></svg></div><figcaption>ROUND</figcaption></figure>
+        <figure><div class="m squircle"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="b47" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f3b4a"/><stop offset="1" stop-color="#071820"/></linearGradient></defs><rect width="100" height="100" fill="url(#b47)"/><g transform="translate(5 5) scale(.9)"><g fill="none" stroke="#ffffff" stroke-width="4" stroke-linejoin="round">
+        <g transform="translate(-9 -11) rotate(-12 50 56)" opacity=".45"><rect x="24" y="31" width="52" height="36" rx="8"/></g>
+        <g transform="translate(-4.5 -5.5) rotate(-5 50 56)" opacity=".75"><rect x="24" y="32" width="52" height="36" rx="8" fill="#0f3b4a"/></g>
+        <g transform="rotate(3 50 56)"><rect x="24" y="34" width="52" height="36" rx="8" fill="#0f3b4a"/></g></g>
+      <g transform="rotate(3 50 56)"><path d="M 44.96 46.68 Q 44.96 45 46.472 45.84 L 56.384 51.328 Q 57.56 52 56.384 52.672 L 46.472 58.16 Q 44.96 59 44.96 57.32 Z" fill="#ffffff"/></g></g></svg></div><figcaption>SQUIRCLE</figcaption></figure>
+        <figure><div class="m small"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="b48" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f3b4a"/><stop offset="1" stop-color="#071820"/></linearGradient></defs><rect width="100" height="100" fill="url(#b48)"/><g transform="translate(5 5) scale(.9)"><g fill="none" stroke="#ffffff" stroke-width="4" stroke-linejoin="round">
+        <g transform="translate(-9 -11) rotate(-12 50 56)" opacity=".45"><rect x="24" y="31" width="52" height="36" rx="8"/></g>
+        <g transform="translate(-4.5 -5.5) rotate(-5 50 56)" opacity=".75"><rect x="24" y="32" width="52" height="36" rx="8" fill="#0f3b4a"/></g>
+        <g transform="rotate(3 50 56)"><rect x="24" y="34" width="52" height="36" rx="8" fill="#0f3b4a"/></g></g>
+      <g transform="rotate(3 50 56)"><path d="M 44.96 46.68 Q 44.96 45 46.472 45.84 L 56.384 51.328 Q 57.56 52 56.384 52.672 L 46.472 58.16 Q 44.96 59 44.96 57.32 Z" fill="#ffffff"/></g></g></svg></div><figcaption>32 PX</figcaption></figure>
+      </div>
+    </div>
+    <ul class="why"><li>Works in one colour (Android monochrome icons)</li><li>Crisp at 24 px</li><li>Pairs with any of the colour versions</li></ul>
+  </article></div>
+<h3>Side by side on a launcher row</h3>
+<div class="launcher"><div class="track"><figure><div class="lb"><svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Classic + play banner">
+  <g transform="scale(3.2 1.8)"><defs><linearGradient id="b49" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f3b4a"/><stop offset="1" stop-color="#071820"/></linearGradient></defs><rect width="100" height="100" fill="url(#b49)"/></g><rect width="320" height="180" fill="#000" opacity=".15"/>
+  <g transform="translate(12 27) scale(1.26)"><defs><linearGradient id="f49" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb35c"/><stop offset=".55" stop-color="#ff6f7d"/><stop offset="1" stop-color="#c04fd8"/></linearGradient><linearGradient id="sh49" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".42"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>
+      <g transform="rotate(-16 50 56)"><rect x="22" y="30" width="56" height="38" rx="8" fill="#3fb8c9" opacity=".32"/></g>
+      <g transform="rotate(-7 50 56)"><rect x="22" y="31" width="56" height="38" rx="8" fill="#52d1d9" opacity=".55"/></g>
+      <g transform="rotate(3 50 56)"><rect x="22" y="33" width="56" height="38" rx="8" fill="url(#f49)"/><rect x="22" y="33" width="56" height="38" rx="8" fill="url(#sh49)"/><path d="M 44.6 43.3 Q 44.6 41.5 46.22 42.4 L 56.84 48.28 Q 58.1 49 56.84 49.72 L 46.22 55.6 Q 44.6 56.5 44.6 54.7 Z" fill="#ffffff"/><rect x="30" y="62" width="40" height="3.4" rx="1.7" fill="#ffffff" opacity=".35"/><rect x="30" y="62" width="24" height="3.4" rx="1.7" fill="#ffffff"/></g></g>
+  <text x="146" y="101" fill="#f6f7fb" font-family="Manrope, 'Helvetica Neue', Arial, sans-serif" font-size="31" font-weight="800" letter-spacing="-0.8">Lumen<tspan font-weight="300" fill="#e6e8f1">Play</tspan></text></svg></div><figcaption>Classic + play</figcaption></figure><figure><div class="lb"><svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Spectrum banner">
+  <g transform="scale(3.2 1.8)"><defs><linearGradient id="b50" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#141b31"/><stop offset="1" stop-color="#070a14"/></linearGradient></defs><rect width="100" height="100" fill="url(#b50)"/></g><rect width="320" height="180" fill="#000" opacity=".15"/>
+  <g transform="translate(12 27) scale(1.26)"><defs><linearGradient id="g50" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d9e6ff"/></linearGradient></defs>
+      <g transform="rotate(-18 50 56)"><rect x="20" y="28" width="56" height="38" rx="8" fill="#ffb35c"/></g>
+      <g transform="rotate(-9 50 56)"><rect x="22" y="30" width="56" height="38" rx="8" fill="#9b7bff"/></g>
+      <g transform="rotate(0 50 56)"><rect x="24" y="32" width="56" height="38" rx="8" fill="#38d0e6"/></g>
+      <g transform="rotate(8 50 56)"><rect x="26" y="36" width="56" height="38" rx="8" fill="url(#g50)"/><path d="M 48.6 49.3 Q 48.6 47.5 50.22 48.4 L 60.84 54.28 Q 62.1 55 60.84 55.72 L 50.22 61.6 Q 48.6 62.5 48.6 60.7 Z" fill="#141b31"/></g></g>
+  <text x="146" y="101" fill="#f6f7fb" font-family="Manrope, 'Helvetica Neue', Arial, sans-serif" font-size="31" font-weight="800" letter-spacing="-0.8">Lumen<tspan font-weight="300" fill="#e6e8f1">Play</tspan></text></svg></div><figcaption>Spectrum</figcaption></figure><figure><div class="lb"><svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Fan banner">
+  <g transform="scale(3.2 1.8)"><defs><linearGradient id="b51" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#123c3f"/><stop offset="1" stop-color="#061719"/></linearGradient></defs><rect width="100" height="100" fill="url(#b51)"/></g><rect width="320" height="180" fill="#000" opacity=".15"/>
+  <g transform="translate(12 27) scale(1.26)"><defs><linearGradient id="f51" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb35c"/><stop offset=".55" stop-color="#ff6f7d"/><stop offset="1" stop-color="#c04fd8"/></linearGradient><linearGradient id="sh51" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".42"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>
+      <g transform="rotate(-22 50 88)"><rect x="31" y="26" width="38" height="52" rx="8" fill="#4fd1c5" opacity=".55"/></g>
+      <g transform="rotate(22 50 88)"><rect x="31" y="26" width="38" height="52" rx="8" fill="#7a9cff" opacity=".55"/></g>
+      <rect x="31" y="22" width="38" height="54" rx="8" fill="url(#f51)"/><rect x="31" y="22" width="38" height="54" rx="8" fill="url(#sh51)"/>
+      <path d="M 44.96 40.68 Q 44.96 39 46.472 39.84 L 56.384 45.328 Q 57.56 46 56.384 46.672 L 46.472 52.16 Q 44.96 53 44.96 51.32 Z" fill="#ffffff"/>
+      <rect x="37" y="66" width="26" height="3.2" rx="1.6" fill="#ffffff" opacity=".35"/><rect x="37" y="66" width="15" height="3.2" rx="1.6" fill="#ffffff"/></g>
+  <text x="146" y="101" fill="#f6f7fb" font-family="Manrope, 'Helvetica Neue', Arial, sans-serif" font-size="31" font-weight="800" letter-spacing="-0.8">Lumen<tspan font-weight="300" fill="#e6e8f1">Play</tspan></text></svg></div><figcaption>Fan</figcaption></figure><figure><div class="lb"><svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Depth banner">
+  <g transform="scale(3.2 1.8)"><defs><linearGradient id="b52" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1a1640"/><stop offset="1" stop-color="#08071a"/></linearGradient></defs><rect width="100" height="100" fill="url(#b52)"/></g><rect width="320" height="180" fill="#000" opacity=".15"/>
+  <g transform="translate(12 27) scale(1.26)"><defs><linearGradient id="f52" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb35c"/><stop offset=".55" stop-color="#ff6f7d"/><stop offset="1" stop-color="#c04fd8"/></linearGradient><linearGradient id="sh52" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".42"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>
+      <rect x="36" y="14" width="40" height="26" rx="6" fill="#6f7bff" opacity=".32"/>
+      <rect x="29" y="22" width="48" height="31" rx="7" fill="#8a8dff" opacity=".55"/>
+      <rect x="18" y="34" width="64" height="42" rx="9" fill="url(#f52)"/><rect x="18" y="34" width="64" height="42" rx="9" fill="url(#sh52)"/>
+      <path d="M 44.24 46.92 Q 44.24 45 45.968 45.96 L 57.296 52.232 Q 58.64 53 57.296 53.768 L 45.968 60.04 Q 44.24 61 44.24 59.08 Z" fill="#ffffff"/>
+      <rect x="27" y="67" width="46" height="3.6" rx="1.8" fill="#ffffff" opacity=".35"/><rect x="27" y="67" width="27" height="3.6" rx="1.8" fill="#ffffff"/></g>
+  <text x="146" y="101" fill="#f6f7fb" font-family="Manrope, 'Helvetica Neue', Arial, sans-serif" font-size="31" font-weight="800" letter-spacing="-0.8">Lumen<tspan font-weight="300" fill="#e6e8f1">Play</tspan></text></svg></div><figcaption>Depth</figcaption></figure><figure><div class="lb"><svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Continue banner">
+  <g transform="scale(3.2 1.8)"><defs><linearGradient id="b53" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0e2f3c"/><stop offset="1" stop-color="#061219"/></linearGradient></defs><rect width="100" height="100" fill="url(#b53)"/></g><rect width="320" height="180" fill="#000" opacity=".15"/>
+  <g transform="translate(12 27) scale(1.26)"><defs><linearGradient id="f53" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb35c"/><stop offset=".55" stop-color="#ff6f7d"/><stop offset="1" stop-color="#c04fd8"/></linearGradient><linearGradient id="sh53" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".42"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>
+      <rect x="26" y="14" width="48" height="22" rx="6" fill="#2f8fa3" opacity=".55"/><rect x="31" y="30" width="22" height="2.6" rx="1.3" fill="#ffffff" opacity=".7"/>
+      <rect x="22" y="28" width="56" height="26" rx="7" fill="#3fb8c9" opacity=".8"/><rect x="28" y="47" width="34" height="2.8" rx="1.4" fill="#ffffff" opacity=".85"/>
+      <rect x="18" y="44" width="64" height="38" rx="9" fill="url(#f53)"/><rect x="18" y="44" width="64" height="38" rx="9" fill="url(#sh53)"/>
+      <path d="M 44.96 54.68 Q 44.96 53 46.472 53.84 L 56.384 59.328 Q 57.56 60 56.384 60.672 L 46.472 66.16 Q 44.96 67 44.96 65.32 Z" fill="#ffffff"/>
+      <rect x="26" y="73" width="48" height="3.4" rx="1.7" fill="#ffffff" opacity=".35"/><rect x="26" y="73" width="18" height="3.4" rx="1.7" fill="#ffffff"/></g>
+  <text x="146" y="101" fill="#f6f7fb" font-family="Manrope, 'Helvetica Neue', Arial, sans-serif" font-size="31" font-weight="800" letter-spacing="-0.8">Lumen<tspan font-weight="300" fill="#e6e8f1">Play</tspan></text></svg></div><figcaption>Continue</figcaption></figure><figure><div class="lb"><svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Merge banner">
+  <g transform="scale(3.2 1.8)"><defs><linearGradient id="b54" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1b1430"/><stop offset="1" stop-color="#0a0714"/></linearGradient></defs><rect width="100" height="100" fill="url(#b54)"/></g><rect width="320" height="180" fill="#000" opacity=".15"/>
+  <g transform="translate(12 27) scale(1.26)"><defs><linearGradient id="f54" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb35c"/><stop offset=".55" stop-color="#ff6f7d"/><stop offset="1" stop-color="#c04fd8"/></linearGradient><linearGradient id="sh54" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".42"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>
+      <rect x="10" y="28" width="52" height="36" rx="8" fill="none" stroke="#ffb35c" stroke-width="3" opacity=".85"/>
+      <rect x="38" y="28" width="52" height="36" rx="8" fill="none" stroke="#38d0e6" stroke-width="3" opacity=".85"/>
+      <rect x="22" y="38" width="56" height="38" rx="8" fill="url(#f54)"/><rect x="22" y="38" width="56" height="38" rx="8" fill="url(#sh54)"/>
+      <path d="M 44.6 49.3 Q 44.6 47.5 46.22 48.4 L 56.84 54.28 Q 58.1 55 56.84 55.72 L 46.22 61.6 Q 44.6 62.5 44.6 60.7 Z" fill="#ffffff"/>
+      <rect x="30" y="67" width="40" height="3.4" rx="1.7" fill="#ffffff" opacity=".35"/><rect x="30" y="67" width="23" height="3.4" rx="1.7" fill="#ffffff"/></g>
+  <text x="146" y="101" fill="#f6f7fb" font-family="Manrope, 'Helvetica Neue', Arial, sans-serif" font-size="31" font-weight="800" letter-spacing="-0.8">Lumen<tspan font-weight="300" fill="#e6e8f1">Play</tspan></text></svg></div><figcaption>Merge</figcaption></figure><figure><div class="lb"><svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Glass banner">
+  <g transform="scale(3.2 1.8)"><defs><linearGradient id="b55" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b1d2c"/><stop offset="1" stop-color="#05080f"/></linearGradient></defs><rect width="100" height="100" fill="url(#b55)"/></g><rect width="320" height="180" fill="#000" opacity=".15"/>
+  <g transform="translate(12 27) scale(1.26)"><defs><filter id="bl55" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.6"/></filter>
+        <linearGradient id="gl55" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".34"/><stop offset="1" stop-color="#ffffff" stop-opacity=".12"/></linearGradient></defs>
+      <g filter="url(#bl55)"><g transform="rotate(-14 50 56)"><rect x="18" y="26" width="40" height="32" rx="8" fill="#ff8a5c"/></g><g transform="rotate(10 50 56)"><rect x="44" y="24" width="38" height="32" rx="8" fill="#8f6bff"/></g><g transform="rotate(0 50 56)"><rect x="30" y="52" width="40" height="24" rx="8" fill="#2fd0c8"/></g></g>
+      <rect x="20" y="32" width="60" height="42" rx="10" fill="url(#gl55)" stroke="#ffffff" stroke-opacity=".55" stroke-width="1.4"/>
+      <path d="M 44.24 44.92 Q 44.24 43 45.968 43.96 L 57.296 50.232 Q 58.64 51 57.296 51.768 L 45.968 58.04 Q 44.24 59 44.24 57.08 Z" fill="#ffffff"/>
+      <rect x="30" y="64" width="40" height="3.2" rx="1.6" fill="#ffffff" opacity=".3"/><rect x="30" y="64" width="22" height="3.2" rx="1.6" fill="#ffffff"/></g>
+  <text x="146" y="101" fill="#f6f7fb" font-family="Manrope, 'Helvetica Neue', Arial, sans-serif" font-size="31" font-weight="800" letter-spacing="-0.8">Lumen<tspan font-weight="300" fill="#e6e8f1">Play</tspan></text></svg></div><figcaption>Glass</figcaption></figure><figure><div class="lb"><svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Mono banner">
+  <g transform="scale(3.2 1.8)"><defs><linearGradient id="b56" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f3b4a"/><stop offset="1" stop-color="#071820"/></linearGradient></defs><rect width="100" height="100" fill="url(#b56)"/></g><rect width="320" height="180" fill="#000" opacity=".15"/>
+  <g transform="translate(12 27) scale(1.26)"><g fill="none" stroke="#ffffff" stroke-width="4" stroke-linejoin="round">
+        <g transform="translate(-9 -11) rotate(-12 50 56)" opacity=".45"><rect x="24" y="31" width="52" height="36" rx="8"/></g>
+        <g transform="translate(-4.5 -5.5) rotate(-5 50 56)" opacity=".75"><rect x="24" y="32" width="52" height="36" rx="8" fill="#0f3b4a"/></g>
+        <g transform="rotate(3 50 56)"><rect x="24" y="34" width="52" height="36" rx="8" fill="#0f3b4a"/></g></g>
+      <g transform="rotate(3 50 56)"><path d="M 44.96 46.68 Q 44.96 45 46.472 45.84 L 56.384 51.328 Q 57.56 52 56.384 52.672 L 46.472 58.16 Q 44.96 59 44.96 57.32 Z" fill="#ffffff"/></g></g>
+  <text x="146" y="101" fill="#f6f7fb" font-family="Manrope, 'Helvetica Neue', Arial, sans-serif" font-size="31" font-weight="800" letter-spacing="-0.8">Lumen<tspan font-weight="300" fill="#e6e8f1">Play</tspan></text></svg></div><figcaption>Mono</figcaption></figure></div></div>
+</div></body></html>

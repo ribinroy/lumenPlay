@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="512" height="512" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><radialGradient id="ob11" cx=".5" cy=".45" r=".8"><stop offset="0" stop-color="#16233f"/><stop offset="1" stop-color="#05080f"/></radialGradient></defs><rect width="100" height="100" fill="url(#ob11)"/><g transform="translate(5 5) scale(.9)"><defs>
+        <radialGradient id="oo11" cx=".38" cy=".34" r=".72"><stop offset="0" stop-color="#ffffff"/><stop offset=".28" stop-color="#ffe9b8"/><stop offset=".62" stop-color="#ff9b6a"/><stop offset="1" stop-color="#b8337a"/></radialGradient>
+        <radialGradient id="oh11" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffb07a" stop-opacity=".55"/><stop offset="1" stop-color="#ff7a7a" stop-opacity="0"/></radialGradient>
+        <linearGradient id="or11" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#9fd8ff" stop-opacity="0"/><stop offset=".25" stop-color="#cfeaff"/><stop offset=".75" stop-color="#ffffff"/><stop offset="1" stop-color="#9fd8ff" stop-opacity="0"/></linearGradient></defs>
+      <circle cx="50" cy="50" r="40" fill="url(#oh11)"/>
+      <path d="M 12 56 A 40 11 -14 0 1 88 44" fill="none" stroke="#9fd8ff" stroke-opacity=".35" stroke-width="2.2"/>
+      <circle cx="50" cy="50" r="24" fill="url(#oo11)"/>
+      <path d="M 12 56 A 40 11 -14 0 0 88 44" fill="none" stroke="url(#or11)" stroke-width="3"/></g></svg>

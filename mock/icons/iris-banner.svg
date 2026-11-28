@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="640" height="360" viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Iris banner">
+  <g transform="scale(3.2 1.8)"><defs><radialGradient id="ib6" cx=".5" cy=".5" r=".75"><stop offset="0" stop-color="#1d1a12"/><stop offset="1" stop-color="#090806"/></radialGradient></defs><rect width="100" height="100" fill="url(#ib6)"/></g>
+  <rect width="320" height="180" fill="#000" opacity=".18"/>
+  <g transform="translate(12 27) scale(1.26)"><defs><clipPath id="ic6"><circle cx="50" cy="50" r="38"/></clipPath>
+        <radialGradient id="ig6" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#fff2cf"/><stop offset="1" stop-color="#ffe0a0"/></radialGradient></defs>
+        <g clip-path="url(#ic6)"><path d="M 50 38 L 60.39 44 L 100.88 81.8 L 102.98 21.83 Z" fill="#ffd27a" stroke="#1a140a" stroke-width="1.2" stroke-linejoin="round"/><path d="M 60.39 44 L 60.39 56 L 47.91 109.96 L 100.88 81.8 Z" fill="#ffbf5a" stroke="#1a140a" stroke-width="1.2" stroke-linejoin="round"/><path d="M 60.39 56 L 50 62 L -2.98 78.17 L 47.91 109.96 Z" fill="#f7a64a" stroke="#1a140a" stroke-width="1.2" stroke-linejoin="round"/><path d="M 50 62 L 39.61 56 L -0.88 18.2 L -2.98 78.17 Z" fill="#ee8c45" stroke="#1a140a" stroke-width="1.2" stroke-linejoin="round"/><path d="M 39.61 56 L 39.61 44 L 52.09 -9.96 L -0.88 18.2 Z" fill="#f7a64a" stroke="#1a140a" stroke-width="1.2" stroke-linejoin="round"/><path d="M 39.61 44 L 50 38 L 102.98 21.83 L 52.09 -9.96 Z" fill="#ffbf5a" stroke="#1a140a" stroke-width="1.2" stroke-linejoin="round"/></g>
+        <circle cx="50" cy="50" r="38" fill="none" stroke="#ffe3a8" stroke-opacity=".55" stroke-width="1.6"/>
+        <circle cx="50" cy="50" r="11.6" fill="url(#ig6)"/></g>
+  <text x="146" y="101" fill="#f6f7fb" font-family="Manrope, 'Helvetica Neue', Arial, sans-serif" font-size="31" font-weight="800" letter-spacing="-0.8">Lumen<tspan font-weight="300" fill="#e6e8f1">Play</tspan></text>
+</svg>
