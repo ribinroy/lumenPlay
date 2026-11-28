@@ -375,11 +375,32 @@ fun HomeScreen(
 
     // Focus entering Home from nowhere (a D-pad press that beats the restore after Back)
     // goes to the active row's card, never to the top nav.
-    val enterRow by rememberUpdatedState(rows.getOrNull(activeRow)?.key)
+    // Only a row whose focus target is attached: a loading row's placeholder, or a loaded
+    // row's current card once its LazyRow has laid it out. Right after a row's cards arrive
+    // (its focused placeholder just left) the card isn't composed yet — handing Compose that
+    // unattached requester crashed the app ("FocusRequester is not initialized"); cancel
+    // instead, and the rows-changed effect below focuses the card a frame later.
+    val enterRow by rememberUpdatedState(rows.getOrNull(activeRow))
+    val pendingNow by rememberUpdatedState(pending)
+    fun focusReady(row: HomeRow): Boolean {
+        if (row.key in pendingNow) return true
+        val st = listStates[row.key] ?: return false
+        val want = indexIn(row)
+        return st.layoutInfo.visibleItemsInfo.any { it.index == want }
+    }
     Box(
         Modifier
             .fillMaxSize()
-            .focusProperties { enter = { enterRow?.let(::requester) ?: FocusRequester.Default } }
+            .focusProperties {
+                enter = {
+                    val row = enterRow
+                    when {
+                        row == null -> FocusRequester.Default
+                        focusReady(row) -> requester(row.key)
+                        else -> FocusRequester.Cancel
+                    }
+                }
+            }
             .focusGroup(),
     ) {
         Deferred { AmbientGlow(ambient, Modifier.fillMaxSize()) }
