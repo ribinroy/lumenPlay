@@ -15,6 +15,12 @@ import com.ribin.lumenplay.core.link.LinkTrust
 import com.ribin.lumenplay.core.link.toLinkedServers
 import com.ribin.lumenplay.core.store.ServerStore
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
+import com.ribin.lumenplay.core.ArtworkUrls
+import com.ribin.lumenplay.core.library.HomeSnapshot
+import com.ribin.lumenplay.core.link.HomeLink
+import com.ribin.lumenplay.core.resume.HomeView
 import java.security.MessageDigest
 
 /**
@@ -33,12 +39,15 @@ class ServerLinkProvider : ContentProvider() {
     override fun onCreate(): Boolean = true
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
-        if (method != LinkContract.METHOD_GET_SERVERS && method != LinkContract.METHOD_SERVER_KEYS) return null
+        if (method != LinkContract.METHOD_GET_SERVERS && method != LinkContract.METHOD_SERVER_KEYS &&
+            method != HomeLink.METHOD_GET_HOME
+        ) return null
         val uid = Binder.getCallingUid()
         if (!callerIsTrusted(uid)) {
             if (BuildConfig.DEV_LOGS) Log.w(TAG, "refused server link for uid $uid")
             throw SecurityException("Not allowed")
         }
+        if (method == HomeLink.METHOD_GET_HOME) return home(extras)
         // Our own store, not the app graph: a provider call can arrive while
         // Application.onCreate (which builds the graph) is still running on the main thread.
         val store = store ?: return null
@@ -54,6 +63,44 @@ class ServerLinkProvider : ContentProvider() {
         return Bundle().apply {
             putInt(LinkContract.KEY_VERSION, LinkContract.VERSION)
             putString(LinkContract.KEY_PAYLOAD, LinkCodec.encode(payload))
+        }
+    }
+
+    /**
+     * LumenTV's Home: our Continue Watching + Recently Added, composed exactly like our own
+     * Home. Saved Home (disk cache, as fresh as our last load) when it is at most
+     * [HomeLink.EXTRA_MAX_AGE_MS] old; otherwise just those two rows live (not cached — the
+     * cache holds the whole Home). Binder thread: blocking is fine; bounded by [HOME_TIMEOUT_MS].
+     */
+    private fun home(extras: Bundle?): Bundle? {
+        val app = context?.applicationContext as? com.ribin.lumenplay.LumenPlayApp ?: return null
+        val maxAge = extras?.getLong(HomeLink.EXTRA_MAX_AGE_MS, HomeLink.DEFAULT_MAX_AGE_MS) ?: HomeLink.DEFAULT_MAX_AGE_MS
+        val json = runBlocking {
+            withTimeoutOrNull(HOME_TIMEOUT_MS) {
+                val graph = app.graphReady.await()
+                val servers = graph.serverStore.servers.first()
+                if (servers.isEmpty) return@withTimeoutOrNull HomeLink.encode(HomeSnapshot(emptyList())) { _, _, _, _ -> null }
+                val tag = servers.sessions.joinToString(",") { "${it.server.kind}:${it.server.id}" } + "|" + servers.profileId
+                val now = System.currentTimeMillis()
+                val cached = graph.homeCache.read(tag)?.takeIf { now - it.loadedAtMs in 0..maxAge }
+                val (raw, config) = if (cached != null) cached to graph.homeRowsStore.config.first()
+                else graph.homeRepository.load(graph.sources(servers), HomeLink.LIVE_CONFIG) to HomeLink.LIVE_CONFIG
+                graph.resume.awaitLoaded()
+                val settings = graph.settingsStore.read()
+                if (settings.home.watchedAnywhere) graph.watchedLookup.use(tag)
+                val snap = HomeView.compose(
+                    raw, graph.resume.book.value, config, settings.home.watchedAnywhere,
+                    graph.watchedLookup.found.value, servers.sessions.map { it.server },
+                )
+                val sessions = servers.sessions.associateBy { it.server.kind to it.server.id }
+                HomeLink.encode(snap) { item, art, w, h ->
+                    sessions[item.server.kind to item.server.id]?.let { ArtworkUrls.request(it, art, w, h)?.url }
+                }
+            }
+        } ?: return null
+        return Bundle().apply {
+            putInt(LinkContract.KEY_VERSION, HomeLink.VERSION)
+            putString(HomeLink.KEY_PAYLOAD, json)
         }
     }
 
@@ -73,6 +120,7 @@ class ServerLinkProvider : ContentProvider() {
 
     companion object {
         private const val TAG = "ServerLink"
+        private const val HOME_TIMEOUT_MS = 25_000L
 
         /** SHA-256 (hex) of each current signer of [pkg]; empty if unknown. */
         fun signerDigests(pm: PackageManager, pkg: String): List<String> = runCatching {

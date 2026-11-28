@@ -41,6 +41,9 @@ class ResumeStore(context: Context, private val scope: CoroutineScope) {
 
     init { load(file) }
 
+    /** Suspends until the book has been read from disk (the LumenTV Home link reads it cold). */
+    suspend fun awaitLoaded() = loaded.await()
+
     /** Debug demo mode: an empty book that is never loaded from or written to disk. */
     @Volatile private var memoryOnly = false
 

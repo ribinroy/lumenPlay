@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.delay
 import com.ribin.lumenplay.core.library.HomeRowKind
+import com.ribin.lumenplay.core.resume.HomeView
 import com.ribin.lumenplay.core.resume.WatchedAnywhere
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -114,9 +115,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             // (local resume memory may hold titles of a hidden server: they're filtered out too)
             // "Watched on any server counts as watched": then drop / mark what any copy has watched
             combine(raw, graph.resume.book, shown, graph.watchedLookup.found, watchedAnywhere) { r, b, sh, found, anywhere ->
-                r.snap?.let { b.overlay(it, continueWatchingAt(it)) }
-                    ?.let { if (anywhere) WatchedAnywhere.overlay(it, found, b) else it }
-                    ?.let { if (sh == null) it else it.onlyFrom(sh) } to r.pending
+                r.snap?.let { HomeView.compose(it, b, config, anywhere, found, sh) } to r.pending
             }.collect { (snap, pending) ->
                 graph.snapshot.value = snap
                 _state.update { it.copy(snapshot = snap, pending = pending) }
@@ -187,11 +186,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Where Continue Watching goes among [snap]'s rows (configured order), or null if it is off. */
-    private fun continueWatchingAt(snap: HomeSnapshot): Int? {
-        val keys = config.enabledKeys(snap.libraries)
-        val at = keys.indexOf(HomeRowKeys.CONTINUE_WATCHING).takeIf { it >= 0 } ?: return null
-        return snap.rows.count { r -> keys.indexOf(r.key).let { it in 0 until at } }
-    }
+    private fun continueWatchingAt(snap: HomeSnapshot): Int? = HomeView.continueWatchingAt(snap, config)
 
     private fun tag(s: StoredServers) = s.sessions.joinToString(",") { "${it.server.kind}:${it.server.id}" } + "|" + s.profileId
 
