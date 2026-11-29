@@ -130,7 +130,20 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             apply(reset = false)
             loadGenres()
         }
+        // a watched state written from a card menu: the cached grids' copies change in place
+        viewModelScope.launch(Dispatchers.Default) {
+            graph.watched.changes.collect { c ->
+                BrowseCache.pagers().forEach { it.apply(c) }
+                val p = pager ?: return@collect
+                val list = p.titles
+                _state.update { if (it.titles === list) it else it.copy(titles = list) }
+            }
+        }
     }
+
+    /** Card menu "Mark as watched / unwatched" (Jellyfin / Emby); [onFailed] = the server refused it. */
+    fun setWatched(item: com.ribin.lumenplay.core.model.MediaItem, played: Boolean, onFailed: () -> Unit) =
+        graph.watched.request(item, played, onFailed)
 
     /** Home's snapshot already listed the libraries; otherwise ask every server. */
     private suspend fun libraries(): List<Library> {
@@ -218,7 +231,7 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             if (BuildConfig.DEV_LOGS) Log.i(TAG, "${kind.name} page: ${list.size} titles (exhausted=${p.exhausted}) in ${SystemClock.elapsedRealtime() - t0} ms")
             _state.update {
                 it.copy(
-                    titles = list,
+                    titles = p.titles, // = list, or newer (a watched change applied meanwhile)
                     exhausted = p.exhausted,
                     loading = false,
                     offline = list.isEmpty() && p.failedStreams.isNotEmpty(),
@@ -282,6 +295,10 @@ object BrowseCache {
         map[key]?.takeIf { now - it.at < TTL_MS && it.pager.failedStreams.isEmpty() }?.let { return it.pager }
         return create().also { map[key] = Entry(it, now) }
     }
+
+    /** Every cached pager (a watched change is applied to all of them). */
+    @Synchronized
+    fun pagers(): List<LibraryPager> = map.values.map { it.pager }
 
     @Synchronized
     fun drop(pager: LibraryPager) {

@@ -140,12 +140,24 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 if (sources.size > 1) graph.watchedLookup.lookUp(tag(s), candidates, sources)
             }
         }
+        // a watched state written from a card menu (here or on another screen): the cards
+        // showing it change at once, then the rows reload (Continue Watching / Up Next move)
+        viewModelScope.launch {
+            graph.watched.changes.collect { c ->
+                raw.update { r -> r.snap?.let { r.copy(snap = com.ribin.lumenplay.core.library.WatchedEdit.apply(c, it)) } ?: r }
+                load()
+            }
+        }
         // Settings → Home (Up Next look-back / rewatching) changes what the servers return
         viewModelScope.launch {
             graph.settingsStore.state.map { it.home.nextUpMaxDays to it.home.nextUpRewatching }
                 .distinctUntilChanged().drop(1).collect { load() }
         }
     }
+
+    /** Card menu "Mark as watched / unwatched" (Jellyfin / Emby); [onFailed] = the server refused it. */
+    fun setWatched(item: com.ribin.lumenplay.core.model.MediaItem, played: Boolean, onFailed: () -> Unit) =
+        graph.watched.request(item, played, onFailed)
 
     /** Called while Home is RESUMED: reload when older than [maxAgeMs]. */
     fun refreshIfStale(maxAgeMs: Long) {

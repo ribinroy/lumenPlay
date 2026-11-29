@@ -84,6 +84,15 @@ interface LibrarySource {
     /** This server's titles that match any of [entries] (GUID / provider ids); any order. */
     suspend fun matchWatchlist(entries: List<WatchlistEntry>): Result<List<MediaItem>> = Result.success(emptyList())
 
+    // ---- the one write: watched state (card menu) --------------------------------------
+
+    /**
+     * Mark [item] (a movie, episode or show of this server) watched / unwatched. Only
+     * Jellyfin / Emby implement it; Plex stays read-only (GET only), so the default fails.
+     */
+    suspend fun setPlayed(item: MediaItem, played: Boolean): Result<Unit> =
+        Result.failure(com.ribin.lumenplay.core.model.WriteDisabledException("${server.kind} is read-only"))
+
     companion object {
         const val SEARCH_LIMIT = 20
     }
@@ -352,6 +361,12 @@ class JellyfinLibrarySource(
     override suspend fun details(id: String) = client.item(session, id)
 
     override suspend fun children(parentId: String) = client.children(session, parentId)
+
+    override suspend fun setPlayed(item: MediaItem, played: Boolean): Result<Unit> {
+        if (!capabilities.canWrite) return Result.failure(com.ribin.lumenplay.core.model.WriteDisabledException("${server.kind} writes are off"))
+        if (item.server.kind != server.kind || item.server.id != server.id) return Result.failure(IllegalArgumentException("not this server's item"))
+        return client.setPlayed(session, item.id, played)
+    }
 
     override suspend fun findSame(item: MediaItem): Result<List<MediaItem>> {
         val types = when (item.type) {

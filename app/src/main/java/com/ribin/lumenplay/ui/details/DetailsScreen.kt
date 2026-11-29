@@ -87,6 +87,15 @@ import com.ribin.lumenplay.ui.components.TechChip
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.components.VersionChip
 import com.ribin.lumenplay.ui.nav.Routes
+import com.ribin.lumenplay.ui.components.CardMenu
+import com.ribin.lumenplay.ui.components.CardMenuRules
+import com.ribin.lumenplay.ui.components.MenuId
+import com.ribin.lumenplay.ui.components.MenuPlace
+import com.ribin.lumenplay.ui.components.Notice
+import com.ribin.lumenplay.ui.components.menuOptions
+import com.ribin.lumenplay.ui.components.rememberNotice
+import com.ribin.lumenplay.core.library.MergedTitle
+import androidx.activity.compose.BackHandler
 import com.ribin.lumenplay.ui.theme.Grid
 import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.ui.theme.LocalLightweight
@@ -119,6 +128,12 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
     val display = LocalAppSettings.current.display
     val primaryFocus = remember { FocusRequester() }
     var pageHasFocus by remember { mutableStateOf(false) }
+    // episode card long press → card menu; focus returns to [menuReturn] (on that card) after
+    var menuFor by remember { mutableStateOf<MediaItem?>(null) }
+    var menuFromKey by remember { mutableStateOf<String?>(null) }
+    val menuReturn = remember { FocusRequester() }
+    var notice by rememberNotice()
+    val onEpisodeLongPress = remember { { e: MediaItem -> menuFromKey = e.key; menuFor = e } }
 
     val backdropIn = remember { Animatable(0f) }
     val crossfading = remember { mutableStateOf(false) }
@@ -212,12 +227,42 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
             if (ui.playTarget == null && ui.loading) ButtonsSkeleton(Modifier.padding(start = Grid.EdgeX, top = 19.dp))
             else Actions(ui, primaryFocus, play, Modifier.padding(start = Grid.EdgeX, top = 19.dp))
             if (ui.versions.size > 1) Versions(ui, vm, Modifier.padding(start = Grid.EdgeX, top = 20.dp))
-            if (ui.episodes.isNotEmpty()) Episodes(ui, play, Modifier.padding(top = 18.dp))
+            if (ui.episodes.isNotEmpty()) Episodes(ui, play, onEpisodeLongPress, menuFromKey, menuReturn, Modifier.padding(top = 18.dp))
             else if (ui.loading && item.type.hasEpisodes()) EpisodesSkeleton(Modifier.padding(top = 18.dp))
             val cast = item.people.take(16)
             if (cast.isNotEmpty()) Cast(item, cast, Modifier.padding(top = 16.dp))
             else if (ui.loading) CastSkeleton(Modifier.padding(top = 16.dp))
         } } }
+        }
+
+        Notice(notice)
+
+        // long press on an episode card: the card menu (no "Details": this is the page)
+        menuFor?.let { e ->
+            val canWrite = Routes.serverKey(e.server) in ui.writable
+            val options = menuOptions(CardMenuRules.entries(e, MenuPlace.EPISODES, canWrite)) { id ->
+                menuFor = null
+                when (id) {
+                    MenuId.RESUME -> play(e, e.resumePositionMs)
+                    MenuId.PLAY, MenuId.START -> play(e, 0L)
+                    MenuId.WATCHED, MenuId.UNWATCHED ->
+                        vm.setWatched(e, id == MenuId.WATCHED) { notice = CardMenuRules.WRITE_FAILED }
+                    MenuId.DETAILS, MenuId.OPEN, MenuId.READONLY -> Unit
+                }
+            }
+            CardMenu(remember(e) { MergedTitle(e) }, options, onDismiss = { menuFor = null })
+        }
+    }
+    BackHandler(enabled = menuFor != null) { menuFor = null }
+    // the menu closed: focus goes back to the episode card it was opened on
+    var menuWasOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(menuFor) {
+        if (menuFor != null) { menuWasOpen = true; return@LaunchedEffect }
+        if (!menuWasOpen) return@LaunchedEffect
+        menuWasOpen = false
+        repeat(10) {
+            withFrameNanos { }
+            if (runCatching { menuReturn.requestFocus() }.isSuccess) return@LaunchedEffect
         }
     }
     // primary action focused immediately (no wait for the entry animation)
@@ -507,7 +552,15 @@ private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun Episodes(ui: DetailsUiState, onPlay: (MediaItem, Long) -> Unit, modifier: Modifier) {
+private fun Episodes(
+    ui: DetailsUiState,
+    onPlay: (MediaItem, Long) -> Unit,
+    onLongPress: (MediaItem) -> Unit,
+    /** The card the menu was opened on, and the requester that brings focus back to it. */
+    menuFromKey: String?,
+    menuReturn: FocusRequester,
+    modifier: Modifier,
+) {
     // open the row at the episode being looked at / played next
     val current = ui.playTarget?.takeIf { it.type == MediaType.EPISODE } ?: ui.item
     val start = ui.episodes.indexOfFirst { it.key == current?.key }.coerceAtLeast(0)
@@ -531,11 +584,14 @@ private fun Episodes(ui: DetailsUiState, onPlay: (MediaItem, Long) -> Unit, modi
                 PosterCard(
                     item = e, style = CardStyle.LANDSCAPE, height = epH, showBadge = false,
                     watchedOn = ui.episodeWatchedOn[e.key].orEmpty(),
-                    modifier = if (e.key == current?.key) Modifier.focusRequester(currentReq) else Modifier,
+                    modifier = (if (e.key == current?.key) Modifier.focusRequester(currentReq) else Modifier)
+                        .then(if (e.key == menuFromKey) Modifier.focusRequester(menuReturn) else Modifier),
                     label = e.title.ifBlank { Format.episodeCode(e) ?: "" },
                     subLabel = listOfNotNull(Format.episodeCode(e), Format.runtime(e.durationMs)).joinToString(" · "),
                     // an episode tile is an implicit "play": Settings → Resume decides (may ask)
                     onClick = { onPlay(e, if (e.resumePositionMs > 0L && !e.played) Routes.POS_AUTO else 0L) },
+                    // hold OK: the card menu (Resume / Play / Play from start / Mark as watched)
+                    onLongPress = { onLongPress(e) },
                 )
             }
         }

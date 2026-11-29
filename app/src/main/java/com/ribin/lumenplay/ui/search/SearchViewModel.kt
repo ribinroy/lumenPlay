@@ -13,6 +13,7 @@ import com.ribin.lumenplay.core.library.LibrarySource
 import com.ribin.lumenplay.core.library.PersonResult
 import com.ribin.lumenplay.core.library.SearchGroups
 import com.ribin.lumenplay.core.library.SearchRepository
+import com.ribin.lumenplay.core.library.WatchedEdit
 import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.ui.components.HeaderUser
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +37,8 @@ data class SearchUiState(
     val personResults: SearchGroups? = null,
     val recent: List<String> = emptyList(),
     val users: List<HeaderUser> = emptyList(),
+    /** Which servers can take writes (card menu "Mark as watched"), by server key. */
+    val writable: Set<String> = emptySet(),
 )
 
 /**
@@ -66,12 +69,28 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             val servers = graph.serverStore.servers.first()
             sources = graph.sources(servers)
             _state.update {
-                it.copy(users = servers.users.map { (server, user) -> HeaderUser(server, user) })
+                it.copy(
+                    users = servers.users.map { (server, user) -> HeaderUser(server, user) },
+                    writable = servers.writable.map { s -> com.ribin.lumenplay.ui.nav.Routes.serverKey(s) }.toSet(),
+                )
             }
             // a query typed before the sources were ready
             if (_state.value.query.isNotBlank()) schedule(_state.value.query, 0L)
         }
+        // a watched state written from a card menu: the result cards (and cached answers) change in place
+        viewModelScope.launch {
+            graph.watched.changes.collect { c ->
+                _state.update {
+                    it.copy(results = WatchedEdit.apply(c, it.results), personResults = it.personResults?.let { g -> WatchedEdit.apply(c, g) })
+                }
+                cache.snapshot().forEach { (k, v) -> val u = WatchedEdit.apply(c, v); if (u !== v) cache.put(k, u) }
+            }
+        }
     }
+
+    /** Card menu "Mark as watched / unwatched" (Jellyfin / Emby); [onFailed] = the server refused it. */
+    fun setWatched(item: com.ribin.lumenplay.core.model.MediaItem, played: Boolean, onFailed: () -> Unit) =
+        graph.watched.request(item, played, onFailed)
 
     fun type(c: Char) = setQuery(_state.value.query + c)
     fun backspace() = setQuery(_state.value.query.dropLast(1))

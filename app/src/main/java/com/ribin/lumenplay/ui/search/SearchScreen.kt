@@ -72,6 +72,15 @@ import com.ribin.lumenplay.core.library.PersonResult
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.ui.components.AmbientGlow
+import com.ribin.lumenplay.ui.components.CardMenu
+import com.ribin.lumenplay.ui.components.CardMenuRules
+import com.ribin.lumenplay.ui.components.MenuId
+import com.ribin.lumenplay.ui.components.MenuPlace
+import com.ribin.lumenplay.ui.components.Notice
+import com.ribin.lumenplay.ui.components.menuOptions
+import com.ribin.lumenplay.ui.components.rememberNotice
+import com.ribin.lumenplay.ui.nav.Routes
+import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.ui.components.CardColors
 import com.ribin.lumenplay.ui.components.HeaderLogo
 import com.ribin.lumenplay.ui.components.LocalNavSound
@@ -146,6 +155,7 @@ fun SearchScreen(
     vm: SearchViewModel,
     onOpenDetails: (MergedTitle) -> Unit,
     onOpenTab: (NavTab) -> Unit,
+    onPlay: (MediaItem, Long) -> Unit = { _, _ -> },
 ) {
     val ui by vm.state.collectAsState()
     val sound = LocalNavSound.current
@@ -167,6 +177,8 @@ fun SearchScreen(
     var kbHasFocus by remember { mutableStateOf(false) }
     var resultsHaveFocus by remember { mutableStateOf(false) }
     var imeActive by remember { mutableStateOf(false) }
+    var menuFor by remember { mutableStateOf<MergedTitle?>(null) }
+    var notice by rememberNotice()
 
     var activeRowKey by remember { mutableStateOf(vm.focusedRowKey) }
     val activeRow = rows.indexOfFirst { it.key == activeRowKey }.let { if (it < 0) 0 else it }
@@ -236,7 +248,8 @@ fun SearchScreen(
     var navHasFocus by remember { mutableStateOf(false) }
     LaunchedEffect(rows) {
         withFrameNanos { }
-        if (!kbHasFocus && !resultsHaveFocus && !navHasFocus && !imeActive && ui.person == null) focusKb()
+        // (not while the card menu is up: a watched change re-builds the rows under it)
+        if (!kbHasFocus && !resultsHaveFocus && !navHasFocus && !imeActive && ui.person == null && menuFor == null) focusKb()
     }
 
     // keyboard D-pad routing (by hand: deterministic, never escapes into results / nav)
@@ -324,6 +337,20 @@ fun SearchScreen(
     val onColor = remember { { k: String, c: Color -> if (k == focusedKey) ambientWanted = c; Unit } }
     val onOpenTitle = remember { { t: MergedTitle -> vm.commitRecent(); TitleIndex.put(t); openNow(t) } }
     val onOpenPerson = remember { { p: PersonResult -> vm.commitRecent(); vm.openPerson(p) } }
+    val onLongPress = remember { { t: MergedTitle -> menuFor = t } }
+    BackHandler(enabled = menuFor != null) { menuFor = null }
+    // the menu closed: focus goes back to the card it was opened on
+    var menuWasOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(menuFor) {
+        if (menuFor != null) { menuWasOpen = true; return@LaunchedEffect }
+        if (!menuWasOpen) return@LaunchedEffect
+        menuWasOpen = false
+        repeat(20) {
+            withFrameNanos { }
+            if (resultsHaveFocus) return@LaunchedEffect
+            rows.getOrNull(activeRow)?.let { runCatching { rowReq(it.key).requestFocus() } }
+        }
+    }
 
     // person mode: Back returns to the results, on the person who was picked
     var backToPeople by remember { mutableStateOf(false) }
@@ -358,7 +385,7 @@ fun SearchScreen(
             // physical keyboards / `adb shell input text` type anywhere on the screen
             .onPreviewKeyEvent { e ->
                 val ev = e.nativeKeyEvent
-                if (imeActive || ev.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
+                if (imeActive || menuFor != null || ev.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
                 when {
                     ev.keyCode == KeyEvent.KEYCODE_DEL -> { vm.backspace(); true }
                     else -> {
@@ -498,7 +525,7 @@ fun SearchScreen(
                                     onFocusIndex = { i, t -> onFocusIndex(row, i, t.key) },
                                     onColor = onColor,
                                     onClick = onOpenTitle,
-                                    onLongPress = onOpenTitle,
+                                    onLongPress = onLongPress,
                                 )
                                 is PeopleRow -> PeopleRail(
                                     people = row.people,
@@ -515,6 +542,26 @@ fun SearchScreen(
                     }
                 }
             }
+        }
+
+        Notice(notice)
+
+        // long press on a result: the card menu (as on the grids: only movies / episodes play)
+        menuFor?.let { t ->
+            val item = t.primary
+            val canWrite = Routes.serverKey(item.server) in ui.writable
+            val options = menuOptions(CardMenuRules.entries(item, MenuPlace.GRID, canWrite)) { id ->
+                menuFor = null
+                when (id) {
+                    MenuId.RESUME -> { vm.commitRecent(); onPlay(item, item.resumePositionMs) }
+                    MenuId.PLAY, MenuId.START -> { vm.commitRecent(); onPlay(item, 0L) }
+                    MenuId.DETAILS, MenuId.OPEN -> onOpenTitle(t)
+                    MenuId.WATCHED, MenuId.UNWATCHED ->
+                        vm.setWatched(item, id == MenuId.WATCHED) { notice = CardMenuRules.WRITE_FAILED }
+                    MenuId.READONLY -> Unit
+                }
+            }
+            CardMenu(t, options, onDismiss = { menuFor = null })
         }
     }
 }

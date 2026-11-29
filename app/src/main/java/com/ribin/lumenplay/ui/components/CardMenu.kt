@@ -39,6 +39,22 @@ import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 
+/** A short screen notice (e.g. a card-menu write the server refused); clears itself after 2.6 s. */
+@Composable
+fun rememberNotice(): androidx.compose.runtime.MutableState<String?> {
+    val notice = remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(notice.value) { if (notice.value != null) { kotlinx.coroutines.delay(2600); notice.value = null } }
+    return notice
+}
+
+/** The notice line, bottom centre (Home's style). */
+@Composable
+fun BoxScope.Notice(text: String?) {
+    text?.let {
+        Txt(it, LumenType.style(12.sp, FontWeight.Medium, Color(0xFFBFD0EA)), Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
+    }
+}
+
 /** One option of the long-press card menu. Disabled options are shown greyed and skipped by focus. */
 data class MenuOption(val label: String, val hint: String? = null, val enabled: Boolean = true, val action: () -> Unit = {})
 
