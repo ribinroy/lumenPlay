@@ -48,6 +48,19 @@ _Captured in the debug-only demo mode: every title, poster, server and user belo
 | ![Details](docs/screenshots/details.jpg) Details with episodes and cast | ![Settings](docs/screenshots/settings.jpg) Settings — both servers, signed-in users |
 | ![Skeleton](docs/screenshots/skeleton.jpg) Skeleton loaders on first load | ![Screensaver](docs/screenshots/screensaver.jpg) Screensaver |
 
+## Status / known gaps
+
+LumenPlay is young; this is where it stands, honestly:
+
+- **Plex** and **Jellyfin**: sign-in, merged Home, playback, resume and progress sync work, used
+  daily. Plex can also be kept strictly read-only (Settings).
+- **Emby**: sign-in, browsing and playback are built, and intro / credits skip and seek previews
+  are covered by unit tests, but it has **not yet been tested against a real Emby server**.
+  Reports welcome.
+- **LG webOS / Samsung Tizen app**: in progress (a web app for the TVs' own browsers); not released yet.
+- Developed and tuned on one device (a 2 GB Android TV stick). Other devices should work, but
+  [tell me](https://github.com/ribinroy/lumenPlay/issues) if something looks or plays wrong.
+
 ## Install
 
 ### On a TV (no computer, no USB debugging)
@@ -72,6 +85,10 @@ Requires Android TV 9+ (API 28). Developed and tuned on a 2 GB waipu.tv stick.
 
 ## Privacy & security
 
+- **No tracking, analytics, ads or crash reporting.** LumenPlay talks only to your own servers
+  and, for specific features: plex.tv (Plex sign-in, watchlist), GitHub (update check),
+  OpenSubtitles (only when you search for subtitles), and ipapi.co + Open-Meteo (the
+  screensaver's weather; approximate location from your IP).
 - Sign-in tokens are encrypted on the device (Android Keystore, AES-GCM), sent only as headers, and never logged.
 - Plain HTTP is only allowed to servers on your local network.
 - Plex can be used strictly **read-only**: LumenPlay keeps its own resume memory and never writes progress or watched state back.

@@ -1,0 +1,48 @@
+name: Bug report
+description: Something looks, plays or behaves wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: LumenPlay version
+      description: Settings → About
+      placeholder: e.g. 0.3.3
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      placeholder: e.g. Chromecast with Google TV (4K), Nvidia Shield, Fire TV Stick 4K Max
+    validations:
+      required: true
+  - type: dropdown
+    id: server
+    attributes:
+      label: Server(s) involved
+      multiple: true
+      options: [Plex, Jellyfin, Emby, Not server-related]
+    validations:
+      required: true
+  - type: input
+    id: server_version
+    attributes:
+      label: Server version
+      placeholder: e.g. Jellyfin 10.10.3
+  - type: textarea
+    id: media
+    attributes:
+      label: For playback problems — the file
+      description: Container, video / audio codecs, HDR, subtitles (from the server's media info). Please don't include titles or paths you'd rather keep private.
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or anything else

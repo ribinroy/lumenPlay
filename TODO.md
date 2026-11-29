@@ -66,4 +66,22 @@ Saved 2026-11-28. Order is the suggested order of work.
    - Put the code in the README's Install section (step 3, "enter the APK link") and on the
      release notes.
 
+10. **Let people know (promotion).** Done in the repo: license, Status / known gaps, privacy line,
+    issue templates. Before posting: the Downloader code (item 9). The user posts from their own
+    accounts; Claude can draft the posts / pitch emails. Stagger over 1–2 weeks, video / WebP in
+    the post itself, answer every comment on day one, "works with Plex / Jellyfin / Emby" (never
+    "official").
+    | Place | Why | Tip |
+    |---|---|---|
+    | r/jellyfin, r/selfhosted | Core audience: multi-server, Jellyfin + Plex users | Lead with the merged Home and the version picker; post the WebP/video; check self-promotion rules |
+    | r/AndroidTV, r/htpc, r/homelab | TV and home-theatre users | Focus on the player: smoothness, HDR, subtitles |
+    | r/PleX, r/emby | Big, stricter about third-party apps | Post as "I built a client", not an ad |
+    | Jellyfin's client list (jellyfin.org → Clients) | Permanent, high-trust discovery | PR to their website repo once stable (it lists non-FOSS clients too) |
+    | awesome-jellyfin (GitHub list) | Steady trickle of the right users | One-line PR |
+    | selfh.st weekly newsletter | Thousands of self-hosters | Free submission form |
+    | AFTVnews, XDA (Android TV) | Press covering sideloaded TV apps | Short email pitch with the video |
+    | Lemmy (selfhosted@, jellyfin@) | Smaller, very engaged | Same post as Reddit |
+    | Show HN (Hacker News) | Developers; star spikes | Later, once install is smooth; mention the TV web app and the source-available code |
+    | IzzyOnDroid / F-Droid | Open-source Android stores | **Not available** with PolyForm Noncommercial (they need a FOSS license) |
+
 Then: release v0.3.3 (Emby + FLAC chime + the above).
