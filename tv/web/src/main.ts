@@ -33,6 +33,17 @@ document.documentElement.classList.add(`platform-${platform}`);
 
 registerMediaKeys();
 const app = new App(root);
+// the header logo (top left) is a Home button for the mouse / Magic Remote, as a website's
+// logo would be; capture phase so it runs before the pointer's click = OK handling
+document.addEventListener("click", (e) => {
+  const t = e.target instanceof Element ? e.target : null;
+  if (!t || !t.closest(".hdr-logo")) return;
+  e.stopPropagation();
+  e.preventDefault();
+  if (!app.configured) return; // first run: there is no Home yet
+  if (app.depth === 1 && app.top && app.top.el.classList.contains("home")) return; // already Home
+  app.reset(homeScreen(app));
+}, true);
 installPointer(app);
 installScreensaver(app, root);
 applyLook(app.store.settings()); // Settings → Display: ambient, backdrops, clock
