@@ -1,0 +1,130 @@
+/* ════ Mobile mode — first run (screens/onboarding.ts; browser build only, see base.css).
+   The screen is one vertical page: Welcome = heading + the three connect cards (stacked on
+   portrait phones, side by side otherwise; the poster wall only on tablets, smaller); the code
+   page = both panes stacked (side by side in landscape), readable code tiles, an "Open
+   plex.tv/link" link, the buttons at the end of the page. ════ */
+
+html.m .onb { overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
+html.m .onb-page-host, html.m .onb-page { position: relative; width: auto; height: auto; min-height: 100%; }
+html.m .welcome, html.m .codes { position: relative; padding: calc(var(--m-top) + 8px) var(--m-gutter) calc(var(--m-safe-b) + 28px); }
+
+/* ── Welcome ── */
+html.m .wall { display: none; }
+html.m-tablet .wall { display: block; right: -80px; top: 24px; width: 560px; height: 520px; opacity: .3; }
+html.m .welcome-head { position: relative; left: auto; top: auto; width: auto; max-width: 640px; }
+html.m .eyebrow { font-size: 12px; letter-spacing: 1.8px; }
+html.m .welcome-head h1 { margin-top: 8px; font-size: 32px; letter-spacing: -.6px; line-height: 38px; }
+html.m .welcome-head p { margin-top: 10px; font-size: 15px; line-height: 22px; }
+html.m-tablet .welcome-head { margin-top: 24px; }
+html.m-tablet .welcome-head h1 { font-size: 44px; line-height: 52px; }
+html.m-tablet .welcome-head p { font-size: 17px; line-height: 26px; }
+
+html.m .opts { position: relative; left: auto; top: auto; margin-top: 24px; flex-direction: column; }
+html.m .opts > * + * { margin-left: 0; margin-top: 12px; }
+html.m.m-landscape .opts { flex-direction: row; align-items: stretch; }
+html.m.m-landscape .opts > * + * { margin-left: 12px; margin-top: 0; }
+html.m-tablet .opts { margin-top: 36px; }
+html.m-tablet.m-portrait .opts { max-width: 640px; }
+
+/* a card: mark | title + text | go — the whole card is the button */
+html.m .opt { width: auto; height: auto; min-height: 84px; padding: 16px; border-radius: 20px; display: grid; grid-template-columns: 48px minmax(0, 1fr) 30px; grid-column-gap: 14px; align-items: center; cursor: pointer; }
+/* side by side (landscape): mark on top, the go chevron top right, then title and text */
+html.m.m-landscape .opts .opt { flex: 1; min-width: 0; grid-template-columns: minmax(0, 1fr) 30px; grid-row-gap: 0; align-items: start; align-content: start; }
+html.m.m-landscape .opt .mark-tile { grid-row: 1; grid-column: 1; }
+html.m.m-landscape .opt-go { grid-row: 1; grid-column: 2; }
+html.m.m-landscape .opt b { grid-column: 1 / span 2; margin-top: 12px; }
+html.m.m-landscape .opt-text { grid-column: 1 / span 2; }
+html.m .opt::before, html.m .opt::after { border-radius: 20px; }
+html.m .opt .mark-tile { grid-row: 1 / span 2; width: 48px !important; height: 48px !important; border-radius: 14px !important; }
+html.m .opt .mark-tile-glyph { width: 26px !important; height: 26px !important; }
+html.m .opt b { grid-column: 2; margin-top: 0; font-size: 18px; letter-spacing: -.2px; white-space: normal; }
+html.m .opt-text { grid-column: 2; margin-top: 2px; font-size: 13.5px; line-height: 19px; white-space: normal; }
+html.m .opt-go { position: relative !important; grid-column: 3; grid-row: 1 / span 2; right: auto; top: auto; width: 30px; height: 30px; opacity: .92; transform: none; }
+html.m .opt-go-glyph { width: 15px; height: 15px; }
+html.m .opt-found { display: none; } /* a website never scans the network (discover.ts) */
+html.m:not(.m-kbd) .opt.focused::before, html.m:not(.m-kbd) .opt.focused::after { opacity: 0; }
+html.m .opt { transition: transform .14s cubic-bezier(.22, 1, .36, 1); }
+html.m .opt:active { transform: scale(.98); }
+html.m .opt:active::before { opacity: 1; }
+
+html.m .welcome-foot { position: relative; left: auto; top: auto; margin-top: 20px; font-size: 14px; line-height: 20px; white-space: normal; }
+
+/* ── the code page ── */
+html.m .codes-head { position: relative; left: auto; top: auto; }
+html.m .codes-head h1 { font-size: 26px; letter-spacing: -.4px; line-height: 32px; }
+html.m .codes-head p { margin-top: 6px; font-size: 14px; line-height: 20px; }
+html.m .panes { position: relative; left: auto; top: auto; width: auto; height: auto; margin-top: 18px; flex-direction: column; }
+html.m .panes > * + * { margin-left: 0; margin-top: 14px; }
+html.m.m-landscape .panes { flex-direction: row; align-items: stretch; }
+html.m.m-landscape .panes > * + * { margin-left: 14px; margin-top: 0; }
+html.m .pane { padding: 18px; border-radius: 22px; }
+html.m .pane-plex { background: radial-gradient(300px circle at 60px 30px, rgba(229, 160, 13, .2) 0%, rgba(229, 160, 13, .07) 45%, rgba(229, 160, 13, 0) 100%), rgba(255, 255, 255, .05); }
+html.m .pane-jellyfin { background: radial-gradient(300px circle at 60px 30px, rgba(122, 92, 208, .2) 0%, rgba(122, 92, 208, .07) 45%, rgba(122, 92, 208, 0) 100%), rgba(255, 255, 255, .05); }
+html.m .pane-head { flex-wrap: wrap; }
+html.m .pane-head .mark-tile { width: 44px !important; height: 44px !important; border-radius: 13px !important; }
+html.m .pane-head .mark-tile-glyph { width: 24px !important; height: 24px !important; }
+html.m .pane-titles { margin-left: 14px; }
+html.m .pane-titles b { font-size: 20px; }
+html.m .pane-titles span { font-size: 13px; }
+/* the Jellyfin server chip: its own full-width line under the title */
+html.m .server-chip { width: 100%; min-height: 48px; margin-top: 12px; padding: 0 14px; border-radius: 14px; cursor: pointer; }
+html.m .server-chip b { margin-left: 10px; font-size: 15px; }
+html.m .server-chip small { margin-left: 10px; font-size: 13px; }
+html.m .chip-dot { width: 9px; height: 9px; }
+html.m .chip-chev { width: 16px; height: 16px; }
+html.m .pane-body { min-height: 180px; padding: 18px 0; }
+html.m .code-label { font-size: 11px; letter-spacing: 2px; }
+html.m .tiles { margin-top: 12px; }
+html.m .tiles span { width: 42px; height: 58px; margin-left: 7px; border-radius: 12px; font-size: 30px; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .14); -webkit-user-select: text; user-select: text; }
+html.m .tiles span:first-child { margin-left: 0; }
+html.m .tiles span.gap { margin-left: 16px; }
+html.m-tablet .tiles span { width: 56px; height: 76px; margin-left: 10px; font-size: 40px; border-radius: 14px; }
+html.m-tablet .tiles span.gap { margin-left: 22px; }
+html.m .instr { width: auto; max-width: 440px; margin-top: 16px; font-size: 14.5px; line-height: 21px; }
+html.m .m-plex-link { margin-top: 16px; text-decoration: none; }
+html.m .m-ext { width: 16px; height: 16px; margin-left: 8px; }
+html.m .pane-msg { font-size: 14px; line-height: 20px; }
+html.m .pane-msg + .pill-btn { margin-top: 14px; }
+html.m .pane-state > .pill-btn { margin-top: 14px; }
+html.m .pane-rule { height: 1px; margin-bottom: 14px; }
+html.m .waiting.narrow { width: auto; }
+html.m .waiting .spinner, html.m .set-spin { width: 18px; height: 18px; border-width: 3px; }
+html.m .waiting .spinner { margin-right: 10px; }
+html.m .waiting span { font-size: 14px; white-space: normal; }
+html.m .waiting small, html.m .pane-foot small { margin-left: 8px; font-size: 13px; }
+html.m .pane-foot.ok span { font-size: 14px; }
+html.m .foot-check { width: 18px; height: 18px; margin-right: 10px; }
+html.m .pick-row { min-height: 52px; margin-top: 8px; border-radius: 14px; cursor: pointer; }
+html.m .code-label + .pick-row { margin-top: 12px; }
+html.m .success-ring { width: 88px; height: 88px; }
+html.m .success-text { margin-top: 14px; }
+html.m .success-who b { margin-left: 10px; font-size: 18px; }
+html.m .success .avatar { width: 34px; height: 34px; font-size: 15px; }
+html.m .success-detail { margin-top: 6px; font-size: 14px; line-height: 20px; }
+
+/* the buttons close the page (Continue to Home is the primary one) */
+html.m .codes-bottom { position: relative; right: auto; bottom: auto; margin-top: 18px; flex-wrap: wrap; justify-content: flex-end; }
+html.m .codes-bottom > * + * { margin-left: 10px; }
+html.m .codes-bottom .lumen-btn { justify-content: center; cursor: pointer; }
+html.m-phone.m-portrait .codes-bottom .lumen-btn { flex: 1; }
+html.m .codes-later { flex-basis: 100%; margin: 0 0 10px; font-size: 14px; text-align: right; }
+html.m .codes-later + .lumen-btn { margin-left: 0; }
+html.m .lumen-btn[data-role="continue"] { background: #fff; color: var(--on-light); box-shadow: inset 0 0 0 2px #fff; }
+html.m:not(.m-kbd) .lumen-btn.focused:not([data-role="continue"]) { background: rgba(255, 255, 255, .08); color: #e6eaf2; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .10); }
+
+/* ── "your browser blocked this server" (browserNotes.ts): readable at phone size ── */
+html.m .blocked-note { margin-top: 12px; padding: 14px 16px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px rgba(255, 179, 92, .35); }
+html.m .blocked-note b { font-size: 15px; line-height: 21px; }
+html.m .blocked-note p, html.m .blocked-note li { font-size: 13.5px; line-height: 19px; }
+html.m .blocked-note ul { margin-top: 8px; padding-left: 18px; }
+html.m .pane-state .blocked-note { margin-top: 0; }
+html.m .sheet-error .blocked-note { margin-top: 0; }
+
+/* ── sheets with fields (sign-in, address, keys): above an iOS keyboard (src/mobile/keyboard.ts) ── */
+html.m.m-kb-open .sheet-panel { bottom: var(--m-kb, 0px); max-height: calc(var(--m-vvh, 100%) - 12px); padding-bottom: 12px; }
+html.m .sheet-field input { -webkit-user-select: text; user-select: text; }
+html.m .sheet-actions .pill-btn { cursor: pointer; }
+html.m .sheet-actions.end .pill-btn { flex: 1; max-width: 220px; }
+/* touch: the field being typed in is highlighted, not the one the TV focus engine points at */
+html.m:not(.m-kbd) .sheet-field.focused { box-shadow: inset 0 0 0 3px rgba(143, 185, 255, 0); }
+html.m .sheet-field:focus-within { box-shadow: inset 0 0 0 2px rgba(143, 185, 255, .65); }

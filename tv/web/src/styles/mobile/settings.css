@@ -1,0 +1,166 @@
+/* ════ Mobile mode — Settings (screens/settings.ts; browser build only, see base.css).
+   Phones: list → detail. The section list is a page; a section slides in over it as a pushed
+   page (.settings-screen.m-detail), Back returns to the list. Tablets: list and section side by
+   side. Both scroll natively (settings.ts skips its TV scroll transforms in mobile mode). Rows are
+   big tappable lines; the Home rows editor gets ▲ / ▼ buttons; Card size is hidden. ════ */
+
+html.m .set-bg { position: fixed; width: 100%; height: 100%; }
+
+/* ── the section list ── */
+html.m .set-side { position: fixed; left: 0; top: 0; bottom: 0; right: 0; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain;
+  padding: calc(var(--m-top) + 4px) var(--m-gutter) calc(var(--m-safe-b) + 24px); transition: transform .3s cubic-bezier(.22, 1, .36, 1), opacity .3s cubic-bezier(.22, 1, .36, 1); }
+html.m .set-title { position: relative; left: auto; top: auto; font-size: 30px; letter-spacing: -.5px; line-height: 36px; }
+html.m .set-lead { position: relative; left: auto; top: auto; margin-top: 2px; font-size: 14px; }
+html.m .set-bar { display: none; }
+html.m .set-nav { position: relative; left: auto; top: auto; width: auto; margin-top: 18px; }
+html.m .set-nav-item { position: relative; height: 52px; margin-bottom: 6px; padding: 0 14px; border-radius: 14px; color: rgba(238, 241, 246, .82); cursor: pointer; }
+html.m .set-nav-icon { width: 20px; height: 20px; }
+html.m .set-nav-item span { margin-left: 14px; font-size: 16px; }
+html.m .set-version { position: relative; left: auto; top: auto; margin-top: 18px; padding-left: 4px; font-size: 12px; }
+html.m:not(.m-kbd) .set-nav-item.focused { background: transparent; box-shadow: none; transform: none; color: rgba(238, 241, 246, .82); }
+html.m .set-nav-item:active { background: rgba(255, 255, 255, .1) !important; }
+/* phones: a list of pages — every item gets a chevron, none looks selected */
+html.m-phone .set-nav-item { background: rgba(255, 255, 255, .04); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
+html.m-phone .set-nav-item::after { content: ""; position: absolute; right: 16px; top: 50%; width: 8px; height: 8px; margin-top: -5px; border-right: 2px solid rgba(174, 182, 196, .6); border-top: 2px solid rgba(174, 182, 196, .6); transform: rotate(45deg); }
+html.m-phone:not(.m-kbd) .set-nav-item.selected, html.m-phone:not(.m-kbd) .set-nav-item.selected.focused { background: rgba(255, 255, 255, .04); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); color: rgba(238, 241, 246, .82); }
+html.m.m-kbd .set-nav-item.focused { background: rgba(255, 255, 255, .12); box-shadow: inset 0 0 0 3px var(--accent); color: #fff; transform: none; }
+html.m-phone.m-landscape .set-nav { display: flex; flex-wrap: wrap; margin-right: -8px; }
+html.m-phone.m-landscape .set-nav-item { width: calc(50% - 8px); margin-right: 8px; }
+
+/* ── the section pane: a pushed page on phones ── */
+html.m .set-pane2 { position: fixed; left: 0; right: 0; top: 0; bottom: 0; z-index: 20; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain;
+  padding: var(--m-top) 0 calc(var(--m-safe-b) + 24px); }
+html.m-phone .set-pane2 { background: linear-gradient(180deg, #0b0f18 0, #070a11 60%, #05070c 100%); transform: translate3d(100%, 0, 0); transition: transform .3s cubic-bezier(.22, 1, .36, 1);
+  box-shadow: -12px 0 32px rgba(0, 0, 0, .45); }
+html.m-phone .settings-screen.m-detail .set-pane2 { transform: none; }
+html.m-phone .settings-screen.m-detail .set-side { transform: translate3d(-22%, 0, 0); opacity: .35; }
+html.m.still .set-pane2, html.m.still .set-side { transition: none; }
+/* tablets: list left, section right */
+html.m-tablet .set-side { right: auto; width: 300px; padding-right: 12px; }
+html.m-tablet.m-portrait .set-side { width: 264px; }
+html.m-tablet .set-pane2 { left: 300px; }
+html.m-tablet.m-portrait .set-pane2 { left: 264px; }
+
+html.m .set-page { position: relative; left: auto; top: auto; right: auto; bottom: auto; padding: 4px var(--m-gutter) 0; transform: none !important; transition: none; }
+html.m-tablet .set-page { padding-left: 12px; }
+html.m .set-page.m-in { animation: fade-in .18s linear both; }
+html.m .set-page .set-pane-title { font-size: 26px; letter-spacing: -.4px; line-height: 32px; }
+html.m .set-page .set-pane-sub { margin-top: 2px; font-size: 14px; line-height: 20px; }
+html.m .set-viewport { position: relative; left: auto; right: auto; top: auto; bottom: auto; margin-top: 14px; overflow: visible; }
+html.m .set-scroller { padding: 2px 0 0; transform: none !important; transition: none; will-change: auto; }
+html.m .set-scroller > * + * { margin-top: 8px; }
+
+/* ── rows (SettingsKit) ── */
+html.m .slab { padding: 18px 0 4px 4px; font-size: 12px; letter-spacing: 1.6px; }
+html.m .set-row2 { min-height: 58px; padding: 10px 14px; border-radius: 14px; cursor: pointer; }
+html.m .set-row2 .row-text b { font-size: 16px; line-height: 21px; white-space: normal; }
+html.m .set-row2 .row-text span { margin-top: 2px; font-size: 13px; line-height: 18px; }
+html.m .row-text + * { margin-left: 12px; }
+html.m .toggle { width: 46px; height: 28px; border-radius: 14px; box-shadow: inset 0 0 0 2px #3a4150; }
+html.m .toggle i { left: 4px; top: 4px; width: 20px; height: 20px; }
+html.m .toggle.on { box-shadow: inset 0 0 0 2px var(--on); }
+html.m .toggle.on i { transform: translateX(18px); }
+html.m .value-pill { height: 34px; max-width: 50%; padding: 0 12px; border-radius: 11px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .10); }
+html.m .value-pill span { font-size: 14px; }
+html.m .value-pill i { margin-left: 6px; font-size: 18px; }
+html.m .set-badge { height: 26px; padding: 0 9px; border-radius: 8px; font-size: 12px; box-shadow: inset 0 0 0 1px currentColor; }
+html.m .set-badge .lock { width: 12px; height: 12px; margin-right: 6px; }
+html.m .set-spin { margin-right: 10px; }
+html.m .browser-note { margin-top: 4px; padding: 12px 14px; border-radius: 14px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .09); }
+html.m .browser-note b { font-size: 15px; line-height: 21px; }
+html.m .browser-note span { margin-top: 4px; font-size: 13.5px; line-height: 19px; }
+
+/* ── Servers: three tabs, the server card ── */
+html.m .srv-tabs { padding-bottom: 0; }
+html.m .srv-tabs > * + * { margin-left: 8px; }
+html.m .srv-tab { flex: 1; min-width: 0; height: auto; min-height: 60px; padding: 10px 12px; border-radius: 14px; cursor: pointer; }
+html.m .srv-tab .mark-tile { width: 32px !important; height: 32px !important; border-radius: 10px !important; }
+html.m .srv-tab .mark-tile-glyph { width: 18px !important; height: 18px !important; }
+html.m .srv-tab-text { min-width: 0; margin-left: 10px; }
+html.m .srv-tab-name b { font-size: 15px; }
+html.m .srv-tab-name .dot { width: 8px; height: 8px; margin-left: 6px; }
+html.m .srv-tab-text > span { max-width: none; font-size: 12px; }
+html.m-phone.m-portrait .srv-tab { flex-direction: column; align-items: flex-start; }
+html.m-phone.m-portrait .srv-tab-text { width: 100%; margin: 8px 0 0; }
+html.m:not(.m-kbd) .srv-tab.focused { background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); color: #fff; transform: none; }
+html.m:not(.m-kbd) .srv-tab.selected, html.m:not(.m-kbd) .srv-tab.selected.focused { background: rgba(255, 255, 255, .14); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .4); color: #fff; }
+html.m .srv-tab:active { transform: scale(.97); }
+html.m .srv-card { margin-top: 12px; padding: 16px; border-radius: 20px; }
+html.m .srv-card2 { height: auto; }
+html.m .srv-card-head .mark-tile { width: 40px !important; height: 40px !important; border-radius: 12px !important; }
+html.m .srv-card-head .mark-tile-glyph { width: 22px !important; height: 22px !important; }
+html.m .srv-card-titles { min-width: 0; margin-left: 12px; }
+html.m .srv-card-titles b { font-size: 18px; }
+html.m .srv-card-titles span { font-size: 13px; }
+html.m .srv-card .status-pill { height: 28px; padding: 0 10px; border-radius: 14px; font-size: 12px; letter-spacing: .3px; }
+html.m .srv-card .status-pill i { width: 8px; height: 8px; margin-right: 6px; }
+html.m .srv-account2 { min-height: 60px; margin-top: 14px; }
+html.m .avatar.big { width: 40px; height: 40px; font-size: 16px; }
+html.m .srv-account-text { min-width: 0; margin-left: 12px; }
+html.m .srv-account2 .srv-account-text b { font-size: 16px; }
+html.m .srv-account-text span { margin-top: 1px; font-size: 13px; }
+html.m .srv-account2 + .srv-info { margin-top: 10px; }
+html.m .srv-info { height: 42px; border-bottom-width: 1px; }
+html.m .srv-info-label, html.m .srv-access .srv-info-label { flex: none; margin-right: 12px; font-size: 14px; }
+html.m .srv-info-value { flex: 1; min-width: 0; text-align: right; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.m .srv-info .skel { width: 80px; height: 12px; margin-left: auto; }
+html.m .srv-access { height: 44px; justify-content: space-between; }
+html.m .srv-show { margin-top: 10px; }
+html.m .srv-note2 { margin-top: 12px; font-size: 13px; line-height: 19px; }
+html.m .srv-lead { margin-top: 16px; font-size: 14.5px; line-height: 21px; }
+html.m .srv-more { margin-top: 8px; font-size: 13px; line-height: 19px; }
+html.m .srv-actions2 { margin-top: 16px; }
+html.m .srv-actions2.top { margin-top: 18px; }
+html.m .srv-actions2 > * { flex: 1; cursor: pointer; }
+html.m .srv-actions2 > * + * { margin-left: 10px; }
+html.m .srv-lock-note { padding: 10px 0 0 4px; align-items: flex-start; }
+html.m .srv-lock-note .lock { width: 13px; height: 13px; margin-top: 3px; }
+html.m .srv-lock-note span { margin-left: 8px; font-size: 12.5px; line-height: 18px; }
+
+/* ── Home screen: the hint above the list, ▲ / ▼ per row (no preview, no hold-OK keys) ── */
+html.m .hr-cols { position: relative; left: auto; right: auto; top: auto; bottom: auto; margin-top: 12px; flex-direction: column; }
+html.m .hr-cols .set-viewport.hr-list { width: auto; height: auto; margin-top: 0; }
+html.m .hr-list .set-scroller { padding: 2px 0 0; }
+html.m .hr-list .set-scroller > * + * { margin-top: 8px; }
+html.m .hp-side { order: -1; padding: 0 0 12px; }
+html.m .hp-label, html.m .hp-box { display: none; }
+html.m:not(.m-kbd) .hp-moving, html.m:not(.m-kbd) .hp-keys { display: none; }
+html.m .hp-hint { margin-top: 0; padding: 11px 14px; border-radius: 14px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .10); font-size: 13.5px; line-height: 19px; }
+html.m .hp-hint .tri { font-size: 11px; }
+html.m .hp-moving { margin-top: 10px; font-size: 14px; }
+html.m .hp-keys { margin-top: 8px; }
+html.m .hp-keys > span { margin: 0 12px 0 6px; font-size: 13px; }
+html.m .hp-keys > .keycap { height: 24px; padding: 0 7px; border-radius: 6px; font-size: 11px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); }
+html.m .home-row:not(.add-row) { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto auto; grid-column-gap: 6px; align-items: center; min-height: 62px; padding: 6px 12px 6px 10px; border-radius: 14px; cursor: pointer; }
+html.m .hr-index { grid-column: 1; grid-row: 1 / span 2; width: auto; font-size: 13px; text-align: center; }
+html.m .hr-grip, html.m .hr-updown { display: none; }
+html.m .hr-title { grid-column: 2; grid-row: 1; align-self: end; margin-left: 4px; font-size: 15.5px; line-height: 20px; white-space: normal; }
+html.m .hr-source { grid-column: 2; grid-row: 2; align-self: start; margin: 1px 0 0 4px; }
+html.m .hr-mark { width: 12px; height: 12px; margin-right: 4px; }
+html.m .hr-source span { margin-left: 2px; font-size: 12px; }
+html.m .hr-moves { grid-column: 3; grid-row: 1 / span 2; display: flex; }
+html.m .hr-mv { display: flex; align-items: center; justify-content: center; width: 40px; height: 44px; border-radius: 12px; color: var(--accent); transition: transform .12s linear; }
+html.m .hr-mv:active { background: rgba(255, 255, 255, .12); transform: scale(.9); }
+html.m .hr-mv.off { color: rgba(174, 182, 196, .22); }
+html.m .hr-mv-glyph { width: 20px; height: 20px; }
+html.m .hr-mv.down .hr-mv-glyph { transform: rotate(180deg); }
+html.m .home-row .toggle { grid-column: 4; grid-row: 1 / span 2; margin-left: 6px; }
+html.m .home-row.disabled .hr-mv:not(.off) { color: rgba(143, 185, 255, .55); }
+html.m .add-row { min-height: 52px; padding: 8px 14px; border-radius: 14px; border-width: 1.5px; cursor: pointer; }
+html.m .hr-plus { width: 18px; height: 18px; margin-left: 2px; }
+html.m .hr-add { margin-left: 12px; font-size: 15.5px; }
+html.m .hr-add-sub { font-size: 12px; }
+html.m:not(.m-kbd) .home-row.moving { transform: none; }
+
+/* ── About: the credit opens the site (the QR code only on tablets) ── */
+html.m .credit-row { min-height: 72px; }
+html.m .credit-logo { width: 32px; height: 32px; margin-right: 12px; }
+html.m .qr { width: 72px; height: 72px; padding: 6px; border-radius: 10px; }
+html.m .qr-svg { width: 60px; height: 60px; }
+html.m-phone .qr { display: none; }
+
+/* ── sheets of Settings: info lines stacked, the language rank ── */
+html.m .glass-row.info-row { flex-direction: column; align-items: flex-start; min-height: 0; padding: 10px 14px; }
+html.m .info-k { width: auto; font-size: 12px; }
+html.m .info-v { margin-top: 2px; font-size: 14px; line-height: 20px; word-break: break-word; }
+html.m .sheet-rank { font-size: 12px; }
