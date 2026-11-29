@@ -1,8 +1,13 @@
 # LumenPlay
 
-**One player for Plex and Jellyfin on Android TV.** Sign in to both servers once, browse one
-merged library, and play everything in a single, fast, cinematic player — in the same
-dark-glass design language as its sibling launcher, [LumenTV](https://github.com/ribinroy/lumen-TV-releases).
+**One player for Plex, Jellyfin and Emby.** Sign in to your servers once, browse one merged
+library, and play everything in a single, fast, cinematic player — on **Android TV**, **LG** and
+**Samsung** TVs, and in your **browser**. Same dark-glass design language as its sibling
+launcher, [LumenTV](https://github.com/ribinroy/lumen-TV-releases).
+
+**▶ Try it in your browser: [ribinroy.github.io/lumenPlay](https://ribinroy.github.io/lumenPlay/)**
+— connect your own server, or open the **[demo](https://ribinroy.github.io/lumenPlay/?demo)**
+(made-up titles, nothing to sign in to). Arrow keys + Enter, or the mouse.
 
 ![Home](docs/screenshots/home.jpg)
 
@@ -12,15 +17,31 @@ dark-glass design language as its sibling launcher, [LumenTV](https://github.com
 
 84-second walkthrough with music: [`mock/video/lumenplay-demo.mp4`](mock/video/lumenplay-demo.mp4).
 Every screen is a real capture from an Android TV stick in demo mode (made-up servers and titles).
+Or click through it yourself: **[live demo in the browser](https://ribinroy.github.io/lumenPlay/?demo)**.
+
+## Platforms
+
+| Where | What | Get it |
+|---|---|---|
+| **Android TV / Google TV** | The main app (Kotlin, Compose for TV, Media3) | APK from [Releases](https://github.com/ribinroy/lumenPlay/releases/latest) — see [Install](#install) |
+| **LG webOS** (2020 TVs on) | The TV web app, packaged as an `.ipk`; uses the TV's own video pipeline | Sideload in Developer Mode — [tv/README.md](tv/README.md#package-and-install) |
+| **Samsung Tizen** (2019 TVs on) | The same web app as a `.wgt`; plays through Samsung's AVPlay | Sideload with a Samsung certificate — [tv/README.md](tv/README.md#package-and-install) |
+| **Browser** | The same web app on GitHub Pages | [ribinroy.github.io/lumenPlay](https://ribinroy.github.io/lumenPlay/) (servers need https) |
+| **Home server** (Docker / Portainer) | The browser version as a small nginx image, served over http on your network | [tv/README.md → Home server](tv/README.md#home-server-docker--portainer) |
+
+LG, Samsung, the browser and the Docker image are one TypeScript web app in [`tv/web`](tv/web)
+(~60 KB, no framework); the Android app is native. See [tv/README.md](tv/README.md) for what the
+web app does and its known gaps.
 
 ## Highlights
 
-**One library, two servers**
-- Plex (PIN link) and Jellyfin (Quick Connect) sign-in with the same code flow — no typing passwords on a remote.
+**One library, every server**
+- Plex (PIN link) and Jellyfin (Quick Connect) sign-in with the same code flow — no typing passwords on a remote; Emby with a one-time sign-in (the password is never stored).
 - Titles that exist on both servers become **one card** with both source marks stacked; the Details
   page offers a **version picker** ("4K HDR · Plex" / "1080p · Jellyfin") with an animated switch and remembers your choice.
 - Resume positions follow you across servers; if one copy can't play, LumenPlay **falls back to the other server** and tells you.
 - **Show / hide a server** (Settings → Servers): a hidden server stays signed in but nothing from it is loaded or shown.
+- Hold OK on any card for a menu: play from start, details, **mark as watched / unwatched** (Jellyfin / Emby).
 
 **Home**
 - Separate rows for **Continue Watching**, **Up Next**, Recently Added, Movies, Shows, per-library and genre rows,
@@ -30,8 +51,9 @@ Every screen is a real capture from an Android TV stick in demo mode (made-up se
 
 **Player** (AndroidX Media3)
 - Direct play / direct stream / transcode, HDR, audio passthrough, audio & subtitle track picker, subtitle styling.
-- **Seek previews** (Plex BIF / Jellyfin trickplay), skip intro/credits, Up Next countdown with the next episode **pre-buffered**.
+- **Seek previews** (Plex / Emby BIF, Jellyfin trickplay), skip intro / credits / recap, Up Next countdown with the next episode **pre-buffered**.
 - Sleep timer, night mode, automatic reconnect after a network hiccup.
+- **Online subtitles**: search OpenSubtitles from the player and add them without leaving it.
 
 **Everything else**
 - **Voice search** from the remote's mic key, "Who's watching?" profiles (Plex Home / Jellyfin users), theme music on Details.
@@ -57,7 +79,13 @@ LumenPlay is young; this is where it stands, honestly:
 - **Emby**: sign-in, browsing and playback are built, and intro / credits skip and seek previews
   are covered by unit tests, but it has **not yet been tested against a real Emby server**.
   Reports welcome.
-- **LG webOS / Samsung Tizen app**: in progress (a web app for the TVs' own browsers); not released yet.
+- **LG webOS app**: runs on a real webOS 6 TV; install by sideloading (Developer Mode). Not in
+  LG's store.
+- **Samsung Tizen app**: built (Samsung's AVPlay player), **not yet tested on a real Samsung TV**.
+- **Browser version**: live on GitHub Pages; your server must be reachable over **https**
+  (browsers block https pages from calling `http://` servers). Plex usually just works.
+- The TV / browser app keeps Plex read-only (no progress written back), and MKV / audio-track
+  support depends on the TV model; files a TV can't open fall back to the server's transcode.
 - Developed and tuned on one device (a 2 GB Android TV stick). Other devices should work, but
   [tell me](https://github.com/ribinroy/lumenPlay/issues) if something looks or plays wrong.
 
@@ -81,6 +109,13 @@ LumenPlay is young; this is where it stands, honestly:
 
 **Updates** install from inside the app: **Settings → About → Check for updates**.
 
+### LG / Samsung TVs, browser, home server
+- **LG / Samsung**: build and sideload from [`tv/`](tv/README.md#package-and-install) (LG Developer
+  Mode or a Samsung certificate); step-by-step there.
+- **Browser**: just open [ribinroy.github.io/lumenPlay](https://ribinroy.github.io/lumenPlay/).
+- **Home server**: Portainer → Stacks → paste [`tv/docker/docker-compose.yml`](tv/docker/docker-compose.yml)
+  → open `http://<server-ip>:8095` (works with `http://` servers on your network).
+
 Requires Android TV 9+ (API 28). Developed and tuned on a 2 GB waipu.tv stick.
 
 ## Privacy & security
@@ -102,7 +137,18 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@17 ANDROID_HOME=~/Library/Android/sdk \
 ```
 
 Kotlin · Jetpack Compose for TV · Media3 · Coil · OkHttp. The `core` module is UI-free (clients,
-auth, library merge, resume) so a future web client can reuse it. Releases: see [RELEASING.md](RELEASING.md).
+auth, library merge, resume).
+
+The TV / browser web app:
+
+```bash
+cd tv/web && npm install
+npm run dev     # http://localhost:5173/?demo
+npm test
+npm run build   # LG / Samsung build; VITE_TARGET=browser npm run build for the browser version
+```
+
+Releases: see [RELEASING.md](RELEASING.md).
 
 ## Credits
 
