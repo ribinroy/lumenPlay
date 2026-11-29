@@ -38,6 +38,7 @@ npm install
 npm run dev            # http://localhost:5173/?demo — fictional titles, arrow keys + Enter + Esc
 npm test               # unit tests
 npm run build          # dist/: index.html + app.js + style.css + fonts
+VITE_TARGET=browser npm run build   # the browser version (GitHub Pages), see below
 ```
 
 Preview options (demo only): `?demo&screen=welcome` (first run), `?demo&keys=down,right,ok`
@@ -127,6 +128,39 @@ generated artwork, so web and Android screenshots compare one to one.
   Mark as watched / unwatched on Jellyfin / Emby (`POST` / `DELETE /Users/{uid}/PlayedItems/{id}`,
   then the rows refresh); on Plex "Mark as watched · Plex is read-only", disabled. A short
   press still opens Details (on key-up, as on Android). `?demo` changes the demo data only.
+
+## Browser version
+
+The same app runs in a desktop browser at **https://ribinroy.github.io/lumenPlay/**, deployed
+by `.github/workflows/pages.yml` on every push to `main` that touches `tv/web` (setup and
+release notes: RELEASING.md → "Browser version"). Open it, connect your own server, play.
+
+- **What works:** everything above — first run (Plex PIN, Jellyfin Quick Connect, Emby
+  password), Home, Movies / Shows, Search, Details, Settings, the screensaver and the player.
+  Keyboard (arrows, Enter, Esc / Backspace) and mouse both drive it. Files the browser can't
+  open fall back to the server's HLS transcode; browsers without built-in HLS (Firefox, older
+  Chrome) play it through **hls.js**, loaded only then. Safari and newer Chrome play HLS
+  natively; codecs follow the browser (Jellyfin is asked for HEVC / Dolby audio only where MSE
+  decodes them).
+- **The server must be reachable over https.** The page is https, and browsers block secure
+  pages from talking to `http://` servers (mixed content); newer Chrome also asks before a
+  website may reach addresses on your network. The sign-in screens say so when it happens. Ways
+  out: put the server behind a reverse proxy with a certificate (Caddy, Nginx Proxy Manager,
+  Tailscale Serve…), use the TV / Android apps, or self-host `dist/` over http on the same
+  network. Plex usually just works: its `*.plex.direct` connections are https (http ones are
+  skipped). There is no network scan in the browser: type the server address.
+- **Subtitle search needs your own OpenSubtitles key** (free at opensubtitles.com), entered in
+  Settings → Subtitles. The browser build never contains a built-in key (the build fails if one
+  slips in).
+- **Tokens stay in your browser** (localStorage of the Pages origin); there is no backend, and
+  requests go straight from the browser to your servers, plex.tv and opensubtitles.com.
+- **It is the TV layout scaled to the window** (the 1920×1080 stage, letterboxed): best on a
+  16:9 window or full screen (F11); not designed for phones.
+
+Build-time switch: `VITE_TARGET=browser` (src/buildTarget.ts). The browser build is ES modules
+(hls.js in its own chunk) with a title, description and favicon; the webOS / Tizen builds stay
+one classic script, and browser-only code (`src/hls.ts`, `styles/browser.css`, the notes) is
+left out of them.
 
 ## Known gaps (next steps)
 

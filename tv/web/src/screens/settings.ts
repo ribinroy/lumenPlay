@@ -31,6 +31,8 @@ import { focusableAt } from "../ui/pointer";
 import { fieldsSheet, glassRow, optionSheet, pillButton, sideSheet, type Sheet } from "../ui/sheet";
 import { builtInKey, OpenSubtitlesClient, openSubtitlesKey } from "../opensubtitles";
 import { welcomeScreen } from "./onboarding";
+import { BROWSER_BUILD } from "../buildTarget";
+import { prepend, subtitlesKeyNote } from "../browserNotes";
 
 type Section = "servers" | "home" | "playback" | "audio" | "subtitles" | "display" | "advanced" | "about";
 const SECTIONS: Array<[Section, string, string]> = [
@@ -171,6 +173,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
       else if (section === "about") aboutPane(scroller);
       else catalog(scroller, CATALOG[section] ?? []);
     }
+    if (BROWSER_BUILD && section === "subtitles") prepend(scroller, subtitlesKeyNote()); // browser build: bring your own key
     if (old && dir === 0) {
       // in-place refresh (a value changed): no animation, same scroll
       pane.replaceChild(pel, old.el);

@@ -4,6 +4,9 @@
  * multi-audio files and HEVC / HDR far more reliably than Tizen's <video>. The player screen
  * only talks to [Engine].
  */
+import { BROWSER_BUILD } from "./buildTarget";
+import { hlsSession, type HlsSession } from "./hls";
+
 export interface EngineEvents {
   onPlaying(): void;
   onPause(): void;
@@ -58,6 +61,7 @@ export function html5Engine(ev: EngineEvents, poster?: string): Engine {
   let started = false;
   let startAt = 0;
   const sidecars: string[] = [];
+  let hls: HlsSession | null = null; // browser build: hls.js for HLS the browser can't play itself
   v.addEventListener("loadedmetadata", () => {
     const d = v.duration * 1000;
     if (startAt > 0 && (!isFinite(d) || startAt < d - 30_000) && v.currentTime < 1) v.currentTime = startAt / 1000;
@@ -70,7 +74,15 @@ export function html5Engine(ev: EngineEvents, poster?: string): Engine {
   return {
     el: v,
     name: "html5",
-    load(url, startMs) { startAt = startMs; started = false; v.src = url; v.load(); void v.play().catch(() => undefined); },
+    load(url, startMs) {
+      startAt = startMs; started = false;
+      if (BROWSER_BUILD) {
+        if (hls) hls.destroy();
+        hls = hlsSession(v, url, () => ev.onError(!started));
+        if (hls) return void v.play().catch(() => undefined);
+      }
+      v.src = url; v.load(); void v.play().catch(() => undefined);
+    },
     play() { void v.play().catch(() => undefined); },
     pause() { v.pause(); },
     seek(ms) { v.currentTime = ms / 1000; },
@@ -109,7 +121,7 @@ export function html5Engine(ev: EngineEvents, poster?: string): Engine {
       } catch { /* no sidecars on this TV */ }
       return null;
     },
-    destroy() { v.pause(); v.removeAttribute("src"); v.load(); sidecars.forEach((u) => { try { URL.revokeObjectURL(u); } catch { /* */ } }); },
+    destroy() { if (BROWSER_BUILD && hls) { hls.destroy(); hls = null; } v.pause(); v.removeAttribute("src"); v.load(); sidecars.forEach((u) => { try { URL.revokeObjectURL(u); } catch { /* */ } }); },
   };
 }
 

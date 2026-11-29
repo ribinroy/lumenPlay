@@ -19,8 +19,11 @@ import type { Action } from "../platform";
 import { Ambient, headerLogo, headerStatus } from "../ui/chrome";
 import { clear, h, markTile } from "../ui/dom";
 import { Focus } from "../ui/focus";
-import { addressSheet, fieldsSheet, glassRow, optionSheet, pillButton, type Sheet } from "../ui/sheet";
+import { addressSheet, fieldsSheet, glassRow, optionSheet, pillButton, type Sheet, type SheetError } from "../ui/sheet";
 import { homeScreen } from "./home";
+import { BROWSER_BUILD } from "../buildTarget";
+import { blockedNote, blockedNoteFor } from "../browserNotes";
+import { blockedByPage, blockedReason, pageAwareUrl, plexBlocked, reachableFromPage, type Blocked } from "../mixedContent";
 
 // ── sign-in state (CodeState) ──────────────────────────────────────────────────────────────
 
@@ -30,7 +33,8 @@ type CodeState =
   | { t: "code"; code: string; expiresAt: number }
   | { t: "pick"; servers: plex.PlexServerChoice[] }
   | { t: "success"; user: string; detail: string }
-  | { t: "error"; message: string; retry: boolean };
+  // [blocked] (browser build): the browser's security stopped it — the pane explains instead of [message]
+  | { t: "error"; message: string; retry: boolean; blocked?: Blocked | null };
 
 interface FoundServer { name: string; url: string; address: string; emby: boolean }
 interface Discovery { searching: boolean; servers: FoundServer[]; selected: string | null }
@@ -132,9 +136,10 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
 
   async function plexSave(run: number, c: plex.PlexServerChoice): Promise<void> {
     setPlex({ t: "loading" });
-    const uri = await plex.reachableUri(app.identity, c);
+    // browser build on https: http connections would be blocked — only the others are tried
+    const uri = await plex.reachableUri(app.identity, BROWSER_BUILD ? { ...c, uris: reachableFromPage(c.uris) } : c);
     if (run !== plexRun) return;
-    if (!uri) { setPlex({ t: "error", message: "Signed in, but no Plex server answered.", retry: true }); return; }
+    if (!uri) { setPlex({ t: "error", message: "Signed in, but no Plex server answered.", retry: true, blocked: BROWSER_BUILD ? plexBlocked(c.uris) : null }); return; }
     const userName = await plex.accountName(app.identity, plexToken);
     if (run !== plexRun) return;
     // read-only: nothing is ever written to the user's Plex server
@@ -154,10 +159,11 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
     const run = ++jfRun;
     setJf({ t: "loading" });
     if (app.demo) { setTimeout(() => { if (run === jfRun && alive) setJf({ t: "code", code: "427143", expiresAt: Date.now() + QC_LIFETIME_MS }); }, 500); return; }
+    if (BROWSER_BUILD && blockedByPage(url)) { setJf({ t: "error", message: "", retry: false, blocked: "http" }); return; }
     void (async () => {
       let info: jf.PublicInfo;
-      try { info = await jf.publicInfo(url, app.identity); } catch {
-        if (run === jfRun) setJf({ t: "error", message: "This server isn't answering.", retry: true });
+      try { info = await jf.publicInfo(url, app.identity); } catch (e) {
+        if (run === jfRun) setJf({ t: "error", message: "This server isn't answering.", retry: true, blocked: BROWSER_BUILD ? blockedReason(url, e) : null });
         return;
       }
       if (run !== jfRun || !alive) return;
@@ -194,10 +200,11 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
   function jfCancel(): void { jfRun++; autoStartWanted = false; jfState = { t: "idle" }; }
 
   /** A typed address: validated (GET /System/Info/Public), added, selected, code started. */
-  async function jfAddManual(raw: string): Promise<string | null> {
-    const url = normalizeUrl(raw);
+  async function jfAddManual(raw: string): Promise<SheetError> {
+    const url = BROWSER_BUILD ? pageAwareUrl(raw) : normalizeUrl(raw);
     if (!url) return "That doesn't look like a server address.";
     if (app.demo) { add({ name: "Server", url, address: url.replace(/^https?:\/\//, ""), emby: false }); disc.selected = url; jfStart(url); return null; }
+    if (BROWSER_BUILD && blockedByPage(url)) return blockedNote("http");
     try {
       const info = await jf.publicInfo(url, app.identity);
       if (jf.isEmby(info)) return "That's an Emby server — go back and choose Connect Emby.";
@@ -205,17 +212,22 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
       disc.selected = url;
       jfStart(url);
       return null;
-    } catch { return `No Jellyfin server answered at ${url}.`; }
+    } catch (e) {
+      return (BROWSER_BUILD && blockedNoteFor(url, e)) || `No Jellyfin server answered at ${url}.`;
+    }
   }
 
   // ── Emby (no code: address + user + password) ─────────────────────────────────────────
-  async function embyConnect(v: string[]): Promise<string | null> {
-    const url = normalizeUrl(v[0]);
+  async function embyConnect(v: string[]): Promise<SheetError> {
+    const url = BROWSER_BUILD ? pageAwareUrl(v[0]) : normalizeUrl(v[0]);
     if (!url) return "Enter the server address, e.g. 192.168.0.20:8096.";
     if (!v[1].trim()) return "Enter your Emby user name.";
     if (app.demo) return "Demo mode: nothing is signed in.";
+    if (BROWSER_BUILD && blockedByPage(url)) return blockedNote("http");
     let info: jf.PublicInfo;
-    try { info = await jf.publicInfo(url, app.identity); } catch { return `No Emby server answered at ${url}.`; }
+    try { info = await jf.publicInfo(url, app.identity); } catch (e) {
+      return (BROWSER_BUILD && blockedNoteFor(url, e)) || `No Emby server answered at ${url}.`;
+    }
     if (!jf.isEmby(info)) return "That's a Jellyfin server — go back and choose Connect Jellyfin.";
     try {
       const s = await jf.authenticateByName(url, app.identity, v[1].trim(), v[2]);
@@ -333,7 +345,8 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
     pane.appendChild(body);
     const noServer = kind === "jellyfin" && !disc.selected && !disc.searching && st.t === "idle";
     if (noServer) {
-      body.append(h("div", { class: "pane-msg", text: "No Jellyfin server answered on this network." }), roled(pillButton("Enter address", "jf-addr"), "jf-addr"));
+      // a website never scans the visitor's network (discover.ts): the browser build asks for the address
+      body.append(h("div", { class: "pane-msg", text: BROWSER_BUILD ? "Enter the address of your Jellyfin server." : "No Jellyfin server answered on this network." }), roled(pillButton("Enter address", "jf-addr"), "jf-addr"));
       pane.append(h("div", { class: "pane-rule" }), waitingLine(null, "Waiting for a server…"));
       return;
     }
@@ -354,7 +367,7 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
         inner.appendChild(r);
       });
     } else if (st.t === "error") {
-      inner.appendChild(h("div", { class: "pane-msg error", text: st.message }));
+      inner.appendChild(BROWSER_BUILD && st.blocked ? blockedNote(st.blocked) : h("div", { class: "pane-msg error", text: st.message }));
       if (st.retry) {
         const b = roled(pillButton("Try again", `${kind}-retry`), `${kind}-retry`);
         b.addEventListener("lp-ok", () => (kind === "plex" ? plexStart() : jfStart()));

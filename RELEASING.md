@@ -63,3 +63,34 @@ APK over https, verifies package name, a higher versionCode and the same signing
 installed app, then installs through PackageInstaller. The first time, Android asks to allow
 "Install unknown apps" for LumenPlay. A debug-key build can't be updated in place by a
 release-signed APK (and vice versa).
+
+## Browser version (GitHub Pages)
+
+The TV web app (`tv/web`) is also published as a public web page:
+**https://ribinroy.github.io/lumenPlay/**. Visitors connect their own Plex / Jellyfin / Emby
+server; their sign-ins stay in their browser's localStorage. There is no backend.
+
+[`.github/workflows/pages.yml`](.github/workflows/pages.yml) runs on every push to `main`
+that touches `tv/web/**` (or on demand: Actions → Pages → Run workflow): `npm ci`, `npm test`,
+then the browser build (`VITE_TARGET=browser npm run build`, no secrets) and deploys
+`tv/web/dist` with the official `configure-pages` / `upload-pages-artifact` / `deploy-pages`
+actions. Only the deploy job has `pages: write` + `id-token: write`; it is not tied to tags.
+
+**One-time setup (owner):** Settings → Pages → Build and deployment → Source:
+**GitHub Actions**. Until that is set, the deploy job fails.
+
+The browser build never contains an OpenSubtitles key: the workflow passes none, and
+`vite.config.ts` drops `OPENSUBTITLES_API_KEY` from the environment for `VITE_TARGET=browser`
+and fails the build if the key (from the environment or `local.properties`) appears in the
+output. Users enter their own free key from opensubtitles.com in Settings → Subtitles. Do not
+add the secret to this workflow.
+
+Local check of exactly what CI deploys:
+
+```bash
+cd tv/web
+npm ci && npm test
+VITE_TARGET=browser npm run build   # dist/: index.html, app.js, hls-*.js, style.css, fonts, favicon
+```
+
+Serve `dist` under a sub-path (e.g. `/lumenPlay/`) to mimic Pages; all paths are relative.

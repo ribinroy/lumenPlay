@@ -6,7 +6,7 @@
  * preflight), many at once with a short timeout. Servers show up as they answer.
  */
 import { isEmby, type PublicInfo } from "./api/jellyfin";
-import { platform } from "./platform";
+import { platform, type Platform } from "./platform";
 
 export interface Found { url: string; host: string; info: PublicInfo; emby: boolean }
 
@@ -16,11 +16,15 @@ type Win = Window & {
   webapis?: { network?: { getIp(): string } };
 };
 
-/** The TV's own IPv4 address on the LAN, or null (unknown / not a private address). */
-export async function localIp(win: Win = window as Win): Promise<string | null> {
+/**
+ * The TV's own IPv4 address on the LAN, or null (unknown / not a private address). Always null
+ * in a web browser: a website must never probe its visitors' networks, so nothing is scanned.
+ */
+export async function localIp(win: Win = window as Win, p: Platform = platform): Promise<string | null> {
+  if (p === "browser") return null;
   try {
-    if (platform === "tizen") return privateV4(win.webapis?.network?.getIp() ?? "");
-    if (platform === "webos" && win.PalmServiceBridge) {
+    if (p === "tizen") return privateV4(win.webapis?.network?.getIp() ?? "");
+    if (p === "webos" && win.PalmServiceBridge) {
       const Bridge = win.PalmServiceBridge;
       const msg = await new Promise<string>((res) => {
         const b = new Bridge();
