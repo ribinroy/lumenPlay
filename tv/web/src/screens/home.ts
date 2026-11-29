@@ -54,7 +54,7 @@ export function homeScreen(app: App): Screen {
   let loading = false;
   let first = true;
 
-  const focus = new Focus(el, (f) => onFocus(f));
+  const focus = new Focus(el, (f, fromPointer) => onFocus(f, fromPointer));
 
   // ── focus → rows, details, ambient ────────────────────────────────────────────────────
   let lastFocusAt = 0;
@@ -64,13 +64,14 @@ export function homeScreen(app: App): Screen {
   let prevRow = -1;
   let prevIdx = -1;
 
-  function onFocus(f: HTMLElement): void {
+  function onFocus(f: HTMLElement, fromPointer = false): void {
     const hit = items.get(f);
     if (!hit) return; // the top nav: rows and details stay as they are
     const r = views.indexOf(hit.view);
     const travel: [number, number] = prevRow < 0 ? [0, 1] : r !== prevRow ? [0, Math.sign(r - prevRow)] : hit.i !== prevIdx ? [Math.sign(hit.i - prevIdx), 0] : [0, 0];
     prevRow = r; prevIdx = hit.i;
-    scrollTo(hit.view, hit.i);
+    if (fromPointer) pointerScroll(hit.view, hit.i, f);
+    else scrollTo(hit.view, hit.i);
     // gliding (key repeat): only the card zoom runs; the details settle when the glide stops
     const now = Date.now();
     const gliding = now - lastFocusAt < 150;
@@ -106,6 +107,34 @@ export function homeScreen(app: App): Screen {
     const content = EDGE * 2 + view.widths.reduce((a, b) => a + b, 0) + GAP * Math.max(0, view.widths.length - 1);
     const x = Math.max(0, Math.min(left, content - 1920));
     view.index = i;
+    if (x !== view.scrollX) {
+      view.scrollX = x;
+      view.track.style.transform = `translate3d(${-x}px, 0, 0)`;
+    }
+  }
+
+  /**
+   * Pointer hover (Magic Remote): the card stays under the pointer. A row slides only to bring
+   * a card that is partly off screen into view — vertically as the remote would, horizontally
+   * just enough to show the card. A fully visible card in another row just becomes the active row.
+   */
+  function pointerScroll(view: RowView, i: number, f: HTMLElement): void {
+    const box = el.getBoundingClientRect();
+    const b = f.getBoundingClientRect();
+    if (b.top < box.top || b.bottom > box.bottom) { scrollTo(view, i); return; }
+    const r = views.indexOf(view);
+    if (r !== active) {
+      active = r;
+      views.forEach((v, k) => { v.el.classList.toggle("active", k === r); if (k === r) v.el.classList.remove("below"); });
+    }
+    view.index = i;
+    let left = 0;
+    for (let k = 0; k < i; k++) left += view.widths[k] + GAP;
+    const content = EDGE * 2 + view.widths.reduce((a, c) => a + c, 0) + GAP * Math.max(0, view.widths.length - 1);
+    let x = view.scrollX;
+    if (b.left < box.left + EDGE / 2) x = left;
+    else if (b.right > box.right - EDGE / 2) x = left + view.widths[i] + 2 * EDGE - 1920;
+    x = Math.max(0, Math.min(x, content - 1920));
     if (x !== view.scrollX) {
       view.scrollX = x;
       view.track.style.transform = `translate3d(${-x}px, 0, 0)`;
