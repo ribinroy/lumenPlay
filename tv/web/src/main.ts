@@ -1,8 +1,10 @@
 /** Boot: scale the 1920×1080 stage to the screen, wire the remote, open Home or first run. */
 import "./styles.css";
+import "./styles/settings.css";
 import { App } from "./app";
 import { actionOf, platform, registerMediaKeys } from "./platform";
 import { homeScreen } from "./screens/home";
+import { applyLook, settingsScreen } from "./screens/settings";
 import { welcomeScreen } from "./screens/onboarding";
 import { installPointer, pointerKey } from "./ui/pointer";
 
@@ -23,6 +25,7 @@ document.documentElement.classList.add(`platform-${platform}`);
 registerMediaKeys();
 const app = new App(root);
 installPointer(app);
+applyLook(app.store.settings()); // Settings → Display: ambient, backdrops, clock
 
 let lastKey = 0;
 let lastCode = -1;
@@ -49,6 +52,8 @@ const params = new URLSearchParams(location.search);
 // screenshots: `?still` turns transitions off so a capture shows the settled state
 if (params.has("still")) document.documentElement.classList.add("still");
 app.reset(app.configured && params.get("screen") !== "welcome" ? homeScreen(app) : welcomeScreen(app));
+// demo previews: `?demo&screen=settings&section=home` opens Settings at a section
+if (app.demo && params.get("screen") === "settings") app.push(settingsScreen(app, params.get("section") ?? undefined));
 
 // demo previews (screenshots, no TV at hand): `?demo&keys=down,right,ok` replays remote keys
 if (app.demo && params.get("keys")) {
