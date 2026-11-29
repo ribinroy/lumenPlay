@@ -11,6 +11,7 @@ import { resultTags, type OnlineSubtitle } from "../opensubtitles";
 import { cuesAt, plainCue, type Cue } from "../subtitleText";
 import type { Frame, Thumbnails } from "../trickplay";
 import { h } from "../ui/dom";
+import { BROWSER_BUILD } from "../buildTarget";
 
 export const TRACK_X = 96;
 export const TRACK_W = 1728;
@@ -34,7 +35,11 @@ export function segmentedTrack(track: HTMLElement): { setChapters(c: Chapter[], 
       if (x1 <= x0) return;
       const buf = h("b", { class: "seg-buf" });
       const play = h("b", { class: "seg-play" });
-      track.appendChild(h("i", { class: "seg", style: `left:${x0.toFixed(1)}px;width:${(x1 - x0).toFixed(1)}px` }, buf, play));
+      // browser build: in % of the track (mobile mode's scrubber isn't 1728 px wide), gaps in px
+      const style = BROWSER_BUILD
+        ? `left:calc(${(a * 100).toFixed(3)}% + ${i > 0 ? GAP : 0}px);width:calc(${((b - a) * 100).toFixed(3)}% - ${(i > 0 ? GAP : 0) + (i < parts.length - 1 ? GAP : 0)}px)`
+        : `left:${x0.toFixed(1)}px;width:${(x1 - x0).toFixed(1)}px`;
+      track.appendChild(h("i", { class: "seg", style }, buf, play));
       segs.push({ x0, x1, buf, play, lb: -1, lp: -1 });
     });
   }
