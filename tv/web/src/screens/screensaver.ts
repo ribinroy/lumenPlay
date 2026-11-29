@@ -10,6 +10,8 @@
  * two image layers and the caption's small fade / rise; the clock text changes once a minute.
  */
 import type { App } from "../app";
+import { BROWSER_BUILD } from "../buildTarget";
+import { isMobile } from "../mobile/kit";
 import { artUrl, demoRows } from "../demo";
 import { idleMs, IdleTimer } from "../idle";
 import { homeRows } from "../homeLoad";
@@ -240,7 +242,8 @@ export function installScreensaver(app: App, host: HTMLElement): void {
   setInterval(() => {
     const top = app.top;
     const delay = idleMs(getStr(app.store.settings(), P.SCREENSAVER), debugSeconds);
-    if (!top || !top.screensaver || delay === null || document.hidden) { if (shown) wake(); else if (!top || !top.screensaver) idle.input(); return; }
+    // mobile mode (phones / tablets): no screensaver — the device dims and locks itself
+    if (!top || !top.screensaver || delay === null || document.hidden || (BROWSER_BUILD && isMobile())) { if (shown) wake(); else if (!top || !top.screensaver) idle.input(); return; }
     if (!shown && idle.due(delay)) shown = showScreensaver(app, host, rows);
   }, 1000);
 }

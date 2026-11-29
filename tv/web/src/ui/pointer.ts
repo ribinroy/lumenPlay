@@ -11,8 +11,10 @@
  * The delta → direction mapping, the throttle and the OK de-duplication are pure (unit-tested).
  */
 import type { App } from "../app";
+import { BROWSER_BUILD } from "../buildTarget";
+import { isMobile } from "../mobile/kit";
 import type { Action } from "../platform";
-import { Focus, type Dir } from "./focus";
+import { Focus, noteTouch, type Dir } from "./focus";
 import { holdOk, LONG_PRESS_MS } from "./hold";
 
 /** Minimum time between two wheel steps (ms). */
@@ -79,6 +81,8 @@ export function pointerKey(a: Action): boolean {
 
 /** Wire the pointer to [app] (once, at boot). */
 export function installPointer(app: App, doc: Document = document): void {
+  // browser: a touch hides the focus highlight (and its emulated mouse events don't bring it back)
+  if (BROWSER_BUILD) doc.addEventListener("touchstart", () => noteTouch(), { capture: true, passive: true });
   doc.addEventListener("cursorStateChange", (e: Event) => {
     const d = (e as CustomEvent<{ visibility?: boolean }>).detail;
     if (d && typeof d.visibility === "boolean") setVisible(d.visibility);
@@ -135,6 +139,7 @@ export function installPointer(app: App, doc: Document = document): void {
 
   let lastWheel = 0;
   doc.addEventListener("wheel", (e: WheelEvent) => {
+    if (BROWSER_BUILD && isMobile()) return; // mobile mode: rails and pages scroll natively
     e.preventDefault();
     if (doc.activeElement instanceof HTMLInputElement) return;
     const dir = wheelDir(e.deltaX, e.deltaY);

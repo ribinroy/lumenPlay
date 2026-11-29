@@ -419,7 +419,7 @@ export function browseScreen(app: App, kind: BrowseKind): Screen {
         if (have) { byEl.delete(have.el); inner.replaceChild(cell, have.el); } else inner.appendChild(cell);
         cells.set(i, { el: cell, item });
         byEl.set(cell, i);
-        if (wasFocused) { cell.classList.add("focused"); focus.set(cell); }
+        if (wasFocused) focus.set(cell);
       }
     }
   }

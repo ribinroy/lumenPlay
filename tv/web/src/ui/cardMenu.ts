@@ -16,7 +16,7 @@ import type { Action } from "../platform";
 import { cardTitle, sub } from "../screens/home";
 import { canWrite, setWatched } from "../watched";
 import { h, serverGlyph } from "./dom";
-import { Focus } from "./focus";
+import { Focus, showFocused } from "./focus";
 
 /** One option of the menu (MenuOption). Disabled options are shown greyed and skipped by focus. */
 export interface MenuOption { id: MenuId; label: string; hint?: string; enabled: boolean }
@@ -140,7 +140,7 @@ export interface CardMenuOpts {
 export function openCardMenu(o: CardMenuOpts): CardMenu {
   const item = o.item;
   if (o.card) o.card.classList.remove("focused");
-  const restore = () => { if (o.card && o.card.isConnected) o.card.classList.add("focused"); o.closed(); };
+  const restore = () => { if (o.card && o.card.isConnected) showFocused(o.card); o.closed(); };
   return cardMenu(o.host, item, menuOptions(item, o.place), (id) => {
     restore();
     if (id === "resume") o.play(item);

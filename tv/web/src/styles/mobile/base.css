@@ -1,0 +1,169 @@
+/* ════ Mobile mode — base (browser build only: src/mobile/index.ts imports it; stubbed out of the
+   TV builds). Every rule is scoped under html.m, so desktop browsers keep the TV stage untouched.
+
+   Classes on <html> (src/mobile/mode.ts):
+     .m            mobile mode on (touch device with a short side < 1050 px, or a window < 760 px,
+                   or ?mobile=1)
+     .m-phone      short side < 600 px  → bottom tab bar
+     .m-tablet     otherwise            → compact top nav
+     .m-portrait / .m-landscape
+     .m-kbd        a hardware keyboard is in use (the TV focus look comes back)
+     .m-can-back   the Back button is shown (pushed screen, sheet or menu)
+
+   Real CSS px here (no 1920×1080 scaling). Touch targets ≥ 44 px. Motion: transform / opacity.
+   Inline TV geometry (style="top/width/height/transform") set by the screens' JS is overridden
+   with !important where a screen keeps using it. */
+
+html.m {
+  --m-gutter: 16px;
+  --m-safe-t: env(safe-area-inset-top, 0px);
+  --m-safe-b: env(safe-area-inset-bottom, 0px);
+  --m-safe-l: env(safe-area-inset-left, 0px);
+  --m-safe-r: env(safe-area-inset-right, 0px);
+  --m-head: 56px;                 /* the header band under the status bar */
+  --m-top: calc(var(--m-safe-t) + var(--m-head));   /* where page content starts */
+  --m-tabbar: 0px;                /* the bottom tab bar's height (phones set it below) */
+  --m-bottom: calc(var(--m-safe-b) + var(--m-tabbar)); /* keep page content clear of it */
+  --m-radius: 14px;
+  /* card sizes (Home rails, grids): portrait poster 2:3, landscape 16:9 */
+  --m-pw: 112px; --m-ph: 168px;
+  --m-lw: 232px; --m-lh: 130px;
+  --m-card-gap: 12px;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-touch-callout: none;
+}
+html.m-tablet { --m-gutter: 28px; --m-head: 64px; --m-pw: 144px; --m-ph: 216px; --m-lw: 296px; --m-lh: 166px; --m-card-gap: 16px; }
+html.m-phone.m-landscape { --m-head: 48px; --m-pw: 104px; --m-ph: 156px; --m-lw: 208px; --m-lh: 117px; }
+html.m-phone { --m-tabbar: 58px; }
+html.m-phone.m-landscape { --m-tabbar: 48px; }
+/* landscape phones: the notch sits left or right */
+html.m.m-landscape { --m-gutter: calc(16px + max(var(--m-safe-l), var(--m-safe-r))); }
+
+/* ── the stage: fills the viewport, no scaling (main.ts fit() steps aside) ── */
+html.m, html.m body { height: 100%; overscroll-behavior: none; }
+html.m body { cursor: auto; }
+html.m #stage { position: fixed; left: 0; top: 0; right: 0; bottom: 0; width: auto !important; height: auto !important; margin: 0; transform: none; }
+html.m #app { width: 100%; height: 100%; transform: none !important; }
+html.m .screen { -webkit-tap-highlight-color: transparent; }
+
+/* ── shared scrolling utilities for screens (add the class, or copy the rules onto a screen's own class) ── */
+html.m .m-page { overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
+html.m .m-rail { display: flex; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding: 0 var(--m-gutter); scrollbar-width: none; }
+html.m .m-rail::-webkit-scrollbar { display: none; }
+
+/* ── ambient glow: stretched over the viewport, fixed while the page scrolls ── */
+html.m .amb { position: fixed; width: 100%; height: 100%; }
+html.m .amb-layer { width: 100%; height: 100%; transform: none; }
+html.m .amb-vignette { width: 100%; height: 100%; background: radial-gradient(120% 90% at 30% 20%, rgba(0, 0, 0, 0) 50%, rgba(0, 0, 0, .55) 100%); }
+
+/* ── header: logo left, status right, over a fading band (fixed: the page scrolls under it) ── */
+html.m .hdr-logo { position: fixed; left: calc(var(--m-gutter) - 4px); top: calc(var(--m-safe-t) + (var(--m-head) - 44px) / 2); width: 44px; height: 44px; padding: 6px; z-index: 30; }
+html.m .hdr-logo-svg { width: 32px; height: 32px; }
+html.m .hdr-logo::before { content: ""; position: fixed; left: 0; right: 0; top: 0; height: calc(var(--m-top) + 16px); z-index: -1; pointer-events: none;
+  background: linear-gradient(180deg, rgba(5, 7, 13, .94) 0, rgba(5, 7, 13, .82) 65%, rgba(5, 7, 13, 0) 100%); }
+html.m .hdr-status { position: fixed; right: var(--m-gutter); top: calc(var(--m-safe-t) + (var(--m-head) - 32px) / 2); height: 32px; z-index: 31; }
+html.m .hdr-status > * + * { margin-left: 12px; }
+html.m .hdr-users > * + * { margin-left: 4px; }
+html.m .hdr-user, html.m .hdr-user-face { width: 30px; height: 30px; }
+html.m .hdr-user-face { border-width: 2px; font-size: 13px; }
+html.m .hdr-user-mark { right: -5px; bottom: -5px; width: 16px; height: 16px; }
+html.m .hdr-user-mark .glyph { width: 10px; height: 10px; }
+html.m .hdr-sep, html.m .hdr-wifi { display: none; }
+html.m .hdr-clock { font-size: 15px; }
+html.m-phone .hdr-clock { display: none; } /* the phone's own status bar shows the time */
+html.m.m-can-back .hdr-logo-svg { visibility: hidden; } /* the Back button takes its place */
+
+/* ── Back button (src/mobile/index.ts): top left wherever the TV relies on the Back key ── */
+.m-back { display: none; }
+html.m.m-can-back .m-back { display: flex; position: fixed; left: calc(var(--m-gutter) - 4px); top: calc(var(--m-safe-t) + (var(--m-head) - 44px) / 2); width: 44px; height: 44px; z-index: 60;
+  align-items: center; justify-content: center; border-radius: 50%; background: rgba(20, 25, 36, .82); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); cursor: pointer;
+  transition: transform .15s var(--ease); }
+html.m .m-back:active { transform: scale(.92); }
+html.m .m-back svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ── top nav → bottom tab bar on phones, compact pills on tablets ── */
+html.m .topnav { position: fixed; z-index: 40; pointer-events: auto; }
+html.m .nav-pill { height: 44px; padding: 0 16px; border-radius: 22px; font-size: 15px; }
+html.m .nav-icon { width: 22px; height: 22px; }
+html.m .nav-dot { bottom: -6px; width: 5px; height: 5px; margin-left: -2.5px; }
+html.m-tablet .topnav { left: 0; right: 0; top: calc(var(--m-safe-t) + (var(--m-head) - 44px) / 2); height: 44px; pointer-events: none; }
+html.m-tablet .topnav > * { pointer-events: auto; }
+html.m-phone .topnav { left: 0; right: 0; top: auto; bottom: 0; height: var(--m-bottom); padding: 0 var(--m-safe-r) var(--m-safe-b) var(--m-safe-l); align-items: stretch;
+  background: #090c13; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08); }
+html.m-phone .topnav > * + * { margin-left: 0; }
+html.m-phone .nav-pill { flex: 1; height: auto; padding: 0; border-radius: 0; font-size: 13px; font-weight: 700; letter-spacing: .3px; }
+html.m-phone .nav-icon { width: 24px; height: 24px; }
+html.m-phone .nav-dot { top: 6px; bottom: auto; }
+html.m-phone .nav-pill.active { color: #fff; }
+/* touch: no TV focus look on the tabs (the active one is white + dot); keyboards keep it */
+html.m:not(.m-kbd) .nav-pill.focused { background: transparent; color: rgba(238, 241, 246, .48); transform: none; }
+html.m:not(.m-kbd) .nav-pill.focused.active { color: #fff; }
+html.m:not(.m-kbd) .nav-pill.focused .nav-dot { opacity: 1; }
+html.m .nav-pill:active { opacity: .6; }
+
+/* ── card long-press menu (ui/cardMenu.ts) → bottom sheet ── */
+html.m .cmenu-layer, html.m .cmenu-scrim { position: fixed; left: 0; top: 0; width: 100%; height: 100%; }
+html.m .cmenu { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-width: 560px; margin: 0 auto; padding: 10px 12px calc(12px + var(--m-safe-b)); border-radius: 22px 22px 0 0; transform: translateY(100%);
+  transition: opacity .2s cubic-bezier(.22, 1, .36, 1), transform .26s cubic-bezier(.22, 1, .36, 1); }
+html.m .cmenu::before { content: ""; display: block; width: 40px; height: 4px; margin: 0 auto 12px; border-radius: 2px; background: rgba(255, 255, 255, .22); }
+html.m .cmenu-layer.in .cmenu { transform: none; }
+html.m .cmenu-head { padding: 0 8px 12px; }
+html.m .cmenu-badge { width: 28px; height: 28px; margin-right: 12px; border-radius: 8px; }
+html.m .cmenu-glyph { width: 17px; height: 17px; }
+html.m .cmenu-titles b { font-size: 18px; }
+html.m .cmenu-titles span { font-size: 14px; }
+html.m .cmenu-row { height: 52px; padding: 0 14px; border-radius: 14px; }
+html.m .cmenu-label { font-size: 16px; }
+html.m .cmenu-hint { font-size: 14px; }
+html.m:not(.m-kbd) .cmenu-row.focused { background: transparent; color: #e6eaf2; }
+html.m .cmenu-row:active { background: rgba(255, 255, 255, .12); }
+
+/* ── option picker (ui/optionSheet.ts: Sort, Genre…) → bottom sheet, the list scrolls by touch ── */
+html.m .osheet-layer, html.m .osheet-scrim { position: fixed; left: 0; top: 0; width: 100%; height: 100%; }
+html.m .osheet { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-width: 560px; margin: 0 auto; padding: 16px 12px calc(12px + var(--m-safe-b)); border-radius: 22px 22px 0 0; transform: translateY(100%);
+  transition: opacity .2s cubic-bezier(.22, 1, .36, 1), transform .26s cubic-bezier(.22, 1, .36, 1); }
+html.m .osheet-layer.in .osheet { transform: none; }
+html.m .osheet-title { padding: 0 0 10px 12px; font-size: 18px; }
+html.m .osheet-clip { height: auto !important; max-height: 60vh; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; border-radius: 14px; }
+html.m .osheet-list { transform: none !important; }
+html.m .osheet-row { height: 50px; padding: 0 14px; border-radius: 14px; font-size: 16px; }
+html.m .osheet-row span { padding-right: 36px; }
+html.m .osheet-check { right: 14px; top: 14px; width: 22px; height: 22px; }
+html.m .osheet-check-glyph { width: 13px; height: 13px; }
+html.m:not(.m-kbd) .osheet-row.focused { background: transparent; color: #e6eaf2; }
+html.m:not(.m-kbd) .osheet-row.focused .osheet-check { background: var(--accent); color: var(--on-light); }
+html.m .osheet-row:active { background: rgba(255, 255, 255, .12); }
+
+/* ── side sheets (ui/sheet.ts: sign-in, address, pickers in Settings) → bottom sheet ── */
+html.m .sheet-layer:not(.cmenu-layer):not(.osheet-layer), html.m .sheet-scrim { position: fixed; left: 0; top: 0; width: 100%; height: 100%; }
+html.m .sheet-panel { left: 0; right: 0; top: auto; bottom: 0; width: auto !important; max-width: 640px; max-height: calc(100% - var(--m-safe-t) - 24px); margin: 0 auto;
+  padding: 20px var(--m-gutter) calc(16px + var(--m-safe-b)); border-radius: 22px 22px 0 0; transform: translateY(40%);
+  background: linear-gradient(180deg, #161c29, #0e121b); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12); }
+html.m .sheet-title { font-size: 20px; }
+html.m .sheet-sub { margin-top: 4px; font-size: 14px; }
+html.m .sheet-body { margin-top: 14px; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+html.m .sheet-list { padding: 2px; }
+html.m .sheet-list > * + * { margin-top: 8px; }
+html.m .sheet-list .glass-row, html.m .glass-row { min-height: 52px; padding: 8px 14px; border-radius: 14px; }
+html.m .row-text b { font-size: 16px; }
+html.m .row-text span { margin-top: 2px; font-size: 13px; }
+html.m .sheet-check { width: 24px; height: 24px; }
+html.m .sheet-check-glyph { width: 15px; height: 15px; }
+html.m .sheet-field { height: 50px; border-radius: 14px; }
+html.m .sheet-field input { height: 50px; padding: 0 14px; font-size: 16px; } /* ≥ 16 px: iOS doesn't zoom into the field */
+html.m .sheet-label { margin: 16px 0 8px; font-size: 12px; letter-spacing: 1.6px; }
+html.m .sheet-actions { margin-top: 16px; flex-wrap: wrap; }
+html.m .sheet-actions > * + * { margin-left: 12px; }
+html.m .sheet-error, html.m .sheet-hint { margin-top: 14px; font-size: 14px; line-height: 20px; }
+html.m .pill-btn { height: 44px; padding: 0 20px; border-radius: 14px; font-size: 15px; }
+html.m .lumen-btn { height: 48px; padding: 0 22px; border-radius: 14px; font-size: 16px; }
+html.m:not(.m-kbd) .glass-row.focused { background: rgba(255, 255, 255, .04); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .07); transform: none; }
+html.m:not(.m-kbd) .glass-row.selected.focused { background: rgba(143, 185, 255, .10); box-shadow: inset 0 0 0 2px rgba(143, 185, 255, .6); }
+html.m .glass-row:active { background: rgba(255, 255, 255, .12); }
+html.m:not(.m-kbd) .pill-btn.focused:not(.primary) { background: rgba(255, 255, 255, .08); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .10); color: var(--accent); }
+html.m:not(.m-kbd) .pill-btn.focused, html.m:not(.m-kbd) .lumen-btn.focused { transform: none; }
+html.m .pill-btn:active, html.m .lumen-btn:active { transform: scale(.96); }
+
+/* overlays sit above the fixed header and tab bar (the Back button stays on top) */
+html.m .sheet-layer { z-index: 50; }

@@ -8,6 +8,8 @@ import "./styles/intro.css";
 import "./styles/skip.css";
 import "./styles/homerows.css";
 import "./styles/browser.css"; // browser build only (stubbed out of the TV builds)
+import { installMobile, mobileFit } from "./mobile/index"; // browser build only (stubbed out of the TV builds)
+import { BROWSER_BUILD } from "./buildTarget";
 import { App } from "./app";
 import { actionOf, platform, registerMediaKeys } from "./platform";
 import { homeScreen } from "./screens/home";
@@ -15,6 +17,7 @@ import { applyLook, settingsScreen } from "./screens/settings";
 import { welcomeScreen } from "./screens/onboarding";
 import { holdOk, isOkKey } from "./ui/hold";
 import { installPointer, pointerKey } from "./ui/pointer";
+import { enableHighlightGate, highlightHidden, revealHighlight } from "./ui/focus";
 import { installScreensaver } from "./screens/screensaver";
 import { playerScreen } from "./screens/player";
 import { demoPlayable } from "./demo";
@@ -26,6 +29,7 @@ const root = document.getElementById("app") as HTMLElement;
 
 /** The design is one 1920×1080 canvas (as the Android app's 960×540 DesignCanvas), scaled to fit. */
 function fit(): void {
+  if (BROWSER_BUILD && mobileFit(stage, root)) return; // phones / tablets: a responsive layout, no scaling
   const s = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
   root.style.transform = `scale(${s})`;
   stage.style.width = `${1920 * s}px`;
@@ -39,7 +43,10 @@ const reducedMotion = typeof window.matchMedia === "function" && window.matchMed
 if (introWanted(location.search, reducedMotion)) launchIntro({ stage, root });
 
 registerMediaKeys();
+// browser: no focus highlight until the user navigates with the keyboard (ui/focus.ts)
+if (BROWSER_BUILD) enableHighlightGate();
 const app = new App(root);
+if (BROWSER_BUILD) { installMobile(app, stage, root, fit); fit(); }
 // the header logo (top left) is a Home button for the mouse / Magic Remote, as a website's
 // logo would be; capture phase so it runs before the pointer's click = OK handling
 document.addEventListener("click", (e) => {
@@ -63,6 +70,8 @@ document.addEventListener("keydown", (e) => {
   if (!a) return;
   e.preventDefault();
   if (!pointerKey(a)) return; // arrows hide the pointer; an Enter doubling a click is dropped
+  // browser: the first arrow / OK only shows where the focus is (nothing moves, nothing opens)
+  if (BROWSER_BUILD && !typing && (a === "left" || a === "right" || a === "up" || a === "down" || a === "ok") && highlightHidden() && revealHighlight()) return;
   if (a === "left" || a === "right" || a === "up" || a === "down") markUserMove();
   // TVs don't always set e.repeat: a held key = the same code again within 250 ms
   const now = Date.now();
@@ -100,5 +109,6 @@ if (app.demo && params.get("screen") === "player") {
 // demo previews (screenshots, no TV at hand): `?demo&keys=down,right,ok` replays remote keys
 if (app.demo && params.get("keys")) {
   const keys = (params.get("keys") ?? "").split(",").filter(Boolean) as Parameters<App["dispatch"]>[0][];
-  keys.forEach((k, i) => setTimeout(() => app.dispatch(k, false), 400 + i * 250));
+  // replayed keys count as keyboard use: the focus highlight shows (browser build, ui/focus.ts)
+  keys.forEach((k, i) => setTimeout(() => { if (BROWSER_BUILD) revealHighlight(); app.dispatch(k, false); }, 400 + i * 250));
 }
