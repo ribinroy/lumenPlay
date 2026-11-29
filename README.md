@@ -24,7 +24,7 @@ Or click through it yourself: **[live demo in the browser](https://ribinroy.gith
 | Where | What | Get it |
 |---|---|---|
 | **Android TV / Google TV** | The main app (Kotlin, Compose for TV, Media3) | APK from [Releases](https://github.com/ribinroy/lumenPlay/releases/latest) — see [Install](#install) |
-| **LG webOS** (2020 TVs on) | The TV web app, packaged as an `.ipk`; uses the TV's own video pipeline | Sideload in Developer Mode — [tv/README.md](tv/README.md#package-and-install) |
+| **LG webOS** (2020 TVs on) | The TV web app, packaged as an `.ipk`; uses the TV's own video pipeline | `lumenplay-<version>-lg-webos.ipk` from [Releases](https://github.com/ribinroy/lumenPlay/releases/latest), installed in Developer Mode — see [Install](#lg--samsung-tvs-browser-home-server) |
 | **Samsung Tizen** (2019 TVs on) | The same web app as a `.wgt`; plays through Samsung's AVPlay | Sideload with a Samsung certificate — [tv/README.md](tv/README.md#package-and-install) |
 | **Browser** | The same web app on GitHub Pages | [ribinroy.github.io/lumenPlay](https://ribinroy.github.io/lumenPlay/) (servers need https) |
 | **Home server** (Docker / Portainer) | The browser version as a small nginx image, served over http on your network | [tv/README.md → Home server](tv/README.md#home-server-docker--portainer) |
@@ -79,8 +79,8 @@ LumenPlay is young; this is where it stands, honestly:
 - **Emby**: sign-in, browsing and playback are built, and intro / credits skip and seek previews
   are covered by unit tests, but it has **not yet been tested against a real Emby server**.
   Reports welcome.
-- **LG webOS app**: runs on a real webOS 6 TV; install by sideloading (Developer Mode). Not in
-  LG's store.
+- **LG webOS app**: runs on a real webOS 6 TV; the `.ipk` is attached to every release, installed
+  with Developer Mode. Not in LG's store.
 - **Samsung Tizen app**: built (Samsung's AVPlay player), **not yet tested on a real Samsung TV**.
 - **Browser version**: live on GitHub Pages; your server must be reachable over **https**
   (browsers block https pages from calling `http://` servers). Plex usually just works.
@@ -110,8 +110,13 @@ LumenPlay is young; this is where it stands, honestly:
 **Updates** install from inside the app: **Settings → About → Check for updates**.
 
 ### LG / Samsung TVs, browser, home server
-- **LG / Samsung**: build and sideload from [`tv/`](tv/README.md#package-and-install) (LG Developer
-  Mode or a Samsung certificate); step-by-step there.
+- **LG**: download `lumenplay-<version>-lg-webos.ipk` from the
+  [latest release](https://github.com/ribinroy/lumenPlay/releases/latest), then install it with
+  LG's Developer Mode: turn on the **Developer Mode** app on the TV (free LG developer account),
+  `npm i -g @webos-tools/cli`, `ares-setup-device` (the TV's IP + passphrase), then
+  `ares-install -d <tv> lumenplay-<version>-lg-webos.ipk`. Details in [tv/README.md](tv/README.md#package-and-install).
+- **Samsung**: build and sideload from [`tv/`](tv/README.md#package-and-install) (needs a Samsung
+  certificate for your TV); step-by-step there.
 - **Browser**: just open [ribinroy.github.io/lumenPlay](https://ribinroy.github.io/lumenPlay/).
 - **Home server**: Portainer → Stacks → paste [`tv/docker/docker-compose.yml`](tv/docker/docker-compose.yml)
   → open `http://<server-ip>:8095` (works with `http://` servers on your network).
