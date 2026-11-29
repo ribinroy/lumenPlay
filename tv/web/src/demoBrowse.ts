@@ -1,0 +1,78 @@
+/**
+ * `?demo` for the Movies / Shows grids and Search: the Android demo servers' libraries
+ * (data/demo/DemoCatalog.kt + DemoSource.kt) — Plex "Movies" + "TV Shows", Jellyfin "Films" +
+ * "Series" — browsed, sorted and searched the way DemoSource answers them.
+ */
+import { comparator, filterGenre, stableSort, type BrowseSort, type Library, type Page } from "./browse";
+import { demoLibrary } from "./demo";
+import type { MediaItem } from "./model";
+import type { PersonRef, SearchHits, SearchSource } from "./search";
+
+/** DemoCatalog's community ratings (the "Rating" sort). */
+const SCORES: Record<string, number> = {
+  "glass-orchard": 8.1, northbound: 7.6, "paper-lanterns": 7.9, "quiet-meridian": 8.4, "cobalt-summer": 7.2, "saltwater-hymn": 7.4,
+  "ember-and-ash": 6.9, "low-tide-motel": 7.0, "small-hours": 7.8, "last-lighthouse": 7.5, "static-bloom": 7.3, "velvet-circuit": 6.8,
+  "marrow-hill": 7.1, "kite-season": 7.7, "iron-orchids": 6.7, "midnight-atlas": 8.0, "cartographers-daughter": 7.6, "copper-moon": 7.4,
+  "northern-static": 8.3, "harbor-line": 7.9, "fable-and-fern": 7.6, "starfall-academy": 7.8, ridgeline: 7.5, "night-bakery": 7.7,
+  "ninth-signal": 8.0, "driftwood-county": 7.4, "glasswater-bay": 7.3, "orbit-diaries": 7.5, lanternfall: 8.1, "quiet-frequencies": 7.7,
+  "salt-and-cedar": 7.2, coldharbour: 7.9,
+};
+
+/** DemoCatalog.PEOPLE (Search → People). */
+const PEOPLE = ["Mara Ellison", "Theo Vance", "Ines Okafor", "Jonah Pryce", "Lena Hart", "Ravi Castell", "Saoirse Lund", "Mateo Brandt",
+  "Yuki Haldane", "Corin Ashby", "Priya Nolan", "Elias Mercer", "Noor Calloway", "Felix Arden", "Hana Rowe", "Dmitri Vale"];
+
+const SERVER = { plex: "Home Server", jellyfin: "Media Room" };
+
+interface DemoData { movies: MediaItem[]; shows: MediaItem[]; episodes: MediaItem[] }
+const cache: Partial<Record<"plex" | "jellyfin", DemoData>> = {};
+
+function data(kind: "plex" | "jellyfin"): DemoData {
+  const hit = cache[kind];
+  if (hit) return hit;
+  const lib = demoLibrary(kind);
+  const scored = (i: MediaItem): MediaItem => ({ ...i, score: SCORES[(i.poster ?? "").replace("demo:poster/", "")] });
+  const eps = ([] as MediaItem[]).concat(...Object.keys(lib.episodes).map((k) => lib.episodes[k]));
+  return (cache[kind] = { movies: lib.movies.map(scored), shows: lib.shows.map(scored), episodes: eps });
+}
+
+/** The demo servers' libraries (DemoCatalog.libraries). */
+export function demoLibraries(): Library[] {
+  const lib = (kind: "plex" | "jellyfin", id: string, title: string, type: "movies" | "shows"): Library =>
+    ({ kind, serverId: `demo-${kind}`, serverName: SERVER[kind], id, title, type });
+  return [lib("plex", "1", "Movies", "movies"), lib("plex", "2", "TV Shows", "shows"), lib("jellyfin", "jm", "Films", "movies"), lib("jellyfin", "js", "Series", "shows")];
+}
+
+const itemsOf = (lib: Library): MediaItem[] => { const d = data(lib.kind === "plex" ? "plex" : "jellyfin"); return lib.type === "shows" ? d.shows : d.movies; };
+
+/** DemoSource.browse: genre filter, the sort's comparator, one page. */
+export function demoBrowse(lib: Library, sort: BrowseSort, genre: string | null, start: number, size: number): Promise<Page> {
+  const all = stableSort(filterGenre(itemsOf(lib), genre), comparator(sort));
+  return Promise.resolve({ items: all.slice(start, start + size), total: all.length });
+}
+
+/** DemoSource.genres: the library's genres, A–Z. */
+export function demoGenres(lib: Library): Promise<string[]> {
+  const out: string[] = [];
+  for (const i of itemsOf(lib)) for (const g of i.genres ?? []) if (out.indexOf(g) < 0) out.push(g);
+  return Promise.resolve(out.sort());
+}
+
+/** DemoSource.search / personTitles for each demo server. */
+export function demoSearchSources(): SearchSource[] {
+  return (["plex", "jellyfin"] as const).map((kind) => ({
+    search(query: string, limit: number): Promise<SearchHits> {
+      const q = query.trim().toLowerCase();
+      const d = data(kind);
+      const items = !q ? [] : d.movies.concat(d.shows, d.episodes).filter((i) => i.title.toLowerCase().indexOf(q) >= 0).slice(0, limit);
+      const people: PersonRef[] = PEOPLE.filter((n) => !!q && n.toLowerCase().indexOf(q) >= 0)
+        .map((n) => ({ kind, serverId: `demo-${kind}`, id: n, name: n, photo: `demo:person/${n.toLowerCase().replace(/ /g, "-")}` }));
+      return new Promise((resolve) => setTimeout(() => resolve({ items, people }), 120));
+    },
+    personTitles(ref: PersonRef): Promise<MediaItem[]> {
+      const d = data(kind);
+      return Promise.resolve(d.movies.concat(d.shows).filter((t) => (t.people ?? []).some((p) => p.name === ref.name)));
+    },
+    owns: (ref: PersonRef) => ref.kind === kind,
+  }));
+}

@@ -18,6 +18,7 @@ import { Focus } from "../ui/focus";
 import { detailsScreen } from "./details";
 import { playerScreen } from "./player";
 import { settingsScreen } from "./settings";
+import { openTab } from "./tabs";
 
 // Geometry (px = dp × 2), HomeScreen.kt / Rail.kt
 const EDGE = 96;            // Grid.EdgeX: content left edge / carousel anchor
@@ -293,6 +294,7 @@ export function homeScreen(app: App): Screen {
           const tab = nav.pills.get(f);
           if (tab === "settings") app.push(settingsScreen(app));
           else if (tab === "home") { const v = views[active]; if (v) focus.set(v.cards[v.index]); }
+          else if (tab) openTab(app, tab);
           else say("Coming soon to the TV app");
           return true;
         }
@@ -320,12 +322,12 @@ export function homeScreen(app: App): Screen {
 
 // ── cards (PosterCard.kt) ───────────────────────────────────────────────────────────────
 
-function cardArt(item: MediaItem, land: boolean): string | undefined {
+export function cardArt(item: MediaItem, land: boolean): string | undefined {
   if (land) return item.type === "episode" ? item.still ?? item.thumb ?? item.backdrop ?? item.poster : item.backdrop ?? item.thumb ?? item.poster;
   return item.poster ?? item.thumb ?? item.backdrop;
 }
 
-function card(item: MediaItem, row: string, land: boolean, w: number, hh: number, enterDelay: number): HTMLElement {
+export function card(item: MediaItem, row: string, land: boolean, w: number, hh: number, enterDelay: number): HTMLElement {
   const art = h("div", { class: "pc-art" });
   const c = h("div", { class: `pcard${enterDelay >= 0 ? " pc-enter" : ""}`, "data-row": row, style: `width:${w}px;height:${hh}px${enterDelay >= 0 ? `;animation-delay:${enterDelay}ms` : ""}` },
     art, h("div", { class: "pc-scrim" }));
@@ -407,7 +409,7 @@ function metaParts(item: MediaItem): string[] {
   return out;
 }
 
-function detailsContent(item: MediaItem): HTMLElement {
+export function detailsContent(item: MediaItem): HTMLElement {
   const src = h("div", { class: "hero-source" }, h("span", { class: "src", text: KIND_LABEL[item.kind].toUpperCase() }));
   for (const chip of item.chips ?? []) src.appendChild(h("span", { class: "chip-t", text: chip }));
   const other = (item.alsoOn ?? [])[0];
@@ -433,7 +435,7 @@ function detailsContent(item: MediaItem): HTMLElement {
 
 const colorCache: Record<string, string> = {};
 
-function dominantColor(key: string, url: string | undefined): Promise<string> {
+export function dominantColor(key: string, url: string | undefined): Promise<string> {
   if (colorCache[key]) return Promise.resolve(colorCache[key]);
   if (!url) return Promise.resolve(DEFAULT_AMBIENT);
   return new Promise((resolve) => {
@@ -518,7 +520,7 @@ export function pickColor(px: Uint8ClampedArray | number[], maxColors = 12): str
 
 // ── misc ────────────────────────────────────────────────────────────────────────────────
 
-function cardScale(app: App): number {
+export function cardScale(app: App): number {
   const q = /[?&]cards=([a-z]+|[0-9.]+)/.exec(location.search);
   if (q && /^[0-9.]+$/.test(q[1])) return Number(q[1]) || 1;
   const size = q ? q[1] : app.store.settings().cardSize ?? "l";
@@ -526,13 +528,13 @@ function cardScale(app: App): number {
 }
 
 /** Demo art draws Manrope into canvases: wait for the faces first. */
-function demoReady(): Promise<void> {
+export function demoReady(): Promise<void> {
   const fonts = (document as Document & { fonts?: { load(f: string): Promise<unknown> } }).fonts;
   if (!fonts) return Promise.resolve();
   return Promise.all([fonts.load("800 20px Manrope"), fonts.load("600 20px Manrope")]).then(() => undefined, () => undefined);
 }
 
-function demoUsers() {
+export function demoUsers() {
   return [
     { kind: "plex" as const, baseUrl: "", token: "", machineId: "", serverName: "Home Server", userName: "Alex" },
     { kind: "jellyfin" as const, baseUrl: "", token: "", userId: "", serverId: "", serverName: "Media Room", userName: "Alex" },

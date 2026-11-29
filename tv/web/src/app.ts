@@ -53,6 +53,17 @@ export class App {
     this.show();
   }
 
+  /** Screens on the stack (1 = only the root). */
+  get depth(): number { return this.stack.length; }
+
+  /** Swap the top screen for [s] (top-nav tab switches: Back still returns to Home). */
+  replaceTop(s: Screen): void {
+    if (this.stack.length <= 1) { this.push(s); return; }
+    this.stack.pop()?.destroy?.();
+    this.stack.push(s);
+    this.show();
+  }
+
   pop(): void {
     if (this.stack.length <= 1) { exitApp(); return; }
     this.stack.pop()?.destroy?.();

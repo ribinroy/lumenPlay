@@ -1,0 +1,53 @@
+/* ════ Movies / Shows grids (browse/BrowseScreen.kt, FilterBar.kt) and Search (search/*) ════
+   Android dp × 2. TV browsers: no flex gap (margins), transform / opacity animations only. */
+
+/* ── Movies / Shows ── */
+.browse { background: var(--bg); }
+.bsum-meta { overflow: visible; white-space: pre; }
+.bdet-skel i { display: block; border-radius: 999px; background: rgba(255, 255, 255, .08); }
+
+/* chips (FilterChip): glass pill at rest, accent-tinted when selected, white + 1.06× on focus */
+.bchips { position: absolute; left: 96px; top: 368px; height: 44px; display: flex; align-items: center; z-index: 4; }
+.bchips > * + * { margin-left: 12px; }
+.bchips > .fchip-sep { margin-left: 24px; margin-right: 12px; }
+.fchip { flex: none; display: flex; align-items: center; height: 44px; padding: 0 20px; border-radius: 22px; background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .10); color: rgba(238, 241, 246, .78); font-size: 21px; font-weight: 600; letter-spacing: .2px; white-space: nowrap; transition: background-color .11s linear, color .11s linear, box-shadow .11s linear, transform .26s cubic-bezier(.3, 1.35, .5, 1); }
+.fchip > * + * { margin-left: 10px; }
+.fchip.selected { background: rgba(143, 185, 255, .15); box-shadow: inset 0 0 0 2px rgba(143, 185, 255, .55); color: #fff; }
+.fchip.focused { background: rgba(255, 255, 255, .94); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0); color: var(--on-light); transform: scale(1.06); }
+.fchip-mark { flex: none; width: 18px; height: 18px; }
+.fchip-label { opacity: .62; }
+.fchip b { font-weight: 700; }
+.fchip > .fchip-caret { flex: none; width: 14px; height: 14px; margin-left: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.fchip-sep { flex: none; width: 2px; height: 24px; background: rgba(255, 255, 255, .18); }
+.bcount { position: absolute; right: 96px; top: 376px; font-size: 21px; font-weight: 600; letter-spacing: .4px; color: rgba(174, 182, 196, .6); white-space: nowrap; z-index: 4; }
+
+/* grid: rows slide under the chips and fade (top mask), the next row peeks under the bottom fade */
+.bgrid { position: absolute; left: 0; top: 412px; width: 1920px; height: 668px; overflow: hidden; z-index: 3;
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 18px, #000 32px, #000 588px, rgba(0, 0, 0, .3) 668px); }
+.bgrid-inner { position: absolute; left: 0; top: 0; width: 1920px; height: 1px; will-change: transform; transition: transform .42s cubic-bezier(.2, .9, .25, 1); }
+.bskel-rows { position: absolute; left: 0; top: 0; width: 1920px; opacity: 0; transition: opacity .3s linear; }
+.bskel-rows.on { opacity: 1; }
+.bskel-rows i { position: absolute; border-radius: 24px; background: rgba(255, 255, 255, .08); }
+.bempty { position: absolute; left: 0; right: 0; top: 192px; text-align: center; font-size: 26px; font-weight: 600; color: var(--muted); }
+
+/* card corner badges (Marks.WatchedBadge): unwatched count / watched tick, 13 dp */
+.pc-count { position: absolute; left: 12px; top: 12px; height: 26px; padding: 0 7px; border-radius: 7.8px; background: rgba(8, 10, 16, .72); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); display: flex; align-items: center; font-size: 15px; font-weight: 700; color: #fff; }
+.pc-watched { position: absolute; left: 12px; top: 12px; width: 26px; height: 26px; border-radius: 7.8px; background: #0a0c12; border: 1.5px solid #05060a; }
+.pc-watched svg { position: absolute; left: -1.5px; top: -1.5px; width: 26px; height: 26px; fill: none; stroke: var(--accent); stroke-width: 3.1; stroke-linecap: round; stroke-linejoin: round; }
+
+/* picker sheet (OptionSheet) */
+.osheet-layer { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; z-index: 20; }
+.osheet-scrim { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: rgba(5, 7, 13, .72); opacity: 0; transition: opacity .18s linear; }
+.osheet { position: absolute; left: 680px; top: 540px; width: 560px; padding: 32px 28px; border-radius: 36px; background: linear-gradient(180deg, #1a2130, #11161f); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .14); opacity: 0; transform: translateY(-50%) scale(.96); transition: opacity .18s linear, transform .18s linear; }
+.osheet-layer.in .osheet-scrim, .osheet-layer.in .osheet { opacity: 1; }
+.osheet-layer.in .osheet { transform: translateY(-50%); }
+.osheet-title { padding: 0 0 20px 16px; font-size: 30px; font-weight: 800; color: #fff; }
+.osheet-clip { position: relative; overflow: hidden; border-radius: 22px; }
+.osheet-list { will-change: transform; transition: transform .42s cubic-bezier(.2, .9, .25, 1); }
+.osheet-row { position: relative; display: flex; align-items: center; height: 68px; padding: 0 24px; border-radius: 22px; color: #e6eaf2; font-size: 26px; font-weight: 600; transition: background-color .11s linear, color .11s linear; }
+.osheet-row span { padding-right: 44px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.osheet-row.checked span { font-weight: 700; }
+.osheet-row.focused { background: rgba(255, 255, 255, .92); color: var(--on-light); }
+.osheet-check { position: absolute; right: 20px; top: 20px; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--on-light); display: flex; align-items: center; justify-content: center; }
+.osheet-row.focused .osheet-check { background: var(--on-light); color: #fff; }
+.osheet-check-glyph { display: block; width: 16px; height: 16px; }

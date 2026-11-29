@@ -158,8 +158,11 @@ function build(kind: "plex" | "jellyfin", now: number) {
   const next = kind === "plex"
     ? some([ep("ridgeline", 1, 3), ep("starfall-academy", 1, 2), ep("night-bakery", 1, 5), ep("fable-and-fern", 1, 6)])
     : some([ep("ninth-signal", 1, 2), ep("driftwood-county", 2, 1), ep("northern-static", 2, 5)]);
-  return { movies, shows, cw, next };
+  return { movies, shows, cw, next, episodes };
 }
+
+/** One demo server's library (Movies / Shows grids, Search): see demoBrowse.ts. */
+export function demoLibrary(kind: "plex" | "jellyfin", now = Date.now()) { return build(kind, now); }
 
 const interleave = <X>(lists: X[][]): X[] => {
   const out: X[] = [];

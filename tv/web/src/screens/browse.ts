@@ -1,0 +1,560 @@
+/**
+ * Movies / Shows, as on Android (browse/BrowseScreen.kt, BrowseViewModel.kt, FilterBar.kt) on the
+ * same 960×540 dp layout ×2: header + top nav, the details block following the focused poster
+ * (the screen's summary while the chips / nav have focus), library · Sort · Genre chips, and a
+ * poster grid over every library of the kind on every server (or one chosen library), merged
+ * and de-duplicated, paged server-side. The focused row slides to one anchor line (rows above
+ * slide under the chips and fade); only the rows around it are in the DOM. OK opens Details.
+ */
+import { PlexApi } from "../api/plex";
+import type { App, Screen } from "../app";
+import {
+  comparator, countLabel, gridMove, gridSpec, gridSub, LibraryPager, libraryKey, mergeGenres, SORTS, sortLabel,
+  type BrowseKind, type BrowseSort, type GridSpec, type Library, type Page, type Stream,
+} from "../browse";
+import { artUrl } from "../demo";
+import { demoBrowse, demoGenres, demoLibraries } from "../demoBrowse";
+import { KIND_LABEL, type MediaItem, type ServerKind } from "../model";
+import type { Action } from "../platform";
+import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, topNav } from "../ui/chrome";
+import { clear, h, serverGlyph } from "../ui/dom";
+import { Focus } from "../ui/focus";
+import { optionSheet, type OptionSheet } from "../ui/optionSheet";
+import { detailsScreen } from "./details";
+import { card, cardArt, cardScale, demoReady, demoUsers, detailsContent, dominantColor } from "./home";
+import { playerScreen } from "./player";
+import { openTab } from "./tabs";
+
+const EDGE = 96;
+const INITIAL = 54;
+const PAGE = 54;
+const PREFETCH_AHEAD = 36;
+
+const KIND: Record<BrowseKind, { title: string; noun: string; tab: "movies" | "shows" }> = {
+  movies: { title: "Movies", noun: "films", tab: "movies" },
+  shows: { title: "Shows", noun: "shows", tab: "shows" },
+};
+
+// ── process-wide caches (BrowseCache): re-opening a tab or switching back is instant ─────
+
+const lastSort: Partial<Record<BrowseKind, BrowseSort>> = {};
+const pagerCache: Array<{ key: string; pager: LibraryPager; at: number }> = [];
+const PAGER_MAX = 8;
+const PAGER_TTL = 10 * 60_000;
+
+function cachedPager(key: string, create: () => LibraryPager): LibraryPager {
+  const now = Date.now();
+  for (let i = 0; i < pagerCache.length; i++) {
+    const e = pagerCache[i];
+    if (e.key !== key) continue;
+    pagerCache.splice(i, 1);
+    if (now - e.at < PAGER_TTL && !e.pager.failedStreams.length) { pagerCache.push(e); return e.pager; }
+    break;
+  }
+  const pager = create();
+  pagerCache.push({ key, pager, at: now });
+  while (pagerCache.length > PAGER_MAX) pagerCache.shift();
+  return pager;
+}
+const genreCache: Record<string, string[]> = {};
+
+/** The signed-in servers (or the demo ones) as library sources. */
+interface Source {
+  libraries(): Promise<Library[]>;
+  genres(lib: Library): Promise<string[]>;
+  browse(lib: Library, sort: BrowseSort, genre: string | null, start: number, size: number): Promise<Page>;
+}
+
+function sourceFor(app: App): Source {
+  if (app.demo) return { libraries: () => Promise.resolve(demoLibraries()), genres: demoGenres, browse: demoBrowse };
+  const apis = app.apis();
+  const apiOf = (lib: Library) => apis.filter((a) => a.kind === lib.kind)[0];
+  return {
+    libraries: () => Promise.all(apis.map((a) => a.libraries().catch(() => [] as Library[]))).then((l) => ([] as Library[]).concat(...l)),
+    genres: (lib) => { const a = apiOf(lib); return a ? a.genres(lib.id) : Promise.resolve([] as string[]); },
+    browse: (lib, sort, genre, start, size) => {
+      const a = apiOf(lib);
+      if (!a) return Promise.reject(new Error("no server"));
+      return a instanceof PlexApi ? a.browse(lib.id, sort, genre, start, size) : a.browse(lib, sort, genre, start, size);
+    },
+  };
+}
+
+export function browseScreen(app: App, kind: BrowseKind): Screen {
+  const K = KIND[kind];
+  const scale = cardScale(app);
+  const g: GridSpec = gridSpec(scale);
+  const cellW = g.cellW * 2, cellH = g.cellH * 2, gapX = g.gapX * 2, pitch = g.pitch * 2, anchor = g.anchor * 2;
+  const src = sourceFor(app);
+
+  const ambient = new Ambient(DEFAULT_AMBIENT);
+  const nav = topNav(K.tab);
+  const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
+  const details = h("div", { class: "details" });
+  const chips = h("div", { class: "bchips" });
+  const count = h("div", { class: "bcount" });
+  const inner = h("div", { class: "bgrid-inner" });
+  const skel = h("div", { class: "bskel-rows" });
+  const empty = h("div", { class: "bempty" });
+  const grid = h("div", { class: "bgrid" }, skel, inner, empty);
+  const el = h("div", { class: "screen browse" }, ambient.el, headerLogo(), nav.el, status.el, details, chips, count, grid);
+
+  // ── state (BrowseUiState) ──────────────────────────────────────────────────────────────
+  let libraries: Library[] = [];
+  let filter: string | null = null;
+  let sort: BrowseSort = lastSort[kind] ?? "added";
+  let genre: string | null = null;
+  let genres: string[] = [];
+  let titles: MediaItem[] = [];
+  let loading = true;
+  let exhausted = false;
+  let offline = false;
+  let generation = 0;
+  let pager: LibraryPager | null = null;
+  let loadingMore = false;
+  let alive = true;
+  let focusedIndex = 0;
+  let hasFocused = false;
+  let activeRow = 0;
+  const revealed: Record<number, true> = {};
+  let sheet: OptionSheet | null = null;
+  let lastChip: string | null = null;
+
+  const cells = new Map<number, { el: HTMLElement; item: MediaItem }>();
+  const byEl = new Map<HTMLElement, number>();
+  const chipActs = new Map<HTMLElement, { key: string; run: () => void }>();
+
+  const focus = new Focus(el, (f, fromPointer) => onFocus(f, fromPointer));
+
+  // ── focus → details, ambient, rows ─────────────────────────────────────────────────────
+  let shownKey: string | null = null;
+  let lastFocusAt = 0;
+  let detailsTimer: ReturnType<typeof setTimeout> | undefined;
+  let colorTimer: ReturnType<typeof setTimeout> | undefined;
+  let focusInGrid = false;
+
+  function onFocus(f: HTMLElement, fromPointer: boolean): void {
+    const i = byEl.get(f);
+    if (i === undefined) {
+      const c = chipActs.get(f);
+      if (c) lastChip = c.key;
+      if (focusInGrid) { focusInGrid = false; showDetails(null, [0, -1]); }
+      return;
+    }
+    const prev = focusedIndex;
+    const travel: [number, number] = !focusInGrid ? [0, 1]
+      : Math.floor(i / g.cols) !== Math.floor(prev / g.cols) ? [0, Math.sign(Math.floor(i / g.cols) - Math.floor(prev / g.cols))]
+      : i !== prev ? [Math.sign(i - prev), 0] : [0, 0];
+    focusInGrid = true;
+    focusedIndex = i;
+    hasFocused = true;
+    const row = Math.floor(i / g.cols);
+    // the pointer keeps a fully visible card where it is; the remote slides its row to the anchor
+    if (!fromPointer || !fullyVisible(f)) scrollToRow(row);
+    const item = cells.get(i)?.item;
+    if (!item) return;
+    const now = Date.now();
+    const gliding = now - lastFocusAt < 150;
+    lastFocusAt = now;
+    if (detailsTimer) clearTimeout(detailsTimer);
+    if (gliding && shownKey) detailsTimer = setTimeout(() => showDetails(item, travel), 90);
+    else showDetails(item, travel);
+    if (colorTimer) clearTimeout(colorTimer);
+    colorTimer = setTimeout(() => {
+      void dominantColor(item.key, artUrl(cardArt(item, false), cellW * 1.1, cellH * 1.1)).then((c) => { if (focus.element === f) ambient.set(c); });
+    }, 120);
+    if (!exhausted && i >= titles.length - PREFETCH_AHEAD) void loadMore(PAGE);
+  }
+
+  function fullyVisible(f: HTMLElement): boolean {
+    const box = grid.getBoundingClientRect();
+    const b = f.getBoundingClientRect();
+    const s = box.height / 668 || 1; // the stage is scaled to the screen
+    return b.top >= box.top + 32 * s && b.bottom <= box.bottom - 40 * s;
+  }
+
+  function scrollToRow(row: number): void {
+    if (row === activeRow && inner.style.transform) return;
+    activeRow = row;
+    inner.style.transform = `translate3d(0, ${-row * pitch}px, 0)`;
+    syncWindow();
+  }
+
+  // ── details block (DetailsBlock: cross-fade + 12 dp slide; the summary when no poster has focus) ──
+  function showDetails(item: MediaItem | null, travel: [number, number]): void {
+    const key = item ? item.key : "";
+    if (key === shownKey && details.firstChild) return;
+    shownKey = key;
+    const [dx, dy] = travel[0] !== 0 ? [travel[0], 0] : [0, travel[1]];
+    const old = details.lastElementChild as HTMLElement | null;
+    if (old) {
+      old.style.transform = `translate3d(${-dx * 24}px, ${-dy * 24}px, 0)`;
+      old.classList.add("out");
+      setTimeout(() => { if (old.parentNode) old.parentNode.removeChild(old); }, 180);
+    }
+    const node = item ? detailsContent(item) : summary();
+    node.style.transform = `translate3d(${dx * 24}px, ${dy * 24}px, 0)`;
+    node.classList.add("pre");
+    details.appendChild(node);
+    void node.offsetWidth;
+    node.classList.remove("pre");
+    node.style.transform = "";
+  }
+
+  /** Summary: the screen's name + what's in view ("18 films · Plex + Jellyfin"). */
+  function summary(): HTMLElement {
+    if (loading && !titles.length) {
+      return h("div", { class: "details-content bdet-skel" },
+        h("i", { style: "width:92px;height:14px;margin-top:7px" }), h("i", { style: "width:600px;height:44px;margin-top:39px" }),
+        h("i", { style: "width:420px;height:18px;margin-top:39px" }), h("i", { style: "width:860px;height:16px;margin-top:32px" }));
+    }
+    const servers = libraries.map((l) => KIND_LABEL[l.kind]).filter((x, i, a) => a.indexOf(x) === i).join(" + ");
+    const hint = offline ? "Can't reach your servers — retrying…"
+      : !libraries.length && !loading ? `No ${K.noun} libraries yet`
+      : [countLabel(titles.length, exhausted, genre, K.noun), servers || null].filter(Boolean).join("  ·  ");
+    return h("div", { class: "details-content empty" }, h("div", { class: "hero-title", text: K.title }), h("div", { class: "hero-meta bsum-meta", text: hint }));
+  }
+  const refreshSummary = () => { if (!focusInGrid) { shownKey = null; showDetails(null, [0, 0]); } };
+
+  // ── chips (FilterChip): library filter · Sort · Genre ─────────────────────────────────
+  function chip(label: string, key: string, run: () => void, o: { selected?: boolean; mark?: ServerKind; value?: string } = {}): HTMLElement {
+    const c = h("div", { class: `fchip${o.selected ? " selected" : ""}`, "data-row": "chips" });
+    if (o.mark) c.appendChild(serverGlyph(o.mark, "fchip-mark"));
+    if (o.value == null) c.appendChild(h("span", { text: label }));
+    else {
+      c.appendChild(h("span", { class: "fchip-label", text: label }));
+      c.appendChild(h("b", { text: o.value }));
+      const caret = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      caret.setAttribute("viewBox", "0 0 14 14");
+      caret.setAttribute("class", "fchip-caret");
+      caret.innerHTML = '<path d="M1.68 4.76L7 10.08L12.32 4.76"/>';
+      c.appendChild(caret);
+    }
+    chipActs.set(c, { key, run });
+    return c;
+  }
+
+  function renderChips(): void {
+    const had = focus.element && chipActs.has(focus.element) ? chipActs.get(focus.element)?.key : null;
+    chipActs.clear();
+    clear(chips);
+    if (libraries.length > 1) {
+      chips.appendChild(chip("All", "chip:all", () => setFilter(null), { selected: filter === null }));
+      for (const lib of libraries) {
+        const k = libraryKey(lib);
+        chips.appendChild(chip(lib.title, k, () => setFilter(k), { selected: filter === k, mark: lib.kind }));
+      }
+      chips.appendChild(h("i", { class: "fchip-sep" }));
+    }
+    chips.appendChild(chip("Sort", "chip:sort", () => openSort(), { value: sortLabel(sort) }));
+    if (genres.length) chips.appendChild(chip("Genre", "chip:genre", () => openGenre(), { value: genre ?? "All", selected: genre !== null }));
+    if (had) { const c = chipEl(had); if (c) focus.set(c); }
+    const label = countLabel(titles.length, exhausted, genre, K.noun);
+    count.textContent = label ?? "";
+  }
+
+  function chipEl(key: string): HTMLElement | null {
+    let out: HTMLElement | null = null;
+    chipActs.forEach((v, c) => { if (!out && v.key === key) out = c; });
+    return out;
+  }
+  function chipKeys(): string[] { const out: string[] = []; chipActs.forEach((v) => out.push(v.key)); return out; }
+  function defaultChip(): string {
+    const keys = chipKeys();
+    if (lastChip && keys.indexOf(lastChip) >= 0) return lastChip;
+    return libraries.length > 1 ? filter ?? "chip:all" : "chip:sort";
+  }
+  function focusChips(): void { const c = chipEl(defaultChip()); if (c) focus.set(c); }
+  function focusNavActive(): void {
+    nav.pills.forEach((tab, p) => { if (tab === K.tab) focus.set(p); });
+  }
+
+  function openSort(): void {
+    const from = "chip:sort";
+    sheet = optionSheet(el, "Sort by", SORTS.map((s) => s[1]), SORTS.map((s) => s[0]).indexOf(sort), (i) => {
+      closeSheet(from);
+      setSort(SORTS[i][0]);
+    }, () => closeSheet(from));
+    unfocusPage();
+  }
+  function openGenre(): void {
+    const from = "chip:genre";
+    const sel = genre ? genres.map((x) => x.toLowerCase()).indexOf(genre.toLowerCase()) + 1 : 0;
+    sheet = optionSheet(el, "Genre", ["All genres"].concat(genres), sel, (i) => {
+      closeSheet(from);
+      setGenre(i === 0 ? null : genres[i - 1]);
+    }, () => closeSheet(from));
+    unfocusPage();
+  }
+  /** A sheet has the focus now: the chip under the scrim loses its focused look. */
+  function unfocusPage(): void { const f = focus.element; if (f) f.classList.remove("focused"); }
+  function closeSheet(from: string): void {
+    sheet = null;
+    const c = chipEl(from);
+    if (c) focus.set(c);
+  }
+
+  // ── state changes (BrowseViewModel) ───────────────────────────────────────────────────
+  function selected(): Library[] { return filter === null ? libraries : libraries.filter((l) => libraryKey(l) === filter); }
+  function genresFor(libs: Library[]): string[] { return mergeGenres(libs.map((l) => genreCache[libraryKey(l)]).filter((x): x is string[] => !!x)); }
+
+  function setFilter(key: string | null): void {
+    if (key === filter) return;
+    filter = key;
+    const keep = genre;
+    genres = genresFor(selected());
+    genre = keep && (!genres.length || genres.some((x) => x.toLowerCase() === keep.toLowerCase())) ? keep : null;
+    apply(true);
+  }
+  function setSort(s: BrowseSort): void {
+    if (s === sort) return;
+    sort = s;
+    lastSort[kind] = s;
+    apply(true);
+  }
+  function setGenre(x: string | null): void {
+    if (x === genre) return;
+    genre = x;
+    apply(true);
+  }
+
+  function apply(reset: boolean): void {
+    const libs = selected();
+    const key = [app.demo ? "demo" : app.store.servers().map((s) => s.kind + ":" + s.baseUrl).join(","), kind, filter ?? "*", sort, genre ? genre.toLowerCase() : "*"].join("|");
+    const p = cachedPager(key, () => new LibraryPager(libs.map((lib): Stream => ({
+      id: libraryKey(lib),
+      fetch: (start, size) => src.browse(lib, sort, genre, start, size),
+    })), comparator(sort)));
+    pager = p;
+    loadingMore = false;
+    if (reset) { focusedIndex = 0; generation++; }
+    titles = p.titles;
+    exhausted = p.exhausted;
+    loading = !titles.length && !exhausted;
+    offline = false;
+    renderChips();
+    renderGrid();
+    refreshSummary();
+    if (!titles.length && !exhausted) void loadMore(INITIAL);
+    else if (!exhausted && focusedIndex >= titles.length - PREFETCH_AHEAD) void loadMore(PAGE);
+  }
+
+  async function loadMore(n: number): Promise<void> {
+    const p = pager;
+    if (!p || loadingMore) return;
+    loadingMore = true;
+    const rev = p.revision;
+    const list = await p.loadMore(n);
+    if (!alive || p !== pager) return;
+    loadingMore = false;
+    const wasEmpty = !titles.length;
+    const changed = p.revision !== rev;
+    titles = list;
+    exhausted = p.exhausted;
+    loading = false;
+    offline = !list.length && p.failedStreams.length > 0;
+    count.textContent = countLabel(titles.length, exhausted, genre, K.noun) ?? "";
+    if (wasEmpty) { renderGrid(); refreshSummary(); if (titles.length && !gridHasFocus() && !overlayOrUserElsewhere()) focusCell(focusedIndex); }
+    else { syncWindow(changed); refreshSummary(); }
+    if (!exhausted && list.length && focusedIndex >= list.length - PREFETCH_AHEAD) void loadMore(PAGE);
+  }
+
+  function gridHasFocus(): boolean { const f = focus.element; return !!f && byEl.has(f); }
+  /** The user moved to the chips / nav themselves, or a sheet is up: never steal focus. */
+  function overlayOrUserElsewhere(): boolean { return !!sheet || (!!focus.element && !navAuto); }
+  let navAuto = false;
+
+  // ── grid (GridRow: rows positioned once, moved by translation; a window of rows in the DOM) ──
+  function renderGrid(): void {
+    cells.forEach((c) => byEl.delete(c.el));
+    cells.clear();
+    clear(inner);
+    activeRow = Math.floor(focusedIndex / g.cols);
+    inner.style.transition = "none";
+    inner.style.transform = `translate3d(0, ${-activeRow * pitch}px, 0)`;
+    void inner.offsetWidth;
+    inner.style.transition = "";
+    renderSkeleton();
+    empty.textContent = !titles.length && !loading ? emptyText() : "";
+    syncWindow();
+    if (!revealed[generation] && titles.length) { const gen = generation; setTimeout(() => { revealed[gen] = true; }, 900); }
+  }
+
+  function emptyText(): string {
+    if (offline) return "Can't reach your servers right now";
+    if (!libraries.length) return `No ${K.noun} libraries on your servers`;
+    if (genre) return `No ${genre} ${K.noun} here`;
+    return "Nothing here yet";
+  }
+
+  function renderSkeleton(): void {
+    clear(skel);
+    skel.classList.toggle("on", loading && !titles.length);
+    if (!(loading && !titles.length)) return;
+    for (let r = 0; r < 3; r++) for (let c = 0; c < g.cols; c++) {
+      skel.appendChild(h("i", { style: `left:${(EDGE + c * (cellW + gapX)).toFixed(1)}px;top:${(anchor + r * pitch).toFixed(1)}px;width:${cellW.toFixed(1)}px;height:${cellH.toFixed(1)}px` }));
+    }
+  }
+
+  /** Cards for the rows around the focused one (2 above, 3 below); [refresh] = re-draw cards whose copies changed. */
+  function syncWindow(refresh = false): void {
+    const rows = Math.ceil(titles.length / g.cols);
+    const lo = Math.max(0, activeRow - 2), hi = Math.min(rows - 1, activeRow + 3);
+    cells.forEach((c, i) => {
+      const r = Math.floor(i / g.cols);
+      if (r < lo || r > hi || i >= titles.length) { byEl.delete(c.el); if (c.el.parentNode) c.el.parentNode.removeChild(c.el); cells.delete(i); }
+    });
+    const enter = !revealed[generation];
+    for (let r = lo; r <= hi; r++) {
+      for (let c = 0; c < g.cols; c++) {
+        const i = r * g.cols + c;
+        if (i >= titles.length) break;
+        const item = titles[i];
+        const have = cells.get(i);
+        if (have && (have.item === item || (!refresh && have.item.key === item.key))) continue;
+        const wasFocused = !!have && focus.element === have.el;
+        const cell = gridCard(item, r, c, enter && r <= 2 ? Math.min(c + r, 6) * 30 : -1);
+        if (have) { byEl.delete(have.el); inner.replaceChild(cell, have.el); } else inner.appendChild(cell);
+        cells.set(i, { el: cell, item });
+        byEl.set(cell, i);
+        if (wasFocused) { cell.classList.add("focused"); focus.set(cell); }
+      }
+    }
+  }
+
+  function gridCard(item: MediaItem, r: number, c: number, delay: number): HTMLElement {
+    const el = card(item, `g${r}`, false, Math.round(cellW * 10) / 10, Math.round(cellH * 10) / 10, delay);
+    el.style.position = "absolute";
+    el.style.left = `${(EDGE + c * (cellW + gapX)).toFixed(1)}px`;
+    el.style.top = `${(anchor + r * pitch).toFixed(1)}px`;
+    const sub = el.querySelector(".pc-text span");
+    const text = gridSub(item, sort);
+    if (sub) sub.textContent = text;
+    else { const t = el.querySelector(".pc-text"); if (t) t.appendChild(h("span", { text })); }
+    if (!el.querySelector(".pc-new")) {
+      const b = watchedBadge(item);
+      if (b) el.insertBefore(b, el.querySelector(".pc-text"));
+    }
+    return el;
+  }
+
+  function focusCell(i: number): void {
+    const idx = Math.max(0, Math.min(i, titles.length - 1));
+    if (!titles.length) return;
+    const row = Math.floor(idx / g.cols);
+    if (Math.abs(row - activeRow) > 2 || !cells.get(idx)) { activeRow = row; inner.style.transform = `translate3d(0, ${-row * pitch}px, 0)`; syncWindow(); }
+    const c = cells.get(idx);
+    if (c) focus.set(c.el);
+  }
+
+  // ── load ──────────────────────────────────────────────────────────────────────────────
+  async function start(): Promise<void> {
+    showDetails(null, [0, 0]);
+    renderChips();
+    renderGrid();
+    // nothing to focus yet: the nav (tabs stay reachable); the grid takes over when titles arrive
+    navAuto = true;
+    focusNavActive();
+    if (app.demo) await demoReady();
+    const all = await src.libraries().catch(() => [] as Library[]);
+    if (!alive) return;
+    libraries = all.filter((l) => l.type === kind);
+    if (!libraries.length) {
+      loading = false; exhausted = true;
+      renderChips(); renderGrid(); refreshSummary();
+      return;
+    }
+    apply(false);
+    if (titles.length && navAuto) focusCell(focusedIndex);
+    // genres per library, then the chip appears
+    await Promise.all(libraries.map((lib) => genreCache[libraryKey(lib)] ? Promise.resolve() :
+      src.genres(lib).then((gs) => { genreCache[libraryKey(lib)] = gs; }).catch(() => undefined)));
+    if (!alive) return;
+    genres = genresFor(selected());
+    renderChips();
+  }
+
+  // ── actions ───────────────────────────────────────────────────────────────────────────
+  function open(i: number): void {
+    const item = titles[i];
+    if (item) app.push(detailsScreen(app, item, scale));
+  }
+  async function play(item: MediaItem): Promise<void> {
+    let target: MediaItem | null = item;
+    if (item.type === "show" && !app.demo) {
+      const api = app.apis().filter((a) => a.kind === item.kind)[0];
+      target = api ? await api.firstEpisode(item).catch(() => null) : null;
+    }
+    if (target) app.push(playerScreen(app, target));
+  }
+
+  let entered = false;
+  return {
+    el,
+    enter() {
+      if (!entered) { entered = true; void start(); return; }
+      // back from Details: the card we left keeps focus
+      if (hasFocused && titles.length) focusCell(focusedIndex);
+    },
+    action(a: Action, repeat: boolean) {
+      if (sheet) return sheet.action(a);
+      const cur = focus.element;
+      if (cur) navAuto = false;
+      if (cur && nav.pills.has(cur)) {
+        if (a === "down") { focusChips(); return true; }
+        if (a === "left" || a === "right") { focus.move(a); return true; }
+        if (a === "up") return true;
+        if (a === "ok") {
+          const tab = nav.pills.get(cur);
+          if (tab === K.tab) focusChips();
+          else if (tab) openTab(app, tab);
+          return true;
+        }
+        return false;
+      }
+      if (cur && chipActs.has(cur)) {
+        const keys = chipKeys();
+        const at = keys.indexOf(chipActs.get(cur)?.key ?? "");
+        if (a === "up") { focusNavActive(); return true; }
+        if (a === "down") { if (titles.length) focusCell(focusedIndex); return true; }
+        if (a === "left") { if (at > 0) { const c = chipEl(keys[at - 1]); if (c) focus.set(c); } return true; }
+        if (a === "right") { if (at < keys.length - 1) { const c = chipEl(keys[at + 1]); if (c) focus.set(c); } return true; }
+        if (a === "ok") { if (!repeat) chipActs.get(cur)?.run(); return true; }
+        return a !== "back";
+      }
+      const i = cur ? byEl.get(cur) : undefined;
+      if (i !== undefined) {
+        if (a === "left" || a === "right" || a === "up" || a === "down") {
+          const t = gridMove(i, a, g.cols, titles.length);
+          if (t === "chips") focusChips();
+          else if (t !== null) focusCell(t);
+          return true;
+        }
+        if (a === "ok") { open(i); return true; }
+        if (a === "play" || a === "playpause") { const it = titles[i]; if (it) void play(it); return true; }
+        return false;
+      }
+      if (a === "left" || a === "right" || a === "up" || a === "down") { focus.first("nav"); return true; }
+      return false;
+    },
+    destroy() {
+      alive = false;
+      status.destroy();
+      ambient.destroy();
+      if (detailsTimer) clearTimeout(detailsTimer);
+      if (colorTimer) clearTimeout(colorTimer);
+    },
+  };
+}
+
+/** Watched tick / unwatched count, top-left (Marks.WatchedBadge, 13 dp). */
+export function watchedBadge(item: MediaItem): HTMLElement | null {
+  if (!item.played && (item.unwatched ?? 0) > 0) {
+    const n = item.unwatched as number;
+    return h("div", { class: "pc-count", text: n > 99 ? "99+" : String(n) });
+  }
+  if (!item.played) return null;
+  const b = h("div", { class: "pc-watched" });
+  b.innerHTML = '<svg viewBox="0 0 26 26"><path d="M7 13.5L11.4 17.7L19.2 8.8"/></svg>';
+  return b;
+}
