@@ -430,7 +430,8 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .sheet-row.focused .sr-check { background: var(--on-light); color: #fff; }
 .sr-check-glyph { width: 18px; height: 18px; }
 .sr-label { font-size: 25px; font-weight: 600; }
-.sr-tag { font-size: 22px; font-weight: 500; opacity: .62; white-space: pre; }
+.sr-tag { font-size: 22px; font-weight: 500; opacity: .62; white-space: pre; min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* never past the panel edge */
+.sr-label, .sr-glyph { flex-shrink: 0; }
 
 /* ════ Settings (settings/SettingsScreen.kt, ServersSection.kt, SettingsKit.kt) ════ */
 .settings-screen { background: #070a11; }

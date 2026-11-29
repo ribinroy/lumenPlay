@@ -58,7 +58,7 @@ describe("Player extras (demo)", () => {
     app.dispatch("ok", false);
     const rows = root.querySelectorAll(".track-panel .tp-col:last-child .sheet-row");
     const last = rows[rows.length - 1] as HTMLElement;
-    expect(last.textContent).toContain("Needs an API key · Settings → Subtitles");
+    expect(last.textContent).toContain("Needs an API key");
     for (let i = 0; i < 3; i++) app.dispatch("down", false);
     app.dispatch("ok", false);
     await wait(10);

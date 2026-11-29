@@ -476,7 +476,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     const searchRow = h("div", { class: "sheet-row", "data-row": "os-search" },
       h("span", { class: "sr-glyph" }, glyph(G.search, "sr-search-glyph")),
       h("span", { class: "sr-label", text: "Search online…" }),
-      h("span", { class: "sr-tag", text: hasKey ? "  OpenSubtitles" : "  Needs an API key · Settings → Subtitles" }));
+      h("span", { class: "sr-tag", text: hasKey ? "  OpenSubtitles" : "  Needs an API key" }));
     s.c.appendChild(searchRow);
     s.rows.push(searchRow);
     const none = s.c.querySelector(".tp-none");
