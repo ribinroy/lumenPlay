@@ -1,0 +1,21 @@
+# LumenPlay web app (the TV app's browser build), served by nginx — for a home server.
+#   docker compose up -d --build        (from tv/docker)
+# Static files only: the browser talks to your Plex / Jellyfin / Emby directly; sign-ins stay in
+# each browser's storage. No OpenSubtitles key is built in (enter your own in Settings → Subtitles).
+
+# ── build ──
+FROM node:22-alpine AS build
+# same layout as the repo: the build reads ../samsung-tizen/icon.png (favicon / touch icon)
+WORKDIR /src/tv/web
+COPY tv/web/package.json tv/web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY tv/web/ ./
+COPY tv/samsung-tizen/icon.png ../samsung-tizen/icon.png
+RUN npm test && VITE_TARGET=browser OPENSUBTITLES_API_KEY= npm run build
+
+# ── serve ──
+FROM nginx:1.27-alpine
+COPY tv/docker/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /src/tv/web/dist /usr/share/nginx/html
+EXPOSE 80
+HEALTHCHECK --interval=60s --timeout=3s CMD wget -qO- http://127.0.0.1/ >/dev/null || exit 1

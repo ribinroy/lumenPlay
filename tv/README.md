@@ -176,3 +176,19 @@ left out of them.
   app on webOS 6 (2026-11-29). Browsers can't set `User-Agent`: the app sends `X-User-Agent`.
 - CORS: Jellyfin / Emby / Plex servers and plex.tv answer cross-origin requests from the
   packaged app (file:// origin); a reverse proxy in front of a server must pass CORS headers.
+
+## Home server (Docker / Portainer)
+
+The browser build as a small nginx image, published by the release workflow on every `vX.Y.Z`
+tag: `ghcr.io/ribinroy/lumenplay-web:<version>` and `:latest` (amd64 + arm64).
+
+- Portainer: Stacks → Add stack → paste `tv/docker/docker-compose.yml` → Deploy. Open
+  `http://<server-ip>:8095`. New release: open the stack → **Pull and redeploy**.
+- Served over plain http on your own network, the app can reach `http://` Plex / Jellyfin / Emby
+  addresses (no mixed-content block, unlike an https site).
+- No OpenSubtitles key is built in: enter your own in Settings → Subtitles (kept in that browser).
+- The first published image is private on GHCR: make it public once (GitHub → your profile →
+  Packages → lumenplay-web → Package settings → Change visibility), or add GHCR credentials in
+  Portainer.
+- Build it yourself instead: `cd tv/docker && docker compose build` after swapping `image:` for
+  the `build:` line in the compose file.

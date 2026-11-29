@@ -5,6 +5,8 @@ name: Release
 #                      it as a GitHub Release of THIS (public) repo — the in-app updater
 #                      reads its latest release unauthenticated. When the tagged commit has
 #                      the TV web app (tv/web), the LG webOS .ipk is attached to it too.
+#   * web-image      — on the same tag: the web app's Docker image (nginx + the browser build)
+#                      to ghcr.io/<owner>/lumenplay-web:<version> and :latest, for home servers.
 #   * debug-artifact — on every push to main: builds a debug APK and uploads it as a
 #                      workflow artifact (convenience, no release created).
 #
@@ -142,6 +144,55 @@ jobs:
       - name: Remove decoded keystore
         if: always()
         run: rm -f "${RUNNER_TEMP}/lumenplay-release.jks"
+
+  # ---------------------------------------------------------------------------
+  # Web app Docker image on a version tag -> GitHub Container Registry (home servers)
+  # ---------------------------------------------------------------------------
+  web-image:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Image name (lower-case owner)
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/lumenplay-web" >> "$GITHUB_ENV"
+
+      - name: Tags
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=raw,value=latest
+
+      - name: Set up QEMU (arm64 images for Raspberry Pi-class servers)
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Build and push
+        # no secrets go into the image: the browser build never embeds an OpenSubtitles key
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: tv/docker/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
 
   # ---------------------------------------------------------------------------
   # Convenience debug build on main (no signing secrets required)
