@@ -91,4 +91,19 @@ auth, library merge, resume) so a future web client can reuse it. Releases: see 
 
 Designed and built by **Ribin Roy** — [ribinroy.com](https://ribinroy.com) · [github.com/ribinroy](https://github.com/ribinroy).
 
-Plex and Jellyfin are trademarks of their respective owners; LumenPlay is an independent client.
+Plex, Jellyfin and Emby are trademarks of their respective owners; LumenPlay is an independent client.
+
+## License
+
+LumenPlay is **source-available** under the [PolyForm Noncommercial License 1.0.0](LICENSE).
+
+- **Free for personal, hobby, research, educational and nonprofit use**: use it, read the code,
+  change it and share it, for no money.
+- **Commercial use needs a paid license**: selling LumenPlay or a modified version, bundling it
+  with a product or device, or using it in a business. Contact via [ribinroy.com](https://ribinroy.com)
+  for commercial licensing.
+
+**Name and logo:** "LumenPlay" and the LumenPlay logo are not covered by the license. Modified
+versions you share must use a different name and logo, and must not suggest they come from or are
+endorsed by LumenPlay.
+

@@ -65,7 +65,7 @@ const ASSETS = {
 
   end_word: `<div class="abs huge shadow" style="top:590px; font-size:124px">LumenPlay</div>`,
   end_url: `<div class="abs" style="top:762px"><span class="pill">${GH}github.com/ribinroy/lumenPlay</span></div>`,
-  end_tag: `<div class="abs" style="top:886px"><span class="tagline">One fluid, open-source player for <i>Plex</i>, <i>Jellyfin</i> &amp; <i>Emby</i>, on Android TV.</span></div>`,
+  end_tag: `<div class="abs" style="top:886px"><span class="tagline">One fluid player for <i>Plex</i>, <i>Jellyfin</i> &amp; <i>Emby</i>, on Android TV.</span></div>`,
 };
 for (const k of Object.keys(QA)) {
   for (const part of ["eye", "title", "sub"]) ASSETS[`${k}_${part}`] = capPart(k, part);
