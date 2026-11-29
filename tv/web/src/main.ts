@@ -15,6 +15,7 @@ import { installPointer, pointerKey } from "./ui/pointer";
 import { installScreensaver } from "./screens/screensaver";
 import { playerScreen } from "./screens/player";
 import { demoPlayable } from "./demo";
+import { markUserMove } from "./navSound";
 
 const stage = document.getElementById("stage") as HTMLElement;
 const root = document.getElementById("app") as HTMLElement;
@@ -44,6 +45,7 @@ document.addEventListener("keydown", (e) => {
   if (!a) return;
   e.preventDefault();
   if (!pointerKey(a)) return; // arrows hide the pointer; an Enter doubling a click is dropped
+  if (a === "left" || a === "right" || a === "up" || a === "down") markUserMove();
   // TVs don't always set e.repeat: a held key = the same code again within 250 ms
   const now = Date.now();
   let repeat = e.repeat || (e.keyCode === lastCode && now - lastKey < 250);

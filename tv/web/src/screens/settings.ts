@@ -32,9 +32,10 @@ import { fieldsSheet, glassRow, optionSheet, pillButton, sideSheet, type Sheet }
 import { builtInKey, OpenSubtitlesClient, openSubtitlesKey } from "../opensubtitles";
 import { welcomeScreen } from "./onboarding";
 import { BROWSER_BUILD } from "../buildTarget";
+import { configureNavSound, previewChime } from "../navSound";
 import { prepend, subtitlesKeyNote } from "../browserNotes";
 
-type Section = "servers" | "home" | "playback" | "audio" | "subtitles" | "display" | "advanced" | "about";
+type Section = "servers" | "home" | "playback" | "audio" | "subtitles" | "display" | "sound" | "advanced" | "about";
 const SECTIONS: Array<[Section, string, string]> = [
   ["servers", "Servers", "Sign in once — both libraries merge into one Home."],
   ["home", "Home screen", "Choose which rows appear on Home, and in what order."],
@@ -42,6 +43,7 @@ const SECTIONS: Array<[Section, string, string]> = [
   ["audio", "Audio", "Which audio track plays first."],
   ["subtitles", "Subtitles", "When subtitles appear and how they look."],
   ["display", "Display", "Artwork, backgrounds and the clock."],
+  ["sound", "Sound", "The navigation chime."],
   ["advanced", "Advanced", "Resets and diagnostics."],
   ["about", "About", "Version and licences."],
 ];
@@ -57,6 +59,7 @@ const ICONS: Record<Section, string> = {
   audio: '<g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 6H4.5L8 3V13L4.5 10H1.5Z"/><path d="M11.5 5.5V10.5M14 4V12"/></g>',
   subtitles: '<g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M4 8.5H9M4 11H12"/></g>',
   display: '<g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="1.5" y="2" width="13" height="9" rx="2"/><path d="M5 14h6"/></g>',
+  sound: '<g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 6h2.5l3-2.5v9l-3-2.5H1.5z"/><path d="M10.5 6a3 3 0 0 1 0 4"/><path d="M12.4 3.9a6 6 0 0 1 0 8.2"/></g>',
   advanced: '<g stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2 4H14M2 8H14M2 12H14"/></g><g fill="#0b0f18" stroke="currentColor" stroke-width="1.4"><circle cx="5" cy="4" r="1.9"/><circle cx="10.5" cy="8" r="1.9"/><circle cx="7" cy="12" r="1.9"/></g>',
   about: '<g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.3v4.2"/></g><circle cx="8" cy="4.9" r=".9" fill="currentColor"/>',
 };
@@ -87,6 +90,7 @@ const SITE_QR = [
 
 /** Settings → Display classes on <html> (ambient glow, Details backdrops, header clock) + the clock format. */
 export function applyLook(s: Settings): void {
+  configureNavSound(getBool(s, P.NAV_SOUND), getStr(s, P.NAV_VOLUME)); // Settings → Sound, read live
   const c = document.documentElement.classList;
   c.toggle("no-ambient", !getBool(s, P.AMBIENT));
   c.toggle("no-backdrops", !getBool(s, P.BACKDROPS));
@@ -353,6 +357,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
     const cur = String(get(s, p));
     sheet = optionSheet(el, it.title, it.summary ?? null, opts, [cur], (id) => {
       save(withPref(settings(), p, p.kind === "int" ? Number(id) : id));
+      if (p.key === P.NAV_VOLUME.key) previewChime(id); // hear the chosen volume, as Android
       render(0, row, true);
     }, back(row));
   }

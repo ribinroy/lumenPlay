@@ -5,6 +5,8 @@
  * on Android TV), else the one nearest horizontally. The focused element gets `.focused`.
  * Pure navigation ([next]) is unit-tested on plain rectangles.
  */
+import { navChime } from "../navSound";
+
 export type Dir = "left" | "right" | "up" | "down";
 
 export interface Node { row: string; index: number; x: number; w: number }
@@ -78,7 +80,7 @@ export class Focus {
 
   set(el: HTMLElement | null, fromPointer = false): void {
     if (!el) return;
-    if (this.current && this.current !== el) this.current.classList.remove("focused");
+    if (this.current && this.current !== el) { this.current.classList.remove("focused"); if (!fromPointer) navChime(); }
     this.current = el;
     el.classList.add("focused");
     const all = this.elements();

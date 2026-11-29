@@ -98,6 +98,9 @@ export const P = {
   SCREENSAVER: choice("display.screensaver", "5", [["off", "Off"], ["2", "After 2 minutes"], ["5", "After 5 minutes"], ["10", "After 10 minutes"]]),
 
   HIDE_WATCHED: bool("home.hide_watched", false),
+
+  NAV_SOUND: bool("sound.nav", true),
+  NAV_VOLUME: choice("sound.volume", "medium", [["low", "Low"], ["medium", "Medium"], ["high", "High"]]),
 };
 
 type Value = boolean | string | number | string[];
@@ -204,6 +207,10 @@ export const CATALOG: Record<string, Item[]> = {
     { type: "action", id: ACTION_OPENSUBTITLES_KEY, title: "OpenSubtitles API key", summary: "Player → Subtitles → Search online finds subtitles a file doesn't have. Optional: use your own key." },
     { type: "action", id: ACTION_OPENSUBTITLES_LOGIN, title: "OpenSubtitles sign-in", summary: "Optional — more downloads per day than without an account." },
     { type: "action", id: ACTION_OPENSUBTITLES_REMOVE, title: "Remove OpenSubtitles account", summary: "Your key and sign-in are removed from this TV.", destructive: true },
+  ],
+  sound: [
+    st(P.NAV_SOUND, "Navigation sound", "A soft chime as you move around."),
+    st(P.NAV_VOLUME, "Volume", undefined, (s) => getBool(s, P.NAV_SOUND)),
   ],
   display: [
     hd("art", "Artwork"),

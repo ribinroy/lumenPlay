@@ -25,6 +25,7 @@ import { NO_KEY_MESSAGE, OpenSubtitlesClient, OpenSubtitlesError, openSubtitlesK
 import { saveSubtitle, savedFor } from "../savedSubtitles";
 import { parseCues, srtToVtt, type Cue } from "../subtitleText";
 import { Thumbnails } from "../trickplay";
+import { navChime } from "../navSound";
 import { cueOverlay, noticeToast, previewBox, renderSearch, scrollResults, segmentedTrack, type SearchState } from "./playerExtras";
 
 /** The stage's on-screen rectangle in real pixels (AVPlay draws on the video plane, unscaled). */
@@ -324,6 +325,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
   }
 
   function setSlot(s: Slot): void {
+    if (s !== slot) navChime();
     slots[slot].classList.remove("focused");
     slot = s;
     slots[slot].classList.add("focused");
