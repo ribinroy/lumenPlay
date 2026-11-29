@@ -42,7 +42,8 @@ VITE_TARGET=browser npm run build   # the browser version (GitHub Pages), see be
 ```
 
 Preview options (demo only): `?demo&screen=welcome` (first run), `?demo&keys=down,right,ok`
-(replays remote keys), `?still` (no transitions, for screenshots), `?demo&screen=player&title=paper-lanterns`
+(replays remote keys), `?still` (no transitions, for screenshots), `?nointro` (no launch intro;
+`?introt=0.8` freezes it at 0.8 s), `?demo&screen=player&title=paper-lanterns`
 (the player on a demo title: chapters, previews and a fictional OpenSubtitles search).
 
 OpenSubtitles key: the build bakes in `OPENSUBTITLES_API_KEY` from the environment (release CI:
