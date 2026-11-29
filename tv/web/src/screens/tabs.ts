@@ -4,7 +4,9 @@
  * back to the root; Settings opens on top.
  */
 import type { App, Screen } from "../app";
+import { BROWSER_OR_TEST } from "../buildTarget";
 import type { NavTab } from "../ui/chrome";
+import { highlightHidden, revealHighlight } from "../ui/focus";
 import { browseScreen } from "./browse";
 import { searchScreen } from "./search";
 import { settingsScreen } from "./settings";
@@ -14,9 +16,13 @@ const tabScreens = new WeakSet<Screen>();
 export function openTab(app: App, tab: NavTab): void {
   if (tab === "settings") { app.push(settingsScreen(app)); return; }
   if (tab === "home") { while (app.depth > 1) app.pop(); return; }
-  const s = tab === "search" ? searchScreen(app) : browseScreen(app, tab);
+  // browser: Movies / Shows opened from the nav keep the nav focused on the new tab, and a
+  // highlight the user could see (keyboard, mouse) stays visible there. TV: unchanged.
+  const keep = BROWSER_OR_TEST && tab !== "search" && !highlightHidden();
+  const s = tab === "search" ? searchScreen(app) : browseScreen(app, tab, BROWSER_OR_TEST);
   tabScreens.add(s);
   const top = app.top;
   if (top && tabScreens.has(top)) app.replaceTop(s);
   else app.push(s);
+  if (keep) revealHighlight();
 }
