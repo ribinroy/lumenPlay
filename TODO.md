@@ -55,4 +55,15 @@ Saved 2026-11-28. Order is the suggested order of work.
    - Start with mouse support + hls.js + the Pages deploy (fastest shareable link).
    - Name: "LumenPlay Web" (no Plex / Jellyfin in the name).
 
+9. **Short Downloader code for TV installs.** People install on a TV by typing a short number
+   into the Downloader app (AFTVnews), not a long GitHub link.
+   - First give the APK a **stable URL**: release assets are versioned (`lumenplay-0.3.3.apk`),
+     so `releases/latest/download/…` changes every release. Have the release workflow also
+     attach a fixed-name copy (`lumenplay.apk`), so
+     `https://github.com/ribinroy/lumenPlay/releases/latest/download/lumenplay.apk` always
+     points at the newest build. Check the in-app updater isn't confused by two APK assets.
+   - The user registers a short code for that URL at aftv.news (their account, so it's theirs).
+   - Put the code in the README's Install section (step 3, "enter the APK link") and on the
+     release notes.
+
 Then: release v0.3.3 (Emby + FLAC chime + the above).
