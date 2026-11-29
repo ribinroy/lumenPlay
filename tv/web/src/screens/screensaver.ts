@@ -12,7 +12,8 @@
 import type { App } from "../app";
 import { artUrl, demoRows } from "../demo";
 import { idleMs, IdleTimer } from "../idle";
-import { homeRows, type Row } from "../library";
+import { homeRows } from "../homeLoad";
+import type { Row } from "../library";
 import type { MediaItem } from "../model";
 import { formatTime, getBool, getStr, P } from "../prefs";
 import { h } from "../ui/dom";

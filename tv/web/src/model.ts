@@ -1,7 +1,8 @@
 /** The shared media model (mirrors the Android :core MediaItem, trimmed to what the TV app shows). */
 export type ServerKind = "plex" | "jellyfin" | "emby";
 
-export type MediaType = "movie" | "episode" | "show" | "season" | "other";
+/** "collection" = a Plex collection / Jellyfin box set (Home's Collections row). */
+export type MediaType = "movie" | "episode" | "show" | "season" | "collection" | "other";
 
 export interface MediaItem {
   /** "<kind>:<serverId>:<itemId>" — unique across servers. */
@@ -14,6 +15,8 @@ export interface MediaItem {
   title: string;
   seriesTitle?: string;
   seriesId?: string;
+  /** Episodes: their season's id (Up Next looks up the following episode). */
+  seasonId?: string;
   season?: number;
   episode?: number;
   year?: number;
@@ -40,6 +43,8 @@ export interface MediaItem {
   chips?: string[];
   /** Shows: unwatched episodes. */
   unwatched?: number;
+  /** Collections: how many titles they hold ("Collection · 4 titles"). */
+  childCount?: number;
   /** Community / audience rating 0–10 (Movies / Shows "Rating" sort). */
   score?: number;
   /** The server's sort title ("Matrix, The"), when it differs from the title. */

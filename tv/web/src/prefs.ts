@@ -105,7 +105,10 @@ export const P = {
   CLOCK: choice("display.clock", "system", [["system", "Follow system"], ["12", "12-hour"], ["24", "24-hour"]]),
   SCREENSAVER: choice("display.screensaver", "5", [["off", "Off"], ["2", "After 2 minutes"], ["5", "After 5 minutes"], ["10", "After 10 minutes"]]),
 
+  NEXT_UP_DAYS: { kind: "int", key: "home.next_up_days", def: 365, choices: [30, 90, 180, 365, 0], format: (n: number) => (n === 0 ? "Unlimited" : `${n} days`) } as Pref,
+  NEXT_UP_REWATCH: bool("home.next_up_rewatching", false),
   HIDE_WATCHED: bool("home.hide_watched", false),
+  WATCHED_ANYWHERE: bool("home.watched_anywhere", true),
 
   NAV_SOUND: bool("sound.nav", true),
   NAV_VOLUME: choice("sound.volume", "medium", [["low", "Low"], ["medium", "Medium"], ["high", "High"]]),
@@ -237,8 +240,12 @@ export const CATALOG: Record<string, Item[]> = {
     st(P.SCREENSAVER, "Screensaver", "Backdrops from your libraries with the clock when Home sits idle. Never during playback."),
   ],
   home: [
-    hd("watched", "Library rows"),
+    hd("nextup", "Up Next"),
+    st(P.NEXT_UP_DAYS, "Up Next look-back", "Ignore shows you haven't watched for longer than this."),
+    st(P.NEXT_UP_REWATCH, "Include rewatches"),
     st(P.HIDE_WATCHED, "Hide watched titles in library rows"),
+    hd("watched", "Watched"),
+    st(P.WATCHED_ANYWHERE, "Watched on any server counts as watched", "Watched on Plex, Jellyfin or here: it leaves Continue Watching and Up Next. Your servers aren't changed."),
   ],
   servers: [
     hd("sync", "Sync"),

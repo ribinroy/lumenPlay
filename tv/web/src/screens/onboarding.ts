@@ -143,7 +143,7 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
     const userName = await plex.accountName(app.identity, plexToken);
     if (run !== plexRun) return;
     // read-only: nothing is ever written to the user's Plex server
-    app.store.save({ kind: "plex", baseUrl: uri, token: c.token || plexToken, machineId: c.machineId, serverName: c.name, userName });
+    app.store.save({ kind: "plex", baseUrl: uri, token: c.token || plexToken, machineId: c.machineId, serverName: c.name, userName, accountToken: plexToken });
     setPlex({ t: "success", user: userName, detail: `${c.name} · read-only` });
   }
 

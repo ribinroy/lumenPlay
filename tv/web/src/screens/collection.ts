@@ -1,0 +1,142 @@
+/**
+ * A collection (Plex collection / Jellyfin box set), as on Android (collection/CollectionScreen.kt):
+ * Home's language on one row — the ambient glow from the focused poster, the details block
+ * following focus (the collection itself until a title is focused) and a left-anchored poster
+ * rail of the collection's titles, in release order and merged across servers (every server's
+ * version of the collection is asked; GETs only). OK opens a title's Details; Play plays it.
+ */
+import type { App, Screen } from "../app";
+import { artUrl } from "../demo";
+import { loadCollection, sourcesFor } from "../homeLoad";
+import { KIND_LABEL, type MediaItem } from "../model";
+import type { Action } from "../platform";
+import { Ambient, DEFAULT_AMBIENT, headerLogo } from "../ui/chrome";
+import { h, serverGlyph } from "../ui/dom";
+import { Focus } from "../ui/focus";
+import { holdOk } from "../ui/hold";
+import { detailsScreen } from "./details";
+import { card, cardArt, detailsContent, dominantColor } from "./home";
+import { playerScreen } from "./player";
+
+const EDGE = 96;
+const GAP = 24;
+const PORT_H = 250;
+
+export function collectionScreen(app: App, collection: MediaItem, scale = 1): Screen {
+  const ambient = new Ambient(DEFAULT_AMBIENT);
+  const details = h("div", { class: "details" });
+  const versions = collection.versions ?? [collection];
+  const kinds = versions.map((v) => v.kind).filter((k, i, a) => a.indexOf(k) === i);
+  const sub = h("span");
+  const head = h("div", { class: "row-head" }, h("b", { text: collection.title }), sub,
+    ...kinds.map((k) => serverGlyph(k, "col-mark")));
+  const cardH = PORT_H * scale;
+  const cardW = Math.round(cardH * (2 / 3) * 10) / 10;
+  const shownH = Math.round((cardH - 4) * 10) / 10;
+  const track = h("div", { class: "track", style: `top:${(60 + cardH * 0.05).toFixed(1)}px;height:${shownH}px` });
+  const msg = h("div", { class: "col-msg", text: "Loading the collection…" });
+  const row = h("div", { class: "row active" }, head, track, msg);
+  const el = h("div", { class: "screen home collection-screen" }, ambient.el, headerLogo(), details, h("div", { class: "col-area" }, row));
+  const focus = new Focus(el, (f) => onFocus(f));
+  const cards: HTMLElement[] = [];
+  let titles: MediaItem[] = [];
+  let index = -1;
+  let scrollX = 0;
+  let alive = true;
+  let colorTimer: ReturnType<typeof setTimeout> | undefined;
+
+  setSubtitle(collection.childCount);
+  showDetails(collection, 0);
+
+  /** "4 titles · Plex + Jellyfin". */
+  function setSubtitle(n: number | undefined): void {
+    const count = n ? (n === 1 ? "1 title" : `${n} titles`) : null;
+    sub.textContent = [count, kinds.map((k) => KIND_LABEL[k]).join(" + ") || null].filter(Boolean).join(" · ");
+  }
+
+  function showDetails(item: MediaItem, dx: number): void {
+    const old = details.lastElementChild as HTMLElement | null;
+    if (old) {
+      old.style.transform = `translate3d(${-dx * 24}px, 0, 0)`;
+      old.classList.add("out");
+      setTimeout(() => { if (old.parentNode) old.parentNode.removeChild(old); }, 180);
+    }
+    const node = detailsContent(item);
+    node.style.transform = `translate3d(${dx * 24}px, 0, 0)`;
+    node.classList.add("pre");
+    details.appendChild(node);
+    void node.offsetWidth;
+    node.classList.remove("pre");
+    node.style.transform = "";
+  }
+
+  function onFocus(f: HTMLElement): void {
+    const i = cards.indexOf(f);
+    if (i < 0 || i === index) return;
+    const dx = index < 0 ? 0 : Math.sign(i - index);
+    index = i;
+    // the focused card rests at the left edge; at the end of the rail the highlight drifts right
+    const content = EDGE * 2 + cards.length * cardW + GAP * Math.max(0, cards.length - 1);
+    const x = Math.max(0, Math.min(i * (cardW + GAP), content - 1920));
+    if (x !== scrollX) { scrollX = x; track.style.transform = `translate3d(${-x}px, 0, 0)`; }
+    showDetails(titles[i], dx);
+    if (colorTimer) clearTimeout(colorTimer);
+    colorTimer = setTimeout(() => {
+      void dominantColor(titles[i].key, artUrl(cardArt(titles[i], false), cardW * 1.1, shownH * 1.1)).then((c) => { if (focus.element === f) ambient.set(c); });
+    }, 120);
+  }
+
+  async function load(): Promise<void> {
+    const got = await loadCollection(sourcesFor(app), collection).catch(() => null);
+    if (!alive) return;
+    titles = got ?? [];
+    if (!titles.length) { msg.textContent = got === null ? "Couldn't load this collection" : "This collection is empty"; return; }
+    msg.parentNode && msg.parentNode.removeChild(msg);
+    setSubtitle(titles.length);
+    titles.forEach((t, i) => {
+      const c = card(t, "collection", false, cardW, shownH, Math.min(i, 6) * 60);
+      cards.push(c);
+      track.appendChild(c);
+    });
+    focus.set(cards[0]);
+  }
+
+  async function play(item: MediaItem): Promise<void> {
+    let target: MediaItem | null = item;
+    if (item.type === "show" && !app.demo) {
+      const api = app.apis().find((a) => a.kind === item.kind);
+      target = api ? await api.firstEpisode(item).catch(() => null) : null;
+    }
+    if (target && alive) app.push(playerScreen(app, target));
+  }
+
+  void load();
+
+  return {
+    el,
+    screensaver: true,
+    longPress: (c: HTMLElement) => { const i = cards.indexOf(c); if (i < 0) return false; app.push(detailsScreen(app, titles[i], scale)); return true; },
+    action(a: Action, repeat: boolean) {
+      const i = focus.element ? cards.indexOf(focus.element) : -1;
+      if (a === "left" || a === "right") {
+        const next = cards[i + (a === "left" ? -1 : 1)];
+        if (next) focus.set(next);
+        return true;
+      }
+      if (a === "up" || a === "down") return true;
+      if (a === "ok") {
+        const f = focus.element;
+        if (i >= 0 && f) holdOk.press(() => { if (focus.element === f) app.push(detailsScreen(app, titles[i], scale)); }, () => { app.push(detailsScreen(app, titles[i], scale)); }, repeat);
+        return true;
+      }
+      if ((a === "play" || a === "playpause") && i >= 0) { void play(titles[i]); return true; }
+      return false;
+    },
+    destroy() {
+      alive = false;
+      holdOk.cancel();
+      ambient.destroy();
+      if (colorTimer) clearTimeout(colorTimer);
+    },
+  };
+}

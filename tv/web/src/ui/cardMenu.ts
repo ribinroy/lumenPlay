@@ -10,6 +10,7 @@
  * pure and unit-tested.
  */
 import type { App } from "../app";
+import { onAServer } from "../library";
 import { asWatched, type MediaItem } from "../model";
 import type { Action } from "../platform";
 import { cardTitle, sub } from "../screens/home";
@@ -20,7 +21,7 @@ import { Focus } from "./focus";
 /** One option of the menu (MenuOption). Disabled options are shown greyed and skipped by focus. */
 export interface MenuOption { id: MenuId; label: string; hint?: string; enabled: boolean }
 
-export type MenuId = "resume" | "play" | "start" | "details" | "watched" | "unwatched" | "readonly";
+export type MenuId = "resume" | "play" | "start" | "details" | "open" | "watched" | "unwatched" | "readonly";
 
 /**
  * Where the card is: "home" (Home rails: everything plays, a show its next episode), "grid"
@@ -35,8 +36,11 @@ export type MenuPlace = "home" | "grid" | "episodes";
  * - Details;
  * - Plex: "Mark as watched · Plex is read-only", disabled;
  * - Jellyfin / Emby: Mark as watched / Mark as unwatched (POST / DELETE PlayedItems).
+ * On Home, collections and Watchlist titles that aren't on a server have nothing to play or
+ * mark: they get "Open" only.
  */
 export function menuOptions(item: MediaItem, place: MenuPlace): MenuOption[] {
+  if (place === "home" && !onAServer(item)) return [{ id: "open", label: "Open", enabled: true }];
   const resumable = (item.positionMs ?? 0) > 0 && !item.played;
   const playable = place === "home" || item.type === "movie" || item.type === "episode";
   const out: MenuOption[] = [];
@@ -141,7 +145,7 @@ export function openCardMenu(o: CardMenuOpts): CardMenu {
     restore();
     if (id === "resume") o.play(item);
     else if (id === "play" || id === "start") o.play({ ...item, positionMs: 0 });
-    else if (id === "details") { if (o.details) o.details(); }
+    else if (id === "details" || id === "open") { if (o.details) o.details(); }
     else if (id === "watched" || id === "unwatched") {
       const played = id === "watched";
       void setWatched(o.app, item, played).then((ok) => {

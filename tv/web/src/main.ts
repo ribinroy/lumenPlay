@@ -6,6 +6,7 @@ import "./styles/longpress.css";
 import "./styles/player-extras.css";
 import "./styles/intro.css";
 import "./styles/skip.css";
+import "./styles/homerows.css";
 import "./styles/browser.css"; // browser build only (stubbed out of the TV builds)
 import { App } from "./app";
 import { actionOf, platform, registerMediaKeys } from "./platform";
