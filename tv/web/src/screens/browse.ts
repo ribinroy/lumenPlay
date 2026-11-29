@@ -85,7 +85,8 @@ function sourceFor(app: App): Source {
   };
 }
 
-export function browseScreen(app: App, kind: BrowseKind): Screen {
+/** [stayOnNav] (browser, opened from the top nav): the nav pill keeps focus when titles arrive. */
+export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Screen {
   const K = KIND[kind];
   const scale = cardScale(app);
   const g: GridSpec = gridSpec(scale);
@@ -525,7 +526,8 @@ export function browseScreen(app: App, kind: BrowseKind): Screen {
     renderChips();
     renderGrid();
     // nothing to focus yet: the nav (tabs stay reachable); the grid takes over when titles arrive
-    navAuto = true;
+    // (browser, opened from the nav: the nav keeps it — the user is still on the tabs)
+    navAuto = !stayOnNav;
     focusNavActive();
     if (app.demo) await demoReady();
     const all = await src.libraries().catch(() => [] as Library[]);
