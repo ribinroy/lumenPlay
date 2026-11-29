@@ -1,0 +1,82 @@
+/* ════ Mobile mode — Search (browser build only, see base.css).
+   A real search field at the top (the phone's keyboard; 16 px so iOS doesn't zoom), sticky under
+   the header; the TV's on-screen keyboard is hidden. Recent searches are a list while the field
+   is empty; results are Home-style rows with native rails (Movies / Shows / Episodes / People).
+   A person's titles get a back bar (search.ts) since Back is a key on the TV. ════ */
+
+html.m .search { overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
+
+/* ── the field ── */
+html.m .squery { position: -webkit-sticky; position: sticky; left: auto; top: var(--m-top); width: auto; z-index: 6; margin-top: var(--m-top);
+  padding: 4px var(--m-gutter) 12px; background: linear-gradient(180deg, rgba(5, 7, 13, .9) 0, rgba(5, 7, 13, .82) 70%, rgba(5, 7, 13, 0) 100%); }
+html.m .squery::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: var(--m-top); background: rgba(5, 7, 13, .94); pointer-events: none; } /* stuck: hide the rows scrolling up behind the header */
+html.m .squery-box { height: 48px; border-radius: var(--m-radius); background: rgba(20, 25, 36, .82); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); overflow: visible; transition: box-shadow .12s linear; }
+html.m .squery-box::before { content: ""; position: absolute; left: 14px; top: 14px; width: 20px; height: 20px; opacity: .6; pointer-events: none;
+  background: no-repeat center / 20px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5L20 20'/%3E%3C/svg%3E"); }
+html.m .search.ime .squery-box { box-shadow: inset 0 0 0 2px rgba(143, 185, 255, .7); }
+html.m .squery-text, html.m .squery-caret, html.m .search.kbfocus .squery-caret, html.m .squery-line { display: none; }
+html.m .squery-input, html.m .search.ime .squery-input { display: block; position: absolute; left: 0; top: 0; width: 100%; height: 48px; padding: 0 12px 0 44px; box-sizing: border-box;
+  font: 600 16px Manrope, sans-serif; letter-spacing: 0; -webkit-appearance: none; appearance: none; border-radius: var(--m-radius); }
+html.m .squery-input::placeholder { color: rgba(238, 241, 246, .38); font-weight: 500; }
+html.m .squery-input::-webkit-search-decoration { -webkit-appearance: none; }
+
+/* ── on-screen keyboard off; recent searches as a list (while the field is empty) ── */
+html.m .skb { position: relative; left: auto; top: auto; width: auto; margin: 0 var(--m-gutter); }
+html.m .skb-row { display: none; }
+html.m .search.m-hasq .srecent { display: none; }
+html.m .srecent-label { margin: 8px 0 6px 4px; font-size: 12px; letter-spacing: 1.6px; }
+html.m .srecent-row { width: auto; height: 48px; padding: 0 12px; border-radius: 12px; }
+html.m .srecent-row + .srecent-row { margin-top: 2px; }
+html.m .srecent-icon { width: 18px; height: 18px; }
+html.m .srecent-row span { margin-left: 12px; font-size: 16px; }
+html.m:not(.m-kbd) .srecent-row.focused { background: transparent; color: rgba(238, 241, 246, .8); transform: none; }
+html.m .srecent-row:active { background: rgba(255, 255, 255, .1); }
+
+/* ── results: rows in the page flow, each a native rail ── */
+html.m .sresults { position: relative; left: auto; top: auto; width: auto; height: auto; overflow: visible; -webkit-mask-image: none; mask-image: none;
+  padding-bottom: calc(var(--m-bottom) + 24px); }
+html.m .sres-inner { position: relative; width: auto; transform: none !important; transition: none; will-change: auto; }
+html.m .row.srow { position: relative; width: auto; top: auto !important; height: auto !important; margin-top: 10px; }
+html.m .srow .row-head { position: relative; left: auto; padding: 0 var(--m-gutter); }
+html.m .srow .row-head b, html.m .row.srow.below .row-head b { font-size: 17px; letter-spacing: .2px; color: #fff; }
+html.m .srow .row-head span, html.m .row.srow.below .row-head span { margin-left: 8px; font-size: 13px; color: rgba(174, 182, 196, .8); }
+html.m .srow .track, html.m .srow .ptrack { position: relative; left: auto; top: auto !important; height: auto !important; transform: none !important; transition: none; will-change: auto; opacity: 1 !important;
+  overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding: 0 var(--m-gutter);
+  padding: 8px 0 8px var(--m-gutter); scrollbar-width: none; }
+html.m .srow .track::-webkit-scrollbar, html.m .srow .ptrack::-webkit-scrollbar { display: none; }
+html.m .srow .track::after, html.m .srow .ptrack::after { content: ""; flex: none; width: var(--m-gutter); }
+html.m .srow .track > * + * { margin-left: var(--m-card-gap); }
+html.m .srow .ptrack > * + * { margin-left: 8px; }
+
+/* people: round faces */
+html.m .ptile { width: 84px; scroll-snap-align: start; opacity: 1 !important; }
+html.m .pface-wrap, html.m .pface, html.m .pface-img, html.m .pface-ring, html.m .pface-wrap::after { width: 72px; height: 72px; }
+html.m .pface-wrap::after { border-width: 2px; }
+html.m .pface-initials { font-size: 22px; }
+html.m .ptile-badge { right: 0; top: 0; transform: scale(.7); transform-origin: 100% 0; }
+html.m .ptile-name { margin-top: 8px; width: 84px; font-size: 13px; }
+html.m .ptile-role { width: 84px; font-size: 11px; }
+html.m:not(.m-kbd) .ptile.focused .pface-wrap { transform: none; }
+html.m:not(.m-kbd) .ptile.focused .pface-wrap::after { opacity: 0; }
+html.m:not(.m-kbd) .ptile.focused .ptile-badge { opacity: 1; }
+html.m .ptile:active .pface-wrap { transform: scale(.94); }
+
+/* loading: two rows of placeholder cards (search.ts places them for the TV; laid out in the flow here) */
+html.m .sskel { position: relative; width: auto; height: 0; overflow: hidden; white-space: nowrap; padding: 0 var(--m-gutter); }
+html.m .sskel.on { height: auto; padding-top: 10px; }
+html.m .sskel i { position: static !important; display: inline-block; vertical-align: top; width: var(--m-pw) !important; height: var(--m-ph) !important; margin: 0 var(--m-card-gap) 18px 0; border-radius: var(--m-radius); }
+html.m .sskel i.line { display: block; width: 120px !important; height: 14px !important; margin: 4px 0 12px; border-radius: 7px; }
+
+/* hint ("Search your libraries", "No results") */
+html.m .shint { position: relative; left: auto; top: auto; padding: 20px var(--m-gutter) 0; }
+html.m .shint-title { font-size: 20px; white-space: normal; }
+html.m .shint-sub { margin-top: 6px; font-size: 14px; line-height: 20px; white-space: normal; }
+
+/* a person's titles: back bar (search.ts) */
+.m-person { display: none; }
+html.m .m-person:not(:empty) { display: flex; margin: 4px var(--m-gutter) 0; }
+html.m .m-person-in { display: flex; align-items: center; min-height: 44px; padding: 0 16px 0 8px; border-radius: 22px; background: rgba(20, 25, 36, .82); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); max-width: 100%; transition: transform .12s var(--ease); }
+html.m .m-person-in:active { transform: scale(.96); }
+html.m .m-person-icon { flex: none; width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+html.m .m-person-in b { margin-left: 4px; font-size: 15px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.m .m-person-in span { margin-left: 8px; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

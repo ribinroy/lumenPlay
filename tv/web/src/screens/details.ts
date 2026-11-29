@@ -6,7 +6,9 @@
  * episodes row of a show, and cast & crew. Play opens the player with the chosen version.
  */
 import type { App, Screen } from "../app";
+import { BROWSER_BUILD } from "../buildTarget";
 import { artUrl, demoEpisodes } from "../demo";
+import { isMobile } from "../mobile/kit";
 import { chipsOf, formatSize, KIND_LABEL, progress, versionTitle, type MediaItem, type Person } from "../model";
 import type { Action } from "../platform";
 import { headerLogo, headerStatus } from "../ui/chrome";
@@ -14,6 +16,7 @@ import { clear, h, serverGlyph, revealArt } from "../ui/dom";
 import { openCardMenu, type CardMenu } from "../ui/cardMenu";
 import { Focus } from "../ui/focus";
 import { holdOk } from "../ui/hold";
+import { optionSheet, type OptionSheet } from "../ui/optionSheet";
 import { runtime, timeLeft } from "./home";
 import { inLibrary, NOT_IN_LIBRARY } from "../library";
 import { playerScreen } from "./player";
@@ -41,6 +44,11 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
   const epOf = new Map<HTMLElement, MediaItem>();
   let scrollY = 0;
   let moved = false;
+  // mobile mode (browser build): the page scrolls natively; a show's seasons get a picker
+  let allEps: MediaItem[] = [];
+  let sheet: OptionSheet | null = null;
+  let pageY = 0;
+  if (BROWSER_BUILD) el.addEventListener("scroll", () => { if (el.isConnected) pageY = el.scrollTop; }, { passive: true });
 
   function setBackdrop(it: MediaItem): void {
     const src = artUrl(it.backdrop ?? it.poster, 1280, 720);
@@ -60,6 +68,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
 
   /** The page scrolls only as far as needed to show the focused element (never "pivots"). */
   function onFocus(f: HTMLElement): void {
+    if (BROWSER_BUILD && isMobile()) return; // native scrolling; src/mobile reveals keyboard focus
     const top = f.offsetTop + offsetIn(f.offsetParent as HTMLElement | null);
     const bottom = top + f.offsetHeight;
     const view = 1080 - 48;
@@ -97,7 +106,12 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
     text.appendChild(titleBlock(item));
     text.appendChild(meta(item));
     const ov = (item.overview ?? "").trim();
-    if (ov) text.appendChild(h("div", { class: "det-overview", text: ov }));
+    if (ov) {
+      const o = h("div", { class: "det-overview", text: ov });
+      // mobile: a tap shows the whole overview (clamped to a few lines)
+      if (BROWSER_BUILD && isMobile()) o.addEventListener("click", () => o.classList.toggle("open"));
+      text.appendChild(o);
+    }
     const target = playTarget;
     if (target && (target.positionMs ?? 0) > 0 && !target.played) {
       const pos = runtime(target.positionMs) ?? "0m", total = runtime(target.durationMs);
@@ -173,8 +187,34 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
       track.appendChild(c);
     });
     const season = current.type === "episode" && current.season != null ? `Season ${current.season}` : episodes[0] && episodes[0].season != null ? `Season ${episodes[0].season}` : null;
-    return h("div", { class: "det-episodes" }, h("div", { class: "det-section", text: ["EPISODES", season ? season.toUpperCase() : null].filter(Boolean).join(" · ") }),
-      h("div", { class: "det-track-wrap" }, track));
+    let head: HTMLElement = h("div", { class: "det-section", text: ["EPISODES", season ? season.toUpperCase() : null].filter(Boolean).join(" · ") });
+    if (BROWSER_BUILD && isMobile()) head = seasonHead(head);
+    return h("div", { class: "det-episodes" }, head, h("div", { class: "det-track-wrap" }, track));
+  }
+
+  // ── mobile mode: season picker (the TV shows the next-up season only) ─────────────────
+  function seasonList(): number[] {
+    return allEps.map((e) => e.season).filter((x, i, a): x is number => x != null && a.indexOf(x) === i).sort((a, b) => a - b);
+  }
+  function seasonHead(head: HTMLElement): HTMLElement {
+    const seasons = seasonList();
+    const now = episodes[0] ? episodes[0].season : null;
+    if (seasons.length < 2 || now == null) return head;
+    head.textContent = "EPISODES";
+    const caret = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    caret.setAttribute("viewBox", "0 0 14 14");
+    caret.setAttribute("class", "fchip-caret");
+    caret.innerHTML = '<path d="M1.68 4.76L7 10.08L12.32 4.76"/>';
+    const chip = h("div", { class: "fchip det-season", "data-row": "season", "data-role": "season" }, h("b", { text: `Season ${now}` }), caret);
+    handlers.set(chip, () => {
+      if (sheet) return;
+      sheet = optionSheet(el, "Season", seasons.map((n) => `Season ${n}`), seasons.indexOf(now), (i) => {
+        sheet = null;
+        episodes = allEps.filter((e) => e.season === seasons[i]);
+        render("season");
+      }, () => { sheet = null; focus.set(chip); });
+    });
+    return h("div", { class: "det-ep-head" }, head, chip);
   }
 
   function castRow(people: Person[]): HTMLElement {
@@ -210,6 +250,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
         if (api) {
           const show = item.type === "show" ? item : { ...item, id: item.seriesId ?? item.id, type: "show" as const };
           const all = await api.episodes(show);
+          if (BROWSER_BUILD) allEps = all;
           const season = item.type === "episode" ? item.season : (all.find((e) => !e.played) ?? all[0])?.season;
           eps = all.filter((e) => e.season === season);
           if (item.type === "show") playTarget = all.find((e) => !e.played) ?? all[0] ?? null;
@@ -218,6 +259,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
     } catch { eps = []; }
     if (!alive) return;
     if (app.demo && item.type === "show") playTarget = eps[0] ?? null;
+    if (BROWSER_BUILD && app.demo) allEps = demoSeasons(item);
     episodes = eps;
     // the primary button appears once a show's episodes are known: it takes focus unless the
     // user has already moved on this page
@@ -269,9 +311,13 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
 
   return {
     el,
-    enter() { if (!focus.element) render(); },
+    enter() {
+      if (BROWSER_BUILD && isMobile()) el.scrollTop = pageY; // back from the player
+      if (!focus.element) render();
+    },
     longPress: (c: HTMLElement) => openMenu(c),
     action(a: Action, repeat: boolean) {
+      if (BROWSER_BUILD && sheet) return sheet.action(a);
       if (menu) return menu.action(a, repeat);
       if (a === "left" || a === "right" || a === "up" || a === "down") { moved = true; focus.move(a); return true; }
       if (a === "ok" || a === "play") {
@@ -341,6 +387,18 @@ function meta(item: MediaItem): HTMLElement {
     row.appendChild(c);
   }
   return row;
+}
+
+/** Demo: every season's episodes of a show (or of an episode's show) — the mobile season picker. */
+function demoSeasons(item: MediaItem): MediaItem[] {
+  const seriesId = item.type === "show" ? item.id : item.seriesId;
+  let out: MediaItem[] = [];
+  for (let s = 1; s <= 30; s++) {
+    const eps = demoEpisodes({ ...item, type: "episode", season: s, seriesId });
+    if (!eps.length && s > 1) break;
+    out = out.concat(eps);
+  }
+  return out;
 }
 
 function demoUsers() {

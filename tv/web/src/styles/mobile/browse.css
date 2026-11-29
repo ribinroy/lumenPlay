@@ -1,0 +1,49 @@
+/* ════ Mobile mode — Movies / Shows grids (browser build only, see base.css).
+   The screen is the vertical page scroller: a compact summary (the screen's name + count; it
+   doesn't follow the focused poster on touch), the library · Sort · Genre chips as a sticky
+   horizontal rail, then the virtualised poster grid. browse.ts sizes the cells from the viewport
+   (src/mobile/grid.ts) and positions them absolutely; this sheet only places the boxes. ════ */
+
+html.m .browse { overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
+
+/* ── summary: "Movies" + "18 films · Plex + Jellyfin" ── */
+html.m .browse .details { position: relative; left: auto; top: auto; width: auto; height: 64px; margin: calc(var(--m-top) + 2px) var(--m-gutter) 0; z-index: 4; }
+html.m .browse .details-content.empty .hero-title { margin-top: 0; font-size: 28px; line-height: 36px; }
+html.m .browse .details-content.empty .hero-meta { margin-top: 2px; font-size: 14px; line-height: 20px; color: rgba(198, 205, 216, .8); }
+html.m .bsum-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.m .bdet-skel i { max-width: 60%; height: 12px !important; margin-top: 10px !important; }
+html.m .bdet-skel i:nth-child(2) { height: 26px !important; }
+html.m .bdet-skel i:nth-child(n+3) { display: none; }
+html.m .bcount { display: none; } /* the summary carries the count */
+
+/* ── chips: a horizontal rail that sticks under the header while the grid scrolls ── */
+html.m .bchips { position: -webkit-sticky; position: sticky; left: auto; top: var(--m-top); height: auto; z-index: 6;
+  overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; scrollbar-width: none;
+  padding: 8px var(--m-gutter) 10px; margin-top: 4px;
+  background: linear-gradient(180deg, rgba(5, 7, 13, .9) 0, rgba(5, 7, 13, .82) 70%, rgba(5, 7, 13, 0) 100%); }
+html.m .browse.m-stuck .bchips { background: rgba(7, 9, 15, .97); box-shadow: 0 calc(-1 * var(--m-top)) 0 6px rgba(7, 9, 15, .97), 0 1px 0 rgba(255, 255, 255, .06); }
+html.m .bchips::-webkit-scrollbar { display: none; }
+html.m .bchips::after { content: ""; flex: none; width: 1px; height: 1px; margin-left: calc(var(--m-gutter) - 1px); } /* end padding a flex scroller would drop */
+html.m .bchips > * + * { margin-left: 8px; }
+html.m .bchips > .fchip-sep { margin-left: 12px; margin-right: 4px; }
+html.m .fchip { height: 44px; padding: 0 16px; border-radius: 22px; font-size: 15px; letter-spacing: .1px; background: rgba(20, 25, 36, .72); }
+html.m .fchip > * + * { margin-left: 7px; }
+html.m .fchip.selected { background: rgba(37, 48, 70, .92); }
+html.m .fchip-mark { width: 15px; height: 15px; }
+html.m .fchip > .fchip-caret { width: 12px; height: 12px; margin-left: 8px; }
+html.m .fchip-sep { height: 20px; }
+html.m:not(.m-kbd) .fchip.focused { background: rgba(20, 25, 36, .72); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .10); color: rgba(238, 241, 246, .78); transform: none; }
+html.m:not(.m-kbd) .fchip.selected.focused { background: rgba(37, 48, 70, .92); box-shadow: inset 0 0 0 2px rgba(143, 185, 255, .55); color: #fff; }
+html.m .fchip:active { transform: scale(.95); transition-duration: .1s; }
+
+/* ── grid: in the page flow; browse.ts sets its height (rows × pitch) and the cells' boxes ── */
+html.m .bgrid { position: relative; left: auto; top: auto; width: auto; height: 0; margin: 6px var(--m-gutter) calc(var(--m-bottom) + 28px);
+  overflow: visible; -webkit-mask-image: none; mask-image: none; column-gap: var(--m-card-gap); }
+html.m .bgrid-inner, html.m .bskel-rows { width: 100%; transform: none !important; transition: none; will-change: auto; }
+html.m .bskel-rows i { border-radius: var(--m-radius); }
+html.m .bempty { top: 40px; padding: 0 var(--m-gutter); font-size: 16px; line-height: 22px; }
+html.m .browse .pcard { scroll-snap-align: none; }
+
+/* landscape phones: little height — no summary, the chips sit right under the header */
+html.m-phone.m-landscape .browse .details { display: none; }
+html.m-phone.m-landscape .bchips { margin-top: var(--m-top); padding-top: 4px; }

@@ -23,6 +23,10 @@ import { revealInScrollers } from "./kit";
 import { ALL_MODE_CLASSES, modeClasses } from "./mode";
 import "../styles/mobile/base.css";
 import "../styles/mobile/home.css";
+import "../styles/mobile/browse.css"; // Movies / Shows
+import "../styles/mobile/search.css";
+import "../styles/mobile/details.css";
+import "../styles/mobile/collection.css";
 import "./keyboard"; import "../styles/mobile/onboarding.css"; import "../styles/mobile/settings.css"; // first run, Settings, phone keyboards
 import "../styles/mobile/player.css";
 
