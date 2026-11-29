@@ -5,6 +5,7 @@
  * on Android TV), else the one nearest horizontally. The focused element gets `.focused`.
  * Pure navigation ([next]) is unit-tested on plain rectangles.
  */
+import { BROWSER_OR_TEST } from "../buildTarget";
 import { navChime } from "../navSound";
 
 export type Dir = "left" | "right" | "up" | "down";
@@ -37,6 +38,73 @@ export function next(nodes: Node[], from: Node, dir: Dir, memory: Record<string,
     if (d < bestD) { bestD = d; best = c; }
   }
   return best;
+}
+
+// ── highlight gate (browser build only) ─────────────────────────────────────────────────────
+// On the TV the remote needs a visible focus from the start. In a browser (mouse, touch,
+// keyboard) a card that lights up by itself on every screen looks selected for no reason: there,
+// the engines still track focus (Details / the ambient colour follow it, the first key acts on
+// it), but `.focused` is only drawn once the user navigates with the keyboard, or hovers with a
+// mouse. Every screen change hides it again (App.show); a touch hides it, and touch never shows
+// it. main.ts turns the gate on in the browser build; unit tests turn it on themselves.
+
+let gate = false;
+let hidden = false;
+let touchAt = -Infinity;
+/** Elements that are focused but not drawn as such while hidden. */
+const pending = new Set<HTMLElement>();
+/** A pointer "hover" this soon after a touch is the touch's emulated mouse event (ms). */
+export const TOUCH_MOUSE_MS = 1000;
+
+/** Turn the gate on (browser build, at boot): nothing is highlighted until the first key. */
+export function enableHighlightGate(on = true): void {
+  if (!BROWSER_OR_TEST) return;
+  gate = on;
+  hidden = on;
+  touchAt = -Infinity;
+  pending.clear();
+}
+
+/** The focus highlight is hidden now (the next arrow / OK key only reveals it). */
+export function highlightHidden(): boolean { return BROWSER_OR_TEST && gate && hidden; }
+
+/** Hide the highlight (a screen change, a touch): the focused elements keep their focus, undrawn. */
+export function hideHighlight(): void {
+  if (!BROWSER_OR_TEST || !gate) return;
+  hidden = true;
+  pending.forEach((el) => { if (!el.isConnected) pending.delete(el); });
+  const shown = document.querySelectorAll(".focused");
+  for (let i = 0; i < shown.length; i++) {
+    const el = shown[i] as HTMLElement;
+    const f = Focus.of(el);
+    if (f && f.element === el) { el.classList.remove("focused"); pending.add(el); }
+  }
+}
+
+/** Draw the highlight again (a key press, a mouse hover). True = some element got it. */
+export function revealHighlight(): boolean {
+  if (!BROWSER_OR_TEST || !gate) return false;
+  hidden = false;
+  let any = false;
+  pending.forEach((el) => {
+    const f = el.isConnected ? Focus.of(el) : null;
+    if (f && f.element === el) { el.classList.add("focused"); any = true; }
+  });
+  pending.clear();
+  return any;
+}
+
+/** A finger touched the screen: hide the highlight; the mouse events it emulates don't show it. */
+export function noteTouch(now: number = Date.now()): void {
+  if (!BROWSER_OR_TEST || !gate) return;
+  touchAt = now;
+  hideHighlight();
+}
+
+/** Draw [el] as focused — or, while the highlight is hidden, remember it for the reveal. */
+export function showFocused(el: HTMLElement): void {
+  if (BROWSER_OR_TEST && gate && hidden) pending.add(el);
+  else el.classList.add("focused");
 }
 
 /** Each root's (latest) Focus engine, for the pointer (ui/pointer.ts). */
@@ -80,9 +148,16 @@ export class Focus {
 
   set(el: HTMLElement | null, fromPointer = false): void {
     if (!el) return;
-    if (this.current && this.current !== el) { this.current.classList.remove("focused"); if (!fromPointer) navChime(); }
+    if (this.current && this.current !== el) {
+      this.current.classList.remove("focused");
+      if (BROWSER_OR_TEST) pending.delete(this.current);
+      if (!fromPointer) navChime();
+    }
     this.current = el;
-    el.classList.add("focused");
+    // browser: a real mouse hover shows the highlight (as before); a touch's emulated one doesn't
+    if (BROWSER_OR_TEST && gate && hidden && fromPointer && Date.now() - touchAt > TOUCH_MOUSE_MS) revealHighlight();
+    if (BROWSER_OR_TEST) showFocused(el);
+    else el.classList.add("focused");
     const all = this.elements();
     const n = this.nodeOf(el, all);
     this.memory[n.row] = n.index;

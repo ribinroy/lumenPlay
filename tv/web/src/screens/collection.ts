@@ -6,8 +6,10 @@
  * version of the collection is asked; GETs only). OK opens a title's Details; Play plays it.
  */
 import type { App, Screen } from "../app";
+import { BROWSER_BUILD } from "../buildTarget";
 import { artUrl } from "../demo";
 import { loadCollection, sourcesFor } from "../homeLoad";
+import { isMobile } from "../mobile/kit";
 import { KIND_LABEL, type MediaItem } from "../model";
 import type { Action } from "../platform";
 import { Ambient, DEFAULT_AMBIENT, headerLogo } from "../ui/chrome";
@@ -73,6 +75,9 @@ export function collectionScreen(app: App, collection: MediaItem, scale = 1): Sc
   function onFocus(f: HTMLElement): void {
     const i = cards.indexOf(f);
     if (i < 0 || i === index) return;
+    // mobile mode, touch: a tap opens the title at once — the hero keeps the collection (the
+    // grid scrolls natively); with a keyboard (html.m-kbd) it follows focus as on the TV
+    if (BROWSER_BUILD && isMobile() && !document.documentElement.classList.contains("m-kbd")) { index = i; return; }
     const dx = index < 0 ? 0 : Math.sign(i - index);
     index = i;
     // the focused card rests at the left edge; at the end of the rail the highlight drifts right

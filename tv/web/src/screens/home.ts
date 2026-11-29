@@ -14,8 +14,10 @@
 import { blurHashPixels, colorsPixels } from "../ambientHints";
 import { PlexApi } from "../api/plex";
 import type { App, Screen } from "../app";
+import { BROWSER_BUILD } from "../buildTarget";
 import { artUrl } from "../demo";
 import { loadHome, loadOptions, sourcesFor } from "../homeLoad";
+import { isMobile, whenNear } from "../mobile/kit";
 import { applyHomeRows, BUILT_IN, enabledKeys, type RowSetting } from "../homeRows";
 import { dedupeKey, inLibrary, NOT_IN_LIBRARY, onAServer, type Row } from "../library";
 import { KIND_LABEL, progress, type MediaItem, type ServerKind } from "../model";
@@ -83,7 +85,9 @@ export function homeScreen(app: App): Screen {
     const r = views.indexOf(hit.view);
     const travel: [number, number] = prevRow < 0 ? [0, 1] : r !== prevRow ? [0, Math.sign(r - prevRow)] : hit.i !== prevIdx ? [Math.sign(hit.i - prevIdx), 0] : [0, 0];
     prevRow = r; prevIdx = hit.i;
-    if (fromPointer) pointerScroll(hit.view, hit.i, f);
+    // mobile mode: the page and rails scroll natively (src/mobile reveals keyboard focus)
+    if (BROWSER_BUILD && isMobile()) { active = r; hit.view.index = hit.i; }
+    else if (fromPointer) pointerScroll(hit.view, hit.i, f);
     else scrollTo(hit.view, hit.i);
     // gliding (key repeat): only the card zoom runs; the details settle when the glide stops
     const now = Date.now();
@@ -193,7 +197,10 @@ export function homeScreen(app: App): Screen {
     [rowId, it.key, land ? 1 : 0, w, hh, it.title, it.seriesTitle, it.positionMs, it.durationMs, it.played ? 1 : 0, it.unwatched,
       (it.alsoOn ?? []).join(","), cardArt(it, land), isNew(it) ? 1 : 0].join("|");
 
+  /** Mobile mode: lazy-art observers of the rows on screen (dropped on a re-render). */
+  let unobserve: Array<() => void> = [];
   function render(): void {
+    if (BROWSER_BUILD) { unobserve.forEach((u) => u()); unobserve = []; }
     reuse = {};
     items.forEach((v, c) => { reuse[cardSig(v.view.row.id, v.item, v.view.row.style === "landscape" || v.view.row.id === "continue" || v.view.row.id === "upnext", v.view.widths[v.i], v.view.shownH)] = c; });
     items.clear();
@@ -228,6 +235,7 @@ export function homeScreen(app: App): Screen {
     // nominal size (the width keeps the nominal aspect), so they render 4 px shorter.
     const shownH = Math.round((cardH - 4) * 10) / 10;
     const track = h("div", { class: "track", style: `top:${cardTop(cardH).toFixed(1)}px;height:${shownH}px` });
+    if (BROWSER_BUILD) track.classList.toggle("land", land); // mobile CSS sizes landscape vs poster cards
     const head = h("div", { class: "row-head" }, h("b", { text: row.title }), row.subtitle ? h("span", { text: row.subtitle }) : null);
     const rowEl = h("div", { class: "row below", style: `top:${ANCHOR + y}px;height:${rowPitch(cardH).toFixed(1)}px` }, head, track);
     const lazy = index > Math.max(active, 0) + 2;
@@ -246,6 +254,8 @@ export function homeScreen(app: App): Screen {
     });
     views.push(view);
     rowsInner.appendChild(rowEl);
+    // mobile mode: rows below the fold get their artwork as they scroll near (not as focus nears)
+    if (BROWSER_BUILD && lazy && isMobile()) unobserve.push(whenNear(rowEl, el, () => { if (!view.hydrated) { view.hydrated = true; view.cards.forEach(hydrateArt); } }));
     nextTop = y + rowPitch(cardH);
   }
 
@@ -408,6 +418,7 @@ export function homeScreen(app: App): Screen {
     },
     destroy() {
       alive = false;
+      if (BROWSER_BUILD) unobserve.forEach((u) => u());
       holdOk.cancel();
       status.destroy();
       ambient.destroy();

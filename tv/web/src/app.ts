@@ -1,10 +1,11 @@
 /** App shell: shared context + a screen stack (Back pops; Back on the root exits the app). */
 import type { Identity } from "./api/jellyfin";
+import { BROWSER_OR_TEST } from "./buildTarget";
 import { apiFor, type Api } from "./library";
 import { deviceName, exitApp, type Action } from "./platform";
 import { Store } from "./store";
 import { clear } from "./ui/dom";
-import { Focus } from "./ui/focus";
+import { Focus, hideHighlight } from "./ui/focus";
 import { focusableAt } from "./ui/pointer";
 
 export const VERSION = "0.1.0";
@@ -80,6 +81,7 @@ export class App {
     if (!s) return;
     clear(this.root);
     this.root.appendChild(s.el);
+    if (BROWSER_OR_TEST) hideHighlight(); // browser: a new screen shows no focus until a key is pressed
     s.enter?.();
   }
 

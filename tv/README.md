@@ -177,13 +177,35 @@ release notes: RELEASING.md → "Browser version"). Open it, connect your own se
   slips in).
 - **Tokens stay in your browser** (localStorage of the Pages origin); there is no backend, and
   requests go straight from the browser to your servers, plex.tv and opensubtitles.com.
-- **It is the TV layout scaled to the window** (the 1920×1080 stage, letterboxed): best on a
-  16:9 window or full screen (F11); not designed for phones.
+- **Desktop: the TV layout scaled to the window** (the 1920×1080 stage, letterboxed): best on a
+  16:9 window or full screen (F11).
+- **Phones and tablets get a mobile layout** (work in progress, see below): a real responsive
+  page instead of the scaled stage, kicking in on touch devices whose short side is under
+  1050 px, and on any window narrower than 760 px (src/mobile/mode.ts). Force it with
+  **`?mobile=1`** (or off with `?mobile=0`), e.g. `?demo&nointro&mobile=1`. Phones get a bottom
+  tab bar, tablets compact top tabs; pages scroll vertically, rows scroll sideways with native
+  momentum; tap = select, long press = the card menu (as hold OK); a Back button appears top
+  left wherever the TV relies on the Back key (pushed screens, sheets, menus), and tapping a
+  sheet's backdrop closes it. Safe areas (notches, home indicator) are respected; the
+  screensaver is off. Keyboards still work (the TV focus look returns while one is used).
+  Done so far: the foundation, Home, the card menu and the shared sheets / pickers. The other
+  screens still show their TV layout inside the mobile frame (next steps).
+- **No focus highlight until you use the keyboard.** On a TV the remote needs a highlighted
+  card from the start; in the browser nothing looks selected after a page / screen change until
+  the first arrow / Enter key, which only reveals where the focus is (the next key moves). A
+  mouse hover highlights what it's over, as before; touch never shows it. The details block and
+  ambient colour follow the first card meanwhile. TV packages are unchanged.
 
 Build-time switch: `VITE_TARGET=browser` (src/buildTarget.ts). The browser build is ES modules
 (hls.js in its own chunk) with a title, description and favicon; the webOS / Tizen builds stay
-one classic script, and browser-only code (`src/hls.ts`, `styles/browser.css`, the notes) is
-left out of them.
+one classic script, and browser-only code (`src/hls.ts`, `styles/browser.css`, `src/mobile/`,
+`styles/mobile/`, the notes) is left out of them.
+
+Mobile screenshots (real phone / tablet emulation via the DevTools protocol; headless Chrome's
+`--window-size` can't go below ~500 px and doesn't emulate touch): build with
+`VITE_TARGET=browser`, serve `dist/` on port 8765 (`npx vite preview --port 8765`), then
+`node tv/scripts/mobile-shots.mjs <outDir>` (Home at 390×844, 844×390, 412×915, 820×1180,
+1180×820), or pass shots like `name=390x844@demo&nointro&still[#js to run first]`.
 
 ## Known gaps (next steps)
 

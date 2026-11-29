@@ -1,0 +1,74 @@
+/* ════ Mobile mode — Home (the reference screen; browser build only, see base.css).
+   The screen itself is the vertical page scroller; the details block is a hero at the top that
+   follows the focused (last touched) card; each row is a native horizontal rail. The TV's
+   focus-driven transforms (rows-inner / track translate, row tops) are neutralised here, and
+   home.ts skips them in mobile mode. ════ */
+
+html.m .home { overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
+
+/* ── hero (details block): in the flow under the header, fixed height (the cross-fade stacks two) ── */
+html.m .home .details { position: relative; left: auto; top: auto; width: auto; height: 136px; margin: calc(var(--m-top) + 4px) var(--m-gutter) 0; z-index: 4; }
+html.m-tablet .home .details { height: 168px; }
+html.m .details-content { width: 100%; }
+html.m .hero-source { height: 22px; }
+html.m .hero-source > * + * { margin-left: 8px; }
+html.m .src { font-size: 11px; letter-spacing: 1.6px; }
+html.m .chip-t { height: 20px; padding: 0 6px; border-radius: 5px; font-size: 10px; letter-spacing: .6px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .26); }
+html.m .also { font-size: 11px; letter-spacing: .6px; }
+html.m .also-mark { width: 12px; height: 12px; margin: 0 4px 0 6px; }
+html.m .hero-title { margin-top: 4px; font-size: 28px; letter-spacing: -.4px; line-height: 36px; }
+html.m .hero-meta { margin-top: 2px; font-size: 14px; line-height: 20px; }
+html.m .hero-meta .dot { padding: 0 6px; }
+html.m .hero-meta .part { max-width: 45vw; }
+html.m .hero-meta .prog { width: 64px; height: 4px; margin-left: 10px; border-radius: 2px; }
+html.m .hero-meta .left { margin-left: 8px; font-size: 13px; }
+html.m .hero-text { margin-top: 6px; max-width: 720px; font-size: 14px; line-height: 20px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+html.m-tablet .hero-title { font-size: 36px; line-height: 46px; }
+html.m-tablet .hero-meta, html.m-tablet .hero-text { font-size: 16px; line-height: 23px; }
+html.m .details-content.empty .hero-title { margin-top: 18px; }
+html.m .details-content.empty .hero-meta { margin-top: 4px; }
+
+/* ── rows: stacked in the flow, every row visible (no anchor line, no fading rows) ── */
+html.m .rows-area { position: relative; left: auto; top: auto; width: auto; height: auto; overflow: visible; -webkit-mask-image: none; padding-bottom: calc(var(--m-bottom) + 24px); }
+html.m .rows-inner { position: relative; width: auto; transform: none !important; transition: none; will-change: auto; }
+html.m .home .row { position: relative; width: auto; top: auto !important; height: auto !important; margin-top: 14px; pointer-events: auto; }
+html.m .home .row-head { position: relative; left: auto; padding: 0 var(--m-gutter); }
+html.m .home .row-head b { font-size: 17px; letter-spacing: .2px; color: #fff; }
+html.m .home .row-head span { margin-left: 8px; font-size: 13px; color: rgba(174, 182, 196, .8); }
+html.m .home .row.above .track, html.m .home .row.below .track { opacity: 1; }
+
+/* the rail: native momentum scrolling, snapping softly to cards */
+html.m .home .track { position: relative; left: auto; top: auto !important; height: auto !important; transform: none !important; transition: none; will-change: auto;
+  overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding: 0 var(--m-gutter);
+  padding: 8px 0 8px var(--m-gutter); scrollbar-width: none; }
+html.m .home .track::-webkit-scrollbar { display: none; }
+html.m .home .track::after { content: ""; flex: none; width: var(--m-gutter); } /* end padding a flex scroller would drop */
+html.m .home .track > * + * { margin-left: var(--m-card-gap); }
+
+/* ── cards (PosterCard): mobile sizes over the TV's inline width / height ── */
+html.m .track .pcard { width: var(--m-pw) !important; height: var(--m-ph) !important; scroll-snap-align: start; }
+html.m .track.land .pcard { width: var(--m-lw) !important; height: var(--m-lh) !important; }
+html.m .pcard, html.m .pc-art, html.m .pc-scrim, html.m .pc-clip, html.m .pcard::after { border-radius: var(--m-radius); }
+html.m .pcard::after { border-width: 2px; }
+html.m .pc-text { left: 10px; right: 10px; bottom: 9px; }
+html.m .pc-text b { font-size: 13px; }
+html.m .pc-text span { margin-top: 1px; font-size: 11px; }
+html.m .pc-new { left: 7px; top: 7px; height: 17px; padding: 0 5px; border-radius: 5px; font-size: 9px; }
+html.m .pc-badges { right: 7px; top: 7px; height: 18px; transform: scale(.7); transform-origin: 100% 0; }
+html.m .pc-bar { height: 4px; }
+html.m .pc-count { left: 7px; top: 7px; height: 18px; padding: 0 5px; border-radius: 5px; font-size: 11px; }
+html.m .pc-watched { left: 7px; top: 7px; transform: scale(.7); transform-origin: 0 0; }
+/* touch: a press dips the card; the TV zoom + rim only with a keyboard (html.m-kbd) */
+html.m:not(.m-kbd) .pcard.focused { transform: none; z-index: auto; }
+html.m:not(.m-kbd) .pcard.focused::after { opacity: 0; }
+html.m:not(.m-kbd) .pcard.focused .pc-badges { opacity: 1; }
+html.m.m-kbd .pcard.focused { transform: scale(1.05); }
+html.m .pcard:active { transform: scale(.96); transition-duration: .12s; }
+
+html.m .home-notice { position: fixed; bottom: calc(var(--m-bottom) + 16px); font-size: 14px; }
+
+/* landscape phones: little height — a one-line hero (no overview), rows start sooner */
+html.m-phone.m-landscape .home .details { height: 76px; margin-top: calc(var(--m-top) - 4px); }
+html.m-phone.m-landscape .hero-title { font-size: 24px; line-height: 30px; }
+html.m-phone.m-landscape .hero-text { display: none; }
+html.m-phone.m-landscape .home .row { margin-top: 8px; }

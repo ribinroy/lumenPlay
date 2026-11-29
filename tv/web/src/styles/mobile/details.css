@@ -1,0 +1,107 @@
+/* ════ Mobile mode — Details (browser build only, see base.css).
+   A vertical page that scrolls natively: the backdrop on top (16:9, fading into the page), then
+   the title, meta + chips, overview (tap for all of it), big Resume / Play from start buttons,
+   the version picker, episodes (a rail + the season picker, details.ts) and cast & crew as a
+   rail. The TV's page / track transforms are neutralised; details.ts skips them here. ════ */
+
+html.m .details-screen { --det-bd-h: min(56.25vw, 62vh); overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
+
+/* ── backdrop: on top of the page, scrolls away with it ── */
+html.m .det-backdrop { width: 100%; height: var(--det-bd-h); overflow: hidden; }
+html.m .det-bd { width: 100%; height: 100%; }
+html.m .det-scrim-left { display: none; }
+html.m .det-scrim-bottom { width: 100%; height: calc(var(--det-bd-h) + 2px);
+  background: linear-gradient(180deg, rgba(5, 7, 13, .7) 0, rgba(5, 7, 13, 0) calc(var(--m-top) + 24px), rgba(5, 7, 13, 0) 45%, rgba(5, 7, 13, .78) 80%, #05070d 100%); }
+
+/* ── the column ── */
+html.m .det-page { position: relative; width: auto; transform: none !important; transition: none; }
+html.m .det-column { padding: calc(var(--det-bd-h) - 72px) 0 calc(var(--m-safe-b) + 32px); }
+html.m .det-text { margin: 0 var(--m-gutter); max-width: 720px; }
+html.m .det-source { flex-wrap: wrap; }
+html.m .det-source .src { font-size: 11px; letter-spacing: 1.6px; }
+html.m .det-also { margin-left: 10px; font-size: 13px; letter-spacing: .3px; }
+html.m .det-also-mark { width: 13px; height: 13px; margin: 0 5px; }
+html.m .det-title { margin-top: 6px; }
+html.m .det-title-main { font-size: 32px !important; letter-spacing: .5px !important; line-height: 1.12; overflow-wrap: anywhere; -webkit-line-clamp: 3; }
+html.m-tablet .det-title-main { font-size: 46px !important; letter-spacing: 1.5px !important; }
+html.m .det-title-sub { margin: 6px 0 0 2px; font-size: 14px; letter-spacing: 2px !important; white-space: normal; line-height: 1.35; }
+html.m .det-meta { margin-top: 10px; flex-wrap: wrap; font-size: 14px; line-height: 24px; white-space: normal; }
+html.m .det-meta .dot { padding: 0 7px; }
+html.m .det-chips { margin-left: 4px; }
+html.m .det-chips > * { margin-left: 6px; }
+html.m .det-chips .chip-t { margin-top: 2px; }
+html.m .det-overview { margin-top: 10px; max-width: 680px; font-size: 15px; line-height: 22px; -webkit-line-clamp: 4; cursor: pointer; }
+html.m .det-overview.open { -webkit-line-clamp: unset; display: block; }
+html.m .det-progress { margin-top: 12px; }
+html.m .det-progress .prog { flex: 1; width: auto; max-width: 320px; height: 5px; border-radius: 3px; }
+html.m .det-pos { margin-left: 12px; font-size: 13px; white-space: nowrap; }
+
+/* ── actions: big buttons, stacked full width on phones ── */
+html.m .det-actions { margin: 18px var(--m-gutter) 0; height: auto; flex-wrap: wrap; align-items: stretch; }
+html.m .det-actions > * + * { margin-left: 12px; }
+html.m .det-actions .lumen-btn { height: 52px; padding: 0 22px; justify-content: center; font-size: 16px; border-radius: 14px; transform-origin: 50% 50%; }
+html.m .det-actions .lumen-btn[data-role="play"] { background: #fff; color: var(--on-light); box-shadow: none; }
+html.m .lumen-btn.with-icon .btn-icon { width: 20px; height: 20px; margin-right: 10px; }
+html.m .btn-sub { margin-left: 8px; font-size: 14px; }
+html.m .det-skel-btn { width: 100%; height: 52px; border-radius: 14px; }
+html.m .ro { padding-left: 0; align-items: center; }
+html.m .ro-dot { width: 40px; height: 40px; }
+html.m .ro-check { width: 18px; height: 18px; }
+html.m .ro-text { margin-left: 10px; font-size: 13px; line-height: 18px; }
+html.m-phone .det-actions { flex-direction: column; max-width: 560px; }
+html.m-phone .det-actions > * + * { margin-left: 0; margin-top: 10px; }
+html.m-phone .det-actions > [data-role="start"] + .ro { margin-left: 0; }
+html.m-phone .det-actions .lumen-btn { width: 100%; box-sizing: border-box; }
+html.m-phone.m-landscape .det-actions { flex-direction: row; max-width: none; }
+html.m-phone.m-landscape .det-actions > * + *, html.m-phone.m-landscape .det-actions > [data-role="start"] + .ro { margin-left: 12px; margin-top: 0; }
+html.m-phone.m-landscape .det-actions .lumen-btn { width: auto; }
+html.m:not(.m-kbd) .det-actions .lumen-btn.focused:not([data-role="play"]) { background: rgba(255, 255, 255, .08); color: #e6eaf2; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .10); }
+html.m:not(.m-kbd) .det-actions .lumen-btn.focused[data-role="play"] { background: #fff; color: var(--on-light); box-shadow: none; }
+
+/* ── shared section look ── */
+html.m .det-label, html.m .det-section { font-size: 12px; letter-spacing: 1.6px; }
+html.m .det-section { margin-left: var(--m-gutter); }
+html.m .det-track-wrap { width: auto; overflow: visible; }
+html.m .det-track, html.m .det-versions-row { transform: none !important; transition: none; will-change: auto;
+  overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding: 0 var(--m-gutter); scrollbar-width: none; }
+html.m .det-track::-webkit-scrollbar, html.m .det-versions-row::-webkit-scrollbar { display: none; }
+html.m .det-track::after, html.m .det-versions-row::after { content: ""; flex: none; width: var(--m-gutter); height: 1px; }
+
+/* versions: a rail of chips */
+html.m .det-versions { margin: 24px 0 0; }
+html.m .det-versions .det-label { margin: 0 var(--m-gutter); }
+html.m .det-versions-row { margin-top: 8px; padding: 2px 0 4px var(--m-gutter); }
+html.m .det-versions-row > * + * { margin-left: 10px; }
+html.m .vchip { flex: none; height: 60px; padding: 0 16px 0 10px; border-radius: 14px; scroll-snap-align: start; }
+html.m .vchip-tile { width: 34px; height: 34px; border-radius: 9px; }
+html.m .vchip-glyph { width: 18px; height: 18px; }
+html.m .vchip-text { margin-left: 10px; }
+html.m .vchip-text b { font-size: 15px; }
+html.m .vchip-text span { font-size: 12px; }
+html.m .vchip-check { margin-left: 14px; width: 22px; height: 22px; }
+html.m .vchip-check-glyph { width: 13px; height: 13px; }
+html.m:not(.m-kbd) .vchip.focused { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .10); transform: none; }
+html.m:not(.m-kbd) .vchip.selected.focused { box-shadow: inset 0 0 0 2px rgba(143, 185, 255, .75); }
+html.m .vchip:active { transform: scale(.97); }
+
+/* episodes: heading + season picker, then a rail of 16:9 cards */
+html.m .det-episodes { margin-top: 26px; }
+html.m .det-ep-head { display: flex; align-items: center; justify-content: space-between; padding-right: var(--m-gutter); }
+html.m .det-ep-head .fchip { height: 40px; padding: 0 14px; font-size: 14px; }
+html.m .det-ep-head .fchip > .fchip-caret { width: 12px; height: 12px; margin-left: 8px; }
+html.m .det-track { padding: 10px 0 8px var(--m-gutter); }
+html.m .det-track > * + * { margin-left: var(--m-card-gap); }
+html.m .det-track .pcard { width: var(--m-lw) !important; height: var(--m-lh) !important; scroll-snap-align: start; }
+
+/* cast & crew */
+html.m .det-cast { margin-top: 22px; }
+html.m .det-cast-track { padding: 12px 0 4px var(--m-gutter); }
+html.m .det-cast-track > * + * { margin-left: 6px; }
+html.m .person { width: 84px; scroll-snap-align: start; }
+html.m .face { width: 64px; height: 64px; }
+html.m .face::after { border-width: 2px; }
+html.m .face span { font-size: 22px; }
+html.m .person b { margin-top: 6px; max-width: 84px; font-size: 13px; }
+html.m .person small { max-width: 84px; font-size: 11px; }
+html.m:not(.m-kbd) .person.focused .face { transform: none; }
+html.m:not(.m-kbd) .person.focused .face::after { opacity: 0; }

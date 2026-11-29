@@ -8,12 +8,15 @@
  */
 import { PlexApi } from "../api/plex";
 import type { App, Screen } from "../app";
+import { BROWSER_BUILD } from "../buildTarget";
 import {
   comparator, countLabel, gridMove, gridSpec, gridSub, LibraryPager, libraryKey, mergeGenres, SORTS, sortLabel,
   type BrowseKind, type BrowseSort, type GridSpec, type Library, type Page, type Stream,
 } from "../browse";
 import { artUrl } from "../demo";
 import { demoBrowse, demoGenres, demoLibraries } from "../demoBrowse";
+import { clearOfBar, gridChanged, mobileGrid, visibleRows, type MobileGrid } from "../mobile/grid";
+import { isMobile } from "../mobile/kit";
 import { asWatched, KIND_LABEL, type MediaItem, type ServerKind } from "../model";
 import type { Action } from "../platform";
 import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, topNav } from "../ui/chrome";
@@ -121,6 +124,12 @@ export function browseScreen(app: App, kind: BrowseKind): Screen {
   const revealed: Record<number, true> = {};
   let sheet: OptionSheet | null = null;
   let lastChip: string | null = null;
+  /** Grid columns: the TV's, or (mobile mode) as many as the viewport fits. */
+  let cols = g.cols;
+  // mobile mode (browser build): cells sized from the viewport, the page scrolls natively and
+  // its scroll position (not focus) picks the rows in the DOM; [pageY] survives a pushed screen
+  let mg: MobileGrid | null = null;
+  let pageY = 0;
 
   const cells = new Map<number, { el: HTMLElement; item: MediaItem }>();
   const byEl = new Map<HTMLElement, number>();
@@ -143,14 +152,23 @@ export function browseScreen(app: App, kind: BrowseKind): Screen {
       if (focusInGrid) { focusInGrid = false; showDetails(null, [0, -1]); }
       return;
     }
+    // mobile mode: a tap opens Details at once and the page scrolls itself (src/mobile reveals
+    // keyboard focus): the details block keeps the screen's summary
+    if (BROWSER_BUILD && mg) {
+      focusedIndex = i;
+      hasFocused = true;
+      if (!fromPointer) clearOfBar(el, f, chips); // keyboard: never under the sticky chips
+      if (!exhausted && i >= titles.length - PREFETCH_AHEAD) void loadMore(PAGE);
+      return;
+    }
     const prev = focusedIndex;
     const travel: [number, number] = !focusInGrid ? [0, 1]
-      : Math.floor(i / g.cols) !== Math.floor(prev / g.cols) ? [0, Math.sign(Math.floor(i / g.cols) - Math.floor(prev / g.cols))]
+      : Math.floor(i / cols) !== Math.floor(prev / cols) ? [0, Math.sign(Math.floor(i / cols) - Math.floor(prev / cols))]
       : i !== prev ? [Math.sign(i - prev), 0] : [0, 0];
     focusInGrid = true;
     focusedIndex = i;
     hasFocused = true;
-    const row = Math.floor(i / g.cols);
+    const row = Math.floor(i / cols);
     // the pointer keeps a fully visible card where it is; the remote slides its row to the anchor
     if (!fromPointer || !fullyVisible(f)) scrollToRow(row);
     const item = cells.get(i)?.item;
@@ -329,7 +347,7 @@ export function browseScreen(app: App, kind: BrowseKind): Screen {
     })), comparator(sort)));
     pager = p;
     loadingMore = false;
-    if (reset) { focusedIndex = 0; generation++; }
+    if (reset) { focusedIndex = 0; generation++; if (BROWSER_BUILD && mg) el.scrollTop = 0; }
     titles = p.titles;
     exhausted = p.exhausted;
     loading = !titles.length && !exhausted;
@@ -371,7 +389,8 @@ export function browseScreen(app: App, kind: BrowseKind): Screen {
     cells.forEach((c) => byEl.delete(c.el));
     cells.clear();
     clear(inner);
-    activeRow = Math.floor(focusedIndex / g.cols);
+    if (BROWSER_BUILD) relayout();
+    activeRow = BROWSER_BUILD && mg ? firstRow() : Math.floor(focusedIndex / cols);
     inner.style.transition = "none";
     inner.style.transform = `translate3d(0, ${-activeRow * pitch}px, 0)`;
     void inner.offsetWidth;
@@ -393,23 +412,30 @@ export function browseScreen(app: App, kind: BrowseKind): Screen {
     clear(skel);
     skel.classList.toggle("on", loading && !titles.length);
     if (!(loading && !titles.length)) return;
-    for (let r = 0; r < 3; r++) for (let c = 0; c < g.cols; c++) {
-      skel.appendChild(h("i", { style: `left:${(EDGE + c * (cellW + gapX)).toFixed(1)}px;top:${(anchor + r * pitch).toFixed(1)}px;width:${cellW.toFixed(1)}px;height:${cellH.toFixed(1)}px` }));
+    for (let r = 0; r < 3; r++) for (let c = 0; c < cols; c++) {
+      skel.appendChild(h("i", { style: BROWSER_BUILD && mg ? cellBox(mg, r, c)
+        : `left:${(EDGE + c * (cellW + gapX)).toFixed(1)}px;top:${(anchor + r * pitch).toFixed(1)}px;width:${cellW.toFixed(1)}px;height:${cellH.toFixed(1)}px` }));
     }
   }
 
   /** Cards for the rows around the focused one (2 above, 3 below); [refresh] = re-draw cards whose copies changed. */
   function syncWindow(refresh = false): void {
-    const rows = Math.ceil(titles.length / g.cols);
-    const lo = Math.max(0, activeRow - 2), hi = Math.min(rows - 1, activeRow + 3);
+    const rows = Math.ceil(titles.length / cols);
+    let lo = Math.max(0, activeRow - 2), hi = Math.min(rows - 1, activeRow + 3);
+    if (BROWSER_BUILD && mg) {
+      // the rows on screen from [activeRow] (the first visible one) on, plus a buffer each side
+      const v = visibleRows(activeRow * mg.pitch, el.clientHeight, mg.pitch, rows);
+      lo = v.lo; hi = v.hi;
+      grid.style.height = `${(rows * mg.pitch).toFixed(1)}px`;
+    }
     cells.forEach((c, i) => {
-      const r = Math.floor(i / g.cols);
+      const r = Math.floor(i / cols);
       if (r < lo || r > hi || i >= titles.length) { byEl.delete(c.el); if (c.el.parentNode) c.el.parentNode.removeChild(c.el); cells.delete(i); }
     });
     const enter = !revealed[generation];
     for (let r = lo; r <= hi; r++) {
-      for (let c = 0; c < g.cols; c++) {
-        const i = r * g.cols + c;
+      for (let c = 0; c < cols; c++) {
+        const i = r * cols + c;
         if (i >= titles.length) break;
         const item = titles[i];
         const have = cells.get(i);
@@ -419,7 +445,7 @@ export function browseScreen(app: App, kind: BrowseKind): Screen {
         if (have) { byEl.delete(have.el); inner.replaceChild(cell, have.el); } else inner.appendChild(cell);
         cells.set(i, { el: cell, item });
         byEl.set(cell, i);
-        if (wasFocused) { cell.classList.add("focused"); focus.set(cell); }
+        if (wasFocused) focus.set(cell);
       }
     }
   }
@@ -429,6 +455,8 @@ export function browseScreen(app: App, kind: BrowseKind): Screen {
     el.style.position = "absolute";
     el.style.left = `${(EDGE + c * (cellW + gapX)).toFixed(1)}px`;
     el.style.top = `${(anchor + r * pitch).toFixed(1)}px`;
+    // mobile mode: the viewport's cell size (the art stays requested at the TV size: sharp on 2-3× screens)
+    if (BROWSER_BUILD && mg) el.style.cssText += `;${cellBox(mg, r, c)}`;
     const sub = el.querySelector(".pc-text span");
     const text = gridSub(item, sort);
     if (sub) sub.textContent = text;
@@ -443,10 +471,52 @@ export function browseScreen(app: App, kind: BrowseKind): Screen {
   function focusCell(i: number): void {
     const idx = Math.max(0, Math.min(i, titles.length - 1));
     if (!titles.length) return;
-    const row = Math.floor(idx / g.cols);
-    if (Math.abs(row - activeRow) > 2 || !cells.get(idx)) { activeRow = row; inner.style.transform = `translate3d(0, ${-row * pitch}px, 0)`; syncWindow(); }
+    const row = Math.floor(idx / cols);
+    if ((!(BROWSER_BUILD && mg) && Math.abs(row - activeRow) > 2) || !cells.get(idx)) { activeRow = row; inner.style.transform = `translate3d(0, ${-row * pitch}px, 0)`; syncWindow(); }
     const c = cells.get(idx);
     if (c) focus.set(c.el);
+  }
+
+  // ── mobile mode (browser build): viewport-sized grid, native page scrolling ────────────
+  function cellBox(m: MobileGrid, r: number, c: number): string {
+    return `left:${(c * (m.cellW + m.gapX)).toFixed(1)}px;top:${(r * m.pitch).toFixed(1)}px;width:${m.cellW.toFixed(1)}px;height:${m.cellH.toFixed(1)}px`;
+  }
+  /** The first grid row on screen (mobile mode). */
+  function firstRow(): number {
+    return mg ? visibleRows(el.scrollTop - grid.offsetTop, el.clientHeight, mg.pitch, Math.ceil(titles.length / cols)).first : 0;
+  }
+  /** Mobile geometry for the current viewport (null = the TV grid); true = the cells must move. */
+  function relayout(): boolean {
+    let next: MobileGrid | null = null;
+    if (isMobile()) {
+      const cs = getComputedStyle(grid);
+      next = mobileGrid(grid.clientWidth || window.innerWidth - 32, parseFloat(cs.columnGap) || 12, parseFloat(cs.getPropertyValue("--m-pw")) || 112);
+    }
+    const changed = gridChanged(mg, next);
+    mg = next;
+    cols = next ? next.cols : g.cols;
+    if (!next) grid.style.height = "";
+    return changed;
+  }
+  const onResize = () => {
+    // rotation / resize: the same titles stay at the top of the page
+    const at = mg && el.scrollTop > grid.offsetTop ? firstRow() * cols : -1;
+    if (!relayout()) return;
+    renderGrid();
+    if (mg && at >= 0) el.scrollTop = grid.offsetTop + Math.floor(at / cols) * mg.pitch;
+  };
+  const onScroll = () => {
+    if (!mg || !el.isConnected) return;
+    pageY = el.scrollTop;
+    // the chips stuck under the header get a solid band (the posters pass under it)
+    el.classList.toggle("m-stuck", el.scrollTop > details.offsetHeight + 6);
+    const r = firstRow();
+    if (r !== activeRow) { activeRow = r; syncWindow(); }
+    if (!exhausted && (r + Math.ceil(el.clientHeight / mg.pitch) + 1) * cols >= titles.length - PREFETCH_AHEAD) void loadMore(PAGE);
+  };
+  if (BROWSER_BUILD) {
+    window.addEventListener("resize", onResize);
+    el.addEventListener("scroll", onScroll, { passive: true });
   }
 
   // ── load ──────────────────────────────────────────────────────────────────────────────
@@ -520,7 +590,8 @@ export function browseScreen(app: App, kind: BrowseKind): Screen {
     longPress: (c: HTMLElement) => openMenu(c),
     enter() {
       if (!entered) { entered = true; void start(); return; }
-      // back from Details: the card we left keeps focus
+      // back from Details: the card we left keeps focus (mobile: and the page its scroll position)
+      if (BROWSER_BUILD && mg) el.scrollTop = pageY;
       if (hasFocused && titles.length) focusCell(focusedIndex);
     },
     action(a: Action, repeat: boolean) {
@@ -553,7 +624,7 @@ export function browseScreen(app: App, kind: BrowseKind): Screen {
       const i = cur ? byEl.get(cur) : undefined;
       if (i !== undefined) {
         if (a === "left" || a === "right" || a === "up" || a === "down") {
-          const t = gridMove(i, a, g.cols, titles.length);
+          const t = gridMove(i, a, cols, titles.length);
           if (t === "chips") focusChips();
           else if (t !== null) focusCell(t);
           return true;
@@ -568,6 +639,7 @@ export function browseScreen(app: App, kind: BrowseKind): Screen {
     destroy() {
       alive = false;
       holdOk.cancel();
+      if (BROWSER_BUILD) window.removeEventListener("resize", onResize);
       status.destroy();
       ambient.destroy();
       if (detailsTimer) clearTimeout(detailsTimer);

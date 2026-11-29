@@ -58,7 +58,10 @@ function browserPage(): Plugin {
     name: "lumenplay-browser-page",
     enforce: "post",
     transformIndexHtml(html) {
-      return html.replace(/<title>[^<]*<\/title>/,
+      return html
+        // phones / tablets: a real viewport (src/mobile); desktops ignore it and keep the scaled stage
+        .replace(/<meta name="viewport"[^>]*>/, '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">')
+        .replace(/<title>[^<]*<\/title>/,
         "<title>LumenPlay — Plex, Jellyfin &amp; Emby in one player</title>\n" +
         '  <meta name="description" content="LumenPlay in your browser: connect your own Plex, Jellyfin or Emby server, browse one merged library and play it. Sign-ins stay in this browser.">\n' +
         '  <meta name="theme-color" content="#05070d">\n' +
@@ -81,12 +84,14 @@ function browserPage(): Plugin {
  * TV builds: browser-only modules are replaced by stubs, so the packages stay byte-for-byte as
  * before. src/hls.ts (the hls.js loader): its call is dead code there (BROWSER_BUILD), but the
  * dynamic import alone would pull Vite's preload helper in. styles/browser.css: rules only the
- * browser build uses.
+ * browser build uses. src/mobile/index.ts: mobile mode (phones / tablets) and styles/mobile/*.css.
  */
 function browserOnlyStubs(): Plugin {
   const stubs: Array<[string, RegExp, string]> = [
     ["./hls", /[\\/]src[\\/]engine\.ts$/, "export function hlsSession() { return null; }"],
     ["./styles/browser.css", /[\\/]src[\\/]main\.ts$/, "export {};"],
+    // mobile mode (phones / tablets) + its CSS: calls are behind BROWSER_BUILD, this drops the import
+    ["./mobile/index", /[\\/]src[\\/]main\.ts$/, "export function installMobile() {} export function mobileFit() { return false; }"],
   ];
   const PREFIX = "\0lumenplay-stub:";
   return {
@@ -106,6 +111,7 @@ export default defineConfig({
   plugins: BROWSER ? [browserPage()] : [classicScript(), browserOnlyStubs()],
   define: {
     __LP_BROWSER__: JSON.stringify(BROWSER),
+    __LP_TEST__: JSON.stringify(TEST), // browser-only code paths that tests cover too (buildTarget.ts BROWSER_OR_TEST)
     __LP_OPENSUBTITLES_KEY__: JSON.stringify(OPENSUBTITLES_KEY),
     // the player's built-in key (opensubtitles.ts); "" in the browser build (see the guard above)
     __OPENSUBTITLES_KEY__: JSON.stringify(OPENSUBTITLES_KEY),

@@ -8,8 +8,11 @@
  */
 import { PlexApi } from "../api/plex";
 import type { App, Screen } from "../app";
+import { BROWSER_BUILD } from "../buildTarget";
 import { artUrl } from "../demo";
 import { demoSearchSources } from "../demoBrowse";
+import { clearOfBar } from "../mobile/grid";
+import { isMobile } from "../mobile/kit";
 import type { MediaItem, ServerKind } from "../model";
 import type { Action } from "../platform";
 import {
@@ -119,6 +122,19 @@ export function searchScreen(app: App): Screen {
   const skel = h("div", { class: "sskel" });
   const results = h("div", { class: "sresults" }, skel, resInner, hint);
   const el = h("div", { class: "screen search" }, ambient.el, headerLogo(), nav.el, status.el, query, kb, results);
+  // mobile mode (browser build): the field is a real search input (the phone's keyboard); the
+  // on-screen keyboard is hidden (styles/mobile/browse.css), a person's titles get a back bar
+  const personBar = BROWSER_BUILD ? h("div", { class: "m-person" }) : null;
+  let pageY = 0;
+  if (BROWSER_BUILD) {
+    input.setAttribute("enterkeyhint", "search");
+    input.setAttribute("placeholder", "Movies, shows, people");
+    if (isMobile()) input.type = "search";
+    if (personBar) results.insertBefore(personBar, skel);
+    personBar?.addEventListener("click", () => { if (person) closePerson(); });
+    input.addEventListener("focus", () => { if (isMobile()) { imeActive = true; el.classList.add("ime"); } });
+    el.addEventListener("scroll", () => { if (el.isConnected) pageY = el.scrollTop; }, { passive: true });
+  }
 
   const keys = new Map<string, HTMLElement>();
   const keyOf = new Map<HTMLElement, string>();
@@ -182,6 +198,11 @@ export function searchScreen(app: App): Screen {
   }
 
   function focusKb(id: string = lastKb): void {
+    // mobile mode: the on-screen keys are hidden — the recent searches, the results or the tab
+    if (BROWSER_BUILD && isMobile() && !(isRecent(id) && !q)) {
+      if (recent.length && !q) id = "r0";
+      else { if (views.length) toResults(); else focusNav(); return; }
+    }
     const k = keys.get(id) ?? keys.get("c0");
     if (k) focus.set(k);
   }
@@ -207,6 +228,7 @@ export function searchScreen(app: App): Screen {
       const i = Number(from.slice(1));
       if (!up && !down && !left) { toResults(); return; }
       target = up ? (i === 0 ? "ime" : `r${i - 1}`) : down ? (i < nRecent - 1 ? `r${i + 1}` : null) : null;
+      if (BROWSER_BUILD && isMobile() && target === "ime") { focusNav(); return; }
     }
     if (target) focusKb(target);
   }
@@ -237,14 +259,21 @@ export function searchScreen(app: App): Screen {
     focusKb("ime");
   }
   input.addEventListener("input", () => setQuery(input.value));
-  input.addEventListener("keydown", (e) => { if (e.keyCode === 13) { e.preventDefault(); endIme(); } });
+  input.addEventListener("keydown", (e) => {
+    if (e.keyCode !== 13) return;
+    e.preventDefault();
+    // mobile: Search on the phone's keyboard puts it away and keeps the query as a recent search
+    if (BROWSER_BUILD && isMobile()) { input.blur(); commitRecent(); return; }
+    endIme();
+  });
   input.addEventListener("blur", () => { if (imeActive) { imeActive = false; el.classList.remove("ime"); } });
 
   // ── query + search (SearchViewModel) ──────────────────────────────────────────────────
   function renderQuery(): void {
     qText.textContent = q || "Search";
     qText.classList.toggle("empty", !q);
-    if (imeActive && input.value !== q) input.value = q;
+    if ((imeActive || (BROWSER_BUILD && isMobile())) && input.value !== q) input.value = q;
+    if (BROWSER_BUILD) el.classList.toggle("m-hasq", !!q);
   }
 
   function setQuery(raw: string): void {
@@ -284,6 +313,7 @@ export function searchScreen(app: App): Screen {
     commitRecent();
     person = p;
     personGroups = null;
+    if (BROWSER_BUILD && isMobile()) el.scrollTop = 0; // the back bar at the top
     const mine = ++personSeq;
     refresh();
     void filmographyAll(sources, p).then((g) => {
@@ -381,6 +411,7 @@ export function searchScreen(app: App): Screen {
         const w = Math.round(ch * (row.land ? 16 / 9 : 2 / 3) * 10) / 10;
         const shown = Math.round((ch - 4) * 10) / 10;
         track = h("div", { class: "track", style: `top:${railCardTop(ch).toFixed(1)}px;height:${shown}px` });
+        if (BROWSER_BUILD && row.land) track.classList.add("land"); // mobile CSS: landscape card size
         (row.items ?? []).forEach((it, i) => {
           const c = resultCard(it, row, w, shown, Math.min(i, 6) * 30);
           tiles.push(c); widths.push(w); track.appendChild(c);
@@ -462,7 +493,19 @@ export function searchScreen(app: App): Screen {
       h("div", { class: "ptile-role", text: role ? role.charAt(0).toUpperCase() + role.slice(1) : "Person" }));
   }
 
+  function backIcon(): SVGSVGElement {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("class", "m-person-icon");
+    svg.innerHTML = '<path d="M14.5 5.5L8 12l6.5 6.5"/>';
+    return svg;
+  }
+
   function renderHint(): void {
+    if (BROWSER_BUILD && personBar) {
+      clear(personBar);
+      if (person) personBar.appendChild(h("span", { class: "m-person-in" }, backIcon(), h("b", { text: person.name }), h("span", { text: personGroups ? "Titles on your servers" : "Loading titles…" })));
+    }
     const isPending = pending();
     clear(skel);
     skel.classList.toggle("on", isPending && !rows.length);
@@ -541,6 +584,8 @@ export function searchScreen(app: App): Screen {
     const hit = tileOf.get(f);
     if (!hit) { updateLit(); return; }
     rowMemory[hit.view.row.key] = hit.i;
+    // mobile, keyboard: the row (heading included) never under the sticky search field
+    if (BROWSER_BUILD && isMobile() && !fromPointer) clearOfBar(el, hit.view.el, query);
     const changedRow = activeKey !== hit.view.row.key;
     activeKey = hit.view.row.key;
     if (fromPointer) {
@@ -593,6 +638,7 @@ export function searchScreen(app: App): Screen {
     el,
     enter() {
       if (!entered) { entered = true; void start(); return; }
+      if (BROWSER_BUILD && isMobile()) el.scrollTop = pageY;
       const f = focus.element;
       if (f) focus.set(f); else focusKb();
     },

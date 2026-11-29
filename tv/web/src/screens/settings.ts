@@ -35,6 +35,8 @@ import { welcomeScreen } from "./onboarding";
 import { BROWSER_BUILD } from "../buildTarget";
 import { configureNavSound, previewChime } from "../navSound";
 import { prepend, subtitlesKeyNote } from "../browserNotes";
+import { isMobile } from "../mobile/kit";
+import { moveButtons, settingsBack, settingsLayout, touchMove, type SettingsView } from "../mobile/settingsNav";
 
 type Section = "servers" | "home" | "playback" | "audio" | "subtitles" | "display" | "sound" | "advanced" | "about";
 const SECTIONS: Array<[Section, string, string]> = [
@@ -76,6 +78,7 @@ const GRIP = '<g fill="currentColor"><circle cx="9" cy="6" r="1.9"/><circle cx="
 const UP_DOWN = '<g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9L12 4L17 9"/><path d="M7 15L12 20L17 15"/></g>';
 const PLUS = '<g stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5V19M5 12H19"/></g>';
 const CHECK = '<path d="M4.5 12.5L9.5 17.5L19.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>';
+const CHEV_UP = '<path d="M6 15L12 9L18 15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>';
 const LOCK = '<g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2"/><rect x="1.5" y="7" width="13" height="8.5" rx="2.2"/></g>';
 
 /** QR code of https://ribinroy.com (ECC M, 25×25), encoded offline: TVs rarely have a browser. */
@@ -139,6 +142,13 @@ export function settingsScreen(app: App, initial?: string): Screen {
     pane);
   const handlers = new Map<HTMLElement, () => void>();
   let page: Page | null = null;
+  // mobile mode (browser build), phones: the section list is a page, a section opens as a pushed page
+  let view: SettingsView = initial ? "detail" : "list";
+  const stacked = () => BROWSER_BUILD && settingsLayout(document.documentElement.classList) === "stack";
+  function showView(v: SettingsView): void {
+    view = v;
+    el.classList.toggle("m-detail", v === "detail");
+  }
 
   const focus = new Focus(el, (f, fromPointer) => {
     const s = navItems.get(f);
@@ -184,7 +194,12 @@ export function settingsScreen(app: App, initial?: string): Screen {
       else catalog(scroller, CATALOG[section] ?? []);
     }
     if (BROWSER_BUILD && section === "subtitles") prepend(scroller, subtitlesKeyNote()); // browser build: bring your own key
-    if (old && dir === 0) {
+    if (BROWSER_BUILD && old && dir !== 0 && isMobile() && old.el.parentNode === pane) {
+      // mobile: the pane scrolls natively — a new section replaces the old one at the top
+      pane.replaceChild(pel, old.el);
+      pane.scrollTop = 0;
+      pel.classList.add("m-in");
+    } else if (old && dir === 0) {
       // in-place refresh (a value changed): no animation, same scroll
       pane.replaceChild(pel, old.el);
       if (keepScroll) setScroll(prevScroll, false);
@@ -212,6 +227,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
 
   /** Android TV list scrolling: the focused row rests 30 % down the viewport (pointer: only into view). */
   function reveal(f: HTMLElement, fromPointer: boolean): void {
+    if (BROWSER_BUILD && isMobile()) return; // native scrolling (keys: src/mobile reveals the focus)
     if (!page || !page.scroller.contains(f)) return;
     const vh = page.viewport.clientHeight;
     let top = 0;
@@ -260,6 +276,8 @@ export function settingsScreen(app: App, initial?: string): Screen {
         continue;
       }
       if (it.type === "action") { body.appendChild(actionRow(it)); continue; }
+      // mobile mode sizes its cards itself (styles/mobile): Card size has nothing to change there
+      if (BROWSER_BUILD && it.pref.key === P.CARD_SIZE.key && isMobile()) continue;
       const enabled = it.enabledWhen ? it.enabledWhen(s) : true;
       const r = glass(`r:${it.pref.key}`);
       if (it.pref.kind === "bool") {
@@ -577,6 +595,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
         isMoving ? svg("0 0 24 24", "hr-updown", UP_DOWN) : null,
         h("span", { class: "hr-source" }, ...def.marks.map((k) => serverGlyph(k, "hr-mark")), h("span", { text: def.source })),
         toggle(r.enabled));
+      if (BROWSER_BUILD && isMobile()) line.insertBefore(moveKeys(rows, r.key), line.lastChild); // ▲ ▼ before the switch
       handlers.set(line, () => {
         if (moving === r.key) { moving = null; original = null; render(0, `hr:${r.key}`, true); return; }
         if (moving) return;
@@ -614,7 +633,9 @@ export function settingsScreen(app: App, initial?: string): Screen {
       preview.append(h("div", { class: `hp-title${accent ? " accent" : ""}`, text: d.title }), tiles(d.landscape, accent));
     }
     const side = h("div", { class: "hp-side" }, h("div", { class: "hp-label", text: "PREVIEW" }), preview,
-      h("div", { class: "hp-hint" }, "Press OK to show or hide a row. Hold OK to pick it up, then move it with ", h("span", { class: "tri", text: "▲ ▼" }), " and press OK to place it."));
+      BROWSER_BUILD && isMobile()
+        ? h("div", { class: "hp-hint" }, "Tap a row to show or hide it. ", h("span", { class: "tri", text: "▲ ▼" }), " move it up or down.")
+        : h("div", { class: "hp-hint" }, "Press OK to show or hide a row. Hold OK to pick it up, then move it with ", h("span", { class: "tri", text: "▲ ▼" }), " and press OK to place it."));
     const m = rows.filter((r) => r.key === moving)[0];
     if (m) {
       const d = rowInfo(m.key, kinds, libs);
@@ -623,6 +644,17 @@ export function settingsScreen(app: App, initial?: string): Screen {
     }
     viewport.classList.add("hr-list");
     pel.appendChild(h("div", { class: "hr-cols" }, viewport, side));
+  }
+
+  /** Mobile mode: ▲ / ▼ buttons of a Home row (the touch way to reorder; see pointerClick). */
+  function moveKeys(rows: RowSetting[], key: string): HTMLElement {
+    const can = moveButtons(rows, key);
+    const btn = (dir: "up" | "down", on: boolean) => {
+      const b = h("span", { class: `hr-mv ${dir}${on ? "" : " off"}`, "data-mv": dir, role: "button", "aria-label": dir === "up" ? "Move up" : "Move down" });
+      b.appendChild(svg("0 0 24 24", "hr-mv-glyph", CHEV_UP));
+      return b;
+    };
+    return h("span", { class: "hr-moves" }, btn("up", can.up), btn("down", can.down));
   }
 
   function tiles(landscape: boolean, accent: boolean): HTMLElement {
@@ -693,6 +725,8 @@ export function settingsScreen(app: App, initial?: string): Screen {
     // the maker credit closes the page (LumenTV's About)
     const credit = glass("about:credit", "credit-row");
     credit.append(logoMark("credit-logo"), rowText("Built with love", "ribinroy.com"), qr());
+    // phones and tablets: the site is a tap away (the QR code is for TVs)
+    if (BROWSER_BUILD && isMobile()) handlers.set(credit, () => { window.open("https://ribinroy.com", "_blank", "noopener"); });
     body.appendChild(credit);
     // one quiet check a day when About is opened (no background polling anywhere else)
     let lastCheck = 0;
@@ -789,11 +823,17 @@ export function settingsScreen(app: App, initial?: string): Screen {
   applyLook(settings());
   paintNav();
   render(1);
+  if (BROWSER_BUILD) showView(view);
 
   return {
     el,
     enter() {
-      if (!focus.element) { const it = navItemOf(section); if (it) focus.set(it); return; }
+      if (!focus.element) {
+        const it = navItemOf(section);
+        if (it) focus.set(it);
+        if (BROWSER_BUILD && stacked() && view === "detail") enterPane(); // opened at a section
+        return;
+      }
       // back from a sign-in: re-read the servers
       for (const k of KINDS) delete health[k];
       render(0, focus.element.getAttribute("data-row"), true);
@@ -801,6 +841,17 @@ export function settingsScreen(app: App, initial?: string): Screen {
     destroy() { holdOk.cancel(); },
     pointerClick(target: Element) {
       if (sheet) return false;
+      if (BROWSER_BUILD && isMobile()) {
+        // a Home row's ▲ / ▼ (mobile mode): move it one place, keep it focused
+        const mv = target.closest(".hr-mv");
+        const row = mv ? mv.closest(".home-row") : null;
+        if (mv && row) {
+          const key = row.getAttribute("data-key");
+          const next = key && !moving ? touchMove(rowsNow(), key, mv.getAttribute("data-mv") === "up" ? -1 : 1) : null;
+          if (key && next) { save({ ...settings(), homeRows: next }); render(0, `hr:${key}`, true); }
+          return true;
+        }
+      }
       const hit = focusableAt(target);
       if (!hit || !hit.el.classList.contains("home-row") || hit.el.classList.contains("add-row")) return false;
       // a click is a short press: toggle (or place the row being moved), never a pick-up
@@ -813,6 +864,14 @@ export function settingsScreen(app: App, initial?: string): Screen {
       if (homeMove(a)) return true;
       const f = focus.element;
       const onNav = !!f && navItems.has(f);
+      if (BROWSER_BUILD && stacked()) {
+        // phones: list → detail; Back (or Left off the pane's edge) returns to the list
+        const toList = () => { showView("list"); const item = navItemOf(section); if (item) focus.set(item); return true; };
+        if (onNav && (a === "right" || a === "ok")) { enterPane(); showView("detail"); return true; }
+        if (a === "back") return settingsBack("stack", view, onNav) === "list" ? toList() : false;
+        if (a === "left" && view === "detail" && !onNav && !focus.move("left")) return toList();
+        if (a === "left" && view === "detail") return true;
+      }
       if (onNav && (a === "right" || a === "ok")) { enterPane(); return true; }
       if (onNav && (a === "up" || a === "down")) {
         const i = SECTIONS.findIndex((s) => s[0] === section) + (a === "up" ? -1 : 1);
