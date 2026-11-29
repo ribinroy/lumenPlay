@@ -84,4 +84,12 @@ Saved 2026-11-28. Order is the suggested order of work.
     | Show HN (Hacker News) | Developers; star spikes | Later, once install is smooth; mention the TV web app and the source-available code |
     | IzzyOnDroid / F-Droid | Open-source Android stores | **Not available** with PolyForm Noncommercial (they need a FOSS license) |
 
+11. **(Later idea) Mobile app — phones / tablets.** Today the Android app is TV-only in practice:
+    it installs on phones (leanback / touchscreen not required) but draws a fixed 960×540 landscape
+    TV canvas, is built for D-pad focus and has never been tested on a phone. A real mobile app =
+    a **separate UI** on the same `:core` (servers, sign-in, merged library, resume, playback
+    decisions) and the same Media3 player: portrait + landscape layouts, touch navigation
+    (swipeable rows, touch-sized targets), gesture seek / volume / brightness in the player,
+    phone-sized cards, maybe Chromecast. The TV app stays as it is. Rough size: 1–3 weeks.
+
 Then: release v0.3.3 (Emby + FLAC chime + the above).
