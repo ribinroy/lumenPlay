@@ -13,7 +13,7 @@ tv/
 │   ├── src/library.ts   merged Home rows, de-duplicated by IMDb / TMDb / TVDb ids
 │   ├── src/screens/     first run · Home · player · Settings
 │   ├── src/engine.ts    playback: HTML5 <video> (LG, browsers) / AVPlay (Samsung)
-│   └── test/        vitest (parsers, merge, focus, keys, store)
+│   └── test/        vitest (parsers, merge, focus, keys, store, prefs, Home rows, updates, idle)
 ├── lg-webos/        appinfo.json + icons
 ├── samsung-tizen/   config.xml + icon
 └── scripts/package.mjs   stages tv/build/<tv>/ and calls the TV's CLI when installed
@@ -86,13 +86,22 @@ generated artwork, so web and Android screenshots compare one to one.
   exposes) and the sleep timer.
 - Progress / watched sync to Jellyfin and Emby (Settings toggle, default on). **Plex stays
   read-only**, like the Android app.
-- Settings: section nav; Servers (a tab per server, account, address, read-only badge, sync
-  toggle, sign out with a confirm press, connect), Display → card size, About.
+- Settings (Android's sections, values in web storage): Servers (a tab per server: account,
+  address, libraries, access badge, Show in LumenPlay, change server / sign out; sync toggle),
+  Home screen (switch rows on / off, hold OK to pick a row up and move it with ▲▼, Add row, live
+  mini preview; Home follows it), Playback (direct play, conversion + its quality caps, skip
+  lengths), Audio / Subtitles (preferred languages, subtitle mode and look on `<video>` text
+  tracks), Display (ambient, backdrops, card size, clock + format, screensaver), Advanced (resets,
+  diagnostics), About (Check for updates reads the latest GitHub release for a newer `.ipk` /
+  `.wgt` — TV apps can't install themselves; credit with a QR code).
+- Screensaver after the chosen idle time on Home: backdrops from the shown servers' Home rows,
+  cross-fading every 12 s (no Ken Burns drift on TVs), title + year · genre, clock, weather from
+  the network's location (ipapi.co + Open-Meteo, keyless, as on Android). Any key (swallowed),
+  wheel or pointer move wakes it. `?demo&ss=5` starts it after 5 s.
 
 ## Known gaps (next steps)
 
-- Not yet ported from Android: Movies / Shows grids, Search, the screensaver, Home-row settings,
-  OpenSubtitles search, chapters on the scrubber, trick-play thumbnails, card long-press menus.
+- Not yet ported from Android: Movies / Shows grids, Search, OpenSubtitles search, chapters on the scrubber, trick-play thumbnails, card long-press menus.
 - The ambient glow's blobs rest mid-drift on TVs (Android's Lightweight mode): animating them
   re-rastered the glow every frame (20 fps on webOS 6).
 - MKV and audio-track support vary by TV model/year; the HLS fallback covers files the TV can't
