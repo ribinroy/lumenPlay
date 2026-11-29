@@ -40,6 +40,10 @@ export interface MediaItem {
   chips?: string[];
   /** Shows: unwatched episodes. */
   unwatched?: number;
+  /** Community / audience rating 0–10 (Movies / Shows "Rating" sort). */
+  score?: number;
+  /** The server's sort title ("Matrix, The"), when it differs from the title. */
+  sortTitle?: string;
   /** Other servers that also have this title (set when rows de-duplicate it). */
   alsoOn?: ServerKind[];
   /** Every copy of this title across servers, this one first (the Details version picker). */

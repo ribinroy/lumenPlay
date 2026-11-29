@@ -1,0 +1,605 @@
+/**
+ * Search, as on Android (search/SearchScreen.kt, Keyboard.kt, PeopleRail.kt, SearchViewModel.kt)
+ * on the same 960×540 dp layout ×2: the query line and LumenTV's 6 × 6 on-screen keyboard on the
+ * left (+ space · ⌫ · clear, the TV's own keyboard, recent searches), results on the right as
+ * Home-style rows — Movies / Shows / Episodes / People across every server, merged. Typing is
+ * debounced; focus never jumps while results update. A person shows their titles (Back returns).
+ * The remote's number keys and a computer keyboard type too.
+ */
+import { PlexApi } from "../api/plex";
+import type { App, Screen } from "../app";
+import { artUrl } from "../demo";
+import { demoSearchSources } from "../demoBrowse";
+import type { MediaItem, ServerKind } from "../model";
+import type { Action } from "../platform";
+import {
+  addRecent, emptyGroups, filmographyAll, isEmpty, MAX_LEN, MIN_LEN, searchAll, serverLabel,
+  type PersonRef, type PersonResult, type SearchGroups, type SearchSource,
+} from "../search";
+import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, topNav } from "../ui/chrome";
+import { clear, h, serverGlyph } from "../ui/dom";
+import { Focus } from "../ui/focus";
+import { detailsScreen } from "./details";
+import { card, cardArt, cardScale, demoReady, demoUsers, dominantColor } from "./home";
+import { watchedBadge } from "./browse";
+import { openTab } from "./tabs";
+
+const EDGE = 96;
+/** Results area: x = 282 dp, top = 52 dp, rows anchored 14 dp inside it. */
+const RESULTS_W = 1920 - 564;
+const ROW_ANCHOR = 28;
+/** People rows (and the fallback) are 156 dp apart. */
+const PEOPLE_PITCH = 312;
+const KB_COLS = 6;
+const KB_CHARS = "abcdefghijklmnopqrstuvwxyz1234567890".split("");
+const MAX_RECENT = 4;
+const DEBOUNCE_MS = 300;
+const RECENT_KEY = "lumenplay.search.recent.v1";
+const TYPABLE = /^[a-z0-9 '\-:&.!?]$/i;
+/** Key ids: "c<n>" characters, "r<n>" recent searches, else space / del / clear / ime. */
+const isChar = (id: string) => /^c\d+$/.test(id);
+const isRecent = (id: string) => /^r\d+$/.test(id);
+
+/** Where a heading + carousel row's cards start (heading 17 dp + 13 dp gap + the zoom's 5 %), px. */
+const railCardTop = (cardH: number) => 60 + cardH * 0.05;
+const railRowPitch = (cardH: number) => railCardTop(cardH) + cardH + 36;
+
+interface ResultRow { key: string; title: string; subtitle: string; items?: MediaItem[]; people?: PersonResult[]; land?: boolean }
+
+// the query and results survive tab switches (Android restores the Search tab's state)
+let saved: { query: string; results: SearchGroups } | null = null;
+const resultCache: Array<[string, SearchGroups]> = [];
+
+function cacheGet(q: string): SearchGroups | undefined {
+  for (let i = 0; i < resultCache.length; i++) if (resultCache[i][0] === q) { const e = resultCache.splice(i, 1)[0]; resultCache.push(e); return e[1]; }
+  return undefined;
+}
+function cachePut(q: string, g: SearchGroups): void {
+  resultCache.push([q, g]);
+  while (resultCache.length > 24) resultCache.shift();
+}
+
+function readRecent(app: App): string[] {
+  if (app.demo) return [];
+  try { const v = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string").slice(0, 8) : []; } catch { return []; }
+}
+function writeRecent(app: App, list: string[]): void {
+  if (app.demo) return;
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch { /* storage off */ }
+}
+
+/** The signed-in servers (or the demo ones) as search sources. */
+function sourcesFor(app: App): SearchSource[] {
+  if (app.demo) return demoSearchSources();
+  return app.apis().map((a) => ({
+    search: (q: string, limit: number) => a.search(q, limit),
+    personTitles: (ref: PersonRef) => (a instanceof PlexApi ? a.personTitles(ref) : a.personTitles(ref)),
+    owns: (ref: PersonRef) => ref.kind === a.kind && ref.serverId === (a instanceof PlexApi ? a.cfg.machineId : a.cfg.serverId),
+  }));
+}
+
+// ── icons (Keyboard.drawKeyIcon, 24-unit grid, 2.2 stroke) ─────────────────────────────────
+const ICON: Record<string, string> = {
+  space: '<path d="M4 11V16H20V11"/>',
+  del: '<path d="M8.5 5H21V19H8.5L2.5 12Z"/><path d="M11.5 9L17.5 15M17.5 9L11.5 15"/>',
+  keyboard: '<rect x="2.5" y="5.5" width="19" height="13" rx="2.5"/><circle cx="7" cy="10" r="1.1" class="dot"/><circle cx="12" cy="10" r="1.1" class="dot"/><circle cx="17" cy="10" r="1.1" class="dot"/><path d="M8 14.5H16"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12L15 14"/>',
+};
+function keyIcon(name: string, cls = "skey-icon"): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("class", cls);
+  svg.innerHTML = ICON[name];
+  return svg;
+}
+
+export function searchScreen(app: App): Screen {
+  const scale = cardScale(app);
+  const sources = sourcesFor(app);
+  const ambient = new Ambient(DEFAULT_AMBIENT);
+  const nav = topNav("search");
+  const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
+
+  // ── left panel: query line, keyboard, recents ─────────────────────────────────────────
+  const qText = h("span", { class: "squery-text" });
+  const caret = h("i", { class: "squery-caret" });
+  const input = h("input", { class: "squery-input", type: "text", autocomplete: "off", autocapitalize: "off", spellcheck: "false" }) as HTMLInputElement;
+  const qBox = h("div", { class: "squery-box" }, qText, caret, input);
+  const qLine = h("div", { class: "squery-line" });
+  const query = h("div", { class: "squery" }, qBox, qLine);
+  const kb = h("div", { class: "skb" });
+  const recentBox = h("div", { class: "srecent" });
+
+  // ── results ───────────────────────────────────────────────────────────────────────────
+  const resInner = h("div", { class: "sres-inner" });
+  const hint = h("div", { class: "shint" });
+  const skel = h("div", { class: "sskel" });
+  const results = h("div", { class: "sresults" }, skel, resInner, hint);
+  const el = h("div", { class: "screen search" }, ambient.el, headerLogo(), nav.el, status.el, query, kb, results);
+
+  const keys = new Map<string, HTMLElement>();
+  const keyOf = new Map<HTMLElement, string>();
+  let lastKb = "c0";
+
+  // state (SearchUiState)
+  let q = saved ? saved.query : "";
+  let groups: SearchGroups = saved ? saved.results : emptyGroups();
+  let searching = false;
+  let person: PersonResult | null = null;
+  let personGroups: SearchGroups | null = null;
+  let recent = readRecent(app);
+  let imeActive = false;
+  let alive = true;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let seq = 0;
+  let personSeq = 0;
+  let leavingForTab = false;
+
+  // result rows
+  interface RowView { row: ResultRow; el: HTMLElement; track: HTMLElement; tiles: HTMLElement[]; widths: number[]; gap: number; start: number; top: number; index: number; scrollX: number }
+  let rows: ResultRow[] = [];
+  let views: RowView[] = [];
+  let activeKey: string | null = null;
+  const rowMemory: Record<string, number> = {};
+  const tileOf = new Map<HTMLElement, { view: RowView; i: number }>();
+
+  const focus = new Focus(el, (f, fromPointer) => onFocus(f, fromPointer));
+
+  // ── keyboard (SearchKeyboard: 6 × 6 keys, [space · ⌫ · clear], [system keyboard]) ─────
+  function key(id: string, row: string, width: number, label: string | null, icon?: string, small = false): HTMLElement {
+    const k = h("div", { class: `skey${small ? " small" : ""}`, "data-row": row, style: `width:${width}px` });
+    if (icon) k.appendChild(keyIcon(icon));
+    if (label) k.appendChild(h("span", { text: label }));
+    keys.set(id, k);
+    keyOf.set(k, id);
+    return k;
+  }
+  for (let r = 0; r < KB_CHARS.length / KB_COLS; r++) {
+    const line = h("div", { class: "skb-row" });
+    for (let c = 0; c < KB_COLS; c++) { const i = r * KB_COLS + c; line.appendChild(key(`c${i}`, `k${r}`, 72, KB_CHARS[i])); }
+    kb.appendChild(line);
+  }
+  kb.appendChild(h("div", { class: "skb-row actions" }, key("space", "ka", 196, "space", "space", true), key("del", "ka", 136, null, "del"), key("clear", "ka", 136, "clear", undefined, true)));
+  // no speech recogniser in the TVs' web runtimes: the TV's own keyboard (with its mic) instead of "voice"
+  kb.appendChild(h("div", { class: "skb-row" }, key("ime", "kb", 492, "system keyboard", "keyboard", true)));
+  kb.appendChild(recentBox);
+
+  function renderRecent(): void {
+    for (const id of Array.from(keys.keys())) if (isRecent(id)) { const k = keys.get(id); if (k) keyOf.delete(k); keys.delete(id); }
+    clear(recentBox);
+    const list = recent.slice(0, MAX_RECENT);
+    if (!list.length) return;
+    recentBox.appendChild(h("div", { class: "srecent-label", text: "RECENT" }));
+    list.forEach((text, i) => {
+      const r = h("div", { class: "srecent-row", "data-row": `r${i}` }, keyIcon("clock", "srecent-icon"), h("span", { text }));
+      keys.set(`r${i}`, r);
+      keyOf.set(r, `r${i}`);
+      recentBox.appendChild(r);
+    });
+  }
+
+  function focusKb(id: string = lastKb): void {
+    const k = keys.get(id) ?? keys.get("c0");
+    if (k) focus.set(k);
+  }
+
+  /** D-pad moves on the left panel (moveKb: by hand, never escapes into results / nav by accident). */
+  function moveKb(from: string, a: Action): void {
+    const up = a === "up", down = a === "down", left = a === "left";
+    const nRecent = Math.min(recent.length, MAX_RECENT);
+    let target: string | null = null;
+    if (isChar(from)) {
+      const i = Number(from.slice(1)), r = Math.floor(i / KB_COLS), c = i % KB_COLS, lastRow = Math.floor((KB_CHARS.length - 1) / KB_COLS);
+      if (up) { if (r === 0) { focusNav(); return; } target = `c${i - KB_COLS}`; }
+      else if (down) target = r < lastRow ? `c${i + KB_COLS}` : c <= 1 ? "space" : c <= 3 ? "del" : "clear";
+      else if (left) target = c === 0 ? null : `c${i - 1}`;
+      else { if (c === KB_COLS - 1) { toResults(); return; } target = `c${i + 1}`; }
+    } else if (from === "space") target = up ? "c30" : down ? "ime" : left ? null : "del";
+    else if (from === "del") target = up ? "c32" : down ? "ime" : left ? "space" : "clear";
+    else if (from === "clear") { if (!up && !down && !left) { toResults(); return; } target = up ? "c34" : down ? "ime" : "del"; }
+    else if (from === "ime") {
+      if (!up && !down && !left) { toResults(); return; }
+      target = up ? "clear" : down ? (nRecent ? "r0" : null) : null;
+    } else if (isRecent(from)) {
+      const i = Number(from.slice(1));
+      if (!up && !down && !left) { toResults(); return; }
+      target = up ? (i === 0 ? "ime" : `r${i - 1}`) : down ? (i < nRecent - 1 ? `r${i + 1}` : null) : null;
+    }
+    if (target) focusKb(target);
+  }
+
+  function pressKey(id: string, repeat: boolean): void {
+    // OK fires once per press; holding ⌫ clears (Android: hold ≥ 450 ms)
+    if (repeat) { if (id === "del" && q) setQuery(""); return; }
+    if (isChar(id)) setQuery(q + KB_CHARS[Number(id.slice(1))]);
+    else if (id === "space") { if (q && q.charAt(q.length - 1) !== " ") setQuery(q + " "); }
+    else if (id === "del") setQuery(q.slice(0, -1));
+    else if (id === "clear") setQuery("");
+    else if (id === "ime") startIme();
+    else if (isRecent(id)) setQuery(recent[Number(id.slice(1))] ?? q);
+  }
+
+  // ── the TV's own keyboard (IME mode: the query line becomes a real text field) ────────
+  function startIme(): void {
+    imeActive = true;
+    el.classList.add("ime");
+    input.value = q;
+    input.focus();
+  }
+  function endIme(): void {
+    if (!imeActive) return;
+    imeActive = false;
+    el.classList.remove("ime");
+    if (document.activeElement === input) input.blur();
+    focusKb("ime");
+  }
+  input.addEventListener("input", () => setQuery(input.value));
+  input.addEventListener("keydown", (e) => { if (e.keyCode === 13) { e.preventDefault(); endIme(); } });
+  input.addEventListener("blur", () => { if (imeActive) { imeActive = false; el.classList.remove("ime"); } });
+
+  // ── query + search (SearchViewModel) ──────────────────────────────────────────────────
+  function renderQuery(): void {
+    qText.textContent = q || "Search";
+    qText.classList.toggle("empty", !q);
+    if (imeActive && input.value !== q) input.value = q;
+  }
+
+  function setQuery(raw: string): void {
+    const nq = raw.slice(0, MAX_LEN);
+    if (nq === q) return;
+    q = nq;
+    person = null; personGroups = null; personSeq++;
+    renderQuery();
+    const norm = q.trim();
+    if (timer) clearTimeout(timer);
+    if (norm.length < MIN_LEN) { seq++; searching = false; groups = emptyGroups(norm); refresh(); return; }
+    const hit = cacheGet(norm.toLowerCase());
+    if (hit) { seq++; searching = false; groups = hit; refresh(); return; }
+    searching = true;
+    refresh();
+    const mine = ++seq;
+    timer = setTimeout(() => {
+      void searchAll(sources, norm).then((g) => {
+        if (!alive || mine !== seq) return;
+        if (!g.failed) cachePut(norm.toLowerCase(), g);
+        if (q.trim() === norm) { groups = g; searching = false; refresh(); }
+      });
+    }, DEBOUNCE_MS);
+  }
+
+  function commitRecent(): void {
+    const t = q.trim();
+    if (t.length < MIN_LEN) return;
+    recent = addRecent(recent, t);
+    writeRecent(app, recent);
+    const f = focus.element;
+    renderRecent();
+    if (f) focus.set(f);
+  }
+
+  function openPerson(p: PersonResult): void {
+    commitRecent();
+    person = p;
+    personGroups = null;
+    const mine = ++personSeq;
+    refresh();
+    void filmographyAll(sources, p).then((g) => {
+      if (!alive || mine !== personSeq || !person || person.key !== p.key) return;
+      personGroups = g;
+      refresh();
+      // the person's titles arrived: their first row takes focus
+      if (views.length && views[0].row.key.indexOf("p:") === 0) focusRow(0, true);
+    });
+  }
+
+  function closePerson(): void {
+    const backToPeople = resultsHaveFocus();
+    personSeq++;
+    person = null;
+    personGroups = null;
+    refresh();
+    if (backToPeople) {
+      const r = views.findIndex((v) => !!v.row.people);
+      if (r >= 0) focusRow(r, true);
+    }
+  }
+
+  // ── rows (buildRows) ──────────────────────────────────────────────────────────────────
+  function buildRows(): ResultRow[] {
+    if (person && personGroups) {
+      const g = personGroups, p = person;
+      const out: Array<ResultRow | null> = [
+        g.movies.length ? { key: `p:${p.key}:movies`, title: "Movies", subtitle: `with ${p.name}`, items: g.movies } : null,
+        g.shows.length ? { key: `p:${p.key}:shows`, title: "Shows", subtitle: `with ${p.name}`, items: g.shows } : null,
+      ];
+      return out.filter((x): x is ResultRow => !!x);
+    }
+    const g = groups;
+    if (!g.query) return [];
+    const servers = (items: MediaItem[]) => serverLabel(([] as ServerKind[]).concat(...items.map((t) => (t.versions ?? [t]).map((v) => v.kind))));
+    const k = g.query.toLowerCase();
+    const out: Array<ResultRow | null> = [
+      g.movies.length ? { key: `q:${k}:movies`, title: "Movies", subtitle: servers(g.movies), items: g.movies } : null,
+      g.shows.length ? { key: `q:${k}:shows`, title: "Shows", subtitle: servers(g.shows), items: g.shows } : null,
+      g.episodes.length ? { key: `q:${k}:episodes`, title: "Episodes", subtitle: servers(g.episodes), items: g.episodes, land: true } : null,
+      g.people.length ? { key: `q:${k}:people`, title: "People", subtitle: serverLabel(([] as ServerKind[]).concat(...g.people.map((p) => p.refs.map((r) => r.kind)))), people: g.people } : null,
+    ];
+    return out.filter((x): x is ResultRow => !!x);
+  }
+
+  function pending(): boolean {
+    if (person) return personGroups === null;
+    const t = q.trim();
+    return t.length >= MIN_LEN && (searching || groups.query !== t);
+  }
+
+  function rowsSame(a: ResultRow[], b: ResultRow[]): boolean {
+    return a.length === b.length && a.every((r, i) => r.key === b[i].key && (r.items ?? r.people) === (b[i].items ?? b[i].people));
+  }
+
+  /** Re-draw the results for the current state (only when the rows really changed). */
+  function refresh(): void {
+    const next = buildRows();
+    // until the person's titles arrive the current results stay (focus stays on the person)
+    if (person && !personGroups) { renderHint(); return; }
+    if (!rowsSame(rows, next)) {
+      const hadFocus = resultsHaveFocus();
+      rows = next;
+      renderRows();
+      if (!rows.some((r) => r.key === activeKey) && !hadFocus) { activeKey = rows.length ? rows[0].key : null; scrollRows(false); }
+      if (hadFocus && !resultsHaveFocus()) {
+        // the focused result disappeared (new query): back to the keyboard
+        if (!imeActive && !person) focusKb();
+      }
+    }
+    renderHint();
+    updateLit();
+  }
+
+  function cardH(land: boolean): number { return (land ? 228 : 250) * scale; }
+  function rowPitch(r: ResultRow): number { return r.people ? PEOPLE_PITCH : railRowPitch(cardH(!!r.land)); }
+
+  function renderRows(): void {
+    tileOf.clear();
+    clear(resInner);
+    views = [];
+    let y = 0;
+    for (const row of rows) {
+      const head = h("div", { class: "row-head" }, h("b", { text: row.title }), row.subtitle ? h("span", { text: row.subtitle }) : null);
+      const rowEl = h("div", { class: "row srow active", style: `top:${ROW_ANCHOR + y}px;height:${rowPitch(row).toFixed(1)}px` }, head);
+      let track: HTMLElement;
+      const tiles: HTMLElement[] = [];
+      const widths: number[] = [];
+      if (row.people) {
+        track = h("div", { class: "ptrack" });
+        row.people.forEach((p, i) => { const t = personTile(p, row.key, i); tiles.push(t); widths.push(176); track.appendChild(t); });
+      } else {
+        const ch = cardH(!!row.land);
+        const w = Math.round(ch * (row.land ? 16 / 9 : 2 / 3) * 10) / 10;
+        const shown = Math.round((ch - 4) * 10) / 10;
+        track = h("div", { class: "track", style: `top:${railCardTop(ch).toFixed(1)}px;height:${shown}px` });
+        (row.items ?? []).forEach((it, i) => {
+          const c = card(it, `res-${row.key}`, !!row.land, w, shown, Math.min(i, 6) * 30);
+          if (!row.land && !c.querySelector(".pc-new")) { const b = watchedBadge(it); if (b) c.insertBefore(b, c.querySelector(".pc-text")); }
+          tiles.push(c); widths.push(w); track.appendChild(c);
+        });
+      }
+      rowEl.appendChild(track);
+      const view: RowView = { row, el: rowEl, track, tiles, widths, gap: row.people ? 20 : 24, start: row.people ? 80 : EDGE, top: y, index: 0, scrollX: 0 };
+      tiles.forEach((t, i) => tileOf.set(t, { view, i }));
+      const mem = rowMemory[row.key];
+      if (mem !== undefined) scrollRail(view, Math.min(mem, tiles.length - 1), false);
+      views.push(view);
+      resInner.appendChild(rowEl);
+      y += rowPitch(row);
+    }
+  }
+
+  function personTile(p: PersonResult, rowKey: string, i: number): HTMLElement {
+    const ref = p.refs[0];
+    const initials = p.name.split(" ").filter(Boolean).slice(0, 2).map((w) => w.charAt(0)).join("").toUpperCase();
+    const face = h("div", { class: "pface" }, h("span", { class: "pface-initials", text: initials }));
+    const src = artUrl(ref.photo, 160, 160);
+    if (src) {
+      const img = h("div", { class: "pface-img" });
+      face.appendChild(img);
+      const im = new Image();
+      im.onload = () => { img.style.backgroundImage = `url("${src}")`; img.classList.add("in"); };
+      im.src = src;
+    }
+    face.appendChild(h("i", { class: "pface-ring" }));
+    const role = p.refs.map((r) => r.role).filter(Boolean)[0];
+    return h("div", { class: "ptile pc-enter", "data-row": `res-${rowKey}`, style: `animation-delay:${Math.min(i, 6) * 30}ms` },
+      h("div", { class: "pface-wrap" }, face, h("span", { class: "pc-badge single ptile-badge" }, serverGlyph(ref.kind))),
+      h("div", { class: "ptile-name", text: p.name }),
+      h("div", { class: "ptile-role", text: role ? role.charAt(0).toUpperCase() + role.slice(1) : "Person" }));
+  }
+
+  function renderHint(): void {
+    const isPending = pending();
+    clear(skel);
+    skel.classList.toggle("on", isPending && !rows.length);
+    if (isPending && !rows.length) {
+      // two result rows (heading + cards) at the real rows' places
+      const ch = cardH(false), w = ch * 2 / 3;
+      for (let r = 0; r < 2; r++) {
+        const top = ROW_ANCHOR + r * railRowPitch(ch);
+        skel.appendChild(h("i", { class: "line", style: `left:${EDGE}px;top:${top + 8}px;width:${r === 0 ? 140 : 112}px;height:18px` }));
+        for (let c = 0; c < 8; c++) skel.appendChild(h("i", { style: `left:${(EDGE + c * (w + 24)).toFixed(1)}px;top:${(top + railCardTop(ch)).toFixed(1)}px;width:${w.toFixed(1)}px;height:${ch.toFixed(1)}px` }));
+      }
+    }
+    clear(hint);
+    if (rows.length || isPending) return;
+    const t = q.trim();
+    const [title, sub] = person ? [person.name, "No titles on your servers"]
+      : t.length < MIN_LEN ? ["Search your libraries", "Movies · Shows · Episodes · People — on every server"]
+      : groups.failed && isEmpty(groups) ? ["Can't reach your servers", "Try again in a moment"]
+      : ["No results", `Nothing matches “${t}”`];
+    hint.appendChild(h("div", { class: "shint-title", text: title }));
+    hint.appendChild(h("div", { class: "shint-sub", text: sub }));
+  }
+
+  // ── results focus + motion (Rail / RowHeading) ─────────────────────────────────────────
+  function resultsHaveFocus(): boolean { const f = focus.element; return !!f && tileOf.has(f); }
+  function activeIndex(): number { const i = views.findIndex((v) => v.row.key === activeKey); return i < 0 ? 0 : i; }
+
+  /** While typing every row reads at full strength; in the results only the focused one. */
+  function updateLit(): void {
+    const inRes = resultsHaveFocus();
+    const a = activeIndex();
+    views.forEach((v, k) => {
+      const lit = !inRes || k === a;
+      v.el.classList.toggle("active", lit);
+      v.el.classList.toggle("below", !lit);
+    });
+  }
+
+  function scrollRows(animate = true): void {
+    const a = activeIndex();
+    const y = views[a] ? views[a].top : 0;
+    if (!animate) resInner.style.transition = "none";
+    resInner.style.transform = `translate3d(0, ${-y}px, 0)`;
+    if (!animate) { void resInner.offsetWidth; resInner.style.transition = ""; }
+  }
+
+  function scrollRail(v: RowView, i: number, animate = true): void {
+    let left = 0;
+    for (let k = 0; k < i; k++) left += v.widths[k] + v.gap;
+    const content = v.start + v.widths.reduce((s, w) => s + w, 0) + v.gap * Math.max(0, v.widths.length - 1) + EDGE;
+    const x = Math.max(0, Math.min(left, content - RESULTS_W));
+    v.index = i;
+    if (x === v.scrollX) return;
+    v.scrollX = x;
+    if (!animate) v.track.style.transition = "none";
+    v.track.style.transform = `translate3d(${-x}px, 0, 0)`;
+    if (!animate) { void v.track.offsetWidth; v.track.style.transition = ""; }
+  }
+
+  function focusRow(r: number, snap = false): void {
+    const v = views[r];
+    if (!v || !v.tiles.length) return;
+    const i = Math.min(rowMemory[v.row.key] ?? 0, v.tiles.length - 1);
+    activeKey = v.row.key;
+    scrollRows(!snap);
+    focus.set(v.tiles[i]);
+  }
+  function toResults(): void { if (views.length) focusRow(activeIndex()); }
+  function focusNav(): void { nav.pills.forEach((tab, p) => { if (tab === "search") focus.set(p); }); }
+
+  let colorTimer: ReturnType<typeof setTimeout> | undefined;
+  function onFocus(f: HTMLElement, fromPointer: boolean): void {
+    const k = keyOf.get(f);
+    el.classList.toggle("kbfocus", !!k);
+    if (k) { lastKb = k; updateLit(); return; }
+    const hit = tileOf.get(f);
+    if (!hit) { updateLit(); return; }
+    rowMemory[hit.view.row.key] = hit.i;
+    const changedRow = activeKey !== hit.view.row.key;
+    activeKey = hit.view.row.key;
+    if (fromPointer) {
+      // the pointer keeps a fully visible card where it is
+      const box = results.getBoundingClientRect(), b = f.getBoundingClientRect();
+      const s = box.width / RESULTS_W || 1;
+      if (b.top < box.top + 28 * s || b.bottom > box.bottom - 40 * s) scrollRows();
+      if (b.left < box.left + 72 * s || b.right > box.right) scrollRail(hit.view, hit.i);
+      else hit.view.index = hit.i;
+    } else {
+      if (changedRow) scrollRows();
+      scrollRail(hit.view, hit.i);
+    }
+    updateLit();
+    const item = (hit.view.row.items ?? [])[hit.i];
+    if (colorTimer) clearTimeout(colorTimer);
+    if (item) {
+      colorTimer = setTimeout(() => {
+        const ch = cardH(!!hit.view.row.land);
+        void dominantColor(item.key, artUrl(cardArt(item, !!hit.view.row.land), ch * 1.6, ch * 1.1)).then((c) => { if (focus.element === f) ambient.set(c); });
+      }, 120);
+    }
+  }
+
+  // physical keys (a computer keyboard, the remote's number keys) type anywhere on the screen
+  let self: Screen | null = null;
+  const onKey = (e: KeyboardEvent) => {
+    if (!self || app.top !== self || imeActive || document.activeElement === input) return;
+    if (e.keyCode === 8) { e.preventDefault(); e.stopPropagation(); setQuery(q.slice(0, -1)); return; }
+    const ch = e.key && e.key.length === 1 ? e.key : e.keyCode >= 48 && e.keyCode <= 57 ? String(e.keyCode - 48) : "";
+    if (!ch || !TYPABLE.test(ch) || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (resultsHaveFocus()) focusKb();
+    setQuery(q + ch.toLowerCase());
+  };
+  document.addEventListener("keydown", onKey, true);
+
+  async function start(): Promise<void> {
+    if (app.demo) await demoReady();
+    if (!alive) return;
+    renderQuery();
+    renderRecent();
+    refresh();
+    focusKb("c0");
+  }
+
+  let entered = false;
+  const screen: Screen = {
+    el,
+    enter() {
+      if (!entered) { entered = true; void start(); return; }
+      const f = focus.element;
+      if (f) focus.set(f); else focusKb();
+    },
+    action(a: Action, repeat: boolean) {
+      if (imeActive) {
+        if (a === "down" || a === "up" || a === "back" || a === "ok") { endIme(); return true; }
+        return true;
+      }
+      const f = focus.element;
+      if (!f) { focusKb(); return true; }
+      if (nav.pills.has(f)) {
+        if (a === "down") { focusKb(); return true; }
+        if (a === "left" || a === "right") { focus.move(a); return true; }
+        if (a === "up") return true;
+        if (a === "ok") { const tab = nav.pills.get(f); if (tab === "search") focusKb(); else if (tab) { leavingForTab = tab === "movies" || tab === "shows"; openTab(app, tab); } return true; }
+        return a !== "back" ? true : person ? (closePerson(), true) : false;
+      }
+      const k = keyOf.get(f);
+      if (k) {
+        if (a === "left" || a === "right" || a === "up" || a === "down") { moveKb(k, a); return true; }
+        if (a === "ok") { pressKey(k, repeat); return true; }
+        if (a === "back" && person) { closePerson(); return true; }
+        return a !== "back";
+      }
+      const hit = tileOf.get(f);
+      if (hit) {
+        const r = views.indexOf(hit.view);
+        if (a === "down") { if (r < views.length - 1) focusRow(r + 1); return true; }
+        if (a === "up") { if (r > 0) focusRow(r - 1); else focusNav(); return true; }
+        if (a === "left") { if (hit.i > 0) focus.set(hit.view.tiles[hit.i - 1]); else focusKb(); return true; }
+        if (a === "right") { if (hit.i < hit.view.tiles.length - 1) focus.set(hit.view.tiles[hit.i + 1]); return true; }
+        if (a === "ok" && !repeat) {
+          const item = (hit.view.row.items ?? [])[hit.i];
+          const p = (hit.view.row.people ?? [])[hit.i];
+          if (item) { commitRecent(); app.push(detailsScreen(app, item, scale)); }
+          else if (p) openPerson(p);
+          return true;
+        }
+        if (a === "back" && person) { closePerson(); return true; }
+        return a !== "back";
+      }
+      return false;
+    },
+    destroy() {
+      alive = false;
+      // a tab switch keeps the query (Android restores the tab's state); Back to Home forgets it
+      saved = leavingForTab && q ? { query: q, results: groups } : null;
+      document.removeEventListener("keydown", onKey, true);
+      if (timer) clearTimeout(timer);
+      if (colorTimer) clearTimeout(colorTimer);
+      status.destroy();
+      ambient.destroy();
+    },
+  };
+  self = screen;
+  return screen;
+}

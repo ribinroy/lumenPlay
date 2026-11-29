@@ -6,6 +6,8 @@
 import { json, qs, request } from "../http";
 import type { MediaItem, MediaType, Person } from "../model";
 import type { PlexConfig } from "../store";
+import type { BrowseSort, Library, Page } from "../browse";
+import type { PersonRef, SearchHits } from "../search";
 import type { Identity } from "./jellyfin";
 
 const PLEX_TV = "https://plex.tv";
@@ -124,6 +126,60 @@ export class PlexApi {
     return this.items(await this.get(`/library/metadata/${show.id}/allLeaves`, { includeGuids: 1 }));
   }
 
+  // ── Movies / Shows grids, Search (read-only GETs) ──
+
+  /** GET /library/sections → movie / show libraries. */
+  async libraries(): Promise<Library[]> {
+    return parseSections(await this.get("/library/sections"), this.cfg);
+  }
+
+  /** GET /library/sections/{id}/all, paged, server-side sorted, optional filters. */
+  async libraryItems(sectionId: string, start: number, size: number, sort: string | undefined, filters: Record<string, string> = {}): Promise<Page> {
+    const o = await this.get<Record<string, unknown>>(`/library/sections/${sectionId}/all`, {
+      includeGuids: 1, sort, ...filters,
+      "X-Plex-Container-Start": Math.max(0, start), "X-Plex-Container-Size": Math.max(1, Math.min(500, size)),
+    });
+    const mc = (o.MediaContainer ?? {}) as Record<string, unknown>;
+    const items = this.items(o);
+    return { items, total: Number(mc.totalSize ?? mc.size ?? start + items.length) };
+  }
+
+  private genreKeys: Record<string, Record<string, string>> = {};
+
+  /** GET /library/sections/{id}/genre → genre title → filter key (PMS filters by key, not name). */
+  async genreMap(sectionId: string): Promise<Record<string, string>> {
+    if (!this.genreKeys[sectionId]) this.genreKeys[sectionId] = parsePlexGenres(await this.get(`/library/sections/${sectionId}/genre`));
+    return this.genreKeys[sectionId];
+  }
+
+  async genres(sectionId: string): Promise<string[]> { return Object.keys(await this.genreMap(sectionId)); }
+
+  /** One grid page: a genre the section doesn't have → nothing (not "everything"). */
+  async browse(sectionId: string, sort: BrowseSort, genre: string | null, start: number, size: number): Promise<Page> {
+    let filters: Record<string, string> = {};
+    if (genre) {
+      const keys = await this.genreMap(sectionId);
+      const k = Object.keys(keys).filter((t) => t.toLowerCase() === genre.toLowerCase())[0];
+      if (!k) return { items: [], total: 0 };
+      filters = { genre: keys[k] };
+    }
+    return this.libraryItems(sectionId, start, size, PLEX_SORT[sort], filters);
+  }
+
+  /** GET /hubs/search → movies, shows, episodes and people (actor / director hubs). */
+  async search(query: string, limit = 20): Promise<SearchHits> {
+    return parseSearchHubs(await this.get("/hubs/search", {
+      query, limit: Math.max(1, Math.min(100, limit)), includeGuids: 1, includeCollections: 0, includeExternalMedia: 0,
+    }), this.cfg);
+  }
+
+  /** A person's titles in their section (actor / director filter), newest first. */
+  async personTitles(ref: PersonRef): Promise<MediaItem[]> {
+    if (!ref.sectionId) return [];
+    const role = ref.role === "director" ? "director" : "actor";
+    return (await this.libraryItems(ref.sectionId, 0, 100, "originallyAvailableAt:desc", { [role]: ref.id })).items;
+  }
+
   /** Direct play: the part file itself (token in the query: <video> can't send headers). */
   directUrl(item: MediaItem): string | null {
     if (!item.partKey) return null;
@@ -147,6 +203,55 @@ export class PlexApi {
       "X-Plex-Token": this.cfg.token,
     })}`;
   }
+}
+
+const PLEX_SORT: Record<BrowseSort, string> = {
+  added: "addedAt:desc", title: "titleSort", year: "originallyAvailableAt:desc", rating: "audienceRating:desc", lastPlayed: "lastViewedAt:desc",
+};
+
+/** /library/sections → libraries. Pure: unit-tested. */
+export function parseSections(o: unknown, cfg: Pick<PlexConfig, "machineId" | "serverName">): Library[] {
+  const mc = ((o as Record<string, unknown>)?.MediaContainer ?? {}) as Record<string, unknown>;
+  return ((mc.Directory ?? []) as Record<string, unknown>[]).filter((d) => d.key != null).map((d) => ({
+    kind: "plex" as const, serverId: cfg.machineId, serverName: cfg.serverName, id: String(d.key), title: String(d.title ?? d.key),
+    type: d.type === "movie" ? "movies" as const : d.type === "show" ? "shows" as const : "other" as const,
+  }));
+}
+
+/** /library/sections/{id}/genre → genre title → filter key (a bare tag id). Pure: unit-tested. */
+export function parsePlexGenres(o: unknown): Record<string, string> {
+  const mc = ((o as Record<string, unknown>)?.MediaContainer ?? {}) as Record<string, unknown>;
+  const out: Record<string, string> = {};
+  for (const d of (mc.Directory ?? []) as Record<string, unknown>[]) {
+    const title = String(d.title ?? "").trim();
+    if (!title) continue;
+    const key = /^\d+$/.test(String(d.key ?? "")) ? String(d.key) : (/genre=(\d+)/.exec(String(d.fastKey ?? "")) ?? [])[1];
+    if (key && !(title in out)) out[title] = key;
+  }
+  return out;
+}
+
+/** /hubs/search → items (movie / show / episode hubs) + people (actor / director hubs). Pure: unit-tested. */
+export function parseSearchHubs(o: unknown, cfg: Pick<PlexConfig, "baseUrl" | "token" | "machineId" | "serverName">): SearchHits {
+  const mc = ((o as Record<string, unknown>)?.MediaContainer ?? {}) as Record<string, unknown>;
+  const items: MediaItem[] = [];
+  const people: PersonRef[] = [];
+  for (const hub of (mc.Hub ?? []) as Record<string, unknown>[]) {
+    const type = String(hub.type ?? "");
+    if (type === "movie" || type === "show" || type === "episode") {
+      for (const m of (hub.Metadata ?? []) as Record<string, unknown>[]) { const it = parseMetadata(m, cfg); if (it) items.push(it); }
+    } else if (type === "actor" || type === "director") {
+      for (const d of (hub.Directory ?? []) as Record<string, unknown>[]) {
+        const id = String(d.id ?? "");
+        const name = d.tag as string | undefined;
+        if (!/^\d+$/.test(id) || !name) continue;
+        const thumb = typeof d.thumb === "string" && d.thumb.indexOf("https://") === 0 ? d.thumb : undefined;
+        const section = /^\d+$/.test(String(d.librarySectionID ?? "")) ? String(d.librarySectionID) : undefined;
+        people.push({ kind: "plex", serverId: cfg.machineId, id, name, photo: thumb, sectionId: section, role: type });
+      }
+    }
+  }
+  return { items, people };
 }
 
 /** Plex Metadata → MediaItem. Pure: unit-tested. */
@@ -196,6 +301,10 @@ export function parseMetadata(m: Record<string, unknown>, cfg: Pick<PlexConfig, 
     thumb: photo(m.thumb, 480, 270),
     backdrop: photo(m.art ?? (isEp ? m.grandparentArt : undefined), 1920, 1080),
     providerIds: providers,
+    releaseDate: typeof m.originallyAvailableAt === "string" ? m.originallyAvailableAt.slice(0, 10) : undefined,
+    unwatched: (type === "show" || isSeason) && m.leafCount != null ? Math.max(0, Number(m.leafCount) - Number(m.viewedLeafCount ?? 0)) : undefined,
+    score: Number(m.audienceRating ?? m.rating ?? 0) > 0 ? Number(m.audienceRating ?? m.rating) : undefined,
+    sortTitle: (m.titleSort as string | undefined) || undefined,
     partKey: (part?.key as string | undefined) ?? undefined,
     media: media ? {
       resolution: media.videoResolution ? (/^4k$/i.test(String(media.videoResolution)) ? "4K" : /^\d+$/.test(String(media.videoResolution)) ? `${media.videoResolution}p` : String(media.videoResolution).toUpperCase()) : undefined,

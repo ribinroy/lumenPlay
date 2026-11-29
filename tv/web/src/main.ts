@@ -1,5 +1,6 @@
 /** Boot: scale the 1920×1080 stage to the screen, wire the remote, open Home or first run. */
 import "./styles.css";
+import "./styles/browse.css";
 import { App } from "./app";
 import { actionOf, platform, registerMediaKeys } from "./platform";
 import { homeScreen } from "./screens/home";

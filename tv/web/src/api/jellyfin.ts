@@ -5,6 +5,8 @@
 import { languageName } from "../engine";
 import { json, qs, request } from "../http";
 import type { MediaInfo, MediaItem, MediaType, ServerKind } from "../model";
+import type { BrowseSort, Library, Page } from "../browse";
+import type { PersonRef, SearchHits } from "../search";
 import type { JellyfinLikeConfig } from "../store";
 
 export const TICKS_PER_MS = 10_000;
@@ -139,6 +141,51 @@ export class JellyfinApi {
     return this.items(await this.get(`Shows/${show.id}/Episodes`, { UserId: this.cfg.userId, Fields: FIELDS, IsMissing: false }));
   }
 
+  // ── Movies / Shows grids, Search ──
+
+  /** GET /Users/{uid}/Views → libraries (movies / tvshows views). */
+  async libraries(): Promise<Library[]> {
+    return parseViews(await this.get(`Users/${this.cfg.userId}/Views`), this.cfg);
+  }
+
+  /** One grid page of a library, server-side sorted (BrowseSort → SortBy), optional genre. */
+  async browse(lib: Library, sort: BrowseSort, genre: string | null, start: number, size: number): Promise<Page> {
+    const [sortBy, desc] = JF_SORT[sort];
+    const o = await this.get<Record<string, unknown>>(`Users/${this.cfg.userId}/Items`, {
+      ParentId: lib.id, Genres: genre ?? undefined, Recursive: true,
+      IncludeItemTypes: lib.type === "movies" ? "Movie" : lib.type === "shows" ? "Series" : "Movie,Series",
+      Fields: FIELDS + ",SortName", SortBy: sortBy, SortOrder: desc ? "Descending" : "Ascending",
+      StartIndex: Math.max(0, start), Limit: Math.max(1, Math.min(500, size)),
+    });
+    const items = this.items(o);
+    return { items, total: Number(o.TotalRecordCount ?? start + items.length) };
+  }
+
+  /** GET /Genres → genre names used in a library. */
+  async genres(parentId: string): Promise<string[]> {
+    const o = await this.get<Record<string, unknown>>("Genres", { UserId: this.cfg.userId, ParentId: parentId, IncludeItemTypes: "Movie,Series", SortBy: "SortName" });
+    return ((o.Items ?? []) as Record<string, unknown>[]).map((g) => String(g.Name ?? "").trim()).filter(Boolean);
+  }
+
+  /** Titles + episodes + people, concurrently; only the title search failing fails the call. */
+  async search(term: string, limit = 20): Promise<SearchHits> {
+    const find = (types: string) => this.get(`Users/${this.cfg.userId}/Items`, { searchTerm: term, Recursive: true, IncludeItemTypes: types, Fields: FIELDS, Limit: Math.max(1, Math.min(100, limit)) });
+    const [titles, episodes, persons] = await Promise.all([
+      find("Movie,Series"),
+      find("Episode").catch(() => ({})),
+      this.get("Persons", { searchTerm: term, userId: this.cfg.userId, limit: Math.max(1, Math.min(100, limit)) }).catch(() => ({})),
+    ]);
+    return { items: this.items(titles).concat(this.items(episodes)), people: parsePersons(persons, this.cfg) };
+  }
+
+  /** Movies + series featuring a person, newest first. */
+  async personTitles(ref: PersonRef): Promise<MediaItem[]> {
+    return this.items(await this.get(`Users/${this.cfg.userId}/Items`, {
+      PersonIds: ref.id, Recursive: true, IncludeItemTypes: "Movie,Series", Fields: FIELDS,
+      SortBy: "PremiereDate,SortName", SortOrder: "Descending", Limit: 100,
+    }));
+  }
+
   /** Direct play: the original file (the TV decodes HEVC / HDR / E-AC3 natively). */
   directUrl(item: MediaItem): string {
     return `${this.cfg.baseUrl}/Videos/${item.id}/stream${qs({ static: true, MediaSourceId: item.mediaSourceId ?? item.id, api_key: this.cfg.token })}`;
@@ -182,6 +229,33 @@ export class JellyfinApi {
     if (!tag) return undefined;
     return `${this.cfg.baseUrl}/Items/${itemId}/Images/${type}${qs({ maxHeight, tag, quality: 90 })}`;
   }
+}
+
+const JF_SORT: Record<BrowseSort, [string, boolean]> = {
+  added: ["DateCreated,SortName", true], title: ["SortName", false], year: ["PremiereDate,ProductionYear,SortName", true],
+  rating: ["CommunityRating,SortName", true], lastPlayed: ["DatePlayed,SortName", true],
+};
+
+/** /Users/{uid}/Views → libraries. Pure: unit-tested. */
+export function parseViews(o: unknown, cfg: Pick<JellyfinLikeConfig, "kind" | "serverId" | "serverName">): Library[] {
+  return (((o as Record<string, unknown>)?.Items ?? []) as Record<string, unknown>[]).filter((v) => v.Id).map((v) => {
+    const t = String(v.CollectionType ?? "").toLowerCase();
+    return {
+      kind: cfg.kind, serverId: cfg.serverId, serverName: cfg.serverName, id: String(v.Id), title: String(v.Name ?? v.Id),
+      type: t === "movies" ? "movies" as const : t === "tvshows" ? "shows" as const : "other" as const,
+    };
+  });
+}
+
+/** /Persons → people. Pure: unit-tested. */
+export function parsePersons(o: unknown, cfg: Pick<JellyfinLikeConfig, "kind" | "baseUrl" | "serverId">): PersonRef[] {
+  return (((o as Record<string, unknown>)?.Items ?? []) as Record<string, unknown>[]).filter((p) => p.Id && p.Name).map((p) => {
+    const tag = ((p.ImageTags ?? {}) as Record<string, string>).Primary ?? (p.PrimaryImageTag as string | undefined);
+    return {
+      kind: cfg.kind, serverId: cfg.serverId, id: String(p.Id), name: String(p.Name),
+      photo: tag ? `${cfg.baseUrl}/Items/${p.Id}/Images/Primary${qs({ maxHeight: 240, tag, quality: 90 })}` : undefined,
+    };
+  });
 }
 
 /** BaseItemDto → MediaItem (null for types the TV app doesn't show). Pure: unit-tested. */
@@ -233,6 +307,10 @@ export function parseItem(o: Record<string, unknown>, cfg: Pick<JellyfinLikeConf
     thumb: img(id, "Primary", tags.Primary, 360) ?? img(id, "Thumb", tags.Thumb, 360),
     backdrop: img(id, "Backdrop", backdrops[0], 1080) ?? img(o.ParentBackdropItemId as string | undefined ?? seriesId, "Backdrop", parentBackdrops[0], 1080),
     providerIds: providers,
+    releaseDate: typeof o.PremiereDate === "string" && o.PremiereDate.length >= 10 ? o.PremiereDate.slice(0, 10) : undefined,
+    unwatched: type === "show" && user.UnplayedItemCount != null ? Number(user.UnplayedItemCount) : undefined,
+    score: Number(o.CommunityRating ?? 0) > 0 ? Number(o.CommunityRating) : undefined,
+    sortTitle: (o.SortName as string | undefined) || undefined,
     mediaSourceId: (sources[0]?.Id as string | undefined) ?? undefined,
     media: sources[0] ? jfMedia(sources[0]) : undefined,
     people: Array.isArray(o.People) ? (o.People as Record<string, unknown>[]).slice(0, 16).map((pp) => ({
