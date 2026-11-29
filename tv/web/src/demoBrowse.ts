@@ -32,8 +32,25 @@ function data(kind: "plex" | "jellyfin"): DemoData {
   if (hit) return hit;
   const lib = demoLibrary(kind);
   const scored = (i: MediaItem): MediaItem => ({ ...i, score: SCORES[(i.poster ?? "").replace("demo:poster/", "")] });
-  const eps = ([] as MediaItem[]).concat(...Object.keys(lib.episodes).map((k) => lib.episodes[k]));
+  const seasons = Object.keys(lib.episodes).map((k) => lib.episodes[k]).filter((l) => l.length > 0);
+  // DemoCatalog keeps seasons in a java.util.HashMap ("<showId>-s<n>"): search walks them in its order
+  const eps = ([] as MediaItem[]).concat(...javaHashMapOrder(seasons.map((l) => `${l[0].seriesId}-s${l[0].season}`)).map((i) => seasons[i]));
   return (cache[kind] = { movies: lib.movies.map(scored), shows: lib.shows.map(scored), episodes: eps });
+}
+
+/**
+ * The iteration order of a java.util.HashMap holding [keys] (inserted in this order): buckets by
+ * the spread String.hashCode, insertion order within a bucket (resizes keep it). Indices into [keys].
+ */
+export function javaHashMapOrder(keys: string[]): number[] {
+  let cap = 16;
+  while (keys.length > cap * 0.75) cap *= 2;
+  const bucket = keys.map((k) => {
+    let hc = 0;
+    for (let i = 0; i < k.length; i++) hc = (Math.imul(31, hc) + k.charCodeAt(i)) | 0;
+    return (hc ^ (hc >>> 16)) & (cap - 1);
+  });
+  return keys.map((_, i) => i).sort((a, b) => bucket[a] - bucket[b] || a - b);
 }
 
 /** The demo servers' libraries (DemoCatalog.libraries). */
