@@ -64,27 +64,39 @@ Preview options (demo only): `?demo&screen=welcome` (first run), `?demo&keys=dow
 
 ## What works
 
-- First run: Plex (code at plex.tv/link) · Jellyfin (address → Quick Connect code) · Emby
-  (address + user + password, password never stored) — the same three cards as Android.
-- Home: hero details following focus; Continue Watching (all servers, most recent first, one
-  card per title), Up Next, Recently Added, Movies; server badges and progress bars.
+The screens follow the Android app's layout (its 960×540 dp canvas at exactly 2×, LumenColors,
+Manrope, the same copy and focus behaviour). `?demo` carries the Android demo catalogue and its
+generated artwork, so web and Android screenshots compare one to one.
+
+- First run: Welcome (poster wall, Plex / Jellyfin / Emby cards that highlight in place), then the
+  Plex + Jellyfin code panes side by side — Plex PIN at plex.tv/link, Jellyfin Quick Connect on a
+  server found on the network (server chip → found servers or a typed address); Emby: address +
+  user + password sheet (password never stored).
+- Home: header (logo · top nav · status), details block following the focused card, left-anchored
+  carousels (Continue Watching from all servers, Up Next, Recently Added, Movies), per-row focus
+  memory, 1.1× card zoom with a white rim, source-mark stacks, NEW tags, ambient colour.
+- Details: backdrop, set title, meta + chips, Resume / Play from start, Plex read-only hint,
+  version picker (every copy Home knows), episodes row, cast & crew. OK on a card opens it; the
+  remote's Play key plays at once.
 - Player: the TV's own pipeline — `<video>` on LG, AVPlay on Samsung (the Tizen package loads
   `$WEBAPIS/webapis/webapis.js`; the page turns transparent over AVPlay's video plane) — HEVC /
-  HDR / Dolby audio decoded by the TV.
-  Direct play first; if the TV can't open the file, the server's HLS transcode. Resume, ±10 s
-  seek that speeds up while the key is held (one real seek on release), play / pause / stop /
-  FF / RW keys, backdrop while loading.
+  HDR / Dolby audio decoded by the TV. Direct play first; if the TV can't open the file, the
+  server's HLS transcode. Android's control panel: scrubber, times, audio / subtitle / sleep chips,
+  −10 · play / pause · +30, "Playing from …"; Audio | Subtitles picker (tracks the TV's pipeline
+  exposes) and the sleep timer.
 - Progress / watched sync to Jellyfin and Emby (Settings toggle, default on). **Plex stays
   read-only**, like the Android app.
-- Settings: servers (sign out with a confirm press, add another), sync toggle, about.
+- Settings: section nav; Servers (a tab per server, account, address, read-only badge, sync
+  toggle, sign out with a confirm press, connect), Display → card size, About.
 
 ## Known gaps (next steps)
 
-- Not run on a real TV yet — needs the LG / Samsung developer setup above. Expect to tune:
-  MKV and audio-track support vary by TV model/year; HLS fallback covers files the TV can't open.
-- No audio / subtitle track picker or subtitles yet (the TV's `<video>` exposes
-  `audioTracks` / `textTracks` unevenly; Jellyfin can burn in or serve WebVTT).
-- No search, library grids, details page, or LumenTV-style screensaver.
+- Not yet ported from Android: Movies / Shows grids, Search, the screensaver, Home-row settings,
+  OpenSubtitles search, chapters on the scrubber, trick-play thumbnails, card long-press menus.
+- The ambient glow's blobs rest mid-drift on TVs (Android's Lightweight mode): animating them
+  re-rastered the glow every frame (20 fps on webOS 6).
+- MKV and audio-track support vary by TV model/year; the HLS fallback covers files the TV can't
+  open. Track switching works only where the TV's pipeline exposes tracks.
 - Tokens are in the app's web storage (no Keystore on TV web runtimes); the packaged app's
   origin is private to it.
 - Image and stream URLs carry the token in the query (`<img>` / `<video>` can't send headers).
