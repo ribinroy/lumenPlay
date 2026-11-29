@@ -35,6 +35,12 @@ export interface MediaItem {
   poster?: string;
   backdrop?: string;
   thumb?: string;
+  /** Ambient colour hints from the server's metadata, used when the art's pixels can't be read
+   *  (CORS): Jellyfin's BlurHash of the poster; Plex's UltraBlur corner colours ("rrggbb"). */
+  blurHash?: string;
+  ultraBlur?: string[];
+  /** Plex: the poster's library path (for /services/ultrablur/colors when the metadata has none). */
+  artPath?: string;
   /** Episode still (landscape cards of episodes). */
   still?: string;
   /** "2024-03-15" — Movies / Shows rows sort by it. */

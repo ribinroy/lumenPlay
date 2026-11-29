@@ -11,6 +11,8 @@
  * A collection card opens the collection; a Watchlist title in no library opens Details
  * (nothing to play).
  */
+import { blurHashPixels, colorsPixels } from "../ambientHints";
+import { PlexApi } from "../api/plex";
 import type { App, Screen } from "../app";
 import { artUrl } from "../demo";
 import { loadHome, loadOptions, sourcesFor } from "../homeLoad";
@@ -93,7 +95,7 @@ export function homeScreen(app: App): Screen {
     if (colorTimer) clearTimeout(colorTimer);
     colorTimer = setTimeout(() => {
       const art = cardArt(hit.item, hit.view.row.style === "landscape");
-      void dominantColor(hit.item.key, artUrl(art, hit.view.cards[hit.i].offsetWidth * 1.1, hit.view.cards[hit.i].offsetHeight * 1.1)).then((c) => { if (focus.element === f) ambient.set(c); });
+      void dominantColor(hit.item.key, artUrl(art, hit.view.cards[hit.i].offsetWidth * 1.1, hit.view.cards[hit.i].offsetHeight * 1.1), hit.item, app).then((c) => { if (focus.element === f) ambient.set(c); });
     }, 120);
   }
 
@@ -547,9 +549,21 @@ export function detailsContent(item: MediaItem): HTMLElement {
 
 const colorCache: Record<string, string> = {};
 
-export function dominantColor(key: string, url: string | undefined): Promise<string> {
+/**
+ * The ambient colour of [item]'s art: the art's own pixels (Palette pick), else — when the server
+ * doesn't let the page read them (CORS) or there is no art — the colours the server sends in its
+ * metadata (ambientHints.ts), else the default glow.
+ */
+export function dominantColor(key: string, url: string | undefined, item?: MediaItem, app?: App): Promise<string> {
   if (colorCache[key]) return Promise.resolve(colorCache[key]);
-  if (!url) return Promise.resolve(DEFAULT_AMBIENT);
+  const fallback = (): Promise<string> => metadataColor(item, app)
+    .then((c) => (c ? (colorCache[key] = c) : DEFAULT_AMBIENT), () => DEFAULT_AMBIENT);
+  if (!url) return fallback();
+  return pixelColor(url).then((c) => (c ? (colorCache[key] = c) : fallback()));
+}
+
+/** Palette pick of the image's pixels; null when they can't be read. */
+function pixelColor(url: string): Promise<string | null> {
   return new Promise((resolve) => {
     const img = new Image();
     if (url.indexOf("data:") !== 0) img.crossOrigin = "anonymous";
@@ -563,12 +577,27 @@ export function dominantColor(key: string, url: string | undefined): Promise<str
         const g = cv.getContext("2d");
         if (!g) throw new Error("no canvas");
         g.drawImage(img, 0, 0, w, hh);
-        resolve(colorCache[key] = pickColor(g.getImageData(0, 0, w, hh).data));
-      } catch { resolve(DEFAULT_AMBIENT); }
+        resolve(pickColor(g.getImageData(0, 0, w, hh).data));
+      } catch { resolve(null); } // tainted canvas: the server doesn't allow reading the pixels
     };
-    img.onerror = () => resolve(DEFAULT_AMBIENT);
+    img.onerror = () => resolve(null);
     img.src = url;
   });
+}
+
+/** The colour from the server's metadata: Jellyfin BlurHash, Plex UltraBlur (from the item, else
+ *  asked from the server once). undefined = none. */
+async function metadataColor(item: MediaItem | undefined, app: App | undefined): Promise<string | undefined> {
+  if (!item) return undefined;
+  const bh = blurHashPixels(item.blurHash);
+  if (bh) return pickColor(bh);
+  let ub = item.ultraBlur;
+  if (!ub && item.kind === "plex" && item.artPath && app && !app.demo) {
+    const api = app.apis().find((a): a is PlexApi => a instanceof PlexApi && a.cfg.machineId === item.serverId);
+    ub = api ? await api.ultraBlur(item.artPath).catch(() => undefined) : undefined;
+    item.ultraBlur = ub ?? [];
+  }
+  return ub && ub.length ? pickColor(colorsPixels(ub)) : undefined;
 }
 
 /**

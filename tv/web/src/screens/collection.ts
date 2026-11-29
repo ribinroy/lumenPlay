@@ -82,7 +82,7 @@ export function collectionScreen(app: App, collection: MediaItem, scale = 1): Sc
     showDetails(titles[i], dx);
     if (colorTimer) clearTimeout(colorTimer);
     colorTimer = setTimeout(() => {
-      void dominantColor(titles[i].key, artUrl(cardArt(titles[i], false), cardW * 1.1, shownH * 1.1)).then((c) => { if (focus.element === f) ambient.set(c); });
+      void dominantColor(titles[i].key, artUrl(cardArt(titles[i], false), cardW * 1.1, shownH * 1.1), titles[i], app).then((c) => { if (focus.element === f) ambient.set(c); });
     }, 120);
   }
 

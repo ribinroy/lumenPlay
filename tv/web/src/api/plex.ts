@@ -3,6 +3,7 @@
  * READ-ONLY, like the Android app: only GET requests ever reach the user's Plex server
  * (no timeline / scrobble writes) — Plex keeps its own resume points.
  */
+import { ultraBlurList } from "../ambientHints";
 import { json, qs, request } from "../http";
 import type { MediaItem, MediaType, Person } from "../model";
 import type { PlexConfig } from "../store";
@@ -106,6 +107,12 @@ export class PlexApi {
     const mc = ((o as Record<string, unknown>)?.MediaContainer ?? {}) as Record<string, unknown>;
     const md = (mc.Metadata ?? []) as Record<string, unknown>[];
     return md.map((m) => parseMetadata(m, this.cfg)).filter((x): x is MediaItem => x !== null);
+  }
+
+  /** Plex's UltraBlur colours of a library image ("rrggbb" ×4; a GET, nothing written). */
+  async ultraBlur(path: string): Promise<string[] | undefined> {
+    const o = await this.get<Record<string, unknown>>("/services/ultrablur/colors", { url: path });
+    return ultraBlurList(((o?.MediaContainer ?? {}) as Record<string, unknown>).UltraBlurColors);
   }
 
   async onDeck(size = 24): Promise<MediaItem[]> {
@@ -358,6 +365,7 @@ export function parseMetadata(m: Record<string, unknown>, cfg: Pick<PlexConfig, 
   const genres = ((m.Genre ?? []) as Record<string, unknown>[]).map((g) => String(g.tag ?? "")).filter(Boolean);
   const isEp = type === "episode";
   const isSeason = type === "season";
+  const posterPath = (isEp ? m.grandparentThumb ?? m.thumb : m.thumb) as string | undefined;
   return {
     key: `plex:${cfg.machineId}:${id}`,
     kind: "plex",
@@ -381,6 +389,8 @@ export function parseMetadata(m: Record<string, unknown>, cfg: Pick<PlexConfig, 
     addedAt: m.addedAt ? Number(m.addedAt) * 1000 : undefined,
     played: Number(m.viewCount ?? 0) > 0 && !m.viewOffset,
     poster: photo(isEp ? m.grandparentThumb ?? m.thumb : m.thumb, 280, 420),
+    artPath: typeof posterPath === "string" && posterPath ? posterPath : undefined,
+    ultraBlur: ultraBlurList(m.UltraBlurColors),
     thumb: photo(m.thumb, 480, 270),
     backdrop: photo(m.art ?? (isEp ? m.grandparentArt : undefined), 1920, 1080),
     providerIds: providers,

@@ -560,7 +560,7 @@ export function searchScreen(app: App): Screen {
     if (item) {
       colorTimer = setTimeout(() => {
         const ch = cardH(!!hit.view.row.land);
-        void dominantColor(item.key, artUrl(cardArt(item, !!hit.view.row.land), ch * 1.6, ch * 1.1)).then((c) => { if (focus.element === f) ambient.set(c); });
+        void dominantColor(item.key, artUrl(cardArt(item, !!hit.view.row.land), ch * 1.6, ch * 1.1), item, app).then((c) => { if (focus.element === f) ambient.set(c); });
       }, 120);
     }
   }

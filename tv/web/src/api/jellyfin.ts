@@ -388,6 +388,10 @@ export function parseItem(o: Record<string, unknown>, cfg: Pick<JellyfinLikeConf
   const img = (itemId: string | undefined, kind: string, tag: string | undefined, h: number) =>
     itemId && tag ? `${cfg.baseUrl}/Items/${itemId}/Images/${kind}${qs({ maxHeight: h, tag, quality: 90 })}` : undefined;
   const seriesId = o.SeriesId as string | undefined;
+  // the poster's BlurHash (keyed by image tag), for the ambient colour when pixels can't be read
+  const hashes = ((o.ImageBlurHashes ?? {}) as Record<string, Record<string, string>>).Primary ?? {};
+  const posterTag = type === "episode" ? (o.SeriesPrimaryImageTag as string | undefined) ?? tags.Primary : tags.Primary;
+  const blurHash = (posterTag && hashes[posterTag]) || Object.keys(hashes).map((k) => hashes[k])[0] || undefined;
   const ticks = (o.RunTimeTicks as number | undefined) ?? undefined;
   const pos = (user.PlaybackPositionTicks as number | undefined) ?? undefined;
   const sources = (o.MediaSources ?? []) as Record<string, unknown>[];
@@ -421,6 +425,7 @@ export function parseItem(o: Record<string, unknown>, cfg: Pick<JellyfinLikeConf
     thumb: img(id, "Primary", tags.Primary, 360) ?? img(id, "Thumb", tags.Thumb, 360),
     backdrop: img(id, "Backdrop", backdrops[0], 1080) ?? img(o.ParentBackdropItemId as string | undefined ?? seriesId, "Backdrop", parentBackdrops[0], 1080),
     providerIds: providers,
+    blurHash,
     releaseDate: typeof o.PremiereDate === "string" && o.PremiereDate.length >= 10 ? o.PremiereDate.slice(0, 10) : undefined,
     unwatched: type === "show" && user.UnplayedItemCount != null ? Number(user.UnplayedItemCount) : undefined,
     childCount: type === "collection" && o.ChildCount != null ? Number(o.ChildCount) : undefined,

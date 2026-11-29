@@ -163,7 +163,7 @@ export function browseScreen(app: App, kind: BrowseKind): Screen {
     else showDetails(item, travel);
     if (colorTimer) clearTimeout(colorTimer);
     colorTimer = setTimeout(() => {
-      void dominantColor(item.key, artUrl(cardArt(item, false), cellW * 1.1, cellH * 1.1)).then((c) => { if (focus.element === f) ambient.set(c); });
+      void dominantColor(item.key, artUrl(cardArt(item, false), cellW * 1.1, cellH * 1.1), item, app).then((c) => { if (focus.element === f) ambient.set(c); });
     }, 120);
     if (!exhausted && i >= titles.length - PREFETCH_AHEAD) void loadMore(PAGE);
   }
