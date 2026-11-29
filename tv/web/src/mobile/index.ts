@@ -26,6 +26,7 @@ import "../styles/mobile/home.css";
 import "../styles/mobile/browse.css"; // Movies / Shows
 import "../styles/mobile/search.css";
 import "../styles/mobile/details.css";
+import "../styles/mobile/collection.css";
 
 const html = document.documentElement;
 

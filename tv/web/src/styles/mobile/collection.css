@@ -1,0 +1,19 @@
+/* ════ Mobile mode — Collections (browser build only, see base.css).
+   The collection screen is a Home screen with one row (class "home": home.css already makes it a
+   scrolling page with the hero on top). On touch the row becomes a poster grid that fills the
+   page; collection.ts's rail transform is neutralised. ════ */
+
+html.m .collection-screen .col-area { position: relative; left: auto; top: auto; width: auto; height: auto; overflow: visible; -webkit-mask-image: none; mask-image: none;
+  margin-top: 6px; padding-bottom: calc(var(--m-safe-b) + 28px); }
+html.m .collection-screen .row { position: relative; top: auto !important; height: auto !important; margin-top: 8px; }
+html.m .collection-screen .row-head { flex-wrap: wrap; white-space: normal; }
+html.m .collection-screen .row-head b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+html.m .col-mark { width: 14px; height: 14px; margin-left: 8px; }
+html.m .col-msg { position: relative; left: auto; top: auto; padding: 16px var(--m-gutter); font-size: 15px; }
+
+/* the titles: a grid of 2:3 posters as wide as the page allows */
+html.m .collection-screen .track { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--m-pw) * .9), 1fr)); grid-gap: calc(var(--m-card-gap) + 4px) var(--m-card-gap);
+  overflow: visible; scroll-snap-type: none; padding: 10px var(--m-gutter) 8px; }
+html.m .collection-screen .track::after { display: none; }
+html.m .collection-screen .track > * + * { margin-left: 0; }
+html.m .collection-screen .track .pcard { width: auto !important; height: auto !important; padding-top: 150%; }
