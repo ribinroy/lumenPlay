@@ -3,10 +3,12 @@
  * every focus move — but only for real remote moves (an arrow pressed within 400 ms; never on
  * launch, data loads or programmatic focus), at most every 90 ms while a key repeats, and quick
  * moves overlap their tails instead of cutting off. Web Audio: the sound (Android's own
- * nav_move.flac, inlined so it needs no file:// fetch on the TVs) is decoded once; each play is
+ * nav_move.flac) is decoded once; each play is
  * a tiny buffer source through a gain node. Settings → Sound: on / off and Low / Medium / High.
+ * The file ships next to app.js (Vite emits it); XHR loads it, which works from file:// in the
+ * TV packages (fetch() doesn't there).
  */
-import chime from "./assets/nav_move.flac?inline";
+import chimeUrl from "./assets/nav_move.flac";
 
 export const VOLUMES: Record<string, number> = { low: 0.3, medium: 0.55, high: 0.85 };
 
@@ -32,11 +34,13 @@ export function configureNavSound(on: boolean, volume: string): void {
   gain = VOLUMES[volume] ?? VOLUMES.medium;
 }
 
-function base64ToBuffer(dataUrl: string): ArrayBuffer {
-  const bin = atob(dataUrl.slice(dataUrl.indexOf(",") + 1));
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out.buffer;
+/** Load the chime as bytes (XHR: works from the TV package's file:// origin). */
+function loadBytes(url: string, done: (b: ArrayBuffer) => void): void {
+  const x = new XMLHttpRequest();
+  x.open("GET", url);
+  x.responseType = "arraybuffer";
+  x.onload = () => { if (x.response && (x.status === 200 || x.status === 0)) done(x.response as ArrayBuffer); };
+  x.send();
 }
 
 /** Create the audio context + decode the chime (first arrow press: a user gesture, so autoplay rules allow it). */
@@ -48,7 +52,8 @@ function ensure(): void {
   try {
     ctx = new C();
     // callback form: Chrome 63 / 79's decodeAudioData promise support is patchy
-    ctx.decodeAudioData(base64ToBuffer(chime), (b) => { buffer = b; }, () => { /* no chime on this TV */ });
+    const c = ctx;
+    loadBytes(chimeUrl, (bytes) => c.decodeAudioData(bytes, (b) => { buffer = b; }, () => { /* no chime on this TV */ }));
   } catch { ctx = null; }
 }
 
