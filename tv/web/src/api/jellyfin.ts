@@ -3,6 +3,8 @@
  * playback URLs and progress reports. Mirrors the Android :core JellyfinClient / EmbyAuth.
  */
 import { languageName } from "../engine";
+import { jellyfinChapters, type Chapter } from "../chapters";
+import { embyTrickplay, jellyfinTrickplay, type ThumbSource, type TrickplayInfo } from "../trickplay";
 import { json, qs, request } from "../http";
 import type { MediaInfo, MediaItem, MediaType, ServerKind } from "../model";
 import type { BrowseSort, Library, Page } from "../browse";
@@ -185,6 +187,24 @@ export class JellyfinApi {
       SortBy: "PremiereDate,SortName", SortOrder: "Descending", Limit: 100,
     }));
   }
+
+  /** The player's extras: chapters (scrubber marks + names) and the trick-play source. */
+  async playbackExtras(item: MediaItem): Promise<{ chapters: Chapter[]; trickplay: TrickplayInfo | null }> {
+    const o = await this.get<Record<string, unknown>>(`Users/${this.cfg.userId}/Items/${item.id}`, { Fields: "Chapters,Trickplay,MediaSources" });
+    const sources = (o.MediaSources ?? []) as Record<string, unknown>[];
+    const src = sources.filter((s) => s.Id === item.mediaSourceId)[0] ?? sources[0];
+    const sourceId = (src?.Id as string | undefined) ?? item.mediaSourceId ?? item.id;
+    const streams = src && Array.isArray(src.MediaStreams) ? (src.MediaStreams as Record<string, unknown>[]) : null;
+    const hasVideo = !streams || streams.some((m) => m.Type === "Video");
+    const dur = item.durationMs ?? (typeof o.RunTimeTicks === "number" ? Math.round(o.RunTimeTicks / TICKS_PER_MS) : undefined);
+    return {
+      chapters: jellyfinChapters(o, dur),
+      trickplay: this.kind === "emby" ? (hasVideo ? embyTrickplay(item.id, sourceId) : null) : jellyfinTrickplay(o, item.id, sourceId),
+    };
+  }
+
+  /** Where previews come from (token in the query: tile sheets are plain images). */
+  thumbSource(): ThumbSource { return { baseUrl: this.cfg.baseUrl, tokenParam: "api_key", token: this.cfg.token }; }
 
   /** Direct play: the original file (the TV decodes HEVC / HDR / E-AC3 natively). */
   directUrl(item: MediaItem): string {

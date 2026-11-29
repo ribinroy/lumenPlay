@@ -9,6 +9,8 @@ import type { PlexConfig } from "../store";
 import type { BrowseSort, Library, Page } from "../browse";
 import type { PersonRef, SearchHits } from "../search";
 import type { Identity } from "./jellyfin";
+import { plexChapters, type Chapter } from "../chapters";
+import { plexTrickplay, type ThumbSource, type TrickplayInfo } from "../trickplay";
 
 const PLEX_TV = "https://plex.tv";
 export const LINK_URL = "plex.tv/link";
@@ -181,6 +183,21 @@ export class PlexApi {
   }
 
   /** Direct play: the part file itself (token in the query: <video> can't send headers). */
+  /** The player's extras (GET): chapters (scrubber marks + names) and the Part's BIF previews. */
+  async playbackExtras(item: MediaItem): Promise<{ chapters: Chapter[]; trickplay: TrickplayInfo | null }> {
+    const o = await this.get<Record<string, unknown>>(`/library/metadata/${item.id}`, { includeChapters: 1 });
+    const mc = ((o as Record<string, unknown>)?.MediaContainer ?? {}) as Record<string, unknown>;
+    const m = ((mc.Metadata ?? []) as Record<string, unknown>[])[0];
+    if (!m) return { chapters: [], trickplay: null };
+    const media = ((m.Media ?? []) as Record<string, unknown>[])[0];
+    const part = media ? ((media.Part ?? []) as Record<string, unknown>[])[0] : undefined;
+    const dur = item.durationMs ?? (typeof m.duration === "number" ? m.duration : undefined);
+    return { chapters: plexChapters(m, dur), trickplay: plexTrickplay(part) };
+  }
+
+  /** Where previews come from (token in the query). */
+  thumbSource(): ThumbSource { return { baseUrl: this.cfg.baseUrl, tokenParam: "X-Plex-Token", token: this.cfg.token }; }
+
   directUrl(item: MediaItem): string | null {
     if (!item.partKey) return null;
     return `${this.cfg.baseUrl}${item.partKey}${qs({ "X-Plex-Token": this.cfg.token })}`;
