@@ -88,10 +88,17 @@ generated artwork, so web and Android screenshots compare one to one.
   read-only**, like the Android app.
 - Settings: section nav; Servers (a tab per server, account, address, read-only badge, sync
   toggle, sign out with a confirm press, connect), Display → card size, About.
+- Movies / Shows: one poster grid over every library of the kind on every server (or one
+  library chip), de-duplicated across servers, paged server-side and merged in sort order;
+  Sort (Recently added · A–Z · Year · Rating · Last played) and Genre picker sheets; the details
+  block follows the focused poster. Only the rows around the focused one are in the DOM.
+- Search: the 6 × 6 on-screen keyboard (+ space · ⌫ · clear · the TV's own keyboard — no voice
+  key, the TV web runtimes have no speech recogniser), recent searches, results across servers
+  (Movies / Shows / Episodes / People); a person lists their titles. Number keys type too.
 
 ## Known gaps (next steps)
 
-- Not yet ported from Android: Movies / Shows grids, Search, the screensaver, Home-row settings,
+- Not yet ported from Android: the screensaver, Home-row settings,
   OpenSubtitles search, chapters on the scrubber, trick-play thumbnails, card long-press menus.
 - The ambient glow's blobs rest mid-drift on TVs (Android's Lightweight mode): animating them
   re-rastered the glow every frame (20 fps on webOS 6).
