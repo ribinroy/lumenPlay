@@ -21,6 +21,8 @@ export interface Screen {
   pointerMove?(target: Element | null): void;
   /** A click on [target] for screens with their own focus (the player's slots): true = handled. */
   pointerClick?(target: Element): boolean;
+  /** The screensaver may start while this screen is shown and idle (Home; never the player). */
+  screensaver?: boolean;
 }
 
 export class App {
@@ -35,7 +37,8 @@ export class App {
     this.identity = { product: "LumenPlay", version: VERSION, deviceName: deviceName(), deviceId: this.store.deviceId() };
   }
 
-  apis(): Api[] { return this.store.servers().map((c) => apiFor(c, this.identity)); }
+  /** The servers to load from: signed in and shown (Settings → Servers → Show in LumenPlay). */
+  apis(): Api[] { const hidden = this.store.settings().hidden ?? []; return this.store.servers().filter((c) => hidden.indexOf(c.kind) < 0).map((c) => apiFor(c, this.identity)); }
 
   get configured(): boolean { return this.demo || this.store.servers().length > 0; }
 

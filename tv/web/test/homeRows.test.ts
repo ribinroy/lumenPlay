@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import { addRow, applyHomeRows, DEFAULT_ROWS, moveRow, resolveRows, toggleRow } from "../src/homeRows";
+import type { Row } from "../src/library";
+import type { MediaItem } from "../src/model";
+import { P, withPref } from "../src/prefs";
+import type { Settings } from "../src/store";
+
+const base: Settings = { syncProgress: true };
+
+function item(id: string, extra: Partial<MediaItem> = {}): MediaItem {
+  return { key: `plex:s:${id}`, kind: "plex", serverId: "s", serverName: "S", id, type: "movie", title: id, providerIds: {}, ...extra };
+}
+const row = (id: string, items: MediaItem[]): Row => ({ id, title: id, items });
+
+describe("Home rows (Settings → Home screen)", () => {
+  it("resolves the default order and keeps a saved order, dropping unknown keys", () => {
+    expect(resolveRows(undefined).map((r) => r.key)).toEqual(["continue", "upnext", "recent", "movies", "shows"]);
+    const saved = [{ key: "movies", enabled: true }, { key: "bogus", enabled: true }, { key: "continue", enabled: false }];
+    const r = resolveRows(saved);
+    expect(r.map((x) => x.key)).toEqual(["movies", "continue", "upnext", "recent", "shows"]);
+    expect(r[1].enabled).toBe(false);
+  });
+
+  it("puts a row the config doesn't know after its default predecessor", () => {
+    const r = resolveRows([{ key: "shows", enabled: true }, { key: "continue", enabled: true }]);
+    expect(r.map((x) => x.key)).toEqual(["shows", "continue", "upnext", "recent", "movies"]);
+  });
+
+  it("moves a row up / down and stops at the ends", () => {
+    const r = DEFAULT_ROWS;
+    expect(moveRow(r, "upnext", -1).map((x) => x.key).slice(0, 2)).toEqual(["upnext", "continue"]);
+    expect(moveRow(r, "continue", -1)).toBe(r);
+    expect(moveRow(r, "shows", 1)).toBe(r);
+    expect(moveRow(r, "recent", 1).map((x) => x.key)).toEqual(["continue", "upnext", "movies", "recent", "shows"]);
+  });
+
+  it("toggles, and Add row switches a row on after the last enabled one", () => {
+    let r = toggleRow(DEFAULT_ROWS, "upnext");
+    r = toggleRow(r, "shows");
+    expect(r.filter((x) => !x.enabled).map((x) => x.key)).toEqual(["upnext", "shows"]);
+    const added = addRow(r, "upnext");
+    expect(added.map((x) => x.key)).toEqual(["continue", "recent", "movies", "upnext", "shows"]);
+    expect(added.filter((x) => x.key === "upnext")[0].enabled).toBe(true);
+  });
+
+  it("applies order, switched-off rows, hidden servers and Hide watched to Home", () => {
+    const rows = [
+      row("continue", [item("a"), item("b", { kind: "jellyfin", key: "jf:b" })]),
+      row("recent", [item("c", { played: true }), item("d")]),
+      row("movies", [item("e")]),
+      row("extra", [item("f")]),
+    ];
+    const s: Settings = { ...base, homeRows: [{ key: "movies", enabled: true }, { key: "recent", enabled: true }, { key: "continue", enabled: false }], hidden: ["jellyfin"] };
+    expect(applyHomeRows(rows, s).map((r) => r.id)).toEqual(["movies", "recent", "extra"]);
+    const s2: Settings = withPref({ ...base, hidden: ["jellyfin"] }, P.HIDE_WATCHED, true);
+    const out = applyHomeRows(rows, s2);
+    expect(out[0].items.map((i) => i.id)).toEqual(["a"]);
+    expect(out.filter((r) => r.id === "recent")[0].items.map((i) => i.id)).toEqual(["d"]);
+    // a title another visible server also has stays
+    const both = [row("continue", [item("g", { kind: "jellyfin", alsoOn: ["plex"] })])];
+    expect(applyHomeRows(both, { ...base, hidden: ["jellyfin"] })[0].items).toHaveLength(1);
+  });
+});

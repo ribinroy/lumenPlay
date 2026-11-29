@@ -13,6 +13,12 @@ export interface Settings {
   syncProgress: boolean;
   /** Settings → Display → Card size (Android's CardSize: s · m · l · xl · xxl). */
   cardSize?: string;
+  /** Settings → every other preference, by its Android key (prefs.ts). */
+  prefs?: Record<string, unknown>;
+  /** Servers whose "Show in LumenPlay" is off: still signed in, nothing is loaded or shown. */
+  hidden?: ServerKind[];
+  /** Settings → Home screen: the rows in order, each on or off (homeRows.ts). */
+  homeRows?: Array<{ key: string; enabled: boolean }>;
 }
 
 const KEY_SERVERS = "lumenplay.servers.v1";
