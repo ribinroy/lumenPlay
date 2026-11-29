@@ -17,6 +17,7 @@ import { artUrl } from "../demo";
 import { avplayApi, avplayEngine, html5Engine, type Engine, type EngineEvents, type Track } from "../engine";
 import { formatClock, KIND_LABEL, type MediaItem } from "../model";
 import { platform, type Action } from "../platform";
+import { conversionCaps, cueCss, formatTime, getBool, getNum, getStr, isLanUrl, P, pickAudio, pickSubtitle, withCaps } from "../prefs";
 import { h, serverGlyph } from "../ui/dom";
 
 /** The stage's on-screen rectangle in real pixels (AVPlay draws on the video plane, unscaled). */
@@ -28,8 +29,6 @@ function screenRect(): [number, number, number, number] {
 
 const OSD_MS = 4000;
 const REPORT_EVERY_MS = 10_000;
-const SEEK_BACK_S = 10;
-const SEEK_FWD_S = 30;
 
 /** Seek step for the n-th repeat of a held key: 10 s, then faster (as on Android). Pure: tested. */
 export function seekStep(repeats: number): number {
@@ -77,6 +76,10 @@ export function playerScreen(app: App, item: MediaItem): Screen {
   const audioChip = chip(G.audio, "audio");
   const subsChip = chip(G.subs, "subs");
   const sleepChip = chip(G.moon, "sleep");
+  // Settings → Playback (skip lengths, direct play / conversion, quality caps) and subtitle look
+  const prefs = app.store.settings();
+  const SEEK_BACK_S = getNum(prefs, P.SEEK_BACK);
+  const SEEK_FWD_S = getNum(prefs, P.SEEK_FORWARD);
   const back = roundIcon(G.back, String(SEEK_BACK_S), false, "back");
   const playBtn = roundIcon(G.pause, null, true, "play");
   const fwd = roundIcon(G.fwd, String(SEEK_FWD_S), false, "fwd");
@@ -131,7 +134,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     onPlaying() {
       msg.textContent = "";
       if (av) el.style.backgroundImage = "none"; // the video plane shows through from here
-      if (!started) { started = true; report("start"); }
+      if (!started) { started = true; report("start"); applyTrackPrefs(); }
       showOsd();
     },
     onPause() { showOsd(true); report("progress"); },
@@ -144,6 +147,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
   const av = !app.demo && platform === "tizen" ? avplayApi() : null;
   const engine: Engine = av ? avplayEngine(av, events, () => screenRect()) : html5Engine(events, poster);
   el.insertBefore(engine.el, osd);
+  el.appendChild(h("style", { text: cueCss(prefs, ".player .video") }));
   if (av) {
     // AVPlay renders on a plane BEHIND the page: everything above it must be transparent
     document.documentElement.classList.add("video-plane");
@@ -162,7 +166,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
   }
 
   function paintClock(): void {
-    const fmt = (d: Date) => d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const fmt = (d: Date) => formatTime(d, getStr(prefs, P.CLOCK)); // Settings → Display → Clock format
     clock.textContent = fmt(new Date());
     const d = durationMs();
     ends.textContent = d > 0 ? `  · ends ${fmt(new Date(Date.now() + Math.max(0, d - realPos())))}` : "";
@@ -229,15 +233,28 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     if (app.demo) { started = true; showOsd(); return; }
     if (!api) { msg.textContent = "This server is no longer signed in."; return; }
     const direct = api.kind === "plex" ? (api as PlexApi).directUrl(item) : (api as JellyfinApi).directUrl(item);
-    if (direct) start(direct); else fallback();
+    if (direct && getBool(prefs, P.DIRECT_PLAY)) start(direct); else fallback();
   }
 
   function fallback(): void {
     if (triedHls || !api) { msg.textContent = "This TV can't play this file."; return; }
+    if (!getBool(prefs, P.TRANSCODE)) { msg.textContent = "This TV can't play this file, and conversion is off in Settings → Playback."; return; }
     triedHls = true;
     method = "Transcode";
     msg.textContent = "";
-    start(api.kind === "plex" ? (api as PlexApi).hlsUrl(item, playSession) : (api as JellyfinApi).hlsUrl(item, playSession));
+    const hls = api.kind === "plex" ? (api as PlexApi).hlsUrl(item, playSession) : (api as JellyfinApi).hlsUrl(item, playSession);
+    start(withCaps(hls, api.kind, conversionCaps(prefs, isLanUrl(api.cfg.baseUrl))));
+  }
+
+  /** First frames: the audio / subtitle tracks Settings ask for (core TrackPicker). */
+  function applyTrackPrefs(): void {
+    const tv = navigator.language;
+    const a = pickAudio(engine.tracks("audio"), prefs, tv);
+    if (a && !a.selected) engine.selectTrack("audio", a.id);
+    const sub = pickSubtitle(engine.tracks("text"), a ? a.lang ?? null : null, prefs, tv);
+    if (sub === null) engine.selectTrack("text", null);
+    else if (sub && !sub.selected) engine.selectTrack("text", sub.id);
+    paintChips();
   }
 
   function report(event: "start" | "progress" | "stop"): void {

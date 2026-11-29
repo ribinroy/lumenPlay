@@ -31,7 +31,7 @@ export interface Engine {
   destroy(): void;
 }
 
-export interface Track { id: string; label: string; tag?: string; selected: boolean }
+export interface Track { id: string; label: string; tag?: string; selected: boolean; /** Language tag, when the pipeline gives one (Settings language preferences). */ lang?: string }
 
 type VideoWithTracks = HTMLVideoElement & { audioTracks?: { length: number; [i: number]: { id: string; label: string; language: string; enabled: boolean } } };
 
@@ -74,11 +74,11 @@ export function html5Engine(ev: EngineEvents, poster?: string): Engine {
       const out: Track[] = [];
       if (kind === "audio") {
         const at = (v as VideoWithTracks).audioTracks;
-        if (at) for (let i = 0; i < at.length; i++) out.push({ id: String(i), label: at[i].label || languageName(at[i].language), selected: at[i].enabled });
+        if (at) for (let i = 0; i < at.length; i++) out.push({ id: String(i), label: at[i].label || languageName(at[i].language), selected: at[i].enabled, lang: at[i].language || undefined });
       } else {
         for (let i = 0; i < v.textTracks.length; i++) {
           const t = v.textTracks[i];
-          if (t.kind === "subtitles" || t.kind === "captions") out.push({ id: String(i), label: t.label || languageName(t.language), selected: t.mode === "showing" });
+          if (t.kind === "subtitles" || t.kind === "captions") out.push({ id: String(i), label: t.label || languageName(t.language), selected: t.mode === "showing", lang: t.language || undefined });
         }
       }
       return out;
@@ -179,7 +179,7 @@ export function avplayEngine(av: AvPlay, ev: EngineEvents, rect: () => [number, 
           let info: Record<string, string> = {};
           try { info = JSON.parse(t.extra_info) as Record<string, string>; } catch { /* plain */ }
           const lang = languageName(info.language || info.track_lang);
-          return { id: String(t.index), label: lang, tag: info.fourCC ? String(info.fourCC).toUpperCase() : undefined, selected: kind === "audio" ? (audioSel < 0 ? i === 0 : t.index === audioSel) : String(t.index) === textSel };
+          return { id: String(t.index), label: lang, lang: info.language || info.track_lang || undefined, tag: info.fourCC ? String(info.fourCC).toUpperCase() : undefined, selected: kind === "audio" ? (audioSel < 0 ? i === 0 : t.index === audioSel) : String(t.index) === textSel };
         });
       } catch { return []; }
     },
