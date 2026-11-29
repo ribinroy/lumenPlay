@@ -161,8 +161,16 @@ export function optionSheet(host: HTMLElement, title: string, subtitle: string |
   });
 }
 
+/** A sheet's submit result: null = done (the sheet closes), else an error line or a block (e.g. the browser's blocked-server note). */
+export type SheetError = string | HTMLElement | null;
+
+function showError(err: HTMLElement, e: string | HTMLElement): void {
+  if (typeof e === "string") err.textContent = e;
+  else { err.textContent = ""; err.appendChild(e); }
+}
+
 /** One text field + Connect / Cancel (manual server address). [onSubmit] → error or null. */
-export function addressSheet(host: HTMLElement, title: string, hint: string, onSubmit: (text: string) => Promise<string | null>, onClose?: () => void): Sheet {
+export function addressSheet(host: HTMLElement, title: string, hint: string, onSubmit: (text: string) => Promise<SheetError>, onClose?: () => void): Sheet {
   return sideSheet(host, { title, subtitle: hint, width: 720, onClose }, (body, focus, close) => {
     const f = textField("192.168.0.20:8096", "f0");
     const go = pillButton("Connect", "actions");
@@ -175,7 +183,7 @@ export function addressSheet(host: HTMLElement, title: string, hint: string, onS
       busy = true; err.textContent = ""; go.textContent = "Checking…";
       void onSubmit(f.input.value).then((e) => {
         busy = false; go.textContent = "Connect";
-        if (e == null) close(); else err.textContent = e;
+        if (e == null) close(); else showError(err, e);
       });
     };
     wireFields(body, [f.input], focus, submit);
@@ -188,7 +196,7 @@ export interface SheetField { label: string; placeholder: string; initial?: stri
 
 /** Labelled fields + Cancel / [submitLabel] (Emby sign-in). [onSubmit] → error or null. */
 export function fieldsSheet(host: HTMLElement, title: string, hint: string, fields: SheetField[], submitLabel: string,
-  onSubmit: (values: string[]) => Promise<string | null>, onClose?: () => void): Sheet {
+  onSubmit: (values: string[]) => Promise<SheetError>, onClose?: () => void): Sheet {
   return sideSheet(host, { title, subtitle: null, width: 760, onClose }, (body, focus, close) => {
     const err = h("div", { class: "sheet-error top" });
     body.appendChild(err);
@@ -208,7 +216,7 @@ export function fieldsSheet(host: HTMLElement, title: string, hint: string, fiel
       busy = true; err.textContent = ""; go.textContent = "Checking…";
       void onSubmit(inputs.map((i) => i.value)).then((e) => {
         busy = false; go.textContent = submitLabel;
-        if (e == null) close(); else err.textContent = e;
+        if (e == null) close(); else showError(err, e);
       });
     };
     wireFields(body, inputs, focus, submit);
