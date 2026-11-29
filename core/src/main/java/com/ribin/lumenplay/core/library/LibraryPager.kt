@@ -105,6 +105,21 @@ class LibraryPager(
         titles
     }
 
+    /**
+     * Applies [change] to the loaded titles in place (a watched state written from the card
+     * menu) and returns the new snapshot — the same list instance when nothing changed.
+     */
+    suspend fun apply(change: WatchedChange): List<MergedTitle> = mutex.withLock {
+        var changed = false
+        for (i in list.indices) {
+            val t = list[i]
+            val u = WatchedEdit.apply(change, t)
+            if (u !== t) { list[i] = u; changed = true }
+        }
+        if (changed) titles = ArrayList(list)
+        titles
+    }
+
     private suspend fun fill(c: Cursor) {
         val r = withTimeoutOrNull(perCallTimeoutMs) { c.stream.fetch(c.next, fetchSize) }
         val page = r?.getOrNull()

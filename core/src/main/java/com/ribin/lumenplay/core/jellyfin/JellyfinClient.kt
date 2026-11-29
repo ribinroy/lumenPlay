@@ -17,10 +17,11 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
- * Jellyfin browse client (GETs only). The token travels in the `X-Emby-Authorization`
- * header (plus `X-Emby-Token` for older servers) — never in the URL.
+ * Jellyfin browse client (GETs, plus the one write: [setPlayed]). The token travels in the
+ * `X-Emby-Authorization` header (plus `X-Emby-Token` for older servers) — never in the URL.
  */
 class JellyfinClient(
     private val identity: ClientIdentity,
@@ -267,6 +268,28 @@ class JellyfinClient(
         url(session, "Users/${session.userId}/Items/$itemId") { addQueryParameter("Fields", DETAIL_FIELDS) },
         session.token,
     ) { JellyfinParser.itemDetails(it, session.server) ?: error("item: not found") }
+
+    /**
+     * Mark [itemId] watched ([played] = true → POST) or unwatched (DELETE)
+     * `/Users/{uid}/PlayedItems/{id}` — the card menu's only write. Emby shares this API.
+     */
+    suspend fun setPlayed(session: JellyfinSession, itemId: String, played: Boolean): Result<Unit> {
+        val url = url(session, "Users/${session.userId}/PlayedItems/$itemId")
+        val method = if (played) "POST" else "DELETE"
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val req = Request.Builder().url(url)
+                    .method(method, if (played) ByteArray(0).toRequestBody(null) else null)
+                    .header("Accept", "application/json")
+                    .header("X-Emby-Authorization", identity.jellyfinAuthorization(session.token))
+                    .header("X-Emby-Token", session.token)
+                    .build()
+                http.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) error("$method ${url.encodedPath} failed: HTTP ${resp.code}")
+                }
+            }.onFailure { CoreLog.w(TAG, "$method ${url.encodedPath} failed", it) }
+        }
+    }
 
     private fun url(session: JellyfinSession, path: String, extra: HttpUrl.Builder.() -> Unit = {}): HttpUrl =
         session.baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments(path).apply(extra).build()

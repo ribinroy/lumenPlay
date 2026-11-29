@@ -83,6 +83,10 @@ class ResumeBook private constructor(
 
     fun remove(key: String): ResumeBook = if (key !in byKey) this else copyWith(entries.filter { it.key != key })
 
+    /** Without the records [drop] matches (the same instance when none does). */
+    fun removeWhere(drop: (ResumeEntry) -> Boolean): ResumeBook =
+        if (entries.none(drop)) this else copyWith(entries.filterNot(drop))
+
     private fun copyWith(list: List<ResumeEntry>) =
         ResumeBook(list.sortedByDescending { it.updatedAtMs }.take(capacity), capacity)
 
