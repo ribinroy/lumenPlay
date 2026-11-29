@@ -22,7 +22,10 @@ if (BROWSER) {
   delete process.env.OPENSUBTITLES_API_KEY;
   delete process.env.VITE_OPENSUBTITLES_API_KEY;
 }
-const OPENSUBTITLES_KEY = BROWSER ? "" : process.env.OPENSUBTITLES_API_KEY ?? process.env.VITE_OPENSUBTITLES_API_KEY ?? "";
+// Tests never see a built-in key, whatever the environment has (the release job sets the secret,
+// the Docker build doesn't): tests that need one pass it in, so results don't depend on the CI job.
+const TEST = !!process.env.VITEST;
+const OPENSUBTITLES_KEY = BROWSER || TEST ? "" : process.env.OPENSUBTITLES_API_KEY ?? process.env.VITE_OPENSUBTITLES_API_KEY ?? "";
 
 function localPropertiesKey(): string | undefined {
   const f = fileURLToPath(new URL("../../local.properties", import.meta.url));
@@ -122,5 +125,6 @@ export default defineConfig({
         : { format: "iife", inlineDynamicImports: true, entryFileNames: "app.js", assetFileNames: "[name][extname]" },
     },
   },
-  test: { environment: "jsdom" },
+  // 15 s per test: the screen tests wait on real timers and some CI runners are slow
+  test: { environment: "jsdom", testTimeout: 15_000 },
 });

@@ -4,7 +4,9 @@
 # each browser's storage. No OpenSubtitles key is built in (enter your own in Settings → Subtitles).
 
 # ── build ──
-FROM node:22-alpine AS build
+# The build stage runs on the build machine's own platform: its output is static files (the same
+# for amd64 and arm64), so the multi-arch image never builds or tests under slow QEMU emulation.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS build
 # same layout as the repo: the build reads ../samsung-tizen/icon.png (favicon / touch icon)
 WORKDIR /src/tv/web
 COPY tv/web/package.json tv/web/package-lock.json ./
