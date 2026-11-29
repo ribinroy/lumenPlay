@@ -1,0 +1,182 @@
+/* ════ Mobile mode — Player (browser build only, see base.css; behaviour in src/mobile/player.ts).
+   Landscape first: title + Back top left, fullscreen top right; −10 · play / pause · +30 large in
+   the centre; at the bottom the scrubber between the two times and the Audio / Subtitles / Sleep
+   chips. A tap on the picture shows / hides the controls; they fade out after 4 s while playing.
+   Portrait: the picture letterboxed in the middle, the same controls around it. The picker
+   panels and the OpenSubtitles results are bottom sheets. The TV focus look only with a keyboard
+   (html.m-kbd). Motion: transform / opacity. ════ */
+
+/* the player's own Back / fullscreen buttons (outside mobile mode: never shown) */
+.mp-exit, .mp-fs { display: none; }
+/* the foundation's Back button: the player has its own, in the OSD (it fades with the controls) */
+html.m.m-player .m-back { display: none !important; }
+
+html.m .player { touch-action: manipulation; }
+
+/* ── OSD frame: the viewport, not the 1920×1080 canvas ── */
+html.m .player .osd, html.m .player .osd-bottom { left: 0; top: 0; width: 100%; height: 100%; }
+html.m .player .osd-bottom { transform: translateY(12px); }
+html.m .player.osd-on .osd-bottom { transform: none; }
+html.m .player.osd-on .osd { pointer-events: auto; }
+html.m .osd-grad-top { width: 100%; height: calc(var(--m-safe-t) + 120px); background: linear-gradient(180deg, rgba(0, 0, 0, .7), rgba(0, 0, 0, 0)); }
+html.m .osd-grad-bottom { width: 100%; height: calc(var(--m-safe-b) + 170px); background: linear-gradient(180deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, .72)); }
+html.m .osd-panel { display: none; }
+
+/* ── top: Back · title …… clock (tablets) · fullscreen ── */
+html.m .mp-exit, html.m .mp-fs { display: flex; position: absolute; top: calc(var(--m-safe-t) + 8px); width: 44px; height: 44px; align-items: center; justify-content: center;
+  border-radius: 50%; background: rgba(20, 25, 36, .55); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); transition: transform .15s var(--ease); }
+html.m .mp-exit { left: calc(var(--m-gutter) - 4px); }
+html.m .mp-fs { right: calc(var(--m-gutter) - 4px); }
+html.m .mp-exit:active, html.m .mp-fs:active { transform: scale(.9); }
+html.m .mp-exit svg, html.m .mp-fs svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+html.m .mp-fs svg { width: 22px; height: 22px; stroke-width: 2.2; }
+html.m .mp-fs-out, html.m.m-fs .mp-fs-in { display: none; }
+html.m.m-fs .mp-fs-out { display: block; }
+html.m .osd-title { left: calc(var(--m-gutter) + 52px); right: calc(var(--m-gutter) + 52px); top: calc(var(--m-safe-t) + 9px); width: auto; }
+html.m .osd-src { font-size: 10px; letter-spacing: 1.6px; }
+html.m .osd-src-mark { width: 10px; height: 10px; margin-right: 6px; }
+html.m .osd-name { margin-top: 2px; font-size: 18px; line-height: 23px; letter-spacing: -.2px; }
+html.m .osd-sub { margin-top: 0; font-size: 13px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.m .osd-time { right: calc(var(--m-gutter) + 52px); top: calc(var(--m-safe-t) + 8px); height: 44px; }
+html.m .osd-clock { font-size: 16px; }
+html.m .osd-ends { font-size: 13px; }
+html.m-phone .osd-time { display: none; } /* the phone's status bar has the time */
+html.m-tablet .osd-title { right: calc(var(--m-gutter) + 230px); }
+
+/* ── controls: a full-screen layer that only its pieces make tappable (the picture stays tappable) ── */
+html.m .osd-controls { left: 0; top: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+html.m .player.osd-on .osd-controls > * { pointer-events: auto; }
+
+/* centre: −10 · play / pause · +30 */
+html.m .osd-transport { position: absolute; left: 50%; top: 50%; padding: 0; transform: translate(-50%, -50%); transition: opacity .15s linear; }
+html.m .osd-transport > * + * { margin-left: 44px; }
+html.m .player .ib { width: 56px; height: 56px; background: rgba(0, 0, 0, .32); color: #fff; }
+html.m .player .ib.big { width: 76px; height: 76px; background: rgba(255, 255, 255, .16); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2); }
+html.m .player .ib-glyph { width: 30px; height: 30px; }
+html.m .player .ib.big .ib-glyph { left: 21px; top: 21px; width: 34px; height: 34px; }
+html.m .player .ib-num { margin-top: -5px; font-size: 10px; line-height: 12px; }
+html.m .player .ib:active { transform: scale(.9); transition-duration: .1s; }
+html.m.m-phone.m-landscape .osd-transport > * + * { margin-left: 52px; }
+html.m-tablet .player .ib { width: 64px; height: 64px; }
+html.m-tablet .player .ib.big { width: 88px; height: 88px; }
+html.m-tablet .player .ib.big .ib-glyph { left: 25px; top: 25px; width: 38px; height: 38px; }
+/* while the finger scrubs, the preview takes the space above the bar */
+html.m .player.mp-scrubbing .osd-transport { opacity: 0; }
+
+/* bottom row: Audio · Subtitles · Sleep chips (tablets: the tech line on the right) */
+html.m .osd-chips { position: absolute; left: var(--m-gutter); right: var(--m-gutter); bottom: calc(var(--m-safe-b) + 10px); height: 44px; }
+html.m .osd-chips > * + * { margin-left: 8px; }
+html.m .player .pchip { flex: 0 1 auto; min-width: 0; height: 40px; padding: 0 14px 0 12px; border-radius: 20px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); background: rgba(20, 25, 36, .55); }
+html.m .player .pc-glyph { width: 18px; height: 18px; }
+html.m .player .pc-label { min-width: 0; max-width: 150px; margin-left: 8px; font-size: 14px; }
+html.m .player .pc-tag { margin-left: 6px; font-size: 12px; }
+html.m .player .pchip:active { transform: scale(.95); }
+html.m-phone.m-portrait .player .pc-tag { display: none; }
+html.m-phone.m-portrait .player .pc-label { max-width: 76px; }
+html.m .osd-right { position: absolute; right: var(--m-gutter); bottom: calc(var(--m-safe-b) + 10px); height: 44px; align-items: center; }
+html.m-phone .osd-right { display: none; }
+html.m .osd-tech { height: 44px; font-size: 13px; }
+html.m .osd-tech-mark { width: 13px; height: 13px; margin-right: 8px; }
+html.m-tablet .osd-chips { right: calc(var(--m-gutter) + 330px); }
+
+/* scrubber between the times: 44 px tall to touch, a 4 px line, the knob always shown */
+html.m .player .scrub { left: calc(var(--m-gutter) + 66px); right: calc(var(--m-gutter) + 66px); top: auto; bottom: calc(var(--m-safe-b) + 56px); width: auto; height: 44px; touch-action: none; }
+html.m .player .scrub-track, html.m .player .scrub.focused .scrub-track { top: 20px; height: 4px; border-radius: 2px; }
+html.m .player.mp-scrubbing .scrub-track { transform: scaleY(1.5); }
+html.m .player .scrub-knob, html.m .player .scrub.focused .scrub-knob { top: 22px; width: 14px; height: 14px; margin: -7px 0 0 -7px; box-shadow: 0 0 0 5px rgba(255, 255, 255, .16), 0 1px 3px rgba(0, 0, 0, .4); transform: scale(1); }
+html.m .player.mp-scrubbing .scrub-knob { transform: scale(1.45); }
+html.m.m-kbd .player .scrub.focused .scrub-knob { transform: scale(1.3); }
+html.m .player .osd-times { left: var(--m-gutter); right: var(--m-gutter); top: auto; bottom: calc(var(--m-safe-b) + 56px); width: auto; height: 44px; align-items: center; font-size: 13px; pointer-events: none; }
+
+/* trick-play preview above the finger: the 300×168 picture scaled down (its tile maths stays) */
+html.m .player .sp-preview, html.m .player .sp-preview.no-thumbs { top: auto; bottom: calc(var(--m-safe-b) + 104px); }
+html.m .player .sp-box { transform: scale(.56); transform-origin: 50% 100%; margin-top: -74px; }
+html.m-tablet .player .sp-box { transform: scale(.72); margin-top: -47px; }
+html.m .player .sp-time { margin-top: 6px; font-size: 16px; }
+html.m .player .sp-chap { margin-top: 0; font-size: 12px; }
+
+/* ── Skip intro pill (bottom right; above the bar with the controls) and the Up Next card: tappable ── */
+html.m .skip-pos { top: auto; right: var(--m-gutter); bottom: calc(var(--m-safe-b) + 20px); height: 44px; transform: none; }
+html.m .player.osd-on .skip-pos { transform: translateY(-92px); }
+html.m .skip-pos.on, html.m .un-pos.on { pointer-events: auto; }
+html.m .skip-btn { height: 44px; padding: 0 18px; border-radius: 14px; background: rgba(0, 0, 0, .4); }
+html.m .skip-btn::before { border-radius: 14px; }
+html.m .skip-label { font-size: 15px; }
+html.m .skip-glyph { width: 18px; height: 18px; margin-left: 10px; }
+html.m .skip-pos:active .skip-btn { transform: scale(.95); }
+html.m .un-pos { right: var(--m-gutter); top: calc(var(--m-safe-t) + 62px); width: 300px; max-width: calc(100% - 2 * var(--m-gutter)); }
+html.m-portrait .un-pos { top: calc(var(--m-safe-t) + 76px); }
+html.m .un-card, html.m .un-card::before, html.m .un-card::after { border-radius: 16px; }
+html.m .un-card { background: rgba(10, 12, 18, .72); }
+html.m .un-card::before { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); }
+html.m .un-card::after { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .95); }
+html.m .un-row { padding: 10px; }
+html.m .un-img { width: 104px; height: 58px; border-radius: 10px; }
+html.m .un-text { padding-left: 12px; }
+html.m .un-eyebrow { font-size: 11px; letter-spacing: 1.4px; }
+html.m .un-title { margin-top: 2px; font-size: 15px; }
+html.m .un-line { margin-top: 1px; font-size: 13px; }
+html.m .un-prog { height: 3px; }
+html.m:not(.m-kbd) .un-pos.focused .un-card { transform: none; }
+html.m:not(.m-kbd) .un-pos.focused .un-card::after { opacity: 0; }
+html.m .un-pos:active .un-card { transform: scale(.97); }
+
+/* ── subtitles drawn by the app, the notice toast, messages ── */
+html.m .player .sub-cues { left: var(--m-gutter); right: var(--m-gutter); bottom: calc(var(--m-safe-b) + 14px); width: auto; }
+html.m .player.osd-on .sub-cues { transform: translateY(-104px); }
+html.m .p-notice { left: 0; right: 0; top: calc(var(--m-safe-t) + 64px); width: auto; padding: 0 var(--m-gutter); }
+html.m .p-notice span { max-width: 100%; padding: 9px 16px; border-radius: 18px; font-size: 14px; white-space: normal; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
+html.m .player-msg { padding: 0 var(--m-gutter); font-size: 16px; line-height: 22px; }
+
+/* ── picker panels → bottom sheets (Audio | Subtitles, Sleep timer, Find subtitles) ── */
+html.m .pp-layer, html.m .pp-scrim { width: 100%; height: 100%; }
+html.m .player .track-panel, html.m .player .sleep-panel, html.m .player .os-panel {
+  left: 0; right: 0; top: auto; bottom: 0; width: auto; height: auto; max-width: 640px; max-height: calc(100% - var(--m-safe-t) - 16px); margin: 0 auto;
+  padding: 16px 10px calc(10px + var(--m-safe-b)); border-radius: 22px 22px 0 0; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12);
+  transform: translateY(100%); transition: opacity .2s cubic-bezier(.22, 1, .36, 1), transform .26s cubic-bezier(.22, 1, .36, 1); }
+html.m .player .pp-layer.in .track-panel, html.m .player .pp-layer.in .sleep-panel, html.m .player .pp-layer.in .os-panel { transform: none; }
+html.m .player .sleep-panel { max-width: 480px; overflow-y: auto; overscroll-behavior: contain; }
+html.m .player .tp-col { min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+html.m .player .tp-divider { width: 1px; margin: 0 8px; }
+/* phones upright: the two lists one under the other, the sheet scrolls */
+html.m-phone.m-portrait .player .track-panel { flex-direction: column; overflow-y: auto; overscroll-behavior: contain; }
+html.m-phone.m-portrait .player .tp-col { flex: none; overflow: visible; }
+html.m-phone.m-portrait .player .tp-divider { width: auto; height: 1px; margin: 10px 6px; }
+html.m .player .tp-label { padding-left: 12px; margin-bottom: 6px; font-size: 12px; letter-spacing: 1.6px; }
+html.m .player .tp-none { padding-left: 12px; font-size: 14px; }
+html.m .player .sheet-row { height: 48px; padding: 0 12px; border-radius: 12px; }
+html.m .player .sheet-row + .sheet-row { margin-top: 2px; }
+html.m .player .sr-check, html.m .player .sr-glyph { width: 22px; height: 22px; margin-right: 12px; }
+html.m .player .sr-check-glyph { width: 13px; height: 13px; }
+html.m .player .sr-glyph svg { width: 20px; height: 20px; }
+html.m .player .sr-label { font-size: 16px; }
+html.m .player .sr-tag { font-size: 13px; }
+html.m:not(.m-kbd) .player .sheet-row.focused { background: transparent; color: #e6eaf2; }
+html.m:not(.m-kbd) .player .sheet-row.focused .sr-check { background: var(--accent); color: var(--on-light); }
+html.m .player .sheet-row:active, html.m .player .os-row:active { background: rgba(255, 255, 255, .12); }
+/* Find subtitles: the results scroll by touch (keyboards: revealInScrollers keeps the row in view) */
+html.m .player .os-panel { display: flex; flex-direction: column; }
+html.m .player .os-head { flex: none; padding: 0 12px; margin-bottom: 8px; }
+html.m .player .os-langs { min-width: 0; margin-left: 12px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+html.m .player .os-error { padding: 0 12px 8px; font-size: 13px; }
+html.m .player .os-msg { padding: 4px 12px 12px; font-size: 14px; line-height: 20px; }
+html.m .player .os-loading { padding: 8px 12px 12px; font-size: 14px; }
+html.m .player .os-spin { width: 18px; height: 18px; margin-right: 12px; border-width: 3px; }
+html.m .player .os-viewport { flex: 1 1 auto; height: auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+html.m .player .os-list { transform: none !important; transition: none; }
+html.m .player .os-row { height: 58px; padding: 0 12px; border-radius: 12px; }
+html.m .player .os-row + .os-row { margin-top: 2px; }
+html.m .player .os-lang { font-size: 15px; }
+html.m .player .os-tags { font-size: 12px; }
+html.m .player .os-rel { font-size: 12px; }
+html.m:not(.m-kbd) .player .os-row.focused { background: transparent; color: #e6eaf2; }
+
+/* ── touch: no TV focus look on the controls; a keyboard (html.m-kbd) brings it back ── */
+html.m:not(.m-kbd) .player .pchip.focused { background: rgba(20, 25, 36, .55); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); color: #e6eaf2; transform: none; }
+html.m:not(.m-kbd) .player .pchip.accent.focused { color: var(--accent); }
+html.m:not(.m-kbd) .player .pchip.focused .pc-tag { color: rgba(174, 182, 196, .95); }
+html.m:not(.m-kbd) .player .ib.focused { background: rgba(0, 0, 0, .32); box-shadow: none; color: #fff; transform: none; }
+html.m:not(.m-kbd) .player .ib.big.focused { background: rgba(255, 255, 255, .16); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2); }
+html.m:not(.m-kbd) .skip-pos.armed .skip-btn { transform: none; }
+/* keyboard: the TV's white focus over the mobile control colours */
+html.m.m-kbd .player .pchip.focused, html.m.m-kbd .player .ib.focused { background: #fff; box-shadow: inset 0 0 0 2px #fff; color: var(--on-light); }
