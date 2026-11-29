@@ -21,6 +21,8 @@ export interface Screen {
   pointerMove?(target: Element | null): void;
   /** A click on [target] for screens with their own focus (the player's slots): true = handled. */
   pointerClick?(target: Element): boolean;
+  /** A long press on [el] (hold OK / Magic Remote long click): true = handled (its click is dropped). */
+  longPress?(el: HTMLElement): boolean;
   /** The screensaver may start while this screen is shown and idle (Home; never the player). */
   screensaver?: boolean;
 }
@@ -98,6 +100,16 @@ export class App {
     if (hit) hit.focus.set(hit.el, true);
     else if (Focus.of(target)) return;
     this.dispatch("ok", false);
+  }
+
+  /** Pointer long press (ui/pointer.ts) on a focusable [el]: focus it, then the screen's long press. */
+  longPress(el: HTMLElement): boolean {
+    const s = this.top;
+    if (!s || !s.longPress || !s.el.contains(el)) return false;
+    const hit = focusableAt(el);
+    if (!hit) return false;
+    hit.focus.set(hit.el, true);
+    return s.longPress(hit.el);
   }
 
   dispatch(a: Action, repeat: boolean): void {

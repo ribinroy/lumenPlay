@@ -4,7 +4,7 @@
  * "Series" — browsed, sorted and searched the way DemoSource answers them.
  */
 import { comparator, filterGenre, stableSort, type BrowseSort, type Library, type Page } from "./browse";
-import { demoLibrary } from "./demo";
+import { demoLibrary, demoWatched } from "./demo";
 import type { MediaItem } from "./model";
 import type { PersonRef, SearchHits, SearchSource } from "./search";
 
@@ -65,7 +65,7 @@ const itemsOf = (lib: Library): MediaItem[] => { const d = data(lib.kind === "pl
 /** DemoSource.browse: genre filter, the sort's comparator, one page. */
 export function demoBrowse(lib: Library, sort: BrowseSort, genre: string | null, start: number, size: number): Promise<Page> {
   const all = stableSort(filterGenre(itemsOf(lib), genre), comparator(sort));
-  return Promise.resolve({ items: all.slice(start, start + size), total: all.length });
+  return Promise.resolve({ items: all.slice(start, start + size).map(demoWatched), total: all.length });
 }
 
 /** DemoSource.genres: the library's genres, A–Z. */
@@ -81,14 +81,14 @@ export function demoSearchSources(): SearchSource[] {
     search(query: string, limit: number): Promise<SearchHits> {
       const q = query.trim().toLowerCase();
       const d = data(kind);
-      const items = !q ? [] : d.movies.concat(d.shows, d.episodes).filter((i) => i.title.toLowerCase().indexOf(q) >= 0).slice(0, limit);
+      const items = !q ? [] : d.movies.concat(d.shows, d.episodes).filter((i) => i.title.toLowerCase().indexOf(q) >= 0).slice(0, limit).map(demoWatched);
       const people: PersonRef[] = PEOPLE.filter((n) => !!q && n.toLowerCase().indexOf(q) >= 0)
         .map((n) => ({ kind, serverId: `demo-${kind}`, id: n, name: n, photo: `demo:person/${n.toLowerCase().replace(/ /g, "-")}` }));
       return new Promise((resolve) => setTimeout(() => resolve({ items, people }), 120));
     },
     personTitles(ref: PersonRef): Promise<MediaItem[]> {
       const d = data(kind);
-      return Promise.resolve(d.movies.concat(d.shows).filter((t) => (t.people ?? []).some((p) => p.name === ref.name)));
+      return Promise.resolve(d.movies.concat(d.shows).filter((t) => (t.people ?? []).some((p) => p.name === ref.name)).map(demoWatched));
     },
     owns: (ref: PersonRef) => ref.kind === kind,
   }));

@@ -18,10 +18,13 @@ import {
 } from "../search";
 import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, topNav } from "../ui/chrome";
 import { clear, h, serverGlyph, revealArt } from "../ui/dom";
+import { openCardMenu, type CardMenu } from "../ui/cardMenu";
 import { Focus } from "../ui/focus";
+import { holdOk } from "../ui/hold";
 import { detailsScreen } from "./details";
 import { card, cardArt, cardScale, demoReady, demoUsers, dominantColor } from "./home";
 import { watchedBadge } from "./browse";
+import { playerScreen } from "./player";
 import { openTab } from "./tabs";
 
 const EDGE = 96;
@@ -379,8 +382,7 @@ export function searchScreen(app: App): Screen {
         const shown = Math.round((ch - 4) * 10) / 10;
         track = h("div", { class: "track", style: `top:${railCardTop(ch).toFixed(1)}px;height:${shown}px` });
         (row.items ?? []).forEach((it, i) => {
-          const c = card(it, `res-${row.key}`, !!row.land, w, shown, Math.min(i, 6) * 30);
-          if (!row.land && !c.querySelector(".pc-new")) { const b = watchedBadge(it); if (b) c.insertBefore(b, c.querySelector(".pc-text")); }
+          const c = resultCard(it, row, w, shown, Math.min(i, 6) * 30);
           tiles.push(c); widths.push(w); track.appendChild(c);
         });
       }
@@ -393,6 +395,53 @@ export function searchScreen(app: App): Screen {
       resInner.appendChild(rowEl);
       y += rowPitch(row);
     }
+  }
+
+  function resultCard(it: MediaItem, row: ResultRow, w: number, shown: number, delay: number): HTMLElement {
+    const c = card(it, `res-${row.key}`, !!row.land, w, shown, delay);
+    if (!row.land && !c.querySelector(".pc-new")) { const b = watchedBadge(it); if (b) c.insertBefore(b, c.querySelector(".pc-text")); }
+    return c;
+  }
+
+  // ── card long-press menu (hold OK >= 450 ms / Magic Remote long click) ────────────────
+  let menu: CardMenu | null = null;
+  function openMenu(t: HTMLElement): boolean {
+    const hit = tileOf.get(t);
+    const item = hit ? (hit.view.row.items ?? [])[hit.i] : undefined;
+    if (!hit || !item || menu) return false;
+    menu = openCardMenu({
+      app, host: el, item, place: "grid", card: t,
+      play: (target) => { void play(target); },
+      details: () => { commitRecent(); app.push(detailsScreen(app, item, scale)); },
+      changed: (updated) => {
+        if (!alive) return;
+        // the result list (and the cached search) takes the new state; the card is redrawn in place
+        const list = hit.view.row.items;
+        if (!list || list[hit.i] !== item) return;
+        const next = { ...updated, versions: item.versions, alsoOn: item.alsoOn };
+        list[hit.i] = next;
+        const old = hit.view.tiles[hit.i];
+        if (!old || !old.parentNode) return;
+        const ch = cardH(!!hit.view.row.land);
+        const c = resultCard(next, hit.view.row, hit.view.widths[hit.i], Math.round((ch - 4) * 10) / 10, -1);
+        old.parentNode.replaceChild(c, old);
+        hit.view.tiles[hit.i] = c;
+        tileOf.delete(old);
+        tileOf.set(c, hit);
+        if (focus.element === old) focus.set(c);
+      },
+      closed: () => { menu = null; },
+    });
+    return true;
+  }
+
+  async function play(item: MediaItem): Promise<void> {
+    let target: MediaItem | null = item;
+    if (item.type === "show" && !app.demo) {
+      const api = app.apis().filter((a) => a.kind === item.kind)[0];
+      target = api ? await api.firstEpisode(item).catch(() => null) : null;
+    }
+    if (target && alive) app.push(playerScreen(app, target));
   }
 
   function personTile(p: PersonResult, rowKey: string, i: number): HTMLElement {
@@ -519,7 +568,7 @@ export function searchScreen(app: App): Screen {
   // physical keys (a computer keyboard, the remote's number keys) type anywhere on the screen
   let self: Screen | null = null;
   const onKey = (e: KeyboardEvent) => {
-    if (!self || app.top !== self || imeActive || document.activeElement === input) return;
+    if (!self || app.top !== self || imeActive || menu || document.activeElement === input) return;
     if (e.keyCode === 8) { e.preventDefault(); e.stopPropagation(); setQuery(q.slice(0, -1)); return; }
     const ch = e.key && e.key.length === 1 ? e.key : e.keyCode >= 48 && e.keyCode <= 57 ? String(e.keyCode - 48) : "";
     if (!ch || !TYPABLE.test(ch) || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -547,7 +596,9 @@ export function searchScreen(app: App): Screen {
       const f = focus.element;
       if (f) focus.set(f); else focusKb();
     },
+    longPress: (t: HTMLElement) => openMenu(t),
     action(a: Action, repeat: boolean) {
+      if (menu) return menu.action(a, repeat);
       if (imeActive) {
         if (a === "down" || a === "up" || a === "back" || a === "ok") { endIme(); return true; }
         return true;
@@ -578,7 +629,8 @@ export function searchScreen(app: App): Screen {
         if (a === "ok" && !repeat) {
           const item = (hit.view.row.items ?? [])[hit.i];
           const p = (hit.view.row.people ?? [])[hit.i];
-          if (item) { commitRecent(); app.push(detailsScreen(app, item, scale)); }
+          // a title: OK on key-up opens Details, held >= 450 ms opens the card menu
+          if (item) holdOk.press(() => { if (focus.element === f && !menu) { commitRecent(); app.push(detailsScreen(app, item, scale)); } }, () => { openMenu(f); }, repeat);
           else if (p) openPerson(p);
           return true;
         }
@@ -589,6 +641,7 @@ export function searchScreen(app: App): Screen {
     },
     destroy() {
       alive = false;
+      holdOk.cancel();
       // a tab switch keeps the query (Android restores the tab's state); Back to Home forgets it
       saved = leavingForTab && q ? { query: q, results: groups } : null;
       document.removeEventListener("keydown", onKey, true);

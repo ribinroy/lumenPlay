@@ -229,6 +229,17 @@ export class LibraryPager {
     if (!page.items.length || c.next >= page.total) c.done = true;
   }
 
+  /** A copy changed on its server (watched state from the card menu): its title re-derives. */
+  update(key: string, fn: (it: MediaItem) => MediaItem): void {
+    this.copies.forEach((cs, i) => {
+      const j = cs.findIndex((v) => v.key === key);
+      if (j < 0) return;
+      cs[j] = fn(cs[j]);
+      this.list[i] = asTitle(cs[0], cs);
+    });
+    this.titles = this.list.slice();
+  }
+
   /** Adds [item] as a new title (true) or as another version of an existing one (false). */
   private absorb(item: MediaItem): boolean {
     if (this.seenKeys[item.key]) return false;

@@ -3,7 +3,7 @@
  * playback URLs and progress reports. Mirrors the Android :core JellyfinClient / EmbyAuth.
  */
 import { languageName } from "../engine";
-import { json, qs, request } from "../http";
+import { HttpError, json, qs, request } from "../http";
 import type { MediaInfo, MediaItem, MediaType, ServerKind } from "../model";
 import type { BrowseSort, Library, Page } from "../browse";
 import type { PersonRef, SearchHits } from "../search";
@@ -223,6 +223,12 @@ export class JellyfinApi {
         CanSeek: true,
       }),
     }).catch(() => undefined);
+  }
+
+  /** Mark watched / unwatched (card menu): POST / DELETE /Users/{uid}/PlayedItems/{id}. */
+  async setPlayed(itemId: string, played: boolean): Promise<void> {
+    const res = await request(`${this.cfg.baseUrl}/Users/${this.cfg.userId}/PlayedItems/${itemId}`, { method: played ? "POST" : "DELETE", headers: this.headers() });
+    if (!res.ok) throw new HttpError(res.status, `HTTP ${res.status}`);
   }
 
   image(itemId: string, type: "Primary" | "Backdrop" | "Thumb", tag: string | undefined, maxHeight: number): string | undefined {

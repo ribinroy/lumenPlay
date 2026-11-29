@@ -106,10 +106,16 @@ generated artwork, so web and Android screenshots compare one to one.
 - Search: the 6 × 6 on-screen keyboard (+ space · ⌫ · clear · the TV's own keyboard — no voice
   key, the TV web runtimes have no speech recogniser), recent searches, results across servers
   (Movies / Shows / Episodes / People); a person lists their titles. Number keys type too.
+- Card long-press menu (Android's CardMenu): hold OK ≥ 450 ms (key-down / key-up timing, the
+  TV's auto-repeat ignored) or a Magic Remote long click on a card — Home rails, Movies / Shows
+  grids, Search results, Details' episode cards. Resume / Play · Play from start · Details ·
+  Mark as watched / unwatched on Jellyfin / Emby (`POST` / `DELETE /Users/{uid}/PlayedItems/{id}`,
+  then the rows refresh); on Plex "Mark as watched · Plex is read-only", disabled. A short
+  press still opens Details (on key-up, as on Android). `?demo` changes the demo data only.
 
 ## Known gaps (next steps)
 
-- Not yet ported from Android: OpenSubtitles search, chapters on the scrubber, trick-play thumbnails, card long-press menus.
+- Not yet ported from Android: OpenSubtitles search, chapters on the scrubber, trick-play thumbnails.
 - The ambient glow's blobs rest mid-drift on TVs (Android's Lightweight mode): animating them
   re-rastered the glow every frame (20 fps on webOS 6).
 - MKV and audio-track support vary by TV model/year; the HLS fallback covers files the TV can't

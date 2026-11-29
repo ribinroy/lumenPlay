@@ -2,11 +2,13 @@
 import "./styles.css";
 import "./styles/browse.css";
 import "./styles/settings.css";
+import "./styles/longpress.css";
 import { App } from "./app";
 import { actionOf, platform, registerMediaKeys } from "./platform";
 import { homeScreen } from "./screens/home";
 import { applyLook, settingsScreen } from "./screens/settings";
 import { welcomeScreen } from "./screens/onboarding";
+import { holdOk, isOkKey } from "./ui/hold";
 import { installPointer, pointerKey } from "./ui/pointer";
 import { installScreensaver } from "./screens/screensaver";
 
@@ -40,11 +42,19 @@ document.addEventListener("keydown", (e) => {
   if (!pointerKey(a)) return; // arrows hide the pointer; an Enter doubling a click is dropped
   // TVs don't always set e.repeat: a held key = the same code again within 250 ms
   const now = Date.now();
-  const repeat = e.repeat || (e.keyCode === lastCode && now - lastKey < 250);
+  let repeat = e.repeat || (e.keyCode === lastCode && now - lastKey < 250);
   lastKey = now;
   lastCode = e.keyCode;
+  if (a === "ok") {
+    // hold OK = long press (ui/hold.ts): a keydown with no key-up since is a repeat; after a
+    // long press the held key is swallowed until it comes up
+    const d = holdOk.keyDown();
+    if (d === "drop") return;
+    if (d === "repeat") repeat = true;
+  }
   app.dispatch(a, repeat);
 });
+document.addEventListener("keyup", (e) => { if (isOkKey(e.keyCode)) holdOk.keyUp(); });
 
 // webOS: the app is suspended / resumed by the TV — refresh Home when it comes back
 document.addEventListener("visibilitychange", () => {
