@@ -50,3 +50,13 @@ export function visibleRows(scroll: number, view: number, pitch: number, rows: n
   const last = Math.max(first, Math.min(rows - 1, Math.floor(Math.max(0, scroll + view) / pitch)));
   return { first, lo: Math.max(0, first - buffer), hi: Math.min(rows - 1, last + buffer) };
 }
+
+/**
+ * Keyboard focus under a sticky bar (the Movies / Shows chips, the Search field): scroll
+ * [scroller] at once so [el] starts [pad] px below [bar]. Runs before src/mobile's own reveal,
+ * which then finds the element in view and leaves it. DOM, browser build only.
+ */
+export function clearOfBar(scroller: HTMLElement, el: Element, bar: Element, pad = 8): void {
+  const over = bar.getBoundingClientRect().bottom + pad - el.getBoundingClientRect().top;
+  if (over > 0) scroller.scrollTop -= over;
+}

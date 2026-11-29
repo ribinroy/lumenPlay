@@ -15,7 +15,7 @@ import {
 } from "../browse";
 import { artUrl } from "../demo";
 import { demoBrowse, demoGenres, demoLibraries } from "../demoBrowse";
-import { gridChanged, mobileGrid, visibleRows, type MobileGrid } from "../mobile/grid";
+import { clearOfBar, gridChanged, mobileGrid, visibleRows, type MobileGrid } from "../mobile/grid";
 import { isMobile } from "../mobile/kit";
 import { asWatched, KIND_LABEL, type MediaItem, type ServerKind } from "../model";
 import type { Action } from "../platform";
@@ -157,6 +157,7 @@ export function browseScreen(app: App, kind: BrowseKind): Screen {
     if (BROWSER_BUILD && mg) {
       focusedIndex = i;
       hasFocused = true;
+      if (!fromPointer) clearOfBar(el, f, chips); // keyboard: never under the sticky chips
       if (!exhausted && i >= titles.length - PREFETCH_AHEAD) void loadMore(PAGE);
       return;
     }

@@ -11,6 +11,7 @@ import type { App, Screen } from "../app";
 import { BROWSER_BUILD } from "../buildTarget";
 import { artUrl } from "../demo";
 import { demoSearchSources } from "../demoBrowse";
+import { clearOfBar } from "../mobile/grid";
 import { isMobile } from "../mobile/kit";
 import type { MediaItem, ServerKind } from "../model";
 import type { Action } from "../platform";
@@ -583,6 +584,8 @@ export function searchScreen(app: App): Screen {
     const hit = tileOf.get(f);
     if (!hit) { updateLit(); return; }
     rowMemory[hit.view.row.key] = hit.i;
+    // mobile, keyboard: the row (heading included) never under the sticky search field
+    if (BROWSER_BUILD && isMobile() && !fromPointer) clearOfBar(el, hit.view.el, query);
     const changedRow = activeKey !== hit.view.row.key;
     activeKey = hit.view.row.key;
     if (fromPointer) {
