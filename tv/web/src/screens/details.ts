@@ -1,0 +1,315 @@
+/**
+ * Details, as on Android (details/DetailsScreen.kt) at 2× the dp canvas: full-bleed backdrop
+ * under left + bottom scrims, source line ("PLEX also on Jellyfin"), the title set large and
+ * letter-spaced, meta + tech chips, overview, progress, actions (Resume · Play from start, the
+ * read-only hint for Plex), the version picker when the title is on several servers, the
+ * episodes row of a show, and cast & crew. Play opens the player with the chosen version.
+ */
+import type { App, Screen } from "../app";
+import { artUrl, demoEpisodes } from "../demo";
+import { chipsOf, formatSize, KIND_LABEL, progress, versionTitle, type MediaItem, type Person } from "../model";
+import type { Action } from "../platform";
+import { headerLogo, headerStatus } from "../ui/chrome";
+import { clear, h, serverGlyph } from "../ui/dom";
+import { Focus } from "../ui/focus";
+import { runtime, timeLeft } from "./home";
+import { playerScreen } from "./player";
+
+const EDGE = 96;
+const EPISODE_H = 160; // 80 dp at card size L
+
+export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen {
+  const versions = title.versions && title.versions.length > 1 ? title.versions : [title];
+  let selected = 0;
+  let item: MediaItem = versions[0];
+  let episodes: MediaItem[] = [];
+  let playTarget: MediaItem | null = item.type === "show" ? null : item;
+  let alive = true;
+
+  const backdrop = h("div", { class: "det-backdrop" });
+  const column = h("div", { class: "det-column" });
+  const page = h("div", { class: "det-page" }, column);
+  const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
+  const el = h("div", { class: "screen details-screen" }, backdrop, h("div", { class: "det-scrim-left" }), h("div", { class: "det-scrim-bottom" }),
+    page, headerLogo(), status.el);
+  const focus = new Focus(el, (f) => onFocus(f));
+  const handlers = new Map<HTMLElement, () => void>();
+  let scrollY = 0;
+  let moved = false;
+
+  function setBackdrop(it: MediaItem): void {
+    const src = artUrl(it.backdrop ?? it.poster, 1280, 720);
+    if (!src) return;
+    const img = new Image();
+    img.onload = () => {
+      if (!alive) return;
+      const layer = h("div", { class: "det-bd", style: `background-image:url("${src}")` });
+      backdrop.appendChild(layer);
+      void layer.offsetWidth;
+      layer.classList.add("in");
+      const old = Array.prototype.slice.call(backdrop.children, 0, -1) as HTMLElement[];
+      setTimeout(() => old.forEach((o) => o.parentNode && o.parentNode.removeChild(o)), 420);
+    };
+    img.src = src;
+  }
+
+  /** The page scrolls only as far as needed to show the focused element (never "pivots"). */
+  function onFocus(f: HTMLElement): void {
+    const top = f.offsetTop + offsetIn(f.offsetParent as HTMLElement | null);
+    const bottom = top + f.offsetHeight;
+    const view = 1080 - 48;
+    let y = scrollY;
+    if (bottom - y > view) y = bottom - view;
+    if (top - y < 152) y = Math.max(0, top - 152);
+    if (y !== scrollY) { scrollY = y; page.style.transform = `translate3d(0, ${-y}px, 0)`; page.classList.toggle("scrolled", y > 0); }
+    // a carousel row scrolls just enough to show its focused card
+    const track = f.parentElement;
+    if (track && track.classList.contains("det-track")) {
+      const x = Number(track.getAttribute("data-x") || 0);
+      const left = f.offsetLeft, right = left + f.offsetWidth;
+      let nx = x;
+      if (right - nx > 1920 - EDGE * 2) nx = right - (1920 - EDGE * 2);
+      if (left - nx < 0) nx = left;
+      if (nx !== x) { track.setAttribute("data-x", String(nx)); track.style.transform = `translate3d(${-nx}px, 0, 0)`; }
+    }
+  }
+  function offsetIn(p: HTMLElement | null): number {
+    let y = 0;
+    while (p && p !== page) { y += p.offsetTop; p = p.offsetParent as HTMLElement | null; }
+    return y;
+  }
+
+  function render(keepRole?: string | null): void {
+    handlers.clear();
+    clear(column);
+    const text = h("div", { class: "det-text" });
+    // source line
+    const other = versions.map((v) => v.kind).filter((k) => k !== item.kind)[0];
+    const src = h("div", { class: "det-source" }, h("span", { class: "src", text: KIND_LABEL[item.kind].toUpperCase() }));
+    if (other) src.appendChild(h("span", { class: "det-also" }, "also on", serverGlyph(other, "det-also-mark"), KIND_LABEL[other]));
+    text.appendChild(src);
+    text.appendChild(titleBlock(item));
+    text.appendChild(meta(item));
+    const ov = (item.overview ?? "").trim();
+    if (ov) text.appendChild(h("div", { class: "det-overview", text: ov }));
+    const target = playTarget;
+    if (target && (target.positionMs ?? 0) > 0 && !target.played) {
+      const pos = runtime(target.positionMs) ?? "0m", total = runtime(target.durationMs);
+      text.appendChild(h("div", { class: "det-progress" }, h("span", { class: "prog" }, h("i", { style: `width:${(progress(target) * 100).toFixed(2)}%` })),
+        total ? h("span", { class: "det-pos", text: `${pos} of ${total}` }) : null));
+    }
+    column.appendChild(text);
+    column.appendChild(actions());
+    if (versions.length > 1) column.appendChild(versionPicker());
+    if (episodes.length) column.appendChild(episodeRow());
+    if (item.people && item.people.length) column.appendChild(castRow(item.people.slice(0, 16)));
+    const again = keepRole ? (column.querySelector(`[data-role="${keepRole}"]`) as HTMLElement | null) : null;
+    focus.set(again ?? (column.querySelector(".det-actions [data-row]") as HTMLElement | null) ?? (column.querySelector("[data-row]") as HTMLElement | null));
+  }
+
+  function actions(): HTMLElement {
+    const row = h("div", { class: "det-actions" });
+    const target = playTarget;
+    if (!target) { row.appendChild(h("div", { class: "det-skel-btn" })); return row; }
+    const resumable = (target.positionMs ?? 0) > 0 && !target.played;
+    const label = resumable ? "Resume" : item.type === "show" && target.type === "episode" ? `Play ${episodeCode(target)}`.trim() : "Play";
+    const primary = button(label, PLAY_ICON, resumable ? timeLeft(target) : null, "play");
+    handlers.set(primary, () => play(target, resumable ? target.positionMs ?? 0 : 0));
+    row.appendChild(primary);
+    if (resumable) {
+      const fromStart = button("Play from start", RESTART_ICON, null, "start");
+      handlers.set(fromStart, () => play(target, 0));
+      row.appendChild(fromStart);
+    }
+    if (item.kind === "plex") {
+      // Plex stays read-only: watched state can't be written
+      row.appendChild(h("div", { class: "ro" }, h("div", { class: "ro-dot" }, svg(CHECK_ICON, "ro-check")),
+        h("div", { class: "ro-text" }, h("span", { text: "Mark watched" }), h("span", { text: "Plex is read-only" }))));
+    }
+    return row;
+  }
+
+  function versionPicker(): HTMLElement {
+    const chips = h("div", { class: "det-versions-row" });
+    versions.forEach((v, i) => {
+      const m = v.media;
+      const sub = [KIND_LABEL[v.kind], m && m.container ? m.container.toUpperCase() : null, formatSize(m && m.sizeBytes)].filter(Boolean).join(" · ");
+      const chip = h("div", { class: `vchip${i === selected ? " selected" : ""}`, "data-row": "versions", "data-role": `v${i}` },
+        h("span", { class: "vchip-tile" }, serverGlyph(v.kind, "vchip-glyph")),
+        h("div", { class: "vchip-text" }, h("b", { text: versionTitle(m) }), h("span", { text: sub })),
+        i === selected ? h("span", { class: "vchip-check" }, svg(CHECK_ICON, "vchip-check-glyph")) : null);
+      handlers.set(chip, () => select(i));
+      chips.appendChild(chip);
+    });
+    return h("div", { class: "det-versions" }, h("div", { class: "det-label", text: `VERSION · ${versions.length} AVAILABLE` }), chips);
+  }
+
+  function episodeRow(): HTMLElement {
+    const hh = Math.round(EPISODE_H * cardScale), w = Math.round(hh * 16 / 9);
+    const track = h("div", { class: "det-track", "data-x": "0" });
+    const current = playTarget && playTarget.type === "episode" ? playTarget : item;
+    episodes.forEach((e) => {
+      const art = h("div", { class: "pc-art" });
+      const c = h("div", { class: "pcard", "data-row": "episodes", "data-role": e.key === current.key ? "ep-current" : null, style: `width:${w}px;height:${hh}px` },
+        art, h("div", { class: "pc-scrim" }),
+        h("div", { class: "pc-text" }, h("b", { text: e.title || episodeCode(e) }), h("span", { text: [episodeCode(e), runtime(e.durationMs)].filter(Boolean).join(" · ") })));
+      if (progress(e) > 0) c.appendChild(h("div", { class: "pc-clip" }, h("div", { class: "pc-bar" }, h("i", { style: `width:${(progress(e) * 100).toFixed(2)}%` }))));
+      const src = artUrl(e.still ?? e.thumb ?? e.backdrop, w * 1.1, hh * 1.1);
+      if (src) { const img = new Image(); img.onload = () => { art.style.backgroundImage = `url("${src}")`; art.classList.add("in"); }; img.src = src; }
+      handlers.set(c, () => play(e, (e.positionMs ?? 0) > 0 && !e.played ? e.positionMs ?? 0 : 0));
+      track.appendChild(c);
+    });
+    const season = current.type === "episode" && current.season != null ? `Season ${current.season}` : episodes[0] && episodes[0].season != null ? `Season ${episodes[0].season}` : null;
+    return h("div", { class: "det-episodes" }, h("div", { class: "det-section", text: ["EPISODES", season ? season.toUpperCase() : null].filter(Boolean).join(" · ") }),
+      h("div", { class: "det-track-wrap" }, track));
+  }
+
+  function castRow(people: Person[]): HTMLElement {
+    const track = h("div", { class: "det-track det-cast-track", "data-x": "0" });
+    people.forEach((p) => {
+      const face = h("div", { class: "face" }, h("span", { text: p.name.charAt(0).toUpperCase() }));
+      const src = artUrl(p.photo, 240, 240);
+      if (src) { const img = new Image(); img.onload = () => { face.style.backgroundImage = `url("${src}")`; face.classList.add("photo"); }; img.src = src; }
+      track.appendChild(h("div", { class: "person", "data-row": "cast" }, face, h("b", { text: p.name }), p.role ? h("small", { text: p.role }) : null));
+    });
+    return h("div", { class: "det-cast" }, h("div", { class: "det-section", text: "CAST & CREW" }), h("div", { class: "det-track-wrap" }, track));
+  }
+
+  function select(i: number): void {
+    if (i === selected) return;
+    selected = i;
+    const keep = playTarget;
+    item = versions[i];
+    // the same episode / movie on the other server
+    playTarget = item.type === "show" ? (keep && keep.type === "episode" ? keep : null) : item;
+    setBackdrop(item);
+    render(`v${i}`);
+    if (item.type === "show") void loadEpisodes();
+  }
+
+  async function loadEpisodes(): Promise<void> {
+    if (item.type !== "show" && item.type !== "episode") return;
+    let eps: MediaItem[] = [];
+    try {
+      if (app.demo) eps = demoEpisodes(item);
+      else {
+        const api = app.apis().find((a) => a.kind === item.kind);
+        if (api) {
+          const show = item.type === "show" ? item : { ...item, id: item.seriesId ?? item.id, type: "show" as const };
+          const all = await api.episodes(show);
+          const season = item.type === "episode" ? item.season : (all.find((e) => !e.played) ?? all[0])?.season;
+          eps = all.filter((e) => e.season === season);
+          if (item.type === "show") playTarget = all.find((e) => !e.played) ?? all[0] ?? null;
+        }
+      }
+    } catch { eps = []; }
+    if (!alive) return;
+    if (app.demo && item.type === "show") playTarget = eps[0] ?? null;
+    episodes = eps;
+    // the primary button appears once a show's episodes are known: it takes focus unless the
+    // user has already moved on this page
+    render(moved && focus.element ? focus.element.getAttribute("data-role") : null);
+  }
+
+  async function loadDetails(): Promise<void> {
+    if (app.demo) return;
+    const api = app.apis().find((a) => a.kind === item.kind);
+    if (!api) return;
+    try {
+      const full = await api.item(item.id);
+      if (!full || !alive) return;
+      // keep what the row knew (resume point, versions); add people, media, overview
+      item = { ...item, people: full.people ?? item.people, media: full.media ?? item.media, overview: item.overview ?? full.overview, genres: item.genres ?? full.genres };
+      versions[selected] = item;
+      if (item.type !== "show") playTarget = { ...item };
+      render(moved && focus.element ? focus.element.getAttribute("data-role") : null);
+    } catch { /* the row's data is enough */ }
+  }
+
+  function play(target: MediaItem, positionMs: number): void {
+    app.push(playerScreen(app, { ...target, positionMs }));
+  }
+
+  setBackdrop(item);
+  render();
+  void loadDetails();
+  void loadEpisodes();
+
+  return {
+    el,
+    enter() { if (!focus.element) render(); },
+    action(a: Action) {
+      if (a === "left" || a === "right" || a === "up" || a === "down") { moved = true; focus.move(a); return true; }
+      if (a === "ok" || a === "play") {
+        const f = focus.element;
+        if (f) handlers.get(f)?.();
+        return true;
+      }
+      return false;
+    },
+    destroy() { alive = false; status.destroy(); },
+  };
+}
+
+// ── pieces ───────────────────────────────────────────────────────────────────────────────
+
+const PLAY_ICON = '<path d="M7 4.5V19.5L20 12Z" fill="currentColor"/>';
+const RESTART_ICON = '<path d="M6.2 6.7A8.5 8.5 0 1 1 3.6 12.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M3.5 4V9H8.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>';
+const CHECK_ICON = '<path d="M4.5 12.5L9 17L19.5 6.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>';
+
+function svg(inner: string, cls: string): SVGSVGElement {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 24 24");
+  s.setAttribute("class", cls);
+  s.innerHTML = inner;
+  return s;
+}
+
+/** LumenButton with an icon and an optional "· 1h 06m left". */
+function button(text: string, icon: string, sub: string | null, role: string): HTMLElement {
+  return h("div", { class: "lumen-btn with-icon", "data-row": "actions", "data-role": role }, svg(icon, "btn-icon"), h("span", { text }),
+    sub ? h("span", { class: "btn-sub", text: `· ${sub}` }) : null);
+}
+
+function episodeCode(item: MediaItem): string {
+  if (item.season != null && item.episode != null) return `S${item.season} · E${item.episode}`;
+  return item.episode != null ? `E${item.episode}` : "";
+}
+
+/** The title set like the mock's "DUNE / PART TWO": large, letter-spaced, the rest under it. */
+function titleBlock(item: MediaItem): HTMLElement {
+  let main = item.title, sub: string | null = null;
+  if (item.type === "episode") { main = item.seriesTitle ?? item.title; sub = [episodeCode(item) || null, item.title].filter(Boolean).join("  ·  "); }
+  else { const i = item.title.indexOf(": "); if (i > 0) { main = item.title.slice(0, i); sub = item.title.slice(i + 2); } }
+  const upper = main.toUpperCase();
+  const [size, spacing] = upper.length <= 6 ? [100, 26] : upper.length <= 10 ? [84, 12] : upper.length <= 16 ? [68, 4] : [56, 0];
+  const wrap = h("div", { class: "det-title" },
+    h("div", { class: "det-title-main", text: upper, style: `font-size:${size}px;letter-spacing:${spacing}px` }));
+  if (sub) {
+    const track = sub.length <= 12 ? 18 : sub.length <= 24 ? 8 : 3;
+    wrap.appendChild(h("div", { class: "det-title-sub", text: sub.toUpperCase(), style: `letter-spacing:${track}px` }));
+  }
+  return wrap;
+}
+
+function meta(item: MediaItem): HTMLElement {
+  const parts = [item.year ? String(item.year) : null, runtime(item.durationMs), item.rating ?? null, item.genres && item.genres.length ? item.genres.slice(0, 2).join(", ") : null]
+    .filter((x): x is string => !!x);
+  const row = h("div", { class: "det-meta" });
+  parts.forEach((p, i) => { if (i > 0) row.appendChild(h("span", { class: "dot", text: "·" })); row.appendChild(h("span", { text: p })); });
+  const chips = chipsOf(item.media).length ? chipsOf(item.media) : item.chips && item.chips.length ? item.chips : item.media && item.media.resolution ? [item.media.resolution] : [];
+  if (chips.length) {
+    const c = h("span", { class: "det-chips" });
+    chips.forEach((t) => c.appendChild(h("span", { class: "chip-t", text: t })));
+    row.appendChild(c);
+  }
+  return row;
+}
+
+function demoUsers() {
+  return [
+    { kind: "plex" as const, baseUrl: "", token: "", machineId: "", serverName: "Home Server", userName: "Alex" },
+    { kind: "jellyfin" as const, baseUrl: "", token: "", userId: "", serverId: "", serverName: "Media Room", userName: "Alex" },
+  ];
+}
+

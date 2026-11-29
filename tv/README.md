@@ -1,0 +1,104 @@
+# LumenPlay for LG and Samsung TVs
+
+One web app (`web/`) packaged twice: `lg-webos/` (LG webOS `.ipk`) and `samsung-tizen/`
+(Samsung Tizen `.wgt`). Both TVs run web apps in their own Chromium-based runtime, so one
+codebase covers both. The per-TV differences live in `web/src/platform.ts` (Back key, media
+keys, exit) and `web/src/engine.ts` (player: `<video>` on LG, Samsung's native **AVPlay** on
+Tizen, whose `<video>` handles MKV / multi-audio files poorly).
+
+```
+tv/
+├── web/             the app: TypeScript, no framework, Vite → one classic script + CSS (~60 KB)
+│   ├── src/api/     Plex (PIN, read-only) · Jellyfin / Emby (Quick Connect / password, progress sync)
+│   ├── src/library.ts   merged Home rows, de-duplicated by IMDb / TMDb / TVDb ids
+│   ├── src/screens/     first run · Home · player · Settings
+│   ├── src/engine.ts    playback: HTML5 <video> (LG, browsers) / AVPlay (Samsung)
+│   └── test/        vitest (parsers, merge, focus, keys, store)
+├── lg-webos/        appinfo.json + icons
+├── samsung-tizen/   config.xml + icon
+└── scripts/package.mjs   stages tv/build/<tv>/ and calls the TV's CLI when installed
+```
+
+## Why this layout (and not `android/ lg/ samsung/`)
+
+- The Android app stays at the repo root (`app/`, `core/`): moving it would churn CI, Gradle
+  paths and docs, and break another agent's work in flight, for no gain.
+- LG and Samsung would be two copies of the same web app. One `web/` app + two thin manifest
+  folders keeps a single codebase, with a folder per TV only for what really differs.
+- Route: **TypeScript port of the core logic** (CLAUDE.md "route 2"). Kotlin Multiplatform
+  `:core` → JS would mean refactoring the Android core (OkHttp → Ktor, DataStore…) first, a
+  risk to the shipping app; the TV app needs only a slice of it (sign-in, Home rows, playback,
+  progress). The parsers mirror `:core` and are unit-tested against the same field names.
+
+## Run it
+
+```bash
+cd tv/web
+npm install
+npm run dev            # http://localhost:5173/?demo — fictional titles, arrow keys + Enter + Esc
+npm test               # unit tests
+npm run build          # dist/: index.html + app.js + style.css + fonts
+```
+
+Preview options (demo only): `?demo&screen=welcome` (first run), `?demo&keys=down,right,ok`
+(replays remote keys), `?still` (no transitions, for screenshots).
+
+## Package and install
+
+**LG (webOS 5+, 2020 TVs on):**
+1. `npm i -g @webos-tools/cli` (LG's `ares-*` tools).
+2. On the TV: install **Developer Mode** from the LG Content Store, sign in with an LG developer
+   account, turn on Dev Mode + Key Server (the session lasts ~50 h, then renew in the app).
+3. `ares-setup-device` (add the TV's IP, passphrase from the Dev Mode app).
+4. `cd tv/web && npm run package:webos` → `tv/build/com.ribin.lumenplay_0.1.0_all.ipk`
+5. `ares-install -d <tv> tv/build/com.ribin.lumenplay_0.1.0_all.ipk && ares-launch -d <tv> com.ribin.lumenplay`
+
+**Samsung (Tizen 5+, 2019 TVs on):**
+1. Install Tizen Studio + the TV extensions; in the Certificate Manager create a **Samsung**
+   certificate profile (author + distributor; the distributor certificate must include the TV's
+   DUID) named `LumenPlay` (or set `TIZEN_PROFILE`).
+2. On the TV: Apps → type `12345` → Developer mode **On**, enter the Mac's IP, restart the TV.
+3. `sdb connect <tv-ip>`
+4. `cd tv/web && npm run package:tizen` → `tv/build/tizen/LumenPlay.wgt`
+5. `tizen install -n LumenPlay.wgt -t <tv>` and launch it from Apps.
+
+## What works
+
+The screens follow the Android app's layout (its 960×540 dp canvas at exactly 2×, LumenColors,
+Manrope, the same copy and focus behaviour). `?demo` carries the Android demo catalogue and its
+generated artwork, so web and Android screenshots compare one to one.
+
+- First run: Welcome (poster wall, Plex / Jellyfin / Emby cards that highlight in place), then the
+  Plex + Jellyfin code panes side by side — Plex PIN at plex.tv/link, Jellyfin Quick Connect on a
+  server found on the network (server chip → found servers or a typed address); Emby: address +
+  user + password sheet (password never stored).
+- Home: header (logo · top nav · status), details block following the focused card, left-anchored
+  carousels (Continue Watching from all servers, Up Next, Recently Added, Movies), per-row focus
+  memory, 1.1× card zoom with a white rim, source-mark stacks, NEW tags, ambient colour.
+- Details: backdrop, set title, meta + chips, Resume / Play from start, Plex read-only hint,
+  version picker (every copy Home knows), episodes row, cast & crew. OK on a card opens it; the
+  remote's Play key plays at once.
+- Player: the TV's own pipeline — `<video>` on LG, AVPlay on Samsung (the Tizen package loads
+  `$WEBAPIS/webapis/webapis.js`; the page turns transparent over AVPlay's video plane) — HEVC /
+  HDR / Dolby audio decoded by the TV. Direct play first; if the TV can't open the file, the
+  server's HLS transcode. Android's control panel: scrubber, times, audio / subtitle / sleep chips,
+  −10 · play / pause · +30, "Playing from …"; Audio | Subtitles picker (tracks the TV's pipeline
+  exposes) and the sleep timer.
+- Progress / watched sync to Jellyfin and Emby (Settings toggle, default on). **Plex stays
+  read-only**, like the Android app.
+- Settings: section nav; Servers (a tab per server, account, address, read-only badge, sync
+  toggle, sign out with a confirm press, connect), Display → card size, About.
+
+## Known gaps (next steps)
+
+- Not yet ported from Android: Movies / Shows grids, Search, the screensaver, Home-row settings,
+  OpenSubtitles search, chapters on the scrubber, trick-play thumbnails, card long-press menus.
+- The ambient glow's blobs rest mid-drift on TVs (Android's Lightweight mode): animating them
+  re-rastered the glow every frame (20 fps on webOS 6).
+- MKV and audio-track support vary by TV model/year; the HLS fallback covers files the TV can't
+  open. Track switching works only where the TV's pipeline exposes tracks.
+- Tokens are in the app's web storage (no Keystore on TV web runtimes); the packaged app's
+  origin is private to it.
+- Image and stream URLs carry the token in the query (`<img>` / `<video>` can't send headers).
+- CORS: Jellyfin / Emby / Plex servers and plex.tv answer cross-origin requests from the
+  packaged app (file:// origin); a reverse proxy in front of a server must pass CORS headers.

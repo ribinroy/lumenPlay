@@ -1,0 +1,200 @@
+/**
+ * Playback engines. LG webOS (and browsers): the HTML5 <video> element on the TV's media
+ * pipeline. Samsung Tizen: AVPlay (`webapis.avplay`) — Samsung's native player, which opens MKV,
+ * multi-audio files and HEVC / HDR far more reliably than Tizen's <video>. The player screen
+ * only talks to [Engine].
+ */
+export interface EngineEvents {
+  onPlaying(): void;
+  onPause(): void;
+  onTime(): void;
+  onEnded(): void;
+  /** [beforeStart] = the stream never played (the player then tries the HLS fallback). */
+  onError(beforeStart: boolean): void;
+}
+
+export interface Engine {
+  readonly el: HTMLElement;
+  readonly name: "html5" | "avplay";
+  load(url: string, startMs: number): void;
+  play(): void;
+  pause(): void;
+  seek(ms: number): void;
+  positionMs(): number;
+  /** 0 when unknown yet. */
+  durationMs(): number;
+  paused(): boolean;
+  /** Audio / subtitle tracks the TV's pipeline exposes (may be empty: then no switching). */
+  tracks(kind: "audio" | "text"): Track[];
+  /** Select a track ([id] null = subtitles off). */
+  selectTrack(kind: "audio" | "text", id: string | null): void;
+  destroy(): void;
+}
+
+export interface Track { id: string; label: string; tag?: string; selected: boolean }
+
+type VideoWithTracks = HTMLVideoElement & { audioTracks?: { length: number; [i: number]: { id: string; label: string; language: string; enabled: boolean } } };
+
+const LANG: Record<string, string> = { en: "English", eng: "English", de: "German", deu: "German", ger: "German", fr: "French", fra: "French", fre: "French", es: "Spanish", spa: "Spanish", it: "Italian", ita: "Italian", ja: "Japanese", jpn: "Japanese", hi: "Hindi", hin: "Hindi", ta: "Tamil", tam: "Tamil", ml: "Malayalam", mal: "Malayalam", te: "Telugu", tel: "Telugu", nl: "Dutch", nld: "Dutch", pt: "Portuguese", por: "Portuguese", ru: "Russian", rus: "Russian", ko: "Korean", kor: "Korean", zh: "Chinese", zho: "Chinese", chi: "Chinese" };
+/** "eng" → "English" (unknown codes upper-cased). Pure. */
+export function languageName(code: string | undefined): string {
+  if (!code) return "Unknown";
+  return LANG[code.toLowerCase()] ?? (code.length <= 3 ? code.toUpperCase() : code);
+}
+
+// ── HTML5 <video> ───────────────────────────────────────────────────────────────────────────
+
+export function html5Engine(ev: EngineEvents, poster?: string): Engine {
+  const v = document.createElement("video");
+  v.className = "video";
+  v.preload = "auto";
+  if (poster) v.poster = poster;
+  let started = false;
+  let startAt = 0;
+  v.addEventListener("loadedmetadata", () => {
+    const d = v.duration * 1000;
+    if (startAt > 0 && (!isFinite(d) || startAt < d - 30_000) && v.currentTime < 1) v.currentTime = startAt / 1000;
+  });
+  v.addEventListener("playing", () => { started = true; ev.onPlaying(); });
+  v.addEventListener("pause", () => ev.onPause());
+  v.addEventListener("timeupdate", () => ev.onTime());
+  v.addEventListener("ended", () => ev.onEnded());
+  v.addEventListener("error", () => ev.onError(!started));
+  return {
+    el: v,
+    name: "html5",
+    load(url, startMs) { startAt = startMs; started = false; v.src = url; v.load(); void v.play().catch(() => undefined); },
+    play() { void v.play().catch(() => undefined); },
+    pause() { v.pause(); },
+    seek(ms) { v.currentTime = ms / 1000; },
+    positionMs() { return v.currentTime * 1000; },
+    durationMs() { return isFinite(v.duration) ? v.duration * 1000 : 0; },
+    paused() { return v.paused; },
+    tracks(kind) {
+      const out: Track[] = [];
+      if (kind === "audio") {
+        const at = (v as VideoWithTracks).audioTracks;
+        if (at) for (let i = 0; i < at.length; i++) out.push({ id: String(i), label: at[i].label || languageName(at[i].language), selected: at[i].enabled });
+      } else {
+        for (let i = 0; i < v.textTracks.length; i++) {
+          const t = v.textTracks[i];
+          if (t.kind === "subtitles" || t.kind === "captions") out.push({ id: String(i), label: t.label || languageName(t.language), selected: t.mode === "showing" });
+        }
+      }
+      return out;
+    },
+    selectTrack(kind, id) {
+      if (kind === "audio") {
+        const at = (v as VideoWithTracks).audioTracks;
+        if (at) for (let i = 0; i < at.length; i++) at[i].enabled = String(i) === id;
+      } else for (let i = 0; i < v.textTracks.length; i++) v.textTracks[i].mode = String(i) === id ? "showing" : "disabled";
+    },
+    destroy() { v.pause(); v.removeAttribute("src"); v.load(); },
+  };
+}
+
+// ── Samsung AVPlay ──────────────────────────────────────────────────────────────────────────
+
+/** The subset of `webapis.avplay` used here (Samsung TV Web API). */
+export interface AvPlay {
+  open(url: string): void;
+  close(): void;
+  prepareAsync(ok: () => void, fail: (e: unknown) => void): void;
+  play(): void;
+  pause(): void;
+  stop(): void;
+  seekTo(ms: number, ok?: () => void, fail?: (e: unknown) => void): void;
+  getCurrentTime(): number;
+  getDuration(): number;
+  getState(): "NONE" | "IDLE" | "READY" | "PLAYING" | "PAUSED";
+  setDisplayRect(x: number, y: number, w: number, h: number): void;
+  setDisplayMethod?(m: string): void;
+  setListener(l: Record<string, (...a: unknown[]) => void>): void;
+  getTotalTrackInfo?(): Array<{ type: string; index: number; extra_info: string }>;
+  setSelectTrack?(type: string, index: number): void;
+  setSilentSubtitle?(on: boolean): void;
+}
+
+export function avplayApi(win: unknown = window): AvPlay | null {
+  const w = win as { webapis?: { avplay?: AvPlay } };
+  return w.webapis?.avplay ?? null;
+}
+
+/**
+ * AVPlay draws on a hardware plane behind the page; the <object type="application/avplayer">
+ * marks where. [rect] maps the 1920×1080 stage to the screen's real pixels.
+ */
+export function avplayEngine(av: AvPlay, ev: EngineEvents, rect: () => [number, number, number, number]): Engine {
+  const obj = document.createElement("object");
+  obj.setAttribute("type", "application/avplayer");
+  obj.className = "video avplayer";
+  let started = false;
+  let isPaused = false;
+  let pos = 0;
+  let ticker: ReturnType<typeof setInterval> | undefined;
+  let audioSel = -1;
+  let textSel: string | null = null;
+
+  const listener = {
+    onbufferingcomplete: () => undefined,
+    oncurrentplaytime: (t: unknown) => { pos = Number(t) || pos; ev.onTime(); },
+    onstreamcompleted: () => { try { av.stop(); } catch { /* */ } ev.onEnded(); },
+    onerror: () => ev.onError(!started),
+    onevent: () => undefined,
+  };
+
+  function start(startMs: number): void {
+    av.prepareAsync(() => {
+      try {
+        const [x, y, w, h] = rect();
+        av.setDisplayRect(x, y, w, h);
+        av.setDisplayMethod?.("PLAYER_DISPLAY_MODE_LETTER_BOX");
+        const go = () => { av.play(); started = true; isPaused = false; ev.onPlaying(); };
+        if (startMs > 0) av.seekTo(startMs, go, go); else go();
+        if (ticker) clearInterval(ticker);
+        ticker = setInterval(() => ev.onTime(), 500);
+      } catch { ev.onError(!started); }
+    }, () => ev.onError(true));
+  }
+
+  return {
+    el: obj,
+    name: "avplay",
+    load(url, startMs) {
+      started = false;
+      pos = startMs;
+      try { av.stop(); av.close(); } catch { /* fresh player */ }
+      try { av.open(url); av.setListener(listener); start(startMs); } catch { ev.onError(true); }
+    },
+    play() { try { av.play(); isPaused = false; ev.onPlaying(); } catch { /* */ } },
+    pause() { try { av.pause(); isPaused = true; ev.onPause(); } catch { /* */ } },
+    seek(ms) { pos = ms; try { av.seekTo(Math.max(0, Math.round(ms))); } catch { /* */ } },
+    positionMs() { try { return av.getCurrentTime() || pos; } catch { return pos; } },
+    durationMs() { try { return av.getDuration() || 0; } catch { return 0; } },
+    paused() { return isPaused; },
+    tracks(kind) {
+      const want = kind === "audio" ? "AUDIO" : "TEXT";
+      try {
+        return (av.getTotalTrackInfo?.() ?? []).filter((t) => t.type === want).map((t, i) => {
+          let info: Record<string, string> = {};
+          try { info = JSON.parse(t.extra_info) as Record<string, string>; } catch { /* plain */ }
+          const lang = languageName(info.language || info.track_lang);
+          return { id: String(t.index), label: lang, tag: info.fourCC ? String(info.fourCC).toUpperCase() : undefined, selected: kind === "audio" ? (audioSel < 0 ? i === 0 : t.index === audioSel) : String(t.index) === textSel };
+        });
+      } catch { return []; }
+    },
+    selectTrack(kind, id) {
+      try {
+        if (kind === "audio" && id != null) { av.setSelectTrack?.("AUDIO", Number(id)); audioSel = Number(id); }
+        else if (kind === "text") {
+          if (id == null) { av.setSilentSubtitle?.(true); textSel = null; } else { av.setSilentSubtitle?.(false); av.setSelectTrack?.("TEXT", Number(id)); textSel = id; }
+        }
+      } catch { /* not on this model */ }
+    },
+    destroy() {
+      if (ticker) clearInterval(ticker);
+      try { av.stop(); } catch { /* */ }
+      try { av.close(); } catch { /* */ }
+    },
+  };
+}

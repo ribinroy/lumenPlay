@@ -1,0 +1,266 @@
+/**
+ * Jellyfin + Emby (same REST API): Quick Connect (Jellyfin) / user + password (Emby), Home rows,
+ * playback URLs and progress reports. Mirrors the Android :core JellyfinClient / EmbyAuth.
+ */
+import { languageName } from "../engine";
+import { json, qs, request } from "../http";
+import type { MediaInfo, MediaItem, MediaType, ServerKind } from "../model";
+import type { JellyfinLikeConfig } from "../store";
+
+export const TICKS_PER_MS = 10_000;
+
+export interface Identity { product: string; version: string; deviceName: string; deviceId: string }
+
+/** `X-Emby-Authorization: MediaBrowser Client="…", Device="…", DeviceId="…", Version="…"[, Token="…"]`. */
+export function authorization(id: Identity, token?: string): string {
+  const clean = (v: string) => v.replace(/"/g, "").replace(/,/g, " ").replace(/\n/g, " ").trim();
+  const parts = [`Client="${clean(id.product)}"`, `Device="${clean(id.deviceName)}"`, `DeviceId="${clean(id.deviceId)}"`, `Version="${clean(id.version)}"`];
+  if (token) parts.push(`Token="${clean(token)}"`);
+  return "MediaBrowser " + parts.join(", ");
+}
+
+export interface PublicInfo { id: string; name: string; product: string; version: string }
+
+/** GET /System/Info/Public (no auth) → which server answered. */
+export async function publicInfo(baseUrl: string, id: Identity): Promise<PublicInfo> {
+  const o = await json<Record<string, unknown>>(`${baseUrl}/System/Info/Public`, { headers: { "X-Emby-Authorization": authorization(id) }, timeoutMs: 6000 });
+  return {
+    id: String(o.Id ?? ""),
+    name: String(o.ServerName ?? "Server"),
+    product: String(o.ProductName ?? ""),
+    version: String(o.Version ?? ""),
+  };
+}
+
+/** Emby says "Emby Server"; Jellyfin says "Jellyfin Server" (older ones: no ProductName, version 10.x). */
+export function isEmby(info: PublicInfo): boolean {
+  if (/jellyfin/i.test(info.product)) return false;
+  if (/emby/i.test(info.product)) return true;
+  return !/^10\./.test(info.version);
+}
+
+export interface QuickConnect { secret: string; code: string }
+
+export async function quickConnectInitiate(baseUrl: string, id: Identity): Promise<QuickConnect> {
+  const headers = { "X-Emby-Authorization": authorization(id) };
+  let res = await request(`${baseUrl}/QuickConnect/Initiate`, { method: "POST", headers });
+  if (res.status === 404 || res.status === 405) res = await request(`${baseUrl}/QuickConnect/Initiate`, { headers }); // older servers: GET
+  if (res.status === 401) throw new Error("Quick Connect is turned off on this server (Dashboard → Quick Connect).");
+  if (!res.ok) throw new Error(`Quick Connect failed (HTTP ${res.status}).`);
+  const o = (await res.json()) as Record<string, unknown>;
+  if (!o.Secret || !o.Code) throw new Error("Quick Connect: unexpected answer.");
+  return { secret: String(o.Secret), code: String(o.Code) };
+}
+
+/** true once the user approved the code on another device. */
+export async function quickConnectApproved(baseUrl: string, id: Identity, secret: string): Promise<boolean> {
+  const o = await json<Record<string, unknown>>(`${baseUrl}/QuickConnect/Connect${qs({ secret })}`, { headers: { "X-Emby-Authorization": authorization(id) } });
+  return o.Authenticated === true;
+}
+
+export interface SignIn { token: string; userId: string; userName: string; serverId: string }
+
+function signInFrom(o: Record<string, unknown>): SignIn {
+  const user = (o.User ?? {}) as Record<string, unknown>;
+  const token = String(o.AccessToken ?? "");
+  if (!token) throw new Error("Sign-in: no token in the answer.");
+  return { token, userId: String(user.Id ?? ""), userName: String(user.Name ?? "User"), serverId: String(o.ServerId ?? user.ServerId ?? "") };
+}
+
+export async function authenticateWithQuickConnect(baseUrl: string, id: Identity, secret: string): Promise<SignIn> {
+  const o = await json<Record<string, unknown>>(`${baseUrl}/Users/AuthenticateWithQuickConnect`, {
+    method: "POST",
+    headers: { "X-Emby-Authorization": authorization(id), "Content-Type": "application/json" },
+    body: JSON.stringify({ Secret: secret }),
+  });
+  return signInFrom(o);
+}
+
+/** Emby (no Quick Connect): user name + password, used once and never stored. */
+export async function authenticateByName(baseUrl: string, id: Identity, user: string, password: string): Promise<SignIn> {
+  const res = await request(`${baseUrl}/Users/AuthenticateByName`, {
+    method: "POST",
+    headers: { "X-Emby-Authorization": authorization(id), "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ Username: user, Pw: password }),
+  });
+  if (res.status === 401) throw new Error("Wrong user name or password.");
+  if (!res.ok) throw new Error(`Sign-in failed (HTTP ${res.status}).`);
+  return signInFrom((await res.json()) as Record<string, unknown>);
+}
+
+const FIELDS = "Overview,Genres,ProviderIds,MediaSources,OfficialRating,DateCreated,UserData,PrimaryImageAspectRatio";
+
+/** A signed-in Jellyfin / Emby server. */
+export class JellyfinApi {
+  readonly kind: ServerKind;
+  constructor(readonly cfg: JellyfinLikeConfig, private id: Identity) { this.kind = cfg.kind; }
+
+  private headers(extra: Record<string, string> = {}): Record<string, string> {
+    return { "X-Emby-Authorization": authorization(this.id, this.cfg.token), "X-Emby-Token": this.cfg.token, ...extra };
+  }
+
+  private get<T>(path: string, params: Record<string, string | number | boolean | undefined> = {}): Promise<T> {
+    return json<T>(`${this.cfg.baseUrl}/${path}${qs(params)}`, { headers: this.headers() });
+  }
+
+  private items(o: unknown): MediaItem[] {
+    const arr = Array.isArray(o) ? o : ((o as Record<string, unknown>)?.Items as unknown[]) ?? [];
+    return arr.map((x) => parseItem(x as Record<string, unknown>, this.cfg)).filter((x): x is MediaItem => x !== null);
+  }
+
+  async resume(limit = 24): Promise<MediaItem[]> {
+    return this.items(await this.get(`Users/${this.cfg.userId}/Items/Resume`, { Limit: limit, Fields: FIELDS, MediaTypes: "Video", EnableImageTypes: "Primary,Backdrop,Thumb" }));
+  }
+
+  async nextUp(limit = 24): Promise<MediaItem[]> {
+    return this.items(await this.get("Shows/NextUp", { UserId: this.cfg.userId, Limit: limit, Fields: FIELDS, EnableResumable: false }));
+  }
+
+  async latest(limit = 30): Promise<MediaItem[]> {
+    return this.items(await this.get(`Users/${this.cfg.userId}/Items/Latest`, { Limit: limit, Fields: FIELDS, IncludeItemTypes: "Movie,Series" }));
+  }
+
+  async movies(limit = 60): Promise<MediaItem[]> {
+    return this.items(await this.get(`Users/${this.cfg.userId}/Items`, { Recursive: true, IncludeItemTypes: "Movie", SortBy: "DateCreated", SortOrder: "Descending", Limit: limit, Fields: FIELDS }));
+  }
+
+  async item(itemId: string): Promise<MediaItem | null> {
+    return parseItem(await this.get<Record<string, unknown>>(`Users/${this.cfg.userId}/Items/${itemId}`, { Fields: FIELDS + ",People,MediaStreams" }), this.cfg);
+  }
+
+  /** A show: its first unwatched episode (else the first one). */
+  async firstEpisode(show: MediaItem): Promise<MediaItem | null> {
+    const eps = await this.episodes(show);
+    return eps.find((e) => !e.played) ?? eps[0] ?? null;
+  }
+
+  /** Every episode of a show (Details' episodes row). */
+  async episodes(show: MediaItem): Promise<MediaItem[]> {
+    return this.items(await this.get(`Shows/${show.id}/Episodes`, { UserId: this.cfg.userId, Fields: FIELDS, IsMissing: false }));
+  }
+
+  /** Direct play: the original file (the TV decodes HEVC / HDR / E-AC3 natively). */
+  directUrl(item: MediaItem): string {
+    return `${this.cfg.baseUrl}/Videos/${item.id}/stream${qs({ static: true, MediaSourceId: item.mediaSourceId ?? item.id, api_key: this.cfg.token })}`;
+  }
+
+  /** Fallback when the TV can't open the file (container / codec): the server's HLS transcode. */
+  hlsUrl(item: MediaItem, playSessionId: string): string {
+    return `${this.cfg.baseUrl}/Videos/${item.id}/master.m3u8${qs({
+      MediaSourceId: item.mediaSourceId ?? item.id,
+      PlaySessionId: playSessionId,
+      DeviceId: this.id.deviceId,
+      VideoCodec: "h264,hevc",
+      AudioCodec: "aac,ac3,eac3",
+      TranscodingMaxAudioChannels: 6,
+      SegmentContainer: "ts",
+      MinSegments: 1,
+      BreakOnNonKeyFrames: true,
+      api_key: this.cfg.token,
+    })}`;
+  }
+
+  /** Progress reports (only when Settings → Sync progress is on). */
+  async report(event: "start" | "progress" | "stop", item: MediaItem, positionMs: number, paused: boolean, playSessionId: string, method: "DirectPlay" | "Transcode"): Promise<void> {
+    const path = event === "start" ? "Sessions/Playing" : event === "progress" ? "Sessions/Playing/Progress" : "Sessions/Playing/Stopped";
+    await request(`${this.cfg.baseUrl}/${path}`, {
+      method: "POST",
+      headers: this.headers({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        ItemId: item.id,
+        MediaSourceId: item.mediaSourceId ?? item.id,
+        PlaySessionId: playSessionId,
+        PositionTicks: Math.round(positionMs * TICKS_PER_MS),
+        IsPaused: paused,
+        PlayMethod: method,
+        CanSeek: true,
+      }),
+    }).catch(() => undefined);
+  }
+
+  image(itemId: string, type: "Primary" | "Backdrop" | "Thumb", tag: string | undefined, maxHeight: number): string | undefined {
+    if (!tag) return undefined;
+    return `${this.cfg.baseUrl}/Items/${itemId}/Images/${type}${qs({ maxHeight, tag, quality: 90 })}`;
+  }
+}
+
+/** BaseItemDto → MediaItem (null for types the TV app doesn't show). Pure: unit-tested. */
+export function parseItem(o: Record<string, unknown>, cfg: Pick<JellyfinLikeConfig, "kind" | "baseUrl" | "serverId" | "serverName">): MediaItem | null {
+  const id = o.Id as string | undefined;
+  if (!id) return null;
+  const t = String(o.Type ?? "");
+  const type: MediaType = t === "Movie" ? "movie" : t === "Episode" ? "episode" : t === "Series" ? "show" : t === "Season" ? "season" : "other";
+  if (type === "other" || type === "season") return null;
+  const tags = (o.ImageTags ?? {}) as Record<string, string>;
+  const backdrops = (o.BackdropImageTags ?? []) as string[];
+  const parentBackdrops = (o.ParentBackdropImageTags ?? []) as string[];
+  const user = (o.UserData ?? {}) as Record<string, unknown>;
+  const providers: Record<string, string> = {};
+  const p = (o.ProviderIds ?? {}) as Record<string, string>;
+  for (const k of Object.keys(p)) if (p[k]) providers[k.toLowerCase()] = String(p[k]);
+  const img = (itemId: string | undefined, kind: string, tag: string | undefined, h: number) =>
+    itemId && tag ? `${cfg.baseUrl}/Items/${itemId}/Images/${kind}${qs({ maxHeight: h, tag, quality: 90 })}` : undefined;
+  const seriesId = o.SeriesId as string | undefined;
+  const ticks = (o.RunTimeTicks as number | undefined) ?? undefined;
+  const pos = (user.PlaybackPositionTicks as number | undefined) ?? undefined;
+  const sources = (o.MediaSources ?? []) as Record<string, unknown>[];
+  const last = user.LastPlayedDate ? Date.parse(String(user.LastPlayedDate)) : undefined;
+  const added = o.DateCreated ? Date.parse(String(o.DateCreated)) : undefined;
+  return {
+    key: `${cfg.kind}:${cfg.serverId}:${id}`,
+    kind: cfg.kind,
+    serverId: cfg.serverId,
+    serverName: cfg.serverName,
+    id,
+    type,
+    title: String(o.Name ?? ""),
+    seriesTitle: (o.SeriesName as string | undefined) ?? undefined,
+    seriesId,
+    season: (o.ParentIndexNumber as number | undefined) ?? undefined,
+    episode: (o.IndexNumber as number | undefined) ?? undefined,
+    year: (o.ProductionYear as number | undefined) ?? undefined,
+    overview: (o.Overview as string | undefined) ?? undefined,
+    rating: (o.OfficialRating as string | undefined) ?? undefined,
+    genres: (o.Genres as string[] | undefined) ?? undefined,
+    durationMs: ticks ? Math.round(ticks / TICKS_PER_MS) : undefined,
+    positionMs: pos ? Math.round(pos / TICKS_PER_MS) : undefined,
+    lastPlayedAt: last && !isNaN(last) ? last : undefined,
+    addedAt: added && !isNaN(added) ? added : undefined,
+    played: user.Played === true,
+    poster: type === "episode"
+      ? img(seriesId, "Primary", o.SeriesPrimaryImageTag as string | undefined, 420) ?? img(id, "Primary", tags.Primary, 420)
+      : img(id, "Primary", tags.Primary, 420),
+    thumb: img(id, "Primary", tags.Primary, 360) ?? img(id, "Thumb", tags.Thumb, 360),
+    backdrop: img(id, "Backdrop", backdrops[0], 1080) ?? img(o.ParentBackdropItemId as string | undefined ?? seriesId, "Backdrop", parentBackdrops[0], 1080),
+    providerIds: providers,
+    mediaSourceId: (sources[0]?.Id as string | undefined) ?? undefined,
+    media: sources[0] ? jfMedia(sources[0]) : undefined,
+    people: Array.isArray(o.People) ? (o.People as Record<string, unknown>[]).slice(0, 16).map((pp) => ({
+      name: String(pp.Name ?? ""),
+      role: (pp.Type === "Director" ? "Director" : (pp.Role as string | undefined)) || undefined,
+      photo: img(pp.Id as string | undefined, "Primary", pp.PrimaryImageTag as string | undefined, 240),
+    })).filter((pp) => pp.name) : undefined,
+  };
+}
+
+/** MediaSource → resolution / HDR / audio / container / size. Pure: unit-tested. */
+export function jfMedia(src: Record<string, unknown>): MediaInfo {
+  const streams = (src.MediaStreams ?? []) as Record<string, unknown>[];
+  const v = streams.filter((x) => x.Type === "Video")[0];
+  const a = streams.filter((x) => x.Type === "Audio" && x.IsDefault)[0] ?? streams.filter((x) => x.Type === "Audio")[0];
+  const w = Number(v?.Width ?? 0);
+  const resolution = w >= 3200 ? "4K" : w >= 1800 ? "1080p" : w >= 1200 ? "720p" : w > 0 ? "SD" : undefined;
+  const range = String(v?.VideoRangeType ?? v?.VideoRange ?? "");
+  const hdr = /DOVI/i.test(range) ? "Dolby Vision" : /HDR10\+/i.test(range) ? "HDR10+" : /HDR10|HDR/i.test(range) ? "HDR10" : /HLG/i.test(range) ? "HLG" : undefined;
+  const ch = Number(a?.Channels ?? 0);
+  const atmos = /atmos/i.test(String(a?.Profile ?? "") + String(a?.DisplayTitle ?? ""));
+  const audio = atmos ? "Atmos" : ch >= 8 ? "7.1" : ch >= 6 ? "5.1" : ch === 2 ? "Stereo" : undefined;
+  const layout = ch >= 8 ? "7.1" : ch >= 6 ? "5.1" : ch === 2 ? "Stereo" : ch === 1 ? "Mono" : "";
+  const vc = String(v?.Codec ?? "").toLowerCase();
+  return {
+    resolution, hdr, audio, container: (src.Container as string | undefined) || undefined, sizeBytes: Number(src.Size ?? 0) || undefined,
+    audioLabel: a ? [languageName(a.Language as string | undefined), layout].filter(Boolean).join(" ") : undefined,
+    audioCodec: a && a.Codec ? String(a.Codec).toUpperCase() : undefined,
+    videoCodec: vc === "h264" ? "H.264" : vc === "hevc" || vc === "h265" ? "HEVC" : vc ? vc.toUpperCase() : undefined,
+  };
+}

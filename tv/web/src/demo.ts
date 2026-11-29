@@ -1,0 +1,199 @@
+/**
+ * `?demo`: the Android app's fictional demo library (data/demo/DemoCatalog.kt) — the same
+ * titles, servers ("Home Server" on Plex, "Media Room" on Jellyfin), resume points and rows —
+ * with the same generated artwork (demoArt.ts), so web and Android demo screenshots compare
+ * one to one. Image fields hold `demo:<kind>/<slug>` and are drawn on demand (see artUrl).
+ */
+import { dedupe, type Row } from "./library";
+import { chipsOf, type MediaInfo, type MediaItem, type Person, type ServerKind } from "./model";
+import { demoArt, demoTitles } from "./demoArt";
+
+interface Title { slug: string; name: string; year: number; genres: string[]; overview: string; cert: string; minutes: number; on: string; seasons?: number[] }
+const T = (slug: string, name: string, year: number, genres: string[], overview: string, cert: string, minutes: number, on: string, seasons?: number[]): Title =>
+  ({ slug, name, year, genres, overview, cert, minutes, on, seasons });
+
+const MOVIES: Title[] = [
+  T("glass-orchard", "The Glass Orchard", 2024, ["Drama", "Mystery"], "When a storm shatters the greenhouse her grandmother built, a botanist finds letters buried under the roots — and a family secret that grew for fifty years.", "PG-13", 124, "pj"),
+  T("northbound", "Northbound", 2023, ["Adventure", "Thriller"], "Two estranged brothers drive a failing truck across the tundra to deliver a cargo nobody will name, racing the last ferry before the ice closes in.", "R", 112, "pj"),
+  T("paper-lanterns", "Paper Lanterns", 2022, ["Romance", "Drama"], "Every summer a lantern maker and a night-ferry pilot meet on the same pier for one evening. This year, one of them doesn't come.", "PG", 108, "pj"),
+  T("quiet-meridian", "The Quiet Meridian", 2025, ["Sci-Fi", "Drama"], "Aboard a research station drifting along the terminator line of a tidally locked world, a linguist decodes a signal that answers before it's asked.", "PG-13", 131, "pj"),
+  T("cobalt-summer", "Cobalt Summer", 2024, ["Comedy", "Drama"], "Four friends spend the last summer before college restoring a lakeside cinema — and screening one impossible film.", "PG-13", 98, "pj"),
+  T("saltwater-hymn", "Saltwater Hymn", 2021, ["Drama"], "A choir director returns to her fishing village to rebuild the chapel choir, one stubborn voice at a time.", "PG", 117, "p"),
+  T("ember-and-ash", "Ember & Ash", 2019, ["Fantasy", "Action"], "The last smith of a fire-worshipping order must forge a blade that can cut the smoke-king's shadow from the sky.", "PG-13", 126, "p"),
+  T("low-tide-motel", "Low Tide Motel", 2020, ["Thriller", "Comedy"], "A night clerk, a lost wedding party and a suitcase that keeps coming back: nobody checks out of the Low Tide before sunrise.", "R", 101, "p"),
+  T("small-hours", "A Map of Small Hours", 2023, ["Drama"], "An insomniac cartographer starts mapping the city only as it exists between 2 and 5 a.m. — and someone starts following the map.", "PG-13", 113, "p"),
+  T("last-lighthouse", "The Last Lighthouse Keeper", 2018, ["Drama", "History"], "In 1962 the final keeper of an automated light refuses to leave his island, logging ships that no longer pass.", "PG", 119, "p"),
+  T("static-bloom", "Static Bloom", 2025, ["Sci-Fi", "Thriller"], "A radio astronomer discovers that the interference ruining her data is shaped exactly like a flower opening.", "PG-13", 109, "p"),
+  T("velvet-circuit", "Velvet Circuit", 2021, ["Action", "Sci-Fi"], "A getaway driver with a borrowed memory races through a neon city that rewrites its own streets every night.", "R", 104, "p"),
+  T("marrow-hill", "Wolves of Marrow Hill", 2022, ["Thriller", "Mystery"], "A wildlife ranger tracking a missing pack uncovers a town that would rather the wolves stayed lost.", "R", 115, "p"),
+  T("kite-season", "Kite Season", 2020, ["Family", "Comedy"], "A grandfather and his eight-year-old granddaughter enter the windiest kite festival on the coast with a kite made from old maps.", "G", 94, "j"),
+  T("iron-orchids", "Iron Orchids", 2024, ["Action", "Drama"], "Three retired stunt performers reunite for one last job: rescuing the film set that made them famous.", "PG-13", 107, "j"),
+  T("midnight-atlas", "Midnight Atlas", 2023, ["Animation", "Adventure"], "A paper-folding girl and a clockwork fox follow a star map that only appears on the darkest night of the year.", "PG", 96, "j"),
+  T("cartographers-daughter", "The Cartographer's Daughter", 2019, ["Drama", "History"], "Charting an uncharted coastline in 1789, a young mapmaker hides her name — and the island her father swore never to draw.", "PG-13", 128, "j"),
+  T("copper-moon", "Under a Copper Moon", 2025, ["Western", "Drama"], "A retired stagecoach guard escorts a stolen telescope across the desert so a schoolteacher can watch one eclipse.", "PG-13", 118, "j"),
+];
+
+const SHOWS: Title[] = [
+  T("northern-static", "Northern Static", 2022, ["Sci-Fi", "Mystery"], "In a remote Arctic town every radio picks up the same broadcast — from a station that closed forty years ago.", "TV-14", 52, "pj", [8, 8]),
+  T("harbor-line", "The Harbor Line", 2021, ["Drama"], "The crew of a failing ferry company fights to keep the last line between three islands running.", "TV-14", 48, "p", [8, 8, 6]),
+  T("fable-and-fern", "Fable & Fern", 2023, ["Comedy"], "Two rival booksellers share one tiny shop after a lease mix-up and discover they're writing the same novel.", "TV-PG", 28, "pj", [10]),
+  T("starfall-academy", "Starfall Academy", 2024, ["Fantasy", "Adventure"], "Students at a school built inside a fallen star learn to bend light — and why the star fell.", "TV-PG", 44, "p", [8]),
+  T("ridgeline", "Ridgeline", 2020, ["Thriller"], "A mountain rescue team on a remote ridge realises the hikers they save keep describing the same stranger.", "TV-MA", 50, "p", [6, 6]),
+  T("night-bakery", "The Night Bakery", 2023, ["Comedy", "Drama"], "Between midnight and dawn, a bakery feeds the city's night workers — and keeps their secrets.", "TV-14", 32, "p", [8]),
+  T("ninth-signal", "Ninth Signal", 2025, ["Mystery", "Sci-Fi"], "Nine lighthouses along one coast start blinking in a pattern no keeper programmed.", "TV-14", 46, "j", [6]),
+  T("driftwood-county", "Driftwood County", 2019, ["Drama", "Crime"], "A small-town sheriff and a big-city reporter untangle a decades-old flood that changed the river's course.", "TV-MA", 55, "j", [8, 8]),
+  T("glasswater-bay", "Glasswater Bay", 2021, ["Drama"], "Three generations of a boatbuilding family weather one storm season on a bay that freezes like glass.", "TV-PG", 47, "p", [6]),
+  T("orbit-diaries", "The Orbit Diaries", 2024, ["Comedy", "Sci-Fi"], "Six strangers win a lottery for a year on an orbital hotel that is very much still under construction.", "TV-14", 30, "j", [8]),
+  T("lanternfall", "Lanternfall", 2022, ["Fantasy", "Adventure"], "When the sky lanterns that guard a valley start falling, an apprentice lamplighter climbs to find out why.", "TV-PG", 49, "pj", [6, 6]),
+  T("quiet-frequencies", "Quiet Frequencies", 2023, ["Mystery"], "A late-night radio host takes calls from listeners describing events that haven't happened yet.", "TV-14", 44, "p", [8]),
+  T("salt-and-cedar", "Salt & Cedar", 2020, ["Drama", "Romance"], "Two rival restaurants on the same harbour pier, one shared kitchen garden and a decade of grudges.", "TV-PG", 41, "j", [10]),
+  T("coldharbour", "Coldharbour", 2025, ["Crime", "Thriller"], "A harbour-master turned detective reopens the case of a ship that docked with no crew aboard.", "TV-MA", 54, "pj", [6]),
+];
+
+const EPISODE_WORDS = ["Pilot Light", "The Long Hour", "Undertow", "Paper Walls", "Signal Fire", "Cold Open", "Low Orbit", "Weathervane",
+  "Second Tide", "The Quiet Part", "Glass Houses", "Static", "Northern Lights", "Thaw", "Driftwood", "Overture",
+  "Lantern Hour", "Small Mercies", "Crosswind", "The Far Shore", "Afterglow", "Dead Reckoning", "Fault Lines", "Homecoming"];
+const EPISODE_LINES = [
+  "an old friend arrives with a warning nobody wants to hear.", "the crew splits up to chase two leads before the storm hits.",
+  "a long-buried recording surfaces at the worst possible moment.", "everyone keeps a secret for one more night.",
+  "a deal is struck that will cost more than anyone admits.", "the town gathers for a festival while something waits offshore.",
+];
+
+for (const t of MOVIES.concat(SHOWS)) demoTitles[t.slug] = [t.name, t.year];
+
+const DAY = 86_400_000;
+const pad = (n: number) => (n < 10 ? "0" : "") + n;
+const SERVER: Record<"plex" | "jellyfin", string> = { plex: "Home Server", jellyfin: "Media Room" };
+
+/** versionsFor(): Plex every 3rd = 4K HDR10 Atmos, else 1080p 5.1; Jellyfin the other way round. */
+function mediaFor(kind: ServerKind, i: number): MediaInfo {
+  if (kind === "plex") return i % 3 === 0 ? { resolution: "4K", hdr: "HDR10", audio: "Atmos", container: "mkv", sizeBytes: 38_400_000_000, audioLabel: "English Atmos", audioCodec: "TRUEHD", videoCodec: "HEVC" } : { resolution: "1080p", audio: "5.1", container: "mkv", sizeBytes: 9_800_000_000, audioLabel: "English 5.1", audioCodec: "AC3", videoCodec: "H.264" };
+  return i % 3 === 0 ? { resolution: "1080p", audio: "5.1", container: "mkv", sizeBytes: 7_600_000_000, audioLabel: "English 5.1", audioCodec: "EAC3", videoCodec: "HEVC" } : { resolution: "4K", hdr: "Dolby Vision", audio: "7.1", container: "mkv", sizeBytes: 41_200_000_000, audioLabel: "English 7.1", audioCodec: "EAC3", videoCodec: "HEVC" };
+}
+
+const PEOPLE = ["Mara Ellison", "Theo Vance", "Ines Okafor", "Jonah Pryce", "Lena Hart", "Ravi Castell", "Saoirse Lund", "Mateo Brandt",
+  "Yuki Haldane", "Corin Ashby", "Priya Nolan", "Elias Mercer", "Noor Calloway", "Felix Arden", "Hana Rowe", "Dmitri Vale"];
+const CHARACTERS = ["Wren", "Captain Hale", "Dr. Ivo Marsh", "Juniper", "Sheriff Dunn", "Odette", "Cass", "Father Lowell",
+  "Mika", "The Keeper", "Rosalind", "Tobias", "Agent Sorrel", "Nell", "August", "Vera"];
+const slugOf = (n: string) => n.toLowerCase().replace(/[^a-z0-9 ]/g, "").replace(/ /g, "-");
+
+function people(i: number): Person[] {
+  const out: Person[] = [];
+  for (let k = 0; k < 6; k++) {
+    const p = PEOPLE[(i * 5 + k * 3) % PEOPLE.length];
+    out.push({ name: p, role: CHARACTERS[(i + k * 7) % CHARACTERS.length], photo: `demo:person/${slugOf(p)}` });
+  }
+  const d = PEOPLE[(i * 7 + 11) % PEOPLE.length];
+  out.push({ name: d, role: "Director", photo: `demo:person/${slugOf(d)}` });
+  return out;
+}
+
+/** Episodes per show and season ("<item key of the show>|<season>"), for Details. */
+const EPISODES: Record<string, MediaItem[]> = {};
+
+/** Details' episodes row in demo mode: a show's first season, an episode's own season. */
+export function demoEpisodes(item: MediaItem): MediaItem[] {
+  const show = item.type === "show" ? item.key : `${item.kind}:demo-${item.kind}:${item.seriesId}`;
+  return EPISODES[`${show}|${item.type === "episode" ? item.season : 1}`] ?? [];
+}
+
+function base(kind: "plex" | "jellyfin", t: Title, id: string): MediaItem {
+  return {
+    key: `${kind}:demo-${kind}:${id}`, kind, serverId: `demo-${kind}`, serverName: SERVER[kind], id, type: "movie",
+    title: t.name, year: t.year, overview: t.overview, rating: t.cert, genres: t.genres, durationMs: t.minutes * 60_000,
+    poster: `demo:poster/${t.slug}`, backdrop: `demo:backdrop/${t.slug}`, providerIds: {},
+  };
+}
+
+function build(kind: "plex" | "jellyfin", now: number) {
+  const c = kind === "plex" ? "p" : "j";
+  const movies: MediaItem[] = [];
+  MOVIES.forEach((t, i) => {
+    if (t.on.indexOf(c) < 0) return;
+    movies.push({
+      ...base(kind, t, `${c}m${i}`),
+      providerIds: { imdb: `tt9${String(i + 100).padStart(6, "0")}`, tmdb: String(990_000 + i) },
+      releaseDate: `${t.year}-${pad(1 + (i % 12))}-${pad(3 + (i % 25))}`,
+      addedAt: now - (i * 2 + (kind === "plex" ? 1 : 3)) * DAY,
+      media: mediaFor(kind, i), chips: chipsOf(mediaFor(kind, i)), people: people(i),
+    });
+  });
+  const shows: MediaItem[] = [];
+  const episodes: Record<string, MediaItem[]> = {};
+  SHOWS.forEach((t, i) => {
+    if (t.on.indexOf(c) < 0) return;
+    const seasons = t.seasons ?? [];
+    const sh: MediaItem = {
+      ...base(kind, t, `${c}s${i}`), type: "show", durationMs: undefined,
+      providerIds: { imdb: `tt9${String(i + 500).padStart(6, "0")}`, tmdb: String(990_000 + i + 500) },
+      releaseDate: `${t.year}-${pad(1 + (i % 12))}-${pad(5 + (i % 20))}`,
+      addedAt: now - (i * 3 + (kind === "plex" ? 2 : 4)) * DAY,
+      unwatched: seasons.reduce((a, b) => a + b, 0) - 3, people: people(i + 20),
+    };
+    shows.push(sh);
+    seasons.forEach((n, si) => {
+      const s = si + 1;
+      const list: MediaItem[] = [];
+      for (let e = 1; e <= n; e++) {
+        list.push({
+          ...base(kind, t, `${sh.id}-s${s}-e${e}`), type: "episode",
+          title: EPISODE_WORDS[(i * 7 + s * 5 + e) % EPISODE_WORDS.length], year: t.year + s - 1,
+          overview: `${t.name}, season ${s}: ${EPISODE_LINES[(i + s + e) % EPISODE_LINES.length]}`,
+          still: `demo:still/${t.slug}-${s}-${e}`, seriesTitle: t.name, seriesId: sh.id, season: s, episode: e,
+          media: mediaFor(kind, i + e), chips: chipsOf(mediaFor(kind, i + e)),
+        });
+      }
+      episodes[`${t.slug}-${s}`] = list;
+      EPISODES[`${sh.key}|${s}`] = list;
+    });
+  });
+  const ep = (slug: string, s: number, e: number) => (episodes[`${slug}-${s}`] ?? [])[e - 1];
+  const mv = (slug: string) => movies.filter((m) => m.poster === `demo:poster/${slug}`)[0];
+  const at = (m: MediaItem | undefined, fraction: number, hoursAgo: number): MediaItem | undefined =>
+    m && { ...m, positionMs: Math.floor((m.durationMs ?? 0) * fraction), lastPlayedAt: now - hoursAgo * 3_600_000 };
+  const some = (l: Array<MediaItem | undefined>) => l.filter((x): x is MediaItem => !!x);
+  const cw = kind === "plex"
+    ? some([at(mv("glass-orchard"), 0.46, 2), at(ep("northern-static", 2, 4), 0.31, 5), at(ep("harbor-line", 3, 2), 0.62, 20), at(mv("small-hours"), 0.18, 30), at(mv("quiet-meridian"), 0.55, 44)])
+    : some([at(mv("paper-lanterns"), 0.22, 3), at(ep("fable-and-fern", 1, 5), 0.4, 9), at(mv("midnight-atlas"), 0.71, 26), at(mv("quiet-meridian"), 0.55, 44)]);
+  const next = kind === "plex"
+    ? some([ep("ridgeline", 1, 3), ep("starfall-academy", 1, 2), ep("night-bakery", 1, 5), ep("fable-and-fern", 1, 6)])
+    : some([ep("ninth-signal", 1, 2), ep("driftwood-county", 2, 1), ep("northern-static", 2, 5)]);
+  return { movies, shows, cw, next };
+}
+
+const interleave = <X>(lists: X[][]): X[] => {
+  const out: X[] = [];
+  const max = Math.max(0, ...lists.map((l) => l.length));
+  for (let i = 0; i < max; i++) for (const l of lists) if (i < l.length) out.push(l[i]);
+  return out;
+};
+const byRelease = (a: MediaItem, b: MediaItem) => (b.releaseDate ?? "").localeCompare(a.releaseDate ?? "") || (b.addedAt ?? 0) - (a.addedAt ?? 0);
+
+/** Home rows as HomeRowsBuilder builds them from the two demo servers (default row set). */
+export function demoRows(): Row[] {
+  const now = Date.now();
+  const p = build("plex", now), j = build("jellyfin", now);
+  const cw = dedupe(p.cw.concat(j.cw).sort((a, b) => (b.lastPlayedAt ?? 0) - (a.lastPlayedAt ?? 0)));
+  const inCw = new Set(cw.map((i) => `${i.seriesTitle}:${i.season}:${i.episode}`));
+  const seenShows = new Set<string>();
+  const up = dedupe(interleave([p.next, j.next]).filter((e) => !inCw.has(`${e.seriesTitle}:${e.season}:${e.episode}`)))
+    .filter((e) => { const k = (e.seriesTitle ?? "").toLowerCase(); if (seenShows.has(k)) return false; seenShows.add(k); return true; });
+  const all = p.movies.concat(p.shows, j.movies, j.shows);
+  const recent = dedupe(all.slice().sort((a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0))).slice(0, 30);
+  const movies = dedupe(p.movies.concat(j.movies).sort(byRelease)).slice(0, 30);
+  const shows = dedupe(p.shows.concat(j.shows).sort(byRelease)).slice(0, 30);
+  return [
+    { id: "continue", title: "Continue Watching", subtitle: "Plex + Jellyfin", items: cw, style: "landscape" },
+    { id: "upnext", title: "Up Next", subtitle: "Next episodes", items: up, style: "landscape" },
+    { id: "recent", title: "Recently Added", items: recent, style: "portrait" },
+    { id: "movies", title: "Movies", subtitle: "Latest releases", items: movies, style: "portrait" },
+    { id: "shows", title: "Shows", subtitle: "Latest releases", items: shows, style: "portrait" },
+  ];
+}
+
+/** An image URL for the card / screen: demo art is drawn on demand at the asked size. */
+export function artUrl(url: string | undefined, w: number, h: number): string | undefined {
+  if (!url || url.indexOf("demo:") !== 0) return url;
+  const [kind, slug] = url.slice(5).split("/");
+  return demoArt(kind as "poster", slug, Math.round(w), Math.round(h));
+}

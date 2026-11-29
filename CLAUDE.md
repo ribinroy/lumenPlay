@@ -60,8 +60,10 @@ Known-good Plex Android deep link (for "open in Plex" fallback):
   `local.properties` (`OPENSUBTITLES_API_KEY`); release CI needs the `OPENSUBTITLES_API_KEY` secret.
 - **Open:** once (after the app was backgrounded/restored) a seek back to 55:56 landed at 1:28:10;
   not reproduced since. Test builds log every seek (`-PDEV_LOGS=true`, tag `LumenPlayer`).
-- **LG webOS / Samsung Tizen app** — assessed (2026-11-28), not started. Waiting on: which TV
-  models/years the user has.
+- **LG webOS / Samsung Tizen app** — first version on branch `tv-web` (2026-11-28): `tv/web` (one
+  TypeScript web app, no framework) + `tv/lg-webos` + `tv/samsung-tizen` manifests; see
+  `tv/README.md`. Chosen route: TypeScript port of the needed core slice (not KMP). Not yet run on a
+  real TV (needs LG Dev Mode / Samsung certificate setup). Waiting on: which TV models/years the user has.
   - Reuse: most of `:core` (≈9.3k lines) is platform-neutral (clients, parsers, merge,
     HomeRowsBuilder, resume, PlaybackDecider, TrackPicker, OpenSubtitles). Android-only: 8 files
     (DataStore prefs/stores, SecretBox). OkHttp in 15 files → would move to Ktor.
