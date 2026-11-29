@@ -67,11 +67,15 @@ function browserPage(): Plugin {
         '  <meta name="theme-color" content="#05070d">\n' +
         '  <link rel="icon" type="image/svg+xml" href="./favicon.svg">\n' +
         '  <link rel="icon" type="image/png" sizes="512x512" href="./icon.png">\n' +
-        '  <link rel="apple-touch-icon" href="./icon.png">');
+        '  <link rel="apple-touch-icon" href="./icon.png">\n' +
+        // site settings of a self-hosted copy (src/siteConfig.ts): tv/docker rewrites this file at
+        // start-up; the default one limits nothing. A plain script: it runs before the app module.
+        '  <script src="./config.js"></script>');
     },
     generateBundle(_o, bundle) {
       this.emitFile({ type: "asset", fileName: "favicon.svg", source: icon("./browser/favicon.svg") });
       this.emitFile({ type: "asset", fileName: "icon.png", source: icon("../samsung-tizen/icon.png") });
+      this.emitFile({ type: "asset", fileName: "config.js", source: "window.LUMENPLAY_CONFIG = {};\n" });
       for (const f of Object.values(bundle)) {
         const text = f.type === "chunk" ? f.code : typeof f.source === "string" ? f.source : "";
         if (leakedKeys.some((k) => text.includes(k))) this.error(`OpenSubtitles API key found in ${f.fileName} — the browser build must not embed it`);
