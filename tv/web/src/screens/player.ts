@@ -373,6 +373,20 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     paintPanel();
   }
 
+  function slotAt(t: Element | null): Slot | null {
+    const e = t ? t.closest("[data-slot]") : null;
+    const s = e ? (e.getAttribute("data-slot") as Slot) : null;
+    return s && slots[s] === e ? s : null;
+  }
+  function panelHit(t: Element | null): [number, number] | null {
+    if (!panel || !t) return null;
+    for (let ci = 0; ci < panel.cols.length; ci++) {
+      const rows = panel.cols[ci].rows;
+      for (let ri = 0; ri < rows.length; ri++) if (rows[ri].contains(t)) return [ci, ri];
+    }
+    return null;
+  }
+
   function activate(s: Slot): void {
     if (s === "play") togglePlay();
     else if (s === "back") seekBy(-SEEK_BACK_S * 1000);
@@ -422,6 +436,33 @@ export function playerScreen(app: App, item: MediaItem): Screen {
           return false;
         default: return false;
       }
+    },
+    // Magic Remote: the panel's slots (data-slot) and the track picker's rows have their own
+    // focus, so hover / click are mapped here; a click on the bare picture plays / pauses.
+    pointerMove(t: Element | null) {
+      if (panel) { const hit = panelHit(t); if (hit) { panel.col = hit[0]; panel.row = hit[1]; paintPanel(); } return; }
+      showOsd();
+      const s = slotAt(t);
+      if (s && s !== slot) setSlot(s);
+    },
+    pointerClick(t: Element) {
+      if (panel) {
+        const hit = panelHit(t);
+        if (hit) { panel.col = hit[0]; panel.row = hit[1]; panelAction("ok"); } else if (t.closest(".pp-scrim")) closePanel();
+        return true;
+      }
+      if (!el.classList.contains("osd-on")) { showOsd(); return true; }
+      const s = slotAt(t);
+      if (s === "scrub") {
+        // jump to where the scrubber was clicked
+        const r = scrub.getBoundingClientRect();
+        const ev = window.event as MouseEvent | undefined;
+        if (ev && r.width > 0) seekBy(Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)) * durationMs() - realPos());
+        setSlot("scrub");
+      } else if (s) { setSlot(s); activate(s); }
+      else togglePlay();
+      showOsd(paused());
+      return true;
     },
     destroy() {
       if (started) report("stop");

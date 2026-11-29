@@ -4,6 +4,7 @@ import { App } from "./app";
 import { actionOf, platform, registerMediaKeys } from "./platform";
 import { homeScreen } from "./screens/home";
 import { welcomeScreen } from "./screens/onboarding";
+import { installPointer, pointerKey } from "./ui/pointer";
 
 const stage = document.getElementById("stage") as HTMLElement;
 const root = document.getElementById("app") as HTMLElement;
@@ -21,6 +22,7 @@ document.documentElement.classList.add(`platform-${platform}`);
 
 registerMediaKeys();
 const app = new App(root);
+installPointer(app);
 
 let lastKey = 0;
 let lastCode = -1;
@@ -29,6 +31,7 @@ document.addEventListener("keydown", (e) => {
   const a = actionOf(e.keyCode, typing);
   if (!a) return;
   e.preventDefault();
+  if (!pointerKey(a)) return; // arrows hide the pointer; an Enter doubling a click is dropped
   // TVs don't always set e.repeat: a held key = the same code again within 250 ms
   const now = Date.now();
   const repeat = e.repeat || (e.keyCode === lastCode && now - lastKey < 250);
