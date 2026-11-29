@@ -194,6 +194,13 @@ export function demoRows(): Row[] {
   ];
 }
 
+/** A demo title by slug, as Continue Watching has it (resume point included) — `?demo&screen=player`. */
+export function demoPlayable(slug: string): MediaItem | undefined {
+  const hit = (l: MediaItem[]) => l.filter((m) => m.backdrop === `demo:backdrop/${slug}` && m.type === "movie")[0];
+  const rows = demoRows();
+  return hit(rows[0].items) ?? hit(rows.reduce((a, r) => a.concat(r.items), [] as MediaItem[]));
+}
+
 /** An image URL for the card / screen: demo art is drawn on demand at the asked size. */
 export function artUrl(url: string | undefined, w: number, h: number): string | undefined {
   if (!url || url.indexOf("demo:") !== 0) return url;

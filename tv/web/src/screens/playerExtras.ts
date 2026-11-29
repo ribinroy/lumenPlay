@@ -1,0 +1,185 @@
+/**
+ * The player's extras as DOM pieces (styles/player-extras.css; Android PlayerOsd.kt Scrubber +
+ * Thumbnail, PlayerOverlays.kt SubtitleSearchPanel / NoticeToast): the chaptered scrubber, the
+ * trick-play preview, the "Find subtitles" sheet body, the notice toast and the app-drawn cues.
+ * Everything per-frame is a transform / opacity / text change.
+ */
+import { chapterLabel, segments, type Chapter } from "../chapters";
+import { formatClock } from "../model";
+import { langName } from "../prefs";
+import { resultTags, type OnlineSubtitle } from "../opensubtitles";
+import { cuesAt, plainCue, type Cue } from "../subtitleText";
+import type { Frame, Thumbnails } from "../trickplay";
+import { h } from "../ui/dom";
+
+export const TRACK_X = 96;
+export const TRACK_W = 1728;
+const GAP = 4; // 2 dp each side of a chapter boundary
+
+/** Segments of the scrubber track (one per chapter, a single one without). */
+export function segmentedTrack(track: HTMLElement): { setChapters(c: Chapter[], durationMs: number): void; paint(played: number, buffered: number): void } {
+  track.classList.add("segmented");
+  let segs: Array<{ x0: number; x1: number; buf: HTMLElement; play: HTMLElement; lb: number; lp: number }> = [];
+  let key = "";
+  function setChapters(c: Chapter[], durationMs: number): void {
+    const parts = segments(c, durationMs);
+    const k = parts.map((p) => p.join(",")).join(";");
+    if (k === key) return;
+    key = k;
+    while (track.firstChild) track.removeChild(track.firstChild);
+    segs = [];
+    parts.forEach(([a, b], i) => {
+      const x0 = a * TRACK_W + (i > 0 ? GAP : 0);
+      const x1 = b * TRACK_W - (i < parts.length - 1 ? GAP : 0);
+      if (x1 <= x0) return;
+      const buf = h("b", { class: "seg-buf" });
+      const play = h("b", { class: "seg-play" });
+      track.appendChild(h("i", { class: "seg", style: `left:${x0.toFixed(1)}px;width:${(x1 - x0).toFixed(1)}px` }, buf, play));
+      segs.push({ x0, x1, buf, play, lb: -1, lp: -1 });
+    });
+  }
+  function paint(played: number, buffered: number): void {
+    const px = played * TRACK_W, bx = buffered * TRACK_W;
+    for (const s of segs) {
+      const w = s.x1 - s.x0;
+      const fp = Math.max(0, Math.min(1, (px - s.x0) / w));
+      const fb = Math.max(0, Math.min(1, (bx - s.x0) / w));
+      if (fp !== s.lp) { s.lp = fp; s.play.style.transform = `translateX(${((fp - 1) * 100).toFixed(3)}%)`; }
+      if (fb !== s.lb) { s.lb = fb; s.buf.style.transform = `translateX(${((fb - 1) * 100).toFixed(3)}%)`; }
+    }
+  }
+  return { setChapters, paint };
+}
+
+/** Trick-play preview above the knob: picture (when the source has previews), time, chapter. */
+export function previewBox(): {
+  el: HTMLElement;
+  show(posMs: number, durationMs: number, chapters: Chapter[], thumbs: Thumbnails | null, live: boolean): void;
+  hide(): void;
+} {
+  const img = h("div", { class: "sp-img" });
+  const time = h("div", { class: "sp-time" });
+  const chap = h("div", { class: "sp-chap" });
+  const el = h("div", { class: "sp-preview" }, h("div", { class: "sp-box" }, img), time, chap);
+  let shownUrl = "";
+  let lastX = -1;
+  let on = false;
+  function frame(f: Frame | null): void {
+    if (!f) return;
+    const key = f.url + (f.tile ? `#${f.tile.col},${f.tile.row}` : "");
+    if (key === shownUrl) return;
+    shownUrl = key;
+    img.style.backgroundImage = `url("${f.url}")`;
+    if (f.tile) {
+      // one tile of the sprite sheet, scaled to cover the 294×162 box (ContentScale.Crop)
+      const t = f.tile;
+      const s = Math.max(294 / t.w, 162 / t.h);
+      const w = t.w * s, hh = t.h * s;
+      img.style.backgroundSize = `${(t.cols * w).toFixed(1)}px auto`;
+      img.style.backgroundPosition = `${(-t.col * w + (294 - w) / 2).toFixed(1)}px ${(-t.row * hh + (162 - hh) / 2).toFixed(1)}px`;
+    } else {
+      img.style.backgroundSize = "cover";
+      img.style.backgroundPosition = "center";
+    }
+  }
+  return {
+    el,
+    show(posMs, durationMs, chapters, thumbs, live) {
+      el.classList.toggle("no-thumbs", !thumbs);
+      el.classList.toggle("live", live || !on);
+      const f = durationMs > 0 ? Math.max(0, Math.min(1, posMs / durationMs)) : 0;
+      const x = Math.max(48, Math.min(1920 - 48 - 300, TRACK_X + TRACK_W * f - 150));
+      if (x !== lastX) { lastX = x; el.style.transform = `translate3d(${x.toFixed(1)}px,0,0)`; }
+      time.textContent = formatClock(posMs);
+      chap.textContent = chapterLabel(chapters, posMs) ?? "";
+      if (thumbs) {
+        thumbs.request(posMs);
+        frame(thumbs.nearest(posMs));
+      }
+      if (!on) { on = true; void el.offsetWidth; el.classList.add("on"); }
+    },
+    hide() { if (on) { on = false; el.classList.remove("on"); } },
+  };
+}
+
+/** One-line transient message, top-centre, 2.4 s (NoticeToast). */
+export function noticeToast(): { el: HTMLElement; show(text: string): void; destroy(): void } {
+  const span = h("span");
+  const el = h("div", { class: "p-notice" }, span);
+  let t: ReturnType<typeof setTimeout> | undefined;
+  return {
+    el,
+    show(text) {
+      span.textContent = text;
+      el.classList.add("on");
+      if (t) clearTimeout(t);
+      t = setTimeout(() => el.classList.remove("on"), 2580);
+    },
+    destroy() { if (t) clearTimeout(t); },
+  };
+}
+
+/** Cues drawn by the app (AVPlay can't load a sidecar; the demo has no media). */
+export function cueOverlay(): { el: HTMLElement; set(cues: Cue[] | null): void; paint(posMs: number): void } {
+  const el = h("div", { class: "sub-cues" });
+  let cues: Cue[] | null = null;
+  let shown = "";
+  return {
+    el,
+    set(c) { cues = c; this.paint(-1); },
+    paint(posMs) {
+      const text = cues && posMs >= 0 ? cuesAt(cues, posMs).map((c) => plainCue(c.text)).join("\n") : "";
+      if (text === shown) return;
+      shown = text;
+      while (el.firstChild) el.removeChild(el.firstChild);
+      if (text) el.appendChild(h("span", { class: "cue-line", text }));
+    },
+  };
+}
+
+// ── Find subtitles (OpenSubtitles) ──────────────────────────────────────────────────────────
+export interface SearchState {
+  /** "English · German" — the languages searched. */
+  languages: string;
+  loading: boolean;
+  results: OnlineSubtitle[];
+  error?: string;
+  needsKey?: boolean;
+  downloadError?: string;
+  downloading?: number;
+}
+
+/** The sheet's body for [s]; returns the focusable rows (results, or the one action row). */
+export function renderSearch(box: HTMLElement, s: SearchState, sheetRow: (label: string) => HTMLElement): { rows: HTMLElement[]; list: HTMLElement | null } {
+  while (box.firstChild) box.removeChild(box.firstChild);
+  box.appendChild(h("div", { class: "os-head" }, h("div", { class: "tp-label", text: "FIND SUBTITLES" }), h("div", { class: "os-langs", text: `${s.languages} · OpenSubtitles` })));
+  if (s.downloadError) box.appendChild(h("div", { class: "os-error", text: s.downloadError }));
+  if (s.loading) {
+    box.appendChild(h("div", { class: "os-loading" }, h("i", { class: "os-spin" }), h("span", { text: "Searching…" })));
+    return { rows: [], list: null };
+  }
+  if (!s.results.length) {
+    box.appendChild(h("div", { class: "os-msg", text: s.error ?? "Nothing found." }));
+    const r = sheetRow(s.needsKey ? "Back" : "Search again");
+    box.appendChild(r);
+    return { rows: [r], list: null };
+  }
+  const rows = s.results.map((r, i) => {
+    const lang = r.language ? langName(r.language) : r.languageCode;
+    return h("div", { class: "os-row", "data-row": `os${i}` },
+      h("div", { class: "os-l1" }, h("span", { class: "os-lang", text: lang }), h("span", { class: "os-tags", text: `  ${s.downloading === r.fileId ? "Downloading…" : resultTags(r)}` })),
+      h("div", { class: "os-rel", text: r.release }));
+  });
+  const list = h("div", { class: "os-list" }, ...rows);
+  box.appendChild(h("div", { class: "os-viewport" }, list));
+  return { rows, list };
+}
+
+/** Keep [row] of the results visible (5 per view, 92 px rows + 4 px gaps): returns the new first row. */
+export function scrollResults(list: HTMLElement, row: number, first: number, visible = 5): number {
+  let f = first;
+  if (row < f) f = row;
+  else if (row >= f + visible) f = row - visible + 1;
+  if (f !== first) list.style.transform = `translate3d(0,${-f * 96}px,0)`;
+  return f;
+}

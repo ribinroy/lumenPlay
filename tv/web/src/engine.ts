@@ -28,6 +28,12 @@ export interface Engine {
   tracks(kind: "audio" | "text"): Track[];
   /** Select a track ([id] null = subtitles off). */
   selectTrack(kind: "audio" | "text", id: string | null): void;
+  /**
+   * A downloaded subtitle (WebVTT) as a sidecar track; returns its text-track id. Only the
+   * HTML5 engine has it (a `<track>`): Samsung AVPlay takes external subtitles only from a
+   * local file path, so the player draws those cues itself.
+   */
+  addSubtitle?(vtt: string, label: string, lang: string): string | null;
   destroy(): void;
 }
 
@@ -51,6 +57,7 @@ export function html5Engine(ev: EngineEvents, poster?: string): Engine {
   if (poster) v.poster = poster;
   let started = false;
   let startAt = 0;
+  const sidecars: string[] = [];
   v.addEventListener("loadedmetadata", () => {
     const d = v.duration * 1000;
     if (startAt > 0 && (!isFinite(d) || startAt < d - 30_000) && v.currentTime < 1) v.currentTime = startAt / 1000;
@@ -89,7 +96,20 @@ export function html5Engine(ev: EngineEvents, poster?: string): Engine {
         if (at) for (let i = 0; i < at.length; i++) at[i].enabled = String(i) === id;
       } else for (let i = 0; i < v.textTracks.length; i++) v.textTracks[i].mode = String(i) === id ? "showing" : "disabled";
     },
-    destroy() { v.pause(); v.removeAttribute("src"); v.load(); },
+    addSubtitle(vtt, label, lang) {
+      try {
+        const t = document.createElement("track");
+        t.kind = "subtitles";
+        t.label = label;
+        t.srclang = lang;
+        t.src = URL.createObjectURL(new Blob([vtt], { type: "text/vtt" }));
+        sidecars.push(t.src);
+        v.appendChild(t);
+        for (let i = 0; i < v.textTracks.length; i++) if (v.textTracks[i] === t.track) return String(i);
+      } catch { /* no sidecars on this TV */ }
+      return null;
+    },
+    destroy() { v.pause(); v.removeAttribute("src"); v.load(); sidecars.forEach((u) => { try { URL.revokeObjectURL(u); } catch { /* */ } }); },
   };
 }
 
