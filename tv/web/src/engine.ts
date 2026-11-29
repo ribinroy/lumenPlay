@@ -4,6 +4,9 @@
  * multi-audio files and HEVC / HDR far more reliably than Tizen's <video>. The player screen
  * only talks to [Engine].
  */
+import { BROWSER_BUILD } from "./buildTarget";
+import { hlsSession, type HlsSession } from "./hls";
+
 export interface EngineEvents {
   onPlaying(): void;
   onPause(): void;
@@ -51,6 +54,7 @@ export function html5Engine(ev: EngineEvents, poster?: string): Engine {
   if (poster) v.poster = poster;
   let started = false;
   let startAt = 0;
+  let hls: HlsSession | null = null; // browser build: hls.js for HLS the browser can't play itself
   v.addEventListener("loadedmetadata", () => {
     const d = v.duration * 1000;
     if (startAt > 0 && (!isFinite(d) || startAt < d - 30_000) && v.currentTime < 1) v.currentTime = startAt / 1000;
@@ -63,7 +67,15 @@ export function html5Engine(ev: EngineEvents, poster?: string): Engine {
   return {
     el: v,
     name: "html5",
-    load(url, startMs) { startAt = startMs; started = false; v.src = url; v.load(); void v.play().catch(() => undefined); },
+    load(url, startMs) {
+      startAt = startMs; started = false;
+      if (BROWSER_BUILD) {
+        if (hls) hls.destroy();
+        hls = hlsSession(v, url, () => ev.onError(!started));
+        if (hls) return void v.play().catch(() => undefined);
+      }
+      v.src = url; v.load(); void v.play().catch(() => undefined);
+    },
     play() { void v.play().catch(() => undefined); },
     pause() { v.pause(); },
     seek(ms) { v.currentTime = ms / 1000; },
@@ -89,7 +101,7 @@ export function html5Engine(ev: EngineEvents, poster?: string): Engine {
         if (at) for (let i = 0; i < at.length; i++) at[i].enabled = String(i) === id;
       } else for (let i = 0; i < v.textTracks.length; i++) v.textTracks[i].mode = String(i) === id ? "showing" : "disabled";
     },
-    destroy() { v.pause(); v.removeAttribute("src"); v.load(); },
+    destroy() { if (BROWSER_BUILD && hls) { hls.destroy(); hls = null; } v.pause(); v.removeAttribute("src"); v.load(); },
   };
 }
 

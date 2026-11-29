@@ -1,5 +1,33 @@
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
+
+/**
+ * Two builds from one codebase:
+ *  - default (webOS / Tizen packages): ONE classic IIFE script, loadable from file://.
+ *  - `VITE_TARGET=browser` (the public GitHub Pages build): ES modules, so hls.js can live in its
+ *    own lazily loaded chunk; a proper <title>, description and favicon; and NO built-in
+ *    OpenSubtitles key, whatever the environment says (users bring their own).
+ */
+const BROWSER = process.env.VITE_TARGET === "browser";
+
+// Browser build: the key must never be embedded. Drop it from the environment before anything
+// (Vite's own VITE_* env loading, other config code) can read it; checked again after the build.
+const leakedKeys = [process.env.OPENSUBTITLES_API_KEY, process.env.VITE_OPENSUBTITLES_API_KEY, localPropertiesKey()]
+  .filter((k): k is string => !!k && k.length >= 8);
+if (BROWSER) {
+  delete process.env.OPENSUBTITLES_API_KEY;
+  delete process.env.VITE_OPENSUBTITLES_API_KEY;
+}
+const OPENSUBTITLES_KEY = BROWSER ? "" : process.env.OPENSUBTITLES_API_KEY ?? process.env.VITE_OPENSUBTITLES_API_KEY ?? "";
+
+function localPropertiesKey(): string | undefined {
+  const f = fileURLToPath(new URL("../../local.properties", import.meta.url));
+  if (!existsSync(f)) return undefined;
+  const m = /^\s*OPENSUBTITLES_API_KEY\s*=\s*(.+?)\s*$/m.exec(readFileSync(f, "utf8"));
+  return m ? m[1] : undefined;
+}
 
 /**
  * TV packages load the app from file:// — Chromium refuses ES-module scripts there (origin
@@ -18,9 +46,55 @@ function classicScript(): Plugin {
   };
 }
 
+/** Browser build: page metadata + favicon, and a hard stop if an OpenSubtitles key slipped in. */
+function browserPage(): Plugin {
+  const icon = (p: string) => readFileSync(fileURLToPath(new URL(p, import.meta.url)));
+  return {
+    name: "lumenplay-browser-page",
+    enforce: "post",
+    transformIndexHtml(html) {
+      return html.replace(/<title>[^<]*<\/title>/,
+        "<title>LumenPlay — Plex, Jellyfin &amp; Emby in one player</title>\n" +
+        '  <meta name="description" content="LumenPlay in your browser: connect your own Plex, Jellyfin or Emby server, browse one merged library and play it. Sign-ins stay in this browser.">\n' +
+        '  <meta name="theme-color" content="#05070d">\n' +
+        '  <link rel="icon" type="image/svg+xml" href="./favicon.svg">\n' +
+        '  <link rel="icon" type="image/png" sizes="512x512" href="./icon.png">\n' +
+        '  <link rel="apple-touch-icon" href="./icon.png">');
+    },
+    generateBundle(_o, bundle) {
+      this.emitFile({ type: "asset", fileName: "favicon.svg", source: icon("./browser/favicon.svg") });
+      this.emitFile({ type: "asset", fileName: "icon.png", source: icon("../samsung-tizen/icon.png") });
+      for (const f of Object.values(bundle)) {
+        const text = f.type === "chunk" ? f.code : typeof f.source === "string" ? f.source : "";
+        if (leakedKeys.some((k) => text.includes(k))) this.error(`OpenSubtitles API key found in ${f.fileName} — the browser build must not embed it`);
+      }
+    },
+  };
+}
+
+/**
+ * TV builds: src/hls.ts (the hls.js loader) is replaced by a stub. Its call is already dead code
+ * there (BROWSER_BUILD), but the dynamic import alone would pull Vite's preload helper in.
+ */
+function noHlsOnTv(): Plugin {
+  const STUB = "\0lumenplay-no-hls";
+  return {
+    name: "lumenplay-no-hls",
+    apply: "build",
+    enforce: "pre",
+    resolveId(id, importer) { return id === "./hls" && importer && /[\\/]src[\\/]engine\.ts$/.test(importer) ? STUB : null; },
+    load(id) { return id === STUB ? "export function hlsSession() { return null; }" : null; },
+  };
+}
+
 export default defineConfig({
-  base: "./", // relative paths: works from file:// inside the TV package
-  plugins: [classicScript()],
+  base: "./", // relative paths: file:// inside the TV package, any sub-path on GitHub Pages
+  plugins: BROWSER ? [browserPage()] : [classicScript(), noHlsOnTv()],
+  define: {
+    __LP_BROWSER__: JSON.stringify(BROWSER),
+    __LP_OPENSUBTITLES_KEY__: JSON.stringify(OPENSUBTITLES_KEY),
+    "import.meta.env.VITE_OPENSUBTITLES_API_KEY": JSON.stringify(OPENSUBTITLES_KEY),
+  },
   build: {
     target: "es2017", // webOS 5+ (Chromium 68) / Tizen 5+ (Chromium 63)
     outDir: "dist",
@@ -30,7 +104,9 @@ export default defineConfig({
     cssCodeSplit: false, // one style.css, linked from index.html
     cssTarget: "chrome61", // lowers `inset` etc. for the TV browsers (webOS 5+ Chrome 68, Tizen 5+ Chrome 63)
     rollupOptions: {
-      output: { format: "iife", inlineDynamicImports: true, entryFileNames: "app.js", assetFileNames: "[name][extname]" },
+      output: BROWSER
+        ? { format: "es", entryFileNames: "app.js", chunkFileNames: "[name]-[hash].js", assetFileNames: "[name][extname]" }
+        : { format: "iife", inlineDynamicImports: true, entryFileNames: "app.js", assetFileNames: "[name][extname]" },
     },
   },
   test: { environment: "jsdom" },
