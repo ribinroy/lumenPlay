@@ -44,7 +44,10 @@ VITE_TARGET=browser npm run build   # the browser version (GitHub Pages), see be
 Preview options (demo only): `?demo&screen=welcome` (first run), `?demo&keys=down,right,ok`
 (replays remote keys), `?still` (no transitions, for screenshots), `?nointro` (no launch intro;
 `?introt=0.8` freezes it at 0.8 s), `?demo&screen=player&title=paper-lanterns`
-(the player on a demo title: chapters, previews and a fictional OpenSubtitles search).
+(the player on a demo title: chapters, previews and a fictional OpenSubtitles search). A show
+plays an episode with recap / intro / credits markers and a next episode:
+`title=northern-static` (its Continue Watching episode), `title=northern-static:s1e2` (that one),
+`title=northern-static:s1e2@3022` (from 50:22, the credits: Up Next).
 
 OpenSubtitles key: the build bakes in `OPENSUBTITLES_API_KEY` from the environment (release CI:
 the repository secret; locally e.g. `OPENSUBTITLES_API_KEY=$(grep ^OPENSUBTITLES_API_KEY= ../../local.properties | cut -d= -f2-) npm run build`).
@@ -101,6 +104,16 @@ generated artwork, so web and Android screenshots compare one to one.
   LG: the SRT becomes a WebVTT `<track>`; Samsung: AVPlay takes external subtitles only from a
   local file path, so the app draws those cues itself (same look). Downloads are kept for the
   next time (the last 8, web storage).
+- Skip intro / credits / recap and Up Next (as on Android): markers from Plex
+  (`includeMarkers=1`), Jellyfin `/MediaSegments/{id}` (10.10+) and Emby's chapter `MarkerType`s.
+  The "Skip intro" pill shows for the first 15 s of its marker (the whole marker with the OSD,
+  above the control panel); OK skips to its end. Settings → Playback → Episodes: Skip intro /
+  credits / recap & preview (show button · skip automatically, with a notice · off), Play next
+  episode automatically, Next episode countdown. Up Next appears at the end credits (else
+  countdown + 20 s before the end): still, title, "Playing in 8 s"; it then plays the next
+  episode at its resume point (or from the start); Back cancels it. Next episode: Jellyfin /
+  Emby `Shows/{id}/Episodes?StartItemId=…`, Plex the season's / show's children (GETs). Movies
+  have none.
 - Progress / watched sync to Jellyfin and Emby (Settings toggle, default on). **Plex stays
   read-only**, like the Android app.
 - Settings (Android's sections, values in web storage): Servers (a tab per server: account,

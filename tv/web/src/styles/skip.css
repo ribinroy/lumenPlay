@@ -1,0 +1,44 @@
+/*
+ * Skip intro / credits / recap pill and the Up Next card (Android ui/player/PlayerOverlays.kt
+ * SkipButton + UpNextCard, ×2 of the 960×540 dp canvas). Animations: transform / opacity only.
+ */
+
+/* ── Skip pill: right 48 dp, 36 dp tall; y 466 dp, or PANEL_TOP − 48 = 366 dp with the OSD ──── */
+.skip-pos { position: absolute; right: 96px; top: 0; height: 72px; opacity: 0; pointer-events: none; transform: translateY(932px);
+  transition: opacity .26s linear, transform .3s cubic-bezier(.22, 1, .36, 1); will-change: transform, opacity; }
+.skip-pos.on { opacity: 1; transition: opacity .2s linear, transform .3s cubic-bezier(.22, 1, .36, 1); }
+.osd-on .skip-pos { transform: translateY(732px); }
+.pointer-on .skip-pos.on { pointer-events: auto; }
+.skip-btn { position: relative; display: flex; align-items: center; height: 72px; padding: 0 32px; border-radius: 20px; white-space: nowrap;
+  background: rgba(0, 0, 0, .16); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .25); color: #e6eaf2;
+  transform-origin: 100% 50%; transition: transform .26s cubic-bezier(.3, 1.35, .5, 1); }
+/* armed: white fill (cross-faded, 110 ms) + near-black label, 1.06× */
+.skip-btn::before { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 20px; background: #fff; opacity: 0; transition: opacity .11s linear; }
+.skip-pos.armed .skip-btn { transform: scale(1.06); color: var(--on-light); }
+.skip-pos.armed .skip-btn::before { opacity: 1; }
+.skip-label { position: relative; font-size: 26px; font-weight: 700; }
+.skip-glyph { position: relative; flex: none; width: 24px; height: 24px; margin-left: 16px; }
+
+/* ── Up Next card: top 74 dp, right 48 dp, 220 dp wide; slides 16 dp in from the right ────────── */
+.un-pos { position: absolute; right: 96px; top: 148px; width: 440px; opacity: 0; pointer-events: none; transform: translateX(32px);
+  transition: opacity .18s linear, transform .2s cubic-bezier(.4, 0, 1, 1); will-change: transform, opacity; }
+.un-pos.on { opacity: 1; transform: none; transition: opacity .22s linear, transform .26s cubic-bezier(.22, 1, .36, 1); }
+.pointer-on .un-pos.on { pointer-events: auto; }
+.un-card { position: relative; border-radius: 24px; overflow: hidden; background: rgba(10, 12, 18, .55);
+  transform-origin: 100% 0; transition: transform .26s cubic-bezier(.3, 1.35, .5, 1); }
+/* rim: 1 dp white .10 → 1.5 dp white .95 when focused (cross-faded, 120 ms) */
+.un-card::before, .un-card::after { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 1; border-radius: 24px; pointer-events: none; }
+.un-card::before { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .1); }
+.un-card::after { box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .95); opacity: 0; transition: opacity .12s linear; }
+.un-pos.focused .un-card { transform: scale(1.03); }
+.un-pos.focused .un-card::after { opacity: 1; }
+.un-row { display: flex; align-items: center; padding: 16px; }
+.un-img { flex: none; width: 164px; height: 92px; border-radius: 14px; background: var(--card-base) center / cover no-repeat; }
+.un-text { flex: 1; min-width: 0; padding-left: 20px; }
+.un-eyebrow { font-size: 17px; font-weight: 700; color: var(--accent); letter-spacing: 2px; white-space: nowrap; }
+.un-title { margin-top: 4px; font-size: 22px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.un-line { margin-top: 2px; font-size: 19px; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.un-prog { position: relative; z-index: 2; height: 4px; overflow: hidden; background: rgba(255, 255, 255, .12); }
+.un-prog.off { display: none; }
+.un-prog i { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; background: linear-gradient(90deg, #cfe0ff, #7fa6ff);
+  transform-origin: 0 50%; transform: scaleX(0); transition: transform .26s linear; }

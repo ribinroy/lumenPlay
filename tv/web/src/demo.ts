@@ -216,9 +216,30 @@ function marked<D extends { movies: MediaItem[]; shows: MediaItem[]; cw: MediaIt
 
 /** A demo title by slug, as Continue Watching has it (resume point included) — `?demo&screen=player`. */
 export function demoPlayable(slug: string): MediaItem | undefined {
-  const hit = (l: MediaItem[]) => l.filter((m) => m.backdrop === `demo:backdrop/${slug}` && m.type === "movie")[0];
+  // a show plays an episode: `northern-static` (its Continue Watching episode, else S1 E1),
+  // `northern-static:s2e8` (that one); `@seconds` starts there (screenshots of the end)
+  const parsed = /^([a-z0-9-]+)(?::s(\d+)e(\d+))?(?:@(\d+))?$/.exec(slug);
+  if (!parsed) return undefined;
+  const name = parsed[1];
+  const at = (m: MediaItem | undefined) => (m && parsed[4] ? { ...m, positionMs: Number(parsed[4]) * 1000 } : m);
+  const hit = (l: MediaItem[]) => l.filter((m) => m.backdrop === `demo:backdrop/${name}` && m.type === "movie")[0];
   const rows = demoRows();
-  return hit(rows[0].items) ?? hit(rows.reduce((a, r) => a.concat(r.items), [] as MediaItem[]));
+  const all = rows.reduce((a, r) => a.concat(r.items), [] as MediaItem[]);
+  const movie = hit(rows[0].items) ?? hit(all);
+  if (movie) return at(movie);
+  const show = all.filter((m) => m.backdrop === `demo:backdrop/${name}` && m.type === "show")[0];
+  if (!show) return undefined;
+  if (parsed[2]) return at((EPISODES[`${show.key}|${Number(parsed[2])}`] ?? [])[Number(parsed[3]) - 1]);
+  const cw = rows[0].items.filter((m) => m.type === "episode" && m.kind === show.kind && m.seriesId === show.id)[0];
+  return at(cw ?? (EPISODES[`${show.key}|1`] ?? [])[0]);
+}
+
+/** The episode after [item] in demo mode: the next in its season, else the next season's first. */
+export function demoNextEpisode(item: MediaItem): MediaItem | null {
+  if (item.type !== "episode" || item.season == null || item.episode == null) return null;
+  const show = `${item.kind}:demo-${item.kind}:${item.seriesId}`;
+  const next = (EPISODES[`${show}|${item.season}`] ?? [])[item.episode] ?? (EPISODES[`${show}|${item.season + 1}`] ?? [])[0];
+  return next ? demoWatched(next) : null;
 }
 
 /** An image URL for the card / screen: demo art is drawn on demand at the asked size. */

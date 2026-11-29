@@ -6,6 +6,7 @@ import { languageName } from "../engine";
 import { jellyfinChapters, type Chapter } from "../chapters";
 import { embyTrickplay, jellyfinTrickplay, type ThumbSource, type TrickplayInfo } from "../trickplay";
 import { HttpError, json, qs, request } from "../http";
+import { embyMarkers, jellyfinNextEpisode, jellyfinSegments, type Marker } from "../skip";
 import type { MediaInfo, MediaItem, MediaType, ServerKind } from "../model";
 import type { BrowseSort, Library, Page } from "../browse";
 import type { PersonRef, SearchHits } from "../search";
@@ -189,7 +190,7 @@ export class JellyfinApi {
   }
 
   /** The player's extras: chapters (scrubber marks + names) and the trick-play source. */
-  async playbackExtras(item: MediaItem): Promise<{ chapters: Chapter[]; trickplay: TrickplayInfo | null }> {
+  async playbackExtras(item: MediaItem): Promise<{ chapters: Chapter[]; trickplay: TrickplayInfo | null; markers: Marker[] }> {
     const o = await this.get<Record<string, unknown>>(`Users/${this.cfg.userId}/Items/${item.id}`, { Fields: "Chapters,Trickplay,MediaSources" });
     const sources = (o.MediaSources ?? []) as Record<string, unknown>[];
     const src = sources.filter((s) => s.Id === item.mediaSourceId)[0] ?? sources[0];
@@ -197,10 +198,21 @@ export class JellyfinApi {
     const streams = src && Array.isArray(src.MediaStreams) ? (src.MediaStreams as Record<string, unknown>[]) : null;
     const hasVideo = !streams || streams.some((m) => m.Type === "Video");
     const dur = item.durationMs ?? (typeof o.RunTimeTicks === "number" ? Math.round(o.RunTimeTicks / TICKS_PER_MS) : undefined);
+    // skip markers: Emby's ride in the chapter list; Jellyfin 10.10+ has /MediaSegments (older: none)
+    const markers = this.kind === "emby" ? embyMarkers(o, dur)
+      : await this.get(`MediaSegments/${item.id}`).then(jellyfinSegments, () => [] as Marker[]);
     return {
       chapters: jellyfinChapters(o, dur),
       trickplay: this.kind === "emby" ? (hasVideo ? embyTrickplay(item.id, sourceId) : null) : jellyfinTrickplay(o, item.id, sourceId),
+      markers,
     };
+  }
+
+  /** The episode after [ep] in its show (GET Shows/{seriesId}/Episodes from [ep], two items). */
+  async nextEpisode(ep: MediaItem): Promise<MediaItem | null> {
+    if (ep.type !== "episode" || !ep.seriesId) return null;
+    const items = this.items(await this.get(`Shows/${ep.seriesId}/Episodes`, { UserId: this.cfg.userId, StartItemId: ep.id, Limit: 2, Fields: FIELDS }));
+    return jellyfinNextEpisode(items, ep.id);
   }
 
   /** Where previews come from (token in the query: tile sheets are plain images). */

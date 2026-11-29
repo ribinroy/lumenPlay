@@ -70,6 +70,9 @@ const QUALITY_CAP: Record<string, [number | null, number | null]> = {
   "720p-2": [2_000, 720], "480p-1.5": [1_500, 480], "480p-0.7": [720, 480],
 };
 
+/** Intro / credits / recap handling (SkipMode). */
+const SKIP_MODES: Array<[string, string]> = [["auto", "Skip automatically"], ["button", "Show skip button"], ["off", "Off"]];
+
 export const P = {
   QUALITY_LOCAL: choice("playback.quality_local", "original", QUALITIES),
   QUALITY_REMOTE: choice("playback.quality_remote", "auto", QUALITIES),
@@ -78,6 +81,11 @@ export const P = {
   TRANSCODE: bool("playback.transcode", true),
   SEEK_BACK: { kind: "int", key: "playback.seek_back", def: 10, choices: [5, 10, 15, 30, 60], format: sec } as Pref,
   SEEK_FORWARD: { kind: "int", key: "playback.seek_forward", def: 30, choices: [10, 15, 30, 60, 90], format: sec } as Pref,
+  AUTO_PLAY_NEXT: bool("playback.autoplay_next", true),
+  AUTO_PLAY_COUNTDOWN: { kind: "int", key: "playback.autoplay_countdown", def: 10, choices: [5, 10, 15, 20, 30], format: sec } as Pref,
+  SKIP_INTRO: choice("playback.skip_intro", "button", SKIP_MODES),
+  SKIP_CREDITS: choice("playback.skip_credits", "button", SKIP_MODES),
+  SKIP_RECAP: choice("playback.skip_recap", "button", SKIP_MODES),
 
   AUDIO_LANGUAGES: { kind: "langs", key: "audio.languages" } as Pref,
   PLAY_DEFAULT_TRACK: bool("audio.play_default_track", true),
@@ -184,6 +192,12 @@ export const CATALOG: Record<string, Item[]> = {
     hd("conversion", "Conversion"),
     st(P.DIRECT_PLAY, "Direct play", "Play files exactly as stored when the device can."),
     st(P.TRANSCODE, "Allow conversion", "Let the server re-encode when nothing else plays."),
+    hd("episodes", "Episodes"),
+    st(P.AUTO_PLAY_NEXT, "Play next episode automatically"),
+    st(P.AUTO_PLAY_COUNTDOWN, "Next episode countdown", undefined, (s) => getBool(s, P.AUTO_PLAY_NEXT)),
+    st(P.SKIP_INTRO, "Skip intro"),
+    st(P.SKIP_CREDITS, "Skip credits"),
+    st(P.SKIP_RECAP, "Skip recap & preview", "Uses Jellyfin media segments when available."),
     hd("controls", "Controls"),
     st(P.SEEK_BACK, "Skip back"),
     st(P.SEEK_FORWARD, "Skip forward"),
