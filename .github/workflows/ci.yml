@@ -1,0 +1,87 @@
+name: CI
+
+# Checks every pull request into main (and every push to main). Both jobs are required
+# status checks on main: a PR can only be merged once they pass.
+#   * android — :core unit tests + a debug build of the Android TV app (no secrets needed)
+#   * web     — the TV / browser web app (tv/web): unit tests, type check, and both builds
+#               (TV: LG webOS / Samsung Tizen; browser: GitHub Pages / Docker)
+#
+# Every action is pinned to a full commit SHA (tag in the trailing comment).
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same PR cancels the older run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: platform-tools
+
+      - name: Unit tests + debug build
+        run: ./gradlew :core:testDebugUnitTest :app:assembleDebug --no-daemon
+
+  web:
+    name: Web tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tv/web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: tv/web/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Test
+        run: npm test
+
+      - name: Build the TV version (LG / Samsung)
+        env:
+          OPENSUBTITLES_API_KEY: ""
+        run: npm run build # tsc --noEmit && vite build
+
+      - name: Build the browser version
+        env:
+          VITE_TARGET: browser
+          OPENSUBTITLES_API_KEY: ""
+        run: npm run build
