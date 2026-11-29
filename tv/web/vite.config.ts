@@ -1,6 +1,8 @@
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
+declare const process: { env: Record<string, string | undefined> };
+
 /**
  * TV packages load the app from file:// — Chromium refuses ES-module scripts there (origin
  * "null"), so the bundle is ONE classic script: IIFE output, and the injected
@@ -20,6 +22,10 @@ function classicScript(): Plugin {
 
 export default defineConfig({
   base: "./", // relative paths: works from file:// inside the TV package
+  // LumenPlay's own OpenSubtitles key, from the build environment only (release CI: the
+  // OPENSUBTITLES_API_KEY secret; locally: export it from the untracked local.properties).
+  // Empty = no built-in key: the player asks for the user's own key (Settings → Subtitles).
+  define: { __OPENSUBTITLES_KEY__: JSON.stringify((process.env.OPENSUBTITLES_API_KEY ?? "").trim()) },
   plugins: [classicScript()],
   build: {
     target: "es2017", // webOS 5+ (Chromium 68) / Tizen 5+ (Chromium 63)

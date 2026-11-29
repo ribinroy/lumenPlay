@@ -16,7 +16,8 @@ import { addRow, moveRow, resolveRows, ROW_DEFS, toggleRow, type RowSetting } fr
 import { KIND_LABEL, type ServerKind } from "../model";
 import { platform, type Action } from "../platform";
 import {
-  ACTION_DIAGNOSTICS, ACTION_RESET_HOME_ROWS, ACTION_RESET_SETTINGS, ACTION_SYNC, CATALOG, LANGUAGES, P,
+  ACTION_DIAGNOSTICS, ACTION_OPENSUBTITLES_KEY, ACTION_OPENSUBTITLES_LOGIN, ACTION_OPENSUBTITLES_REMOVE,
+  ACTION_RESET_HOME_ROWS, ACTION_RESET_SETTINGS, ACTION_SYNC, CATALOG, LANGUAGES, P,
   get, getBool, getStr, isLanUrl, labelOf, resetSettings, setClockFormat, withPref, type Item, type Pref,
 } from "../prefs";
 import { checkServer, type Health } from "../serverHealth";
@@ -27,7 +28,8 @@ import { append, h, logoMark, markTile, serverGlyph } from "../ui/dom";
 import { Focus } from "../ui/focus";
 import { holdOk } from "../ui/hold";
 import { focusableAt } from "../ui/pointer";
-import { glassRow, optionSheet, pillButton, sideSheet, type Sheet } from "../ui/sheet";
+import { fieldsSheet, glassRow, optionSheet, pillButton, sideSheet, type Sheet } from "../ui/sheet";
+import { builtInKey, OpenSubtitlesClient, openSubtitlesKey } from "../opensubtitles";
 import { welcomeScreen } from "./onboarding";
 
 type Section = "servers" | "home" | "playback" | "audio" | "subtitles" | "display" | "advanced" | "about";
@@ -270,11 +272,16 @@ export function settingsScreen(app: App, initial?: string): Screen {
       handlers.set(r, () => { save({ ...settings(), syncProgress: !settings().syncProgress }); render(0, id, true); });
       return r;
     }
-    const confirm = it.id === ACTION_RESET_SETTINGS || it.id === ACTION_RESET_HOME_ROWS;
+    const confirm = it.id === ACTION_RESET_SETTINGS || it.id === ACTION_RESET_HOME_ROWS || it.id === ACTION_OPENSUBTITLES_REMOVE;
     const isArmed = armed === id;
     r.append(rowText(it.title, isArmed ? "Press OK again to confirm" : it.summary, true, !!it.destructive));
+    const os = settings().osAccount ?? {};
+    const hasOwn = !!(os.apiKey ?? "").trim();
+    const signedIn = !!(os.username && os.password);
     if (notes[id]) r.appendChild(badge(notes[id], "on"));
     else if (isArmed) r.appendChild(badge("Confirm", "danger"));
+    else if (it.id === ACTION_OPENSUBTITLES_KEY) r.appendChild(valuePill(hasOwn ? "Your key" : builtInKey() ? "Built in" : "Not set", true, true, !hasOwn && !builtInKey()));
+    else if (it.id === ACTION_OPENSUBTITLES_LOGIN) r.appendChild(valuePill(signedIn ? os.username ?? "" : "Not signed in", true, true, !signedIn));
     else r.appendChild(valuePill(it.id === ACTION_DIAGNOSTICS ? "Open" : "Run", it.id === ACTION_DIAGNOSTICS));
     handlers.set(r, () => {
       if (confirm && armed !== id) { armed = id; render(0, id, true); return; }
@@ -282,8 +289,46 @@ export function settingsScreen(app: App, initial?: string): Screen {
       if (it.id === ACTION_RESET_HOME_ROWS) { save({ ...settings(), homeRows: undefined }); note(id, "Home rows reset"); }
       else if (it.id === ACTION_RESET_SETTINGS) { save(resetSettings(settings())); note(id, "All settings reset"); }
       else if (it.id === ACTION_DIAGNOSTICS) openDiagnostics(id);
+      else if (it.id === ACTION_OPENSUBTITLES_REMOVE) { save({ ...settings(), osAccount: undefined }); note(id, "Removed"); }
+      else if (it.id === ACTION_OPENSUBTITLES_KEY || it.id === ACTION_OPENSUBTITLES_LOGIN) openOsAccount(it.id, id);
     });
     return r;
+  }
+
+  /** OpenSubtitles key / sign-in sheets (Android SettingsSections ActionRow): checked with OpenSubtitles, then saved. */
+  function openOsAccount(which: string, row: string): void {
+    const acc = settings().osAccount ?? {};
+    const builtIn = builtInKey();
+    const check = async (next: { apiKey?: string; username?: string; password?: string }): Promise<string | null> => {
+      const key = openSubtitlesKey({ osAccount: next }, builtIn);
+      if (!key) return null; // nothing to check: removing the key
+      if (app.demo) return null;
+      try { await new OpenSubtitlesClient({ ...next, apiKey: key }, `LumenPlay v${VERSION}`).verify(); return null; }
+      catch (e) { return e instanceof Error ? e.message : "Couldn't reach OpenSubtitles."; }
+    };
+    const done = (next: { apiKey?: string; username?: string; password?: string }) => {
+      const clean = next.apiKey || next.username || next.password ? next : undefined;
+      save({ ...settings(), osAccount: clean });
+      render(0, row, true);
+    };
+    if (which === ACTION_OPENSUBTITLES_KEY) {
+      sheet = fieldsSheet(el, "OpenSubtitles API key",
+        builtIn ? "LumenPlay has its own key — only enter yours to use it instead. Leave empty for the built-in one."
+          : "Create a free API consumer at opensubtitles.com (Profile → API consumers) and enter its key. It's stored on this TV.",
+        [{ label: "API key", placeholder: builtIn ? "Built-in key" : "32 characters", initial: acc.apiKey ?? "" }], "Save",
+        async (v) => { const next = { ...acc, apiKey: v[0].trim() || undefined }; const err = await check(next); if (!err) done(next); return err; }, back(row));
+    } else {
+      sheet = fieldsSheet(el, "OpenSubtitles sign-in",
+        acc.apiKey || builtIn ? "Your opensubtitles.com account. Leave both empty to search without signing in." : "Add the API key first — the sign-in is checked with it.",
+        [{ label: "Username", placeholder: "username", initial: acc.username ?? "" }, { label: "Password", placeholder: "password", initial: acc.password ?? "", secret: true }], "Sign in",
+        async (v) => {
+          if (!(acc.apiKey || "").trim() && !builtIn) return "Add the API key first.";
+          const next = { ...acc, username: v[0].trim() || undefined, password: v[1] || undefined };
+          const err = await check(next);
+          if (!err) done(next);
+          return err;
+        }, back(row));
+    }
   }
 
   function note(id: string, text: string): void {

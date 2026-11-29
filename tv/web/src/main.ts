@@ -3,6 +3,7 @@ import "./styles.css";
 import "./styles/browse.css";
 import "./styles/settings.css";
 import "./styles/longpress.css";
+import "./styles/player-extras.css";
 import { App } from "./app";
 import { actionOf, platform, registerMediaKeys } from "./platform";
 import { homeScreen } from "./screens/home";
@@ -11,6 +12,8 @@ import { welcomeScreen } from "./screens/onboarding";
 import { holdOk, isOkKey } from "./ui/hold";
 import { installPointer, pointerKey } from "./ui/pointer";
 import { installScreensaver } from "./screens/screensaver";
+import { playerScreen } from "./screens/player";
+import { demoPlayable } from "./demo";
 
 const stage = document.getElementById("stage") as HTMLElement;
 const root = document.getElementById("app") as HTMLElement;
@@ -67,6 +70,11 @@ if (params.has("still")) document.documentElement.classList.add("still");
 app.reset(app.configured && params.get("screen") !== "welcome" ? homeScreen(app) : welcomeScreen(app));
 // demo previews: `?demo&screen=settings&section=home` opens Settings at a section
 if (app.demo && params.get("screen") === "settings") app.push(settingsScreen(app, params.get("section") ?? undefined));
+// `?demo&screen=player&title=paper-lanterns` opens the player on a demo title (fictional media)
+if (app.demo && params.get("screen") === "player") {
+  const item = demoPlayable(params.get("title") ?? "paper-lanterns");
+  if (item) app.push(playerScreen(app, item));
+}
 
 // demo previews (screenshots, no TV at hand): `?demo&keys=down,right,ok` replays remote keys
 if (app.demo && params.get("keys")) {

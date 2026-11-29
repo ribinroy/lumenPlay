@@ -168,6 +168,9 @@ export const ACTION_RESET_HOME_ROWS = "action.reset_home_rows";
 export const ACTION_RESET_SETTINGS = "action.reset_settings";
 export const ACTION_DIAGNOSTICS = "action.diagnostics";
 export const ACTION_SYNC = "servers.jellyfin_report_progress";
+export const ACTION_OPENSUBTITLES_KEY = "action.opensubtitles_key";
+export const ACTION_OPENSUBTITLES_LOGIN = "action.opensubtitles_login";
+export const ACTION_OPENSUBTITLES_REMOVE = "action.opensubtitles_remove";
 
 export const CATALOG: Record<string, Item[]> = {
   playback: [
@@ -197,6 +200,10 @@ export const CATALOG: Record<string, Item[]> = {
     st(P.SUB_BACKGROUND, "Background"),
     st(P.SUB_EDGE, "Edge"),
     st(P.SUB_BOLD, "Bold text"),
+    hd("online", "Online subtitles"),
+    { type: "action", id: ACTION_OPENSUBTITLES_KEY, title: "OpenSubtitles API key", summary: "Player → Subtitles → Search online finds subtitles a file doesn't have. Optional: use your own key." },
+    { type: "action", id: ACTION_OPENSUBTITLES_LOGIN, title: "OpenSubtitles sign-in", summary: "Optional — more downloads per day than without an account." },
+    { type: "action", id: ACTION_OPENSUBTITLES_REMOVE, title: "Remove OpenSubtitles account", summary: "Your key and sign-in are removed from this TV.", destructive: true },
   ],
   display: [
     hd("art", "Artwork"),
@@ -228,7 +235,7 @@ export const CATALOG: Record<string, Item[]> = {
 
 /** Reset all settings (Advanced): every preference back to its default; servers, their visibility and the Home rows stay. */
 export function resetSettings(s: Settings): Settings {
-  return { syncProgress: true, hidden: s.hidden, homeRows: s.homeRows };
+  return { syncProgress: true, hidden: s.hidden, homeRows: s.homeRows, osAccount: s.osAccount };
 }
 
 // ── what the player uses ──────────────────────────────────────────────────────────────────

@@ -1,0 +1,66 @@
+/*
+ * Player extras (Android ui/player/PlayerOsd.kt + PlayerOverlays.kt, ×2 of the 960×540 dp canvas):
+ * chaptered scrubber, trick-play preview with the chapter name, Subtitles → "Search online…"
+ * (OpenSubtitles) sheet, the notice toast and the app-drawn subtitle cues (Samsung AVPlay, demo).
+ * Animations: transform / opacity only.
+ */
+
+/* ── chaptered scrubber: one rounded segment per chapter, 2 dp (4 px) gaps each side ──────── */
+.scrub-track.segmented { background: none; overflow: visible; border-radius: 0; }
+.seg { position: absolute; top: 0; bottom: 0; overflow: hidden; border-radius: 999px; background: rgba(255, 255, 255, .2); }
+.seg-buf, .seg-play { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border-radius: 999px; transform: translateX(-100%); }
+.seg-buf { background: rgba(255, 255, 255, .32); }
+.seg-play { background: #fff; }
+
+/* ── trick-play preview above the knob: 150×84 dp box, time 13 sp, chapter 10 sp ────────────── */
+.sp-preview { position: absolute; left: 0; top: 572px; width: 300px; text-align: center; opacity: 0; pointer-events: none;
+  transition: opacity .12s linear, transform .24s cubic-bezier(.3, 1.15, .5, 1); will-change: transform, opacity; }
+.sp-preview.no-thumbs { top: 740px; }
+.sp-preview.on { opacity: 1; }
+.sp-preview.live { transition: opacity .12s linear; }
+.sp-box { position: relative; width: 300px; height: 168px; border-radius: 16px; background: #151a24; box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .95); overflow: hidden; }
+.sp-img { position: absolute; left: 3px; top: 3px; width: 294px; height: 162px; border-radius: 13px; background-color: #151a24; background-repeat: no-repeat; background-position: center; background-size: cover; }
+.sp-preview.no-thumbs .sp-box { display: none; }
+.sp-time { margin-top: 14px; font-size: 26px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; text-shadow: 0 1px 6px rgba(0, 0, 0, .8); white-space: nowrap; }
+.sp-chap { margin-top: 2px; font-size: 20px; font-weight: 600; color: rgba(238, 241, 246, .8); text-shadow: 0 1px 6px rgba(0, 0, 0, .8); white-space: nowrap; }
+.sp-chap:empty { display: none; }
+
+/* ── track sheet: the "Search online…" action row (search glyph in the check's place) ───────── */
+.sr-glyph { flex: none; width: 32px; height: 32px; margin-right: 20px; display: flex; align-items: center; justify-content: center; }
+.sr-glyph svg { width: 32px; height: 32px; }
+
+/* ── Find subtitles sheet: the track sheet's glass, same place and size ──────────────────────── */
+.os-panel { position: absolute; left: 320px; bottom: 112px; width: 1280px; height: 600px; border-radius: 36px; background: linear-gradient(180deg, #1a2130, #11161f);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .14); padding: 32px 28px; opacity: 0; transform: translateY(48px); overflow: hidden;
+  transition: opacity .2s cubic-bezier(.22, 1, .36, 1), transform .2s cubic-bezier(.22, 1, .36, 1); }
+.pp-layer.in .os-panel { opacity: 1; transform: none; }
+.os-head { display: flex; align-items: center; justify-content: space-between; padding: 0 16px; margin-bottom: 20px; }
+.os-head .tp-label { padding-left: 0; margin-bottom: 0; }
+.os-langs { font-size: 21px; font-weight: 600; color: var(--muted2); white-space: nowrap; }
+.os-error { padding: 0 16px 16px; font-size: 22px; font-weight: 600; color: #e5866b; }
+.os-error:empty { display: none; }
+.os-msg { padding: 0 16px 28px; font-size: 24px; font-weight: 500; line-height: 34px; color: #aeb6c4; }
+.os-loading { display: flex; align-items: center; padding: 12px 16px 0; font-size: 24px; font-weight: 600; color: var(--text2); }
+.os-spin { width: 28px; height: 28px; margin-right: 20px; border-radius: 50%; border: 4px solid rgba(255, 255, 255, .8); border-right-color: transparent; animation: os-spin .9s linear infinite; }
+@keyframes os-spin { to { transform: rotate(360deg); } }
+.os-viewport { position: relative; height: 476px; overflow: hidden; }
+.os-list { transition: transform .22s cubic-bezier(.22, 1, .36, 1); }
+.os-row { height: 92px; padding: 0 24px; border-radius: 22px; color: #e6eaf2; display: flex; flex-direction: column; justify-content: center; white-space: nowrap; overflow: hidden;
+  transition: background-color .11s linear, color .11s linear; }
+.os-row + .os-row { margin-top: 4px; }
+.os-row.focused { background: rgba(255, 255, 255, .92); color: var(--on-light); }
+.os-l1 { display: flex; align-items: baseline; }
+.os-lang { font-size: 25px; font-weight: 600; }
+.os-tags { font-size: 22px; font-weight: 500; opacity: .62; white-space: pre; }
+.os-rel { margin-top: 2px; font-size: 21px; font-weight: 500; opacity: .7; overflow: hidden; text-overflow: ellipsis; }
+
+/* ── notice toast: top-centre glass pill, 2.4 s ─────────────────────────────────────────────── */
+.p-notice { position: absolute; left: 0; top: 60px; width: 1920px; text-align: center; pointer-events: none; z-index: 12; opacity: 0; transition: opacity .3s cubic-bezier(.4, 0, 1, 1); }
+.p-notice.on { opacity: 1; transition: opacity .18s linear; }
+.p-notice span { display: inline-block; padding: 14px 28px; border-radius: 28px; background: rgba(10, 12, 18, .7); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .12);
+  font-size: 22px; font-weight: 600; color: var(--text2); white-space: nowrap; }
+
+/* ── app-drawn subtitle cues (AVPlay / demo); lifted above the control panel while it shows ── */
+.sub-cues { position: absolute; left: 160px; bottom: 84px; width: 1600px; text-align: center; pointer-events: none; transition: transform .25s cubic-bezier(.22, 1, .36, 1); }
+.osd-on .sub-cues { transform: translateY(-196px); }
+.sub-cues .cue-line { display: inline-block; white-space: pre-line; line-height: 1.25; padding: 0 8px; }

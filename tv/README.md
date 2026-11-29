@@ -41,7 +41,13 @@ npm run build          # dist/: index.html + app.js + style.css + fonts
 ```
 
 Preview options (demo only): `?demo&screen=welcome` (first run), `?demo&keys=down,right,ok`
-(replays remote keys), `?still` (no transitions, for screenshots).
+(replays remote keys), `?still` (no transitions, for screenshots), `?demo&screen=player&title=paper-lanterns`
+(the player on a demo title: chapters, previews and a fictional OpenSubtitles search).
+
+OpenSubtitles key: the build bakes in `OPENSUBTITLES_API_KEY` from the environment (release CI:
+the repository secret; locally e.g. `OPENSUBTITLES_API_KEY=$(grep ^OPENSUBTITLES_API_KEY= ../../local.properties | cut -d= -f2-) npm run build`).
+Without it the player asks for the user's own key (Settings → Subtitles → Online subtitles);
+`openSubtitlesKey()` in `src/opensubtitles.ts` decides. Never commit the key.
 
 ## Package and install
 
@@ -84,6 +90,15 @@ generated artwork, so web and Android screenshots compare one to one.
   server's HLS transcode. Android's control panel: scrubber, times, audio / subtitle / sleep chips,
   −10 · play / pause · +30, "Playing from …"; Audio | Subtitles picker (tracks the TV's pipeline
   exposes) and the sleep timer.
+- Player extras (as on Android): the scrubber split into chapters (Plex chapters, Jellyfin / Emby
+  `Chapters` — Emby's non-"Chapter" markers skipped); a trick-play preview above the knob while
+  seeking (or under the Magic Remote pointer) with the time and "Chapter 2 · Name" — Jellyfin
+  tile sheets (CSS-cropped), Plex / Emby BIF (index + ranged windows of frames; a server or
+  browser without Range: the whole file once, ≤ 8 MB), else chapter images. Subtitles → **Search
+  online… (OpenSubtitles)**: results in your subtitle languages, download → "Subtitles added".
+  LG: the SRT becomes a WebVTT `<track>`; Samsung: AVPlay takes external subtitles only from a
+  local file path, so the app draws those cues itself (same look). Downloads are kept for the
+  next time (the last 8, web storage).
 - Progress / watched sync to Jellyfin and Emby (Settings toggle, default on). **Plex stays
   read-only**, like the Android app.
 - Settings (Android's sections, values in web storage): Servers (a tab per server: account,
@@ -115,7 +130,6 @@ generated artwork, so web and Android screenshots compare one to one.
 
 ## Known gaps (next steps)
 
-- Not yet ported from Android: OpenSubtitles search, chapters on the scrubber, trick-play thumbnails.
 - The ambient glow's blobs rest mid-drift on TVs (Android's Lightweight mode): animating them
   re-rastered the glow every frame (20 fps on webOS 6).
 - MKV and audio-track support vary by TV model/year; the HLS fallback covers files the TV can't
@@ -123,5 +137,8 @@ generated artwork, so web and Android screenshots compare one to one.
 - Tokens are in the app's web storage (no Keystore on TV web runtimes); the packaged app's
   origin is private to it.
 - Image and stream URLs carry the token in the query (`<img>` / `<video>` can't send headers).
+- CORS: api.opensubtitles.com (search, download — preflight with `Api-Key` / `X-User-Agent`
+  passes) and its file host answer `Access-Control-Allow-Origin: *`, checked from the packaged
+  app on webOS 6 (2026-11-29). Browsers can't set `User-Agent`: the app sends `X-User-Agent`.
 - CORS: Jellyfin / Emby / Plex servers and plex.tv answer cross-origin requests from the
   packaged app (file:// origin); a reverse proxy in front of a server must pass CORS headers.
