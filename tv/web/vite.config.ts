@@ -73,23 +73,32 @@ function browserPage(): Plugin {
 }
 
 /**
- * TV builds: src/hls.ts (the hls.js loader) is replaced by a stub. Its call is already dead code
- * there (BROWSER_BUILD), but the dynamic import alone would pull Vite's preload helper in.
+ * TV builds: browser-only modules are replaced by stubs, so the packages stay byte-for-byte as
+ * before. src/hls.ts (the hls.js loader): its call is dead code there (BROWSER_BUILD), but the
+ * dynamic import alone would pull Vite's preload helper in. styles/browser.css: rules only the
+ * browser build uses.
  */
-function noHlsOnTv(): Plugin {
-  const STUB = "\0lumenplay-no-hls";
+function browserOnlyStubs(): Plugin {
+  const stubs: Array<[string, RegExp, string]> = [
+    ["./hls", /[\\/]src[\\/]engine\.ts$/, "export function hlsSession() { return null; }"],
+    ["./styles/browser.css", /[\\/]src[\\/]main\.ts$/, "export {};"],
+  ];
+  const PREFIX = "\0lumenplay-stub:";
   return {
-    name: "lumenplay-no-hls",
+    name: "lumenplay-browser-only-stubs",
     apply: "build",
     enforce: "pre",
-    resolveId(id, importer) { return id === "./hls" && importer && /[\\/]src[\\/]engine\.ts$/.test(importer) ? STUB : null; },
-    load(id) { return id === STUB ? "export function hlsSession() { return null; }" : null; },
+    resolveId(id, importer) {
+      const i = stubs.findIndex(([spec, from]) => id === spec && !!importer && from.test(importer));
+      return i >= 0 ? PREFIX + i : null;
+    },
+    load(id) { return id.startsWith(PREFIX) ? stubs[Number(id.slice(PREFIX.length))][2] : null; },
   };
 }
 
 export default defineConfig({
   base: "./", // relative paths: file:// inside the TV package, any sub-path on GitHub Pages
-  plugins: BROWSER ? [browserPage()] : [classicScript(), noHlsOnTv()],
+  plugins: BROWSER ? [browserPage()] : [classicScript(), browserOnlyStubs()],
   define: {
     __LP_BROWSER__: JSON.stringify(BROWSER),
     __LP_OPENSUBTITLES_KEY__: JSON.stringify(OPENSUBTITLES_KEY),

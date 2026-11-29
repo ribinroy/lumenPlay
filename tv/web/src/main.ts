@@ -2,6 +2,7 @@
 import "./styles.css";
 import "./styles/browse.css";
 import "./styles/settings.css";
+import "./styles/browser.css"; // browser build only (stubbed out of the TV builds)
 import { App } from "./app";
 import { actionOf, platform, registerMediaKeys } from "./platform";
 import { homeScreen } from "./screens/home";
