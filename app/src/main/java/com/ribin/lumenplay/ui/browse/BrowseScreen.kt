@@ -68,7 +68,12 @@ import com.ribin.lumenplay.ui.components.CardMenu
 import com.ribin.lumenplay.ui.components.DetailsBlock
 import com.ribin.lumenplay.ui.components.HeaderLogo
 import com.ribin.lumenplay.ui.components.LocalNavSound
-import com.ribin.lumenplay.ui.components.MenuOption
+import com.ribin.lumenplay.ui.components.CardMenuRules
+import com.ribin.lumenplay.ui.components.MenuId
+import com.ribin.lumenplay.ui.components.MenuPlace
+import com.ribin.lumenplay.ui.components.Notice
+import com.ribin.lumenplay.ui.components.menuOptions
+import com.ribin.lumenplay.ui.components.rememberNotice
 import com.ribin.lumenplay.ui.components.NavInput
 import com.ribin.lumenplay.ui.components.NavTab
 import com.ribin.lumenplay.ui.components.PosterCard
@@ -214,6 +219,7 @@ fun BrowseScreen(
     var sheet by remember { mutableStateOf<Sheet?>(null) }
     var sheetFrom by remember { mutableStateOf<String?>(null) }
     var menuFor by remember { mutableStateOf<MergedTitle?>(null) }
+    var notice by rememberNotice()
     var pendingFocus by remember { mutableStateOf<Int?>(null) }
 
     val showLibraryChips = ui.libraries.size > 1
@@ -465,17 +471,21 @@ fun BrowseScreen(
             }
         }
 
+        Notice(notice)
+
         menuFor?.let { t ->
             val item = t.primary
-            val resumable = item.resumePositionMs > 0L && !item.played
             val canWrite = Routes.serverKey(item.server) in ui.writable
-            val options = buildList {
-                if (item.type == MediaType.MOVIE || item.type == MediaType.EPISODE) {
-                    add(MenuOption(if (resumable) "Resume" else "Play") { menuFor = null; onPlay(item, if (resumable) item.resumePositionMs else 0L) })
-                    if (resumable) add(MenuOption("Play from start") { menuFor = null; onPlay(item, 0L) })
+            val options = menuOptions(CardMenuRules.entries(item, MenuPlace.GRID, canWrite)) { id ->
+                menuFor = null
+                when (id) {
+                    MenuId.RESUME -> onPlay(item, item.resumePositionMs)
+                    MenuId.PLAY, MenuId.START -> onPlay(item, 0L)
+                    MenuId.DETAILS, MenuId.OPEN -> { TitleIndex.put(t); onOpenDetails(t) }
+                    MenuId.WATCHED, MenuId.UNWATCHED ->
+                        vm.setWatched(item, id == MenuId.WATCHED) { notice = CardMenuRules.WRITE_FAILED }
+                    MenuId.READONLY -> Unit
                 }
-                add(MenuOption("Details") { menuFor = null; TitleIndex.put(t); onOpenDetails(t) })
-                if (!canWrite && item.server.kind == ServerKind.PLEX) add(MenuOption("Mark as watched", hint = "Plex is read-only", enabled = false))
             }
             CardMenu(t, options, onDismiss = { menuFor = null })
         }

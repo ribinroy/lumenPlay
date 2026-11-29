@@ -278,7 +278,7 @@ private fun AppNav(
                 popEnterTransition = { fadeIn(tween(184)) },
             ) {
                 val vm: SearchViewModel = viewModel()
-                SearchScreen(vm, onOpenDetails = { openDetails(it.primary) }, onOpenTab = openTab)
+                SearchScreen(vm, onOpenDetails = { openDetails(it.primary) }, onOpenTab = openTab, onPlay = play)
             }
             composable(
                 Routes.DETAILS,

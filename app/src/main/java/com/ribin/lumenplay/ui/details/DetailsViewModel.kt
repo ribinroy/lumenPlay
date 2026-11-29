@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import com.ribin.lumenplay.core.resume.WatchedAnywhere
+import com.ribin.lumenplay.core.library.WatchedEdit
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -84,7 +85,21 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
             _state.update { it.copy(versions = versions, selected = defaultIndex(versions)) }
         }
         viewModelScope.launch { load() }
+        // a watched state written from a card menu (an episode card here): the row updates in place
+        viewModelScope.launch {
+            graph.watched.changes.collect { c ->
+                _state.update { s ->
+                    s.copy(
+                        episodes = s.episodes.map { WatchedEdit.apply(c, it) },
+                        versions = s.versions.map { WatchedEdit.apply(c, it) },
+                    )
+                }
+            }
+        }
     }
+
+    /** Card menu "Mark as watched / unwatched" (Jellyfin / Emby); [onFailed] = the server refused it. */
+    fun setWatched(item: MediaItem, played: Boolean, onFailed: () -> Unit) = graph.watched.request(item, played, onFailed)
 
     /** Server data with LumenPlay's local resume memory applied (Play → Resume at the newer position). */
     val state: StateFlow<DetailsUiState> = combine(_state, graph.resume.book, anywhere(), ::withResume)

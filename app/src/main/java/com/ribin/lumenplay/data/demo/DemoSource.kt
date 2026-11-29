@@ -35,10 +35,12 @@ internal class DemoSource(
 
     override suspend fun libraries() = answer { DemoCatalog.libraries.getValue(server.kind) }
 
-    override suspend fun watching() = answer { Watching(data.continueWatching, data.upNext) }
+    override suspend fun watching() = answer {
+        Watching(data.continueWatching.map(::w).filter { !it.played }, data.upNext.map(::w).filter { !it.played })
+    }
 
     override suspend fun recentlyAdded(limit: Int) = answer {
-        data.all.sortedByDescending { it.addedAtMs ?: 0L }.take(limit)
+        data.all.sortedByDescending { it.addedAtMs ?: 0L }.take(limit).map(::w)
     }
 
     private fun itemsOf(library: Library): List<MediaItem> = when (library.kind) {
@@ -50,16 +52,16 @@ internal class DemoSource(
     override suspend fun libraryItems(library: Library, sort: RowSort, limit: Int) = answer {
         itemsOf(library).sortedByDescending {
             if (sort == RowSort.NEWEST_ADDED) it.addedAtMs ?: 0L else (it.year ?: 0).toLong()
-        }.take(limit)
+        }.take(limit).map(::w)
     }
 
     override suspend fun details(id: String): Result<MediaItem> {
         val item = data.byId[id] ?: return Result.failure(NoSuchElementException(id))
-        return answer { item }
+        return answer { w(item) }
     }
 
     override suspend fun children(parentId: String) = answer {
-        data.seasons[parentId] ?: data.episodes[parentId].orEmpty()
+        (data.seasons[parentId] ?: data.episodes[parentId].orEmpty()).map(::w)
     }
 
     override suspend fun findSame(item: MediaItem) = answer {
@@ -71,14 +73,14 @@ internal class DemoSource(
     override suspend fun genres(library: Library) = answer { itemsOf(library).flatMap { it.genres }.distinct().sorted() }
 
     override suspend fun genreItems(library: Library, genre: String, limit: Int) = answer {
-        itemsOf(library).filter { genre in it.genres }.take(limit)
+        itemsOf(library).filter { genre in it.genres }.take(limit).map(::w)
     }
 
     override suspend fun browse(library: Library, query: BrowseQuery, start: Int, size: Int) = answer {
         val all = itemsOf(library)
             .filter { query.genre == null || it.genres.any { g -> g.equals(query.genre, ignoreCase = true) } }
             .sortedWith(query.sort.comparator)
-        Page(all.drop(start).take(size), start, all.size)
+        Page(all.drop(start).take(size).map(::w), start, all.size)
     }
 
     override suspend fun search(query: String, limit: Int) = answer {
@@ -88,17 +90,51 @@ internal class DemoSource(
         val people = DemoCatalog.peopleNames.filter { q.isNotEmpty() && it.lowercase().contains(q) }.map {
             PersonRef(server, it, it, photo = com.ribin.lumenplay.core.model.Artwork("/demo/person/" + it.lowercase().replace(' ', '-'), "1"))
         }
-        SearchHits(items, people)
+        SearchHits(items.map(::w), people)
     }
 
     override suspend fun personTitles(person: PersonRef) = answer {
-        data.all.filter { t -> t.people.any { it.name == person.name } }
+        data.all.filter { t -> t.people.any { it.name == person.name } }.map(::w)
     }
+
+    /** Demo "Mark as watched / unwatched": only the in-memory marks change ([DemoWatched]). */
+    override suspend fun setPlayed(item: MediaItem, played: Boolean): Result<Unit> {
+        if (server.kind == com.ribin.lumenplay.core.model.ServerKind.PLEX) return super.setPlayed(item, played)
+        delay(120L)
+        DemoWatched.set(item, played)
+        return Result.success(Unit)
+    }
+
+    private fun w(item: MediaItem): MediaItem = DemoWatched.apply(item)
 
     override suspend fun collections(libraries: List<Library>) = answer { emptyList<MediaItem>() }
 
     override suspend fun favourites() = answer {
-        if (server.kind == com.ribin.lumenplay.core.model.ServerKind.JELLYFIN) data.all.filter { it.rating ?: 0.0 >= 7.8 } else emptyList()
+        if (server.kind == com.ribin.lumenplay.core.model.ServerKind.JELLYFIN) data.all.filter { it.rating ?: 0.0 >= 7.8 }.map(::w) else emptyList()
     }
 
+}
+
+/**
+ * Demo mode's watched marks (per item key; a show's mark covers its episodes and seasons
+ * until one of them gets its own). In memory only, for the life of the process.
+ */
+internal object DemoWatched {
+    private val marks = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+    fun set(item: MediaItem, played: Boolean) {
+        if (item.type == com.ribin.lumenplay.core.model.MediaType.SERIES) {
+            val prefix = "${item.server.kind}:${item.server.id}:${item.id}-s"
+            marks.keys.removeAll { it.startsWith(prefix) }
+        }
+        marks[item.key] = played
+    }
+
+    fun apply(item: MediaItem): MediaItem {
+        if (marks.isEmpty()) return item
+        val v = marks[item.key]
+            ?: item.seriesId?.let { marks["${item.server.kind}:${item.server.id}:$it"] }
+            ?: return item
+        return com.ribin.lumenplay.core.library.WatchedEdit.asWatched(item, v)
+    }
 }
