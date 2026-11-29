@@ -6,6 +6,8 @@
 import { actionOf, type Action } from "../platform";
 import { h } from "./dom";
 import { Focus } from "./focus";
+import { BROWSER_BUILD } from "../buildTarget";
+import { applyFieldHints, fieldHints } from "../mobile/settingsNav";
 
 export interface Sheet {
   el: HTMLElement;
@@ -173,6 +175,7 @@ function showError(err: HTMLElement, e: string | HTMLElement): void {
 export function addressSheet(host: HTMLElement, title: string, hint: string, onSubmit: (text: string) => Promise<SheetError>, onClose?: () => void): Sheet {
   return sideSheet(host, { title, subtitle: hint, width: 720, onClose }, (body, focus, close) => {
     const f = textField("192.168.0.20:8096", "f0");
+    if (BROWSER_BUILD) applyFieldHints(f.input, fieldHints("Server address", "", false, true)); // phone keyboards
     const go = pillButton("Connect", "actions");
     const cancel = pillButton("Cancel", "actions");
     const err = h("div", { class: "sheet-error" });
@@ -204,6 +207,8 @@ export function fieldsSheet(host: HTMLElement, title: string, hint: string, fiel
     fields.forEach((fd, i) => {
       body.appendChild(h("div", { class: `sheet-label${i === 0 ? " first" : ""}`, text: fd.label.toUpperCase() }));
       const f = textField(fd.placeholder, `f${i}`, !!fd.secret, fd.initial ?? "");
+      // phone keyboards: URL / user / password keyboards and autofill, Next → Go
+      if (BROWSER_BUILD) applyFieldHints(f.input, fieldHints(fd.label, fd.placeholder, !!fd.secret, i === fields.length - 1, title.toLowerCase().replace(/[^a-z]+/g, "-")));
       inputs.push(f.input);
       body.appendChild(f.wrap);
     });

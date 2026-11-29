@@ -23,6 +23,7 @@ import { revealInScrollers } from "./kit";
 import { ALL_MODE_CLASSES, modeClasses } from "./mode";
 import "../styles/mobile/base.css";
 import "../styles/mobile/home.css";
+import "./keyboard"; import "../styles/mobile/onboarding.css"; // first run, phone keyboards
 
 const html = document.documentElement;
 
