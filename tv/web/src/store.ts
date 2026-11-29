@@ -11,6 +11,8 @@ export type ServerConfig = PlexConfig | JellyfinLikeConfig;
 export interface Settings {
   /** Report progress / watched back to Jellyfin and Emby (Plex is always read-only). */
   syncProgress: boolean;
+  /** Settings → Display → Card size (Android's CardSize: s · m · l · xl · xxl). */
+  cardSize?: string;
 }
 
 const KEY_SERVERS = "lumenplay.servers.v1";

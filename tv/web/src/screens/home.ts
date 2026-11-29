@@ -492,7 +492,7 @@ export function pickColor(px: Uint8ClampedArray | number[], maxColors = 12): str
 function cardScale(app: App): number {
   const q = /[?&]cards=([a-z]+|[0-9.]+)/.exec(location.search);
   if (q && /^[0-9.]+$/.test(q[1])) return Number(q[1]) || 1;
-  const size = q ? q[1] : (app.store.settings() as { cardSize?: string }).cardSize ?? "l";
+  const size = q ? q[1] : app.store.settings().cardSize ?? "l";
   return CARD_SCALE[size] ?? 1;
 }
 
