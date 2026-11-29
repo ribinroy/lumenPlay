@@ -12,7 +12,8 @@
  * (prefs.ts). Android's Sound section (navigation chime) has nothing to act on here.
  */
 import { VERSION, type App, type Screen } from "../app";
-import { addRow, moveRow, resolveRows, ROW_DEFS, toggleRow, type RowSetting } from "../homeRows";
+import { addRow, genreKey, moveRow, resolveRows, rowInfo, toggleRow, type RowContext, type RowSetting } from "../homeRows";
+import { fetchGenres, fetchLibraries, knownLibraries, sourcesFor, type HomeSource } from "../homeLoad";
 import { KIND_LABEL, type ServerKind } from "../model";
 import { platform, type Action } from "../platform";
 import {
@@ -113,6 +114,11 @@ export function settingsScreen(app: App, initial?: string): Screen {
   // Home rows editor
   let moving: string | null = null;
   let original: RowSetting[] | null = null;
+  let homeSources: HomeSource[] | null = null;
+  /** Genres across the libraries for "Add row" (null = not loaded yet). */
+  let genres: string[] | null = null;
+  let homeLoads = false;
+  let homeSig = "";
   // "Press OK again" confirmations and short notes ("Cleared"), per row id
   let armed: string | null = null;
   const notes: Record<string, string> = {};
@@ -531,40 +537,69 @@ export function settingsScreen(app: App, initial?: string): Screen {
   }
 
   // ── Home screen (rows editor + live mini preview) ───────────────────────────────────────
-  function homePane(pel: HTMLElement, viewport: HTMLElement, scroller: HTMLElement): void {
+  /** The shown servers' kinds + libraries: which rows Settings lists (a row per library once they're known). */
+  function rowCtx(): RowContext & { kinds: ServerKind[] } {
     const s = settings();
-    const rows = resolveRows(s.homeRows);
     const kinds = servers().map((c) => c.kind).filter((k) => (s.hidden ?? []).indexOf(k) < 0);
+    // a server shown / hidden meanwhile: other libraries and genres
+    if (!homeSources || kinds.join() !== homeSig) { homeSig = kinds.join(); homeSources = sourcesFor(app); homeLoads = false; genres = null; }
+    return { kinds, libraries: knownLibraries(homeSources) ?? undefined };
+  }
+  const rowsNow = () => resolveRows(settings().homeRows, rowCtx());
+
+  /** Libraries (a row each) and genres (Add row) load once per visit, GETs only; the pane redraws when they land. */
+  function loadHomeExtras(): void {
+    if (homeLoads || !homeSources) return;
+    homeLoads = true;
+    const src = homeSources;
+    const had = !!knownLibraries(src);
+    const redraw = () => { if (section === "home" && page && !moving && !sheet) render(0, focus.element && page.el.contains(focus.element) ? focus.element.getAttribute("data-row") : null, true); };
+    void fetchLibraries(src).then(() => { if (!had) redraw(); }, () => undefined);
+    void fetchGenres(src).then((g) => { genres = g; }, () => { genres = []; });
+  }
+
+  function homePane(pel: HTMLElement, viewport: HTMLElement, scroller: HTMLElement): void {
+    const ctx = rowCtx();
+    const rows = resolveRows(settings().homeRows, ctx);
+    const kinds = ctx.kinds;
+    const libs = ctx.libraries ?? [];
+    loadHomeExtras();
     const before = flipFirst(scroller);
     rows.forEach((r, i) => {
-      const def = ROW_DEFS.filter((d) => d.key === r.key)[0];
+      const def = rowInfo(r.key, kinds, libs);
       const isMoving = moving === r.key;
       const line = glass(`hr:${r.key}`, `home-row${isMoving ? " selected moving" : ""}${moving && !isMoving ? " dimmed" : ""}${r.enabled ? "" : " disabled"}`);
       line.setAttribute("data-key", r.key);
-      const marks = def.source(kinds) === "Next episodes" || def.source(kinds) === "Merged" || def.source(kinds) === "Both servers" || def.source(kinds) === "All servers" ? kinds : [];
       append(line,
         h("span", { class: "hr-index", text: String(i + 1) }),
         svg("0 0 24 24", "hr-grip", GRIP),
         h("span", { class: "hr-title", text: def.title }),
         isMoving ? svg("0 0 24 24", "hr-updown", UP_DOWN) : null,
-        h("span", { class: "hr-source" }, ...marks.map((k) => serverGlyph(k, "hr-mark")), h("span", { text: def.source(kinds) })),
+        h("span", { class: "hr-source" }, ...def.marks.map((k) => serverGlyph(k, "hr-mark")), h("span", { text: def.source })),
         toggle(r.enabled));
       handlers.set(line, () => {
         if (moving === r.key) { moving = null; original = null; render(0, `hr:${r.key}`, true); return; }
         if (moving) return;
-        save({ ...settings(), homeRows: toggleRow(resolveRows(settings().homeRows), r.key) });
+        save({ ...settings(), homeRows: toggleRow(rowsNow(), r.key) });
         render(0, `hr:${r.key}`, true);
       });
       scroller.appendChild(line);
     });
     const add = glass("hr:add", "home-row add-row");
-    add.append(svg("0 0 24 24", "hr-plus", PLUS), h("span", { class: "hr-add", text: "Add row" }), h("span", { class: "hr-add-sub", text: "Switched-off rows" }));
+    add.append(svg("0 0 24 24", "hr-plus", PLUS), h("span", { class: "hr-add", text: "Add row" }), h("span", { class: "hr-add-sub", text: "Library · Genre" }));
     handlers.set(add, () => {
-      const off = resolveRows(settings().homeRows).filter((r) => !r.enabled);
-      if (!off.length) { openInfo("Add row", "Every available row is already on Home.", [["Tip", "Switch a row off above to hide it, or hold OK to reorder."]], "hr:add"); return; }
-      sheet = optionSheet(el, "Add row", "The row is added after your last row.",
-        off.map((r) => { const d = ROW_DEFS.filter((x) => x.key === r.key)[0]; return { id: r.key, label: d.title, sub: d.source(kinds) }; }), [],
-        (key) => { save({ ...settings(), homeRows: addRow(resolveRows(settings().homeRows), key) }); render(0, `hr:${key}`, true); }, back("hr:add"));
+      const now = rowsNow();
+      const c = rowCtx();
+      const off = now.filter((r) => !r.enabled).map((r) => { const d = rowInfo(r.key, c.kinds, c.libraries ?? []); return { id: r.key, label: d.title, sub: d.source }; });
+      const genreOpts = (genres ?? []).map((g) => ({ id: genreKey(g), label: g, sub: "Genre · movies and shows" })).filter((o) => !now.some((r) => r.key === o.id));
+      const all = off.concat(genreOpts);
+      if (!all.length) {
+        openInfo("Add row", genres === null ? "Still loading genres from your servers — try again in a moment." : "Every available row is already on Home.",
+          [["Tip", "Switch a row off above to hide it, or hold OK to reorder."]], "hr:add");
+        return;
+      }
+      sheet = optionSheet(el, "Add row", "Libraries and genres — the row is added after your last row.", all, [],
+        (key) => { save({ ...settings(), homeRows: addRow(rowsNow(), key) }); render(0, `hr:${key}`, true); }, back("hr:add"));
     });
     scroller.appendChild(add);
     catalog(scroller, CATALOG.home);
@@ -574,7 +609,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
     const shown = rows.filter((r) => r.enabled).slice(0, 4);
     const preview = h("div", { class: "hp-box" }, h("i", { class: "hp-bar1" }), h("i", { class: "hp-bar2" }));
     for (const r of shown) {
-      const d = ROW_DEFS.filter((x) => x.key === r.key)[0];
+      const d = rowInfo(r.key, kinds, libs);
       const accent = r.key === moving;
       preview.append(h("div", { class: `hp-title${accent ? " accent" : ""}`, text: d.title }), tiles(d.landscape, accent));
     }
@@ -582,7 +617,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
       h("div", { class: "hp-hint" }, "Press OK to show or hide a row. Hold OK to pick it up, then move it with ", h("span", { class: "tri", text: "▲ ▼" }), " and press OK to place it."));
     const m = rows.filter((r) => r.key === moving)[0];
     if (m) {
-      const d = ROW_DEFS.filter((x) => x.key === m.key)[0];
+      const d = rowInfo(m.key, kinds, libs);
       side.append(h("div", { class: "hp-moving", text: `Moving “${d.title}”` }),
         h("div", { class: "hp-keys" }, keycap("▲▼"), h("span", { text: "move" }), keycap("OK"), h("span", { text: "place" }), keycap("BACK"), h("span", { text: "cancel" })));
     }
@@ -735,7 +770,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
   function homeMove(a: Action): boolean {
     if (!moving) return false;
     if (a === "up" || a === "down") {
-      const cur = resolveRows(settings().homeRows);
+      const cur = rowsNow();
       const next = moveRow(cur, moving, a === "up" ? -1 : 1);
       if (next !== cur) { save({ ...settings(), homeRows: next }); render(0, `hr:${moving}`, true); const f = focus.element; if (f) reveal(f, false); }
       return true;
@@ -797,7 +832,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
           holdOk.press(() => { if (focus.element === f) handlers.get(f)?.(); }, () => {
             const key = f.getAttribute("data-key");
             if (!key || moving) return;
-            original = resolveRows(settings().homeRows);
+            original = rowsNow();
             moving = key;
             render(0, `hr:${key}`, true);
           }, repeat);

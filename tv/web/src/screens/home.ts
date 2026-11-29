@@ -6,11 +6,16 @@
  * moves along a row (the focused card rests at the 48 dp edge; at the end the highlight drifts
  * right). Cards zoom 1.1× from the centre with a 1.5 dp white rim. The ambient glow takes the
  * focused card's colour. OK plays (resuming); a show plays its first unwatched episode.
+ * Rows load lazily (homeLoad.ts): on the first load each row appears as soon as it and the
+ * rows above it are in; rows far below the focused one get their artwork when focus nears.
+ * A collection card opens the collection; a Watchlist title in no library opens Details
+ * (nothing to play).
  */
 import type { App, Screen } from "../app";
-import { artUrl, demoRows } from "../demo";
-import { applyHomeRows } from "../homeRows";
-import { dedupeKey, homeRows, type Row } from "../library";
+import { artUrl } from "../demo";
+import { loadHome, loadOptions, sourcesFor } from "../homeLoad";
+import { applyHomeRows, BUILT_IN, enabledKeys, type RowSetting } from "../homeRows";
+import { dedupeKey, inLibrary, NOT_IN_LIBRARY, onAServer, type Row } from "../library";
 import { KIND_LABEL, progress, type MediaItem, type ServerKind } from "../model";
 import type { Action } from "../platform";
 import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, topNav } from "../ui/chrome";
@@ -18,6 +23,7 @@ import { clear, h, serverGlyph, revealArt } from "../ui/dom";
 import { openCardMenu, type CardMenu } from "../ui/cardMenu";
 import { Focus } from "../ui/focus";
 import { holdOk } from "../ui/hold";
+import { collectionScreen } from "./collection";
 import { detailsScreen } from "./details";
 import { playerScreen } from "./player";
 import { settingsScreen } from "./settings";
@@ -49,7 +55,7 @@ export function homeScreen(app: App): Screen {
   const notice = h("div", { class: "home-notice" });
   const el = h("div", { class: "screen home" }, ambient.el, headerLogo(), nav.el, status.el, details, rowsArea, notice);
 
-  interface RowView { row: Row; el: HTMLElement; track: HTMLElement; cards: HTMLElement[]; widths: number[]; top: number; cardH: number; index: number; scrollX: number }
+  interface RowView { row: Row; el: HTMLElement; track: HTMLElement; cards: HTMLElement[]; widths: number[]; top: number; cardH: number; index: number; scrollX: number; hydrated: boolean }
   let rows: Row[] = [];
   let views: RowView[] = [];
   const items = new Map<HTMLElement, { item: MediaItem; view: RowView; i: number }>();
@@ -57,6 +63,7 @@ export function homeScreen(app: App): Screen {
   let active = 0;
   let loading = false;
   let first = true;
+  let alive = true;
 
   const focus = new Focus(el, (f, fromPointer) => onFocus(f, fromPointer));
 
@@ -99,6 +106,7 @@ export function homeScreen(app: App): Screen {
     const r = views.indexOf(view);
     if (r !== active || first) {
       active = r;
+      hydrateNear(r);
       rowsInner.style.transform = `translate3d(0, ${-view.top}px, 0)`;
       views.forEach((v, k) => {
         v.el.classList.toggle("active", k === r);
@@ -129,6 +137,7 @@ export function homeScreen(app: App): Screen {
     const r = views.indexOf(view);
     if (r !== active) {
       active = r;
+      hydrateNear(r);
       views.forEach((v, k) => { v.el.classList.toggle("active", k === r); if (k === r) v.el.classList.remove("below"); });
     }
     view.index = i;
@@ -175,49 +184,92 @@ export function homeScreen(app: App): Screen {
   }
 
   // ── rows ──────────────────────────────────────────────────────────────────────────────
+  let nextTop = 0;
   function render(): void {
     items.clear();
     clear(rowsInner);
     views = [];
-    let y = 0;
-    rows.forEach((row) => {
-      const land = row.style === "landscape" || row.id === "continue" || row.id === "upnext";
-      const cardH = (land ? LAND_H : PORT_H) * scale;
-      const cardW = Math.round(cardH * (land ? 16 / 9 : 2 / 3) * 10) / 10;
-      // As on Android: the carousel's paddings leave the cards 2 dp less height than their
-      // nominal size (the width keeps the nominal aspect), so they render 4 px shorter.
-      const shownH = Math.round((cardH - 4) * 10) / 10;
-      const track = h("div", { class: "track", style: `top:${cardTop(cardH).toFixed(1)}px;height:${shownH}px` });
-      const head = h("div", { class: "row-head" }, h("b", { text: row.title }), row.subtitle ? h("span", { text: row.subtitle }) : null);
-      const rowEl = h("div", { class: "row below", style: `top:${ANCHOR + y}px;height:${rowPitch(cardH).toFixed(1)}px` }, head, track);
-      const view: RowView = { row, el: rowEl, track, cards: [], widths: [], top: y, cardH, index: 0, scrollX: 0 };
-      const enter = !revealed.has(row.id);
-      revealed.add(row.id);
-      row.items.forEach((it, i) => {
-        const c = card(it, row.id, land, cardW, shownH, enter ? Math.min(i, 6) * 60 : -1);
-        items.set(c, { item: it, view, i });
-        view.cards.push(c);
-        view.widths.push(cardW);
-        track.appendChild(c);
-      });
-      views.push(view);
-      rowsInner.appendChild(rowEl);
-      y += rowPitch(cardH);
+    nextTop = 0;
+    rows.forEach(addRow);
+  }
+
+  /** Rows [from] on (already in [rows]) appended under the ones on screen (progressive first load). */
+  function appendRows(from: number): void {
+    for (let i = from; i < rows.length; i++) addRow(rows[i]);
+  }
+
+  /** Rows near the focused one get their artwork (the others wait: the TV decodes every image it loads). */
+  function hydrateNear(r: number): void {
+    for (let k = Math.max(0, r - 1); k <= Math.min(views.length - 1, r + 2); k++) {
+      const v = views[k];
+      if (v.hydrated) continue;
+      v.hydrated = true;
+      v.cards.forEach(hydrateArt);
+    }
+  }
+
+  function addRow(row: Row): void {
+    const y = nextTop;
+    const index = views.length;
+    const land = row.style === "landscape" || row.id === "continue" || row.id === "upnext";
+    const cardH = (land ? LAND_H : PORT_H) * scale;
+    const cardW = Math.round(cardH * (land ? 16 / 9 : 2 / 3) * 10) / 10;
+    // As on Android: the carousel's paddings leave the cards 2 dp less height than their
+    // nominal size (the width keeps the nominal aspect), so they render 4 px shorter.
+    const shownH = Math.round((cardH - 4) * 10) / 10;
+    const track = h("div", { class: "track", style: `top:${cardTop(cardH).toFixed(1)}px;height:${shownH}px` });
+    const head = h("div", { class: "row-head" }, h("b", { text: row.title }), row.subtitle ? h("span", { text: row.subtitle }) : null);
+    const rowEl = h("div", { class: "row below", style: `top:${ANCHOR + y}px;height:${rowPitch(cardH).toFixed(1)}px` }, head, track);
+    const lazy = index > Math.max(active, 0) + 2;
+    const view: RowView = { row, el: rowEl, track, cards: [], widths: [], top: y, cardH, index: 0, scrollX: 0, hydrated: !lazy };
+    const enter = !revealed.has(row.id);
+    revealed.add(row.id);
+    row.items.forEach((it, i) => {
+      const c = card(it, row.id, land, cardW, shownH, enter ? Math.min(i, 6) * 60 : -1, lazy);
+      items.set(c, { item: it, view, i });
+      view.cards.push(c);
+      view.widths.push(cardW);
+      track.appendChild(c);
     });
+    views.push(view);
+    rowsInner.appendChild(rowEl);
+    nextTop = y + rowPitch(cardH);
   }
 
   async function load(keepFocus: boolean): Promise<void> {
     if (loading) return;
     loading = true;
-    const cur = focus.element ? items.get(focus.element) : undefined;
-    const before = cur ? { key: cur.item.key, row: cur.view.row.id } : undefined;
+    const settings = app.store.settings();
+    const override = app.demo ? demoRowsParam() : null;
+    const s = override ? { ...settings, homeRows: override } : settings;
+    const sources = sourcesFor(app);
+    const keys = enabledKeys(s.homeRows, { kinds: sources.map((x) => x.kind) });
+    // first load: rows appear as they land; a refresh (back from the player) keeps the rows on
+    // screen until the new ones are all in
+    const progressive = rows.length === 0;
     if (!rows.length) showDetails(null, [0, 0]);
     let next: Row[] = [];
     try {
-      next = app.demo ? await demoReady().then(demoRows) : await homeRows(app.apis());
+      if (app.demo) await demoReady();
+      next = await loadHome(sources, keys, loadOptions(s), (step, done) => {
+        if (!progressive || done || !alive) return;
+        const shown = applyHomeRows(step, s).filter((r) => r.items.length > 0);
+        // only a grown list is appended; anything else waits for the full render at the end
+        if (shown.length <= rows.length || rows.some((r, i) => r !== shown[i])) return;
+        const had = rows.length;
+        rows = shown;
+        if (!had) { render(); first = true; focus.set(views[0].cards[0]); first = false; }
+        else appendRows(had);
+      });
     } catch { next = []; }
     loading = false;
-    rows = applyHomeRows(next, app.store.settings()).filter((r) => r.items.length > 0);
+    if (!alive) return;
+    const final = applyHomeRows(next, s).filter((r) => r.items.length > 0);
+    if (progressive && sameRows(final, rows)) return;
+    const cur = focus.element ? items.get(focus.element) : undefined;
+    const before = cur ? { key: cur.item.key, row: cur.view.row.id } : undefined;
+    keepFocus = keepFocus || (progressive && !!before);
+    rows = final;
     render();
     first = true;
     let target: HTMLElement | null = null;
@@ -243,7 +295,15 @@ export function homeScreen(app: App): Screen {
     return all.length > 1 ? { ...item, versions: all, alsoOn: all.slice(1).map((v) => v.kind) } : item;
   }
 
+  /** OK on a card: a collection opens the collection, anything else its Details. */
+  function open(item: MediaItem): void {
+    if (item.type === "collection") app.push(collectionScreen(app, item, scale));
+    else app.push(detailsScreen(app, withVersions(item), scale));
+  }
+
   async function play(item: MediaItem): Promise<void> {
+    // nothing to play on a collection or a Watchlist title in no library: open it instead
+    if (!onAServer(item)) { open(item); return; }
     let target: MediaItem | null = item;
     if (item.type === "show" && !app.demo) {
       const api = app.apis().find((a) => a.kind === item.kind);
@@ -268,7 +328,7 @@ export function homeScreen(app: App): Screen {
     menu = openCardMenu({
       app, host: el, item: it.item, place: "home", card: c,
       play: (target) => { void play(target); },
-      details: () => app.push(detailsScreen(app, withVersions(it.item), scale)),
+      details: () => open(it.item),
       changed: () => { void load(true); },
       closed: () => { menu = null; },
       say,
@@ -323,7 +383,7 @@ export function homeScreen(app: App): Screen {
         // OK opens Details on key-up (as on Android); held ≥ 450 ms opens the card menu; Play on
         // the remote plays straight away
         const it = f ? items.get(f) : undefined;
-        if (it && f) holdOk.press(() => { if (focus.element === f && !menu) app.push(detailsScreen(app, withVersions(it.item), scale)); }, () => { openMenu(f); }, repeat);
+        if (it && f) holdOk.press(() => { if (focus.element === f && !menu) open(it.item); }, () => { openMenu(f); }, repeat);
         return true;
       }
       if (a === "play" || a === "playpause") {
@@ -334,6 +394,7 @@ export function homeScreen(app: App): Screen {
       return false;
     },
     destroy() {
+      alive = false;
       holdOk.cancel();
       status.destroy();
       ambient.destroy();
@@ -351,19 +412,29 @@ export function cardArt(item: MediaItem, land: boolean): string | undefined {
   return item.poster ?? item.thumb ?? item.backdrop;
 }
 
-export function card(item: MediaItem, row: string, land: boolean, w: number, hh: number, enterDelay: number): HTMLElement {
+export function card(item: MediaItem, row: string, land: boolean, w: number, hh: number, enterDelay: number, deferArt = false): HTMLElement {
   const art = h("div", { class: "pc-art" });
   const c = h("div", { class: `pcard${enterDelay >= 0 ? " pc-enter" : ""}`, "data-row": row, style: `width:${w}px;height:${hh}px${enterDelay >= 0 ? `;animation-delay:${enterDelay}ms` : ""}` },
     art, h("div", { class: "pc-scrim" }));
   // ask for the zoomed on-screen size, so the 1.1× card stays sharp
   const src = artUrl(cardArt(item, land), w * 1.1, hh * 1.1);
-  if (src) revealArt(art, src);
+  if (src && deferArt) c.setAttribute("data-art", src);
+  else if (src) revealArt(art, src);
   if (isNew(item)) c.appendChild(h("div", { class: "pc-new", text: "NEW" }));
   c.appendChild(h("div", { class: "pc-text" }, h("b", { text: cardTitle(item) }), sub(item, land) ? h("span", { text: sub(item, land) }) : null));
   c.appendChild(sourceBadges(item.kind, item.alsoOn ?? []));
   const p = progress(item);
   if (p > 0) c.appendChild(h("div", { class: "pc-clip" }, h("div", { class: "pc-bar" }, h("i", { style: `width:${(p * 100).toFixed(2)}%` }))));
   return c;
+}
+
+/** A card made with deferred artwork starts loading it. */
+export function hydrateArt(c: HTMLElement): void {
+  const src = c.getAttribute("data-art");
+  if (!src) return;
+  c.removeAttribute("data-art");
+  const art = c.querySelector(".pc-art") as HTMLElement | null;
+  if (art) revealArt(art, src);
 }
 
 /** Source marks, alphabetical (Emby, Jellyfin, Plex), fanned like a stack when there are several. */
@@ -409,14 +480,23 @@ export function cardTitle(item: MediaItem): string { return item.type === "episo
 
 /** Card second line ("Movie · 2h 46m", "S2 · E4 · Woe's Hollow", "13 unwatched"). */
 export function sub(item: MediaItem, long: boolean): string | null {
+  if (!inLibrary(item)) return NOT_IN_LIBRARY;
+  if (item.type === "collection") return collectionSize(item);
   if (item.type === "episode") return [episodeCode(item), long && item.title ? item.title : null].filter(Boolean).join(" · ") || null;
   if (item.type === "movie") return ["Movie", long ? runtime(item.durationMs) : null].filter(Boolean).join(" · ");
   if (item.type === "show") return item.unwatched && item.unwatched > 0 ? `${item.unwatched} unwatched` : "Series";
   return null;
 }
 
+/** "Collection · 4 titles" (Format.collectionSize). */
+export function collectionSize(item: MediaItem): string {
+  const n = item.childCount ?? 0;
+  return ["Collection", n > 0 ? (n === 1 ? "1 title" : `${n} titles`) : null].filter(Boolean).join(" · ");
+}
+
 function metaParts(item: MediaItem): string[] {
   const out: string[] = [];
+  if (item.type === "collection") return [collectionSize(item)];
   if (item.type === "episode") {
     const code = episodeCode(item);
     if (code) out.push(code);
@@ -426,6 +506,7 @@ function metaParts(item: MediaItem): string[] {
   if (rt) out.push(rt);
   if (item.type !== "episode" && item.genres && item.genres[0]) out.push(item.genres[0]);
   if (item.rating) out.push(item.rating);
+  if (!inLibrary(item)) out.push(NOT_IN_LIBRARY);
   return out;
 }
 
@@ -545,6 +626,22 @@ export function cardScale(app: App): number {
   if (q && /^[0-9.]+$/.test(q[1])) return Number(q[1]) || 1;
   const size = q ? q[1] : app.store.settings().cardSize ?? "l";
   return CARD_SCALE[size] ?? 1;
+}
+
+/** Same rows, same titles in the same order (a finished load that changed nothing isn't redrawn). */
+function sameRows(a: Row[], b: Row[]): boolean {
+  if (a.length !== b.length) return false;
+  return a.every((r, i) => r.id === b[i].id && r.items.length === b[i].items.length &&
+    r.items.every((t, j) => t.key === b[i].items[j].key && !!t.played === !!b[i].items[j].played && (t.positionMs ?? 0) === (b[i].items[j].positionMs ?? 0)));
+}
+
+/** `?demo&rows=continue,collections,genre:Drama`: preview a Home row set (demo only; nothing is stored). */
+function demoRowsParam(): RowSetting[] | null {
+  const m = /[?&]rows=([^&]+)/.exec(location.search);
+  if (!m) return null;
+  const keys = decodeURIComponent(m[1]).split(",").filter(Boolean);
+  // the built-in rows not listed are off
+  return keys.map((key) => ({ key, enabled: true })).concat(BUILT_IN.filter((k) => keys.indexOf(k) < 0).map((key) => ({ key, enabled: false })));
 }
 
 /** Demo art draws Manrope into canvases: wait for the faces first. */

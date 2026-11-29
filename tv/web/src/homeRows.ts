@@ -1,48 +1,89 @@
 /**
- * Settings → Home screen (Android HomeRowsSection.kt / HomeRowsConfig): which Home rows show,
- * in what order. The config is a list of { key, enabled } in display order; rows the app knows
- * but the config doesn't list (new rows, a fresh install) follow in their default place. Home
- * applies it with [applyHomeRows]. Pure: unit-tested.
+ * Settings → Home screen (Android HomeRowsSection.kt / HomeRowsConfig / HomeRowKeys): which Home
+ * rows show, in what order. The config is a list of { key, enabled } in display order:
+ * - built-in rows (Continue Watching, Up Next, Recently Added, Movies, Shows) — on by default;
+ * - optional rows (Collections, Watchlist, Favourites) — off until added, offered when a server
+ *   that has them is signed in;
+ * - a row per library ("lib:<kind>:<serverId>:<libraryId>") — off by default;
+ * - genre rows ("genre:<Name>") — only once the user adds one (Add row).
+ * Rows the config doesn't list yet (new rows, a fresh install) follow in their default place.
+ * Home applies it with [applyHomeRows]. Pure: unit-tested.
  */
+import type { Library } from "./browse";
 import type { Row } from "./library";
-import type { ServerKind } from "./model";
+import { KIND_LABEL, type ServerKind } from "./model";
 import { getBool, P } from "./prefs";
 import type { Settings } from "./store";
 
 export interface RowSetting { key: string; enabled: boolean }
 
-/** The rows the TV app can build, in Android's default order (all on by default). */
-export interface RowDef { key: string; title: string; landscape: boolean; source: (kinds: ServerKind[]) => string }
+/** Row keys (the web app's built-in keys predate the Android ones and stay, for saved configs). */
+export const K = {
+  CONTINUE: "continue", UP_NEXT: "upnext", RECENT: "recent", MOVIES: "movies", SHOWS: "shows",
+  COLLECTIONS: "collections", WATCHLIST: "watchlist", FAVOURITES: "favourites",
+} as const;
+const LIB = "lib:";
+const GENRE = "genre:";
 
-const both = (kinds: ServerKind[]) => (kinds.length > 1 ? (kinds.length > 2 ? "All servers" : "Both servers") : kinds.length ? LABEL[kinds[0]] : "Both servers");
-const LABEL: Record<ServerKind, string> = { plex: "Plex", jellyfin: "Jellyfin", emby: "Emby" };
+export const BUILT_IN = [K.CONTINUE, K.UP_NEXT, K.RECENT, K.MOVIES, K.SHOWS] as string[];
+/** Off until the user adds them (Settings → Home screen). */
+export const OPTIONAL = [K.COLLECTIONS, K.WATCHLIST, K.FAVOURITES] as string[];
 
-export const ROW_DEFS: RowDef[] = [
-  { key: "continue", title: "Continue Watching", landscape: true, source: both },
-  { key: "upnext", title: "Up Next", landscape: true, source: () => "Next episodes" },
-  { key: "recent", title: "Recently Added", landscape: false, source: both },
-  { key: "movies", title: "Movies", landscape: false, source: () => "Merged" },
-  { key: "shows", title: "Shows", landscape: false, source: () => "Merged" },
-];
+export const libraryKey = (l: Pick<Library, "kind" | "serverId" | "id">): string => `${LIB}${l.kind}:${l.serverId}:${l.id}`;
+export const isLibraryKey = (k: string): boolean => k.indexOf(LIB) === 0;
+/** "genre:Comedy" — every movie + show library on every server, filtered by genre. */
+export const genreKey = (name: string): string => GENRE + name.trim().replace(/[|=]/g, "");
+export const isGenreKey = (k: string): boolean => k.indexOf(GENRE) === 0;
+export const genreName = (k: string): string | null => (isGenreKey(k) ? k.slice(GENRE.length) || null : null);
 
-export const DEFAULT_ROWS: RowSetting[] = ROW_DEFS.map((d) => ({ key: d.key, enabled: true }));
+/** HomeRowKeys.optionalFor: the optional rows that make sense for the signed-in servers. */
+export function optionalFor(kinds: ServerKind[]): string[] {
+  const out: string[] = [];
+  if (kinds.length) out.push(K.COLLECTIONS);
+  if (kinds.indexOf("plex") >= 0) out.push(K.WATCHLIST);
+  if (kinds.some((k) => k !== "plex")) out.push(K.FAVOURITES);
+  return out;
+}
 
-/** The full, ordered row list: the saved order first (unknown keys dropped), then any missing row. */
-export function resolveRows(saved: RowSetting[] | undefined): RowSetting[] {
-  const known = ROW_DEFS.map((d) => d.key);
+export const defaultEnabled = (key: string): boolean => BUILT_IN.indexOf(key) >= 0;
+
+/** What the rows can be built from: the shown servers' kinds and libraries (unknown yet = keep stored rows). */
+export interface RowContext { kinds?: ServerKind[]; libraries?: Library[] }
+
+export const DEFAULT_ROWS: RowSetting[] = BUILT_IN.map((key) => ({ key, enabled: true }));
+
+/**
+ * The full, ordered row list (HomeRowsConfig.resolve): the saved order first (rows that can't be
+ * built dropped), then any missing row with its default — a built-in after its default
+ * predecessor, the servers' optional rows and every library's row at the end (off). Without
+ * [ctx.kinds] / [ctx.libraries] (not known yet) stored optional / library rows are kept as they are.
+ */
+export function resolveRows(saved: RowSetting[] | undefined, ctx: RowContext = {}): RowSetting[] {
+  const libs = ctx.libraries ?? [];
+  const optional = ctx.kinds ? optionalFor(ctx.kinds) : OPTIONAL;
+  const libKeys = libs.map(libraryKey);
+  const known = (key: string) => BUILT_IN.indexOf(key) >= 0 || optional.indexOf(key) >= 0 || isGenreKey(key) && !!genreName(key) ||
+    (libs.length ? libKeys.indexOf(key) >= 0 : isLibraryKey(key));
   const out: RowSetting[] = [];
   for (const r of saved ?? []) {
-    if (r && known.indexOf(r.key) >= 0 && !out.some((o) => o.key === r.key)) out.push({ key: r.key, enabled: r.enabled !== false });
+    if (r && typeof r.key === "string" && known(r.key) && !out.some((o) => o.key === r.key)) out.push({ key: r.key, enabled: r.enabled !== false });
   }
   DEFAULT_ROWS.forEach((d, i) => {
     if (out.some((o) => o.key === d.key)) return;
-    // a row the config doesn't know yet goes after its default predecessor
-    const prev = DEFAULT_ROWS.slice(0, i).map((x) => x.key);
+    // a built-in row the config doesn't know yet goes after its default predecessor
+    const prev = BUILT_IN.slice(0, i);
     let at = 0;
     out.forEach((o, j) => { if (prev.indexOf(o.key) >= 0) at = j + 1; });
     out.splice(at, 0, { ...d });
   });
+  const extra = (ctx.kinds ? optional : []).concat(libKeys);
+  for (const key of extra) if (!out.some((o) => o.key === key)) out.push({ key, enabled: false });
   return out;
+}
+
+/** Ordered keys of the rows Home shows. */
+export function enabledKeys(saved: RowSetting[] | undefined, ctx: RowContext = {}): string[] {
+  return resolveRows(saved, ctx).filter((r) => r.enabled).map((r) => r.key);
 }
 
 export function toggleRow(rows: RowSetting[], key: string): RowSetting[] {
@@ -59,10 +100,10 @@ export function moveRow(rows: RowSetting[], key: string, delta: number): RowSett
   return out;
 }
 
-/** "Add row": switch [key] on and place it after the last enabled row. */
+/** "Add row": switch [key] on (adding it if it is a new genre row) and place it after the last enabled row. */
 export function addRow(rows: RowSetting[], key: string): RowSetting[] {
   const row = rows.filter((r) => r.key === key)[0];
-  if (!row) return rows;
+  if (!row && !isGenreKey(key)) return rows;
   const rest = rows.filter((r) => r.key !== key);
   let at = 0;
   rest.forEach((r, i) => { if (r.enabled) at = i + 1; });
@@ -70,20 +111,47 @@ export function addRow(rows: RowSetting[], key: string): RowSetting[] {
   return rest;
 }
 
+/** How Settings lists a row (SettingsViewModel.publishRows): title, source line, its servers' marks, card shape. */
+export interface RowInfo { title: string; source: string; marks: ServerKind[]; landscape: boolean }
+
+export function rowInfo(key: string, kinds: ServerKind[], libraries: Library[] = []): RowInfo {
+  const both = kinds.length > 2 ? "All servers" : kinds.length === 2 ? "Both servers" : kinds.length ? KIND_LABEL[kinds[0]] : "Your servers";
+  const info = (title: string, source: string, marks: ServerKind[], landscape = false): RowInfo => ({ title, source, marks, landscape });
+  switch (key) {
+    case K.CONTINUE: return info("Continue Watching", both, kinds, true);
+    case K.UP_NEXT: return info("Up Next", "Next episodes", kinds, true);
+    case K.RECENT: return info("Recently Added", both, kinds);
+    case K.MOVIES: return info("Movies", kinds.length > 1 ? "Merged" : "All movie libraries", kinds);
+    case K.SHOWS: return info("Shows", kinds.length > 1 ? "Merged" : "All show libraries", kinds);
+    case K.COLLECTIONS: return info("Collections", kinds.length > 1 ? "Collections · box sets" : "Collections", kinds);
+    case K.WATCHLIST: return info("Watchlist", "Plex Watchlist", ["plex"]);
+    case K.FAVOURITES: {
+      const fav = kinds.filter((k) => k !== "plex");
+      const list: ServerKind[] = fav.length ? fav : ["jellyfin"];
+      return info("Favourites", list.map((k) => KIND_LABEL[k]).join(" + ") + " favourites", list);
+    }
+  }
+  const g = genreName(key);
+  if (g) return info(g, "Genre", []);
+  const lib = libraries.filter((l) => libraryKey(l) === key)[0];
+  if (lib) return info(lib.title, `${KIND_LABEL[lib.kind]} library`, [lib.kind]);
+  return info(key.slice(key.lastIndexOf(":") + 1), "Library", []);
+}
+
 /**
  * Home's rows as Settings say: enabled rows in the configured order, items of hidden servers
- * left out (a title another visible server also has stays), watched titles dropped from the
- * library rows when "Hide watched" is on. Rows the settings don't know keep their place at the end.
+ * left out (a title another visible server also has stays), watched titles dropped from every
+ * row but Continue Watching / Up Next when "Hide watched" is on. Rows the settings don't know
+ * keep their place at the end.
  */
 export function applyHomeRows(rows: Row[], s: Settings): Row[] {
   const hideWatched = getBool(s, P.HIDE_WATCHED);
   const order = resolveRows(s.homeRows);
   const hidden = s.hidden ?? [];
   const visible = (kind: ServerKind, also?: ServerKind[]) => hidden.indexOf(kind) < 0 || (also ?? []).some((k) => hidden.indexOf(k) < 0);
-  const lib = ["recent", "movies", "shows"];
   const fix = (r: Row): Row => {
     let items = hidden.length ? r.items.filter((i) => visible(i.kind, i.alsoOn)) : r.items;
-    if (hideWatched && lib.indexOf(r.id) >= 0) items = items.filter((i) => !i.played);
+    if (hideWatched && r.id !== K.CONTINUE && r.id !== K.UP_NEXT) items = items.filter((i) => !i.played);
     return items === r.items ? r : { ...r, items };
   };
   const out: Row[] = [];
@@ -92,6 +160,6 @@ export function applyHomeRows(rows: Row[], s: Settings): Row[] {
     const r = rows.filter((x) => x.id === o.key)[0];
     if (r) out.push(fix(r));
   }
-  for (const r of rows) if (!ROW_DEFS.some((d) => d.key === r.id)) out.push(fix(r));
+  for (const r of rows) if (!order.some((o) => o.key === r.id)) out.push(fix(r));
   return out;
 }

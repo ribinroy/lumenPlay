@@ -116,8 +116,12 @@ export class JellyfinApi {
     return this.items(await this.get(`Users/${this.cfg.userId}/Items/Resume`, { Limit: limit, Fields: FIELDS, MediaTypes: "Video", EnableImageTypes: "Primary,Backdrop,Thumb" }));
   }
 
-  async nextUp(limit = 24): Promise<MediaItem[]> {
-    return this.items(await this.get("Shows/NextUp", { UserId: this.cfg.userId, Limit: limit, Fields: FIELDS, EnableResumable: false }));
+  /**
+   * Shows/NextUp with Settings → Home's Up Next options (JellyfinClient.nextUp): [maxDays] = the
+   * look-back ("NextUpDateCutoff", 0 = unlimited), [rewatching] = "Include rewatches".
+   */
+  async nextUp(limit = 24, opts: NextUpOptions = {}): Promise<MediaItem[]> {
+    return this.items(await this.get("Shows/NextUp", nextUpParams(this.cfg.userId, limit, FIELDS, opts)));
   }
 
   async latest(limit = 30): Promise<MediaItem[]> {
@@ -161,6 +165,49 @@ export class JellyfinApi {
     });
     const items = this.items(o);
     return { items, total: Number(o.TotalRecordCount ?? start + items.length) };
+  }
+
+  // ── Home rows: library / genre rows, box sets, favourites, Watchlist matching (GETs) ──
+
+  /** A library's newest titles (Home's per-library and genre rows): [sortBy] descending. */
+  async libraryRow(lib: Library, sortBy: string, limit = 30, genre?: string): Promise<MediaItem[]> {
+    return this.items(await this.get(`Users/${this.cfg.userId}/Items`, {
+      ParentId: lib.id, Recursive: true, Genres: genre, IncludeItemTypes: lib.type === "movies" ? "Movie" : lib.type === "shows" ? "Series" : "Movie,Series",
+      Fields: FIELDS + ",SortName", SortBy: sortBy, SortOrder: "Descending", Limit: Math.max(1, Math.min(500, limit)),
+    }));
+  }
+
+  /** Box sets (the user's root, or under [parentId]), A–Z. */
+  async boxSets(parentId?: string, limit = 60): Promise<MediaItem[]> {
+    return this.items(await this.get(`Users/${this.cfg.userId}/Items`, {
+      ParentId: parentId, Recursive: true, IncludeItemTypes: "BoxSet", Fields: FIELDS + ",ChildCount,SortName",
+      SortBy: "SortName", SortOrder: "Ascending", Limit: Math.max(1, Math.min(200, limit)),
+    }));
+  }
+
+  /** A box set's movies + shows, oldest release first (its direct children, or a recursive look). */
+  async boxSetItems(id: string, recursive = false, limit = 200): Promise<MediaItem[]> {
+    return this.items(await this.get(`Users/${this.cfg.userId}/Items`, {
+      ParentId: id, Recursive: recursive ? true : undefined, Fields: FIELDS + ",SortName",
+      SortBy: "PremiereDate,ProductionYear,SortName", SortOrder: "Ascending", Limit: Math.max(1, Math.min(500, limit)),
+    })).filter((i) => i.type === "movie" || i.type === "show");
+  }
+
+  /** Favourite movies + shows (IsFavorite), newest added first. */
+  async favourites(limit = 60): Promise<MediaItem[]> {
+    return this.items(await this.get(`Users/${this.cfg.userId}/Items`, {
+      Recursive: true, IsFavorite: true, IncludeItemTypes: "Movie,Series", Fields: FIELDS,
+      SortBy: "DateCreated,SortName", SortOrder: "Descending", Limit: Math.max(1, Math.min(200, limit)),
+    }));
+  }
+
+  /** Movies / series carrying any of the provider ids (one request for a whole Watchlist chunk). */
+  async byAnyProviderIds(ids: Array<Record<string, string>>, limit = 200): Promise<MediaItem[]> {
+    const any = anyProviderIds(ids);
+    if (!any) return [];
+    return this.items(await this.get(`Users/${this.cfg.userId}/Items`, {
+      Recursive: true, IncludeItemTypes: "Movie,Series", AnyProviderIdEquals: any, Fields: FIELDS, Limit: Math.max(1, Math.min(500, limit)),
+    }));
   }
 
   /** GET /Genres → genre names used in a library. */
@@ -257,6 +304,34 @@ export class JellyfinApi {
   }
 }
 
+/** Settings → Home → Up Next options, as the Jellyfin / Emby Next Up query takes them. */
+export interface NextUpOptions { maxDays?: number; rewatching?: boolean; now?: number }
+
+/** Shows/NextUp query (JellyfinClient.nextUp). Pure: unit-tested. */
+export function nextUpParams(userId: string, limit: number, fields: string, o: NextUpOptions): Record<string, string | number | boolean | undefined> {
+  const days = o.maxDays ?? 0;
+  return {
+    UserId: userId, Limit: limit, Fields: fields,
+    NextUpDateCutoff: days > 0 ? new Date((o.now ?? Date.now()) - days * 86_400_000).toISOString() : undefined,
+    // in-progress episodes already live in Continue Watching
+    EnableResumable: false,
+    EnableRewatching: !!o.rewatching,
+    DisableFirstEpisode: false,
+  };
+}
+
+/** "Imdb.tt1,Tmdb.2,…" for AnyProviderIdEquals (distinct; "" when there are none). Pure: unit-tested. */
+export function anyProviderIds(ids: Array<Record<string, string>>): string {
+  const out: string[] = [];
+  for (const p of ids) {
+    for (const [k, label] of [["imdb", "Imdb"], ["tmdb", "Tmdb"], ["tvdb", "Tvdb"]]) {
+      const v = p[k];
+      if (v && out.indexOf(`${label}.${v}`) < 0) out.push(`${label}.${v}`);
+    }
+  }
+  return out.join(",");
+}
+
 const JF_SORT: Record<BrowseSort, [string, boolean]> = {
   added: ["DateCreated,SortName", true], title: ["SortName", false], year: ["PremiereDate,ProductionYear,SortName", true],
   rating: ["CommunityRating,SortName", true], lastPlayed: ["DatePlayed,SortName", true],
@@ -289,7 +364,7 @@ export function parseItem(o: Record<string, unknown>, cfg: Pick<JellyfinLikeConf
   const id = o.Id as string | undefined;
   if (!id) return null;
   const t = String(o.Type ?? "");
-  const type: MediaType = t === "Movie" ? "movie" : t === "Episode" ? "episode" : t === "Series" ? "show" : t === "Season" ? "season" : "other";
+  const type: MediaType = t === "Movie" ? "movie" : t === "Episode" ? "episode" : t === "Series" ? "show" : t === "Season" ? "season" : t === "BoxSet" ? "collection" : "other";
   if (type === "other" || type === "season") return null;
   const tags = (o.ImageTags ?? {}) as Record<string, string>;
   const backdrops = (o.BackdropImageTags ?? []) as string[];
@@ -316,6 +391,7 @@ export function parseItem(o: Record<string, unknown>, cfg: Pick<JellyfinLikeConf
     title: String(o.Name ?? ""),
     seriesTitle: (o.SeriesName as string | undefined) ?? undefined,
     seriesId,
+    seasonId: type === "episode" ? (o.SeasonId as string | undefined) ?? undefined : undefined,
     season: (o.ParentIndexNumber as number | undefined) ?? undefined,
     episode: (o.IndexNumber as number | undefined) ?? undefined,
     year: (o.ProductionYear as number | undefined) ?? undefined,
@@ -335,6 +411,7 @@ export function parseItem(o: Record<string, unknown>, cfg: Pick<JellyfinLikeConf
     providerIds: providers,
     releaseDate: typeof o.PremiereDate === "string" && o.PremiereDate.length >= 10 ? o.PremiereDate.slice(0, 10) : undefined,
     unwatched: type === "show" && user.UnplayedItemCount != null ? Number(user.UnplayedItemCount) : undefined,
+    childCount: type === "collection" && o.ChildCount != null ? Number(o.ChildCount) : undefined,
     score: Number(o.CommunityRating ?? 0) > 0 ? Number(o.CommunityRating) : undefined,
     sortTitle: (o.SortName as string | undefined) || undefined,
     mediaSourceId: (sources[0]?.Id as string | undefined) ?? undefined,

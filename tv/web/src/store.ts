@@ -4,7 +4,11 @@
  */
 import type { ServerKind } from "./model";
 
-export interface PlexConfig { kind: "plex"; baseUrl: string; token: string; machineId: string; serverName: string; userName: string }
+export interface PlexConfig {
+  kind: "plex"; baseUrl: string; token: string; machineId: string; serverName: string; userName: string;
+  /** The plex.tv account token from the PIN sign-in (the Watchlist); older sign-ins: the server token is used. */
+  accountToken?: string;
+}
 export interface JellyfinLikeConfig { kind: "jellyfin" | "emby"; baseUrl: string; token: string; userId: string; serverId: string; serverName: string; userName: string }
 export type ServerConfig = PlexConfig | JellyfinLikeConfig;
 

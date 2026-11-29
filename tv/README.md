@@ -11,6 +11,7 @@ tv/
 ├── web/             the app: TypeScript, no framework, Vite → one classic script + CSS (~60 KB)
 │   ├── src/api/     Plex (PIN, read-only) · Jellyfin / Emby (Quick Connect / password, progress sync)
 │   ├── src/library.ts   merged Home rows, de-duplicated by IMDb / TMDb / TVDb ids
+│   ├── src/homeLoad.ts  loads the enabled Home rows from every server, a few rows ahead at a time
 │   ├── src/screens/     first run · Home · player · Settings
 │   ├── src/engine.ts    playback: HTML5 <video> (LG, browsers) / AVPlay (Samsung)
 │   └── test/        vitest (parsers, merge, focus, keys, store, prefs, Home rows, updates, idle)
@@ -43,7 +44,9 @@ VITE_TARGET=browser npm run build   # the browser version (GitHub Pages), see be
 
 Preview options (demo only): `?demo&screen=welcome` (first run), `?demo&keys=down,right,ok`
 (replays remote keys), `?still` (no transitions, for screenshots), `?demo&screen=player&title=paper-lanterns`
-(the player on a demo title: chapters, previews and a fictional OpenSubtitles search).
+(the player on a demo title: chapters, previews and a fictional OpenSubtitles search),
+`?demo&rows=continue,collections,watchlist,favourites,lib:jellyfin:demo-jellyfin:jm,genre:Mystery` (a Home row
+set, the built-in rows not listed off; nothing is stored).
 
 OpenSubtitles key: the build bakes in `OPENSUBTITLES_API_KEY` from the environment (release CI:
 the repository secret; locally e.g. `OPENSUBTITLES_API_KEY=$(grep ^OPENSUBTITLES_API_KEY= ../../local.properties | cut -d= -f2-) npm run build`).
@@ -80,8 +83,13 @@ generated artwork, so web and Android screenshots compare one to one.
   server found on the network (server chip → found servers or a typed address); Emby: address +
   user + password sheet (password never stored).
 - Home: header (logo · top nav · status), details block following the focused card, left-anchored
-  carousels (Continue Watching from all servers, Up Next, Recently Added, Movies), per-row focus
+  carousels (Continue Watching from all servers, Up Next, Recently Added, Movies, Shows), per-row focus
   memory, 1.1× card zoom with a white rim, source-mark stacks, NEW tags, ambient colour.
+  Android's optional rows too: **Collections** (Plex collections + Jellyfin / Emby box sets, same
+  name = one card; OK opens the collection), **Watchlist** (plex.tv, read-only; titles in no library
+  say "Not in your libraries" and only open), **Favourites** (Jellyfin / Emby), a **row per library**
+  and **genre rows** (every movie + show library). Rows load lazily: the first rows paint while later
+  ones load, and rows far below the focused one get their artwork when focus nears.
 - Details: backdrop, set title, meta + chips, Resume / Play from start, Plex read-only hint,
   version picker (every copy Home knows), episodes row, cast & crew. OK on a card opens it; the
   remote's Play key plays at once.
@@ -104,8 +112,9 @@ generated artwork, so web and Android screenshots compare one to one.
   read-only**, like the Android app.
 - Settings (Android's sections, values in web storage): Servers (a tab per server: account,
   address, libraries, access badge, Show in LumenPlay, change server / sign out; sync toggle),
-  Home screen (switch rows on / off, hold OK to pick a row up and move it with ▲▼, Add row, live
-  mini preview; Home follows it), Playback (direct play, conversion + its quality caps, skip
+  Home screen (switch rows on / off, hold OK to pick a row up and move it with ▲▼, Add row with the
+  libraries and genres, live mini preview; Home follows it; Up Next look-back, Include rewatches,
+  Hide watched, Watched on any server counts as watched), Playback (direct play, conversion + its quality caps, skip
   lengths), Audio / Subtitles (preferred languages, subtitle mode and look on `<video>` text
   tracks), Display (ambient, backdrops, card size, clock + format, screensaver), Advanced (resets,
   diagnostics), About (Check for updates reads the latest GitHub release for a newer `.ipk` /

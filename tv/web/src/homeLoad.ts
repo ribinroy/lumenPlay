@@ -1,0 +1,309 @@
+/**
+ * Home's rows from the signed-in servers, as the Android HomeRepository loads them: only the
+ * enabled rows are fetched, every server in parallel, and a server that fails just contributes
+ * nothing. Rows load lazily: a few rows ahead are in flight at a time and each row is published
+ * as soon as it and the rows above it are in, so Home paints its first rows while later ones
+ * still load. Continue Watching and Up Next share one call per server; the library list (for
+ * Movies / Shows, Collections, library and genre rows) starts at once alongside it.
+ *
+ * [HomeSource] is one server, shaped for Home (GETs only; Plex stays read-only): adapters for
+ * the Plex and Jellyfin / Emby APIs here, the demo servers in demoHome.ts.
+ */
+import { JellyfinApi, type NextUpOptions } from "./api/jellyfin";
+import type { PlexApi } from "./api/plex";
+import type { App } from "./app";
+import type { Library } from "./browse";
+import { demoSources } from "./demoHome";
+import { genreName, isGenreKey, isLibraryKey, K, libraryKey } from "./homeRows";
+import {
+  collectionTitles, interleave, mergeByRelease, mergeCollections, mergeContinue, mergeInOrder, mergeRecent, mergeUpNext,
+  mergeWatchlist, ROW_LIMIT, watchedAnywhere, type Api, type Row, type WatchlistEntry,
+} from "./library";
+import { KIND_LABEL, type MediaItem, type ServerKind } from "./model";
+import { getBool, getNum, P } from "./prefs";
+import type { Settings } from "./store";
+
+/** In-progress items and the next episodes to watch, from one server. */
+export interface Watching { cw: MediaItem[]; next: MediaItem[] }
+
+export interface HomeSource {
+  readonly kind: ServerKind;
+  readonly serverId: string;
+  libraries(): Promise<Library[]>;
+  watching(o: NextUpOptions): Promise<Watching>;
+  recentlyAdded(): Promise<MediaItem[]>;
+  /** A library's newest titles: "added" (library rows) or "release" (Movies / Shows). */
+  libraryItems(lib: Library, sort: "added" | "release", limit: number): Promise<MediaItem[]>;
+  genres(lib: Library): Promise<string[]>;
+  /** Newest-added titles of [genre] in [lib]. */
+  genreItems(lib: Library, genre: string, limit: number): Promise<MediaItem[]>;
+  collections(libs: Library[]): Promise<MediaItem[]>;
+  collectionItems(collection: MediaItem): Promise<MediaItem[]>;
+  favourites(): Promise<MediaItem[]>;
+  /** plex.tv Watchlist (Plex only; a failure never counts against the server). */
+  watchlist(): Promise<WatchlistEntry[]>;
+  /** This server's titles matching the Watchlist entries. */
+  matchWatchlist(entries: WatchlistEntry[]): Promise<MediaItem[]>;
+}
+
+export interface LoadOptions { nextUp: NextUpOptions; watchedAnywhere: boolean; /** rows in flight at once */ ahead?: number }
+
+/** Settings → Home's Up Next options + "watched anywhere", as the loader takes them. */
+export function loadOptions(s: Settings): LoadOptions {
+  return { nextUp: { maxDays: getNum(s, P.NEXT_UP_DAYS), rewatching: getBool(s, P.NEXT_UP_REWATCH) }, watchedAnywhere: getBool(s, P.WATCHED_ANYWHERE) };
+}
+
+/** ServerKind's enum order (Plex, Jellyfin, Emby): how Android lists servers in a row subtitle. */
+const ORDER: ServerKind[] = ["plex", "jellyfin", "emby"];
+const ownsLib = (s: HomeSource, l: Library) => l.kind === s.kind && l.serverId === s.serverId;
+
+/**
+ * Load [keys] (enabled rows, in order) from [sources]. [onStep] gets the rows so far after each
+ * row lands (empty rows left out), `done` on the last. Resolves with the final rows.
+ */
+export async function loadHome(sources: HomeSource[], keys: string[], opts: LoadOptions, onStep?: (rows: Row[], done: boolean) => void): Promise<Row[]> {
+  // Continue Watching / Up Next need no library list: their shared call starts now
+  const wantWatching = keys.indexOf(K.CONTINUE) >= 0 || keys.indexOf(K.UP_NEXT) >= 0;
+  const watching = wantWatching ? Promise.all(sources.map((s) => s.watching(opts.nextUp).catch(() => ({ cw: [], next: [] } as Watching)))) : null;
+  const needLibs = keys.some((k) => k !== K.CONTINUE && k !== K.UP_NEXT && k !== K.RECENT && k !== K.FAVOURITES && k !== K.WATCHLIST);
+  const libs = needLibs ? librariesOf(sources) : Promise.resolve({ live: sources, libraries: [] as Library[] });
+  const labels = sources.map((s) => KIND_LABEL[s.kind]).filter((l, i, a) => a.indexOf(l) === i);
+
+  const cwOf = (w: Watching[]) => mergeContinue(w.map((x) => x.cw));
+  async function perLive<T>(f: (s: HomeSource, libraries: Library[]) => Promise<T[]>): Promise<T[][]> {
+    const { live, libraries } = await libs;
+    return Promise.all(live.map((s) => f(s, libraries.filter((l) => ownsLib(s, l))).catch(() => [] as T[])));
+  }
+  const row = (id: string, title: string, subtitle: string | undefined, items: MediaItem[], landscape = false): Row | null =>
+    items.length ? { id, title, subtitle, items, style: landscape ? "landscape" : "portrait" } : null;
+
+  async function fetch(key: string): Promise<Row | null> {
+    switch (key) {
+      case K.CONTINUE: return row(key, "Continue Watching", labels.join(" + ") || undefined, cwOf(await watching!), true);
+      case K.UP_NEXT: { const w = await watching!; return row(key, "Up Next", "Next episodes", mergeUpNext(w.map((x) => x.next), cwOf(w)), true); }
+      case K.RECENT: return row(key, "Recently Added", undefined, mergeRecent(await Promise.all(sources.map((s) => s.recentlyAdded().catch(() => [])))));
+      case K.MOVIES: case K.SHOWS: {
+        const type = key === K.MOVIES ? "movies" : "shows";
+        const lists = await perLive((s, ls) => Promise.all(ls.filter((l) => l.type === type).map((l) => s.libraryItems(l, "release", ROW_LIMIT).catch(() => [])))
+          .then((x) => ([] as MediaItem[]).concat(...x)));
+        return row(key, key === K.MOVIES ? "Movies" : "Shows", "Latest releases", mergeByRelease(lists));
+      }
+      case K.COLLECTIONS: {
+        const items = mergeCollections(await perLive((s, ls) => s.collections(ls)));
+        const kinds: ServerKind[] = [];
+        for (const t of items) for (const v of t.versions ?? [t]) if (kinds.indexOf(v.kind) < 0) kinds.push(v.kind);
+        // only the servers that actually have collections
+        return row(key, "Collections", kinds.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).map((k) => KIND_LABEL[k]).join(" + ") || undefined, items);
+      }
+      case K.FAVOURITES: {
+        const lists = await Promise.all(sources.map((s) => s.favourites().catch(() => [])));
+        const fav = sources.filter((s) => s.kind !== "plex").map((s) => KIND_LABEL[s.kind]).filter((l, i, a) => a.indexOf(l) === i);
+        return row(key, "Favourites", fav.join(" + ") || "Jellyfin", mergeInOrder(interleave(lists)));
+      }
+      case K.WATCHLIST: {
+        const entries: WatchlistEntry[] = [];
+        for (const list of await Promise.all(sources.map((s) => s.watchlist().catch(() => [])))) {
+          for (const e of list) if (!entries.some((x) => x.item.key === e.item.key)) entries.push(e);
+        }
+        if (!entries.length) return null;
+        const head = entries.slice(0, ROW_LIMIT);
+        const matched = await Promise.all(sources.map((s) => s.matchWatchlist(head).catch(() => [])));
+        return row(key, "Watchlist", "Plex", mergeWatchlist(head, matched));
+      }
+    }
+    if (isGenreKey(key)) {
+      const name = genreName(key) ?? "";
+      // every movie + show library on every server, newest added first
+      const lists = await perLive((s, ls) => Promise.all(ls.filter((l) => l.type !== "other").map((l) => s.genreItems(l, name, ROW_LIMIT).catch(() => [])))
+        .then((x) => ([] as MediaItem[]).concat(...x)));
+      return row(key, name, "Genre", mergeRecent([([] as MediaItem[]).concat(...lists)]));
+    }
+    if (isLibraryKey(key)) {
+      const { live, libraries } = await libs;
+      const lib = libraries.filter((l) => libraryKey(l) === key)[0];
+      const src = lib ? live.filter((s) => ownsLib(s, lib))[0] : undefined;
+      if (!lib || !src) return null;
+      return row(key, lib.title, KIND_LABEL[lib.kind], mergeInOrder(await src.libraryItems(lib, "added", ROW_LIMIT).catch(() => [])));
+    }
+    return null;
+  }
+
+  const results: Array<Row | null> = [];
+  const pending: Array<Promise<void>> = [];
+  const ahead = Math.max(1, opts.ahead ?? 3);
+  const start = (i: number) => { pending[i] = fetch(keys[i]).catch(() => null).then((r) => { results[i] = r; }); };
+  for (let i = 0; i < Math.min(ahead, keys.length); i++) start(i);
+  let rows: Row[] = [];
+  /** The rows down to [upTo] (later rows that landed early wait for the ones above them). */
+  const publish = (upTo: number, done: boolean) => {
+    rows = results.slice(0, upTo + 1).filter((r): r is Row => !!r);
+    if (opts.watchedAnywhere) rows = watchedAnywhere(rows);
+    if (onStep) onStep(rows, done);
+  };
+  for (let i = 0; i < keys.length; i++) {
+    await pending[i];
+    if (i + ahead < keys.length) start(i + ahead);
+    publish(i, i === keys.length - 1);
+  }
+  if (!keys.length) publish(-1, true);
+  return rows;
+}
+
+// ── libraries (shared with Settings → Home screen, which lists a row per library) ─────────
+
+let libCache: { sig: string; libraries: Library[] } | null = null;
+const sigOf = (sources: HomeSource[]) => sources.map((s) => `${s.kind}:${s.serverId}`).join(",");
+
+/** Every source's libraries; [live] = the sources that answered (a server that can't list them is down). */
+async function librariesOf(sources: HomeSource[]): Promise<{ live: HomeSource[]; libraries: Library[] }> {
+  const res = await Promise.all(sources.map((s) => s.libraries().then((l) => l, () => null)));
+  const live = sources.filter((_, i) => res[i] !== null);
+  const libraries = ([] as Library[]).concat(...res.map((l) => l ?? []));
+  if (live.length === sources.length) libCache = { sig: sigOf(sources), libraries };
+  return { live, libraries };
+}
+
+/** The libraries last loaded for these sources (null = not loaded yet). */
+export function knownLibraries(sources: HomeSource[]): Library[] | null {
+  return libCache && libCache.sig === sigOf(sources) ? libCache.libraries : null;
+}
+
+/** Load (or reuse) the sources' libraries. */
+export async function fetchLibraries(sources: HomeSource[]): Promise<Library[]> {
+  return knownLibraries(sources) ?? (await librariesOf(sources)).libraries;
+}
+
+/** Genres across every movie + show library, A–Z, case-insensitively distinct (Add row → Genre). */
+export async function fetchGenres(sources: HomeSource[]): Promise<string[]> {
+  const libs = await fetchLibraries(sources);
+  const lists = await Promise.all(libs.filter((l) => l.type !== "other").map((l) => {
+    const s = sources.filter((x) => ownsLib(x, l))[0];
+    return s ? s.genres(l).catch(() => [] as string[]) : Promise.resolve([] as string[]);
+  }));
+  const out: string[] = [];
+  for (const g of ([] as string[]).concat(...lists)) if (!out.some((x) => x.toLowerCase() === g.toLowerCase())) out.push(g);
+  return out.sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0));
+}
+
+/** The titles of a (possibly merged) collection, from every server that has it; null when all failed. */
+export async function loadCollection(sources: HomeSource[], collection: MediaItem): Promise<MediaItem[] | null> {
+  const res = await Promise.all((collection.versions ?? [collection]).map((v) => {
+    const s = sources.filter((x) => x.kind === v.kind && x.serverId === v.serverId)[0];
+    return s ? s.collectionItems(v).then((l) => l, () => null) : Promise.resolve(null);
+  }));
+  return res.every((r) => r === null) ? null : collectionTitles(res.map((r) => r ?? []));
+}
+
+/** The app's sources: the demo servers in `?demo`, else the shown servers. */
+export function sourcesFor(app: App): HomeSource[] {
+  return app.demo ? demoSources() : app.apis().map(sourceOf);
+}
+
+/** Home rows of the default set (the screensaver's backdrops). */
+export function homeRows(apis: Api[]): Promise<Row[]> {
+  return loadHome(apis.map(sourceOf), [K.CONTINUE, K.UP_NEXT, K.RECENT, K.MOVIES], { nextUp: {}, watchedAnywhere: false, ahead: 4 });
+}
+
+// ── adapters ────────────────────────────────────────────────────────────────────────────
+
+export function sourceOf(api: Api): HomeSource {
+  return api instanceof JellyfinApi ? jellyfinSource(api) : plexSource(api);
+}
+
+const chunks = <T>(list: T[], n: number): T[][] => { const out: T[][] = []; for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out; };
+
+const MAX_FOLLOW_UPS = 8;
+
+function plexSource(api: PlexApi): HomeSource {
+  /** The episode after [ep] (same season, else the first of the next season), if unwatched. */
+  async function nextEpisodeAfter(ep: MediaItem): Promise<MediaItem | null> {
+    if (!ep.seasonId || ep.episode == null) return null;
+    const eps = (await api.children(ep.seasonId)).filter((e) => e.type === "episode").sort((a, b) => (a.episode ?? 1e9) - (b.episode ?? 1e9));
+    let next = eps.filter((e) => (e.episode ?? -1) > (ep.episode as number))[0] ?? null;
+    if (!next && ep.seriesId && ep.season != null) {
+      const seasons = (await api.seasons(ep.seriesId)).filter((s) => s.index > (ep.season as number)).sort((a, b) => a.index - b.index);
+      if (seasons[0]) next = (await api.children(seasons[0].id)).filter((e) => e.type === "episode").sort((a, b) => (a.episode ?? 1e9) - (b.episode ?? 1e9))[0] ?? null;
+    }
+    if (!next || next.played) return null;
+    // season listings carry the episode's own thumb, not the show's poster / art
+    return { ...next, poster: ep.poster ?? next.poster, backdrop: next.backdrop ?? ep.backdrop, seriesTitle: next.seriesTitle ?? ep.seriesTitle, seriesId: next.seriesId ?? ep.seriesId };
+  }
+  return {
+    kind: "plex",
+    serverId: api.cfg.machineId,
+    libraries: () => api.libraries(),
+    /**
+     * On Deck holds both in-progress items and Plex's own "next episode" picks; in-progress
+     * episodes also get their following episode looked up, so Up Next is filled even when Plex
+     * only lists the in-progress one. (Up Next's look-back is the server's own setting on Plex.)
+     */
+    async watching() {
+      const deck = await api.onDeck(30);
+      const cw = deck.filter((i) => (i.positionMs ?? 0) > 0);
+      const deckNext = deck.filter((i) => i.type === "episode" && !(i.positionMs ?? 0) && !i.played);
+      const seen: string[] = [];
+      const eps = cw.filter((i) => i.type === "episode").filter((i) => { const k = i.seriesId ?? i.key; if (seen.indexOf(k) >= 0) return false; seen.push(k); return true; });
+      const follow = await Promise.all(eps.slice(0, MAX_FOLLOW_UPS).map((e) => nextEpisodeAfter(e).catch(() => null)));
+      const next: MediaItem[] = [];
+      for (const n of deckNext.concat(follow.filter((x): x is MediaItem => !!x))) if (!next.some((x) => x.key === n.key)) next.push(n);
+      return { cw, next };
+    },
+    recentlyAdded: () => api.recentlyAdded(40),
+    libraryItems: (lib, sort, limit) => api.libraryItems(lib.id, 0, limit, sort === "added" ? "addedAt:desc" : "originallyAvailableAt:desc").then((p) => p.items),
+    genres: (lib) => api.genres(lib.id),
+    async genreItems(lib, genre, limit) {
+      const keys = await api.genreMap(lib.id);
+      const k = Object.keys(keys).filter((t) => t.toLowerCase() === genre.toLowerCase())[0];
+      return k ? (await api.libraryItems(lib.id, 0, limit, "addedAt:desc", { genre: keys[k] })).items : [];
+    },
+    async collections(libs) {
+      const res = await Promise.all(libs.filter((l) => l.type !== "other").map((l) => api.collections(l.id).then((x) => x, () => null)));
+      // one library failing doesn't hide the others' collections; all failing is a failure
+      if (res.length && res.every((r) => r === null)) throw new Error("collections failed");
+      return ([] as MediaItem[]).concat(...res.map((r) => r ?? []));
+    },
+    collectionItems: (c) => api.collectionItems(c.id),
+    favourites: () => Promise.resolve([]),
+    watchlist: () => api.watchlist(),
+    async matchWatchlist(entries) {
+      const guids = entries.map((e) => e.guid).filter((g, i, a): g is string => !!g && a.indexOf(g) === i);
+      return ([] as MediaItem[]).concat(...await Promise.all(chunks(guids, 20).map((c) => api.byGuids(c))));
+    },
+  };
+}
+
+function jellyfinSource(api: JellyfinApi): HomeSource {
+  return {
+    kind: api.kind,
+    serverId: api.cfg.serverId,
+    libraries: () => api.libraries(),
+    async watching(o) {
+      const [cw, next] = await Promise.all([api.resume(30), api.nextUp(30, o).catch(() => [] as MediaItem[])]);
+      return { cw, next };
+    },
+    recentlyAdded: () => api.latest(40),
+    libraryItems: (lib, sort, limit) => api.libraryRow(lib, sort === "added" ? "DateCreated,SortName" : "PremiereDate,SortName", limit),
+    genres: (lib) => api.genres(lib.id),
+    genreItems: (lib, genre, limit) => api.libraryRow(lib, "DateCreated,SortName", limit, genre),
+    /** Box sets from the user's root; some servers list them only under a mixed view, so those are asked too. */
+    async collections(libs) {
+      const root = await api.boxSets();
+      if (root.length) return root;
+      const lists = await Promise.all(libs.filter((l) => l.type === "other").map((l) => api.boxSets(l.id).catch(() => [] as MediaItem[])));
+      const out: MediaItem[] = [];
+      for (const c of ([] as MediaItem[]).concat(...lists)) if (!out.some((x) => x.id === c.id)) out.push(c);
+      return out;
+    },
+    /** A box set's movies + shows: its direct (linked) children, else a recursive look. */
+    async collectionItems(c) {
+      const direct = await api.boxSetItems(c.id);
+      return direct.length ? direct : api.boxSetItems(c.id, true).catch(() => [] as MediaItem[]);
+    },
+    favourites: () => api.favourites(),
+    watchlist: () => Promise.resolve([]),
+    async matchWatchlist(entries) {
+      const ids = entries.map((e) => e.item.providerIds).filter((p) => !!(p.imdb || p.tmdb || p.tvdb));
+      return ([] as MediaItem[]).concat(...await Promise.all(chunks(ids, 25).map((c) => api.byAnyProviderIds(c))));
+    },
+  };
+}

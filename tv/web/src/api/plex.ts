@@ -9,10 +9,12 @@ import type { PlexConfig } from "../store";
 import type { BrowseSort, Library, Page } from "../browse";
 import type { PersonRef, SearchHits } from "../search";
 import type { Identity } from "./jellyfin";
+import { WATCHLIST_SERVER, type WatchlistEntry } from "../library";
 import { plexChapters, type Chapter } from "../chapters";
 import { plexTrickplay, type ThumbSource, type TrickplayInfo } from "../trickplay";
 
 const PLEX_TV = "https://plex.tv";
+const DISCOVER = "https://discover.provider.plex.tv";
 export const LINK_URL = "plex.tv/link";
 
 export function plexHeaders(id: Identity, token?: string): Record<string, string> {
@@ -142,7 +144,8 @@ export class PlexApi {
       "X-Plex-Container-Start": Math.max(0, start), "X-Plex-Container-Size": Math.max(1, Math.min(500, size)),
     });
     const mc = (o.MediaContainer ?? {}) as Record<string, unknown>;
-    const items = this.items(o);
+    // a section may list its collections among the titles: grids and rows show titles only
+    const items = this.items(o).filter((i) => i.type !== "collection");
     return { items, total: Number(mc.totalSize ?? mc.size ?? start + items.length) };
   }
 
@@ -180,6 +183,45 @@ export class PlexApi {
     if (!ref.sectionId) return [];
     const role = ref.role === "director" ? "director" : "actor";
     return (await this.libraryItems(ref.sectionId, 0, 100, "originallyAvailableAt:desc", { [role]: ref.id })).items;
+  }
+
+  // ── Home rows: collections, Watchlist matching, Up Next follow-ups (read-only GETs) ──
+
+  /** GET /library/metadata/{id}/children → a show's seasons, a season's episodes. */
+  async children(id: string): Promise<MediaItem[]> {
+    return this.items(await this.get(`/library/metadata/${id}/children`, { includeGuids: 1 }));
+  }
+
+  /** A show's seasons (id + number), from GET /library/metadata/{id}/children. */
+  async seasons(showId: string): Promise<Array<{ id: string; index: number }>> {
+    return parsePlexSeasons(await this.get(`/library/metadata/${showId}/children`));
+  }
+
+  /** GET /library/sections/{id}/collections → the section's collections. */
+  async collections(sectionId: string, size = 60): Promise<MediaItem[]> {
+    return this.items(await this.get(`/library/sections/${sectionId}/collections`, { "X-Plex-Container-Start": 0, "X-Plex-Container-Size": Math.max(1, Math.min(200, size)) }))
+      .filter((i) => i.type === "collection");
+  }
+
+  /** GET /library/collections/{id}/children → a collection's movies + shows. */
+  async collectionItems(id: string, size = 200): Promise<MediaItem[]> {
+    return this.items(await this.get(`/library/collections/${id}/children`, { includeGuids: 1, "X-Plex-Container-Start": 0, "X-Plex-Container-Size": Math.max(1, Math.min(500, size)) }))
+      .filter((i) => i.type === "movie" || i.type === "show");
+  }
+
+  /** GET /library/all?guid=a,b,… → this server's titles carrying any of the Plex GUIDs (Watchlist → playable). */
+  async byGuids(guids: string[]): Promise<MediaItem[]> {
+    if (!guids.length) return [];
+    return this.items(await this.get("/library/all", { guid: guids.join(","), includeGuids: 1 }));
+  }
+
+  /** The plex.tv account token (Watchlist): the sign-in's account token, else the server token. */
+  get accountToken(): string { return this.cfg.accountToken || this.cfg.token; }
+
+  /** The signed-in account's Plex Watchlist (discover.provider.plex.tv, one GET; nothing is ever added or removed). */
+  async watchlist(size = 60): Promise<WatchlistEntry[]> {
+    const url = `${DISCOVER}/library/sections/watchlist/all${qs({ includeGuids: 1, "X-Plex-Container-Start": 0, "X-Plex-Container-Size": Math.max(1, Math.min(200, size)) })}`;
+    return parseWatchlist(await json(url, { headers: plexHeaders(this.id, this.accountToken) }));
   }
 
   /** Direct play: the part file itself (token in the query: <video> can't send headers). */
@@ -276,7 +318,7 @@ export function parseMetadata(m: Record<string, unknown>, cfg: Pick<PlexConfig, 
   const id = m.ratingKey as string | undefined;
   if (!id) return null;
   const t = String(m.type ?? "");
-  const type: MediaType = t === "movie" ? "movie" : t === "episode" ? "episode" : t === "show" ? "show" : t === "season" ? "season" : "other";
+  const type: MediaType = t === "movie" ? "movie" : t === "episode" ? "episode" : t === "show" ? "show" : t === "season" ? "season" : t === "collection" ? "collection" : "other";
   if (type === "other") return null;
   const photo = (path: unknown, w: number, h: number) =>
     typeof path === "string" && path
@@ -303,6 +345,7 @@ export function parseMetadata(m: Record<string, unknown>, cfg: Pick<PlexConfig, 
     title: String((isSeason ? m.parentTitle : m.title) ?? ""),
     seriesTitle: isEp ? (m.grandparentTitle as string | undefined) : undefined,
     seriesId: isEp ? (m.grandparentRatingKey as string | undefined) : undefined,
+    seasonId: isEp && m.parentRatingKey != null ? String(m.parentRatingKey) : undefined,
     season: isEp ? (m.parentIndex as number | undefined) : undefined,
     episode: isEp ? (m.index as number | undefined) : undefined,
     year: (m.year as number | undefined) ?? undefined,
@@ -320,6 +363,7 @@ export function parseMetadata(m: Record<string, unknown>, cfg: Pick<PlexConfig, 
     providerIds: providers,
     releaseDate: typeof m.originallyAvailableAt === "string" ? m.originallyAvailableAt.slice(0, 10) : undefined,
     unwatched: (type === "show" || isSeason) && m.leafCount != null ? Math.max(0, Number(m.leafCount) - Number(m.viewedLeafCount ?? 0)) : undefined,
+    childCount: type === "collection" && m.childCount != null ? Number(m.childCount) : undefined,
     score: Number(m.audienceRating ?? m.rating ?? 0) > 0 ? Number(m.audienceRating ?? m.rating) : undefined,
     sortTitle: (m.titleSort as string | undefined) || undefined,
     partKey: (part?.key as string | undefined) ?? undefined,
@@ -342,4 +386,33 @@ function plexPeople(m: Record<string, unknown>, cfg: Pick<PlexConfig, "baseUrl" 
   return roles.slice(0, 15).map((r) => ({ name: String(r.tag ?? ""), role: (r.role as string | undefined) || undefined, photo: photo(r.thumb) }))
     .concat(dirs.slice(0, 1).map((d) => ({ name: String(d.tag ?? ""), role: "Director", photo: photo(d.thumb) })))
     .filter((p) => p.name);
+}
+
+/**
+ * discover.provider.plex.tv Watchlist → entries (movies + shows only). The titles live on the
+ * Watchlist pseudo server until matched to a library; only plex.tv's public https art is kept
+ * (it is fetched without any token). Pure: unit-tested (PlexDiscover.parse).
+ */
+export function parseWatchlist(o: unknown): WatchlistEntry[] {
+  const mc = ((o as Record<string, unknown>)?.MediaContainer ?? {}) as Record<string, unknown>;
+  const out: WatchlistEntry[] = [];
+  for (const m of (mc.Metadata ?? []) as Record<string, unknown>[]) {
+    const it = parseMetadata(m, { baseUrl: "", token: "", machineId: WATCHLIST_SERVER, serverName: "Plex Watchlist" });
+    if (!it || (it.type !== "movie" && it.type !== "show")) continue;
+    const https = (v: unknown) => (typeof v === "string" && v.indexOf("https://") === 0 ? v : undefined);
+    const guid = typeof m.guid === "string" && m.guid.indexOf("plex://") === 0 ? m.guid : undefined;
+    out.push({ item: { ...it, poster: https(m.thumb), thumb: undefined, backdrop: https(m.art), partKey: undefined, media: undefined, unwatched: undefined, people: undefined }, guid });
+  }
+  return out;
+}
+
+/** A show's children → its seasons (id + season number). Pure: unit-tested. */
+export function parsePlexSeasons(o: unknown): Array<{ id: string; index: number }> {
+  const mc = ((o as Record<string, unknown>)?.MediaContainer ?? {}) as Record<string, unknown>;
+  const out: Array<{ id: string; index: number }> = [];
+  for (const m of (mc.Metadata ?? []) as Record<string, unknown>[]) {
+    if (m.type !== "season" || m.ratingKey == null || typeof m.index !== "number") continue;
+    out.push({ id: String(m.ratingKey), index: m.index });
+  }
+  return out;
 }

@@ -15,6 +15,7 @@ import { openCardMenu, type CardMenu } from "../ui/cardMenu";
 import { Focus } from "../ui/focus";
 import { holdOk } from "../ui/hold";
 import { runtime, timeLeft } from "./home";
+import { inLibrary, NOT_IN_LIBRARY } from "../library";
 import { playerScreen } from "./player";
 
 const EDGE = 96;
@@ -114,6 +115,12 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
 
   function actions(): HTMLElement {
     const row = h("div", { class: "det-actions" });
+    if (!inLibrary(item)) {
+      // a Watchlist title none of the user's servers has: nothing to play
+      row.appendChild(h("div", { class: "ro" }, h("div", { class: "ro-dot" }, svg(CHECK_ICON, "ro-check")),
+        h("div", { class: "ro-text" }, h("span", { text: NOT_IN_LIBRARY }), h("span", { text: "On your Plex Watchlist" }))));
+      return row;
+    }
     const target = playTarget;
     if (!target) { row.appendChild(h("div", { class: "det-skel-btn" })); return row; }
     const resumable = (target.positionMs ?? 0) > 0 && !target.played;
@@ -194,7 +201,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
   }
 
   async function loadEpisodes(): Promise<void> {
-    if (item.type !== "show" && item.type !== "episode") return;
+    if (item.type !== "show" && item.type !== "episode" || !inLibrary(item)) return;
     let eps: MediaItem[] = [];
     try {
       if (app.demo) eps = demoEpisodes(item);
@@ -218,7 +225,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
   }
 
   async function loadDetails(): Promise<void> {
-    if (app.demo) return;
+    if (app.demo || !inLibrary(item)) return;
     const api = app.apis().find((a) => a.kind === item.kind);
     if (!api) return;
     try {
