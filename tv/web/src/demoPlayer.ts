@@ -8,6 +8,7 @@ import { normalizeChapters } from "./chapters";
 import { demoArt } from "./demoArt";
 import type { MediaItem } from "./model";
 import type { OnlineSubtitle } from "./opensubtitles";
+import type { Marker } from "./skip";
 import { Thumbnails } from "./trickplay";
 
 const slugOf = (item: MediaItem) => (item.backdrop ?? "").replace(/^demo:backdrop\//, "");
@@ -19,6 +20,20 @@ const PAPER_LANTERNS: Array<[string, number]> = [
 export function demoChapters(item: MediaItem): Chapter[] {
   if (slugOf(item) !== "paper-lanterns") return [];
   return normalizeChapters(PAPER_LANTERNS.map(([title, min]) => ({ title, startMs: min * 60_000, endMs: -1 })), item.durationMs);
+}
+
+/**
+ * Skip markers of the fictional episodes (movies have none): a recap from the second episode on,
+ * the intro, and end credits that run to the end (as Plex's final credits marker).
+ */
+export function demoMarkers(item: MediaItem): Marker[] {
+  const d = item.durationMs ?? 0;
+  if (item.type !== "episode" || d < 10 * 60_000) return [];
+  const out: Marker[] = [];
+  if ((item.episode ?? 1) > 1) out.push({ kind: "recap", startMs: 2_000, endMs: 28_000 });
+  out.push({ kind: "intro", startMs: 40_000, endMs: 110_000 });
+  out.push({ kind: "credits", startMs: d - 100_000, endMs: d, final: true });
+  return out;
 }
 
 /** Frames every 4 minutes: demo stills of the title (each one its own scene). */

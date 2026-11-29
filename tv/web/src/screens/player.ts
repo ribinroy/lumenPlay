@@ -8,19 +8,23 @@
  * bottom gradients, title block, clock · "ends at", and the dark-glass control panel rising
  * from the bottom edge — scrubber, times, audio / subtitle / sleep chips, transport (−10 ·
  * play / pause · +30) and the "Playing from …" tech line. Audio | Subtitles and the sleep
- * timer open Android's picker panels.
+ * timer open Android's picker panels. Skip intro / credits / recap and the Up Next card with its
+ * countdown follow PlayerViewModel (tickSkip / tickUpNext) and PlayerScreen's focus rules (skip.ts,
+ * playerSkip.ts).
  */
 import { VERSION, type App, type Screen } from "../app";
 import type { JellyfinApi } from "../api/jellyfin";
 import type { PlexApi } from "../api/plex";
-import { artUrl } from "../demo";
+import { artUrl, demoNextEpisode } from "../demo";
 import { avplayApi, avplayEngine, html5Engine, type Engine, type EngineEvents, type Track } from "../engine";
 import { formatClock, KIND_LABEL, type MediaItem } from "../model";
 import { platform, type Action } from "../platform";
 import { conversionCaps, cueCss, effectiveLangs, formatTime, getBool, getLangs, getNum, getStr, isLanUrl, langName, normalizeLang, P, pickAudio, pickSubtitle, withCaps } from "../prefs";
 import { h, serverGlyph } from "../ui/dom";
 import type { Chapter } from "../chapters";
-import { demoChapters, demoSearch, demoSrt, demoThumbnails } from "../demoPlayer";
+import { demoChapters, demoMarkers, demoSearch, demoSrt, demoThumbnails } from "../demoPlayer";
+import { activeSkip, buttonVisible, SKIP_LABEL, skippedNotice, skipPrefs, skipTarget, startOfNext, UpNextClock, upNextAt, upNextLine, type Marker, type SkipPrompt } from "../skip";
+import { skipButton, upNextCard } from "./playerSkip";
 import { NO_KEY_MESSAGE, OpenSubtitlesClient, OpenSubtitlesError, openSubtitlesKey, queryOf, type OnlineSubtitle } from "../opensubtitles";
 import { saveSubtitle, savedFor } from "../savedSubtitles";
 import { parseCues, srtToVtt, type Cue } from "../subtitleText";
@@ -46,7 +50,7 @@ export function seekStep(repeats: number): number {
   return 120_000;
 }
 
-type Slot = "scrub" | "audio" | "subs" | "sleep" | "back" | "play" | "fwd";
+type Slot = "skip" | "upnext" | "scrub" | "audio" | "subs" | "sleep" | "back" | "play" | "fwd";
 const ROW: Slot[] = ["audio", "subs", "sleep", "back", "play", "fwd"];
 
 type SleepOption = "off" | "end" | 30 | 60 | 90;
@@ -124,8 +128,11 @@ export function playerScreen(app: App, item: MediaItem): Screen {
         h("div", { class: "osd-right" }, tech))));
   const msg = h("div", { class: "player-msg" });
   const overlay = h("div", { class: "player-overlay" });
-  const el = h("div", { class: "screen player" }, cues.el, osd, msg, notice.el, overlay);
-  const slots: Record<Slot, HTMLElement> = { scrub, audio: audioChip.el, subs: subsChip.el, sleep: sleepChip.el, back, play: playBtn, fwd };
+  // Skip intro / credits / recap + Up Next (above the OSD, under the picker panels)
+  const skipBtn = skipButton();
+  const card = upNextCard();
+  const el = h("div", { class: "screen player" }, cues.el, osd, skipBtn.el, card.el, msg, notice.el, overlay);
+  const slots: Record<Slot, HTMLElement> = { skip: skipBtn.el, upnext: card.el, scrub, audio: audioChip.el, subs: subsChip.el, sleep: sleepChip.el, back, play: playBtn, fwd };
   let slot: Slot = "play";
 
   // ── playback state ────────────────────────────────────────────────────────────────────
@@ -153,10 +160,32 @@ export function playerScreen(app: App, item: MediaItem): Screen {
   let hoverMs: number | null = null;
   let previewTimer: ReturnType<typeof setTimeout> | undefined;
   let destroyed = false;
+  // skip markers + Up Next (Settings → Playback → Episodes; loaded with the extras)
+  const sp = skipPrefs(prefs);
+  let markers: Marker[] = [];
+  let nextEp: MediaItem | null = null;
+  const upNext = new UpNextClock(sp.countdownSec * 1000, sp.autoPlayNext);
+  let skipPrompt: SkipPrompt | null = null;
+  let skipInWindow = false;
+  /** Markers auto-skipped once already (Android's autoSkipped); the one OK just skipped. */
+  const autoSkipped: Marker[] = [];
+  let justSkipped: { m: Marker; at: number } | null = null;
+  /** Magic Remote resting on the skip pill / Up Next card while the OSD is hidden. */
+  let hoverOver: "skip" | "upnext" | null = null;
+  /** Leaving (ended, next episode, closed): no further reports. */
+  let stopped = false;
+  let lastSkipTick = Date.now();
   // demo: no media — the backdrop stands in and a clock runs
   let demoPos = item.positionMs ?? 0;
   let demoPlaying = true;
-  const demoTimer = app.demo ? setInterval(() => { if (demoPlaying) { demoPos += 500; tick(); } }, 500) : undefined;
+  const demoTimer = app.demo ? setInterval(() => {
+    if (!demoPlaying) return;
+    demoPos += 500;
+    const d = item.durationMs ?? 0;
+    if (d > 0 && demoPos >= d) { demoPos = d; demoPlaying = false; ended(); return; }
+    tick();
+  }, 500) : undefined;
+  const skipTimer = setInterval(skipTick, 250);
   const clockTimer = setInterval(() => { if (el.classList.contains("osd-on")) paintClock(); checkSleep(); }, 1000);
 
   const events: EngineEvents = {
@@ -168,7 +197,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     },
     onPause() { showOsd(true); report("progress"); },
     onTime() { tick(); },
-    onEnded() { report("stop"); app.pop(); },
+    onEnded() { ended(); },
     onError(beforeStart) { if (beforeStart) fallback(); else msg.textContent = "Playback stopped: the stream failed."; },
   };
   const poster = artUrl(item.backdrop ?? item.thumb, 1920, 1080);
@@ -244,17 +273,28 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     if (app.demo) {
       chapters = demoChapters(item);
       thumbs = demoThumbnails(item);
+      markers = demoMarkers(item);
+      nextEp = demoNextEpisode(item);
     } else if (api) {
       const a = api as PlexApi | JellyfinApi;
       void a.playbackExtras(item).then((x) => {
         if (destroyed) return;
         chapters = x.chapters;
+        markers = x.markers;
+        lookUpNext((x as { seasonId?: string }).seasonId);
         thumbs = Thumbnails.create(a.thumbSource(), x.trickplay, x.chapters);
         if (thumbs) { thumbs.onLoad = () => paintPreview(); thumbs.request(positionMs()); }
         if (el.classList.contains("osd-on")) paint();
-      }).catch(() => undefined);
+      }).catch(() => { if (!destroyed) lookUpNext(undefined); });
     }
     if (thumbs) { thumbs.onLoad = () => paintPreview(); thumbs.request(positionMs()); }
+  }
+
+  /** Episodes: the next one (GETs; Plex stays read-only). Movies have none. */
+  function lookUpNext(seasonId: string | undefined): void {
+    if (item.type !== "episode" || !api) return;
+    const p = api.kind === "plex" ? (api as PlexApi).nextEpisode(item, seasonId) : (api as JellyfinApi).nextEpisode(item);
+    p.then((n) => { if (!destroyed) nextEp = n; }, () => undefined);
   }
 
   function bufferedFraction(): number {
@@ -324,13 +364,14 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     }
   }
 
-  function setSlot(s: Slot): void {
-    if (s !== slot) navChime();
+  function setSlot(s: Slot, quiet = false): void {
+    if (s !== slot && !quiet) navChime();
     slots[slot].classList.remove("focused");
     slot = s;
     slots[slot].classList.add("focused");
     if (s !== "scrub") hoverMs = null;
     paintPreview();
+    paintSkip();
   }
 
   function showOsd(stay = false): void {
@@ -340,6 +381,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     paintChips();
     if (osdTimer) clearTimeout(osdTimer);
     if (!stay && !panel) osdTimer = setTimeout(hideOsd, OSD_MS);
+    paintSkip();
   }
   function hideOsd(): void { if (!paused() && !panel && pending === null) { el.classList.remove("osd-on"); setSlot("play"); } }
 
@@ -376,6 +418,8 @@ export function playerScreen(app: App, item: MediaItem): Screen {
   }
 
   function report(event: "start" | "progress" | "stop"): void {
+    if (stopped) return;
+    if (event === "stop") stopped = true; // once per title: ended, next episode or closed
     if (!sync || !api || api.kind === "plex") return;
     lastReport = Date.now();
     void (api as JellyfinApi).report(event, item, positionMs(), paused(), playSession, method);
@@ -392,6 +436,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     const d = durationMs();
     const target = Math.max(0, Math.min(d > 0 ? d - 1000 : Infinity, realPos() + deltaMs));
     if (app.demo) demoPos = target; else engine.seek(target);
+    afterSeek(target);
     report("progress");
     showOsd();
   }
@@ -412,6 +457,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
   function commit(): void {
     if (pending === null) return;
     if (app.demo) demoPos = pending; else engine.seek(pending);
+    afterSeek(pending);
     committed = { pos: pending, at: Date.now() };
     if (previewTimer) clearTimeout(previewTimer);
     previewTimer = setTimeout(paintPreview, PREVIEW_HOLD_MS + 20);
@@ -419,6 +465,109 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     repeats = 0;
     report("progress");
     showOsd();
+  }
+
+  // ── skip markers + Up Next (PlayerViewModel tickSkip / tickUpNext, PlayerScreen focus) ────
+  const osdShown = () => el.classList.contains("osd-on");
+  /** The pill shows during the first 15 s of its marker, and the whole marker with the OSD. */
+  const skipVisible = () => !!skipPrompt && (skipInWindow || osdShown());
+  const upNextVisible = () => upNext.shown && !!nextEp;
+  const upNextAtMs = () => { const d = durationMs(); return d > 0 ? upNextAt(d, markers, sp.countdownSec) : Infinity; };
+
+  /** Every 250 ms while playing: the marker under the position, auto-skip, the countdown. */
+  function skipTick(): void {
+    const now = Date.now();
+    const dt = now - lastSkipTick;
+    lastSkipTick = now;
+    if (!started || destroyed || stopped) return;
+    const pos = realPos();
+    const d = durationMs() || undefined;
+    let prompt = activeSkip(markers, pos, sp, !!nextEp, d);
+    // the marker OK just skipped: not again while the pipeline catches up with the seek
+    if (prompt && justSkipped && justSkipped.m === prompt.marker && now - justSkipped.at < 3000) prompt = null;
+    if (prompt && prompt.auto) {
+      if (autoSkipped.indexOf(prompt.marker) < 0) {
+        autoSkipped.push(prompt.marker);
+        seekTo(skipTarget(prompt.marker, d));
+        notice.show(skippedNotice(prompt.marker));
+      }
+      prompt = null;
+    }
+    skipPrompt = prompt;
+    skipInWindow = !!prompt && buttonVisible(prompt, pos);
+    const ev = upNext.tick(pos, upNextAtMs(), !!nextEp, dt, !paused(), sleep === "end");
+    if (ev === "play") { playNext(); return; }
+    if (ev === "show" && nextEp) card.show(nextEp);
+    else if (ev === "hide") card.hide();
+    if (upNext.shown && nextEp) card.paint(upNextLine(nextEp, sp.autoPlayNext, upNext.secondsLeft()), upNext.fraction(), sp.autoPlayNext);
+    paintSkip();
+  }
+
+  /** Which of the two OK acts on (PlayerScreen: `armed` / `focused`); focus can't stay on a gone one. */
+  function paintSkip(): void {
+    const shown = osdShown();
+    const sv = skipVisible();
+    const uv = upNextVisible();
+    if (slot === "skip" && !sv) { setSlot("scrub", true); return; }
+    if (slot === "upnext" && !uv) { setSlot("scrub", true); return; }
+    if (!uv) card.hide();
+    skipBtn.set(sv && skipPrompt ? SKIP_LABEL[skipPrompt.marker.kind] : null);
+    const hover = shown ? null : hoverOver;
+    skipBtn.arm(sv && (shown ? slot === "skip" : hover ? hover === "skip" : !uv));
+    card.focus(uv && (shown ? slot === "upnext" : hover ? hover === "upnext" : !sv));
+  }
+
+  /** OK on the pill: to the marker's end (credits that run out: the end). */
+  function doSkip(): void {
+    const p = skipPrompt;
+    if (!p) return;
+    justSkipped = { m: p.marker, at: Date.now() };
+    skipPrompt = null;
+    skipInWindow = false;
+    seekTo(skipTarget(p.marker, durationMs() || undefined));
+    paintSkip();
+  }
+
+  /** A seek that isn't a scrub (skip, auto-skip): clamped, reported, Up Next re-armed before its point. */
+  function seekTo(t: number): void {
+    const d = durationMs();
+    const target = Math.max(0, Math.min(d > 0 ? d - 1000 : Infinity, t));
+    if (app.demo) demoPos = target; else engine.seek(target);
+    afterSeek(target);
+    report("progress");
+    if (osdShown()) paint();
+  }
+
+  /** Any seek: back before the Up Next point → the card goes and may come back (dismissal too). */
+  function afterSeek(t: number): void {
+    if (upNext.seeked(t, upNextAtMs())) card.hide();
+  }
+
+  /** Back on the card: no countdown for this episode (unless the user seeks back before it). */
+  function dismissUpNext(): void {
+    upNext.dismiss();
+    card.hide();
+    paintSkip();
+  }
+
+  /** The end: the next episode if auto-play is on (and not dismissed), else back. */
+  function ended(): void {
+    if (stopped) return;
+    if (nextEp && sp.autoPlayNext && !upNext.dismissed && sleep !== "end") { playNext(); return; }
+    report("stop");
+    app.pop();
+  }
+
+  /**
+   * Up Next: report the finished episode stopped where it is, release this player (AVPlay is
+   * one per app), then open the next one at its resume point or the start.
+   */
+  function playNext(): void {
+    const n = nextEp;
+    if (!n || destroyed) return;
+    report("stop");
+    screen.destroy!();
+    app.replaceTop(playerScreen(app, startOfNext(n)));
   }
 
   // ── sleep timer (SleepTimer.kt) ─────────────────────────────────────────────────────────
@@ -666,16 +815,19 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     else if (s === "audio") openTracks(0);
     else if (s === "subs") openTracks(1);
     else if (s === "sleep") openSleep();
+    else if (s === "skip") { doSkip(); setSlot("scrub", true); }
+    else if (s === "upnext") playNext();
   }
 
   open();
   paintChips();
 
-  return {
+  const screen: Screen = {
     el,
     action(a: Action, repeat: boolean) {
       if (panel) { panelAction(a); return true; }
       const shown = el.classList.contains("osd-on");
+      hoverOver = null;
       switch (a) {
         case "playpause": if (!repeat) togglePlay(); return true;
         case "play": if (paused()) togglePlay(); return true;
@@ -684,27 +836,43 @@ export function playerScreen(app: App, item: MediaItem): Screen {
         case "ff": seek(1, repeat); return true;
         case "stop": app.pop(); return true;
         case "ok":
-          if (!shown) { showOsd(); return true; }
+          if (!shown) {
+            // OSD hidden: OK acts on the visible Skip pill / Up Next card (the armed one), else shows the OSD
+            if (!repeat && skipVisible() && !upNextVisible()) { doSkip(); return true; }
+            if (!repeat && upNextVisible()) { playNext(); return true; }
+            showOsd();
+            return true;
+          }
           if (!repeat) activate(slot);
-          showOsd(paused());
+          if (!destroyed) showOsd(paused());
           return true;
         case "left": case "right":
-          // hidden OSD or the scrubber focused: seek; else move along the controls
+          // hidden OSD or the scrubber focused: seek; else move along the controls (not from Skip / Up Next)
           if (!shown || slot === "scrub") { seek(a === "left" ? -1 : 1, repeat); return true; }
-          setSlot(ROW[Math.max(0, Math.min(ROW.length - 1, ROW.indexOf(slot) + (a === "left" ? -1 : 1)))]);
+          if (slot !== "skip" && slot !== "upnext") setSlot(ROW[Math.max(0, Math.min(ROW.length - 1, ROW.indexOf(slot) + (a === "left" ? -1 : 1)))]);
           showOsd(paused());
           return true;
         case "up":
-          if (shown && slot !== "scrub") setSlot("scrub");
+          // scrubber → Skip → Up Next (Android's column above the panel)
+          if (shown) {
+            if (slot === "scrub") { if (skipVisible()) setSlot("skip"); else if (upNextVisible()) setSlot("upnext"); }
+            else if (slot === "skip") { if (upNextVisible()) setSlot("upnext"); }
+            else if (slot !== "upnext") setSlot("scrub");
+          }
           showOsd(paused());
           return true;
         case "down":
-          if (shown && slot === "scrub") setSlot("play");
+          if (shown) {
+            if (slot === "upnext") setSlot(skipVisible() ? "skip" : "scrub");
+            else if (slot === "skip") setSlot("scrub");
+            else if (slot === "scrub") setSlot("play");
+          }
           showOsd(paused());
           return true;
         case "back":
           if (pending !== null) { pending = null; if (commitTimer) clearTimeout(commitTimer); showOsd(); return true; }
           if (shown && !paused()) { el.classList.remove("osd-on"); setSlot("play"); return true; }
+          if (upNextVisible()) { dismissUpNext(); return true; } // Back cancels Up Next before it leaves
           return false;
         default: return false;
       }
@@ -714,6 +882,10 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     pointerMove(t: Element | null) {
       if (panel) { const hit = panelHit(t); if (hit) { panel.col = hit[0]; panel.row = hit[1]; paintPanel(); } return; }
       const s = slotAt(t);
+      // resting on the Skip pill / Up Next card with the OSD hidden: arm it without raising the
+      // OSD (which would lift the pill away from under the pointer)
+      if ((s === "skip" || s === "upnext") && !el.classList.contains("osd-on")) { hoverOver = s; paintSkip(); return; }
+      hoverOver = null;
       // over the scrubber: the preview follows the pointer
       const ev = window.event as MouseEvent | undefined;
       const r = s === "scrub" && ev && typeof ev.clientX === "number" ? scrub.getBoundingClientRect() : null;
@@ -727,8 +899,11 @@ export function playerScreen(app: App, item: MediaItem): Screen {
         if (hit) { panel.col = hit[0]; panel.row = hit[1]; panelAction("ok"); } else if (t.closest(".pp-scrim")) panelAction("back");
         return true;
       }
-      if (!el.classList.contains("osd-on")) { showOsd(); return true; }
       const s = slotAt(t);
+      // the Skip pill / Up Next card take a click whether or not the OSD shows
+      if (s === "skip") { doSkip(); if (slot === "skip") setSlot("scrub", true); if (osdShown()) showOsd(paused()); return true; }
+      if (s === "upnext") { playNext(); return true; }
+      if (!el.classList.contains("osd-on")) { showOsd(); return true; }
       if (s === "scrub") {
         // jump to where the scrubber was clicked
         const r = scrub.getBoundingClientRect();
@@ -741,9 +916,11 @@ export function playerScreen(app: App, item: MediaItem): Screen {
       return true;
     },
     destroy() {
+      if (destroyed) return; // (Up Next releases the player before the stack swaps it out)
       destroyed = true;
       searchSeq++;
       if (started) report("stop");
+      clearInterval(skipTimer);
       if (osdTimer) clearTimeout(osdTimer);
       if (commitTimer) clearTimeout(commitTimer);
       if (previewTimer) clearTimeout(previewTimer);
@@ -755,6 +932,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
       document.documentElement.classList.remove("video-plane");
     },
   };
+  return screen;
 }
 
 /** Audio / subtitle / sleep chip (`.pc`). */

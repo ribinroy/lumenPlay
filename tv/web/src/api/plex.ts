@@ -11,6 +11,7 @@ import type { PersonRef, SearchHits } from "../search";
 import type { Identity } from "./jellyfin";
 import { plexChapters, type Chapter } from "../chapters";
 import { plexTrickplay, type ThumbSource, type TrickplayInfo } from "../trickplay";
+import { firstEpisode, nextInSeason, plexMarkers, plexNextSeasonKey, type Marker } from "../skip";
 
 const PLEX_TV = "https://plex.tv";
 export const LINK_URL = "plex.tv/link";
@@ -182,18 +183,40 @@ export class PlexApi {
     return (await this.libraryItems(ref.sectionId, 0, 100, "originallyAvailableAt:desc", { [role]: ref.id })).items;
   }
 
-  /** Direct play: the part file itself (token in the query: <video> can't send headers). */
-  /** The player's extras (GET): chapters (scrubber marks + names) and the Part's BIF previews. */
-  async playbackExtras(item: MediaItem): Promise<{ chapters: Chapter[]; trickplay: TrickplayInfo | null }> {
-    const o = await this.get<Record<string, unknown>>(`/library/metadata/${item.id}`, { includeChapters: 1 });
+  /**
+   * The player's extras (GET): chapters (scrubber marks + names), the Part's BIF previews, the
+   * intro / credits markers and (episodes) the season's ratingKey for the next-episode lookup.
+   */
+  async playbackExtras(item: MediaItem): Promise<{ chapters: Chapter[]; trickplay: TrickplayInfo | null; markers: Marker[]; seasonId?: string }> {
+    const o = await this.get<Record<string, unknown>>(`/library/metadata/${item.id}`, { includeChapters: 1, includeMarkers: 1 });
     const mc = ((o as Record<string, unknown>)?.MediaContainer ?? {}) as Record<string, unknown>;
     const m = ((mc.Metadata ?? []) as Record<string, unknown>[])[0];
-    if (!m) return { chapters: [], trickplay: null };
+    if (!m) return { chapters: [], trickplay: null, markers: [] };
     const media = ((m.Media ?? []) as Record<string, unknown>[])[0];
     const part = media ? ((media.Part ?? []) as Record<string, unknown>[])[0] : undefined;
     const dur = item.durationMs ?? (typeof m.duration === "number" ? m.duration : undefined);
-    return { chapters: plexChapters(m, dur), trickplay: plexTrickplay(part) };
+    const seasonId = m.parentRatingKey != null ? String(m.parentRatingKey) : undefined;
+    return { chapters: plexChapters(m, dur), trickplay: plexTrickplay(part), markers: plexMarkers(m), seasonId };
   }
+
+  /** The episode after [ep] in its season, else the first of the next season (GETs only). */
+  async nextEpisode(ep: MediaItem, seasonId?: string): Promise<MediaItem | null> {
+    if (ep.type !== "episode" || ep.episode == null) return null;
+    let season = seasonId;
+    if (!season) {
+      const o = await this.get<Record<string, unknown>>(`/library/metadata/${ep.id}`);
+      const mc = (o.MediaContainer ?? {}) as Record<string, unknown>;
+      const m = ((mc.Metadata ?? []) as Record<string, unknown>[])[0];
+      season = m && m.parentRatingKey != null ? String(m.parentRatingKey) : undefined;
+    }
+    if (!season) return null;
+    const same = nextInSeason(this.items(await this.get(`/library/metadata/${season}/children`)), ep.episode);
+    if (same || !ep.seriesId || ep.season == null) return same;
+    const nextSeason = plexNextSeasonKey(await this.get(`/library/metadata/${ep.seriesId}/children`), ep.season);
+    return nextSeason ? firstEpisode(this.items(await this.get(`/library/metadata/${nextSeason}/children`))) : null;
+  }
+
+  /** Direct play: the part file itself (token in the query: <video> can't send headers). */
 
   /** Where previews come from (token in the query). */
   thumbSource(): ThumbSource { return { baseUrl: this.cfg.baseUrl, tokenParam: "X-Plex-Token", token: this.cfg.token }; }
