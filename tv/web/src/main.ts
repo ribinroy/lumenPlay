@@ -7,6 +7,7 @@ import { homeScreen } from "./screens/home";
 import { applyLook, settingsScreen } from "./screens/settings";
 import { welcomeScreen } from "./screens/onboarding";
 import { installPointer, pointerKey } from "./ui/pointer";
+import { installScreensaver } from "./screens/screensaver";
 
 const stage = document.getElementById("stage") as HTMLElement;
 const root = document.getElementById("app") as HTMLElement;
@@ -25,6 +26,7 @@ document.documentElement.classList.add(`platform-${platform}`);
 registerMediaKeys();
 const app = new App(root);
 installPointer(app);
+installScreensaver(app, root);
 applyLook(app.store.settings()); // Settings → Display: ambient, backdrops, clock
 
 let lastKey = 0;

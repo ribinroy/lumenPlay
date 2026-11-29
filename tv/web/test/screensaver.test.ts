@@ -1,0 +1,71 @@
+import { describe, expect, it } from "vitest";
+import { idleMs, IdleTimer } from "../src/idle";
+import type { Row } from "../src/library";
+import type { MediaItem } from "../src/model";
+import { buildPlaylist } from "../src/screens/screensaver";
+import { condition, parseCurrent, parseLocation, placeLabel, sky } from "../src/weather";
+
+function item(id: string, extra: Partial<MediaItem> = {}): MediaItem {
+  return { key: `plex:s:${id}`, kind: "plex", serverId: "s", serverName: "S", id, type: "movie", title: id, providerIds: {}, ...extra };
+}
+const row = (id: string, items: MediaItem[]): Row => ({ id, title: id, items });
+
+describe("screensaver idle timer", () => {
+  it("maps the delay setting (off, minutes, debug seconds)", () => {
+    expect(idleMs("off")).toBeNull();
+    expect(idleMs("5")).toBe(300_000);
+    expect(idleMs("2", 7)).toBe(7_000);
+    expect(idleMs("off", 7)).toBeNull();
+    expect(idleMs("bogus")).toBeNull();
+  });
+
+  it("is due after the delay of no input, and input resets it", () => {
+    let now = 1_000;
+    const t = new IdleTimer(() => now);
+    expect(t.due(60_000)).toBe(false);
+    now += 59_999;
+    expect(t.due(60_000)).toBe(false);
+    expect(t.remaining(60_000)).toBe(1);
+    now += 1;
+    expect(t.due(60_000)).toBe(true);
+    t.input();
+    expect(t.due(60_000)).toBe(false);
+    expect(t.due(null)).toBe(false);
+    expect(t.remaining(null)).toBeNull();
+  });
+
+  it("builds the playlist: CW and Recently Added interleaved, one per show, backdrops only", () => {
+    const ep = (id: string, series: string) => item(id, { type: "episode", seriesTitle: series, seriesId: series, season: 1, episode: 2, title: "Pilot", backdrop: `b:${id}` });
+    const rows = [
+      row("continue", [ep("e1", "Show A"), ep("e2", "Show A"), item("m1", { backdrop: "b:m1", year: 2020, genres: ["Thriller"] })]),
+      row("recent", [item("m2", { backdrop: "b:m2" }), item("m3")]),
+      row("movies", [item("m4", { backdrop: "b:m4" })]),
+    ];
+    const p = buildPlaylist(rows);
+    expect(p.map((s) => s.item.id)).toEqual(["e1", "m2", "m1", "m4"]);
+    expect(p[0].title).toBe("Show A");
+    expect(p[0].subtitle).toBe("S1 · E2 · Pilot");
+    expect(p[2].subtitle).toBe("2020 · Thriller");
+    expect(buildPlaylist(rows, 2)).toHaveLength(2);
+  });
+});
+
+describe("weather (ipapi.co + Open-Meteo)", () => {
+  it("parses the place and the current conditions", () => {
+    const p = parseLocation({ latitude: 52.5, longitude: 13.4, city: "Berlin", country_name: "Germany", country_code: "DE" });
+    expect(p).toEqual({ lat: 52.5, lon: 13.4, city: "Berlin", country: "Germany", countryCode: "DE" });
+    expect(placeLabel(p!)).toBe("Berlin, Germany");
+    expect(parseLocation({ error: true })).toBeNull();
+    expect(parseCurrent({ current: { temperature_2m: -0.6, weather_code: 2, is_day: 0 } }, false)).toEqual({ sky: "clouds", temp: -1, isDay: false, condition: "Partly cloudy", fahrenheit: false });
+    expect(parseCurrent({}, false)).toBeNull();
+  });
+
+  it("maps WMO codes", () => {
+    expect(sky(0)).toBe("clear");
+    expect(sky(63)).toBe("rain");
+    expect(sky(73)).toBe("snow");
+    expect(sky(45)).toBe("clouds");
+    expect(condition(96)).toBe("Thunderstorm, hail");
+    expect(condition(1234)).toBe("Cloudy");
+  });
+});
