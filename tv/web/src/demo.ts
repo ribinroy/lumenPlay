@@ -67,8 +67,8 @@ const SERVER: Record<"plex" | "jellyfin", string> = { plex: "Home Server", jelly
 
 /** versionsFor(): Plex every 3rd = 4K HDR10 Atmos, else 1080p 5.1; Jellyfin the other way round. */
 function mediaFor(kind: ServerKind, i: number): MediaInfo {
-  if (kind === "plex") return i % 3 === 0 ? { resolution: "4K", hdr: "HDR10", audio: "Atmos", container: "mkv", sizeBytes: 38_400_000_000 } : { resolution: "1080p", audio: "5.1", container: "mkv", sizeBytes: 9_800_000_000 };
-  return i % 3 === 0 ? { resolution: "1080p", audio: "5.1", container: "mkv", sizeBytes: 7_600_000_000 } : { resolution: "4K", hdr: "Dolby Vision", audio: "7.1", container: "mkv", sizeBytes: 41_200_000_000 };
+  if (kind === "plex") return i % 3 === 0 ? { resolution: "4K", hdr: "HDR10", audio: "Atmos", container: "mkv", sizeBytes: 38_400_000_000, audioLabel: "English Atmos", audioCodec: "TRUEHD", videoCodec: "HEVC" } : { resolution: "1080p", audio: "5.1", container: "mkv", sizeBytes: 9_800_000_000, audioLabel: "English 5.1", audioCodec: "AC3", videoCodec: "H.264" };
+  return i % 3 === 0 ? { resolution: "1080p", audio: "5.1", container: "mkv", sizeBytes: 7_600_000_000, audioLabel: "English 5.1", audioCodec: "EAC3", videoCodec: "HEVC" } : { resolution: "4K", hdr: "Dolby Vision", audio: "7.1", container: "mkv", sizeBytes: 41_200_000_000, audioLabel: "English 7.1", audioCodec: "EAC3", videoCodec: "HEVC" };
 }
 
 const PEOPLE = ["Mara Ellison", "Theo Vance", "Ines Okafor", "Jonah Pryce", "Lena Hart", "Ravi Castell", "Saoirse Lund", "Mateo Brandt",

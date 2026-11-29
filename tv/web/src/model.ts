@@ -56,7 +56,13 @@ export interface MediaItem {
   mediaSourceId?: string;
 }
 
-export interface MediaInfo { resolution?: string; hdr?: string; audio?: string; container?: string; sizeBytes?: number }
+export interface MediaInfo {
+  resolution?: string; hdr?: string; audio?: string; container?: string; sizeBytes?: number;
+  /** Default audio track for the player's chip: "English Stereo" + "AAC". */
+  audioLabel?: string; audioCodec?: string;
+  /** "H.264", "HEVC" (the player's tech line). */
+  videoCodec?: string;
+}
 export interface Person { name: string; role?: string; photo?: string }
 
 /** "4K", "HDR10", "ATMOS" chips for a version (Format.chips). */

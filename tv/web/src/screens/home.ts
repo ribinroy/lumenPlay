@@ -216,8 +216,7 @@ export function homeScreen(app: App): Screen {
       const api = app.apis().find((a) => a.kind === item.kind);
       target = api ? await api.firstEpisode(item).catch(() => null) : null;
     }
-    if (target && !app.demo) app.push(playerScreen(app, target));
-    else if (app.demo) say("Demo mode: playback is off");
+    if (target) app.push(playerScreen(app, target));
   }
 
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;

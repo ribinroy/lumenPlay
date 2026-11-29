@@ -227,7 +227,6 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
   }
 
   function play(target: MediaItem, positionMs: number): void {
-    if (app.demo) return;
     app.push(playerScreen(app, { ...target, positionMs }));
   }
 

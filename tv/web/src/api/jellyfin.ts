@@ -2,6 +2,7 @@
  * Jellyfin + Emby (same REST API): Quick Connect (Jellyfin) / user + password (Emby), Home rows,
  * playback URLs and progress reports. Mirrors the Android :core JellyfinClient / EmbyAuth.
  */
+import { languageName } from "../engine";
 import { json, qs, request } from "../http";
 import type { MediaInfo, MediaItem, MediaType, ServerKind } from "../model";
 import type { JellyfinLikeConfig } from "../store";
@@ -254,5 +255,12 @@ export function jfMedia(src: Record<string, unknown>): MediaInfo {
   const ch = Number(a?.Channels ?? 0);
   const atmos = /atmos/i.test(String(a?.Profile ?? "") + String(a?.DisplayTitle ?? ""));
   const audio = atmos ? "Atmos" : ch >= 8 ? "7.1" : ch >= 6 ? "5.1" : ch === 2 ? "Stereo" : undefined;
-  return { resolution, hdr, audio, container: (src.Container as string | undefined) || undefined, sizeBytes: Number(src.Size ?? 0) || undefined };
+  const layout = ch >= 8 ? "7.1" : ch >= 6 ? "5.1" : ch === 2 ? "Stereo" : ch === 1 ? "Mono" : "";
+  const vc = String(v?.Codec ?? "").toLowerCase();
+  return {
+    resolution, hdr, audio, container: (src.Container as string | undefined) || undefined, sizeBytes: Number(src.Size ?? 0) || undefined,
+    audioLabel: a ? [languageName(a.Language as string | undefined), layout].filter(Boolean).join(" ") : undefined,
+    audioCodec: a && a.Codec ? String(a.Codec).toUpperCase() : undefined,
+    videoCodec: vc === "h264" ? "H.264" : vc === "hevc" || vc === "h265" ? "HEVC" : vc ? vc.toUpperCase() : undefined,
+  };
 }
