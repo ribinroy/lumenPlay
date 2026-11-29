@@ -1,0 +1,8 @@
+/* Launch intro (launchIntro.ts; Android LaunchIntro.kt). A 1920×1080 overlay over #app, scaled
+   with it; the mark is 150 dp × 2 = 300 px, centred. Only transform / opacity move. */
+.intro { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; z-index: 1000;
+  background: #05070d radial-gradient(circle 900px at 50% 50%, #141b33, #05070d); will-change: opacity; }
+.intro-mark { position: absolute; left: 810px; top: 390px; width: 300px; height: 300px; will-change: transform; }
+.intro-card { position: absolute; box-sizing: border-box; background-clip: content-box; background-origin: content-box; will-change: transform, opacity; }
+.intro-front { background-image: linear-gradient(#fff, #d9e6ff); }
+.intro-front svg { display: block; }

@@ -4,6 +4,7 @@ import "./styles/browse.css";
 import "./styles/settings.css";
 import "./styles/longpress.css";
 import "./styles/player-extras.css";
+import "./styles/intro.css";
 import "./styles/browser.css"; // browser build only (stubbed out of the TV builds)
 import { App } from "./app";
 import { actionOf, platform, registerMediaKeys } from "./platform";
@@ -16,6 +17,7 @@ import { installScreensaver } from "./screens/screensaver";
 import { playerScreen } from "./screens/player";
 import { demoPlayable } from "./demo";
 import { markUserMove } from "./navSound";
+import { introWanted, launchIntro } from "./launchIntro";
 
 const stage = document.getElementById("stage") as HTMLElement;
 const root = document.getElementById("app") as HTMLElement;
@@ -30,6 +32,9 @@ function fit(): void {
 fit();
 window.addEventListener("resize", fit);
 document.documentElement.classList.add(`platform-${platform}`);
+// cold-start logo intro over the first screen; installed first, so its key / click swallowing runs first
+const reducedMotion = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+if (introWanted(location.search, reducedMotion)) launchIntro({ stage, root });
 
 registerMediaKeys();
 const app = new App(root);
