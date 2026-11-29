@@ -31,6 +31,9 @@ import { parseCues, srtToVtt, type Cue } from "../subtitleText";
 import { Thumbnails } from "../trickplay";
 import { navChime } from "../navSound";
 import { cueOverlay, noticeToast, previewBox, renderSearch, scrollResults, segmentedTrack, type SearchState } from "./playerExtras";
+import { BROWSER_BUILD } from "../buildTarget";
+import { isMobile } from "../mobile/kit";
+import { mobileCueCss, playerTouch } from "../mobile/player"; // browser build only (calls behind BROWSER_BUILD)
 
 /** The stage's on-screen rectangle in real pixels (AVPlay draws on the video plane, unscaled). */
 function screenRect(): [number, number, number, number] {
@@ -213,6 +216,24 @@ export function playerScreen(app: App, item: MediaItem): Screen {
   el.appendChild(h("style", { text: cueCss(prefs, ".player .video") }));
   // the same look for the cues the app draws itself (AVPlay, demo)
   el.appendChild(h("style", { text: cueCss(prefs, ".player .sub-cues").replace("::cue", " .cue-line") }));
+  // browser build, phones / tablets: touch OSD, scrubber drag, fullscreen (mobile/player.ts)
+  const mp = BROWSER_BUILD ? playerTouch({
+    el, osd, scrub, video: engine.el instanceof HTMLVideoElement ? engine.el : null, durationMs: () => durationMs(),
+    scrubTo(ms, first) {
+      if (commitTimer) clearTimeout(commitTimer);
+      pending = ms;
+      repeats = 1; // the preview follows the finger exactly
+      if (first) setSlot("scrub", true);
+      showOsd(true);
+    },
+    scrubEnd(ok) {
+      if (ok) { commit(); return; }
+      pending = null;
+      repeats = 0;
+      showOsd();
+    },
+  }) : null;
+  if (BROWSER_BUILD) el.appendChild(h("style", { text: mobileCueCss(cueCss(prefs, ".player .video") + cueCss(prefs, ".player .sub-cues").replace("::cue", " .cue-line")) }));
   if (av) {
     // AVPlay renders on a plane BEHIND the page: everything above it must be transparent
     document.documentElement.classList.add("video-plane");
@@ -266,6 +287,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     if (slot !== "scrub" || p === null || panel || !el.classList.contains("osd-on")) { preview.hide(); return; }
     // a held key moves every repeat: follow exactly; taps / the pointer glide
     preview.show(p, durationMs(), chapters, thumbs, pending !== null && repeats > 0);
+    if (BROWSER_BUILD && mp && isMobile()) mp.placePreview(preview.el, durationMs() > 0 ? p / durationMs() : 0);
   }
 
   /** Chapters + previews: from the server (one GET), or the demo's fixtures. */
@@ -880,6 +902,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     // Magic Remote: the panel's slots (data-slot) and the track picker's rows have their own
     // focus, so hover / click are mapped here; a click on the bare picture plays / pauses.
     pointerMove(t: Element | null) {
+      if (BROWSER_BUILD && mp && mp.touchRecent()) return; // a touch's emulated hover (taps are clicks)
       if (panel) { const hit = panelHit(t); if (hit) { panel.col = hit[0]; panel.row = hit[1]; paintPanel(); } return; }
       const s = slotAt(t);
       // resting on the Skip pill / Up Next card with the OSD hidden: arm it without raising the
@@ -898,6 +921,19 @@ export function playerScreen(app: App, item: MediaItem): Screen {
         const hit = panelHit(t);
         if (hit) { panel.col = hit[0]; panel.row = hit[1]; panelAction("ok"); } else if (t.closest(".pp-scrim")) panelAction("back");
         return true;
+      }
+      // mobile mode: Back / fullscreen buttons; the scrubber is dragged (pointer events); a tap on
+      // the picture toggles the controls (the TV / desktop: a click there plays / pauses)
+      if (BROWSER_BUILD && mp && isMobile()) {
+        const m = mp.hit(t);
+        if (m === "exit") { app.pop(); return true; }
+        if (m === "fullscreen") { mp.toggleFullscreen(); showOsd(paused()); return true; }
+        const at = slotAt(t);
+        if (at === "scrub") return true;
+        if (!at && osdShown()) {
+          if (!t.closest(".osd-times, .osd-tech")) { el.classList.remove("osd-on"); setSlot("play", true); }
+          return true;
+        }
       }
       const s = slotAt(t);
       // the Skip pill / Up Next card take a click whether or not the OSD shows
@@ -930,6 +966,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
       clearInterval(clockTimer);
       engine.destroy(); // release the decoder
       document.documentElement.classList.remove("video-plane");
+      if (BROWSER_BUILD && mp) mp.destroy();
     },
   };
   return screen;

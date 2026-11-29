@@ -24,6 +24,7 @@ import { homeScreen } from "./home";
 import { BROWSER_BUILD } from "../buildTarget";
 import { blockedNote, blockedNoteFor } from "../browserNotes";
 import { blockedByPage, blockedReason, pageAwareUrl, plexBlocked, reachableFromPage, type Blocked } from "../mixedContent";
+import { isMobile } from "../mobile/kit";
 
 // ── sign-in state (CodeState) ──────────────────────────────────────────────────────────────
 
@@ -271,7 +272,7 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
         h("h1", { text: "Connect your libraries" }),
         h("p", { text: "Sign in to Plex, Jellyfin or Emby — or all three. Everything lands in one Home, with one player." })),
       h("div", { class: "opts" },
-        card("plex", "Connect Plex", "Enter a short code at\nplex.tv/link — no typing on the TV."),
+        card("plex", "Connect Plex", BROWSER_BUILD && isMobile() ? "Enter a short code at plex.tv/link — no password typed here." : "Enter a short code at\nplex.tv/link — no typing on the TV."),
         card("jellyfin", "Connect Jellyfin", "Approve a Quick Connect code\nfrom any signed-in device."),
         card("emby", "Connect Emby", "Sign in once with your Emby\nuser — the password isn't kept.")),
       h("div", { class: "welcome-foot" }, "Connect one now and add the others any time in ", h("b", { text: "Settings → Servers" }), "."),
@@ -286,7 +287,7 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
     return h("div", { class: "codes" },
       h("div", { class: "codes-head" },
         h("h1", { text: "Connect your libraries" }),
-        h("p", { text: "Use your phone to approve — the TV never asks for a password." })),
+        h("p", { text: BROWSER_BUILD && isMobile() ? "Approve with a code — no password is typed here." : "Use your phone to approve — the TV never asks for a password." })),
       h("div", { class: "panes" }, p, j),
       bottom);
   }
@@ -357,6 +358,8 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
         kind === "plex"
           ? h("p", { class: "instr" }, "On your phone or computer go to ", h("b", { class: "accent", text: plex.LINK_URL }), " and enter this code.")
           : h("p", { class: "instr" }, "On a signed-in device open ", h("b", { text: "Jellyfin → Settings → Quick Connect" }), " and enter this code."));
+      // phones: plex.tv/link is one tap away (a new tab; this page keeps polling for the approval)
+      if (BROWSER_BUILD && kind === "plex" && isMobile()) inner.appendChild(plexLink());
     } else if (st.t === "success") inner.appendChild(successMark(kind, st.user, st.detail));
     else if (st.t === "pick") {
       inner.appendChild(h("div", { class: "code-label", text: "CHOOSE YOUR SERVER" }));
@@ -516,6 +519,15 @@ function svgEl(viewBox: string, cls: string, inner: string): SVGSVGElement {
 const chevron = () => svgEl("0 0 24 24", "opt-go-glyph", '<path d="M9 5L16 12L9 19" fill="none" stroke="#0a0e16" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>');
 const chipChevron = () => svgEl("0 0 24 24", "chip-chev", '<path d="M6 9L12 15L18 9" fill="none" stroke="#eef1f6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>');
 const checkGlyph = () => svgEl("0 0 24 24", "foot-check", '<path d="M4.5 12.5L9.5 17.5L19.5 6.5" fill="none" stroke="#63d6a0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>');
+
+/** Mobile mode: "Open plex.tv/link ↗" — a real link (new tab), kept away from the click = OK handling. */
+function plexLink(): HTMLElement {
+  const a = h("a", { class: "pill-btn m-plex-link", href: `https://${plex.LINK_URL}`, target: "_blank", rel: "noopener", text: `Open ${plex.LINK_URL}` });
+  a.appendChild(svgEl("0 0 24 24", "m-ext", '<path d="M9 5h10v10M19 5L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'));
+  // ui/pointer.ts cancels every link's navigation: this one must open
+  a.addEventListener("click", (e) => e.stopPropagation());
+  return a;
+}
 
 /** StatusPill (green dot + text). */
 function statusPill(text: string): HTMLElement {
