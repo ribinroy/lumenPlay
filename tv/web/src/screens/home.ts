@@ -15,7 +15,9 @@ import { KIND_LABEL, progress, type MediaItem, type ServerKind } from "../model"
 import type { Action } from "../platform";
 import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, topNav } from "../ui/chrome";
 import { clear, h, serverGlyph, revealArt } from "../ui/dom";
+import { openCardMenu, type CardMenu } from "../ui/cardMenu";
 import { Focus } from "../ui/focus";
+import { holdOk } from "../ui/hold";
 import { detailsScreen } from "./details";
 import { playerScreen } from "./player";
 import { settingsScreen } from "./settings";
@@ -258,6 +260,22 @@ export function homeScreen(app: App): Screen {
     noticeTimer = setTimeout(() => notice.classList.remove("on"), 2600);
   }
 
+  // ── card long-press menu (CardMenu: hold OK ≥ 450 ms / Magic Remote long click) ─────────
+  let menu: CardMenu | null = null;
+  function openMenu(c: HTMLElement): boolean {
+    const it = items.get(c);
+    if (!it || menu) return false;
+    menu = openCardMenu({
+      app, host: el, item: it.item, place: "home", card: c,
+      play: (target) => { void play(target); },
+      details: () => app.push(detailsScreen(app, withVersions(it.item), scale)),
+      changed: () => { void load(true); },
+      closed: () => { menu = null; },
+      say,
+    });
+    return true;
+  }
+
   return {
     el,
     screensaver: true,
@@ -265,7 +283,9 @@ export function homeScreen(app: App): Screen {
       // first show: load; back from the player / settings: refresh resume points, keep focus
       void load(!first || rows.length > 0);
     },
-    action(a: Action) {
+    longPress: (c: HTMLElement) => openMenu(c),
+    action(a: Action, repeat: boolean) {
+      if (menu) return menu.action(a, repeat);
       const f = focus.element;
       const onNav = !!f && nav.pills.has(f);
       if (a === "down" && onNav) {
@@ -300,9 +320,10 @@ export function homeScreen(app: App): Screen {
           else say("Coming soon to the TV app");
           return true;
         }
-        // OK opens Details (as on Android); Play on the remote plays straight away
+        // OK opens Details on key-up (as on Android); held ≥ 450 ms opens the card menu; Play on
+        // the remote plays straight away
         const it = f ? items.get(f) : undefined;
-        if (it) app.push(detailsScreen(app, withVersions(it.item), scale));
+        if (it && f) holdOk.press(() => { if (focus.element === f && !menu) app.push(detailsScreen(app, withVersions(it.item), scale)); }, () => { openMenu(f); }, repeat);
         return true;
       }
       if (a === "play" || a === "playpause") {
@@ -313,6 +334,7 @@ export function homeScreen(app: App): Screen {
       return false;
     },
     destroy() {
+      holdOk.cancel();
       status.destroy();
       ambient.destroy();
       if (detailsTimer) clearTimeout(detailsTimer);

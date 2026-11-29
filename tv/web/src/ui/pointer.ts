@@ -3,6 +3,8 @@
  * as the remote's arrows, so it looks identical.
  * - hover = focus: moving over a focusable `[data-row]` element focuses it (`Focus.set(el, true)`);
  * - click = OK: focus what was clicked, then the screen's "ok" (App.click);
+ * - long click (mousedown held ≥ 450 ms on a focusable) = the screen's long press (App.longPress,
+ *   e.g. a card's menu); the click that ends it is dropped (ui/hold.ts);
  * - wheel = Up / Down (Left / Right for horizontal deltas), about one step per 120 ms;
  * - mode: webOS fires `cursorStateChange` (detail.visibility) when its cursor shows / hides; any
  *   real mouse move counts as shown, any arrow key as hidden. `html.pointer-on` while shown.
@@ -11,6 +13,7 @@
 import type { App } from "../app";
 import type { Action } from "../platform";
 import { Focus, type Dir } from "./focus";
+import { holdOk, LONG_PRESS_MS } from "./hold";
 
 /** Minimum time between two wheel steps (ms). */
 export const WHEEL_STEP_MS = 120;
@@ -97,8 +100,31 @@ export function installPointer(app: App, doc: Document = document): void {
     if (hit && hit.focus.element !== hit.el) hit.focus.set(hit.el, true);
   });
 
+  // long click: mousedown → 450 ms → still down = long press; mouseup sooner = a normal click
+  let longTimer: ReturnType<typeof setTimeout> | null = null;
+  let longFired = false;
+  const stopLong = () => { if (longTimer) clearTimeout(longTimer); longTimer = null; };
+  doc.addEventListener("mousedown", (e: MouseEvent) => {
+    stopLong();
+    longFired = false;
+    if (e.button !== 0) return;
+    const hit = focusableAt(e.target);
+    if (!hit) return;
+    longTimer = setTimeout(() => {
+      longTimer = null;
+      // the OK key may be timing the same press (Magic Remote OK = keydown + mousedown)
+      if (holdOk.busy) { longFired = true; return; }
+      if (hit.el.isConnected && app.longPress(hit.el)) longFired = true;
+    }, LONG_PRESS_MS);
+  });
+  doc.addEventListener("mouseup", () => {
+    stopLong();
+    if (longFired) { longFired = false; holdOk.pointerReleased(); }
+  });
+
   doc.addEventListener("click", (e: MouseEvent) => {
     if (e.target instanceof Element && e.target.closest("a")) e.preventDefault(); // never navigate
+    if (holdOk.swallowClick()) return; // the end of a long press
     if (e.detail > 1) return; // a double click is one OK, not two (e.g. Sign out's confirm press)
     const now = Date.now();
     if (isDuplicateOk(lastKeyOk, now)) return;

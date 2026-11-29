@@ -14,11 +14,13 @@ import {
 } from "../browse";
 import { artUrl } from "../demo";
 import { demoBrowse, demoGenres, demoLibraries } from "../demoBrowse";
-import { KIND_LABEL, type MediaItem, type ServerKind } from "../model";
+import { asWatched, KIND_LABEL, type MediaItem, type ServerKind } from "../model";
 import type { Action } from "../platform";
 import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, topNav } from "../ui/chrome";
 import { clear, h, serverGlyph } from "../ui/dom";
+import { openCardMenu, type CardMenu } from "../ui/cardMenu";
 import { Focus } from "../ui/focus";
+import { holdOk } from "../ui/hold";
 import { optionSheet, type OptionSheet } from "../ui/optionSheet";
 import { detailsScreen } from "./details";
 import { card, cardArt, cardScale, demoReady, demoUsers, detailsContent, dominantColor } from "./home";
@@ -361,7 +363,7 @@ export function browseScreen(app: App, kind: BrowseKind): Screen {
 
   function gridHasFocus(): boolean { const f = focus.element; return !!f && byEl.has(f); }
   /** The user moved to the chips / nav themselves, or a sheet is up: never steal focus. */
-  function overlayOrUserElsewhere(): boolean { return !!sheet || (!!focus.element && !navAuto); }
+  function overlayOrUserElsewhere(): boolean { return !!sheet || !!menu || (!!focus.element && !navAuto); }
   let navAuto = false;
 
   // ── grid (GridRow: rows positioned once, moved by translation; a window of rows in the DOM) ──
@@ -488,10 +490,34 @@ export function browseScreen(app: App, kind: BrowseKind): Screen {
     if (target) app.push(playerScreen(app, target));
   }
 
+  // ── card long-press menu (hold OK >= 450 ms / Magic Remote long click) ─────────────────
+  let menu: CardMenu | null = null;
+  function openMenu(c: HTMLElement): boolean {
+    const i = byEl.get(c);
+    const item = i !== undefined ? titles[i] : undefined;
+    if (i === undefined || !item || menu || sheet) return false;
+    menu = openCardMenu({
+      app, host: el, item, place: "grid", card: c,
+      play: (target) => { void play(target); },
+      details: () => open(i),
+      changed: (updated) => {
+        if (!alive) return;
+        // the grid's copy takes the new state (and the cached pager keeps it for re-opening)
+        if (pager) { pager.update(updated.key, (it) => asWatched(it, !!updated.played)); titles = pager.titles; }
+        syncWindow(true);
+        const now = titles[focusedIndex];
+        if (now && now.key === shownKey) { shownKey = null; showDetails(now, [0, 0]); }
+      },
+      closed: () => { menu = null; },
+    });
+    return true;
+  }
+
   let entered = false;
   return {
     el,
     screensaver: true, // as on Android: the grids get the screensaver too
+    longPress: (c: HTMLElement) => openMenu(c),
     enter() {
       if (!entered) { entered = true; void start(); return; }
       // back from Details: the card we left keeps focus
@@ -499,6 +525,7 @@ export function browseScreen(app: App, kind: BrowseKind): Screen {
     },
     action(a: Action, repeat: boolean) {
       if (sheet) return sheet.action(a);
+      if (menu) return menu.action(a, repeat);
       const cur = focus.element;
       if (cur) navAuto = false;
       if (cur && nav.pills.has(cur)) {
@@ -531,7 +558,7 @@ export function browseScreen(app: App, kind: BrowseKind): Screen {
           else if (t !== null) focusCell(t);
           return true;
         }
-        if (a === "ok") { open(i); return true; }
+        if (a === "ok" && cur) { holdOk.press(() => { if (focus.element === cur && !menu) open(i); }, () => { openMenu(cur); }, repeat); return true; }
         if (a === "play" || a === "playpause") { const it = titles[i]; if (it) void play(it); return true; }
         return false;
       }
@@ -540,6 +567,7 @@ export function browseScreen(app: App, kind: BrowseKind): Screen {
     },
     destroy() {
       alive = false;
+      holdOk.cancel();
       status.destroy();
       ambient.destroy();
       if (detailsTimer) clearTimeout(detailsTimer);

@@ -25,6 +25,7 @@ import { checkForUpdate, describe, type UpdateState } from "../update";
 import { headerLogo } from "../ui/chrome";
 import { append, h, logoMark, markTile, serverGlyph } from "../ui/dom";
 import { Focus } from "../ui/focus";
+import { holdOk } from "../ui/hold";
 import { focusableAt } from "../ui/pointer";
 import { glassRow, optionSheet, pillButton, sideSheet, type Sheet } from "../ui/sheet";
 import { welcomeScreen } from "./onboarding";
@@ -678,15 +679,6 @@ export function settingsScreen(app: App, initial?: string): Screen {
     if (t || first) focus.set((t || first) as HTMLElement);
   }
 
-  /** Hold OK on a Home row (≥ 450 ms, key-up timing as on Android) picks it up. */
-  let okTimer: ReturnType<typeof setTimeout> | null = null;
-  let okRow: HTMLElement | null = null;
-  const onKeyUp = (e: KeyboardEvent) => {
-    if (e.keyCode !== 13 && e.keyCode !== 29443 && e.keyCode !== 65376) return;
-    if (okTimer && okRow) { clearTimeout(okTimer); okTimer = null; const r = okRow; okRow = null; handlers.get(r)?.(); }
-  };
-  document.addEventListener("keyup", onKeyUp);
-
   function homeMove(a: Action): boolean {
     if (!moving) return false;
     if (a === "up" || a === "down") {
@@ -718,7 +710,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
       for (const k of KINDS) delete health[k];
       render(0, focus.element.getAttribute("data-row"), true);
     },
-    destroy() { document.removeEventListener("keyup", onKeyUp); if (okTimer) clearTimeout(okTimer); },
+    destroy() { holdOk.cancel(); },
     pointerClick(target: Element) {
       if (sheet) return false;
       const hit = focusableAt(target);
@@ -748,16 +740,14 @@ export function settingsScreen(app: App, initial?: string): Screen {
         if (!f || repeat) return true;
         if (f.classList.contains("home-row") && !f.classList.contains("add-row") && !moving) {
           // short press (released before 450 ms) = toggle on key-up; held = pick the row up
-          okRow = f;
-          if (okTimer) clearTimeout(okTimer);
-          okTimer = setTimeout(() => {
-            okTimer = null; okRow = null;
+          // (ui/hold.ts, the same timing as the card long-press menu)
+          holdOk.press(() => { if (focus.element === f) handlers.get(f)?.(); }, () => {
             const key = f.getAttribute("data-key");
-            if (!key) return;
+            if (!key || moving) return;
             original = resolveRows(settings().homeRows);
             moving = key;
             render(0, `hr:${key}`, true);
-          }, 450);
+          }, repeat);
           return true;
         }
         handlers.get(f)?.();

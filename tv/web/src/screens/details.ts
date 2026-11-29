@@ -11,7 +11,9 @@ import { chipsOf, formatSize, KIND_LABEL, progress, versionTitle, type MediaItem
 import type { Action } from "../platform";
 import { headerLogo, headerStatus } from "../ui/chrome";
 import { clear, h, serverGlyph, revealArt } from "../ui/dom";
+import { openCardMenu, type CardMenu } from "../ui/cardMenu";
 import { Focus } from "../ui/focus";
+import { holdOk } from "../ui/hold";
 import { runtime, timeLeft } from "./home";
 import { playerScreen } from "./player";
 
@@ -34,6 +36,8 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
     page, headerLogo(), status.el);
   const focus = new Focus(el, (f) => onFocus(f));
   const handlers = new Map<HTMLElement, () => void>();
+  /** Episode cards → their episode (hold OK opens the card menu on them). */
+  const epOf = new Map<HTMLElement, MediaItem>();
   let scrollY = 0;
   let moved = false;
 
@@ -81,6 +85,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
 
   function render(keepRole?: string | null): void {
     handlers.clear();
+    epOf.clear();
     clear(column);
     const text = h("div", { class: "det-text" });
     // source line
@@ -148,15 +153,16 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
     const hh = Math.round(EPISODE_H * cardScale), w = Math.round(hh * 16 / 9);
     const track = h("div", { class: "det-track", "data-x": "0" });
     const current = playTarget && playTarget.type === "episode" ? playTarget : item;
-    episodes.forEach((e) => {
+    episodes.forEach((e, i) => {
       const art = h("div", { class: "pc-art" });
-      const c = h("div", { class: "pcard", "data-row": "episodes", "data-role": e.key === current.key ? "ep-current" : null, style: `width:${w}px;height:${hh}px` },
+      const c = h("div", { class: "pcard", "data-row": "episodes", "data-role": e.key === current.key ? "ep-current" : `ep${i}`, style: `width:${w}px;height:${hh}px` },
         art, h("div", { class: "pc-scrim" }),
         h("div", { class: "pc-text" }, h("b", { text: e.title || episodeCode(e) }), h("span", { text: [episodeCode(e), runtime(e.durationMs)].filter(Boolean).join(" · ") })));
       if (progress(e) > 0) c.appendChild(h("div", { class: "pc-clip" }, h("div", { class: "pc-bar" }, h("i", { style: `width:${(progress(e) * 100).toFixed(2)}%` }))));
       const src = artUrl(e.still ?? e.thumb ?? e.backdrop, w * 1.1, hh * 1.1);
       if (src) revealArt(art, src);
       handlers.set(c, () => play(e, (e.positionMs ?? 0) > 0 && !e.played ? e.positionMs ?? 0 : 0));
+      epOf.set(c, e);
       track.appendChild(c);
     });
     const season = current.type === "episode" && current.season != null ? `Season ${current.season}` : episodes[0] && episodes[0].season != null ? `Season ${episodes[0].season}` : null;
@@ -230,6 +236,25 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
     app.push(playerScreen(app, { ...target, positionMs }));
   }
 
+  // ── card long-press menu on the episode cards (hold OK >= 450 ms / Magic Remote long click) ──
+  let menu: CardMenu | null = null;
+  function openMenu(c: HTMLElement): boolean {
+    const e = epOf.get(c);
+    if (!e || menu) return false;
+    menu = openCardMenu({
+      app, host: el, item: e, place: "episodes", card: c,
+      play: (target) => play(target, target.positionMs ?? 0),
+      changed: (updated) => {
+        if (!alive) return;
+        episodes = episodes.map((x) => (x.key === updated.key ? updated : x));
+        if (playTarget && playTarget.key === updated.key) playTarget = updated;
+        render(c.getAttribute("data-role"));
+      },
+      closed: () => { menu = null; },
+    });
+    return true;
+  }
+
   setBackdrop(item);
   render();
   void loadDetails();
@@ -238,16 +263,21 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
   return {
     el,
     enter() { if (!focus.element) render(); },
-    action(a: Action) {
+    longPress: (c: HTMLElement) => openMenu(c),
+    action(a: Action, repeat: boolean) {
+      if (menu) return menu.action(a, repeat);
       if (a === "left" || a === "right" || a === "up" || a === "down") { moved = true; focus.move(a); return true; }
       if (a === "ok" || a === "play") {
         const f = focus.element;
-        if (f) handlers.get(f)?.();
+        if (!f) return true;
+        // an episode card: OK plays on key-up, held >= 450 ms opens the card menu
+        if (a === "ok" && epOf.has(f)) { holdOk.press(() => { if (focus.element === f && !menu) handlers.get(f)?.(); }, () => { openMenu(f); }, repeat); return true; }
+        handlers.get(f)?.();
         return true;
       }
       return false;
     },
-    destroy() { alive = false; status.destroy(); },
+    destroy() { alive = false; holdOk.cancel(); status.destroy(); },
   };
 }
 

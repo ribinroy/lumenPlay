@@ -91,6 +91,13 @@ export function formatSize(bytes?: number): string | null {
 
 export const KIND_LABEL: Record<ServerKind, string> = { plex: "Plex", jellyfin: "Jellyfin", emby: "Emby" };
 
+/** [item] as its server shows it once marked watched / unwatched: no resume point; a show's count. */
+export function asWatched(item: MediaItem, played: boolean): MediaItem {
+  const out: MediaItem = { ...item, played, positionMs: 0 };
+  if (item.type === "show") out.unwatched = played ? 0 : undefined;
+  return out;
+}
+
 export function progress(item: MediaItem): number {
   if (!item.durationMs || !item.positionMs) return 0;
   return Math.max(0, Math.min(1, item.positionMs / item.durationMs));

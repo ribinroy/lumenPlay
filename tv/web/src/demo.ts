@@ -5,7 +5,7 @@
  * one to one. Image fields hold `demo:<kind>/<slug>` and are drawn on demand (see artUrl).
  */
 import { dedupe, type Row } from "./library";
-import { chipsOf, type MediaInfo, type MediaItem, type Person, type ServerKind } from "./model";
+import { asWatched, chipsOf, type MediaInfo, type MediaItem, type Person, type ServerKind } from "./model";
 import { demoArt, demoTitles } from "./demoArt";
 
 interface Title { slug: string; name: string; year: number; genres: string[]; overview: string; cert: string; minutes: number; on: string; seasons?: number[] }
@@ -88,13 +88,29 @@ function people(i: number): Person[] {
   return out;
 }
 
+/** Watched / unwatched set from the card menu in demo mode (item key → played), in memory only. */
+const WATCHED: Record<string, boolean> = {};
+
+/** The card menu's Mark as watched / unwatched in demo mode; a show's mark covers its episodes. */
+export function demoSetWatched(item: MediaItem, played: boolean): void {
+  if (item.type === "show") for (const k of Object.keys(WATCHED)) if (k.indexOf(`${item.key}-s`) === 0) delete WATCHED[k];
+  WATCHED[item.key] = played;
+}
+
+/** [item] with the demo watched marks applied. */
+export function demoWatched(item: MediaItem): MediaItem {
+  let v: boolean | undefined = WATCHED[item.key];
+  if (v === undefined && item.type === "episode" && item.seriesId) v = WATCHED[`${item.kind}:demo-${item.kind}:${item.seriesId}`];
+  return v === undefined ? item : asWatched(item, v);
+}
+
 /** Episodes per show and season ("<item key of the show>|<season>"), for Details. */
 const EPISODES: Record<string, MediaItem[]> = {};
 
 /** Details' episodes row in demo mode: a show's first season, an episode's own season. */
 export function demoEpisodes(item: MediaItem): MediaItem[] {
   const show = item.type === "show" ? item.key : `${item.kind}:demo-${item.kind}:${item.seriesId}`;
-  return EPISODES[`${show}|${item.type === "episode" ? item.season : 1}`] ?? [];
+  return (EPISODES[`${show}|${item.type === "episode" ? item.season : 1}`] ?? []).map(demoWatched);
 }
 
 function base(kind: "plex" | "jellyfin", t: Title, id: string): MediaItem {
@@ -175,11 +191,11 @@ const byRelease = (a: MediaItem, b: MediaItem) => (b.releaseDate ?? "").localeCo
 /** Home rows as HomeRowsBuilder builds them from the two demo servers (default row set). */
 export function demoRows(): Row[] {
   const now = Date.now();
-  const p = build("plex", now), j = build("jellyfin", now);
-  const cw = dedupe(p.cw.concat(j.cw).sort((a, b) => (b.lastPlayedAt ?? 0) - (a.lastPlayedAt ?? 0)));
+  const p = marked(build("plex", now)), j = marked(build("jellyfin", now));
+  const cw = dedupe(p.cw.concat(j.cw).filter((i) => (i.positionMs ?? 0) > 0).sort((a, b) => (b.lastPlayedAt ?? 0) - (a.lastPlayedAt ?? 0)));
   const inCw = new Set(cw.map((i) => `${i.seriesTitle}:${i.season}:${i.episode}`));
   const seenShows = new Set<string>();
-  const up = dedupe(interleave([p.next, j.next]).filter((e) => !inCw.has(`${e.seriesTitle}:${e.season}:${e.episode}`)))
+  const up = dedupe(interleave([p.next, j.next]).filter((e) => !e.played && !inCw.has(`${e.seriesTitle}:${e.season}:${e.episode}`)))
     .filter((e) => { const k = (e.seriesTitle ?? "").toLowerCase(); if (seenShows.has(k)) return false; seenShows.add(k); return true; });
   const all = p.movies.concat(p.shows, j.movies, j.shows);
   const recent = dedupe(all.slice().sort((a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0))).slice(0, 30);
@@ -192,6 +208,10 @@ export function demoRows(): Row[] {
     { id: "movies", title: "Movies", subtitle: "Latest releases", items: movies, style: "portrait" },
     { id: "shows", title: "Shows", subtitle: "Latest releases", items: shows, style: "portrait" },
   ];
+}
+
+function marked<D extends { movies: MediaItem[]; shows: MediaItem[]; cw: MediaItem[]; next: MediaItem[] }>(d: D): D {
+  return { ...d, movies: d.movies.map(demoWatched), shows: d.shows.map(demoWatched), cw: d.cw.map(demoWatched), next: d.next.map(demoWatched) };
 }
 
 /** An image URL for the card / screen: demo art is drawn on demand at the asked size. */
