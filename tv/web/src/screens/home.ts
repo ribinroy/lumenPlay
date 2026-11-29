@@ -55,7 +55,7 @@ export function homeScreen(app: App): Screen {
   const notice = h("div", { class: "home-notice" });
   const el = h("div", { class: "screen home" }, ambient.el, headerLogo(), nav.el, status.el, details, rowsArea, notice);
 
-  interface RowView { row: Row; el: HTMLElement; track: HTMLElement; cards: HTMLElement[]; widths: number[]; top: number; cardH: number; index: number; scrollX: number; hydrated: boolean }
+  interface RowView { row: Row; el: HTMLElement; track: HTMLElement; cards: HTMLElement[]; widths: number[]; top: number; cardH: number; index: number; scrollX: number; hydrated: boolean; shownH: number }
   let rows: Row[] = [];
   let views: RowView[] = [];
   const items = new Map<HTMLElement, { item: MediaItem; view: RowView; i: number }>();
@@ -185,7 +185,15 @@ export function homeScreen(app: App): Screen {
 
   // ── rows ──────────────────────────────────────────────────────────────────────────────
   let nextTop = 0;
+  /** Cards on screen, by what they show: a refresh reuses a card whose content didn't change. */
+  let reuse: Record<string, HTMLElement> = {};
+  const cardSig = (rowId: string, it: MediaItem, land: boolean, w: number, hh: number) =>
+    [rowId, it.key, land ? 1 : 0, w, hh, it.title, it.seriesTitle, it.positionMs, it.durationMs, it.played ? 1 : 0, it.unwatched,
+      (it.alsoOn ?? []).join(","), cardArt(it, land), isNew(it) ? 1 : 0].join("|");
+
   function render(): void {
+    reuse = {};
+    items.forEach((v, c) => { reuse[cardSig(v.view.row.id, v.item, v.view.row.style === "landscape" || v.view.row.id === "continue" || v.view.row.id === "upnext", v.view.widths[v.i], v.view.shownH)] = c; });
     items.clear();
     clear(rowsInner);
     views = [];
@@ -221,11 +229,14 @@ export function homeScreen(app: App): Screen {
     const head = h("div", { class: "row-head" }, h("b", { text: row.title }), row.subtitle ? h("span", { text: row.subtitle }) : null);
     const rowEl = h("div", { class: "row below", style: `top:${ANCHOR + y}px;height:${rowPitch(cardH).toFixed(1)}px` }, head, track);
     const lazy = index > Math.max(active, 0) + 2;
-    const view: RowView = { row, el: rowEl, track, cards: [], widths: [], top: y, cardH, index: 0, scrollX: 0, hydrated: !lazy };
+    const view: RowView = { row, el: rowEl, track, cards: [], widths: [], top: y, cardH, index: 0, scrollX: 0, hydrated: !lazy, shownH };
     const enter = !revealed.has(row.id);
     revealed.add(row.id);
     row.items.forEach((it, i) => {
-      const c = card(it, row.id, land, cardW, shownH, enter ? Math.min(i, 6) * 60 : -1, lazy);
+      const sig = cardSig(row.id, it, land, cardW, shownH);
+      const old = reuse[sig];
+      if (old) { delete reuse[sig]; old.classList.remove("pc-enter", "focused"); old.style.animationDelay = ""; }
+      const c = old ?? card(it, row.id, land, cardW, shownH, enter ? Math.min(i, 6) * 60 : -1, lazy);
       items.set(c, { item: it, view, i });
       view.cards.push(c);
       view.widths.push(cardW);

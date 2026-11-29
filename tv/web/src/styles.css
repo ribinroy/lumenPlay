@@ -509,3 +509,4 @@ img, svg { -webkit-user-drag: none; }
 /* the nav bar spans the header: only its tabs take clicks, so the logo under it is clickable */
 .topnav { pointer-events: none; }
 .topnav > * { pointer-events: auto; }
+.instant { transition: none !important; }

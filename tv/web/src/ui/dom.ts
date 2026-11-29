@@ -90,7 +90,10 @@ export function serverMark(kind: "plex" | "jellyfin" | "emby", cls = "mark"): HT
  * `img.decode()` (Chrome 64+; Tizen 5's Chrome 63 falls back to onload) finishes that off the
  * main thread first, and the decoded <img> element itself is what gets shown.
  */
+const revealedArt: Record<string, true> = {};
 export function revealArt(box: HTMLElement, src: string): void {
+  // shown before (this session): it is in the browser's cache, so show it without a second fade
+  const again = !!revealedArt[src];
   const img = new Image();
   img.alt = "";
   img.draggable = false;
@@ -99,7 +102,9 @@ export function revealArt(box: HTMLElement, src: string): void {
   const show = () => {
     if (shown) return;
     shown = true;
+    revealedArt[src] = true;
     box.appendChild(img);
+    if (again) { box.classList.add("instant", "in"); return; }
     // two frames: the image is laid out at opacity 0 before the fade starts
     requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add("in")));
   };
