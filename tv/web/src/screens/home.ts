@@ -14,7 +14,7 @@ import { dedupeKey, homeRows, type Row } from "../library";
 import { KIND_LABEL, progress, type MediaItem, type ServerKind } from "../model";
 import type { Action } from "../platform";
 import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, topNav } from "../ui/chrome";
-import { clear, h, serverGlyph } from "../ui/dom";
+import { clear, h, serverGlyph, revealArt } from "../ui/dom";
 import { Focus } from "../ui/focus";
 import { detailsScreen } from "./details";
 import { playerScreen } from "./player";
@@ -335,11 +335,7 @@ export function card(item: MediaItem, row: string, land: boolean, w: number, hh:
     art, h("div", { class: "pc-scrim" }));
   // ask for the zoomed on-screen size, so the 1.1× card stays sharp
   const src = artUrl(cardArt(item, land), w * 1.1, hh * 1.1);
-  if (src) {
-    const img = new Image();
-    img.onload = () => { art.style.backgroundImage = `url("${src}")`; art.classList.add("in"); };
-    img.src = src;
-  }
+  if (src) revealArt(art, src);
   if (isNew(item)) c.appendChild(h("div", { class: "pc-new", text: "NEW" }));
   c.appendChild(h("div", { class: "pc-text" }, h("b", { text: cardTitle(item) }), sub(item, land) ? h("span", { text: sub(item, land) }) : null));
   c.appendChild(sourceBadges(item.kind, item.alsoOn ?? []));

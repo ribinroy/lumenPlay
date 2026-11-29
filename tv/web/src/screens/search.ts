@@ -17,7 +17,7 @@ import {
   type PersonRef, type PersonResult, type SearchGroups, type SearchSource,
 } from "../search";
 import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, topNav } from "../ui/chrome";
-import { clear, h, serverGlyph } from "../ui/dom";
+import { clear, h, serverGlyph, revealArt } from "../ui/dom";
 import { Focus } from "../ui/focus";
 import { detailsScreen } from "./details";
 import { card, cardArt, cardScale, demoReady, demoUsers, dominantColor } from "./home";
@@ -403,9 +403,7 @@ export function searchScreen(app: App): Screen {
     if (src) {
       const img = h("div", { class: "pface-img" });
       face.appendChild(img);
-      const im = new Image();
-      im.onload = () => { img.style.backgroundImage = `url("${src}")`; img.classList.add("in"); };
-      im.src = src;
+      revealArt(img, src);
     }
     face.appendChild(h("i", { class: "pface-ring" }));
     const role = p.refs.map((r) => r.role).filter(Boolean)[0];

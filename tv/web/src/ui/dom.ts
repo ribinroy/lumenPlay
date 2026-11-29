@@ -82,3 +82,27 @@ export function serverMark(kind: "plex" | "jellyfin" | "emby", cls = "mark"): HT
   el.appendChild(serverGlyph(kind, "mark-svg"));
   return el;
 }
+
+/**
+ * Artwork that appears only once it is fully decoded, then fades / settles in (the box's `.in`
+ * transition: opacity 0→1, scale 1.08→1, as Android's PosterCard). TV browsers decode an image
+ * while drawing it, so a plain `onload` + background-image shows it filling in top to bottom;
+ * `img.decode()` (Chrome 64+; Tizen 5's Chrome 63 falls back to onload) finishes that off the
+ * main thread first, and the decoded <img> element itself is what gets shown.
+ */
+export function revealArt(box: HTMLElement, src: string): void {
+  const img = new Image();
+  img.alt = "";
+  img.draggable = false;
+  img.className = "art-img";
+  let shown = false;
+  const show = () => {
+    if (shown) return;
+    shown = true;
+    box.appendChild(img);
+    // two frames: the image is laid out at opacity 0 before the fade starts
+    requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add("in")));
+  };
+  img.onload = () => { if (typeof img.decode === "function") img.decode().then(show, show); else show(); };
+  img.src = src;
+}

@@ -10,7 +10,7 @@ import { artUrl, demoEpisodes } from "../demo";
 import { chipsOf, formatSize, KIND_LABEL, progress, versionTitle, type MediaItem, type Person } from "../model";
 import type { Action } from "../platform";
 import { headerLogo, headerStatus } from "../ui/chrome";
-import { clear, h, serverGlyph } from "../ui/dom";
+import { clear, h, serverGlyph, revealArt } from "../ui/dom";
 import { Focus } from "../ui/focus";
 import { runtime, timeLeft } from "./home";
 import { playerScreen } from "./player";
@@ -155,7 +155,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
         h("div", { class: "pc-text" }, h("b", { text: e.title || episodeCode(e) }), h("span", { text: [episodeCode(e), runtime(e.durationMs)].filter(Boolean).join(" · ") })));
       if (progress(e) > 0) c.appendChild(h("div", { class: "pc-clip" }, h("div", { class: "pc-bar" }, h("i", { style: `width:${(progress(e) * 100).toFixed(2)}%` }))));
       const src = artUrl(e.still ?? e.thumb ?? e.backdrop, w * 1.1, hh * 1.1);
-      if (src) { const img = new Image(); img.onload = () => { art.style.backgroundImage = `url("${src}")`; art.classList.add("in"); }; img.src = src; }
+      if (src) revealArt(art, src);
       handlers.set(c, () => play(e, (e.positionMs ?? 0) > 0 && !e.played ? e.positionMs ?? 0 : 0));
       track.appendChild(c);
     });
