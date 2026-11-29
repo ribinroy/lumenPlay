@@ -24,7 +24,7 @@ interface SheetOpts {
 }
 
 /** The panel + scrim; [build] fills the body. Returns the sheet with its own focus engine. */
-function sideSheet(host: HTMLElement, o: SheetOpts, build: (body: HTMLElement, focus: Focus, close: () => void) => {
+export function sideSheet(host: HTMLElement, o: SheetOpts, build: (body: HTMLElement, focus: Focus, close: () => void) => {
   onOk(f: HTMLElement): void;
   typingKeys?: boolean;
 }): Sheet {
@@ -34,7 +34,8 @@ function sideSheet(host: HTMLElement, o: SheetOpts, build: (body: HTMLElement, f
     o.subtitle ? h("div", { class: "sheet-sub", text: o.subtitle }) : null,
     body);
   const el = h("div", { class: "sheet-layer" }, h("div", { class: "sheet-scrim" }), panel);
-  const focus = new Focus(panel);
+  // long lists scroll inside the sheet: the focused row is kept in view
+  const focus = new Focus(panel, (f) => keepInView(body, f));
   let closed = false;
   const close = () => {
     if (closed) return;
@@ -70,6 +71,16 @@ function sideSheet(host: HTMLElement, o: SheetOpts, build: (body: HTMLElement, f
     },
     close,
   };
+}
+
+/** Scroll [body] (overflow hidden, positioned) just enough to show [el]. */
+function keepInView(body: HTMLElement, el: HTMLElement): void {
+  if (!body.contains(el)) return;
+  let top = 0;
+  for (let n: HTMLElement | null = el; n && n !== body; n = n.offsetParent as HTMLElement | null) top += n.offsetTop;
+  const pad = 16;
+  if (top - pad < body.scrollTop) body.scrollTop = Math.max(0, top - pad);
+  else if (top + el.offsetHeight + pad > body.scrollTop + body.clientHeight) body.scrollTop = top + el.offsetHeight + pad - body.clientHeight;
 }
 
 // ── shared bits ────────────────────────────────────────────────────────────────────────────
@@ -137,12 +148,13 @@ export function optionSheet(host: HTMLElement, title: string, subtitle: string |
     const list = h("div", { class: "sheet-list" });
     const ids = new Map<HTMLElement, string>();
     let start: HTMLElement | null = null;
-    for (const o of options) {
-      const r = glassRow(o.label, o.sub, "opt", selected.indexOf(o.id) >= 0);
+    options.forEach((o, i) => {
+      // one focus row per option: Up / Down step through the list
+      const r = glassRow(o.label, o.sub, `opt${i}`, selected.indexOf(o.id) >= 0);
       ids.set(r, o.id);
       if (!start && selected.indexOf(o.id) >= 0) start = r;
       list.appendChild(r);
-    }
+    });
     body.appendChild(list);
     if (start) focus.set(start);
     return { onOk(f) { const id = ids.get(f); if (id === undefined) return; close(); onPick(id); } };

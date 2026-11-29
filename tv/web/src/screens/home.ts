@@ -9,6 +9,7 @@
  */
 import type { App, Screen } from "../app";
 import { artUrl, demoRows } from "../demo";
+import { applyHomeRows } from "../homeRows";
 import { dedupeKey, homeRows, type Row } from "../library";
 import { KIND_LABEL, progress, type MediaItem, type ServerKind } from "../model";
 import type { Action } from "../platform";
@@ -214,7 +215,7 @@ export function homeScreen(app: App): Screen {
       next = app.demo ? await demoReady().then(demoRows) : await homeRows(app.apis());
     } catch { next = []; }
     loading = false;
-    rows = next.filter((r) => r.items.length > 0);
+    rows = applyHomeRows(next, app.store.settings()).filter((r) => r.items.length > 0);
     render();
     first = true;
     let target: HTMLElement | null = null;
@@ -259,6 +260,7 @@ export function homeScreen(app: App): Screen {
 
   return {
     el,
+    screensaver: true,
     enter() {
       // first show: load; back from the player / settings: refresh resume points, keep focus
       void load(!first || rows.length > 0);

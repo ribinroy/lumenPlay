@@ -491,6 +491,7 @@ export function browseScreen(app: App, kind: BrowseKind): Screen {
   let entered = false;
   return {
     el,
+    screensaver: true, // as on Android: the grids get the screensaver too
     enter() {
       if (!entered) { entered = true; void start(); return; }
       // back from Details: the card we left keeps focus

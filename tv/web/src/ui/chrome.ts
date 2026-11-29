@@ -3,6 +3,7 @@
  * the status cluster top-right (signed-in avatar chips · clock · Wi-Fi), the top nav, and
  * the ambient colour glow behind the pages. Sizes are the Android dp values ×2.
  */
+import { clockNow } from "../prefs";
 import type { ServerConfig } from "../store";
 import { h, logoMark, serverGlyph } from "./dom";
 
@@ -60,7 +61,7 @@ export function headerStatus(users: ServerConfig[]): HeaderStatus {
   el.appendChild(clock);
   el.appendChild(net);
   const tick = () => {
-    clock.textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    clock.textContent = clockNow(); // Settings → Display → Clock format
     net.classList.toggle("off", typeof navigator.onLine === "boolean" && !navigator.onLine);
   };
   tick();

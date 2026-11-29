@@ -1,0 +1,342 @@
+/**
+ * Typed preferences of the TV app — the slice of Android's :core prefs (Prefs.kt,
+ * SettingsModel.kt, SettingsCatalog.kt) that the TV web app can honour. Same storage keys, ids,
+ * labels, defaults and copy as Android; values live in Settings.prefs (store.ts). Reading never
+ * throws: a missing or unknown value falls back to the default (an int snaps to the nearest
+ * choice), as on Android. Pure: unit-tested.
+ */
+import type { Settings } from "./store";
+
+export interface Choice { id: string; label: string }
+
+export type Pref =
+  | { kind: "bool"; key: string; def: boolean }
+  | { kind: "choice"; key: string; def: string; values: Choice[] }
+  | { kind: "int"; key: string; def: number; choices: number[]; format: (n: number) => string }
+  | { kind: "langs"; key: string };
+
+const bool = (key: string, def: boolean): Pref => ({ kind: "bool", key, def });
+const choice = (key: string, def: string, values: Array<[string, string]>): Pref =>
+  ({ kind: "choice", key, def, values: values.map(([id, label]) => ({ id, label })) });
+const sec = (n: number) => `${n} s`;
+
+// ── Languages (core/prefs/Languages.kt): ISO 639-2/B, normalised from 639-1 / 639-2/T ──────
+export const LANGUAGES: Array<[string, string, string, string?]> = [
+  ["eng", "English", "en"], ["ger", "German", "de", "deu"], ["fre", "French", "fr", "fra"], ["spa", "Spanish", "es"],
+  ["ita", "Italian", "it"], ["por", "Portuguese", "pt"], ["dut", "Dutch", "nl", "nld"], ["swe", "Swedish", "sv"],
+  ["nor", "Norwegian", "no"], ["dan", "Danish", "da"], ["fin", "Finnish", "fi"], ["pol", "Polish", "pl"],
+  ["cze", "Czech", "cs", "ces"], ["hun", "Hungarian", "hu"], ["gre", "Greek", "el", "ell"], ["tur", "Turkish", "tr"],
+  ["rus", "Russian", "ru"], ["ukr", "Ukrainian", "uk"], ["ara", "Arabic", "ar"], ["heb", "Hebrew", "he"],
+  ["hin", "Hindi", "hi"], ["mal", "Malayalam", "ml"], ["tam", "Tamil", "ta"], ["tel", "Telugu", "te"],
+  ["kan", "Kannada", "kn"], ["ben", "Bengali", "bn"], ["jpn", "Japanese", "ja"], ["kor", "Korean", "ko"],
+  ["chi", "Chinese", "zh", "zho"], ["tha", "Thai", "th"], ["vie", "Vietnamese", "vi"], ["ind", "Indonesian", "id"],
+];
+const LANG_LOOKUP: Record<string, string> = (() => {
+  const m: Record<string, string> = { iw: "heb", in: "ind", nob: "nor", nno: "nor", nb: "nor", nn: "nor" };
+  for (const [code, , iso1, term] of LANGUAGES) { m[code] = code; m[iso1] = code; if (term) m[term] = code; }
+  return m;
+})();
+
+/** "de", "deu", "ger", "de-DE" → "ger"; null when unknown. */
+export function normalizeLang(code: string | null | undefined): string | null {
+  if (!code) return null;
+  const c = code.trim().toLowerCase().split("-")[0].split("_")[0];
+  return LANG_LOOKUP[c] ?? null;
+}
+
+export function langName(code: string): string {
+  const n = normalizeLang(code);
+  const l = LANGUAGES.filter((x) => x[0] === n)[0];
+  return l ? l[1] : code;
+}
+
+/** The preference list in effect: the chosen languages, else the TV's language. */
+export function effectiveLangs(preferred: string[], tvLanguage: string | null | undefined): string[] {
+  if (preferred.length) return preferred;
+  const n = normalizeLang(tvLanguage);
+  return n ? [n] : [];
+}
+
+// ── Prefs (Prefs.kt) ──────────────────────────────────────────────────────────────────────
+const QUALITIES: Array<[string, string]> = [
+  ["auto", "Auto"], ["original", "Original"], ["2160p-80", "4K · 80 Mbps"], ["2160p-40", "4K · 40 Mbps"],
+  ["1080p-20", "1080p · 20 Mbps"], ["1080p-12", "1080p · 12 Mbps"], ["1080p-8", "1080p · 8 Mbps"],
+  ["720p-4", "720p · 4 Mbps"], ["720p-2", "720p · 2 Mbps"], ["480p-1.5", "480p · 1.5 Mbps"], ["480p-0.7", "480p · 0.7 Mbps"],
+];
+/** VideoQuality → [max kbps, max height] (null = no cap). */
+const QUALITY_CAP: Record<string, [number | null, number | null]> = {
+  auto: [null, null], original: [null, null], "2160p-80": [80_000, 2160], "2160p-40": [40_000, 2160],
+  "1080p-20": [20_000, 1080], "1080p-12": [12_000, 1080], "1080p-8": [8_000, 1080], "720p-4": [4_000, 720],
+  "720p-2": [2_000, 720], "480p-1.5": [1_500, 480], "480p-0.7": [720, 480],
+};
+
+export const P = {
+  QUALITY_LOCAL: choice("playback.quality_local", "original", QUALITIES),
+  QUALITY_REMOTE: choice("playback.quality_remote", "auto", QUALITIES),
+  MAX_RESOLUTION: choice("playback.max_resolution", "auto", [["auto", "Match display"], ["2160", "4K"], ["1080", "1080p"], ["720", "720p"], ["480", "480p"]]),
+  DIRECT_PLAY: bool("playback.direct_play", true),
+  TRANSCODE: bool("playback.transcode", true),
+  SEEK_BACK: { kind: "int", key: "playback.seek_back", def: 10, choices: [5, 10, 15, 30, 60], format: sec } as Pref,
+  SEEK_FORWARD: { kind: "int", key: "playback.seek_forward", def: 30, choices: [10, 15, 30, 60, 90], format: sec } as Pref,
+
+  AUDIO_LANGUAGES: { kind: "langs", key: "audio.languages" } as Pref,
+  PLAY_DEFAULT_TRACK: bool("audio.play_default_track", true),
+
+  SUB_MODE: choice("subs.mode", "smart", [["smart", "Smart"], ["default", "As the file says"], ["forced", "Forced only"], ["always", "Always"], ["off", "Off"]]),
+  SUB_LANGUAGES: { kind: "langs", key: "subs.languages" } as Pref,
+  SUB_SIZE: choice("subs.size", "normal", [["tiny", "Tiny"], ["small", "Small"], ["normal", "Normal"], ["large", "Large"], ["huge", "Huge"]]),
+  SUB_COLOR: choice("subs.color", "white", [["white", "White"], ["yellow", "Yellow"], ["cyan", "Cyan"], ["green", "Green"], ["grey", "Grey"]]),
+  SUB_BACKGROUND: choice("subs.background", "0", [["0", "None"], ["25", "25 %"], ["50", "50 %"], ["75", "75 %"], ["100", "Solid"]]),
+  SUB_EDGE: choice("subs.edge", "shadow", [["none", "None"], ["outline", "Outline"], ["shadow", "Drop shadow"], ["raised", "Raised"], ["depressed", "Depressed"]]),
+  SUB_BOLD: bool("subs.bold", false),
+
+  AMBIENT: bool("display.ambient", true),
+  BACKDROPS: bool("display.backdrops", true),
+  CARD_SIZE: choice("display.card_size", "l", [["s", "S"], ["m", "M"], ["l", "L"], ["xl", "XL"], ["xxl", "XXL"]]),
+  SHOW_CLOCK: bool("display.show_clock", true),
+  CLOCK: choice("display.clock", "system", [["system", "Follow system"], ["12", "12-hour"], ["24", "24-hour"]]),
+  SCREENSAVER: choice("display.screensaver", "5", [["off", "Off"], ["2", "After 2 minutes"], ["5", "After 5 minutes"], ["10", "After 10 minutes"]]),
+
+  HIDE_WATCHED: bool("home.hide_watched", false),
+};
+
+type Value = boolean | string | number | string[];
+
+/** The stored value of [p] in [s], validated (else the default). */
+export function get(s: Settings, p: Pref): Value {
+  // two prefs predate the catalogue and keep their own Settings fields
+  if (p.key === P.CARD_SIZE.key && s.cardSize) return validChoice(p, s.cardSize);
+  const raw = s.prefs ? s.prefs[p.key] : undefined;
+  switch (p.kind) {
+    case "bool": return typeof raw === "boolean" ? raw : p.def;
+    case "choice": return validChoice(p, raw);
+    case "int": {
+      if (typeof raw !== "number" || !isFinite(raw)) return p.def;
+      if (p.choices.indexOf(raw) >= 0) return raw;
+      return p.choices.reduce((a, b) => (Math.abs(b - raw) < Math.abs(a - raw) ? b : a));
+    }
+    case "langs": {
+      if (!Array.isArray(raw)) return [];
+      const out: string[] = [];
+      for (const c of raw) { const n = typeof c === "string" ? normalizeLang(c) : null; if (n && out.indexOf(n) < 0) out.push(n); }
+      return out;
+    }
+  }
+}
+
+function validChoice(p: Pref, raw: unknown): string {
+  if (p.kind !== "choice") return "";
+  return typeof raw === "string" && p.values.some((v) => v.id === raw) ? raw : p.def;
+}
+
+export const getBool = (s: Settings, p: Pref) => get(s, p) as boolean;
+export const getStr = (s: Settings, p: Pref) => get(s, p) as string;
+export const getNum = (s: Settings, p: Pref) => get(s, p) as number;
+export const getLangs = (s: Settings, p: Pref) => get(s, p) as string[];
+
+/** [s] with [p] set to [v] (a new object; the caller saves it). */
+export function withPref(s: Settings, p: Pref, v: Value): Settings {
+  if (p.key === P.CARD_SIZE.key) return { ...s, cardSize: v as string };
+  const prefs: Record<string, unknown> = {};
+  if (s.prefs) for (const k in s.prefs) prefs[k] = s.prefs[k];
+  prefs[p.key] = v;
+  return { ...s, prefs };
+}
+
+/** Display label of [p]'s value ("On", "10 s", "English, German", "TV language"). */
+export function labelOf(s: Settings, p: Pref): string {
+  const v = get(s, p);
+  switch (p.kind) {
+    case "bool": return v ? "On" : "Off";
+    case "int": return p.format(v as number);
+    case "choice": return (p.values.filter((c) => c.id === v)[0] ?? p.values[0]).label;
+    case "langs": { const l = v as string[]; return l.length ? l.map(langName).join(", ") : "TV language"; }
+  }
+}
+
+// ── the catalogue (SettingsCatalog.kt), trimmed to what the TV app honours ─────────────────
+export type Item =
+  | { type: "header"; id: string; title: string }
+  | { type: "setting"; pref: Pref; title: string; summary?: string; enabledWhen?: (s: Settings) => boolean }
+  | { type: "action"; id: string; title: string; summary?: string; destructive?: boolean }
+  | { type: "locked"; id: string; title: string; value: string; summary?: string };
+
+const hd = (id: string, title: string): Item => ({ type: "header", id: `h.${id}`, title });
+const st = (pref: Pref, title: string, summary?: string, enabledWhen?: (s: Settings) => boolean): Item => ({ type: "setting", pref, title, summary, enabledWhen });
+
+export const ACTION_RESET_HOME_ROWS = "action.reset_home_rows";
+export const ACTION_RESET_SETTINGS = "action.reset_settings";
+export const ACTION_DIAGNOSTICS = "action.diagnostics";
+export const ACTION_SYNC = "servers.jellyfin_report_progress";
+
+export const CATALOG: Record<string, Item[]> = {
+  playback: [
+    hd("quality", "Quality"),
+    st(P.QUALITY_LOCAL, "Home network quality", "Streams on your own network."),
+    st(P.QUALITY_REMOTE, "Remote quality", "Streams from outside your home."),
+    st(P.MAX_RESOLUTION, "Maximum resolution"),
+    hd("conversion", "Conversion"),
+    st(P.DIRECT_PLAY, "Direct play", "Play files exactly as stored when the device can."),
+    st(P.TRANSCODE, "Allow conversion", "Let the server re-encode when nothing else plays."),
+    hd("controls", "Controls"),
+    st(P.SEEK_BACK, "Skip back"),
+    st(P.SEEK_FORWARD, "Skip forward"),
+  ],
+  audio: [
+    hd("language", "Language"),
+    st(P.AUDIO_LANGUAGES, "Preferred audio language", "In order of preference. Empty = this TV's language."),
+    st(P.PLAY_DEFAULT_TRACK, "Play default track", "Use the file's default track regardless of language."),
+  ],
+  subtitles: [
+    hd("when", "When to show"),
+    st(P.SUB_MODE, "Subtitles", "Smart turns them on when the audio isn't in your language."),
+    st(P.SUB_LANGUAGES, "Preferred subtitle language", "In order of preference. Empty = this TV's language.", (s) => getStr(s, P.SUB_MODE) !== "off"),
+    hd("look", "Appearance"),
+    st(P.SUB_SIZE, "Size"),
+    st(P.SUB_COLOR, "Colour"),
+    st(P.SUB_BACKGROUND, "Background"),
+    st(P.SUB_EDGE, "Edge"),
+    st(P.SUB_BOLD, "Bold text"),
+  ],
+  display: [
+    hd("art", "Artwork"),
+    st(P.AMBIENT, "Ambient background", "Tint the background with the focused title's colours."),
+    st(P.BACKDROPS, "Backdrops", "Show background art on Details."),
+    st(P.CARD_SIZE, "Card size", "Rows and grids. Bigger cards show fewer per row."),
+    hd("extras", "Extras"),
+    st(P.SHOW_CLOCK, "Clock"),
+    st(P.CLOCK, "Clock format", undefined, (s) => getBool(s, P.SHOW_CLOCK)),
+    st(P.SCREENSAVER, "Screensaver", "Backdrops from your libraries with the clock when Home sits idle. Never during playback."),
+  ],
+  home: [
+    hd("watched", "Library rows"),
+    st(P.HIDE_WATCHED, "Hide watched titles in library rows"),
+  ],
+  servers: [
+    hd("sync", "Sync"),
+    { type: "action", id: ACTION_SYNC, title: "Jellyfin & Emby: sync progress & watched", summary: "Report playback position and watched state back to Jellyfin and Emby." },
+    { type: "locked", id: "locked.plex_writes", title: "Plex: sync progress & watched", value: "Read-only", summary: "LumenPlay reads Plex resume points but never writes to your Plex server." },
+  ],
+  advanced: [
+    hd("reset", "Reset"),
+    { type: "action", id: ACTION_RESET_HOME_ROWS, title: "Reset Home rows", summary: "Back to the default rows and order." },
+    { type: "action", id: ACTION_RESET_SETTINGS, title: "Reset all settings", summary: "Servers stay signed in.", destructive: true },
+    hd("diag", "Diagnostics"),
+    { type: "action", id: ACTION_DIAGNOSTICS, title: "Diagnostics", summary: "This TV, its video formats and your servers." },
+  ],
+};
+
+/** Reset all settings (Advanced): every preference back to its default; servers, their visibility and the Home rows stay. */
+export function resetSettings(s: Settings): Settings {
+  return { syncProgress: true, hidden: s.hidden, homeRows: s.homeRows };
+}
+
+// ── what the player uses ──────────────────────────────────────────────────────────────────
+
+/** Streaming caps for a server conversion (the lower of the quality and resolution caps). */
+export function conversionCaps(s: Settings, onLan: boolean): { maxKbps: number | null; maxHeight: number | null } {
+  const [kbps, qh] = QUALITY_CAP[getStr(s, onLan ? P.QUALITY_LOCAL : P.QUALITY_REMOTE)] ?? [null, null];
+  const r = getStr(s, P.MAX_RESOLUTION);
+  const rh = r === "auto" ? null : Number(r);
+  const h = qh && rh ? Math.min(qh, rh) : qh ?? rh;
+  return { maxKbps: kbps, maxHeight: h };
+}
+
+/** True for a LAN / private address (the "Home network quality" applies). */
+export function isLanUrl(url: string): boolean {
+  const host = url.replace(/^[a-z]+:\/\//i, "").split(/[/:]/)[0].toLowerCase();
+  return /^(10\.|192\.168\.|127\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) || host === "localhost" || /\.local$/.test(host) || host.indexOf(".") < 0;
+}
+
+/** A conversion URL with the caps appended (Jellyfin / Emby and Plex parameter names). */
+export function withCaps(url: string, kind: "plex" | "jellyfin" | "emby", caps: { maxKbps: number | null; maxHeight: number | null }): string {
+  const q: string[] = [];
+  if (kind === "plex") {
+    if (caps.maxKbps) q.push(`maxVideoBitrate=${caps.maxKbps}`, `videoQuality=100`);
+    if (caps.maxHeight) q.push(`videoResolution=${Math.round(caps.maxHeight * 16 / 9)}x${caps.maxHeight}`);
+  } else {
+    if (caps.maxKbps) q.push(`MaxStreamingBitrate=${caps.maxKbps * 1000}`, `VideoBitrate=${caps.maxKbps * 1000}`);
+    if (caps.maxHeight) q.push(`MaxHeight=${caps.maxHeight}`);
+  }
+  if (!q.length) return url;
+  return url + (url.indexOf("?") >= 0 ? "&" : "?") + q.join("&");
+}
+
+/** A track as the player sees it ([lang] = its language tag when the TV's pipeline gives one). */
+export interface PickTrack { id: string; label: string; lang?: string; selected: boolean }
+
+const isForced = (t: PickTrack) => /forced/i.test(t.label);
+const trackLang = (t: PickTrack) => normalizeLang(t.lang) ?? normalizeLangName(t.label);
+function normalizeLangName(label: string): string | null {
+  const first = label.toLowerCase().split(/[\s(·,-]/)[0];
+  const l = LANGUAGES.filter((x) => x[1].toLowerCase() === first)[0];
+  return l ? l[0] : normalizeLang(first);
+}
+
+/**
+ * The initial audio track (core TrackPicker.audio): "Play default track" keeps the file's /
+ * server's pick; otherwise the first track in a preferred language. Null = leave as is.
+ */
+export function pickAudio(tracks: PickTrack[], s: Settings, tvLanguage: string | null | undefined): PickTrack | null {
+  if (!tracks.length) return null;
+  const current = tracks.filter((t) => t.selected)[0] ?? null;
+  if (getBool(s, P.PLAY_DEFAULT_TRACK) && current) return current;
+  for (const l of effectiveLangs(getLangs(s, P.AUDIO_LANGUAGES), tvLanguage)) {
+    const m = tracks.filter((t) => trackLang(t) === l);
+    if (m.length) return m.filter((t) => t.selected)[0] ?? m[0];
+  }
+  return current ?? tracks[0];
+}
+
+/**
+ * The initial subtitle track per Subtitles mode (core TrackPicker.subtitle). [audioLang] = the
+ * playing audio's language (null = unknown). Returns null for "off", undefined = leave as is.
+ */
+export function pickSubtitle(tracks: PickTrack[], audioLang: string | null, s: Settings, tvLanguage: string | null | undefined): PickTrack | null | undefined {
+  const mode = getStr(s, P.SUB_MODE);
+  if (mode === "off") return null;
+  if (!tracks.length) return undefined;
+  if (mode === "default") return undefined;
+  const langs = effectiveLangs(getLangs(s, P.SUB_LANGUAGES), tvLanguage);
+  const a = normalizeLang(audioLang);
+  const forcedIn = (l: string | null) => (l ? tracks.filter((t) => isForced(t) && trackLang(t) === l)[0] ?? null : null);
+  const fullIn = (ls: string[]) => {
+    for (const l of ls) { const m = tracks.filter((t) => !isForced(t) && trackLang(t) === l)[0]; if (m) return m; }
+    return null;
+  };
+  if (mode === "forced") return forcedIn(a) ?? tracks.filter((t) => isForced(t) && !trackLang(t))[0] ?? null;
+  if (mode === "always") return fullIn(langs) ?? forcedIn(a);
+  // smart: subtitles when the audio isn't in one of your languages (unknown audio = understood)
+  const understood = !a || langs.indexOf(a) >= 0;
+  return understood ? forcedIn(a) : fullIn(langs) ?? forcedIn(a);
+}
+
+/** `::cue` CSS for the subtitle look (HTML5 <video> text tracks; the TV draws them). */
+export function cueCss(s: Settings, selector: string): string {
+  const size: Record<string, number> = { tiny: 0.7, small: 0.85, normal: 1, large: 1.2, huge: 1.45 };
+  const color: Record<string, string> = { white: "#ffffff", yellow: "#ffe14d", cyan: "#7fe8ff", green: "#8cf29b", grey: "#bdbdbd" };
+  const bg = Number(getStr(s, P.SUB_BACKGROUND)) / 100;
+  const edge: Record<string, string> = {
+    none: "none",
+    outline: "-2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000",
+    shadow: "3px 3px 6px rgba(0,0,0,.9)",
+    raised: "-1px -1px 0 #fff, 2px 2px 0 #000",
+    depressed: "1px 1px 0 #fff, -2px -2px 0 #000",
+  };
+  return `${selector}::cue{font-family:Manrope,sans-serif;font-size:${(46 * (size[getStr(s, P.SUB_SIZE)] ?? 1)).toFixed(1)}px;` +
+    `color:${color[getStr(s, P.SUB_COLOR)] ?? "#fff"};background-color:rgba(0,0,0,${bg});` +
+    `text-shadow:${edge[getStr(s, P.SUB_EDGE)] ?? "none"};font-weight:${getBool(s, P.SUB_BOLD) ? 700 : 500}}`;
+}
+
+/** Time of day per Settings → Display → Clock format. */
+export function formatTime(d: Date, fmt: string): string {
+  if (fmt === "24") return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  if (fmt === "12") { const h = d.getHours() % 12 || 12; return `${h}:${pad(d.getMinutes())} ${d.getHours() < 12 ? "AM" : "PM"}`; }
+  return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+const pad = (n: number) => (n < 10 ? "0" : "") + n;
+
+/** The header clock's format (Settings → Display; set by the look, read every tick). */
+let clockFormat = "system";
+export function setClockFormat(f: string): void { clockFormat = f; }
+export function clockNow(): string { return formatTime(new Date(), clockFormat); }
