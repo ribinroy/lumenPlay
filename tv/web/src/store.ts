@@ -19,6 +19,8 @@ export interface Settings {
   hidden?: ServerKind[];
   /** Settings → Home screen: the rows in order, each on or off (homeRows.ts). */
   homeRows?: Array<{ key: string; enabled: boolean }>;
+  /** Settings → Subtitles → Online subtitles: the user's own OpenSubtitles key / sign-in (opensubtitles.ts). */
+  osAccount?: { apiKey?: string; username?: string; password?: string };
 }
 
 const KEY_SERVERS = "lumenplay.servers.v1";
