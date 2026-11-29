@@ -346,7 +346,22 @@ export function cueCss(s: Settings, selector: string): string {
 export function formatTime(d: Date, fmt: string): string {
   if (fmt === "24") return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   if (fmt === "12") { const h = d.getHours() % 12 || 12; return `${h}:${pad(d.getMinutes())} ${d.getHours() < 12 ? "AM" : "PM"}`; }
-  return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  // "Follow system": the system's 12 / 24-hour preference, but the hours from Date itself.
+  // toLocaleTimeString formats in Intl's time zone, which some TVs report as "Etc/Unknown"
+  // (LG webOS 6) and then render in UTC — an hour off — while getHours() is right.
+  return formatTime(d, systemUses12h() ? "12" : "24");
+}
+
+let sys12: boolean | null = null;
+/** Whether the system locale prefers a 12-hour clock (independent of the time zone). */
+export function systemUses12h(): boolean {
+  if (sys12 === null) {
+    try {
+      const o = new Intl.DateTimeFormat([], { hour: "numeric" }).resolvedOptions() as Intl.ResolvedDateTimeFormatOptions & { hourCycle?: string };
+      sys12 = typeof o.hour12 === "boolean" ? o.hour12 : o.hourCycle === "h12" || o.hourCycle === "h11";
+    } catch { sys12 = false; }
+  }
+  return sys12;
 }
 const pad = (n: number) => (n < 10 ? "0" : "") + n;
 

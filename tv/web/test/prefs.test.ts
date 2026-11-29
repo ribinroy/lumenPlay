@@ -97,3 +97,12 @@ describe("server health", () => {
     expect(countPlexLibraries(null)).toBe(0);
   });
 });
+
+import { formatTime as fmtTime } from "../src/prefs";
+describe("clock (Follow system)", () => {
+  it("uses the local hours from Date, never Intl's time zone (TVs report Etc/Unknown and format in UTC)", () => {
+    const d = new Date(2026, 10, 29, 2, 56); // local 02:56
+    const out = fmtTime(d, "system");
+    expect(out === "02:56" || out === "2:56 AM").toBe(true);
+  });
+});
