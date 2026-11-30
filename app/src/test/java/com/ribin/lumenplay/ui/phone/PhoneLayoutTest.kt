@@ -59,6 +59,15 @@ class DimsTest {
     }
 }
 
+class GridColumnsTest {
+    @Test fun twoWidePostersOnAPhoneHeldUpright() = assertEquals(2, gridColumns(412f - 36f, 12f))
+    @Test fun neverFewerThanTwo() = assertEquals(2, gridColumns(200f, 12f))
+    @Test fun landscapePhoneAndTabletFitMoreAtThatWidth() {
+        assertEquals(4, gridColumns(882f - 48f, 12f))
+        assertEquals(4, gridColumns(800f - 64f, 16f))
+    }
+}
+
 class TvScaleTest {
     @Test fun buttonsAndCardTextKeepTheTvRatio() {
         // TV: button 38 dp tall with 13.5 sp text; card title 10.5 sp on a 114 dp card

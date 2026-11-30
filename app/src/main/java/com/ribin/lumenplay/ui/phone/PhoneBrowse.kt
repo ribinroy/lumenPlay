@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -82,11 +83,14 @@ fun PhoneBrowse(vm: BrowseViewModel, onOpen: (MediaItem) -> Unit) {
             Box(Modifier.fillMaxSize().backdropSource(page)) {
                 PhoneAmbient(LumenColors.DefaultAmbient, Modifier.backdropSource(amb))
                 BoxWithConstraints(Modifier.fillMaxSize()) {
-                    // web grid rule: as many columns as fit cells ≥ 0.9 × the poster width, never < 3
+                    // two wide posters per row on a phone held upright; elsewhere as many as fit at
+                    // about that width (a landscape phone / tablet isn't two giant cards)
                     val gap = dims.cardGap
                     val avail = maxWidth - dims.gutter * 2
-                    val cols = maxOf(3, ((avail + gap) / (dims.posterW * 0.9f + gap)).toInt())
+                    val cols = gridColumns(avail.value, gap.value)
                     val cellW: Dp = (avail - gap * (cols - 1)) / cols
+                    // the card's text, marks and tag grow with it (TV proportions), within reason
+                    val cardScale = (cellW / dims.posterW).coerceIn(1f, 1.45f)
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(cols),
                         state = grid,
@@ -96,10 +100,10 @@ fun PhoneBrowse(vm: BrowseViewModel, onOpen: (MediaItem) -> Unit) {
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         item(span = { GridItemSpan(maxLineSpan) }, key = "head") { Head(ui) }
-                        item(span = { GridItemSpan(maxLineSpan) }, key = "chips") { Chips(ui, vm) { sheet = it } }
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "chips") { Chips(ui, vm, dims.gutter) { sheet = it } }
                         itemsIndexed(ui.titles, key = { _, t -> t.key }) { _, t ->
                             PhoneCard(
-                                t, CardStyle.PORTRAIT, cellW, cellW * 1.5f, onClick = { onOpen(t.primary) },
+                                t, CardStyle.PORTRAIT, cellW, cellW * 1.5f, onClick = { onOpen(t.primary) }, scale = cardScale,
                                 subLabel = subLabel(t.primary, ui.sort),
                             )
                         }
@@ -155,11 +159,21 @@ private fun Head(ui: BrowseUiState) {
 
 /** The TV filter bar as a swipeable row: All · each library (with its mark) | Sort ▾ · Genre ▾. */
 @Composable
-private fun Chips(ui: BrowseUiState, vm: BrowseViewModel, onSheet: (String) -> Unit) {
+private fun Chips(ui: BrowseUiState, vm: BrowseViewModel, gutter: Dp, onSheet: (String) -> Unit) {
     // a plain scrolling Row: a lazy row would keep "Sort" anchored at the start when the
     // library chips arrive in front of it
     Row(
-        Modifier.padding(top = 14.dp, bottom = 6.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+        Modifier.padding(top = 14.dp, bottom = 6.dp)
+            // the grid's side padding would clip the scrolling row short of the screen edges:
+            // widen it by the gutter on both sides, then pad inside the scroll (as the rails do)
+            .layout { m, c ->
+                val g = gutter.roundToPx()
+                val w = c.maxWidth + 2 * g
+                val p = m.measure(c.copy(minWidth = w, maxWidth = w))
+                layout(c.maxWidth, p.height) { p.place(-g, 0) }
+            }
+            .horizontalScroll(androidx.compose.foundation.rememberScrollState())
+            .padding(horizontal = gutter),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -229,3 +243,7 @@ private fun ago(ms: Long): String {
     }
 }
 
+
+/** Grid columns for [availDp] of width: as many as fit cells ≥ 160 dp, at least 2. Pure: JVM-tested. */
+fun gridColumns(availDp: Float, gapDp: Float, minCellDp: Float = 160f): Int =
+    maxOf(2, ((availDp + gapDp) / (minCellDp + gapDp)).toInt())

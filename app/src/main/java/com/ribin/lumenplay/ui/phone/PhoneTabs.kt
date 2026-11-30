@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -112,11 +113,33 @@ fun DrawScope.navIcon(tab: NavTab, fg: Color) {
  * account chips), over a fade so content scrolls under it.
  */
 @Composable
-fun TopBar(users: List<HeaderUser>, modifier: Modifier = Modifier, solid: Boolean = false) {
+fun TopBar(users: List<HeaderUser>, modifier: Modifier = Modifier) {
+    val backdrop = LocalScreenBackdrop.current
+    Box(modifier.fillMaxWidth()) {
+        // the band: frosted copy of the page + the sign-in's dark fade, fading out at its bottom
+        // edge (a mask on its own layer, so the logo and avatars stay crisp)
+        Box(
+            Modifier.matchParentSize()
+                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(Brush.verticalGradient(0.72f to Color.Black, 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                }
+                .backdropBlur(RectangleShape, 24.dp, backdrop)
+                .background(Brush.verticalGradient(0f to Color(0xF205070D), 0.7f to Color(0xD905070D), 1f to Color(0x9905070D))),
+        )
+        TopBarContent(users)
+    }
+}
+
+@Composable
+private fun TopBarContent(users: List<HeaderUser>) {
     Box(
-        modifier.fillMaxWidth()
-            .background(if (solid) Brush.verticalGradient(listOf(Color(0xF205070D), Color(0xF205070D))) else Brush.verticalGradient(listOf(Color(0xE605070D), Color(0x8005070D), Color.Transparent)))
+        Modifier.fillMaxWidth()
             .windowInsetsPadding(WindowInsets.statusBars)
+            // the logo / avatars centred in the usual 56 dp; the band runs 20 dp further so its
+            // fade sits below them, over the content scrolling up
+            .padding(bottom = 20.dp)
             .height(TOP_BAR_H)
             .padding(horizontal = 16.dp),
     ) {

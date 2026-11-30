@@ -87,6 +87,8 @@ fun PhoneCard(
     t: MergedTitle, style: CardStyle, w: Dp, h: Dp, onClick: () -> Unit, modifier: Modifier = Modifier, selected: Boolean = false,
     /** Overrides the card title / second line (Details' episode row). */
     label: String? = null, subLabel: String? = null,
+    /** Grows the text, marks, NEW tag and paddings with a card wider than the rail size (grids). */
+    scale: Float = 1f,
 ) {
     val item = t.primary
     val shape = RoundedCornerShape(14.dp)
@@ -96,14 +98,14 @@ fun PhoneCard(
         Box(Modifier.fillMaxSize().clip(shape)) {
             PhoneArt(item, cardArt(item, style), w, h, Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.52f to Color.Transparent, 1f to Color(0xE6000000))))
-            if (Format.isNew(item) && item.resumePositionMs <= 0L) NewTag(Modifier.align(Alignment.TopStart).padding(8.dp))
+            if (Format.isNew(item) && item.resumePositionMs <= 0L) NewTag(Modifier.align(Alignment.TopStart).padding(8.dp * scale), scale)
             SourceBadges(
                 item.server.kind, t.alsoOnKinds,
-                Modifier.align(Alignment.TopEnd).padding(8.dp).graphicsLayer { alpha = 1f - rim }, size = 17.dp,
+                Modifier.align(Alignment.TopEnd).padding(8.dp * scale).graphicsLayer { alpha = 1f - rim }, size = 17.dp * scale,
             )
-            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 11.dp, end = 10.dp, bottom = if (style == CardStyle.LANDSCAPE) 12.dp else 10.dp)) {
-                Txt(label ?: Format.cardTitle(item), PT.CardTitle.copy(shadow = com.ribin.lumenplay.ui.theme.TextShadowCard))
-                (subLabel ?: Format.cardSub(item, long = style == CardStyle.LANDSCAPE))?.let { Txt(it, PT.CardSub, Modifier.padding(top = 2.dp)) }
+            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 11.dp * scale, end = 10.dp * scale, bottom = (if (style == CardStyle.LANDSCAPE) 12.dp else 10.dp) * scale)) {
+                Txt(label ?: Format.cardTitle(item), PT.CardTitle.copy(fontSize = PT.CardTitle.fontSize * scale, shadow = com.ribin.lumenplay.ui.theme.TextShadowCard))
+                (subLabel ?: Format.cardSub(item, long = style == CardStyle.LANDSCAPE))?.let { Txt(it, PT.CardSub.copy(fontSize = PT.CardSub.fontSize * scale), Modifier.padding(top = 2.dp * scale)) }
             }
             if (item.progress > 0f && !item.played) {
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.5.dp).background(Color(0x40FFFFFF))) {
@@ -117,9 +119,9 @@ fun PhoneCard(
 }
 
 @Composable
-private fun NewTag(modifier: Modifier) {
-    Box(modifier.height(17.dp).background(LumenColors.Accent, RoundedCornerShape(5.dp)).padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
-        Txt("NEW", LumenType.style(8.5.sp, FontWeight.ExtraBold, LumenColors.OnLight, letterSpacing = 1.sp))
+private fun NewTag(modifier: Modifier, scale: Float = 1f) {
+    Box(modifier.height(17.dp * scale).background(LumenColors.Accent, RoundedCornerShape(5.dp * scale)).padding(horizontal = 5.dp * scale), contentAlignment = Alignment.Center) {
+        Txt("NEW", LumenType.style(8.5.sp * scale, FontWeight.ExtraBold, LumenColors.OnLight, letterSpacing = 1.sp * scale))
     }
 }
 
