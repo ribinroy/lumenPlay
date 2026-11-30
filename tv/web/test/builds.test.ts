@@ -35,6 +35,7 @@ describe("builds", () => {
     expect(html).toContain('href="./favicon.svg"');
     expect(html).toContain('src="./app.js"');
     expect(b.files).toContain("favicon.svg");
+    expect(b.read("app.js")).toContain("pushState"); // URLs + browser Back (src/router.ts)
   }, 60_000);
 
   it("TV build: one classic script, no hls.js, no browser-only CSS", () => {
@@ -44,5 +45,7 @@ describe("builds", () => {
     expect(b.read("index.html")).toContain('<script defer src="./app.js">');
     expect(b.read("style.css")).not.toContain("browser-note");
     expect(b.files).not.toContain("favicon.svg");
+    expect(b.read("app.js")).not.toContain("pushState"); // the remote's Back alone drives the screens
+    expect(b.read("app.js")).not.toContain("popstate");
   }, 60_000);
 });
