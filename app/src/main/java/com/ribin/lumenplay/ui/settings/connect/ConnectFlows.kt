@@ -161,6 +161,10 @@ class JellyfinConnect(private val graph: AppGraph, private val scope: CoroutineS
     val state: StateFlow<CodeState> = _state.asStateFlow()
     private var job: Job? = null
     private var discoverJob: Job? = null
+    private val _password = MutableStateFlow<PasswordState>(PasswordState.Idle)
+    /** The "Use a password" form (phone layout); the Quick Connect code keeps showing meanwhile. */
+    val password: StateFlow<PasswordState> = _password.asStateFlow()
+    private var passwordJob: Job? = null
 
     /** LAN discovery; auto-selects (and starts Quick Connect on) the first server found. */
     fun discover(autoStart: Boolean = true) {
@@ -215,7 +219,7 @@ class JellyfinConnect(private val graph: AppGraph, private val scope: CoroutineS
                     }
                     _state.value = CodeState.Code(qc.code, System.currentTimeMillis() + CODE_LIFETIME_MS)
                     val session = auth.poll(url, qc.secret, timeoutMs = CODE_LIFETIME_MS).getOrNull()
-                    if (session != null) { save(url, info, session); return@launch }
+                    if (session != null) { passwordJob?.cancel(); save(url, info, session); return@launch }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -246,7 +250,43 @@ class JellyfinConnect(private val graph: AppGraph, private val scope: CoroutineS
         _state.value = CodeState.Success(user, info, listOfNotNull(info.name, libs?.let { plural(it, "library", "libraries") }, "progress syncs").joinToString(" · "))
     }
 
-    fun cancel() { job?.cancel(); job = null; _state.value = CodeState.Idle }
+    fun cancel() {
+        job?.cancel(); job = null; _state.value = CodeState.Idle
+        passwordJob?.cancel(); passwordJob = null; _password.value = PasswordState.Idle
+    }
+
+    /**
+     * "Use a password": user name + password on [raw] (the selected / typed server) through
+     * core's AuthenticateByName (the call Emby uses), saved exactly like Quick Connect. The
+     * password is used once and never stored. Quick Connect polling keeps going until this
+     * succeeds, so a wrong password leaves the code usable.
+     */
+    fun signInWithPassword(raw: String, user: String, password: String) {
+        val url = normalize(raw) ?: run { _password.value = PasswordState.Error("Enter the server address, e.g. 192.168.0.20:8096."); return }
+        if (user.isBlank()) { _password.value = PasswordState.Error("Enter your Jellyfin user name."); return }
+        passwordJob?.cancel()
+        _password.value = PasswordState.Loading
+        passwordJob = scope.launch {
+            try {
+                val info = graph.jellyfinClient().publicInfo(url).getOrElse {
+                    _password.value = PasswordState.Error("No Jellyfin server answered at $url.")
+                    return@launch
+                }
+                val s = com.ribin.lumenplay.core.emby.EmbyAuth(graph.identity()).signIn(url, user.trim(), password).getOrElse {
+                    _password.value = PasswordState.Error(PasswordErrors.message(it, "Jellyfin"))
+                    return@launch
+                }
+                job?.cancel() // stop the Quick Connect polling: signed in
+                job = null
+                _password.value = PasswordState.Idle
+                save(url, info, JellyfinAuth.Session(s.token, s.userId, s.userName))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _password.value = PasswordState.Error("Jellyfin sign-in failed. Try again.")
+            }
+        }
+    }
 
     companion object {
         /** Jellyfin keeps Quick Connect requests for 10 minutes. */
@@ -303,4 +343,26 @@ object EmbyConnect {
 
     const val TITLE = "Connect Emby"
     const val HINT = "Sign in with your Emby user. The password is used once to get a sign-in token and is never stored."
+}
+
+/** The "Use a password" form's state (Jellyfin on the phone layout). */
+sealed interface PasswordState {
+    data object Idle : PasswordState
+    data object Loading : PasswordState
+    data class Error(val message: String) : PasswordState
+}
+
+/** Password sign-in failures → the form's message (Jellyfin and Emby alike). Pure: JVM-tested. */
+object PasswordErrors {
+    const val WRONG = "Wrong user name or password."
+
+    /** core EmbyAuth.signIn fails a 401 with "Emby didn't accept that user name or password." */
+    fun message(t: Throwable, server: String): String {
+        val m = t.message.orEmpty()
+        return when {
+            "didn't accept" in m -> WRONG
+            m.startsWith("Emby sign-in failed (HTTP") -> "$server sign-in failed (${m.substringAfter('(')}"
+            else -> "$server sign-in failed. Try again."
+        }
+    }
 }
