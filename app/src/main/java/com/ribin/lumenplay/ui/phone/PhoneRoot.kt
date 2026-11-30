@@ -1,0 +1,157 @@
+package com.ribin.lumenplay.ui.phone
+
+import android.app.Activity
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.data.AppGraph
+import com.ribin.lumenplay.data.DevSeed
+import com.ribin.lumenplay.data.demo.DemoMode
+import com.ribin.lumenplay.ui.components.ArtworkResolver
+import com.ribin.lumenplay.ui.components.LocalArtwork
+import com.ribin.lumenplay.ui.nav.Routes
+import com.ribin.lumenplay.ui.player.LocalVideoHost
+import com.ribin.lumenplay.ui.player.VideoHostState
+import com.ribin.lumenplay.ui.player.VideoSurface
+import com.ribin.lumenplay.ui.theme.LocalAppSettings
+import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.ui.theme.Motion
+
+/**
+ * The phone / tablet app root (FormFactor.PHONE): the same graph, view models and routes as
+ * the TV's LumenPlayRoot, without the 960×540 canvas, D-pad focus, screensaver or profile
+ * picker. Sign-in → Home → Details → Player.
+ */
+@Composable
+fun PhoneRoot(graph: AppGraph) {
+    var seeded by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { DevSeed.seedIfNeeded(graph); seeded = true }
+    val servers by graph.serverStore.servers.collectAsState(initial = null)
+    val signedIn by graph.serverStore.signedInServers.collectAsState(initial = null)
+    val settings by graph.settingsStore.state.collectAsState()
+    val settingsLoaded by graph.settingsStore.isLoaded.collectAsState()
+    val resolver = remember(signedIn) { ArtworkResolver(signedIn?.sessions.orEmpty().associateBy { ArtworkResolver.keyOf(it.server) }) }
+    val videoHost = remember { VideoHostState() }
+
+    CompositionLocalProvider(
+        LocalArtwork provides resolver,
+        LocalAppSettings provides settings,
+        LocalVideoHost provides videoHost,
+    ) {
+        Box(Modifier.fillMaxSize().background(if (videoHost.active) Color.Black else LumenColors.Bg)) {
+            VideoSurface(videoHost)
+            val s = servers
+            if (seeded && s != null && settingsLoaded) PhoneNav(graph, configured = !s.isEmpty)
+        }
+    }
+}
+
+@Composable
+private fun PhoneNav(graph: AppGraph, configured: Boolean) {
+    val nav = rememberNavController()
+    val activity = LocalContext.current as? Activity
+    val start = remember { if (configured && !com.ribin.lumenplay.DevFlags.forceOnboarding) Routes.HOME else Routes.ONBOARDING }
+    // every server signed out → back to sign-in
+    LaunchedEffect(configured) {
+        if (!configured && nav.currentDestination?.route != Routes.ONBOARDING) nav.navigate(Routes.ONBOARDING) { popUpTo(0) { inclusive = true } }
+    }
+    val openDetails: (MediaItem) -> Unit = {
+        // collections get their own phone screen in a later slice (the TV has CollectionScreen)
+        if (it.type != MediaType.COLLECTION) nav.navigate(Routes.details(it)) { launchSingleTop = true }
+    }
+    val play: (MediaItem, Long) -> Unit = { item, pos -> nav.navigate(Routes.player(item, pos)) { launchSingleTop = true } }
+
+    NavHost(
+        nav, startDestination = start,
+        enterTransition = { fadeIn(tween(Motion.T_UI)) + slideInHorizontally(tween(260, easing = Motion.EaseOut)) { it / 12 } },
+        exitTransition = { fadeOut(tween(150)) },
+        popEnterTransition = { fadeIn(tween(200)) },
+        popExitTransition = { fadeOut(tween(160)) + slideOutHorizontally(tween(200, easing = Motion.EaseIn)) { it / 12 } },
+    ) {
+        composable(Routes.ONBOARDING) {
+            PhoneSignIn(onDone = { nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } } })
+        }
+        composable(Routes.HOME) {
+            PhoneHome(viewModel(), onOpen = openDetails, onPlay = play)
+        }
+        composable(
+            Routes.DETAILS,
+            arguments = listOf(navArgument(Routes.ARG_SERVER) { type = NavType.StringType }, navArgument(Routes.ARG_ID) { type = NavType.StringType }),
+        ) {
+            PhoneDetails(viewModel(), onBack = { nav.popBackStack() }, onPlay = play)
+        }
+        composable(
+            Routes.PLAYER,
+            arguments = listOf(
+                navArgument(Routes.ARG_SERVER) { type = NavType.StringType },
+                navArgument(Routes.ARG_ID) { type = NavType.StringType },
+                navArgument(Routes.ARG_POS) { type = NavType.LongType; defaultValue = 0L },
+            ),
+            enterTransition = { fadeIn(tween(180, easing = Motion.EaseIn)) },
+        ) { entry ->
+            val exit: () -> Unit = { if (nav.previousBackStackEntry == null) activity?.finish() else nav.popBackStack() }
+            if (DemoMode.active) {
+                // demo mode has no media: the chrome over the title's art (screenshots)
+                val key = "${entry.arguments?.getString(Routes.ARG_SERVER)}:${entry.arguments?.getString(Routes.ARG_ID)}"
+                DemoPlayer(graph.snapshot.value?.find(key)?.primary, exit)
+            } else PhonePlayer(viewModel(), onExit = exit)
+        }
+    }
+}
+
+/** Debug demo mode only: the player chrome over the title's backdrop (nothing plays). */
+@Composable
+private fun DemoPlayer(item: MediaItem?, onExit: () -> Unit) {
+    val dims = rememberDims()
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (item != null) Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+            val w = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+            PhoneArt(item, item.backdrop ?: item.poster, w.toInt().let { androidx.compose.ui.unit.Dp(it.toFloat()) }, androidx.compose.ui.unit.Dp(w * 9f / 16f),
+                Modifier.fillMaxSize())
+        }
+        var playing by remember { mutableStateOf(true) }
+        PlayerChrome(
+            ChromeState(
+                kind = item?.server?.kind ?: com.ribin.lumenplay.core.model.ServerKind.JELLYFIN,
+                title = item?.let { com.ribin.lumenplay.ui.components.Format.cardTitle(it) } ?: "Demo",
+                sub = item?.let { metaParts(it).take(2).joinToString(" · ") },
+                playing = playing,
+                positionMs = item?.resumePositionMs?.takeIf { it > 0 } ?: 1_432_000L,
+                durationMs = item?.durationMs ?: 6_480_000L,
+                chapters = (1..6).map { com.ribin.lumenplay.core.playback.Chapter(null, it * 1_000_000L, it * 1_000_000L + 1_000_000L) },
+                audio = "English 7.1",
+            ),
+            onBack = onExit, onToggle = { playing = !playing }, onSeek = {}, onAudio = {}, onSubtitles = {}, onSleep = {}, pinned = true,
+        )
+        if (dims.tablet) Unit
+    }
+    val activity = LocalContext.current as? Activity
+    androidx.compose.runtime.DisposableEffect(activity) {
+        if (activity != null) PhoneWindow.player(activity, true)
+        onDispose { if (activity != null) PhoneWindow.player(activity, false) }
+    }
+}

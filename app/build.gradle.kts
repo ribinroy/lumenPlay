@@ -228,4 +228,6 @@ dependencies {
     implementation(project(":player"))
 
     testImplementation("junit:junit:4.13.2")
+    // phone sign-in: the password error text is checked against :core's real HTTP failures
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }

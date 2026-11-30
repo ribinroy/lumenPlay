@@ -1,0 +1,132 @@
+package com.ribin.lumenplay.ui.phone
+
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.ribin.lumenplay.core.library.CardStyle
+import com.ribin.lumenplay.core.library.MergedTitle
+import com.ribin.lumenplay.core.model.Artwork
+import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.ui.components.Format
+import com.ribin.lumenplay.ui.components.LocalArtwork
+import com.ribin.lumenplay.ui.components.SourceBadges
+import com.ribin.lumenplay.ui.components.Txt
+import com.ribin.lumenplay.ui.components.cardArt
+import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.ui.theme.LumenType
+import com.ribin.lumenplay.ui.theme.Motion
+
+/**
+ * Server art through the TV's ArtworkResolver (token in a header, host-pinned), revealed like
+ * `.pc-art.in`: fades in from 1.08× over 450 ms. [onBitmap] gets a software copy (ambient tint).
+ */
+@Composable
+fun PhoneArt(item: MediaItem, art: Artwork?, w: Dp, h: Dp, modifier: Modifier = Modifier, onBitmap: ((Bitmap) -> Unit)? = null) {
+    val ctx = LocalContext.current
+    val resolver = LocalArtwork.current
+    val d = LocalDensity.current
+    val req = remember(item.key, art, w, h, onBitmap != null) {
+        with(d) { resolver.coil(ctx, item.server, art, w.roundToPx(), h.roundToPx()) }
+            ?.let { r -> if (onBitmap != null) r.newBuilder().allowHardware(false).build() else r }
+    }
+    var loaded by remember(req) { mutableStateOf(false) }
+    val k by animateFloatAsState(if (loaded) 1f else 0f, tween(Motion.T_REVEAL, easing = Motion.EaseOut), label = "reveal")
+    Box(modifier.background(LumenColors.CardBase)) {
+        if (req != null) AsyncImage(
+            model = req,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            onSuccess = { s ->
+                loaded = true
+                if (onBitmap != null) (s.result.drawable as? BitmapDrawable)?.bitmap?.let(onBitmap)
+            },
+            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = k; val z = 1.08f - 0.08f * k; scaleX = z; scaleY = z },
+        )
+    }
+}
+
+/**
+ * A touch poster / landscape card (`.pcard`, web phone sizes): art, bottom scrim, NEW tag,
+ * source marks, title + sub; landscape cards carry the progress bar on their bottom edge.
+ */
+@Composable
+fun PhoneCard(t: MergedTitle, style: CardStyle, w: Dp, h: Dp, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val item = t.primary
+    val shape = RoundedCornerShape(14.dp)
+    Box(modifier.press(0.96f, onClick = onClick).size(w, h).clip(shape)) {
+        PhoneArt(item, cardArt(item, style), w, h, Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.52f to Color.Transparent, 1f to Color(0xE6000000))))
+        if (Format.isNew(item) && item.resumePositionMs <= 0L) NewTag(Modifier.align(Alignment.TopStart).padding(7.dp))
+        SourceBadges(item.server.kind, t.alsoOnKinds, Modifier.align(Alignment.TopEnd).padding(7.dp), size = 18.dp)
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = if (style == CardStyle.LANDSCAPE) 12.dp else 9.dp)) {
+            Txt(Format.cardTitle(item), PT.CardTitle.copy(shadow = com.ribin.lumenplay.ui.theme.TextShadowCard))
+            Format.cardSub(item, long = style == CardStyle.LANDSCAPE)?.let { Txt(it, PT.CardSub, Modifier.padding(top = 1.dp)) }
+        }
+        if (item.progress > 0f && !item.played) {
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x40FFFFFF))) {
+                Box(Modifier.fillMaxWidth(item.progress).height(4.dp).background(Color.White))
+            }
+        }
+        Box(Modifier.fillMaxSize().border(1.dp, Color(0x12FFFFFF), shape))
+    }
+}
+
+@Composable
+private fun NewTag(modifier: Modifier) {
+    Box(modifier.height(17.dp).background(LumenColors.Accent, RoundedCornerShape(5.dp)).padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
+        Txt("NEW", LumenType.style(9.sp, FontWeight.ExtraBold, LumenColors.OnLight, letterSpacing = 1.sp))
+    }
+}
+
+/** Small outlined tech chip (`.chip-t`: "4K", "HDR10", "ATMOS"). */
+@Composable
+fun PhoneChip(text: String, modifier: Modifier = Modifier) {
+    Box(
+        modifier.height(22.dp).border(1.dp, Color(0x42FFFFFF), RoundedCornerShape(6.dp)).padding(horizontal = 7.dp),
+        contentAlignment = Alignment.Center,
+    ) { Txt(text, PT.Chip) }
+}
+
+/** "2024 · 2h 4m · Drama · PG-13" (episodes: S·E · name). Same parts as the TV details block. */
+fun metaParts(item: MediaItem): List<String> = buildList {
+    if (item.type == MediaType.COLLECTION) { add(Format.collectionSize(item)); return@buildList }
+    if (item.type == MediaType.EPISODE) {
+        Format.episodeCode(item)?.let(::add)
+        item.title.takeIf { it.isNotBlank() }?.let(::add)
+    } else item.year?.let { add(it.toString()) }
+    Format.runtime(item.durationMs)?.let(::add)
+    if (item.type != MediaType.EPISODE) item.genres.firstOrNull()?.let(::add)
+    item.contentRating?.let(::add)
+}
