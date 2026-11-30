@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -90,6 +91,7 @@ import com.ribin.lumenplay.ui.settings.StatusPill
 import com.ribin.lumenplay.ui.settings.connect.CodeState
 import com.ribin.lumenplay.ui.settings.connect.CodeTiles
 import com.ribin.lumenplay.ui.settings.connect.JellyfinConnect
+import com.ribin.lumenplay.ui.settings.connect.JellyfinPassword
 import com.ribin.lumenplay.ui.settings.connect.PlexConnect
 import com.ribin.lumenplay.ui.settings.connect.ServerChoice
 import com.ribin.lumenplay.ui.settings.connect.SuccessMark
@@ -135,7 +137,7 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
-private enum class OnbSheet { SERVERS, ADDRESS, EMBY }
+private enum class OnbSheet { SERVERS, ADDRESS, EMBY, JF_PASSWORD }
 
 private const val MANUAL = "manual"
 
@@ -149,6 +151,13 @@ private const val MANUAL = "manual"
 fun OnboardingScreen(onDone: () -> Unit) {
     val vm: OnboardingViewModel = viewModel()
     var sheet by remember { mutableStateOf<OnbSheet?>(null) }
+    // "Use a password" gets focus back when its sheet closes (gone after a sign-in: Continue does)
+    val passwordButton = remember { FocusRequester() }
+    var hadPasswordSheet by remember { mutableStateOf(false) }
+    LaunchedEffect(sheet) {
+        if (sheet == OnbSheet.JF_PASSWORD) hadPasswordSheet = true
+        else if (sheet == null && hadPasswordSheet) { hadPasswordSheet = false; withFrameNanos { }; runCatching { passwordButton.requestFocus() } }
+    }
     BackHandler(enabled = vm.codes && sheet == null) { vm.back() }
     Box(Modifier.fillMaxSize().background(LumenColors.Bg)) {
         AmbientGlow(if (vm.codes) Color(0xFF8A6A30) else Color(0xFFC9891E))
@@ -158,7 +167,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
             label = "onb",
         ) { codes ->
             Box(Modifier.fillMaxSize()) {
-                if (codes) CodesPage(vm, onDone, openSheet = { sheet = it }) else WelcomePage(vm, openEmby = { sheet = OnbSheet.EMBY })
+                if (codes) CodesPage(vm, onDone, passwordButton, openSheet = { sheet = it }) else WelcomePage(vm, openEmby = { sheet = OnbSheet.EMBY })
             }
         }
         HeaderLogo()
@@ -185,6 +194,14 @@ fun OnboardingScreen(onDone: () -> Unit) {
                 com.ribin.lumenplay.ui.settings.connect.EmbyConnect.fields(),
                 "Connect",
                 onSubmit = { v -> vm.connectEmby(v).also { if (it == null) onDone() } },
+                onClose = { sheet = null },
+            )
+            OnbSheet.JF_PASSWORD -> FieldsSheet(
+                JellyfinPassword.TITLE,
+                JellyfinPassword.HINT,
+                JellyfinPassword.fields(),
+                JellyfinPassword.SUBMIT,
+                onSubmit = { v -> vm.jellyfin.signInWithPassword(v[0], v[1]) },
                 onClose = { sheet = null },
             )
             null -> Unit
@@ -355,14 +372,15 @@ private val WALL: List<List<Color>> = listOf(
 // ------------------------------------------------------------------------------ codes
 
 @Composable
-private fun BoxScope.CodesPage(vm: OnboardingViewModel, onDone: () -> Unit, openSheet: (OnbSheet) -> Unit) {
+private fun BoxScope.CodesPage(vm: OnboardingViewModel, onDone: () -> Unit, passwordButton: FocusRequester, openSheet: (OnbSheet) -> Unit) {
     val plex by vm.plex.state.collectAsState()
     val jf by vm.jellyfin.state.collectAsState()
     val discovery by vm.jellyfin.discovery.collectAsState()
     val anyDone = plex is CodeState.Success || jf is CodeState.Success
     val bothDone = plex is CodeState.Success && jf is CodeState.Success
     val primary = remember { FocusRequester() }
-    LaunchedEffect(anyDone) { runCatching { primary.requestFocus() } }
+    // also when Jellyfin signs in after Plex (e.g. from the password sheet): its button is gone
+    LaunchedEffect(anyDone, jf is CodeState.Success) { runCatching { primary.requestFocus() } }
 
     Column(Modifier.offset(48.dp, 50.dp)) {
         Txt("Connect your libraries", LumenType.style(26.sp, FontWeight.ExtraBold, LumenColors.Text, letterSpacing = (-0.3).sp))
@@ -405,14 +423,22 @@ private fun BoxScope.CodesPage(vm: OnboardingViewModel, onDone: () -> Unit, open
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        // Jellyfin also takes a user name + password for the selected server (as in the web app)
+        val password: @Composable () -> Unit = {
+            if (jf !is CodeState.Success && discovery.selected != null) {
+                LumenButton(JellyfinPassword.BUTTON, null, Modifier.focusRequester(passwordButton)) { openSheet(OnbSheet.JF_PASSWORD) }
+            }
+        }
         if (anyDone) {
             if (!bothDone) Txt(
                 if (plex is CodeState.Success) "Jellyfin can finish later." else "Plex can finish later.",
                 LumenType.style(11.5.sp, FontWeight.Medium, LumenColors.Muted2), Modifier.padding(end = 6.dp),
             )
+            password()
             LumenButton("Continue to Home", null, Modifier.focusRequester(primary)) { onDone() }
         } else {
             LumenButton("Get new codes", null, Modifier.focusRequester(primary)) { vm.newCodes() }
+            password()
             LumenButton("Back", null) { vm.back() }
         }
     }
