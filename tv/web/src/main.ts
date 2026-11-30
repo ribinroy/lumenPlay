@@ -33,6 +33,7 @@ function fit(): void {
   if (BROWSER_BUILD && mobileFit(stage, root)) return; // phones / tablets: a responsive layout, no scaling
   const s = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
   root.style.transform = `scale(${s})`;
+  if (BROWSER_BUILD) stage.style.setProperty("--lp-s", String(s)); // desktop Back button (styles/browser.css)
   stage.style.width = `${1920 * s}px`;
   stage.style.height = `${1080 * s}px`;
 }
