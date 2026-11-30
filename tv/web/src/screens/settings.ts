@@ -32,7 +32,8 @@ import { focusableAt } from "../ui/pointer";
 import { fieldsSheet, glassRow, optionSheet, pillButton, sideSheet, type Sheet } from "../ui/sheet";
 import { builtInKey, OpenSubtitlesClient, openSubtitlesKey } from "../opensubtitles";
 import { welcomeScreen } from "./onboarding";
-import { BROWSER_BUILD } from "../buildTarget";
+import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
+import { settingsRoute } from "../routes";
 import { configureNavSound, previewChime } from "../navSound";
 import { prepend, subtitlesKeyNote } from "../browserNotes";
 import { isMobile } from "../mobile/kit";
@@ -149,13 +150,18 @@ export function settingsScreen(app: App, initial?: string): Screen {
   function showView(v: SettingsView): void {
     view = v;
     el.classList.toggle("m-detail", v === "detail");
+    if (BROWSER_OR_TEST && me) me.route = routeNow();
   }
+  // browser build: the URL follows the section (phones' section list: plain #/settings)
+  let me: Screen | null = null;
+  const routeNow = () => settingsRoute(stacked() && view === "list" ? undefined : section);
 
   const focus = new Focus(el, (f, fromPointer) => {
     const s = navItems.get(f);
     if (s && s !== section) {
       const dir = SECTIONS.findIndex((x) => x[0] === s) > SECTIONS.findIndex((x) => x[0] === section) ? 1 : -1;
       section = s;
+      if (BROWSER_OR_TEST && me) me.route = routeNow();
       moving = null; original = null;
       render(dir);
     }
@@ -539,7 +545,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
     const lead = k === "emby" ? "Have an Emby server too? Its library joins the same Home, next to Plex and Jellyfin."
       : k === "plex" ? "Have a Plex server? Its library joins the same Home, next to Jellyfin and Emby." : "Have a Jellyfin server? Its library joins the same Home, next to Plex and Emby.";
     const more = k === "emby" ? "Emby has no link code: you sign in once with its address, user name and password. The password is used to get a sign-in token and is never stored."
-      : k === "plex" ? "Sign in with a short code at plex.tv/link — no typing on the TV." : "Approve a Quick Connect code from any signed-in device — the server is found on your network.";
+      : k === "plex" ? "Sign in with a short code at plex.tv/link — no typing on the TV." : "Approve a Quick Connect code from any signed-in device, or sign in with your Jellyfin user name and password.";
     card.append(h("div", { class: "srv-lead", text: lead }), h("div", { class: "srv-more", text: more }));
     const go = pillButton(k === "emby" ? "Connect Emby" : k === "plex" ? "Get a Plex code" : "Get a Jellyfin code", "actions", true);
     handlers.set(go, () => { if (!app.demo) app.push(welcomeScreen(app, true)); });
@@ -830,7 +836,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
   render(1);
   if (BROWSER_BUILD) showView(view);
 
-  return {
+  const routed: Screen = {
     el,
     enter() {
       if (!focus.element) {
@@ -909,6 +915,8 @@ export function settingsScreen(app: App, initial?: string): Screen {
       return false;
     },
   };
+  if (BROWSER_OR_TEST) { me = routed; routed.route = routeNow(); }
+  return routed;
 }
 
 function tvName(): string { return platform === "webos" ? "LG webOS" : platform === "tizen" ? "Samsung Tizen" : "Browser"; }

@@ -1,14 +1,7 @@
 package com.ribin.lumenplay.ui.phone
 
 import androidx.compose.ui.unit.dp
-import com.ribin.lumenplay.core.ClientIdentity
-import com.ribin.lumenplay.core.emby.EmbyAuth
 import com.ribin.lumenplay.ui.settings.connect.JellyfinConnect
-import com.ribin.lumenplay.ui.settings.connect.PasswordErrors
-import kotlinx.coroutines.runBlocking
-import okhttp3.OkHttpClient
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -74,29 +67,4 @@ class AddressTest {
         assertNull(JellyfinConnect.normalize("not an address"))
         assertNull(JellyfinConnect.normalize("ftp://host"))
     }
-}
-
-/** The password form's error text, checked against what :core's AuthenticateByName really fails with. */
-class PasswordErrorsTest {
-    private fun signInAgainst(response: MockResponse): Throwable = MockWebServer().use { server ->
-        server.enqueue(response)
-        server.start()
-        runBlocking {
-            EmbyAuth(ClientIdentity("dev", "1"), OkHttpClient()).signIn(server.url("/").toString(), "user", "pw").exceptionOrNull()!!
-        }
-    }
-
-    @Test fun unauthorizedIsWrongUserNameOrPassword() {
-        val e = signInAgainst(MockResponse().setResponseCode(401))
-        assertEquals(PasswordErrors.WRONG, PasswordErrors.message(e, "Jellyfin"))
-        assertEquals("Wrong user name or password.", PasswordErrors.WRONG)
-    }
-
-    @Test fun otherHttpFailuresNameTheServerAndStatus() {
-        val e = signInAgainst(MockResponse().setResponseCode(500))
-        assertEquals("Jellyfin sign-in failed (HTTP 500).", PasswordErrors.message(e, "Jellyfin"))
-    }
-
-    @Test fun anythingElseIsGeneric() =
-        assertEquals("Jellyfin sign-in failed. Try again.", PasswordErrors.message(java.io.IOException("timeout"), "Jellyfin"))
 }

@@ -9,6 +9,7 @@ import "./styles/skip.css";
 import "./styles/homerows.css";
 import "./styles/browser.css"; // browser build only (stubbed out of the TV builds)
 import { installMobile, mobileFit } from "./mobile/index"; // browser build only (stubbed out of the TV builds)
+import { installRouter } from "./router"; // browser build only (stubbed out of the TV builds)
 import { BROWSER_BUILD } from "./buildTarget";
 import { App } from "./app";
 import { actionOf, platform, registerMediaKeys } from "./platform";
@@ -32,6 +33,7 @@ function fit(): void {
   if (BROWSER_BUILD && mobileFit(stage, root)) return; // phones / tablets: a responsive layout, no scaling
   const s = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
   root.style.transform = `scale(${s})`;
+  if (BROWSER_BUILD) stage.style.setProperty("--lp-s", String(s)); // desktop Back button (styles/browser.css)
   stage.style.width = `${1920 * s}px`;
   stage.style.height = `${1080 * s}px`;
 }
@@ -105,6 +107,10 @@ if (app.demo && params.get("screen") === "player") {
   const item = demoPlayable(params.get("title") ?? "paper-lanterns");
   if (item) app.push(playerScreen(app, item));
 }
+
+// browser build: URLs per screen + browser / phone Back (src/router.ts); a `#/…` link opens its
+// screen over Home (the preview params above win over it)
+if (BROWSER_BUILD) installRouter(app, undefined, { deepLink: !params.has("screen") });
 
 // demo previews (screenshots, no TV at hand): `?demo&keys=down,right,ok` replays remote keys
 if (app.demo && params.get("keys")) {

@@ -64,8 +64,8 @@ import com.ribin.lumenplay.ui.settings.Spinner
 import com.ribin.lumenplay.ui.settings.connect.CodeState
 import com.ribin.lumenplay.ui.settings.connect.CodeTiles
 import com.ribin.lumenplay.ui.settings.connect.Discovery
-import com.ribin.lumenplay.ui.settings.connect.PasswordErrors
-import com.ribin.lumenplay.ui.settings.connect.PasswordState
+import com.ribin.lumenplay.core.jellyfin.JellyfinAuth
+import com.ribin.lumenplay.ui.settings.connect.JellyfinPassword
 import com.ribin.lumenplay.ui.settings.connect.ServerChoice
 import com.ribin.lumenplay.ui.settings.connect.SuccessMark
 import com.ribin.lumenplay.ui.settings.connect.TileSpec
@@ -100,14 +100,14 @@ interface SignInModel {
     val plex: StateFlow<CodeState>
     val jellyfin: StateFlow<CodeState>
     val discovery: StateFlow<Discovery>
-    val password: StateFlow<PasswordState>
     fun startCodes()
     fun newCodes()
     fun back()
     fun pickPlex(c: ServerChoice)
     fun selectJellyfin(url: String)
     suspend fun addJellyfinAddress(raw: String): String?
-    fun jellyfinPassword(server: String, user: String, password: String)
+    /** Jellyfin user name + password on the selected server (JellyfinConnect.signInWithPassword). Null = signed in. */
+    suspend fun jellyfinPassword(user: String, password: String): String?
     suspend fun connectEmby(address: String, user: String, password: String): String?
 }
 
@@ -117,14 +117,13 @@ class VmSignIn(private val vm: OnboardingViewModel) : SignInModel {
     override val plex get() = vm.plex.state
     override val jellyfin get() = vm.jellyfin.state
     override val discovery get() = vm.jellyfin.discovery
-    override val password get() = vm.jellyfin.password
     override fun startCodes() = vm.startCodes()
     override fun newCodes() = vm.newCodes()
     override fun back() = vm.back()
     override fun pickPlex(c: ServerChoice) = vm.plex.pick(c)
     override fun selectJellyfin(url: String) = vm.jellyfin.select(url)
     override suspend fun addJellyfinAddress(raw: String) = vm.jellyfin.addManual(raw)
-    override fun jellyfinPassword(server: String, user: String, password: String) = vm.jellyfin.signInWithPassword(server, user, password)
+    override suspend fun jellyfinPassword(user: String, password: String) = vm.jellyfin.signInWithPassword(user, password)
     override suspend fun connectEmby(address: String, user: String, password: String) = vm.connectEmby(listOf(address, user, password))
 }
 
@@ -136,7 +135,6 @@ class DemoSignIn : SignInModel {
     override val plex = MutableStateFlow<CodeState>(CodeState.Idle)
     override val jellyfin = MutableStateFlow<CodeState>(CodeState.Idle)
     override val discovery = MutableStateFlow(Discovery(servers = listOf(ServerChoice("Media Room", "http://192.168.0.20:8096", "demo-jellyfin")), selected = "http://192.168.0.20:8096"))
-    override val password = MutableStateFlow<PasswordState>(PasswordState.Idle)
     override fun startCodes() { codes = true; newCodes() }
     override fun newCodes() {
         plex.value = CodeState.Code("N687", at + 15 * 60_000L)
@@ -146,8 +144,8 @@ class DemoSignIn : SignInModel {
     override fun pickPlex(c: ServerChoice) = Unit
     override fun selectJellyfin(url: String) = Unit
     override suspend fun addJellyfinAddress(raw: String): String? = "Demo mode: no server is contacted."
-    override fun jellyfinPassword(server: String, user: String, password: String) { this.password.value = PasswordState.Error(PasswordErrors.WRONG) }
-    override suspend fun connectEmby(address: String, user: String, password: String): String? = PasswordErrors.WRONG
+    override suspend fun jellyfinPassword(user: String, password: String): String? = JellyfinAuth.WRONG_CREDENTIALS
+    override suspend fun connectEmby(address: String, user: String, password: String): String? = JellyfinAuth.WRONG_CREDENTIALS
 }
 
 @Composable
@@ -156,7 +154,6 @@ private fun PhoneSignIn(vm: SignInModel, onDone: () -> Unit) {
     val plex by vm.plex.collectAsState()
     val jf by vm.jellyfin.collectAsState()
     val discovery by vm.discovery.collectAsState()
-    val pw by vm.password.collectAsState()
     val ctx = LocalContext.current
     val tint = when {
         jf is CodeState.Success || plex is CodeState.Success -> LumenColors.On
@@ -193,7 +190,7 @@ private fun PhoneSignIn(vm: SignInModel, onDone: () -> Unit) {
                 modifier = Modifier.padding(start = 16.dp).align(Alignment.CenterStart).size(36.dp),
             )
         }
-        Sheets(sheet, { sheet = it }, vm, discovery, pw, onEmbyDone = onDone)
+        Sheets(sheet, { sheet = it }, vm, discovery, onEmbyDone = onDone)
     }
 }
 
@@ -442,7 +439,6 @@ private fun Sheets(
     set: (Sheet) -> Unit,
     vm: SignInModel,
     discovery: Discovery,
-    pw: PasswordState,
     onEmbyDone: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -464,18 +460,21 @@ private fun Sheets(
             scope.launch {
                 val err = vm.connectEmby(eAddr, eUser, ePass)
                 eBusy = false
-                if (err == null) { ePass = ""; close(); onEmbyDone() } else eErr = if ("didn't accept" in err) PasswordErrors.WRONG else err
+                if (err == null) { ePass = ""; close(); onEmbyDone() } else eErr = if ("didn't accept" in err) JellyfinAuth.WRONG_CREDENTIALS else err
             }
         }
         Txt("Sign in with your Emby user. The password is used once to get a sign-in token and is never stored.", PT.Body, Modifier.padding(top = 16.dp), maxLines = 3)
     }
 
-    // Jellyfin password: for the server the code is for (or a typed one)
+    // Jellyfin password (the TV's JellyfinConnect.signInWithPassword): for the server the code
+    // is for; with none picked yet, a typed address is added (and selected) first
     val selected = discovery.servers.firstOrNull { it.url == discovery.selected }
     var jAddr by rememberSaveable { mutableStateOf("") }
     var jUser by rememberSaveable { mutableStateOf("") }
     var jPass by remember { mutableStateOf("") }
-    PhoneSheet(sheet == Sheet.JF_PASSWORD, "Sign in to Jellyfin", close) {
+    var jErr by remember { mutableStateOf<String?>(null) }
+    var jBusy by remember { mutableStateOf(false) }
+    PhoneSheet(sheet == Sheet.JF_PASSWORD, JellyfinPassword.TITLE, close) {
         if (selected != null) {
             Row(Modifier.padding(top = 4.dp).fillMaxWidth().heightIn(min = 48.dp).glass(14.dp, base = Color(0x0AFFFFFF)).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 MarkTile(ServerKind.JELLYFIN, size = 28.dp)
@@ -485,11 +484,16 @@ private fun Sheets(
         } else PhoneField("Server address", jAddr, { jAddr = it }, "192.168.0.20:8096", keyboard = KeyboardType.Uri)
         PhoneField("User name", jUser, { jUser = it }, "user")
         PhoneField("Password", jPass, { jPass = it }, "password", secret = true, ime = ImeAction.Done)
-        SheetError((pw as? PasswordState.Error)?.message)
-        SheetActions("Sign in", pw == PasswordState.Loading, close) {
-            vm.jellyfinPassword(selected?.url ?: jAddr, jUser, jPass)
+        SheetError(jErr)
+        SheetActions(JellyfinPassword.SUBMIT, jBusy, close) {
+            jBusy = true; jErr = null
+            scope.launch {
+                val err = (if (selected == null) vm.addJellyfinAddress(jAddr) else null) ?: vm.jellyfinPassword(jUser, jPass)
+                jBusy = false
+                if (err == null) { jPass = ""; close() } else jErr = err
+            }
         }
-        Txt("The password is used once to get a sign-in token and is never stored.", PT.Body, Modifier.padding(top = 16.dp), maxLines = 2)
+        Txt(JellyfinPassword.HINT, PT.Body, Modifier.padding(top = 16.dp), maxLines = 3)
     }
 
     // Jellyfin server picker (discovered servers + type an address)

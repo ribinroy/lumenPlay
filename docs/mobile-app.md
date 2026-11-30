@@ -56,9 +56,11 @@ screens (a few hundred KB of code); nothing in the phone layout runs on a TV.
   glow, white go circle); the code page with the Plex and Jellyfin panes — big code tiles that
   drop in, "Open plex.tv/link", the Jellyfin **server chip** (which server the code is for; tap to
   pick another or type an address), the waiting line with the expiry countdown, and **"Use a
-  password"** (pill button → sheet: user name + password via core AuthenticateByName, the
-  password used once and never stored; a wrong password says "Wrong user name or password." and
-  leaves the Quick Connect code running; success stops the polling). Emby: address / user /
+  password"** (pill button → sheet: the same `JellyfinConnect.signInWithPassword` /
+  `JellyfinAuth.signIn` as the TV's "Use a password" (#14), for the selected server — or a typed
+  address, added first; the password is used once and never stored; a wrong password says "Wrong
+  user name or password." and leaves the Quick Connect code running; success stops the polling).
+  Emby: address / user /
   password sheet. Success: the TV's ring + check animation, then Continue.
 - **Home:** logo + account avatars over the ambient glow (tinted from the featured title's art),
   the hero (source + tech chips, title, meta with progress and time left, overview, Resume /
@@ -123,8 +125,6 @@ Emby sheet, Home, Details and the player chrome read as the same product.
    shared-element card → Details, Roborazzi screenshot tests of every phone screen, baseline
    profile for the phone screens.
 7. **Later:** Chromecast; downloads.
-8. **TV app:** add the "Use a password" option to the TV's Jellyfin pane too (the flow is
-   already in `JellyfinConnect.signInWithPassword`).
 
 ## Open questions for the user
 

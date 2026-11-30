@@ -223,11 +223,9 @@ dependencies {
     // QR codes for the About links (encoder only; R8 keeps just what's used).
     implementation("com.google.zxing:core:3.5.3")
 
-    // Player: the Media3 engine + device probe live in :player (shared with :mobile), which
+    // Player: the Media3 engine + device probe live in the shared :player module, which
     // also brings the Media3 libraries (exoplayer, hls, okhttp data source, session, ui).
     implementation(project(":player"))
 
     testImplementation("junit:junit:4.13.2")
-    // phone sign-in: the password error text is checked against :core's real HTTP failures
-    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }

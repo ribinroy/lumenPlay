@@ -71,6 +71,7 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .nav-pill.focused { background: rgba(255, 255, 255, .94); color: var(--on-light); transform: scale(1.06); }
 .nav-icon { width: 24px; height: 24px; }
 .nav-dot { position: absolute; left: 50%; bottom: -16px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--accent); transition: opacity .11s linear; }
+.topnav.instant .nav-pill, .topnav.instant .nav-dot { transition: none; }
 .nav-pill.focused .nav-dot { opacity: 0; }
 
 /* ambient glow: drawn at ¼ resolution, scaled 4× */

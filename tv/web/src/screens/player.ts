@@ -31,7 +31,8 @@ import { parseCues, srtToVtt, type Cue } from "../subtitleText";
 import { Thumbnails } from "../trickplay";
 import { navChime } from "../navSound";
 import { cueOverlay, noticeToast, previewBox, renderSearch, scrollResults, segmentedTrack, type SearchState } from "./playerExtras";
-import { BROWSER_BUILD } from "../buildTarget";
+import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
+import { playRoute } from "../routes";
 import { isMobile } from "../mobile/kit";
 import { mobileCueCss, playerTouch } from "../mobile/player"; // browser build only (calls behind BROWSER_BUILD)
 
@@ -969,6 +970,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
       if (BROWSER_BUILD && mp) mp.destroy();
     },
   };
+  if (BROWSER_OR_TEST) screen.route = playRoute(item) ?? undefined;
   return screen;
 }
 

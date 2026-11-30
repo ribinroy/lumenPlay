@@ -1,5 +1,5 @@
 # LumenPlay web app on a home server (Portainer: Stacks → Add stack → paste this).
-# Open http://<server-ip>:8095 on any device at home. New release: in Portainer, open the stack →
+# Open http://<server-ip>:8095 on any device at home (redirects to /lumenplay/). New release: in Portainer, open the stack →
 # "Pull and redeploy" (or: docker compose pull && docker compose up -d).
 # The image is built and published by the release workflow on every vX.Y.Z tag
 # (ghcr.io/ribinroy/lumenplay-web:latest and :X.Y.Z, amd64 + arm64).
