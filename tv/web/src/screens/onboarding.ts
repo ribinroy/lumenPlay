@@ -236,18 +236,29 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
     }
   }
 
-  /** Fixed Jellyfin server: user name + password instead of the code (used once, never stored). */
+  /**
+   * Jellyfin user name + password instead of the code (used once, never stored): for the fixed /
+   * selected server, or — none known yet — with its address too.
+   */
   function openJfPassword(): void {
-    if (!fixedJf) return;
-    const url = fixedJf;
-    openSheet(fieldsSheet(el, "Sign in to Jellyfin", "Sign in with your Jellyfin user. The password is used once to get a sign-in token and is never stored.", [
+    const known = fixedJf || disc.selected;
+    const hint = "Sign in with your Jellyfin user. The password is used once to get a sign-in token and is never stored.";
+    const fields = [
       { label: "User name", placeholder: "user" },
       { label: "Password", placeholder: "password", secret: true },
-    ], "Sign in", async (v) => {
-      const e = await jfPasswordSignIn(url, v[0].trim(), v[1]);
-      if (e == null && codesOnly) setTimeout(done, 0);
-      return e;
-    }, sheetClosed));
+    ];
+    const finish = (e: SheetError) => { if (e == null && codesOnly) setTimeout(done, 0); return e; };
+    if (known) {
+      openSheet(fieldsSheet(el, "Sign in to Jellyfin", hint, fields, "Sign in",
+        async (v) => finish(await jfPasswordSignIn(known, v[0].trim(), v[1])), sheetClosed));
+      return;
+    }
+    openSheet(fieldsSheet(el, "Sign in to Jellyfin", hint,
+      [{ label: "Server address", placeholder: "192.168.0.20:8096" }].concat(fields), "Sign in", async (v) => {
+        const url = BROWSER_BUILD ? pageAwareUrl(v[0]) : normalizeUrl(v[0]);
+        if (!url) return "Enter the server address, e.g. 192.168.0.20:8096.";
+        return finish(await jfPasswordSignIn(url, v[1].trim(), v[2]));
+      }, sheetClosed));
   }
 
   async function jfPasswordSignIn(url: string, user: string, password: string): Promise<SheetError> {
@@ -258,6 +269,7 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
     try { info = await jf.publicInfo(url, app.identity); } catch (e) {
       return (BROWSER_BUILD && blockedNoteFor(url, e)) || `No Jellyfin server answered at ${url}.`;
     }
+    if (jf.isEmby(info)) return "That's an Emby server — go back and choose Connect Emby.";
     try {
       const s = await jf.authenticateByName(url, app.identity, user, password);
       jfRun++; // stop polling the code
@@ -322,7 +334,7 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
         h("p", { text: welcomeLead(site.kinds) })),
       h("div", { class: "opts" },
         offerPlex ? card("plex", "Connect Plex", BROWSER_BUILD && isMobile() ? "Enter a short code at plex.tv/link — no password typed here." : "Enter a short code at\nplex.tv/link — no typing on the TV.") : null,
-        offerJf ? card("jellyfin", "Connect Jellyfin", "Approve a Quick Connect code\nfrom any signed-in device.") : null,
+        offerJf ? card("jellyfin", "Connect Jellyfin", "Approve a Quick Connect code,\nor sign in with your password.") : null,
         offers("emby") ? card("emby", "Connect Emby", "Sign in once with your Emby\nuser — the password isn't kept.") : null),
       site.kinds.length > 1 ? h("div", { class: "welcome-foot" }, "Connect one now and add the others any time in ", h("b", { text: "Settings → Servers" }), ".") : null,
     );
@@ -336,7 +348,9 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
     return h("div", { class: "codes" },
       h("div", { class: "codes-head" },
         h("h1", { text: "Connect your libraries" }),
-        h("p", { text: BROWSER_BUILD && isMobile() ? "Approve with a code — no password is typed here." : "Use your phone to approve — the TV never asks for a password." })),
+        h("p", { text: offerJf
+          ? (BROWSER_BUILD && isMobile() ? "Approve with a code, or sign in with your Jellyfin password." : "Use your phone to approve a code, or sign in with your Jellyfin password.")
+          : (BROWSER_BUILD && isMobile() ? "Approve with a code — no password is typed here." : "Use your phone to approve — the TV never asks for a password.") })),
       h("div", { class: `panes${p && j ? "" : " single"}` }, p, j),
       bottom);
   }
@@ -364,8 +378,8 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
       panes.bottom.appendChild(lumenButton("Continue to Home", "continue"));
     } else {
       panes.bottom.appendChild(lumenButton(codesOnly ? "Get a new code" : "Get new codes", "newcodes"));
-      // a fixed Jellyfin server (siteConfig) also takes its user name + password
-      if (fixedJf && !jfDone) panes.bottom.appendChild(lumenButton("Use a password", "jf-pass"));
+      // Jellyfin also takes its user name + password (every platform)
+      if (offerJf && !jfDone) panes.bottom.appendChild(lumenButton("Use a password", "jf-pass"));
       // codes only: there's no welcome page to go back to (from Settings, Back returns there)
       if (!codesOnly || fromSettings) panes.bottom.appendChild(lumenButton("Back", "back"));
     }
