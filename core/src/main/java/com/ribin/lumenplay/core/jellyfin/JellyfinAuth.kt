@@ -110,13 +110,7 @@ class JellyfinAuth(
                         return@runCatching http.newCall(authReq).execute().use { resp ->
                             val text = resp.limitedBody()
                             if (!resp.isSuccessful) error("AuthenticateWithQuickConnect: HTTP ${resp.code}")
-                            val json = Js.parseObject(text)
-                            val user = json.obj("User") ?: error("no User")
-                            Session(
-                                token = json.str("AccessToken") ?: error("no AccessToken"),
-                                userId = user.str("Id") ?: error("no user Id"),
-                                userName = user.str("Name").orEmpty(),
-                            )
+                            parseSession(text)
                         }
                     }
                     if (System.currentTimeMillis() >= deadline) error("Timed out waiting for approval")
@@ -126,6 +120,32 @@ class JellyfinAuth(
                 error("unreachable")
             }.onFailure { CoreLog.w(TAG, "poll failed", it) }
         }
+
+    /**
+     * Sign in with a Jellyfin user name + password (`POST /Users/AuthenticateByName`) — the
+     * alternative to Quick Connect. The password is sent once and never stored or logged; only
+     * the returned access token is kept (by the caller). Failures carry a user-facing message:
+     * a 401 is [WRONG_CREDENTIALS], other HTTP errors "Jellyfin sign-in failed (HTTP n).".
+     */
+    suspend fun signIn(baseUrl: String, user: String, password: String): Result<Session> = withContext(Dispatchers.IO) {
+        runCatching {
+            val url = baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments("Users/AuthenticateByName").build()
+            val body = buildJsonObject { put("Username", user); put("Pw", password) }.toString().toRequestBody(JSON)
+            val req = Request.Builder().url(url).jfHeaders().post(body).build()
+            val call = try {
+                http.newCall(req).execute()
+            } catch (e: java.io.IOException) {
+                throw IllegalStateException("Couldn't reach the Jellyfin server.", e)
+            }
+            call.use { r ->
+                when {
+                    r.code == 401 -> error(WRONG_CREDENTIALS)
+                    !r.isSuccessful -> error("Jellyfin sign-in failed (HTTP ${r.code}).")
+                }
+                runCatching { parseSession(r.limitedBody()) }.getOrElse { error("Jellyfin sign-in: unexpected answer.") }
+            }
+        }.onFailure { CoreLog.w(TAG, "password sign-in failed: ${it.message}") }
+    }
 
     /**
      * LAN discovery: UDP-broadcast "who is JellyfinServer?" on :7359 and collect replies. A
@@ -173,6 +193,20 @@ class JellyfinAuth(
     companion object {
         private const val TAG = "JellyfinAuth"
         internal val JSON = "application/json; charset=utf-8".toMediaType()
+
+        /** The sign-in error for a 401 from /Users/AuthenticateByName. */
+        const val WRONG_CREDENTIALS = "Wrong user name or password."
+
+        /** An AuthenticateByName / AuthenticateWithQuickConnect answer → [Session] (throws if incomplete). */
+        internal fun parseSession(text: String): Session {
+            val json = Js.parseObject(text)
+            val user = json.obj("User") ?: error("no User")
+            return Session(
+                token = json.str("AccessToken") ?: error("no AccessToken"),
+                userId = user.str("Id") ?: error("no user Id"),
+                userName = user.str("Name").orEmpty(),
+            )
+        }
 
         /**
          * Validate one discovery reply. Pure apart from [sameHost] (injectable for tests).

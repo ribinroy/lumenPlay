@@ -246,6 +246,31 @@ class JellyfinConnect(private val graph: AppGraph, private val scope: CoroutineS
         _state.value = CodeState.Success(user, info, listOfNotNull(info.name, libs?.let { plural(it, "library", "libraries") }, "progress syncs").joinToString(" · "))
     }
 
+    /**
+     * "Use a password": sign in to the selected server with a Jellyfin user name + password
+     * instead of the code. Stops Quick Connect polling, then saves exactly like the code path
+     * ([save] → [CodeState.Success]). The password is used once, never stored or logged.
+     * Null = signed in, else the message for the sheet.
+     */
+    suspend fun signInWithPassword(user: String, password: String): String? {
+        val url = _discovery.value.selected ?: return "Pick a Jellyfin server first."
+        if (user.isBlank()) return "Enter your Jellyfin user name."
+        val info = graph.jellyfinClient().publicInfo(url).getOrElse { return "No Jellyfin server answered at $url." }
+        val session = JellyfinAuth(graph.identity()).signIn(url, user.trim(), password)
+            .getOrElse { return it.message ?: "Jellyfin sign-in failed." }
+        job?.cancel()
+        job = null
+        return try {
+            save(url, info, session)
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _state.value = CodeState.Idle
+            "Signed in, but the sign-in couldn't be saved — try again."
+        }
+    }
+
     fun cancel() { job?.cancel(); job = null; _state.value = CodeState.Idle }
 
     companion object {
@@ -264,6 +289,19 @@ class JellyfinConnect(private val graph: AppGraph, private val scope: CoroutineS
             return url.newBuilder().port(port).build().toString().trimUrl()
         }
     }
+}
+
+/** "Use a password" sheet for Jellyfin (the same fields sheet as Emby), wording as in the web app. */
+object JellyfinPassword {
+    fun fields() = listOf(
+        com.ribin.lumenplay.ui.settings.SheetField("User name", "user"),
+        com.ribin.lumenplay.ui.settings.SheetField("Password", "password", secret = true),
+    )
+
+    const val BUTTON = "Use a password"
+    const val TITLE = "Sign in to Jellyfin"
+    const val SUBMIT = "Sign in"
+    const val HINT = "Sign in with your Jellyfin user. The password is used once to get a sign-in token and is never stored."
 }
 
 /** Server the Jellyfin card is for, for avatar requests before it is saved. */
