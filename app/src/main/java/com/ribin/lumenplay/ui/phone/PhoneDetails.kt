@@ -70,7 +70,10 @@ fun PhoneDetails(vm: DetailsViewModel, onBack: () -> Unit, onPlay: (MediaItem, L
     val ui by vm.state.collectAsState()
     val dims = rememberDims()
     val item = ui.item
+    val page = rememberBackdrop()
     Box(Modifier.fillMaxSize().background(LumenColors.Bg)) {
+      androidx.compose.runtime.CompositionLocalProvider(LocalScreenBackdrop provides page) {
+       Box(Modifier.fillMaxSize().backdropSource(page)) {
         when {
             item != null -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
                 // the text block starts over the backdrop's faded lower part
@@ -96,9 +99,11 @@ fun PhoneDetails(vm: DetailsViewModel, onBack: () -> Unit, onPlay: (MediaItem, L
             ui.error -> Txt("Couldn't load this title.", PT.Body, Modifier.align(Alignment.Center))
             else -> Spinner(Modifier.align(Alignment.Center), size = 28.dp)
         }
+       }
         CircleBtn(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(start = 12.dp, top = 8.dp), onClick = onBack) {
             GlyphIcon(Glyph.BACK, LumenColors.Text, size = 22.dp)
         }
+      }
     }
 }
 

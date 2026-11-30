@@ -162,8 +162,12 @@ private fun PhoneSignIn(vm: SignInModel, onDone: () -> Unit) {
     // a password sign-in that worked closes its sheet (the pane shows the success)
     LaunchedEffect(jf) { if (jf is CodeState.Success && sheet == Sheet.JF_PASSWORD) sheet = Sheet.NONE }
 
+    val amb = rememberBackdrop()
+    val page = rememberBackdrop()
     Box(Modifier.fillMaxSize().background(LumenColors.Bg)) {
-        PhoneAmbient(tint)
+      androidx.compose.runtime.CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
+       Box(Modifier.fillMaxSize().backdropSource(page)) {
+        PhoneAmbient(tint, Modifier.backdropSource(amb))
         AnimatedContent(vm.codes, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) }, label = "onbPage") { codes ->
             if (!codes) Welcome(
                 onPick = { k -> if (k == ServerKind.EMBY) sheet = Sheet.EMBY else vm.startCodes() },
@@ -178,6 +182,7 @@ private fun PhoneSignIn(vm: SignInModel, onDone: () -> Unit) {
                 onDone = onDone,
             )
         }
+       }
         // fixed header: the logo over a fading band (the page scrolls under it)
         Box(
             Modifier.fillMaxWidth()
@@ -191,6 +196,7 @@ private fun PhoneSignIn(vm: SignInModel, onDone: () -> Unit) {
             )
         }
         Sheets(sheet, { sheet = it }, vm, discovery, onEmbyDone = onDone)
+      }
     }
 }
 

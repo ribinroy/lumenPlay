@@ -122,6 +122,8 @@ fun Modifier.glass(
     under: Color = Color.Transparent,
 ): Modifier = this
     .clip(RoundedCornerShape(radius))
+    // frosted: the page's background, blurred, under the tint (Android 12+)
+    .backdropBlur(RoundedCornerShape(radius))
     .drawBehind {
         val cr = CornerRadius(radius.toPx())
         if (under != Color.Transparent) drawRoundRect(under, cornerRadius = cr)
@@ -156,7 +158,7 @@ fun PillBtn(
         modifier
             .press(0.96f, enabled, onClick)
             .defaultMinSize(minHeight = height)
-            .then(if (primary) Modifier.background(Color.White, shape) else Modifier.background(Color(0x14FFFFFF), shape).rim(height * 0.33f))
+            .then(if (primary) Modifier.background(Color.White, shape) else Modifier.backdropBlur(shape).background(Color(0x14FFFFFF), shape).rim(height * 0.33f))
             .graphicsLayer { alpha = if (enabled) 1f else 0.5f }
             .padding(horizontal = 22.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -178,7 +180,9 @@ fun LumenBtn(text: String, modifier: Modifier = Modifier, primary: Boolean = fal
 @Composable
 fun CircleBtn(modifier: Modifier = Modifier, size: Dp = 48.dp, onClick: () -> Unit, glyph: @Composable () -> Unit) {
     Box(
-        modifier.press(0.92f, onClick = onClick).size(size).background(Color(0x990A0D14), CircleShape).border(1.5.dp, Color(0x24FFFFFF), CircleShape),
+        modifier.press(0.92f, onClick = onClick).size(size)
+            .backdropBlur(CircleShape, 16.dp, LocalScreenBackdrop.current)
+            .background(Color(0x800A0D14), CircleShape).border(1.5.dp, Color(0x24FFFFFF), CircleShape),
         contentAlignment = Alignment.Center,
     ) { glyph() }
 }

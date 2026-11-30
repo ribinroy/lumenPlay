@@ -80,8 +80,12 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
     val hero = rows.firstOrNull { it.key !in ui.pending && it.items.isNotEmpty() }?.items?.firstOrNull()
     var tint by remember { mutableStateOf(LumenColors.DefaultAmbient) }
 
+    val amb = rememberBackdrop()
+    val page = rememberBackdrop()
     Box(Modifier.fillMaxSize().background(LumenColors.Bg)) {
-        PhoneAmbient(tint)
+      androidx.compose.runtime.CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
+       Box(Modifier.fillMaxSize().backdropSource(page)) {
+        PhoneAmbient(tint, Modifier.backdropSource(amb))
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
             item(key = "top") { Column { Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars)); Spacer(Modifier.height(64.dp)) } }
             item(key = "hero") {
@@ -100,7 +104,9 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
             }
             item(key = "bottom") { Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) }
         }
+       }
         TopBar(ui.users)
+      }
     }
 }
 

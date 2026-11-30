@@ -76,8 +76,11 @@ fun PhoneSheet(visible: Boolean, title: String, onDismiss: () -> Unit, content: 
                     .widthIn(max = 640.dp)
                     .fillMaxWidth()
                     .clickable(remember { MutableInteractionSource() }, null) { }
+                    // frosted glass over the page (Android 12+); opaque where blur isn't available
+                    .backdropBlur(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), 40.dp, LocalScreenBackdrop.current)
                     .background(
-                        Brush.verticalGradient(listOf(Color(0xFF0E121B), Color(0xFF0A0D14))),
+                        if (blurSupported && LocalScreenBackdrop.current != null) Brush.verticalGradient(listOf(Color(0xCC0E121B), Color(0xE00A0D14)))
+                        else Brush.verticalGradient(listOf(Color(0xFF0E121B), Color(0xFF0A0D14))),
                         RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                     )
                     .border(1.5.dp, Color(0x14FFFFFF), RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
