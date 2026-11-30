@@ -21,14 +21,38 @@
 .panes.single { justify-content: center; }
 .panes.single > .pane { max-width: 880px; }
 
-/* Desktop Back button (mouse): the phone mode's .m-back (src/mobile/index.ts), shown in the
-   header logo's place on pushed screens, sheets and menus, and in the player with its controls.
-   The stage is the scaled 1920×1080 canvas: sizes follow its scale (--lp-s, main.ts fit()). */
-html:not(.m).d-can-back .m-back { display: flex; position: absolute; left: calc(68px * var(--lp-s, 1)); top: calc(42px * var(--lp-s, 1));
-  width: calc(56px * var(--lp-s, 1)); height: calc(56px * var(--lp-s, 1)); z-index: 60; align-items: center; justify-content: center;
-  border-radius: 50%; background: rgba(255, 255, 255, .08); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .14); cursor: pointer;
-  transition: background-color .12s linear, box-shadow .12s linear, transform .15s cubic-bezier(.22, 1, .36, 1); }
-html:not(.m).d-can-back .m-back:hover { background: rgba(255, 255, 255, .18); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .4); }
-html:not(.m).d-can-back .m-back:active { transform: scale(.92); }
-html:not(.m).d-can-back .m-back svg { width: calc(28px * var(--lp-s, 1)); height: calc(28px * var(--lp-s, 1)); fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+/* Desktop Back button (mouse): the phone mode's .m-back (src/mobile/index.ts) as a "‹ Back" glass
+   pill in the header row, like the top nav's pills, on the content's left edge (96 px, where
+   Details / the player's title start). Shown on pushed screens, sheets and menus, and in the
+   player with its controls. The stage is the scaled 1920×1080 canvas: sizes follow its scale
+   (--lp-s, main.ts fit()). */
+.m-back-label { display: none; }
+html:not(.m).d-can-back .m-back { display: flex; position: absolute; z-index: 60; align-items: center;
+  left: calc(96px * var(--lp-s, 1)); top: calc(46px * var(--lp-s, 1)); height: calc(48px * var(--lp-s, 1));
+  padding: 0 calc(24px * var(--lp-s, 1)) 0 calc(14px * var(--lp-s, 1)); border-radius: calc(24px * var(--lp-s, 1));
+  background: rgba(20, 25, 36, .5); box-shadow: inset 0 0 0 calc(2px * var(--lp-s, 1)) rgba(255, 255, 255, .12);
+  color: rgba(238, 241, 246, .86); font-size: calc(24px * var(--lp-s, 1)); font-weight: 600; letter-spacing: .2px; cursor: pointer;
+  transition: background-color .11s linear, color .11s linear, box-shadow .11s linear, transform .26s cubic-bezier(.3, 1.35, .5, 1); }
+html:not(.m).d-can-back .m-back svg { width: calc(26px * var(--lp-s, 1)); height: calc(26px * var(--lp-s, 1)); margin-right: calc(6px * var(--lp-s, 1));
+  fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+html:not(.m).d-can-back .m-back-label { display: block; }
+/* hover = the nav pills' focus look */
+html:not(.m).d-can-back .m-back:hover { background: rgba(255, 255, 255, .94); box-shadow: none; color: var(--on-light); transform: scale(1.04); }
+html:not(.m).d-can-back .m-back:active { transform: scale(.97); }
+/* its place: the logo hides; the player's source / title block moves below it */
 html:not(.m).d-can-back .hdr-logo-svg { visibility: hidden; }
+html:not(.m).d-can-back .player .osd-title { top: 116px; }
+
+/* Frosted glass (browser build only, Settings → Display → Background blur, on by default:
+   html.blur): real backdrop blur behind the glass panels and see-through buttons, a softer one
+   behind scrims. Off (or a browser without backdrop-filter): the flat glass the TVs draw. */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html.blur .osd-panel, html.blur .sheet-panel, html.blur .osheet, html.blur .cmenu, html.blur .pp-layer > :not(.pp-scrim) {
+    -webkit-backdrop-filter: blur(28px) saturate(150%); backdrop-filter: blur(28px) saturate(150%); }
+  html.blur .osd-panel { background: linear-gradient(180deg, rgba(11, 14, 21, .52), rgba(6, 8, 13, .8)); }
+  html.blur .sheet-scrim, html.blur .osheet-scrim, html.blur .cmenu-scrim, html.blur .pp-scrim { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  /* see-through buttons, chips and glass cards */
+  html.blur .chip, html.blur .pill-btn, html.blur .lumen-btn, html.blur .glass-row, html.blur .status-pill,
+  html.blur .opt, html.blur .pane, html.blur .srv-tab, html.blur .server-chip, html.blur .m-back {
+    -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%); }
+}
