@@ -110,7 +110,8 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
     var codes by mutableStateOf(false)
         private set
 
-    init { jellyfin.discover(autoStart = false) }
+    // debug demo mode: fictional codes and server (no plex.tv, no LAN discovery, no Quick Connect)
+    init { if (com.ribin.lumenplay.data.demo.DemoMode.active) jellyfin.demo(DEMO_JF) else jellyfin.discover(autoStart = false) }
 
     /** Emby: address + user name + password (no link code on Emby). Null = signed in. */
     suspend fun connectEmby(v: List<String>): String? =
@@ -123,6 +124,7 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Fresh codes for every pane that isn't signed in yet. */
     fun newCodes() {
+        if (com.ribin.lumenplay.data.demo.DemoMode.active) { plex.demo(DEMO_PLEX); jellyfin.demo(DEMO_JF); return }
         if (plex.state.value !is CodeState.Success) plex.start()
         if (jellyfin.state.value !is CodeState.Success) {
             val sel = jellyfin.discovery.value.selected
@@ -136,6 +138,9 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
         if (jellyfin.state.value !is CodeState.Success) jellyfin.cancel()
     }
 }
+
+private const val DEMO_PLEX = "N687"
+private const val DEMO_JF = "427143"
 
 private enum class OnbSheet { SERVERS, ADDRESS, EMBY, JF_PASSWORD }
 
