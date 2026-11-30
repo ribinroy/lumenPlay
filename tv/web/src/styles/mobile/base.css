@@ -167,3 +167,10 @@ html.m .pill-btn:active, html.m .lumen-btn:active { transform: scale(.96); }
 
 /* overlays sit above the fixed header and tab bar (the Back button stays on top) */
 html.m .sheet-layer { z-index: 50; }
+
+/* Launch intro (launchIntro.ts): the TV overlay is a scaled 1920×1080 box; on a phone it covers
+   the whole screen instead, the mark centred at a phone size (Home loads hidden underneath). */
+html.m .intro { position: fixed; left: 0; top: 0; right: 0; bottom: 0; width: auto; height: auto; transform: none !important;
+  background: #05070d radial-gradient(circle 60vmax at 50% 50%, #141b33, #05070d); }
+html.m .intro-mark { left: 50%; top: 50%; margin: -150px 0 0 -150px; transform: scale(.5); }
+html.m-tablet .intro-mark { transform: scale(.7); }

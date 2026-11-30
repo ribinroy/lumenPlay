@@ -90,8 +90,11 @@ export function installMobile(app: App, stage: HTMLElement, root: HTMLElement, r
     const overlay = !!top && !!top.el.querySelector(LAYERS);
     // tab screens (Movies / Shows / Search) carry the tab bar: Home is one tap away there
     const tab = !!top && !!top.el.querySelector(".topnav");
-    const show = active && !!top && (overlay || (app.depth > 1 && !tab));
-    html.classList.toggle("m-can-back", show);
+    const can = !!top && (overlay || (app.depth > 1 && !tab));
+    html.classList.toggle("m-can-back", active && can);
+    // desktop (mouse): the same button in the logo's place; in the player only with its controls
+    const player = !!top && top.el.classList.contains("player");
+    html.classList.toggle("d-can-back", !active && can && (!player || overlay || top!.el.classList.contains("osd-on")));
   }
   let queued = false;
   const queueSync = () => {
@@ -100,7 +103,8 @@ export function installMobile(app: App, stage: HTMLElement, root: HTMLElement, r
     requestAnimationFrame(() => { queued = false; syncBack(); });
   };
   // screens swap and sheets open by DOM changes: re-check then (batched per frame)
-  if (typeof MutationObserver !== "undefined") new MutationObserver(queueSync).observe(root, { childList: true, subtree: true });
+  // (+ class changes: the desktop player shows the button only with its controls, "osd-on")
+  if (typeof MutationObserver !== "undefined") new MutationObserver(queueSync).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
 
   // a tap on a sheet's / menu's scrim closes it, as Back would
   document.addEventListener("click", (e) => {
