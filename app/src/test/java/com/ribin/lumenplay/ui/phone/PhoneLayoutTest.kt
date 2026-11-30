@@ -9,11 +9,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FormFactorTest {
-    @Test fun televisionIsTv() = assertEquals(FormFactor.TV, FormFactor.decide(television = true, touchscreen = true))
+    @Test fun leanbackWithATouchscreenIsTv() =
+        assertEquals(FormFactor.TV, FormFactor.decide(television = false, touchscreen = true, leanback = true))
+    @Test fun televisionModeIsTv() = assertEquals(FormFactor.TV, FormFactor.decide(television = true, touchscreen = true))
     @Test fun noTouchscreenIsTv() = assertEquals(FormFactor.TV, FormFactor.decide(television = false, touchscreen = false))
-    @Test fun touchDeviceIsPhone() = assertEquals(FormFactor.PHONE, FormFactor.decide(television = false, touchscreen = true))
+    @Test fun onlyAPlainTouchDeviceIsAPhone() {
+        assertEquals(FormFactor.PHONE, FormFactor.decide(television = false, touchscreen = true, leanback = false))
+        for (tv in listOf(false, true)) for (touch in listOf(false, true)) for (lb in listOf(false, true)) {
+            val expected = if (!tv && touch && !lb) FormFactor.PHONE else FormFactor.TV
+            assertEquals("tv=$tv touch=$touch leanback=$lb", expected, FormFactor.decide(tv, touch, lb))
+        }
+    }
     @Test fun debugOverrideWins() {
-        assertEquals(FormFactor.PHONE, FormFactor.decide(television = true, touchscreen = false, debugOverride = "phone"))
+        assertEquals(FormFactor.PHONE, FormFactor.decide(television = true, touchscreen = false, leanback = true, debugOverride = "phone"))
         assertEquals(FormFactor.TV, FormFactor.decide(television = false, touchscreen = true, debugOverride = "TV"))
         assertEquals(FormFactor.PHONE, FormFactor.decide(television = false, touchscreen = true, debugOverride = "nonsense"))
     }

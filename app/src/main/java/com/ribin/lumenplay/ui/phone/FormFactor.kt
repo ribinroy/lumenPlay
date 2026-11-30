@@ -26,14 +26,15 @@ enum class FormFactor { TV, PHONE;
         @Volatile private var decided: FormFactor? = null
 
         /**
-         * TV when the system runs in television mode or there is no touchscreen (TV boxes,
-         * sticks, projectors); everything else gets the touch layout. [debugOverride] wins.
-         * Pure: JVM-tested.
+         * TV when the system runs in television mode, the device is an Android TV
+         * ([leanback]: FEATURE_LEANBACK — even one that also reports a touchscreen) or there is
+         * no touchscreen (TV boxes, sticks, projectors); only a plain touch device gets the
+         * touch layout. [debugOverride] wins. Pure: JVM-tested.
          */
-        fun decide(television: Boolean, touchscreen: Boolean, debugOverride: String? = null): FormFactor = when (debugOverride?.lowercase()) {
+        fun decide(television: Boolean, touchscreen: Boolean, leanback: Boolean = false, debugOverride: String? = null): FormFactor = when (debugOverride?.lowercase()) {
             "tv" -> TV
             "phone", "tablet", "mobile" -> PHONE
-            else -> if (television || !touchscreen) TV else PHONE
+            else -> if (television || leanback || !touchscreen) TV else PHONE
         }
 
         /** The process-wide choice (first call decides; a debug [intent] extra may force it). */
@@ -42,8 +43,10 @@ enum class FormFactor { TV, PHONE;
             if (override == null) decided?.let { return it }
             val ui = context.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
             val tv = ui?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
-            val touch = context.packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
-            return decide(tv, touch, override).also { decided = it }
+            val pm = context.packageManager
+            val touch = pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
+            val leanback = pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+            return decide(tv, touch, leanback, override).also { decided = it }
         }
     }
 }
