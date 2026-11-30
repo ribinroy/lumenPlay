@@ -151,6 +151,9 @@ class DemoSignIn : SignInModel {
 @Composable
 private fun PhoneSignIn(vm: SignInModel, onDone: () -> Unit) {
     var sheet by rememberSaveable { mutableStateOf(Sheet.NONE) }
+    // phones: no on-screen Back; the system Back gesture leaves the code page (an open sheet
+    // handles Back itself first)
+    androidx.activity.compose.BackHandler(enabled = vm.codes && sheet == Sheet.NONE) { vm.back() }
     val plex by vm.plex.collectAsState()
     val jf by vm.jellyfin.collectAsState()
     val discovery by vm.discovery.collectAsState()
@@ -322,12 +325,10 @@ private fun CodesPage(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (anySuccess) {
-                PillBtn("Back", onClick = onBack)
                 PillBtn("Continue", primary = true, onClick = onDone)
             } else {
                 PillBtn("Get new codes", primary = true, onClick = onRetry)
                 if (jf !is CodeState.Success) PillBtn("Use a password", onClick = onPassword)
-                PillBtn("Back", onClick = onBack)
             }
         }
     }

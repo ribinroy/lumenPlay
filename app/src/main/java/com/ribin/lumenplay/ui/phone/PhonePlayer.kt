@@ -106,6 +106,8 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
     val ctx = LocalContext.current
     val view = LocalView.current
     ImmersivePlayer()
+    // phones: no on-screen Back; the system Back gesture leaves the player the same way
+    androidx.activity.compose.BackHandler(onBack = onExit)
     DisposableEffect(host) {
         host?.active = true
         onDispose { host?.player = null; host?.active = false; host?.zoom = false }
@@ -275,8 +277,7 @@ fun PlayerChrome(
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 // title block (TV: source mark + label, 22 sp ExtraBold title, 12 sp subtitle) with Back
                 Row(Modifier.padding(start = 16.dp, top = 12.dp), verticalAlignment = Alignment.Top) {
-                    CircleBtn(onClick = onBack) { GlyphIcon(Glyph.BACK, LumenColors.Text, size = 20.dp) }
-                    Column(Modifier.padding(start = 14.dp, top = 2.dp).widthIn(max = 560.dp)) {
+                    Column(Modifier.padding(top = 2.dp).widthIn(max = 560.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             ServerMark(s.kind, size = 11.dp)
                             Txt(s.kind.label().uppercase(), PT.Source, Modifier.padding(start = 6.dp))

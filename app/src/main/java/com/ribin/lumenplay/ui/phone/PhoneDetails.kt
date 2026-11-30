@@ -118,9 +118,6 @@ fun PhoneDetails(vm: DetailsViewModel, onBack: () -> Unit, onPlay: (MediaItem, L
                     else -> Spinner(Modifier.align(Alignment.Center), size = 28.dp)
                 }
             }
-            CircleBtn(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(start = 12.dp, top = 6.dp), onClick = onBack) {
-                GlyphIcon(Glyph.BACK, LumenColors.Text, size = 20.dp)
-            }
         }
     }
 }
