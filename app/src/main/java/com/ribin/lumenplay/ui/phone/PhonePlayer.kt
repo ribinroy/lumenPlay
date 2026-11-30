@@ -269,7 +269,11 @@ fun PlayerChrome(
                 }
             },
     ) {
-        if (s.loading) Spinner(Modifier.align(Alignment.Center), size = 36.dp)
+        // centred in the same safe area as the play button (landscape: the camera cutout makes the
+        // side insets uneven, so the screen's centre isn't the button's)
+        if (s.loading) Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            Spinner(Modifier.align(Alignment.Center), size = 36.dp)
+        }
         if (shown > 0.001f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown }) {
             // TV gradients: top 150, bottom 170 (canvas dp)
             Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(Color(0xB8000000), Color.Transparent))))
