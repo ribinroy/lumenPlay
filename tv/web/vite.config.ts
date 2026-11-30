@@ -89,6 +89,7 @@ function browserPage(): Plugin {
  * before. src/hls.ts (the hls.js loader): its call is dead code there (BROWSER_BUILD), but the
  * dynamic import alone would pull Vite's preload helper in. styles/browser.css: rules only the
  * browser build uses. src/mobile/index.ts: mobile mode (phones / tablets) and styles/mobile/*.css.
+ * src/router.ts: URLs and the browser's Back / Forward.
  */
 function browserOnlyStubs(): Plugin {
   const stubs: Array<[string, RegExp, string]> = [
@@ -96,6 +97,8 @@ function browserOnlyStubs(): Plugin {
     ["./styles/browser.css", /[\\/]src[\\/]main\.ts$/, "export {};"],
     // mobile mode (phones / tablets) + its CSS: calls are behind BROWSER_BUILD, this drops the import
     ["./mobile/index", /[\\/]src[\\/]main\.ts$/, "export function installMobile() {} export function mobileFit() { return false; }"],
+    // URLs + browser Back (src/router.ts): the TV remote's Back drives the screen stack alone
+    ["./router", /[\\/]src[\\/]main\.ts$/, "export function installRouter() {}"],
   ];
   const PREFIX = "\0lumenplay-stub:";
   return {
