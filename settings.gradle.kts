@@ -8,3 +8,4 @@ dependencyResolutionManagement {
 rootProject.name = "LumenPlay"
 include(":app")
 include(":core")
+include(":player")
