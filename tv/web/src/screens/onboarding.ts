@@ -236,6 +236,37 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
     }
   }
 
+  /** Fixed Jellyfin server: user name + password instead of the code (used once, never stored). */
+  function openJfPassword(): void {
+    if (!fixedJf) return;
+    const url = fixedJf;
+    openSheet(fieldsSheet(el, "Sign in to Jellyfin", "Sign in with your Jellyfin user. The password is used once to get a sign-in token and is never stored.", [
+      { label: "User name", placeholder: "user" },
+      { label: "Password", placeholder: "password", secret: true },
+    ], "Sign in", async (v) => {
+      const e = await jfPasswordSignIn(url, v[0].trim(), v[1]);
+      if (e == null && codesOnly) setTimeout(done, 0);
+      return e;
+    }, sheetClosed));
+  }
+
+  async function jfPasswordSignIn(url: string, user: string, password: string): Promise<SheetError> {
+    if (!user) return "Enter your Jellyfin user name.";
+    if (app.demo) return "Demo mode: nothing is signed in.";
+    if (BROWSER_BUILD && blockedByPage(url)) return blockedNote("http");
+    let info: jf.PublicInfo;
+    try { info = await jf.publicInfo(url, app.identity); } catch (e) {
+      return (BROWSER_BUILD && blockedNoteFor(url, e)) || `No Jellyfin server answered at ${url}.`;
+    }
+    try {
+      const s = await jf.authenticateByName(url, app.identity, user, password);
+      jfRun++; // stop polling the code
+      app.store.save({ kind: "jellyfin", baseUrl: url, token: s.token, userId: s.userId, userName: s.userName, serverId: s.serverId || info.id, serverName: info.name });
+      setJf({ t: "success", user: s.userName, detail: `${info.name} · progress syncs` });
+      return null;
+    } catch (e) { return e instanceof Error && e.message && !/^HTTP/.test(e.message) ? e.message : "Jellyfin sign-in failed."; }
+  }
+
   // ── Emby (no code: address + user + password) ─────────────────────────────────────────
   async function embyConnect(v: string[]): Promise<SheetError> {
     const url = BROWSER_BUILD ? pageAwareUrl(v[0]) : normalizeUrl(v[0]);
@@ -333,6 +364,8 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
       panes.bottom.appendChild(lumenButton("Continue to Home", "continue"));
     } else {
       panes.bottom.appendChild(lumenButton(codesOnly ? "Get a new code" : "Get new codes", "newcodes"));
+      // a fixed Jellyfin server (siteConfig) also takes its user name + password
+      if (fixedJf && !jfDone) panes.bottom.appendChild(lumenButton("Use a password", "jf-pass"));
       // codes only: there's no welcome page to go back to (from Settings, Back returns there)
       if (!codesOnly || fromSettings) panes.bottom.appendChild(lumenButton("Back", "back"));
     }
@@ -501,6 +534,7 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
         else if (role === "newcodes") newCodes();
         else if (role === "back") backToWelcome();
         else if (role === "jf-addr") openAddress();
+        else if (role === "jf-pass") openJfPassword();
         else f.dispatchEvent(new Event("lp-ok"));
         return true;
       }
