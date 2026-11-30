@@ -1,0 +1,231 @@
+package com.ribin.lumenplay.ui.phone
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.ribin.lumenplay.core.library.BrowseSort
+import com.ribin.lumenplay.core.library.CardStyle
+import com.ribin.lumenplay.core.library.label
+import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.ui.browse.BrowseUiState
+import com.ribin.lumenplay.ui.browse.BrowseViewModel
+import com.ribin.lumenplay.ui.components.ServerMark
+import com.ribin.lumenplay.ui.components.Txt
+import com.ribin.lumenplay.ui.settings.Spinner
+import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.ui.theme.LumenType
+import java.util.Locale
+
+/**
+ * Movies / Shows on phones: the TV's BrowseViewModel (every library of the kind on every
+ * server merged, server-side sort + paging, genres) as a touch grid — the web phone mode's
+ * layout (title + count, a row of filter chips, ≥ 3 poster columns) in the TV look (TV cards,
+ * TV filter pills, option sheets for Sort and Genre).
+ */
+@Composable
+fun PhoneBrowse(vm: BrowseViewModel, onOpen: (MediaItem) -> Unit) {
+    val ui by vm.state.collectAsState()
+    val dims = rememberDims()
+    var sheet by remember { mutableStateOf<String?>(null) }
+    val grid = rememberLazyGridState()
+    // filter / sort / genre changed: back to the top
+    LaunchedEffect(ui.generation) { grid.scrollToItem(0) }
+    // page in as the end comes near (the TV pages on focus; here on scroll)
+    LaunchedEffect(grid) {
+        snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last -> vm.onFocus((last - 2).coerceAtLeast(0)) }
+    }
+    val amb = rememberBackdrop()
+    val page = rememberBackdrop()
+    Box(Modifier.fillMaxSize().background(LumenColors.Bg)) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
+            Box(Modifier.fillMaxSize().backdropSource(page)) {
+                PhoneAmbient(LumenColors.DefaultAmbient, Modifier.backdropSource(amb))
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    // web grid rule: as many columns as fit cells ≥ 0.9 × the poster width, never < 3
+                    val gap = dims.cardGap
+                    val avail = maxWidth - dims.gutter * 2
+                    val cols = maxOf(3, ((avail + gap) / (dims.posterW * 0.9f + gap)).toInt())
+                    val cellW: Dp = (avail - gap * (cols - 1)) / cols
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(cols),
+                        state = grid,
+                        contentPadding = PaddingValues(start = dims.gutter, end = dims.gutter, bottom = 16.dp + LocalTabBarSpace.current),
+                        horizontalArrangement = Arrangement.spacedBy(gap),
+                        verticalArrangement = Arrangement.spacedBy(gap + 2.dp),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "head") { Head(ui) }
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "chips") { Chips(ui, vm) { sheet = it } }
+                        itemsIndexed(ui.titles, key = { _, t -> t.key }) { _, t ->
+                            PhoneCard(
+                                t, CardStyle.PORTRAIT, cellW, cellW * 1.5f, onClick = { onOpen(t.primary) },
+                                subLabel = subLabel(t.primary, ui.sort),
+                            )
+                        }
+                        if (ui.loading && ui.titles.isEmpty()) items(cols * 3) {
+                            Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(Color(0x0FFFFFFF), RoundedCornerShape(14.dp)))
+                        }
+                        if (ui.loading && ui.titles.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "more") {
+                            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { Spinner(size = 20.dp) }
+                        }
+                        if (!ui.loading && ui.titles.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "empty") {
+                            Txt(
+                                when {
+                                    ui.offline -> "Can't reach your servers right now."
+                                    ui.libraries.isEmpty() -> "No ${ui.kind.noun} libraries on your servers."
+                                    ui.genre != null -> "No ${ui.genre} ${ui.kind.noun} here."
+                                    else -> "Nothing here yet."
+                                },
+                                PT.Body, Modifier.padding(vertical = 24.dp), maxLines = 2,
+                            )
+                        }
+                    }
+                }
+            }
+            TopBar(ui.users)
+            PhoneSheet(sheet == "sort", "Sort by", { sheet = null }) {
+                BrowseSort.entries.forEach { s -> SheetOption(s.label, selected = s == ui.sort) { vm.setSort(s); sheet = null } }
+            }
+            PhoneSheet(sheet == "genre", "Genre", { sheet = null }) {
+                SheetOption("All genres", selected = ui.genre == null) { vm.setGenre(null); sheet = null }
+                ui.genres.forEach { g -> SheetOption(g, selected = g.equals(ui.genre, ignoreCase = true)) { vm.setGenre(g); sheet = null } }
+            }
+        }
+    }
+}
+
+/** "Movies" + "18 films · Plex + Jellyfin" (the TV browse header). */
+@Composable
+private fun Head(ui: BrowseUiState) {
+    Column(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = TOP_BAR_H + 4.dp)) {
+        Txt(ui.kind.title, PT.H1)
+        val count = if (ui.titles.isEmpty()) null else {
+            val n = if (ui.exhausted) "${ui.titles.size}" else "${ui.titles.size}+"
+            val noun = if (ui.titles.size == 1 && ui.exhausted) ui.kind.noun.removeSuffix("s") else ui.kind.noun
+            listOfNotNull(n, ui.genre, noun).joinToString(" ")
+        }
+        val hint = when {
+            ui.offline -> "Can't reach your servers — retrying…"
+            else -> listOfNotNull(count, ui.libraries.map { it.server.kind.label() }.distinct().joinToString(" + ").ifEmpty { null }).joinToString("  ·  ")
+        }
+        Txt(hint, PT.HeroMeta, Modifier.padding(top = 4.dp))
+    }
+}
+
+/** The TV filter bar as a swipeable row: All · each library (with its mark) | Sort ▾ · Genre ▾. */
+@Composable
+private fun Chips(ui: BrowseUiState, vm: BrowseViewModel, onSheet: (String) -> Unit) {
+    // a plain scrolling Row: a lazy row would keep "Sort" anchored at the start when the
+    // library chips arrive in front of it
+    Row(
+        Modifier.padding(top = 14.dp, bottom = 6.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (ui.libraries.size > 1) {
+            FilterPill("All", selected = ui.filter == null) { vm.setFilter(null) }
+            ui.libraries.forEach { lib ->
+                val k = BrowseViewModel.libraryKey(lib)
+                FilterPill(lib.title, selected = ui.filter == k, mark = lib.server.kind) { vm.setFilter(k) }
+            }
+            Box(Modifier.width(1.dp).height(20.dp).background(Color(0x26FFFFFF)))
+        }
+        FilterPill("Sort", value = ui.sort.label) { onSheet("sort") }
+        if (ui.genres.isNotEmpty() || ui.genre != null) FilterPill("Genre", value = ui.genre ?: "All", selected = ui.genre != null) { onSheet("genre") }
+    }
+}
+
+/**
+ * The TV FilterChip for touch: a glass pill, accent-tinted when [selected]; [mark] prefixes a
+ * server mark (library chips); [value] renders "Label  Value ▾" (pickers).
+ */
+@Composable
+fun FilterPill(label: String, selected: Boolean = false, mark: ServerKind? = null, value: String? = null, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(99.dp)
+    Row(
+        Modifier.press(0.95f, onClick = onClick).height(TvScale.dp(30f))
+            .backdropBlur(shape)
+            .background(if (selected) Color(0x268FB9FF) else Color(0x14FFFFFF), shape)
+            .border(1.dp, if (selected) Color(0x8C8FB9FF) else LumenColors.Border, shape)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        if (mark != null) ServerMark(mark, size = 12.dp)
+        val fg = if (selected) Color.White else Color(0xC7EEF1F6)
+        val base = LumenType.style(TvScale.sp(10.5f), FontWeight.SemiBold, fg, letterSpacing = TvScale.sp(0.1f))
+        if (value == null) Txt(label, base)
+        else {
+            Txt(label, base.copy(color = fg.copy(alpha = fg.alpha * 0.62f)))
+            Txt(value, base.copy(fontWeight = FontWeight.Bold))
+            GlyphIcon(Glyph.CHEVRON_DOWN, fg, size = 12.dp, stroke = 2.dp)
+        }
+    }
+}
+
+/** Card second line, explaining the current sort (the TV's). */
+private fun subLabel(item: MediaItem, sort: BrowseSort): String? = when (sort) {
+    BrowseSort.RATING -> item.rating?.let { "★ " + String.format(Locale.US, "%.1f", it) } ?: baseSub(item)
+    BrowseSort.LAST_PLAYED -> item.lastPlayedAtMs?.let { "Played " + ago(System.currentTimeMillis() - it) } ?: baseSub(item)
+    else -> baseSub(item)
+}
+
+private fun baseSub(item: MediaItem): String? = when {
+    item.type == MediaType.SERIES && (item.unwatchedCount ?: 0) > 0 -> "${item.unwatchedCount} unwatched"
+    item.year != null -> item.year.toString()
+    item.type == MediaType.SERIES -> "Series"
+    else -> "Movie"
+}
+
+private fun ago(ms: Long): String {
+    val d = (ms / 86_400_000L).coerceAtLeast(0)
+    return when {
+        d == 0L -> "today"
+        d == 1L -> "yesterday"
+        d < 30 -> "$d days ago"
+        d < 365 -> "${d / 30} months ago"
+        else -> "${d / 365} years ago"
+    }
+}
+

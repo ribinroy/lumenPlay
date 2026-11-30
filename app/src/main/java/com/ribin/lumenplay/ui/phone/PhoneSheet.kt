@@ -152,3 +152,19 @@ fun SheetError(text: String?) {
     LaunchedEffect(text) { shown = text }
     shown?.let { Txt(it, PT.Body.copy(color = Color(0xFFFF8A80)), Modifier.padding(top = 14.dp, start = 4.dp), maxLines = 3) }
 }
+
+/** An option in a sheet (the TV OptionSheet row): label (+ detail), a check on the chosen one. */
+@Composable
+fun SheetOption(title: String, detail: String? = null, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.padding(top = 8.dp).fillMaxWidth().press(0.98f, onClick = onClick).height(TvScale.dp(42f))
+            .glass(12.dp, base = if (selected) Color(0x1A8FB9FF) else Color(0x0AFFFFFF)).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Txt(title, PT.Button.copy(color = LumenColors.Text, fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold))
+            detail?.let { Txt(it, PT.Small) }
+        }
+        if (selected) GlyphIcon(Glyph.CHECK, LumenColors.Accent, size = 18.dp)
+    }
+}
