@@ -91,5 +91,10 @@ Saved 2026-11-28. Order is the suggested order of work.
     decisions) and the same Media3 player: portrait + landscape layouts, touch navigation
     (swipeable rows, touch-sized targets), gesture seek / volume / brightness in the player,
     phone-sized cards, maybe Chromecast. The TV app stays as it is. Rough size: 1–3 weeks.
+    **Started on branch `mobile-app`:** separate `:mobile` app (`com.ribin.lumenplay.mobile`,
+    Compose Material 3) + shared `:player` module (the Media3 engine, moved unchanged from `:app`).
+    First slice: sign-in (Plex / Jellyfin / Emby), Home rows, Details, basic playback with progress
+    sync — built and unit-tested, not yet run on a device. Decision, phased plan and open
+    questions: `docs/mobile-app.md`.
 
 Then: release v0.3.3 (Emby + FLAC chime + the above).
