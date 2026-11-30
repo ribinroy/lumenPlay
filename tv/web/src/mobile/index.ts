@@ -77,7 +77,8 @@ export function installMobile(app: App, stage: HTMLElement, root: HTMLElement, r
   back.className = "m-back";
   back.setAttribute("role", "button");
   back.setAttribute("aria-label", "Back");
-  back.innerHTML = '<svg viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>';
+  // the label shows on desktop only (a "‹ Back" pill there; a round icon button on phones)
+  back.innerHTML = '<svg viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg><span class="m-back-label">Back</span>';
   stage.appendChild(back);
   back.addEventListener("click", (e) => {
     e.stopPropagation();

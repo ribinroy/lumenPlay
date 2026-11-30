@@ -203,6 +203,8 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     onTime() { tick(); },
     onEnded() { ended(); },
     onError(beforeStart) { if (beforeStart) fallback(); else msg.textContent = "Playback stopped: the stream failed."; },
+    // browser build: the <video> track's cues are drawn in the app's own layer (moves above the controls)
+    onCues() { if (!extSel && engine.activeCueText) cues.text(engine.activeCueText()); },
   };
   const poster = artUrl(item.backdrop ?? item.thumb, 1920, 1080);
   // Samsung: AVPlay (native player); LG / browsers: <video>. The backdrop shows while it opens.
