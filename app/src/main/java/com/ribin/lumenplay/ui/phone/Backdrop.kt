@@ -25,6 +25,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.ribin.lumenplay.ui.theme.LumenColors
 
 /*
  * Background blur for the phone layout's glass (frosted cards, panes, sheets, round buttons) —
@@ -87,6 +88,9 @@ fun Modifier.backdropBlur(shape: Shape, radius: Dp = 24.dp, b: Backdrop? = null)
             }
             val outline = shape.createOutline(size, layoutDirection, this)
             val path = androidx.compose.ui.graphics.Path().apply { addOutline(outline) }
-            clipPath(path) { drawLayer(blurred) }
+            // the recorded background is see-through wherever the page has no fill of its own:
+            // the app's solid background goes under the blurred copy, so the sharp page behind
+            // the glass can't show through it (text behind a sheet stayed crisp)
+            clipPath(path) { drawRect(LumenColors.Bg); drawLayer(blurred) }
         }
 }
