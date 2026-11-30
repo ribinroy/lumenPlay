@@ -91,7 +91,11 @@ function gearIcon(): string {
 /** Top nav (Home · Movies · Shows · search · settings), centred at y = 22 dp. Focus row "nav". */
 export function topNav(active: NavTab): { el: HTMLElement; pills: Map<HTMLElement, NavTab> } {
   const pills = new Map<HTMLElement, NavTab>();
-  const el = h("div", { class: "topnav" });
+  // a tab switch builds a new nav: its pills take their focus / active look without
+  // animating, so the nav doesn't blink; normal transitions return after the first frames
+  const el = h("div", { class: "topnav instant" });
+  const raf = typeof requestAnimationFrame === "function" ? requestAnimationFrame : (f: () => void) => setTimeout(f, 16);
+  raf(() => raf(() => el.classList.remove("instant")));
   for (const [tab, label] of NAV) {
     const p = h("div", { class: `nav-pill${tab === active ? " active" : ""}`, "data-row": "nav", "data-tab": tab });
     if (label) p.appendChild(h("span", { text: label }));
@@ -137,6 +141,12 @@ const PARKED: Array<[number, number, number]> = [[0.055, 0.04, 1.05], [-0.05, -0
  * full-screen layer (that cost the TV ~20 ms per focus move). A colour change cross-fades two
  * such canvases over 5.5 s. The blobs rest mid-drift, as in Android's Lightweight mode.
  */
+/**
+ * The glow's tint as last painted, by any screen. A new screen's glow starts from it and glides
+ * to its own colour (one continuous glow across tabs, as on Android), instead of jumping.
+ */
+let lastTint: [number, number, number] | null = null;
+
 export class Ambient {
   readonly el = h("div", { class: "amb" });
   private canvas = h("canvas", { class: "amb-layer", width: 480, height: 270 }) as HTMLCanvasElement;
@@ -156,10 +166,17 @@ export class Ambient {
     this.el.appendChild(h("div", { class: "amb-vignette" }));
     this.now = this.from = this.to = rgb(color);
     this.wanted = this.shown = color;
-    this.paint(this.now);
+    const carried = lastTint;
+    if (carried && (carried[0] !== this.now[0] || carried[1] !== this.now[1] || carried[2] !== this.now[2])) {
+      this.now = this.from = this.to = carried;
+      this.shown = "";
+      this.paint(this.now);
+      this.set(color);
+    } else this.paint(this.now);
   }
 
   private paint(c: [number, number, number]): void {
+    lastTint = c;
     const g = this.canvas.getContext("2d");
     if (!g) return;
     g.clearRect(0, 0, 480, 270);
