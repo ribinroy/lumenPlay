@@ -72,7 +72,10 @@ the phone), so features land once for both apps.
   shape (code → waiting with countdown → signed in):
   Plex PIN with an **Open plex.tv/link** button (on a phone the approving device is often the
   phone itself; the code stays on screen) and a server picker when the account has several;
-  Jellyfin LAN discovery list or typed address → Quick Connect code;
+  Jellyfin LAN discovery list or typed address → Quick Connect code, or **"Use a password instead"**
+  (user name + password via core `AuthenticateByName`, the call Emby uses; saved exactly like Quick
+  Connect; the password is never stored). The password sign-in runs beside the code polling and stops
+  it only when it succeeds, so a wrong password ("Wrong user name or password.") keeps the code usable;
   Emby address + user + password (password used once, never stored). Plex saved read-only.
 - **Home:** the configured rows (`HomeRowsStore`, same defaults as the TV) from
   `HomeRepository.loadProgressively` across all servers, merged by `HomeRowsBuilder`, with local
@@ -159,6 +162,6 @@ the phone), so features land once for both apps.
 2. **Distribution:** GitHub Releases next to the TV APK (needs a separate asset name so the TV
    updater never picks the phone APK), or Play Store / F-Droid?
 3. **Same keystore** for both packages (current setup), or a separate one for the mobile app?
-4. **Jellyfin on a phone:** Quick Connect needs a second signed-in device. Add a user + password
-   option for Jellyfin too (Emby's flow already does it)?
+4. ~~Jellyfin user + password~~ — answered: yes, every app offers it next to Quick Connect (done in
+   the mobile app; the TV app and the web app still need it).
 5. **Minimum Android:** kept at API 28 like the TV app; fine for your phones?

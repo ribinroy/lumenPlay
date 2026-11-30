@@ -120,16 +120,77 @@ class PlexSignIn(private val graph: MobileGraph, private val scope: CoroutineSco
     }
 }
 
-/** Jellyfin: LAN discovery or a typed address, then a Quick Connect code to approve elsewhere. */
-class JellyfinSignIn(private val graph: MobileGraph, private val scope: CoroutineScope) {
+/**
+ * What the Jellyfin sign-in needs from the outside world (the servers, the store). Production:
+ * [GraphJellyfinBackend]; tests pass a fake, so the Quick Connect / password race is JVM-tested.
+ */
+interface JellyfinBackend {
+    suspend fun publicInfo(url: String): Result<Server>
+    suspend fun quickConnectEnabled(url: String): Boolean
+    suspend fun initiate(url: String): Result<JellyfinAuth.QuickConnect>
+    suspend fun poll(url: String, secret: String, timeoutMs: Long): Result<JellyfinAuth.Session>
+    /** POST /Users/AuthenticateByName (core [EmbyAuth.signIn]: Jellyfin and Emby share it). */
+    suspend fun passwordSignIn(url: String, user: String, password: String): Result<JellyfinAuth.Session>
+    suspend fun discover(): List<ServerChoice>
+    /** Saves the session exactly as Quick Connect does; returns the "Signed in" detail line. */
+    suspend fun save(url: String, info: Server, s: JellyfinAuth.Session): String
+}
+
+class GraphJellyfinBackend(private val graph: MobileGraph) : JellyfinBackend {
+    override suspend fun publicInfo(url: String) = graph.jellyfinClient().publicInfo(url)
+    override suspend fun quickConnectEnabled(url: String) = JellyfinAuth(graph.identity()).quickConnectEnabled(url)
+    override suspend fun initiate(url: String) = JellyfinAuth(graph.identity()).initiate(url)
+    override suspend fun poll(url: String, secret: String, timeoutMs: Long) = JellyfinAuth(graph.identity()).poll(url, secret, timeoutMs)
+    override suspend fun passwordSignIn(url: String, user: String, password: String) =
+        EmbyAuth(graph.identity()).signIn(url, user, password).map { JellyfinAuth.Session(it.token, it.userId, it.userName) }
+    override suspend fun discover() = runCatching { JellyfinAuth(graph.identity()).discoverServers() }.getOrDefault(emptyList())
+        .map { ServerChoice(it.name, it.url.trimUrl(), it.id) }
+
+    override suspend fun save(url: String, info: Server, s: JellyfinAuth.Session): String {
+        val session = JellyfinSession(info, url, s.token, s.userId)
+        val client = graph.jellyfinClient()
+        val me = client.me(session).getOrNull()
+        val libs = client.libraries(session).getOrNull()?.size
+        graph.serverStore.saveJellyfin(
+            JellyfinConfig(
+                baseUrl = url, token = s.token, userId = s.userId, userName = me?.name ?: s.userName,
+                serverId = info.id, serverName = info.name, avatarTag = me?.avatar?.tag,
+            ),
+        )
+        return listOfNotNull(info.name, libs?.let { plural(it, "library", "libraries") }, "progress syncs").joinToString(" · ")
+    }
+}
+
+/** The "Use a password" form's own state (the Quick Connect code keeps showing meanwhile). */
+sealed interface PasswordState {
+    data object Idle : PasswordState
+    data object Loading : PasswordState
+    data class Error(val message: String) : PasswordState
+}
+
+/**
+ * Jellyfin: LAN discovery or a typed address, then either a Quick Connect code to approve
+ * elsewhere or "Use a password" (user name + password, used once and never stored). Both end
+ * in the same saved session. A password sign-in runs beside the Quick Connect polling and only
+ * stops it once it succeeds, so a mistyped password leaves the code usable.
+ */
+class JellyfinSignIn(private val backend: JellyfinBackend, private val scope: CoroutineScope) {
+    constructor(graph: MobileGraph, scope: CoroutineScope) : this(GraphJellyfinBackend(graph), scope)
+
     private val _state = MutableStateFlow<CodeState>(CodeState.Idle)
     val state: StateFlow<CodeState> = _state.asStateFlow()
+    private val _password = MutableStateFlow<PasswordState>(PasswordState.Idle)
+    val password: StateFlow<PasswordState> = _password.asStateFlow()
     private val _found = MutableStateFlow<List<ServerChoice>>(emptyList())
     val found: StateFlow<List<ServerChoice>> = _found.asStateFlow()
     private val _searching = MutableStateFlow(false)
     val searching: StateFlow<Boolean> = _searching.asStateFlow()
     private var job: Job? = null
+    private var passwordJob: Job? = null
     private var lastUrl: String? = null
+
+    /** The server the code / password applies to (normalised), once one was chosen. */
+    val server: String? get() = lastUrl
 
     /** A new code on the last server tried. */
     fun retry() { lastUrl?.let(::start) }
@@ -138,8 +199,7 @@ class JellyfinSignIn(private val graph: MobileGraph, private val scope: Coroutin
         if (_searching.value) return
         _searching.value = true
         scope.launch {
-            val list = runCatching { JellyfinAuth(graph.identity()).discoverServers() }.getOrDefault(emptyList())
-                .map { ServerChoice(it.name, it.url.trimUrl(), it.id) }
+            val list = backend.discover()
             _found.value = (_found.value + list).distinctBy { it.url }
             _searching.value = false
         }
@@ -153,23 +213,22 @@ class JellyfinSignIn(private val graph: MobileGraph, private val scope: Coroutin
         _state.value = CodeState.Loading
         job = scope.launch {
             try {
-                val auth = JellyfinAuth(graph.identity())
-                val info = graph.jellyfinClient().publicInfo(url).getOrElse {
+                val info = backend.publicInfo(url).getOrElse {
                     _state.value = CodeState.Error("No Jellyfin server answered at $url.")
                     return@launch
                 }
-                if (!auth.quickConnectEnabled(url)) {
-                    _state.value = CodeState.Error("Quick Connect is off on this server. Turn it on in Dashboard → General.")
+                if (!backend.quickConnectEnabled(url)) {
+                    _state.value = CodeState.Error("Quick Connect is off on this server. Turn it on in Dashboard → General, or use a password.")
                     return@launch
                 }
                 while (true) {
-                    val qc = auth.initiate(url).getOrElse {
+                    val qc = backend.initiate(url).getOrElse {
                         _state.value = CodeState.Error("Couldn't get a code from the server.")
                         return@launch
                     }
                     _state.value = CodeState.Code(qc.code, System.currentTimeMillis() + CODE_LIFETIME_MS)
-                    val s = auth.poll(url, qc.secret, timeoutMs = CODE_LIFETIME_MS).getOrNull()
-                    if (s != null) { save(url, info, s); return@launch }
+                    val s = backend.poll(url, qc.secret, CODE_LIFETIME_MS).getOrNull()
+                    if (s != null) { passwordJob?.cancel(); save(url, info, s); return@launch }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -179,25 +238,67 @@ class JellyfinSignIn(private val graph: MobileGraph, private val scope: Coroutin
         }
     }
 
-    private suspend fun save(url: String, info: Server, s: JellyfinAuth.Session) {
-        _state.value = CodeState.Loading
-        val session = JellyfinSession(info, url, s.token, s.userId)
-        val client = graph.jellyfinClient()
-        val me = client.me(session).getOrNull()
-        val libs = client.libraries(session).getOrNull()?.size
-        graph.serverStore.saveJellyfin(
-            JellyfinConfig(
-                baseUrl = url, token = s.token, userId = s.userId, userName = me?.name ?: s.userName,
-                serverId = info.id, serverName = info.name, avatarTag = me?.avatar?.tag,
-            ),
-        )
-        _state.value = CodeState.Success(info, listOfNotNull(info.name, libs?.let { plural(it, "library", "libraries") }, "progress syncs").joinToString(" · "))
+    /**
+     * "Use a password" on [raw] (the selected / typed server). Quick Connect polling, if any,
+     * keeps going until this succeeds; then it is cancelled and the session saved the same way.
+     */
+    fun signInWithPassword(raw: String, user: String, password: String) {
+        val url = Addresses.normalize(raw) ?: run { _password.value = PasswordState.Error("Enter the server address, e.g. 192.168.0.20:8096."); return }
+        if (user.isBlank()) { _password.value = PasswordState.Error("Enter your Jellyfin user name."); return }
+        passwordJob?.cancel()
+        _password.value = PasswordState.Loading
+        passwordJob = scope.launch {
+            try {
+                val info = backend.publicInfo(url).getOrElse {
+                    _password.value = PasswordState.Error("No Jellyfin server answered at $url.")
+                    return@launch
+                }
+                val s = backend.passwordSignIn(url, user.trim(), password).getOrElse {
+                    _password.value = PasswordState.Error(PasswordErrors.message(it, "Jellyfin"))
+                    return@launch
+                }
+                job?.cancel() // stop the Quick Connect polling: we're in
+                job = null
+                lastUrl = url
+                _password.value = PasswordState.Idle
+                save(url, info, s)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _password.value = PasswordState.Error("Jellyfin sign-in failed. Try again.")
+            }
+        }
     }
 
-    fun cancel() { job?.cancel(); job = null; _state.value = CodeState.Idle }
+    private suspend fun save(url: String, info: Server, s: JellyfinAuth.Session) {
+        _state.value = CodeState.Loading
+        _state.value = CodeState.Success(info, backend.save(url, info, s))
+    }
+
+    fun cancel() {
+        job?.cancel(); job = null
+        passwordJob?.cancel(); passwordJob = null
+        _state.value = CodeState.Idle
+        _password.value = PasswordState.Idle
+    }
 
     companion object {
         const val CODE_LIFETIME_MS = 10 * 60_000L
+    }
+}
+
+/** Password sign-in failures → what the form says (Jellyfin and Emby alike). Pure: JVM-tested. */
+object PasswordErrors {
+    const val WRONG = "Wrong user name or password."
+
+    /** core EmbyAuth.signIn fails a 401 with "Emby didn't accept that user name or password." */
+    fun message(t: Throwable, server: String): String {
+        val m = t.message.orEmpty()
+        return when {
+            "didn't accept" in m -> WRONG
+            m.startsWith("Emby sign-in failed (HTTP") -> "$server sign-in failed (${m.substringAfter('(')}"
+            else -> "$server sign-in failed. Try again."
+        }
     }
 }
 
@@ -214,7 +315,7 @@ class EmbySignIn(private val graph: MobileGraph, private val scope: CoroutineSco
             try {
                 val auth = EmbyAuth(graph.identity())
                 val server = auth.publicInfo(url).getOrElse { _state.value = CodeState.Error("No Emby server answered at $url."); return@launch }
-                val s = auth.signIn(url, user.trim(), password).getOrElse { _state.value = CodeState.Error(it.message ?: "Emby sign-in failed."); return@launch }
+                val s = auth.signIn(url, user.trim(), password).getOrElse { _state.value = CodeState.Error(PasswordErrors.message(it, "Emby")); return@launch }
                 val cfg = EmbyConfig(
                     baseUrl = url, token = s.token, userId = s.userId, userName = s.userName,
                     serverId = s.serverId ?: server.id, serverName = server.name, avatarTag = s.avatarTag,

@@ -40,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -219,6 +220,45 @@ private fun JellyfinPane(flow: JellyfinSignIn, onDone: () -> Unit) {
         CodeStateView(st, onRetry = flow::retry, onPick = {}, onDone = onDone,
             howTo = "On a device signed in to Jellyfin, open your profile → Quick Connect and enter this code.")
     }
+    // the password way, for the selected / typed server (also while a code is waiting)
+    if (st !is CodeState.Success && st != CodeState.Loading) {
+        PasswordOption(flow, server = flow.server ?: address)
+    }
+}
+
+/**
+ * "Use a password" (Jellyfin): user name + password against the chosen server. The password
+ * lives only in this field and the one sign-in request; it is never stored.
+ */
+@Composable
+private fun PasswordOption(flow: JellyfinSignIn, server: String) {
+    val pw by flow.password.collectAsStateWithLifecycle()
+    var open by rememberSaveable { mutableStateOf(false) }
+    var user by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    Spacer(Modifier.height(20.dp))
+    if (!open) {
+        TextButton(onClick = { open = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Use a password instead") }
+        return
+    }
+    Text("Sign in with a password", style = MaterialTheme.typography.titleMedium, color = Lumen.Text)
+    Spacer(Modifier.height(8.dp))
+    OutlinedTextField(user, { user = it }, singleLine = true, label = { Text("User name") },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+    Spacer(Modifier.height(8.dp))
+    OutlinedTextField(password, { password = it }, singleLine = true, label = { Text("Password") },
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done), modifier = Modifier.fillMaxWidth())
+    Spacer(Modifier.height(12.dp))
+    Button(
+        onClick = { flow.signInWithPassword(server, user, password) },
+        enabled = pw != PasswordState.Loading && server.isNotBlank(),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+    ) { if (pw == PasswordState.Loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text("Sign in") }
+    if (server.isBlank()) Text("Pick a server or type its address above first.", style = MaterialTheme.typography.bodySmall, color = Lumen.Muted, modifier = Modifier.padding(top = 8.dp))
+    (pw as? PasswordState.Error)?.let { Text(it.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 12.dp)) }
+    Text("The password is used once to get a sign-in token and is never stored.",
+        style = MaterialTheme.typography.bodySmall, color = Lumen.Muted2, modifier = Modifier.padding(top = 12.dp))
 }
 
 @Composable
