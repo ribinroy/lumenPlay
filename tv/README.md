@@ -235,7 +235,8 @@ tag: `ghcr.io/ribinroy/lumenplay-web:<version>` and `:latest` (amd64 + arm64).
 - Limit the sign-ins (compose `environment:`, read at every container start — no rebuild):
   `LUMENPLAY_SERVERS` = any of `plex,jellyfin,emby` (empty = all three); `JELLYFIN_URL` = one
   fixed Jellyfin server (no picker or typed address). With `LUMENPLAY_SERVERS: jellyfin` and a
-  `JELLYFIN_URL`, the app opens straight on the Quick Connect code; "Use a password" next to it
+  `JELLYFIN_URL`, the app opens straight on the Quick Connect code; "Use a password" (offered on every
+  platform) next to it
   signs in with the Jellyfin user name + password instead (used once, never stored). Servers already signed in in
   a browser keep working; Settings → Servers only offers the allowed kinds.
 - The first published image is private on GHCR: make it public once (GitHub → your profile →
