@@ -384,7 +384,7 @@ private fun BoxScope.CodesPage(vm: OnboardingViewModel, onDone: () -> Unit, pass
 
     Column(Modifier.offset(48.dp, 50.dp)) {
         Txt("Connect your libraries", LumenType.style(26.sp, FontWeight.ExtraBold, LumenColors.Text, letterSpacing = (-0.3).sp))
-        Txt("Use your phone to approve — the TV never asks for a password.", LumenType.style(12.5.sp, FontWeight.Medium, LumenColors.Muted), Modifier.padding(top = 4.dp))
+        Txt("Use your phone to approve a code, or sign in with your Jellyfin password.", LumenType.style(12.5.sp, FontWeight.Medium, LumenColors.Muted), Modifier.padding(top = 4.dp))
     }
     Row(Modifier.offset(48.dp, 136.dp).width(864.dp).height(310.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
         Pane(Modifier.weight(1f), ServerKind.PLEX, Color(0xFFE5A00D)) {
