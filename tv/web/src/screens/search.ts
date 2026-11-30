@@ -8,7 +8,7 @@
  */
 import { PlexApi } from "../api/plex";
 import type { App, Screen } from "../app";
-import { BROWSER_BUILD } from "../buildTarget";
+import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { artUrl } from "../demo";
 import { demoSearchSources } from "../demoBrowse";
 import { clearOfBar } from "../mobile/grid";
@@ -698,5 +698,6 @@ export function searchScreen(app: App): Screen {
     },
   };
   self = screen;
+  if (BROWSER_OR_TEST) screen.route = "search";
   return screen;
 }

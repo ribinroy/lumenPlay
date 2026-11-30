@@ -190,6 +190,15 @@ release notes: RELEASING.md → "Browser version"). Open it, connect your own se
   screensaver is off. Keyboards still work (the TV focus look returns while one is used).
   Done so far: the foundation, Home, the card menu and the shared sheets / pickers. The other
   screens still show their TV layout inside the mobile frame (next steps).
+- **Real URLs and the browser's Back** (src/router.ts, src/routes.ts): every screen has a hash
+  route — Home is the bare page, `#/movies`, `#/shows`, `#/search`, `#/settings/<section>`,
+  Details `#/movie|show|episode|season/<plex|jellyfin|emby>/<itemId>`, `#/collection/<kind>/<id>`,
+  the player `#/play/<kind>/<id>` (opening that URL shows Details, it never plays). One history
+  entry per screen on the stack, plus one while a sheet / menu / player panel is open, so browser
+  and phone Back do exactly what the in-app Back does (close the sheet, then the screen); Back on
+  Home leaves the site. Links and reloads open the screen over Home (in-app Back goes Home); signed
+  out, after the sign-in; a title the servers don't return leaves Home as it is. Hash routes need
+  no rewrite rules (GitHub Pages, `/lumenplay/` behind nginx). The TV packages don't contain it.
 - **No focus highlight until you use the keyboard.** On a TV the remote needs a highlighted
   card from the start; in the browser nothing looks selected after a page / screen change until
   the first arrow / Enter key, which only reveals where the focus is (the next key moves). A

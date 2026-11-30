@@ -8,7 +8,7 @@
  */
 import { PlexApi } from "../api/plex";
 import type { App, Screen } from "../app";
-import { BROWSER_BUILD } from "../buildTarget";
+import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import {
   comparator, countLabel, gridMove, gridSpec, gridSub, LibraryPager, libraryKey, mergeGenres, SORTS, sortLabel,
   type BrowseKind, type BrowseSort, type GridSpec, type Library, type Page, type Stream,
@@ -586,7 +586,7 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
   }
 
   let entered = false;
-  return {
+  const routed: Screen = {
     el,
     screensaver: true, // as on Android: the grids get the screensaver too
     longPress: (c: HTMLElement) => openMenu(c),
@@ -648,6 +648,8 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
       if (colorTimer) clearTimeout(colorTimer);
     },
   };
+  if (BROWSER_OR_TEST) routed.route = kind;
+  return routed;
 }
 
 /** Watched tick / unwatched count, top-left (Marks.WatchedBadge, 13 dp). */
