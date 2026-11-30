@@ -100,8 +100,6 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
     val selected: MergedTitle? = all.firstOrNull { it.key == selRow }?.items?.firstOrNull { it.key == selKey }
         ?: all.firstOrNull()?.items?.firstOrNull()
     var tint by remember { mutableStateOf(LumenColors.DefaultAmbient) }
-    var notice by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(notice) { if (notice != null) { delay(2600); notice = null } }
 
     val amb = rememberBackdrop()
     val page = rememberBackdrop()
@@ -110,7 +108,7 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
             Box(Modifier.fillMaxSize().backdropSource(page)) {
                 PhoneAmbient(tint, Modifier.backdropSource(amb))
                 Column(Modifier.fillMaxSize()) {
-                    Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(HEADER_H))
+                    Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(TOP_BAR_H))
                     // the details block (TV DetailsBlock): fixed height, follows the selection
                     Box(Modifier.fillMaxWidth().height(if (dims.heroOverview) 172.dp else 104.dp).press(1f) { selected?.let { onOpen(it.primary) } }) {
                         AnimatedContent(
@@ -133,7 +131,7 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
                                     size = androidx.compose.ui.geometry.Size(size.width, 18.dp.toPx()), blendMode = BlendMode.DstIn,
                                 )
                             },
-                        contentPadding = PaddingValues(bottom = 24.dp + androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
+                        contentPadding = PaddingValues(bottom = 16.dp + LocalTabBarSpace.current),
                     ) {
                         if (ui.offline) item(key = "offline") {
                             Txt("Can't reach your servers — showing what was loaded before.", PT.Body, Modifier.padding(horizontal = dims.gutter, vertical = 6.dp), maxLines = 2)
@@ -148,74 +146,8 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
                     }
                 }
             }
-            Header(ui.users) { tab -> if (tab != NavTab.HOME) notice = "${tab.label ?: if (tab == NavTab.SEARCH) "Search" else "Settings"} is coming to phones next." }
-            AnimatedVisibility(notice != null, Modifier.align(Alignment.BottomCenter), enter = fadeIn(tween(160)), exit = fadeOut(tween(200))) {
-                Box(
-                    Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 20.dp)
-                        .backdropBlur(RoundedCornerShape(22.dp), 20.dp, page)
-                        .background(Color(0xCC0B0E15), RoundedCornerShape(22.dp)).border(1.dp, LumenColors.Border, RoundedCornerShape(22.dp))
-                        .padding(horizontal = 18.dp, vertical = 11.dp),
-                ) { Txt(notice ?: "", PT.Waiting) }
-            }
+            TopBar(ui.users)
         }
-    }
-}
-
-private val HEADER_H = 56.dp
-
-/**
- * The TV header (HeaderLogo · TopNav · account chips): logo left, the nav pills in the middle
- * (active = white with the accent dot), the signed-in accounts right, over a fading band.
- */
-@Composable
-private fun Header(users: List<HeaderUser>, onTab: (NavTab) -> Unit) {
-    Box(
-        Modifier.fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color(0xE605070D), Color(0x8005070D), Color.Transparent)))
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .height(HEADER_H)
-            .padding(horizontal = 14.dp),
-    ) {
-        Image(painterResource(R.drawable.logo_mark), "LumenPlay", Modifier.align(Alignment.CenterStart).size(TvScale.dp(26f)))
-        Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
-            NavTab.entries.forEach { tab -> NavPill(tab, active = tab == NavTab.HOME) { onTab(tab) } }
-        }
-        // the account chips (TV header): avatar + its server's mark
-        Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            users.take(3).forEach { u ->
-                Box {
-                    Avatar(u.server, u.server.kind, u.user, 26.dp)
-                    Box(Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 3.dp).size(12.dp).background(Color(0xFF0A0C12), RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
-                        ServerMark(u.server.kind, size = 8.dp)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun NavPill(tab: NavTab, active: Boolean, onClick: () -> Unit) {
-    val fg = if (active) Color.White else Color(0x7AEEF1F6)
-    Box(Modifier.press(0.92f, onClick = onClick).height(32.dp).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-        if (tab.label != null) Txt(tab.label, PT.Nav.copy(color = fg))
-        else Canvas(Modifier.size(15.dp)) {
-            val s = size.width / 24f
-            val stroke = Stroke(width = 2.3f * s, cap = StrokeCap.Round)
-            if (tab == NavTab.SEARCH) {
-                drawCircle(fg, radius = 6.5f * s, center = Offset(10.5f * s, 10.5f * s), style = stroke)
-                drawLine(fg, Offset(15.4f * s, 15.4f * s), Offset(20f * s, 20f * s), strokeWidth = 2.4f * s, cap = StrokeCap.Round)
-            } else {
-                drawCircle(fg, radius = 3.2f * s, center = Offset(12f * s, 12f * s), style = Stroke(2.2f * s))
-                val c = 12f * s
-                for (k in 0 until 8) {
-                    val a = Math.toRadians(k * 45.0)
-                    val cos = Math.cos(a).toFloat(); val sin = Math.sin(a).toFloat()
-                    drawLine(fg, Offset(c + cos * 6.2f * s, c + sin * 6.2f * s), Offset(c + cos * 9.2f * s, c + sin * 9.2f * s), strokeWidth = 2.2f * s, cap = StrokeCap.Round)
-                }
-            }
-        }
-        if (active) Box(Modifier.align(Alignment.BottomCenter).offset(y = (-1).dp).size(4.dp).background(LumenColors.Accent, CircleShape))
     }
 }
 

@@ -70,12 +70,22 @@ screens (a few hundred KB of code); nothing in the phone layout runs on a TV.
   user name or password." and leaves the Quick Connect code running; success stops the polling).
   The TV's button row closes the page: Get new codes (lit), Use a password, Back. Emby: address /
   user / password sheet. Success: the TV's ring + check animation, then Continue.
-- **Home:** the TV Home — header (logo · Home / Movies / Shows / search / settings · account
-  chips), the details block following the selected card (source + tech chips + "also on", title,
+- **Navigation:** a bottom tab bar on phones and tablets (web phone mode): Home · Movies · Shows
+  · search · settings in the TV nav's type, icons and accent dot, on frosted glass. The logo and
+  the account chips stay in the top band. Tabs keep their own state (switching saves / restores).
+- **Home:** the TV Home — top band (logo · account chips), the details block following the selected card (source + tech chips + "also on", title,
   meta with progress and time left, overview), the ambient glow, and the rows under it as rails
   that snap to cards (TV cards: landscape for Continue Watching / Up Next with the progress line,
-  posters with NEW tags and the stacked source marks). Movies / Shows / Search / Settings in the
-  nav say "coming to phones next" for now.
+  posters with NEW tags and the stacked source marks).
+- **Movies / Shows:** the TV's BrowseViewModel (all libraries of the kind merged, server-side sort
+  and paging, genres) as a touch grid: title + count, the TV filter pills (All · each library ·
+  Sort ▾ · Genre ▾ with option sheets), ≥ 3 poster columns (web grid rule), paging on scroll.
+- **Search:** the TV's SearchViewModel with the phone keyboard: a glass search field, recent
+  searches, result rows (Movies, Shows, Episodes, People); a person opens their titles.
+- **Settings:** the TV's SettingsViewModel / SettingsCatalog: a section list → section pages with
+  the TV toggle, value pills opening option sheets (choices, numbers, languages), actions (clear
+  caches, resets), the Servers tabs + card (status, account, address, libraries, access, Show in
+  LumenPlay, Sign out, Connect → sign-in), and the Home-rows editor (toggles, up / down).
 - **Details:** the TV Details — landscape: art on the right fading into the text column; upright:
   art on top. "PLEX also on ◬ Jellyfin", the TV's upper-case title block (sized by length), meta +
   tech chips, overview, progress, the TV buttons (Play / Resume · time left, From start, the
@@ -103,8 +113,10 @@ builds; landscape, the 960×540 canvas scaled to the screen). The phone layout: 
 
 ## Not done yet / differences
 
-- Movies / Shows / Search / Settings: in the header nav (as on the TV) but not built for phones
-  yet.
+- Settings actions not on phones yet: OpenSubtitles key / sign-in, Diagnostics, Change Plex
+  server, adding a genre row (they say so and point to the TV app). The "Who's watching?" profile
+  rows are hidden on phones.
+- Collections still open nothing on phones.
 - Collections open nothing yet (the TV's CollectionScreen has no phone version).
 - No "Who's watching?" picker on phones (the owner's profile is used); no Home cache read on
   phones yet (Home loads from the servers on start; the TV's HomeCache is shared code and can be

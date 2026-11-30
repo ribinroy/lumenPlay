@@ -35,6 +35,11 @@ import com.ribin.lumenplay.data.demo.DemoMode
 import com.ribin.lumenplay.ui.components.ArtworkResolver
 import com.ribin.lumenplay.ui.components.LocalArtwork
 import com.ribin.lumenplay.ui.nav.Routes
+import com.ribin.lumenplay.ui.components.NavTab
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.ui.unit.dp
 import com.ribin.lumenplay.ui.player.LocalVideoHost
 import com.ribin.lumenplay.ui.player.VideoHostState
 import com.ribin.lumenplay.ui.player.VideoSurface
@@ -85,7 +90,36 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean) {
         if (it.type != MediaType.COLLECTION) nav.navigate(Routes.details(it)) { launchSingleTop = true }
     }
     val play: (MediaItem, Long) -> Unit = { item, pos -> nav.navigate(Routes.player(item, pos)) { launchSingleTop = true } }
-
+    // bottom tabs (web phone mode): Movies / Shows / Search / Settings sit one level above Home;
+    // switching saves the tab being left and restores the one opened (as the TV's top nav does)
+    val openTab: (NavTab) -> Unit = { tab ->
+        fun tabRoute(route: String) = nav.navigate(route) {
+            popUpTo(Routes.HOME) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+        when (tab) {
+            NavTab.HOME -> nav.popBackStack(Routes.HOME, inclusive = false)
+            NavTab.MOVIES -> tabRoute(Routes.MOVIES)
+            NavTab.SHOWS -> tabRoute(Routes.SHOWS)
+            NavTab.SEARCH -> tabRoute(Routes.SEARCH)
+            NavTab.SETTINGS -> tabRoute(Routes.SETTINGS)
+        }
+    }
+    val route = nav.currentBackStackEntryAsState().value?.destination?.route
+    val tab = when (route) {
+        Routes.HOME -> NavTab.HOME
+        Routes.MOVIES -> NavTab.MOVIES
+        Routes.SHOWS -> NavTab.SHOWS
+        Routes.SEARCH -> NavTab.SEARCH
+        Routes.SETTINGS, SETTINGS_SECTION -> NavTab.SETTINGS
+        else -> null
+    }
+    val root = rememberBackdrop()
+    val navInset = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Box(Modifier.fillMaxSize()) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalTabBarSpace provides if (tab != null) TAB_BAR_H + navInset else 0.dp) {
+    Box(Modifier.fillMaxSize().backdropSource(root)) {
     NavHost(
         nav, startDestination = start,
         enterTransition = { fadeIn(tween(Motion.T_UI)) + slideInHorizontally(tween(260, easing = Motion.EaseOut)) { it / 12 } },
@@ -96,8 +130,26 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean) {
         composable(Routes.ONBOARDING) {
             PhoneSignIn(onDone = { nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } } })
         }
-        composable(Routes.HOME) {
+        composable(Routes.HOME, enterTransition = { fadeIn(tween(180)) }, popEnterTransition = { fadeIn(tween(180)) }) {
             PhoneHome(viewModel(), onOpen = openDetails, onPlay = play)
+        }
+        listOf(Routes.MOVIES, Routes.SHOWS).forEach { r ->
+            composable(
+                r,
+                arguments = listOf(navArgument(Routes.ARG_KIND) { type = NavType.StringType; defaultValue = r }),
+                enterTransition = { fadeIn(tween(180)) }, exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(180)) },
+            ) { PhoneBrowse(viewModel(), onOpen = openDetails) }
+        }
+        composable(Routes.SEARCH, enterTransition = { fadeIn(tween(180)) }, exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(180)) }) {
+            PhoneSearch(viewModel(), onOpen = openDetails)
+        }
+        composable(Routes.SETTINGS, enterTransition = { fadeIn(tween(180)) }, popEnterTransition = { fadeIn(tween(180)) }) {
+            PhoneSettingsList(onSection = { s -> nav.navigate("psettings/${s.id}") { launchSingleTop = true } })
+        }
+        composable(SETTINGS_SECTION, arguments = listOf(navArgument("section") { type = NavType.StringType })) { entry ->
+            val id = entry.arguments?.getString("section")
+            val section = com.ribin.lumenplay.core.prefs.SettingsSection.entries.firstOrNull { it.id == id } ?: com.ribin.lumenplay.core.prefs.SettingsSection.SERVERS
+            PhoneSettingsSection(viewModel(), section, onAddServer = { nav.navigate(Routes.ONBOARDING) { launchSingleTop = true } })
         }
         composable(
             Routes.DETAILS,
@@ -122,7 +174,17 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean) {
             } else PhonePlayer(viewModel(), onExit = exit)
         }
     }
+    }
+    }
+    androidx.compose.animation.AnimatedVisibility(
+        tab != null, Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
+        enter = fadeIn(tween(160)), exit = fadeOut(tween(120)),
+    ) { TabBar(tab, root, openTab) }
+    }
 }
+
+/** A Settings section page on phones (the TV shows sections side by side instead). */
+private const val SETTINGS_SECTION = "psettings/{section}"
 
 /** Debug demo mode only: the player chrome over the title's backdrop (nothing plays). */
 @Composable
