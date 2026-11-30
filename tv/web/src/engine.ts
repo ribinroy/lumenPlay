@@ -7,6 +7,8 @@
 import { BROWSER_BUILD } from "./buildTarget";
 import { hlsSession, type HlsSession } from "./hls";
 
+import { plainCue } from "./subtitleText";
+
 export interface EngineEvents {
   onPlaying(): void;
   onPause(): void;
@@ -14,6 +16,8 @@ export interface EngineEvents {
   onEnded(): void;
   /** [beforeStart] = the stream never played (the player then tries the HLS fallback). */
   onError(beforeStart: boolean): void;
+  /** Browser build: the shown subtitle text changed (cues drawn by the app, see activeCueText). */
+  onCues?(): void;
 }
 
 export interface Engine {
@@ -37,6 +41,12 @@ export interface Engine {
    * local file path, so the player draws those cues itself.
    */
   addSubtitle?(vtt: string, label: string, lang: string): string | null;
+  /**
+   * Browser build: the selected subtitle track's current text. The browser doesn't draw it
+   * (track mode "hidden"); the player draws it in its own cue layer, which moves above the
+   * controls while they're up (as on Android). Undefined elsewhere: the TV draws ::cue itself.
+   */
+  activeCueText?(): string;
   destroy(): void;
 }
 
@@ -97,7 +107,7 @@ export function html5Engine(ev: EngineEvents, poster?: string): Engine {
       } else {
         for (let i = 0; i < v.textTracks.length; i++) {
           const t = v.textTracks[i];
-          if (t.kind === "subtitles" || t.kind === "captions") out.push({ id: String(i), label: t.label || languageName(t.language), selected: t.mode === "showing", lang: t.language || undefined });
+          if (t.kind === "subtitles" || t.kind === "captions") out.push({ id: String(i), label: t.label || languageName(t.language), selected: t.mode === "showing" || (BROWSER_BUILD && t.mode === "hidden"), lang: t.language || undefined });
         }
       }
       return out;
@@ -106,8 +116,27 @@ export function html5Engine(ev: EngineEvents, poster?: string): Engine {
       if (kind === "audio") {
         const at = (v as VideoWithTracks).audioTracks;
         if (at) for (let i = 0; i < at.length; i++) at[i].enabled = String(i) === id;
-      } else for (let i = 0; i < v.textTracks.length; i++) v.textTracks[i].mode = String(i) === id ? "showing" : "disabled";
+      } else for (let i = 0; i < v.textTracks.length; i++) {
+        const t = v.textTracks[i];
+        // browser: "hidden" = cues load and fire cuechange, but the app draws them (activeCueText)
+        t.mode = String(i) === id ? (BROWSER_BUILD ? "hidden" : "showing") : "disabled";
+        if (BROWSER_BUILD) t.oncuechange = String(i) === id ? () => ev.onCues?.() : null;
+      }
+      if (BROWSER_BUILD) ev.onCues?.();
     },
+    activeCueText: BROWSER_BUILD ? () => {
+      for (let i = 0; i < v.textTracks.length; i++) {
+        const t = v.textTracks[i];
+        if (t.mode !== "hidden" || !t.activeCues) continue;
+        const out: string[] = [];
+        for (let j = 0; j < t.activeCues.length; j++) {
+          const c = t.activeCues[j] as TextTrackCue & { text?: string };
+          if (c.text) out.push(plainCue(c.text));
+        }
+        return out.join("\n");
+      }
+      return "";
+    } : undefined,
     addSubtitle(vtt, label, lang) {
       try {
         const t = document.createElement("track");

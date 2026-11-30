@@ -6,6 +6,7 @@
  * choice), as on Android. Pure: unit-tested.
  */
 import type { Settings } from "./store";
+import { BROWSER_BUILD } from "./buildTarget";
 
 export interface Choice { id: string; label: string }
 
@@ -99,6 +100,8 @@ export const P = {
   SUB_BOLD: bool("subs.bold", false),
 
   AMBIENT: bool("display.ambient", true),
+  /** Browser build: real backdrop blur behind glass panels, sheets and see-through buttons. */
+  BLUR: bool("display.blur", true),
   BACKDROPS: bool("display.backdrops", true),
   CARD_SIZE: choice("display.card_size", "l", [["s", "S"], ["m", "M"], ["l", "L"], ["xl", "XL"], ["xxl", "XXL"]]),
   SHOW_CLOCK: bool("display.show_clock", true),
@@ -230,6 +233,9 @@ export const CATALOG: Record<string, Item[]> = {
     st(P.NAV_VOLUME, "Volume", undefined, (s) => getBool(s, P.NAV_SOUND)),
   ],
   display: [
+    // browser build only: the TVs draw flat glass (no blur to switch)
+    ...(BROWSER_BUILD ? [hd("perf", "Performance"),
+      st(P.BLUR, "Background blur", "Frosted glass behind panels, sheets and see-through buttons. Turn it off on slower computers or phones.")] : []),
     hd("art", "Artwork"),
     st(P.AMBIENT, "Ambient background", "Tint the background with the focused title's colours."),
     st(P.BACKDROPS, "Backdrops", "Show background art on Details."),
