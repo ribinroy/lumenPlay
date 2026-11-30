@@ -51,6 +51,8 @@ class MainActivity : ComponentActivity() {
             setContent { com.ribin.lumenplay.ui.phone.PhoneRoot(graph) }
             return
         }
+        // debug demo mode only (the TV layout forced on a test phone with --es form tv): over the lock screen
+        if (BuildConfig.DEMO_MODE && com.ribin.lumenplay.data.demo.DemoMode.active) { setShowWhenLocked(true); setTurnScreenOn(true) }
         setContent { LumenPlayRoot(graph) }
         devProfilesDemo(intent)
         // The design canvas paints an opaque background on every frame, so the window's own
