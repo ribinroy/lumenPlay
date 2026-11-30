@@ -14,7 +14,7 @@
 import { blurHashPixels, colorsPixels } from "../ambientHints";
 import { PlexApi } from "../api/plex";
 import type { App, Screen } from "../app";
-import { BROWSER_BUILD } from "../buildTarget";
+import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { artUrl } from "../demo";
 import { loadHome, loadOptions, sourcesFor } from "../homeLoad";
 import { isMobile, whenNear } from "../mobile/kit";
@@ -359,7 +359,7 @@ export function homeScreen(app: App): Screen {
     return true;
   }
 
-  return {
+  const routed: Screen = {
     el,
     screensaver: true,
     enter() {
@@ -427,6 +427,8 @@ export function homeScreen(app: App): Screen {
       if (noticeTimer) clearTimeout(noticeTimer);
     },
   };
+  if (BROWSER_OR_TEST) routed.route = "";
+  return routed;
 }
 
 // ── cards (PosterCard.kt) ───────────────────────────────────────────────────────────────

@@ -26,6 +26,11 @@ export interface Screen {
   longPress?(el: HTMLElement): boolean;
   /** The screensaver may start while this screen is shown and idle (Home; never the player). */
   screensaver?: boolean;
+  /**
+   * Browser build: this screen's URL route (src/routes.ts; "" = Home). Unset = the URL of the
+   * screen below (sign-in panes). Screens may change it while shown (Settings' section).
+   */
+  route?: string;
 }
 
 export class App {
@@ -34,6 +39,8 @@ export class App {
   /** `?demo`: fictional servers and titles (browser preview, screenshots); nothing is stored. */
   readonly demo: boolean;
   private stack: Screen[] = [];
+  /** Browser build: told after every stack change (src/router.ts keeps the URL / history in step). */
+  changed?: (stack: readonly Screen[]) => void;
 
   constructor(private root: HTMLElement, search: string = location.search) {
     this.demo = /[?&]demo\b/.test(search);
@@ -59,6 +66,9 @@ export class App {
     this.show();
   }
 
+  /** The stack, bottom first (browser build: src/router.ts). */
+  stackView(): readonly Screen[] { return this.stack; }
+
   /** Screens on the stack (1 = only the root). */
   get depth(): number { return this.stack.length; }
 
@@ -83,6 +93,7 @@ export class App {
     this.root.appendChild(s.el);
     if (BROWSER_OR_TEST) hideHighlight(); // browser: a new screen shows no focus until a key is pressed
     s.enter?.();
+    if (BROWSER_OR_TEST && this.changed) this.changed(this.stack);
   }
 
   /** Pointer moved over the app (ui/pointer.ts). */

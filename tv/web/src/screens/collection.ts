@@ -6,7 +6,8 @@
  * version of the collection is asked; GETs only). OK opens a title's Details; Play plays it.
  */
 import type { App, Screen } from "../app";
-import { BROWSER_BUILD } from "../buildTarget";
+import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
+import { titleRoute } from "../routes";
 import { artUrl } from "../demo";
 import { loadCollection, sourcesFor } from "../homeLoad";
 import { isMobile } from "../mobile/kit";
@@ -117,7 +118,7 @@ export function collectionScreen(app: App, collection: MediaItem, scale = 1): Sc
 
   void load();
 
-  return {
+  const routed: Screen = {
     el,
     screensaver: true,
     longPress: (c: HTMLElement) => { const i = cards.indexOf(c); if (i < 0) return false; app.push(detailsScreen(app, titles[i], scale)); return true; },
@@ -144,4 +145,6 @@ export function collectionScreen(app: App, collection: MediaItem, scale = 1): Sc
       if (colorTimer) clearTimeout(colorTimer);
     },
   };
+  if (BROWSER_OR_TEST) routed.route = titleRoute(collection) ?? undefined;
+  return routed;
 }
