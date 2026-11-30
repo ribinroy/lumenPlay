@@ -50,9 +50,15 @@ html:not(.m).d-can-back .player .osd-title { top: 116px; }
   html.blur .osd-panel, html.blur .sheet-panel, html.blur .osheet, html.blur .cmenu, html.blur .pp-layer > :not(.pp-scrim) {
     -webkit-backdrop-filter: blur(28px) saturate(150%); backdrop-filter: blur(28px) saturate(150%); }
   html.blur .osd-panel { background: linear-gradient(180deg, rgba(11, 14, 21, .52), rgba(6, 8, 13, .8)); }
+  /* every modal (pickers, sheets, menus): see-through enough for the frost to show */
+  html.blur .track-panel, html.blur .sleep-panel, html.blur .os-panel, html.blur .cmenu, html.blur .osheet {
+    background: linear-gradient(180deg, rgba(30, 38, 56, .58), rgba(17, 22, 31, .7)); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .16);
+    -webkit-backdrop-filter: blur(36px) saturate(160%); backdrop-filter: blur(36px) saturate(160%); }
+  html.blur .sheet-panel { background: linear-gradient(90deg, rgba(14, 18, 27, .62), rgba(10, 13, 20, .76));
+    -webkit-backdrop-filter: blur(36px) saturate(160%); backdrop-filter: blur(36px) saturate(160%); }
   html.blur .sheet-scrim, html.blur .osheet-scrim, html.blur .cmenu-scrim, html.blur .pp-scrim { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
   /* see-through buttons, chips and glass cards */
-  html.blur .chip, html.blur .pill-btn, html.blur .lumen-btn, html.blur .glass-row, html.blur .status-pill,
+  html.blur .chip, html.blur .pchip, html.blur .pill-btn, html.blur .lumen-btn, html.blur .glass-row, html.blur .status-pill,
   html.blur .opt, html.blur .pane, html.blur .srv-tab, html.blur .server-chip, html.blur .m-back {
     -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%); }
 }
