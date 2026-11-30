@@ -61,6 +61,7 @@ import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.settings.connect.CodeState
 import com.ribin.lumenplay.ui.settings.connect.CodeTiles
 import com.ribin.lumenplay.ui.settings.connect.Discovery
+import com.ribin.lumenplay.ui.settings.connect.JellyfinPassword
 import com.ribin.lumenplay.ui.settings.connect.ServerChoice
 import com.ribin.lumenplay.ui.settings.connect.SuccessMark
 import com.ribin.lumenplay.ui.settings.connect.TilesSmall
@@ -522,7 +523,6 @@ private fun ColumnScope.JellyfinFlow(
         is CodeState.Error -> {
             Txt(state.message, SK.Body.copy(color = SK.Danger), maxLines = 3)
             Spacer(Modifier.weight(1f))
-            if (state.retry && discovery.selected != null) PillButton("Try again", onFocus = onFocus) { vm.jellyfinConnect.start() }
         }
         CodeState.Loading -> { WaitingLine(null, text = "Getting a code…"); Spacer(Modifier.weight(1f)) }
         else -> {
@@ -530,7 +530,23 @@ private fun ColumnScope.JellyfinFlow(
             Spacer(Modifier.weight(1f))
         }
     }
-    if (onCancel != null) { VSpace(10.dp); PillButton("Cancel", onFocus = onFocus) { onCancel() } }
+    // one action row: retry, the user name + password alternative (for the selected server), cancel
+    val retry = state is CodeState.Error && state.retry && discovery.selected != null
+    val password = discovery.selected != null
+    if (retry || password || onCancel != null) {
+        VSpace(10.dp)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (retry) PillButton("Try again", onFocus = onFocus) { vm.jellyfinConnect.start() }
+            if (password) PillButton(JellyfinPassword.BUTTON, onFocus = onFocus) {
+                openSheet(
+                    SheetRequest.Fields(JellyfinPassword.TITLE, JellyfinPassword.HINT, JellyfinPassword.fields(), JellyfinPassword.SUBMIT) { v ->
+                        vm.jellyfinConnect.signInWithPassword(v[0], v[1])
+                    },
+                )
+            }
+            if (onCancel != null) PillButton("Cancel", onFocus = onFocus) { onCancel() }
+        }
+    }
 }
 
 // ------------------------------------------------------------------------------ shared bodies
