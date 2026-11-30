@@ -37,10 +37,18 @@ Like VLC and Plex, and like the web app's phone mode: the existing LumenPlay app
   `LumenType.style`, `ServerMark` / `MarkTile` / `SourceBadges`, `CodeTiles` (drop-in animation),
   `SuccessMark` (ring + check), `Spinner`, `Avatar`, `ProgressBar`, `AmbientGlow` (the TV
   component, scaled to cover the phone screen), `Format` texts, `ArtworkResolver`, the motion
-  tokens — at the web app's phone-mode sizes (`tv/web/src/styles/mobile/`, CSS px = dp).
+  tokens. **The reference is the TV app's own screens** (not the web phone mode): the phone keeps
+  the TV's layouts and proportions, scaled for touch by `TvScale` — boxes (buttons, chips) ×1.2,
+  type ×1.3, cards from the TV's PosterCard geometry (landscape 114 dp ×1.15, posters 125 dp ×1.3;
+  ×1.45 / ×1.6 on tablets). So buttons are the TV's compact 38 dp button (46 dp here) and card
+  text the TV's 10.5 / 8.5 sp (13.7 / 11 sp here).
   `ui/phone/PhoneKit.kt` adds the touch versions of the focus-driven TV controls: glass cards
-  with the thin white rim and the server's radial glow, pill buttons, round glass buttons, press
-  feedback (a press dips the element), line glyphs, the bottom sheet, text fields.
+  with the thin white rim and the server's radial glow, the TV button, round glass buttons, press
+  feedback (a press dips the element), line glyphs, the bottom sheet, text fields. Glass blurs what
+  is behind it on Android 12+ (`Backdrop.kt`).
+- **Touch model for TV focus:** a tap *selects* a card (the TV's focus look — white rim, 1.06× —
+  and the details block above the rows follows it, with the ambient glow tinted from its art);
+  a tap on the selected card, or on the details block, opens Details.
 
 ### Why one APK (the earlier `:mobile` module was removed)
 
@@ -52,47 +60,51 @@ screens (a few hundred KB of code); nothing in the phone layout runs on a TV.
 
 ## What works (slice 1)
 
-- **Sign-in** (first run): Welcome with the three glass connect cards (server marks, the server's
-  glow, white go circle); the code page with the Plex and Jellyfin panes — big code tiles that
+- **Sign-in** (first run): the TV Welcome — eyebrow, heading, the three TV connect cards (mark
+  tile, white go circle, title + text; stacked upright, side by side in landscape); the code page with the Plex and Jellyfin panes — big code tiles that
   drop in, "Open plex.tv/link", the Jellyfin **server chip** (which server the code is for; tap to
   pick another or type an address), the waiting line with the expiry countdown, and **"Use a
   password"** (pill button → sheet: the same `JellyfinConnect.signInWithPassword` /
   `JellyfinAuth.signIn` as the TV's "Use a password" (#14), for the selected server — or a typed
   address, added first; the password is used once and never stored; a wrong password says "Wrong
   user name or password." and leaves the Quick Connect code running; success stops the polling).
-  Emby: address / user /
-  password sheet. Success: the TV's ring + check animation, then Continue.
-- **Home:** logo + account avatars over the ambient glow (tinted from the featured title's art),
-  the hero (source + tech chips, title, meta with progress and time left, overview, Resume /
-  Details), then every configured row as a swipeable rail that snaps to cards; landscape cards for
-  Continue Watching / Up Next with the progress bar on the card edge, posters with NEW tags and
-  source marks; skeleton rows while loading; refresh when Home comes back after a minute.
-- **Details:** backdrop fading into the page, "PLEX also on ◬ Jellyfin", big title, meta, tech
-  chips, overview, progress, full-width Resume (white) / Play from start (glass), version cards,
-  cast & crew, a show's episodes.
+  The TV's button row closes the page: Get new codes (lit), Use a password, Back. Emby: address /
+  user / password sheet. Success: the TV's ring + check animation, then Continue.
+- **Home:** the TV Home — header (logo · Home / Movies / Shows / search / settings · account
+  chips), the details block following the selected card (source + tech chips + "also on", title,
+  meta with progress and time left, overview), the ambient glow, and the rows under it as rails
+  that snap to cards (TV cards: landscape for Continue Watching / Up Next with the progress line,
+  posters with NEW tags and the stacked source marks). Movies / Shows / Search / Settings in the
+  nav say "coming to phones next" for now.
+- **Details:** the TV Details — landscape: art on the right fading into the text column; upright:
+  art on top. "PLEX also on ◬ Jellyfin", the TV's upper-case title block (sized by length), meta +
+  tech chips, overview, progress, the TV buttons (Play / Resume · time left, From start, the
+  read-only hint), version chips, episodes as TV cards, cast faces.
 - **Player:** the TV's PlayerViewModel (direct play / stream / transcode with fallbacks, resume,
-  Jellyfin / Emby progress reports, Plex read-only, tracks, sleep) and video layer, under a touch
-  chrome in the web phone mode's style: back + source + title, −10 / play-pause / +30, the chapter
-  scrubber (drag to scrub, one seek on release; tap to jump), double-tap left / right to skip,
-  Audio / Subtitles / Sleep pills opening sheets, Resume / Start over sheet. Landscape and
-  immersive while open; tap toggles the chrome, which hides after 3.5 s of playback.
+  Jellyfin / Emby progress reports, Plex read-only, tracks, sleep) and video layer, under the TV
+  OSD adapted to touch: title block (source, title, subtitle) with Back, clock · "ends at", the
+  dark glass control panel rising from the bottom — chaptered scrubber (drag / tap), times, the
+  Audio / Subtitles / Sleep chips, Fit / Fill, the "Playing from … · Direct Play · 4K HEVC" line —
+  and −10 / play-pause / +30 in the middle of the picture. Double-tap left / right skips; **pinch
+  out / in or the Fit / Fill chip fills the screen or shows the whole picture** (a 16:9 film on a
+  ~20:9 phone sits between side bars in Fit). Landscape and immersive while open.
 - **Demo mode on phones** (debug builds): `am start -S -n com.ribin.lumenplay/.MainActivity --ez
   demo true [--ez dev_onboarding true]` — the TV's fictional servers and generated artwork, plus
   fictional sign-in codes (no plex.tv, no LAN discovery) and a player preview over the title's
   art (demo mode has no media). Everything in memory; the stored sign-ins are not touched. In demo
   mode the activity also shows over the lock screen (debug builds only), for screenshots.
 
-## Screenshots (demo mode, web target vs native)
+## Screenshots (demo mode, TV layout vs phone layout)
 
-Captured at 412×915 CSS px (web, DPR 3) and on the S22 Ultra (720×1544, 411×882 dp) — kept out of
-the repo; regenerate with the commands above (`adb exec-out screencap -p`) and, for the web, a
-headless Chrome at the same viewport with `?demo`. Welcome, code panes, Jellyfin password sheet,
-Emby sheet, Home, Details and the player chrome read as the same product.
+The TV reference is the TV layout itself on the same phone: `am start -S -n
+com.ribin.lumenplay/.MainActivity --ez demo true --es form tv [--ez dev_onboarding true]` (debug
+builds; landscape, the 960×540 canvas scaled to the screen). The phone layout: the same without
+`--es form tv`. Captured with `adb exec-out screencap -p` on the S22 Ultra; kept out of the repo.
 
 ## Not done yet / differences
 
-- **Bottom tab bar** (Home / Movies / Shows / Search / Settings on phones, top nav on tablets) —
-  the web has it; it comes with the browse / search / settings screens below.
+- Movies / Shows / Search / Settings: in the header nav (as on the TV) but not built for phones
+  yet.
 - Collections open nothing yet (the TV's CollectionScreen has no phone version).
 - No "Who's watching?" picker on phones (the owner's profile is used); no Home cache read on
   phones yet (Home loads from the servers on start; the TV's HomeCache is shared code and can be

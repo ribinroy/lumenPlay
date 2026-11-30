@@ -78,35 +78,48 @@ fun PhoneArt(item: MediaItem, art: Artwork?, w: Dp, h: Dp, modifier: Modifier = 
 }
 
 /**
- * A touch poster / landscape card (`.pcard`, web phone sizes): art, bottom scrim, NEW tag,
- * source marks, title + sub; landscape cards carry the progress bar on their bottom edge.
+ * The TV's card (PosterCard) for touch: art revealed from 1.08×, bottom scrim, NEW tag, the
+ * stacked source marks, title + sub, the progress line on the bottom edge. [selected] is the
+ * TV's focus look — white rim, 1.06× (the TV's 1.1× would clip in a phone rail), marks hidden.
  */
 @Composable
-fun PhoneCard(t: MergedTitle, style: CardStyle, w: Dp, h: Dp, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun PhoneCard(
+    t: MergedTitle, style: CardStyle, w: Dp, h: Dp, onClick: () -> Unit, modifier: Modifier = Modifier, selected: Boolean = false,
+    /** Overrides the card title / second line (Details' episode row). */
+    label: String? = null, subLabel: String? = null,
+) {
     val item = t.primary
     val shape = RoundedCornerShape(14.dp)
-    Box(modifier.press(0.96f, onClick = onClick).size(w, h).clip(shape)) {
-        PhoneArt(item, cardArt(item, style), w, h, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.52f to Color.Transparent, 1f to Color(0xE6000000))))
-        if (Format.isNew(item) && item.resumePositionMs <= 0L) NewTag(Modifier.align(Alignment.TopStart).padding(7.dp))
-        SourceBadges(item.server.kind, t.alsoOnKinds, Modifier.align(Alignment.TopEnd).padding(7.dp), size = 18.dp)
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = if (style == CardStyle.LANDSCAPE) 12.dp else 9.dp)) {
-            Txt(Format.cardTitle(item), PT.CardTitle.copy(shadow = com.ribin.lumenplay.ui.theme.TextShadowCard))
-            Format.cardSub(item, long = style == CardStyle.LANDSCAPE)?.let { Txt(it, PT.CardSub, Modifier.padding(top = 1.dp)) }
-        }
-        if (item.progress > 0f && !item.played) {
-            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x40FFFFFF))) {
-                Box(Modifier.fillMaxWidth(item.progress).height(4.dp).background(Color.White))
+    val k by animateFloatAsState(if (selected) 1.06f else 1f, Motion.springFocus(), label = "cardSel")
+    val rim by animateFloatAsState(if (selected) 1f else 0f, tween(120), label = "cardRim")
+    Box(modifier.graphicsLayer { scaleX = k; scaleY = k }.press(0.96f, onClick = onClick).size(w, h)) {
+        Box(Modifier.fillMaxSize().clip(shape)) {
+            PhoneArt(item, cardArt(item, style), w, h, Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.52f to Color.Transparent, 1f to Color(0xE6000000))))
+            if (Format.isNew(item) && item.resumePositionMs <= 0L) NewTag(Modifier.align(Alignment.TopStart).padding(8.dp))
+            SourceBadges(
+                item.server.kind, t.alsoOnKinds,
+                Modifier.align(Alignment.TopEnd).padding(8.dp).graphicsLayer { alpha = 1f - rim }, size = 17.dp,
+            )
+            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 11.dp, end = 10.dp, bottom = if (style == CardStyle.LANDSCAPE) 12.dp else 10.dp)) {
+                Txt(label ?: Format.cardTitle(item), PT.CardTitle.copy(shadow = com.ribin.lumenplay.ui.theme.TextShadowCard))
+                (subLabel ?: Format.cardSub(item, long = style == CardStyle.LANDSCAPE))?.let { Txt(it, PT.CardSub, Modifier.padding(top = 2.dp)) }
             }
+            if (item.progress > 0f && !item.played) {
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.5.dp).background(Color(0x40FFFFFF))) {
+                    Box(Modifier.fillMaxWidth(item.progress).height(3.5.dp).background(Color.White))
+                }
+            }
+            Box(Modifier.fillMaxSize().border(1.dp, Color(0x12FFFFFF), shape))
         }
-        Box(Modifier.fillMaxSize().border(1.dp, Color(0x12FFFFFF), shape))
+        if (rim > 0.01f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = rim }.border(2.5.dp, Color(0xF2FFFFFF), shape))
     }
 }
 
 @Composable
 private fun NewTag(modifier: Modifier) {
     Box(modifier.height(17.dp).background(LumenColors.Accent, RoundedCornerShape(5.dp)).padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
-        Txt("NEW", LumenType.style(9.sp, FontWeight.ExtraBold, LumenColors.OnLight, letterSpacing = 1.sp))
+        Txt("NEW", LumenType.style(8.5.sp, FontWeight.ExtraBold, LumenColors.OnLight, letterSpacing = 1.sp))
     }
 }
 
@@ -114,7 +127,7 @@ private fun NewTag(modifier: Modifier) {
 @Composable
 fun PhoneChip(text: String, modifier: Modifier = Modifier) {
     Box(
-        modifier.height(22.dp).border(1.dp, Color(0x42FFFFFF), RoundedCornerShape(6.dp)).padding(horizontal = 7.dp),
+        modifier.height(20.dp).border(1.dp, Color(0x42FFFFFF), RoundedCornerShape(5.dp)).padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,
     ) { Txt(text, PT.Chip) }
 }

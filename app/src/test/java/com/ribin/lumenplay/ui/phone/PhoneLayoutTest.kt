@@ -20,19 +20,18 @@ class FormFactorTest {
 }
 
 class DimsTest {
-    @Test fun phonePortraitMatchesWebPhoneMode() {
+    @Test fun phoneCardsAreTheTvCardsScaledForTouch() {
         val d = Dims.of(412, 915)
         assertFalse(d.tablet); assertFalse(d.landscape)
-        assertEquals(112.dp, d.posterW); assertEquals(168.dp, d.posterH)
-        assertEquals(232.dp, d.landW); assertEquals(130.dp, d.landH)
-        assertEquals(16.dp, d.gutter)
+        // TV landscape card 114 dp tall (16:9) ×1.15, TV poster 125 dp tall (2:3) ×1.3
+        assertEquals(131.dp, d.landH); assertEquals(233.dp, d.landW)
+        assertEquals(163.dp, d.posterH); assertEquals(109.dp, d.posterW)
         assertTrue(d.heroOverview)
     }
 
-    @Test fun phoneLandscapeIsCompact() {
+    @Test fun phoneLandscapeDropsTheOverview() {
         val d = Dims.of(915, 412)
         assertFalse(d.tablet); assertTrue(d.landscape)
-        assertEquals(104.dp, d.posterW)
         assertFalse(d.heroOverview)
     }
 
@@ -40,13 +39,23 @@ class DimsTest {
         assertTrue(Dims.of(800, 1280).tablet)
         assertTrue(Dims.of(1280, 800).tablet)
         assertFalse(Dims.of(599, 1000).tablet)
+        assertTrue(Dims.of(800, 1280).posterH > Dims.of(412, 915).posterH)
     }
 
-    @Test fun postersAreTwoByThree() {
+    @Test fun cardAspectsMatchTheTv() {
         for ((w, h) in listOf(412 to 915, 915 to 412, 800 to 1280)) {
             val d = Dims.of(w, h)
-            assertEquals(d.posterW.value * 1.5f, d.posterH.value, 0.5f)
+            assertEquals(d.posterW.value * 1.5f, d.posterH.value, 1f)
+            assertEquals(d.landH.value * 16f / 9f, d.landW.value, 1f)
         }
+    }
+}
+
+class TvScaleTest {
+    @Test fun buttonsAndCardTextKeepTheTvRatio() {
+        // TV: button 38 dp tall with 13.5 sp text; card title 10.5 sp on a 114 dp card
+        assertEquals(45.6f, TvScale.dp(38f).value, 0.01f)
+        assertEquals(13.65f, TvScale.sp(10.5f).value, 0.01f)
     }
 }
 

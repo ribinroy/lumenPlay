@@ -27,6 +27,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.data.AppGraph
 import com.ribin.lumenplay.data.DevSeed
@@ -134,6 +135,7 @@ private fun DemoPlayer(item: MediaItem?, onExit: () -> Unit) {
                 Modifier.fillMaxSize())
         }
         var playing by remember { mutableStateOf(true) }
+        var zoom by remember { mutableStateOf(false) }
         PlayerChrome(
             ChromeState(
                 kind = item?.server?.kind ?: com.ribin.lumenplay.core.model.ServerKind.JELLYFIN,
@@ -143,9 +145,15 @@ private fun DemoPlayer(item: MediaItem?, onExit: () -> Unit) {
                 positionMs = item?.resumePositionMs?.takeIf { it > 0 } ?: 1_432_000L,
                 durationMs = item?.durationMs ?: 6_480_000L,
                 chapters = (1..6).map { com.ribin.lumenplay.core.playback.Chapter(null, it * 1_000_000L, it * 1_000_000L + 1_000_000L) },
-                audio = "English 7.1",
+                audio = "English" to "7.1",
+                tech = com.ribin.lumenplay.core.playback.TechLine(
+                    item?.server?.kind?.label() ?: "Jellyfin",
+                    com.ribin.lumenplay.core.playback.PlayMethod.DIRECT_PLAY, "4K HEVC", "HDR10",
+                ),
+                zoom = zoom,
             ),
-            onBack = onExit, onToggle = { playing = !playing }, onSeek = {}, onAudio = {}, onSubtitles = {}, onSleep = {}, pinned = true,
+            onBack = onExit, onToggle = { playing = !playing }, onSeek = {}, onAudio = {}, onSubtitles = {}, onSleep = {},
+            onZoom = { zoom = it }, pinned = true,
         )
         if (dims.tablet) Unit
     }

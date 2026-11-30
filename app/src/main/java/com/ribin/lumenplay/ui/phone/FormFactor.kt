@@ -49,9 +49,10 @@ enum class FormFactor { TV, PHONE;
 }
 
 /**
- * Phone / tablet sizes, from the web app's phone mode (tv/web/src/mobile/mode.ts,
- * styles/mobile/base.css): phone = short side < 600 dp (else tablet); portrait poster 2:3,
- * landscape card 16:9. Pure ([of]): JVM-tested.
+ * Phone / tablet sizes, from the TV's own card geometry (PosterCard: landscape 114 dp tall 16:9,
+ * poster 125 dp tall 2:3) scaled for touch: ×1.15 for landscape cards, ×1.3 for posters on a
+ * phone (so the TV's card text — also ×1.3 — keeps its proportion), ×1.45 / ×1.6 on a tablet.
+ * Phone = short side < 600 dp. Pure ([of]): JVM-tested.
  */
 @Immutable
 data class Dims(
@@ -63,23 +64,35 @@ data class Dims(
     val posterH: Dp,
     val landW: Dp,
     val landH: Dp,
-    /** Home hero text block; landscape phones get a one-line hero (no overview). */
+    /** The TV details block's overview line (off on a landscape phone: little height). */
     val heroOverview: Boolean,
-    /** Details backdrop height. */
+    /** Details backdrop height (portrait: art on top; landscape: art behind, right). */
     val backdropH: Dp,
 ) {
     companion object {
         const val PHONE_MAX_SHORT = 600
+        private const val TV_LAND_H = 114f
+        private const val TV_POSTER_H = 125f
 
         fun of(widthDp: Int, heightDp: Int): Dims {
             val tablet = minOf(widthDp, heightDp) >= PHONE_MAX_SHORT
             val landscape = widthDp > heightDp
-            return when {
-                tablet -> Dims(true, landscape, 28.dp, 16.dp, 144.dp, 216.dp, 296.dp, 166.dp, heroOverview = true, backdropH = if (landscape) 380.dp else 460.dp)
-                landscape -> Dims(false, true, 24.dp, 12.dp, 104.dp, 156.dp, 208.dp, 117.dp, heroOverview = false, backdropH = 240.dp)
-                // web: --m-lw 232 × 130 is the minimum; Continue Watching cards there are ~56 % of the width
-                else -> Dims(false, false, 16.dp, 12.dp, 112.dp, 168.dp, 232.dp, 130.dp, heroOverview = true, backdropH = 340.dp)
-            }
+            val kl = if (tablet) 1.45f else 1.15f
+            val kp = if (tablet) 1.6f else 1.3f
+            val landH = Math.round(TV_LAND_H * kl).toFloat()
+            val posterH = Math.round(TV_POSTER_H * kp).toFloat()
+            return Dims(
+                tablet = tablet,
+                landscape = landscape,
+                gutter = if (tablet) 32.dp else if (landscape) 24.dp else 18.dp,
+                cardGap = if (tablet) 16.dp else 12.dp,
+                posterW = Math.round(posterH * 2f / 3f).toFloat().dp,
+                posterH = posterH.dp,
+                landW = Math.round(landH * 16f / 9f).toFloat().dp,
+                landH = landH.dp,
+                heroOverview = !(landscape && !tablet),
+                backdropH = when { tablet && landscape -> 420.dp; tablet -> 480.dp; landscape -> 300.dp; else -> 320.dp },
+            )
         }
     }
 }

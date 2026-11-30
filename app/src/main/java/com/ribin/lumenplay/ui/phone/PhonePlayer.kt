@@ -2,16 +2,16 @@ package com.ribin.lumenplay.ui.phone
 
 import android.app.Activity
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,9 +43,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,7 +58,9 @@ import androidx.media3.common.Player
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.playback.Chapter
+import com.ribin.lumenplay.core.playback.PlayMethod
 import com.ribin.lumenplay.core.playback.SleepOption
+import com.ribin.lumenplay.core.playback.TechLine
 import com.ribin.lumenplay.core.playback.TrackPicker
 import com.ribin.lumenplay.ui.components.ServerMark
 import com.ribin.lumenplay.ui.components.Txt
@@ -66,10 +70,10 @@ import com.ribin.lumenplay.ui.player.PlayerViewModel
 import com.ribin.lumenplay.ui.settings.Spinner
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
-import androidx.compose.ui.text.font.FontWeight
+import com.ribin.lumenplay.ui.theme.TextShadowSoft
 import kotlinx.coroutines.delay
 
-/** What the touch chrome shows (stateless, so the demo / screenshots can draw it too). */
+/** What the touch OSD shows (stateless, so the demo / screenshots can draw it too). */
 data class ChromeState(
     val kind: ServerKind,
     val title: String,
@@ -78,18 +82,21 @@ data class ChromeState(
     val positionMs: Long,
     val durationMs: Long,
     val chapters: List<Chapter> = emptyList(),
-    val audio: String = "Audio",
-    val subtitles: String = "Off",
-    val sleep: String = "Sleep",
+    val audio: Pair<String, String?>? = null,
+    val subtitles: Pair<String, String?> = "Off" to null,
+    val sleep: String? = null,
+    val tech: TechLine? = null,
     val loading: Boolean = false,
+    val zoom: Boolean = false,
 )
 
 /**
- * The player on phones: the TV's PlayerViewModel (stream decisions, fallbacks, resume, progress
- * reports, tracks, sleep) and its video layer, under a touch chrome in the web phone mode's
- * style (styles/mobile/player.css): back + source + title on top, −10 / play / +30 in the
- * middle, the chapter scrubber and track pills at the bottom. Tap toggles it; it hides after
- * 3.5 s of playback. Landscape + immersive while open.
+ * The player on phones: the TV's PlayerViewModel and video layer under the TV's OSD adapted to
+ * touch (ui/player/PlayerOsd): title block top left with Back, clock · "ends at" top right,
+ * and the dark glass control panel rising from the bottom — chaptered scrubber, times, the
+ * audio / subtitle / sleep chips, the transport in the middle, the "Playing from …" line.
+ * Tap toggles it (hides after 3.5 s of playback); double-tap left / right skips; drag the
+ * scrubber; pinch out / in (or the Zoom chip) fills the screen / fits the whole picture.
  */
 @Composable
 fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
@@ -101,7 +108,7 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
     ImmersivePlayer()
     DisposableEffect(host) {
         host?.active = true
-        onDispose { host?.player = null; host?.active = false }
+        onDispose { host?.player = null; host?.active = false; host?.zoom = false }
     }
     LaunchedEffect(host, player) { host?.player = player }
     LaunchedEffect(host, vm.settings.subtitles) { host?.subtitles = vm.settings.subtitles }
@@ -137,6 +144,7 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
 
     var sheet by remember { mutableStateOf<String?>(null) }
     val item = ui.item
+    val episode = item?.type == com.ribin.lumenplay.core.model.MediaType.EPISODE
     val state = ChromeState(
         kind = item?.server?.kind ?: ServerKind.PLEX,
         title = ui.title,
@@ -145,10 +153,12 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
         positionMs = position,
         durationMs = vm.durationMs(),
         chapters = ui.chapters,
-        audio = ui.audio?.let { TrackPicker.audioLabel(it).let { (a, b) -> listOfNotNull(a, b).joinToString(" ") } } ?: "Audio",
-        subtitles = ui.subtitleTrack?.let { TrackPicker.subtitleLabel(it).first } ?: "Off",
-        sleep = if (ui.sleep == SleepOption.OFF) "Sleep" else ui.sleep.label(item?.type == com.ribin.lumenplay.core.model.MediaType.EPISODE),
+        audio = ui.audio?.let { TrackPicker.audioLabel(it) },
+        subtitles = ui.subtitleTrack?.let { TrackPicker.subtitleLabel(it) } ?: ("Off" to null),
+        sleep = if (ui.sleep == SleepOption.OFF) null else ui.sleep.label(episode),
+        tech = ui.tech,
         loading = ui.buffering || ui.phase == PlayerPhase.LOADING,
+        zoom = host?.zoom == true,
     )
     Box(Modifier.fillMaxSize()) {
         PlayerChrome(
@@ -159,19 +169,19 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
             onAudio = { sheet = "audio" },
             onSubtitles = { sheet = "subs" },
             onSleep = { sheet = "sleep" },
+            onZoom = { z -> host?.zoom = z },
             pinned = ui.phase != PlayerPhase.PLAYING || sheet != null,
         )
-        when (ui.phase) {
-            PlayerPhase.ERROR -> Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Txt(ui.error ?: "This video can't be played.", PT.Lead.copy(color = LumenColors.Text), maxLines = 4)
-                PillBtn("Back", Modifier.padding(top = 16.dp), onClick = onExit)
-            }
-            else -> Unit
+        if (ui.phase == PlayerPhase.ERROR) Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Txt(ui.error ?: "This video can't be played.", PT.Lead.copy(color = LumenColors.Text), maxLines = 4)
+            PillBtn("Back", Modifier.padding(top = 16.dp), onClick = onExit)
         }
         PhoneSheet(ui.phase == PlayerPhase.ASK_RESUME && ui.resumeAskMs != null, ui.title, onExit) {
             Txt("Resume from ${clock(ui.resumeAskMs ?: 0L)}?", PT.Lead, Modifier.padding(bottom = 18.dp))
-            PillBtn("Resume", Modifier.fillMaxWidth(), primary = true, onClick = { vm.answerResume(true) })
-            PillBtn("Start over", Modifier.fillMaxWidth().padding(top = 12.dp), onClick = { vm.answerResume(false) })
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PillBtn("Resume", primary = true, onClick = { vm.answerResume(true) })
+                PillBtn("Start over", onClick = { vm.answerResume(false) })
+            }
         }
         PhoneSheet(sheet == "audio", "Audio", { sheet = null }) {
             ui.audioTracks.forEach { t ->
@@ -187,9 +197,7 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
             }
         }
         PhoneSheet(sheet == "sleep", "Sleep timer", { sheet = null }) {
-            SleepOption.entries.forEach { o ->
-                OptionRow(o.label(item?.type == com.ribin.lumenplay.core.model.MediaType.EPISODE), null, o == ui.sleep) { vm.setSleep(o); sheet = null }
-            }
+            SleepOption.entries.forEach { o -> OptionRow(o.label(episode), null, o == ui.sleep) { vm.setSleep(o); sheet = null } }
         }
     }
 }
@@ -197,21 +205,24 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
 @Composable
 private fun OptionRow(title: String, detail: String?, selected: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.padding(top = 8.dp).fillMaxWidth().press(0.98f, onClick = onClick).height(54.dp)
-            .glass(14.dp, base = if (selected) Color(0x1A8FB9FF) else Color(0x0AFFFFFF)).padding(horizontal = 16.dp),
+        Modifier.padding(top = 8.dp).fillMaxWidth().press(0.98f, onClick = onClick).height(TvScale.dp(42f))
+            .glass(12.dp, base = if (selected) Color(0x1A8FB9FF) else Color(0x0AFFFFFF)).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Txt(title, PT.Button.copy(color = LumenColors.Text, fontSize = 15.sp))
+            Txt(title, PT.Button.copy(color = LumenColors.Text))
             detail?.let { Txt(it, PT.Small) }
         }
         if (selected) GlyphIcon(Glyph.CHECK, LumenColors.Accent, size = 18.dp)
     }
 }
 
+private val TitleShadow = androidx.compose.ui.graphics.Shadow(Color(0x99000000), Offset(0f, 2f), 18f)
+private val TimeStyle = LumenType.style(TvScale.sp(11f), FontWeight.Bold, Color(0xFFE6EAF2), shadow = TextShadowSoft)
+
 /**
- * The touch chrome, stateless. [pinned] keeps it up (paused, a sheet, loading); otherwise a tap
- * on the picture toggles it and it fades after 3.5 s.
+ * The TV OSD for touch, stateless. [pinned] keeps it up (paused, a sheet, loading); otherwise a
+ * tap on the picture toggles it and it fades after 3.5 s; the panel rises 12 dp as it appears.
  */
 @Composable
 fun PlayerChrome(
@@ -222,6 +233,7 @@ fun PlayerChrome(
     onAudio: () -> Unit,
     onSubtitles: () -> Unit,
     onSleep: () -> Unit,
+    onZoom: (Boolean) -> Unit = {},
     pinned: Boolean = false,
 ) {
     var visible by remember { mutableStateOf(true) }
@@ -231,57 +243,84 @@ fun PlayerChrome(
     LaunchedEffect(show, touchedAt, s.playing) {
         if (show && s.playing && !pinned && scrubMs == null) { delay(3500); visible = false }
     }
+    val shown by animateFloatAsState(if (show) 1f else 0f, tween(if (show) 160 else 220), label = "osd")
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000L - now % 1000L) } }
+    val ctx = LocalContext.current
+    val timeFmt = remember(ctx) { android.text.format.DateFormat.getTimeFormat(ctx) }
     Box(
-        Modifier.fillMaxSize().pointerInput(Unit) {
-            detectTapGestures(
-                onTap = { visible = !visible; touchedAt = System.nanoTime() },
-                onDoubleTap = { o ->
-                    // double tap: left third −10 s, right third +30 s (the TV remote's steps)
-                    val third = size.width / 3f
-                    if (o.x < third) onSeek((s.positionMs - 10_000).coerceAtLeast(0)) else if (o.x > 2 * third) onSeek(s.positionMs + 30_000)
-                    touchedAt = System.nanoTime()
-                },
-            )
-        },
+        Modifier.fillMaxSize()
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { visible = !visible; touchedAt = System.nanoTime() },
+                    onDoubleTap = { o ->
+                        val third = size.width / 3f
+                        if (o.x < third) onSeek((s.positionMs - 10_000).coerceAtLeast(0)) else if (o.x > 2 * third) onSeek(s.positionMs + 30_000)
+                        touchedAt = System.nanoTime()
+                    },
+                )
+            }
+            .pointerInput(s.zoom) {
+                // pinch: out = fill the screen, in = the whole picture
+                detectTransformGestures { _, _, zoom, _ ->
+                    if (zoom > 1.08f && !s.zoom) onZoom(true) else if (zoom < 0.92f && s.zoom) onZoom(false)
+                }
+            },
     ) {
-        if (s.loading) Spinner(Modifier.align(Alignment.Center), size = 40.dp)
-        AnimatedVisibility(show, enter = fadeIn(tween(160)), exit = fadeOut(tween(220))) {
-            Box(Modifier.fillMaxSize()) {
-                Box(Modifier.fillMaxWidth().height(140.dp).background(Brush.verticalGradient(listOf(Color(0xB3000000), Color.Transparent))))
-                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(170.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))))
-                Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    // top: back · source + title
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircleBtn(onClick = onBack) { GlyphIcon(Glyph.BACK, LumenColors.Text, size = 22.dp) }
-                        Column(Modifier.padding(start = 14.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                ServerMark(s.kind, size = 13.dp)
-                                Txt(s.kind.label().uppercase(), PT.Source.copy(fontSize = 12.sp, letterSpacing = 2.sp), Modifier.padding(start = 6.dp))
-                            }
-                            Txt(s.title, PT.PaneTitle.copy(fontSize = 22.sp))
-                            s.sub?.let { Txt(it, PT.Small.copy(fontSize = 14.sp, color = LumenColors.Muted)) }
-                        }
-                    }
-                    // centre: −10 · play/pause · +30
-                    Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(40.dp)) {
-                        RoundGlyph(Glyph.BACK10, 56.dp) { onSeek((s.positionMs - 10_000).coerceAtLeast(0)); touchedAt = System.nanoTime() }
-                        RoundGlyph(if (s.playing) Glyph.PAUSE else Glyph.PLAY, 76.dp, strong = true) { onToggle(); touchedAt = System.nanoTime() }
-                        RoundGlyph(Glyph.FWD30, 56.dp) { onSeek(s.positionMs + 30_000); touchedAt = System.nanoTime() }
-                    }
-                    // bottom: time · scrubber · remaining, then the pills
-                    Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
+        if (s.loading) Spinner(Modifier.align(Alignment.Center), size = 36.dp)
+        if (shown > 0.001f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown }) {
+            // TV gradients: top 150, bottom 170 (canvas dp)
+            Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(Color(0xB8000000), Color.Transparent))))
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(190.dp).background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color(0x8C000000))))
+            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+                // title block (TV: source mark + label, 22 sp ExtraBold title, 12 sp subtitle) with Back
+                Row(Modifier.padding(start = 16.dp, top = 12.dp), verticalAlignment = Alignment.Top) {
+                    CircleBtn(onClick = onBack) { GlyphIcon(Glyph.BACK, LumenColors.Text, size = 20.dp) }
+                    Column(Modifier.padding(start = 14.dp, top = 2.dp).widthIn(max = 560.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            val shown = scrubMs ?: s.positionMs
-                            Txt(clock(shown), TimeStyle, Modifier.width(64.dp))
-                            Scrubber(shown, s.durationMs, s.chapters, Modifier.weight(1f).padding(horizontal = 10.dp),
-                                onScrub = { scrubMs = it }, onRelease = { ms -> scrubMs = null; onSeek(ms); touchedAt = System.nanoTime() })
-                            Txt("−" + clock((s.durationMs - shown).coerceAtLeast(0)), TimeStyle)
+                            ServerMark(s.kind, size = 11.dp)
+                            Txt(s.kind.label().uppercase(), PT.Source, Modifier.padding(start = 6.dp))
                         }
-                        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            PillBtn(s.audio, height = 44.dp, style = PT.Button.copy(color = LumenColors.Text, fontSize = 15.sp), leading = { GlyphIcon(Glyph.AUDIO, LumenColors.Text, size = 18.dp) }, onClick = onAudio)
-                            PillBtn(s.subtitles, height = 44.dp, style = PT.Button.copy(color = LumenColors.Text, fontSize = 15.sp), leading = { GlyphIcon(Glyph.SUBS, LumenColors.Text, size = 18.dp) }, onClick = onSubtitles)
-                            PillBtn(s.sleep, height = 44.dp, style = PT.Button.copy(color = LumenColors.Text, fontSize = 15.sp), onClick = onSleep)
-                        }
+                        Txt(s.title, LumenType.style(TvScale.sp(19f), FontWeight.ExtraBold, Color.White, letterSpacing = (-0.2).sp, shadow = TitleShadow), Modifier.padding(top = 3.dp))
+                        s.sub?.let { Txt(it, LumenType.style(TvScale.sp(10.5f), FontWeight.SemiBold, Color(0xC7EEF1F6), shadow = TextShadowSoft), Modifier.padding(top = 2.dp)) }
+                    }
+                }
+                // clock · ends at (TV top right)
+                Row(Modifier.align(Alignment.TopEnd).padding(end = 20.dp, top = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Txt(timeFmt.format(java.util.Date(now)), LumenType.style(TvScale.sp(12f), FontWeight.Medium, LumenColors.Text2, shadow = TextShadowSoft))
+                    if (s.durationMs > 0) Txt(
+                        "  · ends ${timeFmt.format(java.util.Date(now + (s.durationMs - s.positionMs).coerceAtLeast(0)))}",
+                        LumenType.style(TvScale.sp(10f), FontWeight.Medium, LumenColors.Text2.copy(alpha = 0.6f), shadow = TextShadowSoft),
+                    )
+                }
+                // the transport in the middle of the picture on a phone (thumb reach)
+                Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(36.dp)) {
+                    RoundIcon(Glyph.BACK10, "10", big = false) { onSeek((s.positionMs - 10_000).coerceAtLeast(0)); touchedAt = System.nanoTime() }
+                    RoundIcon(if (s.playing) Glyph.PAUSE else Glyph.PLAY, null, big = true) { onToggle(); touchedAt = System.nanoTime() }
+                    RoundIcon(Glyph.FWD30, "30", big = false) { onSeek(s.positionMs + 30_000); touchedAt = System.nanoTime() }
+                }
+                // the TV control panel: dark glass rising from the bottom edge
+                Column(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 12.dp)
+                        .graphicsLayer { translationY = (1f - shown) * 12.dp.toPx() }
+                        .background(Brush.verticalGradient(listOf(Color(0xC20B0E15), Color(0xEB06080D))), RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
+                        .border(1.dp, Brush.verticalGradient(0f to Color(0x2EFFFFFF), 0.45f to Color(0x0AFFFFFF), 0.8f to Color.Transparent), RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
+                        .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 12.dp),
+                ) {
+                    val shownMs = scrubMs ?: s.positionMs
+                    Scrubber(shownMs, s.durationMs, s.chapters, Modifier.fillMaxWidth(),
+                        onScrub = { scrubMs = it }, onRelease = { ms -> scrubMs = null; onSeek(ms); touchedAt = System.nanoTime() })
+                    Row(Modifier.fillMaxWidth()) {
+                        Txt(clock(shownMs), TimeStyle)
+                        Box(Modifier.weight(1f))
+                        Txt("−" + clock((s.durationMs - shownMs).coerceAtLeast(0)), TimeStyle)
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        s.audio?.let { OsdChip(Glyph.AUDIO, it.first, it.second, onClick = onAudio) }
+                        OsdChip(Glyph.SUBS, s.subtitles.first, s.subtitles.second, onClick = onSubtitles)
+                        OsdChip(Glyph.MOON, s.sleep ?: "Sleep", null, accent = s.sleep != null, onClick = onSleep)
+                        OsdChip(Glyph.ZOOM, if (s.zoom) "Fill" else "Fit", null, accent = s.zoom) { onZoom(!s.zoom) }
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { s.tech?.let { Tech(it, s.kind) } }
                     }
                 }
             }
@@ -289,36 +328,64 @@ fun PlayerChrome(
     }
 }
 
-private val TimeStyle = LumenType.style(15.sp, FontWeight.Bold, Color(0xFFE6EAF2))
-
+/** TV `.pc` chip: 30 dp glass pill, glyph + label (+ a muted tag), at phone scale. */
 @Composable
-private fun RoundGlyph(g: Glyph, size: Dp, strong: Boolean = false, onClick: () -> Unit) {
-    Box(
-        Modifier.press(0.9f, onClick = onClick).size(size)
-            .background(if (strong) Color(0x33FFFFFF) else Color(0x40000000), CircleShape)
-            .border(1.5.dp, if (strong) Color(0x40FFFFFF) else Color.Transparent, CircleShape),
-        contentAlignment = Alignment.Center,
+private fun OsdChip(glyph: Glyph, label: String, tag: String?, accent: Boolean = false, onClick: () -> Unit) {
+    val fg = if (accent) LumenColors.Accent else Color(0xFFEEF1F6)
+    val shape = RoundedCornerShape(TvScale.dp(15f))
+    Row(
+        Modifier.press(0.95f, onClick = onClick).height(TvScale.dp(30f)).background(Color(0x14FFFFFF), shape).border(1.dp, Color(0x1AFFFFFF), shape)
+            .padding(start = 11.dp, end = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        GlyphIcon(g, Color.White, size = size * 0.46f, stroke = 2.4.dp)
-        // the seconds inside the arrow, as on the web player's −10 / +30 buttons
-        when (g) {
-            Glyph.BACK10 -> Txt("10", LumenType.style(9.sp, FontWeight.ExtraBold, Color.White))
-            Glyph.FWD30 -> Txt("30", LumenType.style(9.sp, FontWeight.ExtraBold, Color.White))
-            else -> Unit
-        }
+        GlyphIcon(glyph, fg.copy(alpha = 0.85f), size = TvScale.dp(13f), stroke = 1.8.dp)
+        Txt(label, LumenType.style(TvScale.sp(10.5f), FontWeight.Bold, fg), Modifier.widthIn(max = 120.dp))
+        if (tag != null) Txt(tag, LumenType.style(TvScale.sp(10.5f), FontWeight.SemiBold, Color(0xF2AEB6C4)))
     }
 }
 
-/**
- * The chapter scrubber (web `.osd-bar` in phone mode): the track is split into one segment per
- * chapter; drag anywhere to scrub (one real seek on release), tap to jump.
- */
+/** TV transport button (`.ib` / `.ib.big`: 36 / 44 dp) at phone scale; the big one is glass. */
+@Composable
+private fun RoundIcon(g: Glyph, number: String?, big: Boolean, onClick: () -> Unit) {
+    val size: Dp = TvScale.dp(if (big) 48f else 40f)
+    Box(
+        Modifier.press(0.9f, onClick = onClick).size(size)
+            .background(if (big) Color(0x33FFFFFF) else Color(0x33000000), CircleShape)
+            .then(if (big) Modifier.border(1.dp, Color(0x3DFFFFFF), CircleShape) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        GlyphIcon(g, Color.White, size = size * 0.46f, stroke = 2.2.dp)
+        if (number != null) Txt(number, LumenType.style(8.sp, FontWeight.ExtraBold, Color.White))
+    }
+}
+
+/** "Playing from Plex · Direct Play · 4K HEVC · HDR10" (the TV's tech line). */
+@Composable
+private fun Tech(t: TechLine, kind: ServerKind) {
+    val muted = LumenType.style(TvScale.sp(9.5f), FontWeight.SemiBold, Color(0xE6AEB6C4))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        ServerMark(kind, size = 11.dp)
+        Txt("  Playing from ", muted)
+        Txt(t.server, muted.copy(color = Color(0xFFEEF1F6), fontWeight = FontWeight.Bold))
+        Txt("  ·  ", muted)
+        val methodColor = when (t.method) {
+            PlayMethod.DIRECT_PLAY -> LumenColors.On
+            PlayMethod.DIRECT_STREAM -> LumenColors.Accent
+            PlayMethod.TRANSCODE -> Color(0xFFE5B45C)
+        }
+        Txt(t.method.label, muted.copy(color = methodColor, fontWeight = FontWeight.Bold))
+        listOfNotNull(t.video, t.hdr).forEach { Txt(" · $it", muted) }
+    }
+}
+
+/** The TV's chaptered scrubber (played white, track 25 % white, knob): drag to scrub, tap to jump. */
 @Composable
 private fun Scrubber(posMs: Long, durMs: Long, chapters: List<Chapter>, modifier: Modifier, onScrub: (Long) -> Unit, onRelease: (Long) -> Unit) {
     var last by remember { mutableLongStateOf(0L) }
     fun at(x: Float, w: Int) = if (durMs <= 0 || w <= 0) 0L else ((x / w).coerceIn(0f, 1f) * durMs).toLong().coerceAtMost((durMs - 1000).coerceAtLeast(0))
     Canvas(
-        modifier.height(36.dp)
+        modifier.height(30.dp)
             .pointerInput(durMs) {
                 detectHorizontalDragGestures(
                     onDragStart = { o -> last = at(o.x, size.width); onScrub(last) },
@@ -329,10 +396,10 @@ private fun Scrubber(posMs: Long, durMs: Long, chapters: List<Chapter>, modifier
             }
             .pointerInput(durMs) { detectTapGestures { o -> onRelease(at(o.x, size.width)) } },
     ) {
-        val h = 5.dp.toPx()
+        val h = 4.dp.toPx()
         val y = size.height / 2 - h / 2
         val f = if (durMs > 0) (posMs.toFloat() / durMs).coerceIn(0f, 1f) else 0f
-        val gap = 6.dp.toPx()
+        val gap = 4.dp.toPx()
         val bounds = chapters.filter { durMs > 0 && it.startMs in 1 until durMs }.map { it.startMs.toFloat() / durMs }
         val edges = (listOf(0f) + bounds + listOf(1f)).distinct().sorted()
         for (i in 0 until edges.size - 1) {
@@ -343,9 +410,7 @@ private fun Scrubber(posMs: Long, durMs: Long, chapters: List<Chapter>, modifier
             val fx = f * size.width
             if (fx > x0) drawRoundRect(Color.White, Offset(x0, y), Size(minOf(fx, x1) - x0, h), CornerRadius(h / 2))
         }
-        val cx = f * size.width
-        drawCircle(Color(0x40FFFFFF), 14.dp.toPx(), Offset(cx, size.height / 2))
-        drawCircle(Color.White, 9.dp.toPx(), Offset(cx, size.height / 2))
+        drawCircle(Color.White, 7.dp.toPx(), Offset(f * size.width, size.height / 2))
     }
 }
 

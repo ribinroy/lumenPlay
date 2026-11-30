@@ -59,33 +59,53 @@ import com.ribin.lumenplay.ui.theme.LumenType
  * touch instead of focus: a press dips the element, a tap acts.
  */
 
-/** Phone type scale (web phone mode). */
+/**
+ * The TV design, sized for a phone: [BOX] scales TV canvas dp (buttons, cards, chips) and
+ * [TEXT] scales TV type (LumenType sp), so a phone keeps the TV's proportions — compact
+ * buttons, readable card text — at touch size. (The TV canvas renders 960 dp across a TV; a
+ * phone is ~412 dp across and held closer, hence the gentle up-scale.)
+ */
+object TvScale {
+    const val BOX = 1.2f
+    const val TEXT = 1.3f
+    fun dp(tv: Float) = (tv * BOX).dp
+    fun sp(tv: Float) = (tv * TEXT).sp
+}
+
+/** Phone type: the TV's LumenType sizes × [TvScale.TEXT] (headings capped for a narrow screen). */
 object PT {
-    private fun s(size: Float, w: FontWeight, c: Color, ls: Float = 0f, lh: Float = 0f) =
+    private fun s(tv: Float, w: FontWeight, c: Color, ls: Float = 0f, lh: Float = 0f) =
+        LumenType.style(TvScale.sp(tv), w, c, letterSpacing = (ls * TvScale.TEXT).sp, lineHeight = if (lh > 0f) TvScale.sp(lh) else androidx.compose.ui.unit.TextUnit.Unspecified)
+    private fun f(size: Float, w: FontWeight, c: Color, ls: Float = 0f, lh: Float = 0f) =
         LumenType.style(size.sp, w, c, letterSpacing = ls.sp, lineHeight = if (lh > 0f) lh.sp else androidx.compose.ui.unit.TextUnit.Unspecified)
 
-    val Eyebrow = s(12f, FontWeight.Bold, LumenColors.Accent, ls = 1.8f)
-    val H1 = s(32f, FontWeight.ExtraBold, LumenColors.Text, ls = -0.6f, lh = 38f)
-    val H2 = s(26f, FontWeight.ExtraBold, LumenColors.Text, ls = -0.4f, lh = 32f)
-    val Lead = s(15f, FontWeight.Medium, LumenColors.Muted, lh = 22f)
-    val Body = s(14f, FontWeight.Medium, LumenColors.Muted, lh = 20f)
-    val OptTitle = s(18f, FontWeight.ExtraBold, LumenColors.Text, ls = -0.2f)
-    val OptText = s(13.5f, FontWeight.Medium, LumenColors.Muted, lh = 19f)
-    val PaneTitle = s(20f, FontWeight.ExtraBold, LumenColors.Text)
-    val PaneSub = s(13f, FontWeight.Medium, LumenColors.Muted2)
-    val Label = s(11f, FontWeight.Bold, Color(0xB3AEB6C4), ls = 2f)
-    val Instr = s(14.5f, FontWeight.Medium, LumenColors.Muted, lh = 21f)
-    val Waiting = s(14f, FontWeight.Medium, LumenColors.Text2)
-    val Small = s(13f, FontWeight.SemiBold, LumenColors.Muted2)
-    val Button = s(16f, FontWeight.Bold, Color(0xFFE6EAF2))
-    val RowHead = s(17f, FontWeight.Bold, LumenColors.Text, ls = 0.2f)
-    val RowSub = s(13f, FontWeight.SemiBold, Color(0xCCAEB6C4))
-    val Source = s(11f, FontWeight.Bold, LumenColors.Accent, ls = 1.6f)
-    val HeroTitle = s(28f, FontWeight.ExtraBold, LumenColors.Text, ls = -0.4f, lh = 36f)
-    val HeroMeta = s(14f, FontWeight.Medium, LumenColors.Muted, lh = 20f)
-    val CardTitle = s(13f, FontWeight.Bold, LumenColors.Text)
-    val CardSub = s(11f, FontWeight.SemiBold, Color(0xB8FFFFFF))
-    val Chip = s(10f, FontWeight.Bold, Color(0xFFDDE3EE), ls = 0.6f)
+    // onboarding (TV: eyebrow 10, h1 ~40 — capped at 32 on a phone)
+    val Eyebrow = s(10f, FontWeight.Bold, LumenColors.Accent, ls = 1.2f)
+    val H1 = f(32f, FontWeight.ExtraBold, LumenColors.Text, ls = -0.6f, lh = 38f)
+    val H2 = f(26f, FontWeight.ExtraBold, LumenColors.Text, ls = -0.4f, lh = 32f)
+    val Lead = s(11.5f, FontWeight.Medium, LumenColors.Muted, lh = 17f)
+    val Body = s(10.5f, FontWeight.Medium, LumenColors.Muted, lh = 15f)
+    val OptTitle = s(14f, FontWeight.ExtraBold, LumenColors.Text, ls = -0.2f)
+    val OptText = s(10f, FontWeight.Medium, LumenColors.Muted, lh = 14.5f)
+    val PaneTitle = s(14f, FontWeight.ExtraBold, LumenColors.Text)
+    val PaneSub = s(9.5f, FontWeight.Medium, LumenColors.Muted2)
+    val Label = s(8.5f, FontWeight.Bold, Color(0xB3AEB6C4), ls = 1.4f)
+    val Instr = s(10.5f, FontWeight.Medium, LumenColors.Muted, lh = 15f)
+    val Waiting = s(10f, FontWeight.Medium, LumenColors.Text2)
+    val Small = s(9.5f, FontWeight.SemiBold, LumenColors.Muted2)
+    /** TV `LumenType.Button` (13.5). */
+    val Button = s(12f, FontWeight.Bold, Color(0xFFE6EAF2))
+    // Home / Details (TV LumenType)
+    val RowHead = s(12.5f, FontWeight.Bold, LumenColors.Text, ls = 0.2f)
+    val RowSub = s(11f, FontWeight.SemiBold, LumenColors.Muted)
+    val Source = s(10f, FontWeight.Bold, LumenColors.Accent, ls = 1.2f)
+    val HeroTitle = f(30f, FontWeight.ExtraBold, LumenColors.Text, ls = -0.4f, lh = 36f)
+    val HeroMeta = s(11f, FontWeight.Medium, LumenColors.Muted)
+    val Overview = s(10.5f, FontWeight.Medium, Color(0xD1AEB6C4), lh = 15f)
+    val CardTitle = s(10.5f, FontWeight.Bold, LumenColors.Text)
+    val CardSub = s(8.5f, FontWeight.SemiBold, Color(0xB8FFFFFF))
+    val Chip = s(8.5f, FontWeight.Bold, Color(0xFFDDE3EE), ls = 0.5f)
+    val Nav = s(11f, FontWeight.SemiBold, LumenColors.Text2, ls = 0.1f)
 }
 
 /** Touch press feedback (the web's `:active` scale) + tap, no ripple. */
@@ -140,45 +160,49 @@ fun Modifier.glass(
     }
     .rim(radius)
 
-/** `.pill-btn` — glass pill, accent label; [primary] = white with dark text. */
+/**
+ * The TV's button (`LumenButton`: 38 dp tall, radius 10, 1 dp rim, Manrope bold 13.5) at phone
+ * scale. [primary] is the TV's focused look (white, dark text) — on touch the main action
+ * stays lit; [accent] = the accent label of the TV's `.pill-btn` (links).
+ */
 @Composable
 fun PillBtn(
     text: String,
     modifier: Modifier = Modifier,
     primary: Boolean = false,
-    height: Dp = 52.dp,
+    accent: Boolean = false,
     enabled: Boolean = true,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
-    style: TextStyle = PT.Button,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(height * 0.33f)
+    val h = TvScale.dp(38f)
+    val shape = RoundedCornerShape(TvScale.dp(10f))
     Row(
         modifier
             .press(0.96f, enabled, onClick)
-            .defaultMinSize(minHeight = height)
-            .then(if (primary) Modifier.background(Color.White, shape) else Modifier.backdropBlur(shape).background(Color(0x14FFFFFF), shape).rim(height * 0.33f))
+            .height(h)
+            .then(
+                if (primary) Modifier.background(Color.White, shape)
+                else Modifier.backdropBlur(shape).background(Color(0x14FFFFFF), shape).border(1.dp, LumenColors.Border, shape),
+            )
             .graphicsLayer { alpha = if (enabled) 1f else 0.5f }
-            .padding(horizontal = 22.dp),
+            .padding(horizontal = TvScale.dp(18f)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
     ) {
-        leading?.let { it(); androidx.compose.foundation.layout.Spacer(Modifier.size(10.dp)) }
-        Txt(text, style.copy(color = if (primary) LumenColors.OnLight else if (style == PT.Button) LumenColors.Accent else style.color))
-        trailing?.let { androidx.compose.foundation.layout.Spacer(Modifier.size(10.dp)); it() }
+        leading?.let { it(); androidx.compose.foundation.layout.Spacer(Modifier.size(TvScale.dp(8f))) }
+        Txt(text, PT.Button.copy(color = when { primary -> LumenColors.OnLight; accent -> LumenColors.Accent; else -> Color(0xFFE6EAF2) }))
+        trailing?.let { androidx.compose.foundation.layout.Spacer(Modifier.size(TvScale.dp(8f))); it() }
     }
 }
 
-/** `.lumen-btn` — the page buttons (neutral glass; [primary] = white). */
-@Composable
-fun LumenBtn(text: String, modifier: Modifier = Modifier, primary: Boolean = false, onClick: () -> Unit) {
-    PillBtn(text, modifier, primary = primary, height = 56.dp, style = PT.Button.copy(color = Color(0xFFE6EAF2)), onClick = onClick)
-}
+/** The icon colour for content inside a [PillBtn]. */
+fun pillFg(primary: Boolean, accent: Boolean = false) = when { primary -> LumenColors.OnLight; accent -> LumenColors.Accent; else -> Color(0xFFE6EAF2) }
 
-/** Round glass icon button (Back, fullscreen): 48 dp, dark glass with the rim. */
+/** Round glass icon button (Back): TV round-button size at phone scale, dark glass with the rim. */
 @Composable
-fun CircleBtn(modifier: Modifier = Modifier, size: Dp = 48.dp, onClick: () -> Unit, glyph: @Composable () -> Unit) {
+fun CircleBtn(modifier: Modifier = Modifier, size: Dp = 44.dp, onClick: () -> Unit, glyph: @Composable () -> Unit) {
     Box(
         modifier.press(0.92f, onClick = onClick).size(size)
             .backdropBlur(CircleShape, 16.dp, LocalScreenBackdrop.current)
@@ -188,7 +212,7 @@ fun CircleBtn(modifier: Modifier = Modifier, size: Dp = 48.dp, onClick: () -> Un
 }
 
 /** Line glyphs drawn like the web's SVG icons (2 px strokes, round caps). */
-enum class Glyph { BACK, CHEVRON, CHEVRON_DOWN, EXTERNAL, PLAY, PAUSE, REPLAY, BACK10, FWD30, KEY, CHECK, CLOSE, AUDIO, SUBS }
+enum class Glyph { BACK, CHEVRON, CHEVRON_DOWN, EXTERNAL, PLAY, PAUSE, REPLAY, BACK10, FWD30, KEY, CHECK, CLOSE, AUDIO, SUBS, MOON, ZOOM }
 
 @Composable
 fun GlyphIcon(g: Glyph, color: Color, modifier: Modifier = Modifier, size: Dp = 20.dp, stroke: Dp = 2.2.dp) {
@@ -230,6 +254,16 @@ fun GlyphIcon(g: Glyph, color: Color, modifier: Modifier = Modifier, size: Dp = 
                 drawCircle(color, 4f * u, Offset(8f * u, 12f * u), style = st)
                 line(12f, 12f, 20f, 12f, 20f, 15f); line(17f, 12f, 17f, 14.5f)
             }
+            Glyph.MOON -> {
+                val p = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(19f * u, 14.5f * u)
+                    cubicTo(14f * u, 16.5f * u, 8f * u, 12f * u, 10f * u, 5f * u)
+                    cubicTo(5.5f * u, 6.5f * u, 3.5f * u, 12.5f * u, 7f * u, 16.5f * u)
+                    cubicTo(10.5f * u, 20.5f * u, 16.5f * u, 19.5f * u, 19f * u, 14.5f * u); close()
+                }
+                drawPath(p, color, style = st)
+            }
+            Glyph.ZOOM -> { line(4f, 9f, 4f, 4f, 9f, 4f); line(15f, 4f, 20f, 4f, 20f, 9f); line(20f, 15f, 20f, 20f, 15f, 20f); line(9f, 20f, 4f, 20f, 4f, 15f) }
             Glyph.AUDIO -> { line(6f, 9f, 6f, 15f); line(10f, 5f, 10f, 19f); line(14f, 8f, 14f, 16f); line(18f, 10.5f, 18f, 13.5f) }
             Glyph.SUBS -> {
                 drawRoundRect(color, Offset(3.5f * u, 5.5f * u), androidx.compose.ui.geometry.Size(17f * u, 13f * u), CornerRadius(3f * u), style = st)

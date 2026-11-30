@@ -157,7 +157,8 @@ private fun PhoneSignIn(vm: SignInModel, onDone: () -> Unit) {
     val ctx = LocalContext.current
     val tint = when {
         jf is CodeState.Success || plex is CodeState.Success -> LumenColors.On
-        else -> LumenColors.Plex
+        // a deeper amber than the mark: the cover-scaled glow reads brighter on a tall phone than on the TV
+        else -> androidx.compose.ui.graphics.lerp(LumenColors.Plex, Color.Black, 0.35f)
     }
     // a password sign-in that worked closes its sheet (the pane shows the success)
     LaunchedEffect(jf) { if (jf is CodeState.Success && sheet == Sheet.JF_PASSWORD) sheet = Sheet.NONE }
@@ -186,13 +187,13 @@ private fun PhoneSignIn(vm: SignInModel, onDone: () -> Unit) {
         // fixed header: the logo over a fading band (the page scrolls under it)
         Box(
             Modifier.fillMaxWidth()
-                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xF205070D), Color(0xB305070D), Color.Transparent)))
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color(0xFA05070D), 0.7f to Color(0xD905070D), 1f to Color.Transparent))
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Top))
                 .height(64.dp),
         ) {
             Image(
                 painterResource(R.drawable.logo_mark), contentDescription = "LumenPlay",
-                modifier = Modifier.padding(start = 16.dp).align(Alignment.CenterStart).size(36.dp),
+                modifier = Modifier.padding(start = 16.dp).align(Alignment.CenterStart).size(TvScale.dp(26f)),
             )
         }
         Sheets(sheet, { sheet = it }, vm, discovery, onEmbyDone = onDone)
@@ -204,63 +205,65 @@ private const val PLEX_LINK = "https://plex.tv/link"
 
 // ── Welcome ────────────────────────────────────────────────────────────────────────────
 
+/** The TV Welcome: eyebrow, heading, lead, the three connect cards (TV `.opt`), the foot line. */
 @Composable
 private fun Welcome(onPick: (ServerKind) -> Unit) {
+    val dims = rememberDims()
     Column(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp).padding(top = 64.dp, bottom = 24.dp),
+            .padding(horizontal = dims.gutter).padding(top = 72.dp, bottom = 24.dp),
     ) {
-        // heading + cards stay together, a little above the middle of a tall screen
-        Spacer(Modifier.weight(0.45f))
-        Column(Modifier.widthIn(max = 640.dp)) {
-            Txt("WELCOME TO LUMENPLAY", PT.Eyebrow)
-            Txt("Connect your libraries", PT.H1, Modifier.padding(top = 8.dp), maxLines = 2)
-            Txt(
-                "Sign in to Plex, Jellyfin or Emby — or all three. Everything lands in one Home, with one player.",
-                PT.Lead, Modifier.padding(top = 10.dp), maxLines = 4,
-            )
+        Txt("WELCOME TO LUMEN PLAY", PT.Eyebrow)
+        Txt("Connect your libraries", PT.H1, Modifier.padding(top = 10.dp), maxLines = 2)
+        Txt("Sign in to Plex, Jellyfin or Emby — or all three. Everything lands in one Home, with one player.", PT.Lead, Modifier.padding(top = 10.dp), maxLines = 4)
+        Spacer(Modifier.height(26.dp))
+        val cards: @Composable (Modifier) -> Unit = { m ->
+            OptCard(ServerKind.PLEX, "Connect Plex", "Enter a short code at plex.tv/link — no password typed here.", onPick, m)
+            OptCard(ServerKind.JELLYFIN, "Connect Jellyfin", "Approve a Quick Connect code from any signed-in device, or use a password.", onPick, m)
+            OptCard(ServerKind.EMBY, "Connect Emby", "Sign in once with your Emby user — the password isn't kept.", onPick, m)
         }
-        Spacer(Modifier.height(28.dp))
-        Column(Modifier.widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            OptCard(ServerKind.PLEX, "Connect Plex", "Enter a short code at plex.tv/link — no password typed here.", onPick)
-            OptCard(ServerKind.JELLYFIN, "Connect Jellyfin", "Approve a Quick Connect code from any signed-in device, or use a password.", onPick)
-            OptCard(ServerKind.EMBY, "Connect Emby", "Sign in once with your Emby user — the password isn't kept.", onPick)
-        }
+        // side by side like the TV when there is room (landscape / tablets), else stacked
+        if (dims.landscape || dims.tablet) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { cards(Modifier.weight(1f)) }
+        else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { cards(Modifier.fillMaxWidth()) }
         val foot = buildAnnotatedString {
             append("Connect one now and add the others any time in ")
             withStyle(SpanStyle(color = LumenColors.Text, fontWeight = FontWeight.Bold)) { append("Settings → Servers") }
             append(".")
         }
-        BasicText(foot, Modifier.padding(top = 20.dp, start = 2.dp), style = PT.Body)
-        Spacer(Modifier.weight(1f))
+        BasicText(foot, Modifier.padding(top = 20.dp), style = PT.Body)
     }
 }
 
-/** `.opt` — mark tile | title + text | white go circle; the server's glow from the right. */
+/**
+ * TV `.opt`: glass card with the server's radial glow (top right), the mark tile top left,
+ * the white go circle top right, then the title and text at the bottom.
+ */
 @Composable
-private fun OptCard(kind: ServerKind, title: String, text: String, onPick: (ServerKind) -> Unit) {
-    Row(
-        Modifier
+private fun OptCard(kind: ServerKind, title: String, text: String, onPick: (ServerKind) -> Unit, modifier: Modifier) {
+    Column(
+        modifier
             .press(0.98f) { onPick(kind) }
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 92.dp)
-            .glass(20.dp, tintOf(kind), glowRadius = 260.dp, glowX = 0.82f, glowY = 40.dp, strength = 0.38f, base = Color(0x0FFFFFFF), under = Color(0xDB0B0E15))
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .glass(TvScale.dp(16f), tintOf(kind), glowRadius = 150.dp, glowX = 0.78f, glowY = 34.dp, strength = 0.38f, base = Color(0x0FFFFFFF), under = Color(0xDB0B0E15))
+            .padding(TvScale.dp(16f)),
     ) {
-        MarkTile(kind, size = 48.dp)
-        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-            Txt(title, PT.OptTitle)
-            Txt(text, PT.OptText, Modifier.padding(top = 2.dp), maxLines = 3)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MarkTile(kind, size = TvScale.dp(30f))
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.size(TvScale.dp(26f)).background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
+                GlyphIcon(Glyph.CHEVRON, LumenColors.OnLight, size = 14.dp, stroke = 2.6.dp)
+            }
         }
-        Box(Modifier.size(32.dp).background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
-            GlyphIcon(Glyph.CHEVRON, LumenColors.OnLight, size = 16.dp, stroke = 2.6.dp)
-        }
+        Txt(title, PT.OptTitle, Modifier.padding(top = TvScale.dp(14f)))
+        Txt(text, PT.OptText, Modifier.padding(top = 3.dp), maxLines = 3)
     }
 }
 
 // ── the code page ──────────────────────────────────────────────────────────────────────
 
+/**
+ * The TV code page: heading, the Plex and Jellyfin panes (stacked on a phone held upright,
+ * side by side otherwise), then the TV's button row — Get new codes, Use a password, Back.
+ */
 @Composable
 private fun CodesPage(
     plex: CodeState,
@@ -274,55 +277,57 @@ private fun CodesPage(
     onBack: () -> Unit,
     onDone: () -> Unit,
 ) {
+    val dims = rememberDims()
     val anySuccess = plex is CodeState.Success || jf is CodeState.Success
     Column(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp).padding(top = 64.dp, bottom = 28.dp),
+            .padding(horizontal = dims.gutter).padding(top = 64.dp, bottom = 24.dp),
     ) {
         Txt("Connect your libraries", PT.H2)
-        Txt("Approve with a code — no password is typed here.", PT.Body, Modifier.padding(top = 6.dp), maxLines = 2)
-        Spacer(Modifier.height(18.dp))
-        Pane(ServerKind.PLEX, "Plex", "Sign in with a link code", plex, onRetry, onPickPlexServer) { st ->
-            if (st is CodeState.Code) {
-                Instr(buildAnnotatedString {
-                    append("On your phone or computer go to ")
-                    withStyle(SpanStyle(color = LumenColors.Accent, fontWeight = FontWeight.Bold)) { append("plex.tv/link") }
+        Txt("Use your phone to approve a code, or sign in with your Jellyfin password.", PT.Body, Modifier.padding(top = 6.dp), maxLines = 2)
+        Spacer(Modifier.height(16.dp))
+        val plexPane: @Composable (Modifier) -> Unit = { m ->
+            Pane(ServerKind.PLEX, "Plex", "Sign in with a link code", plex, onRetry, onPickPlexServer, m) { st ->
+                if (st is CodeState.Code) {
+                    Instr(buildAnnotatedString {
+                        append("On your phone or computer go to ")
+                        withStyle(SpanStyle(color = LumenColors.Accent, fontWeight = FontWeight.Bold)) { append("plex.tv/link") }
+                        append(" and enter this code.")
+                    })
+                    PillBtn("Open plex.tv/link", Modifier.padding(top = 12.dp), accent = true,
+                        trailing = { GlyphIcon(Glyph.EXTERNAL, LumenColors.Accent, size = 16.dp) }, onClick = onOpenLink)
+                }
+            }
+        }
+        val jfPane: @Composable (Modifier) -> Unit = { m ->
+            Pane(ServerKind.JELLYFIN, "Jellyfin", "Quick Connect", jf, onRetry, {}, m, chip = { ServerChip(discovery, jf, onServerChip) }) { st ->
+                if (st is CodeState.Code) Instr(buildAnnotatedString {
+                    append("On a signed-in device open ")
+                    withStyle(SpanStyle(color = LumenColors.Text, fontWeight = FontWeight.Bold)) { append("Jellyfin → Settings → Quick Connect") }
                     append(" and enter this code.")
                 })
-                PillBtn(
-                    "Open plex.tv/link", Modifier.padding(top = 16.dp), height = 52.dp,
-                    trailing = { GlyphIcon(Glyph.EXTERNAL, LumenColors.Accent, size = 18.dp) }, onClick = onOpenLink,
-                )
+                if (st == CodeState.Idle && !discovery.searching && discovery.servers.isEmpty()) {
+                    Txt("No Jellyfin server found on this network.", PT.Body.copy(textAlign = TextAlign.Center), Modifier.padding(top = 8.dp), maxLines = 2)
+                    PillBtn("Enter its address", Modifier.padding(top = 12.dp), accent = true, onClick = onServerChip)
+                }
             }
         }
-        Spacer(Modifier.height(14.dp))
-        Pane(
-            ServerKind.JELLYFIN, "Jellyfin", "Quick Connect", jf, onRetry, {},
-            chip = { ServerChip(discovery, jf, onServerChip) },
-            footer = { st ->
-                if (st !is CodeState.Success) PillBtn(
-                    "Use a password", Modifier.fillMaxWidth().padding(top = 14.dp), height = 52.dp,
-                    leading = { GlyphIcon(Glyph.KEY, LumenColors.Accent, size = 20.dp) }, onClick = onPassword,
-                )
-            },
-        ) { st ->
-            if (st is CodeState.Code) Instr(buildAnnotatedString {
-                append("On a signed-in device open ")
-                withStyle(SpanStyle(color = LumenColors.Text, fontWeight = FontWeight.Bold)) { append("Jellyfin → Settings → Quick Connect") }
-                append(" and enter this code.")
-            })
-            if (st == CodeState.Idle && !discovery.searching && discovery.servers.isEmpty()) {
-                Txt("No Jellyfin server found on this network.", PT.Body.copy(textAlign = TextAlign.Center), Modifier.padding(top = 8.dp), maxLines = 2)
-                PillBtn("Enter its address", Modifier.padding(top = 14.dp), onClick = onServerChip)
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (dims.landscape || dims.tablet) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { plexPane(Modifier.weight(1f)); jfPane(Modifier.weight(1f)) }
+        else Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { plexPane(Modifier.fillMaxWidth()); jfPane(Modifier.fillMaxWidth()) }
+        // the TV's button row (the primary one lit, as the TV focuses it)
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        androidx.compose.foundation.layout.FlowRow(
+            Modifier.fillMaxWidth().padding(top = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             if (anySuccess) {
-                LumenBtn("Back", Modifier.weight(1f), onClick = onBack)
-                LumenBtn("Continue", Modifier.weight(1f), primary = true, onClick = onDone)
+                PillBtn("Back", onClick = onBack)
+                PillBtn("Continue", primary = true, onClick = onDone)
             } else {
-                LumenBtn("Get new codes", Modifier.weight(1f), onClick = onRetry)
-                LumenBtn("Back", Modifier.weight(1f), onClick = onBack)
+                PillBtn("Get new codes", primary = true, onClick = onRetry)
+                if (jf !is CodeState.Success) PillBtn("Use a password", onClick = onPassword)
+                PillBtn("Back", onClick = onBack)
             }
         }
     }
@@ -330,7 +335,7 @@ private fun CodesPage(
 
 @Composable
 private fun Instr(text: androidx.compose.ui.text.AnnotatedString) {
-    BasicText(text, Modifier.padding(top = 16.dp).widthIn(max = 440.dp), style = PT.Instr.copy(textAlign = TextAlign.Center))
+    BasicText(text, Modifier.padding(top = 12.dp).widthIn(max = 440.dp), style = PT.Instr.copy(textAlign = TextAlign.Center))
 }
 
 /** `.pane` — glass with the server's glow; head, optional chip, state body, waiting footer. */
@@ -342,20 +347,22 @@ private fun Pane(
     st: CodeState,
     onRetry: () -> Unit,
     onPick: (ServerChoice) -> Unit,
+    modifier: Modifier = Modifier,
     chip: (@Composable () -> Unit)? = null,
     footer: @Composable (CodeState) -> Unit = {},
     codeExtra: @Composable (CodeState) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().glass(22.dp, tintOf(kind), glowRadius = 300.dp, glowX = 0.15f, glowY = 30.dp, strength = 0.2f).padding(18.dp)) {
+    // TV `.pane`: radius 18, padding 22 (canvas dp), the server's glow from the top left
+    Column(modifier.glass(TvScale.dp(18f), tintOf(kind), glowRadius = 280.dp, glowX = 0.15f, glowY = 30.dp, strength = 0.22f).padding(TvScale.dp(16f))) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            MarkTile(kind, size = 44.dp)
-            Column(Modifier.padding(start = 14.dp)) {
+            MarkTile(kind, size = TvScale.dp(30f))
+            Column(Modifier.padding(start = 12.dp)) {
                 Txt(title, PT.PaneTitle)
                 Txt(sub, PT.PaneSub, Modifier.padding(top = 1.dp))
             }
         }
         chip?.invoke()
-        Box(Modifier.fillMaxWidth().heightIn(min = 180.dp).padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 150.dp).padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
             AnimatedContent(st::class, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(120)) }, label = "pane") { _ ->
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     when (st) {
@@ -369,7 +376,7 @@ private fun Pane(
                             Txt("CHOOSE A SERVER", PT.Label)
                             st.servers.forEach { s -> PickRow(s) { onPick(s) } }
                         }
-                        is CodeState.Success -> SuccessMark(st, kind, 88.dp)
+                        is CodeState.Success -> SuccessMark(st, kind, 72.dp)
                         is CodeState.Error -> {
                             Txt(st.message, PT.Body.copy(color = Color(0xFFFF8A80), textAlign = TextAlign.Center), maxLines = 4)
                             if (st.retry) PillBtn("Try again", Modifier.padding(top = 14.dp), onClick = onRetry)
@@ -381,8 +388,8 @@ private fun Pane(
         }
         if (st is CodeState.Code) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
-            Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Spinner(size = 18.dp)
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Spinner(size = 14.dp)
                 Txt("Waiting for you to approve…", PT.Waiting, Modifier.padding(start = 10.dp).weight(1f))
                 ExpiresPhone(st.expiresAtMs)
             }
@@ -404,19 +411,19 @@ private fun ExpiresPhone(at: Long) {
 private fun ServerChip(d: Discovery, st: CodeState, onClick: () -> Unit) {
     val sel = d.servers.firstOrNull { it.url == d.selected }
     Row(
-        Modifier.padding(top = 12.dp).fillMaxWidth().press(0.98f, onClick = onClick).heightIn(min = 48.dp)
-            .glass(14.dp, base = Color(0x0AFFFFFF)).padding(horizontal = 14.dp),
+        Modifier.padding(top = 12.dp).fillMaxWidth().press(0.98f, onClick = onClick).height(TvScale.dp(32f))
+            .glass(TvScale.dp(10f), base = Color(0x0AFFFFFF)).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val ok = sel != null && st !is CodeState.Error
         Box(Modifier.size(9.dp).background(if (ok) LumenColors.On else Color(0xFFE7B24A), CircleShape))
         when {
             sel != null -> {
-                Txt(sel.name, PT.Button.copy(color = LumenColors.Text, fontSize = 15.sp), Modifier.padding(start = 10.dp))
+                Txt(sel.name, PT.Button.copy(color = LumenColors.Text), Modifier.padding(start = 10.dp))
                 Txt(sel.address.substringBefore(':'), PT.Small, Modifier.padding(start = 10.dp).weight(1f))
             }
             d.searching -> Txt("Looking for servers…", PT.Small, Modifier.padding(start = 10.dp).weight(1f))
-            else -> Txt("Choose a server", PT.Button.copy(color = LumenColors.Text, fontSize = 15.sp), Modifier.padding(start = 10.dp).weight(1f))
+            else -> Txt("Choose a server", PT.Button.copy(color = LumenColors.Text), Modifier.padding(start = 10.dp).weight(1f))
         }
         GlyphIcon(Glyph.CHEVRON_DOWN, LumenColors.Text2, size = 16.dp)
     }
