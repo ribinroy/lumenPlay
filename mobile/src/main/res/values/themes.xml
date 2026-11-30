@@ -1,0 +1,8 @@
+<resources>
+    <!-- Window only (Compose draws everything): dark, edge-to-edge (enableEdgeToEdge). -->
+    <style name="Theme.LumenPlayMobile" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:colorBackground">@color/bg</item>
+    </style>
+    <color name="bg">#070A0F</color>
+</resources>
