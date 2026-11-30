@@ -6,7 +6,8 @@
  * episodes row of a show, and cast & crew. Play opens the player with the chosen version.
  */
 import type { App, Screen } from "../app";
-import { BROWSER_BUILD } from "../buildTarget";
+import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
+import { titleRoute } from "../routes";
 import { artUrl, demoEpisodes } from "../demo";
 import { isMobile } from "../mobile/kit";
 import { chipsOf, formatSize, KIND_LABEL, progress, versionTitle, type MediaItem, type Person } from "../model";
@@ -309,7 +310,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
   void loadDetails();
   void loadEpisodes();
 
-  return {
+  const routed: Screen = {
     el,
     enter() {
       if (BROWSER_BUILD && isMobile()) el.scrollTop = pageY; // back from the player
@@ -332,6 +333,8 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
     },
     destroy() { alive = false; holdOk.cancel(); status.destroy(); },
   };
+  if (BROWSER_OR_TEST) routed.route = titleRoute(title) ?? undefined;
+  return routed;
 }
 
 // ── pieces ───────────────────────────────────────────────────────────────────────────────
