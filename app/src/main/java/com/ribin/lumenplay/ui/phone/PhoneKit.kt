@@ -187,13 +187,15 @@ fun PillBtn(
                 else Modifier.backdropBlur(shape).background(Color(0x14FFFFFF), shape).border(1.dp, LumenColors.Border, shape),
             )
             .graphicsLayer { alpha = if (enabled) 1f else 0.5f }
-            .padding(horizontal = TvScale.dp(18f)),
+            // tighter than the TV's 18 dp: on a phone the TV padding left "Resume · time left" and
+            // "From start" mostly padding
+            .padding(horizontal = TvScale.dp(12f)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
     ) {
-        leading?.let { it(); androidx.compose.foundation.layout.Spacer(Modifier.size(TvScale.dp(8f))) }
+        leading?.let { it(); androidx.compose.foundation.layout.Spacer(Modifier.size(TvScale.dp(6f))) }
         Txt(text, PT.Button.copy(color = when { primary -> LumenColors.OnLight; accent -> LumenColors.Accent; else -> Color(0xFFE6EAF2) }))
-        trailing?.let { androidx.compose.foundation.layout.Spacer(Modifier.size(TvScale.dp(8f))); it() }
+        trailing?.let { androidx.compose.foundation.layout.Spacer(Modifier.size(TvScale.dp(5f))); it() }
     }
 }
 
