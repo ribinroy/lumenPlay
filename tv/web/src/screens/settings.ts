@@ -36,6 +36,7 @@ import { BROWSER_BUILD } from "../buildTarget";
 import { configureNavSound, previewChime } from "../navSound";
 import { prepend, subtitlesKeyNote } from "../browserNotes";
 import { isMobile } from "../mobile/kit";
+import { allowedKind, siteConfig } from "../siteConfig";
 import { moveButtons, settingsBack, settingsLayout, touchMove, type SettingsView } from "../mobile/settingsNav";
 
 type Section = "servers" | "home" | "playback" | "audio" | "subtitles" | "display" | "sound" | "advanced" | "about";
@@ -110,7 +111,7 @@ interface Page { el: HTMLElement; viewport: HTMLElement; scroller: HTMLElement; 
 
 export function settingsScreen(app: App, initial?: string): Screen {
   let section: Section = (SECTIONS.filter((s) => s[0] === initial)[0] ?? SECTIONS[0])[0];
-  let tab: ServerKind = (app.demo ? "plex" : app.store.servers()[0]?.kind) ?? "plex";
+  let tab: ServerKind = (app.demo ? "plex" : app.store.servers()[0]?.kind) ?? siteConfig().kinds[0];
   let sheet: Sheet | null = null;
   const lastRow: Partial<Record<Section, string>> = {};
   const health: Partial<Record<ServerKind, Health>> = {};
@@ -446,9 +447,13 @@ export function settingsScreen(app: App, initial?: string): Screen {
   function serversPane(body: HTMLElement): void {
     // every signed-in server is checked when the pane opens (the tabs show their status dots)
     for (const c of servers()) if (!health[c.kind]) void runHealth(c);
+    const shownTab = (k: ServerKind) => allowedKind(k) || servers().some((s) => s.kind === k);
+    if (!shownTab(tab)) tab = KINDS.filter(shownTab)[0] ?? tab;
     const tabs = h("div", { class: "srv-tabs" });
     for (const k of KINDS) {
       const cfg = servers().filter((s) => s.kind === k)[0];
+      // a self-hosted web build may offer fewer kinds (siteConfig); a signed-in server still shows
+      if (!shownTab(k)) continue;
       tabs.appendChild(h("div", { class: `srv-tab${k === tab ? " selected" : ""}`, "data-row": "tabs", "data-tab": k },
         markTile(k, 56),
         h("div", { class: "srv-tab-text" },

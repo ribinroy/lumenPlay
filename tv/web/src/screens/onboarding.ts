@@ -25,6 +25,7 @@ import { BROWSER_BUILD } from "../buildTarget";
 import { blockedNote, blockedNoteFor } from "../browserNotes";
 import { blockedByPage, blockedReason, pageAwareUrl, plexBlocked, reachableFromPage, type Blocked } from "../mixedContent";
 import { isMobile } from "../mobile/kit";
+import { siteConfig } from "../siteConfig";
 
 // ── sign-in state (CodeState) ──────────────────────────────────────────────────────────────
 
@@ -58,12 +59,29 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
   let focus = new Focus(el);
   const done = () => app.reset(homeScreen(app));
 
+  // ── what this deployment offers (siteConfig: a self-hosted web build may limit it) ──────
+  const site = siteConfig();
+  const offers = (k: ServerKind) => site.kinds.indexOf(k) >= 0;
+  const offerPlex = offers("plex");
+  const offerJf = offers("jellyfin");
+  /** Only one way in, and it's a code: no welcome cards, straight to that code. */
+  const codesOnly = site.kinds.length === 1 && (offerPlex || offerJf);
+  /** One fixed Jellyfin server: no network search, no picker, no typed address. */
+  const fixedJf = offerJf ? site.jellyfinUrl : null;
+
   // ── discovery (Jellyfin / Emby on the LAN) ─────────────────────────────────────────────
   const disc: Discovery = { searching: false, servers: [], selected: null };
   let scan: Scan | null = null;
   let autoStartWanted = false;
   function discover(autoStart: boolean): void {
     if (autoStart) autoStartWanted = true;
+    if (fixedJf) {
+      add({ name: "Jellyfin", url: fixedJf, address: fixedJf.replace(/^https?:\/\//, ""), emby: false });
+      disc.selected = fixedJf;
+      if (autoStartWanted && jfState.t === "idle") jfStart(fixedJf);
+      return;
+    }
+    if (!offerJf && !offers("emby")) return;
     if (disc.searching) return;
     disc.searching = true;
     const finish = () => {
@@ -239,7 +257,7 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
 
   // ── pages ─────────────────────────────────────────────────────────────────────────────
   let foundPill: HTMLElement | null = null;
-  let panes: { plex: HTMLElement; jf: HTMLElement; bottom: HTMLElement } | null = null;
+  let panes: { plex: HTMLElement | null; jf: HTMLElement | null; bottom: HTMLElement } | null = null;
   let countdown: ReturnType<typeof setInterval> | undefined;
 
   function showPage(p: "welcome" | "codes"): void {
@@ -270,25 +288,25 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
       h("div", { class: "welcome-head" },
         h("div", { class: "eyebrow", text: "WELCOME TO LUMEN PLAY" }),
         h("h1", { text: "Connect your libraries" }),
-        h("p", { text: "Sign in to Plex, Jellyfin or Emby — or all three. Everything lands in one Home, with one player." })),
+        h("p", { text: welcomeLead(site.kinds) })),
       h("div", { class: "opts" },
-        card("plex", "Connect Plex", BROWSER_BUILD && isMobile() ? "Enter a short code at plex.tv/link — no password typed here." : "Enter a short code at\nplex.tv/link — no typing on the TV."),
-        card("jellyfin", "Connect Jellyfin", "Approve a Quick Connect code\nfrom any signed-in device."),
-        card("emby", "Connect Emby", "Sign in once with your Emby\nuser — the password isn't kept.")),
-      h("div", { class: "welcome-foot" }, "Connect one now and add the others any time in ", h("b", { text: "Settings → Servers" }), "."),
+        offerPlex ? card("plex", "Connect Plex", BROWSER_BUILD && isMobile() ? "Enter a short code at plex.tv/link — no password typed here." : "Enter a short code at\nplex.tv/link — no typing on the TV.") : null,
+        offerJf ? card("jellyfin", "Connect Jellyfin", "Approve a Quick Connect code\nfrom any signed-in device.") : null,
+        offers("emby") ? card("emby", "Connect Emby", "Sign in once with your Emby\nuser — the password isn't kept.") : null),
+      site.kinds.length > 1 ? h("div", { class: "welcome-foot" }, "Connect one now and add the others any time in ", h("b", { text: "Settings → Servers" }), ".") : null,
     );
   }
 
   function codesPage(): HTMLElement {
-    const p = h("div", { class: "pane pane-plex" });
-    const j = h("div", { class: "pane pane-jellyfin" });
+    const p = offerPlex ? h("div", { class: "pane pane-plex" }) : null;
+    const j = offerJf ? h("div", { class: "pane pane-jellyfin" }) : null;
     const bottom = h("div", { class: "codes-bottom" });
     panes = { plex: p, jf: j, bottom };
     return h("div", { class: "codes" },
       h("div", { class: "codes-head" },
         h("h1", { text: "Connect your libraries" }),
         h("p", { text: BROWSER_BUILD && isMobile() ? "Approve with a code — no password is typed here." : "Use your phone to approve — the TV never asks for a password." })),
-      h("div", { class: "panes" }, p, j),
+      h("div", { class: `panes${p && j ? "" : " single"}` }, p, j),
       bottom);
   }
 
@@ -303,16 +321,20 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
     if (!panes) return;
     const had = focus.element;
     const role = had ? had.getAttribute("data-role") : null;
-    renderPane(panes.plex, "plex", plexState);
-    renderPane(panes.jf, "jellyfin", jfState);
-    const anyDone = plexState.t === "success" || jfState.t === "success";
-    const bothDone = plexState.t === "success" && jfState.t === "success";
+    if (panes.plex) renderPane(panes.plex, "plex", plexState);
+    if (panes.jf) renderPane(panes.jf, "jellyfin", jfState);
+    const plexDone = offerPlex && plexState.t === "success";
+    const jfDone = offerJf && jfState.t === "success";
+    const anyDone = plexDone || jfDone;
+    const bothDone = (plexDone || !offerPlex) && (jfDone || !offerJf);
     clear(panes.bottom);
     if (anyDone) {
-      if (!bothDone) panes.bottom.appendChild(h("div", { class: "codes-later", text: plexState.t === "success" ? "Jellyfin can finish later." : "Plex can finish later." }));
+      if (!bothDone) panes.bottom.appendChild(h("div", { class: "codes-later", text: plexDone ? "Jellyfin can finish later." : "Plex can finish later." }));
       panes.bottom.appendChild(lumenButton("Continue to Home", "continue"));
     } else {
-      panes.bottom.append(lumenButton("Get new codes", "newcodes"), lumenButton("Back", "back"));
+      panes.bottom.appendChild(lumenButton(codesOnly ? "Get a new code" : "Get new codes", "newcodes"));
+      // codes only: there's no welcome page to go back to (from Settings, Back returns there)
+      if (!codesOnly || fromSettings) panes.bottom.appendChild(lumenButton("Back", "back"));
     }
     // focus: the same role if it still exists, else the primary button
     const same = role ? (el.querySelector(`[data-role="${role}"]`) as HTMLElement | null) : null;
@@ -340,7 +362,7 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
     const head = h("div", { class: "pane-head" }, markTile(kind, 72),
       h("div", { class: "pane-titles" }, h("b", { text: kind === "plex" ? "Plex" : "Jellyfin" }),
         h("span", { text: signed ? "Signed in" : kind === "plex" ? "Sign in with a link code" : "Quick Connect" })));
-    if (kind === "jellyfin" && !signed) head.appendChild(serverChip());
+    if (kind === "jellyfin" && !signed && !fixedJf) head.appendChild(serverChip());
     pane.appendChild(head);
     const body = h("div", { class: "pane-body" });
     pane.appendChild(body);
@@ -443,23 +465,24 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
 
   function startCodes(): void {
     showPage("codes");
-    if (plexState.t !== "success") plexStart();
-    if (jfState.t !== "success") { if (disc.selected) jfStart(disc.selected); else discover(true); }
+    newCodes();
   }
 
   function newCodes(): void {
-    if (plexState.t !== "success") plexStart();
-    if (jfState.t !== "success") { if (disc.selected) jfStart(disc.selected); else discover(true); }
+    if (offerPlex && plexState.t !== "success") plexStart();
+    if (offerJf && jfState.t !== "success") { if (disc.selected) jfStart(disc.selected); else discover(true); }
   }
 
   function backToWelcome(): void {
     if (plexState.t !== "success") plexCancel();
     if (jfState.t !== "success") jfCancel();
+    if (codesOnly) { if (fromSettings) app.pop(); return; }
     showPage("welcome");
   }
 
   discover(false);
-  showPage("welcome");
+  if (codesOnly) startCodes();
+  else showPage("welcome");
 
   return {
     el,
@@ -481,7 +504,11 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
         else f.dispatchEvent(new Event("lp-ok"));
         return true;
       }
-      if (a === "back" && page === "codes") { backToWelcome(); return true; }
+      if (a === "back" && page === "codes") {
+        if (codesOnly && !fromSettings) return true; // nowhere to go back to
+        backToWelcome();
+        return true;
+      }
       return false;
     },
     destroy() {
@@ -491,12 +518,19 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
       status.destroy();
       ambient.destroy();
       if (countdown) clearInterval(countdown);
-      void fromSettings;
     },
   };
 }
 
 // ── pieces ───────────────────────────────────────────────────────────────────────────────
+
+/** The welcome line for the kinds this deployment offers. */
+function welcomeLead(kinds: ServerKind[]): string {
+  const names = kinds.map((k) => (k === "plex" ? "Plex" : k === "jellyfin" ? "Jellyfin" : "Emby"));
+  if (names.length === 3) return "Sign in to Plex, Jellyfin or Emby — or all three. Everything lands in one Home, with one player.";
+  if (names.length === 2) return `Sign in to ${names[0]} or ${names[1]} — or both. Everything lands in one Home, with one player.`;
+  return `Sign in to ${names[0]} to see your library here, with one player.`;
+}
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 

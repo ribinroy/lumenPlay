@@ -232,6 +232,11 @@ tag: `ghcr.io/ribinroy/lumenplay-web:<version>` and `:latest` (amd64 + arm64).
 - Served over plain http on your own network, the app can reach `http://` Plex / Jellyfin / Emby
   addresses (no mixed-content block, unlike an https site).
 - No OpenSubtitles key is built in: enter your own in Settings → Subtitles (kept in that browser).
+- Limit the sign-ins (compose `environment:`, read at every container start — no rebuild):
+  `LUMENPLAY_SERVERS` = any of `plex,jellyfin,emby` (empty = all three); `JELLYFIN_URL` = one
+  fixed Jellyfin server (no picker or typed address). With `LUMENPLAY_SERVERS: jellyfin` and a
+  `JELLYFIN_URL`, the app opens straight on the Quick Connect code. Servers already signed in in
+  a browser keep working; Settings → Servers only offers the allowed kinds.
 - The first published image is private on GHCR: make it public once (GitHub → your profile →
   Packages → lumenplay-web → Package settings → Change visibility), or add GHCR credentials in
   Portainer.

@@ -16,3 +16,7 @@
 .sheet-error .blocked-note { margin-top: 0; }
 .sheet-error.top:not(:empty) ~ .sheet-hint { display: none; } /* Emby sheet: the note replaces the password line */
 .set-scroller > .browser-note:first-child { margin: 0 0 8px; }
+
+/* a self-hosted build offering one code sign-in (siteConfig): one pane, centred, not stretched */
+.panes.single { justify-content: center; }
+.panes.single > .pane { max-width: 880px; }

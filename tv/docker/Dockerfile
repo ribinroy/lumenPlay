@@ -19,5 +19,8 @@ RUN npm test && VITE_TARGET=browser OPENSUBTITLES_API_KEY= npm run build
 FROM nginx:1.27-alpine
 COPY tv/docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /src/tv/web/dist /usr/share/nginx/html
+# site settings from the environment (LUMENPLAY_SERVERS, JELLYFIN_URL), written at start-up
+COPY tv/docker/40-lumenplay-config.sh /docker-entrypoint.d/40-lumenplay-config.sh
+RUN chmod 755 /docker-entrypoint.d/40-lumenplay-config.sh
 EXPOSE 80
 HEALTHCHECK --interval=60s --timeout=3s CMD wget -qO- http://127.0.0.1/ >/dev/null || exit 1
