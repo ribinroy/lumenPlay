@@ -212,7 +212,7 @@ private fun Rail(row: HomeRow, dims: Dims, selectedKey: String?, onTap: (MergedT
             items(row.items, key = { it.key }) { t ->
                 PhoneCard(
                     t, row.style, if (land) dims.landW else dims.posterW, if (land) dims.landH else dims.posterH,
-                    onClick = { onTap(t) }, selected = t.key == selectedKey,
+                    onClick = { onTap(t) }, selected = t.key == selectedKey, marquee = t.key == selectedKey,
                 )
             }
         }

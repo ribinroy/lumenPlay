@@ -33,7 +33,8 @@ class DimsTest {
         assertFalse(d.tablet); assertFalse(d.landscape)
         // TV landscape card 114 dp tall (16:9) ×1.15, TV poster 125 dp tall (2:3) ×1.3
         assertEquals(131.dp, d.landH); assertEquals(233.dp, d.landW)
-        assertEquals(163.dp, d.posterH); assertEquals(109.dp, d.posterW)
+        // posters at the 2-column grid's width: two plus a peek in a rail
+        assertEquals(240.dp, d.posterH); assertEquals(160.dp, d.posterW)
         assertTrue(d.heroOverview)
     }
 
@@ -47,7 +48,7 @@ class DimsTest {
         assertTrue(Dims.of(800, 1280).tablet)
         assertTrue(Dims.of(1280, 800).tablet)
         assertFalse(Dims.of(599, 1000).tablet)
-        assertTrue(Dims.of(800, 1280).posterH > Dims.of(412, 915).posterH)
+        assertTrue(Dims.of(1280, 800).posterH > Dims.of(915, 412).posterH) // tablet posters beat a landscape phone's
     }
 
     @Test fun cardAspectsMatchTheTv() {
@@ -56,6 +57,15 @@ class DimsTest {
             assertEquals(d.posterW.value * 1.5f, d.posterH.value, 1f)
             assertEquals(d.landH.value * 16f / 9f, d.landW.value, 1f)
         }
+    }
+}
+
+class CardScaleTest {
+    @Test fun typeGrowsGentlyWithTheCard() {
+        assertEquals(1f, cardScale(com.ribin.lumenplay.core.library.CardStyle.PORTRAIT, 109.dp), 0.001f)
+        assertEquals(1.13f, cardScale(com.ribin.lumenplay.core.library.CardStyle.PORTRAIT, 160.dp), 0.01f)
+        assertEquals(1.23f, cardScale(com.ribin.lumenplay.core.library.CardStyle.PORTRAIT, 182.dp), 0.001f)
+        assertEquals(1f, cardScale(com.ribin.lumenplay.core.library.CardStyle.LANDSCAPE, 233.dp), 0.001f)
     }
 }
 

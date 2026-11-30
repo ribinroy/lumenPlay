@@ -89,8 +89,7 @@ fun PhoneBrowse(vm: BrowseViewModel, onOpen: (MediaItem) -> Unit) {
                     val avail = maxWidth - dims.gutter * 2
                     val cols = gridColumns(avail.value, gap.value)
                     val cellW: Dp = (avail - gap * (cols - 1)) / cols
-                    // the card's text, marks and tag grow with it (TV proportions), within reason
-                    val cardScale = (cellW / dims.posterW).coerceIn(1f, 1.45f)
+                    val scrolling = grid.isScrollInProgress
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(cols),
                         state = grid,
@@ -103,7 +102,9 @@ fun PhoneBrowse(vm: BrowseViewModel, onOpen: (MediaItem) -> Unit) {
                         item(span = { GridItemSpan(maxLineSpan) }, key = "chips") { Chips(ui, vm, dims.gutter) { sheet = it } }
                         itemsIndexed(ui.titles, key = { _, t -> t.key }) { _, t ->
                             PhoneCard(
-                                t, CardStyle.PORTRAIT, cellW, cellW * 1.5f, onClick = { onOpen(t.primary) }, scale = cardScale,
+                                t, CardStyle.PORTRAIT, cellW, cellW * 1.5f, onClick = { onOpen(t.primary) },
+                                // on-screen cards marquee long titles; paused while the grid is scrolling
+                                marquee = !scrolling,
                                 subLabel = subLabel(t.primary, ui.sort),
                             )
                         }
@@ -245,5 +246,5 @@ private fun ago(ms: Long): String {
 
 
 /** Grid columns for [availDp] of width: as many as fit cells ≥ 160 dp, at least 2. Pure: JVM-tested. */
-fun gridColumns(availDp: Float, gapDp: Float, minCellDp: Float = 160f): Int =
+fun gridColumns(availDp: Float, gapDp: Float, minCellDp: Float = Dims.PHONE_POSTER_W): Int =
     maxOf(2, ((availDp + gapDp) / (minCellDp + gapDp)).toInt())

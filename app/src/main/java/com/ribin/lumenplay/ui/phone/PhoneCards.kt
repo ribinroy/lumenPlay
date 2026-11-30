@@ -26,6 +26,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -87,10 +89,16 @@ fun PhoneCard(
     t: MergedTitle, style: CardStyle, w: Dp, h: Dp, onClick: () -> Unit, modifier: Modifier = Modifier, selected: Boolean = false,
     /** Overrides the card title / second line (Details' episode row). */
     label: String? = null, subLabel: String? = null,
-    /** Grows the text, marks, NEW tag and paddings with a card wider than the rail size (grids). */
-    scale: Float = 1f,
+    /**
+     * Text, marks, NEW tag and paddings relative to the TV card at phone scale; null = from the
+     * card's width ([cardScale]), so every rail and grid sizes its type the same way.
+     */
+    scale: Float? = null,
+    /** Title / sub-line too long for the card scroll smoothly instead of ending in "…". */
+    marquee: Boolean = false,
 ) {
     val item = t.primary
+    @Suppress("NAME_SHADOWING") val scale = scale ?: cardScale(style, w)
     val shape = RoundedCornerShape(14.dp)
     val k by animateFloatAsState(if (selected) 1.06f else 1f, Motion.springFocus(), label = "cardSel")
     val rim by animateFloatAsState(if (selected) 1f else 0f, tween(120), label = "cardRim")
@@ -104,8 +112,10 @@ fun PhoneCard(
                 Modifier.align(Alignment.TopEnd).padding(8.dp * scale).graphicsLayer { alpha = 1f - rim }, size = 17.dp * scale,
             )
             Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 11.dp * scale, end = 10.dp * scale, bottom = (if (style == CardStyle.LANDSCAPE) 12.dp else 10.dp) * scale)) {
-                Txt(label ?: Format.cardTitle(item), PT.CardTitle.copy(fontSize = PT.CardTitle.fontSize * scale, shadow = com.ribin.lumenplay.ui.theme.TextShadowCard))
-                (subLabel ?: Format.cardSub(item, long = style == CardStyle.LANDSCAPE))?.let { Txt(it, PT.CardSub.copy(fontSize = PT.CardSub.fontSize * scale), Modifier.padding(top = 2.dp * scale)) }
+                MarqueeText(label ?: Format.cardTitle(item), PT.CardTitle.copy(fontSize = PT.CardTitle.fontSize * scale, shadow = com.ribin.lumenplay.ui.theme.TextShadowCard), marquee)
+                (subLabel ?: Format.cardSub(item, long = style == CardStyle.LANDSCAPE))?.let {
+                    MarqueeText(it, PT.CardSub.copy(fontSize = PT.CardSub.fontSize * scale), marquee, Modifier.padding(top = 2.dp * scale))
+                }
             }
             if (item.progress > 0f && !item.played) {
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.5.dp).background(Color(0x40FFFFFF))) {
@@ -144,4 +154,58 @@ fun metaParts(item: MediaItem): List<String> = buildList {
     Format.runtime(item.durationMs)?.let(::add)
     if (item.type != MediaType.EPISODE) item.genres.firstOrNull()?.let(::add)
     item.contentRating?.let(::add)
+}
+
+/**
+ * One line of card text. When it doesn't fit and [marquee] is on (and Lightweight mode is
+ * off), it scrolls smoothly — 1.2 s before the first pass, ~34 dp/s, a 1.6 s rest at the start
+ * of each loop, looping — between soft faded edges; otherwise it truncates with "…" as before.
+ * Text that fits never moves.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun MarqueeText(text: String, style: androidx.compose.ui.text.TextStyle, marquee: Boolean, modifier: Modifier = Modifier) {
+    val light = com.ribin.lumenplay.ui.theme.LocalAppSettings.current.display.lightweightMode
+    if (!marquee || light) { Txt(text, style, modifier); return }
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        val maxPx = constraints.maxWidth
+        val overflow = remember(text, style, maxPx) {
+            measurer.measure(text, style, maxLines = 1, softWrap = false).size.width > maxPx
+        }
+        if (!overflow) { Txt(text, style); return@BoxWithConstraints }
+        val fade = 10.dp
+        androidx.compose.foundation.text.BasicText(
+            text, style = style, maxLines = 1, softWrap = false,
+            modifier = Modifier
+                .fillMaxWidth()
+                // soft edges: the text fades in / out over 10 dp at both ends (its own layer)
+                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    val f = fade.toPx() / size.width
+                    drawRect(
+                        Brush.horizontalGradient(0f to Color.Transparent, f to Color.Black, 1f - f to Color.Black, 1f to Color.Transparent),
+                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                    )
+                }
+                .basicMarquee(
+                    iterations = Int.MAX_VALUE,
+                    initialDelayMillis = 1_200,
+                    repeatDelayMillis = 1_600,
+                    spacing = androidx.compose.foundation.MarqueeSpacing(28.dp),
+                    velocity = 34.dp,
+                ),
+        )
+    }
+}
+
+/**
+ * Card type grows with the card, like viewport units, but gently: proportional to the width
+ * over the TV card at phone scale (poster 109 dp, landscape 233 dp) × 0.77, between 1× and
+ * 1.23× — a 2-column phone grid / rail poster gets ~1.13–1.23× the TV's card type.
+ */
+fun cardScale(style: CardStyle, w: Dp): Float {
+    val base = if (style == CardStyle.LANDSCAPE) 233f else 109f
+    return (w.value / base * 0.77f).coerceIn(1f, 1.23f)
 }

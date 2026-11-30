@@ -76,6 +76,8 @@ data class Dims(
         const val PHONE_MAX_SHORT = 600
         private const val TV_LAND_H = 114f
         private const val TV_POSTER_H = 125f
+        /** Poster width on a phone held upright (= the grid's minimum cell, [gridColumns]). */
+        const val PHONE_POSTER_W = 160f
 
         fun of(widthDp: Int, heightDp: Int): Dims {
             val tablet = minOf(widthDp, heightDp) >= PHONE_MAX_SHORT
@@ -83,7 +85,9 @@ data class Dims(
             val kl = if (tablet) 1.45f else 1.15f
             val kp = if (tablet) 1.6f else 1.3f
             val landH = Math.round(TV_LAND_H * kl).toFloat()
-            val posterH = Math.round(TV_POSTER_H * kp).toFloat()
+            // a phone held upright: posters at about the 2-column grid's width — two plus a peek
+            // of the next in a rail (the TV's 125 dp ×1.3 showed three across, too small)
+            val posterH = if (!tablet && !landscape) PHONE_POSTER_W * 1.5f else Math.round(TV_POSTER_H * kp).toFloat()
             return Dims(
                 tablet = tablet,
                 landscape = landscape,

@@ -245,7 +245,7 @@ private fun Episodes(ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (M
                 PhoneCard(
                     MergedTitle(e), CardStyle.LANDSCAPE, dims.landW * 0.86f, dims.landH * 0.86f,
                     onClick = { onPlay(e, if (e.resumePositionMs > 0L && !e.played) Routes.POS_AUTO else 0L) },
-                    selected = e.key == current.key,
+                    selected = e.key == current.key, marquee = e.key == current.key,
                     label = e.title.ifBlank { Format.episodeCode(e) ?: "" },
                     subLabel = listOfNotNull(Format.episodeCode(e), Format.runtime(e.durationMs)).joinToString(" · "),
                 )

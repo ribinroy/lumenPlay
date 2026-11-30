@@ -198,7 +198,7 @@ private fun ResultRail(title: String, sub: String?, items: List<MergedTitle>, st
             horizontalArrangement = Arrangement.spacedBy(dims.cardGap),
         ) {
             items(items, key = { it.key }) { t ->
-                PhoneCard(t, style, if (land) dims.landW else dims.posterW, if (land) dims.landH else dims.posterH, onClick = { onOpen(t.primary) })
+                PhoneCard(t, style, if (land) dims.landW else dims.posterW, if (land) dims.landH else dims.posterH, onClick = { onOpen(t.primary) }, marquee = !state.isScrollInProgress)
             }
         }
     }
