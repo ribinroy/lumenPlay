@@ -545,7 +545,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
     const lead = k === "emby" ? "Have an Emby server too? Its library joins the same Home, next to Plex and Jellyfin."
       : k === "plex" ? "Have a Plex server? Its library joins the same Home, next to Jellyfin and Emby." : "Have a Jellyfin server? Its library joins the same Home, next to Plex and Emby.";
     const more = k === "emby" ? "Emby has no link code: you sign in once with its address, user name and password. The password is used to get a sign-in token and is never stored."
-      : k === "plex" ? "Sign in with a short code at plex.tv/link — no typing on the TV." : "Approve a Quick Connect code from any signed-in device — the server is found on your network.";
+      : k === "plex" ? "Sign in with a short code at plex.tv/link — no typing on the TV." : "Approve a Quick Connect code from any signed-in device, or sign in with your Jellyfin user name and password.";
     card.append(h("div", { class: "srv-lead", text: lead }), h("div", { class: "srv-more", text: more }));
     const go = pillButton(k === "emby" ? "Connect Emby" : k === "plex" ? "Get a Plex code" : "Get a Jellyfin code", "actions", true);
     handlers.set(go, () => { if (!app.demo) app.push(welcomeScreen(app, true)); });

@@ -244,10 +244,28 @@ tag: `ghcr.io/ribinroy/lumenplay-web:<version>` and `:latest` (amd64 + arm64).
 - Limit the sign-ins (compose `environment:`, read at every container start — no rebuild):
   `LUMENPLAY_SERVERS` = any of `plex,jellyfin,emby` (empty = all three); `JELLYFIN_URL` = one
   fixed Jellyfin server (no picker or typed address). With `LUMENPLAY_SERVERS: jellyfin` and a
-  `JELLYFIN_URL`, the app opens straight on the Quick Connect code. Servers already signed in in
+  `JELLYFIN_URL`, the app opens straight on the Quick Connect code; "Use a password" (offered on every
+  platform) next to it
+  signs in with the Jellyfin user name + password instead (used once, never stored). Servers already signed in in
   a browser keep working; Settings → Servers only offers the allowed kinds.
 - The first published image is private on GHCR: make it public once (GitHub → your profile →
   Packages → lumenplay-web → Package settings → Change visibility), or add GHCR credentials in
   Portainer.
+- The app is served under `/lumenplay/` (`http://<server-ip>:8095/` redirects there).
+
+### Same domain as Jellyfin (Cloudflare tunnel)
+
+Browsers opening `https://abc.com` get LumenPlay; Jellyfin apps keep using `https://abc.com` as
+before (they call `/System`, `/Users`, `/Items`, `/Videos`, `/socket`… and `/web/` — all still
+Jellyfin). Jellyfin's own web UI and Dashboard stay at `https://abc.com/web/`.
+
+- Compose: `LUMENPLAY_SERVERS: jellyfin`, `JELLYFIN_URL: https://abc.com` (same origin: no CORS,
+  no mixed content).
+- Tunnel routes for `abc.com`, in this order (first match wins; `path` is a regex):
+  1. `^/$` → `http://<lumenplay-host>:8095`
+  2. `^/lumenplay(/.*)?$` → `http://<lumenplay-host>:8095`
+  3. (existing, no path) → Jellyfin, unchanged
+- Undo: delete routes 1 and 2.
+
 - Build it yourself instead: `cd tv/docker && docker compose build` after swapping `image:` for
   the `build:` line in the compose file.
