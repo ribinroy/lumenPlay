@@ -1,6 +1,6 @@
 # LumenPlay web app (the TV app's browser build), served by nginx — for a home server.
 #   docker compose up -d --build        (from tv/docker)
-# Static files only: the browser talks to your Plex / Jellyfin / Emby directly; sign-ins stay in
+# Static files only, served under /lumenplay/: the browser talks to your Plex / Jellyfin / Emby directly; sign-ins stay in
 # each browser's storage. No OpenSubtitles key is built in (enter your own in Settings → Subtitles).
 
 # ── build ──
