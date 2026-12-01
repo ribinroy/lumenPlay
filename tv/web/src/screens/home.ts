@@ -349,10 +349,10 @@ export function homeScreen(app: App): Screen {
     else app.push(detailsScreen(app, withVersions(item), scale));
   }
 
-  async function play(item: MediaItem): Promise<void> {
+  async function play(item: MediaItem, startMs?: number): Promise<void> {
     // nothing to play on a collection or a Watchlist title in no library: open it instead
     if (!onAServer(item)) { open(item); return; }
-    await playItem(app, item, routed);
+    await playItem(app, item, routed, undefined, startMs);
   }
 
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -370,7 +370,7 @@ export function homeScreen(app: App): Screen {
     if (!it || menu) return false;
     menu = openCardMenu({
       app, host: el, item: it.item, place: "home", card: c,
-      play: (target) => { void play(target); },
+      play: (target, startMs) => { void play(target, startMs); },
       details: () => open(it.item),
       changed: () => { void load(true); },
       closed: () => { menu = null; },

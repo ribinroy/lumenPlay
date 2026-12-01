@@ -286,7 +286,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
   }
 
   function play(target: MediaItem, positionMs: number): void {
-    app.push(playerScreen(app, { ...target, positionMs }));
+    app.push(playerScreen(app, target, positionMs));
   }
 
   // ── card long-press menu on the episode cards (hold OK >= 450 ms / Magic Remote long click) ──
@@ -296,7 +296,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
     if (!e || menu) return false;
     menu = openCardMenu({
       app, host: el, item: e, place: "episodes", card: c,
-      play: (target) => play(target, target.positionMs ?? 0),
+      play: (target, startMs) => play(target, startMs),
       changed: (updated) => {
         if (!alive) return;
         episodes = episodes.map((x) => (x.key === updated.key ? updated : x));

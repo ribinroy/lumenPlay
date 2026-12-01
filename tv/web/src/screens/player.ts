@@ -13,9 +13,10 @@ import { VERSION, type App, type PointerAt, type Screen } from "../app";
 import type { MediaServerApi } from "../api/server";
 import { artUrl, demoNextEpisode } from "../demo";
 import { avplayApi, avplayEngine, html5Engine, type Engine, type EngineEvents, type Track } from "../engine";
-import type { MediaItem } from "../model";
+import { formatClock, type MediaItem } from "../model";
+import { seekStepMs, startDecision } from "../policies";
 import { platform, type Action } from "../platform";
-import { conversionCaps, cueCss, formatTime, getBool, getNum, getStr, isLanUrl, langName, normalizeLang, P, pickAudio, pickSubtitle, withCaps } from "../prefs";
+import { conversionCaps, cueCss, formatTime, getBool, getNum, getStr, isLanUrl, langName, normalizeLang, P, pickAudio, pickSubtitle, resumeMode, withCaps } from "../prefs";
 import { h } from "../ui/dom";
 import type { Chapter } from "../chapters";
 import { demoChapters, demoMarkers, demoThumbnails } from "../demoPlayer";
@@ -43,13 +44,11 @@ function screenRect(): [number, number, number, number] {
 
 const OSD_MS = 4000;
 
-/** Seek step for the n-th repeat of a held key: 10 s, then faster (as on Android). Pure: tested. */
-export function seekStep(repeats: number): number {
-  if (repeats < 3) return 10_000;
-  if (repeats < 8) return 30_000;
-  if (repeats < 16) return 60_000;
-  return 120_000;
-}
+/** playerScreen's start: apply Settings → Resume to the saved position (ResumePolicy.AUTO). */
+export const START_AUTO = -1;
+
+/** A seek key pressed again within this of the last one continues the hold (TV remotes repeat ~every 100–300 ms). */
+const HOLD_GAP_MS = 450;
 
 type Slot = "skip" | "upnext" | "scrub" | "audio" | "subs" | "sleep" | "back" | "play" | "fwd";
 const ROW: Slot[] = ["audio", "subs", "sleep", "back", "play", "fwd"];
@@ -60,7 +59,12 @@ const PREVIEW_HOLD_MS = 1200;
 /** A subtitle downloaded from OpenSubtitles (or saved from an earlier download). */
 interface OnlineTrack { id: string; label: string; lang: string; cues: Cue[]; vtt: string; hi: boolean; engineId?: string }
 
-export function playerScreen(app: App, item: MediaItem): Screen {
+/**
+ * The player for [item], starting at [startMs]: an explicit position (Details' Resume / Play from
+ * start, the card menu), or [START_AUTO] — Settings → Resume decides (Ask: "Resume from X" /
+ * "Start from the beginning" first, as Android's ResumePrompt).
+ */
+export function playerScreen(app: App, item: MediaItem, startMs: number = START_AUTO): Screen {
   // ── OSD ───────────────────────────────────────────────────────────────────────────────
   // Settings → Playback (skip lengths, direct play / conversion, quality caps) and subtitle look
   const prefs = app.store.settings();
@@ -82,6 +86,9 @@ export function playerScreen(app: App, item: MediaItem): Screen {
   let osdTimer: ReturnType<typeof setTimeout> | undefined;
   let repeats = 0;
   let lastSeekKey = 0;
+  /** When the current hold of a seek key began, and its direction (SeekRamp: the step ramps with the hold). */
+  let holdStart = 0;
+  let holdSign = 0;
   /** While seeking: the target (the video catches up when the key is released). */
   let pending: number | null = null;
   let commitTimer: ReturnType<typeof setTimeout> | undefined;
@@ -349,11 +356,24 @@ export function playerScreen(app: App, item: MediaItem): Screen {
   }
   function hideOsd(): void { if (!paused() && !panels.isOpen() && pending === null) { el.classList.remove("osd-on"); setSlot("play"); } }
 
+  /** Settings → Resume on the saved position (core ResumePolicy), then the media opens. */
   function open(): void {
+    const d = startDecision(startMs, item.positionMs ?? 0, item.durationMs, resumeMode(prefs));
+    if ("ask" in d) {
+      const at = d.ask;
+      if (app.demo) demoPlaying = false;
+      panels.openResume(item.title, `Resume from ${formatClock(at)}`, (resume) => begin(resume ? at : 0), () => app.pop());
+      return;
+    }
+    begin(d.at);
+  }
+
+  function begin(at: number): void {
+    if (destroyed) return;
     loadExtras();
     restoreSaved();
-    if (app.demo) { session.markStarted(); showOsd(); return; }
-    session.open();
+    if (app.demo) { demoPos = at; demoPlaying = true; session.markStarted(); showOsd(); return; }
+    session.open(at);
   }
 
   /** First frames: the audio / subtitle tracks Settings ask for (core TrackPicker). */
@@ -362,8 +382,8 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     const a = pickAudio(engine.tracks("audio"), prefs, tv);
     if (a && !a.selected) engine.selectTrack("audio", a.id);
     const sub = pickSubtitle(textTracks(), a ? a.lang ?? null : null, prefs, tv);
-    if (sub === null) selectText(null);
-    else if (sub && !sub.selected) selectText(sub.id);
+    if (sub === null) { if (textTracks().some((t) => t.selected)) selectText(null); }
+    else if (!sub.selected) selectText(sub.id);
     paintChips();
   }
 
@@ -385,10 +405,15 @@ export function playerScreen(app: App, item: MediaItem): Screen {
 
   function seek(deltaSign: number, repeat: boolean): void {
     const now = Date.now();
-    repeats = repeat || now - lastSeekKey < 450 ? repeats + 1 : 0;
+    const holding = (repeat || now - lastSeekKey < HOLD_GAP_MS) && deltaSign === holdSign;
+    if (!holding) holdStart = now;
+    holdSign = deltaSign;
+    repeats = holding ? repeats + 1 : 0;
     lastSeekKey = now;
     const d = durationMs();
-    pending = Math.max(0, Math.min(d > 0 ? d - 1000 : Infinity, positionMs() + deltaSign * seekStep(repeats)));
+    // core SeekRamp: the user's step on a tap, then 30 s doubling every 1.25 s of the hold (≤ 1/12 of the title)
+    const base = 1000 * (deltaSign > 0 ? SEEK_FWD_S : SEEK_BACK_S);
+    pending = Math.max(0, Math.min(d > 0 ? d - 1000 : Infinity, positionMs() + deltaSign * seekStepMs(base, now - holdStart, d)));
     setSlot("scrub");
     showOsd(true);
     if (commitTimer) clearTimeout(commitTimer);
@@ -511,7 +536,8 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     leaving = true;
     session.stop();
     screen.destroy!();
-    app.replaceTop(playerScreen(app, startOfNext(n)));
+    const next = startOfNext(n);
+    app.replaceTop(playerScreen(app, next, next.positionMs ?? 0));
   }
 
   // ── sleep timer (SleepTimer.kt) ─────────────────────────────────────────────────────────

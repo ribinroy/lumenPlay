@@ -55,6 +55,11 @@ export interface PlayerPanels {
   isOpen(): boolean;
   openTracks(col: 0 | 1): void;
   openSleep(): void;
+  /**
+   * The resume prompt (Settings → Resume = Ask; Android ResumePrompt): [resumeLabel] ("Resume from
+   * 37:57") or "Start from the beginning"; Back leaves the player.
+   */
+  openResume(title: string, resumeLabel: string, answer: (resume: boolean) => void, leave: () => void): void;
   action(a: Action): void;
   /** Magic Remote over a row: focus it. */
   pointerMove(t: Element | null): void;
@@ -224,6 +229,15 @@ export function playerPanels(host: PanelHost): PlayerPanels {
     openPanel(box, [{ rows, pick: (i) => { host.setSleep(SLEEP[i]); } }], 0, Math.max(0, SLEEP.indexOf(sleep)));
   }
 
+  function openResume(title: string, resumeLabel: string, answer: (resume: boolean) => void, leave: () => void): void {
+    const rows = [sheetRow(resumeLabel, null, null), sheetRow("Start from the beginning", null, null)];
+    const box = h("div", { class: "resume-panel" },
+      h("div", { class: "rp-title", text: title }), h("div", { class: "rp-sub", text: "You were part-way through" }), ...rows);
+    openPanel(box, [{ rows, pick: (i) => { answer(i === 0); } }], 0, 0);
+    const p = panel as Panel | null;
+    if (p) p.onBack = () => { dropPanel(); leave(); };
+  }
+
   function openPanel(box: HTMLElement, cols: Panel["cols"], col: number, row: number): void {
     const layer = h("div", { class: "pp-layer" }, h("div", { class: "pp-scrim" }), box);
     host.overlay.appendChild(layer);
@@ -274,6 +288,7 @@ export function playerPanels(host: PanelHost): PlayerPanels {
     isOpen: () => panel !== null,
     openTracks: (col) => openTracks(col),
     openSleep,
+    openResume,
     action,
     pointerMove(t) {
       const at = hit(t);

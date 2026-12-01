@@ -549,7 +549,7 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
     const item = titles[i];
     if (item) app.push(detailsScreen(app, item, scale));
   }
-  async function play(item: MediaItem): Promise<void> { await playItem(app, item, routed); }
+  async function play(item: MediaItem, startMs?: number): Promise<void> { await playItem(app, item, routed, undefined, startMs); }
 
   // ── card long-press menu (hold OK >= 450 ms / Magic Remote long click) ─────────────────
   let menu: CardMenu | null = null;
@@ -559,7 +559,7 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
     if (i === undefined || !item || menu || sheet) return false;
     menu = openCardMenu({
       app, host: el, item, place: "grid", card: c,
-      play: (target) => { void play(target); },
+      play: (target, startMs) => { void play(target, startMs); },
       details: () => open(i),
       changed: (updated) => {
         if (!alive) return;

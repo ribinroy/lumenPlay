@@ -440,7 +440,7 @@ export function searchScreen(app: App): Screen {
     if (!hit || !item || menu) return false;
     menu = openCardMenu({
       app, host: el, item, place: "grid", card: t,
-      play: (target) => { void play(target); },
+      play: (target, startMs) => { void play(target, startMs); },
       details: () => { commitRecent(); app.push(detailsScreen(app, item, scale)); },
       changed: (updated) => {
         if (!alive) return;
@@ -464,7 +464,7 @@ export function searchScreen(app: App): Screen {
     return true;
   }
 
-  async function play(item: MediaItem): Promise<void> { await playItem(app, item, screen); }
+  async function play(item: MediaItem, startMs?: number): Promise<void> { await playItem(app, item, screen, undefined, startMs); }
 
   function personTile(p: PersonResult, rowKey: string, i: number): HTMLElement {
     const ref = p.refs[0];

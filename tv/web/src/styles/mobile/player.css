@@ -135,6 +135,9 @@ html.m .player .track-panel, html.m .player .sleep-panel, html.m .player .os-pan
   padding: 16px 10px calc(10px + var(--m-safe-b)); border-radius: 22px 22px 0 0; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12);
   transform: translateY(100%); transition: opacity .2s cubic-bezier(.22, 1, .36, 1), transform .26s cubic-bezier(.22, 1, .36, 1); }
 html.m .player .pp-layer.in .track-panel, html.m .player .pp-layer.in .sleep-panel, html.m .player .pp-layer.in .os-panel { transform: none; }
+html.m .player .resume-panel { left: 16px; right: 16px; width: auto; max-width: 400px; margin: 0 auto; padding: 16px 10px; border-radius: 22px; }
+html.m .player .rp-title { font-size: 17px; padding-left: 8px; }
+html.m .player .rp-sub { font-size: 13px; padding-left: 8px; margin-bottom: 12px; }
 html.m .player .sleep-panel { max-width: 480px; overflow-y: auto; overscroll-behavior: contain; }
 html.m .player .tp-col { min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 html.m .player .tp-divider { width: 1px; margin: 0 8px; }

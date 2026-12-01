@@ -50,6 +50,8 @@ export class PlaybackSession {
   private destroyed = false;
   private lastReport = 0;
   private now: () => number;
+  /** Where playback starts (the player decided: resume point, the start, or what the user picked). */
+  private startMs = 0;
 
   constructor(private o: SessionOptions) {
     this.id = o.sessionId ?? Math.random().toString(36).slice(2);
@@ -59,8 +61,9 @@ export class PlaybackSession {
   /** Whether a report would reach the server at all. */
   get syncs(): boolean { return this.o.sync && !!this.o.api && !!this.o.api.report; }
 
-  /** Open the title: the file itself if allowed and there is one, else the transcode. */
-  open(): void {
+  /** Open the title at [startMs]: the file itself if allowed and there is one, else the transcode. */
+  open(startMs: number = this.o.item.positionMs ?? 0): void {
+    this.startMs = Math.max(0, startMs);
     const api = this.o.api;
     if (!api) { this.o.say("This server is no longer signed in."); return; }
     const direct = api.directUrl(this.o.item);
@@ -127,5 +130,5 @@ export class PlaybackSession {
     this.o.engine.destroy(); // release the decoder
   }
 
-  private start(url: string): void { this.o.engine.load(url, this.o.item.positionMs ?? 0); }
+  private start(url: string): void { this.o.engine.load(url, this.startMs); }
 }

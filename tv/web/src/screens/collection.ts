@@ -107,7 +107,7 @@ export function collectionScreen(app: App, collection: MediaItem, scale = 1): Sc
     focus.set(cards[0]);
   }
 
-  async function play(item: MediaItem): Promise<void> { await playItem(app, item, routed); }
+  async function play(item: MediaItem, startMs?: number): Promise<void> { await playItem(app, item, routed, undefined, startMs); }
 
   void load();
 

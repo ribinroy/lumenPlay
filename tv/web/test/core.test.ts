@@ -5,7 +5,7 @@ import { normalizeUrl, qs } from "../src/http";
 import { dedupe, mergeContinue, mergeUpNext } from "../src/library";
 import { formatClock, progress, subtitleOf, type MediaItem } from "../src/model";
 import { actionOf, detectPlatform, KEY } from "../src/platform";
-import { seekStep } from "../src/screens/player";
+import { seekStepMs } from "../src/policies";
 import { Store, type KV } from "../src/store";
 import { next, type Node } from "../src/ui/focus";
 
@@ -145,8 +145,9 @@ describe("platform", () => {
 });
 
 describe("player + misc", () => {
-  it("speeds up the seek step while the key is held", () => {
-    expect([0, 2, 3, 7, 8, 16].map(seekStep)).toEqual([10_000, 10_000, 30_000, 30_000, 60_000, 120_000]);
+  it("speeds up the seek step while the key is held (core SeekRamp; more in spec/cases/seek-ramp.json)", () => {
+    expect([0, 599, 600, 1850, 3100].map((held) => seekStepMs(10_000, held, 7_200_000))).toEqual([10_000, 10_000, 30_000, 60_000, 120_000]);
+    expect(seekStepMs(10_000, 60_000, 7_200_000)).toBe(600_000); // capped at 1/12 of a 2 h film
   });
 
   it("formats times and progress", () => {

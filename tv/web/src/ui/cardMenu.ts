@@ -125,8 +125,8 @@ export interface CardMenuOpts {
   place: MenuPlace;
   /** The card it was opened from: unfocused while the menu is up (its zoom settles), as on Android. */
   card: HTMLElement | null;
-  /** Play [target] from target.positionMs (a show: the screen picks the episode). */
-  play(target: MediaItem): void;
+  /** Play [target] from [startMs] (a show: the screen picks the episode). */
+  play(target: MediaItem, startMs: number): void;
   details?(): void;
   /** The server took the new watched state: refresh the rows / card showing [updated]. */
   changed(updated: MediaItem): void;
@@ -143,8 +143,8 @@ export function openCardMenu(o: CardMenuOpts): CardMenu {
   const restore = () => { if (o.card && o.card.isConnected) showFocused(o.card); o.closed(); };
   return cardMenu(o.host, item, menuOptions(item, o.place), (id) => {
     restore();
-    if (id === "resume") o.play(item);
-    else if (id === "play" || id === "start") o.play({ ...item, positionMs: 0 });
+    if (id === "resume") o.play(item, item.positionMs ?? 0);
+    else if (id === "play" || id === "start") o.play({ ...item, positionMs: 0 }, 0);
     else if (id === "details" || id === "open") { if (o.details) o.details(); }
     else if (id === "watched" || id === "unwatched") {
       const played = id === "watched";
