@@ -27,7 +27,7 @@ import { holdOk } from "../ui/hold";
 import { optionSheet, type OptionSheet } from "../ui/optionSheet";
 import { detailsScreen } from "./details";
 import { card, cardArt, cardScale, demoReady, demoUsers, detailsContent, dominantColor } from "./home";
-import { playerScreen } from "./player";
+import { playItem } from "./playItem";
 import { openTab } from "./tabs";
 
 const EDGE = 96;
@@ -553,14 +553,7 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
     const item = titles[i];
     if (item) app.push(detailsScreen(app, item, scale));
   }
-  async function play(item: MediaItem): Promise<void> {
-    let target: MediaItem | null = item;
-    if (item.type === "show" && !app.demo) {
-      const api = app.apis().filter((a) => a.kind === item.kind)[0];
-      target = api ? await api.firstEpisode(item).catch(() => null) : null;
-    }
-    if (target) app.push(playerScreen(app, target));
-  }
+  async function play(item: MediaItem): Promise<void> { await playItem(app, item, routed); }
 
   // ── card long-press menu (hold OK >= 450 ms / Magic Remote long click) ─────────────────
   let menu: CardMenu | null = null;

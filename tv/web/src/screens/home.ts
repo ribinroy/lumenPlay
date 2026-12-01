@@ -29,7 +29,7 @@ import { Focus } from "../ui/focus";
 import { holdOk } from "../ui/hold";
 import { collectionScreen } from "./collection";
 import { detailsScreen } from "./details";
-import { playerScreen } from "./player";
+import { playItem } from "./playItem";
 import { settingsScreen } from "./settings";
 import { openTab } from "./tabs";
 
@@ -330,12 +330,7 @@ export function homeScreen(app: App): Screen {
   async function play(item: MediaItem): Promise<void> {
     // nothing to play on a collection or a Watchlist title in no library: open it instead
     if (!onAServer(item)) { open(item); return; }
-    let target: MediaItem | null = item;
-    if (item.type === "show" && !app.demo) {
-      const api = app.apis().find((a) => a.kind === item.kind);
-      target = api ? await api.firstEpisode(item).catch(() => null) : null;
-    }
-    if (target) app.push(playerScreen(app, target));
+    await playItem(app, item, routed);
   }
 
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
