@@ -84,9 +84,11 @@ describe("Home row config: optional, library and genre rows (HomeRowsConfig.reso
 
 describe("Up Next rules (HomeRowsBuilder.upNext)", () => {
   it("interleaves servers, drops watched episodes and what's in Continue Watching, one episode per show", () => {
-    const plex = [ep("p1", "Harbor", 1, 2), ep("p2", "Ridge", 2, 1), ep("p3", "Moon", 1, 1, { played: true })];
-    const jf = [ep("j1", "Static", 1, 4, { kind: "jellyfin" }), ep("j2", "Harbor", 1, 3, { kind: "jellyfin" }), ep("j3", "Ridge", 2, 1, { kind: "jellyfin" })];
-    const cw = [ep("c1", "Static", 1, 4, { positionMs: 5 })];
+    // episodes are one title only by provider id (TitleIdentity), as on Android
+    const ridge21 = { providerIds: { tvdb: "2101" } }, static14 = { providerIds: { tvdb: "1404" } };
+    const plex = [ep("p1", "Harbor", 1, 2), ep("p2", "Ridge", 2, 1, ridge21), ep("p3", "Moon", 1, 1, { played: true })];
+    const jf = [ep("j1", "Static", 1, 4, { kind: "jellyfin", ...static14 }), ep("j2", "Harbor", 1, 3, { kind: "jellyfin" }), ep("j3", "Ridge", 2, 1, { kind: "jellyfin", ...ridge21 })];
+    const cw = [ep("c1", "Static", 1, 4, { positionMs: 5, ...static14 })];
     const out = mergeUpNext([plex, jf], cw);
     expect(out.map((i) => i.key)).toEqual(["plex:p:p1", "plex:p:p2"]);
     // the same episode on both servers is one card with both versions

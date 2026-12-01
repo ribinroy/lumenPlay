@@ -6,6 +6,7 @@
  * several libraries once (same IMDb / TMDb / TVDb id, or title + year across servers), the
  * other copies becoming its versions. Pure: the fetches are injected (unit-tested).
  */
+import { asTitle, Grouper } from "./titleIdentity";
 import type { MediaItem, ServerKind } from "./model";
 
 export type BrowseSort = "added" | "title" | "year" | "rating" | "lastPlayed";
@@ -88,56 +89,9 @@ export function mergeGenres(perLibrary: string[][]): string[] {
   return order.map((k) => byKey[k]).sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0));
 }
 
-// ── identity across servers ─────────────────────────────────────────────────────────────
+// ── identity across servers: TitleIdentity (titleIdentity.ts), the one rule Home and Search use too
 
-const family = (t: MediaItem["type"]): number => (t === "movie" ? 0 : t === "show" ? 1 : t === "season" ? 2 : t === "episode" ? 3 : 4);
-
-/** Type-family-scoped provider id keys ("1:imdb:tt…"). */
-export function idKeys(i: MediaItem): string[] {
-  const p = i.providerIds ?? {};
-  const f = family(i.type);
-  return [p.imdb ? `${f}:imdb:${p.imdb}` : null, p.tmdb ? `${f}:tmdb:${p.tmdb}` : null, p.tvdb ? `${f}:tvdb:${p.tvdb}` : null].filter((x): x is string => !!x);
-}
-
-/** Fallback identity with no provider ids on one side: normalised title + year ("0:t:theodyssey:2026"). */
-export function titleYearKey(i: MediaItem): string | null {
-  if (i.type !== "movie" && i.type !== "show") return null;
-  if (i.year == null) return null;
-  const n = i.title.toLowerCase().replace(/[^a-z0-9À-￿]/g, "");
-  return n.length >= 2 ? `${family(i.type)}:t:${n}:${i.year}` : null;
-}
-
-const serverOf = (i: MediaItem): string => `${i.kind}:${i.serverId}`;
-
-/** Same title on (possibly) different servers: a shared provider id, else title + year on different servers. */
-export function sameTitle(a: MediaItem, b: MediaItem): boolean {
-  if (family(a.type) !== family(b.type)) return false;
-  const ka = idKeys(a), kb = idKeys(b);
-  if (ka.length && kb.length) return ka.some((k) => kb.indexOf(k) >= 0);
-  if (serverOf(a) === serverOf(b)) return false;
-  const t = titleYearKey(a);
-  return t !== null && t === titleYearKey(b);
-}
-
-/** A merged title: the first copy is the card, every copy (itself first) in `versions`. */
-export function asTitle(first: MediaItem, copies: MediaItem[]): MediaItem {
-  const kinds = copies.slice(1).map((c) => c.kind).filter((k, i, a) => k !== first.kind && a.indexOf(k) === i);
-  return { ...first, versions: copies.length > 1 ? copies : undefined, alsoOn: kinds.length ? kinds : undefined };
-}
-
-/** Group copies of the same title (HomeRowsBuilder.merge): order kept, first copy leads. */
-export function mergeTitles(items: MediaItem[]): MediaItem[] {
-  const groups: MediaItem[][] = [];
-  const seen: Record<string, true> = {};
-  for (const it of items) {
-    if (seen[it.key]) continue;
-    seen[it.key] = true;
-    const g = groups.filter((gr) => gr.some((x) => idKeys(x).length > 0 && idKeys(it).length > 0 && sameTitle(x, it)))[0]
-      ?? groups.filter((gr) => gr.every((x) => serverOf(x) !== serverOf(it)) && gr.some((x) => sameTitle(x, it)))[0];
-    if (g) g.push(it); else groups.push([it]);
-  }
-  return groups.map((g) => asTitle(g[0], g));
-}
+export { idKeys, mergeTitles, sameTitle, titleYearKey } from "./titleIdentity";
 
 /** Round-robin over several lists (keeps every server visible). */
 export function interleave<T>(lists: T[][]): T[] {
@@ -163,10 +117,7 @@ const MAX_ERRORS = 3;
 export class LibraryPager {
   private cursors: Cursor[];
   private list: MediaItem[] = [];
-  private copies: MediaItem[][] = [];
-  private seenKeys: Record<string, true> = {};
-  private byId: Record<string, number> = {};
-  private byTitle: Record<string, number> = {};
+  private grouper = new Grouper();
   private chain: Promise<unknown> = Promise.resolve();
   titles: MediaItem[] = [];
   exhausted: boolean;
@@ -231,41 +182,25 @@ export class LibraryPager {
 
   /** A copy changed on its server (watched state from the card menu): its title re-derives. */
   update(key: string, fn: (it: MediaItem) => MediaItem): void {
-    this.copies.forEach((cs, i) => {
+    this.grouper.members.forEach((cs, i) => {
       const j = cs.findIndex((v) => v.key === key);
       if (j < 0) return;
       cs[j] = fn(cs[j]);
-      this.list[i] = asTitle(cs[0], cs);
+      this.list[i] = asTitle(cs);
     });
     this.titles = this.list.slice();
   }
 
-  /** Adds [item] as a new title (true) or as another version of an existing one (false). */
+  /** Adds [item] as a new title (true) or as another version of an existing one (false) — TitleIdentity.Grouper. */
   private absorb(item: MediaItem): boolean {
-    if (this.seenKeys[item.key]) return false;
-    this.seenKeys[item.key] = true;
-    const ids = idKeys(item);
-    const tk = titleYearKey(item);
-    let existing: number | undefined;
-    for (const k of ids) if (this.byId[k] !== undefined) { existing = this.byId[k]; break; }
-    if (existing === undefined && tk && this.byTitle[tk] !== undefined) {
-      const i = this.byTitle[tk];
-      const cs = this.copies[i];
-      // no shared id: pair by title + year with a version on another server that lacks ids
-      if (cs.every((v) => serverOf(v) !== serverOf(item)) && (!ids.length || cs.every((v) => !idKeys(v).length))) existing = i;
-    }
-    if (existing !== undefined) {
-      this.copies[existing].push(item);
-      this.list[existing] = asTitle(this.copies[existing][0], this.copies[existing]);
-      for (const k of ids) if (this.byId[k] === undefined) this.byId[k] = existing;
+    const p = this.grouper.place(item);
+    if (p.kind === "duplicate") return false;
+    if (p.kind === "joined") {
+      this.list[p.group] = asTitle(this.grouper.members[p.group]);
       this.revision++;
       return false;
     }
-    this.copies.push([item]);
-    this.list.push(asTitle(item, [item]));
-    const idx = this.list.length - 1;
-    for (const k of ids) if (this.byId[k] === undefined) this.byId[k] = idx;
-    if (tk && this.byTitle[tk] === undefined) this.byTitle[tk] = idx;
+    this.list.push(asTitle([item]));
     return true;
   }
 }

@@ -20,7 +20,7 @@ import { loadHome, loadOptions, sourcesFor, trackFailures } from "../homeLoad";
 import { isMobile, whenNear } from "../mobile/kit";
 import { applyHomeRows, BUILT_IN, enabledKeys, K, type RowSetting } from "../homeRows";
 import { cardLook, spoilerArt, summaryHidden } from "../prefs";
-import { dedupeKey, inLibrary, NOT_IN_LIBRARY, onAServer, type Row } from "../library";
+import { inLibrary, NOT_IN_LIBRARY, onAServer, sameTitle, type Row } from "../library";
 import { KIND_LABEL, progress, type MediaItem, type ServerKind } from "../model";
 import type { Action } from "../platform";
 import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, topNav } from "../ui/chrome";
@@ -336,11 +336,9 @@ export function homeScreen(app: App): Screen {
 
   /** The title with every copy Home knows of (any row), this card's copy first: Details' version picker. */
   function withVersions(item: MediaItem): MediaItem {
-    const k = dedupeKey(item);
-    if (!k) return item;
     const all: MediaItem[] = [item];
     for (const r of rows) for (const it of r.items) for (const v of it.versions ?? [it]) {
-      if (dedupeKey(v) === k && all.every((x) => x.key !== v.key && x.kind !== v.kind)) all.push(v);
+      if (sameTitle(item, v) && all.every((x) => x.key !== v.key && x.kind !== v.kind)) all.push(v);
     }
     return all.length > 1 ? { ...item, versions: all, alsoOn: all.slice(1).map((v) => v.kind) } : item;
   }

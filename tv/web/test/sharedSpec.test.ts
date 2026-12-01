@@ -1,0 +1,135 @@
+/**
+ * The behaviour contract shared with Android: every `spec/cases/<topic>.json` (replayed against
+ * :core by core SharedSpecCasesTest — Android is the reference) replayed against the web port.
+ * A case failing here is a web bug; a case failing on Android is a wrong case.
+ */
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { LibraryPager, listStream } from "../src/browse";
+import { dedupe, mergeByRelease, mergeContinue, mergeInOrder, mergeRecent, mergeUpNext, ROW_LIMIT } from "../src/library";
+import type { MediaInfo, MediaItem, MediaType, ServerKind } from "../src/model";
+import { pickVersion, resumable, seekStepMs, startDecision, stopState, versionScore } from "../src/policies";
+import type { ResumeMode } from "../src/prefs";
+import { externalIds, jellyfinProviderIds, plexGuidIds } from "../src/providerIds";
+import { mergeTitles, normalizeTitle, sameTitle, titleYearKey } from "../src/titleIdentity";
+import { isImageCodec, pickAudioTrack, pickSubtitleTrack, type SubtitleMode } from "../src/trackPicker";
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type J = any;
+
+const DIR = join(process.cwd(), "..", "..", "spec", "cases");
+const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
+const TOPICS = ["home-rows", "provider-ids", "resume", "seek-ramp", "title-identity", "title-normalisation", "tracks", "version-ranking"];
+
+/** A case item → the web model (key "<kind>:<serverId>:<ref>"; id = ref). */
+function item(o: J): MediaItem {
+  const [kind, serverId] = String(o.server).split(":") as [ServerKind, string];
+  const it: MediaItem = {
+    key: `${kind}:${serverId}:${o.ref}`, kind, serverId, serverName: serverId, id: o.ref,
+    type: (o.type ?? "movie") as MediaType, title: o.title ?? "", providerIds: { ...(o.ids ?? {}) },
+  };
+  if (o.year != null) it.year = o.year;
+  if (o.resumeMs != null) it.positionMs = o.resumeMs;
+  if (o.played) it.played = true;
+  if (o.lastPlayedAt != null) it.lastPlayedAt = o.lastPlayedAt;
+  if (o.addedAt != null) it.addedAt = o.addedAt;
+  if (o.releaseDate != null) it.releaseDate = o.releaseDate;
+  if (o.seriesTitle != null) it.seriesTitle = o.seriesTitle;
+  if (o.season != null) it.season = o.season;
+  if (o.episode != null) it.episode = o.episode;
+  if (o.durationMs != null) it.durationMs = o.durationMs;
+  return it;
+}
+const items = (a: J[]): MediaItem[] => a.map(item);
+const perServer = (a: J[][]): MediaItem[][] => a.map(items);
+/** Cards as [primary, other versions…] by ref. */
+const groups = (cards: MediaItem[]): string[][] => cards.map((c) => (c.versions ?? [c]).map((v) => v.id));
+const limitOf = (k: J): number => k.limit ?? ROW_LIMIT;
+
+describe("shared spec cases (spec/cases, Android is the reference)", () => {
+  it("every topic has a runner", () => {
+    expect(readdirSync(DIR).filter((f) => f.endsWith(".json")).map((f) => f.replace(/\.json$/, "")).sort()).toEqual(TOPICS);
+  });
+
+  describe("title-identity", () => {
+    const c = load("title-identity");
+    for (const k of c.same) it(`same: ${k.name}`, () => {
+      const a = item(k.a), b = item(k.b);
+      expect([sameTitle(a, b), sameTitle(b, a)]).toEqual([k.expect, k.expect]);
+    });
+    for (const k of c.group) {
+      it(`group (Home / Search): ${k.name}`, () => {
+        expect(groups(mergeTitles(items(k.items)))).toEqual(k.expect);
+        expect(groups(dedupe(items(k.items)))).toEqual(k.expect);
+      });
+      it(`group (Browse pager): ${k.name}`, async () => {
+        const pager = new LibraryPager([listStream("all", items(k.items))], () => 0);
+        expect(groups(await pager.loadMore(100))).toEqual(k.expect);
+      });
+    }
+  });
+
+  describe("title-normalisation", () => {
+    const c = load("title-normalisation");
+    for (const k of c.normalize) it(`normalize ${JSON.stringify(k.input)}`, () => expect(normalizeTitle(k.input)).toBe(k.expect));
+    for (const k of c.titleYearKey) it(`titleYearKey ${k.item.title}`, () => expect(titleYearKey(item(k.item))).toBe(k.expect));
+    for (const k of c.upNext) it(`upNext: ${k.name}`, () => {
+      const cw = k.cwPerServer ? mergeContinue(perServer(k.cwPerServer)) : [];
+      expect(groups(mergeUpNext(perServer(k.perServer), cw, limitOf(k)))).toEqual(k.expect);
+    });
+  });
+
+  describe("provider-ids", () => {
+    const c = load("provider-ids");
+    for (const k of c.of) it(`of: ${k.name}`, () => expect(externalIds(k.input.imdb, k.input.tmdb, k.input.tvdb)).toEqual(k.expect));
+    for (const k of c.plexGuids) it(`plex: ${k.name}`, () => expect(plexGuidIds(k.input)).toEqual(k.expect));
+    for (const k of c.jellyfin) it(`jellyfin: ${k.name}`, () => expect(jellyfinProviderIds(k.input)).toEqual(k.expect));
+  });
+
+  describe("resume", () => {
+    const c = load("resume");
+    for (const k of c.resumable) it(`resumable ${k.savedMs} of ${k.durationMs}`, () => expect(resumable(k.savedMs, k.durationMs)).toBe(k.expect));
+    for (const k of c.start) it(`start: ${k.name}`, () => expect(startDecision(k.requestedMs, k.savedMs, k.durationMs, k.mode as ResumeMode)).toEqual(k.expect));
+    for (const k of c.record) it(`record ${k.positionMs} of ${k.durationMs}${k.ended ? " (ended)" : ""}`, () => expect(stopState(k.positionMs, k.durationMs, k.ended)).toEqual(k.expect));
+  });
+
+  describe("tracks", () => {
+    const c = load("tracks");
+    for (const k of c.audio) it(`audio: ${k.name}`, () => {
+      const picked = pickAudioTrack(k.tracks as J[], k.prefs.playDefaultTrack, k.prefs.languages, k.deviceLanguage);
+      expect(picked === null ? null : k.tracks.indexOf(picked)).toBe(k.expect);
+    });
+    for (const k of c.subtitle) it(`subtitle: ${k.name}`, () => {
+      const tracks = (k.tracks as J[]).map((t) => ({ ...t, isImage: isImageCodec(t.codec) }));
+      const picked = pickSubtitleTrack(tracks, k.audioLanguage, k.prefs.mode as SubtitleMode, k.prefs.languages, k.deviceLanguage);
+      expect(picked === null ? null : tracks.indexOf(picked)).toBe(k.expect);
+    });
+  });
+
+  describe("version-ranking", () => {
+    const c = load("version-ranking");
+    for (const k of c.score) it(`score ${JSON.stringify(k.version)}`, () => expect(versionScore(k.version as MediaInfo | null)).toBe(k.expect));
+    for (const k of c.pick) it(`pick: ${k.name}`, () => {
+      const copies = (k.versions as J[]).map((v, i) => ({ ...item({ ref: `v${i}`, server: v.server, title: "T" }), media: v.version ?? undefined }));
+      expect(pickVersion(copies, k.remembered)).toBe(k.expect);
+    });
+  });
+
+  describe("seek-ramp", () => {
+    const c = load("seek-ramp");
+    for (const k of c.step) it(`step ${k.baseMs} held ${k.heldMs} of ${k.durationMs}`, () => expect(seekStepMs(k.baseMs, k.heldMs, k.durationMs)).toBe(k.expect));
+  });
+
+  describe("home-rows", () => {
+    const c = load("home-rows");
+    for (const k of c.continueWatching) it(`continueWatching: ${k.name}`, () => expect(groups(mergeContinue(perServer(k.perServer), limitOf(k)))).toEqual(k.expect));
+    for (const k of c.upNext) it(`upNext: ${k.name}`, () => {
+      const cw = k.cwPerServer ? mergeContinue(perServer(k.cwPerServer)) : [];
+      expect(groups(mergeUpNext(perServer(k.perServer), cw, limitOf(k)))).toEqual(k.expect);
+    });
+    for (const k of c.recentlyAdded) it(`recentlyAdded: ${k.name}`, () => expect(groups(mergeRecent(perServer(k.perServer), limitOf(k)))).toEqual(k.expect));
+    for (const k of c.byRelease) it(`byRelease: ${k.name}`, () => expect(groups(mergeByRelease(perServer(k.perServer), limitOf(k)))).toEqual(k.expect));
+    for (const k of c.library) it(`library: ${k.name}`, () => expect(groups(mergeInOrder(items(k.items), limitOf(k)))).toEqual(k.expect));
+  });
+});

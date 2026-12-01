@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { authorization, isEmby, parseItem } from "../src/api/jellyfin";
 import { parseMetadata, parseResources } from "../src/api/plex";
 import { normalizeUrl, qs } from "../src/http";
-import { dedupe, dedupeKey, mergeContinue, mergeUpNext } from "../src/library";
+import { dedupe, mergeContinue, mergeUpNext } from "../src/library";
 import { formatClock, progress, subtitleOf, type MediaItem } from "../src/model";
 import { actionOf, detectPlatform, KEY } from "../src/platform";
 import { seekStep } from "../src/screens/player";
@@ -90,8 +90,9 @@ describe("merged library", () => {
     expect(dedupe([a, b, c]).map((i) => i.key)).toEqual(["plex:1", "jf:2"]);
   });
 
-  it("identifies episodes by show + season + episode", () => {
-    expect(dedupeKey(item({ type: "episode", seriesTitle: "Overland", season: 1, episode: 2 }))).toBe("ep:overland:1:2");
+  it("never pairs episodes by show + season + episode alone (TitleIdentity: ids only)", () => {
+    const ep = (key: string, kind: "plex" | "jellyfin") => item({ key, kind, serverId: kind, type: "episode", seriesTitle: "Overland", season: 1, episode: 2 });
+    expect(dedupe([ep("p", "plex"), ep("j", "jellyfin")])).toHaveLength(2);
   });
 
   it("orders Continue Watching by last played and drops unstarted items", () => {
@@ -103,7 +104,7 @@ describe("merged library", () => {
   });
 
   it("keeps Up Next free of what is already in Continue Watching", () => {
-    const ep = (k: string, e: number) => item({ key: k, type: "episode", seriesTitle: "S", season: 1, episode: e });
+    const ep = (k: string, e: number) => item({ key: k, type: "episode", seriesTitle: "S", season: 1, episode: e, providerIds: { tvdb: String(100 + e) } });
     expect(mergeUpNext([[ep("x", 2), ep("y", 3)]], [ep("z", 2)]).map((i) => i.key)).toEqual(["y"]);
   });
 });
