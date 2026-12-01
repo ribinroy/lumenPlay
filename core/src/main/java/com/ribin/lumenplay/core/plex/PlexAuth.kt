@@ -11,6 +11,9 @@ import com.ribin.lumenplay.core.util.CoreLog
 import com.ribin.lumenplay.core.util.Js
 import com.ribin.lumenplay.core.util.long
 import com.ribin.lumenplay.core.util.str
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
@@ -69,15 +72,22 @@ class PlexAuth(
     }.onFailure { CoreLog.w(TAG, "pollToken failed", it) }
 
     /**
-     * The account's owned servers that answered /identity, each with its first reachable
-     * URL (private LAN first, then any non-relay, then relay). Let the user pick if several.
+     * The account's owned servers that answered /identity, each with its best reachable URL
+     * (private LAN first, then any non-relay, then relay). All servers and all their URLs are
+     * probed at once — probing one by one cost up to 6 s per dead address (a typical server
+     * lists 4–6). Let the user pick if several.
      */
     suspend fun discoverServers(token: String): Result<List<DiscoveredServer>> = runSuspendCatching {
         val resources = http.fetch(request("$plexTv/api/v2/resources?includeHttps=1&includeRelay=1", token).get().build()) {
             PlexParser.resources(it)
         }
-        resources.mapNotNull { r ->
-            r.candidates.firstOrNull { reachable(it, token) }?.let { DiscoveredServer(r.name, r.machineId, it) }
+        coroutineScope {
+            resources.map { r ->
+                async {
+                    pickByPriority(r.candidates, PROBE_GRACE_MS) { reachable(it, token) }
+                        ?.let { DiscoveredServer(r.name, r.machineId, it) }
+                }
+            }.awaitAll().filterNotNull()
         }
     }.onFailure { CoreLog.w(TAG, "discoverServers failed", it) }
 
@@ -95,6 +105,13 @@ class PlexAuth(
 
         /** Where the user enters the PIN code. */
         const val LINK_URL = "plex.tv/link"
+
+        /**
+         * After a lower-ranked URL answers, how long better-ranked probes still in flight may
+         * take to win. A LAN /identity answers in milliseconds; without this a relay that
+         * happened to answer first would carry every stream through Plex's slow relay.
+         */
+        const val PROBE_GRACE_MS = 500L
 
         /** plex.tv asks clients to poll a PIN no faster than this. */
         private const val POLL_INTERVAL_MS = 2_000L
