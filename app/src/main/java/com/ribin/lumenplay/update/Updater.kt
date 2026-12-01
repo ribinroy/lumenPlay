@@ -36,6 +36,7 @@ object Updater {
     private const val TAG = "Updater"
     private const val DAY_MS = 24 * 60 * 60 * 1000L
     private const val ACTION_INSTALL_RESULT = "com.ribin.lumenplay.UPDATE_INSTALL_RESULT"
+    private const val MAX_APK_BYTES = 200L * 1024 * 1024
 
     data class Release(val versionName: String, val apkUrl: String, val sizeBytes: Long)
 
@@ -83,7 +84,7 @@ object Updater {
         _state.value = release.fold(
             onSuccess = { r ->
                 when {
-                    r != null && isNewer(r.versionName, currentVersion) -> State.Available(r)
+                    r != null && isNewerVersion(r.versionName, currentVersion) -> State.Available(r)
                     else -> State.UpToDate
                 }
             },
@@ -115,17 +116,6 @@ object Updater {
             }
             return null
         }
-    }
-
-    /** "0.10.1" > "0.9.3"; non-numeric parts compare as 0. */
-    fun isNewer(candidate: String, current: String): Boolean {
-        fun parts(v: String) = v.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
-        val a = parts(candidate); val b = parts(current)
-        for (i in 0 until maxOf(a.size, b.size)) {
-            val x = a.getOrElse(i) { 0 }; val y = b.getOrElse(i) { 0 }
-            if (x != y) return x > y
-        }
-        return false
     }
 
     /** Download + install [release]. Progress / outcome are reported through [state]. */
@@ -167,7 +157,7 @@ object Updater {
             if (!resp.isSuccessful) error("HTTP ${resp.code}")
             val body = resp.body ?: error("empty body")
             val total = body.contentLength().takeIf { it > 0 } ?: release.sizeBytes
-            if (total > 200L * 1024 * 1024) error("APK too large")
+            if (total > MAX_APK_BYTES) error("APK too large")
             body.byteStream().use { input ->
                 out.outputStream().use { output ->
                     val buf = ByteArray(64 * 1024)
@@ -176,8 +166,11 @@ object Updater {
                     while (true) {
                         val n = input.read(buf)
                         if (n < 0) break
-                        output.write(buf, 0, n)
                         done += n
+                        // Content-Length / the release's size can be missing or wrong (chunked
+                        // response): cap what actually arrives, so it can't fill the cache.
+                        if (done > MAX_APK_BYTES) error("APK too large")
+                        output.write(buf, 0, n)
                         if (total > 0) {
                             val pct = (done * 100 / total).toInt()
                             if (pct != lastPct) { lastPct = pct; _state.value = State.Downloading(release, pct / 100f) }
@@ -193,18 +186,23 @@ object Updater {
      * Sanity-check the APK before handing it to the installer: right package, newer
      * versionCode, and signed with the SAME key as the installed app — otherwise Android
      * refuses the update (it would require uninstalling, wiping settings).
+     *
+     * Fails closed: if either signer set can't be read, the APK is rejected rather than
+     * handed to the installer unchecked.
      */
-    @Suppress("DEPRECATION")
     private fun verifyApk(context: Context, file: File): String? {
         val pm = context.packageManager
-        val archive = pm.getPackageArchiveInfo(file.path, PackageManager.GET_SIGNATURES)
+        val archive = pm.getPackageArchiveInfo(file.path, PackageManager.GET_SIGNING_CERTIFICATES)
             ?: return "Downloaded file isn't a valid APK"
         if (archive.packageName != context.packageName) return "Downloaded APK is for a different app"
-        val installed = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
+        val installed = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
         if (archive.longVersionCode <= installed.longVersionCode) return "Already up to date"
-        val a = archive.signatures?.toSet().orEmpty()
-        val b = installed.signatures?.toSet().orEmpty()
-        if (a.isNotEmpty() && b.isNotEmpty() && a != b) {
+        // The current signer(s), as in ServerLinkProvider.signerDigests (GET_SIGNATURES is
+        // deprecated and only reports the first signer of a rotated / multi-signer APK).
+        val a = archive.signingInfo?.apkContentsSigners.orEmpty().toSet()
+        val b = installed.signingInfo?.apkContentsSigners.orEmpty().toSet()
+        if (a.isEmpty() || b.isEmpty()) return "Couldn't verify the update's signature"
+        if (a != b) {
             return "This build is signed with a different key (debug vs release) — " +
                 "it can't update in place. Reinstall the release build once to enable updates."
         }
