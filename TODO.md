@@ -81,3 +81,16 @@ Saved 2026-11-28, cleaned 2026-12-01 (done items removed). Order is the suggeste
    - Logic in `:core` (+ the web port) with shared JSON test cases like the rest (matching owned
      titles by provider id, ordering: owned first, then by year/popularity).
 
+
+8. **Identify / re-identify a title on its server (fix a wrong match).** From Details (long-press /
+   "More"), let the user pick the right match for a file, like Jellyfin's **Identify** and Plex's
+   **Fix Match**: search by title + year (or paste an IMDb/TMDb id), show candidates with poster and
+   year, apply it on the server that owns the file, then refresh Home/Details so de-duplication
+   picks it up. Example seen 2026-12-01: the same film is "Thuppakki" on one server and
+   "Indian Soldier Never On Holiday" on Plex.
+   - Jellyfin/Emby: `GET /Items/RemoteSearch/Movie|Series` → `POST /Items/RemoteSearch/Apply/{id}`
+     (admin user needed).
+   - Plex: `GET /library/metadata/{id}/matches` → `PUT /library/metadata/{id}/match` — **decision
+     needed:** LumenPlay keeps Plex read-only today (guard interceptor); this would be the first
+     write. Option: allow only this call, behind a confirm.
+   - Same flow on every device (TV, phone, web), logic in core + web port with shared spec cases.
