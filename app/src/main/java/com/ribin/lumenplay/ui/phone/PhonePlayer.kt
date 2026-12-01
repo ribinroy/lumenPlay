@@ -44,6 +44,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -298,7 +301,19 @@ fun PlayerChrome(
                         LumenType.style(TvScale.sp(10f), FontWeight.Medium, LumenColors.Text2.copy(alpha = 0.6f), shadow = TextShadowSoft),
                     )
                 }
-                // the transport in the middle of the picture on a phone (thumb reach)
+                // the transport in the middle of the picture on a phone (thumb reach), over a soft
+                // radial darkening so it reads on a bright frame (the video can't be blurred: it is
+                // a separate hardware surface)
+                Box(
+                    Modifier.align(Alignment.Center).size(360.dp, 220.dp).drawBehind {
+                        drawRect(
+                            Brush.radialGradient(
+                                0f to Color(0x80000000), 0.45f to Color(0x59000000), 1f to Color.Transparent,
+                                center = center, radius = size.width / 2f,
+                            ),
+                        )
+                    },
+                )
                 Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(36.dp)) {
                     RoundIcon(Glyph.BACK10, "10", big = false) { onSeek((s.positionMs - 10_000).coerceAtLeast(0)); touchedAt = System.nanoTime() }
                     RoundIcon(if (s.playing) Glyph.PAUSE else Glyph.PLAY, null, big = true) { onToggle(); touchedAt = System.nanoTime() }
@@ -354,14 +369,19 @@ private fun OsdChip(glyph: Glyph, label: String, tag: String?, accent: Boolean =
 @Composable
 private fun RoundIcon(g: Glyph, number: String?, big: Boolean, onClick: () -> Unit) {
     val size: Dp = TvScale.dp(if (big) 48f else 40f)
+    // dark glass discs (55–62 % black) with the TV's fine light rim and a soft drop shadow, so
+    // they read over a bright frame; play / pause is the bigger, brighter-rimmed one
     Box(
         Modifier.press(0.9f, onClick = onClick).size(size)
-            .background(if (big) Color(0x33FFFFFF) else Color(0x33000000), CircleShape)
-            .then(if (big) Modifier.border(1.dp, Color(0x3DFFFFFF), CircleShape) else Modifier),
+            .shadow(if (big) 14.dp else 10.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
+            .background(if (big) Color(0x9E000000) else Color(0x8C000000), CircleShape)
+            .border(if (big) 1.5.dp else 1.dp, if (big) Color(0x66FFFFFF) else Color(0x33FFFFFF), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
+        // crisp white icon on a subtle shadow
+        GlyphIcon(g, Color(0x80000000), Modifier.offset(y = 1.dp), size = size * 0.46f, stroke = 2.2.dp)
         GlyphIcon(g, Color.White, size = size * 0.46f, stroke = 2.2.dp)
-        if (number != null) Txt(number, LumenType.style(8.sp, FontWeight.ExtraBold, Color.White))
+        if (number != null) Txt(number, LumenType.style(8.sp, FontWeight.ExtraBold, Color.White, shadow = TextShadowSoft))
     }
 }
 

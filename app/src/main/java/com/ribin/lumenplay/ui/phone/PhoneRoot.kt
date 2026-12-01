@@ -190,8 +190,11 @@ private const val SETTINGS_SECTION = "psettings/{section}"
 @Composable
 private fun DemoPlayer(item: MediaItem?, onExit: () -> Unit) {
     val dims = rememberDims()
+    // `--ez demo_bright true`: a bright, near-white frame instead of the art (readability check)
+    val bright = (LocalContext.current as? Activity)?.intent?.getBooleanExtra("demo_bright", false) == true
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        if (item != null) Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+        if (bright) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFFFFFFF), Color(0xFFE8EEF6), Color(0xFFFFF6E0)))))
+        else if (item != null) Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
             val w = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
             PhoneArt(item, item.backdrop ?: item.poster, w.toInt().let { androidx.compose.ui.unit.Dp(it.toFloat()) }, androidx.compose.ui.unit.Dp(w * 9f / 16f),
                 Modifier.fillMaxSize())
