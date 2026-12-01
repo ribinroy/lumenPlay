@@ -1,0 +1,1330 @@
+{
+    "generatedBy": "core/src/test/java/com/ribin/lumenplay/core/prefs/SettingsSpecExportTest.kt",
+    "sections": [
+        {
+            "id": "servers",
+            "title": "Servers",
+            "subtitle": "Sign in once — both libraries merge into one Home."
+        },
+        {
+            "id": "home",
+            "title": "Home screen",
+            "subtitle": "Choose which rows appear on Home, and in what order."
+        },
+        {
+            "id": "playback",
+            "title": "Playback",
+            "subtitle": "Quality, direct play and what happens between episodes."
+        },
+        {
+            "id": "audio",
+            "title": "Audio",
+            "subtitle": "Surround passthrough, languages and loudness."
+        },
+        {
+            "id": "subtitles",
+            "title": "Subtitles",
+            "subtitle": "When subtitles appear and how they look."
+        },
+        {
+            "id": "display",
+            "title": "Display",
+            "subtitle": "Artwork, backgrounds and the clock."
+        },
+        {
+            "id": "sound",
+            "title": "Sound",
+            "subtitle": "The navigation chime."
+        },
+        {
+            "id": "advanced",
+            "title": "Advanced",
+            "subtitle": "Caches, resets and diagnostics."
+        },
+        {
+            "id": "about",
+            "title": "About",
+            "subtitle": "Version and licences."
+        }
+    ],
+    "settings": [
+        {
+            "id": "servers.jellyfin_report_progress",
+            "type": "bool",
+            "default": true,
+            "label": "Jellyfin: sync progress & watched",
+            "summary": "Report playback position and watched state back to Jellyfin.",
+            "section": "servers",
+            "group": "Sync",
+            "order": 0
+        },
+        {
+            "id": "servers.plex_connection",
+            "type": "choice",
+            "default": "remote",
+            "label": "Plex connection",
+            "summary": null,
+            "section": "servers",
+            "group": "Connections",
+            "order": 1,
+            "values": [
+                {
+                    "id": "local",
+                    "label": "Local network only"
+                },
+                {
+                    "id": "remote",
+                    "label": "Allow remote"
+                },
+                {
+                    "id": "relay",
+                    "label": "Allow remote + relay"
+                }
+            ]
+        },
+        {
+            "id": "servers.jellyfin_connection",
+            "type": "choice",
+            "default": "remote",
+            "label": "Jellyfin connection",
+            "summary": null,
+            "section": "servers",
+            "group": "Connections",
+            "order": 2,
+            "values": [
+                {
+                    "id": "local",
+                    "label": "Local network only"
+                },
+                {
+                    "id": "remote",
+                    "label": "Allow remote"
+                }
+            ]
+        },
+        {
+            "id": "servers.preferred_source",
+            "type": "choice",
+            "default": "best",
+            "label": "Same title on both servers",
+            "summary": "Which server plays a title that exists on both.",
+            "section": "servers",
+            "group": "Connections",
+            "order": 3,
+            "values": [
+                {
+                    "id": "best",
+                    "label": "Best version"
+                },
+                {
+                    "id": "plex",
+                    "label": "Plex"
+                },
+                {
+                    "id": "jellyfin",
+                    "label": "Jellyfin"
+                }
+            ]
+        },
+        {
+            "id": "home.next_up_days",
+            "type": "int",
+            "default": 365,
+            "label": "Up Next look-back",
+            "summary": "Ignore shows you haven't watched for longer than this.",
+            "section": "home",
+            "group": "Up Next",
+            "order": 0,
+            "values": [
+                {
+                    "id": 30,
+                    "label": "30 days"
+                },
+                {
+                    "id": 90,
+                    "label": "90 days"
+                },
+                {
+                    "id": 180,
+                    "label": "180 days"
+                },
+                {
+                    "id": 365,
+                    "label": "365 days"
+                },
+                {
+                    "id": 0,
+                    "label": "Unlimited"
+                }
+            ]
+        },
+        {
+            "id": "home.next_up_rewatching",
+            "type": "bool",
+            "default": false,
+            "label": "Include rewatches",
+            "summary": null,
+            "section": "home",
+            "group": "Up Next",
+            "order": 1
+        },
+        {
+            "id": "home.hide_watched",
+            "type": "bool",
+            "default": false,
+            "label": "Hide watched titles in library rows",
+            "summary": null,
+            "section": "home",
+            "group": "Up Next",
+            "order": 2
+        },
+        {
+            "id": "home.watched_anywhere",
+            "type": "bool",
+            "default": true,
+            "label": "Watched on any server counts as watched",
+            "summary": "Watched on Plex, Jellyfin or here: it leaves Continue Watching and Up Next. Your servers aren't changed.",
+            "section": "home",
+            "group": "Watched",
+            "order": 3
+        },
+        {
+            "id": "home.profile_on_launch",
+            "type": "choice",
+            "default": "ask",
+            "label": "On launch",
+            "summary": "With several people on your servers.",
+            "section": "home",
+            "group": "Profiles",
+            "order": 4,
+            "values": [
+                {
+                    "id": "ask",
+                    "label": "Ask who's watching"
+                },
+                {
+                    "id": "remember",
+                    "label": "Remember last profile"
+                }
+            ]
+        },
+        {
+            "id": "playback.quality_local",
+            "type": "choice",
+            "default": "original",
+            "label": "Home network quality",
+            "summary": "Streams on your own network.",
+            "section": "playback",
+            "group": "Quality",
+            "order": 0,
+            "values": [
+                {
+                    "id": "auto",
+                    "label": "Auto"
+                },
+                {
+                    "id": "original",
+                    "label": "Original"
+                },
+                {
+                    "id": "2160p-80",
+                    "label": "4K · 80 Mbps"
+                },
+                {
+                    "id": "2160p-40",
+                    "label": "4K · 40 Mbps"
+                },
+                {
+                    "id": "1080p-20",
+                    "label": "1080p · 20 Mbps"
+                },
+                {
+                    "id": "1080p-12",
+                    "label": "1080p · 12 Mbps"
+                },
+                {
+                    "id": "1080p-8",
+                    "label": "1080p · 8 Mbps"
+                },
+                {
+                    "id": "720p-4",
+                    "label": "720p · 4 Mbps"
+                },
+                {
+                    "id": "720p-2",
+                    "label": "720p · 2 Mbps"
+                },
+                {
+                    "id": "480p-1.5",
+                    "label": "480p · 1.5 Mbps"
+                },
+                {
+                    "id": "480p-0.7",
+                    "label": "480p · 0.7 Mbps"
+                }
+            ]
+        },
+        {
+            "id": "playback.quality_remote",
+            "type": "choice",
+            "default": "auto",
+            "label": "Remote quality",
+            "summary": "Streams from outside your home.",
+            "section": "playback",
+            "group": "Quality",
+            "order": 1,
+            "values": [
+                {
+                    "id": "auto",
+                    "label": "Auto"
+                },
+                {
+                    "id": "original",
+                    "label": "Original"
+                },
+                {
+                    "id": "2160p-80",
+                    "label": "4K · 80 Mbps"
+                },
+                {
+                    "id": "2160p-40",
+                    "label": "4K · 40 Mbps"
+                },
+                {
+                    "id": "1080p-20",
+                    "label": "1080p · 20 Mbps"
+                },
+                {
+                    "id": "1080p-12",
+                    "label": "1080p · 12 Mbps"
+                },
+                {
+                    "id": "1080p-8",
+                    "label": "1080p · 8 Mbps"
+                },
+                {
+                    "id": "720p-4",
+                    "label": "720p · 4 Mbps"
+                },
+                {
+                    "id": "720p-2",
+                    "label": "720p · 2 Mbps"
+                },
+                {
+                    "id": "480p-1.5",
+                    "label": "480p · 1.5 Mbps"
+                },
+                {
+                    "id": "480p-0.7",
+                    "label": "480p · 0.7 Mbps"
+                }
+            ]
+        },
+        {
+            "id": "playback.max_resolution",
+            "type": "choice",
+            "default": "auto",
+            "label": "Maximum resolution",
+            "summary": null,
+            "section": "playback",
+            "group": "Quality",
+            "order": 2,
+            "values": [
+                {
+                    "id": "auto",
+                    "label": "Match display"
+                },
+                {
+                    "id": "2160",
+                    "label": "4K"
+                },
+                {
+                    "id": "1080",
+                    "label": "1080p"
+                },
+                {
+                    "id": "720",
+                    "label": "720p"
+                },
+                {
+                    "id": "480",
+                    "label": "480p"
+                }
+            ]
+        },
+        {
+            "id": "playback.hdr",
+            "type": "choice",
+            "default": "auto",
+            "label": "HDR",
+            "summary": "Auto plays HDR when your TV supports it and tone-maps otherwise.",
+            "section": "playback",
+            "group": "Quality",
+            "order": 3,
+            "values": [
+                {
+                    "id": "auto",
+                    "label": "Auto"
+                },
+                {
+                    "id": "sdr",
+                    "label": "Always SDR"
+                }
+            ]
+        },
+        {
+            "id": "playback.direct_play",
+            "type": "bool",
+            "default": true,
+            "label": "Direct play",
+            "summary": "Play files exactly as stored when the device can.",
+            "section": "playback",
+            "group": "Conversion",
+            "order": 4
+        },
+        {
+            "id": "playback.direct_stream",
+            "type": "bool",
+            "default": true,
+            "label": "Direct stream",
+            "summary": "Let the server repackage without re-encoding.",
+            "section": "playback",
+            "group": "Conversion",
+            "order": 5
+        },
+        {
+            "id": "playback.transcode",
+            "type": "bool",
+            "default": true,
+            "label": "Allow conversion",
+            "summary": "Let the server re-encode when nothing else plays.",
+            "section": "playback",
+            "group": "Conversion",
+            "order": 6
+        },
+        {
+            "id": "playback.prefer_hevc",
+            "type": "bool",
+            "default": false,
+            "label": "Prefer HEVC when converting",
+            "summary": "Smaller streams, needs a capable server.",
+            "section": "playback",
+            "group": "Conversion",
+            "order": 7
+        },
+        {
+            "id": "playback.frame_rate_match",
+            "type": "choice",
+            "default": "off",
+            "label": "Match frame rate",
+            "summary": "Switch the TV to the video's frame rate.",
+            "section": "playback",
+            "group": "Display matching",
+            "order": 8,
+            "values": [
+                {
+                    "id": "off",
+                    "label": "Off"
+                },
+                {
+                    "id": "seamless",
+                    "label": "Seamless only"
+                },
+                {
+                    "id": "always",
+                    "label": "Always"
+                }
+            ]
+        },
+        {
+            "id": "playback.resolution_match",
+            "type": "bool",
+            "default": false,
+            "label": "Match resolution",
+            "summary": null,
+            "section": "playback",
+            "group": "Display matching",
+            "order": 9
+        },
+        {
+            "id": "playback.buffer",
+            "type": "choice",
+            "default": "normal",
+            "label": "Buffer",
+            "summary": "Larger buffers ride out slow Wi-Fi but use more memory.",
+            "section": "playback",
+            "group": "Display matching",
+            "order": 10,
+            "values": [
+                {
+                    "id": "small",
+                    "label": "Small · 15 s"
+                },
+                {
+                    "id": "normal",
+                    "label": "Normal · 50 s"
+                },
+                {
+                    "id": "large",
+                    "label": "Large · 2 min"
+                }
+            ]
+        },
+        {
+            "id": "playback.autoplay_next",
+            "type": "bool",
+            "default": true,
+            "label": "Play next episode automatically",
+            "summary": null,
+            "section": "playback",
+            "group": "Episodes",
+            "order": 11
+        },
+        {
+            "id": "playback.autoplay_countdown",
+            "type": "int",
+            "default": 10,
+            "label": "Next episode countdown",
+            "summary": null,
+            "section": "playback",
+            "group": "Episodes",
+            "order": 12,
+            "values": [
+                {
+                    "id": 5,
+                    "label": "5 s"
+                },
+                {
+                    "id": 10,
+                    "label": "10 s"
+                },
+                {
+                    "id": 15,
+                    "label": "15 s"
+                },
+                {
+                    "id": 20,
+                    "label": "20 s"
+                },
+                {
+                    "id": 30,
+                    "label": "30 s"
+                }
+            ]
+        },
+        {
+            "id": "playback.skip_intro",
+            "type": "choice",
+            "default": "button",
+            "label": "Skip intro",
+            "summary": null,
+            "section": "playback",
+            "group": "Episodes",
+            "order": 13,
+            "values": [
+                {
+                    "id": "auto",
+                    "label": "Skip automatically"
+                },
+                {
+                    "id": "button",
+                    "label": "Show skip button"
+                },
+                {
+                    "id": "off",
+                    "label": "Off"
+                }
+            ]
+        },
+        {
+            "id": "playback.skip_credits",
+            "type": "choice",
+            "default": "button",
+            "label": "Skip credits",
+            "summary": null,
+            "section": "playback",
+            "group": "Episodes",
+            "order": 14,
+            "values": [
+                {
+                    "id": "auto",
+                    "label": "Skip automatically"
+                },
+                {
+                    "id": "button",
+                    "label": "Show skip button"
+                },
+                {
+                    "id": "off",
+                    "label": "Off"
+                }
+            ]
+        },
+        {
+            "id": "playback.skip_recap",
+            "type": "choice",
+            "default": "button",
+            "label": "Skip recap & preview",
+            "summary": "Uses Jellyfin media segments when available.",
+            "section": "playback",
+            "group": "Episodes",
+            "order": 15,
+            "values": [
+                {
+                    "id": "auto",
+                    "label": "Skip automatically"
+                },
+                {
+                    "id": "button",
+                    "label": "Show skip button"
+                },
+                {
+                    "id": "off",
+                    "label": "Off"
+                }
+            ]
+        },
+        {
+            "id": "playback.resume",
+            "type": "choice",
+            "default": "ask",
+            "label": "Resume",
+            "summary": "What Play does on a partly watched title.",
+            "section": "playback",
+            "group": "Controls",
+            "order": 16,
+            "values": [
+                {
+                    "id": "ask",
+                    "label": "Ask"
+                },
+                {
+                    "id": "resume",
+                    "label": "Always resume"
+                },
+                {
+                    "id": "start",
+                    "label": "Always start over"
+                }
+            ]
+        },
+        {
+            "id": "playback.seek_back",
+            "type": "int",
+            "default": 10,
+            "label": "Skip back",
+            "summary": null,
+            "section": "playback",
+            "group": "Controls",
+            "order": 17,
+            "values": [
+                {
+                    "id": 5,
+                    "label": "5 s"
+                },
+                {
+                    "id": 10,
+                    "label": "10 s"
+                },
+                {
+                    "id": 15,
+                    "label": "15 s"
+                },
+                {
+                    "id": 30,
+                    "label": "30 s"
+                },
+                {
+                    "id": 60,
+                    "label": "60 s"
+                }
+            ]
+        },
+        {
+            "id": "playback.seek_forward",
+            "type": "int",
+            "default": 30,
+            "label": "Skip forward",
+            "summary": null,
+            "section": "playback",
+            "group": "Controls",
+            "order": 18,
+            "values": [
+                {
+                    "id": 10,
+                    "label": "10 s"
+                },
+                {
+                    "id": 15,
+                    "label": "15 s"
+                },
+                {
+                    "id": 30,
+                    "label": "30 s"
+                },
+                {
+                    "id": 60,
+                    "label": "60 s"
+                },
+                {
+                    "id": 90,
+                    "label": "90 s"
+                }
+            ]
+        },
+        {
+            "id": "playback.stats_overlay",
+            "type": "bool",
+            "default": false,
+            "label": "Playback info overlay",
+            "summary": "Codec, bitrate and dropped frames while playing.",
+            "section": "playback",
+            "group": "Controls",
+            "order": 19
+        },
+        {
+            "id": "audio.passthrough",
+            "type": "choice",
+            "default": "auto",
+            "label": "Passthrough",
+            "summary": "Send surround audio untouched to your receiver or soundbar.",
+            "section": "audio",
+            "group": "Output",
+            "order": 0,
+            "values": [
+                {
+                    "id": "auto",
+                    "label": "Auto (HDMI)"
+                },
+                {
+                    "id": "off",
+                    "label": "Off · decode to PCM"
+                }
+            ]
+        },
+        {
+            "id": "audio.pt_ac3",
+            "type": "bool",
+            "default": true,
+            "label": "Dolby Digital (AC3)",
+            "summary": null,
+            "section": "audio",
+            "group": "Output",
+            "order": 1
+        },
+        {
+            "id": "audio.pt_eac3",
+            "type": "bool",
+            "default": true,
+            "label": "Dolby Digital Plus (E-AC3, Atmos)",
+            "summary": null,
+            "section": "audio",
+            "group": "Output",
+            "order": 2
+        },
+        {
+            "id": "audio.pt_dts",
+            "type": "bool",
+            "default": true,
+            "label": "DTS",
+            "summary": null,
+            "section": "audio",
+            "group": "Output",
+            "order": 3
+        },
+        {
+            "id": "audio.pt_dtshd",
+            "type": "bool",
+            "default": false,
+            "label": "DTS-HD MA / DTS:X",
+            "summary": null,
+            "section": "audio",
+            "group": "Output",
+            "order": 4
+        },
+        {
+            "id": "audio.pt_truehd",
+            "type": "bool",
+            "default": false,
+            "label": "Dolby TrueHD (Atmos)",
+            "summary": null,
+            "section": "audio",
+            "group": "Output",
+            "order": 5
+        },
+        {
+            "id": "audio.channels",
+            "type": "choice",
+            "default": "auto",
+            "label": "Speakers",
+            "summary": "Stereo downmixes surround tracks.",
+            "section": "audio",
+            "group": "Output",
+            "order": 6,
+            "values": [
+                {
+                    "id": "auto",
+                    "label": "Auto"
+                },
+                {
+                    "id": "2",
+                    "label": "Stereo (downmix)"
+                },
+                {
+                    "id": "6",
+                    "label": "5.1"
+                },
+                {
+                    "id": "8",
+                    "label": "7.1"
+                }
+            ]
+        },
+        {
+            "id": "audio.languages",
+            "type": "languages",
+            "default": [],
+            "label": "Preferred audio language",
+            "summary": "In order of preference. Empty = this TV's language.",
+            "section": "audio",
+            "group": "Language",
+            "order": 7
+        },
+        {
+            "id": "audio.play_default_track",
+            "type": "bool",
+            "default": true,
+            "label": "Play default track",
+            "summary": "Use the file's default track regardless of language.",
+            "section": "audio",
+            "group": "Language",
+            "order": 8
+        },
+        {
+            "id": "audio.night_mode",
+            "type": "bool",
+            "default": false,
+            "label": "Night mode",
+            "summary": "Compress loud scenes and lift quiet dialogue.",
+            "section": "audio",
+            "group": "Loudness",
+            "order": 9
+        },
+        {
+            "id": "audio.boost",
+            "type": "choice",
+            "default": "none",
+            "label": "Audio boost",
+            "summary": null,
+            "section": "audio",
+            "group": "Loudness",
+            "order": 10,
+            "values": [
+                {
+                    "id": "none",
+                    "label": "None"
+                },
+                {
+                    "id": "small",
+                    "label": "Small"
+                },
+                {
+                    "id": "large",
+                    "label": "Large"
+                },
+                {
+                    "id": "huge",
+                    "label": "Huge"
+                }
+            ]
+        },
+        {
+            "id": "subs.mode",
+            "type": "choice",
+            "default": "smart",
+            "label": "Subtitles",
+            "summary": "Smart turns them on when the audio isn't in your language.",
+            "section": "subtitles",
+            "group": "When to show",
+            "order": 0,
+            "values": [
+                {
+                    "id": "smart",
+                    "label": "Smart"
+                },
+                {
+                    "id": "default",
+                    "label": "As the file says"
+                },
+                {
+                    "id": "forced",
+                    "label": "Forced only"
+                },
+                {
+                    "id": "always",
+                    "label": "Always"
+                },
+                {
+                    "id": "off",
+                    "label": "Off"
+                }
+            ]
+        },
+        {
+            "id": "subs.languages",
+            "type": "languages",
+            "default": [],
+            "label": "Preferred subtitle language",
+            "summary": "In order of preference. Empty = this TV's language.",
+            "section": "subtitles",
+            "group": "When to show",
+            "order": 1
+        },
+        {
+            "id": "subs.size",
+            "type": "choice",
+            "default": "normal",
+            "label": "Size",
+            "summary": null,
+            "section": "subtitles",
+            "group": "Appearance",
+            "order": 2,
+            "values": [
+                {
+                    "id": "tiny",
+                    "label": "Tiny"
+                },
+                {
+                    "id": "small",
+                    "label": "Small"
+                },
+                {
+                    "id": "normal",
+                    "label": "Normal"
+                },
+                {
+                    "id": "large",
+                    "label": "Large"
+                },
+                {
+                    "id": "huge",
+                    "label": "Huge"
+                }
+            ]
+        },
+        {
+            "id": "subs.color",
+            "type": "choice",
+            "default": "white",
+            "label": "Colour",
+            "summary": null,
+            "section": "subtitles",
+            "group": "Appearance",
+            "order": 3,
+            "values": [
+                {
+                    "id": "white",
+                    "label": "White"
+                },
+                {
+                    "id": "yellow",
+                    "label": "Yellow"
+                },
+                {
+                    "id": "cyan",
+                    "label": "Cyan"
+                },
+                {
+                    "id": "green",
+                    "label": "Green"
+                },
+                {
+                    "id": "grey",
+                    "label": "Grey"
+                }
+            ]
+        },
+        {
+            "id": "subs.background",
+            "type": "choice",
+            "default": "0",
+            "label": "Background",
+            "summary": null,
+            "section": "subtitles",
+            "group": "Appearance",
+            "order": 4,
+            "values": [
+                {
+                    "id": "0",
+                    "label": "None"
+                },
+                {
+                    "id": "25",
+                    "label": "25 %"
+                },
+                {
+                    "id": "50",
+                    "label": "50 %"
+                },
+                {
+                    "id": "75",
+                    "label": "75 %"
+                },
+                {
+                    "id": "100",
+                    "label": "Solid"
+                }
+            ]
+        },
+        {
+            "id": "subs.edge",
+            "type": "choice",
+            "default": "shadow",
+            "label": "Edge",
+            "summary": null,
+            "section": "subtitles",
+            "group": "Appearance",
+            "order": 5,
+            "values": [
+                {
+                    "id": "none",
+                    "label": "None"
+                },
+                {
+                    "id": "outline",
+                    "label": "Outline"
+                },
+                {
+                    "id": "shadow",
+                    "label": "Drop shadow"
+                },
+                {
+                    "id": "raised",
+                    "label": "Raised"
+                },
+                {
+                    "id": "depressed",
+                    "label": "Depressed"
+                }
+            ]
+        },
+        {
+            "id": "subs.bold",
+            "type": "bool",
+            "default": false,
+            "label": "Bold text",
+            "summary": null,
+            "section": "subtitles",
+            "group": "Appearance",
+            "order": 6
+        },
+        {
+            "id": "subs.position",
+            "type": "choice",
+            "default": "bottom",
+            "label": "Position",
+            "summary": null,
+            "section": "subtitles",
+            "group": "Appearance",
+            "order": 7,
+            "values": [
+                {
+                    "id": "bottom",
+                    "label": "Bottom"
+                },
+                {
+                    "id": "raised",
+                    "label": "Raised"
+                },
+                {
+                    "id": "top",
+                    "label": "Top"
+                }
+            ]
+        },
+        {
+            "id": "subs.burn_in",
+            "type": "choice",
+            "default": "auto",
+            "label": "Burn in subtitles",
+            "summary": "Have the server draw subtitles into the video (PGS, VobSub, styled ASS).",
+            "section": "subtitles",
+            "group": "Compatibility",
+            "order": 8,
+            "values": [
+                {
+                    "id": "auto",
+                    "label": "Auto"
+                },
+                {
+                    "id": "image",
+                    "label": "Image formats only"
+                },
+                {
+                    "id": "complex",
+                    "label": "All complex formats"
+                },
+                {
+                    "id": "always",
+                    "label": "Always"
+                }
+            ]
+        },
+        {
+            "id": "display.lightweight",
+            "type": "bool",
+            "default": false,
+            "label": "Lightweight mode",
+            "summary": "Reduces animations and effects for smoother navigation on low-cost devices.",
+            "section": "display",
+            "group": "Performance",
+            "order": 0
+        },
+        {
+            "id": "display.ambient",
+            "type": "bool",
+            "default": true,
+            "label": "Ambient background",
+            "summary": "Tint the background with the focused title's colours.",
+            "section": "display",
+            "group": "Artwork",
+            "order": 1
+        },
+        {
+            "id": "display.backdrops",
+            "type": "bool",
+            "default": true,
+            "label": "Backdrops",
+            "summary": "Show background art on Details.",
+            "section": "display",
+            "group": "Artwork",
+            "order": 2
+        },
+        {
+            "id": "display.card_art",
+            "type": "choice",
+            "default": "poster",
+            "label": "Card artwork",
+            "summary": null,
+            "section": "display",
+            "group": "Artwork",
+            "order": 3,
+            "values": [
+                {
+                    "id": "poster",
+                    "label": "Posters"
+                },
+                {
+                    "id": "landscape",
+                    "label": "Landscape"
+                }
+            ]
+        },
+        {
+            "id": "display.card_size",
+            "type": "choice",
+            "default": "l",
+            "label": "Card size",
+            "summary": "Rows and grids. Bigger cards show fewer per row.",
+            "section": "display",
+            "group": "Artwork",
+            "order": 4,
+            "values": [
+                {
+                    "id": "s",
+                    "label": "S"
+                },
+                {
+                    "id": "m",
+                    "label": "M"
+                },
+                {
+                    "id": "l",
+                    "label": "L"
+                },
+                {
+                    "id": "xl",
+                    "label": "XL"
+                },
+                {
+                    "id": "xxl",
+                    "label": "XXL"
+                }
+            ]
+        },
+        {
+            "id": "display.watched_badges",
+            "type": "bool",
+            "default": true,
+            "label": "Watched badges",
+            "summary": "Checkmarks and unwatched counts on cards.",
+            "section": "display",
+            "group": "Artwork",
+            "order": 5
+        },
+        {
+            "id": "display.blur_unwatched",
+            "type": "bool",
+            "default": false,
+            "label": "Blur unwatched episode images",
+            "summary": null,
+            "section": "display",
+            "group": "Spoilers",
+            "order": 6
+        },
+        {
+            "id": "display.hide_unwatched_summaries",
+            "type": "bool",
+            "default": false,
+            "label": "Hide unwatched episode summaries",
+            "summary": null,
+            "section": "display",
+            "group": "Spoilers",
+            "order": 7
+        },
+        {
+            "id": "display.theme_music",
+            "type": "bool",
+            "default": false,
+            "label": "Theme music",
+            "summary": "Play a show's theme on its Details page.",
+            "section": "display",
+            "group": "Extras",
+            "order": 8
+        },
+        {
+            "id": "display.show_clock",
+            "type": "bool",
+            "default": true,
+            "label": "Clock",
+            "summary": null,
+            "section": "display",
+            "group": "Extras",
+            "order": 9
+        },
+        {
+            "id": "display.clock",
+            "type": "choice",
+            "default": "system",
+            "label": "Clock format",
+            "summary": null,
+            "section": "display",
+            "group": "Extras",
+            "order": 10,
+            "values": [
+                {
+                    "id": "system",
+                    "label": "Follow system"
+                },
+                {
+                    "id": "12",
+                    "label": "12-hour"
+                },
+                {
+                    "id": "24",
+                    "label": "24-hour"
+                }
+            ]
+        },
+        {
+            "id": "display.screensaver",
+            "type": "choice",
+            "default": "5",
+            "label": "Screensaver",
+            "summary": "Backdrops from your libraries with the clock when Home sits idle. Never during playback.",
+            "section": "display",
+            "group": "Extras",
+            "order": 11,
+            "values": [
+                {
+                    "id": "off",
+                    "label": "Off"
+                },
+                {
+                    "id": "2",
+                    "label": "After 2 minutes"
+                },
+                {
+                    "id": "5",
+                    "label": "After 5 minutes"
+                },
+                {
+                    "id": "10",
+                    "label": "After 10 minutes"
+                }
+            ]
+        },
+        {
+            "id": "sound.nav",
+            "type": "bool",
+            "default": true,
+            "label": "Navigation sound",
+            "summary": "A soft chime as you move around.",
+            "section": "sound",
+            "group": null,
+            "order": 0
+        },
+        {
+            "id": "sound.volume",
+            "type": "choice",
+            "default": "medium",
+            "label": "Volume",
+            "summary": null,
+            "section": "sound",
+            "group": null,
+            "order": 1,
+            "values": [
+                {
+                    "id": "low",
+                    "label": "Low"
+                },
+                {
+                    "id": "medium",
+                    "label": "Medium"
+                },
+                {
+                    "id": "high",
+                    "label": "High"
+                }
+            ]
+        }
+    ],
+    "homeRows": {
+        "builtIn": [
+            "continue_watching",
+            "up_next",
+            "recently_added",
+            "movies",
+            "shows"
+        ],
+        "optional": [
+            "collections",
+            "watchlist",
+            "favourites"
+        ],
+        "default": [
+            {
+                "key": "continue_watching",
+                "enabled": true
+            },
+            {
+                "key": "up_next",
+                "enabled": true
+            },
+            {
+                "key": "recently_added",
+                "enabled": true
+            },
+            {
+                "key": "movies",
+                "enabled": true
+            },
+            {
+                "key": "shows",
+                "enabled": true
+            }
+        ],
+        "libraryPrefix": "lib:",
+        "genrePrefix": "genre:"
+    }
+}
