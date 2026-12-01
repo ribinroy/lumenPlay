@@ -73,13 +73,13 @@ fun PhoneRoot(graph: AppGraph) {
         Box(Modifier.fillMaxSize().background(if (videoHost.active) Color.Black else LumenColors.Bg)) {
             VideoSurface(videoHost)
             val s = servers
-            if (seeded && s != null && settingsLoaded) PhoneNav(graph, configured = !s.isEmpty)
+            if (seeded && s != null && settingsLoaded) PhoneNav(graph, configured = !s.isEmpty, serverKeys = s.sessions.map { Routes.serverKey(it.server) }.toSet())
         }
     }
 }
 
 @Composable
-private fun PhoneNav(graph: AppGraph, configured: Boolean) {
+private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<String>) {
     val nav = rememberNavController()
     val activity = LocalContext.current as? Activity
     val start = remember { if (configured && !com.ribin.lumenplay.DevFlags.forceOnboarding) Routes.HOME else Routes.ONBOARDING }
@@ -87,6 +87,8 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean) {
     LaunchedEffect(configured) {
         if (!configured && nav.currentDestination?.route != Routes.ONBOARDING) nav.navigate(Routes.ONBOARDING) { popUpTo(0) { inclusive = true } }
     }
+    // lumenplay:// links (LumenTV's cards), as on the TV: the target becomes the only entry
+    com.ribin.lumenplay.ui.nav.ConsumeDeepLinks(nav, serverKeys)
     val openDetails: (MediaItem) -> Unit = {
         // collections get their own phone screen in a later slice (the TV has CollectionScreen)
         if (it.type != MediaType.COLLECTION) nav.navigate(Routes.details(it)) { launchSingleTop = true }

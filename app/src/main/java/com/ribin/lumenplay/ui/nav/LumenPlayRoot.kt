@@ -22,7 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import android.app.Activity
-import com.ribin.lumenplay.core.link.DeepLinkRequest
 import com.ribin.lumenplay.link.DeepLinks
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -184,17 +183,7 @@ private fun AppNav(
 
     // lumenplay:// links (LumenTV's cards): already strictly parsed; act only for a configured
     // server. The target becomes the ONLY entry, so Back returns straight to LumenTV.
-    val link by DeepLinks.pending.collectAsState()
-    LaunchedEffect(link, serverKeys) {
-        val r = link ?: return@LaunchedEffect
-        DeepLinks.consume()
-        if (r.serverKey !in serverKeys) return@LaunchedEffect
-        val route = when (r.action) {
-            DeepLinkRequest.Action.PLAY -> Routes.player(r.serverKey, r.itemId, r.positionMs ?: Routes.POS_AUTO)
-            DeepLinkRequest.Action.DETAILS -> Routes.details(r.serverKey, r.itemId)
-        }
-        nav.navigate(route) { popUpTo(0) { inclusive = true } }
-    }
+    ConsumeDeepLinks(nav, serverKeys)
 
     val openDetails: (MediaItem) -> Unit = {
         val route = if (it.type == com.ribin.lumenplay.core.model.MediaType.COLLECTION) Routes.collection(it) else Routes.details(it)
