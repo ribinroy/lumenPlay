@@ -19,8 +19,10 @@ from the tag (`vMAJOR.MINOR.PATCH` → code `MAJOR·10000 + MINOR·100 + PATCH`;
 ≤ 99; malformed tags fail), runs the :core unit tests, builds the R8-minified release APK
 signed with the release key and publishes `lumenplay-<version>.apk` as this repo's GitHub
 Release (with the workflow's own `GITHUB_TOKEN`; only that job can write).
-When the tagged commit contains the TV web app (`tv/web`), the same job then runs its tests,
-builds the LG webOS package and attaches `lumenplay-<version>-lg-webos.ipk` to that release
+The keystore is decoded only for the Gradle step and deleted as soon as it exits.
+When the tagged commit contains the TV web app (`tv/web`), a separate job (`webos-ipk`, on a
+fresh runner that never sees the keystore) then runs its tests, builds the LG webOS package
+and attaches `lumenplay-<version>-lg-webos.ipk` to that release
 (install with Developer Mode: `ares-install -d <tv> lumenplay-<version>-lg-webos.ipk`).
 Every push to `main` also builds a debug APK as a workflow artifact (no secrets needed).
 
