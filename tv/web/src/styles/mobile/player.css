@@ -24,11 +24,11 @@ html.m .osd-panel { display: none; }
 
 /* ── top: Back · title …… clock (tablets) · fullscreen ── */
 html.m .mp-exit, html.m .mp-fs { display: flex; position: absolute; top: calc(var(--m-safe-t) + 8px); width: 44px; height: 44px; align-items: center; justify-content: center;
-  border-radius: 50%; background: rgba(20, 25, 36, .55); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); transition: transform .15s var(--ease); }
+  border-radius: 50%; background: rgba(20, 25, 36, .55); box-shadow: inset 0 0 0 1px rgba(var(--c-text-rgb), .14); transition: transform .15s var(--ease); }
 html.m .mp-exit { left: calc(var(--m-gutter) - 4px); }
 html.m .mp-fs { right: calc(var(--m-gutter) - 4px); }
 html.m .mp-exit:active, html.m .mp-fs:active { transform: scale(.9); }
-html.m .mp-exit svg, html.m .mp-fs svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+html.m .mp-exit svg, html.m .mp-fs svg { width: 24px; height: 24px; fill: none; stroke: var(--c-text); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 html.m .mp-fs svg { width: 22px; height: 22px; stroke-width: 2.2; }
 html.m .mp-fs-out, html.m.m-fs .mp-fs-in { display: none; }
 html.m.m-fs .mp-fs-out { display: block; }
@@ -50,8 +50,8 @@ html.m .player.osd-on .osd-controls > * { pointer-events: auto; }
 /* centre: −10 · play / pause · +30 */
 html.m .osd-transport { position: absolute; left: 50%; top: 50%; padding: 0; transform: translate(-50%, -50%); transition: opacity .15s linear; }
 html.m .osd-transport > * + * { margin-left: 44px; }
-html.m .player .ib { width: 56px; height: 56px; background: rgba(0, 0, 0, .32); color: #fff; }
-html.m .player .ib.big { width: 76px; height: 76px; background: rgba(255, 255, 255, .16); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2); }
+html.m .player .ib { width: 56px; height: 56px; background: rgba(0, 0, 0, .32); color: var(--c-text); }
+html.m .player .ib.big { width: 76px; height: 76px; background: rgba(var(--c-text-rgb), .16); box-shadow: inset 0 0 0 1px rgba(var(--c-text-rgb), .2); }
 html.m .player .ib-glyph { width: 30px; height: 30px; }
 html.m .player .ib.big .ib-glyph { left: 21px; top: 21px; width: 34px; height: 34px; }
 html.m .player .ib-num { margin-top: -5px; font-size: 10px; line-height: 12px; }
@@ -66,7 +66,7 @@ html.m .player.mp-scrubbing .osd-transport { opacity: 0; }
 /* bottom row: Audio · Subtitles · Sleep chips (tablets: the tech line on the right) */
 html.m .osd-chips { position: absolute; left: var(--m-gutter); right: var(--m-gutter); bottom: calc(var(--m-safe-b) + 10px); height: 44px; }
 html.m .osd-chips > * + * { margin-left: 8px; }
-html.m .player .pchip { flex: 0 1 auto; min-width: 0; height: 40px; padding: 0 14px 0 12px; border-radius: 20px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); background: rgba(20, 25, 36, .55); }
+html.m .player .pchip { flex: 0 1 auto; min-width: 0; height: 40px; padding: 0 14px 0 12px; border-radius: 20px; box-shadow: inset 0 0 0 1px var(--c-card-focus); background: rgba(20, 25, 36, .55); }
 html.m .player .pc-glyph { width: 18px; height: 18px; }
 html.m .player .pc-label { min-width: 0; max-width: 150px; margin-left: 8px; font-size: 14px; }
 html.m .player .pc-tag { margin-left: 6px; font-size: 12px; }
@@ -83,7 +83,7 @@ html.m-tablet .osd-chips { right: calc(var(--m-gutter) + 330px); }
 html.m .player .scrub { left: calc(var(--m-gutter) + 66px); right: calc(var(--m-gutter) + 66px); top: auto; bottom: calc(var(--m-safe-b) + 56px); width: auto; height: 44px; touch-action: none; }
 html.m .player .scrub-track, html.m .player .scrub.focused .scrub-track { top: 20px; height: 4px; border-radius: 2px; }
 html.m .player.mp-scrubbing .scrub-track { transform: scaleY(1.5); }
-html.m .player .scrub-knob, html.m .player .scrub.focused .scrub-knob { top: 22px; width: 14px; height: 14px; margin: -7px 0 0 -7px; box-shadow: 0 0 0 5px rgba(255, 255, 255, .16), 0 1px 3px rgba(0, 0, 0, .4); transform: scale(1); }
+html.m .player .scrub-knob, html.m .player .scrub.focused .scrub-knob { top: 22px; width: 14px; height: 14px; margin: -7px 0 0 -7px; box-shadow: 0 0 0 5px rgba(var(--c-text-rgb), .16), 0 1px 3px rgba(0, 0, 0, .4); transform: scale(1); }
 html.m .player.mp-scrubbing .scrub-knob { transform: scale(1.45); }
 html.m.m-kbd .player .scrub.focused .scrub-knob { transform: scale(1.3); }
 html.m .player .osd-times { left: var(--m-gutter); right: var(--m-gutter); top: auto; bottom: calc(var(--m-safe-b) + 56px); width: auto; height: 44px; align-items: center; font-size: 13px; pointer-events: none; }
@@ -108,8 +108,8 @@ html.m .un-pos { right: var(--m-gutter); top: calc(var(--m-safe-t) + 62px); widt
 html.m-portrait .un-pos { top: calc(var(--m-safe-t) + 76px); }
 html.m .un-card, html.m .un-card::before, html.m .un-card::after { border-radius: 16px; }
 html.m .un-card { background: rgba(10, 12, 18, .72); }
-html.m .un-card::before { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); }
-html.m .un-card::after { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .95); }
+html.m .un-card::before { box-shadow: inset 0 0 0 1px rgba(var(--c-text-rgb), .14); }
+html.m .un-card::after { box-shadow: inset 0 0 0 2px var(--c-rim); }
 html.m .un-row { padding: 10px; }
 html.m .un-img { width: 104px; height: 58px; border-radius: 10px; }
 html.m .un-text { padding-left: 12px; }
@@ -125,15 +125,15 @@ html.m .un-pos:active .un-card { transform: scale(.97); }
 html.m .player .sub-cues { left: var(--m-gutter); right: var(--m-gutter); bottom: calc(var(--m-safe-b) + 14px); width: auto; }
 html.m .player.osd-on .sub-cues { transform: translateY(-104px); }
 html.m .p-notice { left: 0; right: 0; top: calc(var(--m-safe-t) + 64px); width: auto; padding: 0 var(--m-gutter); }
-html.m .p-notice span { max-width: 100%; padding: 9px 16px; border-radius: 18px; font-size: 14px; white-space: normal; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
+html.m .p-notice span { max-width: 100%; padding: 9px 16px; border-radius: 18px; font-size: 14px; white-space: normal; box-shadow: inset 0 0 0 1px var(--c-card-focus); }
 html.m .player-msg { padding: 0 var(--m-gutter); font-size: 16px; line-height: 22px; }
 
 /* ── picker panels → bottom sheets (Audio | Subtitles, Sleep timer, Find subtitles) ── */
 html.m .pp-layer, html.m .pp-scrim { width: 100%; height: 100%; }
 html.m .player .track-panel, html.m .player .sleep-panel, html.m .player .os-panel {
   left: 0; right: 0; top: auto; bottom: 0; width: auto; height: auto; max-width: 640px; max-height: calc(100% - var(--m-safe-t) - 16px); margin: 0 auto;
-  padding: 16px 10px calc(10px + var(--m-safe-b)); border-radius: 22px 22px 0 0; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12);
-  transform: translateY(100%); transition: opacity .2s cubic-bezier(.22, 1, .36, 1), transform .26s cubic-bezier(.22, 1, .36, 1); }
+  padding: 16px 10px calc(10px + var(--m-safe-b)); border-radius: 22px 22px 0 0; box-shadow: inset 0 1px 0 var(--c-card-focus);
+  transform: translateY(100%); transition: opacity var(--d-ui) var(--ease-out), transform .26s var(--ease-out); }
 html.m .player .pp-layer.in .track-panel, html.m .player .pp-layer.in .sleep-panel, html.m .player .pp-layer.in .os-panel { transform: none; }
 html.m .player .resume-panel { left: 16px; right: 16px; width: auto; max-width: 400px; margin: 0 auto; padding: 16px 10px; border-radius: 22px; }
 html.m .player .rp-title { font-size: 17px; padding-left: 8px; }
@@ -154,9 +154,9 @@ html.m .player .sr-check-glyph { width: 13px; height: 13px; }
 html.m .player .sr-glyph svg { width: 20px; height: 20px; }
 html.m .player .sr-label { font-size: 16px; }
 html.m .player .sr-tag { font-size: 13px; }
-html.m:not(.m-kbd) .player .sheet-row.focused { background: transparent; color: #e6eaf2; }
+html.m:not(.m-kbd) .player .sheet-row.focused { background: transparent; color: var(--c-button); }
 html.m:not(.m-kbd) .player .sheet-row.focused .sr-check { background: var(--accent); color: var(--on-light); }
-html.m .player .sheet-row:active, html.m .player .os-row:active { background: rgba(255, 255, 255, .12); }
+html.m .player .sheet-row:active, html.m .player .os-row:active { background: var(--c-card-focus); }
 /* Find subtitles: the results scroll by touch (keyboards: revealInScrollers keeps the row in view) */
 html.m .player .os-panel { display: flex; flex-direction: column; }
 html.m .player .os-head { flex: none; padding: 0 12px; margin-bottom: 8px; }
@@ -172,14 +172,14 @@ html.m .player .os-row + .os-row { margin-top: 2px; }
 html.m .player .os-lang { font-size: 15px; }
 html.m .player .os-tags { font-size: 12px; }
 html.m .player .os-rel { font-size: 12px; }
-html.m:not(.m-kbd) .player .os-row.focused { background: transparent; color: #e6eaf2; }
+html.m:not(.m-kbd) .player .os-row.focused { background: transparent; color: var(--c-button); }
 
 /* ── touch: no TV focus look on the controls; a keyboard (html.m-kbd) brings it back ── */
-html.m:not(.m-kbd) .player .pchip.focused { background: rgba(20, 25, 36, .55); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); color: #e6eaf2; transform: none; }
+html.m:not(.m-kbd) .player .pchip.focused { background: rgba(20, 25, 36, .55); box-shadow: inset 0 0 0 1px var(--c-card-focus); color: var(--c-button); transform: none; }
 html.m:not(.m-kbd) .player .pchip.accent.focused { color: var(--accent); }
-html.m:not(.m-kbd) .player .pchip.focused .pc-tag { color: rgba(174, 182, 196, .95); }
-html.m:not(.m-kbd) .player .ib.focused { background: rgba(0, 0, 0, .32); box-shadow: none; color: #fff; transform: none; }
-html.m:not(.m-kbd) .player .ib.big.focused { background: rgba(255, 255, 255, .16); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2); }
+html.m:not(.m-kbd) .player .pchip.focused .pc-tag { color: rgba(var(--c-muted-rgb), .95); }
+html.m:not(.m-kbd) .player .ib.focused { background: rgba(0, 0, 0, .32); box-shadow: none; color: var(--c-text); transform: none; }
+html.m:not(.m-kbd) .player .ib.big.focused { background: rgba(var(--c-text-rgb), .16); box-shadow: inset 0 0 0 1px rgba(var(--c-text-rgb), .2); }
 html.m:not(.m-kbd) .skip-pos.armed .skip-btn { transform: none; }
 /* keyboard: the TV's white focus over the mobile control colours */
-html.m.m-kbd .player .pchip.focused, html.m.m-kbd .player .ib.focused { background: #fff; box-shadow: inset 0 0 0 2px #fff; color: var(--on-light); }
+html.m.m-kbd .player .pchip.focused, html.m.m-kbd .player .ib.focused { background: var(--c-text); box-shadow: inset 0 0 0 2px var(--c-text); color: var(--on-light); }
