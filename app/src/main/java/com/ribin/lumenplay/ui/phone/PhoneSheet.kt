@@ -1,0 +1,170 @@
+package com.ribin.lumenplay.ui.phone
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ribin.lumenplay.ui.components.Txt
+import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.ui.theme.LumenType
+import com.ribin.lumenplay.ui.theme.Motion
+
+/**
+ * The web phone mode's bottom sheet (`.sheet-panel`): a scrim, then a dark glass panel that
+ * rises from the bottom (220 ms ease-out), above the keyboard. A tap on the scrim or Back
+ * closes it.
+ */
+@Composable
+fun PhoneSheet(visible: Boolean, title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    if (visible) BackHandler(onBack = onDismiss)
+    AnimatedVisibility(visible, enter = fadeIn(tween(180)), exit = fadeOut(tween(160))) {
+        Box(Modifier.fillMaxSize().background(Color(0x99000000)).clickable(remember { MutableInteractionSource() }, null, onClick = onDismiss))
+    }
+    Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.BottomCenter) {
+        AnimatedVisibility(
+            visible,
+            enter = slideInVertically(tween(240, easing = Motion.EaseOut)) { it / 3 } + fadeIn(tween(200)),
+            exit = slideOutVertically(tween(180, easing = Motion.EaseIn)) { it / 3 } + fadeOut(tween(160)),
+        ) {
+            Column(
+                Modifier
+                    .widthIn(max = 640.dp)
+                    .fillMaxWidth()
+                    .clickable(remember { MutableInteractionSource() }, null) { }
+                    // frosted glass over the page (Android 12+); opaque where blur isn't available
+                    .backdropBlur(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), 56.dp, LocalScreenBackdrop.current)
+                    .background(
+                        if (blurSupported && LocalScreenBackdrop.current != null) Brush.verticalGradient(listOf(Color(0xD60E121B), Color(0xE80A0D14)))
+                        else Brush.verticalGradient(listOf(Color(0xFF0E121B), Color(0xFF0A0D14))),
+                        RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                    )
+                    .border(1.5.dp, Color(0x14FFFFFF), RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 18.dp),
+            ) {
+                Txt(title, PT.PaneTitle.copy(fontSize = 22.sp), Modifier.padding(bottom = 10.dp))
+                content()
+            }
+        }
+    }
+}
+
+/** `.sheet-field`: caps label, then a 56 dp glass field with an accent ring while typing. */
+@Composable
+fun PhoneField(
+    label: String,
+    value: String,
+    onValue: (String) -> Unit,
+    placeholder: String,
+    secret: Boolean = false,
+    keyboard: KeyboardType = KeyboardType.Text,
+    ime: ImeAction = ImeAction.Next,
+    onIme: () -> Unit = {},
+) {
+    val src = remember { MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
+    Txt(label.uppercase(), PT.Label, Modifier.padding(start = 6.dp, top = 14.dp, bottom = 8.dp))
+    val shape = RoundedCornerShape(16.dp)
+    BasicTextField(
+        value = value,
+        onValueChange = onValue,
+        singleLine = true,
+        interactionSource = src,
+        textStyle = LumenType.style(17.sp, FontWeight.SemiBold, LumenColors.Text),
+        cursorBrush = SolidColor(LumenColors.Accent),
+        visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+        keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else keyboard, imeAction = ime),
+        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onAny = { onIme() }),
+        modifier = Modifier.fillMaxWidth(),
+        decorationBox = { inner ->
+            Box(
+                Modifier.fillMaxWidth().height(56.dp).background(Color(0x14FFFFFF), shape)
+                    .border(2.dp, if (focused) LumenColors.Accent.copy(alpha = 0.65f) else Color.Transparent, shape)
+                    .padding(horizontal = 18.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (value.isEmpty()) Txt(placeholder, LumenType.style(17.sp, FontWeight.Medium, Color(0x668A93A6)))
+                inner()
+            }
+        },
+    )
+}
+
+/** Cancel | primary action row at the bottom of a sheet. */
+@Composable
+fun SheetActions(primary: String, busy: Boolean, onCancel: () -> Unit, onPrimary: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        PillBtn("Cancel", Modifier.weight(1f), onClick = onCancel)
+        PillBtn(if (busy) "Connecting…" else primary, Modifier.weight(1f), primary = true, enabled = !busy, onClick = onPrimary)
+    }
+}
+
+/** A sheet's error line (red) and its hint line. */
+@Composable
+fun SheetError(text: String?) {
+    var shown by remember { mutableStateOf(text) }
+    LaunchedEffect(text) { shown = text }
+    shown?.let { Txt(it, PT.Body.copy(color = Color(0xFFFF8A80)), Modifier.padding(top = 14.dp, start = 4.dp), maxLines = 3) }
+}
+
+/** An option in a sheet (the TV OptionSheet row): label (+ detail), a check on the chosen one. */
+@Composable
+fun SheetOption(title: String, detail: String? = null, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.padding(top = 8.dp).fillMaxWidth().press(0.98f, onClick = onClick).height(TvScale.dp(42f))
+            .glass(12.dp, base = if (selected) Color(0x1A8FB9FF) else Color(0x0AFFFFFF)).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Txt(title, PT.Button.copy(color = LumenColors.Text, fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold))
+            detail?.let { Txt(it, PT.Small) }
+        }
+        if (selected) GlyphIcon(Glyph.CHECK, LumenColors.Accent, size = 18.dp)
+    }
+}

@@ -1,0 +1,241 @@
+package com.ribin.lumenplay.ui.phone
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.ribin.lumenplay.core.library.CardStyle
+import com.ribin.lumenplay.core.library.MergedTitle
+import com.ribin.lumenplay.core.library.PersonResult
+import com.ribin.lumenplay.core.library.SearchGroups
+import com.ribin.lumenplay.core.library.label
+import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.ui.components.LocalArtwork
+import com.ribin.lumenplay.ui.components.NavTab
+import com.ribin.lumenplay.ui.components.SourceBadges
+import com.ribin.lumenplay.ui.components.Txt
+import com.ribin.lumenplay.ui.search.SearchViewModel
+import com.ribin.lumenplay.ui.settings.Spinner
+import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.ui.theme.LumenType
+import java.util.Locale
+
+/**
+ * Search on phones: the TV's SearchViewModel (debounced, every server at once, merged) behind
+ * the phone's own keyboard — a glass search field under the header (web phone mode), then the
+ * TV's result rows (Movies, Shows as posters, Episodes as landscape cards, People as faces).
+ * A person opens their titles; Back returns to the results.
+ */
+@Composable
+fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit) {
+    val ui by vm.state.collectAsState()
+    val dims = rememberDims()
+    val focus = LocalFocusManager.current
+    BackHandler(enabled = ui.person != null) { vm.closePerson() }
+    val open: (MediaItem) -> Unit = { focus.clearFocus(); vm.commitRecent(); onOpen(it) }
+    val amb = rememberBackdrop()
+    val page = rememberBackdrop()
+    Box(Modifier.fillMaxSize().background(LumenColors.Bg)) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
+            Box(Modifier.fillMaxSize().backdropSource(page)) {
+                PhoneAmbient(LumenColors.DefaultAmbient, Modifier.backdropSource(amb))
+                val list = androidx.compose.foundation.lazy.rememberLazyListState()
+                ScrollToTopOnReselect(NavTab.SEARCH) { list.animateScrollToItem(0) }
+                LazyColumn(
+                    state = list,
+                    modifier = Modifier.fillMaxSize().imePadding(),
+                    contentPadding = PaddingValues(bottom = 16.dp + LocalTabBarSpace.current),
+                ) {
+                    item(key = "field") {
+                        Column(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = TOP_BAR_H, start = dims.gutter, end = dims.gutter)) {
+                            SearchField(ui.query, vm::setQuery, onDone = { focus.clearFocus() })
+                        }
+                    }
+                    val person = ui.person
+                    val groups: SearchGroups? = if (person != null) ui.personResults else ui.results.takeIf { ui.query.trim().length >= 2 }
+                    when {
+                        person != null -> {
+                            item(key = "person") {
+                                Column(Modifier.padding(start = dims.gutter, end = dims.gutter, top = 22.dp)) {
+                                    Txt("TITLES WITH", PT.Label)
+                                    Txt(person.name, PT.H2, Modifier.padding(top = 4.dp))
+                                }
+                            }
+                            if (groups == null) item(key = "pload") { Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) { Spinner(size = 22.dp) } }
+                        }
+                        groups == null -> item(key = "intro") {
+                            Column(Modifier.padding(start = dims.gutter, end = dims.gutter, top = 30.dp)) {
+                                Txt("Search your libraries", LumenType.style(TvScale.sp(15f), FontWeight.ExtraBold, Color.White))
+                                Txt("Movies · Shows · Episodes · People — on every server", PT.HeroMeta, Modifier.padding(top = 6.dp), maxLines = 2)
+                                if (ui.recent.isNotEmpty()) {
+                                    Txt("RECENT", PT.Label, Modifier.padding(top = 26.dp, bottom = 4.dp))
+                                    ui.recent.take(8).forEach { q ->
+                                        Row(Modifier.fillMaxWidth().press(0.98f) { vm.setQuery(q) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            GlyphIcon(Glyph.REPLAY, LumenColors.Muted, size = 16.dp)
+                                            Txt(q, PT.Button.copy(color = LumenColors.Text2, fontWeight = FontWeight.SemiBold), Modifier.padding(start = 12.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (groups != null) {
+                        val servers = (groups.movies + groups.shows + groups.episodes).flatMap { t -> t.versions.map { it.server.kind } }.distinct().sorted().joinToString(" + ") { it.label() }.ifEmpty { null }
+                        if (groups.movies.isNotEmpty()) item(key = "movies") { ResultRail("Movies", servers, groups.movies, CardStyle.PORTRAIT, dims, open) }
+                        if (groups.shows.isNotEmpty()) item(key = "shows") { ResultRail("Shows", servers, groups.shows, CardStyle.PORTRAIT, dims, open) }
+                        if (groups.episodes.isNotEmpty()) item(key = "episodes") { ResultRail("Episodes", servers, groups.episodes, CardStyle.LANDSCAPE, dims, open) }
+                        if (person == null && groups.people.isNotEmpty()) item(key = "people") { People(groups.people, dims) { vm.commitRecent(); vm.openPerson(it) } }
+                        if (groups.isEmpty && !ui.searching) item(key = "none") {
+                            Txt(if (person != null) "No titles found for ${person.name}." else "Nothing matches “${ui.query.trim()}”.", PT.Body, Modifier.padding(start = dims.gutter, top = 28.dp), maxLines = 2)
+                        }
+                    }
+                    if (ui.searching && person == null) item(key = "searching") {
+                        Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) { Spinner(size = 20.dp) }
+                    }
+                }
+            }
+            TopBar(ui.users)
+        }
+    }
+}
+
+/** The web phone mode's search field in the TV glass: icon, the query, a clear ×. */
+@Composable
+private fun SearchField(query: String, onQuery: (String) -> Unit, onDone: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(TvScale.dp(14f))
+    BasicTextField(
+        value = query,
+        onValueChange = onQuery,
+        singleLine = true,
+        interactionSource = src,
+        textStyle = LumenType.style(17.sp, FontWeight.SemiBold, LumenColors.Text),
+        cursorBrush = SolidColor(LumenColors.Accent),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { onDone() }),
+        modifier = Modifier.fillMaxWidth(),
+        decorationBox = { inner ->
+            Row(
+                Modifier.fillMaxWidth().height(TvScale.dp(42f))
+                    .backdropBlur(shape)
+                    .background(Color(0x14FFFFFF), shape)
+                    .border(if (focused) 2.dp else 1.dp, if (focused) LumenColors.Accent.copy(alpha = 0.7f) else LumenColors.Border, shape)
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                androidx.compose.foundation.Canvas(Modifier.size(20.dp)) { navIcon(NavTab.SEARCH, Color(0xFFAEB6C4)) }
+                Box(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    if (query.isEmpty()) Txt("Movies, shows, people", LumenType.style(17.sp, FontWeight.Medium, Color(0x808A93A6)))
+                    inner()
+                }
+                if (query.isNotEmpty()) Box(Modifier.press(0.9f) { onQuery("") }.padding(4.dp)) { GlyphIcon(Glyph.CLOSE, LumenColors.Accent, size = 18.dp) }
+            }
+        },
+    )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ResultRail(title: String, sub: String?, items: List<MergedTitle>, style: CardStyle, dims: Dims, onOpen: (MediaItem) -> Unit) {
+    val state = rememberLazyListState()
+    val land = style == CardStyle.LANDSCAPE
+    Column(Modifier.padding(top = 18.dp)) {
+        Row(Modifier.padding(horizontal = dims.gutter), verticalAlignment = Alignment.Bottom) {
+            Txt(title, PT.RowHead)
+            sub?.let { Txt(it, PT.RowSub, Modifier.padding(start = 8.dp)) }
+        }
+        LazyRow(
+            state = state,
+            flingBehavior = rememberSnapFlingBehavior(state, SnapPosition.Start),
+            contentPadding = PaddingValues(horizontal = dims.gutter, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(dims.cardGap),
+        ) {
+            items(items, key = { it.key }) { t ->
+                PhoneCard(t, style, if (land) dims.landW else dims.posterW, if (land) dims.landH else dims.posterH, onClick = { onOpen(t.primary) }, marquee = !state.isScrollInProgress)
+            }
+        }
+    }
+}
+
+/** The TV people rail: faces with the source marks, the name under each. */
+@Composable
+private fun People(people: List<PersonResult>, dims: Dims, onOpen: (PersonResult) -> Unit) {
+    val ctx = LocalContext.current
+    val resolver = LocalArtwork.current
+    val px = with(LocalDensity.current) { 120.dp.roundToPx() }
+    Column(Modifier.padding(top = 18.dp)) {
+        Txt("People", PT.RowHead, Modifier.padding(horizontal = dims.gutter))
+        LazyRow(contentPadding = PaddingValues(horizontal = dims.gutter, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(people, key = { it.key }) { p ->
+                val ref = p.primary
+                val req = remember(p.key) { resolver.public(ctx, ref.photoUrl, px) ?: ref.photo?.let { resolver.coil(ctx, ref.server, it, px, px) } }
+                Column(Modifier.width(92.dp).press(0.95f) { onOpen(p) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box {
+                        Box(
+                            Modifier.size(72.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF2A3348), Color(0xFF161B26)))),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Txt(p.name.take(1).uppercase(Locale.getDefault()), LumenType.style(24.sp, FontWeight.ExtraBold, Color(0x99FFFFFF)))
+                            if (req != null) AsyncImage(req, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                            Box(Modifier.matchParentSize().border(1.dp, Color(0x1AFFFFFF), CircleShape))
+                        }
+                        val kinds = p.refs.map { it.server.kind }.distinct()
+                        SourceBadges(kinds.first(), kinds.drop(1), Modifier.align(Alignment.TopEnd), size = 17.dp)
+                    }
+                    Txt(p.name, PT.CardTitle.copy(textAlign = TextAlign.Center), Modifier.padding(top = 7.dp))
+                    p.primary.role?.let { Txt(it, PT.Small.copy(textAlign = TextAlign.Center)) }
+                }
+            }
+        }
+    }
+}
