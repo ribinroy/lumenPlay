@@ -3,7 +3,11 @@ export class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
-export interface Req { method?: string; headers?: Record<string, string>; body?: string; timeoutMs?: number }
+export interface Req {
+  method?: string; headers?: Record<string, string>; body?: string; timeoutMs?: number;
+  /** Outlives the page (a report / session stop sent while the app closes; Chrome 66+). */
+  keepalive?: boolean;
+}
 
 export async function request(url: string, req: Req = {}): Promise<Response> {
   const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
@@ -14,7 +18,7 @@ export async function request(url: string, req: Req = {}): Promise<Response> {
   });
   try {
     const res = await Promise.race([
-      fetch(url, { method: req.method ?? "GET", headers: req.headers, body: req.body, signal: ctrl?.signal }),
+      fetch(url, { method: req.method ?? "GET", headers: req.headers, body: req.body, signal: ctrl?.signal, ...(req.keepalive ? { keepalive: true } : {}) }),
       timed,
     ]);
     return res;

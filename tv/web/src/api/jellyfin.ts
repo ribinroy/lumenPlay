@@ -286,6 +286,15 @@ export class JellyfinApi {
     })}`;
   }
 
+  /**
+   * End the server's encode for [playSessionId] (the player closed). Always sent after an HLS
+   * fallback, whatever Sync progress says — the Stopped report would end it, but isn't sent then.
+   */
+  async stopTranscode(playSessionId: string): Promise<void> {
+    await request(`${this.cfg.baseUrl}/Videos/ActiveEncodings${qs({ DeviceId: this.id.deviceId, PlaySessionId: playSessionId })}`,
+      { method: "DELETE", headers: this.headers(), keepalive: true }).catch(() => undefined);
+  }
+
   /** Progress reports (only when Settings → Sync progress is on). */
   async report(event: "start" | "progress" | "stop", item: MediaItem, positionMs: number, paused: boolean, playSessionId: string, method: "DirectPlay" | "Transcode"): Promise<void> {
     const path = event === "start" ? "Sessions/Playing" : event === "progress" ? "Sessions/Playing/Progress" : "Sessions/Playing/Stopped";

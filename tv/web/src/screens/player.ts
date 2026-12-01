@@ -960,6 +960,8 @@ export function playerScreen(app: App, item: MediaItem): Screen {
       searchSeq++;
       if (started) report("stop"); // while the engine still has the real position
       stopped = true; // never started: no stop, and nothing after it either
+      // the server's transcode ends with the player, whether or not progress is synced
+      if (triedHls && api) void api.stopTranscode(playSession);
       clearInterval(skipTimer);
       if (osdTimer) clearTimeout(osdTimer);
       if (commitTimer) clearTimeout(commitTimer);

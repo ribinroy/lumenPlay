@@ -292,6 +292,15 @@ export class PlexApi {
       "X-Plex-Token": this.cfg.token,
     })}`;
   }
+
+  /**
+   * End the HLS transcode [hlsUrl] started for [session] (the player closed): session cleanup
+   * on the server, not a library write — Plex stays read-only.
+   */
+  async stopTranscode(session: string): Promise<void> {
+    await request(`${this.cfg.baseUrl}/video/:/transcode/universal/stop${qs({ session, "X-Plex-Token": this.cfg.token })}`,
+      { headers: plexHeaders(this.id, this.cfg.token), keepalive: true }).catch(() => undefined);
+  }
 }
 
 const PLEX_SORT: Record<BrowseSort, string> = {
