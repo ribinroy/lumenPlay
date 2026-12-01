@@ -443,7 +443,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
   }
 
   function report(event: "start" | "progress" | "stop"): void {
-    if (stopped) return;
+    if (stopped || (destroyed && event !== "stop")) return; // a released engine reads 0
     if (event === "stop") stopped = true; // once per title: ended, next episode or closed
     if (!sync || !api || api.kind === "plex") return;
     lastReport = Date.now();
@@ -958,7 +958,8 @@ export function playerScreen(app: App, item: MediaItem): Screen {
       if (destroyed) return; // (Up Next releases the player before the stack swaps it out)
       destroyed = true;
       searchSeq++;
-      if (started) report("stop");
+      if (started) report("stop"); // while the engine still has the real position
+      stopped = true; // never started: no stop, and nothing after it either
       clearInterval(skipTimer);
       if (osdTimer) clearTimeout(osdTimer);
       if (commitTimer) clearTimeout(commitTimer);

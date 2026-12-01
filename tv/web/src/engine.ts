@@ -63,7 +63,25 @@ export function languageName(code: string | undefined): string {
 
 // ── HTML5 <video> ───────────────────────────────────────────────────────────────────────────
 
-export function html5Engine(ev: EngineEvents, poster?: string): Engine {
+/**
+ * [ev] until [destroy]: a released pipeline still fires queued events (the `pause` its own
+ * `v.pause()` queues, AVPlay callbacks in flight), which must not reach a closed player.
+ */
+function guarded(ev: EngineEvents): { ev: EngineEvents; kill(): void; dead(): boolean } {
+  let dead = false;
+  const g: EngineEvents = {
+    onPlaying: () => { if (!dead) ev.onPlaying(); },
+    onPause: () => { if (!dead) ev.onPause(); },
+    onTime: () => { if (!dead) ev.onTime(); },
+    onEnded: () => { if (!dead) ev.onEnded(); },
+    onError: (b) => { if (!dead) ev.onError(b); },
+    onCues: () => { if (!dead) ev.onCues?.(); },
+  };
+  return { ev: g, kill: () => { dead = true; }, dead: () => dead };
+}
+
+export function html5Engine(events: EngineEvents, poster?: string): Engine {
+  const { ev, kill } = guarded(events);
   const v = document.createElement("video");
   v.className = "video";
   v.preload = "auto";
@@ -150,7 +168,7 @@ export function html5Engine(ev: EngineEvents, poster?: string): Engine {
       } catch { /* no sidecars on this TV */ }
       return null;
     },
-    destroy() { if (BROWSER_BUILD && hls) { hls.destroy(); hls = null; } v.pause(); v.removeAttribute("src"); v.load(); sidecars.forEach((u) => { try { URL.revokeObjectURL(u); } catch { /* */ } }); },
+    destroy() { kill(); if (BROWSER_BUILD && hls) { hls.destroy(); hls = null; } v.pause(); v.removeAttribute("src"); v.load(); sidecars.forEach((u) => { try { URL.revokeObjectURL(u); } catch { /* */ } }); },
   };
 }
 
@@ -185,7 +203,8 @@ export function avplayApi(win: unknown = window): AvPlay | null {
  * AVPlay draws on a hardware plane behind the page; the <object type="application/avplayer">
  * marks where. [rect] maps the 1920×1080 stage to the screen's real pixels.
  */
-export function avplayEngine(av: AvPlay, ev: EngineEvents, rect: () => [number, number, number, number]): Engine {
+export function avplayEngine(av: AvPlay, events: EngineEvents, rect: () => [number, number, number, number]): Engine {
+  const { ev, kill, dead } = guarded(events);
   const obj = document.createElement("object");
   obj.setAttribute("type", "application/avplayer");
   obj.className = "video avplayer";
@@ -206,11 +225,12 @@ export function avplayEngine(av: AvPlay, ev: EngineEvents, rect: () => [number, 
 
   function start(startMs: number): void {
     av.prepareAsync(() => {
+      if (dead()) return; // closed while it prepared: don't start a released player
       try {
         const [x, y, w, h] = rect();
         av.setDisplayRect(x, y, w, h);
         av.setDisplayMethod?.("PLAYER_DISPLAY_MODE_LETTER_BOX");
-        const go = () => { av.play(); started = true; isPaused = false; ev.onPlaying(); };
+        const go = () => { if (dead()) return; av.play(); started = true; isPaused = false; ev.onPlaying(); };
         if (startMs > 0) av.seekTo(startMs, go, go); else go();
         if (ticker) clearInterval(ticker);
         ticker = setInterval(() => ev.onTime(), 500);
@@ -253,6 +273,7 @@ export function avplayEngine(av: AvPlay, ev: EngineEvents, rect: () => [number, 
       } catch { /* not on this model */ }
     },
     destroy() {
+      kill();
       if (ticker) clearInterval(ticker);
       try { av.stop(); } catch { /* */ }
       try { av.close(); } catch { /* */ }

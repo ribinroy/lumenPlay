@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avplayApi, avplayEngine, type AvPlay, type EngineEvents } from "../src/engine";
+import { avplayApi, avplayEngine, html5Engine, type AvPlay, type EngineEvents } from "../src/engine";
 
 function fakeAvPlay() {
   const calls: string[] = [];
@@ -64,5 +64,33 @@ describe("AVPlay engine (Samsung)", () => {
     expect(avplayApi({})).toBeNull();
     const { av } = fakeAvPlay();
     expect(avplayApi({ webapis: { avplay: av } })).toBe(av);
+  });
+
+  it("after destroy: no events reach the player, and a late prepare doesn't start playback", () => {
+    const { av, calls, fire } = fakeAvPlay();
+    let prepared: (() => void) | null = null;
+    av.prepareAsync = (ok) => { calls.push("prepare"); prepared = ok; };
+    const { ev, log } = events();
+    const e = avplayEngine(av, ev, () => [0, 0, 1920, 1080]);
+    e.load("u", 0);
+    e.destroy();
+    prepared!();
+    fire("onstreamcompleted");
+    fire("onerror", "x");
+    expect(log).toEqual([]);
+    expect(calls).not.toContain("play");
+  });
+});
+
+describe("HTML5 engine", () => {
+  it("after destroy: the pause its own release queues never reaches the player", () => {
+    const { ev, log } = events();
+    const e = html5Engine(ev);
+    const v = e.el as HTMLVideoElement;
+    v.dispatchEvent(new Event("pause"));
+    e.destroy();
+    v.dispatchEvent(new Event("pause"));
+    v.dispatchEvent(new Event("ended"));
+    expect(log).toEqual(["pause"]);
   });
 });
