@@ -223,16 +223,9 @@ dependencies {
     // QR codes for the About links (encoder only; R8 keeps just what's used).
     implementation("com.google.zxing:core:3.5.3")
 
-    // Player. Media3 1.4.x is the newest line that builds against compileSdk 34 (1.5+
-    // requires compileSdk 35). HLS for server transcodes, OkHttp data source so media
-    // requests share :core's client (cleartext guard, pool) with tokens in headers, and a
-    // MediaSession so remotes / the system see the playback state.
-    val media3 = "1.4.1"
-    implementation("androidx.media3:media3-exoplayer:$media3")
-    implementation("androidx.media3:media3-exoplayer-hls:$media3")
-    implementation("androidx.media3:media3-datasource-okhttp:$media3")
-    implementation("androidx.media3:media3-session:$media3")
-    implementation("androidx.media3:media3-ui:$media3")
+    // Player: the Media3 engine + device probe live in the shared :player module, which
+    // also brings the Media3 libraries (exoplayer, hls, okhttp data source, session, ui).
+    implementation(project(":player"))
 
     testImplementation("junit:junit:4.13.2")
 }

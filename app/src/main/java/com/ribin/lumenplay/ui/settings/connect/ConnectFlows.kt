@@ -125,6 +125,9 @@ class PlexConnect(private val graph: AppGraph, private val scope: CoroutineScope
 
     fun cancel() { job?.cancel(); job = null; token = null; _state.value = CodeState.Idle }
 
+    /** Debug demo mode: show a fictional code; nothing goes to plex.tv. */
+    fun demo(code: String) { job?.cancel(); job = null; _state.value = CodeState.Code(code, System.currentTimeMillis() + PIN_LIFETIME_MS) }
+
     /**
      * Change server for an existing sign-in: the account's servers (via plex.tv with the
      * saved token). Result is shown as [CodeState.PickServer]; [pick] saves.
@@ -161,6 +164,14 @@ class JellyfinConnect(private val graph: AppGraph, private val scope: CoroutineS
     val state: StateFlow<CodeState> = _state.asStateFlow()
     private var job: Job? = null
     private var discoverJob: Job? = null
+
+    /** Debug demo mode: a fictional server and code; no LAN discovery, no Quick Connect request. */
+    fun demo(code: String) {
+        job?.cancel(); job = null
+        val url = "http://192.168.0.20:8096"
+        _discovery.value = Discovery(servers = listOf(ServerChoice("Media Room", url, "demo-jellyfin")), selected = url)
+        _state.value = CodeState.Code(code, System.currentTimeMillis() + CODE_LIFETIME_MS)
+    }
 
     /** LAN discovery; auto-selects (and starts Quick Connect on) the first server found. */
     fun discover(autoStart: Boolean = true) {
@@ -253,6 +264,7 @@ class JellyfinConnect(private val graph: AppGraph, private val scope: CoroutineS
      * Null = signed in, else the message for the sheet.
      */
     suspend fun signInWithPassword(user: String, password: String): String? {
+        if (com.ribin.lumenplay.data.demo.DemoMode.active) return JellyfinAuth.WRONG_CREDENTIALS // debug demo: no network
         val url = _discovery.value.selected ?: return "Pick a Jellyfin server first."
         if (user.isBlank()) return "Enter your Jellyfin user name."
         val info = graph.jellyfinClient().publicInfo(url).getOrElse { return "No Jellyfin server answered at $url." }
@@ -316,6 +328,7 @@ fun plural(n: Int, one: String, many: String) = "$n ${if (n == 1) one else many}
  */
 object EmbyConnect {
     suspend fun connect(graph: AppGraph, address: String, user: String, password: String): String? {
+        if (com.ribin.lumenplay.data.demo.DemoMode.active) return "Demo mode: nothing is signed in." // debug demo: no network
         val url = JellyfinConnect.normalize(address)
             ?: return "Enter the server address, e.g. 192.168.0.20:8096."
         if (user.isBlank()) return "Enter your Emby user name."

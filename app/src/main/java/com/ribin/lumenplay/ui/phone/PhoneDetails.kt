@@ -1,0 +1,283 @@
+package com.ribin.lumenplay.ui.phone
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.ribin.lumenplay.core.library.CardStyle
+import com.ribin.lumenplay.core.library.MergedTitle
+import com.ribin.lumenplay.core.library.inLibrary
+import com.ribin.lumenplay.core.library.label
+import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.core.model.Person
+import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.ui.components.ButtonIcon
+import com.ribin.lumenplay.ui.components.Format
+import com.ribin.lumenplay.ui.components.LocalArtwork
+import com.ribin.lumenplay.ui.components.ProgressBar
+import com.ribin.lumenplay.ui.components.ReadOnlyHint
+import com.ribin.lumenplay.ui.components.ServerMark
+import com.ribin.lumenplay.ui.components.Txt
+import com.ribin.lumenplay.ui.components.drawIcon
+import com.ribin.lumenplay.ui.details.DetailsUiState
+import com.ribin.lumenplay.ui.details.DetailsViewModel
+import com.ribin.lumenplay.ui.nav.Routes
+import com.ribin.lumenplay.ui.settings.MarkTile
+import com.ribin.lumenplay.ui.settings.Spinner
+import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.ui.theme.LumenType
+import java.util.Locale
+
+/**
+ * Details on phones — the TV Details adapted to touch. Landscape: the TV layout (art on the
+ * right fading into the left text column). Portrait: the art on top fading into the page, then
+ * the same column: source line, the TV's upper-case title block, meta + tech chips, overview,
+ * progress, TV buttons (Play / Resume · time left, Play from start, the read-only hint), the
+ * version chips, the episodes as TV cards and the cast faces. Logic: the TV's DetailsViewModel.
+ */
+@Composable
+fun PhoneDetails(vm: DetailsViewModel, onBack: () -> Unit, onPlay: (MediaItem, Long) -> Unit) {
+    val ui by vm.state.collectAsState()
+    val dims = rememberDims()
+    val item = ui.item
+    val page = rememberBackdrop()
+    Box(Modifier.fillMaxSize().background(LumenColors.Bg)) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalScreenBackdrop provides page) {
+            Box(Modifier.fillMaxSize().backdropSource(page)) {
+                when {
+                    item != null -> {
+                        if (dims.landscape) Box(Modifier.fillMaxSize()) {
+                            // TV layout: art right, fading left into the page
+                            Box(Modifier.align(Alignment.TopEnd).fillMaxHeight().fillMaxWidth(0.62f)) {
+                                PhoneArt(item, item.backdrop ?: item.poster, 960.dp, 540.dp, Modifier.fillMaxSize())
+                                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to LumenColors.Bg, 0.45f to Color(0x8005070D), 1f to Color.Transparent)))
+                                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to LumenColors.Bg)))
+                            }
+                        }
+                        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
+                            item(key = "top") {
+                                if (dims.landscape) Column(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = 56.dp)) { Head(ui, item, dims) }
+                                else Box {
+                                    Box(Modifier.fillMaxWidth().height(dims.backdropH)) {
+                                        PhoneArt(item, item.backdrop ?: item.still ?: item.poster, 960.dp, 540.dp, Modifier.fillMaxSize())
+                                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x8005070D), 0.25f to Color.Transparent, 0.6f to Color(0x6605070D), 1f to LumenColors.Bg)))
+                                    }
+                                    Box(Modifier.padding(top = dims.backdropH * 0.62f)) { Head(ui, item, dims) }
+                                }
+                            }
+                            item(key = "actions") { Actions(ui, item, dims, onPlay) }
+                            if (ui.versions.size > 1) item(key = "versions") { Versions(ui, dims, vm::select) }
+                            if (ui.episodes.isNotEmpty()) item(key = "episodes") { Episodes(ui, item, dims, onPlay) }
+                            if (item.people.isNotEmpty()) item(key = "cast") { Cast(item.people, item, dims) }
+                            item(key = "bottom") { Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) }
+                        }
+                    }
+                    ui.error -> Txt("Couldn't load this title.", PT.Body, Modifier.align(Alignment.Center))
+                    else -> Spinner(Modifier.align(Alignment.Center), size = 28.dp)
+                }
+            }
+        }
+    }
+}
+
+private val TitleShadow = Shadow(Color(0x73000000), androidx.compose.ui.geometry.Offset(0f, 4f), 30f)
+
+/** Source line · the TV title block (upper case, sized by length) · meta + chips · overview · progress. */
+@Composable
+private fun Head(ui: DetailsUiState, item: MediaItem, dims: Dims) {
+    val kinds = ui.versions.map { it.server.kind }.distinct()
+    Column(Modifier.padding(horizontal = dims.gutter).widthIn(max = 560.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Txt(item.server.kind.label().uppercase(), PT.Source)
+            kinds.firstOrNull { it != item.server.kind }?.let { other ->
+                Txt("also on", PT.Small.copy(color = LumenColors.Muted), Modifier.padding(start = 10.dp))
+                ServerMark(other, Modifier.padding(start = 6.dp, end = 4.dp), size = 12.dp)
+                Txt(other.label(), PT.Small.copy(color = LumenColors.Muted))
+            }
+        }
+        val (main, sub) = when (item.type) {
+            MediaType.EPISODE -> (item.seriesTitle ?: item.title) to listOfNotNull(Format.episodeCode(item), item.title).joinToString("  ·  ")
+            else -> item.title.indexOf(": ").let { i -> if (i > 0) item.title.substring(0, i) to item.title.substring(i + 2) else item.title to null }
+        }
+        val upper = main.uppercase(Locale.getDefault())
+        // the TV's length steps (50 / 42 / 34 / 28 sp), one step down on a phone held upright
+        val (size, spacing) = when {
+            upper.length <= 6 -> (if (dims.landscape) 50.sp else 44.sp) to 10.sp
+            upper.length <= 10 -> (if (dims.landscape) 42.sp else 36.sp) to 5.sp
+            upper.length <= 16 -> (if (dims.landscape) 34.sp else 30.sp) to 2.sp
+            else -> (if (dims.landscape) 28.sp else 28.sp) to 0.sp
+        }
+        Txt(upper, LumenType.style(size, FontWeight.ExtraBold, Color.White, letterSpacing = spacing, shadow = TitleShadow, lineHeight = size * 0.98f), Modifier.padding(top = 8.dp), maxLines = 3)
+        if (!sub.isNullOrBlank()) Txt(sub.uppercase(Locale.getDefault()), LumenType.style(14.sp, FontWeight.Bold, Color(0xFFF3E3CC), letterSpacing = 2.sp, shadow = TitleShadow), Modifier.padding(top = 8.dp))
+        // meta · chips (TV Meta)
+        val parts = buildList {
+            item.year?.let { add(it.toString()) }
+            Format.runtime(item.durationMs)?.let(::add)
+            item.contentRating?.let(::add)
+            item.genres.take(2).takeIf { it.isNotEmpty() }?.let { add(it.joinToString(", ")) }
+        }
+        Txt(parts.joinToString("  ·  "), PT.HeroMeta, Modifier.padding(top = 10.dp), maxLines = 2)
+        val chips = Format.chips(item.versions.firstOrNull()).ifEmpty { listOfNotNull(item.versions.firstOrNull()?.resolution) }
+        if (chips.isNotEmpty()) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { chips.forEach { PhoneChip(it) } }
+        item.overview?.takeIf { it.isNotBlank() }?.let {
+            Txt(it.replace('\n', ' '), PT.Overview.copy(color = Color(0xE6D7DDE8)), Modifier.padding(top = 10.dp), maxLines = if (dims.landscape) 3 else 5)
+        }
+        val target = ui.playTarget
+        if (target != null && target.resumePositionMs > 0L && !target.played) {
+            Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                ProgressBar(target.progress, 140.dp)
+                Format.positionOf(target)?.let { Txt(it, PT.Small.copy(color = LumenColors.Muted), Modifier.padding(start = 10.dp)) }
+            }
+        }
+    }
+}
+
+/** TV Actions: Play / Resume (· time left), Play from start, and the read-only hint for Plex. */
+@Composable
+private fun Actions(ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (MediaItem, Long) -> Unit) {
+    Row(Modifier.padding(horizontal = dims.gutter).padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!item.inLibrary) { ReadOnlyHint(Format.NOT_IN_LIBRARY, "On your Plex Watchlist"); return@Row }
+        val target = ui.playTarget ?: return@Row
+        val resumable = target.resumePositionMs > 0L && !target.played
+        val label = when {
+            resumable -> "Resume"
+            item.type == MediaType.SERIES && target.type == MediaType.EPISODE -> "Play ${Format.episodeCode(target) ?: ""}".trim()
+            else -> "Play"
+        }
+        PillBtn(
+            label, primary = true,
+            leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(ButtonIcon.PLAY, LumenColors.OnLight) } },
+            trailing = if (resumable) ({ Txt("· ${Format.timeLeft(target) ?: ""}", PT.Button.copy(color = Color(0x990A0E16), fontWeight = FontWeight.SemiBold)) }) else null,
+        ) { onPlay(target, if (resumable) target.resumePositionMs else 0L) }
+        Spacer(Modifier.width(10.dp))
+        if (resumable) {
+            PillBtn("From start", leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(ButtonIcon.RESTART, Color(0xFFE6EAF2)) } }) { onPlay(target, 0L) }
+            Spacer(Modifier.width(10.dp))
+        }
+        val canWrite = Routes.serverKey(item.server) in ui.writable
+        if (!canWrite && item.server.kind == ServerKind.PLEX && !resumable) ReadOnlyHint("Mark watched", "Plex is read-only")
+    }
+}
+
+/** "VERSION · 2 AVAILABLE" — the TV's version chips at touch size. */
+@Composable
+private fun Versions(ui: DetailsUiState, dims: Dims, onSelect: (Int) -> Unit) {
+    Column(Modifier.padding(top = 22.dp)) {
+        Txt("VERSION · ${ui.versions.size} AVAILABLE", PT.Label, Modifier.padding(start = dims.gutter))
+        LazyRow(contentPadding = PaddingValues(horizontal = dims.gutter, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            itemsIndexed(ui.versions, key = { _, v -> v.key }) { i, v ->
+                val on = i == ui.selected
+                val shape = RoundedCornerShape(12.dp)
+                val ver = v.versions.firstOrNull()
+                Row(
+                    Modifier.press(0.97f) { onSelect(i) }.height(TvScale.dp(40f))
+                        .background(if (on) Color(0x1A8FB9FF) else Color(0x0DFFFFFF), shape)
+                        .border(if (on) 1.5.dp else 1.dp, if (on) LumenColors.Accent.copy(alpha = 0.75f) else Color(0x1AFFFFFF), shape)
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(TvScale.dp(22f)).background(Color(0x59000000), RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) { ServerMark(v.server.kind, size = 14.dp) }
+                    Column(Modifier.padding(horizontal = 10.dp)) {
+                        Txt(Format.versionTitle(ver), LumenType.style(TvScale.sp(12f), FontWeight.Bold, Color.White))
+                        Txt(listOfNotNull(v.server.kind.label(), ver?.container?.uppercase(Locale.ROOT), Format.size(ver?.sizeBytes)).joinToString(" · "), PT.Small.copy(color = LumenColors.Muted))
+                    }
+                    if (on) Box(Modifier.size(18.dp).background(LumenColors.Accent, CircleShape), contentAlignment = Alignment.Center) {
+                        Canvas(Modifier.size(10.dp)) { drawIcon(ButtonIcon.CHECK, LumenColors.OnLight) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The TV's episode row: landscape TV cards (episode title · S·E · runtime); tap plays. */
+@Composable
+private fun Episodes(ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (MediaItem, Long) -> Unit) {
+    val current = ui.playTarget?.takeIf { it.type == MediaType.EPISODE } ?: item
+    val start = ui.episodes.indexOfFirst { it.key == current.key }.coerceAtLeast(0)
+    val state = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = start)
+    Column(Modifier.padding(top = 18.dp)) {
+        Txt(listOfNotNull("Episodes", ui.seasonLabel).joinToString(" · ").uppercase(Locale.ROOT), PT.Label.copy(color = Color.White), Modifier.padding(start = dims.gutter))
+        LazyRow(state = state, contentPadding = PaddingValues(horizontal = dims.gutter, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(ui.episodes, key = { it.key }) { e ->
+                PhoneCard(
+                    MergedTitle(e), CardStyle.LANDSCAPE, dims.landW * 0.86f, dims.landH * 0.86f,
+                    onClick = { onPlay(e, if (e.resumePositionMs > 0L && !e.played) Routes.POS_AUTO else 0L) },
+                    selected = e.key == current.key, marquee = e.key == current.key,
+                    label = e.title.ifBlank { Format.episodeCode(e) ?: "" },
+                    subLabel = listOfNotNull(Format.episodeCode(e), Format.runtime(e.durationMs)).joinToString(" · "),
+                )
+            }
+        }
+    }
+}
+
+/** TV cast row: 46 dp faces (×1.25 here), name + role. */
+@Composable
+private fun Cast(people: List<Person>, item: MediaItem, dims: Dims) {
+    val ctx = LocalContext.current
+    val resolver = LocalArtwork.current
+    val px = with(LocalDensity.current) { 120.dp.roundToPx() }
+    Column(Modifier.padding(top = 16.dp)) {
+        Txt("CAST & CREW", PT.Label.copy(color = Color.White), Modifier.padding(start = dims.gutter))
+        LazyRow(contentPadding = PaddingValues(horizontal = dims.gutter, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(people.take(24), key = { "${it.name}|${it.role}|${it.kind}" }) { p ->
+                Column(Modifier.width(84.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    val req = remember(p) { resolver.public(ctx, p.photoUrl, px) ?: p.photo?.let { resolver.coil(ctx, item.server, it, px, px) } }
+                    Box(
+                        Modifier.size(58.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF2A3348), Color(0xFF161B26)))),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Txt(p.name.take(1).uppercase(Locale.getDefault()), LumenType.style(20.sp, FontWeight.ExtraBold, Color(0x99FFFFFF)))
+                        if (req != null) AsyncImage(req, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                        Box(Modifier.matchParentSize().border(1.dp, Color(0x1AFFFFFF), CircleShape))
+                    }
+                    Txt(p.name, PT.CardTitle.copy(fontSize = 13.sp, textAlign = TextAlign.Center), Modifier.padding(top = 7.dp))
+                    p.role?.let { Txt(it, PT.Small.copy(fontSize = 11.5.sp, textAlign = TextAlign.Center)) }
+                }
+            }
+        }
+    }
+}

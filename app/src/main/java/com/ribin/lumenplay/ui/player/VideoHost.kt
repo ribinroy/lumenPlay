@@ -43,6 +43,11 @@ class VideoHostState {
     var subtitles by mutableStateOf(SubtitleSettings())
     /** Screen-height fraction subtitles must clear at the bottom (the OSD's control panel), 0 = none. */
     var subtitleLift by mutableStateOf(0f)
+    /**
+     * Fill the screen, cropping the picture's edges (phone layout: pinch / the Zoom chip, for a
+     * 16:9 or 2.39:1 picture on a ~20:9 phone). False = fit, the whole picture (the TV's only mode).
+     */
+    var zoom by mutableStateOf(false)
 }
 
 val LocalVideoHost = staticCompositionLocalOf<VideoHostState?> { null }
@@ -57,6 +62,7 @@ fun VideoSurface(state: VideoHostState) {
             v.bind(state.player)
             v.style(state.subtitles)
             v.lift(state.subtitleLift)
+            v.zoom(state.zoom)
         },
         onRelease = { it.bind(null) },
     )
@@ -92,6 +98,12 @@ private class VideoHostView(context: Context) : FrameLayout(context), Player.Lis
         addView(playerView, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         addView(subtitleView, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         addView(textCues, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+
+    /** Fit (whole picture) or zoom (fill the screen, edges cropped). */
+    fun zoom(on: Boolean) {
+        val mode = if (on) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
+        if (playerView.resizeMode != mode) playerView.resizeMode = mode
     }
 
     fun bind(p: Player?) {

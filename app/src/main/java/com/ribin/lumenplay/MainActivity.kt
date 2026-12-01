@@ -27,7 +27,15 @@ class MainActivity : ComponentActivity() {
         VoiceSearch.queryOf(res)?.let { VoiceSearch.openSearch(it) }
     }
 
+    /** Phones / tablets get the touch layout (ui/phone); TVs keep everything below unchanged. */
+    private var phone = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        // One APK: TV layout on televisions / touchless boxes, touch layout elsewhere (FormFactor).
+        phone = com.ribin.lumenplay.ui.phone.FormFactor.of(this, intent, allowOverride = BuildConfig.DEBUG || BuildConfig.DEV_LOGS) ==
+            com.ribin.lumenplay.ui.phone.FormFactor.PHONE
+        // TV: landscape, as the manifest used to force (phones and tablets rotate freely)
+        if (!phone) requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         super.onCreate(savedInstanceState)
         val graph = (application as LumenPlayApp).graph
         // debug builds only (README screenshots): fictional in-memory servers, see DemoMode
@@ -36,6 +44,15 @@ class MainActivity : ComponentActivity() {
         // test builds: `am start … --ez dev_onboarding true` opens first run over a configured app
         // (screenshots / checks; stored sign-ins untouched, Continue goes Home)
         if ((BuildConfig.DEBUG || BuildConfig.DEV_LOGS) && intent?.getBooleanExtra("dev_onboarding", false) == true) DevFlags.forceOnboarding = true
+        if (phone) {
+            com.ribin.lumenplay.ui.phone.PhoneWindow.setUp(this)
+            // debug demo mode only (screenshots on a test phone): show over the lock screen
+            if (BuildConfig.DEMO_MODE && com.ribin.lumenplay.data.demo.DemoMode.active) { setShowWhenLocked(true); setTurnScreenOn(true) }
+            setContent { com.ribin.lumenplay.ui.phone.PhoneRoot(graph) }
+            return
+        }
+        // debug demo mode only (the TV layout forced on a test phone with --es form tv): over the lock screen
+        if (BuildConfig.DEMO_MODE && com.ribin.lumenplay.data.demo.DemoMode.active) { setShowWhenLocked(true); setTurnScreenOn(true) }
         setContent { LumenPlayRoot(graph) }
         devProfilesDemo(intent)
         // The design canvas paints an opaque background on every frame, so the window's own
@@ -62,6 +79,7 @@ class MainActivity : ComponentActivity() {
 
     /** Record real D-pad presses: the nav chime only sounds for user moves. */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (phone) return super.dispatchKeyEvent(event)
         // any key wakes the screensaver and is swallowed (never also an action)
         if (Idle.onKey(event)) return true
         if (event.keyCode in VOICE_KEYS && VoiceSearch.keyEnabled) {
@@ -81,6 +99,7 @@ class MainActivity : ComponentActivity() {
 
     /** Remote scroll wheels / mice: each notch steps the focus like a D-pad press (LumenTV). */
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        if (phone) return super.dispatchGenericMotionEvent(ev)
         if (Idle.asleep.value) { Idle.onInput(); return true }
         Idle.onInput()
         if (ev.action == MotionEvent.ACTION_SCROLL) {
