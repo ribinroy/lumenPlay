@@ -31,7 +31,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,6 +80,8 @@ import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
 import com.ribin.lumenplay.ui.theme.TextShadowSoft
+import com.ribin.lumenplay.ui.components.requestWhenAttached
+import com.ribin.lumenplay.ui.components.refocusEachFrame
 import kotlinx.coroutines.launch
 
 private sealed interface Step {
@@ -142,11 +143,8 @@ fun WhoIsWatching(manager: ProfileManager, owner: StoredServers?) {
         var hasFocus by remember { mutableStateOf(false) }
         LaunchedEffect(hasFocus, step, profiles) {
             if (hasFocus || step != Step.Pick) return@LaunchedEffect
-            repeat(30) {
-                withFrameNanos { }
-                if (hasFocus) return@LaunchedEffect
-                val fr = requesters[focusedId] ?: requesters[profiles.firstOrNull()?.id]
-                fr?.let { runCatching { it.requestFocus() } }
+            refocusEachFrame(30, { hasFocus }) {
+                (requesters[focusedId] ?: requesters[profiles.firstOrNull()?.id])?.requestFocus()
             }
         }
         Box(Modifier.fillMaxSize().background(LumenColors.Bg).onFocusChanged { hasFocus = it.hasFocus }) {
@@ -321,7 +319,7 @@ private fun PinPad(profile: Profile, error: String?, jellyfinServer: com.ribin.l
     }
     fun back() { pin = pin.dropLast(1) }
     val first = remember { FocusRequester() }
-    LaunchedEffect(profile.id) { repeat(10) { withFrameNanos { }; if (runCatching { first.requestFocus() }.isSuccess) return@LaunchedEffect } }
+    LaunchedEffect(profile.id) { first.requestWhenAttached() }
 
     Panel(width = 300.dp, modifier = Modifier.onPreviewKeyEvent { e ->
         val ev = e.nativeKeyEvent
@@ -411,7 +409,7 @@ private fun QuickConnectPanel(
         onResult(manager.awaitQuickConnect(qc))
     }
     val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { repeat(10) { withFrameNanos { }; if (runCatching { first.requestFocus() }.isSuccess) return@LaunchedEffect } }
+    LaunchedEffect(Unit) { first.requestWhenAttached() }
     val jfName = p.jellyfin?.name ?: p.name
     Panel(width = 400.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {

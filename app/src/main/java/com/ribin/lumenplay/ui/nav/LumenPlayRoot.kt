@@ -64,6 +64,7 @@ import com.ribin.lumenplay.ui.settings.SettingsScreen
 import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.Motion
+import com.ribin.lumenplay.ui.components.requestWhenAttached
 
 /**
  * App root: provides the design canvas, artwork resolver (sessions → header-token image
@@ -113,7 +114,7 @@ fun LumenPlayRoot(graph: AppGraph) {
         if (pickerOpen) { pickerWasOpen = true; return@LaunchedEffect }
         if (!pickerWasOpen) return@LaunchedEffect
         pickerWasOpen = false
-        repeat(6) { androidx.compose.runtime.withFrameNanos { }; if (runCatching { switchFocus.requestFocus() }.isSuccess) return@LaunchedEffect }
+        switchFocus.requestWhenAttached(frames = 6)
     }
 
     CompositionLocalProvider(

@@ -93,6 +93,8 @@ import com.ribin.lumenplay.ui.theme.Grid
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
+import com.ribin.lumenplay.ui.components.requestWhenAttached
+import com.ribin.lumenplay.ui.components.refocusEachFrame
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Calendar
@@ -256,12 +258,7 @@ fun HomeScreen(
 
     suspend fun focusActiveRow(): Boolean {
         val key = rows.getOrNull(activeRow)?.key ?: return false
-        repeat(20) {
-            withFrameNanos { }
-            if (rowsHaveFocus) return true
-            runCatching { requester(key).requestFocus() }
-        }
-        return rowsHaveFocus
+        return refocusEachFrame(20, { rowsHaveFocus }) { requester(key).requestFocus() }
     }
     // initial focus / re-focus after a refresh removed the focused card. With no rows yet the
     // nav takes focus (so Settings is reachable), but rows arriving later take it back
@@ -270,10 +267,7 @@ fun HomeScreen(
     LaunchedEffect(rows.isEmpty(), rows) {
         if (menuFor != null) return@LaunchedEffect
         if (rows.isEmpty()) {
-            if (!headerHasFocus) repeat(10) {
-                withFrameNanos { }
-                if (runCatching { navFocus.requestFocus() }.isSuccess) { navAutoFocused = true; return@LaunchedEffect }
-            }
+            if (!headerHasFocus && navFocus.requestWhenAttached()) navAutoFocused = true
         } else if (!rowsHaveFocus && (!headerHasFocus || navAutoFocused)) {
             if (focusActiveRow()) navAutoFocused = false
         }
@@ -311,19 +305,11 @@ fun HomeScreen(
             if (st != null && st.layoutInfo.visibleItemsInfo.none { it.index == want }) {
                 runCatching { st.scrollToItem(want) }
             }
-            repeat(6) {
-                withFrameNanos { }
-                if (activeRowKey == row.key) return@launch
-                runCatching { requester(row.key).requestFocus() }
-            }
-            if (activeRowKey == row.key || st == null) return@launch
+            if (refocusEachFrame(6, { activeRowKey == row.key }) { requester(row.key).requestFocus() }) return@launch
+            if (st == null) return@launch
             val first = st.firstVisibleItemIndex.coerceIn(0, (row.items.size - 1).coerceAtLeast(0))
             indexState(row.key).intValue = first
-            repeat(6) {
-                withFrameNanos { }
-                if (activeRowKey == row.key) return@launch
-                runCatching { requester(row.key).requestFocus() }
-            }
+            refocusEachFrame(6, { activeRowKey == row.key }) { requester(row.key).requestFocus() }
         }
     }
 

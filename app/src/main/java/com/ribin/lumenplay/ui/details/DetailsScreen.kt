@@ -33,7 +33,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.CompositionLocalProvider
@@ -102,6 +101,7 @@ import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
+import com.ribin.lumenplay.ui.components.requestWhenAttached
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -260,10 +260,7 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
         if (menuFor != null) { menuWasOpen = true; return@LaunchedEffect }
         if (!menuWasOpen) return@LaunchedEffect
         menuWasOpen = false
-        repeat(10) {
-            withFrameNanos { }
-            if (runCatching { menuReturn.requestFocus() }.isSuccess) return@LaunchedEffect
-        }
+        menuReturn.requestWhenAttached()
     }
     // primary action focused immediately (no wait for the entry animation)
     // (a show's button appears only once its episodes are known: focus it then, unless the
@@ -273,10 +270,7 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
         if (item == null || ui.playTarget == null) return@LaunchedEffect
         // the user already moved on this page: leave their focus alone
         if (com.ribin.lumenplay.ui.components.NavInput.lastUserMoveAt > openedAt) return@LaunchedEffect
-        repeat(10) {
-            withFrameNanos { }
-            if (runCatching { primaryFocus.requestFocus() }.isSuccess && pageHasFocus) return@LaunchedEffect
-        }
+        primaryFocus.requestWhenAttached(until = { pageHasFocus })
     }
 }
 

@@ -17,7 +17,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -46,6 +45,7 @@ import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.theme.Grid
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
+import com.ribin.lumenplay.ui.components.requestWhenAttached
 
 /**
  * A collection (Plex collection / Jellyfin box set): Home's language on one row — ambient
@@ -71,7 +71,7 @@ fun CollectionScreen(vm: CollectionViewModel, onOpenDetails: (MergedTitle) -> Un
     // focus the first title once the list is there
     LaunchedEffect(ui.titles.isNotEmpty()) {
         if (ui.titles.isEmpty()) return@LaunchedEffect
-        repeat(10) { withFrameNanos { }; if (runCatching { rowFocus.requestFocus() }.isSuccess) return@LaunchedEffect }
+        rowFocus.requestWhenAttached()
     }
 
     Box(Modifier.fillMaxSize()) {

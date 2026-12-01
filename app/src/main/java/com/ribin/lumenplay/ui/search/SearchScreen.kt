@@ -102,6 +102,8 @@ import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
+import com.ribin.lumenplay.ui.components.requestWhenAttached
+import com.ribin.lumenplay.ui.components.refocusEachFrame
 import kotlinx.coroutines.delay
 
 // Left panel (x = 48): query line · 6 × 6 keyboard · actions · recent searches.
@@ -237,11 +239,9 @@ fun SearchScreen(
 
     // initial focus: back from Details → the card / key we left; otherwise the keyboard
     LaunchedEffect(Unit) {
-        repeat(20) {
-            withFrameNanos { }
-            if (kbHasFocus || resultsHaveFocus) return@LaunchedEffect
-            if (vm.hasFocused && restoreKey != null && rows.isNotEmpty()) runCatching { rowReq(rows[activeRow].key).requestFocus() }
-            else runCatching { kbReq(lastKb).requestFocus() }
+        refocusEachFrame(20, { kbHasFocus || resultsHaveFocus }) {
+            if (vm.hasFocused && restoreKey != null && rows.isNotEmpty()) rowReq(rows[activeRow].key).requestFocus()
+            else kbReq(lastKb).requestFocus()
         }
     }
     // the focused result disappeared (new query, empty person) -> back to the keyboard
@@ -345,11 +345,7 @@ fun SearchScreen(
         if (menuFor != null) { menuWasOpen = true; return@LaunchedEffect }
         if (!menuWasOpen) return@LaunchedEffect
         menuWasOpen = false
-        repeat(20) {
-            withFrameNanos { }
-            if (resultsHaveFocus) return@LaunchedEffect
-            rows.getOrNull(activeRow)?.let { runCatching { rowReq(it.key).requestFocus() } }
-        }
+        refocusEachFrame(20, { resultsHaveFocus }) { rows.getOrNull(activeRow)?.let { rowReq(it.key).requestFocus() } }
     }
 
     // person mode: Back returns to the results, on the person who was picked
@@ -370,13 +366,13 @@ fun SearchScreen(
         backToPeople = false
         activeRowKey = target.key
         scrollY.snapTo(with(density) { tops[rows.indexOf(target)].dp.toPx() })
-        repeat(10) { withFrameNanos { }; if (runCatching { rowReq(target.key).requestFocus() }.isSuccess) return@LaunchedEffect }
+        rowReq(target.key).requestWhenAttached()
     }
 
     // IME mode: the query line becomes a real text field (system keyboard / its mic)
     LaunchedEffect(imeActive) {
         if (!imeActive) return@LaunchedEffect
-        repeat(10) { withFrameNanos { }; if (runCatching { fieldFocus.requestFocus() }.isSuccess) { keyboard?.show(); return@LaunchedEffect } }
+        if (fieldFocus.requestWhenAttached()) keyboard?.show()
     }
 
     Box(

@@ -91,6 +91,8 @@ import com.ribin.lumenplay.ui.theme.Grid
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
+import com.ribin.lumenplay.ui.components.requestWhenAttached
+import com.ribin.lumenplay.ui.components.refocusEachFrame
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -235,12 +237,7 @@ fun BrowseScreen(
     }
 
     suspend fun focusGrid(index: Int): Boolean {
-        repeat(20) {
-            withFrameNanos { }
-            if (gridHasFocus && focusedIndex == index) return true
-            val r = requesters[index]
-            if (r != null) runCatching { r.requestFocus() }
-        }
+        if (refocusEachFrame(20, { gridHasFocus && focusedIndex == index }) { requesters[index]?.requestFocus() }) return true
         if (gridHasFocus) return true
         // the wanted cell never became focusable: take the nearest cell that is composed, so a
         // key press is never swallowed (focus must not be left on the chips / nav)
@@ -273,10 +270,7 @@ fun BrowseScreen(
     LaunchedEffect(titles.isEmpty(), gen) {
         if (menuFor != null || sheet != null) return@LaunchedEffect
         if (titles.isEmpty()) {
-            if (!headerHasFocus && !chipsHaveFocus) repeat(10) {
-                withFrameNanos { }
-                if (runCatching { navFocus.requestFocus() }.isSuccess) { navAutoFocused = true; return@LaunchedEffect }
-            }
+            if (!headerHasFocus && !chipsHaveFocus && navFocus.requestWhenAttached()) navAutoFocused = true
         } else if (!gridHasFocus && !chipsHaveFocus && (!headerHasFocus || navAutoFocused)) {
             if (focusGrid(focusedIndex.coerceAtMost(titles.lastIndex))) navAutoFocused = false
         }
@@ -308,7 +302,7 @@ fun BrowseScreen(
     LaunchedEffect(menuFor) { if (menuFor == null && vm.hasFocused && sheet == null) focusGrid(focusedIndex) }
     LaunchedEffect(sheet) {
         if (sheet == null) sheetFrom?.let { from ->
-            repeat(10) { withFrameNanos { }; if (runCatching { chipReq(from).requestFocus() }.isSuccess) return@LaunchedEffect }
+            chipReq(from).requestWhenAttached()
         }
     }
 
