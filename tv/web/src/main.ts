@@ -15,6 +15,7 @@ import { App } from "./app";
 import { actionOf, platform, registerMediaKeys } from "./platform";
 import { homeScreen } from "./screens/home";
 import { applyLook, settingsScreen } from "./screens/settings";
+import { migrateHomeRows } from "./homeRows";
 import { welcomeScreen } from "./screens/onboarding";
 import { holdOk, isOkKey } from "./ui/hold";
 import { installPointer, pointerKey } from "./ui/pointer";
@@ -62,6 +63,10 @@ document.addEventListener("click", (e) => {
 }, true);
 installPointer(app);
 installScreensaver(app, root);
+{ // saved Home rows from before the keys matched Android's (homeRows.ts): renamed once
+  const s = app.store.settings(), m = migrateHomeRows(s);
+  if (m !== s) app.store.setSettings(m);
+}
 applyLook(app.store.settings()); // Settings → Display: ambient, backdrops, clock
 
 let lastKey = 0;
@@ -91,10 +96,12 @@ document.addEventListener("keydown", (e) => {
 });
 document.addEventListener("keyup", (e) => { if (isOkKey(e.keyCode)) holdOk.keyUp(); });
 
-// webOS: the app is suspended / resumed by the TV — refresh Home when it comes back
+// webOS / Tizen: the app is suspended / resumed by the TV — the player pauses and reports on the
+// way out (and Samsung's AVPlay is suspended); Home refreshes when the app comes back
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) app.top?.enter?.();
+  if (document.hidden) app.backgrounded(); else app.foregrounded();
 });
+window.addEventListener("pagehide", () => app.backgrounded());
 
 const params = new URLSearchParams(location.search);
 // screenshots: `?still` turns transitions off so a capture shows the settled state

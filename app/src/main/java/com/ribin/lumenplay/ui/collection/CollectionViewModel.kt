@@ -6,7 +6,9 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.library.MergedTitle
+import com.ribin.lumenplay.core.prefs.AppSettings
 import com.ribin.lumenplay.core.resume.ResumeBook
+import com.ribin.lumenplay.core.resume.WatchedAnywhere
 import com.ribin.lumenplay.ui.nav.Routes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -39,12 +41,12 @@ class CollectionViewModel(app: Application, handle: SavedStateHandle) : AndroidV
     val state: StateFlow<CollectionUiState> = combine(_state, graph.resume.book, graph.settingsStore.state, ::withResume)
         .stateIn(viewModelScope, SharingStarted.Eagerly, withResume(_state.value, graph.resume.book.value, graph.settingsStore.state.value))
 
-    private fun withResume(s: CollectionUiState, b: ResumeBook, prefs: com.ribin.lumenplay.core.prefs.AppSettings): CollectionUiState {
+    private fun withResume(s: CollectionUiState, b: ResumeBook, prefs: AppSettings): CollectionUiState {
         val anywhere = prefs.home.watchedAnywhere
         if (b.isEmpty && !anywhere) return s
         return s.copy(titles = s.titles.map { t ->
             val r = if (b.isEmpty) t else b.apply(t)
-            if (anywhere) com.ribin.lumenplay.core.resume.WatchedAnywhere.title(r, emptyList(), b) else r
+            if (anywhere) WatchedAnywhere.title(r, emptyList(), b) else r
         })
     }
 

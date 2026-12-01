@@ -1,11 +1,11 @@
 /* ── Card long-press menu (components/CardMenu.kt), 2× the dp canvas ── */
 .cmenu-layer { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; z-index: 30; }
 /* Color(0xB805070D) over everything (HeaderModal: the header dims too) */
-.cmenu-scrim { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: rgba(5, 7, 13, .72); opacity: 0; transition: opacity .18s cubic-bezier(.4, 0, .2, 1); }
+.cmenu-scrim { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: rgba(var(--c-bg-rgb), .72); opacity: 0; transition: opacity var(--d-dim) cubic-bezier(.4, 0, .2, 1); }
 /* 300 dp wide, centred; padding 14 × 16 dp; radius 18 dp; 1 dp rim 0x24FFFFFF */
 .cmenu { position: absolute; left: 660px; top: 540px; width: 600px; box-sizing: border-box; padding: 32px 28px; border-radius: 36px;
   background: linear-gradient(180deg, #1a2130, #11161f); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .14);
-  opacity: 0; transform: translateY(-50%) scale(.96); transition: opacity .18s cubic-bezier(.4, 0, .2, 1), transform .18s cubic-bezier(.4, 0, .2, 1); }
+  opacity: 0; transform: translateY(-50%) scale(.96); transition: opacity var(--d-dim) cubic-bezier(.4, 0, .2, 1), transform var(--d-dim) cubic-bezier(.4, 0, .2, 1); }
 .cmenu-layer.in .cmenu-scrim, .cmenu-layer.in .cmenu { opacity: 1; }
 .cmenu-layer.in .cmenu { transform: translateY(-50%); }
 
@@ -20,7 +20,7 @@
 .cmenu-titles span { font-size: 22px; font-weight: 500; color: #9aa3b2; }
 
 /* rows: 40 dp tall, radius 11 dp, 12 dp side padding; 13 sp SemiBold; focus = white 92 % */
-.cmenu-row { display: flex; align-items: center; height: 80px; padding: 0 24px; border-radius: 22px; color: #e6eaf2; white-space: nowrap; overflow: hidden;
+.cmenu-row { display: flex; align-items: center; height: 80px; padding: 0 24px; border-radius: 22px; color: var(--c-button); white-space: nowrap; overflow: hidden;
   transition: background-color .11s cubic-bezier(.4, 0, .2, 1); }
 .cmenu-row.focused { background: rgba(255, 255, 255, .92); color: var(--on-light); }
 .cmenu-row.off { color: rgba(230, 234, 242, .4); }

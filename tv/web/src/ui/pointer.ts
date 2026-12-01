@@ -99,7 +99,7 @@ export function installPointer(app: App, doc: Document = document): void {
     lastY = e.clientY;
     setVisible(true);
     const now = Date.now();
-    if (throttleOk(lastMoveHook, now, 100)) { lastMoveHook = now; app.pointerMoved(e.target instanceof Element ? e.target : null); }
+    if (throttleOk(lastMoveHook, now, 100)) { lastMoveHook = now; app.pointerMoved(e.target instanceof Element ? e.target : null, e); }
     const hit = focusableAt(e.target);
     if (hit && hit.focus.element !== hit.el) hit.focus.set(hit.el, true);
   });
@@ -134,7 +134,7 @@ export function installPointer(app: App, doc: Document = document): void {
     if (isDuplicateOk(lastKeyOk, now)) return;
     lastClickOk = now;
     setVisible(true);
-    app.click(e.target);
+    app.click(e.target, e);
   });
 
   let lastWheel = 0;

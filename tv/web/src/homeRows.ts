@@ -17,9 +17,9 @@ import type { Settings } from "./store";
 
 export interface RowSetting { key: string; enabled: boolean }
 
-/** Row keys (the web app's built-in keys predate the Android ones and stay, for saved configs). */
+/** Row keys — Android's HomeRowKeys (spec/settings.json `homeRows`; test/settingsParity.test.ts). */
 export const K = {
-  CONTINUE: "continue", UP_NEXT: "upnext", RECENT: "recent", MOVIES: "movies", SHOWS: "shows",
+  CONTINUE: "continue_watching", UP_NEXT: "up_next", RECENT: "recently_added", MOVIES: "movies", SHOWS: "shows",
   COLLECTIONS: "collections", WATCHLIST: "watchlist", FAVOURITES: "favourites",
 } as const;
 const LIB = "lib:";
@@ -45,6 +45,33 @@ export function optionalFor(kinds: ServerKind[]): string[] {
   return out;
 }
 
+/** The web app's first built-in row keys (before they matched Android's) → today's keys. */
+export const LEGACY_KEYS: Record<string, string> = { continue: K.CONTINUE, upnext: K.UP_NEXT, recent: K.RECENT };
+const legacy = (key: string): boolean => Object.prototype.hasOwnProperty.call(LEGACY_KEYS, key);
+
+/**
+ * Saved rows with the legacy keys renamed, order and on/off kept. Idempotent; the same array
+ * when nothing changes. A legacy entry whose new key is saved too is dropped (the new one wins).
+ */
+export function migrateRowKeys(rows: RowSetting[] | undefined): RowSetting[] | undefined {
+  if (!Array.isArray(rows) || !rows.some((r) => r && legacy(r.key))) return rows;
+  const out: RowSetting[] = [];
+  for (const r of rows) {
+    if (!r) continue;
+    const key = legacy(r.key) ? LEGACY_KEYS[r.key] : r.key;
+    if (key !== r.key && rows.some((o) => o && o.key === key)) continue;
+    if (out.some((o) => o.key === key)) continue;
+    out.push({ key, enabled: r.enabled });
+  }
+  return out;
+}
+
+/** [s] with its saved Home rows migrated (the same object when nothing changes); main.ts saves it at start-up. */
+export function migrateHomeRows(s: Settings): Settings {
+  const rows = migrateRowKeys(s.homeRows);
+  return rows === s.homeRows ? s : { ...s, homeRows: rows };
+}
+
 export const defaultEnabled = (key: string): boolean => BUILT_IN.indexOf(key) >= 0;
 
 /** What the rows can be built from: the shown servers' kinds and libraries (unknown yet = keep stored rows). */
@@ -65,7 +92,7 @@ export function resolveRows(saved: RowSetting[] | undefined, ctx: RowContext = {
   const known = (key: string) => BUILT_IN.indexOf(key) >= 0 || optional.indexOf(key) >= 0 || isGenreKey(key) && !!genreName(key) ||
     (libs.length ? libKeys.indexOf(key) >= 0 : isLibraryKey(key));
   const out: RowSetting[] = [];
-  for (const r of saved ?? []) {
+  for (const r of migrateRowKeys(saved) ?? []) {
     if (r && typeof r.key === "string" && known(r.key) && !out.some((o) => o.key === r.key)) out.push({ key: r.key, enabled: r.enabled !== false });
   }
   DEFAULT_ROWS.forEach((d, i) => {

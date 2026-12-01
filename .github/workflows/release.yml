@@ -1,10 +1,12 @@
 name: Release
 
-# Two jobs:
+# Jobs:
 #   * release        — on a pushed "v*" tag: builds a SIGNED release APK and publishes
 #                      it as a GitHub Release of THIS (public) repo — the in-app updater
-#                      reads its latest release unauthenticated. When the tagged commit has
-#                      the TV web app (tv/web), the LG webOS .ipk is attached to it too.
+#                      reads its latest release unauthenticated.
+#   * webos-ipk      — after `release`: when the tagged commit has the TV web app (tv/web),
+#                      builds the LG webOS .ipk and attaches it to that release. A separate
+#                      job on a fresh runner, so npm packages never run next to the keystore.
 #   * web-image      — on the same tag: the web app's Docker image (nginx + the browser build)
 #                      to ghcr.io/<owner>/lumenplay-web:<version> and :latest, for home servers.
 #   * debug-artifact — on every push to main: builds a debug APK and uploads it as a
@@ -19,8 +21,9 @@ on:
     branches:
       - main
 
-# Least privilege: read-only by default; only the release job may write (to create the
-# GitHub Release + upload the APK, with the workflow's own GITHUB_TOKEN).
+# Least privilege: read-only by default; only the release jobs may write (to create the
+# GitHub Release + upload the APK / .ipk, with the workflow's own GITHUB_TOKEN). Checkouts
+# don't persist that token in .git/config, so build steps can't read it from there.
 permissions:
   contents: read
 
@@ -33,6 +36,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      version_name: ${{ steps.version.outputs.version_name }}
     steps:
       - name: Check required secrets
         env:
@@ -56,6 +61,8 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Set up JDK 17 (Temurin)
         uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
@@ -104,7 +111,11 @@ jobs:
           LUMEN_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           LUMEN_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
           OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
-        run: ./gradlew :core:testDebugUnitTest :app:assembleRelease --no-daemon
+        # The keystore is deleted as soon as Gradle exits (pass or fail); the always() step
+        # at the end of the job is only a backstop.
+        run: |
+          trap 'rm -f "$LUMEN_KEYSTORE"' EXIT
+          ./gradlew :core:testDebugUnitTest :app:assembleRelease --no-daemon
 
       - name: Name the APK
         # Asset name: lumenplay-<version>.apk. The in-app updater picks the first *.apk
@@ -120,30 +131,69 @@ jobs:
           files: lumenplay-${{ steps.version.outputs.version_name }}.apk
           fail_on_unmatched_files: true
 
-      - name: LG webOS app (.ipk), when the tagged commit has the TV app
-        # After the APK release, so a TV packaging problem never holds back the Android app.
+      - name: Remove decoded keystore (backstop)
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/lumenplay-release.jks"
+
+  # ---------------------------------------------------------------------------
+  # LG webOS app (.ipk) for the same release, when the tagged commit has the TV app
+  # ---------------------------------------------------------------------------
+  # After the APK release, so a TV packaging problem never holds back the Android app.
+  # Its own runner: no keystore, and no signing secrets, are ever present here.
+  webos-ipk:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # gh release upload (the token is only given to that step)
+    env:
+      VERSION_NAME: ${{ needs.release.outputs.version_name }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Does the tagged commit have the TV app?
+        id: web
+        run: |
+          if [ -f tv/web/package-lock.json ]; then echo "present=true" >> "$GITHUB_OUTPUT"
+          else echo "present=false" >> "$GITHUB_OUTPUT"; echo "No tv/web in this commit — no .ipk"; fi
+
+      - name: Set up Node.js
+        if: steps.web.outputs.present == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Build the LG webOS package
+        if: steps.web.outputs.present == 'true'
+        working-directory: tv/web
+        env:
+          OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
+        # --ignore-scripts: no dependency's install script runs. None is needed: esbuild (vite)
+        # finds its platform binary through its optional @esbuild/* package, and the webOS
+        # CLI's postinstall only chmods its own config files (ares-package works without it).
+        run: |
+          npm ci --ignore-scripts
+          # the TV app's version follows the tag: package.json is its one source (the app's
+          # VERSION via vite.config.ts, appinfo.json via scripts/package.mjs)
+          npm version "$VERSION_NAME" --no-git-tag-version --allow-same-version
+          npm test
+          npm run build
+          # LG's packager, pinned (not a dependency of the app itself)
+          npm install --ignore-scripts --no-save --no-package-lock @webos-tools/cli@3.2.6
+          PATH="$PWD/node_modules/.bin:$PATH" node ../scripts/package.mjs webos
+          cp "../build/com.ribin.lumenplay_${VERSION_NAME}_all.ipk" "lumenplay-${VERSION_NAME}-lg-webos.ipk"
+
+      - name: Attach the .ipk to the release
         # Asset name: lumenplay-<version>-lg-webos.ipk (not *.apk: the updater ignores it).
-        if: hashFiles('tv/web/package-lock.json') != ''
+        # The only step that gets the write token.
+        if: steps.web.outputs.present == 'true'
         working-directory: tv/web
         env:
           GH_TOKEN: ${{ github.token }}
-          OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
-        run: |
-          npm ci
-          npm test
-          npm run build
-          # the TV app's version follows the tag
-          node -e 'const fs=require("fs"),f="../lg-webos/appinfo.json",a=JSON.parse(fs.readFileSync(f,"utf8"));a.version=process.env.VERSION_NAME;fs.writeFileSync(f,JSON.stringify(a,null,2)+"\n")'
-          # LG's packager, pinned (not a dependency of the app itself)
-          npm install --no-save --no-package-lock @webos-tools/cli@3.2.6
-          PATH="$PWD/node_modules/.bin:$PATH" node ../scripts/package.mjs webos
-          IPK="lumenplay-${VERSION_NAME}-lg-webos.ipk"
-          cp "../build/com.ribin.lumenplay_${VERSION_NAME}_all.ipk" "$IPK"
-          gh release upload "$GITHUB_REF_NAME" "$IPK" --clobber
-
-      - name: Remove decoded keystore
-        if: always()
-        run: rm -f "${RUNNER_TEMP}/lumenplay-release.jks"
+        run: gh release upload "$GITHUB_REF_NAME" "lumenplay-${VERSION_NAME}-lg-webos.ipk" --clobber --repo "$GITHUB_REPOSITORY"
 
   # ---------------------------------------------------------------------------
   # Web app Docker image on a version tag -> GitHub Container Registry (home servers)
@@ -157,6 +207,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Image name (lower-case owner)
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/lumenplay-web" >> "$GITHUB_ENV"
@@ -205,6 +257,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Set up JDK 17 (Temurin)
         uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4

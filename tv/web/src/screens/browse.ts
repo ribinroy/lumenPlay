@@ -27,7 +27,7 @@ import { holdOk } from "../ui/hold";
 import { optionSheet, type OptionSheet } from "../ui/optionSheet";
 import { detailsScreen } from "./details";
 import { card, cardArt, cardScale, demoReady, demoUsers, detailsContent, dominantColor } from "./home";
-import { playerScreen } from "./player";
+import { playItem } from "./playItem";
 import { openTab } from "./tabs";
 
 const EDGE = 96;
@@ -462,11 +462,7 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
     const text = gridSub(item, sort);
     if (sub) sub.textContent = text;
     else { const t = el.querySelector(".pc-text"); if (t) t.appendChild(h("span", { text })); }
-    if (!el.querySelector(".pc-new")) {
-      const b = watchedBadge(item);
-      if (b) el.insertBefore(b, el.querySelector(".pc-text"));
-    }
-    return el;
+    return el; // (card() adds the watched badge, per Display → Watched badges)
   }
 
   function focusCell(i: number): void {
@@ -553,14 +549,7 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
     const item = titles[i];
     if (item) app.push(detailsScreen(app, item, scale));
   }
-  async function play(item: MediaItem): Promise<void> {
-    let target: MediaItem | null = item;
-    if (item.type === "show" && !app.demo) {
-      const api = app.apis().filter((a) => a.kind === item.kind)[0];
-      target = api ? await api.firstEpisode(item).catch(() => null) : null;
-    }
-    if (target) app.push(playerScreen(app, target));
-  }
+  async function play(item: MediaItem, startMs?: number): Promise<void> { await playItem(app, item, routed, undefined, startMs); }
 
   // ── card long-press menu (hold OK >= 450 ms / Magic Remote long click) ─────────────────
   let menu: CardMenu | null = null;
@@ -570,7 +559,7 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
     if (i === undefined || !item || menu || sheet) return false;
     menu = openCardMenu({
       app, host: el, item, place: "grid", card: c,
-      play: (target) => { void play(target); },
+      play: (target, startMs) => { void play(target, startMs); },
       details: () => open(i),
       changed: (updated) => {
         if (!alive) return;
@@ -652,14 +641,5 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
   return routed;
 }
 
-/** Watched tick / unwatched count, top-left (Marks.WatchedBadge, 13 dp). */
-export function watchedBadge(item: MediaItem): HTMLElement | null {
-  if (!item.played && (item.unwatched ?? 0) > 0) {
-    const n = item.unwatched as number;
-    return h("div", { class: "pc-count", text: n > 99 ? "99+" : String(n) });
-  }
-  if (!item.played) return null;
-  const b = h("div", { class: "pc-watched" });
-  b.innerHTML = '<svg viewBox="0 0 26 26"><path d="M7 13.5L11.4 17.7L19.2 8.8"/></svg>';
-  return b;
-}
+/** Watched tick / unwatched count (moved to home.ts: card() adds it, per Display → Watched badges). */
+export { watchedBadge } from "./home";

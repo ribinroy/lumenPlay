@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import com.ribin.lumenplay.ui.theme.Grid
 import com.ribin.lumenplay.ui.theme.LumenColors
@@ -23,7 +24,7 @@ import com.ribin.lumenplay.ui.theme.LumenColors
 fun DesignCanvas(
     modifier: Modifier = Modifier,
     /** Transparent while the player shows video underneath (see ui/player/VideoHost). */
-    background: androidx.compose.ui.graphics.Color = LumenColors.Bg,
+    background: Color = LumenColors.Bg,
     content: @Composable BoxScope.() -> Unit,
 ) {
     BoxWithConstraints(modifier.fillMaxSize().background(background), contentAlignment = Alignment.Center) {

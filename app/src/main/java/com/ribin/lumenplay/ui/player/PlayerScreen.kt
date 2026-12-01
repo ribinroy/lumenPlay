@@ -1,6 +1,9 @@
 package com.ribin.lumenplay.ui.player
 
+import android.app.Activity
+import android.content.ContextWrapper
 import android.os.SystemClock
+import android.text.format.DateFormat
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -20,6 +23,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -33,6 +37,12 @@ import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.core.playback.SeekRamp
+import com.ribin.lumenplay.core.playback.SleepOption
+import com.ribin.lumenplay.core.playback.SleepTimer
 import com.ribin.lumenplay.core.playback.SubtitleTrack
 import com.ribin.lumenplay.core.playback.TrackPicker
 import com.ribin.lumenplay.ui.components.LocalNavSound
@@ -40,6 +50,8 @@ import com.ribin.lumenplay.ui.components.NavInput
 import com.ribin.lumenplay.ui.components.isSelectKey
 import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.Motion
+import kotlin.math.abs
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -73,7 +85,7 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
 
     // ── Details theme music never plays over the video ───────────────────────────────
     DisposableEffect(Unit) {
-        val theme = (ctx.applicationContext as com.ribin.lumenplay.LumenPlayApp).graph.themeMusic
+        val theme = (ctx.applicationContext as LumenPlayApp).graph.themeMusic
         theme.stopForPlayback(block = true)
         onDispose { theme.unblock() }
     }
@@ -92,17 +104,17 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
     if (vm.settings.playback.resolutionMatch) {
         DisposableEffect(player) {
             val p = player ?: return@DisposableEffect onDispose { }
-            val window = generateSequence(ctx) { (it as? android.content.ContextWrapper)?.baseContext }
-                .filterIsInstance<android.app.Activity>().firstOrNull()?.window
+            val window = generateSequence(ctx) { (it as? ContextWrapper)?.baseContext }
+                .filterIsInstance<Activity>().firstOrNull()?.window
             val original = window?.attributes?.preferredDisplayModeId ?: 0
             val l = object : Player.Listener {
-                override fun onVideoSizeChanged(size: androidx.media3.common.VideoSize) {
+                override fun onVideoSizeChanged(size: VideoSize) {
                     val w = window ?: return
                     val display = view.display ?: return
                     if (size.height <= 0) return
                     val cur = display.mode
                     val best = display.supportedModes
-                        .filter { kotlin.math.abs(it.refreshRate - cur.refreshRate) < 0.5f && it.physicalHeight >= size.height }
+                        .filter { abs(it.refreshRate - cur.refreshRate) < 0.5f && it.physicalHeight >= size.height }
                         .minByOrNull { it.physicalHeight } ?: return
                     if (best.modeId != w.attributes.preferredDisplayModeId) {
                         w.attributes = w.attributes.apply { preferredDisplayModeId = best.modeId }
@@ -133,8 +145,10 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
     }
 
     // ── playback polling (cheap: 4 Hz while the OSD shows, 1 Hz otherwise) ────────────
-    var position by remember { mutableLongStateOf(0L) }
-    var buffered by remember { mutableLongStateOf(0L) }
+    // (state objects, not delegates: only the OSD pieces that draw them read them — reading
+    // them here would recompose the whole screen at the poll rate)
+    val position = remember { mutableLongStateOf(0L) }
+    val buffered = remember { mutableLongStateOf(0L) }
     var playing by remember { mutableStateOf(false) }
     var playWhenReady by remember { mutableStateOf(true) }
     val osd = remember { OsdState() }
@@ -149,11 +163,12 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
         playWhenReady = p.playWhenReady
         try {
             while (true) {
-                position = vm.mediaPositionMs()
-                buffered = vm.bufferedPositionMs()
+                val pos = vm.mediaPositionMs()
+                position.longValue = pos
+                buffered.longValue = vm.bufferedPositionMs()
                 osd.settleMs?.let { t ->
                     // arrived (or a restarted stream took too long): follow playback again
-                    if (kotlin.math.abs(position - t) < 1_500L || SystemClock.uptimeMillis() - osd.settleSince > 8_000L) osd.settleMs = null
+                    if (abs(pos - t) < 1_500L || SystemClock.uptimeMillis() - osd.settleSince > 8_000L) osd.settleMs = null
                 }
                 delay(if (osd.visible) 250 else 1000)
             }
@@ -169,9 +184,9 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
     }
 
     // ── clock ─────────────────────────────────────────────────────────────────────────
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000L - now % 1000L) } }
-    val timeFmt = remember { android.text.format.DateFormat.getTimeFormat(ctx) }
+    val now = remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { val t = System.currentTimeMillis(); now.longValue = t; delay(1000L - t % 1000L) } }
+    val timeFmt = remember { DateFormat.getTimeFormat(ctx) }
 
     // ── OSD auto-hide: 4 s idle while playing (paused, panels and scrubs keep it up) ─────
     // (scrubbing is read as a derived flag: the motor moves scrubMs every frame and must not
@@ -208,11 +223,16 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
     LaunchedEffect(osd.visible) {
         if (osd.visible) {
             launch { shownA.animateTo(1f, tween(if (light) 120 else 180, easing = Motion.EaseOut)) }
-            if (!light && shownA.value < 0.5f) { riseA.snapTo(12f); riseA.animateTo(0f, tween(180, easing = Motion.EaseOut)) }
+            if (!light && shownA.value < 0.5f) { riseA.snapTo(12f); riseA.animateTo(0f, tween(Motion.T_DIM, easing = Motion.EaseOut)) }
         } else {
             shownA.animateTo(0f, tween(if (light) 160 else 300, easing = Motion.EaseIn))
         }
     }
+    // the fade values are read only inside the OSD's graphicsLayer blocks (draw phase); the
+    // screen reads just whether the OSD is drawn at all, which flips twice per fade
+    val shownOf = remember { { shownA.value } }
+    val riseOf = remember { { riseA.value } }
+    val osdDrawn by remember { derivedStateOf { shownA.value > 0.001f } }
 
     val audioList = rememberLazyListState()
     val subList = rememberLazyListState()
@@ -220,8 +240,21 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
-    val keys = KeyHandler(vm, ui, osd, position, playWhenReady, sound::play, exitOnce, scope, audioList, subList, searchList)
+    // one handler for the screen's life: it reads the latest ui / play state through these
+    // (re-creating it — and its lambdas — on every recomposition was pure garbage)
+    val uiNow = rememberUpdatedState(ui)
+    val playWhenReadyNow = rememberUpdatedState(playWhenReady)
+    val exitNow = rememberUpdatedState(exitOnce)
+    val keys = remember(vm, osd, sound, scope) {
+        KeyHandler(vm, { uiNow.value }, osd, { playWhenReadyNow.value }, sound::play, { exitNow.value() }, scope, audioList, subList, searchList)
+    }
     BackHandler { keys.back() }
+
+    // sheet rows: rebuilt only when the tracks change, not on every recomposition
+    val audioRows = remember(ui.audioTracks) { ui.audioTracks.map { TrackPicker.audioLabel(it) } }
+    val subtitleRows = remember(ui.subtitleTracks) { listOf("Off" to null) + ui.subtitleTracks.map { TrackPicker.subtitleLabel(it) } }
+    val episode = ui.item?.type == MediaType.EPISODE
+    val sleepRows = remember(episode) { SLEEP_OPTIONS.map { it.label(episode) } }
 
     Box(
         Modifier.fillMaxSize()
@@ -233,40 +266,50 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
         Spinner(ui.buffering && (ui.phase == PlayerPhase.LOADING || ui.phase == PlayerPhase.PLAYING) && !scrubbing)
         PulseGlyph(osd.pulse, playWhenReady)
 
-        val dur = vm.durationMs()
-        val remaining = (dur - position).coerceAtLeast(0L)
-        val frame = OsdFrame(
-            kind = ui.item?.server?.kind,
-            title = ui.title,
-            subtitle = ui.subtitle,
-            clock = timeFmt.format(Date(now)),
-            endsAt = if (dur > 0) timeFmt.format(Date(now + remaining)) else null,
-            positionMs = osd.settleMs ?: position,
-            bufferedMs = buffered,
-            durationMs = dur,
-            scrubMs = { osd.scrubMs },
-            scrubLabelMs = { osd.scrubLabelMs },
-            scrubLive = osd.scrubLive,
-            previewMs = { osd.scrubLabelMs ?: osd.previewMs },
-            previewExactMs = { osd.scrubMs ?: osd.previewMs },
-            chapters = ui.chapters,
-            playing = playWhenReady,
-            audioLabel = ui.audio?.let { TrackPicker.audioLabel(it) },
-            // the chip keeps only meaningful tags (Forced / SDH); format / "Downloaded" stay in the sheet
-            subtitleLabel = ui.subtitleTrack?.let { TrackPicker.subtitleLabel(it) }?.let { (l, t) -> l to t?.takeIf { it == "Forced" || it.startsWith("SDH") }?.removeSuffix(" · Downloaded") } ?: ("Off" to null),
-            tech = ui.tech,
-            stats = ui.stats,
-            seekBackSec = vm.settings.playback.seekBackSec,
-            seekFwdSec = vm.settings.playback.seekForwardSec,
-            sleepLabel = com.ribin.lumenplay.core.playback.SleepTimer.chipLabel(ui.sleep, ui.sleepLeftMs),
-            sleepOn = ui.sleep != com.ribin.lumenplay.core.playback.SleepOption.OFF,
-        )
+        // remembered per change of what the OSD shows as plain values; the moving values
+        // (clock, position, buffer, scrub) are lambdas read only by the pieces that draw them
+        val playback = vm.settings.playback
+        val frame = remember(
+            ui.item?.server?.kind, ui.title, ui.subtitle, ui.chapters, ui.audio, ui.subtitleTrack, ui.tech, ui.stats,
+            ui.sleep, ui.sleepLeftMs, osd.scrubLive, playWhenReady, playback.seekBackSec, playback.seekForwardSec, timeFmt,
+        ) {
+            OsdFrame(
+                kind = ui.item?.server?.kind,
+                title = ui.title,
+                subtitle = ui.subtitle,
+                clock = { timeFmt.format(Date(now.longValue)) },
+                endsAt = {
+                    val dur = vm.durationMs()
+                    val remaining = (dur - (osd.settleMs ?: position.longValue)).coerceAtLeast(0L)
+                    if (dur > 0) timeFmt.format(Date(now.longValue + remaining)) else null
+                },
+                positionMs = { osd.settleMs ?: position.longValue },
+                bufferedMs = { buffered.longValue },
+                durationMs = vm::durationMs,
+                scrubMs = { osd.scrubMs },
+                scrubLabelMs = { osd.scrubLabelMs },
+                scrubLive = osd.scrubLive,
+                previewMs = { osd.scrubLabelMs ?: osd.previewMs },
+                previewExactMs = { osd.scrubMs ?: osd.previewMs },
+                chapters = ui.chapters,
+                playing = playWhenReady,
+                audioLabel = ui.audio?.let { TrackPicker.audioLabel(it) },
+                // the chip keeps only meaningful tags (Forced / SDH); format / "Downloaded" stay in the sheet
+                subtitleLabel = ui.subtitleTrack?.let { TrackPicker.subtitleLabel(it) }?.let { (l, t) -> l to t?.takeIf { it == "Forced" || it.startsWith("SDH") }?.removeSuffix(" · Downloaded") } ?: ("Off" to null),
+                tech = ui.tech,
+                stats = ui.stats,
+                seekBackSec = playback.seekBackSec,
+                seekFwdSec = playback.seekForwardSec,
+                sleepLabel = SleepTimer.chipLabel(ui.sleep, ui.sleepLeftMs),
+                sleepOn = ui.sleep != SleepOption.OFF,
+            )
+        }
         val osdOn = ui.phase == PlayerPhase.PLAYING || ui.phase == PlayerPhase.LOADING
         // bottom subtitles rise above the control panel while it shows
         val lift = if (osdOn && osd.visible) SUBTITLE_LIFT else 0f
         LaunchedEffect(host, lift) { host?.subtitleLift = lift }
         val sheetOpen = osd.panel != null || osd.sleepRow != null || osd.searchRow != null
-        if (osdOn) Osd(frame, shownA.value, riseA.value, osd.slot.takeIf { osd.visible && !sheetOpen }, osd.pressed.takeIf { !sheetOpen }, vm.thumbnails)
+        if (osdOn && osdDrawn) Osd(frame, shownOf, riseOf, osd.slot.takeIf { osd.visible && !sheetOpen }, osd.pressed.takeIf { !sheetOpen }, vm.thumbnails)
 
         val skipShown = ui.phase == PlayerPhase.PLAYING && ui.skip != null && (ui.skipInWindow || osd.visible)
         SkipButton(
@@ -283,8 +326,8 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
 
         TrackPanel(
             open = osd.panel != null,
-            audioRows = ui.audioTracks.map { TrackPicker.audioLabel(it) },
-            subtitleRows = listOf("Off" to null) + ui.subtitleTracks.map { TrackPicker.subtitleLabel(it) },
+            audioRows = audioRows,
+            subtitleRows = subtitleRows,
             selectedAudio = ui.audioTracks.indexOfFirst { it.id == ui.audio?.id },
             selectedSubtitle = ui.subtitleTrack?.let { s -> 1 + ui.subtitleTracks.indexOfFirst { it.id == s.id } } ?: 0,
             column = osd.panel ?: 0,
@@ -301,7 +344,7 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
         )
         SleepPanel(
             open = osd.sleepRow != null,
-            rows = SLEEP_OPTIONS.map { it.label(ui.item?.type == com.ribin.lumenplay.core.model.MediaType.EPISODE) },
+            rows = sleepRows,
             selected = SLEEP_OPTIONS.indexOf(ui.sleep),
             row = osd.sleepRow ?: 0,
             pressed = osd.pressed != null && osd.sleepRow != null,
@@ -311,7 +354,7 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
     }
 }
 
-private val SLEEP_OPTIONS = com.ribin.lumenplay.core.playback.SleepOption.entries
+private val SLEEP_OPTIONS = SleepOption.entries
 
 /** UI-only OSD state (focus slot, scrub target, panel). */
 class OsdState {
@@ -397,17 +440,20 @@ private const val CEC_COAST_MS = 280L
 /** The single key handler (see [PlayerScreen] for the map). Returns true when consumed. */
 private class KeyHandler(
     private val vm: PlayerViewModel,
-    private val ui: PlayerUi,
+    private val uiNow: () -> PlayerUi,
     private val osd: OsdState,
-    private val position: Long,
-    private val playWhenReady: Boolean,
+    private val playWhenReadyNow: () -> Boolean,
     private val chime: () -> Unit,
     private val exit: () -> Unit,
-    private val scope: kotlinx.coroutines.CoroutineScope,
+    private val scope: CoroutineScope,
     private val audioList: LazyListState,
     private val subList: LazyListState,
     private val searchList: LazyListState,
 ) {
+    // (read at each key: the handler outlives recompositions)
+    private val ui get() = uiNow()
+    private val playWhenReady get() = playWhenReadyNow()
+
     private val skipVisible get() = ui.phase == PlayerPhase.PLAYING && ui.skip != null && (ui.skipInWindow || osd.visible)
     private val upNextVisible get() = ui.phase == PlayerPhase.PLAYING && ui.upNext != null
 
@@ -579,7 +625,7 @@ private class KeyHandler(
                 // real hold: stop on release; HDMI-CEC pairs: coast through the gap between them
                 if (released && (osd.repeatHold || now - osd.lastSeekUpAt > CEC_COAST_MS)) break
                 val dur = vm.durationMs()
-                val v = com.ribin.lumenplay.core.playback.SeekRamp.speed(base, now - osd.holdStartedAt, dur)
+                val v = SeekRamp.speed(base, now - osd.holdStartedAt, dur)
                 pos += dir * v * dt
                 val clamped = clampScrub(pos.toLong(), dur)
                 pos = clamped.toDouble()

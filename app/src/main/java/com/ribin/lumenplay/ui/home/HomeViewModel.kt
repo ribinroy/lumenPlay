@@ -10,6 +10,8 @@ import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.library.HomeRowKeys
 import com.ribin.lumenplay.core.library.HomeRowsConfig
 import com.ribin.lumenplay.core.library.HomeSnapshot
+import com.ribin.lumenplay.core.library.WatchedEdit
+import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.core.store.StoredServers
@@ -31,6 +33,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.conflate
 import com.ribin.lumenplay.ui.components.ArtworkResolver
 
 data class HomeUiState(
@@ -78,7 +81,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val shown = MutableStateFlow<List<Server>?>(null)
 
     private var servers: StoredServers? = null
-    private var config: HomeRowsConfig = HomeRowsConfig()
+    @Volatile private var config: HomeRowsConfig = HomeRowsConfig() // (read where the rows compose: Dispatchers.Default)
     private var loadJob: Job? = null
     private var lastLoadAt = 0L
 
@@ -116,7 +119,14 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             // "Watched on any server counts as watched": then drop / mark what any copy has watched
             combine(raw, graph.resume.book, shown, graph.watchedLookup.found, watchedAnywhere) { r, b, sh, found, anywhere ->
                 r.snap?.let { HomeView.compose(it, b, config, anywhere, found, sh) } to r.pending
-            }.collect { (snap, pending) ->
+            }
+                // composing the rows walks every row: off the main thread. The player records
+                // resume memory every 10 s, so this runs during playback too (it must: the player
+                // reads graph.snapshot) — on Main it competed with the video's UI frames.
+                // Conflated: a busy main thread only ever applies the newest result.
+                .conflate()
+                .flowOn(Dispatchers.Default)
+                .collect { (snap, pending) ->
                 graph.snapshot.value = snap
                 _state.update { it.copy(snapshot = snap, pending = pending) }
             }
@@ -144,7 +154,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         // showing it change at once, then the rows reload (Continue Watching / Up Next move)
         viewModelScope.launch {
             graph.watched.changes.collect { c ->
-                raw.update { r -> r.snap?.let { r.copy(snap = com.ribin.lumenplay.core.library.WatchedEdit.apply(c, it)) } ?: r }
+                raw.update { r -> r.snap?.let { r.copy(snap = WatchedEdit.apply(c, it)) } ?: r }
                 load()
             }
         }
@@ -156,7 +166,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Card menu "Mark as watched / unwatched" (Jellyfin / Emby); [onFailed] = the server refused it. */
-    fun setWatched(item: com.ribin.lumenplay.core.model.MediaItem, played: Boolean, onFailed: () -> Unit) =
+    fun setWatched(item: MediaItem, played: Boolean, onFailed: () -> Unit) =
         graph.watched.request(item, played, onFailed)
 
     /** Called while Home is RESUMED: reload when older than [maxAgeMs]. */

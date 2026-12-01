@@ -43,7 +43,7 @@ html.m .opt-go { position: relative !important; grid-column: 3; grid-row: 1 / sp
 html.m .opt-go-glyph { width: 15px; height: 15px; }
 html.m .opt-found { display: none; } /* a website never scans the network (discover.ts) */
 html.m:not(.m-kbd) .opt.focused::before, html.m:not(.m-kbd) .opt.focused::after { opacity: 0; }
-html.m .opt { transition: transform .14s cubic-bezier(.22, 1, .36, 1); }
+html.m .opt { transition: transform .14s var(--ease-out); }
 html.m .opt:active { transform: scale(.98); }
 html.m .opt:active::before { opacity: 1; }
 
@@ -58,7 +58,7 @@ html.m .panes > * + * { margin-left: 0; margin-top: 14px; }
 html.m.m-landscape .panes { flex-direction: row; align-items: stretch; }
 html.m.m-landscape .panes > * + * { margin-left: 14px; margin-top: 0; }
 html.m .pane { padding: 18px; border-radius: 22px; }
-html.m .pane-plex { background: radial-gradient(300px circle at 60px 30px, rgba(229, 160, 13, .2) 0%, rgba(229, 160, 13, .07) 45%, rgba(229, 160, 13, 0) 100%), rgba(255, 255, 255, .05); }
+html.m .pane-plex { background: radial-gradient(300px circle at 60px 30px, rgba(var(--c-plex-rgb), .2) 0%, rgba(var(--c-plex-rgb), .07) 45%, rgba(var(--c-plex-rgb), 0) 100%), rgba(255, 255, 255, .05); }
 html.m .pane-jellyfin { background: radial-gradient(300px circle at 60px 30px, rgba(122, 92, 208, .2) 0%, rgba(122, 92, 208, .07) 45%, rgba(122, 92, 208, 0) 100%), rgba(255, 255, 255, .05); }
 html.m .pane-head { flex-wrap: wrap; }
 html.m .pane-head .mark-tile { width: 44px !important; height: 44px !important; border-radius: 13px !important; }
@@ -110,7 +110,7 @@ html.m-phone.m-portrait .codes-bottom .lumen-btn { flex: 1; }
 html.m .codes-later { flex-basis: 100%; margin: 0 0 10px; font-size: 14px; text-align: right; }
 html.m .codes-later + .lumen-btn { margin-left: 0; }
 html.m .lumen-btn[data-role="continue"] { background: #fff; color: var(--on-light); box-shadow: inset 0 0 0 2px #fff; }
-html.m:not(.m-kbd) .lumen-btn.focused:not([data-role="continue"]) { background: rgba(255, 255, 255, .08); color: #e6eaf2; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .10); }
+html.m:not(.m-kbd) .lumen-btn.focused:not([data-role="continue"]) { background: rgba(255, 255, 255, .08); color: var(--c-button); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .10); }
 
 /* ── "your browser blocked this server" (browserNotes.ts): readable at phone size ── */
 html.m .blocked-note { margin-top: 12px; padding: 14px 16px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px rgba(255, 179, 92, .35); }
@@ -126,5 +126,5 @@ html.m .sheet-field input { -webkit-user-select: text; user-select: text; }
 html.m .sheet-actions .pill-btn { cursor: pointer; }
 html.m .sheet-actions.end .pill-btn { flex: 1; max-width: 220px; }
 /* touch: the field being typed in is highlighted, not the one the TV focus engine points at */
-html.m:not(.m-kbd) .sheet-field.focused { box-shadow: inset 0 0 0 3px rgba(143, 185, 255, 0); }
-html.m .sheet-field:focus-within { box-shadow: inset 0 0 0 2px rgba(143, 185, 255, .65); }
+html.m:not(.m-kbd) .sheet-field.focused { box-shadow: inset 0 0 0 3px rgba(var(--c-accent-rgb), 0); }
+html.m .sheet-field:focus-within { box-shadow: inset 0 0 0 2px rgba(var(--c-accent-rgb), .65); }

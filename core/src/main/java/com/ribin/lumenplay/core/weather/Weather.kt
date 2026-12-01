@@ -1,14 +1,13 @@
 package com.ribin.lumenplay.core.weather
 
 import com.ribin.lumenplay.core.net.Http
-import com.ribin.lumenplay.core.net.limitedBody
+import com.ribin.lumenplay.core.net.exchange
+import com.ribin.lumenplay.core.net.runSuspendCatching
 import com.ribin.lumenplay.core.util.Js
 import com.ribin.lumenplay.core.util.double
 import com.ribin.lumenplay.core.util.int
 import com.ribin.lumenplay.core.util.obj
 import com.ribin.lumenplay.core.util.str
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -35,27 +34,19 @@ data class Place(val lat: Double, val lon: Double, val city: String? = null, val
 class WeatherClient(private val http: OkHttpClient = Http.client, private val userAgent: String = "LumenPlay") {
 
     /** Approximate location from the public IP; null on any failure. */
-    suspend fun locate(): Place? = withContext(Dispatchers.IO) {
-        runCatching {
-            http.newCall(Request.Builder().url("https://ipapi.co/json/").header("User-Agent", userAgent).build()).execute().use { r ->
-                if (!r.isSuccessful) return@use null
-                WeatherParser.location(r.limitedBody())
-            }
-        }.getOrNull()
-    }
+    suspend fun locate(): Place? = runSuspendCatching {
+        val r = http.exchange(Request.Builder().url("https://ipapi.co/json/").header("User-Agent", userAgent).build())
+        if (r.isSuccessful) WeatherParser.location(r.text) else null
+    }.getOrNull()
 
     /** Current conditions at [lat] / [lon]; null on any failure. */
-    suspend fun current(lat: Double, lon: Double, fahrenheit: Boolean): WeatherNow? = withContext(Dispatchers.IO) {
-        runCatching {
-            val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
-                "&current=temperature_2m,weather_code,is_day&timezone=auto" +
-                if (fahrenheit) "&temperature_unit=fahrenheit" else ""
-            http.newCall(Request.Builder().url(url).header("User-Agent", userAgent).build()).execute().use { r ->
-                if (!r.isSuccessful) return@use null
-                WeatherParser.current(r.limitedBody(), fahrenheit)
-            }
-        }.getOrNull()
-    }
+    suspend fun current(lat: Double, lon: Double, fahrenheit: Boolean): WeatherNow? = runSuspendCatching {
+        val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
+            "&current=temperature_2m,weather_code,is_day&timezone=auto" +
+            if (fahrenheit) "&temperature_unit=fahrenheit" else ""
+        val r = http.exchange(Request.Builder().url(url).header("User-Agent", userAgent).build())
+        if (r.isSuccessful) WeatherParser.current(r.text, fahrenheit) else null
+    }.getOrNull()
 }
 
 /** Pure parsing (JVM-tested). */

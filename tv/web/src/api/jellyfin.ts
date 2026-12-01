@@ -7,10 +7,13 @@ import { jellyfinChapters, type Chapter } from "../chapters";
 import { embyTrickplay, jellyfinTrickplay, type ThumbSource, type TrickplayInfo } from "../trickplay";
 import { HttpError, json, qs, request } from "../http";
 import { embyMarkers, jellyfinNextEpisode, jellyfinSegments, type Marker } from "../skip";
-import type { MediaInfo, MediaItem, MediaType, ServerKind } from "../model";
+import type { MediaInfo, MediaItem, MediaType, ServerKind, ServerSubtitle } from "../model";
+import { idRecord, jellyfinProviderIds } from "../providerIds";
+import type { StreamOptions } from "./server";
 import type { BrowseSort, Library, Page } from "../browse";
 import type { PersonRef, SearchHits } from "../search";
 import type { JellyfinLikeConfig } from "../store";
+import type { MediaServerApi } from "./server";
 
 export const TICKS_PER_MS = 10_000;
 
@@ -96,7 +99,7 @@ export async function authenticateByName(baseUrl: string, id: Identity, user: st
 const FIELDS = "Overview,Genres,ProviderIds,MediaSources,OfficialRating,DateCreated,UserData,PrimaryImageAspectRatio";
 
 /** A signed-in Jellyfin / Emby server. */
-export class JellyfinApi {
+export class JellyfinApi implements MediaServerApi {
   readonly kind: ServerKind;
   constructor(readonly cfg: JellyfinLikeConfig, private id: Identity) { this.kind = cfg.kind; }
 
@@ -271,12 +274,18 @@ export class JellyfinApi {
   }
 
   /** Fallback when the TV can't open the file (container / codec): the server's HLS transcode. */
-  hlsUrl(item: MediaItem, playSessionId: string): string {
+  hlsUrl(item: MediaItem, playSessionId: string, opts: StreamOptions = {}): string {
     return `${this.cfg.baseUrl}/Videos/${item.id}/master.m3u8${qs({
       MediaSourceId: item.mediaSourceId ?? item.id,
       PlaySessionId: playSessionId,
       DeviceId: this.id.deviceId,
-      VideoCodec: "h264,hevc",
+      // Settings → Prefer HEVC when converting; Direct stream (copy the video / audio when they fit)
+      VideoCodec: opts.preferHevc ? "hevc,h264" : "h264,hevc",
+      AllowVideoStreamCopy: opts.directStream !== false,
+      AllowAudioStreamCopy: opts.directStream !== false,
+      // Subtitles → Burn in: the server draws this stream into the picture
+      SubtitleStreamIndex: opts.burnSubtitle,
+      SubtitleMethod: opts.burnSubtitle !== undefined ? "Encode" : undefined,
       AudioCodec: "aac,ac3,eac3",
       TranscodingMaxAudioChannels: 6,
       SegmentContainer: "ts",
@@ -286,12 +295,22 @@ export class JellyfinApi {
     })}`;
   }
 
+  /**
+   * End the server's encode for [playSessionId] (the player closed). Always sent after an HLS
+   * fallback, whatever Sync progress says — the Stopped report would end it, but isn't sent then.
+   */
+  async stopTranscode(playSessionId: string): Promise<void> {
+    await request(`${this.cfg.baseUrl}/Videos/ActiveEncodings${qs({ DeviceId: this.id.deviceId, PlaySessionId: playSessionId })}`,
+      { method: "DELETE", headers: this.headers(), keepalive: true }).catch(() => undefined);
+  }
+
   /** Progress reports (only when Settings → Sync progress is on). */
-  async report(event: "start" | "progress" | "stop", item: MediaItem, positionMs: number, paused: boolean, playSessionId: string, method: "DirectPlay" | "Transcode"): Promise<void> {
+  async report(event: "start" | "progress" | "stop", item: MediaItem, positionMs: number, paused: boolean, playSessionId: string, method: "DirectPlay" | "Transcode", keepalive = false): Promise<void> {
     const path = event === "start" ? "Sessions/Playing" : event === "progress" ? "Sessions/Playing/Progress" : "Sessions/Playing/Stopped";
     await request(`${this.cfg.baseUrl}/${path}`, {
       method: "POST",
       headers: this.headers({ "Content-Type": "application/json" }),
+      keepalive, // sent while the app goes to the background / closes
       body: JSON.stringify({
         ItemId: item.id,
         MediaSourceId: item.mediaSourceId ?? item.id,
@@ -382,9 +401,7 @@ export function parseItem(o: Record<string, unknown>, cfg: Pick<JellyfinLikeConf
   const backdrops = (o.BackdropImageTags ?? []) as string[];
   const parentBackdrops = (o.ParentBackdropImageTags ?? []) as string[];
   const user = (o.UserData ?? {}) as Record<string, unknown>;
-  const providers: Record<string, string> = {};
-  const p = (o.ProviderIds ?? {}) as Record<string, string>;
-  for (const k of Object.keys(p)) if (p[k]) providers[k.toLowerCase()] = String(p[k]);
+  const providers = idRecord(jellyfinProviderIds(o.ProviderIds as Record<string, unknown> | undefined));
   const img = (itemId: string | undefined, kind: string, tag: string | undefined, h: number) =>
     itemId && tag ? `${cfg.baseUrl}/Items/${itemId}/Images/${kind}${qs({ maxHeight: h, tag, quality: 90 })}` : undefined;
   const seriesId = o.SeriesId as string | undefined;
@@ -441,6 +458,15 @@ export function parseItem(o: Record<string, unknown>, cfg: Pick<JellyfinLikeConf
   };
 }
 
+/** A MediaSource's subtitle streams (undefined: none listed). */
+function subtitleStreams(streams: Record<string, unknown>[]): ServerSubtitle[] | undefined {
+  const out = streams.filter((x) => x.Type === "Subtitle" && x.Index != null).map((x) => ({
+    id: String(x.Index), codec: String(x.Codec ?? "").toLowerCase(), language: (x.Language as string | undefined) || undefined,
+    isForced: !!x.IsForced, isDefault: !!x.IsDefault, isHearingImpaired: !!x.IsHearingImpaired, external: !!x.IsExternal,
+  }));
+  return out.length ? out : undefined;
+}
+
 /** MediaSource → resolution / HDR / audio / container / size. Pure: unit-tested. */
 export function jfMedia(src: Record<string, unknown>): MediaInfo {
   const streams = (src.MediaStreams ?? []) as Record<string, unknown>[];
@@ -457,6 +483,9 @@ export function jfMedia(src: Record<string, unknown>): MediaInfo {
   const vc = String(v?.Codec ?? "").toLowerCase();
   return {
     resolution, hdr, audio, container: (src.Container as string | undefined) || undefined, sizeBytes: Number(src.Size ?? 0) || undefined,
+    bitrateKbps: Math.round(Number(src.Bitrate ?? 0) / 1000) || undefined, height: Number(v?.Height ?? 0) || undefined,
+    audioLanguage: a && a.Language ? String(a.Language) : undefined,
+    subtitles: subtitleStreams(streams),
     audioLabel: a ? [languageName(a.Language as string | undefined), layout].filter(Boolean).join(" ") : undefined,
     audioCodec: a && a.Codec ? String(a.Codec).toUpperCase() : undefined,
     videoCodec: vc === "h264" ? "H.264" : vc === "hevc" || vc === "h265" ? "HEVC" : vc ? vc.toUpperCase() : undefined,

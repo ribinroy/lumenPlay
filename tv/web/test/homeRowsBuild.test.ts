@@ -29,13 +29,13 @@ describe("Home row config: optional, library and genre rows (HomeRowsConfig.reso
   it("offers the optional rows the servers have and a row per library, all off, after the built-ins", () => {
     const r = resolveRows(undefined, { kinds: ["plex", "jellyfin"], libraries: libs });
     expect(r.map((x) => `${x.key}=${x.enabled ? 1 : 0}`)).toEqual([
-      "continue=1", "upnext=1", "recent=1", "movies=1", "shows=1",
+      "continue_watching=1", "up_next=1", "recently_added=1", "movies=1", "shows=1",
       "collections=0", "watchlist=0", "favourites=0", "lib:plex:p:1=0", "lib:jellyfin:j:jm=0",
     ]);
     // Plex only: no Favourites; Jellyfin only: no Watchlist
     expect(resolveRows(undefined, { kinds: ["plex"] }).map((x) => x.key)).toContain("watchlist");
     expect(resolveRows(undefined, { kinds: ["plex"] }).map((x) => x.key)).not.toContain("favourites");
-    expect(resolveRows(undefined, { kinds: ["emby"] }).map((x) => x.key)).toEqual(["continue", "upnext", "recent", "movies", "shows", "collections", "favourites"]);
+    expect(resolveRows(undefined, { kinds: ["emby"] }).map((x) => x.key)).toEqual(["continue_watching", "up_next", "recently_added", "movies", "shows", "collections", "favourites"]);
   });
 
   it("keeps saved genre rows, and library rows while the libraries aren't known; drops a library that's gone", () => {
@@ -67,15 +67,15 @@ describe("Home row config: optional, library and genre rows (HomeRowsConfig.reso
     expect(rowInfo(libraryKey(libs[1]), kinds, libs)).toMatchObject({ title: "Films", source: "Jellyfin library", marks: ["jellyfin"] });
     expect(rowInfo("lib:plex:p:7", kinds, libs)).toMatchObject({ title: "7", source: "Library" });
     expect(rowInfo("movies", ["plex"]).source).toBe("All movie libraries");
-    expect(rowInfo("continue", kinds).landscape).toBe(true);
+    expect(rowInfo("continue_watching", kinds).landscape).toBe(true);
   });
 
   it("Hide watched applies to every row but Continue Watching and Up Next", () => {
     const rows: Row[] = [
-      { id: "continue", title: "", items: [it_("a", { played: true })] },
+      { id: "continue_watching", title: "", items: [it_("a", { played: true })] },
       { id: "genre:Drama", title: "", items: [it_("b", { played: true }), it_("c")] },
     ];
-    const s = withPref({ ...base, homeRows: [{ key: "continue", enabled: true }, { key: "genre:Drama", enabled: true }] }, P.HIDE_WATCHED, true);
+    const s = withPref({ ...base, homeRows: [{ key: "continue_watching", enabled: true }, { key: "genre:Drama", enabled: true }] }, P.HIDE_WATCHED, true);
     const out = applyHomeRows(rows, s);
     expect(out[0].items).toHaveLength(1);
     expect(out[1].items.map((i) => i.id)).toEqual(["c"]);
@@ -84,9 +84,11 @@ describe("Home row config: optional, library and genre rows (HomeRowsConfig.reso
 
 describe("Up Next rules (HomeRowsBuilder.upNext)", () => {
   it("interleaves servers, drops watched episodes and what's in Continue Watching, one episode per show", () => {
-    const plex = [ep("p1", "Harbor", 1, 2), ep("p2", "Ridge", 2, 1), ep("p3", "Moon", 1, 1, { played: true })];
-    const jf = [ep("j1", "Static", 1, 4, { kind: "jellyfin" }), ep("j2", "Harbor", 1, 3, { kind: "jellyfin" }), ep("j3", "Ridge", 2, 1, { kind: "jellyfin" })];
-    const cw = [ep("c1", "Static", 1, 4, { positionMs: 5 })];
+    // episodes are one title only by provider id (TitleIdentity), as on Android
+    const ridge21 = { providerIds: { tvdb: "2101" } }, static14 = { providerIds: { tvdb: "1404" } };
+    const plex = [ep("p1", "Harbor", 1, 2), ep("p2", "Ridge", 2, 1, ridge21), ep("p3", "Moon", 1, 1, { played: true })];
+    const jf = [ep("j1", "Static", 1, 4, { kind: "jellyfin", ...static14 }), ep("j2", "Harbor", 1, 3, { kind: "jellyfin" }), ep("j3", "Ridge", 2, 1, { kind: "jellyfin", ...ridge21 })];
+    const cw = [ep("c1", "Static", 1, 4, { positionMs: 5, ...static14 })];
     const out = mergeUpNext([plex, jf], cw);
     expect(out.map((i) => i.key)).toEqual(["plex:p:p1", "plex:p:p2"]);
     // the same episode on both servers is one card with both versions
@@ -117,14 +119,14 @@ describe("Up Next rules (HomeRowsBuilder.upNext)", () => {
   it("watched anywhere: a title watched in another row leaves Continue Watching / Up Next and shows as watched", () => {
     const movie = { providerIds: { imdb: "tt1" } };
     const rows: Row[] = [
-      { id: "continue", title: "", items: [it_("a", { ...movie, kind: "jellyfin", positionMs: 9 }), it_("b", { positionMs: 4 })] },
-      { id: "recent", title: "", items: [it_("c", { ...movie, played: true }), it_("d")] },
+      { id: "continue_watching", title: "", items: [it_("a", { ...movie, kind: "jellyfin", positionMs: 9 }), it_("b", { positionMs: 4 })] },
+      { id: "recently_added", title: "", items: [it_("c", { ...movie, played: true }), it_("d")] },
       { id: "genre:Drama", title: "", items: [it_("e", { ...movie, kind: "jellyfin" })] },
     ];
     const out = watchedAnywhere(rows);
     expect(out[0].items.map((i) => i.id)).toEqual(["b"]);
     expect(out[2].items[0].played).toBe(true);
-    const none: Row[] = [{ id: "recent", title: "", items: [it_("x")] }];
+    const none: Row[] = [{ id: "recently_added", title: "", items: [it_("x")] }];
     expect(watchedAnywhere(none)).toBe(none);
   });
 });
@@ -176,7 +178,7 @@ function fake(kind: ServerKind, data: Partial<{ watching: Watching; recent: Medi
     kind, serverId: kind === "plex" ? "p" : "j",
     libraries: () => ans("libraries", () => data.libs ?? []),
     watching: (o) => ans(`watching:${o.maxDays ?? 0}:${o.rewatching ? 1 : 0}`, () => data.watching ?? { cw: [], next: [] }),
-    recentlyAdded: () => ans("recent", () => data.recent ?? []),
+    recentlyAdded: () => ans("recently_added", () => data.recent ?? []),
     libraryItems: (l, sort) => ans(`items:${l.id}:${sort}`, () => (data.items ?? {})[l.id] ?? []),
     genres: () => ans("genres", () => []),
     genreItems: (l, g) => ans(`genre:${l.id}:${g}`, () => ((data.items ?? {})[l.id] ?? []).filter((i) => (i.genres ?? []).indexOf(g) >= 0)),
@@ -201,20 +203,20 @@ describe("loading Home (HomeRepository.loadProgressively)", () => {
     }, calls);
     const jf = fake("jellyfin", { favs: [it_("f", { kind: "jellyfin" })], libs: [lib("jellyfin", "jm", "Films", "movies")], items: { jm: [it_("m3", { kind: "jellyfin", genres: ["Drama"], addedAt: 9 })] }, delay: 5 }, calls);
     const steps: string[][] = [];
-    const keys = ["continue", "collections", "favourites", "lib:jellyfin:j:jm", "genre:Drama", "upnext", "watchlist"];
+    const keys = ["continue_watching", "collections", "favourites", "lib:jellyfin:j:jm", "genre:Drama", "up_next", "watchlist"];
     const rows = await loadHome([plex, jf], keys, opts, (r, done) => steps.push(r.map((x) => x.id).concat(done ? ["(done)"] : [])));
     expect(rows.map((r) => `${r.id}|${r.title}|${r.subtitle ?? ""}|${r.style}`)).toEqual([
-      "continue|Continue Watching|Plex + Jellyfin|landscape",
+      "continue_watching|Continue Watching|Plex + Jellyfin|landscape",
       "collections|Collections|Plex|portrait",
       "favourites|Favourites|Jellyfin|portrait",
       "lib:jellyfin:j:jm|Films|Jellyfin|portrait",
       "genre:Drama|Drama|Genre|portrait",
-      "upnext|Up Next|Next episodes|landscape",
+      "up_next|Up Next|Next episodes|landscape",
     ]);
     // the genre row: every movie / show library, newest added first
     expect(rows[4].items.map((i) => i.id)).toEqual(["m3", "m1"]);
     // rows appear top-down, one step per row (the empty Watchlist never shows)
-    expect(steps[0]).toEqual(["continue"]);
+    expect(steps[0]).toEqual(["continue_watching"]);
     expect(steps[steps.length - 1]).toEqual(rows.map((r) => r.id).concat("(done)"));
     for (let i = 1; i < steps.length; i++) expect(steps[i].slice(0, steps[i - 1].length)).toEqual(steps[i - 1].filter((x) => x !== "(done)"));
     // Continue Watching + Up Next share one call per server, with the Up Next options
@@ -227,26 +229,26 @@ describe("loading Home (HomeRepository.loadProgressively)", () => {
     const calls: string[] = [];
     const ok = fake("plex", { recent: [it_("r")], libs: [lib("plex", "1", "Movies", "movies")], items: { "1": [it_("m")] } }, calls);
     const down = fake("jellyfin", { fail: true }, calls);
-    const rows = await loadHome([ok, down], ["recent", "movies"], opts);
-    expect(rows.map((r) => r.id)).toEqual(["recent", "movies"]);
+    const rows = await loadHome([ok, down], ["recently_added", "movies"], opts);
+    expect(rows.map((r) => r.id)).toEqual(["recently_added", "movies"]);
     expect(calls.some((c) => c.indexOf("watching") >= 0 || c.indexOf("favourites") >= 0)).toBe(false);
     expect(calls.filter((c) => c.indexOf("jellyfin:items") === 0)).toEqual([]); // no row calls to a server that can't list its libraries
-    const none = await loadHome([down], ["continue"], opts);
+    const none = await loadHome([down], ["continue_watching"], opts);
     expect(none).toEqual([]);
   });
 
   it("demo: every optional row has content, and the Up Next options change Up Next", async () => {
-    const keys = ["collections", "watchlist", "favourites", "lib:plex:demo-plex:1", "genre:Mystery", "upnext"];
+    const keys = ["collections", "watchlist", "favourites", "lib:plex:demo-plex:1", "genre:Mystery", "up_next"];
     const rows = await loadHome(demoSources(), keys, { nextUp: { maxDays: 365 }, watchedAnywhere: true, ahead: 6 });
     expect(rows.map((r) => r.id)).toEqual(keys);
     const sea = rows[0].items.filter((c) => c.title === "Sea & Shore")[0];
     expect(sea.alsoOn).toEqual(["plex"]); // the Plex collection and the Jellyfin box set are one card
     expect(rows[1].items.some((i) => !inLibrary(i))).toBe(true);
     const shows = (r: Row[]) => r[r.length - 1].items.map((i) => i.seriesTitle);
-    const month = await loadHome(demoSources(), ["upnext"], { nextUp: { maxDays: 30 }, watchedAnywhere: false });
+    const month = await loadHome(demoSources(), ["up_next"], { nextUp: { maxDays: 30 }, watchedAnywhere: false });
     expect(shows(month)).not.toContain("Night Bakery");
     expect(shows(rows).length).toBeGreaterThan(shows(month).length);
-    const rewatch = await loadHome(demoSources(), ["upnext"], { nextUp: { maxDays: 365, rewatching: true }, watchedAnywhere: false });
+    const rewatch = await loadHome(demoSources(), ["up_next"], { nextUp: { maxDays: 365, rewatching: true }, watchedAnywhere: false });
     expect(shows(rewatch)).toContain("Glasswater Bay");
   });
 });
@@ -266,13 +268,13 @@ describe("parsers for the new rows", () => {
 
   it("the plex.tv Watchlist: movies + shows only, public https art, the plex:// guid, on the Watchlist server", () => {
     const out = parseWatchlist({ MediaContainer: { Metadata: [
-      { ratingKey: "a1", guid: "plex://movie/5d77", type: "movie", title: "Winter", year: 2026, thumb: "https://metadata-static.plex.tv/p.jpg", art: "/local/art", Guid: [{ id: "imdb://tt42" }] },
+      { ratingKey: "a1", guid: "plex://movie/5d77", type: "movie", title: "Winter", year: 2026, thumb: "https://metadata-static.plex.tv/p.jpg", art: "/local/art", Guid: [{ id: "imdb://tt0000042" }] },
       { ratingKey: "a2", guid: "plex://episode/1", type: "episode", title: "Ep" },
       { ratingKey: "a3", guid: "local://3", type: "show", title: "Show" },
     ] } });
     expect(out).toHaveLength(2);
     expect(out[0].guid).toBe("plex://movie/5d77");
-    expect(out[0].item).toMatchObject({ serverId: WATCHLIST_SERVER, poster: "https://metadata-static.plex.tv/p.jpg", backdrop: undefined, providerIds: { imdb: "tt42" }, year: 2026 });
+    expect(out[0].item).toMatchObject({ serverId: WATCHLIST_SERVER, poster: "https://metadata-static.plex.tv/p.jpg", backdrop: undefined, providerIds: { imdb: "tt0000042" }, year: 2026 });
     expect(inLibrary(out[0].item)).toBe(false);
     expect(out[1].guid).toBeUndefined();
     expect(out[1].item.type).toBe("show");

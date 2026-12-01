@@ -3,7 +3,8 @@ package com.ribin.lumenplay.core.subtitles
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.net.Http
-import com.ribin.lumenplay.core.net.limitedBody
+import com.ribin.lumenplay.core.net.await
+import com.ribin.lumenplay.core.net.exchange
 import com.ribin.lumenplay.core.net.trimUrl
 import com.ribin.lumenplay.core.prefs.Languages
 import com.ribin.lumenplay.core.util.Js
@@ -149,7 +150,7 @@ class OpenSubtitlesClient(
         val link = OpenSubtitlesParser.downloadLink(body)
         val bytes = withContext(Dispatchers.IO) {
             try {
-                http.newCall(Request.Builder().url(link.url).get().header("User-Agent", userAgent).build()).execute().use { r ->
+                http.newCall(Request.Builder().url(link.url).get().header("User-Agent", userAgent).build()).await().use { r ->
                     if (!r.isSuccessful) throw OpenSubtitlesException("The subtitle file couldn't be fetched (HTTP ${r.code}).", OpenSubtitlesException.Kind.OTHER)
                     val src = r.body?.source() ?: throw OpenSubtitlesException("Empty subtitle file.", OpenSubtitlesException.Kind.OTHER)
                     if (src.request(MAX_FILE_BYTES + 1)) throw OpenSubtitlesException("The subtitle file is too large.", OpenSubtitlesException.Kind.OTHER)
@@ -188,26 +189,23 @@ class OpenSubtitlesClient(
         if (!account.configured) throw OpenSubtitlesException("Add an OpenSubtitles API key in Settings → Subtitles.", OpenSubtitlesException.Kind.NO_KEY)
     }
 
-    private suspend fun call(b: Request.Builder, auth: Boolean = false): String = withContext(Dispatchers.IO) {
+    private suspend fun call(b: Request.Builder, auth: Boolean = false): String {
         val req = b.header("Api-Key", account.apiKey.trim())
             .header("User-Agent", userAgent)
             .header("Accept", "application/json")
             .apply { if (auth) token?.let { header("Authorization", "Bearer $it") } }
             .build()
-        val resp = try {
-            http.newCall(req).execute()
+        val r = try {
+            http.exchange(req)
         } catch (e: IOException) {
             throw OpenSubtitlesException("Couldn't reach OpenSubtitles.", OpenSubtitlesException.Kind.NETWORK)
         }
-        resp.use { r ->
-            val text = runCatching { r.limitedBody() }.getOrDefault("")
-            if (r.isSuccessful) return@withContext text
-            val msg = runCatching { Js.parseObject(text) }.getOrNull()?.let { it.str("message") ?: it.arr("errors")?.firstOrNull()?.toString()?.trim('"') }
-            throw when (r.code) {
-                401, 403 -> OpenSubtitlesException("OpenSubtitles didn't accept the API key.", OpenSubtitlesException.Kind.BAD_KEY)
-                406, 429 -> OpenSubtitlesException(msg ?: "OpenSubtitles download limit reached — try again later.", OpenSubtitlesException.Kind.QUOTA)
-                else -> OpenSubtitlesException(msg ?: "OpenSubtitles returned an error (HTTP ${r.code}).", OpenSubtitlesException.Kind.OTHER)
-            }
+        if (r.isSuccessful) return r.text
+        val msg = runCatching { Js.parseObject(r.text) }.getOrNull()?.let { it.str("message") ?: it.arr("errors")?.firstOrNull()?.toString()?.trim('"') }
+        throw when (r.code) {
+            401, 403 -> OpenSubtitlesException("OpenSubtitles didn't accept the API key.", OpenSubtitlesException.Kind.BAD_KEY)
+            406, 429 -> OpenSubtitlesException(msg ?: "OpenSubtitles download limit reached — try again later.", OpenSubtitlesException.Kind.QUOTA)
+            else -> OpenSubtitlesException(msg ?: "OpenSubtitles returned an error (HTTP ${r.code}).", OpenSubtitlesException.Kind.OTHER)
         }
     }
 

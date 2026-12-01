@@ -1,40 +1,40 @@
 /**
  * Player: the TV's own media pipeline — <video> on LG, AVPlay on Samsung (see engine.ts); the TV
- * decodes HEVC / HDR / Dolby audio natively. Direct play first; if the TV can't open the file,
- * the server's HLS transcode. Resumes, seeks with acceleration while the key repeats, and
- * reports progress to Jellyfin / Emby when Settings allow it (Plex stays read-only).
+ * decodes HEVC / HDR / Dolby audio natively. The session (playback.ts: direct play, the HLS
+ * fallback, resume, progress reports to Jellyfin / Emby, the transcode's end) has no DOM; this
+ * screen wires it to the OSD (playerOsd.ts), the picker panels (playerPanels.ts) and the remote:
+ * seeks with acceleration while the key repeats, the sleep timer, subtitles drawn by the app.
  *
- * The OSD is Android's (player/PlayerOsd.kt, PlayerOverlays.kt) at 2× the dp canvas: top +
- * bottom gradients, title block, clock · "ends at", and the dark-glass control panel rising
- * from the bottom edge — scrubber, times, audio / subtitle / sleep chips, transport (−10 ·
- * play / pause · +30) and the "Playing from …" tech line. Audio | Subtitles and the sleep
- * timer open Android's picker panels. Skip intro / credits / recap and the Up Next card with its
- * countdown follow PlayerViewModel (tickSkip / tickUpNext) and PlayerScreen's focus rules (skip.ts,
- * playerSkip.ts).
+ * The OSD is Android's (player/PlayerOsd.kt, PlayerOverlays.kt) at 2× the dp canvas. Skip intro /
+ * credits / recap and the Up Next card with its countdown follow PlayerViewModel (tickSkip /
+ * tickUpNext) and PlayerScreen's focus rules (skip.ts, playerSkip.ts).
  */
-import { VERSION, type App, type Screen } from "../app";
-import type { JellyfinApi } from "../api/jellyfin";
-import type { PlexApi } from "../api/plex";
+import { VERSION, type App, type PointerAt, type Screen } from "../app";
+import type { MediaServerApi } from "../api/server";
 import { artUrl, demoNextEpisode } from "../demo";
-import { avplayApi, avplayEngine, html5Engine, type Engine, type EngineEvents, type Track } from "../engine";
-import { formatClock, KIND_LABEL, type MediaItem } from "../model";
+import { avplayApi, avplayEngine, cueLineFor, html5Engine, type Engine, type EngineEvents, type Track } from "../engine";
+import { formatClock, type MediaItem } from "../model";
+import { capProblems, needsBurn, seekStepMs, startDecision } from "../policies";
+import { isImageCodec, pickSubtitleTrack, type SubtitleMode } from "../trackPicker";
 import { platform, type Action } from "../platform";
-import { conversionCaps, cueCss, effectiveLangs, formatTime, getBool, getLangs, getNum, getStr, isLanUrl, langName, normalizeLang, P, pickAudio, pickSubtitle, withCaps } from "../prefs";
-import { h, serverGlyph } from "../ui/dom";
+import { conversionCaps, cueCss, formatTime, getBool, getNum, getStr, isLanUrl, langName, normalizeLang, P, pickAudio, pickSubtitle, allowDirectStream, burnInPolicy, getLangs, preferHevc, resumeMode, showPlaybackStats, subtitlePosition, withCaps } from "../prefs";
+import { h } from "../ui/dom";
 import type { Chapter } from "../chapters";
-import { demoChapters, demoMarkers, demoSearch, demoSrt, demoThumbnails } from "../demoPlayer";
+import { demoChapters, demoMarkers, demoThumbnails } from "../demoPlayer";
 import { activeSkip, buttonVisible, SKIP_LABEL, skippedNotice, skipPrefs, skipTarget, startOfNext, UpNextClock, upNextAt, upNextLine, type Marker, type SkipPrompt } from "../skip";
 import { skipButton, upNextCard } from "./playerSkip";
-import { NO_KEY_MESSAGE, OpenSubtitlesClient, OpenSubtitlesError, openSubtitlesKey, queryOf, type OnlineSubtitle } from "../opensubtitles";
+import { OpenSubtitlesClient, openSubtitlesKey, type OnlineSubtitle } from "../opensubtitles";
 import { saveSubtitle, savedFor } from "../savedSubtitles";
 import { parseCues, srtToVtt, type Cue } from "../subtitleText";
 import { Thumbnails } from "../trickplay";
 import { navChime } from "../navSound";
-import { cueOverlay, noticeToast, previewBox, renderSearch, scrollResults, segmentedTrack, type SearchState } from "./playerExtras";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { playRoute } from "../routes";
 import { isMobile } from "../mobile/kit";
 import { mobileCueCss, playerTouch } from "../mobile/player"; // browser build only (calls behind BROWSER_BUILD)
+import { PlaybackSession } from "../playback";
+import { playerOsd } from "./playerOsd";
+import { playerPanels, type SleepOption } from "./playerPanels";
 
 /** The stage's on-screen rectangle in real pixels (AVPlay draws on the video plane, unscaled). */
 function screenRect(): [number, number, number, number] {
@@ -44,92 +44,35 @@ function screenRect(): [number, number, number, number] {
 }
 
 const OSD_MS = 4000;
-const REPORT_EVERY_MS = 10_000;
 
-/** Seek step for the n-th repeat of a held key: 10 s, then faster (as on Android). Pure: tested. */
-export function seekStep(repeats: number): number {
-  if (repeats < 3) return 10_000;
-  if (repeats < 8) return 30_000;
-  if (repeats < 16) return 60_000;
-  return 120_000;
-}
+/** playerScreen's start: apply Settings → Resume to the saved position (ResumePolicy.AUTO). */
+export const START_AUTO = -1;
+
+/** A seek key pressed again within this of the last one continues the hold (TV remotes repeat ~every 100–300 ms). */
+const HOLD_GAP_MS = 450;
 
 type Slot = "skip" | "upnext" | "scrub" | "audio" | "subs" | "sleep" | "back" | "play" | "fwd";
 const ROW: Slot[] = ["audio", "subs", "sleep", "back", "play", "fwd"];
-
-type SleepOption = "off" | "end" | 30 | 60 | 90;
-const SLEEP: SleepOption[] = ["off", "end", 30, 60, 90];
-
-// glyphs (PlayerIcons.kt, 24-unit paths)
-const G = {
-  play: '<path d="M7.5 4.5V19.5L19.5 12Z" fill="currentColor"/>',
-  pause: '<rect x="6" y="4.5" width="4" height="15" rx="1.2" fill="currentColor"/><rect x="14" y="4.5" width="4" height="15" rx="1.2" fill="currentColor"/>',
-  back: '<path d="M6.34 6.34A8 8 0 1 1 4 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M4 4.5V9H8.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
-  fwd: '<path d="M17.66 6.34A8 8 0 1 0 20 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M20 4.5V9H15.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
-  audio: '<g stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></g>',
-  subs: '<g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 11h4M13 11h4M7 15h7"/></g>',
-  moon: '<path d="M12 4A8.5 8.5 0 1 0 20.4 13.6 7 7 0 0 1 12 4Z" fill="currentColor"/>',
-  check: '<path d="M4.5 12.5L9 17L19.5 6.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>',
-  search: '<g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/></g>',
-};
 
 /** How long the preview stays at a committed seek (Android: ~1.2 s). */
 const PREVIEW_HOLD_MS = 1200;
 
 /** A subtitle downloaded from OpenSubtitles (or saved from an earlier download). */
 interface OnlineTrack { id: string; label: string; lang: string; cues: Cue[]; vtt: string; hi: boolean; engineId?: string }
-function glyph(inner: string, cls: string): SVGSVGElement {
-  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  s.setAttribute("viewBox", "0 0 24 24");
-  s.setAttribute("class", cls);
-  s.innerHTML = inner;
-  return s;
-}
 
-export function playerScreen(app: App, item: MediaItem): Screen {
+/**
+ * The player for [item], starting at [startMs]: an explicit position (Details' Resume / Play from
+ * start, the card menu), or [START_AUTO] — Settings → Resume decides (Ask: "Resume from X" /
+ * "Start from the beginning" first, as Android's ResumePrompt).
+ */
+export function playerScreen(app: App, item: MediaItem, startMs: number = START_AUTO): Screen {
   // ── OSD ───────────────────────────────────────────────────────────────────────────────
-  const clock = h("span", { class: "osd-clock" });
-  const ends = h("span", { class: "osd-ends" });
-  const knob = h("b", { class: "scrub-knob" });
-  const track = h("div", { class: "scrub-track" });
-  const scrub = h("div", { class: "scrub", "data-slot": "scrub" }, track, knob);
-  // chapters segment the track (one segment until they load); the preview rides above the knob
-  const segs = segmentedTrack(track);
-  const preview = previewBox();
-  const notice = noticeToast();
-  const cues = cueOverlay();
-  const tPos = h("span", { class: "t-pos" });
-  const tLeft = h("span", { class: "t-left" });
-  const audioChip = chip(G.audio, "audio");
-  const subsChip = chip(G.subs, "subs");
-  const sleepChip = chip(G.moon, "sleep");
   // Settings → Playback (skip lengths, direct play / conversion, quality caps) and subtitle look
   const prefs = app.store.settings();
   const SEEK_BACK_S = getNum(prefs, P.SEEK_BACK);
   const SEEK_FWD_S = getNum(prefs, P.SEEK_FORWARD);
-  const back = roundIcon(G.back, String(SEEK_BACK_S), false, "back");
-  const playBtn = roundIcon(G.pause, null, true, "play");
-  const fwd = roundIcon(G.fwd, String(SEEK_FWD_S), false, "fwd");
-  const tech = h("div", { class: "osd-tech" });
-  const subtitleLine = item.type === "episode"
-    ? [item.season != null && item.episode != null ? `S${item.season} · E${item.episode}` : null, item.title].filter(Boolean).join(" · ")
-    : [item.year, item.rating].filter(Boolean).join(" · ");
-  const osd = h("div", { class: "osd" },
-    h("div", { class: "osd-grad-top" }), h("div", { class: "osd-grad-bottom" }),
-    h("div", { class: "osd-title" },
-      h("div", { class: "osd-src" }, serverGlyph(item.kind, "osd-src-mark"), h("span", { text: KIND_LABEL[item.kind].toUpperCase() })),
-      h("div", { class: "osd-name", text: item.type === "episode" ? item.seriesTitle ?? item.title : item.title }),
-      subtitleLine ? h("div", { class: "osd-sub", text: subtitleLine }) : null),
-    h("div", { class: "osd-time" }, clock, ends),
-    h("div", { class: "osd-bottom" },
-      h("div", { class: "osd-panel" }),
-      scrub,
-      preview.el,
-      h("div", { class: "osd-times" }, tPos, tLeft),
-      h("div", { class: "osd-controls" },
-        h("div", { class: "osd-chips" }, audioChip.el, subsChip.el, sleepChip.el),
-        h("div", { class: "osd-transport" }, back, playBtn, fwd),
-        h("div", { class: "osd-right" }, tech))));
+  const view = playerOsd(item, SEEK_BACK_S, SEEK_FWD_S);
+  const { osd, scrub, preview, notice, cues, audioChip, subsChip, sleepChip, back, playBtn, fwd } = view;
   const msg = h("div", { class: "player-msg" });
   const overlay = h("div", { class: "player-overlay" });
   // Skip intro / credits / recap + Up Next (above the OSD, under the picker panels)
@@ -140,16 +83,13 @@ export function playerScreen(app: App, item: MediaItem): Screen {
   let slot: Slot = "play";
 
   // ── playback state ────────────────────────────────────────────────────────────────────
-  const api = app.demo ? undefined : app.apis().find((a) => a.kind === item.kind) as PlexApi | JellyfinApi | undefined;
-  const playSession = Math.random().toString(36).slice(2);
-  const sync = item.kind !== "plex" && app.store.settings().syncProgress && !!api;
-  let method: "DirectPlay" | "Transcode" = "DirectPlay";
-  let triedHls = false;
-  let started = false;
-  let lastReport = 0;
+  const api: MediaServerApi | undefined = app.demo ? undefined : app.apis().find((a) => a.kind === item.kind);
   let osdTimer: ReturnType<typeof setTimeout> | undefined;
   let repeats = 0;
   let lastSeekKey = 0;
+  /** When the current hold of a seek key began, and its direction (SeekRamp: the step ramps with the hold). */
+  let holdStart = 0;
+  let holdSign = 0;
   /** While seeking: the target (the video catches up when the key is released). */
   let pending: number | null = null;
   let commitTimer: ReturnType<typeof setTimeout> | undefined;
@@ -176,8 +116,10 @@ export function playerScreen(app: App, item: MediaItem): Screen {
   let justSkipped: { m: Marker; at: number } | null = null;
   /** Magic Remote resting on the skip pill / Up Next card while the OSD is hidden. */
   let hoverOver: "skip" | "upnext" | null = null;
-  /** Leaving (ended, next episode, closed): no further reports. */
-  let stopped = false;
+  /** Leaving (ended, next episode, closed): no Up Next, no skips. */
+  let leaving = false;
+  /** The app is in the background (hidden → shown). */
+  let away = false;
   let lastSkipTick = Date.now();
   // demo: no media — the backdrop stands in and a clock runs
   let demoPos = item.positionMs ?? 0;
@@ -194,29 +136,44 @@ export function playerScreen(app: App, item: MediaItem): Screen {
 
   const events: EngineEvents = {
     onPlaying() {
-      msg.textContent = "";
       if (av) el.style.backgroundImage = "none"; // the video plane shows through from here
-      if (!started) { started = true; report("start"); applyTrackPrefs(); }
+      if (session.playing()) applyTrackPrefs();
       showOsd();
     },
-    onPause() { showOsd(true); report("progress"); },
+    onPause() { showOsd(true); if (!away) session.report("progress"); },
     onTime() { tick(); },
     onEnded() { ended(); },
-    onError(beforeStart) { if (beforeStart) fallback(); else msg.textContent = "Playback stopped: the stream failed."; },
+    onError(beforeStart) { session.error(beforeStart); },
     // browser build: the <video> track's cues are drawn in the app's own layer (moves above the controls)
     onCues() { if (!extSel && engine.activeCueText) cues.text(engine.activeCueText()); },
   };
   const poster = artUrl(item.backdrop ?? item.thumb, 1920, 1080);
   // Samsung: AVPlay (native player); LG / browsers: <video>. The backdrop shows while it opens.
   const av = !app.demo && platform === "tizen" ? avplayApi() : null;
-  const engine: Engine = av ? avplayEngine(av, events, () => screenRect()) : html5Engine(events, poster);
+  const engine: Engine = av ? avplayEngine(av, events, () => screenRect()) : html5Engine(events, poster, cueLineFor(subtitlePosition(prefs)));
   el.insertBefore(engine.el, cues.el);
+  const session = new PlaybackSession({
+    item, api, engine,
+    sync: app.store.settings().syncProgress,
+    directPlay: getBool(prefs, P.DIRECT_PLAY),
+    transcode: getBool(prefs, P.TRANSCODE),
+    withCaps: (url, a) => withCaps(url, a.kind, conversionCaps(prefs, isLanUrl(a.cfg.baseUrl))),
+    stream: { directStream: allowDirectStream(prefs), preferHevc: preferHevc(prefs) },
+    // the quality caps apply to direct play too (PlaybackDecider.capProblems): over a cap, the server converts
+    capReasons: api ? capProblems(item.media, conversionCaps(prefs, isLanUrl(api.cfg.baseUrl))) : [],
+    burnSubtitle: burnTarget(),
+    position: () => positionMs(),
+    paused: () => paused(),
+    say: (text) => { msg.textContent = text; },
+  });
   // downloaded subtitles: a <track> on <video>; AVPlay (local files only) and the demo draw the cues themselves
   const drawCues = app.demo || !engine.addSubtitle;
   /** Online tracks of this title; [extSel] = the one the app is drawing (drawCues mode). */
   const online: OnlineTrack[] = [];
   let extSel: string | null = null;
   el.appendChild(h("style", { text: cueCss(prefs, ".player .video") }));
+  // Subtitles → Position: the cues the app draws sit at the bottom, raised or at the top (Android VideoHost)
+  el.classList.add(`sub-${subtitlePosition(prefs)}`);
   // the same look for the cues the app draws itself (AVPlay, demo)
   el.appendChild(h("style", { text: cueCss(prefs, ".player .sub-cues").replace("::cue", " .cue-line") }));
   // browser build, phones / tablets: touch OSD, scrubber drag, fullscreen (mobile/player.ts)
@@ -243,6 +200,18 @@ export function playerScreen(app: App, item: MediaItem): Screen {
   }
   if ((av || app.demo) && poster) el.style.backgroundImage = `url("${poster}")`;
 
+  /**
+   * The subtitle the server must draw (PlaybackDecider.needsBurn): the initial pick from the
+   * server's own stream list (TrackPicker), when Settings → Burn in or the format asks for it.
+   */
+  function burnTarget(): string | undefined {
+    const subs = item.media?.subtitles;
+    if (!subs || !subs.length) return undefined;
+    const pick = pickSubtitleTrack(subs.map((s) => ({ ...s, isImage: isImageCodec(s.codec) })), item.media?.audioLanguage,
+      getStr(prefs, P.SUB_MODE) as SubtitleMode, getLangs(prefs, P.SUB_LANGUAGES), navigator.language);
+    return pick && needsBurn(pick, burnInPolicy(prefs)) ? pick.id : undefined;
+  }
+
   const durationMs = () => (app.demo ? item.durationMs ?? 0 : engine.durationMs() || item.durationMs || 0);
   const realPos = () => (app.demo ? demoPos : engine.positionMs());
   const positionMs = () => pending ?? realPos();
@@ -251,29 +220,21 @@ export function playerScreen(app: App, item: MediaItem): Screen {
   function tick(): void {
     if (el.classList.contains("osd-on")) paint();
     if (extSel) cues.paint(realPos());
-    if (started && Date.now() - lastReport > REPORT_EVERY_MS) report("progress");
+    session.tick();
     checkSleep();
   }
 
   function paintClock(): void {
     const fmt = (d: Date) => formatTime(d, getStr(prefs, P.CLOCK)); // Settings → Display → Clock format
-    clock.textContent = fmt(new Date());
     const d = durationMs();
-    ends.textContent = d > 0 ? `  · ends ${fmt(new Date(Date.now() + Math.max(0, d - realPos())))}` : "";
+    view.paintClock(fmt(new Date()), d > 0 ? fmt(new Date(Date.now() + Math.max(0, d - realPos()))) : null);
   }
 
   function paint(): void {
     const d = durationMs();
     const p = positionMs();
     const f = d > 0 ? Math.min(1, p / d) : 0;
-    knob.style.left = (f * 100).toFixed(3) + "%";
-    const b = app.demo ? Math.min(1, f + 0.04) : bufferedFraction();
-    segs.setChapters(chapters, d);
-    segs.paint(f, Math.max(f, b));
-    tPos.textContent = formatClock(p);
-    tLeft.textContent = d > 0 ? "−" + formatClock(Math.max(0, d - p)) : "";
-    const isPaused = paused();
-    playBtn.classList.toggle("paused", isPaused);
+    view.paintTimes(p, d, app.demo ? Math.min(1, f + 0.04) : bufferedFraction(), chapters, paused());
     paintClock();
     paintPreview();
   }
@@ -287,7 +248,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
 
   function paintPreview(): void {
     const p = previewMs();
-    if (slot !== "scrub" || p === null || panel || !el.classList.contains("osd-on")) { preview.hide(); return; }
+    if (slot !== "scrub" || p === null || panels.isOpen() || !el.classList.contains("osd-on")) { preview.hide(); return; }
     // a held key moves every repeat: follow exactly; taps / the pointer glide
     preview.show(p, durationMs(), chapters, thumbs, pending !== null && repeats > 0);
     if (BROWSER_BUILD && mp && isMobile()) mp.placePreview(preview.el, durationMs() > 0 ? p / durationMs() : 0);
@@ -301,13 +262,12 @@ export function playerScreen(app: App, item: MediaItem): Screen {
       markers = demoMarkers(item);
       nextEp = demoNextEpisode(item);
     } else if (api) {
-      const a = api as PlexApi | JellyfinApi;
-      void a.playbackExtras(item).then((x) => {
+      void api.playbackExtras(item).then((x) => {
         if (destroyed) return;
         chapters = x.chapters;
         markers = x.markers;
-        lookUpNext((x as { seasonId?: string }).seasonId);
-        thumbs = Thumbnails.create(a.thumbSource(), x.trickplay, x.chapters);
+        lookUpNext(x.seasonId);
+        thumbs = Thumbnails.create(api.thumbSource(), x.trickplay, x.chapters);
         if (thumbs) { thumbs.onLoad = () => paintPreview(); thumbs.request(positionMs()); }
         if (el.classList.contains("osd-on")) paint();
       }).catch(() => { if (!destroyed) lookUpNext(undefined); });
@@ -318,8 +278,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
   /** Episodes: the next one (GETs; Plex stays read-only). Movies have none. */
   function lookUpNext(seasonId: string | undefined): void {
     if (item.type !== "episode" || !api) return;
-    const p = api.kind === "plex" ? (api as PlexApi).nextEpisode(item, seasonId) : (api as JellyfinApi).nextEpisode(item);
-    p.then((n) => { if (!destroyed) nextEp = n; }, () => undefined);
+    api.nextEpisode(item, seasonId).then((n) => { if (!destroyed) nextEp = n; }, () => undefined);
   }
 
   function bufferedFraction(): number {
@@ -337,12 +296,17 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     subsChip.set(t ? t.label : "Off", t && t.tag !== "Downloaded" && t.tag !== "SDH · Downloaded" ? t.tag ?? null : null);
     sleepChip.set(sleep === "off" ? "Sleep" : sleepLabel(), null);
     sleepChip.el.classList.toggle("accent", sleep !== "off");
-    // "Playing from Jellyfin · Direct Play · 720p H.264"
-    while (tech.firstChild) tech.removeChild(tech.firstChild);
+    view.paintTech(session.method, stats());
+  }
+
+  /** Playback → Playback info overlay: method · container · picture · bitrate · why (PlayerViewModel.statsLine). */
+  function stats(): string | null {
+    if (!showPlaybackStats(prefs)) return null;
     const m = item.media;
-    tech.append(serverGlyph(item.kind, "osd-tech-mark"), h("span", { text: "Playing from " }), h("b", { text: KIND_LABEL[item.kind] }), h("span", { text: "  ·  " }),
-      h("b", { class: method === "DirectPlay" ? "m-direct" : "m-transcode", text: method === "DirectPlay" ? "Direct Play" : "Transcode" }),
-      ...[[m?.resolution, m?.videoCodec].filter(Boolean).join(" ") || null, m?.hdr ?? null].filter((x): x is string => !!x).map((x) => h("span", { text: ` · ${x}` })));
+    const video = [m?.height ? `${m.height}p` : m?.resolution, m?.videoCodec].filter(Boolean).join(" ") || null;
+    const br = m?.bitrateKbps ? `${(m.bitrateKbps / 1000).toFixed(1)} Mbps` : null;
+    const parts = [session.method === "DirectPlay" ? "Direct Play" : "Transcode", m?.container ? m.container.toUpperCase() : null, video, m?.audioCodec ?? null, br, session.reasons.join(", ") || null];
+    return parts.filter((x): x is string => !!x).join(" · ");
   }
 
   function selectedTrack(kind: "audio" | "text"): Track | undefined { return (kind === "text" ? textTracks() : engine.tracks(kind)).filter((t) => t.selected)[0]; }
@@ -389,6 +353,16 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     }
   }
 
+  /** A subtitle just downloaded from OpenSubtitles: kept on this TV, added and switched to. */
+  function downloaded(r: OnlineSubtitle, text: string): void {
+    const lang = r.language ?? normalizeLang(r.languageCode) ?? r.languageCode;
+    const o = addOnline({ id: `os:${r.fileId}`, label: langName(lang), lang, cues: drawCues ? parseCues(text) : [], vtt: drawCues ? "" : srtToVtt(text), hi: r.hearingImpaired });
+    if (!app.demo) saveSubtitle({ id: String(r.fileId), itemKey: item.key, lang, release: r.release, hi: r.hearingImpaired, text, at: Date.now() });
+    selectText(trackIdOf(o));
+    paintChips();
+    notice.show(`Subtitles added — ${o.label}`);
+  }
+
   function setSlot(s: Slot, quiet = false): void {
     if (s !== slot && !quiet) navChime();
     slots[slot].classList.remove("focused");
@@ -401,34 +375,34 @@ export function playerScreen(app: App, item: MediaItem): Screen {
 
   function showOsd(stay = false): void {
     el.classList.add("osd-on");
-    if (!panel) slots[slot].classList.add("focused");
+    const open = panels.isOpen();
+    if (!open) slots[slot].classList.add("focused");
     paint();
     paintChips();
     if (osdTimer) clearTimeout(osdTimer);
-    if (!stay && !panel) osdTimer = setTimeout(hideOsd, OSD_MS);
+    if (!stay && !open) osdTimer = setTimeout(hideOsd, OSD_MS);
     paintSkip();
   }
-  function hideOsd(): void { if (!paused() && !panel && pending === null) { el.classList.remove("osd-on"); setSlot("play"); } }
+  function hideOsd(): void { if (!paused() && !panels.isOpen() && pending === null) { el.classList.remove("osd-on"); setSlot("play"); } }
 
-  function start(url: string): void { engine.load(url, item.positionMs ?? 0); }
-
+  /** Settings → Resume on the saved position (core ResumePolicy), then the media opens. */
   function open(): void {
-    loadExtras();
-    restoreSaved();
-    if (app.demo) { started = true; showOsd(); return; }
-    if (!api) { msg.textContent = "This server is no longer signed in."; return; }
-    const direct = api.kind === "plex" ? (api as PlexApi).directUrl(item) : (api as JellyfinApi).directUrl(item);
-    if (direct && getBool(prefs, P.DIRECT_PLAY)) start(direct); else fallback();
+    const d = startDecision(startMs, item.positionMs ?? 0, item.durationMs, resumeMode(prefs));
+    if ("ask" in d) {
+      const at = d.ask;
+      if (app.demo) demoPlaying = false;
+      panels.openResume(item.title, `Resume from ${formatClock(at)}`, (resume) => begin(resume ? at : 0), () => app.pop());
+      return;
+    }
+    begin(d.at);
   }
 
-  function fallback(): void {
-    if (triedHls || !api) { msg.textContent = "This TV can't play this file."; return; }
-    if (!getBool(prefs, P.TRANSCODE)) { msg.textContent = "This TV can't play this file, and conversion is off in Settings → Playback."; return; }
-    triedHls = true;
-    method = "Transcode";
-    msg.textContent = "";
-    const hls = api.kind === "plex" ? (api as PlexApi).hlsUrl(item, playSession) : (api as JellyfinApi).hlsUrl(item, playSession);
-    start(withCaps(hls, api.kind, conversionCaps(prefs, isLanUrl(api.cfg.baseUrl))));
+  function begin(at: number): void {
+    if (destroyed) return;
+    loadExtras();
+    restoreSaved();
+    if (app.demo) { demoPos = at; demoPlaying = true; session.markStarted(); showOsd(); return; }
+    session.open(at);
   }
 
   /** First frames: the audio / subtitle tracks Settings ask for (core TrackPicker). */
@@ -437,17 +411,9 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     const a = pickAudio(engine.tracks("audio"), prefs, tv);
     if (a && !a.selected) engine.selectTrack("audio", a.id);
     const sub = pickSubtitle(textTracks(), a ? a.lang ?? null : null, prefs, tv);
-    if (sub === null) selectText(null);
-    else if (sub && !sub.selected) selectText(sub.id);
+    if (sub === null || session.burned) { if (textTracks().some((t) => t.selected)) selectText(null); } // burned in: already in the picture
+    else if (!sub.selected) selectText(sub.id);
     paintChips();
-  }
-
-  function report(event: "start" | "progress" | "stop"): void {
-    if (stopped) return;
-    if (event === "stop") stopped = true; // once per title: ended, next episode or closed
-    if (!sync || !api || api.kind === "plex") return;
-    lastReport = Date.now();
-    void (api as JellyfinApi).report(event, item, positionMs(), paused(), playSession, method);
   }
 
   function togglePlay(): void {
@@ -462,16 +428,21 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     const target = Math.max(0, Math.min(d > 0 ? d - 1000 : Infinity, realPos() + deltaMs));
     if (app.demo) demoPos = target; else engine.seek(target);
     afterSeek(target);
-    report("progress");
+    session.report("progress");
     showOsd();
   }
 
   function seek(deltaSign: number, repeat: boolean): void {
     const now = Date.now();
-    repeats = repeat || now - lastSeekKey < 450 ? repeats + 1 : 0;
+    const holding = (repeat || now - lastSeekKey < HOLD_GAP_MS) && deltaSign === holdSign;
+    if (!holding) holdStart = now;
+    holdSign = deltaSign;
+    repeats = holding ? repeats + 1 : 0;
     lastSeekKey = now;
     const d = durationMs();
-    pending = Math.max(0, Math.min(d > 0 ? d - 1000 : Infinity, positionMs() + deltaSign * seekStep(repeats)));
+    // core SeekRamp: the user's step on a tap, then 30 s doubling every 1.25 s of the hold (≤ 1/12 of the title)
+    const base = 1000 * (deltaSign > 0 ? SEEK_FWD_S : SEEK_BACK_S);
+    pending = Math.max(0, Math.min(d > 0 ? d - 1000 : Infinity, positionMs() + deltaSign * seekStepMs(base, now - holdStart, d)));
     setSlot("scrub");
     showOsd(true);
     if (commitTimer) clearTimeout(commitTimer);
@@ -488,7 +459,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     previewTimer = setTimeout(paintPreview, PREVIEW_HOLD_MS + 20);
     pending = null;
     repeats = 0;
-    report("progress");
+    session.report("progress");
     showOsd();
   }
 
@@ -504,7 +475,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     const now = Date.now();
     const dt = now - lastSkipTick;
     lastSkipTick = now;
-    if (!started || destroyed || stopped) return;
+    if (!session.started || destroyed || leaving) return;
     const pos = realPos();
     const d = durationMs() || undefined;
     let prompt = activeSkip(markers, pos, sp, !!nextEp, d);
@@ -559,7 +530,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     const target = Math.max(0, Math.min(d > 0 ? d - 1000 : Infinity, t));
     if (app.demo) demoPos = target; else engine.seek(target);
     afterSeek(target);
-    report("progress");
+    session.report("progress");
     if (osdShown()) paint();
   }
 
@@ -577,9 +548,10 @@ export function playerScreen(app: App, item: MediaItem): Screen {
 
   /** The end: the next episode if auto-play is on (and not dismissed), else back. */
   function ended(): void {
-    if (stopped) return;
+    if (leaving) return;
     if (nextEp && sp.autoPlayNext && !upNext.dismissed && sleep !== "end") { playNext(); return; }
-    report("stop");
+    leaving = true;
+    session.stop();
     app.pop();
   }
 
@@ -590,9 +562,11 @@ export function playerScreen(app: App, item: MediaItem): Screen {
   function playNext(): void {
     const n = nextEp;
     if (!n || destroyed) return;
-    report("stop");
+    leaving = true;
+    session.stop();
     screen.destroy!();
-    app.replaceTop(playerScreen(app, startOfNext(n)));
+    const next = startOfNext(n);
+    app.replaceTop(playerScreen(app, next, next.positionMs ?? 0));
   }
 
   // ── sleep timer (SleepTimer.kt) ─────────────────────────────────────────────────────────
@@ -609,237 +583,52 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     else if (sleep !== "end" && el.classList.contains("osd-on")) sleepChip.set(sleepLabel(), null);
   }
 
-  // ── picker panels (Audio | Subtitles, Sleep timer) ──────────────────────────────────────
-  /** [pick] returning true keeps the panel open (it opened another). [list] scrolls (search results). */
-  interface Panel {
-    el: HTMLElement; cols: Array<{ rows: HTMLElement[]; pick: (i: number) => boolean | void }>; col: number; row: number;
-    onBack?: () => void; list?: HTMLElement | null; first?: number;
-  }
-  let panel: Panel | null = null;
-
-  function sheetRow(label: string, tag: string | null, selected: boolean | null): HTMLElement {
-    const r = h("div", { class: "sheet-row" });
-    if (selected !== null) r.appendChild(h("span", { class: `sr-check${selected ? " on" : ""}` }, glyph(G.check, "sr-check-glyph")));
-    r.appendChild(h("span", { class: "sr-label", text: label }));
-    if (tag) r.appendChild(h("span", { class: "sr-tag", text: `  ${tag}` }));
-    return r;
-  }
-
-  function openTracks(col: 0 | 1, atSearch = false): void {
-    const audio = engine.tracks("audio");
-    const text = textTracks();
-    const audioRows: Array<[string, string | null, boolean]> = audio.length
-      ? audio.map((t) => [t.label, t.tag ?? null, t.selected] as [string, string | null, boolean])
-      : item.media?.audioLabel ? [[item.media.audioLabel, item.media.audioCodec ?? null, true]] : [];
-    const textSel = text.filter((t) => t.selected)[0];
-    const subRows: Array<[string, string | null, boolean]> = [["Off", null, !textSel] as [string, string | null, boolean]]
-      .concat(text.map((t) => [t.label, t.tag ?? null, t.selected] as [string, string | null, boolean]));
-    const column = (title: string, rows: Array<[string, string | null, boolean]>, pick: (i: number) => void) => {
-      const els = rows.map((r) => sheetRow(r[0], r[1], r[2]));
-      const c = h("div", { class: "tp-col" }, h("div", { class: "tp-label", text: title }), ...(els.length ? els : [h("div", { class: "tp-none", text: "None in this file" })]));
-      return { c, rows: els, pick };
-    };
-    const a = column("AUDIO", audioRows, (i) => { if (audio[i]) engine.selectTrack("audio", audio[i].id); });
-    const s = column("SUBTITLES", subRows, (i) => {
-      if (i === subRows.length) { openSearch(); return true; } // "Search online…"
-      selectText(i === 0 ? null : text[i - 1].id);
-      return false;
-    });
-    // "Search online… OpenSubtitles" after the tracks (without a key it says where to add one)
-    const hasKey = app.demo || !!openSubtitlesKey(app.store.settings());
-    const searchRow = h("div", { class: "sheet-row", "data-row": "os-search" },
-      h("span", { class: "sr-glyph" }, glyph(G.search, "sr-search-glyph")),
-      h("span", { class: "sr-label", text: "Search online…" }),
-      h("span", { class: "sr-tag", text: hasKey ? "  OpenSubtitles" : "  Needs an API key" }));
-    s.c.appendChild(searchRow);
-    s.rows.push(searchRow);
-    const none = s.c.querySelector(".tp-none");
-    if (none && none.parentNode) none.parentNode.removeChild(none);
-    const box = h("div", { class: "track-panel" }, a.c, h("div", { class: "tp-divider" }), s.c);
-    const start = col === 0 && a.rows.length && !atSearch ? 0 : 1;
-    openPanel(box, [{ rows: a.rows, pick: a.pick }, { rows: s.rows, pick: s.pick }], start,
-      atSearch ? s.rows.length - 1 : start === 0 ? Math.max(0, audioRows.findIndex((r) => r[2])) : Math.max(0, subRows.findIndex((r) => r[2])));
-  }
-
-  // ── Subtitles → "Search online…" (OpenSubtitles) ───────────────────────────────────────
-  let search: SearchState | null = null;
-  let searchSeq = 0;
+  // ── picker panels (Audio | Subtitles + OpenSubtitles search, Sleep timer) ───────────────
   let osClient: OpenSubtitlesClient | null = null;
-
-  function searchLangs(): string[] {
-    const l = effectiveLangs(getLangs(prefs, P.SUB_LANGUAGES), navigator.language);
-    return l.length ? l : ["eng"];
-  }
-
   function client(): OpenSubtitlesClient | null {
     const s = app.store.settings();
     const key = openSubtitlesKey(s);
     if (!key) return null;
-    if (!osClient) osClient = new OpenSubtitlesClient({ ...(s.osAccount ?? {}), apiKey: key }, `LumenPlay v${VERSION}`);
+    if (!osClient) {
+      osClient = new OpenSubtitlesClient({ ...(s.osAccount ?? {}), apiKey: key }, `LumenPlay v${VERSION}`);
+      // the stored sign-in ran out: forget it (Settings asks for the password again)
+      osClient.onExpired = () => {
+        const cur = app.store.settings();
+        if (cur.osAccount) app.store.setSettings({ ...cur, osAccount: { ...cur.osAccount, token: undefined, apiBase: undefined } });
+        notice.show("OpenSubtitles sign-in expired — sign in again in Settings");
+      };
+    }
     return osClient;
   }
 
-  function openSearch(): void {
-    const langs = searchLangs();
-    search = { languages: langs.map(langName).join(" · "), loading: true, results: [] };
-    // the track sheet slides away, the search sheet takes its place
-    if (panel) { const old = panel.el; old.classList.remove("in"); setTimeout(() => old.parentNode && old.parentNode.removeChild(old), 180); panel = null; }
-    const box = h("div", { class: "os-panel" });
-    openPanel(box, [{ rows: [], pick: (i) => searchPick(i) }], 0, 0);
-    const opened = panel as Panel | null;
-    if (opened) opened.onBack = closeSearch;
-    paintSearch();
-    runSearch(langs);
-  }
-
-  function runSearch(langs: string[]): void {
-    const seq = ++searchSeq;
-    const done = (found: OnlineSubtitle[] | null, e?: unknown) => {
-      if (seq !== searchSeq || !search) return;
-      if (found) search = { ...search, loading: false, results: found, error: found.length ? undefined : `Nothing found for this title in ${search.languages}.` };
-      else {
-        const noKey = e instanceof OpenSubtitlesError && e.kind === "NO_KEY";
-        search = { ...search, loading: false, needsKey: noKey, error: e instanceof Error ? e.message : "Couldn't search for subtitles." };
-      }
-      paintSearch();
-    };
-    if (app.demo) { setTimeout(() => done(demoSearch(item)), 700); return; }
-    const c = client();
-    if (!c) { done(null, new OpenSubtitlesError(NO_KEY_MESSAGE, "NO_KEY")); return; } // no key built in, none entered: point to Settings
-    c.search(queryOf(item), langs).then((r) => done(r), (e) => done(null, e));
-  }
-
-  function paintSearch(): void {
-    if (!panel || !search) return;
-    const box = panel.el.querySelector(".os-panel") as HTMLElement | null;
-    if (!box) return;
-    const r = renderSearch(box, search, (label) => sheetRow(label, null, null));
-    panel.cols[0].rows = r.rows;
-    panel.list = r.list;
-    panel.first = 0;
-    panel.row = Math.min(panel.row, Math.max(0, r.rows.length - 1));
-    if (r.list) panel.first = scrollResults(r.list, panel.row, 0);
-    paintPanel();
-  }
-
-  function searchPick(i: number): boolean {
-    const s = search;
-    if (!s || s.loading) return true;
-    if (!s.results.length) {
-      if (s.needsKey) closeSearch();
-      else { search = { ...s, loading: true, error: undefined }; paintSearch(); runSearch(searchLangs()); }
-      return true;
-    }
-    const r = s.results[i];
-    if (r && s.downloading === undefined) download(r);
-    return true;
-  }
-
-  /** Download [r], keep it on this TV, add it to the title's subtitles and switch to it. */
-  function download(r: OnlineSubtitle): void {
-    if (!search) return;
-    search = { ...search, downloading: r.fileId, downloadError: undefined };
-    paintSearch();
-    const seq = searchSeq;
-    const got = (text: string) => {
-      if (seq !== searchSeq || destroyed) return;
-      const lang = r.language ?? normalizeLang(r.languageCode) ?? r.languageCode;
-      const o = addOnline({ id: `os:${r.fileId}`, label: langName(lang), lang, cues: drawCues ? parseCues(text) : [], vtt: drawCues ? "" : srtToVtt(text), hi: r.hearingImpaired });
-      if (!app.demo) saveSubtitle({ id: String(r.fileId), itemKey: item.key, lang, release: r.release, hi: r.hearingImpaired, text, at: Date.now() });
-      search = null;
-      searchSeq++;
-      closePanel();
-      selectText(trackIdOf(o));
-      paintChips();
-      notice.show(`Subtitles added — ${o.label}`);
-    };
-    const failed = (e: unknown) => {
-      if (seq !== searchSeq || !search) return;
-      search = { ...search, downloading: undefined, downloadError: e instanceof Error ? e.message : "Download failed." };
-      paintSearch();
-    };
-    if (app.demo) { setTimeout(() => got(demoSrt(durationMs())), 600); return; }
-    const c = client();
-    if (!c) { failed(new OpenSubtitlesError(NO_KEY_MESSAGE, "NO_KEY")); return; }
-    c.download(r.fileId).then((d) => got(d.text), failed);
-  }
-
-  /** Back from the search: to the track sheet, on "Search online…". */
-  function closeSearch(): void {
-    search = null;
-    searchSeq++;
-    if (panel) { const old = panel.el; old.classList.remove("in"); setTimeout(() => old.parentNode && old.parentNode.removeChild(old), 180); panel = null; }
-    openTracks(1, true);
-  }
-
-  function openSleep(): void {
-    const labels = SLEEP.map((o) => (o === "off" ? "Off" : o === "end" ? (item.type === "episode" ? "End of this episode" : "End of this movie") : `${o} minutes`));
-    const rows = labels.map((l, i) => sheetRow(l, null, SLEEP[i] === sleep));
-    const box = h("div", { class: "sleep-panel" }, h("div", { class: "tp-label", text: "SLEEP TIMER" }), ...rows);
-    openPanel(box, [{ rows, pick: (i) => { sleep = SLEEP[i]; sleepAt = typeof sleep === "number" ? Date.now() + sleep * 60_000 : 0; } }], 0, Math.max(0, SLEEP.indexOf(sleep)));
-  }
-
-  function openPanel(box: HTMLElement, cols: Panel["cols"], col: number, row: number): void {
-    const layer = h("div", { class: "pp-layer" }, h("div", { class: "pp-scrim" }), box);
-    overlay.appendChild(layer);
-    void layer.offsetWidth;
-    layer.classList.add("in");
-    panel = { el: layer, cols, col, row };
-    slots[slot].classList.remove("focused"); // the panel has focus now
-    paintPanel();
-    if (osdTimer) clearTimeout(osdTimer);
-  }
-  function paintPanel(): void {
-    if (!panel) return;
-    panel.cols.forEach((c, ci) => c.rows.forEach((r, ri) => r.classList.toggle("focused", ci === panel!.col && ri === panel!.row)));
-    if (panel.list) panel.first = scrollResults(panel.list, panel.row, panel.first ?? 0);
-  }
-  function closePanel(): void {
-    if (!panel) return;
-    const layer = panel.el;
-    layer.classList.remove("in");
-    setTimeout(() => layer.parentNode && layer.parentNode.removeChild(layer), 180);
-    panel = null;
-    showOsd();
-  }
-  function panelAction(a: Action): void {
-    const p = panel!;
-    const rows = p.cols[p.col].rows;
-    if (a === "up") p.row = Math.max(0, p.row - 1);
-    else if (a === "down") p.row = Math.min(rows.length - 1, p.row + 1);
-    else if ((a === "left" || a === "right") && p.cols.length > 1) {
-      const nc = a === "left" ? 0 : 1;
-      if (nc !== p.col && p.cols[nc].rows.length) { p.col = nc; p.row = Math.min(p.row, p.cols[nc].rows.length - 1); }
-    } else if (a === "ok") {
-      if (search && p.onBack) { p.cols[0].pick(p.row); return; } // the search sheet decides itself
-      if (rows.length && p.cols[p.col].pick(p.row) === true) return;
-      closePanel();
-      return;
-    } else if (a === "back") { if (p.onBack) p.onBack(); else closePanel(); return; }
-    paintPanel();
-  }
+  const panels = playerPanels({
+    app, item, prefs, overlay,
+    audioTracks: () => engine.tracks("audio"),
+    selectAudio: (id) => engine.selectTrack("audio", id),
+    textTracks, selectText,
+    durationMs: () => durationMs(),
+    gone: () => destroyed,
+    client,
+    sleep: () => sleep,
+    setSleep(o) { sleep = o; sleepAt = typeof o === "number" ? Date.now() + o * 60_000 : 0; },
+    opened() { slots[slot].classList.remove("focused"); if (osdTimer) clearTimeout(osdTimer); },
+    closed() { showOsd(); },
+    downloaded,
+  });
 
   function slotAt(t: Element | null): Slot | null {
     const e = t ? t.closest("[data-slot]") : null;
     const s = e ? (e.getAttribute("data-slot") as Slot) : null;
     return s && slots[s] === e ? s : null;
   }
-  function panelHit(t: Element | null): [number, number] | null {
-    if (!panel || !t) return null;
-    for (let ci = 0; ci < panel.cols.length; ci++) {
-      const rows = panel.cols[ci].rows;
-      for (let ri = 0; ri < rows.length; ri++) if (rows[ri].contains(t)) return [ci, ri];
-    }
-    return null;
-  }
 
   function activate(s: Slot): void {
     if (s === "play") togglePlay();
     else if (s === "back") seekBy(-SEEK_BACK_S * 1000);
     else if (s === "fwd") seekBy(SEEK_FWD_S * 1000);
-    else if (s === "audio") openTracks(0);
-    else if (s === "subs") openTracks(1);
-    else if (s === "sleep") openSleep();
+    else if (s === "audio") panels.openTracks(0);
+    else if (s === "subs") panels.openTracks(1);
+    else if (s === "sleep") panels.openSleep();
     else if (s === "skip") { doSkip(); setSlot("scrub", true); }
     else if (s === "upnext") playNext();
   }
@@ -850,7 +639,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
   const screen: Screen = {
     el,
     action(a: Action, repeat: boolean) {
-      if (panel) { panelAction(a); return true; }
+      if (panels.isOpen()) { panels.action(a); return true; }
       const shown = el.classList.contains("osd-on");
       hoverOver = null;
       switch (a) {
@@ -904,36 +693,31 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     },
     // Magic Remote: the panel's slots (data-slot) and the track picker's rows have their own
     // focus, so hover / click are mapped here; a click on the bare picture plays / pauses.
-    pointerMove(t: Element | null) {
+    pointerMove(t: Element | null, at?: PointerAt) {
       if (BROWSER_BUILD && mp && mp.touchRecent()) return; // a touch's emulated hover (taps are clicks)
-      if (panel) { const hit = panelHit(t); if (hit) { panel.col = hit[0]; panel.row = hit[1]; paintPanel(); } return; }
+      if (panels.isOpen()) { panels.pointerMove(t); return; }
       const s = slotAt(t);
       // resting on the Skip pill / Up Next card with the OSD hidden: arm it without raising the
       // OSD (which would lift the pill away from under the pointer)
       if ((s === "skip" || s === "upnext") && !el.classList.contains("osd-on")) { hoverOver = s; paintSkip(); return; }
       hoverOver = null;
       // over the scrubber: the preview follows the pointer
-      const ev = window.event as MouseEvent | undefined;
-      const r = s === "scrub" && ev && typeof ev.clientX === "number" ? scrub.getBoundingClientRect() : null;
-      hoverMs = r && r.width > 0 ? Math.max(0, Math.min(1, (ev!.clientX - r.left) / r.width)) * durationMs() : null;
+      const r = s === "scrub" && at ? scrub.getBoundingClientRect() : null;
+      hoverMs = r && at && r.width > 0 ? Math.max(0, Math.min(1, (at.clientX - r.left) / r.width)) * durationMs() : null;
       if (s && s !== slot) setSlot(s);
       showOsd();
     },
-    pointerClick(t: Element) {
-      if (panel) {
-        const hit = panelHit(t);
-        if (hit) { panel.col = hit[0]; panel.row = hit[1]; panelAction("ok"); } else if (t.closest(".pp-scrim")) panelAction("back");
-        return true;
-      }
+    pointerClick(t: Element, at?: PointerAt) {
+      if (panels.isOpen()) { panels.pointerClick(t); return true; }
       // mobile mode: Back / fullscreen buttons; the scrubber is dragged (pointer events); a tap on
       // the picture toggles the controls (the TV / desktop: a click there plays / pauses)
       if (BROWSER_BUILD && mp && isMobile()) {
         const m = mp.hit(t);
         if (m === "exit") { app.pop(); return true; }
         if (m === "fullscreen") { mp.toggleFullscreen(); showOsd(paused()); return true; }
-        const at = slotAt(t);
-        if (at === "scrub") return true;
-        if (!at && osdShown()) {
+        const hit = slotAt(t);
+        if (hit === "scrub") return true;
+        if (!hit && osdShown()) {
           if (!t.closest(".osd-times, .osd-tech")) { el.classList.remove("osd-on"); setSlot("play", true); }
           return true;
         }
@@ -946,19 +730,33 @@ export function playerScreen(app: App, item: MediaItem): Screen {
       if (s === "scrub") {
         // jump to where the scrubber was clicked
         const r = scrub.getBoundingClientRect();
-        const ev = window.event as MouseEvent | undefined;
-        if (ev && r.width > 0) seekBy(Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)) * durationMs() - realPos());
+        if (at && r.width > 0) seekBy(Math.max(0, Math.min(1, (at.clientX - r.left) / r.width)) * durationMs() - realPos());
         setSlot("scrub");
       } else if (s) { setSlot(s); activate(s); }
       else togglePlay();
       showOsd(paused());
       return true;
     },
+    // the app goes to the background / closes: pause, say where it stopped (a request that
+    // outlives the page), give Samsung's decoder back; back in front: take it again, paused
+    hidden() {
+      if (destroyed || away) return;
+      away = true;
+      // a TV app in the background shows nothing: pause (a browser tab plays on, e.g. for its sound)
+      if (platform !== "browser") { if (app.demo) demoPlaying = false; else if (!engine.paused()) engine.pause(); }
+      if (session.started) session.report("progress", true);
+      engine.suspend?.();
+    },
+    shown() {
+      if (destroyed || !away) return;
+      away = false;
+      engine.restore?.();
+      showOsd(true);
+    },
     destroy() {
       if (destroyed) return; // (Up Next releases the player before the stack swaps it out)
       destroyed = true;
-      searchSeq++;
-      if (started) report("stop");
+      panels.destroy();
       clearInterval(skipTimer);
       if (osdTimer) clearTimeout(osdTimer);
       if (commitTimer) clearTimeout(commitTimer);
@@ -967,30 +765,12 @@ export function playerScreen(app: App, item: MediaItem): Screen {
       if (thumbs) thumbs.close();
       if (demoTimer) clearInterval(demoTimer);
       clearInterval(clockTimer);
-      engine.destroy(); // release the decoder
+      // the stop report (where it is), the server's transcode ended, the decoder released
+      session.destroy();
       document.documentElement.classList.remove("video-plane");
       if (BROWSER_BUILD && mp) mp.destroy();
     },
   };
   if (BROWSER_OR_TEST) screen.route = playRoute(item) ?? undefined;
   return screen;
-}
-
-/** Audio / subtitle / sleep chip (`.pc`). */
-function chip(icon: string, slot: string): { el: HTMLElement; set(label: string, tag: string | null): void } {
-  const label = h("span", { class: "pc-label" });
-  const tag = h("span", { class: "pc-tag" });
-  const el = h("div", { class: "pchip", "data-slot": slot }, glyph(icon, "pc-glyph"), label, tag);
-  return {
-    el,
-    set(l, t) { label.textContent = l; tag.textContent = t ?? ""; tag.style.display = t ? "" : "none"; },
-  };
-}
-
-/** Transport button (`.ib` / `.ib.big`); the big one morphs play ↔ pause. */
-function roundIcon(icon: string, num: string | null, big: boolean, slot: string): HTMLElement {
-  const el = h("div", { class: `ib${big ? " big" : ""}`, "data-slot": slot });
-  if (big) { el.appendChild(glyph(G.pause, "ib-glyph ib-pause")); el.appendChild(glyph(G.play, "ib-glyph ib-play")); }
-  else { el.appendChild(glyph(icon, "ib-glyph")); if (num) el.appendChild(h("span", { class: "ib-num", text: num })); }
-  return el;
 }

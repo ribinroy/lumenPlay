@@ -17,11 +17,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -43,9 +43,14 @@ import com.ribin.lumenplay.ui.components.RowHeading
 import com.ribin.lumenplay.ui.components.ServerMark
 import com.ribin.lumenplay.ui.components.Travel
 import com.ribin.lumenplay.ui.components.Txt
+import com.ribin.lumenplay.ui.components.cardHeight
+import com.ribin.lumenplay.ui.components.cardScale
+import com.ribin.lumenplay.ui.components.railRowPitch
+import com.ribin.lumenplay.ui.components.railTopPadding
 import com.ribin.lumenplay.ui.theme.Grid
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
+import com.ribin.lumenplay.ui.components.requestWhenAttached
 
 /**
  * A collection (Plex collection / Jellyfin box set): Home's language on one row — ambient
@@ -66,12 +71,12 @@ fun CollectionScreen(vm: CollectionViewModel, onOpenDetails: (MergedTitle) -> Un
     var ambient by remember { mutableStateOf(LumenColors.DefaultAmbient) }
     val listState = remember { LazyListState() }
     val rowFocus = remember { FocusRequester() }
-    val posterH = com.ribin.lumenplay.ui.components.cardHeight(CardStyle.PORTRAIT, com.ribin.lumenplay.ui.components.cardScale())
+    val posterH = cardHeight(CardStyle.PORTRAIT, cardScale())
 
     // focus the first title once the list is there
     LaunchedEffect(ui.titles.isNotEmpty()) {
         if (ui.titles.isEmpty()) return@LaunchedEffect
-        repeat(10) { withFrameNanos { }; if (runCatching { rowFocus.requestFocus() }.isSuccess) return@LaunchedEffect }
+        rowFocus.requestWhenAttached()
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -91,7 +96,7 @@ fun CollectionScreen(vm: CollectionViewModel, onOpenDetails: (MergedTitle) -> Un
                 .padding(top = 192.dp)
                 .fillMaxWidth()
                 // heading, gap, the posters and room under them (Home's row geometry)
-                .height(com.ribin.lumenplay.ui.components.railRowPitch(posterH) + 33.dp)
+                .height(railRowPitch(posterH) + 33.dp)
                 // left-edge fade (Home's x 14 → 36 dp), cards slide off under it
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithCache {
@@ -100,12 +105,12 @@ fun CollectionScreen(vm: CollectionViewModel, onOpenDetails: (MergedTitle) -> Un
                         0f to Color.Transparent, (14f / 36f) to Color.Transparent, (26f / 36f) to Color(0x59000000), 1f to Color.Black,
                         startX = 0f, endX = w,
                     )
-                    val sz = androidx.compose.ui.geometry.Size(w, size.height)
+                    val sz = Size(w, size.height)
                     onDrawWithContent { drawContent(); drawRect(left, size = sz, blendMode = BlendMode.DstIn) }
                 },
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                RowHeading(collection?.primary?.title.orEmpty(), subtitle(ui), active = true)
+                RowHeading(collection?.primary?.title.orEmpty(), collectionSubtitle(ui), active = true)
                 collection?.versions?.map { it.server.kind }?.distinct()?.forEach {
                     ServerMark(it, Modifier.padding(start = 6.dp), size = 9.dp)
                 }
@@ -119,7 +124,7 @@ fun CollectionScreen(vm: CollectionViewModel, onOpenDetails: (MergedTitle) -> Un
                     rowFocus = rowFocus,
                     restoreKey = null,
                     enterAnim = true,
-                    modifier = Modifier.padding(top = com.ribin.lumenplay.ui.components.railTopPadding(posterH)),
+                    modifier = Modifier.padding(top = railTopPadding(posterH)),
                     onFocusIndex = { i, t ->
                         travel = if (focused == null || i == focusedIndex) Travel.NONE else Travel(if (i > focusedIndex) 1 else -1, 0)
                         focusedIndex = i
@@ -143,7 +148,7 @@ fun CollectionScreen(vm: CollectionViewModel, onOpenDetails: (MergedTitle) -> Un
 }
 
 /** "4 titles · Plex + Jellyfin". */
-private fun subtitle(ui: CollectionUiState): String? {
+internal fun collectionSubtitle(ui: CollectionUiState): String? {
     val c = ui.collection ?: return null
     val n = ui.titles.size.takeIf { it > 0 } ?: c.primary.childCount
     val count = n?.let { if (it == 1) "1 title" else "$it titles" }

@@ -26,7 +26,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -43,6 +45,7 @@ import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
+import com.ribin.lumenplay.ui.theme.TextShadowSoft
 
 enum class ButtonIcon { PLAY, RESTART, TRAILER, CHECK }
 
@@ -66,7 +69,7 @@ fun LumenButton(
     val keys = remember { SelectKeyState() }
     val scale = remember { Animatable(1f) }
     LaunchedEffect(focused, pressed) {
-        if (pressed) scale.animateTo(0.96f, tween(70)) else scale.animateTo(if (focused) 1.06f else 1f, Motion.springPress())
+        if (pressed) scale.animateTo(0.96f, tween(Motion.T_PRESS)) else scale.animateTo(if (focused) 1.06f else 1f, Motion.springPress())
     }
     val fill by animateFloatAsState(if (focused) 1f else 0f, tween(110), label = "btnFill")
     val fg by animateColorAsState(if (focused) LumenColors.OnLight else Color(0xFFE6EAF2), tween(110), label = "btnFg")
@@ -99,11 +102,11 @@ fun DrawScope.drawIcon(icon: ButtonIcon, c: Color) {
         ButtonIcon.PLAY -> drawPath(Path().apply { moveTo(7f * s, 4.5f * s); lineTo(7f * s, 19.5f * s); lineTo(20f * s, 12f * s); close() }, c)
         ButtonIcon.RESTART -> {
             val st = Stroke(2.6f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            drawArc(c, 200f, 290f, false, topLeft = Offset(3.5f * s, 3.5f * s), size = androidx.compose.ui.geometry.Size(17f * s, 17f * s), style = st)
+            drawArc(c, 200f, 290f, false, topLeft = Offset(3.5f * s, 3.5f * s), size = Size(17f * s, 17f * s), style = st)
             drawPath(Path().apply { moveTo(3.5f * s, 4f * s); lineTo(3.5f * s, 9f * s); lineTo(8.5f * s, 9f * s) }, c, style = st)
         }
         ButtonIcon.TRAILER -> {
-            drawRoundRect(c, Offset(3f * s, 5f * s), androidx.compose.ui.geometry.Size(18f * s, 14f * s), androidx.compose.ui.geometry.CornerRadius(3f * s), style = Stroke(2.4f * s))
+            drawRoundRect(c, Offset(3f * s, 5f * s), Size(18f * s, 14f * s), CornerRadius(3f * s), style = Stroke(2.4f * s))
             drawPath(Path().apply { moveTo(10f * s, 9.2f * s); lineTo(10f * s, 14.8f * s); lineTo(14.6f * s, 12f * s); close() }, c)
         }
         ButtonIcon.CHECK -> drawPath(
@@ -122,7 +125,7 @@ fun ReadOnlyHint(title: String, reason: String, modifier: Modifier = Modifier) {
             contentAlignment = Alignment.Center,
         ) { Canvas(Modifier.size(14.dp).graphicsLayer { alpha = 0.3f }) { drawIcon(ButtonIcon.CHECK, Color.White) } }
         Column {
-            val st = LumenType.style(9.5.sp, FontWeight.SemiBold, Color(0xCCA0A8B8), shadow = com.ribin.lumenplay.ui.theme.TextShadowSoft)
+            val st = LumenType.style(9.5.sp, FontWeight.SemiBold, Color(0xCCA0A8B8), shadow = TextShadowSoft)
             Txt(title, st)
             Txt(reason, st)
         }

@@ -182,8 +182,20 @@ class ResumeBook private constructor(
         fun of(entries: List<ResumeEntry>, capacity: Int = CAPACITY) =
             ResumeBook(entries.distinctBy { it.key }.sortedByDescending { it.updatedAtMs }.take(capacity), capacity)
 
-        /** Local record newer than the server's own last-played time for this item. */
-        fun isNewer(e: ResumeEntry, server: MediaItem): Boolean = e.updatedAtMs > (server.lastPlayedAtMs ?: Long.MIN_VALUE)
+        /**
+         * The local entry beats the server's state unless the server was played clearly later.
+         * The two times come from different clocks (this device vs the server), and when we
+         * report progress ourselves the server stamps our own session a moment after the
+         * local entry — a server clock a few seconds ahead must not make that echo "newer"
+         * and roll back the precise local position. Hence [CLOCK_SKEW_MS] of slack.
+         */
+        fun isNewer(e: ResumeEntry, server: MediaItem): Boolean {
+            val serverAt = server.lastPlayedAtMs ?: return true
+            return e.updatedAtMs > serverAt - CLOCK_SKEW_MS
+        }
+
+        /** Tolerated clock difference between this device and a server. */
+        const val CLOCK_SKEW_MS = 60_000L
 
         /** Lenient: anything unreadable is skipped, a broken file is an empty book. */
         fun decode(text: String?, capacity: Int = CAPACITY): ResumeBook {

@@ -27,11 +27,14 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -41,15 +44,19 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ribin.lumenplay.ui.components.HeaderModal
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.LumenColors
@@ -81,8 +88,8 @@ fun BoxScope.SideSheet(
     LaunchedEffect(Unit) { enter.animateTo(1f, tween(if (lightweight) 120 else 230, easing = Motion.EaseOut)) }
     BackHandler(onBack = onClose)
     val density = LocalDensity.current
-    if (scrim) com.ribin.lumenplay.ui.components.HeaderModal()
-    if (scrim) Box(Modifier.fillMaxSize().graphicsLayer { alpha = enter.value; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }.background(Color(0x99000000)))
+    if (scrim) HeaderModal()
+    if (scrim) Box(Modifier.fillMaxSize().graphicsLayer { alpha = enter.value; compositingStrategy = CompositingStrategy.ModulateAlpha }.background(Color(0x99000000)))
     Column(
         Modifier
             .align(Alignment.CenterEnd)
@@ -90,7 +97,7 @@ fun BoxScope.SideSheet(
             .width(width)
             .graphicsLayer {
                 alpha = enter.value
-                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+                compositingStrategy = CompositingStrategy.ModulateAlpha
                 translationX = with(density) { 40.dp.toPx() } * (1f - enter.value)
             }
             .background(Brush.horizontalGradient(listOf(Color(0xF20E121B), Color(0xFA0A0D14))))
@@ -123,8 +130,8 @@ fun BoxScope.OptionSheet(
     width: Dp = 330.dp,
 ) {
     if (onHighlight != null) {
-        val h by androidx.compose.runtime.rememberUpdatedState(onHighlight)
-        androidx.compose.runtime.DisposableEffect(Unit) { onDispose { h(null) } }
+        val h by rememberUpdatedState(onHighlight)
+        DisposableEffect(Unit) { onDispose { h(null) } }
     }
     SideSheet(title, subtitle, onClose, width = width, scrim = onHighlight == null) {
         val first = remember { FocusRequester() }
@@ -236,7 +243,7 @@ fun BoxScope.FieldsSheet(
     onSubmit: suspend (List<String>) -> String?,
     onClose: () -> Unit,
 ) {
-    val values = remember { androidx.compose.runtime.mutableStateListOf(*fields.map { it.initial }.toTypedArray()) }
+    val values = remember { mutableStateListOf(*fields.map { it.initial }.toTypedArray()) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -264,7 +271,7 @@ fun BoxScope.FieldsSheet(
                 singleLine = true,
                 textStyle = LumenType.style(14.sp, FontWeight.SemiBold, LumenColors.Text),
                 cursorBrush = SolidColor(LumenColors.Accent),
-                visualTransformation = if (f.secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+                visualTransformation = if (f.secret) PasswordVisualTransformation() else VisualTransformation.None,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = if (f.secret) KeyboardType.Password else KeyboardType.Ascii,
                     imeAction = if (last) ImeAction.Done else ImeAction.Next,

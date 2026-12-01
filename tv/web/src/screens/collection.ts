@@ -19,7 +19,7 @@ import { Focus } from "../ui/focus";
 import { holdOk } from "../ui/hold";
 import { detailsScreen } from "./details";
 import { card, cardArt, detailsContent, dominantColor } from "./home";
-import { playerScreen } from "./player";
+import { playItem } from "./playItem";
 
 const EDGE = 96;
 const GAP = 24;
@@ -107,14 +107,7 @@ export function collectionScreen(app: App, collection: MediaItem, scale = 1): Sc
     focus.set(cards[0]);
   }
 
-  async function play(item: MediaItem): Promise<void> {
-    let target: MediaItem | null = item;
-    if (item.type === "show" && !app.demo) {
-      const api = app.apis().find((a) => a.kind === item.kind);
-      target = api ? await api.firstEpisode(item).catch(() => null) : null;
-    }
-    if (target && alive) app.push(playerScreen(app, target));
-  }
+  async function play(item: MediaItem, startMs?: number): Promise<void> { await playItem(app, item, routed, undefined, startMs); }
 
   void load();
 

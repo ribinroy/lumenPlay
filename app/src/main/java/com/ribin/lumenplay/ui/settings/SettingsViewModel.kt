@@ -1,8 +1,11 @@
 package com.ribin.lumenplay.ui.settings
 
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import android.app.Application
+import androidx.compose.ui.focus.FocusRequester
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import coil.imageLoader
@@ -12,11 +15,19 @@ import com.ribin.lumenplay.core.library.HomeRowsConfig
 import com.ribin.lumenplay.core.library.RowSetting
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.Library
+import com.ribin.lumenplay.core.model.LibraryKind
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.prefs.AppSettings
+import com.ribin.lumenplay.core.prefs.CardSize
 import com.ribin.lumenplay.core.prefs.Pref
+import com.ribin.lumenplay.core.prefs.SettingItem
+import com.ribin.lumenplay.core.prefs.SettingsCatalog
 import com.ribin.lumenplay.core.prefs.SettingsSection
 import com.ribin.lumenplay.core.store.StoredServers
+import com.ribin.lumenplay.core.subtitles.OpenSubtitlesAccount
+import com.ribin.lumenplay.data.TitleIndex
+import com.ribin.lumenplay.data.demo.DemoMode
+import com.ribin.lumenplay.ui.settings.connect.EmbyConnect
 import com.ribin.lumenplay.ui.settings.connect.JellyfinConnect
 import com.ribin.lumenplay.ui.settings.connect.PlexConnect
 import kotlinx.coroutines.CoroutineScope
@@ -68,11 +79,11 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** OpenSubtitles key / sign-in (Settings → Subtitles → Online subtitles). */
-    val subtitleAccount: StateFlow<com.ribin.lumenplay.core.subtitles.OpenSubtitlesAccount> = graph.subtitleAccounts.account
-        .stateIn(viewModelScope, SharingStarted.Eagerly, com.ribin.lumenplay.core.subtitles.OpenSubtitlesAccount(""))
+    val subtitleAccount: StateFlow<OpenSubtitlesAccount> = graph.subtitleAccounts.account
+        .stateIn(viewModelScope, SharingStarted.Eagerly, OpenSubtitlesAccount(""))
 
     /** Check with OpenSubtitles, then save. Null = saved, else what went wrong. */
-    suspend fun saveSubtitleAccount(a: com.ribin.lumenplay.core.subtitles.OpenSubtitlesAccount): String? {
+    suspend fun saveSubtitleAccount(a: OpenSubtitlesAccount): String? {
         if (a.apiKey.isBlank() && !graph.onlineSubtitles.hasBuiltInKey) return "Enter the API key."
         graph.onlineSubtitles.verify(a)?.let { return it }
         graph.subtitleAccounts.save(a)
@@ -91,17 +102,17 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- navigation memory (plain fields; survive Details/Back) ----
     /** Settings → Servers: the selected server tab (the card shown below the tabs). */
-    var serversTab by androidx.compose.runtime.mutableStateOf(ServerKind.PLEX)
+    var serversTab by mutableStateOf(ServerKind.PLEX)
     var section: SettingsSection = SettingsSection.SERVERS
     val lastFocusedKey = HashMap<SettingsSection, String>()
     /** Card size preview: its row has focus / the size highlighted in its open picker. */
-    val cardSizeRowFocused = androidx.compose.runtime.mutableStateOf(false)
-    val cardSizeHighlight = androidx.compose.runtime.mutableStateOf<com.ribin.lumenplay.core.prefs.CardSize?>(null)
+    val cardSizeRowFocused = mutableStateOf(false)
+    val cardSizeHighlight = mutableStateOf<CardSize?>(null)
     /** Focus targets of the visible pane, by "<section>/<key>" (rows register themselves). */
-    private val focusTargets = HashMap<String, androidx.compose.ui.focus.FocusRequester>()
+    private val focusTargets = HashMap<String, FocusRequester>()
 
-    fun registerFocus(id: String, fr: androidx.compose.ui.focus.FocusRequester) { focusTargets[id] = fr }
-    fun unregisterFocus(id: String, fr: androidx.compose.ui.focus.FocusRequester) { if (focusTargets[id] === fr) focusTargets.remove(id) }
+    fun registerFocus(id: String, fr: FocusRequester) { focusTargets[id] = fr }
+    fun unregisterFocus(id: String, fr: FocusRequester) { if (focusTargets[id] === fr) focusTargets.remove(id) }
 
     /** Focus [section]'s pane at the row last focused there (else its first row). */
     fun focusContent(section: SettingsSection): Boolean {
@@ -114,13 +125,13 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         SettingsSection.SERVERS -> tabKey(serversTab)
         SettingsSection.HOME -> _homeRows.value.firstOrNull()?.key
         SettingsSection.ABOUT -> "version"
-        else -> com.ribin.lumenplay.core.prefs.SettingsCatalog.items(section).firstOrNull { it !is com.ribin.lumenplay.core.prefs.SettingItem.Header }?.id
+        else -> SettingsCatalog.items(section).firstOrNull { it !is SettingItem.Header }?.id
     }
 
-    private val listStates = HashMap<SettingsSection, androidx.compose.foundation.lazy.LazyListState>()
+    private val listStates = HashMap<SettingsSection, LazyListState>()
 
     /** Each pane's scroll position survives switching panes. */
-    fun listState(section: SettingsSection) = listStates.getOrPut(section) { androidx.compose.foundation.lazy.LazyListState() }
+    fun listState(section: SettingsSection) = listStates.getOrPut(section) { LazyListState() }
 
     fun <T> set(pref: Pref<T>, value: T) = store.set(pref, value)
 
@@ -134,10 +145,10 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         healthJob = viewModelScope.launch {
             // a hidden server's card still shows its status (Settings only; no content is loaded)
             val s = graph.serverStore.readSignedIn()
-            if (com.ribin.lumenplay.data.demo.DemoMode.active) {
+            if (DemoMode.active) {
                 _health.value = buildMap {
-                    if (s.plex != null) put(ServerKind.PLEX, ServerHealth(checking = false, reachable = true, libraries = com.ribin.lumenplay.data.demo.DemoMode.libraryCount(ServerKind.PLEX)))
-                    if (s.jellyfin != null) put(ServerKind.JELLYFIN, ServerHealth(checking = false, reachable = true, libraries = com.ribin.lumenplay.data.demo.DemoMode.libraryCount(ServerKind.JELLYFIN)))
+                    if (s.plex != null) put(ServerKind.PLEX, ServerHealth(checking = false, reachable = true, libraries = DemoMode.libraryCount(ServerKind.PLEX)))
+                    if (s.jellyfin != null) put(ServerKind.JELLYFIN, ServerHealth(checking = false, reachable = true, libraries = DemoMode.libraryCount(ServerKind.JELLYFIN)))
                 }
                 return@launch
             }
@@ -159,13 +170,13 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
      * once, never stored), save the token. Null = connected, else what went wrong.
      */
     suspend fun connectEmby(address: String, user: String, password: String): String? =
-        com.ribin.lumenplay.ui.settings.connect.EmbyConnect.connect(graph, address, user, password)
+        EmbyConnect.connect(graph, address, user, password)
             .also { if (it == null) checkServers() }
 
     fun signOut(kind: ServerKind) {
         viewModelScope.launch {
             when (kind) {
-                ServerKind.PLEX -> { plexConnect.cancel(); graph.serverStore.clearPlex() }
+                ServerKind.PLEX -> { plexConnect.cancel(); graph.serverStore.clearPlex(); graph.plexClient().clearCache() }
                 ServerKind.JELLYFIN -> { jellyfinConnect.cancel(); graph.serverStore.clearJellyfin() }
                 ServerKind.EMBY -> graph.serverStore.clear(ServerKind.EMBY)
             }
@@ -182,7 +193,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             if (!graph.serverStore.setVisible(kind, visible)) return@launch
             graph.homeCache.clear()
-            com.ribin.lumenplay.data.TitleIndex.clear()
+            TitleIndex.clear()
             withTimeoutOrNull(2_000) { servers.first { it?.isVisible(kind) == visible } }
             _genres.value = null
             // the Home-rows editor lists only the visible servers' libraries
@@ -300,7 +311,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             val s = graph.serverStore.read()
             if (s.isEmpty) { _genres.value = emptyList(); return@launch }
             if (_libraries.value.isEmpty()) loadLibraries()
-            val libs = _libraries.value.filter { it.kind == com.ribin.lumenplay.core.model.LibraryKind.MOVIES || it.kind == com.ribin.lumenplay.core.model.LibraryKind.SHOWS }
+            val libs = _libraries.value.filter { it.kind == LibraryKind.MOVIES || it.kind == LibraryKind.SHOWS }
             val sources = graph.sources(s)
             val names = libs.map { lib ->
                 async { withTimeoutOrNull(8_000) { sources.firstOrNull { it.server == lib.server }?.genres(lib)?.getOrNull() }.orEmpty() }

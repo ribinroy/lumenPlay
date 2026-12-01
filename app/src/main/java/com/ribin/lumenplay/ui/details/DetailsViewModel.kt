@@ -7,6 +7,10 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.ribin.lumenplay.BuildConfig
 import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.playback.VersionRanking
+import com.ribin.lumenplay.core.resume.CrossResume
+import com.ribin.lumenplay.core.resume.ResumeBook
 import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.core.library.LibrarySource
 import com.ribin.lumenplay.core.model.MediaItem
@@ -44,11 +48,11 @@ data class DetailsUiState(
     /** … and its direction: +1 = picked a version to the right (content moves left), -1 = left. */
     val switchDir: Int = 0,
     /** Servers where this title is watched (alphabetical), for "Watched on Plex · Jellyfin". */
-    val watchedOn: List<com.ribin.lumenplay.core.model.ServerKind> = emptyList(),
+    val watchedOn: List<ServerKind> = emptyList(),
     /** The same season's episodes on another server (watched there = watched here, when that setting is on). */
     val episodesElsewhere: List<MediaItem> = emptyList(),
     /** Per episode key: where it is watched (episode tiles' badge marks). */
-    val episodeWatchedOn: Map<String, List<com.ribin.lumenplay.core.model.ServerKind>> = emptyMap(),
+    val episodeWatchedOn: Map<String, List<ServerKind>> = emptyMap(),
 ) {
     val item: MediaItem? get() = versions.getOrNull(selected) ?: versions.firstOrNull()
 
@@ -107,11 +111,11 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
 
     private fun anywhere() = graph.settingsStore.state.map { it.home.watchedAnywhere }.distinctUntilChanged()
 
-    private fun withResume(s: DetailsUiState, b: com.ribin.lumenplay.core.resume.ResumeBook, anywhere: Boolean): DetailsUiState {
+    private fun withResume(s: DetailsUiState, b: ResumeBook, anywhere: Boolean): DetailsUiState {
         // local memory first, then every copy follows the one played most recently (cross-server resume)
         val own = if (b.isEmpty) s.versions else s.versions.map(b::apply)
         val watchedOn = WatchedAnywhere.watchedOn(own, b)
-        val aligned = com.ribin.lumenplay.core.resume.CrossResume.align(own)
+        val aligned = CrossResume.align(own)
         // "Watched on any server counts as watched": one watched copy = watched, no resume offered
         val versions = if (anywhere && watchedOn.isNotEmpty()) WatchedAnywhere.markWatched(aligned) else aligned
         var episodes = if (b.isEmpty) s.episodes else s.episodes.map(b::apply)
@@ -213,8 +217,8 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
     /** Remembered choice for this title, else the best-quality copy. */
     private fun defaultIndex(versions: List<MediaItem>): Int {
         if (versions.size < 2) return 0
-        val remembered = com.ribin.lumenplay.core.playback.VersionRanking.titleKey(versions)?.let(graph.versionChoices::get)
-        return com.ribin.lumenplay.core.playback.VersionRanking.pick(versions, remembered)
+        val remembered = VersionRanking.titleKey(versions)?.let(graph.versionChoices::get)
+        return VersionRanking.pick(versions, remembered)
     }
 
     fun select(index: Int) {
@@ -222,7 +226,7 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
         if (index == old || index !in _state.value.versions.indices) return
         val v = _state.value.versions[index]
         userPickedKey = v.key
-        com.ribin.lumenplay.core.playback.VersionRanking.titleKey(_state.value.versions)?.let { graph.versionChoices.put(it, "${v.server.kind}:${v.server.id}") }
+        VersionRanking.titleKey(_state.value.versions)?.let { graph.versionChoices.put(it, "${v.server.kind}:${v.server.id}") }
         _state.update { it.copy(selected = index, trailerId = null, switchSeq = it.switchSeq + 1, switchDir = if (index > old) 1 else -1) }
         viewModelScope.launch { loadTrailer() }
     }

@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.phone
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,10 +20,12 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -35,6 +38,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -59,9 +63,11 @@ import com.ribin.lumenplay.core.prefs.labelOf
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.settings.Avatar
 import com.ribin.lumenplay.ui.settings.MarkTile
+import com.ribin.lumenplay.ui.settings.ServerHealth
 import com.ribin.lumenplay.ui.settings.SettingsViewModel
 import com.ribin.lumenplay.ui.settings.Toggle
 import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.ui.theme.LumenTokens
 import com.ribin.lumenplay.ui.theme.LumenType
 import kotlinx.coroutines.delay
 
@@ -79,10 +85,10 @@ fun PhoneSettingsList(onSection: (SettingsSection) -> Unit) {
         items(SettingsSection.entries) { s ->
             Row(
                 Modifier.padding(top = 10.dp).fillMaxWidth().press(0.98f) { onSection(s) }.height(TvScale.dp(44f))
-                    .glass(TvScale.dp(14f), base = Color(0x0FFFFFFF)).padding(horizontal = 16.dp),
+                    .glass(TvScale.dp(14f), base = LumenColors.Card).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Canvas(Modifier.size(22.dp)) { sectionIcon(s, Color(0xFFDDE3EE)) }
+                Canvas(Modifier.size(22.dp)) { sectionIcon(s, LumenTokens.Colors.Chip) }
                 Txt(s.title, PT.Button.copy(color = LumenColors.Text, fontWeight = FontWeight.SemiBold), Modifier.padding(start = 16.dp).weight(1f))
                 GlyphIcon(Glyph.CHEVRON, LumenColors.Muted, size = 18.dp)
             }
@@ -99,7 +105,10 @@ fun PhoneSettingsSection(vm: SettingsViewModel, section: SettingsSection, onAddS
     var notice by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(notice) { if (notice != null) { delay(2600); notice = null } }
     LaunchedEffect(section) { if (section == SettingsSection.SERVERS) vm.checkServers() }
-    val items = remember(section) { SettingsCatalog.items(section).filterNot { it.id in SettingsCatalog.PROFILE_ITEMS } }
+    // "Profiles" only when there is more than one ("Who's watching?" is invisible otherwise, as on the TV)
+    val profiles by vm.graph.profiles.profiles.collectAsState()
+    val multi = profiles.size > 1
+    val items = remember(section, multi) { SettingsCatalog.items(section).filter { multi || it.id !in SettingsCatalog.PROFILE_ITEMS } }
     Box(Modifier.fillMaxSize()) {
         Page(title = section.title, subtitle = section.subtitle) {
             when (section) {
@@ -111,6 +120,22 @@ fun PhoneSettingsSection(vm: SettingsViewModel, section: SettingsSection, onAddS
             items(items, key = { it.id }) { it ->
                 Item(it, settings, onPick = { p -> sheet = p }, onToggle = { p, v -> vm.set(p, v) }, onAction = { id -> notice = action(vm, id) })
             }
+            // under "Profiles": who is watching now; a tap opens the picker
+            if (section == SettingsSection.HOME && multi) item(key = "switchProfile") {
+                val who = vm.graph.profiles.active?.name ?: profiles.firstOrNull()?.name.orEmpty()
+                Row(
+                    Modifier.padding(top = 10.dp).fillMaxWidth().press(0.985f) { vm.graph.profiles.openPicker() }
+                        .defaultMinSize(minHeight = TvScale.dp(44f)).glass(TvScale.dp(14f), base = LumenColors.Glass)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Txt("Who's watching?", PT.Button.copy(color = LumenColors.Text, fontWeight = FontWeight.SemiBold))
+                        Txt("Switch to another person's profile.", PT.Small.copy(color = LumenColors.Muted), Modifier.padding(top = 3.dp), maxLines = 2)
+                    }
+                    ValuePill(who)
+                }
+            }
         }
         OptionsSheet(sheet, settings, onDismiss = { sheet = null }) { p, v -> @Suppress("UNCHECKED_CAST") vm.set(p as Pref<Any?>, v) }
         Notice(notice, Modifier.align(Alignment.BottomCenter))
@@ -119,21 +144,21 @@ fun PhoneSettingsSection(vm: SettingsViewModel, section: SettingsSection, onAddS
 
 /** Handles a catalogue action; the text is shown as a notice. */
 private fun action(vm: SettingsViewModel, id: String): String = when (id) {
-    SettingsCatalog.ACTION_CLEAR_IMAGE_CACHE -> { vm.clearImageCache(); "Image cache cleared." }
-    SettingsCatalog.ACTION_CLEAR_HOME_CACHE -> { vm.clearHomeCache(); "Home cache cleared." }
-    SettingsCatalog.ACTION_RESET_HOME_ROWS -> { vm.resetRows(); "Home rows reset." }
-    SettingsCatalog.ACTION_RESET_SETTINGS -> { vm.resetSettings(); "Settings reset — servers stay signed in." }
+    SettingsCatalog.ACTION_CLEAR_IMAGE_CACHE -> { vm.clearImageCache(); "Image cache cleared" }
+    SettingsCatalog.ACTION_CLEAR_HOME_CACHE -> { vm.clearHomeCache(); "Home cache cleared" }
+    SettingsCatalog.ACTION_RESET_HOME_ROWS -> { vm.resetRows(); "Home rows reset" }
+    SettingsCatalog.ACTION_RESET_SETTINGS -> { vm.resetSettings(); "Settings reset — servers stay signed in" }
     else -> "Not on phones yet — use the TV app for this one."
 }
 
 /** A settings page: the title block under the top band, then [content] as a list. */
 @Composable
-private fun Page(title: String, subtitle: String, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+private fun Page(title: String, subtitle: String, content: LazyListScope.() -> Unit) {
     val dims = rememberDims()
     val amb = rememberBackdrop()
     val page = rememberBackdrop()
     Box(Modifier.fillMaxSize().background(LumenColors.Bg)) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
+        CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
             Box(Modifier.fillMaxSize().backdropSource(page)) {
                 PhoneAmbient(LumenColors.DefaultAmbient, Modifier.backdropSource(amb))
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = dims.gutter, end = dims.gutter, bottom = 24.dp + LocalTabBarSpace.current)) {
@@ -162,7 +187,7 @@ private fun Item(item: SettingItem, s: AppSettings, onPick: (Pref<*>) -> Unit, o
                 Modifier.padding(top = 10.dp).fillMaxWidth()
                     .press(0.985f, enabled = enabled) { if (p is BoolPref) onToggle(p, !p.get(s)) else onPick(p) }
                     .defaultMinSize(minHeight = TvScale.dp(44f))
-                    .glass(TvScale.dp(14f), base = Color(0x0AFFFFFF))
+                    .glass(TvScale.dp(14f), base = LumenColors.Glass)
                     .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -176,18 +201,18 @@ private fun Item(item: SettingItem, s: AppSettings, onPick: (Pref<*>) -> Unit, o
         }
         is SettingItem.Action -> Row(
             Modifier.padding(top = 10.dp).fillMaxWidth().press(0.985f) { onAction(item.id) }
-                .defaultMinSize(minHeight = TvScale.dp(44f)).glass(TvScale.dp(14f), base = Color(0x0AFFFFFF))
+                .defaultMinSize(minHeight = TvScale.dp(44f)).glass(TvScale.dp(14f), base = LumenColors.Glass)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Txt(item.title, PT.Button.copy(color = if (item.destructive) Color(0xFFFF8A80) else LumenColors.Text, fontWeight = FontWeight.SemiBold))
+                Txt(item.title, PT.Button.copy(color = if (item.destructive) LumenColors.Danger else LumenColors.Text, fontWeight = FontWeight.SemiBold))
                 item.summary?.let { Txt(it, PT.Small.copy(color = LumenColors.Muted), Modifier.padding(top = 3.dp), maxLines = 3) }
             }
             GlyphIcon(Glyph.CHEVRON, LumenColors.Muted, size = 16.dp)
         }
         is SettingItem.Locked -> Row(
-            Modifier.padding(top = 10.dp).fillMaxWidth().defaultMinSize(minHeight = TvScale.dp(44f)).glass(TvScale.dp(14f), base = Color(0x0AFFFFFF))
+            Modifier.padding(top = 10.dp).fillMaxWidth().defaultMinSize(minHeight = TvScale.dp(44f)).glass(TvScale.dp(14f), base = LumenColors.Glass)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -213,7 +238,7 @@ private fun BigToggle(on: Boolean, enabled: Boolean) {
 private fun ValuePill(text: String) {
     val shape = RoundedCornerShape(TvScale.dp(10f))
     Row(
-        Modifier.height(TvScale.dp(30f)).background(Color(0x0FFFFFFF), shape).border(1.dp, LumenColors.Border, shape).padding(horizontal = 12.dp),
+        Modifier.height(TvScale.dp(30f)).background(LumenColors.Card, shape).border(1.dp, LumenColors.Border, shape).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Txt(text, PT.Button.copy(color = LumenColors.Accent, fontWeight = FontWeight.SemiBold), Modifier.padding(end = 6.dp))
@@ -227,8 +252,8 @@ private fun LockBadge(text: String) {
     Row(Modifier.height(30.dp).border(1.dp, Color(0x59AEB6C4), shape).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.size(13.dp)) {
             val u = size.width / 24f
-            drawRoundRect(Color(0xFFAEB6C4), Offset(5f * u, 11f * u), Size(14f * u, 10f * u), CornerRadius(2f * u), style = Stroke(2.2f * u))
-            drawArc(Color(0xFFAEB6C4), 180f, 180f, false, Offset(8f * u, 4f * u), Size(8f * u, 12f * u), style = Stroke(2.2f * u))
+            drawRoundRect(LumenColors.Muted, Offset(5f * u, 11f * u), Size(14f * u, 10f * u), CornerRadius(2f * u), style = Stroke(2.2f * u))
+            drawArc(LumenColors.Muted, 180f, 180f, false, Offset(8f * u, 4f * u), Size(8f * u, 12f * u), style = Stroke(2.2f * u))
         }
         Txt(text, PT.Small.copy(color = LumenColors.Text2), Modifier.padding(start = 6.dp))
     }
@@ -280,7 +305,7 @@ private fun Servers(vm: SettingsViewModel, onAddServer: () -> Unit) {
                 val shape = RoundedCornerShape(TvScale.dp(14f))
                 Column(
                     Modifier.weight(1f).press(0.97f) { vm.serversTab = k }
-                        .glass(TvScale.dp(14f), base = if (on) Color(0x1FFFFFFF) else Color(0x0AFFFFFF))
+                        .glass(TvScale.dp(14f), base = if (on) LumenColors.CardFocus else LumenColors.Glass)
                         .border(if (on) 2.dp else 0.dp, if (on) Color(0x80FFFFFF) else Color.Transparent, shape)
                         .padding(12.dp),
                 ) {
@@ -304,9 +329,9 @@ private fun Servers(vm: SettingsViewModel, onAddServer: () -> Unit) {
                 if (cfg != null) {
                     val h = health[kind]
                     val (t, c) = when {
-                        h == null || h.checking -> "Checking" to Color(0xFFE7B24A)
+                        h == null || h.checking -> "Checking" to LumenColors.Wait
                         h.reachable -> "Connected" to LumenColors.On
-                        else -> "Unreachable" to Color(0xFFFF8A80)
+                        else -> "Unreachable" to LumenColors.Danger
                     }
                     PhoneStatusPill(t, c)
                 }
@@ -315,7 +340,7 @@ private fun Servers(vm: SettingsViewModel, onAddServer: () -> Unit) {
                 Txt("Not connected. Sign in to add its libraries to Home.", PT.Body, Modifier.padding(top = 12.dp), maxLines = 2)
                 PillBtn("Connect ${kind.label()}", Modifier.padding(top = 12.dp), primary = true, onClick = onAddServer)
             } else {
-                Row(Modifier.padding(top = 12.dp).fillMaxWidth().glass(12.dp, base = Color(0x0AFFFFFF)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(top = 12.dp).fillMaxWidth().glass(12.dp, base = LumenColors.Glass).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Avatar(stored?.sessions?.firstOrNull { it.server.kind == kind }?.server, kind, cfg.displayUser, 36.dp)
                     Column(Modifier.padding(start = 12.dp)) {
                         Txt(cfg.displayUser.name, PT.Button.copy(color = LumenColors.Text))
@@ -329,7 +354,7 @@ private fun Servers(vm: SettingsViewModel, onAddServer: () -> Unit) {
                 val canHide = stored?.canHide(kind) == true
                 Row(
                     Modifier.padding(top = 10.dp).fillMaxWidth().press(0.98f, enabled = !visible || canHide) { vm.setServerVisible(kind, !visible) }
-                        .glass(12.dp, base = Color(0x0AFFFFFF)).padding(horizontal = 14.dp, vertical = 12.dp),
+                        .glass(12.dp, base = LumenColors.Glass).padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
@@ -346,11 +371,11 @@ private fun Servers(vm: SettingsViewModel, onAddServer: () -> Unit) {
     }
 }
 
-private fun dotColor(configured: Boolean, h: com.ribin.lumenplay.ui.settings.ServerHealth?) = when {
-    !configured -> Color(0xFF8A93A6)
-    h == null || h.checking -> Color(0xFFE7B24A)
+private fun dotColor(configured: Boolean, h: ServerHealth?) = when {
+    !configured -> LumenColors.Muted2
+    h == null || h.checking -> LumenColors.Wait
     h.reachable -> LumenColors.On
-    else -> Color(0xFFFF8A80)
+    else -> LumenColors.Danger
 }
 
 @Composable
@@ -371,7 +396,7 @@ private fun HomeRows(vm: SettingsViewModel) {
         Txt("ROWS", PT.Label.copy(color = LumenColors.Accent), Modifier.padding(start = 6.dp, top = 12.dp))
         rows.forEachIndexed { i, r ->
             Row(
-                Modifier.padding(top = 8.dp).fillMaxWidth().glass(TvScale.dp(14f), base = Color(0x0AFFFFFF)).padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                Modifier.padding(top = 8.dp).fillMaxWidth().glass(TvScale.dp(14f), base = LumenColors.Glass).padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.press(0.95f) { vm.toggleRow(r.key) }) { BigToggle(r.enabled, true) }
@@ -395,15 +420,15 @@ private fun MoveBtn(up: Boolean, enabled: Boolean, onClick: () -> Unit) {
             val st = Stroke(2.4f * u * 1.2f, cap = StrokeCap.Round)
             val y0 = if (up) 15f else 9f
             val y1 = if (up) 9f else 15f
-            drawLine(Color(0xFFDDE3EE), Offset(6f * u, y0 * u), Offset(12f * u, y1 * u), st.width, StrokeCap.Round)
-            drawLine(Color(0xFFDDE3EE), Offset(12f * u, y1 * u), Offset(18f * u, y0 * u), st.width, StrokeCap.Round)
+            drawLine(LumenTokens.Colors.Chip, Offset(6f * u, y0 * u), Offset(12f * u, y1 * u), st.width, StrokeCap.Round)
+            drawLine(LumenTokens.Colors.Chip, Offset(12f * u, y1 * u), Offset(18f * u, y0 * u), st.width, StrokeCap.Round)
         }
     }
 }
 
 @Composable
 private fun About() {
-    Column(Modifier.padding(top = 10.dp).fillMaxWidth().glass(TvScale.dp(14f), base = Color(0x0AFFFFFF)).padding(16.dp)) {
+    Column(Modifier.padding(top = 10.dp).fillMaxWidth().glass(TvScale.dp(14f), base = LumenColors.Glass).padding(16.dp)) {
         Txt("LumenPlay ${BuildConfig.VERSION_NAME}", PT.Button.copy(color = LumenColors.Text))
         Txt("Build ${BuildConfig.VERSION_CODE} · one home for Plex, Jellyfin and Emby", PT.Small.copy(color = LumenColors.Muted), Modifier.padding(top = 3.dp))
     }
@@ -411,7 +436,7 @@ private fun About() {
 
 @Composable
 private fun Notice(text: String?, modifier: Modifier) {
-    androidx.compose.animation.AnimatedVisibility(text != null, modifier) {
+    AnimatedVisibility(text != null, modifier) {
         Box(
             Modifier.padding(bottom = 20.dp + LocalTabBarSpace.current)
                 .background(Color(0xE60B0E15), RoundedCornerShape(22.dp)).border(1.dp, LumenColors.Border, RoundedCornerShape(22.dp))
@@ -429,9 +454,9 @@ private fun DrawScope.sectionIcon(s: SettingsSection, c: Color) {
     when (s) {
         SettingsSection.SERVERS -> { rr(3f, 4f, 18f, 7f, 2.5f); rr(3f, 13f, 18f, 7f, 2.5f); drawCircle(c, 1.2f * u, Offset(7f * u, 7.5f * u)); drawCircle(c, 1.2f * u, Offset(7f * u, 16.5f * u)) }
         SettingsSection.HOME -> { rr(3f, 3.5f, 18f, 5f, 2f); rr(3f, 9.5f, 18f, 5f, 2f); rr(3f, 15.5f, 18f, 5f, 2f) }
-        SettingsSection.PLAYBACK -> { rr(3f, 4f, 18f, 16f, 3f); drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(10f * u, 8.5f * u); lineTo(15.5f * u, 12f * u); lineTo(10f * u, 15.5f * u); close() }, c) }
+        SettingsSection.PLAYBACK -> { rr(3f, 4f, 18f, 16f, 3f); drawPath(Path().apply { moveTo(10f * u, 8.5f * u); lineTo(15.5f * u, 12f * u); lineTo(10f * u, 15.5f * u); close() }, c) }
         SettingsSection.AUDIO, SettingsSection.SOUND -> {
-            drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(4f * u, 9.5f * u); lineTo(8f * u, 9.5f * u); lineTo(12.5f * u, 5.5f * u); lineTo(12.5f * u, 18.5f * u); lineTo(8f * u, 14.5f * u); lineTo(4f * u, 14.5f * u); close() }, c, style = st)
+            drawPath(Path().apply { moveTo(4f * u, 9.5f * u); lineTo(8f * u, 9.5f * u); lineTo(12.5f * u, 5.5f * u); lineTo(12.5f * u, 18.5f * u); lineTo(8f * u, 14.5f * u); lineTo(4f * u, 14.5f * u); close() }, c, style = st)
             ln(16f, 9.5f, 16f, 14.5f); ln(19f, 7.5f, 19f, 16.5f)
         }
         SettingsSection.SUBTITLES -> { rr(3f, 4.5f, 18f, 15f, 3f); ln(7f, 14f, 12f, 14f); ln(14f, 14f, 17f, 14f) }

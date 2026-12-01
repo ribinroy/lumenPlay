@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.ui.settings.connect
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -26,12 +27,14 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -46,6 +49,7 @@ import com.ribin.lumenplay.ui.settings.Spinner
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -68,7 +72,7 @@ fun CodeTiles(code: String, spec: TileSpec, modifier: Modifier = Modifier) {
     val inn = remember { List(MAX) { Animatable(0f) } }
     LaunchedEffect(code) {
         if (shown != code && shown.isNotEmpty()) {
-            out.animateTo(1f, tween(120, easing = Motion.EaseIn))
+            out.animateTo(1f, tween(Motion.T_FAST, easing = Motion.EaseIn))
         }
         shown = code
         inn.forEach { it.snapTo(0f) }
@@ -76,7 +80,7 @@ fun CodeTiles(code: String, spec: TileSpec, modifier: Modifier = Modifier) {
         coroutineScopeLaunchStagger(inn, code.length)
     }
     val chars = shown.take(MAX)
-    val density = androidx.compose.ui.platform.LocalDensity.current
+    val density = LocalDensity.current
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         chars.forEachIndexed { i, ch ->
             if (i > 0) Spacer(Modifier.width(if (chars.length == 6 && i == 3) spec.gap * 2.4f else spec.gap))
@@ -87,14 +91,14 @@ fun CodeTiles(code: String, spec: TileSpec, modifier: Modifier = Modifier) {
                         val o = out.value
                         val p = a.value
                         alpha = p * (1f - o)
-                        compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
                         translationY = with(density) { (-10).dp.toPx() * (1f - p) - 6.dp.toPx() * o }
                     }
                     .size(spec.w, spec.h)
                     .drawBehind {
                         val cr = CornerRadius(spec.radius.toPx())
                         drawRoundRect(Color(0x12FFFFFF), cornerRadius = cr)
-                        drawRoundRect(Color(0x1FFFFFFF), cornerRadius = cr, style = Stroke(1.dp.toPx()))
+                        drawRoundRect(LumenColors.CardFocus, cornerRadius = cr, style = Stroke(1.dp.toPx()))
                     },
                 contentAlignment = Alignment.Center,
             ) { Txt(ch.toString(), LumenType.style(spec.font, FontWeight.ExtraBold, LumenColors.Text)) }
@@ -104,7 +108,7 @@ fun CodeTiles(code: String, spec: TileSpec, modifier: Modifier = Modifier) {
 
 private const val MAX = 8
 
-private suspend fun coroutineScopeLaunchStagger(list: List<Animatable<Float, androidx.compose.animation.core.AnimationVector1D>>, n: Int) = kotlinx.coroutines.coroutineScope {
+private suspend fun coroutineScopeLaunchStagger(list: List<Animatable<Float, AnimationVector1D>>, n: Int) = coroutineScope {
     for (i in 0 until minOf(n, list.size)) {
         launch { delay(35L * i); list[i].animateTo(1f, tween(220, easing = Motion.EaseOut)) }
     }
@@ -141,12 +145,12 @@ fun SuccessMark(state: CodeState.Success, kind: ServerKind, ringSize: Dp, modifi
     val text = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         ring.animateTo(1f, tween(260, easing = Motion.EaseOut))
-        launch { delay(260); text.animateTo(1f, tween(200, easing = Motion.EaseOut)) }
-        check.animateTo(1f, tween(200, easing = Motion.EaseOut))
+        launch { delay(260); text.animateTo(1f, tween(Motion.T_UI, easing = Motion.EaseOut)) }
+        check.animateTo(1f, tween(Motion.T_UI, easing = Motion.EaseOut))
     }
     val measure = remember { PathMeasure() }
     val seg = remember { Path() }
-    val density = androidx.compose.ui.platform.LocalDensity.current
+    val density = LocalDensity.current
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Canvas(Modifier.size(ringSize)) {
             val w = 2.dp.toPx()
@@ -165,7 +169,7 @@ fun SuccessMark(state: CodeState.Success, kind: ServerKind, ringSize: Dp, modifi
         Column(
             Modifier.padding(top = 14.dp).graphicsLayer {
                 alpha = text.value
-                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+                compositingStrategy = CompositingStrategy.ModulateAlpha
                 translationY = with(density) { 8.dp.toPx() } * (1f - text.value)
             },
             horizontalAlignment = Alignment.CenterHorizontally,

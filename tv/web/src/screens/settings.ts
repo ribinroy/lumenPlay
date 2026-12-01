@@ -18,8 +18,8 @@ import { KIND_LABEL, type ServerKind } from "../model";
 import { platform, type Action } from "../platform";
 import {
   ACTION_DIAGNOSTICS, ACTION_OPENSUBTITLES_KEY, ACTION_OPENSUBTITLES_LOGIN, ACTION_OPENSUBTITLES_REMOVE,
-  ACTION_RESET_HOME_ROWS, ACTION_RESET_SETTINGS, ACTION_SYNC, CATALOG, LANGUAGES, P,
-  get, getBool, getStr, isLanUrl, labelOf, resetSettings, setClockFormat, withPref, type Item, type Pref,
+  ACTION_RESET_HOME_ROWS, ACTION_RESET_SETTINGS, CATALOG, LANGUAGES, P, PROFILE_ITEMS,
+  cardLookOf, get, getBool, getStr, isLanUrl, labelOf, resetSettings, setCardLook, setClockFormat, withPref, type Item, type Pref,
 } from "../prefs";
 import { checkServer, type Health } from "../serverHealth";
 import type { ServerConfig, Settings } from "../store";
@@ -30,7 +30,7 @@ import { Focus } from "../ui/focus";
 import { holdOk } from "../ui/hold";
 import { focusableAt } from "../ui/pointer";
 import { fieldsSheet, glassRow, optionSheet, pillButton, sideSheet, type Sheet } from "../ui/sheet";
-import { builtInKey, OpenSubtitlesClient, openSubtitlesKey } from "../opensubtitles";
+import { builtInKey, OpenSubtitlesClient, openSubtitlesKey, type OsAccount } from "../opensubtitles";
 import { welcomeScreen } from "./onboarding";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { settingsRoute } from "../routes";
@@ -41,10 +41,10 @@ import { allowedKind, siteConfig } from "../siteConfig";
 import { moveButtons, settingsBack, settingsLayout, touchMove, type SettingsView } from "../mobile/settingsNav";
 
 type Section = "servers" | "home" | "playback" | "audio" | "subtitles" | "display" | "sound" | "advanced" | "about";
-const SECTIONS: Array<[Section, string, string]> = [
+export const SECTIONS: Array<[Section, string, string]> = [
   ["servers", "Servers", "Sign in once — both libraries merge into one Home."],
   ["home", "Home screen", "Choose which rows appear on Home, and in what order."],
-  ["playback", "Playback", "Quality, direct play and the skip buttons."],
+  ["playback", "Playback", "Quality, direct play and what happens between episodes."],
   ["audio", "Audio", "Which audio track plays first."],
   ["subtitles", "Subtitles", "When subtitles appear and how they look."],
   ["display", "Display", "Artwork, backgrounds and the clock."],
@@ -102,7 +102,9 @@ export function applyLook(s: Settings): void {
   c.toggle("blur", BROWSER_BUILD && getBool(s, P.BLUR)); // browser: frosted glass (styles/browser.css)
   c.toggle("no-backdrops", !getBool(s, P.BACKDROPS));
   c.toggle("no-clock", !getBool(s, P.SHOW_CLOCK));
+  c.toggle("lite", getBool(s, P.LIGHTWEIGHT)); // Lightweight mode: no ambient drift, card reveals or long fades (styles.css)
   setClockFormat(getStr(s, P.CLOCK));
+  setCardLook(cardLookOf(s)); // Card artwork, Watched badges, Spoilers (read by the cards)
 }
 
 const UPDATE_EXT = platform === "tizen" ? "wgt" : "ipk";
@@ -276,6 +278,8 @@ export function settingsScreen(app: App, initial?: string): Screen {
   function catalog(body: HTMLElement, items: Item[]): void {
     const s = settings();
     for (const it of items) {
+      // Profiles: only with more than one profile, as on Android — the web app has one
+      if (PROFILE_ITEMS.indexOf(it.type === "setting" ? it.pref.key : it.id) >= 0) continue;
       if (it.type === "header") { body.appendChild(slab(it.title)); continue; }
       if (it.type === "locked") {
         const r = glass(`r:${it.id}`);
@@ -305,22 +309,16 @@ export function settingsScreen(app: App, initial?: string): Screen {
   function actionRow(it: Extract<Item, { type: "action" }>): HTMLElement {
     const id = `r:${it.id}`;
     const r = glass(id);
-    if (it.id === ACTION_SYNC) {
-      const on = settings().syncProgress;
-      r.append(rowText(it.title, it.summary), toggle(on));
-      handlers.set(r, () => { save({ ...settings(), syncProgress: !settings().syncProgress }); render(0, id, true); });
-      return r;
-    }
     const confirm = it.id === ACTION_RESET_SETTINGS || it.id === ACTION_RESET_HOME_ROWS || it.id === ACTION_OPENSUBTITLES_REMOVE;
     const isArmed = armed === id;
     r.append(rowText(it.title, isArmed ? "Press OK again to confirm" : it.summary, true, !!it.destructive));
     const os = settings().osAccount ?? {};
     const hasOwn = !!(os.apiKey ?? "").trim();
-    const signedIn = !!(os.username && os.password);
+    const signedIn = !!(os.username && os.token);
     if (notes[id]) r.appendChild(badge(notes[id], "on"));
     else if (isArmed) r.appendChild(badge("Confirm", "danger"));
     else if (it.id === ACTION_OPENSUBTITLES_KEY) r.appendChild(valuePill(hasOwn ? "Your key" : builtInKey() ? "Built in" : "Not set", true, true, !hasOwn && !builtInKey()));
-    else if (it.id === ACTION_OPENSUBTITLES_LOGIN) r.appendChild(valuePill(signedIn ? os.username ?? "" : "Not signed in", true, true, !signedIn));
+    else if (it.id === ACTION_OPENSUBTITLES_LOGIN) r.appendChild(valuePill(signedIn ? os.username ?? "" : os.username ? "Sign in again" : "Not signed in", true, true, !signedIn));
     else r.appendChild(valuePill(it.id === ACTION_DIAGNOSTICS ? "Open" : "Run", it.id === ACTION_DIAGNOSTICS));
     handlers.set(r, () => {
       if (confirm && armed !== id) { armed = id; render(0, id, true); return; }
@@ -338,15 +336,27 @@ export function settingsScreen(app: App, initial?: string): Screen {
   function openOsAccount(which: string, row: string): void {
     const acc = settings().osAccount ?? {};
     const builtIn = builtInKey();
-    const check = async (next: { apiKey?: string; username?: string; password?: string }): Promise<string | null> => {
+    // the password only goes to OpenSubtitles' login: what's kept is the session token it returns
+    const check = async (next: OsAccount): Promise<string | null> => {
       const key = openSubtitlesKey({ osAccount: next }, builtIn);
       if (!key) return null; // nothing to check: removing the key
-      if (app.demo) return null;
-      try { await new OpenSubtitlesClient({ ...next, apiKey: key }, `LumenPlay v${VERSION}`).verify(); return null; }
-      catch (e) { return e instanceof Error ? e.message : "Couldn't reach OpenSubtitles."; }
+      if (app.demo) { if (next.password) { next.token = "demo"; delete next.password; } return null; }
+      try {
+        const c = new OpenSubtitlesClient({ ...next, apiKey: key }, `LumenPlay v${VERSION}`);
+        await c.verify();
+        if (next.password) {
+          const s = c.session();
+          next.token = s ? s.token : undefined;
+          next.apiBase = s ? s.apiBase : undefined;
+          delete next.password;
+        }
+        return null;
+      } catch (e) { return e instanceof Error ? e.message : "Couldn't reach OpenSubtitles."; }
     };
-    const done = (next: { apiKey?: string; username?: string; password?: string }) => {
-      const clean = next.apiKey || next.username || next.password ? next : undefined;
+    const done = (account: OsAccount) => {
+      const next = { ...account };
+      delete next.password; // never stored
+      const clean = next.apiKey || next.username || next.token ? next : undefined;
       save({ ...settings(), osAccount: clean });
       render(0, row, true);
     };
@@ -359,10 +369,13 @@ export function settingsScreen(app: App, initial?: string): Screen {
     } else {
       sheet = fieldsSheet(el, "OpenSubtitles sign-in",
         acc.apiKey || builtIn ? "Your opensubtitles.com account. Leave both empty to search without signing in." : "Add the API key first — the sign-in is checked with it.",
-        [{ label: "Username", placeholder: "username", initial: acc.username ?? "" }, { label: "Password", placeholder: "password", initial: acc.password ?? "", secret: true }], "Sign in",
+        [{ label: "Username", placeholder: "username", initial: acc.username ?? "" }, { label: "Password", placeholder: "password", initial: "", secret: true }], "Sign in",
         async (v) => {
           if (!(acc.apiKey || "").trim() && !builtIn) return "Add the API key first.";
-          const next = { ...acc, username: v[0].trim() || undefined, password: v[1] || undefined };
+          const username = v[0].trim() || undefined;
+          // empty = signed out; else a new session from the password (never stored)
+          const next: OsAccount = { ...acc, username, password: username ? v[1] || undefined : undefined, token: undefined, apiBase: undefined };
+          if (username && !next.password) return "Enter the password.";
           const err = await check(next);
           if (!err) done(next);
           return err;

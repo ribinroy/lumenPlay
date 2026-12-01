@@ -1,0 +1,78 @@
+/* GENERATED — edit design/tokens.json, then run `node design/generate.mjs`. Do not edit by hand.
+   TV (:root): Android dp × 2 on the 1920×1080 stage. Mobile (html.m): real px = Android dp × 1. */
+:root {
+  /* colours (--c-*-rgb: for rgba(var(--c-accent-rgb), .5)) */
+  --c-bg: #05070d; --c-bg-rgb: 5, 7, 13;
+  --c-accent: #8fb9ff; --c-accent-rgb: 143, 185, 255;
+  --c-accent-deep: #7fa6ff; --c-accent-deep-rgb: 127, 166, 255;
+  --c-accent-soft: #cfe0ff; --c-accent-soft-rgb: 207, 224, 255;
+  --c-text: #ffffff; --c-text-rgb: 255, 255, 255;
+  --c-text2: #eef1f6; --c-text2-rgb: 238, 241, 246;
+  --c-muted: #aeb6c4; --c-muted-rgb: 174, 182, 196;
+  --c-muted2: #8a93a6; --c-muted2-rgb: 138, 147, 166;
+  --c-on: #63d6a0; --c-on-rgb: 99, 214, 160;
+  --c-danger: #ff8a80; --c-danger-rgb: 255, 138, 128;
+  --c-wait: #e7b24a; --c-wait-rgb: 231, 178, 74;
+  --c-on-light: #0a0e16; --c-on-light-rgb: 10, 14, 22;
+  --c-card: rgba(255, 255, 255, .06);
+  --c-card-focus: rgba(255, 255, 255, .12);
+  --c-border: rgba(255, 255, 255, .1);
+  --c-card-base: #151a24; --c-card-base-rgb: 21, 26, 36;
+  --c-card-placeholder: #26324a; --c-card-placeholder-rgb: 38, 50, 74;
+  --c-plex: #e5a00d; --c-plex-rgb: 229, 160, 13;
+  --c-jellyfin-a: #aa5cc3; --c-jellyfin-a-rgb: 170, 92, 195;
+  --c-jellyfin-b: #00a4dc; --c-jellyfin-b-rgb: 0, 164, 220;
+  --c-emby: #52b54b; --c-emby-rgb: 82, 181, 75;
+  --c-default-ambient: #2f6fb0; --c-default-ambient-rgb: 47, 111, 176;
+  --c-overview: rgba(174, 182, 196, .82);
+  --c-card-sub: rgba(255, 255, 255, .72);
+  --c-chip: #dde3ee; --c-chip-rgb: 221, 227, 238;
+  --c-button: #e6eaf2; --c-button-rgb: 230, 234, 242;
+  --c-label: rgba(174, 182, 196, .7);
+  --c-rim: rgba(255, 255, 255, .95);
+  --c-progress-track: rgba(255, 255, 255, .22);
+  --c-scrim-end: rgba(0, 0, 0, .9);
+  --c-glass: rgba(255, 255, 255, .04);
+  --c-fill: rgba(255, 255, 255, .08);
+  --c-edge: rgba(255, 255, 255, .14);
+  /* text shadows (px on both: Compose Shadow offsets / blur are pixels, not dp) */
+  --shadow-soft: 0 1px 10px rgba(0, 0, 0, .85);
+  --shadow-title: 0 2px 18px rgba(0, 0, 0, .5);
+  --shadow-card: 0 1px 4px rgba(0, 0, 0, .6);
+  /* type scale */
+  --t-source-size: 20px; --t-source-weight: 700; --t-source-color: #8fb9ff; --t-source-ls: 2.4px;
+  --t-hero-title-size: 64px; --t-hero-title-weight: 800; --t-hero-title-color: #ffffff; --t-hero-title-ls: -.8px;
+  --t-meta-size: 26px; --t-meta-weight: 500; --t-meta-color: #aeb6c4;
+  --t-overview-size: 24px; --t-overview-weight: 500; --t-overview-color: rgba(174, 182, 196, .82);
+  --t-clock-size: 30px; --t-clock-weight: 500; --t-clock-color: #eef1f6;
+  --t-nav-size: 25px; --t-nav-weight: 600; --t-nav-color: #eef1f6; --t-nav-ls: .2px;
+  --t-row-heading-size: 25px; --t-row-heading-weight: 700; --t-row-heading-color: #ffffff; --t-row-heading-ls: .4px;
+  --t-row-sub-size: 22px; --t-row-sub-weight: 600; --t-row-sub-color: #aeb6c4;
+  --t-card-title-size: 21px; --t-card-title-weight: 700; --t-card-title-color: #ffffff;
+  --t-card-sub-size: 17px; --t-card-sub-weight: 600; --t-card-sub-color: rgba(255, 255, 255, .72);
+  --t-chip-size: 17px; --t-chip-weight: 700; --t-chip-color: #dde3ee; --t-chip-ls: 1px;
+  --t-button-size: 27px; --t-button-weight: 700; --t-button-color: #e6eaf2;
+  --t-label-size: 20px; --t-label-weight: 700; --t-label-color: rgba(174, 182, 196, .7); --t-label-ls: 2.4px;
+  /* radii */
+  --r-card: 24px; --r-glass-row: 24px; --r-button: 20px; --r-pill-button: 18px; --r-chip: 8px; --r-badge: 7.8px; --r-pill: 198px;
+  /* spacing */
+  --s-canvas-w: 1920px; --s-canvas-h: 1080px; --s-edge-x: 96px; --s-header-top: 44px; --s-header-side: 72px; --s-card-gap: 24px;
+  /* motion */
+  --d-press: .07s; --d-quick: .11s; --d-fast: .12s; --d-fade: .16s; --d-dim: .18s; --d-ui: .2s; --d-enter: .32s; --d-reveal: .45s; --d-ambient: 5.5s;
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ease-in: cubic-bezier(.4, 0, 1, 1);
+  --spring-focus-d: .26s; --spring-focus-e: cubic-bezier(.3, 1.3, .5, 1);
+  --spring-press-d: .26s; --spring-press-e: cubic-bezier(.3, 1.35, .5, 1);
+  --spring-row-d: .34s; --spring-row-e: cubic-bezier(.2, .85, .25, 1);
+  --spring-lift-d: .3s; --spring-lift-e: cubic-bezier(.3, 1.25, .5, 1);
+  --spring-size-d: .42s; --spring-size-e: cubic-bezier(.2, .9, .25, 1);
+  /* cards */
+  --card-landscape-h: 228px; --card-poster-h: 250px; --card-focus-scale: 1.1; --card-press-scale: .96; --card-row-dim: .72; --card-rim-width: 3px; --card-progress-h: 6px; --card-inset: 12px; --card-text-start: 18px; --card-text-end: 16px; --card-text-bottom: 18px; --card-enter-rise: 16px;
+}
+
+/* touch layouts (Android ui/phone Dims) — base.css maps them onto --m-* */
+html.m { --tok-m-tabbar: 58px; }
+html.m { --tok-m-gutter: 18px; --tok-m-card-gap: 12px; --tok-m-pw: 160px; --tok-m-ph: 240px; --tok-m-lw: 233px; --tok-m-lh: 131px; --tok-m-backdrop-h: 320px; }
+html.m-phone.m-landscape { --tok-m-gutter: 24px; --tok-m-card-gap: 12px; --tok-m-pw: 109px; --tok-m-ph: 163px; --tok-m-lw: 233px; --tok-m-lh: 131px; --tok-m-backdrop-h: 300px; }
+html.m-tablet { --tok-m-gutter: 32px; --tok-m-card-gap: 16px; --tok-m-pw: 133px; --tok-m-ph: 200px; --tok-m-lw: 293px; --tok-m-lh: 165px; --tok-m-backdrop-h: 480px; }
+html.m-tablet.m-landscape { --tok-m-gutter: 32px; --tok-m-card-gap: 16px; --tok-m-pw: 133px; --tok-m-ph: 200px; --tok-m-lw: 293px; --tok-m-lh: 165px; --tok-m-backdrop-h: 420px; }

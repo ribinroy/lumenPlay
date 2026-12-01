@@ -8,7 +8,9 @@ import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.net.Http
-import com.ribin.lumenplay.core.net.limitedBody
+import com.ribin.lumenplay.core.jellyfinHeaders
+import com.ribin.lumenplay.core.net.fetch
+import com.ribin.lumenplay.core.net.runSuspendCatching
 import com.ribin.lumenplay.core.net.trimUrl
 import com.ribin.lumenplay.core.prefs.Languages
 import com.ribin.lumenplay.core.util.CoreLog
@@ -306,48 +308,35 @@ class JellyfinPlaybackApi(
     private val identity: ClientIdentity,
     private val http: OkHttpClient = Http.client,
 ) {
-    suspend fun load(session: JellyfinSession, itemId: String): Result<PlaybackItem> = withContext(Dispatchers.IO) {
-        runCatching {
-            val itemJson = get(url(session, "Users/${session.userId}/Items/$itemId") {
-                addQueryParameter("Fields", FIELDS)
-            }, session)
-            // Emby has no /MediaSegments (its markers come with the item's chapters)
-            val segments = if (session.server.kind == ServerKind.EMBY) null
-            else runCatching { get(url(session, "MediaSegments/$itemId"), session) }.getOrNull()
-            JellyfinPlaybackParser.item(itemJson, session.server, segments) ?: error("item: not found")
-        }.onFailure { CoreLog.w(TAG, "load failed", it) }
-    }
+    suspend fun load(session: JellyfinSession, itemId: String): Result<PlaybackItem> = runSuspendCatching {
+        val itemJson = get(url(session, "Users/${session.userId}/Items/$itemId") {
+            addQueryParameter("Fields", FIELDS)
+        }, session)
+        // Emby has no /MediaSegments (its markers come with the item's chapters); segments are
+        // optional, so their failure (not a cancellation) just means "no skip markers"
+        val segments = if (session.server.kind == ServerKind.EMBY) null
+        else runSuspendCatching { get(url(session, "MediaSegments/$itemId"), session) }.getOrNull()
+        withContext(Dispatchers.Default) { JellyfinPlaybackParser.item(itemJson, session.server, segments) } ?: error("item: not found")
+    }.onFailure { CoreLog.w(TAG, "load failed", it) }
 
-    suspend fun nextEpisode(session: JellyfinSession, ep: MediaItem): Result<MediaItem?> = withContext(Dispatchers.IO) {
-        runCatching {
-            if (ep.type != MediaType.EPISODE) return@runCatching null
-            val seriesId = ep.seriesId ?: return@runCatching null
-            val json = get(url(session, "Shows/$seriesId/Episodes") {
-                addQueryParameter("UserId", session.userId)
-                addQueryParameter("StartItemId", ep.id)
-                addQueryParameter("Limit", "2")
-                addQueryParameter("Fields", "Overview,PrimaryImageAspectRatio")
-            }, session)
-            val items = JellyfinParser.items(json, session.server).items
-            if (items.firstOrNull()?.id == ep.id) items.getOrNull(1) else items.firstOrNull { it.id != ep.id }
-        }.onFailure { CoreLog.w(TAG, "nextEpisode failed", it) }
-    }
+    suspend fun nextEpisode(session: JellyfinSession, ep: MediaItem): Result<MediaItem?> = runSuspendCatching {
+        if (ep.type != MediaType.EPISODE) return@runSuspendCatching null
+        val seriesId = ep.seriesId ?: return@runSuspendCatching null
+        val json = get(url(session, "Shows/$seriesId/Episodes") {
+            addQueryParameter("UserId", session.userId)
+            addQueryParameter("StartItemId", ep.id)
+            addQueryParameter("Limit", "2")
+            addQueryParameter("Fields", "Overview,PrimaryImageAspectRatio")
+        }, session)
+        val items = JellyfinParser.items(json, session.server).items
+        if (items.firstOrNull()?.id == ep.id) items.getOrNull(1) else items.firstOrNull { it.id != ep.id }
+    }.onFailure { CoreLog.w(TAG, "nextEpisode failed", it) }
 
     private fun url(session: JellyfinSession, path: String, extra: HttpUrl.Builder.() -> Unit = {}): HttpUrl =
         session.baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments(path).apply(extra).build()
 
-    private fun get(url: HttpUrl, session: JellyfinSession): String {
-        val req = Request.Builder().url(url).get()
-            .header("Accept", "application/json")
-            .header("X-Emby-Authorization", identity.jellyfinAuthorization(session.token))
-            .header("X-Emby-Token", session.token)
-            .build()
-        return http.newCall(req).execute().use { resp ->
-            val text = resp.limitedBody()
-            if (!resp.isSuccessful) error("GET ${url.encodedPath} failed: HTTP ${resp.code}")
-            text
-        }
-    }
+    private suspend fun get(url: HttpUrl, session: JellyfinSession): String =
+        http.fetch(Request.Builder().url(url).get().jellyfinHeaders(identity, session.token).build()) { it }
 
     private companion object {
         const val TAG = "JellyfinPlayback"
@@ -381,18 +370,15 @@ class JellyfinReporter(
     suspend fun progress(s: State) = post("Sessions/Playing/Progress", s)
     suspend fun stopped(s: State) = post("Sessions/Playing/Stopped", s)
 
-    private suspend fun post(path: String, s: State): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val body = body(s).toString().toRequestBody("application/json".toMediaType())
-            val req = Request.Builder()
-                .url(session.baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments(path).build())
-                .post(body)
-                .header("X-Emby-Authorization", identity.jellyfinAuthorization(session.token))
-                .header("X-Emby-Token", session.token)
-                .build()
-            http.newCall(req).execute().use { if (!it.isSuccessful) error("POST $path: HTTP ${it.code}") }
-        }.onFailure { CoreLog.w("JellyfinReporter", "POST $path failed", it) }
-    }
+    private suspend fun post(path: String, s: State): Result<Unit> = runSuspendCatching {
+        val body = body(s).toString().toRequestBody("application/json".toMediaType())
+        val req = Request.Builder()
+            .url(session.baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments(path).build())
+            .post(body)
+            .jellyfinHeaders(identity, session.token)
+            .build()
+        http.fetch(req) { }
+    }.onFailure { CoreLog.w("JellyfinReporter", "POST $path failed", it) }
 
     companion object {
         fun body(s: State): JsonObject = buildJsonObject {

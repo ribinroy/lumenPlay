@@ -1,0 +1,74 @@
+{
+  "topic": "title-identity",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/library/TitleIdentity.kt",
+  "about": "Is this the same title on two servers? 'same': TitleIdentity.same, checked both ways round. 'group': HomeRowsBuilder.merge (the Grouper every merged list uses) — groups as [primary, other versions…] by ref. Items: ref = item id; server = '<kind>:<serverId>'; type defaults to movie; ids are already normalised.",
+  "same": [
+    {"name": "shared imdb id", "a": {"ref": "a", "server": "plex:p", "title": "Dune", "year": 2021, "ids": {"imdb": "tt1160419"}}, "b": {"ref": "b", "server": "jellyfin:j", "title": "Dune: Part One", "year": 2021, "ids": {"imdb": "tt1160419"}}, "expect": true},
+    {"name": "shared tmdb id, other ids differ in kind", "a": {"ref": "a", "server": "plex:p", "title": "Dune", "ids": {"imdb": "tt1160419", "tmdb": "438631"}}, "b": {"ref": "b", "server": "jellyfin:j", "title": "Dune", "ids": {"tmdb": "438631", "tvdb": "1"}}, "expect": true},
+    {"name": "conflicting imdb ids: different titles even with title + year equal", "a": {"ref": "a", "server": "plex:p", "title": "Dune", "year": 2021, "ids": {"imdb": "tt1160419"}}, "b": {"ref": "b", "server": "jellyfin:j", "title": "Dune", "year": 2021, "ids": {"imdb": "tt0087182"}}, "expect": false},
+    {"name": "conflicting tmdb ids (a remake)", "a": {"ref": "a", "server": "plex:p", "title": "Suspiria", "year": 2018, "ids": {"tmdb": "361292"}}, "b": {"ref": "b", "server": "jellyfin:j", "title": "Suspiria", "year": 2018, "ids": {"tmdb": "11906"}}, "expect": false},
+    {"name": "one shared id wins over a conflicting one of another kind", "a": {"ref": "a", "server": "plex:p", "title": "Heat", "ids": {"imdb": "tt0113277", "tmdb": "949"}}, "b": {"ref": "b", "server": "jellyfin:j", "title": "Heat", "ids": {"imdb": "tt0113277", "tmdb": "1"}}, "expect": true},
+    {"name": "imdb-only vs tmdb-only: title + year decide", "a": {"ref": "a", "server": "plex:p", "title": "Arrival", "year": 2016, "ids": {"imdb": "tt2543164"}}, "b": {"ref": "b", "server": "jellyfin:j", "title": "Arrival", "year": 2016, "ids": {"tmdb": "329865"}}, "expect": true},
+    {"name": "imdb-only vs tmdb-only, different year", "a": {"ref": "a", "server": "plex:p", "title": "Arrival", "year": 2016, "ids": {"imdb": "tt2543164"}}, "b": {"ref": "b", "server": "jellyfin:j", "title": "Arrival", "year": 2017, "ids": {"tmdb": "329865"}}, "expect": false},
+    {"name": "one side without ids: title + year, punctuation ignored", "a": {"ref": "a", "server": "plex:p", "title": "Spider-Man: No Way Home", "year": 2021, "ids": {"imdb": "tt10872600"}}, "b": {"ref": "b", "server": "jellyfin:j", "title": "Spider Man No Way Home", "year": 2021}, "expect": true},
+    {"name": "no ids on either side: title + year, case ignored", "a": {"ref": "a", "server": "plex:p", "title": "Heat", "year": 1995}, "b": {"ref": "b", "server": "emby:e", "title": "HEAT", "year": 1995}, "expect": true},
+    {"name": "title fallback needs a year", "a": {"ref": "a", "server": "plex:p", "title": "Heat"}, "b": {"ref": "b", "server": "jellyfin:j", "title": "Heat"}, "expect": false},
+    {"name": "title fallback needs two letters", "a": {"ref": "a", "server": "plex:p", "title": "M", "year": 1931}, "b": {"ref": "b", "server": "jellyfin:j", "title": "M", "year": 1931}, "expect": false},
+    {"name": "title fallback never pairs on one server", "a": {"ref": "a", "server": "plex:p", "title": "Heat", "year": 1995}, "b": {"ref": "b", "server": "plex:p", "title": "Heat", "year": 1995}, "expect": false},
+    {"name": "two Plex servers are different servers", "a": {"ref": "a", "server": "plex:p", "title": "Heat", "year": 1995}, "b": {"ref": "b", "server": "plex:q", "title": "Heat", "year": 1995}, "expect": true},
+    {"name": "shared id pairs on one server (two files of one movie)", "a": {"ref": "a", "server": "plex:p", "title": "Heat", "ids": {"imdb": "tt0113277"}}, "b": {"ref": "b", "server": "plex:p", "title": "Heat (4K)", "ids": {"imdb": "tt0113277"}}, "expect": true},
+    {"name": "movie and show never match, even with an id", "a": {"ref": "a", "server": "plex:p", "type": "movie", "title": "Fargo", "ids": {"imdb": "tt0116282"}}, "b": {"ref": "b", "server": "jellyfin:j", "type": "show", "title": "Fargo", "ids": {"imdb": "tt0116282"}}, "expect": false},
+    {"name": "movie and show never match by title", "a": {"ref": "a", "server": "plex:p", "type": "movie", "title": "Fargo", "year": 1996}, "b": {"ref": "b", "server": "jellyfin:j", "type": "show", "title": "Fargo", "year": 1996}, "expect": false},
+    {"name": "shows match by title + year", "a": {"ref": "a", "server": "plex:p", "type": "show", "title": "The Office (US)", "year": 2005}, "b": {"ref": "b", "server": "jellyfin:j", "type": "show", "title": "The Office US", "year": 2005, "ids": {"tvdb": "73244"}}, "expect": true},
+    {"name": "episodes match by id", "a": {"ref": "a", "server": "plex:p", "type": "episode", "title": "Pilot", "ids": {"tvdb": "349232"}}, "b": {"ref": "b", "server": "jellyfin:j", "type": "episode", "title": "Pilot", "ids": {"tvdb": "349232"}}, "expect": true},
+    {"name": "episodes never match by title + year", "a": {"ref": "a", "server": "plex:p", "type": "episode", "title": "Pilot", "year": 2008}, "b": {"ref": "b", "server": "jellyfin:j", "type": "episode", "title": "Pilot", "year": 2008}, "expect": false},
+    {"name": "episodes never match by show + season + episode alone", "a": {"ref": "a", "server": "plex:p", "type": "episode", "title": "Pilot", "seriesTitle": "Lost", "season": 1, "episode": 1}, "b": {"ref": "b", "server": "jellyfin:j", "type": "episode", "title": "Pilot (1)", "seriesTitle": "Lost", "season": 1, "episode": 1}, "expect": false},
+    {"name": "unicode titles keep their letters", "a": {"ref": "a", "server": "plex:p", "title": "Amélie", "year": 2001}, "b": {"ref": "b", "server": "jellyfin:j", "title": "amélie", "year": 2001}, "expect": true},
+    {"name": "accent difference is a different title", "a": {"ref": "a", "server": "plex:p", "title": "Amélie", "year": 2001}, "b": {"ref": "b", "server": "jellyfin:j", "title": "Amelie", "year": 2001}, "expect": false},
+    {"name": "japanese title, punctuation dropped", "a": {"ref": "a", "server": "plex:p", "title": "君の名は。", "year": 2016}, "b": {"ref": "b", "server": "jellyfin:j", "title": "君の名は", "year": 2016}, "expect": true},
+    {"name": "malayalam title on both servers", "a": {"ref": "a", "server": "plex:p", "title": "മഞ്ഞുമ്മൽ ബോയ്സ്", "year": 2024}, "b": {"ref": "b", "server": "jellyfin:j", "title": "മഞ്ഞുമ്മൽ ബോയ്സ്", "year": 2024}, "expect": true},
+    {"name": "different malayalam titles of one year never pair", "a": {"ref": "a", "server": "plex:p", "title": "പ്രേമലു", "year": 2024}, "b": {"ref": "b", "server": "jellyfin:j", "title": "ആവേശം", "year": 2024}, "expect": false},
+    {"name": "different hindi titles of one year never pair", "a": {"ref": "a", "server": "plex:p", "title": "दंगल", "year": 2016}, "b": {"ref": "b", "server": "jellyfin:j", "title": "पिंक", "year": 2016}, "expect": false},
+    {"name": "hindi title with punctuation", "a": {"ref": "a", "server": "plex:p", "title": "3 इडियट्स", "year": 2009}, "b": {"ref": "b", "server": "jellyfin:j", "title": "3 इडियट्स!", "year": 2009}, "expect": true},
+    {"name": "native vs latin title never pair", "a": {"ref": "a", "server": "plex:p", "title": "Premalu", "year": 2024}, "b": {"ref": "b", "server": "jellyfin:j", "title": "പ്രേമലു", "year": 2024}, "expect": false}
+  ],
+  "group": [
+    {"name": "imdb/tmdb pair by title + year, a contradicting id splits off", "items": [
+      {"ref": "plex-arrival", "server": "plex:p", "title": "Arrival", "year": 2016, "ids": {"imdb": "tt2543164"}},
+      {"ref": "jf-arrival", "server": "jellyfin:j", "title": "Arrival", "year": 2016, "ids": {"tmdb": "329865"}},
+      {"ref": "emby-arrival", "server": "emby:e", "title": "Arrival", "year": 2016, "ids": {"imdb": "tt0000001"}},
+      {"ref": "plex-heat", "server": "plex:p", "title": "Heat", "year": 1995},
+      {"ref": "jf-heat", "server": "jellyfin:j", "title": "Heat", "year": 1995, "ids": {"imdb": "tt0113277"}}
+    ], "expect": [["plex-arrival", "jf-arrival"], ["emby-arrival"], ["plex-heat", "jf-heat"]]},
+    {"name": "exact duplicates are dropped", "items": [
+      {"ref": "x", "server": "plex:p", "title": "Heat", "year": 1995},
+      {"ref": "x", "server": "plex:p", "title": "Heat", "year": 1995}
+    ], "expect": [["x"]]},
+    {"name": "same id on one server: two files, one card", "items": [
+      {"ref": "h1", "server": "plex:p", "title": "Heat", "ids": {"imdb": "tt0113277"}},
+      {"ref": "h2", "server": "plex:p", "title": "Heat (4K)", "ids": {"imdb": "tt0113277"}}
+    ], "expect": [["h1", "h2"]]},
+    {"name": "title fallback joins one copy per server only", "items": [
+      {"ref": "p1", "server": "plex:p", "title": "Heat", "year": 1995},
+      {"ref": "p2", "server": "plex:p", "title": "Heat", "year": 1995},
+      {"ref": "j1", "server": "jellyfin:j", "title": "Heat", "year": 1995}
+    ], "expect": [["p1", "j1"], ["p2"]]},
+    {"name": "episodes group by id only", "items": [
+      {"ref": "e1", "server": "plex:p", "type": "episode", "title": "Pilot", "seriesTitle": "Lost", "season": 1, "episode": 1, "ids": {"tvdb": "127131"}},
+      {"ref": "e2", "server": "jellyfin:j", "type": "episode", "title": "Pilot", "seriesTitle": "Lost", "season": 1, "episode": 1, "ids": {"tvdb": "127131"}},
+      {"ref": "e3", "server": "emby:e", "type": "episode", "title": "Pilot", "seriesTitle": "Lost", "season": 1, "episode": 1}
+    ], "expect": [["e1", "e2"], ["e3"]]},
+    {"name": "malayalam and hindi titles group across servers", "items": [
+      {"ref": "p-mb", "server": "plex:p", "title": "മഞ്ഞുമ്മൽ ബോയ്സ്", "year": 2024},
+      {"ref": "p-dangal", "server": "plex:p", "title": "दंगल", "year": 2016},
+      {"ref": "j-mb", "server": "jellyfin:j", "title": "മഞ്ഞുമ്മൽ  ബോയ്സ്", "year": 2024, "ids": {"tmdb": "1030076"}},
+      {"ref": "j-pink", "server": "jellyfin:j", "title": "पिंक", "year": 2016},
+      {"ref": "j-dangal", "server": "jellyfin:j", "title": "दंगल", "year": 2016}
+    ], "expect": [["p-mb", "j-mb"], ["p-dangal", "j-dangal"], ["j-pink"]]},
+    {"name": "a shared id joins the group a title-only copy started", "items": [
+      {"ref": "p", "server": "plex:p", "title": "Dune", "year": 2021},
+      {"ref": "j", "server": "jellyfin:j", "title": "Dune", "year": 2021, "ids": {"imdb": "tt1160419"}},
+      {"ref": "e", "server": "emby:e", "title": "Dune: Part One", "year": 2021, "ids": {"imdb": "tt1160419"}}
+    ], "expect": [["p", "j", "e"]]}
+  ]
+}

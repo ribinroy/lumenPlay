@@ -31,6 +31,27 @@ for (const f of readdirSync(platformDir)) {
   if (f === "README.md") continue;
   cpSync(join(platformDir, f), join(out, f), { recursive: true });
 }
+// The manifests' version follows tv/web/package.json, the one source (CI sets it from the tag).
+const version = JSON.parse(readFileSync(join(tv, "web", "package.json"), "utf8")).version;
+if (!/^\d+\.\d+\.\d+$/.test(version)) {
+  console.error(`tv/web/package.json version "${version}" must be MAJOR.MINOR.PATCH`);
+  process.exit(1);
+}
+if (target === "webos") {
+  const f = join(out, "appinfo.json");
+  const info = JSON.parse(readFileSync(f, "utf8"));
+  info.version = version;
+  writeFileSync(f, JSON.stringify(info, null, 2) + "\n");
+} else {
+  const f = join(out, "config.xml");
+  const xml = readFileSync(f, "utf8");
+  const widgetVersion = /(<widget\b[^>]*?\sversion=")[^"]*"/;
+  if (!widgetVersion.test(xml)) {
+    console.error("config.xml: no version attribute on <widget>");
+    process.exit(1);
+  }
+  writeFileSync(f, xml.replace(widgetVersion, `$1${version}"`));
+}
 if (target === "tizen") {
   // Samsung's TV Web API (AVPlay) comes from the TV itself: load it before the app
   const index = join(out, "index.html");

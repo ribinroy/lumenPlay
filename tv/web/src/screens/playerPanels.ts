@@ -1,0 +1,303 @@
+/**
+ * The player's picker panels (Android PlayerOverlays.kt): Audio | Subtitles side by side (with
+ * "Search online…" → OpenSubtitles results), and the sleep timer. Their own focus (columns ×
+ * rows), opened over the OSD, sliding in and out. (ui/optionSheet.ts is a different, centred
+ * sheet: these keep Android's player look.)
+ */
+import type { App } from "../app";
+import type { Track } from "../engine";
+import type { MediaItem } from "../model";
+import { NO_KEY_MESSAGE, OpenSubtitlesClient, OpenSubtitlesError, openSubtitlesKey, queryOf, type OnlineSubtitle } from "../opensubtitles";
+import type { Action } from "../platform";
+import { effectiveLangs, getLangs, langName, P } from "../prefs";
+import type { Settings } from "../store";
+import { h, icon } from "../ui/dom";
+import { demoSearch, demoSrt } from "../demoPlayer";
+import { renderSearch, scrollResults, type SearchState } from "./playerExtras";
+import { G } from "./playerOsd";
+
+export type SleepOption = "off" | "end" | 30 | 60 | 90;
+export const SLEEP: SleepOption[] = ["off", "end", 30, 60, 90];
+
+export interface PanelHost {
+  app: App;
+  item: MediaItem;
+  prefs: Settings;
+  /** Where the panels go (above the OSD). */
+  overlay: HTMLElement;
+  audioTracks(): Track[];
+  selectAudio(id: string): void;
+  /** The pipeline's subtitle tracks and the downloaded ones. */
+  textTracks(): Track[];
+  selectText(id: string | null): void;
+  durationMs(): number;
+  /** The player is gone (late downloads are dropped). */
+  gone(): boolean;
+  /** The OpenSubtitles client (null: no key). */
+  client(): OpenSubtitlesClient | null;
+  sleep(): SleepOption;
+  setSleep(o: SleepOption): void;
+  /** A panel took the focus (the OSD's slot loses it, the OSD stays up). */
+  opened(): void;
+  /** The last panel closed (the OSD comes back with its focus). */
+  closed(): void;
+  /** A downloaded subtitle [text] for result [r]: added, kept and selected. */
+  downloaded(r: OnlineSubtitle, text: string): void;
+}
+
+/** [pick] returning true keeps the panel open (it opened another). [list] scrolls (search results). */
+interface Panel {
+  el: HTMLElement; cols: Array<{ rows: HTMLElement[]; pick: (i: number) => boolean | void }>; col: number; row: number;
+  onBack?: () => void; list?: HTMLElement | null; first?: number;
+}
+
+export interface PlayerPanels {
+  isOpen(): boolean;
+  openTracks(col: 0 | 1): void;
+  openSleep(): void;
+  /**
+   * The resume prompt (Settings → Resume = Ask; Android ResumePrompt): [resumeLabel] ("Resume from
+   * 37:57") or "Start from the beginning"; Back leaves the player.
+   */
+  openResume(title: string, resumeLabel: string, answer: (resume: boolean) => void, leave: () => void): void;
+  action(a: Action): void;
+  /** Magic Remote over a row: focus it. */
+  pointerMove(t: Element | null): void;
+  pointerClick(t: Element): void;
+  destroy(): void;
+}
+
+function sheetRow(label: string, tag: string | null, selected: boolean | null): HTMLElement {
+  const r = h("div", { class: "sheet-row" });
+  if (selected !== null) r.appendChild(h("span", { class: `sr-check${selected ? " on" : ""}` }, icon(G.check, "sr-check-glyph")));
+  r.appendChild(h("span", { class: "sr-label", text: label }));
+  if (tag) r.appendChild(h("span", { class: "sr-tag", text: `  ${tag}` }));
+  return r;
+}
+
+export function playerPanels(host: PanelHost): PlayerPanels {
+  const { app, item, prefs } = host;
+  let panel: Panel | null = null;
+
+  function openTracks(col: 0 | 1, atSearch = false): void {
+    const audio = host.audioTracks();
+    const text = host.textTracks();
+    const audioRows: Array<[string, string | null, boolean]> = audio.length
+      ? audio.map((t) => [t.label, t.tag ?? null, t.selected] as [string, string | null, boolean])
+      : item.media?.audioLabel ? [[item.media.audioLabel, item.media.audioCodec ?? null, true]] : [];
+    const textSel = text.filter((t) => t.selected)[0];
+    const subRows: Array<[string, string | null, boolean]> = [["Off", null, !textSel] as [string, string | null, boolean]]
+      .concat(text.map((t) => [t.label, t.tag ?? null, t.selected] as [string, string | null, boolean]));
+    const column = (title: string, rows: Array<[string, string | null, boolean]>, pick: (i: number) => void) => {
+      const els = rows.map((r) => sheetRow(r[0], r[1], r[2]));
+      const c = h("div", { class: "tp-col" }, h("div", { class: "tp-label", text: title }), ...(els.length ? els : [h("div", { class: "tp-none", text: "None in this file" })]));
+      return { c, rows: els, pick };
+    };
+    const a = column("AUDIO", audioRows, (i) => { if (audio[i]) host.selectAudio(audio[i].id); });
+    const s = column("SUBTITLES", subRows, (i) => {
+      if (i === subRows.length) { openSearch(); return true; } // "Search online…"
+      host.selectText(i === 0 ? null : text[i - 1].id);
+      return false;
+    });
+    // "Search online… OpenSubtitles" after the tracks (without a key it says where to add one)
+    const hasKey = app.demo || !!openSubtitlesKey(app.store.settings());
+    const searchRow = h("div", { class: "sheet-row", "data-row": "os-search" },
+      h("span", { class: "sr-glyph" }, icon(G.search, "sr-search-glyph")),
+      h("span", { class: "sr-label", text: "Search online…" }),
+      h("span", { class: "sr-tag", text: hasKey ? "  OpenSubtitles" : "  Needs an API key" }));
+    s.c.appendChild(searchRow);
+    s.rows.push(searchRow);
+    const none = s.c.querySelector(".tp-none");
+    if (none && none.parentNode) none.parentNode.removeChild(none);
+    const box = h("div", { class: "track-panel" }, a.c, h("div", { class: "tp-divider" }), s.c);
+    const start = col === 0 && a.rows.length && !atSearch ? 0 : 1;
+    openPanel(box, [{ rows: a.rows, pick: a.pick }, { rows: s.rows, pick: s.pick }], start,
+      atSearch ? s.rows.length - 1 : start === 0 ? Math.max(0, audioRows.findIndex((r) => r[2])) : Math.max(0, subRows.findIndex((r) => r[2])));
+  }
+
+  // ── Subtitles → "Search online…" (OpenSubtitles) ───────────────────────────────────────
+  let search: SearchState | null = null;
+  let searchSeq = 0;
+
+  function searchLangs(): string[] {
+    const l = effectiveLangs(getLangs(prefs, P.SUB_LANGUAGES), navigator.language);
+    return l.length ? l : ["eng"];
+  }
+
+  /** The current panel slides away (another takes its place). */
+  function dropPanel(): void {
+    if (!panel) return;
+    const old = panel.el;
+    old.classList.remove("in");
+    setTimeout(() => old.parentNode && old.parentNode.removeChild(old), 180);
+    panel = null;
+  }
+
+  function openSearch(): void {
+    const langs = searchLangs();
+    search = { languages: langs.map(langName).join(" · "), loading: true, results: [] };
+    // the track sheet slides away, the search sheet takes its place
+    dropPanel();
+    const box = h("div", { class: "os-panel" });
+    openPanel(box, [{ rows: [], pick: (i) => searchPick(i) }], 0, 0);
+    const opened = panel as Panel | null;
+    if (opened) opened.onBack = closeSearch;
+    paintSearch();
+    runSearch(langs);
+  }
+
+  function runSearch(langs: string[]): void {
+    const seq = ++searchSeq;
+    const done = (found: OnlineSubtitle[] | null, e?: unknown) => {
+      if (seq !== searchSeq || !search) return;
+      if (found) search = { ...search, loading: false, results: found, error: found.length ? undefined : `Nothing found for this title in ${search.languages}.` };
+      else {
+        const noKey = e instanceof OpenSubtitlesError && e.kind === "NO_KEY";
+        search = { ...search, loading: false, needsKey: noKey, error: e instanceof Error ? e.message : "Couldn't search for subtitles." };
+      }
+      paintSearch();
+    };
+    if (app.demo) { setTimeout(() => done(demoSearch(item)), 700); return; }
+    const c = host.client();
+    if (!c) { done(null, new OpenSubtitlesError(NO_KEY_MESSAGE, "NO_KEY")); return; } // no key built in, none entered: point to Settings
+    c.search(queryOf(item), langs).then((r) => done(r), (e) => done(null, e));
+  }
+
+  function paintSearch(): void {
+    if (!panel || !search) return;
+    const box = panel.el.querySelector(".os-panel") as HTMLElement | null;
+    if (!box) return;
+    const r = renderSearch(box, search, (label) => sheetRow(label, null, null));
+    panel.cols[0].rows = r.rows;
+    panel.list = r.list;
+    panel.first = 0;
+    panel.row = Math.min(panel.row, Math.max(0, r.rows.length - 1));
+    if (r.list) panel.first = scrollResults(r.list, panel.row, 0);
+    paintPanel();
+  }
+
+  function searchPick(i: number): boolean {
+    const s = search;
+    if (!s || s.loading) return true;
+    if (!s.results.length) {
+      if (s.needsKey) closeSearch();
+      else { search = { ...s, loading: true, error: undefined }; paintSearch(); runSearch(searchLangs()); }
+      return true;
+    }
+    const r = s.results[i];
+    if (r && s.downloading === undefined) download(r);
+    return true;
+  }
+
+  /** Download [r], keep it on this TV, add it to the title's subtitles and switch to it. */
+  function download(r: OnlineSubtitle): void {
+    if (!search) return;
+    search = { ...search, downloading: r.fileId, downloadError: undefined };
+    paintSearch();
+    const seq = searchSeq;
+    const got = (text: string) => {
+      if (seq !== searchSeq || host.gone()) return;
+      search = null;
+      searchSeq++;
+      closePanel();
+      host.downloaded(r, text);
+    };
+    const failed = (e: unknown) => {
+      if (seq !== searchSeq || !search) return;
+      search = { ...search, downloading: undefined, downloadError: e instanceof Error ? e.message : "Download failed." };
+      paintSearch();
+    };
+    if (app.demo) { setTimeout(() => got(demoSrt(host.durationMs())), 600); return; }
+    const c = host.client();
+    if (!c) { failed(new OpenSubtitlesError(NO_KEY_MESSAGE, "NO_KEY")); return; }
+    c.download(r.fileId).then((d) => got(d.text), failed);
+  }
+
+  /** Back from the search: to the track sheet, on "Search online…". */
+  function closeSearch(): void {
+    search = null;
+    searchSeq++;
+    dropPanel();
+    openTracks(1, true);
+  }
+
+  function openSleep(): void {
+    const sleep = host.sleep();
+    const labels = SLEEP.map((o) => (o === "off" ? "Off" : o === "end" ? (item.type === "episode" ? "End of this episode" : "End of this movie") : `${o} minutes`));
+    const rows = labels.map((l, i) => sheetRow(l, null, SLEEP[i] === sleep));
+    const box = h("div", { class: "sleep-panel" }, h("div", { class: "tp-label", text: "SLEEP TIMER" }), ...rows);
+    openPanel(box, [{ rows, pick: (i) => { host.setSleep(SLEEP[i]); } }], 0, Math.max(0, SLEEP.indexOf(sleep)));
+  }
+
+  function openResume(title: string, resumeLabel: string, answer: (resume: boolean) => void, leave: () => void): void {
+    const rows = [sheetRow(resumeLabel, null, null), sheetRow("Start from the beginning", null, null)];
+    const box = h("div", { class: "resume-panel" },
+      h("div", { class: "rp-title", text: title }), h("div", { class: "rp-sub", text: "You were part-way through" }), ...rows);
+    openPanel(box, [{ rows, pick: (i) => { answer(i === 0); } }], 0, 0);
+    const p = panel as Panel | null;
+    if (p) p.onBack = () => { dropPanel(); leave(); };
+  }
+
+  function openPanel(box: HTMLElement, cols: Panel["cols"], col: number, row: number): void {
+    const layer = h("div", { class: "pp-layer" }, h("div", { class: "pp-scrim" }), box);
+    host.overlay.appendChild(layer);
+    void layer.offsetWidth;
+    layer.classList.add("in");
+    panel = { el: layer, cols, col, row };
+    host.opened(); // the panel has focus now
+    paintPanel();
+  }
+  function paintPanel(): void {
+    if (!panel) return;
+    panel.cols.forEach((c, ci) => c.rows.forEach((r, ri) => r.classList.toggle("focused", ci === panel!.col && ri === panel!.row)));
+    if (panel.list) panel.first = scrollResults(panel.list, panel.row, panel.first ?? 0);
+  }
+  function closePanel(): void {
+    if (!panel) return;
+    dropPanel();
+    host.closed();
+  }
+  function action(a: Action): void {
+    const p = panel;
+    if (!p) return;
+    const rows = p.cols[p.col].rows;
+    if (a === "up") p.row = Math.max(0, p.row - 1);
+    else if (a === "down") p.row = Math.min(rows.length - 1, p.row + 1);
+    else if ((a === "left" || a === "right") && p.cols.length > 1) {
+      const nc = a === "left" ? 0 : 1;
+      if (nc !== p.col && p.cols[nc].rows.length) { p.col = nc; p.row = Math.min(p.row, p.cols[nc].rows.length - 1); }
+    } else if (a === "ok") {
+      if (search && p.onBack) { p.cols[0].pick(p.row); return; } // the search sheet decides itself
+      if (rows.length && p.cols[p.col].pick(p.row) === true) return;
+      closePanel();
+      return;
+    } else if (a === "back") { if (p.onBack) p.onBack(); else closePanel(); return; }
+    paintPanel();
+  }
+
+  function hit(t: Element | null): [number, number] | null {
+    if (!panel || !t) return null;
+    for (let ci = 0; ci < panel.cols.length; ci++) {
+      const rows = panel.cols[ci].rows;
+      for (let ri = 0; ri < rows.length; ri++) if (rows[ri].contains(t)) return [ci, ri];
+    }
+    return null;
+  }
+
+  return {
+    isOpen: () => panel !== null,
+    openTracks: (col) => openTracks(col),
+    openSleep,
+    openResume,
+    action,
+    pointerMove(t) {
+      const at = hit(t);
+      if (panel && at) { panel.col = at[0]; panel.row = at[1]; paintPanel(); }
+    },
+    pointerClick(t) {
+      const at = hit(t);
+      if (panel && at) { panel.col = at[0]; panel.row = at[1]; action("ok"); } else if (t.closest(".pp-scrim")) action("back");
+    },
+    destroy() { searchSeq++; },
+  };
+}

@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.details
 
+import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
@@ -23,18 +24,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -47,9 +50,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -57,7 +64,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.Coil
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.library.CardStyle
 import com.ribin.lumenplay.core.library.inLibrary
 import com.ribin.lumenplay.core.library.label
@@ -72,6 +82,7 @@ import com.ribin.lumenplay.ui.components.HeaderLogo
 import com.ribin.lumenplay.ui.components.LocalArtwork
 import com.ribin.lumenplay.ui.components.LocalNavSound
 import com.ribin.lumenplay.ui.components.LumenButton
+import com.ribin.lumenplay.ui.components.NavInput
 import com.ribin.lumenplay.ui.components.PosterCard
 import com.ribin.lumenplay.ui.components.ProgressBar
 import com.ribin.lumenplay.ui.components.ReadOnlyHint
@@ -82,6 +93,7 @@ import com.ribin.lumenplay.ui.components.SkeletonCardRow
 import com.ribin.lumenplay.ui.components.SkeletonCircle
 import com.ribin.lumenplay.ui.components.SkeletonFade
 import com.ribin.lumenplay.ui.components.SkeletonLine
+import com.ribin.lumenplay.ui.components.cardScale
 import com.ribin.lumenplay.ui.components.skeletonVisible
 import com.ribin.lumenplay.ui.components.TechChip
 import com.ribin.lumenplay.ui.components.Txt
@@ -102,6 +114,7 @@ import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
+import com.ribin.lumenplay.ui.components.requestWhenAttached
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -122,7 +135,7 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
     val item = ui.item
     // Settings → Theme music: the title's (or its show's) theme, quietly, while this page is up
     ThemeMusicEffect(item)
-    val theme = (LocalContext.current.applicationContext as com.ribin.lumenplay.LumenPlayApp).graph.themeMusic
+    val theme = (LocalContext.current.applicationContext as LumenPlayApp).graph.themeMusic
     val play: (MediaItem, Long) -> Unit = remember(onPlay, theme) { { m, pos -> theme.stopForPlayback(block = false); onPlay(m, pos) } }
     val light = LocalLightweight.current
     val display = LocalAppSettings.current.display
@@ -196,7 +209,7 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
                     val h = 76.dp.toPx()
                     onDrawWithContent {
                         drawContent()
-                        if (scroll.value > 0) drawRect(fade, size = androidx.compose.ui.geometry.Size(size.width, h), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                        if (scroll.value > 0) drawRect(fade, size = Size(size.width, h), blendMode = BlendMode.DstIn)
                     }
                 }
                 .verticalScroll(scroll)
@@ -260,23 +273,17 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
         if (menuFor != null) { menuWasOpen = true; return@LaunchedEffect }
         if (!menuWasOpen) return@LaunchedEffect
         menuWasOpen = false
-        repeat(10) {
-            withFrameNanos { }
-            if (runCatching { menuReturn.requestFocus() }.isSuccess) return@LaunchedEffect
-        }
+        menuReturn.requestWhenAttached()
     }
     // primary action focused immediately (no wait for the entry animation)
     // (a show's button appears only once its episodes are known: focus it then, unless the
     // user has already moved somewhere on the page)
-    val openedAt = remember { android.os.SystemClock.uptimeMillis() }
+    val openedAt = remember { SystemClock.uptimeMillis() }
     LaunchedEffect(item != null, ui.playTarget != null) {
         if (item == null || ui.playTarget == null) return@LaunchedEffect
         // the user already moved on this page: leave their focus alone
-        if (com.ribin.lumenplay.ui.components.NavInput.lastUserMoveAt > openedAt) return@LaunchedEffect
-        repeat(10) {
-            withFrameNanos { }
-            if (runCatching { primaryFocus.requestFocus() }.isSuccess && pageHasFocus) return@LaunchedEffect
-        }
+        if (NavInput.lastUserMoveAt > openedAt) return@LaunchedEffect
+        primaryFocus.requestWhenAttached(until = { pageHasFocus })
     }
 }
 
@@ -315,7 +322,7 @@ private fun ButtonsSkeleton(modifier: Modifier) {
  */
 private val EPISODE_H = 80.dp
 @Composable
-private fun episodeH() = EPISODE_H * com.ribin.lumenplay.ui.components.cardScale()
+private fun episodeH() = EPISODE_H * cardScale()
 
 /** Episodes row: label + landscape tiles at the real row's size. */
 @Composable
@@ -366,7 +373,7 @@ private val ScrimBottom = Brush.verticalGradient(
 
 /** A downscaled backdrop (no runtime blur), cropped to fill. */
 @Composable
-private fun Backdrop(item: MediaItem?, crossfading: androidx.compose.runtime.MutableState<Boolean>, modifier: Modifier) {
+private fun Backdrop(item: MediaItem?, crossfading: MutableState<Boolean>, modifier: Modifier) {
     val ctx = LocalContext.current
     val resolver = LocalArtwork.current
     val art = item?.backdrop ?: item?.poster
@@ -378,7 +385,7 @@ private fun Backdrop(item: MediaItem?, crossfading: androidx.compose.runtime.Mut
     // arriving without a switch swaps in place. Both layers are plain images driven by one
     // Animatable read in graphicsLayer (no recomposition per frame).
     var shown by remember { mutableStateOf(request) }
-    var previous by remember { mutableStateOf<coil.request.ImageRequest?>(null) }
+    var previous by remember { mutableStateOf<ImageRequest?>(null) }
     val t = remember { Animatable(1f) }
     val seq = remember { intArrayOf(sw.seq) }
     LaunchedEffect(request) {
@@ -386,7 +393,7 @@ private fun Backdrop(item: MediaItem?, crossfading: androidx.compose.runtime.Mut
         val switched = sw.seq != seq[0]
         seq[0] = sw.seq
         if (!switched || shown == null || request == null) { shown = request; return@LaunchedEffect }
-        runCatching { coil.Coil.imageLoader(ctx).execute(request) } // into the memory cache
+        runCatching { Coil.imageLoader(ctx).execute(request) } // into the memory cache
         previous = shown
         shown = request
         crossfading.value = true
@@ -452,7 +459,7 @@ private fun TitleBlock(item: MediaItem, modifier: Modifier) {
         upper.length <= 16 -> 34.sp to 2.sp
         else -> 28.sp to 0.sp
     }
-    val shadow = androidx.compose.ui.graphics.Shadow(Color(0x73000000), androidx.compose.ui.geometry.Offset(0f, 4f), 30f)
+    val shadow = Shadow(Color(0x73000000), Offset(0f, 4f), 30f)
     Column(modifier) {
         // a copy whose server names the title differently swaps it like the other fields
         Swap(upper, line = 1) { Txt(it, LumenType.style(size, FontWeight.ExtraBold, Color.White, letterSpacing = spacing, shadow = shadow, lineHeight = size * 0.95f), maxLines = 2) }
@@ -485,7 +492,7 @@ private fun Meta(item: MediaItem, modifier: Modifier) {
 
 /** "✓ Watched on Plex · Jellyfin" under the meta line (marks + names, alphabetical). */
 @Composable
-private fun WatchedOnLine(kinds: List<com.ribin.lumenplay.core.model.ServerKind>, modifier: Modifier) {
+private fun WatchedOnLine(kinds: List<ServerKind>, modifier: Modifier) {
     Swap(kinds, line = 3) { ks ->
         Row(modifier, verticalAlignment = Alignment.CenterVertically) {
             WatchedBadge(watched = true, unwatched = null, size = 13.dp)
@@ -550,7 +557,7 @@ private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Txt(text.uppercase(Locale.ROOT), LumenType.Label.copy(color = Color.White), modifier.padding(start = Grid.EdgeX))
 }
 
-@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun Episodes(
     ui: DetailsUiState,
@@ -564,7 +571,7 @@ private fun Episodes(
     // open the row at the episode being looked at / played next
     val current = ui.playTarget?.takeIf { it.type == MediaType.EPISODE } ?: ui.item
     val start = ui.episodes.indexOfFirst { it.key == current?.key }.coerceAtLeast(0)
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = start)
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = start)
     val currentReq = remember { FocusRequester() }
     val epH = episodeH()
     Column(modifier) {
@@ -635,8 +642,8 @@ private fun PersonTile(item: MediaItem, p: Person) {
         ) {
             Txt(p.name.take(1).uppercase(Locale.getDefault()), LumenType.style(16.sp, FontWeight.ExtraBold, Color(0x99FFFFFF)))
             if (request != null) AsyncImage(request, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
-            Box(Modifier.matchParentSize().border(1.dp, Color(0x1AFFFFFF), CircleShape))
-            if (rim > 0.001f) Box(Modifier.matchParentSize().graphicsLayer { alpha = rim }.border(1.5.dp, Color(0xF2FFFFFF), CircleShape))
+            Box(Modifier.matchParentSize().border(1.dp, LumenColors.Border, CircleShape))
+            if (rim > 0.001f) Box(Modifier.matchParentSize().graphicsLayer { alpha = rim }.border(1.5.dp, LumenColors.Rim, CircleShape))
         }
         Txt(p.name, LumenType.style(9.5.sp, FontWeight.Bold, Color.White, ).copy(textAlign = TextAlign.Center), Modifier.padding(top = 6.dp).fillMaxWidth())
         p.role?.let { Txt(it, LumenType.style(8.5.sp, FontWeight.Medium, LumenColors.Muted2).copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth()) }

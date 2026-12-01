@@ -8,7 +8,7 @@ import com.ribin.lumenplay.core.model.PlexSession
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.model.ServerSession
 import com.ribin.lumenplay.core.net.Http
-import com.ribin.lumenplay.core.net.isPrivateHost
+import com.ribin.lumenplay.core.net.isLanHost
 import com.ribin.lumenplay.core.net.trimUrl
 import com.ribin.lumenplay.core.plex.PlexClient
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -104,8 +104,9 @@ class PlaybackRepository(
         if (enabled && session is JellyfinSession) JellyfinReporter(identity, session, http) else null
 
     companion object {
+        /** LAN server (incl. Plex's `<private-ip>.<hash>.plex.direct` https names): no remote caps. */
         fun isLocal(session: ServerSession): Boolean =
-            session.baseUrl.trimUrl().toHttpUrlOrNull()?.host?.let(::isPrivateHost) ?: false
+            session.baseUrl.trimUrl().toHttpUrlOrNull()?.host?.let(::isLanHost) ?: false
     }
 }
 

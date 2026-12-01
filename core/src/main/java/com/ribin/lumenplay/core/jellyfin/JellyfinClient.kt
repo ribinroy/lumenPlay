@@ -8,16 +8,22 @@ import com.ribin.lumenplay.core.model.Page
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.core.net.Http
-import com.ribin.lumenplay.core.net.limitedBody
+import com.ribin.lumenplay.core.jellyfinHeaders
+import com.ribin.lumenplay.core.net.fetch
+import com.ribin.lumenplay.core.net.runSuspendCatching
 import com.ribin.lumenplay.core.net.trimUrl
 import com.ribin.lumenplay.core.util.CoreLog
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import com.ribin.lumenplay.core.library.PersonRef
+import com.ribin.lumenplay.core.model.ExternalIds
+import com.ribin.lumenplay.core.profiles.ProfileJson
+import com.ribin.lumenplay.core.profiles.ProfileUser
+import java.time.Duration
+import java.time.Instant
 
 /**
  * Jellyfin browse client (GETs, plus the one write: [setPlayed]). The token travels in the
@@ -37,9 +43,9 @@ class JellyfinClient(
      * GET /Users/Public (no auth) → the users the server lists on its sign-in screen (empty
      * when the admin hides them).
      */
-    suspend fun publicUsers(baseUrl: String): Result<List<com.ribin.lumenplay.core.profiles.ProfileUser>> =
+    suspend fun publicUsers(baseUrl: String): Result<List<ProfileUser>> =
         get(baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments("Users/Public").build(), null) {
-            com.ribin.lumenplay.core.profiles.ProfileJson.jellyfinUsers(it)
+            ProfileJson.jellyfinUsers(it)
         }
 
     /** GET /Users/Me → the signed-in user (name + avatar). */
@@ -102,7 +108,7 @@ class JellyfinClient(
     ) { JellyfinParser.items(it, session.server).items }
 
     /** People whose name matches [term] (GET /Persons?searchTerm=…). */
-    suspend fun persons(session: JellyfinSession, term: String, limit: Int = 20): Result<List<com.ribin.lumenplay.core.library.PersonRef>> = get(
+    suspend fun persons(session: JellyfinSession, term: String, limit: Int = 20): Result<List<PersonRef>> = get(
         url(session, "Persons") {
             addQueryParameter("searchTerm", term)
             addQueryParameter("userId", session.userId)
@@ -143,13 +149,13 @@ class JellyfinClient(
         maxDays: Int = 0,
         /** Settings → Home "Include rewatches" (Jellyfin "Enable rewatching in Next Up"). */
         rewatching: Boolean = false,
-        now: java.time.Instant = java.time.Instant.now(),
+        now: Instant = Instant.now(),
     ): Result<List<MediaItem>> = get(
         url(session, "Shows/NextUp") {
             addQueryParameter("UserId", session.userId)
             addQueryParameter("Limit", limit.toString())
             addQueryParameter("Fields", FIELDS)
-            if (maxDays > 0) addQueryParameter("NextUpDateCutoff", now.minus(java.time.Duration.ofDays(maxDays.toLong())).toString())
+            if (maxDays > 0) addQueryParameter("NextUpDateCutoff", now.minus(Duration.ofDays(maxDays.toLong())).toString())
             // in-progress episodes already live in Continue Watching
             addQueryParameter("EnableResumable", "false")
             addQueryParameter("EnableRewatching", rewatching.toString())
@@ -181,7 +187,7 @@ class JellyfinClient(
     ) { JellyfinParser.items(it, session.server).items }
 
     /** Movies / series carrying any of the given provider ids (cross-server version lookup). */
-    suspend fun byProviderIds(session: JellyfinSession, ids: com.ribin.lumenplay.core.model.ExternalIds, types: String): Result<List<MediaItem>> {
+    suspend fun byProviderIds(session: JellyfinSession, ids: ExternalIds, types: String): Result<List<MediaItem>> {
         val any = listOfNotNull(ids.imdb?.let { "Imdb.$it" }, ids.tmdb?.let { "Tmdb.$it" }, ids.tvdb?.let { "Tvdb.$it" })
         if (any.isEmpty()) return Result.success(emptyList())
         return get(
@@ -242,7 +248,7 @@ class JellyfinClient(
      * Movies / series carrying any of the provider ids of [idSets] — one request for a whole
      * Watchlist (callers match the results back per title).
      */
-    suspend fun byAnyProviderIds(session: JellyfinSession, idSets: List<com.ribin.lumenplay.core.model.ExternalIds>, limit: Int = 200): Result<List<MediaItem>> {
+    suspend fun byAnyProviderIds(session: JellyfinSession, idSets: List<ExternalIds>, limit: Int = 200): Result<List<MediaItem>> {
         val any = idSets.flatMap { ids -> listOfNotNull(ids.imdb?.let { "Imdb.$it" }, ids.tmdb?.let { "Tmdb.$it" }, ids.tvdb?.let { "Tvdb.$it" }) }.distinct()
         if (any.isEmpty()) return Result.success(emptyList())
         return get(
@@ -276,39 +282,21 @@ class JellyfinClient(
     suspend fun setPlayed(session: JellyfinSession, itemId: String, played: Boolean): Result<Unit> {
         val url = url(session, "Users/${session.userId}/PlayedItems/$itemId")
         val method = if (played) "POST" else "DELETE"
-        return withContext(Dispatchers.IO) {
-            runCatching {
-                val req = Request.Builder().url(url)
-                    .method(method, if (played) ByteArray(0).toRequestBody(null) else null)
-                    .header("Accept", "application/json")
-                    .header("X-Emby-Authorization", identity.jellyfinAuthorization(session.token))
-                    .header("X-Emby-Token", session.token)
-                    .build()
-                http.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) error("$method ${url.encodedPath} failed: HTTP ${resp.code}")
-                }
-            }.onFailure { CoreLog.w(TAG, "$method ${url.encodedPath} failed", it) }
-        }
+        return runSuspendCatching {
+            val req = Request.Builder().url(url)
+                .method(method, if (played) ByteArray(0).toRequestBody(null) else null)
+                .jellyfinHeaders(identity, session.token)
+                .build()
+            http.fetch(req) { }
+        }.onFailure { CoreLog.w(TAG, "$method ${url.encodedPath} failed", it) }
     }
 
     private fun url(session: JellyfinSession, path: String, extra: HttpUrl.Builder.() -> Unit = {}): HttpUrl =
         session.baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments(path).apply(extra).build()
 
-    private suspend fun <T> get(url: HttpUrl, token: String?, parse: (String) -> T): Result<T> =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val req = Request.Builder().url(url).get()
-                    .header("Accept", "application/json")
-                    .header("X-Emby-Authorization", identity.jellyfinAuthorization(token))
-                    .apply { if (token != null) header("X-Emby-Token", token) }
-                    .build()
-                http.newCall(req).execute().use { resp ->
-                    val text = resp.limitedBody()
-                    if (!resp.isSuccessful) error("GET ${url.encodedPath} failed: HTTP ${resp.code}")
-                    parse(text)
-                }
-            }.onFailure { CoreLog.w(TAG, "GET ${url.encodedPath} failed", it) }
-        }
+    private suspend fun <T> get(url: HttpUrl, token: String?, parse: (String) -> T): Result<T> = runSuspendCatching {
+        http.fetch(Request.Builder().url(url).get().jellyfinHeaders(identity, token).build(), parse = parse)
+    }.onFailure { CoreLog.w(TAG, "GET ${url.encodedPath} failed", it) }
 
     private companion object {
         const val TAG = "JellyfinClient"

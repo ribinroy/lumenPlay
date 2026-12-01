@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.core.store
 
 import android.content.Context
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -12,15 +13,20 @@ import com.ribin.lumenplay.core.model.PlexSession
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerCapabilities
 import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.model.ServerSession
 import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.core.net.trimUrl
+import com.ribin.lumenplay.core.profiles.Profile
 import com.ribin.lumenplay.core.security.SecretBox
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 /**
@@ -37,7 +43,10 @@ sealed interface ServerConfig {
     /** The signed-in user for display (header avatars, Settings cards). */
     val displayUser: SignedInUser
     fun ready(): Boolean
-    fun toSession(): com.ribin.lumenplay.core.model.ServerSession
+    fun toSession(): ServerSession
+
+    /** This server signed in as a profile's user instead ([o] of another family: unchanged). */
+    fun overridden(o: ServerOverride): ServerConfig
 }
 
 /** Saved Plex server. [token] is plaintext in memory only; stored Keystore-encrypted. */
@@ -66,79 +75,99 @@ data class PlexConfig(
         baseUrl = baseUrl,
         token = token,
     )
+    override fun overridden(o: ServerOverride): ServerConfig =
+        if (o is PlexOverride) copy(token = o.serverToken, accountToken = o.accountToken, user = o.user) else this
     override fun toString() =
         "PlexConfig(baseUrl=$baseUrl, machineId=$machineId, serverName=$serverName, user=$user, capabilities=$capabilities, token=***, accountToken=${if (accountToken == null) "null" else "***"})"
+}
+
+/**
+ * A saved server that speaks the Jellyfin REST API — Jellyfin itself or Emby (Jellyfin forked
+ * Emby). Everything but the [kind] is identical, so display, session and readiness live here
+ * once; the two concrete classes only exist so callers can tell them apart by type.
+ */
+sealed class JellyfinApiConfig : ServerConfig {
+    abstract val userId: String
+    abstract val userName: String
+    abstract val serverId: String
+    /** User image tag (from /Users/Me PrimaryImageTag), if any. */
+    abstract val avatarTag: String?
+
+    /** Signed-in user for display; avatar is a server-relative image (token goes in a header). */
+    val user: SignedInUser
+        get() = SignedInUser(name = userName, avatar = avatarTag?.let { Artwork("/Users/$userId/Images/Primary", it) })
+
+    override val displayUser: SignedInUser get() = user
+
+    override fun ready() = baseUrl.isNotBlank() && token.isNotBlank() && userId.isNotBlank()
+
+    override fun toSession() = JellyfinSession(
+        server = Server(kind, serverId, serverName.ifBlank { kind.displayName }),
+        baseUrl = baseUrl,
+        token = token,
+        userId = userId,
+    )
+
+    /** The same server as another user (profile overlay, refreshed user). */
+    abstract fun withUser(token: String, userId: String, userName: String, avatarTag: String?): JellyfinApiConfig
+
+    override fun overridden(o: ServerOverride): ServerConfig =
+        if (o is JellyfinOverride) withUser(o.token, o.userId, o.userName, o.avatarTag) else this
+
+    // final: keeps the data subclasses from generating a toString that would print the token
+    final override fun toString() =
+        "${this::class.simpleName}(baseUrl=$baseUrl, userId=$userId, userName=$userName, serverId=$serverId, serverName=$serverName, token=***)"
 }
 
 /** Saved Jellyfin server + signed-in user. */
 data class JellyfinConfig(
     override val baseUrl: String,
     override val token: String,
-    val userId: String,
-    val userName: String,
-    val serverId: String,
+    override val userId: String,
+    override val userName: String,
+    override val serverId: String,
     override val serverName: String,
-    /** Jellyfin user image tag (from /Users/Me PrimaryImageTag), if any. */
-    val avatarTag: String? = null,
+    override val avatarTag: String? = null,
     override val capabilities: ServerCapabilities = ServerCapabilities(canWrite = true),
-) : ServerConfig {
+) : JellyfinApiConfig() {
     override val kind: ServerKind get() = ServerKind.JELLYFIN
-    override val displayUser: SignedInUser get() = user
-
-    /** Signed-in user for display; avatar is a server-relative image (token goes in a header). */
-    val user: SignedInUser
-        get() = SignedInUser(
-            name = userName,
-            avatar = avatarTag?.let { Artwork("/Users/$userId/Images/Primary", it) },
-        )
-
-    override fun ready() = baseUrl.isNotBlank() && token.isNotBlank() && userId.isNotBlank()
-    override fun toSession() = JellyfinSession(
-        server = Server(ServerKind.JELLYFIN, serverId, serverName.ifBlank { "Jellyfin" }),
-        baseUrl = baseUrl,
-        token = token,
-        userId = userId,
-    )
-    override fun toString() =
-        "JellyfinConfig(baseUrl=$baseUrl, userId=$userId, userName=$userName, serverId=$serverId, serverName=$serverName, token=***)"
+    override fun withUser(token: String, userId: String, userName: String, avatarTag: String?) =
+        copy(token = token, userId = userId, userName = userName, avatarTag = avatarTag)
 }
+
+/** Saved Emby server + signed-in user (Emby speaks Jellyfin's API: the session is a [JellyfinSession]). */
+data class EmbyConfig(
+    override val baseUrl: String,
+    override val token: String,
+    override val userId: String,
+    override val userName: String,
+    override val serverId: String,
+    override val serverName: String,
+    override val avatarTag: String? = null,
+    override val capabilities: ServerCapabilities = ServerCapabilities(canWrite = true),
+) : JellyfinApiConfig() {
+    override val kind: ServerKind get() = ServerKind.EMBY
+    override fun withUser(token: String, userId: String, userName: String, avatarTag: String?) =
+        copy(token = token, userId = userId, userName = userName, avatarTag = avatarTag)
+}
+
+/** Fallback server name when the server reports none. */
+private val ServerKind.displayName: String
+    get() = when (this) {
+        ServerKind.PLEX -> "Plex"
+        ServerKind.JELLYFIN -> "Jellyfin"
+        ServerKind.EMBY -> "Emby"
+    }
 
 /**
  * Every saved server — a list, at most one per [ServerKind], kept in [ServerKind] order (so
  * rows, avatars and sources come out in a stable order). Adding a service = a new
  * [ServerConfig] + its storage codec; everything generic here just iterates [configs].
  */
-/** Saved Emby server + signed-in user (Emby speaks Jellyfin's API: the session is a [JellyfinSession]). */
-data class EmbyConfig(
-    override val baseUrl: String,
-    override val token: String,
-    val userId: String,
-    val userName: String,
-    val serverId: String,
-    override val serverName: String,
-    /** Emby user image tag (PrimaryImageTag), if any. */
-    val avatarTag: String? = null,
-    override val capabilities: ServerCapabilities = ServerCapabilities(canWrite = true),
-) : ServerConfig {
-    override val kind: ServerKind get() = ServerKind.EMBY
-    override val displayUser: SignedInUser
-        get() = SignedInUser(name = userName, avatar = avatarTag?.let { Artwork("/Users/$userId/Images/Primary", it) })
-
-    override fun ready() = baseUrl.isNotBlank() && token.isNotBlank() && userId.isNotBlank()
-    override fun toSession() = JellyfinSession(
-        server = Server(ServerKind.EMBY, serverId, serverName.ifBlank { "Emby" }),
-        baseUrl = baseUrl,
-        token = token,
-        userId = userId,
-    )
-    override fun toString() =
-        "EmbyConfig(baseUrl=$baseUrl, userId=$userId, userName=$userName, serverId=$serverId, serverName=$serverName, token=***)"
-}
-
 data class StoredServers(
     val configs: List<ServerConfig> = emptyList(),
     /** Whose sign-ins these are ("owner" = the stored ones; see core profiles). */
-    val profileId: String = com.ribin.lumenplay.core.profiles.Profile.OWNER,
+    val profileId: String = Profile.OWNER,
     /** Signed-in servers the user switched off ("Show in LumenPlay"; see [visibleOnly]). */
     val hidden: Set<ServerKind> = emptySet(),
 ) {
@@ -146,7 +175,7 @@ data class StoredServers(
     constructor(
         plex: PlexConfig?,
         jellyfin: JellyfinConfig? = null,
-        profileId: String = com.ribin.lumenplay.core.profiles.Profile.OWNER,
+        profileId: String = Profile.OWNER,
         hidden: Set<ServerKind> = emptySet(),
     ) : this(listOfNotNull(plex, jellyfin), profileId, hidden)
 
@@ -194,21 +223,14 @@ data class StoredServers(
 
     /** The active profile's view of the owner's servers (see [ProfileOverlay]). */
     fun withOverlay(o: ProfileOverlay?): StoredServers {
-        if (o == null || o.profileId == com.ribin.lumenplay.core.profiles.Profile.OWNER) return this
+        if (o == null || o.profileId == Profile.OWNER) return this
         val out = configs.mapNotNull { c ->
-            when (c) {
-                is PlexConfig -> when {
-                    o.plex != null -> c.copy(token = o.plex.serverToken, accountToken = o.plex.accountToken, user = o.plex.user)
-                    o.hidePlex -> null
-                    else -> c
-                }
-                is JellyfinConfig -> when {
-                    o.jellyfin != null -> c.copy(token = o.jellyfin.token, userId = o.jellyfin.userId, userName = o.jellyfin.userName, avatarTag = o.jellyfin.avatarTag)
-                    o.hideJellyfin -> null
-                    else -> c
-                }
-                // profiles (Plex Home / Jellyfin users) don't cover Emby: the owner's sign-in stays
-                is EmbyConfig -> c
+            val override = o.overrides[c.kind]
+            when {
+                override != null -> c.overridden(override)
+                c.kind in o.hidden -> null
+                // a kind the profile says nothing about (e.g. Emby): the owner's sign-in stays
+                else -> c
             }
         }
         // never leave a profile with no server at all (that would look like "signed out")
@@ -219,22 +241,43 @@ data class StoredServers(
 
 /**
  * A profile's replacement for the owner's sign-ins, applied in memory on top of the stored
- * servers: its own user (token) on a server, or that server hidden when the profile has no
- * user there.
+ * servers, per [ServerKind]: its own user (token) on a server ([overrides]), or that server
+ * hidden when the profile has no user there ([hidden]). Kinds in neither keep the owner's.
  */
 data class ProfileOverlay(
     val profileId: String,
-    val plex: PlexOverride? = null,
-    val hidePlex: Boolean = false,
-    val jellyfin: JellyfinOverride? = null,
-    val hideJellyfin: Boolean = false,
-)
+    val overrides: Map<ServerKind, ServerOverride>,
+    val hidden: Set<ServerKind>,
+) {
+    /** The Plex Home / Jellyfin users pair (what profiles cover today). */
+    constructor(
+        profileId: String,
+        plex: PlexOverride? = null,
+        hidePlex: Boolean = false,
+        jellyfin: JellyfinOverride? = null,
+        hideJellyfin: Boolean = false,
+    ) : this(
+        profileId,
+        buildMap {
+            plex?.let { put(ServerKind.PLEX, it) }
+            jellyfin?.let { put(ServerKind.JELLYFIN, it) }
+        },
+        buildSet {
+            if (hidePlex) add(ServerKind.PLEX)
+            if (hideJellyfin) add(ServerKind.JELLYFIN)
+        },
+    )
+}
 
-data class PlexOverride(val serverToken: String, val accountToken: String, val user: SignedInUser) {
+/** A profile's own user on one server family. */
+sealed interface ServerOverride
+
+data class PlexOverride(val serverToken: String, val accountToken: String, val user: SignedInUser) : ServerOverride {
     override fun toString() = "PlexOverride(user=$user, tokens=***)"
 }
 
-data class JellyfinOverride(val token: String, val userId: String, val userName: String, val avatarTag: String?) {
+/** Applies to any [JellyfinApiConfig] (Jellyfin or Emby). */
+data class JellyfinOverride(val token: String, val userId: String, val userName: String, val avatarTag: String?) : ServerOverride {
     override fun toString() = "JellyfinOverride(userId=$userId, userName=$userName, token=***)"
 }
 
@@ -248,7 +291,7 @@ class ServerStore(context: Context) {
     private val store get() = appContext.serverDataStore
 
     /** In-memory servers replacing the stored ones (debug demo mode); never persisted. */
-    private val memory = kotlinx.coroutines.flow.MutableStateFlow<StoredServers?>(null)
+    private val memory = MutableStateFlow<StoredServers?>(null)
 
     /**
      * Debug demo mode: show [servers] instead of the stored sign-ins until the process ends.
@@ -269,8 +312,8 @@ class ServerStore(context: Context) {
      * "Change server"). Content screens never use this — see [ownerServers] / [servers].
      * Decrypted off the main thread.
      */
-    val signedInOwner: Flow<StoredServers> = kotlinx.coroutines.flow.combine(
-        store.data.map { decode(it) }.flowOn(Dispatchers.IO),
+    val signedInOwner: Flow<StoredServers> = combine(
+        store.data.map { ServerPrefs.decode(it, SecretBox::decrypt) }.flowOn(Dispatchers.IO),
         memory,
     ) { disk, mem -> mem ?: disk }
         .distinctUntilChanged()
@@ -278,14 +321,14 @@ class ServerStore(context: Context) {
     /** The owner's VISIBLE sign-ins ([StoredServers.visibleOnly]); re-emits on every change. */
     val ownerServers: Flow<StoredServers> = signedInOwner.map { it.visibleOnly() }.distinctUntilChanged()
 
-    private val overlay = kotlinx.coroutines.flow.MutableStateFlow<ProfileOverlay?>(null)
+    private val overlay = MutableStateFlow<ProfileOverlay?>(null)
 
     /** The active profile's visible servers (what every screen uses); re-emits on every change. */
-    val servers: Flow<StoredServers> = kotlinx.coroutines.flow.combine(ownerServers, overlay) { s, o -> s.withOverlay(o) }
+    val servers: Flow<StoredServers> = combine(ownerServers, overlay) { s, o -> s.withOverlay(o) }
         .distinctUntilChanged()
 
     /** Like [servers] but hidden servers included (Settings → Servers cards only). */
-    val signedInServers: Flow<StoredServers> = kotlinx.coroutines.flow.combine(signedInOwner, overlay) { s, o -> s.withOverlay(o) }
+    val signedInServers: Flow<StoredServers> = combine(signedInOwner, overlay) { s, o -> s.withOverlay(o) }
         .distinctUntilChanged()
 
     suspend fun read(): StoredServers = servers.first()
@@ -304,13 +347,12 @@ class ServerStore(context: Context) {
         var ok = true
         if (inMemory { s -> if (visible || s.canHide(kind)) s.copy(hidden = if (visible) s.hidden - kind else s.hidden + kind) else { ok = false; s } }) return ok
         store.edit { p ->
-            if (visible) { p.remove(hiddenKey(kind)); return@edit }
-            if (decode(p).canHide(kind)) p[hiddenKey(kind)] = true else ok = false
+            val key = ServerPrefs.hiddenKey(kind)
+            if (visible) { p.remove(key); return@edit }
+            if (ServerPrefs.decode(p, SecretBox::decrypt).canHide(kind)) p[key] = true else ok = false
         }
         return ok
     }
-
-    private fun hiddenKey(kind: ServerKind) = codec(kind).hidden
 
     /** Switch whose sign-ins [servers] shows (null = the owner's). In memory only. */
     fun setOverlay(o: ProfileOverlay?) { overlay.value = o }
@@ -327,7 +369,7 @@ class ServerStore(context: Context) {
     suspend fun save(config: ServerConfig) {
         if (inMemory { it.with(config) }) return
         val enc = encrypt(config.token.trim())
-        store.edit { p -> codec(config.kind).write(p, config, enc) }
+        store.edit { p -> ServerPrefs.write(p, config, enc) }
     }
 
     suspend fun savePlex(config: PlexConfig) = save(config)
@@ -337,69 +379,77 @@ class ServerStore(context: Context) {
     /** Update only the cached display user (e.g. after a background refresh). */
     suspend fun updatePlexUser(user: SignedInUser) {
         if (inMemory { s -> s.plex?.let { s.with(it.copy(user = user)) } ?: s }) return
-        store.edit { p ->
-            p[PLEX_USER_NAME] = user.name
-            p[PLEX_USER_AVATAR] = user.avatarUrl.orEmpty()
-        }
+        store.edit { p -> ServerPrefs.writePlexUser(p, user) }
     }
 
     suspend fun updateJellyfinUser(name: String, avatarTag: String?) {
         if (inMemory { s -> s.jellyfin?.let { s.with(it.copy(userName = name, avatarTag = avatarTag)) } ?: s }) return
-        store.edit { p ->
-            p[JF_USER_NAME] = name
-            p[JF_AVATAR_TAG] = avatarTag.orEmpty()
-        }
+        store.edit { p -> ServerPrefs.writeJellyfinApiUser(p, ServerKind.JELLYFIN, name, avatarTag) }
     }
 
     /** Sign out of [kind]. Every server becomes visible again (never "signed in to nothing shown"). */
     suspend fun clear(kind: ServerKind) {
         if (inMemory { it.without(kind).copy(hidden = emptySet()) }) return
-        store.edit { p ->
-            codec(kind).keys.forEach { p.remove(it) }
-            CODECS.forEach { p.remove(it.hidden) }
-        }
+        store.edit { p -> ServerPrefs.clear(p, kind) }
     }
 
     suspend fun clearPlex() = clear(ServerKind.PLEX)
 
     suspend fun clearJellyfin() = clear(ServerKind.JELLYFIN)
 
-    private suspend fun encrypt(token: String) =
-        kotlinx.coroutines.withContext(Dispatchers.IO) { SecretBox.encrypt(token) }
+    private suspend fun encrypt(token: String) = withContext(Dispatchers.IO) { SecretBox.encrypt(token) }
 
-    private fun decode(p: Preferences): StoredServers {
-        val configs = CODECS.mapNotNull { it.read(p) }
-        val hidden = configs.filter { p[codec(it.kind).hidden] == true }.map { it.kind }.toSet()
-        return StoredServers(configs, hidden = hidden)
+    private companion object {
+        val DEVICE_ID = stringPreferencesKey("device_id")
     }
+}
 
+/**
+ * How saved servers map onto preference keys. The key names are unchanged since the first
+ * release (Jellyfin) and the Emby addition, so existing sign-ins keep loading — only the code
+ * is shared now: Jellyfin and Emby use one codec with their own key prefix. Pure apart from
+ * the injected token decryption, so it is JVM-tested against the stored layout.
+ */
+internal object ServerPrefs {
     /**
-     * How one kind of server is stored: its keys (unchanged from the first release, so saved
-     * sign-ins keep loading), plus write / read. A new service adds one of these.
+     * One kind's keys + write / read. [hidden] is "Show in LumenPlay" off (absent = shown).
      */
-    private abstract class Codec(val kind: ServerKind, val hidden: Preferences.Key<Boolean>, val keys: List<Preferences.Key<*>>) {
-        abstract fun write(p: androidx.datastore.preferences.core.MutablePreferences, c: ServerConfig, encryptedToken: String)
-        abstract fun read(p: Preferences): ServerConfig?
+    abstract class Codec(val kind: ServerKind, val hidden: Preferences.Key<Boolean>, val keys: List<Preferences.Key<*>>) {
+        abstract fun write(p: MutablePreferences, c: ServerConfig, encryptedToken: String)
+        abstract fun read(p: Preferences, decrypt: (String) -> String): ServerConfig?
     }
+
+    private val PLEX_URL = stringPreferencesKey("plex_url")
+    private val PLEX_TOKEN = stringPreferencesKey("plex_token")
+    private val PLEX_MACHINE_ID = stringPreferencesKey("plex_machine_id")
+    private val PLEX_NAME = stringPreferencesKey("plex_server_name")
+    private val PLEX_USER_NAME = stringPreferencesKey("plex_user_name")
+    private val PLEX_USER_AVATAR = stringPreferencesKey("plex_user_avatar_url")
+    private val PLEX_CAN_WRITE = booleanPreferencesKey("plex_can_write")
+    private val PLEX_HIDDEN = booleanPreferencesKey("plex_hidden")
 
     private object PlexCodec : Codec(
         ServerKind.PLEX, PLEX_HIDDEN,
         listOf(PLEX_URL, PLEX_TOKEN, PLEX_MACHINE_ID, PLEX_NAME, PLEX_USER_NAME, PLEX_USER_AVATAR, PLEX_CAN_WRITE),
     ) {
-        override fun write(p: androidx.datastore.preferences.core.MutablePreferences, c: ServerConfig, encryptedToken: String) {
+        override fun write(p: MutablePreferences, c: ServerConfig, encryptedToken: String) {
             val config = c as PlexConfig
             p[PLEX_URL] = config.baseUrl.trimUrl()
             p[PLEX_TOKEN] = encryptedToken
             p[PLEX_MACHINE_ID] = config.machineId
             p[PLEX_NAME] = config.serverName
-            p[PLEX_USER_NAME] = config.user?.name.orEmpty()
-            p[PLEX_USER_AVATAR] = config.user?.avatarUrl.orEmpty()
+            writeUser(p, config.user)
             p[PLEX_CAN_WRITE] = config.capabilities.canWrite
         }
 
-        override fun read(p: Preferences): ServerConfig? = PlexConfig(
+        fun writeUser(p: MutablePreferences, user: SignedInUser?) {
+            p[PLEX_USER_NAME] = user?.name.orEmpty()
+            p[PLEX_USER_AVATAR] = user?.avatarUrl.orEmpty()
+        }
+
+        override fun read(p: Preferences, decrypt: (String) -> String): ServerConfig? = PlexConfig(
             baseUrl = p[PLEX_URL].orEmpty(),
-            token = SecretBox.decrypt(p[PLEX_TOKEN].orEmpty()),
+            token = decrypt(p[PLEX_TOKEN].orEmpty()),
             machineId = p[PLEX_MACHINE_ID].orEmpty(),
             serverName = p[PLEX_NAME].orEmpty(),
             user = p[PLEX_USER_NAME]?.takeIf { it.isNotBlank() }?.let {
@@ -409,91 +459,82 @@ class ServerStore(context: Context) {
         ).takeIf { it.ready() }
     }
 
-    private object JellyfinCodec : Codec(
-        ServerKind.JELLYFIN, JF_HIDDEN,
-        listOf(JF_URL, JF_TOKEN, JF_USER_ID, JF_USER_NAME, JF_SERVER_ID, JF_SERVER_NAME, JF_AVATAR_TAG),
+    /**
+     * Jellyfin-API servers: keys "<prefix>_url", "<prefix>_token", … ("jellyfin_…" / "emby_…").
+     * Writes capability is not stored (both default to writable, as before).
+     */
+    private class JellyfinApiCodec(
+        kind: ServerKind,
+        prefix: String,
+        val create: (baseUrl: String, token: String, userId: String, userName: String, serverId: String, serverName: String, avatarTag: String?) -> JellyfinApiConfig,
+    ) : Codec(
+        kind,
+        booleanPreferencesKey("${prefix}_hidden"),
+        listOf("url", "token", "user_id", "user_name", "server_id", "server_name", "user_avatar_tag").map { stringPreferencesKey("${prefix}_$it") },
     ) {
-        override fun write(p: androidx.datastore.preferences.core.MutablePreferences, c: ServerConfig, encryptedToken: String) {
-            val config = c as JellyfinConfig
-            p[JF_URL] = config.baseUrl.trimUrl()
-            p[JF_TOKEN] = encryptedToken
-            p[JF_USER_ID] = config.userId
-            p[JF_USER_NAME] = config.userName
-            p[JF_SERVER_ID] = config.serverId
-            p[JF_SERVER_NAME] = config.serverName
-            p[JF_AVATAR_TAG] = config.avatarTag.orEmpty()
+        val url = stringPreferencesKey("${prefix}_url")
+        val token = stringPreferencesKey("${prefix}_token")
+        val userId = stringPreferencesKey("${prefix}_user_id")
+        val userName = stringPreferencesKey("${prefix}_user_name")
+        val serverId = stringPreferencesKey("${prefix}_server_id")
+        val serverName = stringPreferencesKey("${prefix}_server_name")
+        val avatarTag = stringPreferencesKey("${prefix}_user_avatar_tag")
+
+        override fun write(p: MutablePreferences, c: ServerConfig, encryptedToken: String) {
+            val config = c as JellyfinApiConfig
+            require(config.kind == kind) { "a ${config.kind} config in the $kind codec" }
+            p[url] = config.baseUrl.trimUrl()
+            p[token] = encryptedToken
+            p[userId] = config.userId
+            p[serverId] = config.serverId
+            p[serverName] = config.serverName
+            writeUser(p, config.userName, config.avatarTag)
         }
 
-        override fun read(p: Preferences): ServerConfig? = JellyfinConfig(
-            baseUrl = p[JF_URL].orEmpty(),
-            token = SecretBox.decrypt(p[JF_TOKEN].orEmpty()),
-            userId = p[JF_USER_ID].orEmpty(),
-            userName = p[JF_USER_NAME].orEmpty(),
-            serverId = p[JF_SERVER_ID].orEmpty(),
-            serverName = p[JF_SERVER_NAME].orEmpty(),
-            avatarTag = p[JF_AVATAR_TAG]?.takeIf { it.isNotBlank() },
+        fun writeUser(p: MutablePreferences, name: String, tag: String?) {
+            p[userName] = name
+            p[avatarTag] = tag.orEmpty()
+        }
+
+        override fun read(p: Preferences, decrypt: (String) -> String): ServerConfig? = create(
+            p[url].orEmpty(),
+            decrypt(p[token].orEmpty()),
+            p[userId].orEmpty(),
+            p[userName].orEmpty(),
+            p[serverId].orEmpty(),
+            p[serverName].orEmpty(),
+            p[avatarTag]?.takeIf { it.isNotBlank() },
         ).takeIf { it.ready() }
     }
 
-    private object EmbyCodec : Codec(
-        ServerKind.EMBY, EMBY_HIDDEN,
-        listOf(EMBY_URL, EMBY_TOKEN, EMBY_USER_ID, EMBY_USER_NAME, EMBY_SERVER_ID, EMBY_SERVER_NAME, EMBY_AVATAR_TAG),
-    ) {
-        override fun write(p: androidx.datastore.preferences.core.MutablePreferences, c: ServerConfig, encryptedToken: String) {
-            val config = c as EmbyConfig
-            p[EMBY_URL] = config.baseUrl.trimUrl()
-            p[EMBY_TOKEN] = encryptedToken
-            p[EMBY_USER_ID] = config.userId
-            p[EMBY_USER_NAME] = config.userName
-            p[EMBY_SERVER_ID] = config.serverId
-            p[EMBY_SERVER_NAME] = config.serverName
-            p[EMBY_AVATAR_TAG] = config.avatarTag.orEmpty()
-        }
-
-        override fun read(p: Preferences): ServerConfig? = EmbyConfig(
-            baseUrl = p[EMBY_URL].orEmpty(),
-            token = SecretBox.decrypt(p[EMBY_TOKEN].orEmpty()),
-            userId = p[EMBY_USER_ID].orEmpty(),
-            userName = p[EMBY_USER_NAME].orEmpty(),
-            serverId = p[EMBY_SERVER_ID].orEmpty(),
-            serverName = p[EMBY_SERVER_NAME].orEmpty(),
-            avatarTag = p[EMBY_AVATAR_TAG]?.takeIf { it.isNotBlank() },
-        ).takeIf { it.ready() }
-    }
+    /** One codec per supported kind (in [ServerKind] order). */
+    private val CODECS: List<Codec> = listOf(
+        PlexCodec,
+        JellyfinApiCodec(ServerKind.JELLYFIN, "jellyfin") { u, t, id, n, sid, sn, a -> JellyfinConfig(u, t, id, n, sid, sn, a) },
+        JellyfinApiCodec(ServerKind.EMBY, "emby") { u, t, id, n, sid, sn, a -> EmbyConfig(u, t, id, n, sid, sn, a) },
+    )
 
     private fun codec(kind: ServerKind): Codec = CODECS.first { it.kind == kind }
 
-    private companion object {
-        val DEVICE_ID = stringPreferencesKey("device_id")
-        val PLEX_URL = stringPreferencesKey("plex_url")
-        val PLEX_TOKEN = stringPreferencesKey("plex_token")
-        val PLEX_MACHINE_ID = stringPreferencesKey("plex_machine_id")
-        val PLEX_NAME = stringPreferencesKey("plex_server_name")
-        val PLEX_USER_NAME = stringPreferencesKey("plex_user_name")
-        val PLEX_USER_AVATAR = stringPreferencesKey("plex_user_avatar_url")
-        val PLEX_CAN_WRITE = booleanPreferencesKey("plex_can_write")
-        val JF_AVATAR_TAG = stringPreferencesKey("jellyfin_user_avatar_tag")
-        val JF_URL = stringPreferencesKey("jellyfin_url")
-        val JF_TOKEN = stringPreferencesKey("jellyfin_token")
-        val JF_USER_ID = stringPreferencesKey("jellyfin_user_id")
-        val JF_USER_NAME = stringPreferencesKey("jellyfin_user_name")
-        val JF_SERVER_ID = stringPreferencesKey("jellyfin_server_id")
-        val JF_SERVER_NAME = stringPreferencesKey("jellyfin_server_name")
-        /** "Show in LumenPlay" off (absent = shown). */
-        val PLEX_HIDDEN = booleanPreferencesKey("plex_hidden")
-        val JF_HIDDEN = booleanPreferencesKey("jellyfin_hidden")
+    fun hiddenKey(kind: ServerKind): Preferences.Key<Boolean> = codec(kind).hidden
 
-        /** One codec per supported kind (in [ServerKind] order). */
-        val EMBY_URL = stringPreferencesKey("emby_url")
-        val EMBY_TOKEN = stringPreferencesKey("emby_token")
-        val EMBY_USER_ID = stringPreferencesKey("emby_user_id")
-        val EMBY_USER_NAME = stringPreferencesKey("emby_user_name")
-        val EMBY_SERVER_ID = stringPreferencesKey("emby_server_id")
-        val EMBY_SERVER_NAME = stringPreferencesKey("emby_server_name")
-        val EMBY_AVATAR_TAG = stringPreferencesKey("emby_user_avatar_tag")
-        val EMBY_HIDDEN = booleanPreferencesKey("emby_hidden")
+    fun decode(p: Preferences, decrypt: (String) -> String): StoredServers {
+        val configs = CODECS.mapNotNull { it.read(p, decrypt) }
+        val hidden = configs.filter { p[codec(it.kind).hidden] == true }.map { it.kind }.toSet()
+        return StoredServers(configs, hidden = hidden)
+    }
 
-        val CODECS: List<Codec> by lazy { listOf(PlexCodec, JellyfinCodec, EmbyCodec) }
+    fun write(p: MutablePreferences, config: ServerConfig, encryptedToken: String) = codec(config.kind).write(p, config, encryptedToken)
+
+    fun writePlexUser(p: MutablePreferences, user: SignedInUser) = PlexCodec.writeUser(p, user)
+
+    fun writeJellyfinApiUser(p: MutablePreferences, kind: ServerKind, name: String, avatarTag: String?) =
+        (codec(kind) as JellyfinApiCodec).writeUser(p, name, avatarTag)
+
+    /** Removes [kind]'s sign-in and every server's "hidden" flag (all visible again). */
+    fun clear(p: MutablePreferences, kind: ServerKind) {
+        codec(kind).keys.forEach { p.remove(it) }
+        CODECS.forEach { p.remove(it.hidden) }
     }
 }
 

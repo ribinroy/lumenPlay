@@ -5,14 +5,19 @@ import com.ribin.lumenplay.core.library.LibrarySource
 import com.ribin.lumenplay.core.library.PersonRef
 import com.ribin.lumenplay.core.library.RowSort
 import com.ribin.lumenplay.core.library.SearchHits
+import com.ribin.lumenplay.core.library.WatchedEdit
 import com.ribin.lumenplay.core.library.Watching
+import com.ribin.lumenplay.core.model.Artwork
 import com.ribin.lumenplay.core.model.Library
 import com.ribin.lumenplay.core.model.LibraryKind
 import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Page
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerCapabilities
+import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.model.ServerSession
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.delay
 
 /**
@@ -88,7 +93,7 @@ internal class DemoSource(
         val items = if (q.isEmpty()) emptyList() else
             (data.all + data.episodes.values.flatten()).filter { it.title.lowercase().contains(q) }.take(limit)
         val people = DemoCatalog.peopleNames.filter { q.isNotEmpty() && it.lowercase().contains(q) }.map {
-            PersonRef(server, it, it, photo = com.ribin.lumenplay.core.model.Artwork("/demo/person/" + it.lowercase().replace(' ', '-'), "1"))
+            PersonRef(server, it, it, photo = Artwork("/demo/person/" + it.lowercase().replace(' ', '-'), "1"))
         }
         SearchHits(items.map(::w), people)
     }
@@ -99,7 +104,7 @@ internal class DemoSource(
 
     /** Demo "Mark as watched / unwatched": only the in-memory marks change ([DemoWatched]). */
     override suspend fun setPlayed(item: MediaItem, played: Boolean): Result<Unit> {
-        if (server.kind == com.ribin.lumenplay.core.model.ServerKind.PLEX) return super.setPlayed(item, played)
+        if (server.kind == ServerKind.PLEX) return super.setPlayed(item, played)
         delay(120L)
         DemoWatched.set(item, played)
         return Result.success(Unit)
@@ -110,7 +115,7 @@ internal class DemoSource(
     override suspend fun collections(libraries: List<Library>) = answer { emptyList<MediaItem>() }
 
     override suspend fun favourites() = answer {
-        if (server.kind == com.ribin.lumenplay.core.model.ServerKind.JELLYFIN) data.all.filter { it.rating ?: 0.0 >= 7.8 }.map(::w) else emptyList()
+        if (server.kind == ServerKind.JELLYFIN) data.all.filter { it.rating ?: 0.0 >= 7.8 }.map(::w) else emptyList()
     }
 
 }
@@ -120,10 +125,10 @@ internal class DemoSource(
  * until one of them gets its own). In memory only, for the life of the process.
  */
 internal object DemoWatched {
-    private val marks = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    private val marks = ConcurrentHashMap<String, Boolean>()
 
     fun set(item: MediaItem, played: Boolean) {
-        if (item.type == com.ribin.lumenplay.core.model.MediaType.SERIES) {
+        if (item.type == MediaType.SERIES) {
             val prefix = "${item.server.kind}:${item.server.id}:${item.id}-s"
             marks.keys.removeAll { it.startsWith(prefix) }
         }
@@ -135,6 +140,6 @@ internal object DemoWatched {
         val v = marks[item.key]
             ?: item.seriesId?.let { marks["${item.server.kind}:${item.server.id}:$it"] }
             ?: return item
-        return com.ribin.lumenplay.core.library.WatchedEdit.asWatched(item, v)
+        return WatchedEdit.asWatched(item, v)
     }
 }

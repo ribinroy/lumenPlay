@@ -47,6 +47,9 @@ export interface Engine {
    * controls while they're up (as on Android). Undefined elsewhere: the TV draws ::cue itself.
    */
   activeCueText?(): string;
+  /** The app went to the background: give the TV's decoder back (Samsung AVPlay); [restore] takes it again. */
+  suspend?(): void;
+  restore?(): void;
   destroy(): void;
 }
 
@@ -63,7 +66,40 @@ export function languageName(code: string | undefined): string {
 
 // ── HTML5 <video> ───────────────────────────────────────────────────────────────────────────
 
-export function html5Engine(ev: EngineEvents, poster?: string): Engine {
+/**
+ * [ev] until [destroy]: a released pipeline still fires queued events (the `pause` its own
+ * `v.pause()` queues, AVPlay callbacks in flight), which must not reach a closed player.
+ */
+function guarded(ev: EngineEvents): { ev: EngineEvents; kill(): void; dead(): boolean } {
+  let dead = false;
+  const g: EngineEvents = {
+    onPlaying: () => { if (!dead) ev.onPlaying(); },
+    onPause: () => { if (!dead) ev.onPause(); },
+    onTime: () => { if (!dead) ev.onTime(); },
+    onEnded: () => { if (!dead) ev.onEnded(); },
+    onError: (b) => { if (!dead) ev.onError(b); },
+    onCues: () => { if (!dead) ev.onCues?.(); },
+  };
+  return { ev: g, kill: () => { dead = true; }, dead: () => dead };
+}
+
+/** Subtitles → Position as a WebVTT cue line (% from the top): bottom = the cue's own; raised / top as on Android. */
+export function cueLineFor(position: string): number | null {
+  return position === "raised" ? 80 : position === "top" ? 6 : null;
+}
+
+/** Moves the TV-drawn cues of [t] to [line] % (snapToLines off); null leaves them where the file put them. */
+function placeCues(t: TextTrack, line: number | null): void {
+  if (line === null || !t.activeCues) return;
+  for (let i = 0; i < t.activeCues.length; i++) {
+    const c = t.activeCues[i] as TextTrackCue & { snapToLines?: boolean; line?: number | string };
+    if (c.line === line) continue;
+    try { c.snapToLines = false; c.line = line; } catch { /* not a VTTCue */ }
+  }
+}
+
+export function html5Engine(events: EngineEvents, poster?: string, cueLine: number | null = null): Engine {
+  const { ev, kill } = guarded(events);
   const v = document.createElement("video");
   v.className = "video";
   v.preload = "auto";
@@ -121,6 +157,7 @@ export function html5Engine(ev: EngineEvents, poster?: string): Engine {
         // browser: "hidden" = cues load and fire cuechange, but the app draws them (activeCueText)
         t.mode = String(i) === id ? (BROWSER_BUILD ? "hidden" : "showing") : "disabled";
         if (BROWSER_BUILD) t.oncuechange = String(i) === id ? () => ev.onCues?.() : null;
+        else if (cueLine !== null) t.oncuechange = String(i) === id ? () => placeCues(t, cueLine) : null;
       }
       if (BROWSER_BUILD) ev.onCues?.();
     },
@@ -150,7 +187,7 @@ export function html5Engine(ev: EngineEvents, poster?: string): Engine {
       } catch { /* no sidecars on this TV */ }
       return null;
     },
-    destroy() { if (BROWSER_BUILD && hls) { hls.destroy(); hls = null; } v.pause(); v.removeAttribute("src"); v.load(); sidecars.forEach((u) => { try { URL.revokeObjectURL(u); } catch { /* */ } }); },
+    destroy() { kill(); if (BROWSER_BUILD && hls) { hls.destroy(); hls = null; } v.pause(); v.removeAttribute("src"); v.load(); sidecars.forEach((u) => { try { URL.revokeObjectURL(u); } catch { /* */ } }); },
   };
 }
 
@@ -174,6 +211,10 @@ export interface AvPlay {
   getTotalTrackInfo?(): Array<{ type: string; index: number; extra_info: string }>;
   setSelectTrack?(type: string, index: number): void;
   setSilentSubtitle?(on: boolean): void;
+  /** Multitasking (Tizen 2.4+): release the player while the app is in the background … */
+  suspend?(): void;
+  /** … and take it back at [resumeTime] ([prepare]: ready to play). */
+  restore?(url: string, resumeTime?: number, prepare?: boolean): void;
 }
 
 export function avplayApi(win: unknown = window): AvPlay | null {
@@ -185,7 +226,8 @@ export function avplayApi(win: unknown = window): AvPlay | null {
  * AVPlay draws on a hardware plane behind the page; the <object type="application/avplayer">
  * marks where. [rect] maps the 1920×1080 stage to the screen's real pixels.
  */
-export function avplayEngine(av: AvPlay, ev: EngineEvents, rect: () => [number, number, number, number]): Engine {
+export function avplayEngine(av: AvPlay, events: EngineEvents, rect: () => [number, number, number, number]): Engine {
+  const { ev, kill, dead } = guarded(events);
   const obj = document.createElement("object");
   obj.setAttribute("type", "application/avplayer");
   obj.className = "video avplayer";
@@ -195,6 +237,8 @@ export function avplayEngine(av: AvPlay, ev: EngineEvents, rect: () => [number, 
   let ticker: ReturnType<typeof setInterval> | undefined;
   let audioSel = -1;
   let textSel: string | null = null;
+  let url = "";
+  let suspended = false;
 
   const listener = {
     onbufferingcomplete: () => undefined,
@@ -206,11 +250,12 @@ export function avplayEngine(av: AvPlay, ev: EngineEvents, rect: () => [number, 
 
   function start(startMs: number): void {
     av.prepareAsync(() => {
+      if (dead()) return; // closed while it prepared: don't start a released player
       try {
         const [x, y, w, h] = rect();
         av.setDisplayRect(x, y, w, h);
         av.setDisplayMethod?.("PLAYER_DISPLAY_MODE_LETTER_BOX");
-        const go = () => { av.play(); started = true; isPaused = false; ev.onPlaying(); };
+        const go = () => { if (dead()) return; av.play(); started = true; isPaused = false; ev.onPlaying(); };
         if (startMs > 0) av.seekTo(startMs, go, go); else go();
         if (ticker) clearInterval(ticker);
         ticker = setInterval(() => ev.onTime(), 500);
@@ -221,11 +266,12 @@ export function avplayEngine(av: AvPlay, ev: EngineEvents, rect: () => [number, 
   return {
     el: obj,
     name: "avplay",
-    load(url, startMs) {
+    load(u, startMs) {
       started = false;
       pos = startMs;
+      url = u;
       try { av.stop(); av.close(); } catch { /* fresh player */ }
-      try { av.open(url); av.setListener(listener); start(startMs); } catch { ev.onError(true); }
+      try { av.open(u); av.setListener(listener); start(startMs); } catch { ev.onError(true); }
     },
     play() { try { av.play(); isPaused = false; ev.onPlaying(); } catch { /* */ } },
     pause() { try { av.pause(); isPaused = true; ev.onPause(); } catch { /* */ } },
@@ -252,7 +298,24 @@ export function avplayEngine(av: AvPlay, ev: EngineEvents, rect: () => [number, 
         }
       } catch { /* not on this model */ }
     },
+    suspend() {
+      if (suspended || !av.suspend || !url) return;
+      try { pos = av.getCurrentTime() || pos; } catch { /* */ }
+      try { av.suspend(); suspended = true; } catch { return; /* not on this model */ }
+      if (ticker) { clearInterval(ticker); ticker = undefined; }
+    },
+    restore() {
+      if (!suspended || !av.restore) return;
+      suspended = false;
+      try {
+        av.restore(url, Math.round(pos), true);
+        const [x, y, w, h] = rect();
+        av.setDisplayRect(x, y, w, h);
+        if (!ticker) ticker = setInterval(() => ev.onTime(), 500);
+      } catch { ev.onError(!started); }
+    },
     destroy() {
+      kill();
       if (ticker) clearInterval(ticker);
       try { av.stop(); } catch { /* */ }
       try { av.close(); } catch { /* */ }

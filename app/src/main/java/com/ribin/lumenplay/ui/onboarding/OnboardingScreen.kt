@@ -71,6 +71,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.data.demo.DemoMode
 import com.ribin.lumenplay.ui.components.AmbientGlow
 import com.ribin.lumenplay.ui.components.HeaderLogo
 import com.ribin.lumenplay.ui.components.LocalNavSound
@@ -90,6 +91,7 @@ import com.ribin.lumenplay.ui.settings.Status
 import com.ribin.lumenplay.ui.settings.StatusPill
 import com.ribin.lumenplay.ui.settings.connect.CodeState
 import com.ribin.lumenplay.ui.settings.connect.CodeTiles
+import com.ribin.lumenplay.ui.settings.connect.EmbyConnect
 import com.ribin.lumenplay.ui.settings.connect.JellyfinConnect
 import com.ribin.lumenplay.ui.settings.connect.JellyfinPassword
 import com.ribin.lumenplay.ui.settings.connect.PlexConnect
@@ -111,11 +113,11 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     // debug demo mode: fictional codes and server (no plex.tv, no LAN discovery, no Quick Connect)
-    init { if (com.ribin.lumenplay.data.demo.DemoMode.active) jellyfin.demo(DEMO_JF) else jellyfin.discover(autoStart = false) }
+    init { if (DemoMode.active) jellyfin.demo(DEMO_JF) else jellyfin.discover(autoStart = false) }
 
     /** Emby: address + user name + password (no link code on Emby). Null = signed in. */
     suspend fun connectEmby(v: List<String>): String? =
-        com.ribin.lumenplay.ui.settings.connect.EmbyConnect.connect(graph, v[0], v[1], v[2])
+        EmbyConnect.connect(graph, v[0], v[1], v[2])
 
     fun startCodes() {
         codes = true
@@ -124,7 +126,7 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Fresh codes for every pane that isn't signed in yet. */
     fun newCodes() {
-        if (com.ribin.lumenplay.data.demo.DemoMode.active) { plex.demo(DEMO_PLEX); jellyfin.demo(DEMO_JF); return }
+        if (DemoMode.active) { plex.demo(DEMO_PLEX); jellyfin.demo(DEMO_JF); return }
         if (plex.state.value !is CodeState.Success) plex.start()
         if (jellyfin.state.value !is CodeState.Success) {
             val sel = jellyfin.discovery.value.selected
@@ -194,9 +196,9 @@ fun OnboardingScreen(onDone: () -> Unit) {
                 onClose = { sheet = null },
             )
             OnbSheet.EMBY -> FieldsSheet(
-                com.ribin.lumenplay.ui.settings.connect.EmbyConnect.TITLE,
-                com.ribin.lumenplay.ui.settings.connect.EmbyConnect.HINT,
-                com.ribin.lumenplay.ui.settings.connect.EmbyConnect.fields(),
+                EmbyConnect.TITLE,
+                EmbyConnect.HINT,
+                EmbyConnect.fields(),
                 "Connect",
                 onSubmit = { v -> vm.connectEmby(v).also { if (it == null) onDone() } },
                 onClose = { sheet = null },
@@ -233,7 +235,7 @@ private fun BoxScope.WelcomePage(vm: OnboardingViewModel, openEmby: () -> Unit) 
     Row(Modifier.offset(48.dp, 262.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         OptionCard(
             ServerKind.PLEX, "Connect Plex", "Enter a short code at\nplex.tv/link — no typing on the TV.",
-            Color(0xFFE5A00D), null, Modifier.focusRequester(first),
+            LumenColors.Plex, null, Modifier.focusRequester(first),
         ) { vm.startCodes() }
         val found = discovery.servers.size
         OptionCard(
@@ -300,10 +302,10 @@ private fun OptionCard(
             Txt(title, LumenType.style(17.sp, FontWeight.ExtraBold, LumenColors.Text, letterSpacing = (-0.2).sp), Modifier.padding(top = 16.dp))
             Txt(text, LumenType.style(11.sp, FontWeight.Medium, LumenColors.Muted, lineHeight = 16.sp), Modifier.padding(top = 4.dp), maxLines = 2)
         }
-        if (found != null) StatusPill(found, Status.OK, Modifier.align(Alignment.TopEnd).graphicsLayer { alpha = 1f - rim.value; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha })
+        if (found != null) StatusPill(found, Status.OK, Modifier.align(Alignment.TopEnd).graphicsLayer { alpha = 1f - rim.value; compositingStrategy = CompositingStrategy.ModulateAlpha })
         Box(
             Modifier.align(Alignment.TopEnd).size(26.dp)
-                .graphicsLayer { alpha = rim.value; scaleX = 0.8f + 0.2f * rim.value; scaleY = 0.8f + 0.2f * rim.value; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
+                .graphicsLayer { alpha = rim.value; scaleX = 0.8f + 0.2f * rim.value; scaleY = 0.8f + 0.2f * rim.value; compositingStrategy = CompositingStrategy.ModulateAlpha }
                 .background(Color.White, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
@@ -392,7 +394,7 @@ private fun BoxScope.CodesPage(vm: OnboardingViewModel, onDone: () -> Unit, pass
         Txt("Use your phone to approve a code, or sign in with your Jellyfin password.", LumenType.style(12.5.sp, FontWeight.Medium, LumenColors.Muted), Modifier.padding(top = 4.dp))
     }
     Row(Modifier.offset(48.dp, 136.dp).width(864.dp).height(310.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-        Pane(Modifier.weight(1f), ServerKind.PLEX, Color(0xFFE5A00D)) {
+        Pane(Modifier.weight(1f), ServerKind.PLEX, LumenColors.Plex) {
             PaneHeader(ServerKind.PLEX, if (plex is CodeState.Success) "Signed in" else "Sign in with a link code") {}
             PaneBody(
                 plex, ServerKind.PLEX,
@@ -507,7 +509,7 @@ private fun ColumnScope.PaneBody(
     onRetry: () -> Unit,
 ) {
     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-        AnimatedContent(targetState = state, contentKey = { it::class }, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) }, label = "pane") { st ->
+        AnimatedContent(targetState = state, contentKey = { it::class }, transitionSpec = { fadeIn(tween(Motion.T_UI)) togetherWith fadeOut(tween(150)) }, label = "pane") { st ->
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 when (st) {
                     is CodeState.Code -> {

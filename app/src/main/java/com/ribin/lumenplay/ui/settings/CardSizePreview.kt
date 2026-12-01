@@ -15,6 +15,7 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,6 +48,7 @@ import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.prefs.AppSettings
 import com.ribin.lumenplay.core.prefs.CardArt
 import com.ribin.lumenplay.ui.components.Format
+import com.ribin.lumenplay.ui.components.HEADING_GAP
 import com.ribin.lumenplay.ui.components.PosterCard
 import com.ribin.lumenplay.ui.components.SkeletonBlock
 import com.ribin.lumenplay.ui.components.Txt
@@ -80,7 +82,7 @@ private class StageCard(val title: MergedTitle, val style: CardStyle)
  * wouldn't fit, the whole stage scales down uniformly and says so. Opens under the row while
  * the row or its picker has focus; Lightweight mode switches every animation off.
  */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CardSizePreview(vm: SettingsViewModel) {
     val settings by vm.settings.collectAsState()
@@ -95,8 +97,8 @@ fun CardSizePreview(vm: SettingsViewModel) {
     }
     AnimatedVisibility(
         visible = active,
-        enter = if (lightweight) EnterTransition.None else fadeIn(tween(200)) + expandVertically(tween(240, easing = Motion.EaseOut)),
-        exit = if (lightweight) ExitTransition.None else fadeOut(tween(120)) + shrinkVertically(tween(200)),
+        enter = if (lightweight) EnterTransition.None else fadeIn(tween(Motion.T_UI)) + expandVertically(tween(240, easing = Motion.EaseOut)),
+        exit = if (lightweight) ExitTransition.None else fadeOut(tween(Motion.T_FAST)) + shrinkVertically(tween(Motion.T_UI)),
     ) {
         val snapshot by vm.graph.snapshot.collectAsState()
         val cards = remember(snapshot, settings.display.cardArt, settings.home.hideWatched) {
@@ -126,7 +128,7 @@ private fun Stage(cards: List<StageCard>?, scale: Float, label: String, settings
     val maxH = styles.take(count).maxOf { cardHeight(it, scale) }
     // zoom headroom (the focused card grows 5 % on every side), plus Home's clear gap under
     // the heading
-    val padTop = maxH * 0.05f + com.ribin.lumenplay.ui.components.HEADING_GAP
+    val padTop = maxH * 0.05f + HEADING_GAP
     val padBottom = maxH * 0.05f + 8.dp
     val stageH = HEADING_H + (padTop + padBottom + maxH) * fit
     val h by animateDpAsState(stageH, if (lightweight) snap() else Motion.springSize(), label = "stageH")
@@ -164,7 +166,7 @@ private fun Stage(cards: List<StageCard>?, scale: Float, label: String, settings
                         AnimatedVisibility(
                             visible = i < count,
                             enter = if (lightweight) EnterTransition.None else fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 3 } + expandHorizontally(tween(240)),
-                            exit = if (lightweight) ExitTransition.None else fadeOut(tween(140)) + slideOutHorizontally(tween(200)) { it / 3 } + shrinkHorizontally(tween(220)),
+                            exit = if (lightweight) ExitTransition.None else fadeOut(tween(140)) + slideOutHorizontally(tween(Motion.T_UI)) { it / 3 } + shrinkHorizontally(tween(220)),
                         ) {
                             Row {
                                 if (i > 0) Box(Modifier.width(GAP))

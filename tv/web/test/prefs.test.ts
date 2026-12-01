@@ -75,7 +75,9 @@ describe("prefs", () => {
     expect(pickSubtitle(subs, null, withPref(base, P.SUB_MODE, "always"), "en")?.id).toBe("a");
     expect(pickSubtitle(subs, "eng", withPref(base, P.SUB_MODE, "forced"), "en")?.id).toBe("b");
     expect(pickSubtitle(subs, "eng", withPref(base, P.SUB_MODE, "off"), "en")).toBeNull();
-    expect(pickSubtitle(subs, "eng", withPref(base, P.SUB_MODE, "default"), "en")).toBeUndefined();
+    // as the file says: the pipeline's selected track, else a forced one in the audio language
+    expect(pickSubtitle(subs, "eng", withPref(base, P.SUB_MODE, "default"), "en")?.id).toBe("b");
+    expect(pickSubtitle(subs.map((t) => ({ ...t, selected: t.id === "c" })), "eng", withPref(base, P.SUB_MODE, "default"), "en")?.id).toBe("c");
   });
 
   it("styles cues and formats the clock", () => {

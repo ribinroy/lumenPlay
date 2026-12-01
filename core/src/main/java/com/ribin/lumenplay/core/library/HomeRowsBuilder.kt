@@ -1,7 +1,6 @@
 package com.ribin.lumenplay.core.library
 
 import com.ribin.lumenplay.core.model.MediaItem
-import com.ribin.lumenplay.core.model.MediaType
 
 /**
  * Pure row building: merge per-server lists, de-duplicate titles that exist on several
@@ -30,7 +29,7 @@ object HomeRowsBuilder {
         val cwKeys = inCw.mapTo(HashSet()) { it.key }
         val seenShows = HashSet<String>()
         val candidates = interleave(perServer).filter { ep ->
-            ep.key !in cwKeys && inCw.none { sameTitle(it, ep) } && !ep.played
+            ep.key !in cwKeys && inCw.none { TitleIdentity.same(it, ep) } && !ep.played
         }
         val merged = merge(candidates)
         return merged.filter { t -> seenShows.add(showKey(t.primary)) }.take(limit)
@@ -48,47 +47,25 @@ object HomeRowsBuilder {
     fun library(items: List<MediaItem>, limit: Int = ROW_LIMIT): List<MergedTitle> = merge(items).take(limit)
 
     /**
-     * Groups [items] (already in preference order) into titles: an item joins the first
-     * earlier title of a compatible type that shares a provider id; exact duplicates (same
-     * key) are dropped. Order of first appearance is kept.
+     * Groups [items] (already in preference order) into titles by [TitleIdentity]; exact
+     * duplicates (same key) are dropped. Order of first appearance is kept.
      */
     fun merge(items: List<MediaItem>): List<MergedTitle> {
+        val grouper = TitleIdentity.Grouper()
         val groups = ArrayList<MutableList<MediaItem>>()
-        val byKey = HashSet<String>()
         for (item in items) {
-            if (!byKey.add(item.key)) continue
-            val group = groups.firstOrNull { g -> g.any { !it.ids.isEmpty && !item.ids.isEmpty && sameTitle(it, item) } }
-                // title + year pairing only adds a server the group doesn't have yet
-                ?: groups.firstOrNull { g -> g.none { it.server == item.server } && g.any { sameTitle(it, item) } }
-            if (group != null) group += item else groups += mutableListOf(item)
+            when (val p = grouper.place(item)) {
+                TitleIdentity.Grouper.Placement.Duplicate -> Unit
+                is TitleIdentity.Grouper.Placement.Created -> groups += mutableListOf(item)
+                is TitleIdentity.Grouper.Placement.Joined -> groups[p.group] += item
+            }
         }
         return groups.map { MergedTitle(it.first(), it.toList()) }
     }
 
-    /**
-     * Same title on (possibly) different servers: compatible type + a shared provider id; or,
-     * when one side has no ids, the same normalised title + year on different servers.
-     */
-    fun sameTitle(a: MediaItem, b: MediaItem): Boolean {
-        if (typeFamily(a.type) != typeFamily(b.type)) return false
-        if (!a.ids.isEmpty && !b.ids.isEmpty) return a.ids.matches(b.ids)
-        if (a.server == b.server) return false
-        val k = a.titleYearKey() ?: return false
-        return k == b.titleYearKey()
-    }
-
-    private fun typeFamily(t: MediaType) = when (t) {
-        MediaType.MOVIE -> 0
-        MediaType.SERIES -> 1
-        MediaType.SEASON -> 2
-        MediaType.EPISODE -> 3
-        MediaType.COLLECTION -> 5
-        MediaType.OTHER -> 4
-    }
-
     /** Show identity across servers for Up Next (normalised series title, else the item key). */
     private fun showKey(item: MediaItem): String =
-        item.seriesTitle?.lowercase()?.filter { it.isLetterOrDigit() }?.takeIf { it.isNotEmpty() } ?: item.key
+        TitleIdentity.normalize(item.seriesTitle).ifEmpty { item.key }
 
     /** Round-robin across servers so neither server's list buries the other's. */
     fun <T> interleave(lists: List<List<T>>): List<T> {

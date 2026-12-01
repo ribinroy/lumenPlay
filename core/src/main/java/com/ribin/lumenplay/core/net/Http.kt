@@ -72,6 +72,43 @@ fun isPrivateHost(rawHost: String): Boolean {
     return !host.contains('.')
 }
 
+/**
+ * True when [rawHost] is on the user's LAN for *playback decisions* (quality caps, Plex
+ * `location=lan`): every [isPrivateHost] host plus Plex's TLS hostnames for private addresses.
+ *
+ * Plex discovery stores `https://<dashed-ip>.<hash>.plex.direct:32400` (we ask plex.tv for
+ * `includeHttps=1`), which is a public DNS name that resolves to the LAN IP encoded in its
+ * first label. Treating it as remote put every at-home stream under the remote quality caps.
+ * Deliberately NOT used by [CleartextGuard]: that one gates plain http, and a DNS name is only
+ * as private as the resolver says — https to plex.direct never needs the exemption anyway.
+ */
+fun isLanHost(rawHost: String): Boolean {
+    if (isPrivateHost(rawHost)) return true
+    val ip = plexDirectAddress(rawHost) ?: return false
+    return isPrivateHost(ip)
+}
+
+/**
+ * The IP literal a `*.plex.direct` host encodes ("192-168-0-5.<hash>.plex.direct" → "192.168.0.5";
+ * IPv6 uses dashes for colons), or null when [rawHost] isn't one.
+ */
+internal fun plexDirectAddress(rawHost: String): String? {
+    val host = rawHost.lowercase().trim().trimEnd('.')
+    if (!host.endsWith(PLEX_DIRECT_SUFFIX)) return null
+    val labels = host.removeSuffix(PLEX_DIRECT_SUFFIX).split('.')
+    // exactly "<address>.<hash>": anything else is not a Plex-issued name
+    if (labels.size != 2 || labels.any { it.isEmpty() }) return null
+    val dashed = labels[0]
+    val parts = dashed.split('-')
+    return if (parts.size == 4 && parts.all { p -> p.toIntOrNull()?.let { it in 0..255 } == true }) {
+        parts.joinToString(".")
+    } else if (dashed.all { it.isDigit() || it in 'a'..'f' || it == '-' } && dashed.contains("-")) {
+        dashed.replace('-', ':')
+    } else null
+}
+
+private const val PLEX_DIRECT_SUFFIX = ".plex.direct"
+
 /** Read a (JSON) response body, refusing anything over [max] bytes (S5c). */
 fun Response.limitedBody(max: Long = Http.MAX_JSON_BYTES): String {
     val src = body?.source() ?: return ""

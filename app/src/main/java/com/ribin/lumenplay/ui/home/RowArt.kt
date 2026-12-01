@@ -3,6 +3,7 @@ package com.ribin.lumenplay.ui.home
 import android.content.Context
 import androidx.compose.ui.unit.Density
 import coil.imageLoader
+import coil.request.ImageRequest
 import com.ribin.lumenplay.core.library.CardStyle
 import com.ribin.lumenplay.core.library.HomeRow
 import com.ribin.lumenplay.core.library.HomeRowKind
@@ -41,7 +42,7 @@ class RowArt(private val context: Context) {
     }
 
     /** The requests of [row]'s first screenful of cards, mirroring Home + PosterCard. */
-    private fun requests(row: HomeRow, resolver: ArtworkResolver, settings: AppSettings): List<coil.request.ImageRequest> {
+    private fun requests(row: HomeRow, resolver: ArtworkResolver, settings: AppSettings): List<ImageRequest> {
         val display = settings.display
         // Home's displayRows: library rows follow Settings → Display → Card artwork and may hide watched titles
         val library = row.kind != HomeRowKind.CONTINUE_WATCHING && row.kind != HomeRowKind.UP_NEXT

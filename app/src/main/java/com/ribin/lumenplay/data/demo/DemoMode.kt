@@ -6,6 +6,7 @@ import android.util.Log
 import com.ribin.lumenplay.BuildConfig
 import com.ribin.lumenplay.core.library.HomeRowsConfig
 import com.ribin.lumenplay.core.library.LibrarySource
+import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.store.StoredServers
 import com.ribin.lumenplay.data.AppGraph
 
@@ -56,5 +57,5 @@ object DemoMode {
         servers.sessions.map { DemoSource(it) { (slowUntil - SystemClock.elapsedRealtime()).coerceAtLeast(0L) } }
 
     /** Settings → Servers status for the fake servers: connected, with their library counts. */
-    fun libraryCount(kind: com.ribin.lumenplay.core.model.ServerKind): Int = DemoCatalog.libraries.getValue(kind).size
+    fun libraryCount(kind: ServerKind): Int = DemoCatalog.libraries.getValue(kind).size
 }

@@ -13,6 +13,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.addOutline
@@ -87,7 +88,7 @@ fun Modifier.backdropBlur(shape: Shape, radius: Dp = 24.dp, b: Backdrop? = null)
                 translate(source.origin.x - pos.x, source.origin.y - pos.y) { drawLayer(source.layer) }
             }
             val outline = shape.createOutline(size, layoutDirection, this)
-            val path = androidx.compose.ui.graphics.Path().apply { addOutline(outline) }
+            val path = Path().apply { addOutline(outline) }
             // the recorded background is see-through wherever the page has no fill of its own:
             // the app's solid background goes under the blurred copy, so the sharp page behind
             // the glass can't show through it (text behind a sheet stayed crisp)

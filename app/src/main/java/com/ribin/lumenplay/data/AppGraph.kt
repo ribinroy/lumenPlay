@@ -7,13 +7,19 @@ import com.ribin.lumenplay.core.jellyfin.JellyfinClient
 import com.ribin.lumenplay.core.library.HomeRepository
 import com.ribin.lumenplay.core.library.HomeSnapshot
 import com.ribin.lumenplay.core.library.LibrarySource
+import com.ribin.lumenplay.core.library.NextUpOptions
 import com.ribin.lumenplay.core.library.librarySourceFor
 import com.ribin.lumenplay.core.playback.PlaybackRepository
 import com.ribin.lumenplay.core.plex.PlexClient
+import com.ribin.lumenplay.core.plex.PlexDiscover
 import com.ribin.lumenplay.core.prefs.SettingsStore
+import com.ribin.lumenplay.core.profiles.Profile
 import com.ribin.lumenplay.core.store.HomeRowsStore
+import com.ribin.lumenplay.core.store.PlexConfig
 import com.ribin.lumenplay.core.store.ServerStore
 import com.ribin.lumenplay.core.store.StoredServers
+import com.ribin.lumenplay.core.store.SubtitleAccountStore
+import com.ribin.lumenplay.data.demo.DemoMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,7 +38,7 @@ class AppGraph(context: Context) {
     val serverStore = ServerStore(app)
 
     /** The active "Who's watching?" profile (scopes Home rows + resume memory); see [profiles]. */
-    val profileId = MutableStateFlow(com.ribin.lumenplay.core.profiles.Profile.OWNER)
+    val profileId = MutableStateFlow(Profile.OWNER)
     val homeRowsStore = HomeRowsStore(app, profileId)
     val homeRepository = HomeRepository()
     val homeCache = HomeCache(app)
@@ -72,7 +78,7 @@ class AppGraph(context: Context) {
     val weather: WeatherSource by lazy { WeatherSource(app) }
 
     /** OpenSubtitles.com key + optional sign-in (encrypted) and the player's on-demand search. */
-    val subtitleAccounts = com.ribin.lumenplay.core.store.SubtitleAccountStore(app)
+    val subtitleAccounts = SubtitleAccountStore(app)
     val onlineSubtitles: OnlineSubtitles by lazy { OnlineSubtitles(app, subtitleAccounts) }
 
     /** Same store (the player reads playback / audio / subtitle prefs through this name). */
@@ -92,7 +98,7 @@ class AppGraph(context: Context) {
     private val identityLock = Mutex()
     @Volatile private var identity: ClientIdentity? = null
     @Volatile private var clients: Pair<PlexClient, JellyfinClient>? = null
-    @Volatile private var discover: com.ribin.lumenplay.core.plex.PlexDiscover? = null
+    @Volatile private var discover: PlexDiscover? = null
 
     suspend fun identity(): ClientIdentity = identity ?: identityLock.withLock {
         identity ?: ClientIdentity(deviceId = serverStore.deviceId(), version = BuildConfig.VERSION_NAME)
@@ -109,15 +115,15 @@ class AppGraph(context: Context) {
 
     /** One read-only browse source per configured server. */
     suspend fun sources(servers: StoredServers): List<LibrarySource> {
-        if (com.ribin.lumenplay.data.demo.DemoMode.active) return com.ribin.lumenplay.data.demo.DemoMode.sources(servers)
+        if (DemoMode.active) return DemoMode.sources(servers)
         val (plex, jf) = clients()
         val home = settingsStore.state.value.home
-        val nextUp = com.ribin.lumenplay.core.library.NextUpOptions(home.nextUpMaxDays, home.nextUpRewatching)
-        val discover = discover ?: com.ribin.lumenplay.core.plex.PlexDiscover(identity()).also { discover = it }
+        val nextUp = NextUpOptions(home.nextUpMaxDays, home.nextUpRewatching)
+        val discover = discover ?: PlexDiscover(identity()).also { discover = it }
         return servers.configs.map { c ->
             when (c) {
                 // Watchlist (plex.tv, read-only) uses the account token
-                is com.ribin.lumenplay.core.store.PlexConfig ->
+                is PlexConfig ->
                     librarySourceFor(c.toSession(), c.capabilities, plex, jf, plexDiscover = discover, plexAccountToken = c.plexTvToken)
                 else -> librarySourceFor(c.toSession(), c.capabilities, plex, jf, nextUp)
             }

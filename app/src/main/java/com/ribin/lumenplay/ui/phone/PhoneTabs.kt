@@ -1,6 +1,8 @@
 package com.ribin.lumenplay.ui.phone
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -8,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -26,33 +29,46 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ribin.lumenplay.R
 import com.ribin.lumenplay.ui.components.HeaderUser
+import com.ribin.lumenplay.ui.components.LocalProfileSwitch
 import com.ribin.lumenplay.ui.components.NavTab
 import com.ribin.lumenplay.ui.components.drawGear
 import com.ribin.lumenplay.ui.components.ServerMark
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.settings.Avatar
+import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
+import com.ribin.lumenplay.ui.theme.Motion
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 
 /** Height of the bottom tab bar (above the system navigation inset): the web phone mode's 58 px. */
 val TAB_BAR_H: Dp = 58.dp
@@ -70,23 +86,23 @@ val TOP_BAR_H: Dp = 56.dp
  */
 @Composable
 fun TabBar(active: NavTab?, backdrop: Backdrop?, onTab: (NavTab) -> Unit, modifier: Modifier = Modifier) {
-    val light = com.ribin.lumenplay.ui.theme.LocalAppSettings.current.display.lightweightMode
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val light = LocalAppSettings.current.display.lightweightMode
+    val haptic = LocalHapticFeedback.current
     // the selection glides between tabs (read in the layer phase only: no recomposition per frame)
     val index = NavTab.entries.indexOf(active).coerceAtLeast(0)
-    val pos = remember { androidx.compose.animation.core.Animatable(index.toFloat()) }
+    val pos = remember { Animatable(index.toFloat()) }
     LaunchedEffect(index) {
         if (light) pos.snapTo(index.toFloat())
-        else pos.animateTo(index.toFloat(), androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = 520f))
+        else pos.animateTo(index.toFloat(), spring(dampingRatio = 0.72f, stiffness = 520f))
     }
-    val pillA by animateFloatAsState(if (active != null) 1f else 0f, tween(160), label = "pill")
+    val pillA by animateFloatAsState(if (active != null) 1f else 0f, tween(Motion.T_FADE), label = "pill")
     Column(
         modifier.fillMaxWidth()
             .backdropBlur(RectangleShape, 28.dp, backdrop)
             .background(Brush.verticalGradient(listOf(Color(0xD90A0D14), Color(0xF205070D))))
-            .border(1.dp, Brush.verticalGradient(0f to Color(0x24FFFFFF), 0.3f to Color.Transparent), RectangleShape),
+            .border(1.dp, Brush.verticalGradient(0f to LumenColors.Edge, 0.3f to Color.Transparent), RectangleShape),
     ) {
-        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(TAB_BAR_H).padding(horizontal = 6.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth().height(TAB_BAR_H).padding(horizontal = 6.dp)) {
             val slot = maxWidth / NavTab.entries.size
             // the frosted capsule behind the active tab (TV focus pill, on glass): it slides
             Box(
@@ -97,13 +113,13 @@ fun TabBar(active: NavTab?, backdrop: Backdrop?, onTab: (NavTab) -> Unit, modifi
                     }
                     .padding(vertical = 8.dp)
                     .size(slot - 8.dp, TAB_BAR_H - 16.dp)
-                    .background(Brush.verticalGradient(listOf(Color(0x2EFFFFFF), Color(0x14FFFFFF))), RoundedCornerShape(99.dp))
-                    .border(1.dp, Brush.verticalGradient(listOf(Color(0x47FFFFFF), Color(0x0FFFFFFF))), RoundedCornerShape(99.dp)),
+                    .background(Brush.verticalGradient(listOf(Color(0x2EFFFFFF), LumenColors.Fill)), RoundedCornerShape(99.dp))
+                    .border(1.dp, Brush.verticalGradient(listOf(Color(0x47FFFFFF), LumenColors.Card)), RoundedCornerShape(99.dp)),
             )
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                 NavTab.entries.forEach { tab ->
                     TabItem(tab, tab == active, light, Modifier.weight(1f)) {
-                        if (tab != active) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                        if (tab != active) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onTab(tab)
                     }
                 }
@@ -117,14 +133,14 @@ fun TabBar(active: NavTab?, backdrop: Backdrop?, onTab: (NavTab) -> Unit, modifi
 private fun TabItem(tab: NavTab, active: Boolean, light: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val a by animateFloatAsState(if (active) 1f else 0f, tween(if (light) 0 else 200), label = "tab")
     // a small bounce when a tab becomes the active one
-    val bounce = remember { androidx.compose.animation.core.Animatable(1f) }
+    val bounce = remember { Animatable(1f) }
     LaunchedEffect(active) {
         if (active && !light) {
             bounce.snapTo(0.86f)
-            bounce.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.42f, stiffness = 700f))
+            bounce.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = 700f))
         }
     }
-    val fg = androidx.compose.ui.graphics.lerp(Color(0x8CEEF1F6), Color.White, a)
+    val fg = lerp(Color(0x8CEEF1F6), Color.White, a)
     Box(modifier.fillMaxHeight().press(0.86f, onClick = onClick), contentAlignment = Alignment.Center) {
         Box(Modifier.graphicsLayer { scaleX = bounce.value; scaleY = bounce.value }, contentAlignment = Alignment.Center) {
             if (tab.label != null) Txt(tab.label, LumenType.style(TvScale.sp(11.5f), FontWeight.Bold, fg))
@@ -140,9 +156,9 @@ private fun TabItem(tab: NavTab, active: Boolean, light: Boolean, modifier: Modi
  * (a nested-scroll observer on the screens: it consumes nothing). [offset] 0 = shown, 1 = hidden.
  */
 class TabBarScroll {
-    var hidden by androidx.compose.runtime.mutableStateOf(false)
-    val connection = object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-        override fun onPreScroll(available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
+    var hidden by mutableStateOf(false)
+    val connection = object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
             if (available.y < -6f) hidden = true else if (available.y > 6f) hidden = false
             return Offset.Zero
         }
@@ -150,7 +166,7 @@ class TabBarScroll {
 }
 
 /** Re-tapping the active tab: the tab's screen scrolls to the top. */
-val LocalTabReselect = staticCompositionLocalOf<kotlinx.coroutines.flow.SharedFlow<NavTab>> { kotlinx.coroutines.flow.MutableSharedFlow() }
+val LocalTabReselect = staticCompositionLocalOf<SharedFlow<NavTab>> { MutableSharedFlow() }
 
 /** Scrolls [scroll] to the top when [tab] is re-tapped in the tab bar. */
 @Composable
@@ -183,10 +199,10 @@ fun TopBar(users: List<HeaderUser>, modifier: Modifier = Modifier) {
         // edge (a mask on its own layer, so the logo and avatars stay crisp)
         Box(
             Modifier.matchParentSize()
-                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
                     drawContent()
-                    drawRect(Brush.verticalGradient(0.72f to Color.Black, 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                    drawRect(Brush.verticalGradient(0.72f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
                 }
                 .backdropBlur(RectangleShape, 24.dp, backdrop)
                 .background(Brush.verticalGradient(0f to Color(0xF205070D), 0.7f to Color(0xD905070D), 1f to Color(0x9905070D))),
@@ -207,7 +223,12 @@ private fun TopBarContent(users: List<HeaderUser>) {
             .padding(horizontal = 16.dp),
     ) {
         Image(painterResource(R.drawable.logo_mark), "LumenPlay", Modifier.align(Alignment.CenterStart).size(TvScale.dp(26f)))
-        Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // with several profiles the accounts are the TV header's switcher: a tap opens "Who's watching?"
+        val switch = LocalProfileSwitch.current
+        Row(
+            Modifier.align(Alignment.CenterEnd).then(if (switch != null && users.isNotEmpty()) Modifier.press(0.92f, onClick = switch.open) else Modifier),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             users.take(3).forEach { u ->
                 Box {
                     Avatar(u.server, u.server.kind, u.user, 30.dp)

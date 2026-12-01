@@ -1,17 +1,21 @@
 package com.ribin.lumenplay.ui.settings.connect
 
+import com.ribin.lumenplay.core.emby.EmbyAuth
 import com.ribin.lumenplay.core.jellyfin.JellyfinAuth
 import com.ribin.lumenplay.core.model.JellyfinSession
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerCapabilities
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.model.SignedInUser
-import com.ribin.lumenplay.core.net.isPrivateHost
+import com.ribin.lumenplay.core.net.isLanHost
 import com.ribin.lumenplay.core.net.trimUrl
 import com.ribin.lumenplay.core.plex.PlexAuth
+import com.ribin.lumenplay.core.store.EmbyConfig
 import com.ribin.lumenplay.core.store.JellyfinConfig
 import com.ribin.lumenplay.core.store.PlexConfig
 import com.ribin.lumenplay.data.AppGraph
+import com.ribin.lumenplay.data.demo.DemoMode
+import com.ribin.lumenplay.ui.settings.SheetField
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -46,7 +50,7 @@ sealed interface CodeState {
 data class ServerChoice(val name: String, val url: String, val id: String?) {
     /** "192.168.0.20:8096" — host:port shown next to the name. */
     val address: String get() = url.toHttpUrlOrNull()?.let { "${it.host}:${it.port}" } ?: url
-    val isLan: Boolean get() = url.toHttpUrlOrNull()?.let { isPrivateHost(it.host) } ?: false
+    val isLan: Boolean get() = url.toHttpUrlOrNull()?.let { isLanHost(it.host) } ?: false
 }
 
 /** Plex PIN link: code at plex.tv/link → token → server (auto if one) → saved read-only. */
@@ -264,7 +268,7 @@ class JellyfinConnect(private val graph: AppGraph, private val scope: CoroutineS
      * Null = signed in, else the message for the sheet.
      */
     suspend fun signInWithPassword(user: String, password: String): String? {
-        if (com.ribin.lumenplay.data.demo.DemoMode.active) return JellyfinAuth.WRONG_CREDENTIALS // debug demo: no network
+        if (DemoMode.active) return JellyfinAuth.WRONG_CREDENTIALS // debug demo: no network
         val url = _discovery.value.selected ?: return "Pick a Jellyfin server first."
         if (user.isBlank()) return "Enter your Jellyfin user name."
         val info = graph.jellyfinClient().publicInfo(url).getOrElse { return "No Jellyfin server answered at $url." }
@@ -306,8 +310,8 @@ class JellyfinConnect(private val graph: AppGraph, private val scope: CoroutineS
 /** "Use a password" sheet for Jellyfin (the same fields sheet as Emby), wording as in the web app. */
 object JellyfinPassword {
     fun fields() = listOf(
-        com.ribin.lumenplay.ui.settings.SheetField("User name", "user"),
-        com.ribin.lumenplay.ui.settings.SheetField("Password", "password", secret = true),
+        SheetField("User name", "user"),
+        SheetField("Password", "password", secret = true),
     )
 
     const val BUTTON = "Use a password"
@@ -328,15 +332,15 @@ fun plural(n: Int, one: String, many: String) = "$n ${if (n == 1) one else many}
  */
 object EmbyConnect {
     suspend fun connect(graph: AppGraph, address: String, user: String, password: String): String? {
-        if (com.ribin.lumenplay.data.demo.DemoMode.active) return "Demo mode: nothing is signed in." // debug demo: no network
+        if (DemoMode.active) return "Demo mode: nothing is signed in." // debug demo: no network
         val url = JellyfinConnect.normalize(address)
             ?: return "Enter the server address, e.g. 192.168.0.20:8096."
         if (user.isBlank()) return "Enter your Emby user name."
-        val auth = com.ribin.lumenplay.core.emby.EmbyAuth(graph.identity())
+        val auth = EmbyAuth(graph.identity())
         val server = auth.publicInfo(url).getOrElse { return "No Emby server answered at $url." }
         val session = auth.signIn(url, user.trim(), password).getOrElse { return it.message ?: "Emby sign-in failed." }
         graph.serverStore.save(
-            com.ribin.lumenplay.core.store.EmbyConfig(
+            EmbyConfig(
                 baseUrl = url, token = session.token, userId = session.userId, userName = session.userName,
                 serverId = session.serverId ?: server.id, serverName = server.name, avatarTag = session.avatarTag,
             ),
@@ -347,9 +351,9 @@ object EmbyConnect {
 
     /** The sign-in sheet's fields (address, user, password), pre-filled from [address] / [user]. */
     fun fields(address: String = "", user: String = "") = listOf(
-        com.ribin.lumenplay.ui.settings.SheetField("Server address", "192.168.0.20:8096", address),
-        com.ribin.lumenplay.ui.settings.SheetField("User name", "user", user),
-        com.ribin.lumenplay.ui.settings.SheetField("Password", "password", secret = true),
+        SheetField("Server address", "192.168.0.20:8096", address),
+        SheetField("User name", "user", user),
+        SheetField("Password", "password", secret = true),
     )
 
     const val TITLE = "Connect Emby"

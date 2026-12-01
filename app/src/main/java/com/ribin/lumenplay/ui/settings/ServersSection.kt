@@ -1,12 +1,19 @@
 package com.ribin.lumenplay.ui.settings
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.focusable
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextAlign
 import com.ribin.lumenplay.core.library.label
 import androidx.compose.foundation.layout.width
+import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.ui.components.SkeletonBlock
 import com.ribin.lumenplay.ui.components.SkeletonCircle
 import com.ribin.lumenplay.ui.components.SkeletonLine
@@ -50,7 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.model.SignedInUser
-import com.ribin.lumenplay.core.net.isPrivateHost
+import com.ribin.lumenplay.core.net.isLanHost
 import com.ribin.lumenplay.core.prefs.SettingsCatalog
 import com.ribin.lumenplay.core.prefs.SettingsSection
 import com.ribin.lumenplay.core.store.EmbyConfig
@@ -61,6 +68,7 @@ import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.settings.connect.CodeState
 import com.ribin.lumenplay.ui.settings.connect.CodeTiles
 import com.ribin.lumenplay.ui.settings.connect.Discovery
+import com.ribin.lumenplay.ui.settings.connect.EmbyConnect
 import com.ribin.lumenplay.ui.settings.connect.JellyfinPassword
 import com.ribin.lumenplay.ui.settings.connect.ServerChoice
 import com.ribin.lumenplay.ui.settings.connect.SuccessMark
@@ -70,6 +78,7 @@ import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import kotlinx.coroutines.delay
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import com.ribin.lumenplay.ui.theme.Motion
 
 private const val KEY_PLEX = "card.plex"
 private const val KEY_JF = "card.jellyfin"
@@ -87,17 +96,17 @@ fun tabKey(kind: ServerKind) = "tab.${kind.name.lowercase()}"
 @Composable
 private fun ServerTab(kind: ServerKind, selected: Boolean, status: Status, sub: String, modifier: Modifier, onFocus: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val fill by androidx.compose.animation.core.animateFloatAsState(if (focused) 1f else 0f, androidx.compose.animation.core.tween(110), label = "tabFill")
-    val scale by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.04f else 1f, com.ribin.lumenplay.ui.theme.Motion.springPress(), label = "tabScale")
+    val fill by animateFloatAsState(if (focused) 1f else 0f, tween(110), label = "tabFill")
+    val scale by animateFloatAsState(if (focused) 1.04f else 1f, Motion.springPress(), label = "tabScale")
     val shape = RoundedCornerShape(14.dp)
-    val fg = androidx.compose.ui.graphics.lerp(LumenColors.Text, LumenColors.OnLight, fill)
+    val fg = lerp(LumenColors.Text, LumenColors.OnLight, fill)
     val rim = if (selected) Color(0x66FFFFFF) else Color(0x14FFFFFF)
     Row(
         modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .height(52.dp)
-            .background(androidx.compose.ui.graphics.lerp(if (selected) Color(0x24FFFFFF) else Color(0x0FFFFFFF), Color.White, fill), shape)
-            .border(1.dp, androidx.compose.ui.graphics.lerp(rim, Color.White, fill), shape)
+            .background(lerp(if (selected) Color(0x24FFFFFF) else LumenColors.Card, Color.White, fill), shape)
+            .border(1.dp, lerp(rim, Color.White, fill), shape)
             .onFocusChanged { if (it.isFocused != focused) { focused = it.isFocused; if (it.isFocused) onFocus() } }
             .focusable()
             .padding(start = 12.dp, end = 16.dp),
@@ -227,9 +236,9 @@ private fun ColumnScope.EmbyCard(config: EmbyConfig?, health: ServerHealth?, rep
     val connect: () -> Unit = {
         openSheet(
             SheetRequest.Fields(
-                com.ribin.lumenplay.ui.settings.connect.EmbyConnect.TITLE,
-                com.ribin.lumenplay.ui.settings.connect.EmbyConnect.HINT,
-                com.ribin.lumenplay.ui.settings.connect.EmbyConnect.fields(config?.baseUrl.orEmpty(), config?.userName.orEmpty()),
+                EmbyConnect.TITLE,
+                EmbyConnect.HINT,
+                EmbyConnect.fields(config?.baseUrl.orEmpty(), config?.userName.orEmpty()),
                 "Connect",
             ) { v -> vm.connectEmby(v[0], v[1], v[2]) },
         )
@@ -298,7 +307,7 @@ private fun ColumnScope.ServerCardSkeleton() {
                 Spacer(Modifier.weight(1f))
                 SkeletonBlock(Modifier.width(listOf(120, 140, 64, 76)[i].dp).height(8.dp), radius = 4.dp)
             }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x0FFFFFFF)))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(LumenColors.Card))
         }
     }
     Spacer(Modifier.weight(1f))
@@ -333,7 +342,7 @@ private fun healthStatus(h: ServerHealth?): Pair<String, Status> = when {
 
 private fun address(url: String): String {
     val u = url.toHttpUrlOrNull() ?: return url
-    return "${u.host}:${u.port} · ${if (isPrivateHost(u.host)) "LAN" else "Remote"}"
+    return "${u.host}:${u.port} · ${if (isLanHost(u.host)) "LAN" else "Remote"}"
 }
 
 // ------------------------------------------------------------------------------ Plex
@@ -360,7 +369,7 @@ private fun ColumnScope.PlexCard(
     VSpace(14.dp)
     AnimatedContent(
         targetState = if (connected) "connected" else state::class.simpleName.orEmpty(),
-        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+        transitionSpec = { fadeIn(tween(Motion.T_DIM)) togetherWith fadeOut(tween(Motion.T_FAST)) },
         modifier = Modifier.weight(1f),
         label = "plexCard",
     ) { mode ->
@@ -449,7 +458,7 @@ private fun ColumnScope.JellyfinCard(
     VSpace(14.dp)
     AnimatedContent(
         targetState = if (connected) "connected" else if (state is CodeState.Success) "success" else "flow",
-        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+        transitionSpec = { fadeIn(tween(Motion.T_DIM)) togetherWith fadeOut(tween(Motion.T_FAST)) },
         modifier = Modifier.weight(1f),
         label = "jfCard",
     ) { mode ->
@@ -555,7 +564,7 @@ private fun ColumnScope.JellyfinFlow(
 private fun ColumnScope.ConnectedBody(
     kind: ServerKind,
     user: SignedInUser?,
-    server: com.ribin.lumenplay.core.model.Server,
+    server: Server,
     signedVia: String,
     serverName: String,
     url: String,
@@ -570,8 +579,8 @@ private fun ColumnScope.ConnectedBody(
 ) {
     // the info lines between the user row and the toggle aren't focusable: Down goes
     // straight to this card's toggle, then its buttons (never across to the other card)
-    val buttons = remember { androidx.compose.ui.focus.FocusRequester() }
-    val show = remember { androidx.compose.ui.focus.FocusRequester() }
+    val buttons = remember { FocusRequester() }
+    val show = remember { FocusRequester() }
     GlassRow(entryMod.focusProperties { down = show }, radius = 12.dp, minHeight = 50.dp, onFocus = onFocus, onClick = {}) {
         Avatar(server, kind, user, 32.dp)
         Column(Modifier.padding(start = 11.dp).weight(1f)) {
@@ -632,7 +641,7 @@ private fun InfoLine(label: String, value: String?) {
             if (value == null) SkeletonBlock(Modifier.width(64.dp).height(8.dp), radius = 4.dp)
             else Txt(value, LumenType.style(11.5.sp, FontWeight.SemiBold, LumenColors.Text2))
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x0FFFFFFF)))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(LumenColors.Card))
     }
 }
 
@@ -650,16 +659,16 @@ private fun RadioRow(c: ServerChoice, selected: Boolean, modifier: Modifier, onF
 
 @Composable
 private fun Instructions(pre: String, bold: String, post: String, center: Boolean = true) {
-    val text = androidx.compose.ui.text.buildAnnotatedString {
+    val text = buildAnnotatedString {
         append(pre)
-        pushStyle(androidx.compose.ui.text.SpanStyle(color = LumenColors.Text, fontWeight = FontWeight.Bold))
+        pushStyle(SpanStyle(color = LumenColors.Text, fontWeight = FontWeight.Bold))
         append(bold)
         pop()
         append(post)
     }
-    androidx.compose.foundation.text.BasicText(
+    BasicText(
         text,
-        style = SK.Body.copy(textAlign = if (center) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start),
+        style = SK.Body.copy(textAlign = if (center) TextAlign.Center else TextAlign.Start),
         modifier = Modifier.fillMaxWidth(),
         maxLines = 3,
     )

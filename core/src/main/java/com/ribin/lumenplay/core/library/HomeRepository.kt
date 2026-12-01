@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.withTimeoutOrNull
+import com.ribin.lumenplay.core.model.ServerKind
+import java.util.Collections
 
 /**
  * One step of a progressive Home load ([HomeRepository.loadProgressively]).
@@ -63,7 +65,7 @@ class HomeRepository(
         previous: HomeSnapshot? = null,
         rowReady: suspend (HomeRow) -> Unit = {},
     ): Flow<HomeProgress> = channelFlow {
-        val failed = java.util.Collections.synchronizedSet(LinkedHashSet<Server>())
+        val failed = Collections.synchronizedSet(LinkedHashSet<Server>())
 
         /** A call to [src]; null when it failed (the server joins [failed], and [rowFailed]). */
         suspend fun <T> call(src: LibrarySource, what: String, rowFailed: MutableSet<Server>? = null, block: suspend () -> Result<T>): T? {
@@ -88,7 +90,7 @@ class HomeRepository(
             // Continue Watching / Up Next need no library list: their shared call starts now
             val early = config.enabledKeys(emptyList())
             val wantWatching = HomeRowKeys.CONTINUE_WATCHING in early || HomeRowKeys.UP_NEXT in early
-            val watchingFailed = java.util.Collections.synchronizedSet(LinkedHashSet<Server>())
+            val watchingFailed = Collections.synchronizedSet(LinkedHashSet<Server>())
             val watching = sources.map { s ->
                 async { if (wantWatching) call(s, "watching", watchingFailed) { s.watching() } else null }
             }
@@ -110,7 +112,7 @@ class HomeRepository(
             /** A row's items; ok = false when every server asked failed (keep the old row then). */
             class Fetched(val items: List<MergedTitle>, val ok: Boolean)
             suspend fun <T> perSource(what: String, block: suspend (LibrarySource, MutableSet<Server>) -> T?): Pair<List<T?>, Boolean> {
-                val rowFailed = java.util.Collections.synchronizedSet(LinkedHashSet<Server>())
+                val rowFailed = Collections.synchronizedSet(LinkedHashSet<Server>())
                 val results = live.map { s -> async { block(s, rowFailed) } }.awaitAll()
                 return results to (live.isEmpty() || rowFailed.size < live.size)
             }
@@ -266,8 +268,8 @@ class HomeRepository(
     }
 }
 
-fun com.ribin.lumenplay.core.model.ServerKind.label(): String = when (this) {
-    com.ribin.lumenplay.core.model.ServerKind.PLEX -> "Plex"
-    com.ribin.lumenplay.core.model.ServerKind.JELLYFIN -> "Jellyfin"
-    com.ribin.lumenplay.core.model.ServerKind.EMBY -> "Emby"
+fun ServerKind.label(): String = when (this) {
+    ServerKind.PLEX -> "Plex"
+    ServerKind.JELLYFIN -> "Jellyfin"
+    ServerKind.EMBY -> "Emby"
 }

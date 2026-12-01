@@ -16,10 +16,11 @@ import { PlexApi } from "../api/plex";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { artUrl } from "../demo";
-import { loadHome, loadOptions, sourcesFor } from "../homeLoad";
+import { loadHome, loadOptions, sourcesFor, trackFailures } from "../homeLoad";
 import { isMobile, whenNear } from "../mobile/kit";
-import { applyHomeRows, BUILT_IN, enabledKeys, type RowSetting } from "../homeRows";
-import { dedupeKey, inLibrary, NOT_IN_LIBRARY, onAServer, type Row } from "../library";
+import { applyHomeRows, BUILT_IN, enabledKeys, K, type RowSetting } from "../homeRows";
+import { cardLook, spoilerArt, summaryHidden } from "../prefs";
+import { inLibrary, NOT_IN_LIBRARY, onAServer, sameTitle, type Row } from "../library";
 import { KIND_LABEL, progress, type MediaItem, type ServerKind } from "../model";
 import type { Action } from "../platform";
 import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, topNav } from "../ui/chrome";
@@ -29,7 +30,7 @@ import { Focus } from "../ui/focus";
 import { holdOk } from "../ui/hold";
 import { collectionScreen } from "./collection";
 import { detailsScreen } from "./details";
-import { playerScreen } from "./player";
+import { playItem } from "./playItem";
 import { settingsScreen } from "./settings";
 import { openTab } from "./tabs";
 
@@ -47,6 +48,8 @@ const cardTop = (cardH: number) => 60 + cardH * 0.05;
 const rowPitch = (cardH: number) => cardTop(cardH) + cardH + 36;
 
 const NEW_WINDOW_MS = 10 * 24 * 3_600_000;
+/** Every server failed: Home tries again this often. */
+const RETRY_MS = 30_000;
 
 export function homeScreen(app: App): Screen {
   const scale = cardScale(app);
@@ -66,6 +69,9 @@ export function homeScreen(app: App): Screen {
   const revealed = new Set<string>();
   let active = 0;
   let loading = false;
+  /** Every server failed on the last load (HomeViewModel `offline`). */
+  let offline = false;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let first = true;
   let alive = true;
 
@@ -98,7 +104,7 @@ export function homeScreen(app: App): Screen {
     else showDetails(hit.item, travel);
     if (colorTimer) clearTimeout(colorTimer);
     colorTimer = setTimeout(() => {
-      const art = cardArt(hit.item, hit.view.row.style === "landscape");
+      const art = cardArt(hit.item, rowLandscape(hit.view.row));
       void dominantColor(hit.item.key, artUrl(art, hit.view.cards[hit.i].offsetWidth * 1.1, hit.view.cards[hit.i].offsetHeight * 1.1), hit.item, app).then((c) => { if (focus.element === f) ambient.set(c); });
     }, 120);
   }
@@ -186,23 +192,26 @@ export function homeScreen(app: App): Screen {
     const greet = hour >= 5 && hour <= 11 ? "Good morning" : hour >= 12 && hour <= 16 ? "Good afternoon" : "Good evening";
     return h("div", { class: "details-content empty" },
       h("div", { class: "hero-title", text: loading ? "" : greet }),
-      h("div", { class: "hero-meta", text: loading ? "Loading your libraries…" : app.store.servers().length || app.demo ? "Nothing to show yet" : "Can't reach your server — retrying…" }));
+      h("div", { class: "hero-meta", text: loading ? "Loading your libraries…" : emptyHint(offline) }));
   }
 
   // ── rows ──────────────────────────────────────────────────────────────────────────────
   let nextTop = 0;
   /** Cards on screen, by what they show: a refresh reuses a card whose content didn't change. */
   let reuse: Record<string, HTMLElement> = {};
+  /** The Display → card settings the rows on screen were drawn with. */
+  let shownLook = "";
   const cardSig = (rowId: string, it: MediaItem, land: boolean, w: number, hh: number) =>
     [rowId, it.key, land ? 1 : 0, w, hh, it.title, it.seriesTitle, it.positionMs, it.durationMs, it.played ? 1 : 0, it.unwatched,
-      (it.alsoOn ?? []).join(","), cardArt(it, land), isNew(it) ? 1 : 0].join("|");
+      (it.alsoOn ?? []).join(","), cardArt(it, land), isNew(it) ? 1 : 0, cardLook().watchedBadges ? 1 : 0, spoilerArt(it, land) ? 1 : 0].join("|");
 
   /** Mobile mode: lazy-art observers of the rows on screen (dropped on a re-render). */
   let unobserve: Array<() => void> = [];
   function render(): void {
+    shownLook = lookKey();
     if (BROWSER_BUILD) { unobserve.forEach((u) => u()); unobserve = []; }
     reuse = {};
-    items.forEach((v, c) => { reuse[cardSig(v.view.row.id, v.item, v.view.row.style === "landscape" || v.view.row.id === "continue" || v.view.row.id === "upnext", v.view.widths[v.i], v.view.shownH)] = c; });
+    items.forEach((v, c) => { reuse[cardSig(v.view.row.id, v.item, rowLandscape(v.view.row), v.view.widths[v.i], v.view.shownH)] = c; });
     items.clear();
     clear(rowsInner);
     views = [];
@@ -228,7 +237,7 @@ export function homeScreen(app: App): Screen {
   function addRow(row: Row): void {
     const y = nextTop;
     const index = views.length;
-    const land = row.style === "landscape" || row.id === "continue" || row.id === "upnext";
+    const land = rowLandscape(row);
     const cardH = (land ? LAND_H : PORT_H) * scale;
     const cardW = Math.round(cardH * (land ? 16 / 9 : 2 / 3) * 10) / 10;
     // As on Android: the carousel's paddings leave the cards 2 dp less height than their
@@ -259,13 +268,21 @@ export function homeScreen(app: App): Screen {
     nextTop = y + rowPitch(cardH);
   }
 
+  /** A refresh asked for while a load runs (back from the player mid-load): one more after it. */
+  let reload: boolean | null = null;
   async function load(keepFocus: boolean): Promise<void> {
-    if (loading) return;
+    if (loading) { reload = !!reload || keepFocus; return; }
+    await loadOnce(keepFocus);
+    while (reload !== null && alive) { const k = reload; reload = null; await loadOnce(k); }
+  }
+
+  async function loadOnce(keepFocus: boolean): Promise<void> {
     loading = true;
     const settings = app.store.settings();
     const override = app.demo ? demoRowsParam() : null;
     const s = override ? { ...settings, homeRows: override } : settings;
-    const sources = sourcesFor(app);
+    const tracked = trackFailures(sourcesFor(app));
+    const sources = tracked.sources;
     const keys = enabledKeys(s.homeRows, { kinds: sources.map((x) => x.kind) });
     // first load: rows appear as they land; a refresh (back from the player) keeps the rows on
     // screen until the new ones are all in
@@ -287,11 +304,18 @@ export function homeScreen(app: App): Screen {
     } catch { next = []; }
     loading = false;
     if (!alive) return;
+    // every server failed (HomeViewModel `offline`): keep what is on screen, say so when Home is
+    // empty, and try again
+    offline = tracked.allFailed();
+    if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+    if (offline) retryTimer = setTimeout(() => { retryTimer = null; if (alive) void load(true); }, RETRY_MS);
     const final = applyHomeRows(next, s).filter((r) => r.items.length > 0);
+    if (!final.length && !rows.length) { shownKey = "\u0000"; showDetails(null, [0, 0]); } // the empty hint, now that loading is over
+    if (offline && rows.length) return;
     if (progressive && sameRows(final, rows)) return;
     // a refresh (back from Movies / Details / the player) that found nothing new leaves the rows
     // on screen as they are: no rebuild, so no artwork flashing back in
-    if (!progressive && sameHome(final, rows)) return;
+    if (!progressive && sameHome(final, rows) && lookKey() === shownLook) return; // (a Display setting changed: rebuild)
     const cur = focus.element ? items.get(focus.element) : undefined;
     const before = cur ? { key: cur.item.key, row: cur.view.row.id } : undefined;
     keepFocus = keepFocus || (progressive && !!before);
@@ -312,11 +336,9 @@ export function homeScreen(app: App): Screen {
 
   /** The title with every copy Home knows of (any row), this card's copy first: Details' version picker. */
   function withVersions(item: MediaItem): MediaItem {
-    const k = dedupeKey(item);
-    if (!k) return item;
     const all: MediaItem[] = [item];
     for (const r of rows) for (const it of r.items) for (const v of it.versions ?? [it]) {
-      if (dedupeKey(v) === k && all.every((x) => x.key !== v.key && x.kind !== v.kind)) all.push(v);
+      if (sameTitle(item, v) && all.every((x) => x.key !== v.key && x.kind !== v.kind)) all.push(v);
     }
     return all.length > 1 ? { ...item, versions: all, alsoOn: all.slice(1).map((v) => v.kind) } : item;
   }
@@ -327,15 +349,10 @@ export function homeScreen(app: App): Screen {
     else app.push(detailsScreen(app, withVersions(item), scale));
   }
 
-  async function play(item: MediaItem): Promise<void> {
+  async function play(item: MediaItem, startMs?: number): Promise<void> {
     // nothing to play on a collection or a Watchlist title in no library: open it instead
     if (!onAServer(item)) { open(item); return; }
-    let target: MediaItem | null = item;
-    if (item.type === "show" && !app.demo) {
-      const api = app.apis().find((a) => a.kind === item.kind);
-      target = api ? await api.firstEpisode(item).catch(() => null) : null;
-    }
-    if (target) app.push(playerScreen(app, target));
+    await playItem(app, item, routed, undefined, startMs);
   }
 
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -353,7 +370,7 @@ export function homeScreen(app: App): Screen {
     if (!it || menu) return false;
     menu = openCardMenu({
       app, host: el, item: it.item, place: "home", card: c,
-      play: (target) => { void play(target); },
+      play: (target, startMs) => { void play(target, startMs); },
       details: () => open(it.item),
       changed: () => { void load(true); },
       closed: () => { menu = null; },
@@ -428,6 +445,7 @@ export function homeScreen(app: App): Screen {
       if (detailsTimer) clearTimeout(detailsTimer);
       if (colorTimer) clearTimeout(colorTimer);
       if (noticeTimer) clearTimeout(noticeTimer);
+      if (retryTimer) clearTimeout(retryTimer);
     },
   };
   if (BROWSER_OR_TEST) routed.route = "";
@@ -447,14 +465,44 @@ export function card(item: MediaItem, row: string, land: boolean, w: number, hh:
     art, h("div", { class: "pc-scrim" }));
   // ask for the zoomed on-screen size, so the 1.1× card stays sharp
   const src = artUrl(cardArt(item, land), w * 1.1, hh * 1.1);
+  if (spoilerArt(item, land)) c.classList.add("pc-spoiler"); // Display → Blur unwatched episode images (styles.css)
   if (src && deferArt) c.setAttribute("data-art", src);
   else if (src) revealArt(art, src);
   if (isNew(item)) c.appendChild(h("div", { class: "pc-new", text: "NEW" }));
+  else if (cardLook().watchedBadges) { const b = watchedBadge(item); if (b) c.appendChild(b); }
   c.appendChild(h("div", { class: "pc-text" }, h("b", { text: cardTitle(item) }), sub(item, land) ? h("span", { text: sub(item, land) }) : null));
   c.appendChild(sourceBadges(item.kind, item.alsoOn ?? []));
   const p = progress(item);
   if (p > 0) c.appendChild(h("div", { class: "pc-clip" }, h("div", { class: "pc-bar" }, h("i", { style: `width:${(p * 100).toFixed(2)}%` }))));
   return c;
+}
+
+/**
+ * Watched tick / unwatched count, top-left (Marks.WatchedBadge, 13 dp; styles/browse.css). Every
+ * card() gets it unless Display → Watched badges is off. Null when there is nothing to badge.
+ */
+export function watchedBadge(item: MediaItem): HTMLElement | null {
+  if (!item.played && (item.unwatched ?? 0) > 0) {
+    const n = item.unwatched as number;
+    return h("div", { class: "pc-count", text: n > 99 ? "99+" : String(n) });
+  }
+  if (!item.played) return null;
+  const b = h("div", { class: "pc-watched" });
+  b.innerHTML = '<svg viewBox="0 0 26 26"><path d="M7 13.5L11.4 17.7L19.2 8.8"/></svg>';
+  return b;
+}
+
+/** Home with nothing to show (HomeScreen.EmptyDetails): every server failed, or simply empty. */
+export function emptyHint(offline: boolean): string {
+  return offline ? "Can't reach your server — retrying…" : "Nothing to show yet";
+}
+
+const lookKey = (): string => { const l = cardLook(); return [l.landscape, l.watchedBadges, l.blurUnwatched, l.hideSummaries].join(); };
+
+/** Library rows (not Continue Watching / Up Next) follow Display → Card artwork (HomeScreen.displayRows). */
+export function rowLandscape(row: Pick<Row, "id" | "style">): boolean {
+  if (row.style === "landscape" || row.id === K.CONTINUE || row.id === K.UP_NEXT) return true;
+  return cardLook().landscape;
 }
 
 /** A card made with deferred artwork starts loading it. */
@@ -555,7 +603,8 @@ export function detailsContent(item: MediaItem): HTMLElement {
     const tl = timeLeft(item);
     if (tl) meta.appendChild(h("span", { class: "left", text: tl }));
   }
-  const overview = (item.overview ?? "").replace(/\n/g, " ").trim();
+  // Display → Hide unwatched episode summaries (Format.summaryHidden)
+  const overview = summaryHidden(item) ? "" : (item.overview ?? "").replace(/\n/g, " ").trim();
   return h("div", { class: "details-content" }, src,
     h("div", { class: "hero-title", text: cardTitle(item) }), meta,
     overview ? h("div", { class: "hero-text", text: overview }) : null);

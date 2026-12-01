@@ -7,6 +7,7 @@ import com.ribin.lumenplay.core.prefs.HdrMode
 import com.ribin.lumenplay.core.prefs.PassthroughMode
 import com.ribin.lumenplay.core.prefs.PlaybackSettings
 import com.ribin.lumenplay.core.prefs.SubtitleSettings
+import java.util.Locale
 
 /** Everything the decision depends on. */
 data class DecisionInput(
@@ -293,7 +294,7 @@ object PlaybackDecider {
 
     const val DEFAULT_TRANSCODE_KBPS = 20_000
 
-    private fun mbps(kbps: Int) = if (kbps % 1000 == 0) "${kbps / 1000} Mbps" else "${"%.1f".format(java.util.Locale.US, kbps / 1000f)} Mbps"
+    private fun mbps(kbps: Int) = if (kbps % 1000 == 0) "${kbps / 1000} Mbps" else "${"%.1f".format(Locale.US, kbps / 1000f)} Mbps"
 
     fun label(codec: String?): String = when (codec) {
         null -> "This"

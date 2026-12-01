@@ -75,7 +75,7 @@ private fun switchTransform(animated: Boolean, dir: Int, line: Int, shift: Int, 
     val d = line * 30
     val towards = if (dir >= 0) -1 else 1 // right-hand pick → content moves left
     val enter = slideInHorizontally(tween(280, d, Motion.EaseOut)) { -towards * shift } + fadeIn(tween(220, d + 40, Motion.EaseOut))
-    val exit = slideOutHorizontally(tween(180, d, Motion.EaseIn)) { towards * shift } + fadeOut(tween(140, d, Motion.EaseIn))
+    val exit = slideOutHorizontally(tween(Motion.T_DIM, d, Motion.EaseIn)) { towards * shift } + fadeOut(tween(140, d, Motion.EaseIn))
     // no size animation: the line keeps the larger of both sizes for ~300 ms (no relayout per frame)
     return ContentTransform(enter, exit, sizeTransform = null)
 }
@@ -96,7 +96,7 @@ fun SwapChips(chips: List<String>, chip: @Composable (String) -> Unit) {
         key(label) {
             AnimatedVisibility(
                 visibleState = state,
-                enter = if (light) fadeIn(tween(140)) else scaleIn(tween(240, 60, Motion.EaseOut), initialScale = 0.7f) + fadeIn(tween(200, 60)),
+                enter = if (light) fadeIn(tween(140)) else scaleIn(tween(240, 60, Motion.EaseOut), initialScale = 0.7f) + fadeIn(tween(Motion.T_UI, 60)),
                 exit = if (light) fadeOut(tween(100)) else scaleOut(tween(160, easing = Motion.EaseIn), targetScale = 0.7f) + fadeOut(tween(140)),
             ) { chip(label) }
         }

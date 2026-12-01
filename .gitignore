@@ -23,3 +23,4 @@ dev.properties
 
 # demo video: local-only capture patch (never commit)
 mock/video/demo-server/demo-capture.patch
+design/screenshots/

@@ -64,7 +64,9 @@ Without it the player asks for the user's own key (Settings → Subtitles → On
 2. On the TV: install **Developer Mode** from the LG Content Store, sign in with an LG developer
    account, turn on Dev Mode + Key Server (the session lasts ~50 h, then renew in the app).
 3. `ares-setup-device` (add the TV's IP, passphrase from the Dev Mode app).
-4. `cd tv/web && npm run package:webos` → `tv/build/com.ribin.lumenplay_0.1.0_all.ipk`
+4. `cd tv/web && npm run package:webos` → `tv/build/com.ribin.lumenplay_0.1.0_all.ipk` (the version
+   is `tv/web/package.json`'s, the one source: the packaging script writes it into `appinfo.json` /
+   `config.xml`, and the release workflow sets it from the git tag)
 5. `ares-install -d <tv> tv/build/com.ribin.lumenplay_0.1.0_all.ipk && ares-launch -d <tv> com.ribin.lumenplay`
 
 **Samsung (Tizen 5+, 2019 TVs on):**

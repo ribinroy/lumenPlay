@@ -10,7 +10,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
+import com.ribin.lumenplay.ui.theme.LumenTokens
 
 /**
  * One APK, two layouts (like VLC / Plex, and like the web app's phone mode): the TV layout
@@ -52,9 +52,11 @@ enum class FormFactor { TV, PHONE;
 }
 
 /**
- * Phone / tablet sizes, from the TV's own card geometry (PosterCard: landscape 114 dp tall 16:9,
- * poster 125 dp tall 2:3) scaled for touch: ×1.15 for landscape cards, ×1.3 for posters on a
- * phone (so the TV's card text — also ×1.3 — keeps its proportion), ×1.45 / ×1.6 on a tablet.
+ * Phone / tablet sizes (design/tokens.json `phone`, generated into LumenTokens.Phone), from the
+ * TV's own card geometry (PosterCard: landscape 114 dp tall 16:9, poster 125 dp tall 2:3) scaled
+ * for touch: ×1.15 for landscape cards, ×1.3 for posters on a phone (so the TV's card text — also
+ * ×1.3 — keeps its proportion), ×1.45 / ×1.6 on a tablet; a phone held upright shows posters at
+ * the 2-column grid's width. The web app's mobile mode uses the same tokens.
  * Phone = short side < 600 dp. Pure ([of]): JVM-tested.
  */
 @Immutable
@@ -73,32 +75,32 @@ data class Dims(
     val backdropH: Dp,
 ) {
     companion object {
-        const val PHONE_MAX_SHORT = 600
-        private const val TV_LAND_H = 114f
-        private const val TV_POSTER_H = 125f
+        const val PHONE_MAX_SHORT = LumenTokens.Phone.MaxShortSide
         /** Poster width on a phone held upright (= the grid's minimum cell, [gridColumns]). */
-        const val PHONE_POSTER_W = 160f
+        val PHONE_POSTER_W = LumenTokens.Phone.Portrait.posterW.value
 
         fun of(widthDp: Int, heightDp: Int): Dims {
             val tablet = minOf(widthDp, heightDp) >= PHONE_MAX_SHORT
             val landscape = widthDp > heightDp
-            val kl = if (tablet) 1.45f else 1.15f
-            val kp = if (tablet) 1.6f else 1.3f
-            val landH = Math.round(TV_LAND_H * kl).toFloat()
-            // a phone held upright: posters at about the 2-column grid's width — two plus a peek
-            // of the next in a rail (the TV's 125 dp ×1.3 showed three across, too small)
-            val posterH = if (!tablet && !landscape) PHONE_POSTER_W * 1.5f else Math.round(TV_POSTER_H * kp).toFloat()
+            val t = with(LumenTokens.Phone) {
+                when {
+                    tablet && landscape -> TabletLandscape
+                    tablet -> Tablet
+                    landscape -> Landscape
+                    else -> Portrait
+                }
+            }
             return Dims(
                 tablet = tablet,
                 landscape = landscape,
-                gutter = if (tablet) 32.dp else if (landscape) 24.dp else 18.dp,
-                cardGap = if (tablet) 16.dp else 12.dp,
-                posterW = Math.round(posterH * 2f / 3f).toFloat().dp,
-                posterH = posterH.dp,
-                landW = Math.round(landH * 16f / 9f).toFloat().dp,
-                landH = landH.dp,
+                gutter = t.gutter,
+                cardGap = t.cardGap,
+                posterW = t.posterW,
+                posterH = t.posterH,
+                landW = t.landW,
+                landH = t.landH,
                 heroOverview = !(landscape && !tablet),
-                backdropH = when { tablet && landscape -> 420.dp; tablet -> 480.dp; landscape -> 300.dp; else -> 320.dp },
+                backdropH = t.backdropH,
             )
         }
     }

@@ -4,8 +4,8 @@
    Classes on <html> (src/mobile/mode.ts):
      .m            mobile mode on (touch device with a short side < 1050 px, or a window < 760 px,
                    or ?mobile=1)
-     .m-phone      short side < 600 px  → bottom tab bar
-     .m-tablet     otherwise            → compact top nav
+     .m-phone      short side < 600 px
+     .m-tablet     otherwise            (both: the bottom tab bar, like Android)
      .m-portrait / .m-landscape
      .m-kbd        a hardware keyboard is in use (the TV focus look comes back)
      .m-can-back   the Back button is shown (pushed screen, sheet or menu)
@@ -15,30 +15,29 @@
    with !important where a screen keeps using it. */
 
 html.m {
-  --m-gutter: 16px;
+  /* sizes: Android's phone / tablet Dims via the generated tokens (styles/tokens.css --tok-m-*) */
+  --m-gutter: var(--tok-m-gutter);
   --m-safe-t: env(safe-area-inset-top, 0px);
   --m-safe-b: env(safe-area-inset-bottom, 0px);
   --m-safe-l: env(safe-area-inset-left, 0px);
   --m-safe-r: env(safe-area-inset-right, 0px);
   --m-head: 56px;                 /* the header band under the status bar */
   --m-top: calc(var(--m-safe-t) + var(--m-head));   /* where page content starts */
-  --m-tabbar: 0px;                /* the bottom tab bar's height (phones set it below) */
+  --m-tabbar: var(--tok-m-tabbar); /* the bottom tab bar's height (Android TAB_BAR_H) */
   --m-bottom: calc(var(--m-safe-b) + var(--m-tabbar)); /* keep page content clear of it */
   --m-radius: 14px;
   /* card sizes (Home rails, grids): portrait poster 2:3, landscape 16:9 */
-  --m-pw: 112px; --m-ph: 168px;
-  --m-lw: 232px; --m-lh: 130px;
-  --m-card-gap: 12px;
+  --m-pw: var(--tok-m-pw); --m-ph: var(--tok-m-ph);
+  --m-lw: var(--tok-m-lw); --m-lh: var(--tok-m-lh);
+  --m-card-gap: var(--tok-m-card-gap);
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   -webkit-touch-callout: none;
 }
-html.m-tablet { --m-gutter: 28px; --m-head: 64px; --m-pw: 144px; --m-ph: 216px; --m-lw: 296px; --m-lh: 166px; --m-card-gap: 16px; }
-html.m-phone.m-landscape { --m-head: 48px; --m-pw: 104px; --m-ph: 156px; --m-lw: 208px; --m-lh: 117px; }
-html.m-phone { --m-tabbar: 58px; }
-html.m-phone.m-landscape { --m-tabbar: 48px; }
-/* landscape phones: the notch sits left or right */
-html.m.m-landscape { --m-gutter: calc(16px + max(var(--m-safe-l), var(--m-safe-r))); }
+html.m-tablet { --m-head: 64px; }
+html.m-phone.m-landscape { --m-head: 48px; }
+/* landscape: the notch sits left or right */
+html.m.m-landscape { --m-gutter: calc(var(--tok-m-gutter) + max(var(--m-safe-l), var(--m-safe-r))); }
 
 /* ── the stage: fills the viewport, no scaling (main.ts fit() steps aside) ── */
 html.m, html.m body { height: 100%; overscroll-behavior: none; }
@@ -61,7 +60,7 @@ html.m .amb-vignette { width: 100%; height: 100%; background: radial-gradient(12
 html.m .hdr-logo { position: fixed; left: calc(var(--m-gutter) - 4px); top: calc(var(--m-safe-t) + (var(--m-head) - 44px) / 2); width: 44px; height: 44px; padding: 6px; z-index: 30; }
 html.m .hdr-logo-svg { width: 32px; height: 32px; }
 html.m .hdr-logo::before { content: ""; position: fixed; left: 0; right: 0; top: 0; height: calc(var(--m-top) + 16px); z-index: -1; pointer-events: none;
-  background: linear-gradient(180deg, rgba(5, 7, 13, .94) 0, rgba(5, 7, 13, .82) 65%, rgba(5, 7, 13, 0) 100%); }
+  background: linear-gradient(180deg, rgba(var(--c-bg-rgb), .94) 0, rgba(var(--c-bg-rgb), .82) 65%, rgba(var(--c-bg-rgb), 0) 100%); }
 html.m .hdr-status { position: fixed; right: var(--m-gutter); top: calc(var(--m-safe-t) + (var(--m-head) - 32px) / 2); height: 32px; z-index: 31; }
 html.m .hdr-status > * + * { margin-left: 12px; }
 html.m .hdr-users > * + * { margin-left: 4px; }
@@ -82,22 +81,17 @@ html.m.m-can-back .m-back { display: flex; position: fixed; left: calc(var(--m-g
 html.m .m-back:active { transform: scale(.92); }
 html.m .m-back svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 
-/* ── top nav → bottom tab bar on phones, compact pills on tablets ── */
+/* ── top nav → bottom tab bar on phones and tablets (Android PhoneTabs.kt) ── */
 html.m .topnav { position: fixed; z-index: 40; pointer-events: auto; }
-html.m .nav-pill { height: 44px; padding: 0 16px; border-radius: 22px; font-size: 15px; }
-html.m .nav-icon { width: 22px; height: 22px; }
-html.m .nav-dot { bottom: -6px; width: 5px; height: 5px; margin-left: -2.5px; }
-html.m-tablet .topnav { left: 0; right: 0; top: calc(var(--m-safe-t) + (var(--m-head) - 44px) / 2); height: 44px; pointer-events: none; }
-html.m-tablet .topnav > * { pointer-events: auto; }
-html.m-phone .topnav { left: 0; right: 0; top: auto; bottom: 0; height: var(--m-bottom); padding: 0 var(--m-safe-r) var(--m-safe-b) var(--m-safe-l); align-items: stretch;
+html.m .topnav { left: 0; right: 0; top: auto; bottom: 0; height: var(--m-bottom); padding: 0 var(--m-safe-r) var(--m-safe-b) var(--m-safe-l); align-items: stretch;
   background: #090c13; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08); }
-html.m-phone .topnav > * + * { margin-left: 0; }
-html.m-phone .nav-pill { flex: 1; height: auto; padding: 0; border-radius: 0; font-size: 13px; font-weight: 700; letter-spacing: .3px; }
-html.m-phone .nav-icon { width: 24px; height: 24px; }
-html.m-phone .nav-dot { top: 6px; bottom: auto; }
-html.m-phone .nav-pill.active { color: #fff; }
+html.m .topnav > * + * { margin-left: 0; }
+html.m .nav-pill { flex: 1; height: auto; padding: 0; border-radius: 0; font-size: 13px; font-weight: 700; letter-spacing: .3px; }
+html.m .nav-icon { width: 24px; height: 24px; }
+html.m .nav-dot { top: 6px; bottom: auto; width: 5px; height: 5px; margin-left: -2.5px; }
+html.m .nav-pill.active { color: #fff; }
 /* touch: no TV focus look on the tabs (the active one is white + dot); keyboards keep it */
-html.m:not(.m-kbd) .nav-pill.focused { background: transparent; color: rgba(238, 241, 246, .48); transform: none; }
+html.m:not(.m-kbd) .nav-pill.focused { background: transparent; color: rgba(var(--c-text2-rgb), .48); transform: none; }
 html.m:not(.m-kbd) .nav-pill.focused.active { color: #fff; }
 html.m:not(.m-kbd) .nav-pill.focused .nav-dot { opacity: 1; }
 html.m .nav-pill:active { opacity: .6; }
@@ -105,7 +99,7 @@ html.m .nav-pill:active { opacity: .6; }
 /* ── card long-press menu (ui/cardMenu.ts) → bottom sheet ── */
 html.m .cmenu-layer, html.m .cmenu-scrim { position: fixed; left: 0; top: 0; width: 100%; height: 100%; }
 html.m .cmenu { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-width: 560px; margin: 0 auto; padding: 10px 12px calc(12px + var(--m-safe-b)); border-radius: 22px 22px 0 0; transform: translateY(100%);
-  transition: opacity .2s cubic-bezier(.22, 1, .36, 1), transform .26s cubic-bezier(.22, 1, .36, 1); }
+  transition: opacity var(--d-ui) var(--ease-out), transform .26s var(--ease-out); }
 html.m .cmenu::before { content: ""; display: block; width: 40px; height: 4px; margin: 0 auto 12px; border-radius: 2px; background: rgba(255, 255, 255, .22); }
 html.m .cmenu-layer.in .cmenu { transform: none; }
 html.m .cmenu-head { padding: 0 8px 12px; }
@@ -116,13 +110,13 @@ html.m .cmenu-titles span { font-size: 14px; }
 html.m .cmenu-row { height: 52px; padding: 0 14px; border-radius: 14px; }
 html.m .cmenu-label { font-size: 16px; }
 html.m .cmenu-hint { font-size: 14px; }
-html.m:not(.m-kbd) .cmenu-row.focused { background: transparent; color: #e6eaf2; }
+html.m:not(.m-kbd) .cmenu-row.focused { background: transparent; color: var(--c-button); }
 html.m .cmenu-row:active { background: rgba(255, 255, 255, .12); }
 
 /* ── option picker (ui/optionSheet.ts: Sort, Genre…) → bottom sheet, the list scrolls by touch ── */
 html.m .osheet-layer, html.m .osheet-scrim { position: fixed; left: 0; top: 0; width: 100%; height: 100%; }
 html.m .osheet { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-width: 560px; margin: 0 auto; padding: 16px 12px calc(12px + var(--m-safe-b)); border-radius: 22px 22px 0 0; transform: translateY(100%);
-  transition: opacity .2s cubic-bezier(.22, 1, .36, 1), transform .26s cubic-bezier(.22, 1, .36, 1); }
+  transition: opacity var(--d-ui) var(--ease-out), transform .26s var(--ease-out); }
 html.m .osheet-layer.in .osheet { transform: none; }
 html.m .osheet-title { padding: 0 0 10px 12px; font-size: 18px; }
 html.m .osheet-clip { height: auto !important; max-height: 60vh; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; border-radius: 14px; }
@@ -131,7 +125,7 @@ html.m .osheet-row { height: 50px; padding: 0 14px; border-radius: 14px; font-si
 html.m .osheet-row span { padding-right: 36px; }
 html.m .osheet-check { right: 14px; top: 14px; width: 22px; height: 22px; }
 html.m .osheet-check-glyph { width: 13px; height: 13px; }
-html.m:not(.m-kbd) .osheet-row.focused { background: transparent; color: #e6eaf2; }
+html.m:not(.m-kbd) .osheet-row.focused { background: transparent; color: var(--c-button); }
 html.m:not(.m-kbd) .osheet-row.focused .osheet-check { background: var(--accent); color: var(--on-light); }
 html.m .osheet-row:active { background: rgba(255, 255, 255, .12); }
 
@@ -159,7 +153,7 @@ html.m .sheet-error, html.m .sheet-hint { margin-top: 14px; font-size: 14px; lin
 html.m .pill-btn { height: 44px; padding: 0 20px; border-radius: 14px; font-size: 15px; }
 html.m .lumen-btn { height: 48px; padding: 0 22px; border-radius: 14px; font-size: 16px; }
 html.m:not(.m-kbd) .glass-row.focused { background: rgba(255, 255, 255, .04); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .07); transform: none; }
-html.m:not(.m-kbd) .glass-row.selected.focused { background: rgba(143, 185, 255, .10); box-shadow: inset 0 0 0 2px rgba(143, 185, 255, .6); }
+html.m:not(.m-kbd) .glass-row.selected.focused { background: rgba(var(--c-accent-rgb), .10); box-shadow: inset 0 0 0 2px rgba(var(--c-accent-rgb), .6); }
 html.m .glass-row:active { background: rgba(255, 255, 255, .12); }
 html.m:not(.m-kbd) .pill-btn.focused:not(.primary) { background: rgba(255, 255, 255, .08); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .10); color: var(--accent); }
 html.m:not(.m-kbd) .pill-btn.focused, html.m:not(.m-kbd) .lumen-btn.focused { transform: none; }
@@ -171,6 +165,6 @@ html.m .sheet-layer { z-index: 50; }
 /* Launch intro (launchIntro.ts): the TV overlay is a scaled 1920×1080 box; on a phone it covers
    the whole screen instead, the mark centred at a phone size (Home loads hidden underneath). */
 html.m .intro { position: fixed; left: 0; top: 0; right: 0; bottom: 0; width: auto; height: auto; transform: none !important;
-  background: #05070d radial-gradient(circle 60vmax at 50% 50%, #141b33, #05070d); }
+  background: var(--c-bg) radial-gradient(circle 60vmax at 50% 50%, #141b33, var(--c-bg)); }
 html.m .intro-mark { left: 50%; top: 50%; margin: -150px 0 0 -150px; transform: scale(.5); }
 html.m-tablet .intro-mark { transform: scale(.7); }

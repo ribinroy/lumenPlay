@@ -194,6 +194,28 @@ export async function loadCollection(sources: HomeSource[], collection: MediaIte
   return res.every((r) => r === null) ? null : collectionTitles(res.map((r) => r ?? []));
 }
 
+const TRACKED: Array<keyof HomeSource> = ["libraries", "watching", "recentlyAdded", "libraryItems", "genres", "genreItems", "collections", "favourites"];
+
+/**
+ * [sources] wrapped to tell whether every server failed (HomeViewModel's `offline`: Android's
+ * "Can't reach your server — retrying…"). A server counts as failed when its requests failed
+ * and none succeeded; the Watchlist (plex.tv) never counts against a server.
+ */
+export function trackFailures(sources: HomeSource[]): { sources: HomeSource[]; allFailed(): boolean } {
+  const stats = sources.map(() => ({ ok: 0, failed: 0 }));
+  const wrapped = sources.map((s, i) => {
+    const w = Object.create(s) as Record<string, unknown>;
+    for (const m of TRACKED) {
+      const f = (s as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)[m];
+      w[m] = (...args: unknown[]) => f.apply(s, args).then(
+        (v) => { stats[i].ok++; return v; },
+        (e) => { stats[i].failed++; throw e; });
+    }
+    return w as unknown as HomeSource;
+  });
+  return { sources: wrapped, allFailed: () => stats.length > 0 && stats.every((x) => x.failed > 0 && x.ok === 0) };
+}
+
 /** The app's sources: the demo servers in `?demo`, else the shown servers. */
 export function sourcesFor(app: App): HomeSource[] {
   return app.demo ? demoSources() : app.apis().map(sourceOf);

@@ -1,0 +1,145 @@
+/**
+ * Playback policies ported from :core (PlaybackPolicies.kt ResumePolicy / SeekRamp,
+ * ResumeBook.record, VersionRanking.kt). Pure; spec/cases/resume.json, seek-ramp.json and
+ * version-ranking.json bind them to Android.
+ */
+import type { MediaInfo, MediaItem, ServerSubtitle } from "./model";
+import { isImageCodec } from "./trackPicker";
+import type { ResumeMode } from "./prefs";
+
+// ── resume ──────────────────────────────────────────────────────────────────────────────
+
+/** Positions closer than this to the start are not worth resuming. */
+export const MIN_RESUME_MS = 10_000;
+/** ResumeBook: stopping at ≥ 90 % of the runtime counts as finished. */
+export const FINISHED_FRACTION = 0.9;
+/** ResumeBook: a stop under 15 s counts as "not started". */
+export const MIN_POSITION_MS = 15_000;
+
+/** Where playback starts: a position, or ask "Resume from X / Start from the beginning" first. */
+export type StartDecision = { at: number } | { ask: number };
+
+/** The saved position if it is worth resuming (not ~0, not in the last 5 % / 30 s); else null. */
+export function resumable(savedMs: number, durationMs: number | null | undefined): number | null {
+  if (savedMs < MIN_RESUME_MS) return null;
+  if (durationMs == null || durationMs <= 0) return savedMs;
+  if (savedMs >= durationMs - 30_000 || savedMs >= Math.floor(durationMs * 95 / 100)) return null;
+  return savedMs;
+}
+
+/**
+ * ResumePolicy.start: [requestedMs] ≥ 0 is an explicit position (the caller chose Resume or
+ * Play from start; at the very end it starts over); -1 applies Settings → Resume to [savedMs].
+ */
+export function startDecision(requestedMs: number, savedMs: number, durationMs: number | null | undefined, mode: ResumeMode): StartDecision {
+  if (requestedMs >= 0) {
+    if (durationMs != null && durationMs > 0 && requestedMs >= durationMs - 5_000) return { at: 0 };
+    return { at: Math.max(0, requestedMs) };
+  }
+  const r = resumable(savedMs, durationMs);
+  if (r === null) return { at: 0 };
+  return mode === "resume" ? { at: r } : mode === "start" ? { at: 0 } : { ask: r };
+}
+
+/** ResumeBook.record: what a stop at [positionMs] leaves behind (finished → position 0). */
+export function stopState(positionMs: number, durationMs: number | null | undefined, ended: boolean): { finished: boolean; positionMs: number } {
+  const d = durationMs != null && durationMs > 0 ? durationMs : null;
+  const finished = ended || (d !== null && positionMs >= d * FINISHED_FRACTION);
+  return { finished, positionMs: finished || positionMs < MIN_POSITION_MS ? 0 : positionMs };
+}
+
+// ── held seek ───────────────────────────────────────────────────────────────────────────
+
+export const RAMP_AFTER_MS = 600;
+const DOUBLING_MS = 1_250;
+const RAMP_START_MS = 30_000;
+const MIN_CAP_MS = 5 * 60_000;
+const NO_DURATION_CAP_MS = 10 * 60_000;
+
+/**
+ * SeekRamp.stepMs: held seek keys step by the user's setting for the first [RAMP_AFTER_MS], then
+ * from 30 s doubling every 1.25 s, capped at a twelfth of the title (≥ 5 min; 10 min without a
+ * runtime). Steps of 30 s and more are whole 10 s.
+ */
+export function seekStepMs(baseMs: number, heldMs: number, durationMs: number): number {
+  if (heldMs < RAMP_AFTER_MS) return baseMs;
+  const ramp = Math.trunc(RAMP_START_MS * Math.pow(2, (heldMs - RAMP_AFTER_MS) / DOUBLING_MS));
+  const cap = Math.max(durationMs > 0 ? Math.max(MIN_CAP_MS, Math.floor(durationMs / 12)) : NO_DURATION_CAP_MS, baseMs);
+  const step = Math.min(Math.max(ramp, baseMs), cap);
+  return step >= 30_000 ? Math.floor(step / 10_000) * 10_000 : step;
+}
+
+// ── quality caps (PlaybackDecider.capProblems) ───────────────────────────────────────────
+
+const mbps = (kbps: number): string => (kbps % 1000 === 0 ? `${kbps / 1000} Mbps` : `${(kbps / 1000).toFixed(1)} Mbps`);
+
+/**
+ * Why the quality caps (Settings → Playback: Home network / Remote quality, Max resolution)
+ * rule out direct play of [media]: its bitrate over the cap, its height over the cap (+8 px of
+ * slack for 1088-line files). Android then converts on the server instead (PlaybackDecider).
+ */
+export function capProblems(media: MediaInfo | undefined, caps: { maxKbps: number | null; maxHeight: number | null }): string[] {
+  const out: string[] = [];
+  const br = media?.bitrateKbps, h = media?.height;
+  if (caps.maxKbps != null && br != null && br > caps.maxKbps) out.push(`Over ${mbps(caps.maxKbps)} limit`);
+  if (caps.maxHeight != null && h != null && h > caps.maxHeight + 8) out.push(`Over ${caps.maxHeight}p limit`);
+  return out;
+}
+
+// ── subtitles drawn by the server (PlaybackDecider.needsBurn) ───────────────────────────
+
+export type BurnInPolicy = "auto" | "image" | "complex" | "always";
+
+/**
+ * Whether the server must burn [s] into the picture: by Settings → Burn in subtitles (always /
+ * image formats + styled ASS / SSA / image formats only), else when this TV can't draw it — the
+ * web app draws only text, so picture formats (PGS, VobSub, DVB) are always burned (Android's
+ * ExoPlayer can draw PGS from an MKV itself; a TV browser can't).
+ */
+export function needsBurn(s: ServerSubtitle | null | undefined, policy: BurnInPolicy): boolean {
+  if (!s) return false;
+  const image = isImageCodec(s.codec);
+  const styled = /^(ass|ssa)$/i.test(s.codec);
+  if (policy === "always") return true;
+  if (policy === "complex" && (image || styled)) return true;
+  return image;
+}
+
+// ── versions ────────────────────────────────────────────────────────────────────────────
+
+/** VersionRanking.score: resolution, then HDR, then audio, then file size in 0.1 GB steps. */
+export function versionScore(v: MediaInfo | null | undefined): number {
+  if (!v) return 0;
+  const r = v.resolution == null ? null : v.resolution.toLowerCase();
+  const res = r === "4k" || r === "2160p" ? 4 : r === "1080p" || r === "1080" ? 3 : r === "720p" || r === "720" ? 2 : r === null ? 0 : 1;
+  const hdr = v.hdr == null ? 0 : v.hdr === "DV" || v.hdr === "Dolby Vision" ? 3 : v.hdr === "HDR10+" || v.hdr === "HDR10" ? 2 : 1;
+  const audio = v.audio === "Atmos" ? 4 : v.audio === "7.1" ? 3 : v.audio === "5.1" ? 2 : v.audio == null ? 0 : 1;
+  const gb = Math.min(Math.floor((v.sizeBytes ?? 0) / 100_000_000), 9_999);
+  return ((res * 10 + hdr) * 10 + audio) * 10_000 + gb;
+}
+
+/** The remembered-server value for a copy, as Android stores it ("PLEX:<machineId>"). */
+export const serverChoiceKey = (i: MediaItem): string => `${i.kind.toUpperCase()}:${i.serverId}`;
+
+/** VersionRanking.pick: the remembered server's copy, else the best one (ties → the first). */
+export function pickVersion(versions: MediaItem[], rememberedServer: string | null | undefined): number {
+  if (!versions.length) return 0;
+  if (rememberedServer) {
+    for (let i = 0; i < versions.length; i++) if (serverChoiceKey(versions[i]) === rememberedServer) return i;
+  }
+  let best = 0;
+  let bestScore = versionScore(versions[0].media);
+  for (let i = 1; i < versions.length; i++) {
+    const sc = versionScore(versions[i].media);
+    if (sc > bestScore) { best = i; bestScore = sc; }
+  }
+  return best;
+}
+
+/** VersionRanking.titleKey: a title's identity across servers, for remembering the choice. */
+export function versionTitleKey(versions: MediaItem[]): string | null {
+  const withIds = versions.filter((v) => !!(v.providerIds && (v.providerIds.imdb || v.providerIds.tmdb || v.providerIds.tvdb)))[0];
+  if (!withIds) return versions.length ? versions[0].key : null;
+  const p = withIds.providerIds;
+  return p.imdb ? `imdb:${p.imdb}` : p.tmdb ? `tmdb:${p.tmdb}` : `tvdb:${p.tvdb}`;
+}

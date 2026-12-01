@@ -6,6 +6,7 @@ import com.ribin.lumenplay.BuildConfig
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.profiles.ProfileScope
 import com.ribin.lumenplay.core.resume.ResumeBook
+import com.ribin.lumenplay.core.resume.ResumeEntry
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -94,7 +95,7 @@ class ResumeStore(context: Context, private val scope: CoroutineScope) {
     }
 
     /** Drop the records [drop] matches (the item was just marked watched / unwatched on its server). */
-    fun forget(drop: (com.ribin.lumenplay.core.resume.ResumeEntry) -> Boolean) {
+    fun forget(drop: (ResumeEntry) -> Boolean) {
         val before = _book.value
         _book.update { it.removeWhere(drop) }
         if (_book.value !== before) schedule()

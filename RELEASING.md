@@ -19,14 +19,32 @@ from the tag (`vMAJOR.MINOR.PATCH` → code `MAJOR·10000 + MINOR·100 + PATCH`;
 ≤ 99; malformed tags fail), runs the :core unit tests, builds the R8-minified release APK
 signed with the release key and publishes `lumenplay-<version>.apk` as this repo's GitHub
 Release (with the workflow's own `GITHUB_TOKEN`; only that job can write).
-When the tagged commit contains the TV web app (`tv/web`), the same job then runs its tests,
-builds the LG webOS package and attaches `lumenplay-<version>-lg-webos.ipk` to that release
+The keystore is decoded only for the Gradle step and deleted as soon as it exits.
+When the tagged commit contains the TV web app (`tv/web`), a separate job (`webos-ipk`, on a
+fresh runner that never sees the keystore) then runs its tests, builds the LG webOS package
+and attaches `lumenplay-<version>-lg-webos.ipk` to that release
 (install with Developer Mode: `ares-install -d <tv> lumenplay-<version>-lg-webos.ipk`).
 Every push to `main` also builds a debug APK as a workflow artifact (no secrets needed).
 
 Optionally keep [`version.properties`](version.properties) ≈ the latest tag so local builds
-report it. Local builds (debug and release) are signed with the release key when
-`app/keystore/signing.properties` exists, so `adb install -r` upgrades in place.
+report it.
+
+### Debug builds are signed with the release key (on purpose)
+
+When `app/keystore/signing.properties` (or the `LUMEN_*` signing variables) points at the
+keystore, **local debug builds are signed with the release key too**, not the debug key
+(`app/build.gradle.kts`, debug build type). Why: the test device runs the release build, and
+Android only installs an update signed by the same key, so a debug-key APK would force an
+uninstall, wiping the server sign-ins and settings. With the same key, `adb install -r` of a
+dev build upgrades in place, and back again.
+
+What that means:
+- A debug APK built on a machine with the keystore is a fully trusted LumenPlay as far as
+  Android, the in-app updater and LumenTV's server link (which pins this key) are concerned,
+  though it carries debug-only extras (dev logs, demo mode, any `dev.properties` Plex token).
+  Never hand such an APK out or attach it anywhere; only CI's tagged release APK is published.
+- CI's debug builds (PRs, the `main` artifact) never have the keystore and use the debug key.
+- Without the keystore, debug builds use the debug key and can't replace a release install.
 
 ## Keystore
 

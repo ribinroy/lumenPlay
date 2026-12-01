@@ -29,7 +29,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,6 +59,7 @@ import com.ribin.lumenplay.ui.components.isSelectKey
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
+import com.ribin.lumenplay.ui.components.requestWhenAttached
 
 /**
  * A filter / sort pill (§8 "pills"): glass at rest, accent-tinted when [selected]; focus →
@@ -83,7 +83,7 @@ fun FilterChip(
     val keys = remember { SelectKeyState() }
     val scale = remember { Animatable(1f) }
     LaunchedEffect(focused, pressed) {
-        if (pressed) scale.animateTo(0.96f, tween(70)) else scale.animateTo(if (focused) 1.06f else 1f, Motion.springPress())
+        if (pressed) scale.animateTo(0.96f, tween(Motion.T_PRESS)) else scale.animateTo(if (focused) 1.06f else 1f, Motion.springPress())
     }
     val fill by animateFloatAsState(if (focused) 1f else 0f, tween(110), label = "chipFill")
     val fg by animateColorAsState(
@@ -95,7 +95,7 @@ fun FilterChip(
         tween(110), label = "chipFg",
     )
     val shape = RoundedCornerShape(99.dp)
-    val restBg = if (selected) Color(0x268FB9FF) else Color(0x0FFFFFFF)
+    val restBg = if (selected) Color(0x268FB9FF) else LumenColors.Card
     val restBorder = if (selected) Color(0x8C8FB9FF) else LumenColors.Border
     Row(
         modifier
@@ -158,10 +158,10 @@ fun BoxScope.OptionSheet(
     val scroll = remember { Animatable(scrollFor(focusedIdx)) }
     LaunchedEffect(focusedIdx) { scroll.animateTo(scrollFor(focusedIdx), Motion.springRow()) }
     LaunchedEffect(Unit) {
-        repeat(10) { withFrameNanos { }; if (runCatching { requesters[focusedIdx].requestFocus() }.isSuccess) return@LaunchedEffect }
+        requesters[focusedIdx].requestWhenAttached()
     }
     val appear = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { appear.animateTo(1f, tween(180)) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, tween(Motion.T_DIM)) }
     BackHandler(onBack = onDismiss)
 
     Box(Modifier.matchParentSize().graphicsLayer { alpha = appear.value }.background(Color(0xB805070D)))
