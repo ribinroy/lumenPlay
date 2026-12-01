@@ -115,7 +115,7 @@ fun PhoneDetails(vm: DetailsViewModel, onBack: () -> Unit, onPlay: (MediaItem, L
                             item(key = "bottom") { Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) }
                         }
                     }
-                    ui.error -> Txt("Couldn't load this title.", PT.Body, Modifier.align(Alignment.Center))
+                    ui.error -> Txt("Couldn't load this title", PT.Body, Modifier.align(Alignment.Center))
                     else -> Spinner(Modifier.align(Alignment.Center), size = 28.dp)
                 }
             }

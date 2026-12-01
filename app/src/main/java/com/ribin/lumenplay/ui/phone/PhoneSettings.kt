@@ -139,10 +139,10 @@ fun PhoneSettingsSection(vm: SettingsViewModel, section: SettingsSection, onAddS
 
 /** Handles a catalogue action; the text is shown as a notice. */
 private fun action(vm: SettingsViewModel, id: String): String = when (id) {
-    SettingsCatalog.ACTION_CLEAR_IMAGE_CACHE -> { vm.clearImageCache(); "Image cache cleared." }
-    SettingsCatalog.ACTION_CLEAR_HOME_CACHE -> { vm.clearHomeCache(); "Home cache cleared." }
-    SettingsCatalog.ACTION_RESET_HOME_ROWS -> { vm.resetRows(); "Home rows reset." }
-    SettingsCatalog.ACTION_RESET_SETTINGS -> { vm.resetSettings(); "Settings reset — servers stay signed in." }
+    SettingsCatalog.ACTION_CLEAR_IMAGE_CACHE -> { vm.clearImageCache(); "Image cache cleared" }
+    SettingsCatalog.ACTION_CLEAR_HOME_CACHE -> { vm.clearHomeCache(); "Home cache cleared" }
+    SettingsCatalog.ACTION_RESET_HOME_ROWS -> { vm.resetRows(); "Home rows reset" }
+    SettingsCatalog.ACTION_RESET_SETTINGS -> { vm.resetSettings(); "Settings reset — servers stay signed in" }
     else -> "Not on phones yet — use the TV app for this one."
 }
 

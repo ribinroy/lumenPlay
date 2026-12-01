@@ -135,7 +135,7 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit) {
                         if (groups.episodes.isNotEmpty()) item(key = "episodes") { ResultRail("Episodes", servers, groups.episodes, CardStyle.LANDSCAPE, dims, open) }
                         if (person == null && groups.people.isNotEmpty()) item(key = "people") { People(groups.people, dims) { vm.commitRecent(); vm.openPerson(it) } }
                         if (groups.isEmpty && !ui.searching) item(key = "none") {
-                            Txt(if (person != null) "No titles found for ${person.name}." else "Nothing matches “${ui.query.trim()}”.", PT.Body, Modifier.padding(start = dims.gutter, top = 28.dp), maxLines = 2)
+                            Txt(if (person != null) "No titles found for ${person.name}" else "Nothing matches “${ui.query.trim()}”", PT.Body, Modifier.padding(start = dims.gutter, top = 28.dp), maxLines = 2)
                         }
                     }
                     if (ui.searching && person == null) item(key = "searching") {

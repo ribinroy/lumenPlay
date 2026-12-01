@@ -184,10 +184,10 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
             PillBtn("Back", Modifier.padding(top = 16.dp), onClick = onExit)
         }
         PhoneSheet(ui.phase == PlayerPhase.ASK_RESUME && ui.resumeAskMs != null, ui.title, onExit) {
-            Txt("Resume from ${clock(ui.resumeAskMs ?: 0L)}?", PT.Lead, Modifier.padding(bottom = 18.dp))
+            Txt("Resume from ${clock(ui.resumeAskMs ?: 0L)}", PT.Lead, Modifier.padding(bottom = 18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PillBtn("Resume", primary = true, onClick = { vm.answerResume(true) })
-                PillBtn("Start over", onClick = { vm.answerResume(false) })
+                PillBtn("Start from the beginning", onClick = { vm.answerResume(false) })
             }
         }
         PhoneSheet(sheet == "audio", "Audio", { sheet = null }) {

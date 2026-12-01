@@ -118,10 +118,10 @@ fun PhoneBrowse(vm: BrowseViewModel, onOpen: (MediaItem) -> Unit) {
                         if (!ui.loading && ui.titles.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "empty") {
                             Txt(
                                 when {
-                                    ui.offline -> "Can't reach your servers right now."
-                                    ui.libraries.isEmpty() -> "No ${ui.kind.noun} libraries on your servers."
-                                    ui.genre != null -> "No ${ui.genre} ${ui.kind.noun} here."
-                                    else -> "Nothing here yet."
+                                    ui.offline -> "Can't reach your servers right now"
+                                    ui.libraries.isEmpty() -> "No ${ui.kind.noun} libraries on your servers"
+                                    ui.genre != null -> "No ${ui.genre} ${ui.kind.noun} here"
+                                    else -> "Nothing here yet"
                                 },
                                 PT.Body, Modifier.padding(vertical = 24.dp), maxLines = 2,
                             )
