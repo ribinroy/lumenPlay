@@ -635,8 +635,8 @@ private fun PersonTile(item: MediaItem, p: Person) {
         ) {
             Txt(p.name.take(1).uppercase(Locale.getDefault()), LumenType.style(16.sp, FontWeight.ExtraBold, Color(0x99FFFFFF)))
             if (request != null) AsyncImage(request, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
-            Box(Modifier.matchParentSize().border(1.dp, Color(0x1AFFFFFF), CircleShape))
-            if (rim > 0.001f) Box(Modifier.matchParentSize().graphicsLayer { alpha = rim }.border(1.5.dp, Color(0xF2FFFFFF), CircleShape))
+            Box(Modifier.matchParentSize().border(1.dp, LumenColors.Border, CircleShape))
+            if (rim > 0.001f) Box(Modifier.matchParentSize().graphicsLayer { alpha = rim }.border(1.5.dp, LumenColors.Rim, CircleShape))
         }
         Txt(p.name, LumenType.style(9.5.sp, FontWeight.Bold, Color.White, ).copy(textAlign = TextAlign.Center), Modifier.padding(top = 6.dp).fillMaxWidth())
         p.role?.let { Txt(it, LumenType.style(8.5.sp, FontWeight.Medium, LumenColors.Muted2).copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth()) }

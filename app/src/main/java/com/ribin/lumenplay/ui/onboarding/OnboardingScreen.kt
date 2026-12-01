@@ -233,7 +233,7 @@ private fun BoxScope.WelcomePage(vm: OnboardingViewModel, openEmby: () -> Unit) 
     Row(Modifier.offset(48.dp, 262.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         OptionCard(
             ServerKind.PLEX, "Connect Plex", "Enter a short code at\nplex.tv/link — no typing on the TV.",
-            Color(0xFFE5A00D), null, Modifier.focusRequester(first),
+            LumenColors.Plex, null, Modifier.focusRequester(first),
         ) { vm.startCodes() }
         val found = discovery.servers.size
         OptionCard(
@@ -392,7 +392,7 @@ private fun BoxScope.CodesPage(vm: OnboardingViewModel, onDone: () -> Unit, pass
         Txt("Use your phone to approve a code, or sign in with your Jellyfin password.", LumenType.style(12.5.sp, FontWeight.Medium, LumenColors.Muted), Modifier.padding(top = 4.dp))
     }
     Row(Modifier.offset(48.dp, 136.dp).width(864.dp).height(310.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-        Pane(Modifier.weight(1f), ServerKind.PLEX, Color(0xFFE5A00D)) {
+        Pane(Modifier.weight(1f), ServerKind.PLEX, LumenColors.Plex) {
             PaneHeader(ServerKind.PLEX, if (plex is CodeState.Success) "Signed in" else "Sign in with a link code") {}
             PaneBody(
                 plex, ServerKind.PLEX,
@@ -507,7 +507,7 @@ private fun ColumnScope.PaneBody(
     onRetry: () -> Unit,
 ) {
     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-        AnimatedContent(targetState = state, contentKey = { it::class }, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) }, label = "pane") { st ->
+        AnimatedContent(targetState = state, contentKey = { it::class }, transitionSpec = { fadeIn(tween(Motion.T_UI)) togetherWith fadeOut(tween(150)) }, label = "pane") { st ->
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 when (st) {
                     is CodeState.Code -> {

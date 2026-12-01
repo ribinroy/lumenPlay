@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
+import com.ribin.lumenplay.ui.theme.Motion
 
 /** A short screen notice (e.g. a card-menu write the server refused); clears itself after 2.6 s. */
 @Composable
@@ -68,7 +69,7 @@ fun BoxScope.CardMenu(title: MergedTitle, options: List<MenuOption>, onDismiss: 
     val requesters = remember(options.size) { List(options.size) { FocusRequester() } }
     LaunchedEffect(Unit) { enabledIdx.firstOrNull()?.let { runCatching { requesters[it].requestFocus() } } }
     val appear = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { appear.animateTo(1f, tween(180)) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, tween(Motion.T_DIM)) }
     HeaderModal() // the app-wide header dims under this scrim too
     Box(Modifier.matchParentSize().graphicsLayer { alpha = appear.value }.background(Color(0xB805070D)))
     Column(

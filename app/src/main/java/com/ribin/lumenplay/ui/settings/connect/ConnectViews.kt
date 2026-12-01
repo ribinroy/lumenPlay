@@ -68,7 +68,7 @@ fun CodeTiles(code: String, spec: TileSpec, modifier: Modifier = Modifier) {
     val inn = remember { List(MAX) { Animatable(0f) } }
     LaunchedEffect(code) {
         if (shown != code && shown.isNotEmpty()) {
-            out.animateTo(1f, tween(120, easing = Motion.EaseIn))
+            out.animateTo(1f, tween(Motion.T_FAST, easing = Motion.EaseIn))
         }
         shown = code
         inn.forEach { it.snapTo(0f) }
@@ -94,7 +94,7 @@ fun CodeTiles(code: String, spec: TileSpec, modifier: Modifier = Modifier) {
                     .drawBehind {
                         val cr = CornerRadius(spec.radius.toPx())
                         drawRoundRect(Color(0x12FFFFFF), cornerRadius = cr)
-                        drawRoundRect(Color(0x1FFFFFFF), cornerRadius = cr, style = Stroke(1.dp.toPx()))
+                        drawRoundRect(LumenColors.CardFocus, cornerRadius = cr, style = Stroke(1.dp.toPx()))
                     },
                 contentAlignment = Alignment.Center,
             ) { Txt(ch.toString(), LumenType.style(spec.font, FontWeight.ExtraBold, LumenColors.Text)) }
@@ -141,8 +141,8 @@ fun SuccessMark(state: CodeState.Success, kind: ServerKind, ringSize: Dp, modifi
     val text = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         ring.animateTo(1f, tween(260, easing = Motion.EaseOut))
-        launch { delay(260); text.animateTo(1f, tween(200, easing = Motion.EaseOut)) }
-        check.animateTo(1f, tween(200, easing = Motion.EaseOut))
+        launch { delay(260); text.animateTo(1f, tween(Motion.T_UI, easing = Motion.EaseOut)) }
+        check.animateTo(1f, tween(Motion.T_UI, easing = Motion.EaseOut))
     }
     val measure = remember { PathMeasure() }
     val seg = remember { Path() }

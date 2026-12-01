@@ -78,13 +78,13 @@ import com.ribin.lumenplay.ui.theme.Motion
  */
 
 object SK {
-    val Card = Color(0x0FFFFFFF)
-    val CardBorder = Color(0x1AFFFFFF)
+    val Card = LumenColors.Card
+    val CardBorder = LumenColors.Border
     val Row = Color(0x0AFFFFFF)
     val RowBorder = Color(0x12FFFFFF)
-    val RowFocus = Color(0x1FFFFFFF)
-    val Wait = Color(0xFFE7B24A)
-    val Danger = Color(0xFFFF8A80)
+    val RowFocus = LumenColors.CardFocus
+    val Wait = LumenColors.Wait
+    val Danger = LumenColors.Danger
     val ToggleOff = Color(0xFF3A4150)
 
     val Title = LumenType.style(13.sp, FontWeight.SemiBold, LumenColors.Text)
@@ -360,7 +360,7 @@ fun PillButton(
     val click by rememberUpdatedState(onClick)
     val scale = remember { Animatable(1f) }
     LaunchedEffect(focused, pressed) {
-        if (pressed) scale.animateTo(0.96f, tween(70)) else scale.animateTo(if (focused) 1.06f else 1f, Motion.springPress())
+        if (pressed) scale.animateTo(0.96f, tween(Motion.T_PRESS)) else scale.animateTo(if (focused) 1.06f else 1f, Motion.springPress())
     }
     val fill by animateFloatAsState(if (focused || primary) 1f else 0f, tween(110), label = "pbFill")
     val paneActive = LocalPaneActive.current

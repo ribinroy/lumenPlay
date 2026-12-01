@@ -154,7 +154,7 @@ fun WhoIsWatching(manager: ProfileManager, owner: StoredServers?) {
             Vignette(Modifier.fillMaxSize())
             HeaderLogo()
 
-            val dim by animateFloatAsState(if (step is Step.Pin || step is Step.QuickConnect) 1f else 0f, tween(180), label = "dim")
+            val dim by animateFloatAsState(if (step is Step.Pin || step is Step.QuickConnect) 1f else 0f, tween(Motion.T_DIM), label = "dim")
             Column(
                 Modifier.fillMaxWidth().padding(top = 128.dp).graphicsLayer { alpha = 1f - 0.75f * dim; compositingStrategy = CompositingStrategy.ModulateAlpha },
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -215,7 +215,7 @@ private fun ProfileTile(
     val rim by animateFloatAsState(if (focused) 1f else 0f, tween(Motion.T_FAST), label = "pr")
     // entry: fade + rise, 40 ms stagger
     val enter = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { kotlinx.coroutines.delay(60L + 40L * index); enter.animateTo(1f, tween(320, easing = Motion.EaseOut)) }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(60L + 40L * index); enter.animateTo(1f, tween(Motion.T_ENTER, easing = Motion.EaseOut)) }
     val density = LocalDensity.current
     Column(
         Modifier
@@ -461,7 +461,7 @@ private fun Panel(width: Dp, modifier: Modifier = Modifier, content: @Composable
                 }
                 .width(width)
                 .background(Color(0xE6101520), RoundedCornerShape(18.dp))
-                .border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(18.dp))
+                .border(1.dp, LumenColors.CardFocus, RoundedCornerShape(18.dp))
                 .padding(horizontal = 22.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) { content() }

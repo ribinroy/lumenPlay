@@ -95,7 +95,7 @@ internal fun KeyCap(
     val keys = remember { SelectKeyState() }
     val scale = remember { Animatable(1f) }
     LaunchedEffect(focused, pressed) {
-        if (pressed) scale.animateTo(0.96f, tween(70)) else scale.animateTo(if (focused) 1.06f else 1f, Motion.springPress())
+        if (pressed) scale.animateTo(0.96f, tween(Motion.T_PRESS)) else scale.animateTo(if (focused) 1.06f else 1f, Motion.springPress())
     }
     val fill by animateFloatAsState(if (focused) 1f else 0f, tween(110), label = "keyFill")
     val fg by animateColorAsState(if (focused) LumenColors.OnLight else Color(0xFFE6EAF2), tween(110), label = "keyFg")
@@ -108,7 +108,7 @@ internal fun KeyCap(
             .focusable()
             .width(width)
             .height(KEY_H)
-            .background(lerp(Color(0x0FFFFFFF), Color.White.copy(alpha = 0.95f), fill), shape)
+            .background(lerp(LumenColors.Card, Color.White.copy(alpha = 0.95f), fill), shape)
             .border(1.dp, lerp(LumenColors.Border, Color.Transparent, fill), shape),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,

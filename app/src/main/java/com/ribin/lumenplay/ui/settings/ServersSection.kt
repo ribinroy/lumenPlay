@@ -70,6 +70,7 @@ import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import kotlinx.coroutines.delay
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import com.ribin.lumenplay.ui.theme.Motion
 
 private const val KEY_PLEX = "card.plex"
 private const val KEY_JF = "card.jellyfin"
@@ -96,7 +97,7 @@ private fun ServerTab(kind: ServerKind, selected: Boolean, status: Status, sub: 
         modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .height(52.dp)
-            .background(androidx.compose.ui.graphics.lerp(if (selected) Color(0x24FFFFFF) else Color(0x0FFFFFFF), Color.White, fill), shape)
+            .background(androidx.compose.ui.graphics.lerp(if (selected) Color(0x24FFFFFF) else LumenColors.Card, Color.White, fill), shape)
             .border(1.dp, androidx.compose.ui.graphics.lerp(rim, Color.White, fill), shape)
             .onFocusChanged { if (it.isFocused != focused) { focused = it.isFocused; if (it.isFocused) onFocus() } }
             .focusable()
@@ -298,7 +299,7 @@ private fun ColumnScope.ServerCardSkeleton() {
                 Spacer(Modifier.weight(1f))
                 SkeletonBlock(Modifier.width(listOf(120, 140, 64, 76)[i].dp).height(8.dp), radius = 4.dp)
             }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x0FFFFFFF)))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(LumenColors.Card))
         }
     }
     Spacer(Modifier.weight(1f))
@@ -360,7 +361,7 @@ private fun ColumnScope.PlexCard(
     VSpace(14.dp)
     AnimatedContent(
         targetState = if (connected) "connected" else state::class.simpleName.orEmpty(),
-        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+        transitionSpec = { fadeIn(tween(Motion.T_DIM)) togetherWith fadeOut(tween(Motion.T_FAST)) },
         modifier = Modifier.weight(1f),
         label = "plexCard",
     ) { mode ->
@@ -449,7 +450,7 @@ private fun ColumnScope.JellyfinCard(
     VSpace(14.dp)
     AnimatedContent(
         targetState = if (connected) "connected" else if (state is CodeState.Success) "success" else "flow",
-        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+        transitionSpec = { fadeIn(tween(Motion.T_DIM)) togetherWith fadeOut(tween(Motion.T_FAST)) },
         modifier = Modifier.weight(1f),
         label = "jfCard",
     ) { mode ->
@@ -632,7 +633,7 @@ private fun InfoLine(label: String, value: String?) {
             if (value == null) SkeletonBlock(Modifier.width(64.dp).height(8.dp), radius = 4.dp)
             else Txt(value, LumenType.style(11.5.sp, FontWeight.SemiBold, LumenColors.Text2))
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x0FFFFFFF)))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(LumenColors.Card))
     }
 }
 

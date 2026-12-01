@@ -51,7 +51,7 @@ fun AmbientGlow(target: Color, modifier: Modifier = Modifier) {
     val lightweight = LocalLightweight.current
     // Ambient tint can be switched off in Settings → Display (keeps the default blue glow).
     val tint = if (LocalAppSettings.current.display.ambientBackground) target else LumenColors.DefaultAmbient
-    // LumenTV's slow 5.5 s colour drift (tween(5500)); Lightweight mode snaps instead, so the
+    // LumenTV's slow 5.5 s colour drift (tween(Motion.T_AMBIENT)); Lightweight mode snaps instead, so the
     // blob gradients aren't rebuilt every frame for seconds after each focus move.
     val amb = animateColorAsState(tint, if (lightweight) snap() else tween(Motion.T_AMBIENT), label = "amb")
     val p1: State<Float>

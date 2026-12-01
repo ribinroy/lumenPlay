@@ -83,7 +83,7 @@ fun FilterChip(
     val keys = remember { SelectKeyState() }
     val scale = remember { Animatable(1f) }
     LaunchedEffect(focused, pressed) {
-        if (pressed) scale.animateTo(0.96f, tween(70)) else scale.animateTo(if (focused) 1.06f else 1f, Motion.springPress())
+        if (pressed) scale.animateTo(0.96f, tween(Motion.T_PRESS)) else scale.animateTo(if (focused) 1.06f else 1f, Motion.springPress())
     }
     val fill by animateFloatAsState(if (focused) 1f else 0f, tween(110), label = "chipFill")
     val fg by animateColorAsState(
@@ -95,7 +95,7 @@ fun FilterChip(
         tween(110), label = "chipFg",
     )
     val shape = RoundedCornerShape(99.dp)
-    val restBg = if (selected) Color(0x268FB9FF) else Color(0x0FFFFFFF)
+    val restBg = if (selected) Color(0x268FB9FF) else LumenColors.Card
     val restBorder = if (selected) Color(0x8C8FB9FF) else LumenColors.Border
     Row(
         modifier
@@ -161,7 +161,7 @@ fun BoxScope.OptionSheet(
         repeat(10) { withFrameNanos { }; if (runCatching { requesters[focusedIdx].requestFocus() }.isSuccess) return@LaunchedEffect }
     }
     val appear = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { appear.animateTo(1f, tween(180)) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, tween(Motion.T_DIM)) }
     BackHandler(onBack = onDismiss)
 
     Box(Modifier.matchParentSize().graphicsLayer { alpha = appear.value }.background(Color(0xB805070D)))

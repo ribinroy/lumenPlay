@@ -147,7 +147,7 @@ fun BoxScope.HeaderStatus(users: List<HeaderUser> = emptyList()) {
         }
     }
     // dims with a full-screen overlay below it (card menu / sheet scrims are ~60–72 % black)
-    val dim by animateFloatAsState(if (HeaderChrome.modal > 0) 0.3f else 1f, tween(180), label = "headerDim")
+    val dim by animateFloatAsState(if (HeaderChrome.modal > 0) 0.3f else 1f, tween(Motion.T_DIM), label = "headerDim")
     Row(
         Modifier.align(Alignment.TopEnd).padding(end = Grid.HeaderSide, top = Grid.HeaderTop).height(26.dp)
             .graphicsLayer { alpha = dim },
@@ -222,7 +222,7 @@ private fun UserChip(u: HeaderUser) {
 fun WifiIcon(status: NetStatus, modifier: Modifier = Modifier) {
     val color = when (status) {
         NetStatus.CONNECTED -> Color(0xFFEAF1FF)
-        NetStatus.ATTENTION -> Color(0xFFE7B24A)
+        NetStatus.ATTENTION -> LumenColors.Wait
         NetStatus.DISCONNECTED -> Color(0x998A94A6)
     }
     Canvas(modifier) {

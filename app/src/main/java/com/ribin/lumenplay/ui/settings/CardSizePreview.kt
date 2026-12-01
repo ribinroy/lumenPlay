@@ -95,8 +95,8 @@ fun CardSizePreview(vm: SettingsViewModel) {
     }
     AnimatedVisibility(
         visible = active,
-        enter = if (lightweight) EnterTransition.None else fadeIn(tween(200)) + expandVertically(tween(240, easing = Motion.EaseOut)),
-        exit = if (lightweight) ExitTransition.None else fadeOut(tween(120)) + shrinkVertically(tween(200)),
+        enter = if (lightweight) EnterTransition.None else fadeIn(tween(Motion.T_UI)) + expandVertically(tween(240, easing = Motion.EaseOut)),
+        exit = if (lightweight) ExitTransition.None else fadeOut(tween(Motion.T_FAST)) + shrinkVertically(tween(Motion.T_UI)),
     ) {
         val snapshot by vm.graph.snapshot.collectAsState()
         val cards = remember(snapshot, settings.display.cardArt, settings.home.hideWatched) {
@@ -164,7 +164,7 @@ private fun Stage(cards: List<StageCard>?, scale: Float, label: String, settings
                         AnimatedVisibility(
                             visible = i < count,
                             enter = if (lightweight) EnterTransition.None else fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 3 } + expandHorizontally(tween(240)),
-                            exit = if (lightweight) ExitTransition.None else fadeOut(tween(140)) + slideOutHorizontally(tween(200)) { it / 3 } + shrinkHorizontally(tween(220)),
+                            exit = if (lightweight) ExitTransition.None else fadeOut(tween(140)) + slideOutHorizontally(tween(Motion.T_UI)) { it / 3 } + shrinkHorizontally(tween(220)),
                         ) {
                             Row {
                                 if (i > 0) Box(Modifier.width(GAP))

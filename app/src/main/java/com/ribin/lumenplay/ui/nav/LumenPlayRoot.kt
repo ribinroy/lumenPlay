@@ -263,7 +263,7 @@ private fun AppNav(
                     route,
                     arguments = listOf(navArgument(Routes.ARG_KIND) { type = NavType.StringType; defaultValue = route }),
                     // tab content cross-fades 180 ms (§7); under Details it fades out like Home
-                    enterTransition = { fadeIn(tween(180)) },
+                    enterTransition = { fadeIn(tween(Motion.T_DIM)) },
                     exitTransition = { fadeOut(tween(150)) },
                     popEnterTransition = { fadeIn(tween(184)) },
                 ) {
@@ -273,7 +273,7 @@ private fun AppNav(
             }
             composable(
                 Routes.SEARCH,
-                enterTransition = { fadeIn(tween(180)) },
+                enterTransition = { fadeIn(tween(Motion.T_DIM)) },
                 exitTransition = { fadeOut(tween(150)) },
                 popEnterTransition = { fadeIn(tween(184)) },
             ) {
@@ -288,7 +288,7 @@ private fun AppNav(
                 ),
                 // Details animates its own backdrop/text entry; the container just fades
                 enterTransition = { fadeIn(tween(1)) },
-                exitTransition = { fadeOut(tween(180, easing = Motion.EaseIn)) },
+                exitTransition = { fadeOut(tween(Motion.T_DIM, easing = Motion.EaseIn)) },
                 popExitTransition = { fadeOut(tween(184)) },
             ) {
                 val vm: DetailsViewModel = viewModel()
@@ -300,7 +300,7 @@ private fun AppNav(
                     navArgument(Routes.ARG_SERVER) { type = NavType.StringType },
                     navArgument(Routes.ARG_ID) { type = NavType.StringType },
                 ),
-                enterTransition = { fadeIn(tween(180)) },
+                enterTransition = { fadeIn(tween(Motion.T_DIM)) },
                 exitTransition = { fadeOut(tween(150)) },
                 popEnterTransition = { fadeIn(tween(184)) },
             ) {
@@ -310,7 +310,7 @@ private fun AppNav(
             composable(
                 Routes.SETTINGS,
                 // Settings enters from the right: cross-fade 200 ms + 24 dp slide
-                enterTransition = { fadeIn(tween(200)) + slideInHorizontally(tween(200)) { slidePx } },
+                enterTransition = { fadeIn(tween(Motion.T_UI)) + slideInHorizontally(tween(Motion.T_UI)) { slidePx } },
                 popExitTransition = { fadeOut(tween(160)) + slideOutHorizontally(tween(160)) { slidePx } },
             ) { SettingsScreen(onExit = { nav.popBackStack() }) }
             composable(
@@ -321,7 +321,7 @@ private fun AppNav(
                     navArgument(Routes.ARG_POS) { type = NavType.LongType; defaultValue = 0L },
                 ),
                 // Details → Player: everything fades to black 180 ms (easeIn); no zoom
-                enterTransition = { fadeIn(tween(180, easing = Motion.EaseIn)) },
+                enterTransition = { fadeIn(tween(Motion.T_DIM, easing = Motion.EaseIn)) },
             ) {
                 // a deep-linked player is the only entry: leaving it returns to LumenTV
                 PlayerScreen(
