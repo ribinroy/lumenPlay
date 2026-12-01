@@ -90,8 +90,8 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
     // lumenplay:// links (LumenTV's cards), as on the TV: the target becomes the only entry
     com.ribin.lumenplay.ui.nav.ConsumeDeepLinks(nav, serverKeys)
     val openDetails: (MediaItem) -> Unit = {
-        // collections get their own phone screen in a later slice (the TV has CollectionScreen)
-        if (it.type != MediaType.COLLECTION) nav.navigate(Routes.details(it)) { launchSingleTop = true }
+        val route = if (it.type == MediaType.COLLECTION) Routes.collection(it) else Routes.details(it)
+        nav.navigate(route) { launchSingleTop = true }
     }
     val play: (MediaItem, Long) -> Unit = { item, pos -> nav.navigate(Routes.player(item, pos)) { launchSingleTop = true } }
     // bottom tabs (web phone mode): Movies / Shows / Search / Settings sit one level above Home;
@@ -171,6 +171,12 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
             arguments = listOf(navArgument(Routes.ARG_SERVER) { type = NavType.StringType }, navArgument(Routes.ARG_ID) { type = NavType.StringType }),
         ) {
             PhoneDetails(viewModel(), onBack = { nav.popBackStack() }, onPlay = play)
+        }
+        composable(
+            Routes.COLLECTION,
+            arguments = listOf(navArgument(Routes.ARG_SERVER) { type = NavType.StringType }, navArgument(Routes.ARG_ID) { type = NavType.StringType }),
+        ) {
+            PhoneCollection(viewModel(), onOpen = openDetails)
         }
         composable(
             Routes.PLAYER,

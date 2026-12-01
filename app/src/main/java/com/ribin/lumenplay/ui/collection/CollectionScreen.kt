@@ -105,7 +105,7 @@ fun CollectionScreen(vm: CollectionViewModel, onOpenDetails: (MergedTitle) -> Un
                 },
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                RowHeading(collection?.primary?.title.orEmpty(), subtitle(ui), active = true)
+                RowHeading(collection?.primary?.title.orEmpty(), collectionSubtitle(ui), active = true)
                 collection?.versions?.map { it.server.kind }?.distinct()?.forEach {
                     ServerMark(it, Modifier.padding(start = 6.dp), size = 9.dp)
                 }
@@ -143,7 +143,7 @@ fun CollectionScreen(vm: CollectionViewModel, onOpenDetails: (MergedTitle) -> Un
 }
 
 /** "4 titles · Plex + Jellyfin". */
-private fun subtitle(ui: CollectionUiState): String? {
+internal fun collectionSubtitle(ui: CollectionUiState): String? {
     val c = ui.collection ?: return null
     val n = ui.titles.size.takeIf { it > 0 } ?: c.primary.childCount
     val count = n?.let { if (it == 1) "1 title" else "$it titles" }
