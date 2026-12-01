@@ -8,7 +8,9 @@ import { clear } from "./ui/dom";
 import { Focus, hideHighlight } from "./ui/focus";
 import { focusableAt } from "./ui/pointer";
 
-export const VERSION = "0.1.0";
+/** tv/web/package.json's "version", injected by vite.config.ts (the release workflow sets it from the tag). */
+declare const __LP_VERSION__: string;
+export const VERSION: string = typeof __LP_VERSION__ !== "undefined" ? __LP_VERSION__ : "0.0.0";
 
 export interface Screen {
   el: HTMLElement;

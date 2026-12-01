@@ -1,12 +1,12 @@
 plugins {
-    id("com.android.library")
-    id("org.jetbrains.kotlin.android")
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.android)
 }
 
-// Shared Media3 playback engine for the TV app (:app) and the phone / tablet app (:mobile):
-// the ExoPlayer setup (OkHttp data source on :core's client, byte-capped buffer, passthrough,
-// network retry, track mapping) and the device capability probe. No Compose, no screens:
-// each app draws its own player UI on top of this.
+// Media3 playback engine of the Android app (:app, TV and phone layouts alike): the ExoPlayer
+// setup (OkHttp data source on :core's client, byte-capped buffer, passthrough, network retry,
+// track mapping) and the device capability probe. No Compose, no screens: :app draws the
+// player UI on top of this.
 android {
     namespace = "com.ribin.lumenplay.player"
     compileSdk = 34
@@ -25,15 +25,13 @@ android {
 dependencies {
     api(project(":core"))
 
-    // Media3 1.4.x is the newest line that builds against compileSdk 34 (1.5+ requires
-    // compileSdk 35). HLS for server transcodes, OkHttp data source so media requests share
+    // Media3 (1.4.x: see gradle/libs.versions.toml). HLS for server transcodes, OkHttp data source so media requests share
     // :core's client (cleartext guard, pool) with tokens in headers, and a MediaSession so
-    // remotes / the system see the playback state. `api`: both apps use the player types.
-    val media3 = "1.4.1"
-    api("androidx.media3:media3-exoplayer:$media3")
-    api("androidx.media3:media3-exoplayer-hls:$media3")
-    api("androidx.media3:media3-datasource-okhttp:$media3")
-    api("androidx.media3:media3-session:$media3")
-    api("androidx.media3:media3-ui:$media3")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    // remotes / the system see the playback state. `api`: :app uses the player types.
+    api(libs.media3.exoplayer)
+    api(libs.media3.exoplayer.hls)
+    api(libs.media3.datasource.okhttp)
+    api(libs.media3.session)
+    api(libs.media3.ui)
+    implementation(libs.kotlinx.coroutines.android)
 }
