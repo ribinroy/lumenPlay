@@ -5,7 +5,7 @@
  */
 import { ultraBlurList } from "../ambientHints";
 import { json, qs, request } from "../http";
-import type { MediaItem, MediaType, Person } from "../model";
+import type { MediaItem, MediaType, Person, ServerSubtitle } from "../model";
 import type { PlexConfig } from "../store";
 import type { StreamOptions } from "./server";
 import type { BrowseSort, Library, Page } from "../browse";
@@ -285,6 +285,8 @@ export class PlexApi implements MediaServerApi {
       protocol: "hls",
       directPlay: 0,
       directStream: opts.directStream === false ? 0 : 1, // Settings → Direct stream
+      subtitleStreamID: opts.burnSubtitle,
+      subtitles: opts.burnSubtitle !== undefined ? "burn" : undefined, // Subtitles → Burn in
       fastSeek: 1,
       mediaIndex: 0,
       partIndex: 0,
@@ -416,10 +418,23 @@ export function parseMetadata(m: Record<string, unknown>, cfg: Pick<PlexConfig, 
       container: (media.container as string | undefined) || undefined,
       sizeBytes: Number(part?.size ?? 0) || undefined,
       bitrateKbps: Number(media.bitrate ?? 0) || undefined,
+      ...plexStreams(part),
       height: Number(media.height ?? 0) || undefined,
     } : undefined,
     people: plexPeople(m, cfg),
   };
+}
+
+/** A Part's subtitle streams + the playing audio's language (detail answers list Stream; listings don't). */
+function plexStreams(part: Record<string, unknown> | undefined): { subtitles?: ServerSubtitle[]; audioLanguage?: string } {
+  const streams = ((part?.Stream ?? []) as Record<string, unknown>[]);
+  if (!streams.length) return {};
+  const audio = streams.filter((s) => s.streamType === 2 && s.selected)[0] ?? streams.filter((s) => s.streamType === 2 && s.default)[0];
+  const subs = streams.filter((s) => s.streamType === 3 && s.id != null).map((s) => ({
+    id: String(s.id), codec: String(s.codec ?? "").toLowerCase(), language: (s.languageCode as string | undefined) || undefined,
+    isForced: !!s.forced, isDefault: !!s.default, isSelected: !!s.selected, isHearingImpaired: !!s.hearingImpaired, external: !!s.key,
+  }));
+  return { subtitles: subs.length ? subs : undefined, audioLanguage: audio && audio.languageCode ? String(audio.languageCode) : undefined };
 }
 
 /** Role (cast) + Director tags of a metadata detail answer. */

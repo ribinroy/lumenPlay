@@ -7,7 +7,7 @@ import { jellyfinChapters, type Chapter } from "../chapters";
 import { embyTrickplay, jellyfinTrickplay, type ThumbSource, type TrickplayInfo } from "../trickplay";
 import { HttpError, json, qs, request } from "../http";
 import { embyMarkers, jellyfinNextEpisode, jellyfinSegments, type Marker } from "../skip";
-import type { MediaInfo, MediaItem, MediaType, ServerKind } from "../model";
+import type { MediaInfo, MediaItem, MediaType, ServerKind, ServerSubtitle } from "../model";
 import { idRecord, jellyfinProviderIds } from "../providerIds";
 import type { StreamOptions } from "./server";
 import type { BrowseSort, Library, Page } from "../browse";
@@ -283,6 +283,9 @@ export class JellyfinApi implements MediaServerApi {
       VideoCodec: opts.preferHevc ? "hevc,h264" : "h264,hevc",
       AllowVideoStreamCopy: opts.directStream !== false,
       AllowAudioStreamCopy: opts.directStream !== false,
+      // Subtitles → Burn in: the server draws this stream into the picture
+      SubtitleStreamIndex: opts.burnSubtitle,
+      SubtitleMethod: opts.burnSubtitle !== undefined ? "Encode" : undefined,
       AudioCodec: "aac,ac3,eac3",
       TranscodingMaxAudioChannels: 6,
       SegmentContainer: "ts",
@@ -455,6 +458,15 @@ export function parseItem(o: Record<string, unknown>, cfg: Pick<JellyfinLikeConf
   };
 }
 
+/** A MediaSource's subtitle streams (undefined: none listed). */
+function subtitleStreams(streams: Record<string, unknown>[]): ServerSubtitle[] | undefined {
+  const out = streams.filter((x) => x.Type === "Subtitle" && x.Index != null).map((x) => ({
+    id: String(x.Index), codec: String(x.Codec ?? "").toLowerCase(), language: (x.Language as string | undefined) || undefined,
+    isForced: !!x.IsForced, isDefault: !!x.IsDefault, isHearingImpaired: !!x.IsHearingImpaired, external: !!x.IsExternal,
+  }));
+  return out.length ? out : undefined;
+}
+
 /** MediaSource → resolution / HDR / audio / container / size. Pure: unit-tested. */
 export function jfMedia(src: Record<string, unknown>): MediaInfo {
   const streams = (src.MediaStreams ?? []) as Record<string, unknown>[];
@@ -472,6 +484,8 @@ export function jfMedia(src: Record<string, unknown>): MediaInfo {
   return {
     resolution, hdr, audio, container: (src.Container as string | undefined) || undefined, sizeBytes: Number(src.Size ?? 0) || undefined,
     bitrateKbps: Math.round(Number(src.Bitrate ?? 0) / 1000) || undefined, height: Number(v?.Height ?? 0) || undefined,
+    audioLanguage: a && a.Language ? String(a.Language) : undefined,
+    subtitles: subtitleStreams(streams),
     audioLabel: a ? [languageName(a.Language as string | undefined), layout].filter(Boolean).join(" ") : undefined,
     audioCodec: a && a.Codec ? String(a.Codec).toUpperCase() : undefined,
     videoCodec: vc === "h264" ? "H.264" : vc === "hevc" || vc === "h265" ? "HEVC" : vc ? vc.toUpperCase() : undefined,

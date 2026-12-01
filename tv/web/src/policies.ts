@@ -3,7 +3,8 @@
  * ResumeBook.record, VersionRanking.kt). Pure; spec/cases/resume.json, seek-ramp.json and
  * version-ranking.json bind them to Android.
  */
-import type { MediaInfo, MediaItem } from "./model";
+import type { MediaInfo, MediaItem, ServerSubtitle } from "./model";
+import { isImageCodec } from "./trackPicker";
 import type { ResumeMode } from "./prefs";
 
 // ── resume ──────────────────────────────────────────────────────────────────────────────
@@ -83,6 +84,25 @@ export function capProblems(media: MediaInfo | undefined, caps: { maxKbps: numbe
   if (caps.maxKbps != null && br != null && br > caps.maxKbps) out.push(`Over ${mbps(caps.maxKbps)} limit`);
   if (caps.maxHeight != null && h != null && h > caps.maxHeight + 8) out.push(`Over ${caps.maxHeight}p limit`);
   return out;
+}
+
+// ── subtitles drawn by the server (PlaybackDecider.needsBurn) ───────────────────────────
+
+export type BurnInPolicy = "auto" | "image" | "complex" | "always";
+
+/**
+ * Whether the server must burn [s] into the picture: by Settings → Burn in subtitles (always /
+ * image formats + styled ASS / SSA / image formats only), else when this TV can't draw it — the
+ * web app draws only text, so picture formats (PGS, VobSub, DVB) are always burned (Android's
+ * ExoPlayer can draw PGS from an MKV itself; a TV browser can't).
+ */
+export function needsBurn(s: ServerSubtitle | null | undefined, policy: BurnInPolicy): boolean {
+  if (!s) return false;
+  const image = isImageCodec(s.codec);
+  const styled = /^(ass|ssa)$/i.test(s.codec);
+  if (policy === "always") return true;
+  if (policy === "complex" && (image || styled)) return true;
+  return image;
 }
 
 // ── versions ────────────────────────────────────────────────────────────────────────────

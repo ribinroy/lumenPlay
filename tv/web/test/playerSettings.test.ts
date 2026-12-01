@@ -4,15 +4,15 @@
  * HEVC, the playback info overlay, the subtitle position.
  */
 import { describe, expect, it } from "vitest";
-import { JellyfinApi } from "../src/api/jellyfin";
-import { PlexApi } from "../src/api/plex";
+import { JellyfinApi, parseItem } from "../src/api/jellyfin";
+import { parseMetadata, PlexApi } from "../src/api/plex";
 import type { MediaServerApi } from "../src/api/server";
 import { App } from "../src/app";
 import { demoPlayable } from "../src/demo";
 import { cueLineFor } from "../src/engine";
 import type { MediaItem } from "../src/model";
 import { PlaybackSession, type SessionOptions } from "../src/playback";
-import { capProblems } from "../src/policies";
+import { capProblems, needsBurn, type BurnInPolicy } from "../src/policies";
 import { conversionCaps, P, withPref } from "../src/prefs";
 import { playerScreen } from "../src/screens/player";
 import type { Settings } from "../src/store";
@@ -117,5 +117,45 @@ describe("subtitle position + playback info (demo player)", () => {
     const on = mount((b) => withPref(b, P.PLAYBACK_STATS, true));
     expect(on.root.querySelector(".osd-stats")!.textContent).toMatch(/^Direct Play/);
     on.app.pop();
+  });
+});
+
+describe("Subtitles → Burn in (PlaybackDecider.needsBurn)", () => {
+  const pgs = { id: "3", codec: "pgssub" }, ass = { id: "4", codec: "ass" }, srt = { id: "5", codec: "subrip" };
+  it("by policy, and picture formats always (the web app draws only text)", () => {
+    expect(["auto", "image", "complex", "always"].map((p) => needsBurn(srt, p as BurnInPolicy))).toEqual([false, false, false, true]);
+    expect(["auto", "image", "complex", "always"].map((p) => needsBurn(ass, p as BurnInPolicy))).toEqual([false, false, true, true]);
+    expect(["auto", "image", "complex", "always"].map((p) => needsBurn(pgs, p as BurnInPolicy))).toEqual([true, true, true, true]);
+    expect(needsBurn(null, "always")).toBe(false);
+  });
+
+  it("a burned subtitle: the server converts first, with the stream to draw", () => {
+    const t = run({ burnSubtitle: "3", stream: { directStream: true } });
+    expect(t.loads[0]).toContain("http://srv/hls");
+    expect(t.s.burned).toBe(true);
+    expect(t.s.reasons).toEqual(["Subtitles burned in"]);
+  });
+
+  it("asks Jellyfin / Plex to draw it", () => {
+    const id = { deviceId: "d", product: "LumenPlay", version: "1", device: "TV" } as never;
+    const jf = new JellyfinApi({ kind: "jellyfin", baseUrl: "http://jf", token: "t", userId: "u", serverId: "s", serverName: "J" } as never, id);
+    expect(jf.hlsUrl(movie, "S", { burnSubtitle: "3" })).toContain("SubtitleStreamIndex=3&SubtitleMethod=Encode");
+    expect(jf.hlsUrl(movie, "S")).not.toContain("SubtitleMethod");
+    const plex = new PlexApi({ kind: "plex", baseUrl: "http://plex", token: "t", machineId: "m", serverName: "P" } as never, id);
+    expect(plex.hlsUrl({ ...movie, kind: "plex" }, "S", { burnSubtitle: "77" })).toContain("subtitleStreamID=77&subtitles=burn");
+  });
+
+  it("reads the servers' subtitle streams", () => {
+    const j = parseItem({ Id: "1", Type: "Movie", Name: "M", MediaSources: [{ Id: "ms", MediaStreams: [
+      { Type: "Audio", Index: 1, Language: "jpn", IsDefault: true, Channels: 2 },
+      { Type: "Subtitle", Index: 2, Codec: "PGSSUB", Language: "eng", IsForced: false, IsDefault: true },
+    ] }] }, { kind: "jellyfin", baseUrl: "http://jf", serverId: "s", serverName: "J" })!;
+    expect(j.media!.audioLanguage).toBe("jpn");
+    expect(j.media!.subtitles).toEqual([{ id: "2", codec: "pgssub", language: "eng", isForced: false, isDefault: true, isHearingImpaired: false, external: false }]);
+    const p = parseMetadata({ ratingKey: "9", type: "movie", title: "M", Media: [{ Part: [{ key: "/p", Stream: [
+      { streamType: 2, languageCode: "kor", selected: true }, { streamType: 3, id: 55, codec: "srt", languageCode: "eng", forced: true },
+    ] }] }] }, { baseUrl: "http://plex", token: "t", machineId: "m", serverName: "P" })!;
+    expect(p.media!.audioLanguage).toBe("kor");
+    expect(p.media!.subtitles![0]).toMatchObject({ id: "55", codec: "srt", language: "eng", isForced: true });
   });
 });

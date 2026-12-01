@@ -17,6 +17,8 @@ export interface StreamOptions {
   directStream?: boolean;
   /** Jellyfin / Emby: ask for HEVC before H.264. */
   preferHevc?: boolean;
+  /** The server draws this subtitle stream (its id) into the picture (forces a conversion). */
+  burnSubtitle?: string;
 }
 
 export interface PlaybackExtras { chapters: Chapter[]; trickplay: TrickplayInfo | null; markers: Marker[]; seasonId?: string }

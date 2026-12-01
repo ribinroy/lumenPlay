@@ -14,9 +14,10 @@ import type { MediaServerApi } from "../api/server";
 import { artUrl, demoNextEpisode } from "../demo";
 import { avplayApi, avplayEngine, cueLineFor, html5Engine, type Engine, type EngineEvents, type Track } from "../engine";
 import { formatClock, type MediaItem } from "../model";
-import { capProblems, seekStepMs, startDecision } from "../policies";
+import { capProblems, needsBurn, seekStepMs, startDecision } from "../policies";
+import { isImageCodec, pickSubtitleTrack, type SubtitleMode } from "../trackPicker";
 import { platform, type Action } from "../platform";
-import { conversionCaps, cueCss, formatTime, getBool, getNum, getStr, isLanUrl, langName, normalizeLang, P, pickAudio, pickSubtitle, allowDirectStream, preferHevc, resumeMode, showPlaybackStats, subtitlePosition, withCaps } from "../prefs";
+import { conversionCaps, cueCss, formatTime, getBool, getNum, getStr, isLanUrl, langName, normalizeLang, P, pickAudio, pickSubtitle, allowDirectStream, burnInPolicy, getLangs, preferHevc, resumeMode, showPlaybackStats, subtitlePosition, withCaps } from "../prefs";
 import { h } from "../ui/dom";
 import type { Chapter } from "../chapters";
 import { demoChapters, demoMarkers, demoThumbnails } from "../demoPlayer";
@@ -160,6 +161,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     stream: { directStream: allowDirectStream(prefs), preferHevc: preferHevc(prefs) },
     // the quality caps apply to direct play too (PlaybackDecider.capProblems): over a cap, the server converts
     capReasons: api ? capProblems(item.media, conversionCaps(prefs, isLanUrl(api.cfg.baseUrl))) : [],
+    burnSubtitle: burnTarget(),
     position: () => positionMs(),
     paused: () => paused(),
     say: (text) => { msg.textContent = text; },
@@ -197,6 +199,18 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     document.documentElement.classList.add("video-plane");
   }
   if ((av || app.demo) && poster) el.style.backgroundImage = `url("${poster}")`;
+
+  /**
+   * The subtitle the server must draw (PlaybackDecider.needsBurn): the initial pick from the
+   * server's own stream list (TrackPicker), when Settings → Burn in or the format asks for it.
+   */
+  function burnTarget(): string | undefined {
+    const subs = item.media?.subtitles;
+    if (!subs || !subs.length) return undefined;
+    const pick = pickSubtitleTrack(subs.map((s) => ({ ...s, isImage: isImageCodec(s.codec) })), item.media?.audioLanguage,
+      getStr(prefs, P.SUB_MODE) as SubtitleMode, getLangs(prefs, P.SUB_LANGUAGES), navigator.language);
+    return pick && needsBurn(pick, burnInPolicy(prefs)) ? pick.id : undefined;
+  }
 
   const durationMs = () => (app.demo ? item.durationMs ?? 0 : engine.durationMs() || item.durationMs || 0);
   const realPos = () => (app.demo ? demoPos : engine.positionMs());
@@ -397,7 +411,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     const a = pickAudio(engine.tracks("audio"), prefs, tv);
     if (a && !a.selected) engine.selectTrack("audio", a.id);
     const sub = pickSubtitle(textTracks(), a ? a.lang ?? null : null, prefs, tv);
-    if (sub === null) { if (textTracks().some((t) => t.selected)) selectText(null); }
+    if (sub === null || session.burned) { if (textTracks().some((t) => t.selected)) selectText(null); } // burned in: already in the picture
     else if (!sub.selected) selectText(sub.id);
     paintChips();
   }
