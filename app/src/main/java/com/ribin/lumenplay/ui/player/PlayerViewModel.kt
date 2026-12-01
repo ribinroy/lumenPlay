@@ -52,7 +52,6 @@ import com.ribin.lumenplay.ui.player.engine.DeviceCapsProbe
 import com.ribin.lumenplay.ui.player.engine.PlayerEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
@@ -188,10 +187,8 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     private var countdownLeftMs = 0L
     private val autoSkipped = HashSet<Marker>()
 
-    private var reporter: JellyfinReporter? = null
-    private var playSessionId = newId()
-    private var lastReportAt = 0L
-    private var reportedStart = false
+    // Jellyfin progress reports (sent from the process scope: the last one outlives this ViewModel)
+    private val progress = ProgressReporter()
 
     private var stopped = false
     /** This title really played (resume memory records nothing for a failed or unopened stream). */
@@ -224,7 +221,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         caps = DeviceCapsProbe.get(getApplication())
         val identity = graph.identity()
         client = StreamHttp.client(s, identity, plexSessionId = { plexStreamSession })
-        reporter = repo!!.reporter(s, enabled = settings.servers.jellyfinReportProgress && servers.config(s.server.kind)?.capabilities?.canWrite == true)
+        progress.bind(ProgressReporter.sinkOf(repo!!.reporter(s, enabled = settings.servers.jellyfinReportProgress && servers.config(s.server.kind)?.capabilities?.canWrite == true)))
         if (BuildConfig.DEV_LOGS) Log.i(TAG, "caps: video=${caps.video.values.map { "${it.codec}:${it.maxWidth}x${it.maxHeight}${if (it.tenBit) "/10b" else ""}" }} hdr=${caps.displayHdr} dv=${caps.dolbyVisionProfiles} audio=${caps.audioDecoders} pt=${caps.passthrough} ch=${caps.maxPcmChannels}")
         loadItem(requestedItemId, requestedPos, resumeMode = settings.playback.resume)
     }
@@ -378,13 +375,12 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         // (after an automatic move the player already reports the NEW item's position: the
         // finished episode is reported at its end)
         val endMs = durationMs()
-        report { rep, st -> rep.stopped(if (auto && endMs > 0) st.copy(positionMs = endMs) else st) }
+        progress.stop(reportState()?.let { st -> if (auto && endMs > 0) st.copy(positionMs = endMs) else st })
         recordResume(ended = auto)
         stopPlexTranscode()
         cancelOpen()
         pendingSeekMs = null
-        reportedStart = false
-        playSessionId = newId()
+        progress.newSession()
         prepared = null
         prepareJob = null
         loadingId = p.id
@@ -533,7 +529,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             }
             pendingSeekMs = null
             plexStreamSession = if (sp.method == PlayMethod.DIRECT_PLAY) null else sid
-            if (sp.sessionId != null && sp.method != PlayMethod.DIRECT_PLAY) playSessionId = sp.sessionId!!
+            if (sp.sessionId != null && sp.method != PlayMethod.DIRECT_PLAY) progress.adoptSessionId(sp.sessionId!!)
             spec = sp
             val e = engine ?: createEngine()
             extraHeaders = r.streamHeaders(s, req)
@@ -607,7 +603,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
                     netSince = 0L
                     setReconnecting(false)
                     _ui.update { it.copy(buffering = false) }
-                    if (!reportedStart) { reportedStart = true; report { r, st -> r.started(st) } }
+                    progress.start(reportState())
                 }
                 Player.STATE_BUFFERING -> _ui.update { it.copy(buffering = true) }
                 Player.STATE_ENDED -> onEnded()
@@ -617,7 +613,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) everPlayed = true
-            if (reportedStart) report { r, st -> r.progress(st) }
+            if (progress.started) progress.progress(reportState())
             if (!isPlaying) recordResume()
         }
 
@@ -679,7 +675,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     }
 
     private fun onEnded() {
-        report { r, st -> r.stopped(st) }
+        progress.stop(reportState())
         recordResume(ended = true)
         if (_ui.value.sleep == com.ribin.lumenplay.core.playback.SleepOption.END_OF_ITEM && !_ui.value.sleepExpired) {
             sleepExpire()
@@ -698,11 +694,10 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         }
         cancelOpen()
         cancelPrepared()
-        report { r, st -> r.stopped(st) }
+        progress.stop(reportState())
         if (player?.playbackState != Player.STATE_ENDED) recordResume() // (credits → ≥ 90 % = finished)
         stopPlexTranscode()
-        reportedStart = false
-        playSessionId = newId()
+        progress.newSession()
         engine?.player?.stop()
         _ui.update { it.copy(upNext = null, firstFrame = false) }
         viewModelScope.launch {
@@ -771,7 +766,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         } else {
             p.seekTo(t - sp.startOffsetMs)
         }
-        if (reportedStart) report { r, st -> r.progress(st.copy(positionMs = t)) }
+        if (progress.started) progress.progress(reportState()?.copy(positionMs = t))
     }
 
     fun skipMarker() {
@@ -883,7 +878,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
                 tickSkip(pos)
                 tickSleep(pos)
                 tickUpNext(pos, dt, p.isPlaying)
-                if (reporter != null && p.isPlaying && now - lastReportAt > 10_000L) report { r, st -> r.progress(st) }
+                if (p.isPlaying && progress.due()) progress.progress(reportState())
                 if (p.isPlaying && now - lastResumeAt > 10_000L) recordResume()
             }
         }
@@ -986,13 +981,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     // ── Jellyfin progress (only when enabled; Plex never) ─────────────────────────────
 
-    private fun report(block: suspend (JellyfinReporter, JellyfinReporter.State) -> Result<Unit>) {
-        val r = reporter ?: return
-        val st = reportState() ?: return
-        lastReportAt = System.currentTimeMillis()
-        viewModelScope.launch(Dispatchers.IO + NonCancellable) { block(r, st) }
-    }
-
+    /** What the next report says (null while nothing is open); built now, so positions are current. */
     private fun reportState(): JellyfinReporter.State? {
         val it0 = item ?: return null
         val src = source ?: return null
@@ -1000,7 +989,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         return JellyfinReporter.State(
             itemId = it0.item.id,
             mediaSourceId = src.id,
-            playSessionId = playSessionId,
+            playSessionId = progress.playSessionId,
             positionMs = mediaPositionMs(),
             paused = player?.isPlaying != true,
             method = sp.method,
@@ -1018,7 +1007,8 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         plexStreamSession = null
         val url = s.baseUrl.toHttpUrlOrNull()?.newBuilder()?.addPathSegments("video/:/transcode/universal/stop")
             ?.addQueryParameter("session", sid)?.build() ?: return
-        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
+        // (process scope: also sent from onCleared, when viewModelScope is already cancelled)
+        PlayerBackground.scope.launch {
             runCatching { c.newCall(Request.Builder().url(url).get().build()).execute().close() }
         }
     }
@@ -1045,8 +1035,8 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         val e = engine ?: return
         recordResume()
         graph.resume.flush()
-        report { r, st -> r.stopped(st.copy(paused = true)) }
-        reportedStart = false
+        progress.stop(reportState()?.copy(paused = true))
+        progress.clearStarted()
         stopPlexTranscode()
         e.player.removeListener(listener)
         e.release()
@@ -1094,7 +1084,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             if (BuildConfig.DEV_LOGS) Log.i(TAG, "fallback ${s.server.kind} → ${s2.server.kind} at ${pos}ms (after: $message)")
             // tear down the failed copy's stream, then open the other server's
             if (wasPlaying) recordResume()
-            report { r, st -> r.stopped(st) }
+            progress.stop(reportState())
             stopPlexTranscode()
             cancelOpen()
             prepareJob?.cancel(); prepareJob = null; prepared = null
@@ -1104,9 +1094,8 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             spec = null
             session = s2
             client = StreamHttp.client(s2, graph.identity(), plexSessionId = { plexStreamSession })
-            reporter = repo!!.reporter(s2, enabled = settings.servers.jellyfinReportProgress && servers.config(s2.server.kind)?.capabilities?.canWrite == true)
-            reportedStart = false
-            playSessionId = newId()
+            progress.bind(ProgressReporter.sinkOf(repo!!.reporter(s2, enabled = settings.servers.jellyfinReportProgress && servers.config(s2.server.kind)?.capabilities?.canWrite == true)))
+            progress.newSession()
             ioRetries = 0
             netSince = 0L
             setReconnecting(false)
@@ -1168,7 +1157,8 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     }
 
     override fun onCleared() {
-        report { r, st -> r.stopped(st) }
+        progress.stop(reportState())
+        progress.close() // (the queue still delivers that last report)
         if (engine != null) recordResume()
         graph.resume.flush()
         stopPlexTranscode()
