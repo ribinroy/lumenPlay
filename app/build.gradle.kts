@@ -191,6 +191,18 @@ android {
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
+
+    // CI runs :app:lintDebug. The baseline records the errors that predate it, so CI fails only
+    // on new ones; fix an old one and drop it from lint-baseline.xml (`./gradlew :app:updateLintBaseline`).
+    lint {
+        baseline = file("lint-baseline.xml")
+    }
+}
+
+// There are no instrumented tests (app/src/androidTest): skip the empty androidTest variant, so
+// builds and lint don't resolve its classpath for nothing.
+androidComponents {
+    beforeVariants { (it as com.android.build.api.variant.HasAndroidTestBuilder).enableAndroidTest = false }
 }
 
 dependencies {
