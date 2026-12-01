@@ -22,14 +22,18 @@ import { runtime, timeLeft, watchedBadge } from "./home";
 import { cardLook, spoilerArt, summaryHidden } from "../prefs";
 import { inLibrary, NOT_IN_LIBRARY } from "../library";
 import { playerScreen } from "./player";
+import { pickVersion, serverChoiceKey, versionTitleKey } from "../policies";
+import { rememberedVersion, rememberVersion } from "../versionChoices";
 
 const EDGE = 96;
 const EPISODE_H = 160; // 80 dp at card size L
 
 export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen {
   const versions = title.versions && title.versions.length > 1 ? title.versions : [title];
-  let selected = 0;
-  let item: MediaItem = versions[0];
+  // the copy picked here last time for this title, else the best one (Android DetailsViewModel.defaultIndex)
+  const choiceKey = versions.length > 1 ? versionTitleKey(versions) : null;
+  let selected = versions.length > 1 ? pickVersion(versions, rememberedVersion(choiceKey, app.demo)) : 0;
+  let item: MediaItem = versions[selected];
   let episodes: MediaItem[] = [];
   let playTarget: MediaItem | null = item.type === "show" ? null : item;
   let alive = true;
@@ -235,6 +239,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
   function select(i: number): void {
     if (i === selected) return;
     selected = i;
+    rememberVersion(choiceKey, serverChoiceKey(versions[i]), app.demo);
     const keep = playTarget;
     item = versions[i];
     // the same episode / movie on the other server
