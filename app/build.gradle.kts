@@ -1,9 +1,9 @@
 import java.util.Properties
 
 plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-    id("org.jetbrains.kotlin.plugin.compose")
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
 }
 
 // ---------------------------------------------------------------------------
@@ -208,35 +208,34 @@ androidComponents {
 dependencies {
     implementation(project(":core"))
 
-    val composeBom = platform("androidx.compose:compose-bom:2024.09.03")
-    implementation(composeBom)
+    implementation(platform(libs.compose.bom))
 
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.activity:activity-compose:1.9.2")
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity.compose)
     // Installs the Compose/AndroidX baseline profiles on first run so ART AOT-compiles
     // the hot startup paths (needs a non-debuggable build to take effect).
-    implementation("androidx.profileinstaller:profileinstaller:1.3.1")
+    implementation(libs.androidx.profileinstaller)
     // -PPROFILEABLE=true only: per-composable trace sections for Perfetto (never in normal builds)
     if (project.findProperty("PROFILEABLE") == "true") {
-        implementation("androidx.compose.runtime:runtime-tracing:1.7.3")
-        implementation("androidx.tracing:tracing-perfetto:1.0.0")
-        implementation("androidx.tracing:tracing-perfetto-binary:1.0.0")
+        implementation(libs.compose.runtime.tracing)
+        implementation(libs.androidx.tracing.perfetto)
+        implementation(libs.androidx.tracing.perfetto.binary)
     }
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-graphics")
-    implementation("androidx.compose.foundation:foundation")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
-    implementation("io.coil-kt:coil-compose:2.7.0")
-    implementation("androidx.navigation:navigation-compose:2.8.2")
-    implementation("androidx.palette:palette-ktx:1.0.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation(libs.compose.ui)
+    implementation(libs.compose.ui.graphics)
+    implementation(libs.compose.foundation)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.coil.compose)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.palette.ktx)
+    implementation(libs.kotlinx.coroutines.android)
     // QR codes for the About links (encoder only; R8 keeps just what's used).
-    implementation("com.google.zxing:core:3.5.3")
+    implementation(libs.zxing.core)
 
     // Player: the Media3 engine + device probe live in the shared :player module, which
     // also brings the Media3 libraries (exoplayer, hls, okhttp data source, session, ui).
     implementation(project(":player"))
 
-    testImplementation("junit:junit:4.13.2")
+    testImplementation(libs.junit)
 }
