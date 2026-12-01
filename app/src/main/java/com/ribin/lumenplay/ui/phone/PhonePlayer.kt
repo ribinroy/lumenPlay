@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.input.pointer.pointerInput
@@ -305,13 +306,18 @@ fun PlayerChrome(
                 // radial darkening so it reads on a bright frame (the video can't be blurred: it is
                 // a separate hardware surface)
                 Box(
-                    Modifier.align(Alignment.Center).size(360.dp, 220.dp).drawBehind {
-                        drawRect(
-                            Brush.radialGradient(
-                                0f to Color(0x80000000), 0.45f to Color(0x59000000), 1f to Color.Transparent,
-                                center = center, radius = size.width / 2f,
-                            ),
-                        )
+                    Modifier.align(Alignment.Center).size(560.dp, 360.dp).drawBehind {
+                        // an elliptical falloff that reaches transparent well inside the box (no edges)
+                        val r = size.height / 2f
+                        scale(size.width / size.height, 1f) {
+                            drawCircle(
+                                Brush.radialGradient(
+                                    0f to Color(0x80000000), 0.4f to Color(0x59000000), 0.75f to Color(0x1A000000), 1f to Color.Transparent,
+                                    center = center, radius = r,
+                                ),
+                                radius = r, center = center,
+                            )
+                        }
                     },
                 )
                 Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(36.dp)) {
@@ -379,7 +385,7 @@ private fun RoundIcon(g: Glyph, number: String?, big: Boolean, onClick: () -> Un
         contentAlignment = Alignment.Center,
     ) {
         // crisp white icon on a subtle shadow
-        GlyphIcon(g, Color(0x80000000), Modifier.offset(y = 1.dp), size = size * 0.46f, stroke = 2.2.dp)
+        GlyphIcon(g, Color(0x4D000000), Modifier.offset(y = 1.dp), size = size * 0.46f, stroke = 2.2.dp)
         GlyphIcon(g, Color.White, size = size * 0.46f, stroke = 2.2.dp)
         if (number != null) Txt(number, LumenType.style(8.sp, FontWeight.ExtraBold, Color.White, shadow = TextShadowSoft))
     }
