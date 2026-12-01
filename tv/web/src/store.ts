@@ -24,7 +24,8 @@ export interface Settings {
   /** Settings → Home screen: the rows in order, each on or off (homeRows.ts). */
   homeRows?: Array<{ key: string; enabled: boolean }>;
   /** Settings → Subtitles → Online subtitles: the user's own OpenSubtitles key / sign-in (opensubtitles.ts). */
-  osAccount?: { apiKey?: string; username?: string; password?: string };
+  /** No password: only the sign-in's session token (an older build's stored password is dropped on read). */
+  osAccount?: { apiKey?: string; username?: string; token?: string; apiBase?: string };
 }
 
 const KEY_SERVERS = "lumenplay.servers.v1";
@@ -65,7 +66,17 @@ export class Store {
   }
 
   settings(): Settings {
-    try { return { syncProgress: true, ...JSON.parse(this.kv.getItem(KEY_SETTINGS) ?? "{}") }; } catch { return { syncProgress: true }; }
+    let s: Settings;
+    try { s = { syncProgress: true, ...JSON.parse(this.kv.getItem(KEY_SETTINGS) ?? "{}") }; } catch { return { syncProgress: true }; }
+    // older builds kept the OpenSubtitles password: forget it (the user signs in again)
+    const os = s.osAccount as (Settings["osAccount"] & { password?: unknown }) | undefined;
+    if (os && "password" in os) {
+      const rest = { ...os };
+      delete rest.password;
+      s = { ...s, osAccount: rest };
+      this.setSettings(s);
+    }
+    return s;
   }
 
   setSettings(s: Settings): void { this.kv.setItem(KEY_SETTINGS, JSON.stringify(s)); }

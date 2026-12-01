@@ -30,7 +30,7 @@ import { Focus } from "../ui/focus";
 import { holdOk } from "../ui/hold";
 import { focusableAt } from "../ui/pointer";
 import { fieldsSheet, glassRow, optionSheet, pillButton, sideSheet, type Sheet } from "../ui/sheet";
-import { builtInKey, OpenSubtitlesClient, openSubtitlesKey } from "../opensubtitles";
+import { builtInKey, OpenSubtitlesClient, openSubtitlesKey, type OsAccount } from "../opensubtitles";
 import { welcomeScreen } from "./onboarding";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { settingsRoute } from "../routes";
@@ -316,11 +316,11 @@ export function settingsScreen(app: App, initial?: string): Screen {
     r.append(rowText(it.title, isArmed ? "Press OK again to confirm" : it.summary, true, !!it.destructive));
     const os = settings().osAccount ?? {};
     const hasOwn = !!(os.apiKey ?? "").trim();
-    const signedIn = !!(os.username && os.password);
+    const signedIn = !!(os.username && os.token);
     if (notes[id]) r.appendChild(badge(notes[id], "on"));
     else if (isArmed) r.appendChild(badge("Confirm", "danger"));
     else if (it.id === ACTION_OPENSUBTITLES_KEY) r.appendChild(valuePill(hasOwn ? "Your key" : builtInKey() ? "Built in" : "Not set", true, true, !hasOwn && !builtInKey()));
-    else if (it.id === ACTION_OPENSUBTITLES_LOGIN) r.appendChild(valuePill(signedIn ? os.username ?? "" : "Not signed in", true, true, !signedIn));
+    else if (it.id === ACTION_OPENSUBTITLES_LOGIN) r.appendChild(valuePill(signedIn ? os.username ?? "" : os.username ? "Sign in again" : "Not signed in", true, true, !signedIn));
     else r.appendChild(valuePill(it.id === ACTION_DIAGNOSTICS ? "Open" : "Run", it.id === ACTION_DIAGNOSTICS));
     handlers.set(r, () => {
       if (confirm && armed !== id) { armed = id; render(0, id, true); return; }
@@ -338,15 +338,27 @@ export function settingsScreen(app: App, initial?: string): Screen {
   function openOsAccount(which: string, row: string): void {
     const acc = settings().osAccount ?? {};
     const builtIn = builtInKey();
-    const check = async (next: { apiKey?: string; username?: string; password?: string }): Promise<string | null> => {
+    // the password only goes to OpenSubtitles' login: what's kept is the session token it returns
+    const check = async (next: OsAccount): Promise<string | null> => {
       const key = openSubtitlesKey({ osAccount: next }, builtIn);
       if (!key) return null; // nothing to check: removing the key
-      if (app.demo) return null;
-      try { await new OpenSubtitlesClient({ ...next, apiKey: key }, `LumenPlay v${VERSION}`).verify(); return null; }
-      catch (e) { return e instanceof Error ? e.message : "Couldn't reach OpenSubtitles."; }
+      if (app.demo) { if (next.password) { next.token = "demo"; delete next.password; } return null; }
+      try {
+        const c = new OpenSubtitlesClient({ ...next, apiKey: key }, `LumenPlay v${VERSION}`);
+        await c.verify();
+        if (next.password) {
+          const s = c.session();
+          next.token = s ? s.token : undefined;
+          next.apiBase = s ? s.apiBase : undefined;
+          delete next.password;
+        }
+        return null;
+      } catch (e) { return e instanceof Error ? e.message : "Couldn't reach OpenSubtitles."; }
     };
-    const done = (next: { apiKey?: string; username?: string; password?: string }) => {
-      const clean = next.apiKey || next.username || next.password ? next : undefined;
+    const done = (account: OsAccount) => {
+      const next = { ...account };
+      delete next.password; // never stored
+      const clean = next.apiKey || next.username || next.token ? next : undefined;
       save({ ...settings(), osAccount: clean });
       render(0, row, true);
     };
@@ -359,10 +371,13 @@ export function settingsScreen(app: App, initial?: string): Screen {
     } else {
       sheet = fieldsSheet(el, "OpenSubtitles sign-in",
         acc.apiKey || builtIn ? "Your opensubtitles.com account. Leave both empty to search without signing in." : "Add the API key first — the sign-in is checked with it.",
-        [{ label: "Username", placeholder: "username", initial: acc.username ?? "" }, { label: "Password", placeholder: "password", initial: acc.password ?? "", secret: true }], "Sign in",
+        [{ label: "Username", placeholder: "username", initial: acc.username ?? "" }, { label: "Password", placeholder: "password", initial: "", secret: true }], "Sign in",
         async (v) => {
           if (!(acc.apiKey || "").trim() && !builtIn) return "Add the API key first.";
-          const next = { ...acc, username: v[0].trim() || undefined, password: v[1] || undefined };
+          const username = v[0].trim() || undefined;
+          // empty = signed out; else a new session from the password (never stored)
+          const next: OsAccount = { ...acc, username, password: username ? v[1] || undefined : undefined, token: undefined, apiBase: undefined };
+          if (username && !next.password) return "Enter the password.";
           const err = await check(next);
           if (!err) done(next);
           return err;

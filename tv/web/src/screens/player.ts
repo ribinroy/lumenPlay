@@ -677,7 +677,15 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     const s = app.store.settings();
     const key = openSubtitlesKey(s);
     if (!key) return null;
-    if (!osClient) osClient = new OpenSubtitlesClient({ ...(s.osAccount ?? {}), apiKey: key }, `LumenPlay v${VERSION}`);
+    if (!osClient) {
+      osClient = new OpenSubtitlesClient({ ...(s.osAccount ?? {}), apiKey: key }, `LumenPlay v${VERSION}`);
+      // the stored sign-in ran out: forget it (Settings asks for the password again)
+      osClient.onExpired = () => {
+        const cur = app.store.settings();
+        if (cur.osAccount) app.store.setSettings({ ...cur, osAccount: { ...cur.osAccount, token: undefined, apiBase: undefined } });
+        notice.show("OpenSubtitles sign-in expired — sign in again in Settings");
+      };
+    }
     return osClient;
   }
 
