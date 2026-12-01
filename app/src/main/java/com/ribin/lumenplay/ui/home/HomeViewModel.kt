@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.conflate
 import com.ribin.lumenplay.ui.components.ArtworkResolver
 
 data class HomeUiState(
@@ -78,7 +79,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val shown = MutableStateFlow<List<Server>?>(null)
 
     private var servers: StoredServers? = null
-    private var config: HomeRowsConfig = HomeRowsConfig()
+    @Volatile private var config: HomeRowsConfig = HomeRowsConfig() // (read where the rows compose: Dispatchers.Default)
     private var loadJob: Job? = null
     private var lastLoadAt = 0L
 
@@ -116,7 +117,14 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             // "Watched on any server counts as watched": then drop / mark what any copy has watched
             combine(raw, graph.resume.book, shown, graph.watchedLookup.found, watchedAnywhere) { r, b, sh, found, anywhere ->
                 r.snap?.let { HomeView.compose(it, b, config, anywhere, found, sh) } to r.pending
-            }.collect { (snap, pending) ->
+            }
+                // composing the rows walks every row: off the main thread. The player records
+                // resume memory every 10 s, so this runs during playback too (it must: the player
+                // reads graph.snapshot) — on Main it competed with the video's UI frames.
+                // Conflated: a busy main thread only ever applies the newest result.
+                .conflate()
+                .flowOn(Dispatchers.Default)
+                .collect { (snap, pending) ->
                 graph.snapshot.value = snap
                 _state.update { it.copy(snapshot = snap, pending = pending) }
             }

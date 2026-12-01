@@ -52,7 +52,6 @@ import com.ribin.lumenplay.ui.player.engine.DeviceCapsProbe
 import com.ribin.lumenplay.ui.player.engine.PlayerEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -129,6 +128,10 @@ data class PlayerUi(
  * direct play / stream / transcode (with fallbacks), owns the Media3 engine, and runs skip
  * markers, Up Next, Jellyfin progress reports (only if enabled) and lifecycle (pause on
  * background, release on stop, restore on return). Plex is never written to.
+ *
+ * The stateful rules live in plain, JVM-tested collaborators: [PlaybackSession] (engine
+ * lifecycle, the one open in flight, seeks while opening, stop / start), [ProgressReporter]
+ * (Jellyfin started / progress / stopped), [UpNextController] and [SleepController].
  */
 @OptIn(UnstableApi::class)
 class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewModel(app) {
@@ -155,7 +158,15 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     private var session: ServerSession? = null
     private var caps = DeviceCaps()
     private var client: OkHttpClient? = null
-    private var engine: PlayerEngine? = null
+
+    /** Engine lifecycle, the one open in flight, seeks made while opening, stop / start. */
+    private val playback = PlaybackSession(
+        scope = viewModelScope,
+        createEngine = ::newEngine,
+        releaseEngine = ::releaseEngine,
+        log = { if (BuildConfig.DEV_LOGS) Log.i(TAG, it) },
+    )
+    private val engine: PlayerEngine? get() = playback.engine
 
     private var item: PlaybackItem? = null
     private var source: PlaybackSource? = null
@@ -169,8 +180,9 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     private var ioRetries = 0
     /** When the current run of network failures began (elapsedRealtime; 0 = healthy). */
     private var netSince = 0L
+    /** The open in flight is a reconnect (its wait counts as "reconnecting" on screen). */
     private var reconnectJob: Job? = null
-    private var sleepDeadline: Long? = null
+    private val sleepTimer = SleepController { android.os.SystemClock.elapsedRealtime() }
 
     /** Cross-server fallback: servers already tried for this title, and what was asked for. */
     private val triedServers = HashSet<String>()
@@ -180,22 +192,16 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     private var fallbackJob: Job? = null
     private var lastFailure: String? = null
 
-    private var next: MediaItem? = null
-    private var upNextAt = Long.MAX_VALUE
-    private var upNextDismissed = false
-    private var countdownLeftMs = 0L
+    private val upNext = UpNextController<MediaItem>()
+    private val next: MediaItem? get() = upNext.next
     private val autoSkipped = HashSet<Marker>()
 
-    private var reporter: JellyfinReporter? = null
-    private var playSessionId = newId()
-    private var lastReportAt = 0L
-    private var reportedStart = false
+    // Jellyfin progress reports (sent from the process scope: the last one outlives this ViewModel)
+    private val progress = ProgressReporter()
 
-    private var stopped = false
     /** This title really played (resume memory records nothing for a failed or unopened stream). */
     private var everPlayed = false
     private var lastResumeAt = 0L
-    private var savedPosMs = 0L
     private var ticker: Job? = null
     private var noticeSeq = 0
 
@@ -215,7 +221,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         caps = DeviceCapsProbe.get(getApplication())
         val identity = graph.identity()
         client = StreamHttp.client(s, identity, plexSessionId = { plexStreamSession })
-        reporter = repo!!.reporter(s, enabled = settings.servers.jellyfinReportProgress && servers.config(s.server.kind)?.capabilities?.canWrite == true)
+        progress.bind(ProgressReporter.sinkOf(repo!!.reporter(s, enabled = settings.servers.jellyfinReportProgress && servers.config(s.server.kind)?.capabilities?.canWrite == true)))
         if (BuildConfig.DEV_LOGS) Log.i(TAG, "caps: video=${caps.video.values.map { "${it.codec}:${it.maxWidth}x${it.maxHeight}${if (it.tenBit) "/10b" else ""}" }} hdr=${caps.displayHdr} dv=${caps.dolbyVisionProfiles} audio=${caps.audioDecoders} pt=${caps.passthrough} ch=${caps.maxPcmChannels}")
         loadItem(requestedItemId, requestedPos, resumeMode = settings.playback.resume)
     }
@@ -227,6 +233,8 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         loadingId = id
         loadingPos = routePos
         loadingMode = resumeMode
+        playback.clearPendingSeek() // a seek on the previous title never carries over
+        playback.cancelOpen() // (an open of the previous title must not finish after this one)
         cancelPrepared()
         _ui.update { it.copy(phase = PlayerPhase.LOADING, buffering = true, error = null, upNext = null, skip = null, firstFrame = false) }
         val fromServer = r.load(s, id).getOrElse { return fail("Couldn't load this title from ${s.server.name}.") }
@@ -269,13 +277,11 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         source = src
         audio = res.audio
         subtitle = res.subtitle
-        next = null
         everPlayed = false
-        upNextDismissed = false
         autoSkipped.clear()
         val m = loaded.item
         val duration = src.durationMs ?: m.durationMs ?: 0L
-        upNextAt = if (duration > 0) UpNextPolicy.triggerAt(duration, loaded.markers, settings.playback.autoPlayCountdownSec) else Long.MAX_VALUE
+        upNext.reset(if (duration > 0) UpNextPolicy.triggerAt(duration, loaded.markers, settings.playback.autoPlayCountdownSec) else Long.MAX_VALUE)
         _ui.update {
             it.copy(
                 item = m,
@@ -304,7 +310,10 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         }} → ${if (thumbnails == null) "none" else "on"}")
         previewJob?.cancel()
         if (thumbnails == null) previewJob = viewModelScope.launch { borrowPreviews(s, loaded, duration) }
-        if (m.type == MediaType.EPISODE) viewModelScope.launch { next = r.nextEpisode(s, m).getOrNull() }
+        if (m.type == MediaType.EPISODE) viewModelScope.launch {
+            val n = r.nextEpisode(s, m).getOrNull()
+            if (item?.item?.key == m.key) upNext.next = n // (not if another title started meanwhile)
+        }
         return duration
     }
 
@@ -342,7 +351,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             // queued requests go out with the current stream's headers: only when they match
             if (r.streamHeaders(s, req) != extraHeaders) return@launch
             val e = engine ?: return@launch
-            if (_ui.value.upNext == null || upNextDismissed) return@launch
+            if (_ui.value.upNext == null || upNext.dismissed) return@launch
             e.queue(sp)
             prepared = Prepared(n.id, res, attempts, sp, 0L)
             if (BuildConfig.DEV_LOGS) Log.i(TAG, "pre-buffering next episode ${m.id} (${sp.method})")
@@ -367,11 +376,12 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         // (after an automatic move the player already reports the NEW item's position: the
         // finished episode is reported at its end)
         val endMs = durationMs()
-        report { rep, st -> rep.stopped(if (auto && endMs > 0) st.copy(positionMs = endMs) else st) }
+        progress.stop(reportState()?.let { st -> if (auto && endMs > 0) st.copy(positionMs = endMs) else st })
         recordResume(ended = auto)
         stopPlexTranscode()
-        reportedStart = false
-        playSessionId = newId()
+        playback.cancelOpen()
+        playback.clearPendingSeek()
+        progress.newSession()
         prepared = null
         prepareJob = null
         loadingId = p.id
@@ -441,27 +451,42 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         attemptIndex = 0
         lastFailure = null
         _ui.update { it.copy(phase = PlayerPhase.PLAYING) }
-        viewModelScope.launch { startAttempt(startMs, playWhenReady = true) }
+        launchOpen(startMs, playWhenReady = true)
     }
 
-    private suspend fun startAttempt(mediaPosMs: Long, playWhenReady: Boolean, reconnecting: Boolean = false) {
+    /**
+     * Every open (first play, reload, restart-seek, error switch, reconnect, restore) goes
+     * through the session: it replaces the open in flight (the latest request wins, one
+     * engine), is held back while the app is in the background, and starts at a seek made
+     * meanwhile.
+     */
+    private fun launchOpen(posMs: Long, playWhenReady: Boolean, reconnecting: Boolean = false, delayMs: Long = 0L): Job? =
+        playback.open(posMs, delayMs, afterDelay = ::stopPlexTranscode) { startAttempt(this, playWhenReady, reconnecting) }
+
+    private suspend fun startAttempt(open: PlaybackSession<PlayerEngine>.Open, playWhenReady: Boolean, reconnecting: Boolean) {
         val s = session ?: return
         val r = repo ?: return
         val it0 = item ?: return
         val src = source ?: return
+        var posMs = open.target()
         _ui.update { it.copy(buffering = true) }
         while (attemptIndex < attempts.size) {
             val attempt = attempts[attemptIndex]
             val sid = newId()
-            val req = StreamRequest(it0, src, attempt, audio, subtitle, mediaPosMs, sid, isLocal())
+            val req = StreamRequest(it0, src, attempt, audio, subtitle, posMs, sid, isLocal())
             val pre = r.preflight(s, req)
             val built = pre.mapCatching { r.stream(s, req) }
+            // replaced by a newer open (or the screen left) while the server answered: stop here,
+            // before touching shared state (the client calls wrap errors in Result, so a
+            // cancellation can come back as an ordinary "attempt failed" and must not be
+            // counted); backgrounded meanwhile: no decoder, no playback until onStart
+            if (!open.stillWanted(posMs)) return
             val sp = built.getOrNull()
             if (sp == null) {
                 // server unreachable while reconnecting: wait and try the same plan again
                 val err = built.exceptionOrNull()
                 if (reconnecting && err !is ServerRefusedException && com.ribin.lumenplay.core.playback.NetworkRetry.isTransient(null, err)) {
-                    reconnect(mediaPosMs, playWhenReady)
+                    reconnect(posMs, playWhenReady)
                     return
                 }
                 lastFailure = built.exceptionOrNull()?.let(::friendly)
@@ -469,18 +494,30 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
                 attemptIndex++
                 continue
             }
+            // the user seeked while this stream was being resolved: a stream that starts at a
+            // server-side offset must be asked for again at the new position; others just open there
+            val seekTo = open.seekSince(posMs)
+            if (seekTo != null) {
+                if (BuildConfig.DEV_LOGS) Log.i(TAG, "seek ${posMs}ms → ${seekTo}ms arrived while opening (${sp.method}${if (sp.seekByRestart) ", re-resolving" else ""})")
+                posMs = seekTo
+                if (sp.seekByRestart) {
+                    // same attempt, new start position (end the server transcode just started for the old one)
+                    if (sp.method != PlayMethod.DIRECT_PLAY) { plexStreamSession = sid; stopPlexTranscode() }
+                    continue
+                }
+            }
             plexStreamSession = if (sp.method == PlayMethod.DIRECT_PLAY) null else sid
-            if (sp.sessionId != null && sp.method != PlayMethod.DIRECT_PLAY) playSessionId = sp.sessionId!!
+            if (sp.sessionId != null && sp.method != PlayMethod.DIRECT_PLAY) progress.adoptSessionId(sp.sessionId!!)
             spec = sp
-            val e = engine ?: createEngine()
+            val e = open.obtainEngine() // (consumes the seek it now honours)
             extraHeaders = r.streamHeaders(s, req)
             tracksApplied = false
-            e.open(sp, mediaPosMs - sp.startOffsetMs, playWhenReady, subtitleForStream(attempt), audio)
+            e.open(sp, posMs - sp.startOffsetMs, playWhenReady, subtitleForStream(attempt), audio)
             _ui.update { it.copy(tech = TechLines.describe(s.server.kind, src, attempt, caps), stats = statsLine(src, attempt)) }
             if (attemptIndex > 0 && lastFailure != null) {
                 notice(if (attempt.bestEffort) "Playing the original file — ${lastFailure!!.removeSuffix(".")}" else "Switched to ${attempt.method.label}")
             }
-            if (BuildConfig.DEV_LOGS) Log.i(TAG, "playing ${sp.method} at ${mediaPosMs}ms reasons=${attempt.reasons} bestEffort=${attempt.bestEffort}")
+            if (BuildConfig.DEV_LOGS) Log.i(TAG, "playing ${sp.method} at ${posMs}ms reasons=${attempt.reasons} bestEffort=${attempt.bestEffort}")
             ensureTicker()
             return
         }
@@ -501,7 +538,8 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     @Volatile private var extraHeaders: Map<String, String> = emptyMap()
 
-    private fun createEngine(): PlayerEngine {
+    /** [PlaybackSession] creates the engine (never in the background); the video layer binds to [player]. */
+    private fun newEngine(): PlayerEngine {
         val c = client!!.newBuilder()
             .addInterceptor { chain ->
                 val req = chain.request()
@@ -517,9 +555,14 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             if (trouble) { if (netSince == 0L) netSince = android.os.SystemClock.elapsedRealtime(); setReconnecting(true) }
             else if (reconnectJob?.isActive != true) { netSince = 0L; setReconnecting(false) }
         }
-        engine = e
         player = e.player
         return e
+    }
+
+    private fun releaseEngine(e: PlayerEngine) {
+        e.player.removeListener(listener)
+        e.release()
+        player = null
     }
 
     private val listener = object : Player.Listener {
@@ -543,7 +586,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
                     netSince = 0L
                     setReconnecting(false)
                     _ui.update { it.copy(buffering = false) }
-                    if (!reportedStart) { reportedStart = true; report { r, st -> r.started(st) } }
+                    progress.start(reportState())
                 }
                 Player.STATE_BUFFERING -> _ui.update { it.copy(buffering = true) }
                 Player.STATE_ENDED -> onEnded()
@@ -553,7 +596,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) everPlayed = true
-            if (reportedStart) report { r, st -> r.progress(st) }
+            if (progress.started) progress.progress(reportState())
             if (!isPlaying) recordResume()
         }
 
@@ -573,7 +616,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED ||
             (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && com.ribin.lumenplay.core.playback.NetworkRetry.isTransient(status, null))
         if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
-            viewModelScope.launch { startAttempt(pos, playWhenReady = true) }
+            launchOpen(pos, playWhenReady = true)
             return
         }
         if (io) {
@@ -586,7 +629,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         if (attemptIndex < attempts.lastIndex) {
             attemptIndex++
             notice("Switching to ${attempts[attemptIndex].method.label.lowercase()}…")
-            viewModelScope.launch { startAttempt(pos, playWhenReady = true) }
+            launchOpen(pos, playWhenReady = true)
         } else {
             fail(lastFailure ?: "Playback failed.")
         }
@@ -594,6 +637,8 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     /** Re-open the stream at [pos] after a network failure (backoff; error after [NetworkRetry.GIVE_UP_MS]). */
     private fun reconnect(pos: Long, playWhenReady: Boolean) {
+        // in the background: no retries, just remember where to re-open (the session holds it)
+        if (playback.stopped) { launchOpen(pos, playWhenReady); return }
         val now = android.os.SystemClock.elapsedRealtime()
         if (netSince == 0L) netSince = now
         ioRetries++
@@ -605,12 +650,8 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         }
         if (BuildConfig.DEV_LOGS) Log.i(TAG, "reconnect #$ioRetries in ${wait}ms at ${pos}ms (failing for ${now - netSince}ms)")
         setReconnecting(true)
-        reconnectJob?.cancel()
-        reconnectJob = viewModelScope.launch {
-            delay(wait)
-            stopPlexTranscode()
-            startAttempt(pos, playWhenReady, reconnecting = true)
-        }
+        // (the reconnect is the open in flight: a newer open — a reload, a restore — replaces it)
+        reconnectJob = launchOpen(pos, playWhenReady, reconnecting = true, delayMs = wait)
     }
 
     private fun setReconnecting(on: Boolean) {
@@ -618,14 +659,14 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     }
 
     private fun onEnded() {
-        report { r, st -> r.stopped(st) }
+        progress.stop(reportState())
         recordResume(ended = true)
         if (_ui.value.sleep == com.ribin.lumenplay.core.playback.SleepOption.END_OF_ITEM && !_ui.value.sleepExpired) {
             sleepExpire()
             return
         }
         val n = next
-        if (n != null && settings.playback.autoPlayNext && !upNextDismissed) playNext() else _ui.update { it.copy(phase = PlayerPhase.ENDED) }
+        if (n != null && settings.playback.autoPlayNext && !upNext.dismissed) playNext() else _ui.update { it.copy(phase = PlayerPhase.ENDED) }
     }
 
     fun playNext() {
@@ -635,12 +676,12 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             switchToPrepared(p, auto = false)
             return
         }
+        playback.cancelOpen()
         cancelPrepared()
-        report { r, st -> r.stopped(st) }
+        progress.stop(reportState())
         if (player?.playbackState != Player.STATE_ENDED) recordResume() // (credits → ≥ 90 % = finished)
         stopPlexTranscode()
-        reportedStart = false
-        playSessionId = newId()
+        progress.newSession()
         engine?.player?.stop()
         _ui.update { it.copy(upNext = null, firstFrame = false) }
         viewModelScope.launch {
@@ -650,14 +691,15 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     }
 
     fun dismissUpNext() {
-        upNextDismissed = true
+        upNext.dismiss()
         cancelPrepared()
         _ui.update { it.copy(upNext = null) }
     }
 
     // ── transport ─────────────────────────────────────────────────────────────────────
 
-    fun mediaPositionMs(): Long = (spec?.startOffsetMs ?: 0L) + (player?.currentPosition ?: savedPosMs - (spec?.startOffsetMs ?: 0L))
+    /** Where playback is — or, with a seek waiting for a stream to open, where it is going. */
+    fun mediaPositionMs(): Long = playback.pendingSeekMs ?: (player?.let { (spec?.startOffsetMs ?: 0L) + it.currentPosition } ?: playback.resumeAtMs)
 
     fun bufferedPositionMs(): Long = (spec?.startOffsetMs ?: 0L) + (player?.bufferedPosition ?: 0L)
 
@@ -675,13 +717,25 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     }
 
     fun seekTo(targetMs: Long) {
-        val p = player ?: return
-        val sp = spec ?: return
         val d = durationMs()
         val t = if (d > 0) targetMs.coerceIn(0L, (d - 1_000L).coerceAtLeast(0L)) else targetMs.coerceAtLeast(0L)
+        val p = player
+        val sp = spec
+        if (p == null || sp == null || playback.shouldDefer(hasStream = true)) {
+            // no stream open (restoring after background) or one being (re)opened (reconnect,
+            // reload): seeking the old player would be overwritten by the open's own start, so
+            // the open in flight — or the restore in onStart — starts at the target instead
+            val why = when { p == null -> "no player"; sp == null -> "no stream"; else -> "opening" }
+            if (_ui.value.phase == PlayerPhase.PLAYING) {
+                playback.deferSeek(t)
+                if (BuildConfig.DEV_LOGS) Log.i(TAG, "seek → ${t}ms deferred: $why (stopped=${playback.stopped})")
+            } else if (BuildConfig.DEV_LOGS) {
+                Log.i(TAG, "seek → ${t}ms ignored: ${_ui.value.phase}, $why")
+            }
+            return
+        }
         if (BuildConfig.DEV_LOGS) Log.i(TAG, "seek ${mediaPositionMs()}ms → ${t}ms (${sp.method}${if (sp.seekByRestart) ", restart" else ""}, buffered to ${bufferedPositionMs()}ms)")
-        if (t < upNextAt) {
-            upNextDismissed = false
+        if (upNext.seekedTo(t)) {
             if (_ui.value.upNext != null) _ui.update { it.copy(upNext = null) }
             cancelPrepared()
         }
@@ -690,12 +744,12 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             if (rel >= 0 && rel <= p.bufferedPosition) p.seekTo(rel)
             else {
                 stopPlexTranscode()
-                viewModelScope.launch { startAttempt(t, playWhenReady = p.playWhenReady) }
+                launchOpen(t, playWhenReady = p.playWhenReady)
             }
         } else {
             p.seekTo(t - sp.startOffsetMs)
         }
-        if (reportedStart) report { r, st -> r.progress(st.copy(positionMs = t)) }
+        if (progress.started) progress.progress(reportState()?.copy(positionMs = t))
     }
 
     fun skipMarker() {
@@ -787,7 +841,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         stopPlexTranscode()
         attempts = replan
         attemptIndex = 0
-        viewModelScope.launch { startAttempt(pos, wasPlaying) }
+        launchOpen(pos, wasPlaying)
     }
 
     // ── ticker: skip markers, Up Next, progress reports ───────────────────────────────
@@ -807,7 +861,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
                 tickSkip(pos)
                 tickSleep(pos)
                 tickUpNext(pos, dt, p.isPlaying)
-                if (reporter != null && p.isPlaying && now - lastReportAt > 10_000L) report { r, st -> r.progress(st) }
+                if (p.isPlaying && progress.due()) progress.progress(reportState())
                 if (p.isPlaying && now - lastResumeAt > 10_000L) recordResume()
             }
         }
@@ -833,10 +887,8 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     // ── sleep timer ───────────────────────────────────────────────────────────────────
 
     fun setSleep(option: com.ribin.lumenplay.core.playback.SleepOption) {
-        val now = android.os.SystemClock.elapsedRealtime()
-        sleepDeadline = com.ribin.lumenplay.core.playback.SleepTimer.deadline(option, now)
         player?.volume = 1f
-        val left = com.ribin.lumenplay.core.playback.SleepTimer.remainingMs(option, sleepDeadline, now, mediaPositionMs(), durationMs())
+        val left = sleepTimer.set(option, mediaPositionMs(), durationMs())
         _ui.update { it.copy(sleep = option, sleepLeftMs = left, sleepExpired = false) }
         if (option != com.ribin.lumenplay.core.playback.SleepOption.OFF) {
             notice("Sleep timer: ${option.label(_ui.value.item?.type == MediaType.EPISODE).lowercase()}")
@@ -845,20 +897,19 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     /** Fade the audio out over the last 10 s, then pause and hand back to Home. */
     private fun tickSleep(pos: Long) {
-        val option = _ui.value.sleep
-        if (option == com.ribin.lumenplay.core.playback.SleepOption.OFF || _ui.value.sleepExpired) return
         val p = player ?: return
-        val left = com.ribin.lumenplay.core.playback.SleepTimer.remainingMs(option, sleepDeadline, android.os.SystemClock.elapsedRealtime(), pos, durationMs())
-        p.volume = com.ribin.lumenplay.core.playback.SleepTimer.volume(left)
-        if (com.ribin.lumenplay.core.playback.SleepTimer.expired(option, left)) {
-            if (BuildConfig.DEV_LOGS) Log.i(TAG, "sleep timer expired ($option) at ${pos}ms")
-            sleepExpire()
-            return
-        }
-        // the chip shows whole minutes: only publish when that changes (or inside the fade)
-        val prev = _ui.value.sleepLeftMs
-        if (prev == null || left == null || prev / 60_000L != left / 60_000L || left < com.ribin.lumenplay.core.playback.SleepTimer.FADE_MS) {
-            _ui.update { it.copy(sleepLeftMs = left) }
+        val ui = _ui.value
+        when (val t = sleepTimer.tick(ui.sleep, ui.sleepExpired, pos, durationMs(), ui.sleepLeftMs)) {
+            null -> Unit
+            is SleepController.Tick.Expired -> {
+                p.volume = t.volume
+                if (BuildConfig.DEV_LOGS) Log.i(TAG, "sleep timer expired (${ui.sleep}) at ${pos}ms")
+                sleepExpire()
+            }
+            is SleepController.Tick.Running -> {
+                p.volume = t.volume
+                if (t.publish) _ui.update { it.copy(sleepLeftMs = t.leftMs) }
+            }
         }
     }
 
@@ -870,31 +921,27 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     }
 
     private fun tickUpNext(pos: Long, dt: Long, playing: Boolean) {
-        if (_ui.value.sleep == com.ribin.lumenplay.core.playback.SleepOption.END_OF_ITEM) {
+        val auto = settings.playback.autoPlayNext
+        val cur = _ui.value.upNext
+        val step = upNext.tick(
+            positionMs = pos, dtMs = dt, playing = playing, cardShown = cur != null,
             // sleeping at the end of this item: no Up Next countdown (and nothing queued)
-            if (_ui.value.upNext != null) _ui.update { it.copy(upNext = null) }
+            sleepAtEnd = _ui.value.sleep == com.ribin.lumenplay.core.playback.SleepOption.END_OF_ITEM,
+            autoPlay = auto, countdownMs = settings.playback.autoPlayCountdownSec * 1000L,
+        )
+        if (step == UpNextController.Step.Off) {
+            if (cur != null) _ui.update { it.copy(upNext = null) }
             cancelPrepared()
             return
         }
-        val n = next
-        val cur = _ui.value.upNext
-        if (n == null || upNextDismissed || pos < upNextAt) {
-            if (cur != null) _ui.update { it.copy(upNext = null) }
-            if (prepared != null || prepareJob != null) cancelPrepared()
-            return
+        // in the card's window: queue the next episode behind this one (no-op once queued)
+        upNext.next?.let { n -> if (auto) prepareNext(n) }
+        when (step) {
+            is UpNextController.Step.Show -> _ui.update { it.copy(upNext = UpNextUi(step.next, step.totalMs, step.totalMs, auto)) }
+            is UpNextController.Step.Count -> if (cur != null) _ui.update { it.copy(upNext = cur.copy(remainingMs = step.remainingMs)) }
+            UpNextController.Step.PlayNext -> playNext()
+            else -> Unit
         }
-        if (settings.playback.autoPlayNext) prepareNext(n)
-        val total = settings.playback.autoPlayCountdownSec * 1000L
-        val auto = settings.playback.autoPlayNext
-        if (cur == null) {
-            countdownLeftMs = total
-            _ui.update { it.copy(upNext = UpNextUi(n, total, total, auto)) }
-            return
-        }
-        if (!auto || !playing) return
-        countdownLeftMs -= dt
-        if (countdownLeftMs <= 0) playNext()
-        else _ui.update { it.copy(upNext = cur.copy(remainingMs = countdownLeftMs)) }
     }
 
     // ── local resume memory (both servers; stays on the device) ───────────────────────
@@ -910,13 +957,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     // ── Jellyfin progress (only when enabled; Plex never) ─────────────────────────────
 
-    private fun report(block: suspend (JellyfinReporter, JellyfinReporter.State) -> Result<Unit>) {
-        val r = reporter ?: return
-        val st = reportState() ?: return
-        lastReportAt = System.currentTimeMillis()
-        viewModelScope.launch(Dispatchers.IO + NonCancellable) { block(r, st) }
-    }
-
+    /** What the next report says (null while nothing is open); built now, so positions are current. */
     private fun reportState(): JellyfinReporter.State? {
         val it0 = item ?: return null
         val src = source ?: return null
@@ -924,7 +965,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         return JellyfinReporter.State(
             itemId = it0.item.id,
             mediaSourceId = src.id,
-            playSessionId = playSessionId,
+            playSessionId = progress.playSessionId,
             positionMs = mediaPositionMs(),
             paused = player?.isPlaying != true,
             method = sp.method,
@@ -942,7 +983,8 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         plexStreamSession = null
         val url = s.baseUrl.toHttpUrlOrNull()?.newBuilder()?.addPathSegments("video/:/transcode/universal/stop")
             ?.addQueryParameter("session", sid)?.build() ?: return
-        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
+        // (process scope: also sent from onCleared, when viewModelScope is already cancelled)
+        PlayerBackground.scope.launch {
             runCatching { c.newCall(Request.Builder().url(url).get().build()).execute().close() }
         }
     }
@@ -955,27 +997,27 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     /** App in background: remember where we are and free the decoders. */
     fun onStop() {
-        val e = engine ?: return
-        savedPosMs = mediaPositionMs()
+        // first and unconditionally (with or without an engine): the open in flight is
+        // cancelled (the reconnect wait too), any later open is held back until onStart, and
+        // the session keeps where playback was — or was going
+        playback.stop(::mediaPositionMs)
+        prepareJob?.cancel(); prepareJob = null; prepared = null
+        // (a running server fallback is left to finish: cancelling it half-way would leave the
+        // new server's session with the old server's title; its open is held back meanwhile)
+        if (engine == null) return
         recordResume()
         graph.resume.flush()
-        report { r, st -> r.stopped(st.copy(paused = true)) }
-        reportedStart = false
+        progress.stop(reportState()?.copy(paused = true))
+        progress.clearStarted()
         stopPlexTranscode()
-        prepareJob?.cancel(); prepareJob = null; prepared = null
-        e.player.removeListener(listener)
-        e.release()
-        engine = null
-        player = null
-        stopped = true
+        playback.releaseEngine()
     }
 
     /** Back in the foreground: rebuild at the saved position, paused (OSD shows). */
     fun onStart() {
-        if (!stopped) return
-        stopped = false
+        val at = playback.start() ?: return
         if (_ui.value.phase != PlayerPhase.PLAYING || source == null) return
-        viewModelScope.launch { startAttempt(savedPosMs, playWhenReady = false) }
+        launchOpen(at, playWhenReady = false)
     }
 
     fun notice(text: String) {
@@ -1002,18 +1044,16 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             if (BuildConfig.DEV_LOGS) Log.i(TAG, "fallback ${s.server.kind} → ${s2.server.kind} at ${pos}ms (after: $message)")
             // tear down the failed copy's stream, then open the other server's
             if (wasPlaying) recordResume()
-            report { r, st -> r.stopped(st) }
+            progress.stop(reportState())
             stopPlexTranscode()
             prepareJob?.cancel(); prepareJob = null; prepared = null
-            engine?.let { it.player.removeListener(listener); it.release() }
-            engine = null
-            player = null
+            playback.cancelOpen()
+            playback.releaseEngine()
             spec = null
             session = s2
             client = StreamHttp.client(s2, graph.identity(), plexSessionId = { plexStreamSession })
-            reporter = repo!!.reporter(s2, enabled = settings.servers.jellyfinReportProgress && servers.config(s2.server.kind)?.capabilities?.canWrite == true)
-            reportedStart = false
-            playSessionId = newId()
+            progress.bind(ProgressReporter.sinkOf(repo!!.reporter(s2, enabled = settings.servers.jellyfinReportProgress && servers.config(s2.server.kind)?.capabilities?.canWrite == true)))
+            progress.newSession()
             ioRetries = 0
             netSince = 0L
             setReconnecting(false)
@@ -1075,18 +1115,16 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     }
 
     override fun onCleared() {
-        report { r, st -> r.stopped(st) }
+        progress.stop(reportState())
+        progress.close() // (the queue still delivers that last report)
         if (engine != null) recordResume()
         graph.resume.flush()
         stopPlexTranscode()
         ticker?.cancel()
-        reconnectJob?.cancel()
         fallbackJob?.cancel()
         prepareJob?.cancel()
         previewJob?.cancel()
-        engine?.let { it.player.removeListener(listener); it.release() }
-        engine = null
-        player = null
+        playback.close() // (no open may finish; the engine is released)
         thumbnails?.close()
     }
 

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,16 +80,23 @@ private const val CONTROLS_Y = TIMES_Y + 18f
 private val TextMain = Color(0xFFE6EAF2)
 private val TitleShadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 14f)
 
-/** Everything the OSD draws for one frame (plain values; the screen polls the player). */
+/**
+ * Everything the OSD draws. Values that move while it shows (clock, position, buffer, scrub)
+ * are lambdas read by the small pieces that draw them, so a tick re-runs just those pieces —
+ * not the screen or the whole OSD. The screen remembers one instance per change of the plain
+ * values, so the OSD skips when nothing it draws has changed.
+ */
+@Stable
 class OsdFrame(
     val kind: ServerKind?,
     val title: String,
     val subtitle: String?,
-    val clock: String,
-    val endsAt: String?,
-    val positionMs: Long,
-    val bufferedMs: Long,
-    val durationMs: Long,
+    val clock: () -> String,
+    val endsAt: () -> String?,
+    val positionMs: () -> Long,
+    val bufferedMs: () -> Long,
+    /** (not snapshot state: re-read by the pieces that already re-run with the position) */
+    val durationMs: () -> Long,
     /** Scrub target (read lazily: only the pieces that draw it re-run while it moves). */
     val scrubMs: () -> Long?,
     /** A held key is gliding the scrub target every frame: follow it directly (no spring). */
@@ -115,20 +123,21 @@ class OsdFrame(
  * The OSD (mock/player.png + motion §9): top + bottom gradients, title block, clock with
  * "ends at", chaptered scrubber (buffered / played, knob + trick-play thumbnail when focused),
  * times, audio / subtitle chips, transport, and the "Playing from …" tech line.
- * [shown] 0..1 drives the fade; [rise] the 12 dp rise of the bottom controls.
+ * [shown] 0..1 drives the fade; [rise] the 12 dp rise of the bottom controls. Both are read
+ * in graphicsLayer blocks only — they change every frame of a fade, which must not recompose
+ * anything; the caller leaves the OSD out of composition once [shown] reaches 0.
  */
 @Composable
-fun BoxScope.Osd(f: OsdFrame, shown: Float, rise: Float, slot: Slot?, pressed: Slot?, thumbnails: Thumbnails?) {
-    if (shown <= 0.001f) return
+fun BoxScope.Osd(f: OsdFrame, shown: () -> Float, rise: () -> Float, slot: Slot?, pressed: Slot?, thumbnails: Thumbnails?) {
     // gradients
-    Box(Modifier.align(Alignment.TopStart).fillMaxWidth().height(150.dp).graphicsLayer { alpha = shown }
+    Box(Modifier.align(Alignment.TopStart).fillMaxWidth().height(150.dp).graphicsLayer { alpha = shown() }
         .background(Brush.verticalGradient(listOf(Color(0xB8000000), Color.Transparent))))
     // short + light: the control panel carries the contrast, and subtitles lifted above it stay crisp
-    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(170.dp).graphicsLayer { alpha = shown }
+    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(170.dp).graphicsLayer { alpha = shown() }
         .background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color(0x8C000000))))
 
     // title block (48, 28)
-    Column(Modifier.offset(x = 48.dp, y = 28.dp).width(560.dp).graphicsLayer { alpha = shown }) {
+    Column(Modifier.offset(x = 48.dp, y = 28.dp).width(560.dp).graphicsLayer { alpha = shown() }) {
         if (f.kind != null) Row(verticalAlignment = Alignment.CenterVertically) {
             ServerMark(f.kind, size = 9.dp)
             Txt(f.kind.label().uppercase(java.util.Locale.ROOT), LumenType.Source, Modifier.padding(start = 6.dp))
@@ -139,15 +148,9 @@ fun BoxScope.Osd(f: OsdFrame, shown: Float, rise: Float, slot: Slot?, pressed: S
     }
 
     // clock · ends at (right 36, top 22, height 26)
-    Row(
-        Modifier.align(Alignment.TopEnd).padding(end = 36.dp, top = 22.dp).height(26.dp).graphicsLayer { alpha = shown },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Txt(f.clock, LumenType.Clock)
-        f.endsAt?.let { Txt("  · ends $it", LumenType.style(12.sp, FontWeight.Medium, LumenColors.Text2.copy(alpha = 0.6f), shadow = TextShadowSoft)) }
-    }
+    ClockRow(f, Modifier.align(Alignment.TopEnd).padding(end = 36.dp, top = 22.dp).height(26.dp).graphicsLayer { alpha = shown() })
 
-    val bottom = Modifier.graphicsLayer { alpha = shown; translationY = rise * density }
+    val bottom = Modifier.graphicsLayer { alpha = shown(); translationY = rise() * density }
     val scrubFocused = slot == Slot.SCRUB
 
     // the control panel: dark glass rising from the bottom edge (the video is a separate
@@ -186,14 +189,23 @@ fun BoxScope.Osd(f: OsdFrame, shown: Float, rise: Float, slot: Slot?, pressed: S
     }
 }
 
-/** Elapsed / remaining under the scrubber (its own scope: re-runs per scrub frame, alone). */
+/** Clock · "ends at" (its own scope: the 1 s clock and the position re-run only this). */
+@Composable
+private fun ClockRow(f: OsdFrame, modifier: Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Txt(f.clock(), LumenType.Clock)
+        f.endsAt()?.let { Txt("  · ends $it", LumenType.style(12.sp, FontWeight.Medium, LumenColors.Text2.copy(alpha = 0.6f), shadow = TextShadowSoft)) }
+    }
+}
+
+/** Elapsed / remaining under the scrubber (its own scope: re-runs per scrub frame / position tick, alone). */
 @Composable
 private fun Times(f: OsdFrame, layer: Modifier) {
-    val shownPos = f.scrubLabelMs() ?: f.positionMs
+    val shownPos = f.scrubLabelMs() ?: f.positionMs()
     Row(Modifier.offset(x = TRACK_X.dp, y = TIMES_Y.dp).width(TRACK_W.dp).then(layer), horizontalArrangement = Arrangement.SpaceBetween) {
         val st = LumenType.style(11.sp, FontWeight.Bold, Color(0xD9EEF1F6)).copy(fontFeatureSettings = "tnum")
         Txt(clockTime(shownPos), st)
-        Txt("−" + clockTime((f.durationMs - shownPos).coerceAtLeast(0L)), st.copy(color = Color(0xE6AEB6C4)))
+        Txt("−" + clockTime((f.durationMs() - shownPos).coerceAtLeast(0L)), st.copy(color = Color(0xE6AEB6C4)))
     }
 }
 
@@ -202,26 +214,29 @@ private fun Times(f: OsdFrame, layer: Modifier) {
 private fun Scrubber(f: OsdFrame, focused: Boolean, layer: Modifier) {
     val light = LocalLightweight.current
     val grow by animateFloatAsState(if (focused) 1f else 0f, Motion.springPress(), label = "scrubGrow")
-    val d = f.durationMs.coerceAtLeast(1L)
     val frame by androidx.compose.runtime.rememberUpdatedState(f)
-    val knob = remember { Animatable(((f.scrubMs() ?: f.positionMs).toFloat() / d).coerceIn(0f, 1f)) }
+    val knob = remember { Animatable(((f.scrubMs() ?: f.positionMs()).toFloat() / f.durationMs().coerceAtLeast(1L)).coerceIn(0f, 1f)) }
     // taps glide (spring); a held key's motor already moves every frame — follow it exactly.
     // Read in a snapshotFlow (not composition), and drawn from knob.value in the draw phase,
     // so scrubbing redraws the bar without recomposing anything.
     LaunchedEffect(light) {
         androidx.compose.runtime.snapshotFlow {
             val fr = frame
-            ((fr.scrubMs() ?: fr.positionMs).toFloat() / fr.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f) to fr.scrubLive
+            ((fr.scrubMs() ?: fr.positionMs()).toFloat() / fr.durationMs().coerceAtLeast(1L)).coerceIn(0f, 1f) to fr.scrubLive
         }.collectLatest { (t, live) -> if (light || live) knob.snapTo(t) else knob.animateTo(t, Motion.springRow()) }
     }
-    val segs = remember(f.chapters, d) { segments(f.chapters, d) }
+    // segments per (chapters, duration), recomputed in the draw phase only when those change
+    val segCache = remember(f.chapters) { arrayOfNulls<Pair<Long, List<Pair<Float, Float>>>>(1) }
     Canvas(Modifier.offset(x = TRACK_X.dp, y = (TRACK_Y - 5f).dp).size(TRACK_W.dp, 16.dp).then(layer)) {
+        // position / buffer ticks redraw this canvas only (read here, in the draw phase)
+        val d = f.durationMs().coerceAtLeast(1L)
+        val segs = segCache[0]?.takeIf { it.first == d }?.second ?: segments(f.chapters, d).also { segCache[0] = d to it }
         val w = size.width
         val h = (4f + 2f * grow).dp.toPx()
         val cy = size.height / 2f
         val gap = 2.dp.toPx()
         val played = knob.value
-        val buffered = (f.bufferedMs.toFloat() / d).coerceIn(0f, 1f)
+        val buffered = (f.bufferedMs().toFloat() / d).coerceIn(0f, 1f)
         val r = CornerRadius(h / 2f)
         segs.forEachIndexed { i, (a, b) ->
             val x0 = a * w + if (i > 0) gap else 0f
@@ -264,10 +279,10 @@ private fun Thumbnail(f: OsdFrame, scrubFocused: Boolean, thumbnails: Thumbnails
     val visible = scrubFocused && preview != null
     val a by animateFloatAsState(if (visible) 1f else 0f, tween(Motion.T_FAST), label = "thumbA")
     // while fading out keep pointing where the preview was (not back at the playhead)
-    val lastPos = remember { longArrayOf(f.positionMs) }
+    val lastPos = remember { longArrayOf(f.positionMs()) }
     preview?.let { lastPos[0] = it }
-    val pos = preview ?: if (a > 0.001f) lastPos[0] else f.positionMs
-    val d = f.durationMs.coerceAtLeast(1L)
+    val pos = preview ?: if (a > 0.001f) lastPos[0] else f.positionMs()
+    val d = f.durationMs().coerceAtLeast(1L)
     fun xFor(p: Long, dur: Long) = (TRACK_X + TRACK_W * (p.toFloat() / dur.coerceAtLeast(1L)).coerceIn(0f, 1f) - 75f).coerceIn(24f, 960f - 24f - 150f)
     val x = remember { Animatable(xFor(pos, d)) }
     // follows the knob from a snapshotFlow and is applied in the layout phase (offset lambda),
@@ -275,7 +290,7 @@ private fun Thumbnail(f: OsdFrame, scrubFocused: Boolean, thumbnails: Thumbnails
     val frame by androidx.compose.runtime.rememberUpdatedState(f)
     val shownA by androidx.compose.runtime.rememberUpdatedState(a)
     LaunchedEffect(light) {
-        androidx.compose.runtime.snapshotFlow { val fr = frame; xFor(fr.previewExactMs() ?: lastPos[0], fr.durationMs) to fr.scrubLive }
+        androidx.compose.runtime.snapshotFlow { val fr = frame; xFor(fr.previewExactMs() ?: lastPos[0], fr.durationMs()) to fr.scrubLive }
             .collectLatest { (tx, live) -> if (light || live || shownA < 0.01f) x.snapTo(tx) else x.animateTo(tx, Motion.springRow()) }
     }
     val key = thumbnails?.keyFor(pos)
