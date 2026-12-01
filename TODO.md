@@ -49,21 +49,24 @@ Saved 2026-11-28, cleaned 2026-12-01 (done items removed). Order is the suggeste
     | Show HN (Hacker News) | Developers; star spikes | Later, once install is smooth; mention the TV web app and the source-available code |
     | IzzyOnDroid / F-Droid | Open-source Android stores | **Not available** with PolyForm Noncommercial (they need a FOSS license) |
 
-6. **Code review follow-ups (review 2026-12-01).** Nothing gets pushed or released until the user says so.
-    - **Merged locally on branch `review-fixes` (not pushed; all Kotlin + web tests pass):**
-      `fix/security-ci-build`, `fix/core`, `fix/android-player`, `fix/web-player`, `fix/phone-gaps`,
-      `feat/design-tokens`, `feat/settings-parity`.
-    - **Running (due 06:10):** `refactor/android-cleanup` (shrink PlayerViewModel, focus helper, row
-      stack, tokens in player/phone, phone wording, phone overview overflow); `feat/shared-spec`
-      (shared JSON cases for JUnit + vitest, web logic to match Android, web player settings wiring,
-      web player CSS tokens).
-    - **Needs the stick / a real TV:** seek-after-restore fix (item 2), Jellyfin stopped reports, OSD
-      frame timing; web: Tizen AVPlay suspend/restore, keepalive reports on suspend, Plex transcode stop.
-    - **Open decisions:** OpenSubtitles on web now keeps only the session token (no password) — may
-      ask to "Sign in again" often; Plex libraries cached 5 min (new server libraries appear late).
-    - **Step 3 — later:** screenshot comparison in CI (Roborazzi for Compose, Playwright for web,
-      same demo data; report-only first, then fail on differences).
-    - **Not chosen:** moving the web app off the shared `ribinroy.github.io` origin.
+6. **Code review follow-ups (review 2026-12-01).** — *steps 1 + 2 done: merged as PR #22
+   (`1957170`), tagged v0.3.11. Stick-tested 2026-12-01 (Home, Details, Search, Settings,
+   background/restore, smoothness same as 0.3.9, playback + seek + restore on a Plex title).*
+   Still open:
+   - **Step 3 — screenshot comparison in CI** (Roborazzi for Compose, Playwright for web, same demo
+     data; report-only first, then fail on differences). Not started.
+   - **Needs a real device:** Jellyfin "stopped" reports and frame timing on the stick; web on a
+     real LG / Samsung TV: Tizen AVPlay suspend/restore, keepalive reports on suspend, Plex
+     transcode stop, scrub-knob position.
+   - **Decisions:** web OpenSubtitles keeps only the session token (may ask "Sign in again" often;
+     alternative: keep the password encrypted); Plex libraries cached 5 min (new libraries appear late).
+   - **Small leftovers:** unit tests for `StreamOpener` / `PlaybackTimeline`; web Prefer HEVC on Plex;
+     web theme music (needs theme-song endpoints); `preferredSource` / connection policy are stored but
+     unused on Android (and so not wired on web); phone chips row may overflow on narrow phones; web
+     phone Home overview text runs off the right edge; `ThemeSongs.resolve` still blocking; 13 old
+     lint errors in `app/lint-baseline.xml`; hard-coded one-off colours left in screensaver / settings /
+     components.
+   - **Not chosen:** moving the web app off the shared `ribinroy.github.io` origin.
 
 7. **Cast pages (person page).** Selecting an actor / director in Details opens their own page,
    on every device (TV, phone, web TV, web mobile — same look, LumenPlay style).
@@ -94,3 +97,18 @@ Saved 2026-11-28, cleaned 2026-12-01 (done items removed). Order is the suggeste
      needed:** LumenPlay keeps Plex read-only today (guard interceptor); this would be the first
      write. Option: allow only this call, behind a confirm.
    - Same flow on every device (TV, phone, web), logic in core + web port with shared spec cases.
+
+9. **(On hold) iOS / iPadOS / Apple TV app.** Possible (Mac + Xcode here; Apple Developer account
+   $99/yr for TestFlight / App Store; Plex/Jellyfin clients are allowed there — Infuse, Swiftfin).
+   Routes (discussed 2026-12-01):
+   - **iPhone / iPad — wrap the web app** (`tv/web` phone layout in a Capacitor-style native shell,
+     AVPlayer for video): ~1–2 weeks to TestFlight, identical look for free. No Apple TV (tvOS has no
+     web view); MKV / ASS / PGS need the server transcode; add native touches (native player) to pass
+     App Store "not just a website" review.
+   - **Apple TV (and iOS) — Kotlin Multiplatform `:core` + Compose Multiplatform UI**: ~4–8 weeks;
+     move `:core` off Android-only libs (OkHttp in ~15 files → Ktor, DataStore, Keystore SecretBox);
+     Compose on tvOS is still immature. Same KMP route as the webOS/Tizen idea in CLAUDE.md.
+   - **Native SwiftUI**: 2–3 months and a third UI to keep identical — not recommended.
+   - Player notes: AVPlayer = HLS, HEVC, HDR10, Dolby Vision; no MKV direct play or ASS/PGS
+     (VLCKit / mpv add size + licence care).
+   - Suggested when resumed: web wrap for iPhone/iPad first; KMP only if Apple TV is wanted.
