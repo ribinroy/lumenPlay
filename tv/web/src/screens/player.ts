@@ -178,6 +178,8 @@ export function playerScreen(app: App, item: MediaItem): Screen {
   let hoverOver: "skip" | "upnext" | null = null;
   /** Leaving (ended, next episode, closed): no further reports. */
   let stopped = false;
+  /** The app is in the background (hidden → shown). */
+  let away = false;
   let lastSkipTick = Date.now();
   // demo: no media — the backdrop stands in and a clock runs
   let demoPos = item.positionMs ?? 0;
@@ -199,7 +201,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
       if (!started) { started = true; report("start"); applyTrackPrefs(); }
       showOsd();
     },
-    onPause() { showOsd(true); report("progress"); },
+    onPause() { showOsd(true); if (!away) report("progress"); },
     onTime() { tick(); },
     onEnded() { ended(); },
     onError(beforeStart) { if (beforeStart) fallback(); else msg.textContent = "Playback stopped: the stream failed."; },
@@ -442,12 +444,12 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     paintChips();
   }
 
-  function report(event: "start" | "progress" | "stop"): void {
+  function report(event: "start" | "progress" | "stop", keepalive = event === "stop"): void {
     if (stopped || (destroyed && event !== "stop")) return; // a released engine reads 0
     if (event === "stop") stopped = true; // once per title: ended, next episode or closed
     if (!sync || !api || api.kind === "plex") return;
     lastReport = Date.now();
-    void (api as JellyfinApi).report(event, item, positionMs(), paused(), playSession, method);
+    void (api as JellyfinApi).report(event, item, positionMs(), paused(), playSession, method, keepalive);
   }
 
   function togglePlay(): void {
@@ -953,6 +955,22 @@ export function playerScreen(app: App, item: MediaItem): Screen {
       else togglePlay();
       showOsd(paused());
       return true;
+    },
+    // the app goes to the background / closes: pause, say where it stopped (a request that
+    // outlives the page), give Samsung's decoder back; back in front: take it again, paused
+    hidden() {
+      if (destroyed || away) return;
+      away = true;
+      // a TV app in the background shows nothing: pause (a browser tab plays on, e.g. for its sound)
+      if (platform !== "browser") { if (app.demo) demoPlaying = false; else if (!engine.paused()) engine.pause(); }
+      if (started) report("progress", true);
+      engine.suspend?.();
+    },
+    shown() {
+      if (destroyed || !away) return;
+      away = false;
+      engine.restore?.();
+      showOsd(true);
     },
     destroy() {
       if (destroyed) return; // (Up Next releases the player before the stack swaps it out)

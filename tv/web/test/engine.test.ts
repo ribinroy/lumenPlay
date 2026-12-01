@@ -94,3 +94,22 @@ describe("HTML5 engine", () => {
     expect(log).toEqual(["pause"]);
   });
 });
+
+describe("AVPlay in the background (Samsung multitasking)", () => {
+  it("suspends at the current position and restores there, sized to the stage again", () => {
+    const { av, calls } = fakeAvPlay();
+    av.suspend = () => calls.push("suspend");
+    av.restore = (u, t, p) => calls.push(`restore ${u} ${t} ${p}`);
+    const { ev } = events();
+    const e = avplayEngine(av, ev, () => [0, 0, 1920, 1080]);
+    e.load("u", 42_000);
+    calls.length = 0;
+    e.suspend!();
+    e.suspend!(); // twice (visibilitychange + pagehide): once
+    e.restore!();
+    e.restore!();
+    expect(calls).toEqual(["suspend", "restore u 42000 true", "rect 0,0,1920,1080"]);
+    e.destroy();
+  });
+});
+

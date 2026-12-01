@@ -47,6 +47,9 @@ export interface Engine {
    * controls while they're up (as on Android). Undefined elsewhere: the TV draws ::cue itself.
    */
   activeCueText?(): string;
+  /** The app went to the background: give the TV's decoder back (Samsung AVPlay); [restore] takes it again. */
+  suspend?(): void;
+  restore?(): void;
   destroy(): void;
 }
 
@@ -192,6 +195,10 @@ export interface AvPlay {
   getTotalTrackInfo?(): Array<{ type: string; index: number; extra_info: string }>;
   setSelectTrack?(type: string, index: number): void;
   setSilentSubtitle?(on: boolean): void;
+  /** Multitasking (Tizen 2.4+): release the player while the app is in the background … */
+  suspend?(): void;
+  /** … and take it back at [resumeTime] ([prepare]: ready to play). */
+  restore?(url: string, resumeTime?: number, prepare?: boolean): void;
 }
 
 export function avplayApi(win: unknown = window): AvPlay | null {
@@ -214,6 +221,8 @@ export function avplayEngine(av: AvPlay, events: EngineEvents, rect: () => [numb
   let ticker: ReturnType<typeof setInterval> | undefined;
   let audioSel = -1;
   let textSel: string | null = null;
+  let url = "";
+  let suspended = false;
 
   const listener = {
     onbufferingcomplete: () => undefined,
@@ -241,11 +250,12 @@ export function avplayEngine(av: AvPlay, events: EngineEvents, rect: () => [numb
   return {
     el: obj,
     name: "avplay",
-    load(url, startMs) {
+    load(u, startMs) {
       started = false;
       pos = startMs;
+      url = u;
       try { av.stop(); av.close(); } catch { /* fresh player */ }
-      try { av.open(url); av.setListener(listener); start(startMs); } catch { ev.onError(true); }
+      try { av.open(u); av.setListener(listener); start(startMs); } catch { ev.onError(true); }
     },
     play() { try { av.play(); isPaused = false; ev.onPlaying(); } catch { /* */ } },
     pause() { try { av.pause(); isPaused = true; ev.onPause(); } catch { /* */ } },
@@ -271,6 +281,22 @@ export function avplayEngine(av: AvPlay, events: EngineEvents, rect: () => [numb
           if (id == null) { av.setSilentSubtitle?.(true); textSel = null; } else { av.setSilentSubtitle?.(false); av.setSelectTrack?.("TEXT", Number(id)); textSel = id; }
         }
       } catch { /* not on this model */ }
+    },
+    suspend() {
+      if (suspended || !av.suspend || !url) return;
+      try { pos = av.getCurrentTime() || pos; } catch { /* */ }
+      try { av.suspend(); suspended = true; } catch { return; /* not on this model */ }
+      if (ticker) { clearInterval(ticker); ticker = undefined; }
+    },
+    restore() {
+      if (!suspended || !av.restore) return;
+      suspended = false;
+      try {
+        av.restore(url, Math.round(pos), true);
+        const [x, y, w, h] = rect();
+        av.setDisplayRect(x, y, w, h);
+        if (!ticker) ticker = setInterval(() => ev.onTime(), 500);
+      } catch { ev.onError(!started); }
     },
     destroy() {
       kill();

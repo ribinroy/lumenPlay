@@ -18,6 +18,13 @@ export interface Screen {
   enter?(): void;
   /** Removed for good. */
   destroy?(): void;
+  /**
+   * The app went to the background or is closing (visibilitychange → hidden, pagehide): e.g. the
+   * player pauses, reports where it is and releases the TV's decoder. May be called twice.
+   */
+  hidden?(): void;
+  /** Back from the background (before [enter]): e.g. the player takes its decoder back. */
+  shown?(): void;
   /** The pointer moved (Magic Remote / mouse) over [target]: e.g. the player shows its OSD. */
   pointerMove?(target: Element | null): void;
   /** A click on [target] for screens with their own focus (the player's slots): true = handled. */
@@ -95,6 +102,19 @@ export class App {
     s.enter?.();
     if (BROWSER_OR_TEST && this.changed) this.changed(this.stack);
   }
+
+  /** The app went to the background / is closing (main.ts: visibilitychange, pagehide). */
+  backgrounded(): void { if (this.away) return; this.away = true; this.top?.hidden?.(); }
+
+  /** Back in front: the top screen takes its resources back, then refreshes (enter). */
+  foregrounded(): void {
+    const was = this.away;
+    this.away = false;
+    if (was) this.top?.shown?.();
+    this.top?.enter?.();
+  }
+
+  private away = false;
 
   /** Pointer moved over the app (ui/pointer.ts). */
   pointerMoved(target: Element | null = null): void { this.top?.pointerMove?.(target); }

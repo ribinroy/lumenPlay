@@ -296,11 +296,12 @@ export class JellyfinApi {
   }
 
   /** Progress reports (only when Settings → Sync progress is on). */
-  async report(event: "start" | "progress" | "stop", item: MediaItem, positionMs: number, paused: boolean, playSessionId: string, method: "DirectPlay" | "Transcode"): Promise<void> {
+  async report(event: "start" | "progress" | "stop", item: MediaItem, positionMs: number, paused: boolean, playSessionId: string, method: "DirectPlay" | "Transcode", keepalive = false): Promise<void> {
     const path = event === "start" ? "Sessions/Playing" : event === "progress" ? "Sessions/Playing/Progress" : "Sessions/Playing/Stopped";
     await request(`${this.cfg.baseUrl}/${path}`, {
       method: "POST",
       headers: this.headers({ "Content-Type": "application/json" }),
+      keepalive, // sent while the app goes to the background / closes
       body: JSON.stringify({
         ItemId: item.id,
         MediaSourceId: item.mediaSourceId ?? item.id,
