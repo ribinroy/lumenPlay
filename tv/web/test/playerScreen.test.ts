@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { App } from "../src/app";
+import { App, type Screen } from "../src/app";
+import { P, withPref } from "../src/prefs";
 import { demoPlayable } from "../src/demo";
 import { NO_KEY_MESSAGE } from "../src/opensubtitles";
 import { playerScreen } from "../src/screens/player";
@@ -11,7 +12,8 @@ function mount(search: string): { app: App; root: HTMLElement } {
   document.body.appendChild(root);
   const app = new App(root, search);
   app.reset({ el: document.createElement("div"), action: () => false });
-  app.push(playerScreen(app, demoPlayable("paper-lanterns")!));
+  const it = demoPlayable("paper-lanterns")!;
+  app.push(playerScreen(app, it, it.positionMs ?? 0)); // an explicit start (no resume prompt)
   return { app, root };
 }
 
@@ -67,5 +69,45 @@ describe("Player extras (demo)", () => {
     app.dispatch("ok", false); // Back → the track sheet, on "Search online…"
     expect(root.querySelector(".track-panel .sheet-row.focused")!.textContent).toContain("Search online…");
     app.pop();
+  });
+});
+
+describe("Settings → Resume (core ResumePolicy)", () => {
+  function open(mode: string, startMs?: number): { app: App; root: HTMLElement; player: Screen } {
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    const app = new App(root, "?demo");
+    app.store.setSettings(withPref(app.store.settings(), P.RESUME, mode));
+    app.reset({ el: document.createElement("div"), action: () => false });
+    const it = { ...demoPlayable("paper-lanterns")!, positionMs: 1_800_000 };
+    const player = playerScreen(app, it, startMs);
+    app.push(player);
+    return { app, root, player };
+  }
+
+  it("Ask (the default): a resume prompt first; OK resumes, the second row starts over, Back leaves", () => {
+    const a = open("ask");
+    const rows = a.root.querySelectorAll(".resume-panel .sheet-row");
+    expect(Array.from(rows).map((r) => r.textContent)).toEqual(["Resume from 30:00", "Start from the beginning"]);
+    expect(rows[0].classList.contains("focused")).toBe(true);
+    a.app.dispatch("ok", false);
+    expect(a.root.querySelector(".osd-times")!.textContent).toContain("30:00");
+    a.app.pop();
+    const b = open("ask");
+    b.app.dispatch("down", false);
+    b.app.dispatch("ok", false);
+    expect(b.root.querySelector(".osd-times")!.textContent).toMatch(/^0:0\d/);
+    b.app.pop();
+    const c = open("ask");
+    c.app.dispatch("back", false);
+    expect(c.app.top).not.toBe(c.player);
+  });
+
+  it("Always resume / Always start over / an explicit start never ask", () => {
+    for (const [mode, start] of [["resume", undefined], ["start", undefined], ["ask", 60_000]] as Array<[string, number | undefined]>) {
+      const { app, root } = open(mode, start);
+      expect(root.querySelector(".resume-panel")).toBeNull();
+      app.pop();
+    }
   });
 });

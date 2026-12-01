@@ -5,7 +5,7 @@
  * Settings → Sync progress is on); and, when the player goes, the end of any transcode it started
  * (whatever the sync setting says). Plex stays read-only: no reports, only the transcode stop.
  */
-import type { MediaServerApi, PlayMethod, ReportEvent } from "./api/server";
+import type { MediaServerApi, PlayMethod, ReportEvent, StreamOptions } from "./api/server";
 import type { MediaItem } from "./model";
 
 export const REPORT_EVERY_MS = 10_000;
@@ -29,6 +29,15 @@ export interface SessionOptions {
   transcode: boolean;
   /** The HLS URL with Settings' quality caps applied. */
   withCaps(url: string, api: MediaServerApi): string;
+  /** Settings → Playback: direct stream / prefer HEVC for the server's conversion. */
+  stream?: StreamOptions;
+  /**
+   * Why the quality caps rule out direct play (PlaybackDecider.capProblems): the server
+   * converts first; the file itself is only the last resort when conversion fails or is off.
+   */
+  capReasons?: string[];
+  /** A subtitle the server must draw into the picture (burn-in): conversion first, as Android. */
+  burnSubtitle?: string;
   /** Where playback is (a scrub target counts) and whether it is paused: what a report says. */
   position(): number;
   paused(): boolean;
@@ -45,11 +54,18 @@ export class PlaybackSession {
   /** The first frames were shown (a start report went). */
   started = false;
   private triedHls = false;
+  private triedDirect = false;
+  /** Why this method (the playback info line): caps, a failed direct play. */
+  reasons: string[] = [];
+  /** The picture carries the burned-in subtitle (the player selects no subtitle track of its own). */
+  burned = false;
   /** A stop went (ended, next episode, closed): nothing after it. */
   private stopped = false;
   private destroyed = false;
   private lastReport = 0;
   private now: () => number;
+  /** Where playback starts (the player decided: resume point, the start, or what the user picked). */
+  private startMs = 0;
 
   constructor(private o: SessionOptions) {
     this.id = o.sessionId ?? Math.random().toString(36).slice(2);
@@ -59,12 +75,23 @@ export class PlaybackSession {
   /** Whether a report would reach the server at all. */
   get syncs(): boolean { return this.o.sync && !!this.o.api && !!this.o.api.report; }
 
-  /** Open the title: the file itself if allowed and there is one, else the transcode. */
-  open(): void {
+  /** Open the title at [startMs]: the file itself if allowed and there is one, else the transcode. */
+  open(startMs: number = this.o.item.positionMs ?? 0): void {
+    this.startMs = Math.max(0, startMs);
     const api = this.o.api;
     if (!api) { this.o.say("This server is no longer signed in."); return; }
     const direct = api.directUrl(this.o.item);
-    if (direct && this.o.directPlay) this.start(direct); else this.fallback();
+    const capped = (this.o.capReasons ?? []).length > 0 || this.o.burnSubtitle !== undefined;
+    if (direct && this.o.directPlay && (!capped || !this.o.transcode)) {
+      // over a cap with conversion off: the original file anyway (Android's best-effort last resort)
+      if (capped) this.reasons = (this.o.capReasons ?? []).slice();
+      this.burned = false;
+      this.triedDirect = true;
+      this.start(direct);
+    } else {
+      if (capped) this.reasons = (this.o.capReasons ?? []).concat(this.o.burnSubtitle !== undefined ? ["Subtitles burned in"] : []);
+      this.fallback();
+    }
   }
 
   /** The demo: no media, playing from the start. */
@@ -73,12 +100,19 @@ export class PlaybackSession {
   /** The TV couldn't open the stream: the server's HLS transcode, once. */
   fallback(): void {
     const api = this.o.api;
+    if (this.triedHls && !this.triedDirect && api && this.o.directPlay) {
+      // the conversion failed (it was tried first because of the quality caps): the file itself
+      const direct = api.directUrl(this.o.item);
+      if (direct) { this.triedDirect = true; this.burned = false; this.method = "DirectPlay"; this.reasons = ["Fallback"]; this.o.say(""); this.start(direct); return; }
+    }
     if (this.triedHls || !api) { this.o.say("This TV can't play this file."); return; }
     if (!this.o.transcode) { this.o.say("This TV can't play this file, and conversion is off in Settings → Playback."); return; }
     this.triedHls = true;
     this.method = "Transcode";
     this.o.say("");
-    this.start(this.o.withCaps(api.hlsUrl(this.o.item, this.id), api));
+    this.burned = this.o.burnSubtitle !== undefined;
+    const opts = this.burned ? { ...(this.o.stream ?? {}), burnSubtitle: this.o.burnSubtitle } : this.o.stream;
+    this.start(this.o.withCaps(api.hlsUrl(this.o.item, this.id, opts), api));
   }
 
   /** An engine error: before the first frames, the fallback; later, a message. */
@@ -127,5 +161,5 @@ export class PlaybackSession {
     this.o.engine.destroy(); // release the decoder
   }
 
-  private start(url: string): void { this.o.engine.load(url, this.o.item.positionMs ?? 0); }
+  private start(url: string): void { this.o.engine.load(url, this.startMs); }
 }

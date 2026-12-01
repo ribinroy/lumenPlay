@@ -1,0 +1,53 @@
+{
+  "topic": "title-normalisation",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/library/TitleIdentity.kt (normalize, titleYearKey), HomeRowsBuilder.upNext (show key)",
+  "about": "normalize: lower-case, keep every Unicode letter (L*) and decimal digit (Nd) of the BMP, drop everything else (punctuation, spaces, combining marks, other numbers). titleYearKey: '<family>:t:<normalised>:<year>' for movies (0) / shows (1) with a year and >= 2 normalised chars, else null. upNext: one card per show, shows told apart by the normalised series title (else the item key).",
+  "normalize": [
+    {"input": "Spider-Man: No Way Home", "expect": "spidermannowayhome"},
+    {"input": "  The Office (US) ", "expect": "theofficeus"},
+    {"input": "Amélie", "expect": "amélie"},
+    {"input": "Amélie", "expect": "amelie"},
+    {"input": "WALL·E", "expect": "walle"},
+    {"input": "", "expect": ""},
+    {"input": null, "expect": ""},
+    {"input": "Mr. Robot", "expect": "mrrobot"},
+    {"input": "ÉCOLE", "expect": "école"},
+    {"input": "Grüße aus Köln", "expect": "grüßeausköln"},
+    {"input": "Ελληνικά", "expect": "ελληνικά"},
+    {"input": "Москва", "expect": "москва"},
+    {"input": "君の名は。", "expect": "君の名は"},
+    {"input": "മഞ്ഞുമ്മൽ ബോയ്സ്", "expect": "മഞഞമമൽബയസ"},
+    {"input": "दंगल", "expect": "दगल"},
+    {"input": "3 इडियट्स!", "expect": "3इडयटस"},
+    {"input": "२०१६ Love", "expect": "२०१६love"},
+    {"input": "Ⅻ Monkeys", "expect": "monkeys"},
+    {"input": "Alien³", "expect": "alien"}
+  ],
+  "titleYearKey": [
+    {"item": {"ref": "a", "server": "plex:p", "type": "movie", "title": "The Odyssey", "year": 2026}, "expect": "0:t:theodyssey:2026"},
+    {"item": {"ref": "a", "server": "plex:p", "type": "show", "title": "Mr. Robot", "year": 2015}, "expect": "1:t:mrrobot:2015"},
+    {"item": {"ref": "a", "server": "plex:p", "type": "movie", "title": "പ്രേമലു", "year": 2024}, "expect": "0:t:പരമല:2024"},
+    {"item": {"ref": "a", "server": "plex:p", "type": "movie", "title": "Heat"}, "expect": null},
+    {"item": {"ref": "a", "server": "plex:p", "type": "movie", "title": "M", "year": 1931}, "expect": null},
+    {"item": {"ref": "a", "server": "plex:p", "type": "movie", "title": "!!", "year": 1931}, "expect": null},
+    {"item": {"ref": "a", "server": "plex:p", "type": "episode", "title": "Pilot", "year": 2008}, "expect": null}
+  ],
+  "upNext": [
+    {"name": "one card per show across servers, even with different punctuation", "perServer": [
+      [{"ref": "p-s1e2", "server": "plex:p", "type": "episode", "title": "Ep 2", "seriesTitle": "Mr. Robot", "season": 1, "episode": 2}],
+      [{"ref": "j-s1e3", "server": "jellyfin:j", "type": "episode", "title": "Ep 3", "seriesTitle": "Mr Robot", "season": 1, "episode": 3}]
+    ], "expect": [["p-s1e2"]]},
+    {"name": "malayalam show titles: the same show once, another show kept", "perServer": [
+      [{"ref": "p-a", "server": "plex:p", "type": "episode", "title": "1", "seriesTitle": "കേരള ക്രൈം ഫയൽസ്", "season": 1, "episode": 1},
+       {"ref": "p-b", "server": "plex:p", "type": "episode", "title": "2", "seriesTitle": "പോച്ചർ", "season": 1, "episode": 2}],
+      [{"ref": "j-a", "server": "jellyfin:j", "type": "episode", "title": "1", "seriesTitle": "കേരള ക്രൈം ഫയൽസ്", "season": 1, "episode": 2}]
+    ], "expect": [["p-a"], ["p-b"]]},
+    {"name": "hindi show titles that differ are two shows", "perServer": [
+      [{"ref": "p-a", "server": "plex:p", "type": "episode", "title": "1", "seriesTitle": "पंचायत", "season": 1, "episode": 1}],
+      [{"ref": "j-a", "server": "jellyfin:j", "type": "episode", "title": "1", "seriesTitle": "मिर्ज़ापुर", "season": 1, "episode": 1}]
+    ], "expect": [["p-a"], ["j-a"]]},
+    {"name": "no series title: the item key keeps them apart", "perServer": [
+      [{"ref": "p-a", "server": "plex:p", "type": "episode", "title": "1"}, {"ref": "p-b", "server": "plex:p", "type": "episode", "title": "2"}]
+    ], "expect": [["p-a"], ["p-b"]]}
+  ]
+}

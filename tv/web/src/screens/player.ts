@@ -12,10 +12,12 @@
 import { VERSION, type App, type PointerAt, type Screen } from "../app";
 import type { MediaServerApi } from "../api/server";
 import { artUrl, demoNextEpisode } from "../demo";
-import { avplayApi, avplayEngine, html5Engine, type Engine, type EngineEvents, type Track } from "../engine";
-import type { MediaItem } from "../model";
+import { avplayApi, avplayEngine, cueLineFor, html5Engine, type Engine, type EngineEvents, type Track } from "../engine";
+import { formatClock, type MediaItem } from "../model";
+import { capProblems, needsBurn, seekStepMs, startDecision } from "../policies";
+import { isImageCodec, pickSubtitleTrack, type SubtitleMode } from "../trackPicker";
 import { platform, type Action } from "../platform";
-import { conversionCaps, cueCss, formatTime, getBool, getNum, getStr, isLanUrl, langName, normalizeLang, P, pickAudio, pickSubtitle, withCaps } from "../prefs";
+import { conversionCaps, cueCss, formatTime, getBool, getNum, getStr, isLanUrl, langName, normalizeLang, P, pickAudio, pickSubtitle, allowDirectStream, burnInPolicy, getLangs, preferHevc, resumeMode, showPlaybackStats, subtitlePosition, withCaps } from "../prefs";
 import { h } from "../ui/dom";
 import type { Chapter } from "../chapters";
 import { demoChapters, demoMarkers, demoThumbnails } from "../demoPlayer";
@@ -43,13 +45,11 @@ function screenRect(): [number, number, number, number] {
 
 const OSD_MS = 4000;
 
-/** Seek step for the n-th repeat of a held key: 10 s, then faster (as on Android). Pure: tested. */
-export function seekStep(repeats: number): number {
-  if (repeats < 3) return 10_000;
-  if (repeats < 8) return 30_000;
-  if (repeats < 16) return 60_000;
-  return 120_000;
-}
+/** playerScreen's start: apply Settings → Resume to the saved position (ResumePolicy.AUTO). */
+export const START_AUTO = -1;
+
+/** A seek key pressed again within this of the last one continues the hold (TV remotes repeat ~every 100–300 ms). */
+const HOLD_GAP_MS = 450;
 
 type Slot = "skip" | "upnext" | "scrub" | "audio" | "subs" | "sleep" | "back" | "play" | "fwd";
 const ROW: Slot[] = ["audio", "subs", "sleep", "back", "play", "fwd"];
@@ -60,7 +60,12 @@ const PREVIEW_HOLD_MS = 1200;
 /** A subtitle downloaded from OpenSubtitles (or saved from an earlier download). */
 interface OnlineTrack { id: string; label: string; lang: string; cues: Cue[]; vtt: string; hi: boolean; engineId?: string }
 
-export function playerScreen(app: App, item: MediaItem): Screen {
+/**
+ * The player for [item], starting at [startMs]: an explicit position (Details' Resume / Play from
+ * start, the card menu), or [START_AUTO] — Settings → Resume decides (Ask: "Resume from X" /
+ * "Start from the beginning" first, as Android's ResumePrompt).
+ */
+export function playerScreen(app: App, item: MediaItem, startMs: number = START_AUTO): Screen {
   // ── OSD ───────────────────────────────────────────────────────────────────────────────
   // Settings → Playback (skip lengths, direct play / conversion, quality caps) and subtitle look
   const prefs = app.store.settings();
@@ -82,6 +87,9 @@ export function playerScreen(app: App, item: MediaItem): Screen {
   let osdTimer: ReturnType<typeof setTimeout> | undefined;
   let repeats = 0;
   let lastSeekKey = 0;
+  /** When the current hold of a seek key began, and its direction (SeekRamp: the step ramps with the hold). */
+  let holdStart = 0;
+  let holdSign = 0;
   /** While seeking: the target (the video catches up when the key is released). */
   let pending: number | null = null;
   let commitTimer: ReturnType<typeof setTimeout> | undefined;
@@ -142,7 +150,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
   const poster = artUrl(item.backdrop ?? item.thumb, 1920, 1080);
   // Samsung: AVPlay (native player); LG / browsers: <video>. The backdrop shows while it opens.
   const av = !app.demo && platform === "tizen" ? avplayApi() : null;
-  const engine: Engine = av ? avplayEngine(av, events, () => screenRect()) : html5Engine(events, poster);
+  const engine: Engine = av ? avplayEngine(av, events, () => screenRect()) : html5Engine(events, poster, cueLineFor(subtitlePosition(prefs)));
   el.insertBefore(engine.el, cues.el);
   const session = new PlaybackSession({
     item, api, engine,
@@ -150,6 +158,10 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     directPlay: getBool(prefs, P.DIRECT_PLAY),
     transcode: getBool(prefs, P.TRANSCODE),
     withCaps: (url, a) => withCaps(url, a.kind, conversionCaps(prefs, isLanUrl(a.cfg.baseUrl))),
+    stream: { directStream: allowDirectStream(prefs), preferHevc: preferHevc(prefs) },
+    // the quality caps apply to direct play too (PlaybackDecider.capProblems): over a cap, the server converts
+    capReasons: api ? capProblems(item.media, conversionCaps(prefs, isLanUrl(api.cfg.baseUrl))) : [],
+    burnSubtitle: burnTarget(),
     position: () => positionMs(),
     paused: () => paused(),
     say: (text) => { msg.textContent = text; },
@@ -160,6 +172,8 @@ export function playerScreen(app: App, item: MediaItem): Screen {
   const online: OnlineTrack[] = [];
   let extSel: string | null = null;
   el.appendChild(h("style", { text: cueCss(prefs, ".player .video") }));
+  // Subtitles → Position: the cues the app draws sit at the bottom, raised or at the top (Android VideoHost)
+  el.classList.add(`sub-${subtitlePosition(prefs)}`);
   // the same look for the cues the app draws itself (AVPlay, demo)
   el.appendChild(h("style", { text: cueCss(prefs, ".player .sub-cues").replace("::cue", " .cue-line") }));
   // browser build, phones / tablets: touch OSD, scrubber drag, fullscreen (mobile/player.ts)
@@ -185,6 +199,18 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     document.documentElement.classList.add("video-plane");
   }
   if ((av || app.demo) && poster) el.style.backgroundImage = `url("${poster}")`;
+
+  /**
+   * The subtitle the server must draw (PlaybackDecider.needsBurn): the initial pick from the
+   * server's own stream list (TrackPicker), when Settings → Burn in or the format asks for it.
+   */
+  function burnTarget(): string | undefined {
+    const subs = item.media?.subtitles;
+    if (!subs || !subs.length) return undefined;
+    const pick = pickSubtitleTrack(subs.map((s) => ({ ...s, isImage: isImageCodec(s.codec) })), item.media?.audioLanguage,
+      getStr(prefs, P.SUB_MODE) as SubtitleMode, getLangs(prefs, P.SUB_LANGUAGES), navigator.language);
+    return pick && needsBurn(pick, burnInPolicy(prefs)) ? pick.id : undefined;
+  }
 
   const durationMs = () => (app.demo ? item.durationMs ?? 0 : engine.durationMs() || item.durationMs || 0);
   const realPos = () => (app.demo ? demoPos : engine.positionMs());
@@ -270,7 +296,17 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     subsChip.set(t ? t.label : "Off", t && t.tag !== "Downloaded" && t.tag !== "SDH · Downloaded" ? t.tag ?? null : null);
     sleepChip.set(sleep === "off" ? "Sleep" : sleepLabel(), null);
     sleepChip.el.classList.toggle("accent", sleep !== "off");
-    view.paintTech(session.method);
+    view.paintTech(session.method, stats());
+  }
+
+  /** Playback → Playback info overlay: method · container · picture · bitrate · why (PlayerViewModel.statsLine). */
+  function stats(): string | null {
+    if (!showPlaybackStats(prefs)) return null;
+    const m = item.media;
+    const video = [m?.height ? `${m.height}p` : m?.resolution, m?.videoCodec].filter(Boolean).join(" ") || null;
+    const br = m?.bitrateKbps ? `${(m.bitrateKbps / 1000).toFixed(1)} Mbps` : null;
+    const parts = [session.method === "DirectPlay" ? "Direct Play" : "Transcode", m?.container ? m.container.toUpperCase() : null, video, m?.audioCodec ?? null, br, session.reasons.join(", ") || null];
+    return parts.filter((x): x is string => !!x).join(" · ");
   }
 
   function selectedTrack(kind: "audio" | "text"): Track | undefined { return (kind === "text" ? textTracks() : engine.tracks(kind)).filter((t) => t.selected)[0]; }
@@ -349,11 +385,24 @@ export function playerScreen(app: App, item: MediaItem): Screen {
   }
   function hideOsd(): void { if (!paused() && !panels.isOpen() && pending === null) { el.classList.remove("osd-on"); setSlot("play"); } }
 
+  /** Settings → Resume on the saved position (core ResumePolicy), then the media opens. */
   function open(): void {
+    const d = startDecision(startMs, item.positionMs ?? 0, item.durationMs, resumeMode(prefs));
+    if ("ask" in d) {
+      const at = d.ask;
+      if (app.demo) demoPlaying = false;
+      panels.openResume(item.title, `Resume from ${formatClock(at)}`, (resume) => begin(resume ? at : 0), () => app.pop());
+      return;
+    }
+    begin(d.at);
+  }
+
+  function begin(at: number): void {
+    if (destroyed) return;
     loadExtras();
     restoreSaved();
-    if (app.demo) { session.markStarted(); showOsd(); return; }
-    session.open();
+    if (app.demo) { demoPos = at; demoPlaying = true; session.markStarted(); showOsd(); return; }
+    session.open(at);
   }
 
   /** First frames: the audio / subtitle tracks Settings ask for (core TrackPicker). */
@@ -362,8 +411,8 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     const a = pickAudio(engine.tracks("audio"), prefs, tv);
     if (a && !a.selected) engine.selectTrack("audio", a.id);
     const sub = pickSubtitle(textTracks(), a ? a.lang ?? null : null, prefs, tv);
-    if (sub === null) selectText(null);
-    else if (sub && !sub.selected) selectText(sub.id);
+    if (sub === null || session.burned) { if (textTracks().some((t) => t.selected)) selectText(null); } // burned in: already in the picture
+    else if (!sub.selected) selectText(sub.id);
     paintChips();
   }
 
@@ -385,10 +434,15 @@ export function playerScreen(app: App, item: MediaItem): Screen {
 
   function seek(deltaSign: number, repeat: boolean): void {
     const now = Date.now();
-    repeats = repeat || now - lastSeekKey < 450 ? repeats + 1 : 0;
+    const holding = (repeat || now - lastSeekKey < HOLD_GAP_MS) && deltaSign === holdSign;
+    if (!holding) holdStart = now;
+    holdSign = deltaSign;
+    repeats = holding ? repeats + 1 : 0;
     lastSeekKey = now;
     const d = durationMs();
-    pending = Math.max(0, Math.min(d > 0 ? d - 1000 : Infinity, positionMs() + deltaSign * seekStep(repeats)));
+    // core SeekRamp: the user's step on a tap, then 30 s doubling every 1.25 s of the hold (≤ 1/12 of the title)
+    const base = 1000 * (deltaSign > 0 ? SEEK_FWD_S : SEEK_BACK_S);
+    pending = Math.max(0, Math.min(d > 0 ? d - 1000 : Infinity, positionMs() + deltaSign * seekStepMs(base, now - holdStart, d)));
     setSlot("scrub");
     showOsd(true);
     if (commitTimer) clearTimeout(commitTimer);
@@ -511,7 +565,8 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     leaving = true;
     session.stop();
     screen.destroy!();
-    app.replaceTop(playerScreen(app, startOfNext(n)));
+    const next = startOfNext(n);
+    app.replaceTop(playerScreen(app, next, next.positionMs ?? 0));
   }
 
   // ── sleep timer (SleepTimer.kt) ─────────────────────────────────────────────────────────

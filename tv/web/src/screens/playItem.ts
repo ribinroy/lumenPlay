@@ -7,14 +7,16 @@
  */
 import type { App, Screen } from "../app";
 import type { MediaItem } from "../model";
-import { playerScreen } from "./player";
+import { playerScreen, START_AUTO } from "./player";
 
 const inFlight = new WeakMap<App, true>();
 
 /** Resolves when the player opened (true) or the press was dropped (false). */
 export async function playItem(
   app: App, item: MediaItem, owner: Screen,
-  make: (app: App, item: MediaItem) => Screen = playerScreen,
+  make: (app: App, item: MediaItem, startMs: number) => Screen = playerScreen,
+  /** Where to start; [START_AUTO] applies Settings → Resume (Ask: the player asks first). */
+  startMs: number = START_AUTO,
 ): Promise<boolean> {
   if (inFlight.has(app) || app.top !== owner) return false;
   inFlight.set(app, true);
@@ -25,7 +27,7 @@ export async function playItem(
       target = api ? await api.firstEpisode(item).catch(() => null) : null;
     }
     if (!target || app.top !== owner) return false;
-    app.push(make(app, target));
+    app.push(make(app, target, target === item ? startMs : START_AUTO));
     return true;
   } finally {
     inFlight.delete(app);

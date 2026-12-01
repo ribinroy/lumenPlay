@@ -222,7 +222,8 @@ function mount(title: string, settings?: Settings): { app: App; root: HTMLElemen
   const app = new App(root, "?demo");
   app.store.setSettings(settings ?? base); // (web storage outlives a test)
   app.reset({ el: document.createElement("div"), action: () => false });
-  app.push(playerScreen(app, demoPlayable(title)!));
+  const it = demoPlayable(title)!;
+  app.push(playerScreen(app, it, it.positionMs ?? 0)); // an explicit start (no resume prompt)
   return { app, root };
 }
 const q = (root: HTMLElement, sel: string) => root.querySelector(sel) as HTMLElement;

@@ -11,6 +11,16 @@ import type { ThumbSource, TrickplayInfo } from "../trickplay";
 export type PlayMethod = "DirectPlay" | "Transcode";
 export type ReportEvent = "start" | "progress" | "stop";
 
+/** How the server may convert (Settings → Playback). */
+export interface StreamOptions {
+  /** Copy video / audio that already fit (direct stream); false = always re-encode. */
+  directStream?: boolean;
+  /** Jellyfin / Emby: ask for HEVC before H.264. */
+  preferHevc?: boolean;
+  /** The server draws this subtitle stream (its id) into the picture (forces a conversion). */
+  burnSubtitle?: string;
+}
+
 export interface PlaybackExtras { chapters: Chapter[]; trickplay: TrickplayInfo | null; markers: Marker[]; seasonId?: string }
 
 export interface MediaServerApi {
@@ -19,7 +29,7 @@ export interface MediaServerApi {
   /** The file itself (null: nothing to direct-play, e.g. no part). */
   directUrl(item: MediaItem): string | null;
   /** The server's HLS transcode for play session [session]. */
-  hlsUrl(item: MediaItem, session: string): string;
+  hlsUrl(item: MediaItem, session: string, opts?: StreamOptions): string;
   /** End the transcode [hlsUrl] started for [session] (never throws). */
   stopTranscode(session: string): Promise<void>;
   playbackExtras(item: MediaItem): Promise<PlaybackExtras>;

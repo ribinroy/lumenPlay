@@ -93,14 +93,17 @@ export function playerOsd(item: MediaItem, seekBackS: number, seekFwdS: number) 
     },
 
     /** "Playing from Jellyfin · Direct Play · 720p H.264" (the title's media is fixed: rebuilt when the method changes). */
-    paintTech(method: PlayMethod): void {
-      if (techFor === method) return;
-      techFor = method;
+    paintTech(method: PlayMethod, stats: string | null = null): void {
+      const key = `${method}|${stats ?? ""}`;
+      if (techFor === key) return;
+      techFor = key;
       while (tech.firstChild) tech.removeChild(tech.firstChild);
       const m = item.media;
       tech.append(serverGlyph(item.kind, "osd-tech-mark"), h("span", { text: "Playing from " }), h("b", { text: KIND_LABEL[item.kind] }), h("span", { text: "  ·  " }),
         h("b", { class: method === "DirectPlay" ? "m-direct" : "m-transcode", text: method === "DirectPlay" ? "Direct Play" : "Transcode" }),
         ...[[m?.resolution, m?.videoCodec].filter(Boolean).join(" ") || null, m?.hdr ?? null].filter((x): x is string => !!x).map((x) => h("span", { text: ` · ${x}` })));
+      // Settings → Playback info overlay
+      if (stats) tech.append(h("span", { class: "osd-stats", text: stats }));
     },
   };
 }

@@ -1,0 +1,68 @@
+{
+  "topic": "home-rows",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/library/HomeRowsBuilder.kt",
+  "about": "Home row building from per-server lists. continueWatching: in progress (resumeMs > 0, not played) from every server, most recently played first, one card per title. upNext: interleave the servers' lists, drop played episodes and anything in Continue Watching (built from cwPerServer), merge, one card per show. recentlyAdded: newest added first. byRelease: newest release date (else year) first, then newest added. library: the server's order. Every row merges titles by TitleIdentity and takes at most 'limit' (default 30) cards. expect = cards as [primary, other versions…] by ref.",
+  "continueWatching": [
+    {"name": "both servers, newest first, same title once", "perServer": [
+      [{"ref": "p-dune", "server": "plex:p", "title": "Dune", "ids": {"imdb": "tt15239678"}, "resumeMs": 500, "lastPlayedAt": 100},
+       {"ref": "p-old", "server": "plex:p", "title": "Old", "ids": {"imdb": "tt0000001"}, "resumeMs": 500, "lastPlayedAt": 10},
+       {"ref": "p-unstarted", "server": "plex:p", "title": "Unstarted", "resumeMs": 0, "lastPlayedAt": 999}],
+      [{"ref": "j-dune", "server": "jellyfin:j", "title": "Dune", "ids": {"imdb": "tt15239678"}, "resumeMs": 900, "lastPlayedAt": 200},
+       {"ref": "j-sev", "server": "jellyfin:j", "type": "episode", "title": "Sev", "ids": {"imdb": "tt9999991"}, "resumeMs": 100, "lastPlayedAt": 150},
+       {"ref": "j-done", "server": "jellyfin:j", "title": "Done", "resumeMs": 100, "played": true, "lastPlayedAt": 300}]
+    ], "expect": [["j-dune", "p-dune"], ["j-sev"], ["p-old"]]},
+    {"name": "never played sorts last, ties keep server order", "perServer": [
+      [{"ref": "a", "server": "plex:p", "title": "A", "resumeMs": 1}, {"ref": "b", "server": "plex:p", "title": "B", "resumeMs": 1, "lastPlayedAt": 5}],
+      [{"ref": "c", "server": "jellyfin:j", "title": "C", "resumeMs": 1, "lastPlayedAt": 5}]
+    ], "expect": [["b"], ["c"], ["a"]]},
+    {"name": "malayalam title in progress on both servers: one card", "perServer": [
+      [{"ref": "p", "server": "plex:p", "title": "ആവേശം", "year": 2024, "resumeMs": 600000, "lastPlayedAt": 20}],
+      [{"ref": "j", "server": "jellyfin:j", "title": "ആവേശം", "year": 2024, "ids": {"tmdb": "1104845"}, "resumeMs": 300000, "lastPlayedAt": 10}]
+    ], "expect": [["p", "j"]]},
+    {"name": "limit", "limit": 2, "perServer": [
+      [{"ref": "a", "server": "plex:p", "title": "A", "resumeMs": 1, "lastPlayedAt": 3}, {"ref": "b", "server": "plex:p", "title": "B", "resumeMs": 1, "lastPlayedAt": 2}, {"ref": "c", "server": "plex:p", "title": "C", "resumeMs": 1, "lastPlayedAt": 1}]
+    ], "expect": [["a"], ["b"]]}
+  ],
+  "upNext": [
+    {"name": "interleaved, CW and played dropped, one per show", "perServer": [
+      [{"ref": "p-got", "server": "plex:p", "type": "episode", "title": "GoT 2", "seriesTitle": "Game of Thrones", "ids": {"tvdb": "100"}},
+       {"ref": "p-lost", "server": "plex:p", "type": "episode", "title": "Lost 3", "seriesTitle": "Lost", "ids": {"tvdb": "200"}},
+       {"ref": "p-watched", "server": "plex:p", "type": "episode", "title": "W", "seriesTitle": "Watched", "played": true}],
+      [{"ref": "j-got", "server": "jellyfin:j", "type": "episode", "title": "GoT 3", "seriesTitle": "Game of Thrones", "ids": {"tvdb": "101"}},
+       {"ref": "j-dark", "server": "jellyfin:j", "type": "episode", "title": "Dark 1", "seriesTitle": "Dark", "ids": {"tvdb": "300"}}]
+    ], "cwPerServer": [
+      [{"ref": "p-lost-cw", "server": "plex:p", "type": "episode", "title": "Lost 3", "seriesTitle": "Lost", "ids": {"tvdb": "200"}, "resumeMs": 100, "lastPlayedAt": 1}]
+    ], "expect": [["p-got"], ["j-dark"]]},
+    {"name": "the same episode on two servers merges into one card", "perServer": [
+      [{"ref": "p-e", "server": "plex:p", "type": "episode", "title": "E2", "seriesTitle": "Severance", "ids": {"tvdb": "555"}}],
+      [{"ref": "j-e", "server": "jellyfin:j", "type": "episode", "title": "E2", "seriesTitle": "Severance", "ids": {"tvdb": "555"}}]
+    ], "expect": [["p-e", "j-e"]]},
+    {"name": "an item key in CW is dropped even without ids", "perServer": [
+      [{"ref": "x", "server": "plex:p", "type": "episode", "title": "X", "seriesTitle": "Show X"}, {"ref": "y", "server": "plex:p", "type": "episode", "title": "Y", "seriesTitle": "Show Y"}]
+    ], "cwPerServer": [
+      [{"ref": "x", "server": "plex:p", "type": "episode", "title": "X", "seriesTitle": "Show X", "resumeMs": 5}]
+    ], "expect": [["y"]]}
+  ],
+  "recentlyAdded": [
+    {"name": "newest added first across servers, merged", "perServer": [
+      [{"ref": "p-a", "server": "plex:p", "title": "A", "ids": {"imdb": "tt1000001"}, "addedAt": 10}, {"ref": "p-b", "server": "plex:p", "title": "B", "addedAt": 30}],
+      [{"ref": "j-a", "server": "jellyfin:j", "title": "A", "ids": {"imdb": "tt1000001"}, "addedAt": 20}, {"ref": "j-c", "server": "jellyfin:j", "title": "C"}]
+    ], "expect": [["p-b"], ["j-a", "p-a"], ["j-c"]]}
+  ],
+  "byRelease": [
+    {"name": "release date, then year, then added", "perServer": [
+      [{"ref": "a", "server": "plex:p", "title": "A", "releaseDate": "2024-03-01", "addedAt": 1},
+       {"ref": "b", "server": "plex:p", "title": "B", "year": 2024, "addedAt": 5},
+       {"ref": "c", "server": "plex:p", "title": "C", "addedAt": 9}],
+      [{"ref": "d", "server": "jellyfin:j", "title": "D", "releaseDate": "2024-03-01", "addedAt": 3},
+       {"ref": "e", "server": "jellyfin:j", "title": "E", "releaseDate": "1999-12-31"}]
+    ], "expect": [["d"], ["a"], ["b"], ["e"], ["c"]]}
+  ],
+  "library": [
+    {"name": "server order kept, same title merged", "items": [
+      {"ref": "x", "server": "plex:p", "title": "Heat", "year": 1995, "ids": {"imdb": "tt0113277"}},
+      {"ref": "y", "server": "plex:p", "title": "Alien", "year": 1979},
+      {"ref": "z", "server": "plex:p", "title": "Heat", "year": 1995, "ids": {"imdb": "tt0113277"}}
+    ], "expect": [["x", "z"], ["y"]]}
+  ]
+}

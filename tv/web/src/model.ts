@@ -73,10 +73,19 @@ export interface MediaItem {
 
 export interface MediaInfo {
   resolution?: string; hdr?: string; audio?: string; container?: string; sizeBytes?: number;
+  /** The file's overall bitrate and picture height, when the server says (direct play vs the quality caps). */
+  bitrateKbps?: number; height?: number;
+  /** The server's subtitle streams of the file and the default audio's language, when it says (burn-in decision). */
+  subtitles?: ServerSubtitle[]; audioLanguage?: string;
   /** Default audio track for the player's chip: "English Stereo" + "AAC". */
   audioLabel?: string; audioCodec?: string;
   /** "H.264", "HEVC" (the player's tech line). */
   videoCodec?: string;
+}
+/** A subtitle stream as the server lists it ([id]: Jellyfin stream Index / Plex stream id). */
+export interface ServerSubtitle {
+  id: string; codec: string; language?: string;
+  isForced?: boolean; isDefault?: boolean; isHearingImpaired?: boolean; isSelected?: boolean; external?: boolean;
 }
 export interface Person { name: string; role?: string; photo?: string }
 

@@ -1,0 +1,34 @@
+{
+  "topic": "provider-ids",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/model/Models.kt (ExternalIds.of), PlexParser.parseGuids, JellyfinParser.externalIds",
+  "about": "of: trim; IMDb lower-cased and must be tt + 5 or more digits; TMDb / TVDb must be all digits; anything else is dropped. plexGuids: Plex Guid / guid strings (scheme://value, legacy agents, '?lang=' suffix; values with '/' are episode paths and ignored; the first of each kind wins). jellyfin: the ProviderIds object, keys case-insensitive. Expected objects list only the ids that survive.",
+  "of": [
+    {"name": "valid ids pass", "input": {"imdb": "tt0113277", "tmdb": "949", "tvdb": "73244"}, "expect": {"imdb": "tt0113277", "tmdb": "949", "tvdb": "73244"}},
+    {"name": "imdb is lower-cased and trimmed", "input": {"imdb": "  TT0113277 "}, "expect": {"imdb": "tt0113277"}},
+    {"name": "imdb needs at least five digits", "input": {"imdb": "tt1234"}, "expect": {}},
+    {"name": "imdb with junk is dropped", "input": {"imdb": "tt0113277x"}, "expect": {}},
+    {"name": "imdb without the tt prefix is dropped", "input": {"imdb": "0113277"}, "expect": {}},
+    {"name": "tmdb must be numeric", "input": {"tmdb": "abc"}, "expect": {}},
+    {"name": "tmdb is trimmed", "input": {"tmdb": " 949 "}, "expect": {"tmdb": "949"}},
+    {"name": "empty strings are no ids", "input": {"imdb": "", "tmdb": "", "tvdb": ""}, "expect": {}},
+    {"name": "tvdb with a slash is dropped", "input": {"tvdb": "73244/1/1"}, "expect": {}},
+    {"name": "negative tvdb is dropped", "input": {"tvdb": "-1"}, "expect": {}}
+  ],
+  "plexGuids": [
+    {"name": "new agent Guid list", "input": ["imdb://tt0113277", "tmdb://949", "tvdb://73244"], "expect": {"imdb": "tt0113277", "tmdb": "949", "tvdb": "73244"}},
+    {"name": "plex:// guid carries no ids", "input": ["plex://movie/5d776825880197001ec967c6"], "expect": {}},
+    {"name": "legacy agents with a language suffix", "input": ["com.plexapp.agents.imdb://tt0113277?lang=en", "com.plexapp.agents.themoviedb://949?lang=en"], "expect": {"imdb": "tt0113277", "tmdb": "949"}},
+    {"name": "legacy tvdb episode path is ignored", "input": ["com.plexapp.agents.thetvdb://73244/1/1?lang=en"], "expect": {}},
+    {"name": "the first id of a kind wins", "input": ["imdb://tt0113277", "imdb://tt9999999"], "expect": {"imdb": "tt0113277"}},
+    {"name": "upper-case imdb is normalised", "input": ["imdb://TT0113277"], "expect": {"imdb": "tt0113277"}},
+    {"name": "invalid tmdb dropped", "input": ["tmdb://abc"], "expect": {}},
+    {"name": "no scheme: ignored", "input": ["tt0113277"], "expect": {}}
+  ],
+  "jellyfin": [
+    {"name": "usual casing", "input": {"Imdb": "tt0113277", "Tmdb": "949", "Tvdb": "73244"}, "expect": {"imdb": "tt0113277", "tmdb": "949", "tvdb": "73244"}},
+    {"name": "keys are case-insensitive", "input": {"IMDB": "tt0113277", "tmdb": "949"}, "expect": {"imdb": "tt0113277", "tmdb": "949"}},
+    {"name": "other providers are not ids", "input": {"TvRage": "123", "Zap2It": "EP1", "TmdbCollection": "10"}, "expect": {}},
+    {"name": "invalid values dropped", "input": {"Imdb": "", "Tmdb": "x1"}, "expect": {}},
+    {"name": "upper-case imdb is normalised", "input": {"Imdb": "TT0113277"}, "expect": {"imdb": "tt0113277"}}
+  ]
+}

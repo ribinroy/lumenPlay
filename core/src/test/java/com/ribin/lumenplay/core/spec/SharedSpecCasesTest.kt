@@ -1,0 +1,269 @@
+package com.ribin.lumenplay.core.spec
+
+import com.ribin.lumenplay.core.jellyfin.JellyfinParser
+import com.ribin.lumenplay.core.library.HomeRowsBuilder
+import com.ribin.lumenplay.core.library.MergedTitle
+import com.ribin.lumenplay.core.library.TitleIdentity
+import com.ribin.lumenplay.core.model.ExternalIds
+import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.core.model.MediaVersion
+import com.ribin.lumenplay.core.model.Server
+import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.playback.AudioTrack
+import com.ribin.lumenplay.core.playback.ResumePolicy
+import com.ribin.lumenplay.core.playback.SeekRamp
+import com.ribin.lumenplay.core.playback.StartDecision
+import com.ribin.lumenplay.core.playback.SubtitleTrack
+import com.ribin.lumenplay.core.playback.TrackPicker
+import com.ribin.lumenplay.core.playback.VersionRanking
+import com.ribin.lumenplay.core.plex.PlexParser
+import com.ribin.lumenplay.core.prefs.AudioSettings
+import com.ribin.lumenplay.core.prefs.ResumeMode
+import com.ribin.lumenplay.core.prefs.SubtitleMode
+import com.ribin.lumenplay.core.prefs.SubtitleSettings
+import com.ribin.lumenplay.core.resume.ResumeBook
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * The behaviour contract shared with the web app: every `spec/cases/<topic>.json` replayed
+ * against :core (the reference). The web app's vitest (`tv/web/test/sharedSpec.test.ts`) replays
+ * the same files against its port, so a case added here binds both apps. A failing case here
+ * means the case is wrong (Android is the reference) — fix the JSON, then the web app.
+ */
+class SharedSpecCasesTest {
+
+    @Test fun everyTopicHasARunner() {
+        val files = casesDir().listFiles { f -> f.name.endsWith(".json") }!!.map { it.name.removeSuffix(".json") }.sorted()
+        assertEquals(TOPICS.sorted(), files)
+    }
+
+    @Test fun titleIdentity() = topic("title-identity") { c, fail ->
+        c.list("same").forEach { k ->
+            val a = item(k.o("a")); val b = item(k.o("b"))
+            val want = k.bool("expect")
+            val ab = TitleIdentity.same(a, b); val ba = TitleIdentity.same(b, a)
+            if (ab != want || ba != want) fail("same/${k.s("name")}: expected $want, got $ab / $ba (reversed)")
+        }
+        c.list("group").forEach { k ->
+            check(fail, "group/${k.s("name")}", k["expect"], groups(HomeRowsBuilder.merge(items(k.a("items")))))
+        }
+    }
+
+    @Test fun titleNormalisation() = topic("title-normalisation") { c, fail ->
+        c.list("normalize").forEach { k ->
+            val input = k.s("input")
+            check(fail, "normalize/$input", k["expect"], JsonPrimitive(TitleIdentity.normalize(input)))
+        }
+        c.list("titleYearKey").forEach { k ->
+            val i = item(k.o("item"))
+            check(fail, "titleYearKey/${i.title}", k["expect"], JsonPrimitive(TitleIdentity.titleYearKey(i)))
+        }
+        c.list("upNext").forEach { k -> upNext(k, fail) }
+    }
+
+    @Test fun providerIds() = topic("provider-ids") { c, fail ->
+        c.list("of").forEach { k ->
+            val i = k.o("input")
+            check(fail, "of/${k.s("name")}", k["expect"], ids(ExternalIds.of(i.s("imdb"), i.s("tmdb"), i.s("tvdb"))))
+        }
+        c.list("plexGuids").forEach { k ->
+            check(fail, "plexGuids/${k.s("name")}", k["expect"], ids(PlexParser.parseGuids(k.a("input").map { it.jsonPrimitive.content })))
+        }
+        c.list("jellyfin").forEach { k ->
+            val o = JsonObject(mapOf("ProviderIds" to k.o("input")))
+            check(fail, "jellyfin/${k.s("name")}", k["expect"], ids(JellyfinParser.externalIds(o)))
+        }
+    }
+
+    @Test fun resume() = topic("resume") { c, fail ->
+        c.list("resumable").forEach { k ->
+            val got = ResumePolicy.resumable(k.l("savedMs")!!, k.l("durationMs"))
+            check(fail, "resumable/${k.l("savedMs")}/${k.l("durationMs")}", k["expect"], got?.let { JsonPrimitive(it) } ?: JsonNull)
+        }
+        c.list("start").forEach { k ->
+            val mode = ResumeMode.entries.first { it.id == k.s("mode") }
+            val got = when (val d = ResumePolicy.start(k.l("requestedMs")!!, k.l("savedMs")!!, k.l("durationMs"), mode)) {
+                is StartDecision.At -> buildJsonObject { put("at", d.positionMs) }
+                is StartDecision.Ask -> buildJsonObject { put("ask", d.resumeMs) }
+            }
+            check(fail, "start/${k.s("name")}", k["expect"], got)
+        }
+        c.list("record").forEach { k ->
+            val item = MediaItem(SERVERS.getValue("plex:p"), "x", MediaType.MOVIE, "X")
+            val e = ResumeBook.EMPTY.record(item, k.l("positionMs")!!, k.l("durationMs"), 1L, k.bool("ended"))[item.key]!!
+            check(fail, "record/${k.l("positionMs")}/${k.l("durationMs")}", k["expect"], buildJsonObject { put("finished", e.finished); put("positionMs", e.positionMs) })
+        }
+    }
+
+    @Test fun tracks() = topic("tracks") { c, fail ->
+        c.list("audio").forEach { k ->
+            val tracks = k.a("tracks").mapIndexed { i, t -> audio(t.jsonObject, i) }
+            val p = k.o("prefs")
+            val got = TrackPicker.audio(tracks, AudioSettings(languages = p.strings("languages"), playDefaultTrack = p.bool("playDefaultTrack")), k.s("deviceLanguage"))
+            check(fail, "audio/${k.s("name")}", k["expect"], index(tracks, got))
+        }
+        c.list("subtitle").forEach { k ->
+            val tracks = k.a("tracks").mapIndexed { i, t -> subtitle(t.jsonObject, i) }
+            val p = k.o("prefs")
+            val mode = SubtitleMode.entries.first { it.id == p.s("mode") }
+            val audio = k.s("audioLanguage")?.let { AudioTrack("a", 0, "aac", language = it) }
+            val got = TrackPicker.subtitle(tracks, audio, SubtitleSettings(mode = mode, languages = p.strings("languages")), k.s("deviceLanguage"))
+            check(fail, "subtitle/${k.s("name")}", k["expect"], index(tracks, got))
+        }
+    }
+
+    @Test fun versionRanking() = topic("version-ranking") { c, fail ->
+        c.list("score").forEach { k ->
+            val v = (k["version"] as? JsonObject)?.let { version(it) }
+            check(fail, "score/${k["version"]}", k["expect"], JsonPrimitive(VersionRanking.score(v)))
+        }
+        c.list("pick").forEach { k ->
+            val copies = k.a("versions").mapIndexed { i, e ->
+                val o = e.jsonObject
+                MediaItem(SERVERS.getValue(o.s("server")!!), "v$i", MediaType.MOVIE, "T", versions = listOfNotNull((o["version"] as? JsonObject)?.let { version(it) }))
+            }
+            check(fail, "pick/${k.s("name")}", k["expect"], JsonPrimitive(VersionRanking.pick(copies, k.s("remembered"))))
+        }
+    }
+
+    @Test fun seekRamp() = topic("seek-ramp") { c, fail ->
+        c.list("step").forEach { k ->
+            val got = SeekRamp.stepMs(k.l("baseMs")!!, k.l("heldMs")!!, k.l("durationMs")!!)
+            check(fail, "step/${k.l("baseMs")}/${k.l("heldMs")}/${k.l("durationMs")}", k["expect"], JsonPrimitive(got))
+        }
+    }
+
+    @Test fun homeRows() = topic("home-rows") { c, fail ->
+        c.list("continueWatching").forEach { k ->
+            check(fail, "continueWatching/${k.s("name")}", k["expect"], groups(HomeRowsBuilder.continueWatching(perServer(k.a("perServer")), limit(k))))
+        }
+        c.list("upNext").forEach { k -> upNext(k, fail) }
+        c.list("recentlyAdded").forEach { k ->
+            check(fail, "recentlyAdded/${k.s("name")}", k["expect"], groups(HomeRowsBuilder.recentlyAdded(perServer(k.a("perServer")), limit(k))))
+        }
+        c.list("byRelease").forEach { k ->
+            check(fail, "byRelease/${k.s("name")}", k["expect"], groups(HomeRowsBuilder.byRelease(perServer(k.a("perServer")), limit(k))))
+        }
+        c.list("library").forEach { k ->
+            check(fail, "library/${k.s("name")}", k["expect"], groups(HomeRowsBuilder.library(items(k.a("items")), limit(k))))
+        }
+    }
+
+    // ── helpers ─────────────────────────────────────────────────────────────────────────
+
+    private fun upNext(k: JsonObject, fail: (String) -> Unit) {
+        val cw = (k["cwPerServer"] as? JsonArray)?.let { HomeRowsBuilder.continueWatching(perServer(it)) }.orEmpty()
+        check(fail, "upNext/${k.s("name")}", k["expect"], groups(HomeRowsBuilder.upNext(perServer(k.a("perServer")), cw, limit(k))))
+    }
+
+    private fun limit(k: JsonObject) = k.l("limit")?.toInt() ?: HomeRowsBuilder.ROW_LIMIT
+
+    private fun topic(name: String, run: (JsonObject, (String) -> Unit) -> Unit) {
+        val c = Json.parseToJsonElement(File(casesDir(), "$name.json").readText()).jsonObject
+        val failures = ArrayList<String>()
+        run(c) { failures += it }
+        assertEquals("spec/cases/$name.json", emptyList<String>(), failures)
+    }
+
+    private fun check(fail: (String) -> Unit, name: String, expected: JsonElement?, got: JsonElement) {
+        if ((expected ?: JsonNull) != got) fail("$name: expected $expected, got $got")
+    }
+
+    private fun groups(titles: List<MergedTitle>): JsonElement =
+        JsonArray(titles.map { t -> JsonArray(t.versions.map { JsonPrimitive(it.id) }) })
+
+    private fun ids(e: ExternalIds): JsonElement = JsonObject(buildMap {
+        e.imdb?.let { put("imdb", JsonPrimitive(it)) }
+        e.tmdb?.let { put("tmdb", JsonPrimitive(it)) }
+        e.tvdb?.let { put("tvdb", JsonPrimitive(it)) }
+    })
+
+    private fun <T> index(list: List<T>, picked: T?): JsonElement =
+        picked?.let { p -> JsonPrimitive(list.indexOfFirst { it === p }) } ?: JsonNull
+
+    private fun perServer(a: JsonArray) = a.map { items(it.jsonArray) }
+    private fun items(a: JsonArray) = a.map { item(it.jsonObject) }
+
+    private fun item(o: JsonObject): MediaItem {
+        val ids = o["ids"] as? JsonObject
+        return MediaItem(
+            server = SERVERS.getValue(o.s("server")!!),
+            id = o.s("ref")!!,
+            type = when (o.s("type") ?: "movie") {
+                "movie" -> MediaType.MOVIE; "show" -> MediaType.SERIES; "season" -> MediaType.SEASON
+                "episode" -> MediaType.EPISODE; "collection" -> MediaType.COLLECTION; else -> MediaType.OTHER
+            },
+            title = o.s("title") ?: "",
+            year = o.l("year")?.toInt(),
+            ids = ExternalIds(ids?.s("imdb"), ids?.s("tmdb"), ids?.s("tvdb")),
+            resumePositionMs = o.l("resumeMs") ?: 0L,
+            played = o.bool("played"),
+            lastPlayedAtMs = o.l("lastPlayedAt"),
+            addedAtMs = o.l("addedAt"),
+            releaseDate = o.s("releaseDate"),
+            seriesTitle = o.s("seriesTitle"),
+            seasonNumber = o.l("season")?.toInt(),
+            episodeNumber = o.l("episode")?.toInt(),
+            durationMs = o.l("durationMs"),
+        )
+    }
+
+    private fun version(o: JsonObject) = MediaVersion(
+        resolution = o.s("resolution"), hdr = o.s("hdr"), audio = o.s("audio"), sizeBytes = o.l("sizeBytes"),
+    )
+
+    private fun audio(o: JsonObject, i: Int) = AudioTrack(
+        id = "$i", ordinal = i, codec = o.s("codec") ?: "aac", channels = o.l("channels")?.toInt(), language = o.s("language"),
+        isDefault = o.bool("isDefault"), isSelected = o.bool("isSelected"),
+    )
+
+    private fun subtitle(o: JsonObject, i: Int) = SubtitleTrack(
+        id = "$i", ordinal = i, codec = o.s("codec") ?: "srt", language = o.s("language"),
+        isDefault = o.bool("isDefault"), isForced = o.bool("isForced"), isHearingImpaired = o.bool("isHearingImpaired"), isSelected = o.bool("isSelected"),
+    )
+
+    private fun JsonObject.o(k: String) = getValue(k).jsonObject
+    private fun JsonObject.a(k: String) = getValue(k).jsonArray
+    private fun JsonObject.list(k: String) = (this[k] as? JsonArray).orEmpty().map { it.jsonObject }
+    private fun JsonObject.s(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull
+    private fun JsonObject.l(k: String) = (this[k] as? JsonPrimitive)?.longOrNull
+    private fun JsonObject.bool(k: String) = (this[k] as? JsonPrimitive)?.booleanOrNull ?: false
+    private fun JsonObject.strings(k: String) = (this[k] as? JsonArray).orEmpty().map { it.jsonPrimitive.content }
+
+    private fun casesDir(): File {
+        var d: File? = File("").absoluteFile
+        while (d != null && !File(d, "settings.gradle.kts").exists()) d = d.parentFile
+        val dir = File(d ?: error("repo root not found"), "spec/cases")
+        assertTrue("spec/cases missing at $dir", dir.isDirectory)
+        return dir
+    }
+
+    private companion object {
+        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows")
+        val SERVERS = mapOf(
+            "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
+            "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),
+            "jellyfin:j" to Server(ServerKind.JELLYFIN, "j", "Jellyfin"),
+            "emby:e" to Server(ServerKind.EMBY, "e", "Emby"),
+        )
+    }
+}

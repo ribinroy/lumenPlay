@@ -8,6 +8,7 @@
 import type { ServerKind } from "./model";
 import type { Settings } from "./store";
 import { BROWSER_BUILD } from "./buildTarget";
+import { pickAudioTrack, pickSubtitleTrack, type SubtitleMode } from "./trackPicker";
 
 export interface Choice { id: string; label: string }
 
@@ -406,53 +407,42 @@ export function withCaps(url: string, kind: "plex" | "jellyfin" | "emby", caps: 
   return url + (url.indexOf("?") >= 0 ? "&" : "?") + q.join("&");
 }
 
-/** A track as the player sees it ([lang] = its language tag when the TV's pipeline gives one). */
-export interface PickTrack { id: string; label: string; lang?: string; selected: boolean }
+/**
+ * A track as the player sees it ([lang] = its language tag when the TV's pipeline gives one;
+ * the flags when the server / pipeline knows them — else read from the label).
+ */
+export interface PickTrack { id: string; label: string; lang?: string; selected: boolean; tag?: string; isDefault?: boolean; channels?: number }
 
-const isForced = (t: PickTrack) => /forced/i.test(t.label);
+const isForced = (t: PickTrack) => /forced/i.test(t.label) || /forced/i.test(t.tag ?? "");
+const isSdh = (t: PickTrack) => /\b(sdh|cc)\b|hearing/i.test(`${t.label} ${t.tag ?? ""}`);
+const isImage = (t: PickTrack) => /\b(pgs|vobsub|dvb|sup)\b/i.test(t.tag ?? "");
 const trackLang = (t: PickTrack) => normalizeLang(t.lang) ?? normalizeLangName(t.label);
+function channelsOf(t: PickTrack): number | undefined {
+  if (t.channels) return t.channels;
+  const l = `${t.label} ${t.tag ?? ""}`;
+  return /7\.1/.test(l) ? 8 : /5\.1/.test(l) ? 6 : /stereo|2\.0/i.test(l) ? 2 : /mono/i.test(l) ? 1 : undefined;
+}
 function normalizeLangName(label: string): string | null {
   const first = label.toLowerCase().split(/[\s(·,-]/)[0];
   const l = LANGUAGES.filter((x) => x[1].toLowerCase() === first)[0];
   return l ? l[0] : normalizeLang(first);
 }
 
-/**
- * The initial audio track (core TrackPicker.audio): "Play default track" keeps the file's /
- * server's pick; otherwise the first track in a preferred language. Null = leave as is.
- */
+/** The initial audio track (core TrackPicker.audio, trackPicker.ts). Null = none to choose from. */
 export function pickAudio(tracks: PickTrack[], s: Settings, tvLanguage: string | null | undefined): PickTrack | null {
-  if (!tracks.length) return null;
-  const current = tracks.filter((t) => t.selected)[0] ?? null;
-  if (getBool(s, P.PLAY_DEFAULT_TRACK) && current) return current;
-  for (const l of effectiveLangs(getLangs(s, P.AUDIO_LANGUAGES), tvLanguage)) {
-    const m = tracks.filter((t) => trackLang(t) === l);
-    if (m.length) return m.filter((t) => t.selected)[0] ?? m[0];
-  }
-  return current ?? tracks[0];
+  const c = tracks.map((t) => ({ t, language: trackLang(t), channels: channelsOf(t), isDefault: !!t.isDefault, isSelected: t.selected }));
+  const r = pickAudioTrack(c, getBool(s, P.PLAY_DEFAULT_TRACK), getLangs(s, P.AUDIO_LANGUAGES), tvLanguage);
+  return r ? r.t : null;
 }
 
 /**
- * The initial subtitle track per Subtitles mode (core TrackPicker.subtitle). [audioLang] = the
- * playing audio's language (null = unknown). Returns null for "off", undefined = leave as is.
+ * The initial subtitle track per Subtitles mode (core TrackPicker.subtitle, trackPicker.ts).
+ * [audioLang] = the playing audio's language (null = unknown). Null = subtitles off.
  */
-export function pickSubtitle(tracks: PickTrack[], audioLang: string | null, s: Settings, tvLanguage: string | null | undefined): PickTrack | null | undefined {
-  const mode = getStr(s, P.SUB_MODE);
-  if (mode === "off") return null;
-  if (!tracks.length) return undefined;
-  if (mode === "default") return undefined;
-  const langs = effectiveLangs(getLangs(s, P.SUB_LANGUAGES), tvLanguage);
-  const a = normalizeLang(audioLang);
-  const forcedIn = (l: string | null) => (l ? tracks.filter((t) => isForced(t) && trackLang(t) === l)[0] ?? null : null);
-  const fullIn = (ls: string[]) => {
-    for (const l of ls) { const m = tracks.filter((t) => !isForced(t) && trackLang(t) === l)[0]; if (m) return m; }
-    return null;
-  };
-  if (mode === "forced") return forcedIn(a) ?? tracks.filter((t) => isForced(t) && !trackLang(t))[0] ?? null;
-  if (mode === "always") return fullIn(langs) ?? forcedIn(a);
-  // smart: subtitles when the audio isn't in one of your languages (unknown audio = understood)
-  const understood = !a || langs.indexOf(a) >= 0;
-  return understood ? forcedIn(a) : fullIn(langs) ?? forcedIn(a);
+export function pickSubtitle(tracks: PickTrack[], audioLang: string | null, s: Settings, tvLanguage: string | null | undefined): PickTrack | null {
+  const c = tracks.map((t) => ({ t, language: trackLang(t), isForced: isForced(t), isHearingImpaired: isSdh(t), isImage: isImage(t), isDefault: !!t.isDefault, isSelected: t.selected }));
+  const r = pickSubtitleTrack(c, audioLang, getStr(s, P.SUB_MODE) as SubtitleMode, getLangs(s, P.SUB_LANGUAGES), tvLanguage);
+  return r ? r.t : null;
 }
 
 /** `::cue` CSS for the subtitle look (HTML5 <video> text tracks; the TV draws them). */

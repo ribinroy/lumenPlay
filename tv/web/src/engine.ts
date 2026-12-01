@@ -83,7 +83,22 @@ function guarded(ev: EngineEvents): { ev: EngineEvents; kill(): void; dead(): bo
   return { ev: g, kill: () => { dead = true; }, dead: () => dead };
 }
 
-export function html5Engine(events: EngineEvents, poster?: string): Engine {
+/** Subtitles → Position as a WebVTT cue line (% from the top): bottom = the cue's own; raised / top as on Android. */
+export function cueLineFor(position: string): number | null {
+  return position === "raised" ? 80 : position === "top" ? 6 : null;
+}
+
+/** Moves the TV-drawn cues of [t] to [line] % (snapToLines off); null leaves them where the file put them. */
+function placeCues(t: TextTrack, line: number | null): void {
+  if (line === null || !t.activeCues) return;
+  for (let i = 0; i < t.activeCues.length; i++) {
+    const c = t.activeCues[i] as TextTrackCue & { snapToLines?: boolean; line?: number | string };
+    if (c.line === line) continue;
+    try { c.snapToLines = false; c.line = line; } catch { /* not a VTTCue */ }
+  }
+}
+
+export function html5Engine(events: EngineEvents, poster?: string, cueLine: number | null = null): Engine {
   const { ev, kill } = guarded(events);
   const v = document.createElement("video");
   v.className = "video";
@@ -142,6 +157,7 @@ export function html5Engine(events: EngineEvents, poster?: string): Engine {
         // browser: "hidden" = cues load and fire cuechange, but the app draws them (activeCueText)
         t.mode = String(i) === id ? (BROWSER_BUILD ? "hidden" : "showing") : "disabled";
         if (BROWSER_BUILD) t.oncuechange = String(i) === id ? () => ev.onCues?.() : null;
+        else if (cueLine !== null) t.oncuechange = String(i) === id ? () => placeCues(t, cueLine) : null;
       }
       if (BROWSER_BUILD) ev.onCues?.();
     },
