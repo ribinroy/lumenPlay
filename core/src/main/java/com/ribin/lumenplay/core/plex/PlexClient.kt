@@ -15,6 +15,7 @@ import com.ribin.lumenplay.core.net.fetch
 import com.ribin.lumenplay.core.net.runSuspendCatching
 import com.ribin.lumenplay.core.plexHeaders
 import com.ribin.lumenplay.core.net.trimUrl
+import com.ribin.lumenplay.core.playback.PlexReadOnlyGuard
 import com.ribin.lumenplay.core.util.CoreLog
 import com.ribin.lumenplay.core.util.TtlCache
 import okhttp3.HttpUrl
@@ -28,9 +29,19 @@ import okhttp3.Request
  */
 class PlexClient(
     private val identity: ClientIdentity,
-    private val http: OkHttpClient = Http.client,
+    http: OkHttpClient = Http.client,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
+    /**
+     * Every request of this client goes to a Plex server, so the read-only guard covers all
+     * hosts: a future "convenience" POST here fails before any I/O instead of writing to the
+     * user's read-only Plex. Shares the caller's pool + dispatcher (newBuilder is cheap).
+     */
+    private val http: OkHttpClient = http.newBuilder()
+        .addInterceptor(PlexReadOnlyGuard(null))
+        .addNetworkInterceptor(PlexReadOnlyGuard(null)) // also after redirects
+        .build()
+
     /** GET /identity → the server's machineIdentifier (validates URL + token). */
     suspend fun identify(baseUrl: String, token: String, name: String = "Plex"): Result<Server> = get(
         baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegment("identity").build(), token,
