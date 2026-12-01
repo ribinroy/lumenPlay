@@ -268,13 +268,13 @@ describe("parsers for the new rows", () => {
 
   it("the plex.tv Watchlist: movies + shows only, public https art, the plex:// guid, on the Watchlist server", () => {
     const out = parseWatchlist({ MediaContainer: { Metadata: [
-      { ratingKey: "a1", guid: "plex://movie/5d77", type: "movie", title: "Winter", year: 2026, thumb: "https://metadata-static.plex.tv/p.jpg", art: "/local/art", Guid: [{ id: "imdb://tt42" }] },
+      { ratingKey: "a1", guid: "plex://movie/5d77", type: "movie", title: "Winter", year: 2026, thumb: "https://metadata-static.plex.tv/p.jpg", art: "/local/art", Guid: [{ id: "imdb://tt0000042" }] },
       { ratingKey: "a2", guid: "plex://episode/1", type: "episode", title: "Ep" },
       { ratingKey: "a3", guid: "local://3", type: "show", title: "Show" },
     ] } });
     expect(out).toHaveLength(2);
     expect(out[0].guid).toBe("plex://movie/5d77");
-    expect(out[0].item).toMatchObject({ serverId: WATCHLIST_SERVER, poster: "https://metadata-static.plex.tv/p.jpg", backdrop: undefined, providerIds: { imdb: "tt42" }, year: 2026 });
+    expect(out[0].item).toMatchObject({ serverId: WATCHLIST_SERVER, poster: "https://metadata-static.plex.tv/p.jpg", backdrop: undefined, providerIds: { imdb: "tt0000042" }, year: 2026 });
     expect(inLibrary(out[0].item)).toBe(false);
     expect(out[1].guid).toBeUndefined();
     expect(out[1].item.type).toBe("show");

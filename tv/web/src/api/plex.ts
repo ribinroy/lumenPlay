@@ -11,6 +11,7 @@ import type { BrowseSort, Library, Page } from "../browse";
 import type { PersonRef, SearchHits } from "../search";
 import type { Identity } from "./jellyfin";
 import type { MediaServerApi } from "./server";
+import { idRecord, plexGuidIds } from "../providerIds";
 import { WATCHLIST_SERVER, type WatchlistEntry } from "../library";
 import { plexChapters, type Chapter } from "../chapters";
 import { plexTrickplay, type ThumbSource, type TrickplayInfo } from "../trickplay";
@@ -364,12 +365,10 @@ export function parseMetadata(m: Record<string, unknown>, cfg: Pick<PlexConfig, 
     typeof path === "string" && path
       ? `${cfg.baseUrl}/photo/:/transcode${qs({ width: w, height: h, minSize: 1, upscale: 1, url: path, "X-Plex-Token": cfg.token })}`
       : undefined;
-  const providers: Record<string, string> = {};
-  for (const g of (m.Guid ?? []) as Record<string, unknown>[]) {
-    const s = String(g.id ?? "");
-    const mm = /^(imdb|tmdb|tvdb):\/\/(.+)$/.exec(s);
-    if (mm) providers[mm[1]] = mm[2];
-  }
+  // PlexParser.externalIds: every Guid id + the item's own guid, normalised (providerIds.ts)
+  const guids = ((m.Guid ?? []) as Record<string, unknown>[]).map((g) => String(g.id ?? ""));
+  if (typeof m.guid === "string") guids.push(m.guid);
+  const providers = idRecord(plexGuidIds(guids));
   const media = ((m.Media ?? []) as Record<string, unknown>[])[0];
   const part = ((media?.Part ?? []) as Record<string, unknown>[])[0];
   const genres = ((m.Genre ?? []) as Record<string, unknown>[]).map((g) => String(g.tag ?? "")).filter(Boolean);

@@ -8,6 +8,7 @@ import { embyTrickplay, jellyfinTrickplay, type ThumbSource, type TrickplayInfo 
 import { HttpError, json, qs, request } from "../http";
 import { embyMarkers, jellyfinNextEpisode, jellyfinSegments, type Marker } from "../skip";
 import type { MediaInfo, MediaItem, MediaType, ServerKind } from "../model";
+import { idRecord, jellyfinProviderIds } from "../providerIds";
 import type { BrowseSort, Library, Page } from "../browse";
 import type { PersonRef, SearchHits } from "../search";
 import type { JellyfinLikeConfig } from "../store";
@@ -393,9 +394,7 @@ export function parseItem(o: Record<string, unknown>, cfg: Pick<JellyfinLikeConf
   const backdrops = (o.BackdropImageTags ?? []) as string[];
   const parentBackdrops = (o.ParentBackdropImageTags ?? []) as string[];
   const user = (o.UserData ?? {}) as Record<string, unknown>;
-  const providers: Record<string, string> = {};
-  const p = (o.ProviderIds ?? {}) as Record<string, string>;
-  for (const k of Object.keys(p)) if (p[k]) providers[k.toLowerCase()] = String(p[k]);
+  const providers = idRecord(jellyfinProviderIds(o.ProviderIds as Record<string, unknown> | undefined));
   const img = (itemId: string | undefined, kind: string, tag: string | undefined, h: number) =>
     itemId && tag ? `${cfg.baseUrl}/Items/${itemId}/Images/${kind}${qs({ maxHeight: h, tag, quality: 90 })}` : undefined;
   const seriesId = o.SeriesId as string | undefined;

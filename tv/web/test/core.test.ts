@@ -18,7 +18,7 @@ describe("Jellyfin / Emby", () => {
       Id: "e1", Type: "Episode", Name: "Arrival", SeriesName: "Signal Fires", SeriesId: "sr1", SeriesPrimaryImageTag: "st",
       ParentIndexNumber: 1, IndexNumber: 5, RunTimeTicks: 48 * 60_000 * 10_000, ImageTags: { Primary: "pt" },
       UserData: { PlaybackPositionTicks: 12 * 60_000 * 10_000, LastPlayedDate: "2026-11-01T10:00:00Z", Played: false },
-      ProviderIds: { Imdb: "tt1", Tvdb: "9" }, MediaSources: [{ Id: "ms1" }],
+      ProviderIds: { Imdb: "tt0000001", Tvdb: "9" }, MediaSources: [{ Id: "ms1" }],
     }, jfCfg)!;
     expect(it.key).toBe("jellyfin:s1:e1");
     expect(it.type).toBe("episode");
@@ -28,7 +28,7 @@ describe("Jellyfin / Emby", () => {
     expect(it.positionMs).toBe(12 * 60_000);
     expect(it.lastPlayedAt).toBe(Date.parse("2026-11-01T10:00:00Z"));
     expect(it.poster).toBe("http://jf:8096/Items/sr1/Images/Primary?maxHeight=420&tag=st&quality=90");
-    expect(it.providerIds).toEqual({ imdb: "tt1", tvdb: "9" });
+    expect(it.providerIds).toEqual({ imdb: "tt0000001", tvdb: "9" });
     expect(it.mediaSourceId).toBe("ms1");
   });
 
@@ -54,14 +54,14 @@ describe("Plex", () => {
     const m = parseMetadata({
       ratingKey: "7", type: "episode", title: "Pilot", grandparentTitle: "Overland", grandparentRatingKey: "5", parentIndex: 2, index: 3,
       duration: 3_000_000, viewOffset: 600_000, lastViewedAt: 1_700_000_000, grandparentThumb: "/library/metadata/5/thumb/1",
-      Guid: [{ id: "imdb://tt9" }, { id: "tmdb://42" }], Media: [{ Part: [{ key: "/library/parts/9/file.mkv" }] }],
+      Guid: [{ id: "imdb://tt0000009" }, { id: "tmdb://42" }], Media: [{ Part: [{ key: "/library/parts/9/file.mkv" }] }],
     }, plexCfg)!;
     expect(m.key).toBe("plex:m1:7");
     expect(m.seriesTitle).toBe("Overland");
     expect(m.season).toBe(2);
     expect(m.positionMs).toBe(600_000);
     expect(m.lastPlayedAt).toBe(1_700_000_000_000);
-    expect(m.providerIds).toEqual({ imdb: "tt9", tmdb: "42" });
+    expect(m.providerIds).toEqual({ imdb: "tt0000009", tmdb: "42" });
     expect(m.partKey).toBe("/library/parts/9/file.mkv");
     expect(m.poster).toContain("/photo/:/transcode?width=280&height=420");
     expect(m.poster).toContain("X-Plex-Token=TOK");
