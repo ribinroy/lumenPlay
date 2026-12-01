@@ -1,0 +1,23 @@
+{
+  "topic": "seek-ramp",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/playback/PlaybackPolicies.kt (SeekRamp.stepMs)",
+  "about": "The step of a held seek key: the user's step for the first 600 ms, then 30 s doubling every 1.25 s, never below the user's step, capped at 1/12 of the runtime (at least 5 min; 10 min without a runtime). Steps of 30 s and more are whole 10 s.",
+  "step": [
+    {"baseMs": 10000, "heldMs": 0, "durationMs": 7200000, "expect": 10000},
+    {"baseMs": 10000, "heldMs": 599, "durationMs": 7200000, "expect": 10000},
+    {"baseMs": 10000, "heldMs": 600, "durationMs": 7200000, "expect": 30000},
+    {"baseMs": 10000, "heldMs": 1000, "durationMs": 7200000, "expect": 30000},
+    {"baseMs": 10000, "heldMs": 1850, "durationMs": 7200000, "expect": 60000},
+    {"baseMs": 10000, "heldMs": 3100, "durationMs": 7200000, "expect": 120000},
+    {"baseMs": 10000, "heldMs": 4350, "durationMs": 7200000, "expect": 240000},
+    {"baseMs": 10000, "heldMs": 5600, "durationMs": 7200000, "expect": 480000},
+    {"baseMs": 10000, "heldMs": 9000, "durationMs": 7200000, "expect": 600000},
+    {"baseMs": 10000, "heldMs": 9000, "durationMs": 1320000, "expect": 300000},
+    {"baseMs": 10000, "heldMs": 9000, "durationMs": 0, "expect": 600000},
+    {"baseMs": 30000, "heldMs": 700, "durationMs": 7200000, "expect": 30000},
+    {"baseMs": 60000, "heldMs": 600, "durationMs": 7200000, "expect": 60000},
+    {"baseMs": 10000, "heldMs": 2500, "durationMs": 600000, "expect": 80000},
+    {"baseMs": 10000, "heldMs": 20000, "durationMs": 100000000, "expect": 8330000},
+    {"baseMs": 5000, "heldMs": 800, "durationMs": 7200000, "expect": 30000}
+  ]
+}

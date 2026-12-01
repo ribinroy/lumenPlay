@@ -1,0 +1,38 @@
+{
+  "topic": "resume",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/playback/PlaybackPolicies.kt (ResumePolicy), core/.../resume/ResumeBook.kt (record)",
+  "about": "resumable: a saved position is offered only from 10 s on and not in the last 5 % / 30 s (null = start from the beginning). start: requestedMs >= 0 is an explicit position (one within 5 s of the end starts over); -1 = AUTO, which applies Settings → Resume (ask / resume / start) to the saved position; result {at} or {ask}. record: stopping at >= 90 % (or at the end) marks the title finished (position 0); under 15 s is position 0.",
+  "resumable": [
+    {"savedMs": 0, "durationMs": 7200000, "expect": null},
+    {"savedMs": 9999, "durationMs": 7200000, "expect": null},
+    {"savedMs": 10000, "durationMs": 7200000, "expect": 10000},
+    {"savedMs": 3600000, "durationMs": 7200000, "expect": 3600000},
+    {"savedMs": 6839999, "durationMs": 7200000, "expect": 6839999},
+    {"savedMs": 6840000, "durationMs": 7200000, "expect": null},
+    {"savedMs": 569999, "durationMs": 600000, "expect": 569999},
+    {"savedMs": 570000, "durationMs": 600000, "expect": null},
+    {"savedMs": 269999, "durationMs": 300000, "expect": 269999},
+    {"savedMs": 270000, "durationMs": 300000, "expect": null},
+    {"savedMs": 120000, "durationMs": null, "expect": 120000},
+    {"savedMs": 120000, "durationMs": 0, "expect": 120000}
+  ],
+  "start": [
+    {"name": "ask (default) with a resumable position", "requestedMs": -1, "savedMs": 1800000, "durationMs": 7200000, "mode": "ask", "expect": {"ask": 1800000}},
+    {"name": "ask without a resumable position starts at 0", "requestedMs": -1, "savedMs": 5000, "durationMs": 7200000, "mode": "ask", "expect": {"at": 0}},
+    {"name": "ask near the end starts at 0", "requestedMs": -1, "savedMs": 7000000, "durationMs": 7200000, "mode": "ask", "expect": {"at": 0}},
+    {"name": "always resume", "requestedMs": -1, "savedMs": 1800000, "durationMs": 7200000, "mode": "resume", "expect": {"at": 1800000}},
+    {"name": "always start over", "requestedMs": -1, "savedMs": 1800000, "durationMs": 7200000, "mode": "start", "expect": {"at": 0}},
+    {"name": "explicit position wins over the mode", "requestedMs": 60000, "savedMs": 1800000, "durationMs": 7200000, "mode": "ask", "expect": {"at": 60000}},
+    {"name": "explicit 0 = play from the start", "requestedMs": 0, "savedMs": 1800000, "durationMs": 7200000, "mode": "resume", "expect": {"at": 0}},
+    {"name": "explicit position at the end starts over", "requestedMs": 7196000, "savedMs": 0, "durationMs": 7200000, "mode": "resume", "expect": {"at": 0}},
+    {"name": "explicit position without a duration", "requestedMs": 60000, "savedMs": 0, "durationMs": null, "mode": "ask", "expect": {"at": 60000}}
+  ],
+  "record": [
+    {"positionMs": 6480000, "durationMs": 7200000, "ended": false, "expect": {"finished": true, "positionMs": 0}},
+    {"positionMs": 6479999, "durationMs": 7200000, "ended": false, "expect": {"finished": false, "positionMs": 6479999}},
+    {"positionMs": 14999, "durationMs": 7200000, "ended": false, "expect": {"finished": false, "positionMs": 0}},
+    {"positionMs": 15000, "durationMs": 7200000, "ended": false, "expect": {"finished": false, "positionMs": 15000}},
+    {"positionMs": 60000, "durationMs": 7200000, "ended": true, "expect": {"finished": true, "positionMs": 0}},
+    {"positionMs": 600000, "durationMs": null, "ended": false, "expect": {"finished": false, "positionMs": 600000}}
+  ]
+}
