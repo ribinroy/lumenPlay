@@ -186,7 +186,7 @@ private fun DetailsBlock(t: MergedTitle, dims: Dims, onTint: (Color) -> Unit) {
             }
         }
         if (dims.heroOverview) i.overview?.takeIf { it.isNotBlank() }?.let {
-            Txt(it.replace('\n', ' '), PT.Overview, Modifier.padding(top = 6.dp), maxLines = 2)
+            Txt(it.replace('\n', ' '), PT.Overview, Modifier.fillMaxWidth().padding(top = 6.dp), maxLines = 2)
         }
     }
 }
