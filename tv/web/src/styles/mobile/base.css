@@ -4,8 +4,8 @@
    Classes on <html> (src/mobile/mode.ts):
      .m            mobile mode on (touch device with a short side < 1050 px, or a window < 760 px,
                    or ?mobile=1)
-     .m-phone      short side < 600 px  → bottom tab bar
-     .m-tablet     otherwise            → compact top nav
+     .m-phone      short side < 600 px
+     .m-tablet     otherwise            (both: the bottom tab bar, like Android)
      .m-portrait / .m-landscape
      .m-kbd        a hardware keyboard is in use (the TV focus look comes back)
      .m-can-back   the Back button is shown (pushed screen, sheet or menu)
@@ -15,30 +15,29 @@
    with !important where a screen keeps using it. */
 
 html.m {
-  --m-gutter: 16px;
+  /* sizes: Android's phone / tablet Dims via the generated tokens (styles/tokens.css --tok-m-*) */
+  --m-gutter: var(--tok-m-gutter);
   --m-safe-t: env(safe-area-inset-top, 0px);
   --m-safe-b: env(safe-area-inset-bottom, 0px);
   --m-safe-l: env(safe-area-inset-left, 0px);
   --m-safe-r: env(safe-area-inset-right, 0px);
   --m-head: 56px;                 /* the header band under the status bar */
   --m-top: calc(var(--m-safe-t) + var(--m-head));   /* where page content starts */
-  --m-tabbar: 0px;                /* the bottom tab bar's height (phones set it below) */
+  --m-tabbar: var(--tok-m-tabbar); /* the bottom tab bar's height (Android TAB_BAR_H) */
   --m-bottom: calc(var(--m-safe-b) + var(--m-tabbar)); /* keep page content clear of it */
   --m-radius: 14px;
   /* card sizes (Home rails, grids): portrait poster 2:3, landscape 16:9 */
-  --m-pw: 112px; --m-ph: 168px;
-  --m-lw: 232px; --m-lh: 130px;
-  --m-card-gap: 12px;
+  --m-pw: var(--tok-m-pw); --m-ph: var(--tok-m-ph);
+  --m-lw: var(--tok-m-lw); --m-lh: var(--tok-m-lh);
+  --m-card-gap: var(--tok-m-card-gap);
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   -webkit-touch-callout: none;
 }
-html.m-tablet { --m-gutter: 28px; --m-head: 64px; --m-pw: 144px; --m-ph: 216px; --m-lw: 296px; --m-lh: 166px; --m-card-gap: 16px; }
-html.m-phone.m-landscape { --m-head: 48px; --m-pw: 104px; --m-ph: 156px; --m-lw: 208px; --m-lh: 117px; }
-html.m-phone { --m-tabbar: 58px; }
-html.m-phone.m-landscape { --m-tabbar: 48px; }
-/* landscape phones: the notch sits left or right */
-html.m.m-landscape { --m-gutter: calc(16px + max(var(--m-safe-l), var(--m-safe-r))); }
+html.m-tablet { --m-head: 64px; }
+html.m-phone.m-landscape { --m-head: 48px; }
+/* landscape: the notch sits left or right */
+html.m.m-landscape { --m-gutter: calc(var(--tok-m-gutter) + max(var(--m-safe-l), var(--m-safe-r))); }
 
 /* ── the stage: fills the viewport, no scaling (main.ts fit() steps aside) ── */
 html.m, html.m body { height: 100%; overscroll-behavior: none; }
@@ -82,20 +81,15 @@ html.m.m-can-back .m-back { display: flex; position: fixed; left: calc(var(--m-g
 html.m .m-back:active { transform: scale(.92); }
 html.m .m-back svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 
-/* ── top nav → bottom tab bar on phones, compact pills on tablets ── */
+/* ── top nav → bottom tab bar on phones and tablets (Android PhoneTabs.kt) ── */
 html.m .topnav { position: fixed; z-index: 40; pointer-events: auto; }
-html.m .nav-pill { height: 44px; padding: 0 16px; border-radius: 22px; font-size: 15px; }
-html.m .nav-icon { width: 22px; height: 22px; }
-html.m .nav-dot { bottom: -6px; width: 5px; height: 5px; margin-left: -2.5px; }
-html.m-tablet .topnav { left: 0; right: 0; top: calc(var(--m-safe-t) + (var(--m-head) - 44px) / 2); height: 44px; pointer-events: none; }
-html.m-tablet .topnav > * { pointer-events: auto; }
-html.m-phone .topnav { left: 0; right: 0; top: auto; bottom: 0; height: var(--m-bottom); padding: 0 var(--m-safe-r) var(--m-safe-b) var(--m-safe-l); align-items: stretch;
+html.m .topnav { left: 0; right: 0; top: auto; bottom: 0; height: var(--m-bottom); padding: 0 var(--m-safe-r) var(--m-safe-b) var(--m-safe-l); align-items: stretch;
   background: #090c13; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08); }
-html.m-phone .topnav > * + * { margin-left: 0; }
-html.m-phone .nav-pill { flex: 1; height: auto; padding: 0; border-radius: 0; font-size: 13px; font-weight: 700; letter-spacing: .3px; }
-html.m-phone .nav-icon { width: 24px; height: 24px; }
-html.m-phone .nav-dot { top: 6px; bottom: auto; }
-html.m-phone .nav-pill.active { color: #fff; }
+html.m .topnav > * + * { margin-left: 0; }
+html.m .nav-pill { flex: 1; height: auto; padding: 0; border-radius: 0; font-size: 13px; font-weight: 700; letter-spacing: .3px; }
+html.m .nav-icon { width: 24px; height: 24px; }
+html.m .nav-dot { top: 6px; bottom: auto; width: 5px; height: 5px; margin-left: -2.5px; }
+html.m .nav-pill.active { color: #fff; }
 /* touch: no TV focus look on the tabs (the active one is white + dot); keyboards keep it */
 html.m:not(.m-kbd) .nav-pill.focused { background: transparent; color: rgba(238, 241, 246, .48); transform: none; }
 html.m:not(.m-kbd) .nav-pill.focused.active { color: #fff; }
