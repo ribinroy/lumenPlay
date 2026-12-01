@@ -5,6 +5,7 @@ import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
+import java.io.Serializable
 
 /**
  * One title as shown on Home: the [primary] item (the card + default playback source) and
@@ -19,7 +20,7 @@ data class MergedTitle(
      * copies one copy's watched state onto the others); null = read it from [versions].
      */
     val watched: List<ServerKind>? = null,
-) : java.io.Serializable {
+) : Serializable {
     val key: String get() = primary.key
 
     // Derived lists are computed once per instance and kept (not part of equals; @Transient:
@@ -60,7 +61,7 @@ data class HomeRow(
     val subtitle: String?,
     val style: CardStyle,
     val items: List<MergedTitle>,
-) : java.io.Serializable
+) : Serializable
 
 /** Everything Home shows, from one load across all servers. */
 data class HomeSnapshot(
@@ -70,7 +71,7 @@ data class HomeSnapshot(
     /** Servers that failed to answer during this load (rows may be partial). */
     val failedServers: List<Server> = emptyList(),
     val loadedAtMs: Long = 0L,
-) : java.io.Serializable {
+) : Serializable {
     /** Lookup by any version's key → its merged title (for Details' version picker). */
     @Transient private var indexCache: Map<String, MergedTitle>? = null
 
@@ -132,7 +133,7 @@ object HomeRowKeys {
         val kinds = libraries.mapTo(HashSet()) { it.server.kind }
         return buildList {
             if (libraries.isNotEmpty()) add(COLLECTIONS)
-            if (com.ribin.lumenplay.core.model.ServerKind.PLEX in kinds) add(WATCHLIST)
+            if (ServerKind.PLEX in kinds) add(WATCHLIST)
             if (kinds.any { it.jellyfinApi }) add(FAVOURITES)
         }
     }

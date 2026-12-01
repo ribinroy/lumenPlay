@@ -7,6 +7,7 @@ import com.ribin.lumenplay.core.model.PlexSession
 import com.ribin.lumenplay.core.model.ServerSession
 import com.ribin.lumenplay.core.net.trimUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.HttpUrl
 
 /**
  * Turns a server-relative [Artwork] into a fetchable [ImageRequest]. The token goes into a
@@ -54,7 +55,7 @@ object ArtworkUrls {
         return ImageRequest(url.toString(), mapOf("X-Emby-Token" to session.token))
     }
 
-    private fun stripTokens(url: okhttp3.HttpUrl): okhttp3.HttpUrl {
+    private fun stripTokens(url: HttpUrl): HttpUrl {
         val b = url.newBuilder()
         url.queryParameterNames.filter { it.lowercase() in TOKEN_PARAMS }.forEach { b.removeAllQueryParameters(it) }
         return b.build()
