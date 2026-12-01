@@ -12,7 +12,7 @@
  * countdown follow PlayerViewModel (tickSkip / tickUpNext) and PlayerScreen's focus rules (skip.ts,
  * playerSkip.ts).
  */
-import { VERSION, type App, type Screen } from "../app";
+import { VERSION, type App, type PointerAt, type Screen } from "../app";
 import type { JellyfinApi } from "../api/jellyfin";
 import type { PlexApi } from "../api/plex";
 import { artUrl, demoNextEpisode } from "../demo";
@@ -91,8 +91,11 @@ export function playerScreen(app: App, item: MediaItem): Screen {
   const clock = h("span", { class: "osd-clock" });
   const ends = h("span", { class: "osd-ends" });
   const knob = h("b", { class: "scrub-knob" });
+  // the knob rides on a full-width layer moved by transform (no layout per tick); the knob's own
+  // transform is its focus scale
+  const knobPos = h("i", { class: "scrub-knob-pos" }, knob);
   const track = h("div", { class: "scrub-track" });
-  const scrub = h("div", { class: "scrub", "data-slot": "scrub" }, track, knob);
+  const scrub = h("div", { class: "scrub", "data-slot": "scrub" }, track, knobPos);
   // chapters segment the track (one segment until they load); the preview rides above the knob
   const segs = segmentedTrack(track);
   const preview = previewBox();
@@ -268,7 +271,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     const d = durationMs();
     const p = positionMs();
     const f = d > 0 ? Math.min(1, p / d) : 0;
-    knob.style.left = (f * 100).toFixed(3) + "%";
+    knobPos.style.transform = `translateX(${(f * 100).toFixed(3)}%)`;
     const b = app.demo ? Math.min(1, f + 0.04) : bufferedFraction();
     segs.setChapters(chapters, d);
     segs.paint(f, Math.max(f, b));
@@ -331,6 +334,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     return 0;
   }
 
+  let techFor: string | null = null;
   function paintChips(): void {
     const a = selectedTrack("audio");
     audioChip.set(a ? a.label : item.media?.audioLabel ?? "Audio", a ? a.tag ?? null : item.media?.audioCodec ?? null);
@@ -339,7 +343,9 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     subsChip.set(t ? t.label : "Off", t && t.tag !== "Downloaded" && t.tag !== "SDH · Downloaded" ? t.tag ?? null : null);
     sleepChip.set(sleep === "off" ? "Sleep" : sleepLabel(), null);
     sleepChip.el.classList.toggle("accent", sleep !== "off");
-    // "Playing from Jellyfin · Direct Play · 720p H.264"
+    // "Playing from Jellyfin · Direct Play · 720p H.264" (the title's media is fixed: rebuilt when the method changes)
+    if (techFor === method) return;
+    techFor = method;
     while (tech.firstChild) tech.removeChild(tech.firstChild);
     const m = item.media;
     tech.append(serverGlyph(item.kind, "osd-tech-mark"), h("span", { text: "Playing from " }), h("b", { text: KIND_LABEL[item.kind] }), h("span", { text: "  ·  " }),
@@ -914,7 +920,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
     },
     // Magic Remote: the panel's slots (data-slot) and the track picker's rows have their own
     // focus, so hover / click are mapped here; a click on the bare picture plays / pauses.
-    pointerMove(t: Element | null) {
+    pointerMove(t: Element | null, at?: PointerAt) {
       if (BROWSER_BUILD && mp && mp.touchRecent()) return; // a touch's emulated hover (taps are clicks)
       if (panel) { const hit = panelHit(t); if (hit) { panel.col = hit[0]; panel.row = hit[1]; paintPanel(); } return; }
       const s = slotAt(t);
@@ -923,13 +929,12 @@ export function playerScreen(app: App, item: MediaItem): Screen {
       if ((s === "skip" || s === "upnext") && !el.classList.contains("osd-on")) { hoverOver = s; paintSkip(); return; }
       hoverOver = null;
       // over the scrubber: the preview follows the pointer
-      const ev = window.event as MouseEvent | undefined;
-      const r = s === "scrub" && ev && typeof ev.clientX === "number" ? scrub.getBoundingClientRect() : null;
-      hoverMs = r && r.width > 0 ? Math.max(0, Math.min(1, (ev!.clientX - r.left) / r.width)) * durationMs() : null;
+      const r = s === "scrub" && at ? scrub.getBoundingClientRect() : null;
+      hoverMs = r && at && r.width > 0 ? Math.max(0, Math.min(1, (at.clientX - r.left) / r.width)) * durationMs() : null;
       if (s && s !== slot) setSlot(s);
       showOsd();
     },
-    pointerClick(t: Element) {
+    pointerClick(t: Element, at?: PointerAt) {
       if (panel) {
         const hit = panelHit(t);
         if (hit) { panel.col = hit[0]; panel.row = hit[1]; panelAction("ok"); } else if (t.closest(".pp-scrim")) panelAction("back");
@@ -956,8 +961,7 @@ export function playerScreen(app: App, item: MediaItem): Screen {
       if (s === "scrub") {
         // jump to where the scrubber was clicked
         const r = scrub.getBoundingClientRect();
-        const ev = window.event as MouseEvent | undefined;
-        if (ev && r.width > 0) seekBy(Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)) * durationMs() - realPos());
+        if (at && r.width > 0) seekBy(Math.max(0, Math.min(1, (at.clientX - r.left) / r.width)) * durationMs() - realPos());
         setSlot("scrub");
       } else if (s) { setSlot(s); activate(s); }
       else togglePlay();
@@ -1009,10 +1013,14 @@ export function playerScreen(app: App, item: MediaItem): Screen {
 function chip(icon: string, slot: string): { el: HTMLElement; set(label: string, tag: string | null): void } {
   const label = h("span", { class: "pc-label" });
   const tag = h("span", { class: "pc-tag" });
+  tag.style.display = "none";
   const el = h("div", { class: "pchip", "data-slot": slot }, glyph(icon, "pc-glyph"), label, tag);
   return {
     el,
-    set(l, t) { label.textContent = l; tag.textContent = t ?? ""; tag.style.display = t ? "" : "none"; },
+    set(l, t) {
+      if (label.textContent !== l) label.textContent = l;
+      if (tag.textContent !== (t ?? "")) { tag.textContent = t ?? ""; tag.style.display = t ? "" : "none"; }
+    },
   };
 }
 

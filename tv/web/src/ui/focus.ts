@@ -146,7 +146,13 @@ export class Focus {
     return { row, index: all.filter((e) => e.getAttribute("data-row") === row).indexOf(el), x: r.left, w: r.width };
   }
 
-  set(el: HTMLElement | null, fromPointer = false): void {
+  set(el: HTMLElement | null, fromPointer = false): void { this.focusAt(el, fromPointer); }
+
+  /**
+   * [el] focused; [index] = its place in its row when the caller knows it (an arrow move),
+   * else counted. No layout is read here: right after the class change that would force one.
+   */
+  private focusAt(el: HTMLElement | null, fromPointer: boolean, index?: number): void {
     if (!el) return;
     if (this.current && this.current !== el) {
       this.current.classList.remove("focused");
@@ -158,9 +164,8 @@ export class Focus {
     if (BROWSER_OR_TEST && gate && hidden && fromPointer && Date.now() - touchAt > TOUCH_MOUSE_MS) revealHighlight();
     if (BROWSER_OR_TEST) showFocused(el);
     else el.classList.add("focused");
-    const all = this.elements();
-    const n = this.nodeOf(el, all);
-    this.memory[n.row] = n.index;
+    const row = el.getAttribute("data-row") ?? "";
+    this.memory[row] = index ?? this.elements().filter((e) => e.getAttribute("data-row") === row).indexOf(el);
     this.onChange?.(el, fromPointer);
   }
 
@@ -178,7 +183,7 @@ export class Focus {
     const target = next(nodes, this.nodeOf(cur, all), dir, this.memory);
     if (!target) return false;
     const el = all.filter((e) => e.getAttribute("data-row") === target.row)[target.index];
-    this.set(el ?? null);
+    this.focusAt(el ?? null, false, target.index);
     return true;
   }
 

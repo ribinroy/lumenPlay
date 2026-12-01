@@ -25,10 +25,10 @@ export interface Screen {
   hidden?(): void;
   /** Back from the background (before [enter]): e.g. the player takes its decoder back. */
   shown?(): void;
-  /** The pointer moved (Magic Remote / mouse) over [target]: e.g. the player shows its OSD. */
-  pointerMove?(target: Element | null): void;
+  /** The pointer moved (Magic Remote / mouse) over [target]: e.g. the player shows its OSD. [at] = where. */
+  pointerMove?(target: Element | null, at?: PointerAt): void;
   /** A click on [target] for screens with their own focus (the player's slots): true = handled. */
-  pointerClick?(target: Element): boolean;
+  pointerClick?(target: Element, at?: PointerAt): boolean;
   /** A long press on [el] (hold OK / Magic Remote long click): true = handled (its click is dropped). */
   longPress?(el: HTMLElement): boolean;
   /** The screensaver may start while this screen is shown and idle (Home; never the player). */
@@ -39,6 +39,9 @@ export interface Screen {
    */
   route?: string;
 }
+
+/** Where the pointer is (the mouse event's client position). */
+export interface PointerAt { clientX: number; clientY: number }
 
 export class App {
   readonly store = new Store();
@@ -117,7 +120,7 @@ export class App {
   private away = false;
 
   /** Pointer moved over the app (ui/pointer.ts). */
-  pointerMoved(target: Element | null = null): void { this.top?.pointerMove?.(target); }
+  pointerMoved(target: Element | null = null, at?: PointerAt): void { this.top?.pointerMove?.(target, at); }
 
   /**
    * Pointer click (ui/pointer.ts) = OK: focus what was clicked (through the screen's Focus engine,
@@ -125,10 +128,10 @@ export class App {
    * space on a screen with focusable elements does nothing; a screen without any (the player)
    * takes the click as OK.
    */
-  click(target: EventTarget | null): void {
+  click(target: EventTarget | null, at?: PointerAt): void {
     const s = this.top;
     if (!s || !(target instanceof Element) || !s.el.contains(target)) return;
-    if (s.pointerClick && s.pointerClick(target)) return;
+    if (s.pointerClick && s.pointerClick(target, at)) return;
     const hit = focusableAt(target);
     if (hit) hit.focus.set(hit.el, true);
     else if (Focus.of(target)) return;
