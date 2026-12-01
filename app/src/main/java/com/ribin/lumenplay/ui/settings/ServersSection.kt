@@ -50,7 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.model.SignedInUser
-import com.ribin.lumenplay.core.net.isPrivateHost
+import com.ribin.lumenplay.core.net.isLanHost
 import com.ribin.lumenplay.core.prefs.SettingsCatalog
 import com.ribin.lumenplay.core.prefs.SettingsSection
 import com.ribin.lumenplay.core.store.EmbyConfig
@@ -333,7 +333,7 @@ private fun healthStatus(h: ServerHealth?): Pair<String, Status> = when {
 
 private fun address(url: String): String {
     val u = url.toHttpUrlOrNull() ?: return url
-    return "${u.host}:${u.port} · ${if (isPrivateHost(u.host)) "LAN" else "Remote"}"
+    return "${u.host}:${u.port} · ${if (isLanHost(u.host)) "LAN" else "Remote"}"
 }
 
 // ------------------------------------------------------------------------------ Plex

@@ -6,7 +6,7 @@ import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerCapabilities
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.model.SignedInUser
-import com.ribin.lumenplay.core.net.isPrivateHost
+import com.ribin.lumenplay.core.net.isLanHost
 import com.ribin.lumenplay.core.net.trimUrl
 import com.ribin.lumenplay.core.plex.PlexAuth
 import com.ribin.lumenplay.core.store.JellyfinConfig
@@ -46,7 +46,7 @@ sealed interface CodeState {
 data class ServerChoice(val name: String, val url: String, val id: String?) {
     /** "192.168.0.20:8096" — host:port shown next to the name. */
     val address: String get() = url.toHttpUrlOrNull()?.let { "${it.host}:${it.port}" } ?: url
-    val isLan: Boolean get() = url.toHttpUrlOrNull()?.let { isPrivateHost(it.host) } ?: false
+    val isLan: Boolean get() = url.toHttpUrlOrNull()?.let { isLanHost(it.host) } ?: false
 }
 
 /** Plex PIN link: code at plex.tv/link → token → server (auto if one) → saved read-only. */
