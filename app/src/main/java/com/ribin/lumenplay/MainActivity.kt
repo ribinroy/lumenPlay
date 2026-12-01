@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
             // debug demo mode only (screenshots on a test phone): show over the lock screen
             if (BuildConfig.DEMO_MODE && com.ribin.lumenplay.data.demo.DemoMode.active) { setShowWhenLocked(true); setTurnScreenOn(true) }
             setContent { com.ribin.lumenplay.ui.phone.PhoneRoot(graph) }
+            devProfilesDemo(intent)
             return
         }
         // debug demo mode only (the TV layout forced on a test phone with --es form tv): over the lock screen

@@ -51,8 +51,8 @@ import com.ribin.lumenplay.ui.theme.Motion
 
 /**
  * The phone / tablet app root (FormFactor.PHONE): the same graph, view models and routes as
- * the TV's LumenPlayRoot, without the 960×540 canvas, D-pad focus, screensaver or profile
- * picker. Sign-in → Home → Details → Player.
+ * the TV's LumenPlayRoot (incl. "Who's watching?"), without the 960×540 canvas, D-pad focus or
+ * screensaver. Sign-in → Home → Details → Player.
  */
 @Composable
 fun PhoneRoot(graph: AppGraph) {
@@ -65,15 +65,37 @@ fun PhoneRoot(graph: AppGraph) {
     val resolver = remember(signedIn) { ArtworkResolver(signedIn?.sessions.orEmpty().associateBy { ArtworkResolver.keyOf(it.server) }) }
     val videoHost = remember { VideoHostState() }
 
+    // "Who's watching?" (as the TV root): restore / gate once servers + settings are known
+    val profilesReady by graph.profiles.ready.collectAsState()
+    val pickerOpen by graph.profiles.pickerOpen.collectAsState()
+    val launchGate by graph.profiles.launchGate.collectAsState()
+    val profileList by graph.profiles.profiles.collectAsState()
+    val activeProfile by graph.profileId.collectAsState()
+    val ownerServers by graph.serverStore.ownerServers.collectAsState(initial = null)
+    LaunchedEffect(seeded, settingsLoaded, servers != null) {
+        if (seeded && settingsLoaded && servers != null) graph.profiles.start(settings.home.profileOnLaunch)
+    }
+    // the top bar's avatars open the picker (only with more than one profile)
+    val profileSwitch = remember(profileList.size > 1) {
+        if (profileList.size > 1) com.ribin.lumenplay.ui.components.ProfileSwitch(androidx.compose.ui.focus.FocusRequester()) { graph.profiles.openPicker() } else null
+    }
+
     CompositionLocalProvider(
         LocalArtwork provides resolver,
         LocalAppSettings provides settings,
         LocalVideoHost provides videoHost,
+        com.ribin.lumenplay.ui.components.LocalProfileSwitch provides profileSwitch,
     ) {
         Box(Modifier.fillMaxSize().background(if (videoHost.active) Color.Black else LumenColors.Bg)) {
             VideoSurface(videoHost)
             val s = servers
-            if (seeded && s != null && settingsLoaded) PhoneNav(graph, configured = !s.isEmpty, serverKeys = s.sessions.map { Routes.serverKey(it.server) }.toSet())
+            if (seeded && s != null && settingsLoaded && profilesReady) {
+                // a new profile gets a fresh navigation graph; at launch Home waits behind the picker
+                if (!launchGate) androidx.compose.runtime.key(activeProfile) {
+                    PhoneNav(graph, configured = !s.isEmpty, serverKeys = s.sessions.map { Routes.serverKey(it.server) }.toSet())
+                }
+                if (pickerOpen && !s.isEmpty) PhoneWhoIsWatching(graph.profiles, ownerServers)
+            }
         }
     }
 }

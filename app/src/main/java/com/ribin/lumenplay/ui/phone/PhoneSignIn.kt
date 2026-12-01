@@ -76,7 +76,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /** Code tiles at the web phone mode's size (`.tiles span` 42 × 58, 30 px, radius 12). */
-private val TilesPhone = TileSpec(42.dp, 58.dp, 7.dp, 30.sp, 12.dp)
+internal val TilesPhone = TileSpec(42.dp, 58.dp, 7.dp, 30.sp, 12.dp)
 
 private enum class Sheet { NONE, EMBY, JF_PASSWORD, JF_SERVERS, JF_ADDRESS }
 
