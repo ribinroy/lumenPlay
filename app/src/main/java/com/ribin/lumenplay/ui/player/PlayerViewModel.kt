@@ -469,8 +469,9 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         val r = repo ?: return
         val it0 = item ?: return
         val src = source ?: return
-        _ui.update { it.copy(buffering = true) }
         var posMs = pendingSeekMs ?: mediaPosMs
+        if (heldWhileStopped(posMs, "before resolving")) return
+        _ui.update { it.copy(buffering = true) }
         while (attemptIndex < attempts.size) {
             val attempt = attempts[attemptIndex]
             val sid = newId()
@@ -478,6 +479,8 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             val pre = r.preflight(s, req)
             val built = pre.mapCatching { r.stream(s, req) }
             val sp = built.getOrNull()
+            // backgrounded while the server answered: no decoder, no playback until onStart
+            if (heldWhileStopped(pendingSeekMs ?: posMs, "after resolving")) return
             if (sp == null) {
                 // server unreachable while reconnecting: wait and try the same plan again
                 val err = built.exceptionOrNull()
@@ -535,6 +538,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     @Volatile private var extraHeaders: Map<String, String> = emptyMap()
 
+    /** Only called right after a `stopped` check with no suspension in between (no decoder in the background). */
     private fun createEngine(): PlayerEngine {
         val c = client!!.newBuilder()
             .addInterceptor { chain ->
@@ -628,6 +632,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     /** Re-open the stream at [pos] after a network failure (backoff; error after [NetworkRetry.GIVE_UP_MS]). */
     private fun reconnect(pos: Long, playWhenReady: Boolean) {
+        if (heldWhileStopped(pos, "reconnect")) return
         val now = android.os.SystemClock.elapsedRealtime()
         if (netSince == 0L) netSince = now
         ioRetries++
@@ -1004,19 +1009,26 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     /** App in background: remember where we are and free the decoders. */
     fun onStop() {
-        val e = engine ?: return
+        // set first and unconditionally: an open still resolving (first load, restore,
+        // reconnect, fallback to another server) checks it and must not start playback in the
+        // background — it parks its position in savedPosMs for onStart instead
+        stopped = true
+        // (with no player this is savedPosMs, or a seek still waiting for the stream)
         savedPosMs = mediaPositionMs()
+        reconnectJob?.cancel() // onStart re-opens at savedPosMs anyway
+        prepareJob?.cancel(); prepareJob = null; prepared = null
+        // (a running server fallback is left to finish: cancelling it half-way would leave the
+        // new server's session with the old server's title; its open is held back by `stopped`)
+        val e = engine ?: return
         recordResume()
         graph.resume.flush()
         report { r, st -> r.stopped(st.copy(paused = true)) }
         reportedStart = false
         stopPlexTranscode()
-        prepareJob?.cancel(); prepareJob = null; prepared = null
         e.player.removeListener(listener)
         e.release()
         engine = null
         player = null
-        stopped = true
     }
 
     /** Back in the foreground: rebuild at the saved position, paused (OSD shows). */
@@ -1025,6 +1037,14 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         stopped = false
         if (_ui.value.phase != PlayerPhase.PLAYING || source == null) return
         viewModelScope.launch { startAttempt(savedPosMs, playWhenReady = false) }
+    }
+
+    /** In the background: [posMs] is where an open wanted to start; onStart opens there. */
+    private fun heldWhileStopped(posMs: Long, where: String): Boolean {
+        if (!stopped) return false
+        savedPosMs = posMs
+        if (BuildConfig.DEV_LOGS) Log.i(TAG, "open at ${posMs}ms held back ($where): app in background")
+        return true
     }
 
     fun notice(text: String) {
