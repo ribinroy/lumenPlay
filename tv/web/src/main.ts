@@ -91,10 +91,12 @@ document.addEventListener("keydown", (e) => {
 });
 document.addEventListener("keyup", (e) => { if (isOkKey(e.keyCode)) holdOk.keyUp(); });
 
-// webOS: the app is suspended / resumed by the TV — refresh Home when it comes back
+// webOS / Tizen: the app is suspended / resumed by the TV — the player pauses and reports on the
+// way out (and Samsung's AVPlay is suspended); Home refreshes when the app comes back
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) app.top?.enter?.();
+  if (document.hidden) app.backgrounded(); else app.foregrounded();
 });
+window.addEventListener("pagehide", () => app.backgrounded());
 
 const params = new URLSearchParams(location.search);
 // screenshots: `?still` turns transitions off so a capture shows the settled state

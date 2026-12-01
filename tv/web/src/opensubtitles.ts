@@ -19,8 +19,15 @@ export function builtInKey(): string {
   try { return typeof __OPENSUBTITLES_KEY__ === "string" ? __OPENSUBTITLES_KEY__.trim() : ""; } catch { return ""; }
 }
 
-/** The user's OpenSubtitles.com account (Settings → Subtitles → Online subtitles). */
-export interface OsAccount { apiKey?: string; username?: string; password?: string }
+/**
+ * The user's OpenSubtitles.com account (Settings → Subtitles → Online subtitles). Stored: the
+ * key, the username and the sign-in's session [token] (+ the [apiBase] it was issued for) —
+ * never the password, which is only passed in while signing in.
+ */
+export interface OsAccount { apiKey?: string; username?: string; password?: string; token?: string; apiBase?: string }
+
+/** An API base the login may hand out (its VIP host): anything else is ignored. */
+const API_BASE = /^https:\/\/[a-z0-9.-]+\.opensubtitles\.(com|org)\/api\/v1$/;
 
 /** The key in effect: the user's own, else the built-in one; "" = none (search needs a key). */
 export function openSubtitlesKey(s: Pick<Settings, "osAccount">, builtIn: string = builtInKey()): string {
@@ -187,11 +194,22 @@ export interface Fetcher { (url: string, init?: { method?: string; headers?: Rec
 export class OpenSubtitlesClient {
   private token: string | null = null;
   private apiBase: string;
+  /** The stored session [OsAccount.token] was refused (expired): the caller forgets it. */
+  onExpired?: () => void;
   constructor(private account: OsAccount & { apiKey: string }, private appAgent: string, private fetchFn: Fetcher = (u, i) => fetch(u, i), private base = DEFAULT_BASE) {
     this.apiBase = base;
+    if (account.token) {
+      this.token = account.token;
+      if (base === DEFAULT_BASE && account.apiBase && API_BASE.test(account.apiBase)) this.apiBase = account.apiBase;
+    }
   }
 
-  get signsIn(): boolean { return !!(this.account.username && this.account.password); }
+  get signsIn(): boolean { return !!(this.account.username && (this.account.password || this.account.token)); }
+
+  /** After a sign-in: what to store instead of the password. */
+  session(): { token: string; apiBase?: string } | null {
+    return this.token ? { token: this.token, apiBase: this.apiBase !== this.base ? this.apiBase : undefined } : null;
+  }
 
   async search(q: SubtitleQuery, languages: string[]): Promise<OnlineSubtitle[]> {
     this.requireKey();
@@ -206,14 +224,17 @@ export class OpenSubtitlesClient {
   /** Ask for the file's link (counts against the quota), then fetch it as text. */
   async download(fileId: number): Promise<{ text: string; fileName?: string; remaining?: number }> {
     this.requireKey();
-    if (this.signsIn && !this.token) await this.login();
+    if (this.account.username && this.account.password && !this.token) await this.login();
     const body = JSON.stringify({ file_id: fileId, sub_format: "srt" });
     let o: Record<string, unknown>;
     try { o = await this.call(`${this.apiBase}/download`, "POST", body, true) as Record<string, unknown>; }
     catch (e) {
       if (!(e instanceof OpenSubtitlesError) || e.kind !== "BAD_KEY" || !this.token) throw e;
-      this.token = null; // an expired sign-in: once more with a fresh token
-      await this.login();
+      // an expired sign-in: once more with a fresh token — or, with no password kept, without one
+      // (the per-IP quota) while Settings asks for the password again
+      this.token = null;
+      if (this.account.password) await this.login();
+      else { this.apiBase = this.base; this.onExpired?.(); }
       o = await this.call(`${this.apiBase}/download`, "POST", body, true) as Record<string, unknown>;
     }
     const link = typeof o.link === "string" && /^https:\/\//.test(o.link) ? o.link : null;
@@ -229,7 +250,7 @@ export class OpenSubtitlesClient {
   /** Check the key (and the sign-in, if any): Settings' save. */
   async verify(): Promise<void> {
     this.requireKey();
-    if (this.signsIn) await this.login();
+    if (this.account.username && this.account.password) await this.login();
     else await this.call(`${this.apiBase}/infos/formats`);
   }
 
@@ -243,7 +264,7 @@ export class OpenSubtitlesClient {
     if (typeof o.token !== "string") throw new OpenSubtitlesError("OpenSubtitles sign-in failed.", "BAD_LOGIN");
     this.token = o.token;
     const host = typeof o.base_url === "string" ? o.base_url : "";
-    if (this.base === DEFAULT_BASE && /^[a-z0-9.-]+\.opensubtitles\.(com|org)$/.test(host)) this.apiBase = `https://${host}/api/v1`;
+    if (this.base === DEFAULT_BASE && API_BASE.test(`https://${host}/api/v1`)) this.apiBase = `https://${host}/api/v1`;
   }
 
   private requireKey(): void {

@@ -11,6 +11,7 @@ import type { MediaInfo, MediaItem, MediaType, ServerKind } from "../model";
 import type { BrowseSort, Library, Page } from "../browse";
 import type { PersonRef, SearchHits } from "../search";
 import type { JellyfinLikeConfig } from "../store";
+import type { MediaServerApi } from "./server";
 
 export const TICKS_PER_MS = 10_000;
 
@@ -96,7 +97,7 @@ export async function authenticateByName(baseUrl: string, id: Identity, user: st
 const FIELDS = "Overview,Genres,ProviderIds,MediaSources,OfficialRating,DateCreated,UserData,PrimaryImageAspectRatio";
 
 /** A signed-in Jellyfin / Emby server. */
-export class JellyfinApi {
+export class JellyfinApi implements MediaServerApi {
   readonly kind: ServerKind;
   constructor(readonly cfg: JellyfinLikeConfig, private id: Identity) { this.kind = cfg.kind; }
 
@@ -286,12 +287,22 @@ export class JellyfinApi {
     })}`;
   }
 
+  /**
+   * End the server's encode for [playSessionId] (the player closed). Always sent after an HLS
+   * fallback, whatever Sync progress says — the Stopped report would end it, but isn't sent then.
+   */
+  async stopTranscode(playSessionId: string): Promise<void> {
+    await request(`${this.cfg.baseUrl}/Videos/ActiveEncodings${qs({ DeviceId: this.id.deviceId, PlaySessionId: playSessionId })}`,
+      { method: "DELETE", headers: this.headers(), keepalive: true }).catch(() => undefined);
+  }
+
   /** Progress reports (only when Settings → Sync progress is on). */
-  async report(event: "start" | "progress" | "stop", item: MediaItem, positionMs: number, paused: boolean, playSessionId: string, method: "DirectPlay" | "Transcode"): Promise<void> {
+  async report(event: "start" | "progress" | "stop", item: MediaItem, positionMs: number, paused: boolean, playSessionId: string, method: "DirectPlay" | "Transcode", keepalive = false): Promise<void> {
     const path = event === "start" ? "Sessions/Playing" : event === "progress" ? "Sessions/Playing/Progress" : "Sessions/Playing/Stopped";
     await request(`${this.cfg.baseUrl}/${path}`, {
       method: "POST",
       headers: this.headers({ "Content-Type": "application/json" }),
+      keepalive, // sent while the app goes to the background / closes
       body: JSON.stringify({
         ItemId: item.id,
         MediaSourceId: item.mediaSourceId ?? item.id,

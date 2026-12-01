@@ -8,6 +8,7 @@ import { cleanCue, cuesAt, parseCues, srtToVtt } from "../src/subtitleText";
 import { bifFrameAt, bifHeader, bifIndex, bifIndexBytes, bifRange, bifWindow, embyTrickplay, jellyfinTrickplay, plexTrickplay, Thumbnails } from "../src/trickplay";
 import { savedFor, saveSubtitle } from "../src/savedSubtitles";
 import type { MediaItem } from "../src/model";
+import { Store } from "../src/store";
 
 // ── BIF ────────────────────────────────────────────────────────────────────────────────────
 /** A BIF with [frames] JPEG-ish payloads, [interval] ms apart. */
@@ -322,6 +323,42 @@ describe("OpenSubtitles", () => {
     expect(s.calls[0].url).toBe("https://api.opensubtitles.com/api/v1/login");
     expect(s.calls[1].url).toBe("https://vip-api.opensubtitles.com/api/v1/download");
     expect(s.calls[1].headers.Authorization).toBe("Bearer TOK");
+  });
+
+  it("keeps a session token instead of the password; an expired one: forgotten, then without sign-in", async () => {
+    const s = server((url) => (url.endsWith("/login") ? [200, { token: "TOK", base_url: "vip-api.opensubtitles.com" }] : [200, {}]));
+    const signIn = new OpenSubtitlesClient({ apiKey: "K", username: "u", password: "p" }, "UA", s.fetchFn);
+    await signIn.verify();
+    expect(signIn.session()).toEqual({ token: "TOK", apiBase: "https://vip-api.opensubtitles.com/api/v1" });
+    // later: the stored token, no password; the server refuses it once
+    let refused = false;
+    const t = server((url, init) => {
+      if (url.endsWith("/download")) {
+        if (init.headers && init.headers.Authorization) { refused = true; return [401, {}]; }
+        return [200, { link: "https://dl.opensubtitles.org/f" }];
+      }
+      return new Uint8Array([0x41]);
+    });
+    const c = new OpenSubtitlesClient({ apiKey: "K", username: "u", token: "OLD", apiBase: "https://vip-api.opensubtitles.com/api/v1" }, "UA", t.fetchFn);
+    let expired = 0;
+    c.onExpired = () => { expired++; };
+    expect((await c.download(1)).text).toBe("A");
+    expect(refused).toBe(true);
+    expect(expired).toBe(1);
+    expect(t.calls.map((x) => x.url)).toEqual([
+      "https://vip-api.opensubtitles.com/api/v1/download", "https://api.opensubtitles.com/api/v1/download", "https://dl.opensubtitles.org/f",
+    ]);
+    expect(t.calls.some((x) => x.url.endsWith("/login"))).toBe(false);
+    expect(c.session()).toBeNull();
+  });
+
+  it("an older build's stored OpenSubtitles password is dropped", () => {
+    const m = new Map<string, string>();
+    const kv = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
+    kv.setItem("lumenplay.settings.v1", JSON.stringify({ osAccount: { apiKey: "K", username: "u", password: "secret" } }));
+    const st = new Store(kv);
+    expect(st.settings().osAccount).toEqual({ apiKey: "K", username: "u" });
+    expect(m.get("lumenplay.settings.v1")).not.toContain("secret");
   });
 
   it("maps errors: no key, bad key, quota, network", async () => {

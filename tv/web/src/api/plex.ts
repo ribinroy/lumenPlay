@@ -10,6 +10,7 @@ import type { PlexConfig } from "../store";
 import type { BrowseSort, Library, Page } from "../browse";
 import type { PersonRef, SearchHits } from "../search";
 import type { Identity } from "./jellyfin";
+import type { MediaServerApi } from "./server";
 import { WATCHLIST_SERVER, type WatchlistEntry } from "../library";
 import { plexChapters, type Chapter } from "../chapters";
 import { plexTrickplay, type ThumbSource, type TrickplayInfo } from "../trickplay";
@@ -95,7 +96,7 @@ export async function accountName(id: Identity, accountToken: string): Promise<s
 }
 
 /** A signed-in Plex server (GET only). */
-export class PlexApi {
+export class PlexApi implements MediaServerApi {
   readonly kind = "plex" as const;
   constructor(readonly cfg: PlexConfig, private id: Identity) {}
 
@@ -291,6 +292,15 @@ export class PlexApi {
       "X-Plex-Platform": "Web",
       "X-Plex-Token": this.cfg.token,
     })}`;
+  }
+
+  /**
+   * End the HLS transcode [hlsUrl] started for [session] (the player closed): session cleanup
+   * on the server, not a library write — Plex stays read-only.
+   */
+  async stopTranscode(session: string): Promise<void> {
+    await request(`${this.cfg.baseUrl}/video/:/transcode/universal/stop${qs({ session, "X-Plex-Token": this.cfg.token })}`,
+      { headers: plexHeaders(this.id, this.cfg.token), keepalive: true }).catch(() => undefined);
   }
 }
 

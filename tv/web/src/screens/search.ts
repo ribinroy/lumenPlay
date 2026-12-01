@@ -27,7 +27,7 @@ import { holdOk } from "../ui/hold";
 import { detailsScreen } from "./details";
 import { card, cardArt, cardScale, demoReady, demoUsers, dominantColor } from "./home";
 import { watchedBadge } from "./browse";
-import { playerScreen } from "./player";
+import { playItem } from "./playItem";
 import { openTab } from "./tabs";
 
 const EDGE = 96;
@@ -466,14 +466,7 @@ export function searchScreen(app: App): Screen {
     return true;
   }
 
-  async function play(item: MediaItem): Promise<void> {
-    let target: MediaItem | null = item;
-    if (item.type === "show" && !app.demo) {
-      const api = app.apis().filter((a) => a.kind === item.kind)[0];
-      target = api ? await api.firstEpisode(item).catch(() => null) : null;
-    }
-    if (target && alive) app.push(playerScreen(app, target));
-  }
+  async function play(item: MediaItem): Promise<void> { await playItem(app, item, screen); }
 
   function personTile(p: PersonResult, rowKey: string, i: number): HTMLElement {
     const ref = p.refs[0];
