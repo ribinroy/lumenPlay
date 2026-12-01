@@ -2,7 +2,6 @@ package com.ribin.lumenplay.core.library
 
 import com.ribin.lumenplay.core.model.Library
 import com.ribin.lumenplay.core.model.MediaItem
-import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Page
 import com.ribin.lumenplay.core.util.CoreLog
 import kotlinx.coroutines.CancellationException
@@ -60,9 +59,7 @@ class LibraryPager(
     private val cursors = streams.mapIndexed { i, s -> Cursor(i, s) }
     private val mutex = Mutex()
     private val list = ArrayList<MergedTitle>()
-    private val seenKeys = HashSet<String>()
-    private val byId = HashMap<String, Int>()
-    private val byTitle = HashMap<String, Int>()
+    private val grouper = TitleIdentity.Grouper()
     private val headOrder = Comparator<Cursor> { a, b ->
         val c = comparator.compare(a.buffer.first(), b.buffer.first())
         if (c != 0) c else a.index.compareTo(b.index)
@@ -151,28 +148,21 @@ class LibraryPager(
         if (page.items.isEmpty() || c.next >= page.total) c.done = true
     }
 
-    /** Adds [item] as a new title (true) or as another version of an existing one (false). */
-    private fun absorb(item: MediaItem): Boolean {
-        if (!seenKeys.add(item.key)) return false
-        val ids = idKeys(item)
-        val tk = item.titleYearKey()
-        val existing = ids.firstNotNullOfOrNull { byId[it] }
-            // no shared id: pair by title + year with a version on another server that lacks ids
-            ?: tk?.let { byTitle[it] }?.takeIf { i ->
-                val t = list[i]
-                t.versions.none { it.server == item.server } && (ids.isEmpty() || t.versions.all { it.ids.isEmpty })
-            }
-        if (existing != null) {
-            val t = list[existing]
-            list[existing] = t.copy(versions = t.versions + item)
-            ids.forEach { byId.putIfAbsent(it, existing) }
-            return false
+    /**
+     * Adds [item] as a new title (true) or as another version of an existing one (false) —
+     * by the same [TitleIdentity] rule as Home, so a title merges identically everywhere.
+     */
+    private fun absorb(item: MediaItem): Boolean = when (val p = grouper.place(item)) {
+        TitleIdentity.Grouper.Placement.Duplicate -> false
+        is TitleIdentity.Grouper.Placement.Joined -> {
+            val t = list[p.group]
+            list[p.group] = t.copy(versions = t.versions + item)
+            false
         }
-        list += MergedTitle(item)
-        val idx = list.lastIndex
-        ids.forEach { byId.putIfAbsent(it, idx) }
-        tk?.let { byTitle.putIfAbsent(it, idx) }
-        return true
+        is TitleIdentity.Grouper.Placement.Created -> {
+            list += MergedTitle(item)
+            true
+        }
     }
 
     companion object {
@@ -180,20 +170,6 @@ class LibraryPager(
         private const val MAX_ERRORS = 3
         private const val TAG = "LibraryPager"
 
-        /** Type-family-scoped provider id keys ("1:imdb:tt…") — same rule as [HomeRowsBuilder.sameTitle]. */
-        fun idKeys(item: MediaItem): List<String> {
-            val ids = item.ids
-            if (ids.isEmpty) return emptyList()
-            val fam = when (item.type) {
-                MediaType.MOVIE -> 0
-                MediaType.SERIES -> 1
-                MediaType.SEASON -> 2
-                MediaType.EPISODE -> 3
-                MediaType.COLLECTION -> 5
-                MediaType.OTHER -> 4
-            }
-            return listOfNotNull(ids.imdb?.let { "$fam:imdb:$it" }, ids.tmdb?.let { "$fam:tmdb:$it" }, ids.tvdb?.let { "$fam:tvdb:$it" })
-        }
     }
 }
 
