@@ -37,8 +37,8 @@ describe("screensaver idle timer", () => {
   it("builds the playlist: CW and Recently Added interleaved, one per show, backdrops only", () => {
     const ep = (id: string, series: string) => item(id, { type: "episode", seriesTitle: series, seriesId: series, season: 1, episode: 2, title: "Pilot", backdrop: `b:${id}` });
     const rows = [
-      row("continue", [ep("e1", "Show A"), ep("e2", "Show A"), item("m1", { backdrop: "b:m1", year: 2020, genres: ["Thriller"] })]),
-      row("recent", [item("m2", { backdrop: "b:m2" }), item("m3")]),
+      row("continue_watching", [ep("e1", "Show A"), ep("e2", "Show A"), item("m1", { backdrop: "b:m1", year: 2020, genres: ["Thriller"] })]),
+      row("recently_added", [item("m2", { backdrop: "b:m2" }), item("m3")]),
       row("movies", [item("m4", { backdrop: "b:m4" })]),
     ];
     const p = buildPlaylist(rows);

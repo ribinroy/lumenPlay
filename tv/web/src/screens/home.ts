@@ -202,7 +202,7 @@ export function homeScreen(app: App): Screen {
   function render(): void {
     if (BROWSER_BUILD) { unobserve.forEach((u) => u()); unobserve = []; }
     reuse = {};
-    items.forEach((v, c) => { reuse[cardSig(v.view.row.id, v.item, v.view.row.style === "landscape" || v.view.row.id === "continue" || v.view.row.id === "upnext", v.view.widths[v.i], v.view.shownH)] = c; });
+    items.forEach((v, c) => { reuse[cardSig(v.view.row.id, v.item, v.view.row.style === "landscape" || v.view.row.id === "continue_watching" || v.view.row.id === "up_next", v.view.widths[v.i], v.view.shownH)] = c; });
     items.clear();
     clear(rowsInner);
     views = [];
@@ -228,7 +228,7 @@ export function homeScreen(app: App): Screen {
   function addRow(row: Row): void {
     const y = nextTop;
     const index = views.length;
-    const land = row.style === "landscape" || row.id === "continue" || row.id === "upnext";
+    const land = row.style === "landscape" || row.id === "continue_watching" || row.id === "up_next";
     const cardH = (land ? LAND_H : PORT_H) * scale;
     const cardW = Math.round(cardH * (land ? 16 / 9 : 2 / 3) * 10) / 10;
     // As on Android: the carousel's paddings leave the cards 2 dp less height than their

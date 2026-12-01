@@ -23,9 +23,9 @@ describe("Home rows on screen (demo)", () => {
     app.store.setSettings({
       syncProgress: true,
       homeRows: [
-        { key: "continue", enabled: true }, { key: "collections", enabled: true }, { key: "favourites", enabled: true },
+        { key: "continue_watching", enabled: true }, { key: "collections", enabled: true }, { key: "favourites", enabled: true },
         { key: "watchlist", enabled: true }, { key: "lib:jellyfin:demo-jellyfin:js", enabled: true }, { key: "genre:Comedy", enabled: true },
-        { key: "upnext", enabled: false }, { key: "recent", enabled: false }, { key: "movies", enabled: false }, { key: "shows", enabled: false },
+        { key: "up_next", enabled: false }, { key: "recently_added", enabled: false }, { key: "movies", enabled: false }, { key: "shows", enabled: false },
       ],
     });
     app.reset(homeScreen(app));
@@ -56,7 +56,7 @@ describe("deferred card artwork (rows far below the focused one)", () => {
     expect(lazy.getAttribute("data-art")).toBe("http://pms/p.jpg");
     hydrateArt(lazy);
     expect(lazy.hasAttribute("data-art")).toBe(false);
-    expect(card(item, "recent", false, 160, 240, -1).hasAttribute("data-art")).toBe(false);
+    expect(card(item, "recently_added", false, 160, 240, -1).hasAttribute("data-art")).toBe(false);
   });
 });
 
@@ -87,6 +87,6 @@ describe("Settings → Home screen (demo)", () => {
     for (let i = 0; i < idx; i++) app.dispatch("down", false);
     app.dispatch("ok", false);
     const saved = (app.store.settings().homeRows ?? []).map((r) => `${r.key}=${r.enabled ? 1 : 0}`);
-    expect(saved.slice(0, 6)).toEqual(["continue=1", "upnext=1", "recent=1", "movies=1", "shows=1", "genre:Mystery=1"]);
+    expect(saved.slice(0, 6)).toEqual(["continue_watching=1", "up_next=1", "recently_added=1", "movies=1", "shows=1", "genre:Mystery=1"]);
   });
 });

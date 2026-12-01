@@ -208,9 +208,9 @@ export function demoRows(): Row[] {
   const movies = dedupe(p.movies.concat(j.movies).sort(byRelease)).slice(0, 30);
   const shows = dedupe(p.shows.concat(j.shows).sort(byRelease)).slice(0, 30);
   return [
-    { id: "continue", title: "Continue Watching", subtitle: "Plex + Jellyfin", items: cw, style: "landscape" },
-    { id: "upnext", title: "Up Next", subtitle: "Next episodes", items: up, style: "landscape" },
-    { id: "recent", title: "Recently Added", items: recent, style: "portrait" },
+    { id: "continue_watching", title: "Continue Watching", subtitle: "Plex + Jellyfin", items: cw, style: "landscape" },
+    { id: "up_next", title: "Up Next", subtitle: "Next episodes", items: up, style: "landscape" },
+    { id: "recently_added", title: "Recently Added", items: recent, style: "portrait" },
     { id: "movies", title: "Movies", subtitle: "Latest releases", items: movies, style: "portrait" },
     { id: "shows", title: "Shows", subtitle: "Latest releases", items: shows, style: "portrait" },
   ];
