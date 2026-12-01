@@ -52,6 +52,7 @@ import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
+import com.ribin.lumenplay.ui.theme.LumenTokens
 import com.ribin.lumenplay.ui.theme.Motion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -72,9 +73,9 @@ fun dominantColor(bitmap: Bitmap, fallback: Color = LumenColors.DefaultAmbient):
 }.getOrDefault(fallback)
 
 /** Home / Search card height (104 in the mock; +10 % — the user wanted bigger cards). */
-val CARD_HEIGHT = 114.dp
+val CARD_HEIGHT = LumenTokens.Card.LandscapeH
 /** Portrait (poster) cards another ~10 % taller than the landscape thumbs (user request). */
-val POSTER_CARD_HEIGHT = 125.dp
+val POSTER_CARD_HEIGHT = LumenTokens.Card.PosterH
 /**
  * Home / Search / Collection card height for a row style at a Settings → Display → Card size
  * [scale] (L = 1): posters POSTER_CARD_HEIGHT, thumbs CARD_HEIGHT, both scaled.
@@ -86,7 +87,7 @@ fun cardHeight(style: CardStyle, scale: Float = 1f): Dp =
 @Composable
 @androidx.compose.runtime.ReadOnlyComposable
 fun cardScale(): Float = LocalAppSettings.current.display.cardSize.scale
-private val CardShape = RoundedCornerShape(12.dp)
+private val CardShape = RoundedCornerShape(LumenTokens.Radius.Card)
 
 /**
  * A Home poster / thumbnail card (LumenTV `PosterCard`):
@@ -160,24 +161,24 @@ fun PosterCard(
     val keys = remember { SelectKeyState() }
 
     // zoom: starts at 1.1 when restoring focus (no re-pop on Back)
-    val zoom = remember { Animatable(if (initiallyFocused) 1.1f else 1f) }
+    val zoom = remember { Animatable(if (initiallyFocused) LumenTokens.Card.FocusScale else 1f) }
     LaunchedEffect(focused, pressed) {
         val target = when {
-            focused && pressed -> 1.1f * 0.96f
-            focused -> 1.1f
+            focused && pressed -> LumenTokens.Card.FocusScale * LumenTokens.Card.PressScale
+            focused -> LumenTokens.Card.FocusScale
             else -> 1f
         }
-        if (pressed) zoom.animateTo(target, tween(70)) else zoom.animateTo(target, Motion.springFocus())
+        if (pressed) zoom.animateTo(target, tween(Motion.T_PRESS)) else zoom.animateTo(target, Motion.springFocus())
     }
     // Animated values are read only in graphicsLayer / draw blocks (and composition only
     // sees derived booleans), so a running animation redraws without recomposing the card.
     val rim = animateFloatAsState(if (focused) 1f else 0f, tween(Motion.T_FAST, easing = LinearEasing), label = "rim")
-    val dim = animateFloatAsState(if (dimmed && !focused) 0.72f else 1f, tween(180), label = "dim")
+    val dim = animateFloatAsState(if (dimmed && !focused) LumenTokens.Card.RowDim else 1f, tween(Motion.T_DIM), label = "dim")
 
     // first-appearance stagger (rows entering): translateY 8 dp → 0 + alpha
     val enter = remember { Animatable(if (enterDelayMs >= 0) 0f else 1f) }
     LaunchedEffect(Unit) {
-        if (enterDelayMs >= 0) { delay(enterDelayMs.toLong()); enter.animateTo(1f, tween(320, easing = Motion.EaseOut)) }
+        if (enterDelayMs >= 0) { delay(enterDelayMs.toLong()); enter.animateTo(1f, tween(Motion.T_ENTER, easing = Motion.EaseOut)) }
     }
 
     var aspect by remember(item.key, style) { mutableFloatStateOf(styleAspect(style)) }
@@ -214,7 +215,7 @@ fun PosterCard(
                 val z = zoom.value
                 scaleX = z; scaleY = z
                 alpha = dim.value * enter.value
-                translationY = (1f - enter.value) * 8.dp.toPx()
+                translationY = (1f - enter.value) * LumenTokens.Card.EnterRise.toPx()
             }
             .onFocusChanged {
                 if (previewFocused != null) return@onFocusChanged
@@ -249,7 +250,7 @@ fun PosterCard(
             Modifier.matchParentSize().graphicsLayer {
                 alpha = rim.value
                 compositingStrategy = CompositingStrategy.ModulateAlpha
-            }.border(1.5.dp, Color(0xF2FFFFFF), CardShape),
+            }.border(LumenTokens.Card.RimWidth, LumenColors.Rim, CardShape),
         )
     }
 }
@@ -282,7 +283,7 @@ private fun CardContent(
             val art = cardArt(item, style)
             val (w, h) = with(density) {
                 // ask the server for the zoomed on-screen size, so the 1.1× card stays sharp
-                val hp = (height * 1.1f).roundToPx()
+                val hp = (height * LumenTokens.Card.FocusScale).roundToPx()
                 if (spoiler) SPOILER_W to (SPOILER_W / styleAspect(style)).toInt().coerceAtLeast(1)
                 else (hp * styleAspect(style)).toInt() to hp
             }
@@ -339,8 +340,8 @@ private fun CardContent(
         }
         val progress = item.progress
         if (progress > 0f) {
-            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x38FFFFFF))) {
-                Box(Modifier.fillMaxWidth(progress).height(3.dp).background(Color.White))
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(LumenTokens.Card.ProgressH).background(LumenColors.ProgressTrack)) {
+                Box(Modifier.fillMaxWidth(progress).height(LumenTokens.Card.ProgressH).background(Color.White))
             }
         }
     }
@@ -364,13 +365,13 @@ private const val RESTORE_GRACE_MS = 700L
 private const val SPOILER_W = 40
 
 private val ScrimBrush = Brush.verticalGradient(
-    0f to Color.Transparent, 0.52f to Color.Transparent, 1f to Color(0xE6000000),
+    0f to Color.Transparent, 0.52f to Color.Transparent, 1f to LumenColors.ScrimEnd,
 )
 
 @Composable
 private fun NewTag(modifier: Modifier) {
     // same height, corner radius and top line as the source marks (13 dp tiles, top-right)
-    Box(modifier.height(13.dp).background(LumenColors.Accent, RoundedCornerShape(3.9.dp)).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+    Box(modifier.height(13.dp).background(LumenColors.Accent, RoundedCornerShape(LumenTokens.Radius.Badge)).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
         Txt("NEW", LumenType.style(6.5.sp, FontWeight.ExtraBold, LumenColors.OnLight, letterSpacing = 0.5.sp))
     }
 }
@@ -378,6 +379,6 @@ private fun NewTag(modifier: Modifier) {
 /** No art (or it failed): a calm gradient so the card still reads as a card. */
 @Composable
 private fun FallbackArt(item: MediaItem) {
-    val c = CardColors.get(item.key) ?: Color(0xFF26324A)
+    val c = CardColors.get(item.key) ?: LumenColors.CardPlaceholder
     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(c, c.copy(alpha = 0.45f), LumenColors.CardBase))))
 }

@@ -34,7 +34,7 @@ html.m .rows-inner { position: relative; width: auto; transform: none !important
 html.m .home .row { position: relative; width: auto; top: auto !important; height: auto !important; margin-top: 14px; pointer-events: auto; }
 html.m .home .row-head { position: relative; left: auto; padding: 0 var(--m-gutter); }
 html.m .home .row-head b { font-size: 17px; letter-spacing: .2px; color: #fff; }
-html.m .home .row-head span { margin-left: 8px; font-size: 13px; color: rgba(174, 182, 196, .8); }
+html.m .home .row-head span { margin-left: 8px; font-size: 13px; color: rgba(var(--c-muted-rgb), .8); }
 html.m .home .row.above .track, html.m .home .row.below .track { opacity: 1; }
 
 /* the rail: native momentum scrolling, snapping softly to cards */
@@ -63,7 +63,7 @@ html.m:not(.m-kbd) .pcard.focused { transform: none; z-index: auto; }
 html.m:not(.m-kbd) .pcard.focused::after { opacity: 0; }
 html.m:not(.m-kbd) .pcard.focused .pc-badges { opacity: 1; }
 html.m.m-kbd .pcard.focused { transform: scale(1.05); }
-html.m .pcard:active { transform: scale(.96); transition-duration: .12s; }
+html.m .pcard:active { transform: scale(.96); transition-duration: var(--d-fast); }
 
 html.m .home-notice { position: fixed; bottom: calc(var(--m-bottom) + 16px); font-size: 14px; }
 

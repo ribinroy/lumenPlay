@@ -106,7 +106,7 @@ fun HomeRowsSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
                     moving = isMoving,
                     dimmed = moving != null && !isMoving,
                     modifier = Modifier
-                        .animateItem(fadeInSpec = tween(200), placementSpec = Motion.springRow(), fadeOutSpec = tween(150))
+                        .animateItem(fadeInSpec = tween(Motion.T_UI), placementSpec = Motion.springRow(), fadeOutSpec = tween(150))
                         .focusKey(vm, SettingsSection.HOME, r.key)
                         .onPreviewKeyEvent { e ->
                             val ev = e.nativeKeyEvent

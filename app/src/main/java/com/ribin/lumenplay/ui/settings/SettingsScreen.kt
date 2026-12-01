@@ -363,7 +363,7 @@ private fun Pane(active: Boolean, dir: Int, lightweight: Boolean, content: @Comp
     val density = LocalDensity.current
     val vis = animateFloatAsState(
         if (active) 1f else 0f,
-        if (lightweight) tween(if (active) 90 else 70) else if (active) tween(180, easing = Motion.EaseOut) else tween(120),
+        if (lightweight) tween(if (active) 90 else 70) else if (active) tween(Motion.T_DIM, easing = Motion.EaseOut) else tween(Motion.T_FAST),
         label = "pane",
     )
     val slide = with(density) { 12.dp.toPx() }

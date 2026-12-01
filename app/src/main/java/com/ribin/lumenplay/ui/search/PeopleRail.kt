@@ -123,10 +123,10 @@ private fun PersonTile(p: PersonResult, modifier: Modifier, dimmed: Boolean, onF
     val zoom = remember { Animatable(1f) }
     LaunchedEffect(focused, pressed) {
         val target = when { focused && pressed -> 1.1f * 0.96f; focused -> 1.1f; else -> 1f }
-        if (pressed) zoom.animateTo(target, tween(70)) else zoom.animateTo(target, Motion.springFocus())
+        if (pressed) zoom.animateTo(target, tween(Motion.T_PRESS)) else zoom.animateTo(target, Motion.springFocus())
     }
     val rim by animateFloatAsState(if (focused) 1f else 0f, tween(Motion.T_FAST, easing = LinearEasing), label = "faceRim")
-    val dim by animateFloatAsState(if (dimmed && !focused) 0.72f else 1f, tween(180), label = "faceDim")
+    val dim by animateFloatAsState(if (dimmed && !focused) 0.72f else 1f, tween(Motion.T_DIM), label = "faceDim")
     val ref = p.primary
     val px = 160
     val request = remember(p.key) {
@@ -158,9 +158,9 @@ private fun PersonTile(p: PersonResult, modifier: Modifier, dimmed: Boolean, onF
                     },
                     onSuccess = { loaded = true }, onError = { loaded = true },
                 )
-                Box(Modifier.matchParentSize().border(1.dp, Color(0x1AFFFFFF), CircleShape))
+                Box(Modifier.matchParentSize().border(1.dp, LumenColors.Border, CircleShape))
             }
-            if (rim > 0.001f) Box(Modifier.matchParentSize().graphicsLayer { alpha = rim }.border(1.5.dp, Color(0xF2FFFFFF), CircleShape))
+            if (rim > 0.001f) Box(Modifier.matchParentSize().graphicsLayer { alpha = rim }.border(1.5.dp, LumenColors.Rim, CircleShape))
             if (rim < 0.999f) SourceBadge(ref.server.kind, Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 2.dp).graphicsLayer { alpha = 1f - rim })
         }
         Txt(p.name, LumenType.style(10.sp, FontWeight.Bold, Color.White).copy(textAlign = TextAlign.Center), Modifier.padding(top = 9.dp).fillMaxWidth())

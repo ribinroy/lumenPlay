@@ -11,7 +11,7 @@ html.m .det-backdrop { width: 100%; height: var(--det-bd-h); overflow: hidden; }
 html.m .det-bd { width: 100%; height: 100%; }
 html.m .det-scrim-left { display: none; }
 html.m .det-scrim-bottom { width: 100%; height: calc(var(--det-bd-h) + 2px);
-  background: linear-gradient(180deg, rgba(5, 7, 13, .7) 0, rgba(5, 7, 13, 0) calc(var(--m-top) + 24px), rgba(5, 7, 13, 0) 45%, rgba(5, 7, 13, .78) 80%, #05070d 100%); }
+  background: linear-gradient(180deg, rgba(var(--c-bg-rgb), .7) 0, rgba(var(--c-bg-rgb), 0) calc(var(--m-top) + 24px), rgba(var(--c-bg-rgb), 0) 45%, rgba(var(--c-bg-rgb), .78) 80%, var(--c-bg) 100%); }
 
 /* ── the column ── */
 html.m .det-page { position: relative; width: auto; transform: none !important; transition: none; }
@@ -55,7 +55,7 @@ html.m-phone .det-actions .lumen-btn { width: 100%; box-sizing: border-box; }
 html.m-phone.m-landscape .det-actions { flex-direction: row; max-width: none; }
 html.m-phone.m-landscape .det-actions > * + *, html.m-phone.m-landscape .det-actions > [data-role="start"] + .ro { margin-left: 12px; margin-top: 0; }
 html.m-phone.m-landscape .det-actions .lumen-btn { width: auto; }
-html.m:not(.m-kbd) .det-actions .lumen-btn.focused:not([data-role="play"]) { background: rgba(255, 255, 255, .08); color: #e6eaf2; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .10); }
+html.m:not(.m-kbd) .det-actions .lumen-btn.focused:not([data-role="play"]) { background: rgba(255, 255, 255, .08); color: var(--c-button); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .10); }
 html.m:not(.m-kbd) .det-actions .lumen-btn.focused[data-role="play"] { background: #fff; color: var(--on-light); box-shadow: none; }
 
 /* ── shared section look ── */
@@ -81,7 +81,7 @@ html.m .vchip-text span { font-size: 12px; }
 html.m .vchip-check { margin-left: 14px; width: 22px; height: 22px; }
 html.m .vchip-check-glyph { width: 13px; height: 13px; }
 html.m:not(.m-kbd) .vchip.focused { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .10); transform: none; }
-html.m:not(.m-kbd) .vchip.selected.focused { box-shadow: inset 0 0 0 2px rgba(143, 185, 255, .75); }
+html.m:not(.m-kbd) .vchip.selected.focused { box-shadow: inset 0 0 0 2px rgba(var(--c-accent-rgb), .75); }
 html.m .vchip:active { transform: scale(.97); }
 
 /* episodes: heading + season picker, then a rail of 16:9 cards */
