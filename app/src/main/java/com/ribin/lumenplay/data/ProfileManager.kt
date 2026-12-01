@@ -17,6 +17,7 @@ import com.ribin.lumenplay.core.store.ProfileOverlay
 import com.ribin.lumenplay.core.store.ProfileSecrets
 import com.ribin.lumenplay.core.store.ProfileStore
 import com.ribin.lumenplay.core.store.StoredServers
+import com.ribin.lumenplay.data.demo.DemoMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -83,7 +84,7 @@ class ProfileManager(context: Context, private val graph: AppGraph, private val 
     /** Restore the last profile (or gate Home behind the picker), then refresh the list. */
     suspend fun start(mode: ProfileLaunch) = lock.withLock {
         if (_ready.value) return@withLock
-        if (demo || com.ribin.lumenplay.data.demo.DemoMode.active) { _ready.value = true; return@withLock }
+        if (demo || DemoMode.active) { _ready.value = true; return@withLock }
         _profiles.value = store.cachedProfiles()
         val last = store.activeId()
         if (ProfileBuilder.pickerNeeded(_profiles.value)) {
@@ -117,7 +118,7 @@ class ProfileManager(context: Context, private val graph: AppGraph, private val 
 
     /** Fetch Plex Home users + Jellyfin public users and rebuild the list (keeps the cache on failure). */
     suspend fun refresh() {
-        if (demo || com.ribin.lumenplay.data.demo.DemoMode.active) return
+        if (demo || DemoMode.active) return
         val owner = graph.serverStore.readOwner()
         if (owner.isEmpty) { _profiles.value = emptyList(); return }
         val built = runCatching { build(owner) }.getOrNull() ?: return

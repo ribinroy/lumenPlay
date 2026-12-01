@@ -40,6 +40,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -48,6 +49,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ribin.lumenplay.core.library.HomeRowKeys
 import com.ribin.lumenplay.core.prefs.SettingsCatalog
 import com.ribin.lumenplay.core.prefs.SettingsSection
 import com.ribin.lumenplay.ui.components.ServerMark
@@ -135,7 +137,7 @@ fun HomeRowsSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
                 ) {
                     val off = rows.filter { !it.enabled }.map { SheetOption(it.key, it.title, it.source) }
                     val present = rows.mapTo(HashSet()) { it.key }
-                    val genreOpts = genres.orEmpty().map { com.ribin.lumenplay.core.library.HomeRowKeys.genre(it) to it }
+                    val genreOpts = genres.orEmpty().map { HomeRowKeys.genre(it) to it }
                         .filter { it.first !in present }.map { (k, n) -> SheetOption(k, n, "Genre · movies and shows") }
                     val all = off + genreOpts
                     openSheet(
@@ -200,7 +202,7 @@ private fun HomeRowLine(
                 translationX = with(density) { 6.dp.toPx() } * l
                 scaleX = 1f + 0.018f * l; scaleY = 1f + 0.018f * l
                 alpha = dim.value
-                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+                compositingStrategy = CompositingStrategy.ModulateAlpha
             }
             .drawBehind {
                 val l = lift.value

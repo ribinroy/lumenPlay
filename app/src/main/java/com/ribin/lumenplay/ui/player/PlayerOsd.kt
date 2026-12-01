@@ -1,5 +1,11 @@
 package com.ribin.lumenplay.ui.player
 
+import android.os.SystemClock
+import android.util.Log
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.unit.IntOffset
+import com.ribin.lumenplay.BuildConfig
 import com.ribin.lumenplay.core.library.label
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -48,6 +54,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ribin.lumenplay.ui.theme.LumenTokens
+import java.util.Locale
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.playback.Chapter
@@ -77,7 +86,7 @@ private const val TRACK_X = 48f
 private const val TRACK_Y = PANEL_TOP + 26f
 private const val TIMES_Y = TRACK_Y + 10f
 private const val CONTROLS_Y = TIMES_Y + 18f
-private val TextMain = Color(0xFFE6EAF2)
+private val TextMain = LumenTokens.Colors.Button
 private val TitleShadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 14f)
 
 /**
@@ -140,11 +149,11 @@ fun BoxScope.Osd(f: OsdFrame, shown: () -> Float, rise: () -> Float, slot: Slot?
     Column(Modifier.offset(x = 48.dp, y = 28.dp).width(560.dp).graphicsLayer { alpha = shown() }) {
         if (f.kind != null) Row(verticalAlignment = Alignment.CenterVertically) {
             ServerMark(f.kind, size = 9.dp)
-            Txt(f.kind.label().uppercase(java.util.Locale.ROOT), LumenType.Source, Modifier.padding(start = 6.dp))
+            Txt(f.kind.label().uppercase(Locale.ROOT), LumenType.Source, Modifier.padding(start = 6.dp))
         }
         Txt(f.title, LumenType.style(22.sp, FontWeight.ExtraBold, Color.White, letterSpacing = (-0.2).sp, shadow = TitleShadow), Modifier.padding(top = 5.dp))
         f.subtitle?.let { Txt(it, LumenType.style(12.sp, FontWeight.SemiBold, Color(0xC7EEF1F6), shadow = TextShadowSoft), Modifier.padding(top = 3.dp)) }
-        f.stats?.let { Txt(it, LumenType.style(9.5.sp, FontWeight.Medium, Color(0xB3AEB6C4), shadow = TextShadowSoft), Modifier.padding(top = 8.dp), maxLines = 2) }
+        f.stats?.let { Txt(it, LumenType.style(9.5.sp, FontWeight.Medium, LumenTokens.Colors.Label, shadow = TextShadowSoft), Modifier.padding(top = 8.dp), maxLines = 2) }
     }
 
     // clock · ends at (right 36, top 22, height 26)
@@ -160,7 +169,7 @@ fun BoxScope.Osd(f: OsdFrame, shown: () -> Float, rise: () -> Float, slot: Slot?
     Box(
         Modifier.offset(x = PANEL_X.dp, y = PANEL_TOP.dp).size(PANEL_W.dp, (540f - PANEL_TOP + 24f).dp).then(bottom)
             .background(Brush.verticalGradient(listOf(Color(0xC20B0E15), Color(0xEB06080D))), glass)
-            .border(1.dp, Brush.verticalGradient(0f to Color(0x2EFFFFFF), 0.45f to Color(0x0AFFFFFF), 0.8f to Color.Transparent), glass),
+            .border(1.dp, Brush.verticalGradient(0f to Color(0x2EFFFFFF), 0.45f to LumenColors.Glass, 0.8f to Color.Transparent), glass),
     )
     Scrubber(f, scrubFocused, bottom)
     Thumbnail(f, scrubFocused, thumbnails, bottom)
@@ -214,13 +223,13 @@ private fun Times(f: OsdFrame, layer: Modifier) {
 private fun Scrubber(f: OsdFrame, focused: Boolean, layer: Modifier) {
     val light = LocalLightweight.current
     val grow by animateFloatAsState(if (focused) 1f else 0f, Motion.springPress(), label = "scrubGrow")
-    val frame by androidx.compose.runtime.rememberUpdatedState(f)
+    val frame by rememberUpdatedState(f)
     val knob = remember { Animatable(((f.scrubMs() ?: f.positionMs()).toFloat() / f.durationMs().coerceAtLeast(1L)).coerceIn(0f, 1f)) }
     // taps glide (spring); a held key's motor already moves every frame — follow it exactly.
     // Read in a snapshotFlow (not composition), and drawn from knob.value in the draw phase,
     // so scrubbing redraws the bar without recomposing anything.
     LaunchedEffect(light) {
-        androidx.compose.runtime.snapshotFlow {
+        snapshotFlow {
             val fr = frame
             ((fr.scrubMs() ?: fr.positionMs()).toFloat() / fr.durationMs().coerceAtLeast(1L)).coerceIn(0f, 1f) to fr.scrubLive
         }.collectLatest { (t, live) -> if (light || live) knob.snapTo(t) else knob.animateTo(t, Motion.springRow()) }
@@ -287,10 +296,10 @@ private fun Thumbnail(f: OsdFrame, scrubFocused: Boolean, thumbnails: Thumbnails
     val x = remember { Animatable(xFor(pos, d)) }
     // follows the knob from a snapshotFlow and is applied in the layout phase (offset lambda),
     // so a held key's glide moves it without recomposing
-    val frame by androidx.compose.runtime.rememberUpdatedState(f)
-    val shownA by androidx.compose.runtime.rememberUpdatedState(a)
+    val frame by rememberUpdatedState(f)
+    val shownA by rememberUpdatedState(a)
     LaunchedEffect(light) {
-        androidx.compose.runtime.snapshotFlow { val fr = frame; xFor(fr.previewExactMs() ?: lastPos[0], fr.durationMs()) to fr.scrubLive }
+        snapshotFlow { val fr = frame; xFor(fr.previewExactMs() ?: lastPos[0], fr.durationMs()) to fr.scrubLive }
             .collectLatest { (tx, live) -> if (light || live || shownA < 0.01f) x.snapTo(tx) else x.animateTo(tx, Motion.springRow()) }
     }
     val key = thumbnails?.keyFor(pos)
@@ -299,11 +308,11 @@ private fun Thumbnail(f: OsdFrame, scrubFocused: Boolean, thumbnails: Thumbnails
     LaunchedEffect(thumbnails, visible) {
         if (!visible || thumbnails == null) return@LaunchedEffect
         var lastAt = 0L
-        androidx.compose.runtime.snapshotFlow { frame.previewMs() }.collectLatest { p ->
+        snapshotFlow { frame.previewMs() }.collectLatest { p ->
             if (p == null) return@collectLatest
-            val wait = 120L - (android.os.SystemClock.uptimeMillis() - lastAt)
-            if (wait > 0) kotlinx.coroutines.delay(wait)
-            lastAt = android.os.SystemClock.uptimeMillis()
+            val wait = 120L - (SystemClock.uptimeMillis() - lastAt)
+            if (wait > 0) delay(wait)
+            lastAt = SystemClock.uptimeMillis()
             thumbnails.request(p)
         }
     }
@@ -312,22 +321,22 @@ private fun Thumbnail(f: OsdFrame, scrubFocused: Boolean, thumbnails: Thumbnails
     val last = remember(thumbnails) { arrayOfNulls<ImageBitmap>(1) }
     val bmp = remember(thumbnails, key, version) { thumbnails?.nearest(pos) } ?: last[0]
     if (bmp != null) last[0] = bmp
-    if (com.ribin.lumenplay.BuildConfig.DEV_LOGS) {
+    if (BuildConfig.DEV_LOGS) {
         val exact = bmp != null && thumbnails?.cached(pos) === bmp
         LaunchedEffect(visible, key, bmp) {
-            android.util.Log.i("LumenThumbs", "preview visible=$visible pos=${pos}ms key=$key picture=${if (bmp == null) "none" else if (exact) "exact" else "nearest"}")
+            Log.i("LumenThumbs", "preview visible=$visible pos=${pos}ms key=$key picture=${if (bmp == null) "none" else if (exact) "exact" else "nearest"}")
         }
     }
     if (a <= 0.001f) return
     val chapter = chapterLabel(f.chapters, pos)
     Column(
-        Modifier.offset { androidx.compose.ui.unit.IntOffset(x.value.dp.roundToPx(), (PANEL_TOP - if (thumbnails != null) 128f else 44f).dp.roundToPx()) }
+        Modifier.offset { IntOffset(x.value.dp.roundToPx(), (PANEL_TOP - if (thumbnails != null) 128f else 44f).dp.roundToPx()) }
             .width(150.dp).then(layer).graphicsLayer { alpha = a },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (thumbnails != null) {
             val shape = RoundedCornerShape(8.dp)
-            Box(Modifier.size(150.dp, 84.dp).clip(shape).background(Color(0xFF151A24)).border(1.5.dp, Color(0xF2FFFFFF), shape)) {
+            Box(Modifier.size(150.dp, 84.dp).clip(shape).background(LumenColors.CardBase).border(1.5.dp, LumenColors.Rim, shape)) {
                 bmp?.let { Image(it, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
             }
         }
@@ -346,15 +355,15 @@ private fun chapterLabel(chapters: List<Chapter>, pos: Long): String? {
 /** Audio / subtitle chip (`.pc`): focus → 1.06 (springPress), fill → white, text → near-black (110 ms). */
 @Composable
 private fun Chip(glyph: PlayerGlyph, label: String, tag: String?, focused: Boolean, pressed: Boolean, accent: Boolean = false) {
-    val fill by animateFloatAsState(if (focused) 1f else 0f, tween(110), label = "chipF")
-    val scale by animateFloatAsState(if (pressed) 0.96f else if (focused) 1.06f else 1f, if (pressed) tween(70) else Motion.springPress(), label = "chipS")
+    val fill by animateFloatAsState(if (focused) 1f else 0f, tween(Motion.T_QUICK), label = "chipF")
+    val scale by animateFloatAsState(if (pressed) 0.96f else if (focused) 1.06f else 1f, if (pressed) tween(Motion.T_PRESS) else Motion.springPress(), label = "chipS")
     val fg = lerp(if (accent) LumenColors.Accent else TextMain, LumenColors.OnLight, fill)
     val shape = RoundedCornerShape(15.dp)
     Row(
         Modifier.graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0f, 0.5f) }
             .height(30.dp)
-            .background(lerp(Color(0x14FFFFFF), Color.White, fill), shape)
-            .border(1.dp, lerp(Color(0x1AFFFFFF), Color.White, fill), shape)
+            .background(lerp(LumenColors.Fill, Color.White, fill), shape)
+            .border(1.dp, lerp(LumenColors.Border, Color.White, fill), shape)
             .padding(start = 10.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -368,21 +377,21 @@ private fun Chip(glyph: PlayerGlyph, label: String, tag: String?, focused: Boole
 /** Transport button (`.ib` / `.ib.big`). */
 @Composable
 private fun RoundIcon(glyph: PlayerGlyph, number: String?, big: Boolean, focused: Boolean, pressed: Boolean) {
-    val fill by animateFloatAsState(if (focused) 1f else 0f, tween(110), label = "ibF")
-    val scale by animateFloatAsState(if (pressed) 0.96f else if (focused) 1.06f else 1f, if (pressed) tween(70) else Motion.springPress(), label = "ibS")
+    val fill by animateFloatAsState(if (focused) 1f else 0f, tween(Motion.T_QUICK), label = "ibF")
+    val scale by animateFloatAsState(if (pressed) 0.96f else if (focused) 1.06f else 1f, if (pressed) tween(Motion.T_PRESS) else Motion.springPress(), label = "ibS")
     val size = if (big) 44.dp else 36.dp
-    val restBg = if (big) Color(0x1FFFFFFF) else Color.Transparent
+    val restBg = if (big) LumenColors.CardFocus else Color.Transparent
     val fg = lerp(if (big) Color.White else Color(0xE0FFFFFF), LumenColors.OnLight, fill)
     Box(
         Modifier.size(size).graphicsLayer { scaleX = scale; scaleY = scale }
             .background(lerp(restBg, Color.White, fill), CircleShape)
-            .then(if (big) Modifier.border(1.dp, lerp(Color(0x24FFFFFF), Color.White, fill), CircleShape) else Modifier),
+            .then(if (big) Modifier.border(1.dp, lerp(LumenColors.Edge, Color.White, fill), CircleShape) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         // play/pause morph: cross-fade + 90° rotate (160 ms) — §9
         if (glyph == PlayerGlyph.PLAY || glyph == PlayerGlyph.PAUSE) {
             val isPause = glyph == PlayerGlyph.PAUSE
-            val m by animateFloatAsState(if (isPause) 1f else 0f, tween(160), label = "ppMorph")
+            val m by animateFloatAsState(if (isPause) 1f else 0f, tween(Motion.T_FADE), label = "ppMorph")
             Canvas(Modifier.size(18.dp).graphicsLayer { rotationZ = 90f * (1f - m); alpha = m }) { drawGlyph(PlayerGlyph.PAUSE, fg) }
             Canvas(Modifier.size(18.dp).graphicsLayer { rotationZ = -90f * m; alpha = 1f - m }) { drawGlyph(PlayerGlyph.PLAY, fg) }
         } else {

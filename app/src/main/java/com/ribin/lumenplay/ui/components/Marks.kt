@@ -2,7 +2,9 @@ package com.ribin.lumenplay.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -17,6 +19,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ribin.lumenplay.core.model.ServerKind
@@ -159,8 +164,8 @@ fun WatchedBadge(
                 val check = Path().apply {
                     moveTo(w * 0.27f, w * 0.52f); lineTo(w * 0.44f, w * 0.68f); lineTo(w * 0.74f, w * 0.34f)
                 }
-                val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
-                    width = w * 0.12f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round,
+                val stroke = Stroke(
+                    width = w * 0.12f, cap = StrokeCap.Round, join = StrokeJoin.Round,
                 )
                 onDrawBehind { drawPath(check, LumenColors.Accent, style = stroke) }
             },
@@ -171,9 +176,9 @@ fun WatchedBadge(
                 Modifier.align(Alignment.TopCenter).offset(y = size * 0.98f)
                     .size(width - size * 0.36f, 0.5.dp).background(Color(0x24FFFFFF)),
             )
-            androidx.compose.foundation.layout.Row(
+            Row(
                 Modifier.align(Alignment.BottomCenter).padding(bottom = size * 0.17f),
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(gap),
+                horizontalArrangement = Arrangement.spacedBy(gap),
             ) { kinds.forEach { ServerMark(it, size = mark) } }
         }
     }

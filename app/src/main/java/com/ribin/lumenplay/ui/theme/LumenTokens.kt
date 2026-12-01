@@ -46,6 +46,9 @@ object LumenTokens {
         val Rim = Color(0xF2FFFFFF)
         val ProgressTrack = Color(0x38FFFFFF)
         val ScrimEnd = Color(0xE6000000)
+        val Glass = Color(0x0AFFFFFF)
+        val Fill = Color(0x14FFFFFF)
+        val Edge = Color(0x24FFFFFF)
     }
 
     object Shadows {
@@ -92,7 +95,9 @@ object LumenTokens {
     /** Durations in ms. */
     object Duration {
         const val Press = 70
+        const val Quick = 110
         const val Fast = 120
+        const val Fade = 160
         const val Dim = 180
         const val Ui = 200
         const val Enter = 320

@@ -3,6 +3,7 @@ package com.ribin.lumenplay.ui.components
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.view.KeyEvent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -25,11 +26,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,12 +44,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -56,11 +65,16 @@ import androidx.lifecycle.repeatOnLifecycle
 import coil.compose.AsyncImage
 import com.ribin.lumenplay.R
 import com.ribin.lumenplay.core.model.Server
+import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.model.SignedInUser
+import com.ribin.lumenplay.core.prefs.ClockFormat
 import com.ribin.lumenplay.ui.theme.Grid
+import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
+import java.text.SimpleDateFormat
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -89,7 +103,7 @@ data class HeaderUser(val server: Server, val user: SignedInUser?)
  */
 class ProfileSwitch(val focus: FocusRequester, val open: () -> Unit)
 
-val LocalProfileSwitch = androidx.compose.runtime.staticCompositionLocalOf<ProfileSwitch?> { null }
+val LocalProfileSwitch = staticCompositionLocalOf<ProfileSwitch?> { null }
 
 /** Logo top-left (36, 22, 26 dp): LumenPlay's own "Spectrum" mark (the R mark is the maker credit in About). */
 @Composable
@@ -105,24 +119,24 @@ fun BoxScope.HeaderLogo() {
  * so the app-wide header — drawn above the pages — dims with them instead of poking through.
  */
 object HeaderChrome {
-    var modal by androidx.compose.runtime.mutableIntStateOf(0)
+    var modal by mutableIntStateOf(0)
         internal set
 }
 
 /** Call from a full-screen dimming overlay: the header dims while it's composed. */
 @Composable
 fun HeaderModal() {
-    androidx.compose.runtime.DisposableEffect(Unit) {
+    DisposableEffect(Unit) {
         HeaderChrome.modal++
         onDispose { HeaderChrome.modal = (HeaderChrome.modal - 1).coerceAtLeast(0) }
     }
 }
 
-private fun clockFormatter(ctx: android.content.Context, f: com.ribin.lumenplay.core.prefs.ClockFormat): java.text.DateFormat = when (f) {
+private fun clockFormatter(ctx: Context, f: ClockFormat): java.text.DateFormat = when (f) {
     // Settings → Display → Clock format (default: follow the system 12/24 h setting)
-    com.ribin.lumenplay.core.prefs.ClockFormat.SYSTEM -> android.text.format.DateFormat.getTimeFormat(ctx)
-    com.ribin.lumenplay.core.prefs.ClockFormat.H12 -> java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault())
-    com.ribin.lumenplay.core.prefs.ClockFormat.H24 -> java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+    ClockFormat.SYSTEM -> android.text.format.DateFormat.getTimeFormat(ctx)
+    ClockFormat.H12 -> SimpleDateFormat("h:mm a", Locale.getDefault())
+    ClockFormat.H24 -> SimpleDateFormat("HH:mm", Locale.getDefault())
 }
 
 /**
@@ -135,7 +149,7 @@ private fun clockFormatter(ctx: android.content.Context, f: com.ribin.lumenplay.
 fun BoxScope.HeaderStatus(users: List<HeaderUser> = emptyList()) {
     val ctx = LocalContext.current
     val owner = LocalLifecycleOwner.current
-    val display = com.ribin.lumenplay.ui.theme.LocalAppSettings.current.display
+    val display = LocalAppSettings.current.display
     val clockFormat = display.clock
     var clock by remember(clockFormat) { mutableStateOf(clockFormatter(ctx, clockFormat).format(Date())) }
     var net by remember { mutableStateOf(NetStatus.CONNECTED) }
@@ -194,7 +208,7 @@ private fun UserChip(u: HeaderUser) {
     val ctx = LocalContext.current
     val resolver = LocalArtwork.current
     val initial = (u.user?.name?.firstOrNull() ?: u.server.name.firstOrNull() ?: '?').uppercaseChar().toString()
-    val bg = if (u.server.kind == com.ribin.lumenplay.core.model.ServerKind.PLEX)
+    val bg = if (u.server.kind == ServerKind.PLEX)
         Brush.linearGradient(listOf(Color(0xFF3B4F7A), Color(0xFF1C2540)))
     else Brush.linearGradient(listOf(Color(0xFF4A3F6E), Color(0xFF262040)))
     val px = 48
@@ -285,7 +299,7 @@ private fun NavPill(tab: NavTab, active: Boolean, modifier: Modifier, onFocused:
             .onFocusChanged { val f = it.isFocused; if (f && !focused) onFocused(); focused = f }
             .onKeyEvent { e ->
                 val ev = e.nativeKeyEvent
-                if (ev.action == android.view.KeyEvent.ACTION_DOWN && ev.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN) { onDown(); true }
+                if (ev.action == KeyEvent.ACTION_DOWN && ev.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) { onDown(); true }
                 else keys.handle(ev, onClick)
             }
             .focusable()
@@ -317,11 +331,11 @@ private fun NavPill(tab: NavTab, active: Boolean, modifier: Modifier, onFocused:
 /** Nav label: line box trimmed to the cap/descender area and centred (Manrope's padding is uneven). */
 private val NavLabel = LumenType.Nav.copy(
     lineHeight = 12.5.sp,
-    lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
-        alignment = androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
-        trim = androidx.compose.ui.text.style.LineHeightStyle.Trim.Both,
+    lineHeightStyle = LineHeightStyle(
+        alignment = LineHeightStyle.Alignment.Center,
+        trim = LineHeightStyle.Trim.Both,
     ),
-    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+    platformStyle = PlatformTextStyle(includeFontPadding = false),
 )
 
 /**
@@ -329,9 +343,9 @@ private val NavLabel = LumenType.Nav.copy(
  * (the earlier circle-with-rays read as a brightness / sun icon). Shared by the TV nav and the
  * phone tab bar; the web draws the same shape (tv/web/src/ui/chrome.ts gearIcon).
  */
-fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGear(fg: Color, s: Float) {
+fun DrawScope.drawGear(fg: Color, s: Float) {
     val c = 12f * s
-    val path = androidx.compose.ui.graphics.Path()
+    val path = Path()
     for (k in 0 until 8) {
         val mid = k * 45.0
         // per tooth: root, tip, tip, root (angles in degrees around the centre)
@@ -343,7 +357,7 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGear(fg: Color, s: Floa
         }
     }
     path.close()
-    val stroke = Stroke(width = 2.1f * s, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+    val stroke = Stroke(width = 2.1f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
     drawPath(path, fg, style = stroke)
     drawCircle(fg, radius = 3.1f * s, center = Offset(c, c), style = Stroke(2.1f * s))
 }

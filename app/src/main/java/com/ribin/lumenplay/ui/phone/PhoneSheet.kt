@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -62,14 +63,14 @@ import com.ribin.lumenplay.ui.theme.Motion
 @Composable
 fun PhoneSheet(visible: Boolean, title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     if (visible) BackHandler(onBack = onDismiss)
-    AnimatedVisibility(visible, enter = fadeIn(tween(180)), exit = fadeOut(tween(160))) {
+    AnimatedVisibility(visible, enter = fadeIn(tween(Motion.T_DIM)), exit = fadeOut(tween(Motion.T_FADE))) {
         Box(Modifier.fillMaxSize().background(Color(0x99000000)).clickable(remember { MutableInteractionSource() }, null, onClick = onDismiss))
     }
     Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.BottomCenter) {
         AnimatedVisibility(
             visible,
-            enter = slideInVertically(tween(240, easing = Motion.EaseOut)) { it / 3 } + fadeIn(tween(200)),
-            exit = slideOutVertically(tween(180, easing = Motion.EaseIn)) { it / 3 } + fadeOut(tween(160)),
+            enter = slideInVertically(tween(240, easing = Motion.EaseOut)) { it / 3 } + fadeIn(tween(Motion.T_UI)),
+            exit = slideOutVertically(tween(Motion.T_DIM, easing = Motion.EaseIn)) { it / 3 } + fadeOut(tween(Motion.T_FADE)),
         ) {
             Column(
                 Modifier
@@ -83,7 +84,7 @@ fun PhoneSheet(visible: Boolean, title: String, onDismiss: () -> Unit, content: 
                         else Brush.verticalGradient(listOf(Color(0xFF0E121B), Color(0xFF0A0D14))),
                         RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                     )
-                    .border(1.5.dp, Color(0x14FFFFFF), RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                    .border(1.5.dp, LumenColors.Fill, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                     .windowInsetsPadding(WindowInsets.navigationBars)
                     .verticalScroll(rememberScrollState())
                     .padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 18.dp),
@@ -120,11 +121,11 @@ fun PhoneField(
         cursorBrush = SolidColor(LumenColors.Accent),
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else keyboard, imeAction = ime),
-        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onAny = { onIme() }),
+        keyboardActions = KeyboardActions(onAny = { onIme() }),
         modifier = Modifier.fillMaxWidth(),
         decorationBox = { inner ->
             Box(
-                Modifier.fillMaxWidth().height(56.dp).background(Color(0x14FFFFFF), shape)
+                Modifier.fillMaxWidth().height(56.dp).background(LumenColors.Fill, shape)
                     .border(2.dp, if (focused) LumenColors.Accent.copy(alpha = 0.65f) else Color.Transparent, shape)
                     .padding(horizontal = 18.dp),
                 contentAlignment = Alignment.CenterStart,
@@ -150,7 +151,7 @@ fun SheetActions(primary: String, busy: Boolean, onCancel: () -> Unit, onPrimary
 fun SheetError(text: String?) {
     var shown by remember { mutableStateOf(text) }
     LaunchedEffect(text) { shown = text }
-    shown?.let { Txt(it, PT.Body.copy(color = Color(0xFFFF8A80)), Modifier.padding(top = 14.dp, start = 4.dp), maxLines = 3) }
+    shown?.let { Txt(it, PT.Body.copy(color = LumenColors.Danger), Modifier.padding(top = 14.dp, start = 4.dp), maxLines = 3) }
 }
 
 /** An option in a sheet (the TV OptionSheet row): label (+ detail), a check on the chosen one. */
@@ -158,7 +159,7 @@ fun SheetError(text: String?) {
 fun SheetOption(title: String, detail: String? = null, selected: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.padding(top = 8.dp).fillMaxWidth().press(0.98f, onClick = onClick).height(TvScale.dp(42f))
-            .glass(12.dp, base = if (selected) Color(0x1A8FB9FF) else Color(0x0AFFFFFF)).padding(horizontal = 16.dp),
+            .glass(12.dp, base = if (selected) Color(0x1A8FB9FF) else LumenColors.Glass).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {

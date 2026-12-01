@@ -3,8 +3,10 @@ package com.ribin.lumenplay.data
 import android.content.Context
 import android.util.Log
 import androidx.annotation.MainThread
+import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -17,6 +19,7 @@ import com.ribin.lumenplay.BuildConfig
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.playback.StreamHttp
 import com.ribin.lumenplay.core.playback.ThemeSongs
+import com.ribin.lumenplay.data.demo.DemoMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -25,6 +28,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.media3.common.MediaItem as ExoItem
+import okhttp3.OkHttpClient
 
 /**
  * Theme music on Details (Settings → Display → Theme music): one small audio-only Media3
@@ -34,7 +38,7 @@ import androidx.media3.common.MediaItem as ExoItem
  * the same show (episode / season pages share the show's key, see [ThemeSongs.key]).
  * Never plays while the video player is up ([stopForPlayback] / [unblock]).
  */
-@androidx.annotation.OptIn(UnstableApi::class)
+@OptIn(UnstableApi::class)
 class ThemeMusic(context: Context, private val graph: AppGraph) {
     private val app = context.applicationContext
     private val scope = MainScope()
@@ -51,7 +55,7 @@ class ThemeMusic(context: Context, private val graph: AppGraph) {
     /** Details for [item] is showing and settled: play (or keep playing) its theme. */
     @MainThread
     fun want(item: MediaItem) {
-        if (com.ribin.lumenplay.data.demo.DemoMode.active) return
+        if (DemoMode.active) return
         if (blocked) { pending = item; return }
         pending = null
         val k = ThemeSongs.key(item)
@@ -149,7 +153,7 @@ class ThemeMusic(context: Context, private val graph: AppGraph) {
         }.also { fadeJob = it }
     }
 
-    private fun build(client: okhttp3.OkHttpClient): ExoPlayer {
+    private fun build(client: OkHttpClient): ExoPlayer {
         // audio-only: no video decoder / text / metadata renderers on the 2 GB stick
         val renderers = RenderersFactory { handler, _, audioListener, _, _ ->
             arrayOf(MediaCodecAudioRenderer(app, MediaCodecSelector.DEFAULT, handler, audioListener))
@@ -167,7 +171,7 @@ class ThemeMusic(context: Context, private val graph: AppGraph) {
                     override fun onPlaybackStateChanged(state: Int) {
                         if (state == Player.STATE_ENDED && player === this@apply) { player = null; release() }
                     }
-                    override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                    override fun onPlayerError(error: PlaybackException) {
                         if (BuildConfig.DEV_LOGS) Log.w(TAG, "theme error ${error.errorCodeName}")
                         if (player === this@apply) { player = null; release() }
                     }

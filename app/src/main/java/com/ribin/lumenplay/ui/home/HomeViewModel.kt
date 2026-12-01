@@ -10,6 +10,8 @@ import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.library.HomeRowKeys
 import com.ribin.lumenplay.core.library.HomeRowsConfig
 import com.ribin.lumenplay.core.library.HomeSnapshot
+import com.ribin.lumenplay.core.library.WatchedEdit
+import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.core.store.StoredServers
@@ -152,7 +154,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         // showing it change at once, then the rows reload (Continue Watching / Up Next move)
         viewModelScope.launch {
             graph.watched.changes.collect { c ->
-                raw.update { r -> r.snap?.let { r.copy(snap = com.ribin.lumenplay.core.library.WatchedEdit.apply(c, it)) } ?: r }
+                raw.update { r -> r.snap?.let { r.copy(snap = WatchedEdit.apply(c, it)) } ?: r }
                 load()
             }
         }
@@ -164,7 +166,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Card menu "Mark as watched / unwatched" (Jellyfin / Emby); [onFailed] = the server refused it. */
-    fun setWatched(item: com.ribin.lumenplay.core.model.MediaItem, played: Boolean, onFailed: () -> Unit) =
+    fun setWatched(item: MediaItem, played: Boolean, onFailed: () -> Unit) =
         graph.watched.request(item, played, onFailed)
 
     /** Called while Home is RESUMED: reload when older than [maxAgeMs]. */

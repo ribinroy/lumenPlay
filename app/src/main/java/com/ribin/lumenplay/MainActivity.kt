@@ -1,5 +1,7 @@
 package com.ribin.lumenplay
 
+import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
@@ -7,11 +9,16 @@ import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import com.ribin.lumenplay.data.demo.DemoMode
 import com.ribin.lumenplay.link.DeepLinks
 import com.ribin.lumenplay.ui.components.NavInput
 import com.ribin.lumenplay.ui.nav.LumenPlayRoot
+import com.ribin.lumenplay.ui.phone.FormFactor
+import com.ribin.lumenplay.ui.phone.PhoneRoot
+import com.ribin.lumenplay.ui.phone.PhoneWindow
 import com.ribin.lumenplay.ui.screensaver.Idle
 import com.ribin.lumenplay.ui.search.VoiceSearch
+import kotlin.math.abs
 
 /** Test-build switches set from launch extras (see MainActivity.onCreate). */
 object DevFlags {
@@ -32,28 +39,28 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // One APK: TV layout on televisions / touchless boxes, touch layout elsewhere (FormFactor).
-        phone = com.ribin.lumenplay.ui.phone.FormFactor.of(this, intent, allowOverride = BuildConfig.DEBUG || BuildConfig.DEV_LOGS) ==
-            com.ribin.lumenplay.ui.phone.FormFactor.PHONE
+        phone = FormFactor.of(this, intent, allowOverride = BuildConfig.DEBUG || BuildConfig.DEV_LOGS) ==
+            FormFactor.PHONE
         // TV: landscape, as the manifest used to force (phones and tablets rotate freely)
-        if (!phone) requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        if (!phone) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         super.onCreate(savedInstanceState)
         val graph = (application as LumenPlayApp).graph
         // debug builds only (README screenshots): fictional in-memory servers, see DemoMode
-        com.ribin.lumenplay.data.demo.DemoMode.startIfRequested(graph, intent)
+        DemoMode.startIfRequested(graph, intent)
         if (savedInstanceState == null) DeepLinks.handle(intent)
         // test builds: `am start … --ez dev_onboarding true` opens first run over a configured app
         // (screenshots / checks; stored sign-ins untouched, Continue goes Home)
         if ((BuildConfig.DEBUG || BuildConfig.DEV_LOGS) && intent?.getBooleanExtra("dev_onboarding", false) == true) DevFlags.forceOnboarding = true
         if (phone) {
-            com.ribin.lumenplay.ui.phone.PhoneWindow.setUp(this)
+            PhoneWindow.setUp(this)
             // debug demo mode only (screenshots on a test phone): show over the lock screen
-            if (BuildConfig.DEMO_MODE && com.ribin.lumenplay.data.demo.DemoMode.active) { setShowWhenLocked(true); setTurnScreenOn(true) }
-            setContent { com.ribin.lumenplay.ui.phone.PhoneRoot(graph) }
+            if (BuildConfig.DEMO_MODE && DemoMode.active) { setShowWhenLocked(true); setTurnScreenOn(true) }
+            setContent { PhoneRoot(graph) }
             devProfilesDemo(intent)
             return
         }
         // debug demo mode only (the TV layout forced on a test phone with --es form tv): over the lock screen
-        if (BuildConfig.DEMO_MODE && com.ribin.lumenplay.data.demo.DemoMode.active) { setShowWhenLocked(true); setTurnScreenOn(true) }
+        if (BuildConfig.DEMO_MODE && DemoMode.active) { setShowWhenLocked(true); setTurnScreenOn(true) }
         setContent { LumenPlayRoot(graph) }
         devProfilesDemo(intent)
         // The design canvas paints an opaque background on every frame, so the window's own
@@ -62,7 +69,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /** lumenplay:// links while already running (e.g. LumenTV opening another title). */
-    override fun onNewIntent(intent: android.content.Intent) {
+    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         DeepLinks.handle(intent)
         devProfilesDemo(intent)
@@ -72,7 +79,7 @@ class MainActivity : ComponentActivity() {
      * Debug builds: `am start … --ez dev_profiles_demo true` shows "Who's watching?" with
      * made-up profiles (no network, nothing switched) for checking the picker on a one-user setup.
      */
-    private fun devProfilesDemo(intent: android.content.Intent?) {
+    private fun devProfilesDemo(intent: Intent?) {
         if ((BuildConfig.DEBUG || BuildConfig.DEV_LOGS) && intent?.getBooleanExtra("dev_profiles_demo", false) == true) {
             (application as LumenPlayApp).graph.profiles.startDemo()
         }
@@ -106,7 +113,7 @@ class MainActivity : ComponentActivity() {
         if (ev.action == MotionEvent.ACTION_SCROLL) {
             val v = ev.getAxisValue(MotionEvent.AXIS_VSCROLL)
             val h = ev.getAxisValue(MotionEvent.AXIS_HSCROLL)
-            val d = if (kotlin.math.abs(h) > kotlin.math.abs(v)) h else -v
+            val d = if (abs(h) > abs(v)) h else -v
             if (d != 0f) {
                 val now = SystemClock.uptimeMillis()
                 if (now - lastStepAt >= 110L) {

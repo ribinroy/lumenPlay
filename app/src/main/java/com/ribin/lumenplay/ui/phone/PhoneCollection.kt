@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,7 +68,7 @@ fun PhoneCollection(vm: CollectionViewModel, onOpen: (MediaItem) -> Unit) {
     val amb = rememberBackdrop()
     val page = rememberBackdrop()
     Box(Modifier.fillMaxSize().background(LumenColors.Bg)) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
+        CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
             Box(Modifier.fillMaxSize().backdropSource(page)) {
                 PhoneAmbient(ambient, Modifier.backdropSource(amb))
                 BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -93,10 +94,10 @@ fun PhoneCollection(vm: CollectionViewModel, onOpen: (MediaItem) -> Unit) {
                             )
                         }
                         if (ui.loading && ui.titles.isEmpty()) items(cols * 2) {
-                            Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(Color(0x0FFFFFFF), RoundedCornerShape(14.dp)))
+                            Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(LumenColors.Card, RoundedCornerShape(14.dp)))
                         }
                         if (!ui.loading && ui.titles.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "empty") {
-                            Txt(if (ui.error) "Couldn't load this collection." else "This collection is empty.", PT.Body, Modifier.padding(vertical = 24.dp), maxLines = 2)
+                            Txt(if (ui.error) "Couldn't load this collection" else "This collection is empty", PT.Body, Modifier.padding(vertical = 24.dp), maxLines = 2)
                         }
                         item(span = { GridItemSpan(maxLineSpan) }, key = "bottom") { Box(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) }
                     }

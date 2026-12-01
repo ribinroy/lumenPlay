@@ -4,11 +4,18 @@ import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
+import android.os.Process
+import androidx.annotation.RequiresApi
 import com.ribin.lumenplay.BuildConfig
+import com.ribin.lumenplay.core.diag.CrashKind
 import com.ribin.lumenplay.core.diag.CrashLogStore
 import com.ribin.lumenplay.core.diag.CrashReport
+import com.ribin.lumenplay.core.diag.CrashScrubber
 import com.ribin.lumenplay.core.diag.ExitReasons
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
+import kotlin.system.exitProcess
 
 /**
  * Crash / ANR safety net. [install] puts an uncaught-exception handler in front of the
@@ -32,7 +39,7 @@ object CrashGuard {
             // never let logging get in the way of the real crash
             runCatching { s.write(CrashReport.fromThrowable(System.currentTimeMillis(), version, thread.name, e)) }
             if (previous != null) previous.uncaughtException(thread, e)
-            else { android.os.Process.killProcess(android.os.Process.myPid()); kotlin.system.exitProcess(10) }
+            else { Process.killProcess(Process.myPid()); exitProcess(10) }
         }
     }
 
@@ -52,14 +59,14 @@ object CrashGuard {
         }
     }
 
-    @androidx.annotation.RequiresApi(Build.VERSION_CODES.R)
+    @RequiresApi(Build.VERSION_CODES.R)
     private fun report(e: ApplicationExitInfo): CrashReport? {
         val kind = ExitReasons.kindOf(e.reason, e.status) ?: return null
         val details = buildString {
             append("Reason: ").append(kind.label).append(" (code ").append(e.reason).append(", status ").append(e.status).append(")\n")
             append("Importance: ").append(e.importance).append('\n')
             append("Memory: PSS ").append(e.pss / 1024).append(" MB · RSS ").append(e.rss / 1024).append(" MB\n")
-            e.description?.let { append("System note: ").append(com.ribin.lumenplay.core.diag.CrashScrubber.scrub(it)).append('\n') }
+            e.description?.let { append("System note: ").append(CrashScrubber.scrub(it)).append('\n') }
             if (e.reason == ExitReasons.REASON_ANR) {
                 runCatching {
                     e.traceInputStream?.use { input ->
@@ -71,14 +78,14 @@ object CrashGuard {
             }
         }
         val summary = when (kind) {
-            com.ribin.lumenplay.core.diag.CrashKind.ANR -> "App not responding"
+            CrashKind.ANR -> "App not responding"
             else -> kind.label
         }
         return CrashReport(e.timestamp, kind, version, "main", summary, CrashReport.cap(details))
     }
 
-    private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
-        val out = java.io.ByteArrayOutputStream()
+    private fun InputStream.readNBytesCompat(max: Int): ByteArray {
+        val out = ByteArrayOutputStream()
         val buf = ByteArray(16 * 1024)
         while (out.size() < max) {
             val n = read(buf, 0, minOf(buf.size, max - out.size()))

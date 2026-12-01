@@ -1,0 +1,67 @@
+package com.ribin.lumenplay.ui.player
+
+import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.playback.AudioTrack
+import com.ribin.lumenplay.core.playback.Chapter
+import com.ribin.lumenplay.core.playback.Marker
+import com.ribin.lumenplay.core.playback.SleepOption
+import com.ribin.lumenplay.core.playback.SubtitleTrack
+import com.ribin.lumenplay.core.playback.TechLine
+import com.ribin.lumenplay.core.subtitles.OnlineSubtitle
+
+enum class PlayerPhase { LOADING, ASK_RESUME, PLAYING, ERROR, ENDED }
+
+data class UpNextUi(val item: MediaItem, val totalMs: Long, val remainingMs: Long, val counting: Boolean)
+
+/** Subtitles → "Search online…" sheet (OpenSubtitles). */
+data class SubtitleSearchUi(
+    /** "English · German" — the languages searched. */
+    val languages: String,
+    val loading: Boolean = true,
+    val results: List<OnlineSubtitle> = emptyList(),
+    /** Search failed / nothing to search with (results stay empty). */
+    val error: String? = null,
+    /** No API key yet: the sheet points to Settings. */
+    val needsKey: Boolean = false,
+    /** A download that failed (the results stay up). */
+    val downloadError: String? = null,
+    /** File being downloaded (its row shows progress; other picks wait). */
+    val downloading: Long? = null,
+)
+
+data class PlayerUi(
+    val phase: PlayerPhase = PlayerPhase.LOADING,
+    val item: MediaItem? = null,
+    val title: String = "",
+    val subtitle: String? = null,
+    val tech: TechLine? = null,
+    val audioTracks: List<AudioTrack> = emptyList(),
+    val subtitleTracks: List<SubtitleTrack> = emptyList(),
+    val audio: AudioTrack? = null,
+    val subtitleTrack: SubtitleTrack? = null,
+    val chapters: List<Chapter> = emptyList(),
+    val durationMs: Long = 0L,
+    val resumeAskMs: Long? = null,
+    /** Skip button (intro / credits…) the OSD may show, and whether it is in its own show window. */
+    val skip: Marker? = null,
+    val skipInWindow: Boolean = false,
+    val upNext: UpNextUi? = null,
+    val error: String? = null,
+    /** Transient one-line message (auto-skip, fallback switch). [noticeId] changes per message. */
+    val notice: String? = null,
+    val noticeId: Int = 0,
+    val firstFrame: Boolean = false,
+    /** Settings → Playback stats: one technical line (method, why, streams, bitrate). */
+    val stats: String? = null,
+    /** A stream (re)load is in progress (spinner). */
+    val buffering: Boolean = true,
+    /** The network / server dropped out: retrying (buffered video keeps playing). */
+    val reconnecting: Boolean = false,
+    /** Sleep timer (OSD → Sleep) and the time it has left (null = off / unknown). */
+    val sleep: SleepOption = SleepOption.OFF,
+    val sleepLeftMs: Long? = null,
+    /** The sleep timer ran out: playback paused, the screen goes back to Home. */
+    val sleepExpired: Boolean = false,
+    /** Open "Search online" subtitle sheet (null = closed). */
+    val subSearch: SubtitleSearchUi? = null,
+)

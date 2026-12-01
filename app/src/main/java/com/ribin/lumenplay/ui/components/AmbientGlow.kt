@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.foundation.layout.requiredSize
@@ -101,7 +103,7 @@ private val AMB_H = 540.dp
 
 private val BLUR = 60.dp
 
-private val HALF: State<Float> = androidx.compose.runtime.mutableFloatStateOf(0.5f)
+private val HALF: State<Float> = mutableFloatStateOf(0.5f)
 
 @Composable
 private fun BoxScope.Blob(
@@ -171,7 +173,7 @@ fun Vignette(modifier: Modifier = Modifier) {
             onDrawBehind {
                 // ellipse: draw a circular gradient squashed vertically around its centre
                 scale(1f, ry / rx, pivot = Offset(cx, cy)) {
-                    drawRect(brush, topLeft = Offset(-size.width, -size.height * 2f), size = androidx.compose.ui.geometry.Size(size.width * 3f, size.height * 5f))
+                    drawRect(brush, topLeft = Offset(-size.width, -size.height * 2f), size = Size(size.width * 3f, size.height * 5f))
                 }
             }
         },

@@ -22,8 +22,16 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import com.ribin.lumenplay.ui.components.NavInput
+import com.ribin.lumenplay.ui.components.rememberRowScroll
+import com.ribin.lumenplay.ui.components.rowTops
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,7 +74,6 @@ import com.ribin.lumenplay.ui.components.CardMenu
 import com.ribin.lumenplay.ui.components.CARD_HEIGHT
 import com.ribin.lumenplay.ui.components.cardHeight
 import com.ribin.lumenplay.ui.components.cardScale
-import com.ribin.lumenplay.ui.components.railRowPitch
 import com.ribin.lumenplay.ui.components.railTopPadding
 import com.ribin.lumenplay.ui.components.DetailsBlock
 import com.ribin.lumenplay.ui.components.DetailsSkeleton
@@ -92,7 +99,8 @@ import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.theme.Grid
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
-import com.ribin.lumenplay.ui.theme.Motion
+import com.ribin.lumenplay.ui.components.requestWhenAttached
+import com.ribin.lumenplay.ui.components.refocusEachFrame
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Calendar
@@ -103,19 +111,9 @@ import java.util.Calendar
 // row after the focused one shows in full and the one after that peeks under the bottom
 // fade. The rows area starts at y = 168 (just under the details block); the focused row's
 // heading rests on the anchor line 20 dp into it (the top fade ends there).
+// (row tops / scroll: the shared row stack, ui/components/RowStack.kt)
 private val ROWS_TOP = 168.dp
 private val ROW_ANCHOR = 20.dp
-private val ROW_PITCH = 156.dp
-
-/** A row's height for its card style and card-size scale: heading, gap, zoom room, cards. */
-private fun rowPitch(style: CardStyle, scale: Float): Dp = railRowPitch(cardHeight(style, scale))
-
-/** Row tops (dp, from the anchor line) for rows of these styles; one extra entry = total. */
-private fun rowTops(styles: List<CardStyle>, scale: Float): FloatArray {
-    val tops = FloatArray(styles.size + 1)
-    styles.forEachIndexed { r, st -> tops[r + 1] = tops[r] + rowPitch(st, scale).value }
-    return tops
-}
 /** Frames the first screen gets to itself before the rows around it are composed. */
 private const val AHEAD_AFTER_FRAMES = 6
 
@@ -132,7 +130,7 @@ private val DIM_BAND_TOP = 18.dp
  * stack of independent, left-anchored carousels. Up/Down moves between rows and the focused
  * row slides to the anchor line (springRow); each row remembers its own card.
  */
-@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun HomeScreen(
     vm: HomeViewModel,
@@ -225,8 +223,7 @@ fun HomeScreen(
     val tops = remember(rows, scale) { rowTops(rows.map { it.style }, scale) }
     val topsNow by rememberUpdatedState(tops)
     val targetPx = with(density) { tops[activeRow.coerceIn(0, tops.size - 1)].dp.toPx() }
-    val scrollY = remember { Animatable(targetPx) }
-    LaunchedEffect(targetPx) { scrollY.animateTo(targetPx, Motion.springRow()) }
+    val scrollY = rememberRowScroll(targetPx)
 
     // ---- inactive-row dim (cards rest at alpha 0.72, 180 ms tween) ----------------------
     // Applied per ROW as a DstIn band over the card strip inside the rows layer below (which
@@ -243,8 +240,10 @@ fun HomeScreen(
             row.key in pending -> 1f // skeletons look like the first-load skeleton
             else -> DIM_ALPHA
         }
-        val a = rowDim.getOrPut(row.key) { Animatable(target) }
-        LaunchedEffect(row.key, target) { a.animateTo(target, tween(if (target == 0f) 110 else 180)) }
+        key(row.key) {
+            val a = rowDim.getOrPut(row.key) { Animatable(target) }
+            LaunchedEffect(row.key, target) { a.animateTo(target, tween(if (target == 0f) 110 else 180)) }
+        }
     }
 
     // ---- focus plumbing ---------------------------------------------------------------
@@ -256,12 +255,7 @@ fun HomeScreen(
 
     suspend fun focusActiveRow(): Boolean {
         val key = rows.getOrNull(activeRow)?.key ?: return false
-        repeat(20) {
-            withFrameNanos { }
-            if (rowsHaveFocus) return true
-            runCatching { requester(key).requestFocus() }
-        }
-        return rowsHaveFocus
+        return refocusEachFrame(20, { rowsHaveFocus }) { requester(key).requestFocus() }
     }
     // initial focus / re-focus after a refresh removed the focused card. With no rows yet the
     // nav takes focus (so Settings is reachable), but rows arriving later take it back
@@ -270,10 +264,7 @@ fun HomeScreen(
     LaunchedEffect(rows.isEmpty(), rows) {
         if (menuFor != null) return@LaunchedEffect
         if (rows.isEmpty()) {
-            if (!headerHasFocus) repeat(10) {
-                withFrameNanos { }
-                if (runCatching { navFocus.requestFocus() }.isSuccess) { navAutoFocused = true; return@LaunchedEffect }
-            }
+            if (!headerHasFocus && navFocus.requestWhenAttached()) navAutoFocused = true
         } else if (!rowsHaveFocus && (!headerHasFocus || navAutoFocused)) {
             if (focusActiveRow()) navAutoFocused = false
         }
@@ -293,8 +284,8 @@ fun HomeScreen(
     var artWarm by remember { mutableStateOf(false) }
     LaunchedEffect(rows.isNotEmpty()) { if (rows.isNotEmpty() && !artWarm) { delay(ART_WARMUP_MS); artWarm = true } }
 
-    val moveScope = androidx.compose.runtime.rememberCoroutineScope()
-    var moveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val moveScope = rememberCoroutineScope()
+    var moveJob by remember { mutableStateOf<Job?>(null) }
     fun moveToRow(target: Int) {
         val row = rows.getOrNull(target) ?: return
         sound.play() // before the scroll animation
@@ -311,19 +302,11 @@ fun HomeScreen(
             if (st != null && st.layoutInfo.visibleItemsInfo.none { it.index == want }) {
                 runCatching { st.scrollToItem(want) }
             }
-            repeat(6) {
-                withFrameNanos { }
-                if (activeRowKey == row.key) return@launch
-                runCatching { requester(row.key).requestFocus() }
-            }
-            if (activeRowKey == row.key || st == null) return@launch
+            if (refocusEachFrame(6, { activeRowKey == row.key }) { requester(row.key).requestFocus() }) return@launch
+            if (st == null) return@launch
             val first = st.firstVisibleItemIndex.coerceIn(0, (row.items.size - 1).coerceAtLeast(0))
             indexState(row.key).intValue = first
-            repeat(6) {
-                withFrameNanos { }
-                if (activeRowKey == row.key) return@launch
-                runCatching { requester(row.key).requestFocus() }
-            }
+            refocusEachFrame(6, { activeRowKey == row.key }) { requester(row.key).requestFocus() }
         }
     }
 
@@ -396,7 +379,7 @@ fun HomeScreen(
     val navDownImpl by rememberUpdatedState { moveToRow(activeRow) }
     val onNavSelect = remember { { tab: NavTab -> navSelectImpl(tab) } }
     val onNavDown = remember { { navDownImpl() } }
-    val onNavFocused = remember { { if (com.ribin.lumenplay.ui.components.NavInput.isUserMove()) navAutoFocused = false } }
+    val onNavFocused = remember { { if (NavInput.isUserMove()) navAutoFocused = false } }
     val pendingNow by rememberUpdatedState(pending)
     fun focusReady(row: HomeRow): Boolean {
         if (row.key in pendingNow) return true
@@ -464,10 +447,10 @@ fun HomeScreen(
                     )
                     val top = Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = topH)
                     val bottom = Brush.verticalGradient(0f to Color.Black, 1f to Color(0x4D000000), startY = size.height - botH, endY = size.height)
-                    val leftSize = androidx.compose.ui.geometry.Size(leftW, size.height)
-                    val topSize = androidx.compose.ui.geometry.Size(size.width, topH)
-                    val botSize = androidx.compose.ui.geometry.Size(size.width, botH)
-                    val botAt = androidx.compose.ui.geometry.Offset(0f, size.height - botH)
+                    val leftSize = Size(leftW, size.height)
+                    val topSize = Size(size.width, topH)
+                    val botSize = Size(size.width, botH)
+                    val botAt = Offset(0f, size.height - botH)
                     val bandTop = (ROW_ANCHOR + DIM_BAND_TOP).toPx()
                     val bandInset = DIM_BAND_TOP.toPx()
                     onDrawWithContent {
@@ -484,8 +467,8 @@ fun HomeScreen(
                             if (top > size.height || top + bandH < 0f) continue
                             drawRect(
                                 Color.Black.copy(alpha = a),
-                                topLeft = androidx.compose.ui.geometry.Offset(0f, top),
-                                size = androidx.compose.ui.geometry.Size(size.width, bandH),
+                                topLeft = Offset(0f, top),
+                                size = Size(size.width, bandH),
                                 blendMode = BlendMode.DstIn,
                             )
                         }

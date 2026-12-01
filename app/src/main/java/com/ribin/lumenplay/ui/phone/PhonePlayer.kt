@@ -1,6 +1,8 @@
 package com.ribin.lumenplay.ui.phone
 
 import android.app.Activity
+import android.text.format.DateFormat
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -43,6 +45,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.scale
@@ -59,7 +62,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.Player
+import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.library.label
+import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.playback.Chapter
 import com.ribin.lumenplay.core.playback.PlayMethod
@@ -73,8 +78,10 @@ import com.ribin.lumenplay.ui.player.PlayerPhase
 import com.ribin.lumenplay.ui.player.PlayerViewModel
 import com.ribin.lumenplay.ui.settings.Spinner
 import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.ui.theme.LumenTokens
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.TextShadowSoft
+import java.util.Date
 import kotlinx.coroutines.delay
 
 /** What the touch OSD shows (stateless, so the demo / screenshots can draw it too). */
@@ -111,7 +118,7 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
     val view = LocalView.current
     ImmersivePlayer()
     // phones: no on-screen Back; the system Back gesture leaves the player the same way
-    androidx.activity.compose.BackHandler(onBack = onExit)
+    BackHandler(onBack = onExit)
     DisposableEffect(host) {
         host?.active = true
         onDispose { host?.player = null; host?.active = false; host?.zoom = false }
@@ -119,7 +126,7 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
     LaunchedEffect(host, player) { host?.player = player }
     LaunchedEffect(host, vm.settings.subtitles) { host?.subtitles = vm.settings.subtitles }
     DisposableEffect(Unit) {
-        val theme = (ctx.applicationContext as com.ribin.lumenplay.LumenPlayApp).graph.themeMusic
+        val theme = (ctx.applicationContext as LumenPlayApp).graph.themeMusic
         theme.stopForPlayback(block = true)
         onDispose { theme.unblock() }
     }
@@ -150,7 +157,7 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
 
     var sheet by remember { mutableStateOf<String?>(null) }
     val item = ui.item
-    val episode = item?.type == com.ribin.lumenplay.core.model.MediaType.EPISODE
+    val episode = item?.type == MediaType.EPISODE
     val state = ChromeState(
         kind = item?.server?.kind ?: ServerKind.PLEX,
         title = ui.title,
@@ -183,10 +190,10 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
             PillBtn("Back", Modifier.padding(top = 16.dp), onClick = onExit)
         }
         PhoneSheet(ui.phase == PlayerPhase.ASK_RESUME && ui.resumeAskMs != null, ui.title, onExit) {
-            Txt("Resume from ${clock(ui.resumeAskMs ?: 0L)}?", PT.Lead, Modifier.padding(bottom = 18.dp))
+            Txt("Resume from ${clock(ui.resumeAskMs ?: 0L)}", PT.Lead, Modifier.padding(bottom = 18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PillBtn("Resume", primary = true, onClick = { vm.answerResume(true) })
-                PillBtn("Start over", onClick = { vm.answerResume(false) })
+                PillBtn("Start from the beginning", onClick = { vm.answerResume(false) })
             }
         }
         PhoneSheet(sheet == "audio", "Audio", { sheet = null }) {
@@ -212,7 +219,7 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
 private fun OptionRow(title: String, detail: String?, selected: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.padding(top = 8.dp).fillMaxWidth().press(0.98f, onClick = onClick).height(TvScale.dp(42f))
-            .glass(12.dp, base = if (selected) Color(0x1A8FB9FF) else Color(0x0AFFFFFF)).padding(horizontal = 16.dp),
+            .glass(12.dp, base = if (selected) Color(0x1A8FB9FF) else LumenColors.Glass).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -223,8 +230,8 @@ private fun OptionRow(title: String, detail: String?, selected: Boolean, onClick
     }
 }
 
-private val TitleShadow = androidx.compose.ui.graphics.Shadow(Color(0x99000000), Offset(0f, 2f), 18f)
-private val TimeStyle = LumenType.style(TvScale.sp(11f), FontWeight.Bold, Color(0xFFE6EAF2), shadow = TextShadowSoft)
+private val TitleShadow = Shadow(Color(0x99000000), Offset(0f, 2f), 18f)
+private val TimeStyle = LumenType.style(TvScale.sp(11f), FontWeight.Bold, LumenTokens.Colors.Button, shadow = TextShadowSoft)
 
 /**
  * The TV OSD for touch, stateless. [pinned] keeps it up (paused, a sheet, loading); otherwise a
@@ -253,7 +260,7 @@ fun PlayerChrome(
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000L - now % 1000L) } }
     val ctx = LocalContext.current
-    val timeFmt = remember(ctx) { android.text.format.DateFormat.getTimeFormat(ctx) }
+    val timeFmt = remember(ctx) { DateFormat.getTimeFormat(ctx) }
     Box(
         Modifier.fillMaxSize()
             .pointerInput(Unit) {
@@ -296,7 +303,7 @@ fun PlayerChrome(
                 }
                 // clock · ends at (TV top right)
                 Row(Modifier.align(Alignment.TopEnd).padding(end = 20.dp, top = 22.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Txt(timeFmt.format(java.util.Date(now)), LumenType.style(TvScale.sp(12f), FontWeight.Medium, LumenColors.Text2, shadow = TextShadowSoft))
+                    Txt(timeFmt.format(Date(now)), LumenType.style(TvScale.sp(12f), FontWeight.Medium, LumenColors.Text2, shadow = TextShadowSoft))
                     if (s.durationMs > 0) Txt(
                         "  · ends ${timeFmt.format(java.util.Date(now + (s.durationMs - s.positionMs).coerceAtLeast(0)))}",
                         LumenType.style(TvScale.sp(10f), FontWeight.Medium, LumenColors.Text2.copy(alpha = 0.6f), shadow = TextShadowSoft),
@@ -330,7 +337,7 @@ fun PlayerChrome(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 12.dp)
                         .graphicsLayer { translationY = (1f - shown) * 12.dp.toPx() }
                         .background(Brush.verticalGradient(listOf(Color(0xC20B0E15), Color(0xEB06080D))), RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
-                        .border(1.dp, Brush.verticalGradient(0f to Color(0x2EFFFFFF), 0.45f to Color(0x0AFFFFFF), 0.8f to Color.Transparent), RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
+                        .border(1.dp, Brush.verticalGradient(0f to Color(0x2EFFFFFF), 0.45f to LumenColors.Glass, 0.8f to Color.Transparent), RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
                         .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 12.dp),
                 ) {
                     val shownMs = scrubMs ?: s.positionMs
@@ -357,10 +364,10 @@ fun PlayerChrome(
 /** TV `.pc` chip: 30 dp glass pill, glyph + label (+ a muted tag), at phone scale. */
 @Composable
 private fun OsdChip(glyph: Glyph, label: String, tag: String?, accent: Boolean = false, onClick: () -> Unit) {
-    val fg = if (accent) LumenColors.Accent else Color(0xFFEEF1F6)
+    val fg = if (accent) LumenColors.Accent else LumenColors.Text2
     val shape = RoundedCornerShape(TvScale.dp(15f))
     Row(
-        Modifier.press(0.95f, onClick = onClick).height(TvScale.dp(30f)).background(Color(0x14FFFFFF), shape).border(1.dp, Color(0x1AFFFFFF), shape)
+        Modifier.press(0.95f, onClick = onClick).height(TvScale.dp(30f)).background(LumenColors.Fill, shape).border(1.dp, LumenColors.Border, shape)
             .padding(start = 11.dp, end = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -398,7 +405,7 @@ private fun Tech(t: TechLine, kind: ServerKind) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         ServerMark(kind, size = 11.dp)
         Txt("  Playing from ", muted)
-        Txt(t.server, muted.copy(color = Color(0xFFEEF1F6), fontWeight = FontWeight.Bold))
+        Txt(t.server, muted.copy(color = LumenColors.Text2, fontWeight = FontWeight.Bold))
         Txt("  ·  ", muted)
         val methodColor = when (t.method) {
             PlayMethod.DIRECT_PLAY -> LumenColors.On

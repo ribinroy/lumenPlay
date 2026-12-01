@@ -5,7 +5,6 @@ import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -55,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -70,6 +70,7 @@ import com.ribin.lumenplay.core.library.HomeRowKind
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.PersonResult
 import com.ribin.lumenplay.core.library.label
+import com.ribin.lumenplay.core.prefs.CardArt
 import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.ui.components.AmbientGlow
 import com.ribin.lumenplay.ui.components.CardMenu
@@ -79,6 +80,8 @@ import com.ribin.lumenplay.ui.components.MenuPlace
 import com.ribin.lumenplay.ui.components.Notice
 import com.ribin.lumenplay.ui.components.menuOptions
 import com.ribin.lumenplay.ui.components.rememberNotice
+import com.ribin.lumenplay.ui.components.rememberRowScroll
+import com.ribin.lumenplay.ui.components.rowTops
 import com.ribin.lumenplay.ui.nav.Routes
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.ui.components.CardColors
@@ -89,7 +92,6 @@ import com.ribin.lumenplay.ui.components.Rail
 import com.ribin.lumenplay.ui.components.CARD_HEIGHT
 import com.ribin.lumenplay.ui.components.cardHeight
 import com.ribin.lumenplay.ui.components.cardScale
-import com.ribin.lumenplay.ui.components.railRowPitch
 import com.ribin.lumenplay.ui.components.railTopPadding
 import com.ribin.lumenplay.ui.components.SkeletonFade
 import com.ribin.lumenplay.ui.components.SkeletonRail
@@ -98,10 +100,14 @@ import com.ribin.lumenplay.ui.components.RowHeading
 import com.ribin.lumenplay.ui.components.TopNav
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.theme.Grid
+import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
+import com.ribin.lumenplay.ui.components.requestWhenAttached
+import com.ribin.lumenplay.ui.components.refocusEachFrame
+import com.ribin.lumenplay.ui.theme.TextShadowTitle
 import kotlinx.coroutines.delay
 
 // Left panel (x = 48): query line · 6 × 6 keyboard · actions · recent searches.
@@ -111,19 +117,7 @@ private val KB_Y = 104.dp
 private val RESULTS_X = 282.dp
 private val RESULTS_TOP = 52.dp
 private val ROW_ANCHOR = 14.dp
-private val ROW_PITCH = 156.dp
-
-/** Row tops (dp, from the anchor line) at each row's own height: poster rows are taller
- *  by their cards' extra height (see Home); people / landscape rows ROW_PITCH. One extra
- *  entry = total. */
-private fun rowTops(styles: List<CardStyle?>, scale: Float): FloatArray {
-    val tops = FloatArray(styles.size + 1)
-    styles.forEachIndexed { r, st ->
-        val pitch = if (st == null) ROW_PITCH else railRowPitch(cardHeight(st, scale))
-        tops[r + 1] = tops[r] + pitch.value
-    }
-    return tops
-}
+// (row tops / scroll: the shared row stack, ui/components/RowStack.kt; people rows are plain)
 private const val MAX_RECENT = 4
 
 private sealed interface ResultRow {
@@ -164,8 +158,8 @@ fun SearchScreen(
     val keyboard = LocalSoftwareKeyboardController.current
 
     // ---- rows -----------------------------------------------------------------------
-    val cardArt = com.ribin.lumenplay.ui.theme.LocalAppSettings.current.display.cardArt
-    val titleStyle = if (cardArt == com.ribin.lumenplay.core.prefs.CardArt.LANDSCAPE) CardStyle.LANDSCAPE else CardStyle.PORTRAIT
+    val cardArt = LocalAppSettings.current.display.cardArt
+    val titleStyle = if (cardArt == CardArt.LANDSCAPE) CardStyle.LANDSCAPE else CardStyle.PORTRAIT
     val rows: List<ResultRow> = remember(ui.results, ui.person, ui.personResults, titleStyle) { buildRows(ui, titleStyle) }
 
     // ---- focus plumbing -----------------------------------------------------------------
@@ -201,8 +195,7 @@ fun SearchScreen(
     val scale = cardScale()
     val tops = remember(rows, scale) { rowTops(rows.map { (it as? TitlesRow)?.row?.style }, scale) }
     val targetPx = with(density) { tops[activeRow.coerceIn(0, tops.size - 1)].dp.toPx() }
-    val scrollY = remember { Animatable(targetPx) }
-    LaunchedEffect(targetPx) { scrollY.animateTo(targetPx, Motion.springRow()) }
+    val scrollY = rememberRowScroll(targetPx)
     // a new result set starts at its first row; per-row state of old sets is dropped
     LaunchedEffect(rows.map { it.key }) {
         val live = rows.mapTo(HashSet()) { it.key }
@@ -237,11 +230,9 @@ fun SearchScreen(
 
     // initial focus: back from Details → the card / key we left; otherwise the keyboard
     LaunchedEffect(Unit) {
-        repeat(20) {
-            withFrameNanos { }
-            if (kbHasFocus || resultsHaveFocus) return@LaunchedEffect
-            if (vm.hasFocused && restoreKey != null && rows.isNotEmpty()) runCatching { rowReq(rows[activeRow].key).requestFocus() }
-            else runCatching { kbReq(lastKb).requestFocus() }
+        refocusEachFrame(20, { kbHasFocus || resultsHaveFocus }) {
+            if (vm.hasFocused && restoreKey != null && rows.isNotEmpty()) rowReq(rows[activeRow].key).requestFocus()
+            else kbReq(lastKb).requestFocus()
         }
     }
     // the focused result disappeared (new query, empty person) -> back to the keyboard
@@ -345,11 +336,7 @@ fun SearchScreen(
         if (menuFor != null) { menuWasOpen = true; return@LaunchedEffect }
         if (!menuWasOpen) return@LaunchedEffect
         menuWasOpen = false
-        repeat(20) {
-            withFrameNanos { }
-            if (resultsHaveFocus) return@LaunchedEffect
-            rows.getOrNull(activeRow)?.let { runCatching { rowReq(it.key).requestFocus() } }
-        }
+        refocusEachFrame(20, { resultsHaveFocus }) { rows.getOrNull(activeRow)?.let { rowReq(it.key).requestFocus() } }
     }
 
     // person mode: Back returns to the results, on the person who was picked
@@ -370,13 +357,13 @@ fun SearchScreen(
         backToPeople = false
         activeRowKey = target.key
         scrollY.snapTo(with(density) { tops[rows.indexOf(target)].dp.toPx() })
-        repeat(10) { withFrameNanos { }; if (runCatching { rowReq(target.key).requestFocus() }.isSuccess) return@LaunchedEffect }
+        rowReq(target.key).requestWhenAttached()
     }
 
     // IME mode: the query line becomes a real text field (system keyboard / its mic)
     LaunchedEffect(imeActive) {
         if (!imeActive) return@LaunchedEffect
-        repeat(10) { withFrameNanos { }; if (runCatching { fieldFocus.requestFocus() }.isSuccess) { keyboard?.show(); return@LaunchedEffect } }
+        if (fieldFocus.requestWhenAttached()) keyboard?.show()
     }
 
     Box(
@@ -613,7 +600,7 @@ private fun QueryLine(
         }
         Box(
             Modifier.padding(top = 4.dp).fillMaxWidth().height(1.dp)
-                .background(androidx.compose.ui.graphics.lerp(Color(0x24FFFFFF), LumenColors.Accent, underline)),
+                .background(lerp(Color(0x24FFFFFF), LumenColors.Accent, underline)),
         )
     }
 }
@@ -670,7 +657,7 @@ private fun ResultsHint(ui: SearchUiState) {
         else -> "No results" to "Nothing matches “$q”"
     }
     Column(Modifier.padding(start = Grid.EdgeX, top = ROW_ANCHOR + 4.dp)) {
-        Txt(title, LumenType.style(20.sp, FontWeight.ExtraBold, Color.White, shadow = com.ribin.lumenplay.ui.theme.TextShadowTitle))
+        Txt(title, LumenType.style(20.sp, FontWeight.ExtraBold, Color.White, shadow = TextShadowTitle))
         Txt(sub, LumenType.Meta, Modifier.padding(top = 6.dp))
     }
 }
