@@ -99,6 +99,7 @@ export function applyLook(s: Settings): void {
   configureNavSound(getBool(s, P.NAV_SOUND), getStr(s, P.NAV_VOLUME)); // Settings → Sound, read live
   const c = document.documentElement.classList;
   c.toggle("no-ambient", !getBool(s, P.AMBIENT));
+  c.toggle("blur", BROWSER_BUILD && getBool(s, P.BLUR)); // browser: frosted glass (styles/browser.css)
   c.toggle("no-backdrops", !getBool(s, P.BACKDROPS));
   c.toggle("no-clock", !getBool(s, P.SHOW_CLOCK));
   setClockFormat(getStr(s, P.CLOCK));

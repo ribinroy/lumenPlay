@@ -177,8 +177,14 @@ function build(kind: "plex" | "jellyfin", now: number) {
   return { movies, shows, cw, next, episodes };
 }
 
+/**
+ * The demo's "now", fixed for the page's life: every load builds the same dates (a refresh then
+ * finds nothing changed, and the Plex / Jellyfin copies of a title don't swap places by a few ms).
+ */
+const DEMO_NOW = Date.now();
+
 /** One demo server's library (Movies / Shows grids, Search): see demoBrowse.ts. */
-export function demoLibrary(kind: "plex" | "jellyfin", now = Date.now()) { return build(kind, now); }
+export function demoLibrary(kind: "plex" | "jellyfin", now = DEMO_NOW) { return build(kind, now); }
 
 const interleave = <X>(lists: X[][]): X[] => {
   const out: X[] = [];
@@ -190,7 +196,7 @@ const byRelease = (a: MediaItem, b: MediaItem) => (b.releaseDate ?? "").localeCo
 
 /** Home rows as HomeRowsBuilder builds them from the two demo servers (default row set). */
 export function demoRows(): Row[] {
-  const now = Date.now();
+  const now = DEMO_NOW;
   const p = marked(build("plex", now)), j = marked(build("jellyfin", now));
   const cw = dedupe(p.cw.concat(j.cw).filter((i) => (i.positionMs ?? 0) > 0).sort((a, b) => (b.lastPlayedAt ?? 0) - (a.lastPlayedAt ?? 0)));
   const inCw = new Set(cw.map((i) => `${i.seriesTitle}:${i.season}:${i.episode}`));
