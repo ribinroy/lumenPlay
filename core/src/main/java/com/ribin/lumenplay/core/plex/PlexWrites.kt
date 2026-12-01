@@ -5,10 +5,12 @@ import com.ribin.lumenplay.core.model.PlexSession
 import com.ribin.lumenplay.core.model.ServerCapabilities
 import com.ribin.lumenplay.core.model.WriteDisabledException
 import com.ribin.lumenplay.core.net.Http
+import com.ribin.lumenplay.core.net.fetch
+import com.ribin.lumenplay.core.net.runSuspendCatching
 import com.ribin.lumenplay.core.net.trimUrl
+import com.ribin.lumenplay.core.plexHeaders
 import com.ribin.lumenplay.core.util.CoreLog
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -61,23 +63,15 @@ class PlexWrites(
         addQueryParameter("key", ratingKey)
     }
 
-    private suspend fun send(what: String, build: okhttp3.HttpUrl.Builder.() -> Unit): Result<Unit> {
+    private suspend fun send(what: String, build: HttpUrl.Builder.() -> Unit): Result<Unit> {
         if (!capabilities.canWrite) return Result.failure(WriteDisabledException("Plex writes are disabled (read-only server)"))
         if (tripped) return Result.failure(WriteDisabledException("Plex writes stopped after an earlier failure"))
-        return withContext(Dispatchers.IO) {
-            runCatching {
-                val url = session.baseUrl.trimUrl().toHttpUrl().newBuilder().apply(build).build()
-                val req = Request.Builder().url(url).get().apply {
-                    identity.plexHeaders().forEach { (k, v) -> header(k, v) }
-                    header("X-Plex-Token", session.token)
-                }.build()
-                http.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) error("$what failed: HTTP ${resp.code}")
-                }
-            }.onFailure {
-                tripped = true
-                CoreLog.w(TAG, "$what failed; disabling Plex writes for this session", it)
-            }
+        return runSuspendCatching {
+            val url = session.baseUrl.trimUrl().toHttpUrl().newBuilder().apply(build).build()
+            http.fetch(Request.Builder().url(url).get().plexHeaders(identity, session.token).build()) { }
+        }.onFailure {
+            tripped = true
+            CoreLog.w(TAG, "$what failed; disabling Plex writes for this session", it)
         }
     }
 

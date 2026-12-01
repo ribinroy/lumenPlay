@@ -127,6 +127,39 @@ class LibraryPagerTest {
         assertTrue(pager.exhausted)
     }
 
+    @Test fun fetchReportingCancellationIsRetriedNotCountedAsAnError() = runTest {
+        var cancelledTimes = 5 // more than MAX_ERRORS: counting them would drop the stream
+        val all = titles("B", "D", server = jf)
+        val b = LibraryPager.Stream("b") { start, size ->
+            if (cancelledTimes-- > 0) Result.failure(kotlinx.coroutines.CancellationException("inner timeout"))
+            else Result.success(Page(all.drop(start).take(size), start, all.size))
+        }
+        val a = FakeStream("a", titles("A", "C"))
+        val pager = LibraryPager(listOf(a.stream, b), BrowseSort.TITLE.comparator)
+        repeat(5) { assertTrue(pager.loadMore().isEmpty()) }
+        assertTrue(pager.failedStreams.isEmpty())
+        assertEquals(listOf("A", "B", "C", "D"), pager.loadMore().map { it.primary.title })
+        assertTrue(pager.exhausted)
+    }
+
+    @Test fun cancelledLoadMoreLeavesStreamsUntouched() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        var calls = 0
+        val all = titles("A", "B")
+        val stream = LibraryPager.Stream("x") { start, size ->
+            if (calls++ == 0) gate.await() // first fetch hangs until the caller gives up
+            Result.success(Page(all.drop(start).take(size), start, all.size))
+        }
+        val pager = LibraryPager(listOf(stream), BrowseSort.TITLE.comparator)
+        val job = async { pager.loadMore() }
+        testScheduler.runCurrent()
+        job.cancel()
+        testScheduler.runCurrent()
+        assertTrue(job.isCancelled)
+        assertTrue(pager.failedStreams.isEmpty())
+        assertEquals(listOf("A", "B"), pager.loadMore().map { it.primary.title })
+    }
+
     @Test fun concurrentLoadMoreCallsAreSerialised() = runTest {
         val gate = CompletableDeferred<Unit>()
         val stream = LibraryPager.Stream("x") { start, size ->

@@ -6,7 +6,9 @@ import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.PlexSession
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.net.Http
-import com.ribin.lumenplay.core.net.limitedBody
+import com.ribin.lumenplay.core.net.fetch
+import com.ribin.lumenplay.core.net.runSuspendCatching
+import com.ribin.lumenplay.core.plexHeaders
 import com.ribin.lumenplay.core.net.trimUrl
 import com.ribin.lumenplay.core.plex.PlexClient
 import com.ribin.lumenplay.core.plex.PlexParser
@@ -20,8 +22,6 @@ import com.ribin.lumenplay.core.util.long
 import com.ribin.lumenplay.core.util.obj
 import com.ribin.lumenplay.core.util.objects
 import com.ribin.lumenplay.core.util.str
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -293,10 +293,10 @@ class PlexPlaybackApi(
         get(url, session, extraHeaders) { parseDecision(it) }
 
     /** The episode after [ep] in its season, else the first of the next season (GETs). */
-    suspend fun nextEpisode(session: PlexSession, ep: MediaItem): Result<MediaItem?> = runCatching {
-        if (ep.type != MediaType.EPISODE) return@runCatching null
-        val seasonId = ep.seasonId ?: return@runCatching null
-        val idx = ep.episodeNumber ?: return@runCatching null
+    suspend fun nextEpisode(session: PlexSession, ep: MediaItem): Result<MediaItem?> = runSuspendCatching {
+        if (ep.type != MediaType.EPISODE) return@runSuspendCatching null
+        val seasonId = ep.seasonId ?: return@runSuspendCatching null
+        val idx = ep.episodeNumber ?: return@runSuspendCatching null
         val sameSeason = client.children(session, seasonId).getOrThrow()
             .filter { it.type == MediaType.EPISODE }
             .sortedBy { it.episodeNumber ?: Int.MAX_VALUE }
@@ -313,21 +313,10 @@ class PlexPlaybackApi(
     }
 
     private suspend fun <T> get(url: HttpUrl, session: PlexSession, extra: Map<String, String> = emptyMap(), parse: (String) -> T): Result<T> =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                check(PlexReadOnlyGuard.isAllowed("GET", url.encodedPath)) { "refusing Plex write endpoint" }
-                val req = Request.Builder().url(url).get().apply {
-                    identity.plexHeaders().forEach { (k, v) -> header(k, v) }
-                    extra.forEach { (k, v) -> header(k, v) }
-                    header("X-Plex-Token", session.token)
-                }.build()
-                http.newCall(req).execute().use { resp ->
-                    val text = resp.limitedBody()
-                    if (!resp.isSuccessful) error("GET ${url.encodedPath} failed: HTTP ${resp.code}")
-                    parse(text)
-                }
-            }.onFailure { CoreLog.w(TAG, "GET ${url.encodedPath} failed", it) }
-        }
+        runSuspendCatching {
+            check(PlexReadOnlyGuard.isAllowed("GET", url.encodedPath)) { "refusing Plex write endpoint" }
+            http.fetch(Request.Builder().url(url).get().plexHeaders(identity, session.token, extra).build(), parse = parse)
+        }.onFailure { CoreLog.w(TAG, "GET ${url.encodedPath} failed", it) }
 
     companion object {
         private const val TAG = "PlexPlayback"

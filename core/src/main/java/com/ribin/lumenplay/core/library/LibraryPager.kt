@@ -5,9 +5,12 @@ import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Page
 import com.ribin.lumenplay.core.util.CoreLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -121,13 +124,24 @@ class LibraryPager(
     }
 
     private suspend fun fill(c: Cursor) {
+        // null = our own per-call timeout: the server was too slow, which counts as a failure
         val r = withTimeoutOrNull(perCallTimeoutMs) { c.stream.fetch(c.next, fetchSize) }
+        // loadMore itself was cancelled (screen left): not the stream's fault, leave it untouched
+        currentCoroutineContext().ensureActive()
         val page = r?.getOrNull()
         if (page == null) {
-            c.errors++
             c.failedThisRound = true
+            val error = r?.exceptionOrNull()
+            if (error is CancellationException) {
+                // a fetch that reports its own cancellation (e.g. an inner timeout wrapped into a
+                // Result) didn't hear from the server at all: retry next round, never drop the
+                // stream for it
+                CoreLog.w(TAG, "stream ${c.stream.id} page @${c.next} cancelled; will retry", error)
+                return
+            }
+            c.errors++
             if (c.errors >= MAX_ERRORS) c.done = true
-            CoreLog.w(TAG, "stream ${c.stream.id} page @${c.next} failed (${c.errors})", r?.exceptionOrNull())
+            CoreLog.w(TAG, "stream ${c.stream.id} page @${c.next} failed (${c.errors})", error)
             return
         }
         c.errors = 0

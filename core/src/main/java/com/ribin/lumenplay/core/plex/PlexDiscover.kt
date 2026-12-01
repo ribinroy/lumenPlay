@@ -5,15 +5,15 @@ import com.ribin.lumenplay.core.library.WatchlistEntry
 import com.ribin.lumenplay.core.library.Watchlist
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.net.Http
-import com.ribin.lumenplay.core.net.limitedBody
+import com.ribin.lumenplay.core.net.fetch
+import com.ribin.lumenplay.core.net.runSuspendCatching
+import com.ribin.lumenplay.core.plexHeaders
 import com.ribin.lumenplay.core.util.CoreLog
 import com.ribin.lumenplay.core.util.Js
 import com.ribin.lumenplay.core.util.arr
 import com.ribin.lumenplay.core.util.obj
 import com.ribin.lumenplay.core.util.objects
 import com.ribin.lumenplay.core.util.str
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -28,25 +28,14 @@ class PlexDiscover(
     private val base: String = "https://discover.provider.plex.tv",
 ) {
     /** GET /library/sections/watchlist/all → watchlisted movies + shows, newest first. */
-    suspend fun watchlist(accountToken: String, size: Int = 60): Result<List<WatchlistEntry>> = withContext(Dispatchers.IO) {
-        runCatching {
-            val url = base.toHttpUrl().newBuilder()
-                .addPathSegments("library/sections/watchlist/all")
-                .addQueryParameter("includeGuids", "1")
-                .build()
-            val req = Request.Builder().url(url).get().apply {
-                identity.plexHeaders().forEach { (k, v) -> header(k, v) }
-                header("X-Plex-Container-Start", "0")
-                header("X-Plex-Container-Size", size.coerceIn(1, 200).toString())
-                header("X-Plex-Token", accountToken)
-            }.build()
-            http.newCall(req).execute().use { resp ->
-                val text = resp.limitedBody()
-                if (!resp.isSuccessful) error("watchlist failed: HTTP ${resp.code}")
-                parse(text)
-            }
-        }.onFailure { CoreLog.w(TAG, "watchlist failed", it) }
-    }
+    suspend fun watchlist(accountToken: String, size: Int = 60): Result<List<WatchlistEntry>> = runSuspendCatching {
+        val url = base.toHttpUrl().newBuilder()
+            .addPathSegments("library/sections/watchlist/all")
+            .addQueryParameter("includeGuids", "1")
+            .build()
+        val paging = mapOf("X-Plex-Container-Start" to "0", "X-Plex-Container-Size" to size.coerceIn(1, 200).toString())
+        http.fetch(Request.Builder().url(url).get().plexHeaders(identity, accountToken, paging).build(), parse = ::parse)
+    }.onFailure { CoreLog.w(TAG, "watchlist failed", it) }
 
     companion object {
         private const val TAG = "PlexDiscover"

@@ -9,11 +9,11 @@ import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.core.net.Http
-import com.ribin.lumenplay.core.net.limitedBody
+import com.ribin.lumenplay.core.net.fetch
+import com.ribin.lumenplay.core.net.runSuspendCatching
+import com.ribin.lumenplay.core.plexHeaders
 import com.ribin.lumenplay.core.net.trimUrl
 import com.ribin.lumenplay.core.util.CoreLog
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -159,20 +159,9 @@ class PlexClient(
         token: String,
         extraHeaders: Map<String, String> = emptyMap(),
         parse: (String) -> T,
-    ): Result<T> = withContext(Dispatchers.IO) {
-        runCatching {
-            val req = Request.Builder().url(url).get().apply {
-                identity.plexHeaders().forEach { (k, v) -> header(k, v) }
-                extraHeaders.forEach { (k, v) -> header(k, v) }
-                header("X-Plex-Token", token)
-            }.build()
-            http.newCall(req).execute().use { resp ->
-                val text = resp.limitedBody()
-                if (!resp.isSuccessful) error("GET ${url.encodedPath} failed: HTTP ${resp.code}")
-                parse(text)
-            }
-        }.onFailure { CoreLog.w(TAG, "GET ${url.encodedPath} failed", it) }
-    }
+    ): Result<T> = runSuspendCatching {
+        http.fetch(Request.Builder().url(url).get().plexHeaders(identity, token, extraHeaders).build(), parse = parse)
+    }.onFailure { CoreLog.w(TAG, "GET ${url.encodedPath} failed", it) }
 
     private companion object {
         const val TAG = "PlexClient"

@@ -13,6 +13,8 @@ import com.ribin.lumenplay.core.model.PlexSession
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerCapabilities
 import com.ribin.lumenplay.core.model.ServerSession
+import com.ribin.lumenplay.core.net.mapSuspendCatching
+import com.ribin.lumenplay.core.net.runSuspendCatching
 import com.ribin.lumenplay.core.plex.PlexClient
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -115,7 +117,7 @@ class PlexLibrarySource(
      * episodes additionally get their following episode looked up (season children, then
      * the next season), so Up Next is filled even when Plex only lists the in-progress one.
      */
-    override suspend fun watching(): Result<Watching> = runCatching {
+    override suspend fun watching(): Result<Watching> = runSuspendCatching {
         val deck = client.onDeck(session, size = 30).getOrThrow()
         val cw = deck.filter { it.resumePositionMs > 0L }
         val deckNext = deck.filter { it.type == MediaType.EPISODE && it.resumePositionMs == 0L && !it.played }
@@ -131,9 +133,9 @@ class PlexLibrarySource(
     }
 
     /** The episode after [ep] (same season, else the first of the next season), if unwatched. */
-    internal suspend fun nextEpisodeAfter(ep: MediaItem): Result<MediaItem?> = runCatching {
-        val seasonId = ep.seasonId ?: return@runCatching null
-        val idx = ep.episodeNumber ?: return@runCatching null
+    internal suspend fun nextEpisodeAfter(ep: MediaItem): Result<MediaItem?> = runSuspendCatching {
+        val seasonId = ep.seasonId ?: return@runSuspendCatching null
+        val idx = ep.episodeNumber ?: return@runSuspendCatching null
         val sameSeason = client.children(session, seasonId).getOrThrow()
             .filter { it.type == MediaType.EPISODE }
             .sortedBy { it.episodeNumber ?: Int.MAX_VALUE }
@@ -207,9 +209,9 @@ class PlexLibrarySource(
 
     override suspend fun genres(library: Library): Result<List<String>> = genreMap(library).map { it.keys.toList() }
 
-    override suspend fun genreItems(library: Library, genre: String, limit: Int): Result<List<MediaItem>> = runCatching {
+    override suspend fun genreItems(library: Library, genre: String, limit: Int): Result<List<MediaItem>> = runSuspendCatching {
         val key = genreMap(library).getOrThrow().entries.firstOrNull { it.key.equals(genre, ignoreCase = true) }?.value
-            ?: return@runCatching emptyList()
+            ?: return@runSuspendCatching emptyList()
         client.libraryItems(session, library.id, 0, limit, sort = "addedAt:desc", filters = mapOf("genre" to key)).getOrThrow().items
     }
 
@@ -220,24 +222,24 @@ class PlexLibrarySource(
      * only results whose provider ids match (or title + year when one side has no ids).
      * Episodes: the same show by title, then its season / episode numbers.
      */
-    override suspend fun findSame(item: MediaItem): Result<List<MediaItem>> = runCatching {
+    override suspend fun findSame(item: MediaItem): Result<List<MediaItem>> = runSuspendCatching {
         val (kind, title) = when (item.type) {
             MediaType.MOVIE -> LibraryKind.MOVIES to item.title
             MediaType.SERIES -> LibraryKind.SHOWS to item.title
-            MediaType.EPISODE -> LibraryKind.SHOWS to (item.seriesTitle ?: return@runCatching emptyList())
-            else -> return@runCatching emptyList()
+            MediaType.EPISODE -> LibraryKind.SHOWS to (item.seriesTitle ?: return@runSuspendCatching emptyList())
+            else -> return@runSuspendCatching emptyList()
         }
-        val query = title.trim().takeIf { it.length >= 2 } ?: return@runCatching emptyList()
+        val query = title.trim().takeIf { it.length >= 2 } ?: return@runSuspendCatching emptyList()
         val libs = client.libraries(session).getOrThrow().filter { it.kind == kind }
         val hits = coroutineScope {
             libs.map { lib ->
                 async { client.libraryItems(session, lib.id, 0, 20, filters = mapOf("title" to query)).getOrNull()?.items.orEmpty() }
             }.awaitAll().flatten()
         }
-        if (item.type != MediaType.EPISODE) return@runCatching hits.filter { HomeRowsBuilder.sameTitle(it, item) }
+        if (item.type != MediaType.EPISODE) return@runSuspendCatching hits.filter { HomeRowsBuilder.sameTitle(it, item) }
         // an episode: the show by title (its ids aren't on the episode), then S/E numbers
-        val season = item.seasonNumber ?: return@runCatching emptyList()
-        val episode = item.episodeNumber ?: return@runCatching emptyList()
+        val season = item.seasonNumber ?: return@runSuspendCatching emptyList()
+        val episode = item.episodeNumber ?: return@runSuspendCatching emptyList()
         val norm = { t: String -> t.lowercase().filter { it.isLetterOrDigit() } }
         val shows = hits.filter { it.type == MediaType.SERIES && norm(it.title) == norm(query) }.take(2)
         shows.flatMap { show ->
@@ -274,7 +276,7 @@ class PlexLibrarySource(
             .map { it.items }
     }
 
-    override suspend fun collections(libraries: List<Library>): Result<List<MediaItem>> = runCatching {
+    override suspend fun collections(libraries: List<Library>): Result<List<MediaItem>> = runSuspendCatching {
         coroutineScope {
             val libs = libraries.filter { it.server == server && (it.kind == LibraryKind.MOVIES || it.kind == LibraryKind.SHOWS) }
             val results = libs.map { lib -> async { client.collections(session, lib.id) } }.awaitAll()
@@ -294,7 +296,7 @@ class PlexLibrarySource(
     }
 
     /** One GET per [GUID_CHUNK] GUIDs (PMS ORs a comma-separated `guid` filter). */
-    override suspend fun matchWatchlist(entries: List<WatchlistEntry>): Result<List<MediaItem>> = runCatching {
+    override suspend fun matchWatchlist(entries: List<WatchlistEntry>): Result<List<MediaItem>> = runSuspendCatching {
         coroutineScope {
             entries.mapNotNull { it.plexGuid }.distinct().chunked(GUID_CHUNK)
                 .map { chunk -> async { client.byGuids(session, chunk).getOrThrow() } }
@@ -330,7 +332,7 @@ class JellyfinLibrarySource(
 
     override suspend fun libraries() = client.libraries(session)
 
-    override suspend fun watching(): Result<Watching> = runCatching {
+    override suspend fun watching(): Result<Watching> = runSuspendCatching {
         coroutineScope {
             val resume = async { client.resume(session, 30) }
             val next = async { client.nextUp(session, 30, maxDays = nextUp.maxDays, rewatching = nextUp.rewatching) }
@@ -375,22 +377,22 @@ class JellyfinLibrarySource(
             MediaType.EPISODE -> "Episode"
             else -> return Result.success(emptyList())
         }
-        return client.byProviderIds(session, item.ids, types).mapCatching { found ->
+        return client.byProviderIds(session, item.ids, types).mapSuspendCatching { found ->
             val byIds = found.filter { HomeRowsBuilder.sameTitle(it, item) }
-            if (byIds.isNotEmpty()) return@mapCatching byIds
+            if (byIds.isNotEmpty()) return@mapSuspendCatching byIds
             // no provider-id hit (the copy here may carry other ids, or the server's id
             // lookup misses it): search by title, confirmed by ids / title + year, or for an
             // episode by its show's title + season / episode numbers
             val norm = { t: String? -> t.orEmpty().lowercase().filter { it.isLetterOrDigit() } }
             if (item.type == MediaType.EPISODE) {
-                val series = norm(item.seriesTitle).takeIf { it.length >= 2 } ?: return@mapCatching emptyList()
-                val q = item.title.trim().takeIf { it.length >= 2 } ?: return@mapCatching emptyList()
+                val series = norm(item.seriesTitle).takeIf { it.length >= 2 } ?: return@mapSuspendCatching emptyList()
+                val q = item.title.trim().takeIf { it.length >= 2 } ?: return@mapSuspendCatching emptyList()
                 client.search(session, q, types, 20).getOrThrow().filter {
                     it.type == MediaType.EPISODE && norm(it.seriesTitle) == series &&
                         it.seasonNumber == item.seasonNumber && it.episodeNumber == item.episodeNumber
                 }
             } else {
-                val q = item.title.trim().takeIf { it.length >= 2 } ?: return@mapCatching emptyList()
+                val q = item.title.trim().takeIf { it.length >= 2 } ?: return@mapSuspendCatching emptyList()
                 client.search(session, q, types, 10).getOrThrow().filter { HomeRowsBuilder.sameTitle(it, item) }
             }
         }
@@ -414,7 +416,7 @@ class JellyfinLibrarySource(
     }
 
     /** Titles + episodes + people, concurrently; only the title search failing fails the call. */
-    override suspend fun search(query: String, limit: Int): Result<SearchHits> = runCatching {
+    override suspend fun search(query: String, limit: Int): Result<SearchHits> = runSuspendCatching {
         coroutineScope {
             val titles = async { client.search(session, query, "Movie,Series", limit) }
             val episodes = async { client.search(session, query, "Episode", limit) }
@@ -432,9 +434,9 @@ class JellyfinLibrarySource(
      * Box sets from the user's root; some servers only list them under the "Collections"
      * view itself, so with none at the root each mixed view of this server is asked too.
      */
-    override suspend fun collections(libraries: List<Library>): Result<List<MediaItem>> = runCatching {
+    override suspend fun collections(libraries: List<Library>): Result<List<MediaItem>> = runSuspendCatching {
         val root = client.boxSets(session).getOrThrow()
-        if (root.isNotEmpty()) return@runCatching root
+        if (root.isNotEmpty()) return@runSuspendCatching root
         coroutineScope {
             libraries.filter { it.server == server && it.kind == LibraryKind.MIXED }
                 .map { lib -> async { client.boxSets(session, parentId = lib.id).getOrDefault(emptyList()) } }
@@ -443,7 +445,7 @@ class JellyfinLibrarySource(
     }
 
     /** A box set's movies + shows: its direct (linked) children, else a recursive look. */
-    override suspend fun collectionItems(collection: MediaItem): Result<List<MediaItem>> = runCatching {
+    override suspend fun collectionItems(collection: MediaItem): Result<List<MediaItem>> = runSuspendCatching {
         fun titles(l: List<MediaItem>) = l.filter { it.type == MediaType.MOVIE || it.type == MediaType.SERIES }
         val direct = titles(client.boxSetItems(session, collection.id).getOrThrow())
         direct.ifEmpty { titles(client.boxSetItems(session, collection.id, recursive = true).getOrDefault(emptyList())) }
@@ -451,7 +453,7 @@ class JellyfinLibrarySource(
 
     override suspend fun favourites(): Result<List<MediaItem>> = client.favourites(session)
 
-    override suspend fun matchWatchlist(entries: List<WatchlistEntry>): Result<List<MediaItem>> = runCatching {
+    override suspend fun matchWatchlist(entries: List<WatchlistEntry>): Result<List<MediaItem>> = runSuspendCatching {
         coroutineScope {
             entries.map { it.item.ids }.filter { !it.isEmpty }.chunked(ID_CHUNK)
                 .map { chunk -> async { client.byAnyProviderIds(session, chunk).getOrThrow() } }

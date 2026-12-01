@@ -8,11 +8,11 @@ import com.ribin.lumenplay.core.model.Page
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.core.net.Http
-import com.ribin.lumenplay.core.net.limitedBody
+import com.ribin.lumenplay.core.jellyfinHeaders
+import com.ribin.lumenplay.core.net.fetch
+import com.ribin.lumenplay.core.net.runSuspendCatching
 import com.ribin.lumenplay.core.net.trimUrl
 import com.ribin.lumenplay.core.util.CoreLog
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -276,39 +276,21 @@ class JellyfinClient(
     suspend fun setPlayed(session: JellyfinSession, itemId: String, played: Boolean): Result<Unit> {
         val url = url(session, "Users/${session.userId}/PlayedItems/$itemId")
         val method = if (played) "POST" else "DELETE"
-        return withContext(Dispatchers.IO) {
-            runCatching {
-                val req = Request.Builder().url(url)
-                    .method(method, if (played) ByteArray(0).toRequestBody(null) else null)
-                    .header("Accept", "application/json")
-                    .header("X-Emby-Authorization", identity.jellyfinAuthorization(session.token))
-                    .header("X-Emby-Token", session.token)
-                    .build()
-                http.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) error("$method ${url.encodedPath} failed: HTTP ${resp.code}")
-                }
-            }.onFailure { CoreLog.w(TAG, "$method ${url.encodedPath} failed", it) }
-        }
+        return runSuspendCatching {
+            val req = Request.Builder().url(url)
+                .method(method, if (played) ByteArray(0).toRequestBody(null) else null)
+                .jellyfinHeaders(identity, session.token)
+                .build()
+            http.fetch(req) { }
+        }.onFailure { CoreLog.w(TAG, "$method ${url.encodedPath} failed", it) }
     }
 
     private fun url(session: JellyfinSession, path: String, extra: HttpUrl.Builder.() -> Unit = {}): HttpUrl =
         session.baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments(path).apply(extra).build()
 
-    private suspend fun <T> get(url: HttpUrl, token: String?, parse: (String) -> T): Result<T> =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val req = Request.Builder().url(url).get()
-                    .header("Accept", "application/json")
-                    .header("X-Emby-Authorization", identity.jellyfinAuthorization(token))
-                    .apply { if (token != null) header("X-Emby-Token", token) }
-                    .build()
-                http.newCall(req).execute().use { resp ->
-                    val text = resp.limitedBody()
-                    if (!resp.isSuccessful) error("GET ${url.encodedPath} failed: HTTP ${resp.code}")
-                    parse(text)
-                }
-            }.onFailure { CoreLog.w(TAG, "GET ${url.encodedPath} failed", it) }
-        }
+    private suspend fun <T> get(url: HttpUrl, token: String?, parse: (String) -> T): Result<T> = runSuspendCatching {
+        http.fetch(Request.Builder().url(url).get().jellyfinHeaders(identity, token).build(), parse = parse)
+    }.onFailure { CoreLog.w(TAG, "GET ${url.encodedPath} failed", it) }
 
     private companion object {
         const val TAG = "JellyfinClient"
