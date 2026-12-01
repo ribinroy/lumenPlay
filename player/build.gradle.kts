@@ -3,10 +3,10 @@ plugins {
     alias(libs.plugins.kotlin.android)
 }
 
-// Shared Media3 playback engine for the TV app (:app) and the phone / tablet app (:mobile):
-// the ExoPlayer setup (OkHttp data source on :core's client, byte-capped buffer, passthrough,
-// network retry, track mapping) and the device capability probe. No Compose, no screens:
-// each app draws its own player UI on top of this.
+// Media3 playback engine of the Android app (:app, TV and phone layouts alike): the ExoPlayer
+// setup (OkHttp data source on :core's client, byte-capped buffer, passthrough, network retry,
+// track mapping) and the device capability probe. No Compose, no screens: :app draws the
+// player UI on top of this.
 android {
     namespace = "com.ribin.lumenplay.player"
     compileSdk = 34
@@ -27,7 +27,7 @@ dependencies {
 
     // Media3 (1.4.x: see gradle/libs.versions.toml). HLS for server transcodes, OkHttp data source so media requests share
     // :core's client (cleartext guard, pool) with tokens in headers, and a MediaSession so
-    // remotes / the system see the playback state. `api`: both apps use the player types.
+    // remotes / the system see the playback state. `api`: :app uses the player types.
     api(libs.media3.exoplayer)
     api(libs.media3.exoplayer.hls)
     api(libs.media3.datasource.okhttp)
