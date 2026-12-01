@@ -31,7 +31,7 @@
 
 /* ── Find subtitles sheet: the track sheet's glass, same place and size ──────────────────────── */
 .os-panel { position: absolute; left: 320px; bottom: 112px; width: 1280px; height: 600px; border-radius: 36px; background: linear-gradient(180deg, #1a2130, #11161f);
-  box-shadow: inset 0 0 0 2px rgba(var(--c-text-rgb), .14); padding: 32px 28px; opacity: 0; transform: translateY(48px); overflow: hidden;
+  box-shadow: inset 0 0 0 2px var(--c-edge); padding: 32px 28px; opacity: 0; transform: translateY(48px); overflow: hidden;
   transition: opacity var(--d-ui) var(--ease-out), transform var(--d-ui) var(--ease-out); }
 .pp-layer.in .os-panel { opacity: 1; transform: none; }
 .os-head { display: flex; align-items: center; justify-content: space-between; padding: 0 16px; margin-bottom: 20px; }
@@ -46,7 +46,7 @@
 .os-viewport { position: relative; height: 476px; overflow: hidden; }
 .os-list { transition: transform .22s var(--ease-out); }
 .os-row { height: 92px; padding: 0 24px; border-radius: 22px; color: var(--c-button); display: flex; flex-direction: column; justify-content: center; white-space: nowrap; overflow: hidden;
-  transition: background-color .11s linear, color .11s linear; }
+  transition: background-color var(--d-quick) linear, color var(--d-quick) linear; }
 .os-row + .os-row { margin-top: 4px; }
 .os-row.focused { background: rgba(var(--c-text-rgb), .92); color: var(--on-light); }
 .os-l1 { display: flex; align-items: baseline; }

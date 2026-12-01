@@ -24,7 +24,7 @@ html.m .osd-panel { display: none; }
 
 /* ── top: Back · title …… clock (tablets) · fullscreen ── */
 html.m .mp-exit, html.m .mp-fs { display: flex; position: absolute; top: calc(var(--m-safe-t) + 8px); width: 44px; height: 44px; align-items: center; justify-content: center;
-  border-radius: 50%; background: rgba(20, 25, 36, .55); box-shadow: inset 0 0 0 1px rgba(var(--c-text-rgb), .14); transition: transform .15s var(--ease); }
+  border-radius: 50%; background: rgba(20, 25, 36, .55); box-shadow: inset 0 0 0 1px var(--c-edge); transition: transform .15s var(--ease); }
 html.m .mp-exit { left: calc(var(--m-gutter) - 4px); }
 html.m .mp-fs { right: calc(var(--m-gutter) - 4px); }
 html.m .mp-exit:active, html.m .mp-fs:active { transform: scale(.9); }
@@ -108,7 +108,7 @@ html.m .un-pos { right: var(--m-gutter); top: calc(var(--m-safe-t) + 62px); widt
 html.m-portrait .un-pos { top: calc(var(--m-safe-t) + 76px); }
 html.m .un-card, html.m .un-card::before, html.m .un-card::after { border-radius: 16px; }
 html.m .un-card { background: rgba(10, 12, 18, .72); }
-html.m .un-card::before { box-shadow: inset 0 0 0 1px rgba(var(--c-text-rgb), .14); }
+html.m .un-card::before { box-shadow: inset 0 0 0 1px var(--c-edge); }
 html.m .un-card::after { box-shadow: inset 0 0 0 2px var(--c-rim); }
 html.m .un-row { padding: 10px; }
 html.m .un-img { width: 104px; height: 58px; border-radius: 10px; }
