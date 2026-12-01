@@ -16,7 +16,7 @@ import { PlexApi } from "../api/plex";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { artUrl } from "../demo";
-import { loadHome, loadOptions, sourcesFor } from "../homeLoad";
+import { loadHome, loadOptions, sourcesFor, trackFailures } from "../homeLoad";
 import { isMobile, whenNear } from "../mobile/kit";
 import { applyHomeRows, BUILT_IN, enabledKeys, K, type RowSetting } from "../homeRows";
 import { cardLook, spoilerArt, summaryHidden } from "../prefs";
@@ -48,6 +48,8 @@ const cardTop = (cardH: number) => 60 + cardH * 0.05;
 const rowPitch = (cardH: number) => cardTop(cardH) + cardH + 36;
 
 const NEW_WINDOW_MS = 10 * 24 * 3_600_000;
+/** Every server failed: Home tries again this often. */
+const RETRY_MS = 30_000;
 
 export function homeScreen(app: App): Screen {
   const scale = cardScale(app);
@@ -67,6 +69,9 @@ export function homeScreen(app: App): Screen {
   const revealed = new Set<string>();
   let active = 0;
   let loading = false;
+  /** Every server failed on the last load (HomeViewModel `offline`). */
+  let offline = false;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let first = true;
   let alive = true;
 
@@ -187,7 +192,7 @@ export function homeScreen(app: App): Screen {
     const greet = hour >= 5 && hour <= 11 ? "Good morning" : hour >= 12 && hour <= 16 ? "Good afternoon" : "Good evening";
     return h("div", { class: "details-content empty" },
       h("div", { class: "hero-title", text: loading ? "" : greet }),
-      h("div", { class: "hero-meta", text: loading ? "Loading your libraries…" : app.store.servers().length || app.demo ? "Nothing to show yet" : "Can't reach your server — retrying…" }));
+      h("div", { class: "hero-meta", text: loading ? "Loading your libraries…" : emptyHint(offline) }));
   }
 
   // ── rows ──────────────────────────────────────────────────────────────────────────────
@@ -269,7 +274,8 @@ export function homeScreen(app: App): Screen {
     const settings = app.store.settings();
     const override = app.demo ? demoRowsParam() : null;
     const s = override ? { ...settings, homeRows: override } : settings;
-    const sources = sourcesFor(app);
+    const tracked = trackFailures(sourcesFor(app));
+    const sources = tracked.sources;
     const keys = enabledKeys(s.homeRows, { kinds: sources.map((x) => x.kind) });
     // first load: rows appear as they land; a refresh (back from the player) keeps the rows on
     // screen until the new ones are all in
@@ -291,7 +297,14 @@ export function homeScreen(app: App): Screen {
     } catch { next = []; }
     loading = false;
     if (!alive) return;
+    // every server failed (HomeViewModel `offline`): keep what is on screen, say so when Home is
+    // empty, and try again
+    offline = tracked.allFailed();
+    if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+    if (offline) retryTimer = setTimeout(() => { retryTimer = null; if (alive) void load(true); }, RETRY_MS);
     const final = applyHomeRows(next, s).filter((r) => r.items.length > 0);
+    if (!final.length && !rows.length) { shownKey = "\u0000"; showDetails(null, [0, 0]); } // the empty hint, now that loading is over
+    if (offline && rows.length) return;
     if (progressive && sameRows(final, rows)) return;
     // a refresh (back from Movies / Details / the player) that found nothing new leaves the rows
     // on screen as they are: no rebuild, so no artwork flashing back in
@@ -432,6 +445,7 @@ export function homeScreen(app: App): Screen {
       if (detailsTimer) clearTimeout(detailsTimer);
       if (colorTimer) clearTimeout(colorTimer);
       if (noticeTimer) clearTimeout(noticeTimer);
+      if (retryTimer) clearTimeout(retryTimer);
     },
   };
   if (BROWSER_OR_TEST) routed.route = "";
@@ -476,6 +490,11 @@ export function watchedBadge(item: MediaItem): HTMLElement | null {
   tick.setAttribute("class", "pc-tick");
   tick.innerHTML = '<path d="M7 13.5L11.4 17.7L19.2 8.8"/>';
   return h("div", { class: "pc-watched" }, tick, serverGlyph(item.kind, "pc-watched-mark"));
+}
+
+/** Home with nothing to show (HomeScreen.EmptyDetails): every server failed, or simply empty. */
+export function emptyHint(offline: boolean): string {
+  return offline ? "Can't reach your server — retrying…" : "Nothing to show yet";
 }
 
 const lookKey = (): string => { const l = cardLook(); return [l.landscape, l.watchedBadges, l.blurUnwatched, l.hideSummaries].join(); };
