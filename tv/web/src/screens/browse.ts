@@ -462,11 +462,7 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
     const text = gridSub(item, sort);
     if (sub) sub.textContent = text;
     else { const t = el.querySelector(".pc-text"); if (t) t.appendChild(h("span", { text })); }
-    if (!el.querySelector(".pc-new")) {
-      const b = watchedBadge(item);
-      if (b) el.insertBefore(b, el.querySelector(".pc-text"));
-    }
-    return el;
+    return el; // (card() adds the watched badge, per Display → Watched badges)
   }
 
   function focusCell(i: number): void {
@@ -652,14 +648,5 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
   return routed;
 }
 
-/** Watched tick / unwatched count, top-left (Marks.WatchedBadge, 13 dp). */
-export function watchedBadge(item: MediaItem): HTMLElement | null {
-  if (!item.played && (item.unwatched ?? 0) > 0) {
-    const n = item.unwatched as number;
-    return h("div", { class: "pc-count", text: n > 99 ? "99+" : String(n) });
-  }
-  if (!item.played) return null;
-  const b = h("div", { class: "pc-watched" });
-  b.innerHTML = '<svg viewBox="0 0 26 26"><path d="M7 13.5L11.4 17.7L19.2 8.8"/></svg>';
-  return b;
-}
+/** Watched tick / unwatched count (moved to home.ts: card() adds it, per Display → Watched badges). */
+export { watchedBadge } from "./home";

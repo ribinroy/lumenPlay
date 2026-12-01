@@ -478,18 +478,18 @@ export function card(item: MediaItem, row: string, land: boolean, w: number, hh:
 }
 
 /**
- * Display → Watched badges (Marks.kt WatchedBadge): a show's unwatched count, or a tick over the
- * mark of the server it was watched on. Null when there is nothing to badge.
+ * Watched tick / unwatched count, top-left (Marks.WatchedBadge, 13 dp; styles/browse.css). Every
+ * card() gets it unless Display → Watched badges is off. Null when there is nothing to badge.
  */
 export function watchedBadge(item: MediaItem): HTMLElement | null {
-  const n = item.unwatched ?? 0;
-  if (!item.played && n > 0) return h("div", { class: "pc-unwatched", text: n > 99 ? "99+" : String(n) });
+  if (!item.played && (item.unwatched ?? 0) > 0) {
+    const n = item.unwatched as number;
+    return h("div", { class: "pc-count", text: n > 99 ? "99+" : String(n) });
+  }
   if (!item.played) return null;
-  const tick = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  tick.setAttribute("viewBox", "0 0 26 26");
-  tick.setAttribute("class", "pc-tick");
-  tick.innerHTML = '<path d="M7 13.5L11.4 17.7L19.2 8.8"/>';
-  return h("div", { class: "pc-watched" }, tick, serverGlyph(item.kind, "pc-watched-mark"));
+  const b = h("div", { class: "pc-watched" });
+  b.innerHTML = '<svg viewBox="0 0 26 26"><path d="M7 13.5L11.4 17.7L19.2 8.8"/></svg>';
+  return b;
 }
 
 /** Home with nothing to show (HomeScreen.EmptyDetails): every server failed, or simply empty. */

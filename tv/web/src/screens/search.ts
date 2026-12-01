@@ -26,7 +26,6 @@ import { Focus } from "../ui/focus";
 import { holdOk } from "../ui/hold";
 import { detailsScreen } from "./details";
 import { card, cardArt, cardScale, demoReady, demoUsers, dominantColor } from "./home";
-import { watchedBadge } from "./browse";
 import { playerScreen } from "./player";
 import { openTab } from "./tabs";
 
@@ -430,7 +429,6 @@ export function searchScreen(app: App): Screen {
 
   function resultCard(it: MediaItem, row: ResultRow, w: number, shown: number, delay: number): HTMLElement {
     const c = card(it, `res-${row.key}`, !!row.land, w, shown, delay);
-    if (!row.land && !c.querySelector(".pc-new")) { const b = watchedBadge(it); if (b) c.insertBefore(b, c.querySelector(".pc-text")); }
     return c;
   }
 
