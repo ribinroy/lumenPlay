@@ -292,25 +292,8 @@ class PlexPlaybackApi(
     suspend fun decision(session: PlexSession, url: HttpUrl, extraHeaders: Map<String, String>): Result<PlexDecision> =
         get(url, session, extraHeaders) { parseDecision(it) }
 
-    /** The episode after [ep] in its season, else the first of the next season (GETs). */
-    suspend fun nextEpisode(session: PlexSession, ep: MediaItem): Result<MediaItem?> = runSuspendCatching {
-        if (ep.type != MediaType.EPISODE) return@runSuspendCatching null
-        val seasonId = ep.seasonId ?: return@runSuspendCatching null
-        val idx = ep.episodeNumber ?: return@runSuspendCatching null
-        val sameSeason = client.children(session, seasonId).getOrThrow()
-            .filter { it.type == MediaType.EPISODE }
-            .sortedBy { it.episodeNumber ?: Int.MAX_VALUE }
-        sameSeason.firstOrNull { (it.episodeNumber ?: -1) > idx } ?: run {
-            val seriesId = ep.seriesId ?: return@run null
-            val season = ep.seasonNumber ?: return@run null
-            val next = client.children(session, seriesId).getOrThrow()
-                .filter { it.type == MediaType.SEASON && (it.seasonNumber ?: -1) > season }
-                .minByOrNull { it.seasonNumber ?: Int.MAX_VALUE } ?: return@run null
-            client.children(session, next.id).getOrThrow()
-                .filter { it.type == MediaType.EPISODE }
-                .minByOrNull { it.episodeNumber ?: Int.MAX_VALUE }
-        }
-    }
+    /** The episode after [ep] (GETs; never cached — the player wants the server's current state). */
+    suspend fun nextEpisode(session: PlexSession, ep: MediaItem): Result<MediaItem?> = client.nextEpisode(session, ep)
 
     private suspend fun <T> get(url: HttpUrl, session: PlexSession, extra: Map<String, String> = emptyMap(), parse: (String) -> T): Result<T> =
         runSuspendCatching {

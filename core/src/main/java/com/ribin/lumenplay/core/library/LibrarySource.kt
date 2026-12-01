@@ -1,6 +1,5 @@
 package com.ribin.lumenplay.core.library
 
-import kotlinx.coroutines.sync.withPermit
 import com.ribin.lumenplay.core.jellyfin.JellyfinClient
 import com.ribin.lumenplay.core.model.ExternalIds
 import com.ribin.lumenplay.core.model.JellyfinSession
@@ -16,9 +15,12 @@ import com.ribin.lumenplay.core.model.ServerSession
 import com.ribin.lumenplay.core.net.mapSuspendCatching
 import com.ribin.lumenplay.core.net.runSuspendCatching
 import com.ribin.lumenplay.core.plex.PlexClient
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 /** In-progress items and the next episodes to watch, from one server. */
 data class Watching(
@@ -110,7 +112,8 @@ class PlexLibrarySource(
 ) : LibrarySource {
     override val server: Server get() = session.server
 
-    override suspend fun libraries() = client.libraries(session)
+    /** Cached briefly: Home, findSame and the rows editor all ask for it. */
+    override suspend fun libraries() = client.cachedLibraries(session)
 
     /**
      * On Deck holds both in-progress items and Plex's own "next episode" picks. In-progress
@@ -132,35 +135,24 @@ class PlexLibrarySource(
         Watching(continueWatching = cw, upNext = (deckNext + followUps).distinctBy { it.key })
     }
 
-    /** The episode after [ep] (same season, else the first of the next season), if unwatched. */
-    internal suspend fun nextEpisodeAfter(ep: MediaItem): Result<MediaItem?> = runSuspendCatching {
-        val seasonId = ep.seasonId ?: return@runSuspendCatching null
-        val idx = ep.episodeNumber ?: return@runSuspendCatching null
-        val sameSeason = client.children(session, seasonId).getOrThrow()
-            .filter { it.type == MediaType.EPISODE }
-            .sortedBy { it.episodeNumber ?: Int.MAX_VALUE }
-        val next = sameSeason.firstOrNull { (it.episodeNumber ?: -1) > idx }
-            ?: run {
-                val seriesId = ep.seriesId ?: return@run null
-                val season = ep.seasonNumber ?: return@run null
-                val nextSeason = client.children(session, seriesId).getOrThrow()
-                    .filter { it.type == MediaType.SEASON && (it.seasonNumber ?: -1) > season }
-                    .minByOrNull { it.seasonNumber ?: Int.MAX_VALUE } ?: return@run null
-                client.children(session, nextSeason.id).getOrThrow()
-                    .filter { it.type == MediaType.EPISODE }
-                    .minByOrNull { it.episodeNumber ?: Int.MAX_VALUE }
+    /**
+     * The episode after [ep] (same season, else the first of the next season), if unwatched.
+     * Season listings come from the client's short-lived cache: Home asks this for every
+     * in-progress show on every load.
+     */
+    internal suspend fun nextEpisodeAfter(ep: MediaItem): Result<MediaItem?> =
+        client.nextEpisode(session, ep, cached = true).map { next ->
+            next?.takeIf { !it.played }?.let { n ->
+                // season listings carry the episode's own thumb, not the show poster / art: take the
+                // show's from the episode we came from
+                n.copy(
+                    poster = ep.poster ?: n.poster,
+                    backdrop = n.backdrop ?: ep.backdrop,
+                    seriesTitle = n.seriesTitle ?: ep.seriesTitle,
+                    seriesId = n.seriesId ?: ep.seriesId,
+                )
             }
-        next?.takeIf { !it.played }?.let { n ->
-            // season listings carry the episode's own thumb, not the show poster / art: take the
-            // show's from the episode we came from
-            n.copy(
-                poster = ep.poster ?: n.poster,
-                backdrop = n.backdrop ?: ep.backdrop,
-                seriesTitle = n.seriesTitle ?: ep.seriesTitle,
-                seriesId = n.seriesId ?: ep.seriesId,
-            )
         }
-    }
 
     /** Movies as-is; seasons / episodes fold into their show (one card per show). */
     override suspend fun recentlyAdded(limit: Int): Result<List<MediaItem>> =
@@ -172,19 +164,19 @@ class PlexLibrarySource(
      * Jellyfin. Fetch those shows' own metadata (read-only GETs, a few at a time) for ids,
      * title and year; keep the recently-added time. A failed lookup keeps the folded item.
      */
-    private suspend fun withShowIds(items: List<MediaItem>): List<MediaItem> = kotlinx.coroutines.coroutineScope {
-        val gate = kotlinx.coroutines.sync.Semaphore(4)
-        items.map { it ->
-            if (it.type != MediaType.SERIES || !it.ids.isEmpty) return@map kotlinx.coroutines.CompletableDeferred(it)
+    private suspend fun withShowIds(items: List<MediaItem>): List<MediaItem> = coroutineScope {
+        val gate = Semaphore(SHOW_LOOKUP_PARALLELISM)
+        items.map { folded ->
+            if (folded.type != MediaType.SERIES || !folded.ids.isEmpty) return@map CompletableDeferred(folded)
             async {
                 gate.withPermit {
-                    client.item(session, it.id).getOrNull()
+                    client.cachedShow(session, folded.id).getOrNull()
                         ?.takeIf { show -> show.type == MediaType.SERIES }
-                        ?.let { show -> show.copy(addedAtMs = it.addedAtMs ?: show.addedAtMs) }
-                        ?: it
+                        ?.let { show -> show.copy(addedAtMs = folded.addedAtMs ?: show.addedAtMs) }
+                        ?: folded
                 }
             }
-        }.map { it.await() }
+        }.awaitAll()
     }
 
     override suspend fun libraryItems(library: Library, sort: RowSort, limit: Int): Result<List<MediaItem>> =
@@ -230,7 +222,7 @@ class PlexLibrarySource(
             else -> return@runSuspendCatching emptyList()
         }
         val query = title.trim().takeIf { it.length >= 2 } ?: return@runSuspendCatching emptyList()
-        val libs = client.libraries(session).getOrThrow().filter { it.kind == kind }
+        val libs = client.cachedLibraries(session).getOrThrow().filter { it.kind == kind }
         val hits = coroutineScope {
             libs.map { lib ->
                 async { client.libraryItems(session, lib.id, 0, 20, filters = mapOf("title" to query)).getOrNull()?.items.orEmpty() }
@@ -307,6 +299,8 @@ class PlexLibrarySource(
     private companion object {
         const val GUID_CHUNK = 20
         const val MAX_FOLLOW_UPS = 8
+        /** Show metadata lookups in flight at once (a light stick, a shared connection pool). */
+        const val SHOW_LOOKUP_PARALLELISM = 4
         /** findSame for an episode: shows with exactly this normalised title (more = ambiguous). */
         const val MAX_SHOW_MATCHES = 2
         const val PERSON_LIMIT = 100
