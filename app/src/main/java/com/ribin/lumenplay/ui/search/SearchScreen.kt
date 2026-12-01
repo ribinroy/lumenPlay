@@ -5,7 +5,6 @@ import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -79,6 +78,8 @@ import com.ribin.lumenplay.ui.components.MenuPlace
 import com.ribin.lumenplay.ui.components.Notice
 import com.ribin.lumenplay.ui.components.menuOptions
 import com.ribin.lumenplay.ui.components.rememberNotice
+import com.ribin.lumenplay.ui.components.rememberRowScroll
+import com.ribin.lumenplay.ui.components.rowTops
 import com.ribin.lumenplay.ui.nav.Routes
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.ui.components.CardColors
@@ -89,7 +90,6 @@ import com.ribin.lumenplay.ui.components.Rail
 import com.ribin.lumenplay.ui.components.CARD_HEIGHT
 import com.ribin.lumenplay.ui.components.cardHeight
 import com.ribin.lumenplay.ui.components.cardScale
-import com.ribin.lumenplay.ui.components.railRowPitch
 import com.ribin.lumenplay.ui.components.railTopPadding
 import com.ribin.lumenplay.ui.components.SkeletonFade
 import com.ribin.lumenplay.ui.components.SkeletonRail
@@ -113,19 +113,7 @@ private val KB_Y = 104.dp
 private val RESULTS_X = 282.dp
 private val RESULTS_TOP = 52.dp
 private val ROW_ANCHOR = 14.dp
-private val ROW_PITCH = 156.dp
-
-/** Row tops (dp, from the anchor line) at each row's own height: poster rows are taller
- *  by their cards' extra height (see Home); people / landscape rows ROW_PITCH. One extra
- *  entry = total. */
-private fun rowTops(styles: List<CardStyle?>, scale: Float): FloatArray {
-    val tops = FloatArray(styles.size + 1)
-    styles.forEachIndexed { r, st ->
-        val pitch = if (st == null) ROW_PITCH else railRowPitch(cardHeight(st, scale))
-        tops[r + 1] = tops[r] + pitch.value
-    }
-    return tops
-}
+// (row tops / scroll: the shared row stack, ui/components/RowStack.kt; people rows are plain)
 private const val MAX_RECENT = 4
 
 private sealed interface ResultRow {
@@ -203,8 +191,7 @@ fun SearchScreen(
     val scale = cardScale()
     val tops = remember(rows, scale) { rowTops(rows.map { (it as? TitlesRow)?.row?.style }, scale) }
     val targetPx = with(density) { tops[activeRow.coerceIn(0, tops.size - 1)].dp.toPx() }
-    val scrollY = remember { Animatable(targetPx) }
-    LaunchedEffect(targetPx) { scrollY.animateTo(targetPx, Motion.springRow()) }
+    val scrollY = rememberRowScroll(targetPx)
     // a new result set starts at its first row; per-row state of old sets is dropped
     LaunchedEffect(rows.map { it.key }) {
         val live = rows.mapTo(HashSet()) { it.key }

@@ -24,6 +24,8 @@ import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
+import com.ribin.lumenplay.ui.components.rememberRowScroll
+import com.ribin.lumenplay.ui.components.rowTops
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,7 +68,6 @@ import com.ribin.lumenplay.ui.components.CardMenu
 import com.ribin.lumenplay.ui.components.CARD_HEIGHT
 import com.ribin.lumenplay.ui.components.cardHeight
 import com.ribin.lumenplay.ui.components.cardScale
-import com.ribin.lumenplay.ui.components.railRowPitch
 import com.ribin.lumenplay.ui.components.railTopPadding
 import com.ribin.lumenplay.ui.components.DetailsBlock
 import com.ribin.lumenplay.ui.components.DetailsSkeleton
@@ -92,7 +93,6 @@ import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.theme.Grid
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
-import com.ribin.lumenplay.ui.theme.Motion
 import com.ribin.lumenplay.ui.components.requestWhenAttached
 import com.ribin.lumenplay.ui.components.refocusEachFrame
 import kotlinx.coroutines.delay
@@ -105,19 +105,9 @@ import java.util.Calendar
 // row after the focused one shows in full and the one after that peeks under the bottom
 // fade. The rows area starts at y = 168 (just under the details block); the focused row's
 // heading rests on the anchor line 20 dp into it (the top fade ends there).
+// (row tops / scroll: the shared row stack, ui/components/RowStack.kt)
 private val ROWS_TOP = 168.dp
 private val ROW_ANCHOR = 20.dp
-private val ROW_PITCH = 156.dp
-
-/** A row's height for its card style and card-size scale: heading, gap, zoom room, cards. */
-private fun rowPitch(style: CardStyle, scale: Float): Dp = railRowPitch(cardHeight(style, scale))
-
-/** Row tops (dp, from the anchor line) for rows of these styles; one extra entry = total. */
-private fun rowTops(styles: List<CardStyle>, scale: Float): FloatArray {
-    val tops = FloatArray(styles.size + 1)
-    styles.forEachIndexed { r, st -> tops[r + 1] = tops[r] + rowPitch(st, scale).value }
-    return tops
-}
 /** Frames the first screen gets to itself before the rows around it are composed. */
 private const val AHEAD_AFTER_FRAMES = 6
 
@@ -227,8 +217,7 @@ fun HomeScreen(
     val tops = remember(rows, scale) { rowTops(rows.map { it.style }, scale) }
     val topsNow by rememberUpdatedState(tops)
     val targetPx = with(density) { tops[activeRow.coerceIn(0, tops.size - 1)].dp.toPx() }
-    val scrollY = remember { Animatable(targetPx) }
-    LaunchedEffect(targetPx) { scrollY.animateTo(targetPx, Motion.springRow()) }
+    val scrollY = rememberRowScroll(targetPx)
 
     // ---- inactive-row dim (cards rest at alpha 0.72, 180 ms tween) ----------------------
     // Applied per ROW as a DstIn band over the card strip inside the rows layer below (which
@@ -245,8 +234,10 @@ fun HomeScreen(
             row.key in pending -> 1f // skeletons look like the first-load skeleton
             else -> DIM_ALPHA
         }
-        val a = rowDim.getOrPut(row.key) { Animatable(target) }
-        LaunchedEffect(row.key, target) { a.animateTo(target, tween(if (target == 0f) 110 else 180)) }
+        key(row.key) {
+            val a = rowDim.getOrPut(row.key) { Animatable(target) }
+            LaunchedEffect(row.key, target) { a.animateTo(target, tween(if (target == 0f) 110 else 180)) }
+        }
     }
 
     // ---- focus plumbing ---------------------------------------------------------------

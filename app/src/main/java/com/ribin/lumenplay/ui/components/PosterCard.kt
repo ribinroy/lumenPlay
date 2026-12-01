@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -293,7 +294,9 @@ private fun CardContent(
         var failed by remember(request) { mutableStateOf(request == null) }
         val reveal = animateFloatAsState(if (loaded) 1f else 0f, tween(Motion.T_REVEAL, easing = Motion.EaseOut), label = "reveal")
         val revealing by remember { derivedStateOf { reveal.value < 1f } }
-        onSettled(!revealing || failed)
+        // (reported after composition, not written during it; same frame — before layout / draw)
+        val settledNow = !revealing || failed
+        SideEffect { onSettled(settledNow) }
         if (revealing && !failed) SkeletonBlock(Modifier.fillMaxSize(), radius = 0.dp, tone = LumenColors.CardBase)
         if (failed) FallbackArt(item)
         if (request != null && loadArt) {

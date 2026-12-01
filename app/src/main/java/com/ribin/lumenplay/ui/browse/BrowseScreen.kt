@@ -59,6 +59,7 @@ import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.prefs.CardArt
+import com.ribin.lumenplay.ui.components.rememberRowScroll
 import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import androidx.compose.ui.unit.Dp
 import com.ribin.lumenplay.data.TitleIndex
@@ -90,7 +91,6 @@ import com.ribin.lumenplay.ui.nav.Routes
 import com.ribin.lumenplay.ui.theme.Grid
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
-import com.ribin.lumenplay.ui.theme.Motion
 import com.ribin.lumenplay.ui.components.requestWhenAttached
 import com.ribin.lumenplay.ui.components.refocusEachFrame
 import kotlinx.coroutines.delay
@@ -210,8 +210,7 @@ fun BrowseScreen(
 
     // ---- vertical motion: one Animatable read in graphicsLayer (no relayout) -----------
     val pitchPx = with(density) { g.pitch.toPx() }
-    val scrollY = remember(gen) { Animatable(activeRow * pitchPx) }
-    LaunchedEffect(activeRow, scrollY, pitchPx) { scrollY.animateTo(activeRow * pitchPx, Motion.springRow()) }
+    val scrollY = rememberRowScroll(activeRow * pitchPx, key = gen)
 
     // ---- focus plumbing -----------------------------------------------------------------
     val navFocus = remember { FocusRequester() }
