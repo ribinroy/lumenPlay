@@ -5,6 +5,7 @@
  * throws: a missing or unknown value falls back to the default (an int snaps to the nearest
  * choice), as on Android. Pure: unit-tested.
  */
+import type { ServerKind } from "./model";
 import type { Settings } from "./store";
 import { BROWSER_BUILD } from "./buildTarget";
 
@@ -74,12 +75,19 @@ const QUALITY_CAP: Record<string, [number | null, number | null]> = {
 /** Intro / credits / recap handling (SkipMode). */
 const SKIP_MODES: Array<[string, string]> = [["auto", "Skip automatically"], ["button", "Show skip button"], ["off", "Off"]];
 
+/** How LumenPlay may reach a server (ConnectionPolicy; relay = Plex only). */
+const CONNECTIONS: Array<[string, string]> = [["local", "Local network only"], ["remote", "Allow remote"], ["relay", "Allow remote + relay"]];
+
 export const P = {
   QUALITY_LOCAL: choice("playback.quality_local", "original", QUALITIES),
   QUALITY_REMOTE: choice("playback.quality_remote", "auto", QUALITIES),
   MAX_RESOLUTION: choice("playback.max_resolution", "auto", [["auto", "Match display"], ["2160", "4K"], ["1080", "1080p"], ["720", "720p"], ["480", "480p"]]),
   DIRECT_PLAY: bool("playback.direct_play", true),
+  DIRECT_STREAM: bool("playback.direct_stream", true),
   TRANSCODE: bool("playback.transcode", true),
+  PREFER_HEVC: bool("playback.prefer_hevc", false),
+  RESUME: choice("playback.resume", "ask", [["ask", "Ask"], ["resume", "Always resume"], ["start", "Always start over"]]),
+  PLAYBACK_STATS: bool("playback.stats_overlay", false),
   SEEK_BACK: { kind: "int", key: "playback.seek_back", def: 10, choices: [5, 10, 15, 30, 60], format: sec } as Pref,
   SEEK_FORWARD: { kind: "int", key: "playback.seek_forward", def: 30, choices: [10, 15, 30, 60, 90], format: sec } as Pref,
   AUTO_PLAY_NEXT: bool("playback.autoplay_next", true),
@@ -98,12 +106,20 @@ export const P = {
   SUB_BACKGROUND: choice("subs.background", "0", [["0", "None"], ["25", "25 %"], ["50", "50 %"], ["75", "75 %"], ["100", "Solid"]]),
   SUB_EDGE: choice("subs.edge", "shadow", [["none", "None"], ["outline", "Outline"], ["shadow", "Drop shadow"], ["raised", "Raised"], ["depressed", "Depressed"]]),
   SUB_BOLD: bool("subs.bold", false),
+  SUB_POSITION: choice("subs.position", "bottom", [["bottom", "Bottom"], ["raised", "Raised"], ["top", "Top"]]),
+  SUB_BURN_IN: choice("subs.burn_in", "auto", [["auto", "Auto"], ["image", "Image formats only"], ["complex", "All complex formats"], ["always", "Always"]]),
 
+  LIGHTWEIGHT: bool("display.lightweight", false),
   AMBIENT: bool("display.ambient", true),
   /** Browser build: real backdrop blur behind glass panels, sheets and see-through buttons. */
   BLUR: bool("display.blur", true),
   BACKDROPS: bool("display.backdrops", true),
+  CARD_ART: choice("display.card_art", "poster", [["poster", "Posters"], ["landscape", "Landscape"]]),
   CARD_SIZE: choice("display.card_size", "l", [["s", "S"], ["m", "M"], ["l", "L"], ["xl", "XL"], ["xxl", "XXL"]]),
+  WATCHED_BADGES: bool("display.watched_badges", true),
+  BLUR_UNWATCHED: bool("display.blur_unwatched", false),
+  HIDE_SUMMARIES: bool("display.hide_unwatched_summaries", false),
+  THEME_MUSIC: bool("display.theme_music", false),
   SHOW_CLOCK: bool("display.show_clock", true),
   CLOCK: choice("display.clock", "system", [["system", "Follow system"], ["12", "12-hour"], ["24", "24-hour"]]),
   SCREENSAVER: choice("display.screensaver", "5", [["off", "Off"], ["2", "After 2 minutes"], ["5", "After 5 minutes"], ["10", "After 10 minutes"]]),
@@ -112,17 +128,26 @@ export const P = {
   NEXT_UP_REWATCH: bool("home.next_up_rewatching", false),
   HIDE_WATCHED: bool("home.hide_watched", false),
   WATCHED_ANYWHERE: bool("home.watched_anywhere", true),
+  PROFILE_ON_LAUNCH: choice("home.profile_on_launch", "ask", [["ask", "Ask who's watching"], ["remember", "Remember last profile"]]),
 
   NAV_SOUND: bool("sound.nav", true),
   NAV_VOLUME: choice("sound.volume", "medium", [["low", "Low"], ["medium", "Medium"], ["high", "High"]]),
+
+  PLEX_CONNECTION: choice("servers.plex_connection", "remote", CONNECTIONS),
+  /** Jellyfin and Emby (no relay service). */
+  JELLYFIN_CONNECTION: choice("servers.jellyfin_connection", "remote", CONNECTIONS.filter((c) => c[0] !== "relay")),
+  /** Kept in Settings.syncProgress (it predates the catalogue). */
+  JELLYFIN_REPORT_PROGRESS: bool("servers.jellyfin_report_progress", true),
+  PREFERRED_SOURCE: choice("servers.preferred_source", "best", [["best", "Best version"], ["plex", "Plex"], ["jellyfin", "Jellyfin"]]),
 };
 
 type Value = boolean | string | number | string[];
 
 /** The stored value of [p] in [s], validated (else the default). */
 export function get(s: Settings, p: Pref): Value {
-  // two prefs predate the catalogue and keep their own Settings fields
+  // three prefs predate the catalogue and keep their own Settings fields
   if (p.key === P.CARD_SIZE.key && s.cardSize) return validChoice(p, s.cardSize);
+  if (p.key === P.JELLYFIN_REPORT_PROGRESS.key) return s.syncProgress !== false;
   const raw = s.prefs ? s.prefs[p.key] : undefined;
   switch (p.kind) {
     case "bool": return typeof raw === "boolean" ? raw : p.def;
@@ -154,6 +179,7 @@ export const getLangs = (s: Settings, p: Pref) => get(s, p) as string[];
 /** [s] with [p] set to [v] (a new object; the caller saves it). */
 export function withPref(s: Settings, p: Pref, v: Value): Settings {
   if (p.key === P.CARD_SIZE.key) return { ...s, cardSize: v as string };
+  if (p.key === P.JELLYFIN_REPORT_PROGRESS.key) return { ...s, syncProgress: v === true };
   const prefs: Record<string, unknown> = {};
   if (s.prefs) for (const k in s.prefs) prefs[k] = s.prefs[k];
   prefs[p.key] = v;
@@ -184,10 +210,15 @@ const st = (pref: Pref, title: string, summary?: string, enabledWhen?: (s: Setti
 export const ACTION_RESET_HOME_ROWS = "action.reset_home_rows";
 export const ACTION_RESET_SETTINGS = "action.reset_settings";
 export const ACTION_DIAGNOSTICS = "action.diagnostics";
-export const ACTION_SYNC = "servers.jellyfin_report_progress";
 export const ACTION_OPENSUBTITLES_KEY = "action.opensubtitles_key";
 export const ACTION_OPENSUBTITLES_LOGIN = "action.opensubtitles_login";
 export const ACTION_OPENSUBTITLES_REMOVE = "action.opensubtitles_remove";
+const PROFILES_HEADER = "profiles";
+/**
+ * Shown only with more than one profile (SettingsCatalog.PROFILE_ITEMS): the feature is
+ * invisible otherwise — and the web app has one profile per server, so it stays hidden for now.
+ */
+export const PROFILE_ITEMS: string[] = [`h.${PROFILES_HEADER}`, P.PROFILE_ON_LAUNCH.key];
 
 export const CATALOG: Record<string, Item[]> = {
   playback: [
@@ -197,7 +228,9 @@ export const CATALOG: Record<string, Item[]> = {
     st(P.MAX_RESOLUTION, "Maximum resolution"),
     hd("conversion", "Conversion"),
     st(P.DIRECT_PLAY, "Direct play", "Play files exactly as stored when the device can."),
+    st(P.DIRECT_STREAM, "Direct stream", "Let the server repackage without re-encoding."),
     st(P.TRANSCODE, "Allow conversion", "Let the server re-encode when nothing else plays."),
+    st(P.PREFER_HEVC, "Prefer HEVC when converting", "Smaller streams, needs a capable server.", (s) => getBool(s, P.TRANSCODE)),
     hd("episodes", "Episodes"),
     st(P.AUTO_PLAY_NEXT, "Play next episode automatically"),
     st(P.AUTO_PLAY_COUNTDOWN, "Next episode countdown", undefined, (s) => getBool(s, P.AUTO_PLAY_NEXT)),
@@ -205,8 +238,10 @@ export const CATALOG: Record<string, Item[]> = {
     st(P.SKIP_CREDITS, "Skip credits"),
     st(P.SKIP_RECAP, "Skip recap & preview", "Uses Jellyfin media segments when available."),
     hd("controls", "Controls"),
+    st(P.RESUME, "Resume", "What Play does on a partly watched title."),
     st(P.SEEK_BACK, "Skip back"),
     st(P.SEEK_FORWARD, "Skip forward"),
+    st(P.PLAYBACK_STATS, "Playback info overlay", "Codec, bitrate and dropped frames while playing."),
   ],
   audio: [
     hd("language", "Language"),
@@ -223,6 +258,9 @@ export const CATALOG: Record<string, Item[]> = {
     st(P.SUB_BACKGROUND, "Background"),
     st(P.SUB_EDGE, "Edge"),
     st(P.SUB_BOLD, "Bold text"),
+    st(P.SUB_POSITION, "Position"),
+    hd("burn", "Compatibility"),
+    st(P.SUB_BURN_IN, "Burn in subtitles", "Have the server draw subtitles into the video (PGS, VobSub, styled ASS)."),
     hd("online", "Online subtitles"),
     { type: "action", id: ACTION_OPENSUBTITLES_KEY, title: "OpenSubtitles API key", summary: "Player → Subtitles → Search online finds subtitles a file doesn't have. Optional: use your own key." },
     { type: "action", id: ACTION_OPENSUBTITLES_LOGIN, title: "OpenSubtitles sign-in", summary: "Optional — more downloads per day than without an account." },
@@ -233,14 +271,21 @@ export const CATALOG: Record<string, Item[]> = {
     st(P.NAV_VOLUME, "Volume", undefined, (s) => getBool(s, P.NAV_SOUND)),
   ],
   display: [
+    hd("perf", "Performance"),
+    st(P.LIGHTWEIGHT, "Lightweight mode", "Reduces animations and effects for smoother navigation on low-cost devices."),
     // browser build only: the TVs draw flat glass (no blur to switch)
-    ...(BROWSER_BUILD ? [hd("perf", "Performance"),
-      st(P.BLUR, "Background blur", "Frosted glass behind panels, sheets and see-through buttons. Turn it off on slower computers or phones.")] : []),
+    ...(BROWSER_BUILD ? [st(P.BLUR, "Background blur", "Frosted glass behind panels, sheets and see-through buttons. Turn it off on slower computers or phones.")] : []),
     hd("art", "Artwork"),
     st(P.AMBIENT, "Ambient background", "Tint the background with the focused title's colours."),
     st(P.BACKDROPS, "Backdrops", "Show background art on Details."),
+    st(P.CARD_ART, "Card artwork"),
     st(P.CARD_SIZE, "Card size", "Rows and grids. Bigger cards show fewer per row."),
+    st(P.WATCHED_BADGES, "Watched badges", "Checkmarks and unwatched counts on cards."),
+    hd("spoilers", "Spoilers"),
+    st(P.BLUR_UNWATCHED, "Blur unwatched episode images"),
+    st(P.HIDE_SUMMARIES, "Hide unwatched episode summaries"),
     hd("extras", "Extras"),
+    st(P.THEME_MUSIC, "Theme music", "Play a show's theme on its Details page."),
     st(P.SHOW_CLOCK, "Clock"),
     st(P.CLOCK, "Clock format", undefined, (s) => getBool(s, P.SHOW_CLOCK)),
     st(P.SCREENSAVER, "Screensaver", "Backdrops from your libraries with the clock when Home sits idle. Never during playback."),
@@ -252,11 +297,17 @@ export const CATALOG: Record<string, Item[]> = {
     st(P.HIDE_WATCHED, "Hide watched titles in library rows"),
     hd("watched", "Watched"),
     st(P.WATCHED_ANYWHERE, "Watched on any server counts as watched", "Watched on Plex, Jellyfin or here: it leaves Continue Watching and Up Next. Your servers aren't changed."),
+    hd(PROFILES_HEADER, "Profiles"),
+    st(P.PROFILE_ON_LAUNCH, "On launch", "With several people on your servers."),
   ],
   servers: [
     hd("sync", "Sync"),
-    { type: "action", id: ACTION_SYNC, title: "Jellyfin & Emby: sync progress & watched", summary: "Report playback position and watched state back to Jellyfin and Emby." },
+    st(P.JELLYFIN_REPORT_PROGRESS, "Jellyfin: sync progress & watched", "Report playback position and watched state back to Jellyfin."),
     { type: "locked", id: "locked.plex_writes", title: "Plex: sync progress & watched", value: "Read-only", summary: "LumenPlay reads Plex resume points but never writes to your Plex server." },
+    hd("conn", "Connections"),
+    st(P.PLEX_CONNECTION, "Plex connection"),
+    st(P.JELLYFIN_CONNECTION, "Jellyfin connection"),
+    st(P.PREFERRED_SOURCE, "Same title on both servers", "Which server plays a title that exists on both."),
   ],
   advanced: [
     hd("reset", "Reset"),
@@ -271,6 +322,50 @@ export const CATALOG: Record<string, Item[]> = {
 export function resetSettings(s: Settings): Settings {
   return { syncProgress: true, hidden: s.hidden, homeRows: s.homeRows, osAccount: s.osAccount };
 }
+
+// ── settings the player has yet to honour (accessors only: the wiring in player.ts / engine.ts
+//    is a follow-up — Android: PlayerViewModel, PlaybackDecider, SubtitleView) ─────────────────
+
+export type ResumeMode = "ask" | "resume" | "start";
+/** Playback → Resume: what Play does on a partly watched title (Android PlayerViewModel.loadItem). */
+export const resumeMode = (s: Settings): ResumeMode => getStr(s, P.RESUME) as ResumeMode;
+/** Subtitles → Position: where the player draws subtitles. */
+export const subtitlePosition = (s: Settings): "bottom" | "raised" | "top" => getStr(s, P.SUB_POSITION) as "bottom" | "raised" | "top";
+/** Subtitles → Burn in subtitles: when to ask the server to draw them into the video. */
+export const burnInPolicy = (s: Settings): "auto" | "image" | "complex" | "always" => getStr(s, P.SUB_BURN_IN) as "auto" | "image" | "complex" | "always";
+/** Servers → Same title on both servers: which version plays. */
+export const preferredSource = (s: Settings): "best" | "plex" | "jellyfin" => getStr(s, P.PREFERRED_SOURCE) as "best" | "plex" | "jellyfin";
+/** Playback → Direct stream (server remux without re-encoding). */
+export const allowDirectStream = (s: Settings): boolean => getBool(s, P.DIRECT_STREAM);
+/** Playback → Prefer HEVC when converting (only with conversion allowed). */
+export const preferHevc = (s: Settings): boolean => getBool(s, P.TRANSCODE) && getBool(s, P.PREFER_HEVC);
+/** Playback → Playback info overlay. */
+export const showPlaybackStats = (s: Settings): boolean => getBool(s, P.PLAYBACK_STATS);
+/** Display → Theme music (Details; needs the servers' theme-song endpoints in src/api). */
+export const themeMusic = (s: Settings): boolean => getBool(s, P.THEME_MUSIC);
+
+export type ConnectionPolicy = "local" | "remote" | "relay";
+/** Servers → Plex / Jellyfin connection (Emby follows Jellyfin's). */
+export const connectionPolicy = (s: Settings, kind: ServerKind): ConnectionPolicy =>
+  getStr(s, kind === "plex" ? P.PLEX_CONNECTION : P.JELLYFIN_CONNECTION) as ConnectionPolicy;
+/** Whether [url] of a [kind] server may be used under its connection policy ("local" = LAN addresses only). */
+export const connectionAllows = (s: Settings, kind: ServerKind, url: string): boolean =>
+  connectionPolicy(s, kind) !== "local" || isLanUrl(url);
+
+// ── cards (Display → Card artwork, Watched badges, Spoilers): set by applyLook, read by the cards ──
+
+export interface CardLook { landscape: boolean; watchedBadges: boolean; blurUnwatched: boolean; hideSummaries: boolean }
+export function cardLookOf(s: Settings): CardLook {
+  return {
+    landscape: getStr(s, P.CARD_ART) === "landscape",
+    watchedBadges: getBool(s, P.WATCHED_BADGES),
+    blurUnwatched: getBool(s, P.BLUR_UNWATCHED),
+    hideSummaries: getBool(s, P.HIDE_SUMMARIES),
+  };
+}
+let look: CardLook = { landscape: false, watchedBadges: true, blurUnwatched: false, hideSummaries: false };
+export function setCardLook(l: CardLook): void { look = l; }
+export function cardLook(): CardLook { return look; }
 
 // ── what the player uses ──────────────────────────────────────────────────────────────────
 
