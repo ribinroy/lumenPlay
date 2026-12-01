@@ -1,5 +1,8 @@
 package com.ribin.lumenplay.ui.screensaver
 
+import android.text.format.DateFormat
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import android.content.Context
 import android.os.SystemClock
@@ -31,8 +34,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -53,6 +62,9 @@ import com.ribin.lumenplay.core.library.ScreensaverPlaylist
 import com.ribin.lumenplay.core.library.ScreensaverSlide
 import com.ribin.lumenplay.core.library.ScreensaverTiming
 import com.ribin.lumenplay.core.prefs.ClockFormat
+import com.ribin.lumenplay.core.weather.Sky
+import com.ribin.lumenplay.data.WeatherSource
+import com.ribin.lumenplay.data.demo.DemoMode
 import com.ribin.lumenplay.ui.components.ArtworkResolver
 import com.ribin.lumenplay.ui.components.LocalArtwork
 import com.ribin.lumenplay.ui.components.Txt
@@ -61,7 +73,9 @@ import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
+import com.ribin.lumenplay.ui.theme.Motion
 import com.ribin.lumenplay.ui.theme.TextShadowSoft
+import java.text.SimpleDateFormat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -109,7 +123,7 @@ object Idle {
 @Composable
 fun BoxScope.ScreensaverHost(enabled: Boolean, onCovered: (Boolean) -> Unit) {
     val delayChoice = LocalAppSettings.current.display.screensaver
-    val idleMs = com.ribin.lumenplay.data.demo.DemoMode.screensaverMs
+    val idleMs = DemoMode.screensaverMs
         ?: ScreensaverTiming.idleMs(delayChoice, BuildConfig.SCREENSAVER_DEBUG_SECONDS)
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(enabled, idleMs, owner) {
@@ -178,7 +192,7 @@ private fun Screensaver() {
             val (slide, image) = cur
             val layer = Layer(slide, image, if (lightweight) KenBurnsMove.STILL else KenBurns.move(shownCount))
             // the outgoing slide's caption leaves first; the new one comes in after it (Caption)
-            layers.forEach { old -> launch { old.captionOut.animateTo(0f, tween(CAPTION_OUT_MS, easing = com.ribin.lumenplay.ui.theme.Motion.EaseIn)) } }
+            layers.forEach { old -> launch { old.captionOut.animateTo(0f, tween(CAPTION_OUT_MS, easing = Motion.EaseIn)) } }
             layers += layer
             launch {
                 layer.progress.animateTo(1f, tween((ScreensaverTiming.SLIDE_MS + ScreensaverTiming.CROSSFADE_MS).toInt(), easing = LinearEasing))
@@ -261,16 +275,16 @@ private fun CornerShade() {
  */
 @Composable
 private fun BoxScope.Caption(slide: ScreensaverSlide, out: Animatable<Float, *>) {
-    val light = com.ribin.lumenplay.ui.theme.LocalLightweight.current
+    val light = LocalLightweight.current
     val title = remember { Animatable(if (light) 1f else 0f) }
     val sub = remember { Animatable(if (light) 1f else 0f) }
     LaunchedEffect(Unit) {
         if (light) return@LaunchedEffect
         // after the previous caption has faded out (CAPTION_OUT_MS) — never two titles at once
         delay(CAPTION_OUT_MS + 250L)
-        launch { title.animateTo(1f, tween(800, easing = com.ribin.lumenplay.ui.theme.Motion.EaseOut)) }
+        launch { title.animateTo(1f, tween(800, easing = Motion.EaseOut)) }
         delay(140)
-        sub.animateTo(1f, tween(800, easing = com.ribin.lumenplay.ui.theme.Motion.EaseOut))
+        sub.animateTo(1f, tween(800, easing = Motion.EaseOut))
     }
     Column(Modifier.align(Alignment.BottomStart).padding(start = Grid.EdgeX, bottom = 44.dp).widthIn(max = 620.dp)) {
         Txt(
@@ -294,15 +308,15 @@ private fun BoxScope.ScreensaverClock() {
     var now by remember { mutableStateOf("") }
     LaunchedEffect(display.clock) {
         val fmt = when (display.clock) {
-            ClockFormat.SYSTEM -> android.text.format.DateFormat.getTimeFormat(ctx)
-            ClockFormat.H12 -> java.text.SimpleDateFormat("h:mm a", Locale.getDefault())
-            ClockFormat.H24 -> java.text.SimpleDateFormat("HH:mm", Locale.getDefault())
+            ClockFormat.SYSTEM -> DateFormat.getTimeFormat(ctx)
+            ClockFormat.H12 -> SimpleDateFormat("h:mm a", Locale.getDefault())
+            ClockFormat.H24 -> SimpleDateFormat("HH:mm", Locale.getDefault())
         }
         while (true) { now = fmt.format(Date()); delay(1000) }
     }
     // current weather under the time (refreshed while the screensaver is up; hidden if unknown)
-    val graph = (ctx.applicationContext as com.ribin.lumenplay.LumenPlayApp).graph
-    var weather by remember { mutableStateOf<com.ribin.lumenplay.data.WeatherSource.Reading?>(null) }
+    val graph = (ctx.applicationContext as LumenPlayApp).graph
+    var weather by remember { mutableStateOf<WeatherSource.Reading?>(null) }
     LaunchedEffect(Unit) {
         while (true) { graph.weather.current()?.let { weather = it }; delay(10 * 60_000L) }
     }
@@ -317,7 +331,7 @@ private fun BoxScope.ScreensaverClock() {
         )
         weather?.let { r ->
             val w = r.now
-            androidx.compose.foundation.layout.Row(
+            Row(
                 Modifier.padding(top = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -338,12 +352,12 @@ private fun BoxScope.ScreensaverClock() {
 
 /** Line weather icons (LumenTV's set): sun / moon, cloud, rain, snow. */
 @Composable
-private fun WeatherGlyph(sky: com.ribin.lumenplay.core.weather.Sky, isDay: Boolean, modifier: Modifier) {
-    androidx.compose.foundation.Canvas(modifier) {
+private fun WeatherGlyph(sky: Sky, isDay: Boolean, modifier: Modifier) {
+    Canvas(modifier) {
         val u = size.minDimension / 48f
-        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f * u, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+        val stroke = Stroke(width = 3f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
         fun cloud() {
-            val p = androidx.compose.ui.graphics.Path().apply {
+            val p = Path().apply {
                 moveTo(14f * u, 34f * u); lineTo(36f * u, 34f * u)
                 cubicTo(48f * u, 34f * u, 48f * u, 16f * u, 36f * u, 16f * u)
                 cubicTo(33f * u, 6f * u, 14f * u, 6f * u, 11f * u, 19f * u)
@@ -352,15 +366,15 @@ private fun WeatherGlyph(sky: com.ribin.lumenplay.core.weather.Sky, isDay: Boole
             drawPath(p, Color(0xFFDDE3EE), style = stroke)
         }
         when (sky) {
-            com.ribin.lumenplay.core.weather.Sky.CLEAR -> if (isDay) {
+            Sky.CLEAR -> if (isDay) {
                 val c = Offset(24f * u, 24f * u); val col = Color(0xFFFFD27A)
                 drawCircle(col, 8f * u, c, style = stroke)
                 for (k in 0 until 8) {
                     val a = Math.toRadians(k * 45.0); val dx = Math.cos(a).toFloat(); val dy = Math.sin(a).toFloat()
-                    drawLine(col, Offset(c.x + dx * 13f * u, c.y + dy * 13f * u), Offset(c.x + dx * 18f * u, c.y + dy * 18f * u), 3f * u, androidx.compose.ui.graphics.StrokeCap.Round)
+                    drawLine(col, Offset(c.x + dx * 13f * u, c.y + dy * 13f * u), Offset(c.x + dx * 18f * u, c.y + dy * 18f * u), 3f * u, StrokeCap.Round)
                 }
             } else {
-                val p = androidx.compose.ui.graphics.Path().apply {
+                val p = Path().apply {
                     moveTo(30f * u, 8f * u)
                     cubicTo(12f * u, 8f * u, 6f * u, 34f * u, 22f * u, 40f * u)
                     cubicTo(30f * u, 43f * u, 37f * u, 38f * u, 40f * u, 30f * u)
@@ -368,11 +382,11 @@ private fun WeatherGlyph(sky: com.ribin.lumenplay.core.weather.Sky, isDay: Boole
                 }
                 drawPath(p, Color(0xFFC9D3E6), style = stroke)
             }
-            com.ribin.lumenplay.core.weather.Sky.CLOUDS -> cloud()
-            com.ribin.lumenplay.core.weather.Sky.RAIN -> {
-                cloud(); for (x in listOf(17f, 25f, 33f)) drawLine(Color(0xFF8FB9FF), Offset(x * u, 39f * u), Offset((x - 2f) * u, 44f * u), 3f * u, androidx.compose.ui.graphics.StrokeCap.Round)
+            Sky.CLOUDS -> cloud()
+            Sky.RAIN -> {
+                cloud(); for (x in listOf(17f, 25f, 33f)) drawLine(Color(0xFF8FB9FF), Offset(x * u, 39f * u), Offset((x - 2f) * u, 44f * u), 3f * u, StrokeCap.Round)
             }
-            com.ribin.lumenplay.core.weather.Sky.SNOW -> {
+            Sky.SNOW -> {
                 cloud(); for (x in listOf(17f, 25f, 33f)) drawCircle(Color(0xFFEAF1FF), 2f * u, Offset(x * u, 42f * u))
             }
         }
@@ -380,13 +394,13 @@ private fun WeatherGlyph(sky: com.ribin.lumenplay.core.weather.Sky, isDay: Boole
 }
 
 /** Screensaver art: saturation ~60 % (greyed) and brightness ~82 % (a little darker), in one matrix. */
-private val SLIDE_FILTER: androidx.compose.ui.graphics.ColorFilter = run {
+private val SLIDE_FILTER: ColorFilter = run {
     val sat = 0.6f
     val bright = 0.82f
     // standard luminance-weighted saturation matrix, every row scaled by [bright]
     val lr = 0.2126f * (1 - sat); val lg = 0.7152f * (1 - sat); val lb = 0.0722f * (1 - sat)
-    androidx.compose.ui.graphics.ColorFilter.colorMatrix(
-        androidx.compose.ui.graphics.ColorMatrix(
+    ColorFilter.colorMatrix(
+        ColorMatrix(
             floatArrayOf(
                 (lr + sat) * bright, lg * bright, lb * bright, 0f, 0f,
                 lr * bright, (lg + sat) * bright, lb * bright, 0f, 0f,

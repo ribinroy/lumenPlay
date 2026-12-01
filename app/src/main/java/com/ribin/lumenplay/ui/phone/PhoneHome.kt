@@ -39,6 +39,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -50,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -104,7 +106,7 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
     val amb = rememberBackdrop()
     val page = rememberBackdrop()
     Box(Modifier.fillMaxSize().background(LumenColors.Bg)) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
+        CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
             Box(Modifier.fillMaxSize().backdropSource(page)) {
                 PhoneAmbient(tint, Modifier.backdropSource(amb))
                 Column(Modifier.fillMaxSize()) {
@@ -115,14 +117,14 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
                             selected?.key,
                             transitionSpec = {
                                 (fadeIn(tween(Motion.T_UI)) + slideInHorizontally(tween(260, easing = Motion.EaseOut)) { it / 16 }) togetherWith
-                                    fadeOut(tween(120))
+                                    fadeOut(tween(Motion.T_FAST))
                             },
                             label = "details",
                         ) { _ -> if (selected != null) DetailsBlock(selected, dims) { tint = it } }
                     }
                     // the rows scroll under the block; a short fade at the top edge (TV rows area mask)
-                    val list = androidx.compose.foundation.lazy.rememberLazyListState()
-                    ScrollToTopOnReselect(com.ribin.lumenplay.ui.components.NavTab.HOME) { list.animateScrollToItem(0) }
+                    val list = rememberLazyListState()
+                    ScrollToTopOnReselect(NavTab.HOME) { list.animateScrollToItem(0) }
                     LazyColumn(
                         state = list,
                         modifier = Modifier.weight(1f).fillMaxWidth()
@@ -131,7 +133,7 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
                                 drawContent()
                                 drawRect(
                                     Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = 18.dp.toPx()),
-                                    size = androidx.compose.ui.geometry.Size(size.width, 18.dp.toPx()), blendMode = BlendMode.DstIn,
+                                    size = Size(size.width, 18.dp.toPx()), blendMode = BlendMode.DstIn,
                                 )
                             },
                         contentPadding = PaddingValues(bottom = 16.dp + LocalTabBarSpace.current),
@@ -184,7 +186,7 @@ private fun DetailsBlock(t: MergedTitle, dims: Dims, onTint: (Color) -> Unit) {
             }
         }
         if (dims.heroOverview) i.overview?.takeIf { it.isNotBlank() }?.let {
-            Txt(it.replace('\n', ' '), PT.Overview, Modifier.padding(top = 6.dp), maxLines = 2)
+            Txt(it.replace('\n', ' '), PT.Overview, Modifier.fillMaxWidth().padding(top = 6.dp), maxLines = 2)
         }
     }
 }
@@ -232,7 +234,7 @@ private fun SkeletonRail(row: HomeRow, dims: Dims) {
             repeat(if (land) 2 else 4) {
                 Box(
                     Modifier.size(if (land) dims.landW else dims.posterW, if (land) dims.landH else dims.posterH)
-                        .background(Color(0x0FFFFFFF), RoundedCornerShape(14.dp)).border(1.dp, Color(0x0DFFFFFF), RoundedCornerShape(14.dp)),
+                        .background(LumenColors.Card, RoundedCornerShape(14.dp)).border(1.dp, Color(0x0DFFFFFF), RoundedCornerShape(14.dp)),
                 )
             }
         }

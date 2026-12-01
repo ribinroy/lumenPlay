@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.ui.phone
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,6 +35,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -85,10 +87,10 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit) {
     val amb = rememberBackdrop()
     val page = rememberBackdrop()
     Box(Modifier.fillMaxSize().background(LumenColors.Bg)) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
+        CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
             Box(Modifier.fillMaxSize().backdropSource(page)) {
                 PhoneAmbient(LumenColors.DefaultAmbient, Modifier.backdropSource(amb))
-                val list = androidx.compose.foundation.lazy.rememberLazyListState()
+                val list = rememberLazyListState()
                 ScrollToTopOnReselect(NavTab.SEARCH) { list.animateScrollToItem(0) }
                 LazyColumn(
                     state = list,
@@ -135,7 +137,7 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit) {
                         if (groups.episodes.isNotEmpty()) item(key = "episodes") { ResultRail("Episodes", servers, groups.episodes, CardStyle.LANDSCAPE, dims, open) }
                         if (person == null && groups.people.isNotEmpty()) item(key = "people") { People(groups.people, dims) { vm.commitRecent(); vm.openPerson(it) } }
                         if (groups.isEmpty && !ui.searching) item(key = "none") {
-                            Txt(if (person != null) "No titles found for ${person.name}." else "Nothing matches “${ui.query.trim()}”.", PT.Body, Modifier.padding(start = dims.gutter, top = 28.dp), maxLines = 2)
+                            Txt(if (person != null) "No titles found for ${person.name}" else "Nothing matches “${ui.query.trim()}”", PT.Body, Modifier.padding(start = dims.gutter, top = 28.dp), maxLines = 2)
                         }
                     }
                     if (ui.searching && person == null) item(key = "searching") {
@@ -168,12 +170,12 @@ private fun SearchField(query: String, onQuery: (String) -> Unit, onDone: () -> 
             Row(
                 Modifier.fillMaxWidth().height(TvScale.dp(42f))
                     .backdropBlur(shape)
-                    .background(Color(0x14FFFFFF), shape)
+                    .background(LumenColors.Fill, shape)
                     .border(if (focused) 2.dp else 1.dp, if (focused) LumenColors.Accent.copy(alpha = 0.7f) else LumenColors.Border, shape)
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                androidx.compose.foundation.Canvas(Modifier.size(20.dp)) { navIcon(NavTab.SEARCH, Color(0xFFAEB6C4)) }
+                Canvas(Modifier.size(20.dp)) { navIcon(NavTab.SEARCH, LumenColors.Muted) }
                 Box(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     if (query.isEmpty()) Txt("Movies, shows, people", LumenType.style(17.sp, FontWeight.Medium, Color(0x808A93A6)))
                     inner()
@@ -227,7 +229,7 @@ private fun People(people: List<PersonResult>, dims: Dims, onOpen: (PersonResult
                         ) {
                             Txt(p.name.take(1).uppercase(Locale.getDefault()), LumenType.style(24.sp, FontWeight.ExtraBold, Color(0x99FFFFFF)))
                             if (req != null) AsyncImage(req, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-                            Box(Modifier.matchParentSize().border(1.dp, Color(0x1AFFFFFF), CircleShape))
+                            Box(Modifier.matchParentSize().border(1.dp, LumenColors.Border, CircleShape))
                         }
                         val kinds = p.refs.map { it.server.kind }.distinct()
                         SourceBadges(kinds.first(), kinds.drop(1), Modifier.align(Alignment.TopEnd), size = 17.dp)

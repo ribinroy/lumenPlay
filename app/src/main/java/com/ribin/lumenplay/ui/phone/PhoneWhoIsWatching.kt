@@ -64,9 +64,11 @@ import com.ribin.lumenplay.ui.profiles.ProfileAvatar
 import com.ribin.lumenplay.ui.settings.connect.CodeTiles
 import com.ribin.lumenplay.ui.settings.connect.WaitingLine
 import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.ui.theme.LumenTokens
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
 import com.ribin.lumenplay.ui.theme.TextShadowSoft
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private sealed interface PStep {
@@ -169,7 +171,7 @@ private val AVATAR = 96.dp
 @Composable
 private fun Tile(profile: Profile, index: Int, active: Boolean, jellyfinServer: Server?, enabled: Boolean, onClick: () -> Unit) {
     val enter = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { kotlinx.coroutines.delay(60L + 40L * index); enter.animateTo(1f, tween(320, easing = Motion.EaseOut)) }
+    LaunchedEffect(Unit) { delay(60L + 40L * index); enter.animateTo(1f, tween(Motion.T_ENTER, easing = Motion.EaseOut)) }
     val density = LocalDensity.current
     Column(
         Modifier.width(112.dp)
@@ -239,9 +241,9 @@ private fun PadKey(label: String, onClick: () -> Unit) {
     val shape = RoundedCornerShape(TvScale.dp(10f))
     Box(
         Modifier.press(0.92f, onClick = onClick).size(84.dp, 52.dp)
-            .backdropBlur(shape).background(Color(0x14FFFFFF), shape).border(1.dp, LumenColors.Border, shape),
+            .backdropBlur(shape).background(LumenColors.Fill, shape).border(1.dp, LumenColors.Border, shape),
         contentAlignment = Alignment.Center,
-    ) { Txt(label, LumenType.style(if (label.length > 1) TvScale.sp(10.5f) else TvScale.sp(15f), FontWeight.Bold, Color(0xFFE6EAF2))) }
+    ) { Txt(label, LumenType.style(if (label.length > 1) TvScale.sp(10.5f) else TvScale.sp(15f), FontWeight.Bold, LumenTokens.Colors.Button)) }
 }
 
 /** Jellyfin Quick Connect for the profile's user (the sign-in's code tiles and waiting line). */

@@ -2,10 +2,13 @@ package com.ribin.lumenplay.ui.settings
 
 import android.app.ActivityManager
 import android.content.Context
+import android.hardware.display.DisplayManager
+import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.MediaCodecList
+import android.media.SoundPool
 import android.os.Build
 import android.view.Display
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
@@ -35,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.ribin.lumenplay.BuildConfig
 import com.ribin.lumenplay.R
 import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.playback.VideoDecoder
 import com.ribin.lumenplay.core.prefs.AppSettings
 import com.ribin.lumenplay.core.prefs.BoolPref
 import com.ribin.lumenplay.core.prefs.CardSize
@@ -51,6 +56,7 @@ import com.ribin.lumenplay.core.prefs.SettingsSection
 import com.ribin.lumenplay.core.prefs.SoundVolume
 import com.ribin.lumenplay.core.prefs.labelOf
 import com.ribin.lumenplay.ui.components.Txt
+import com.ribin.lumenplay.ui.player.engine.DeviceCapsProbe
 import com.ribin.lumenplay.ui.theme.LumenColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -349,7 +355,7 @@ private val LICENCES = listOf(
 // ------------------------------------------------------------------------------ sound preview
 
 /** Plays the nav chime at a given volume (Settings → Sound preview), independent of the gating. */
-class PreviewChime(private val pool: android.media.SoundPool, private val id: Int) {
+class PreviewChime(private val pool: SoundPool, private val id: Int) {
     fun play(v: SoundVolume) { runCatching { pool.play(id, v.gain, v.gain, 1, 0, 1f) } }
 }
 
@@ -357,14 +363,14 @@ class PreviewChime(private val pool: android.media.SoundPool, private val id: In
 fun rememberPreviewChime(): PreviewChime {
     val ctx = LocalContext.current
     val pool = remember {
-        android.media.SoundPool.Builder().setMaxStreams(2).setAudioAttributes(
-            android.media.AudioAttributes.Builder()
-                .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build(),
+        SoundPool.Builder().setMaxStreams(2).setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(),
         ).build()
     }
     val chime = remember { PreviewChime(pool, pool.load(ctx, R.raw.nav_move, 1)) }
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { pool.release() } }
+    DisposableEffect(Unit) { onDispose { pool.release() } }
     return chime
 }
 
@@ -382,15 +388,15 @@ suspend fun diagnostics(ctx: Context, vm: SettingsViewModel): List<Pair<String, 
         out += "Memory" to "${mi.totalMem / (1024 * 1024)} MB total · ${mi.availMem / (1024 * 1024)} MB free · app limit ${am.memoryClass} MB${if (am.isLowRamDevice) " · low-RAM device" else ""}"
     }
     runCatching {
-        val caps = com.ribin.lumenplay.ui.player.engine.DeviceCapsProbe.get(ctx)
+        val caps = DeviceCapsProbe.get(ctx)
         val best = caps.video.values.filter { it.codec in setOf("h264", "hevc", "av1", "vp9") }
-            .sortedWith(compareByDescending<com.ribin.lumenplay.core.playback.VideoDecoder> { it.maxWidth.toLong() * it.maxHeight }.thenBy { it.codec })
+            .sortedWith(compareByDescending<VideoDecoder> { it.maxWidth.toLong() * it.maxHeight }.thenBy { it.codec })
         if (best.isNotEmpty()) out += "Video decoding" to best.joinToString(" · ") { d ->
             "${com.ribin.lumenplay.core.playback.PlaybackDecider.label(d.codec)} ${if (d.maxHeight >= 2160) "4K" else "${d.maxHeight}p"}${if (d.tenBit) " 10-bit" else ""}"
         }
     }
     runCatching {
-        val dm = ctx.getSystemService(Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager
+        val dm = ctx.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         val d = dm.getDisplay(Display.DEFAULT_DISPLAY)
         val mode = d.mode
         // Android reports the menu layer's mode; TV sticks often draw menus at 1080p and send

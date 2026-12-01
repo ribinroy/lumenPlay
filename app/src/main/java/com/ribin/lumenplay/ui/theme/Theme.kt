@@ -1,6 +1,8 @@
 package com.ribin.lumenplay.ui.theme
 
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -12,6 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.ribin.lumenplay.R
+import com.ribin.lumenplay.core.prefs.AppSettings
 
 /** Colour tokens — generated from design/tokens.json (LumenTokens). */
 object LumenColors {
@@ -41,6 +44,9 @@ object LumenColors {
     val Rim = C.Rim
     val ProgressTrack = C.ProgressTrack
     val ScrimEnd = C.ScrimEnd
+    val Glass = C.Glass                 // white .04: glass panel / row base
+    val Fill = C.Fill                   // white .08: chip / divider fill
+    val Edge = C.Edge                   // white .14: sheet / control edge
     val ProgressBrush = Brush.horizontalGradient(listOf(AccentSoft, AccentDeep))
 }
 
@@ -99,7 +105,9 @@ object Motion {
     val EaseOut = LumenTokens.Easing.EaseOut
     val EaseIn = LumenTokens.Easing.EaseIn
     const val T_PRESS = LumenTokens.Duration.Press
+    const val T_QUICK = LumenTokens.Duration.Quick
     const val T_FAST = LumenTokens.Duration.Fast
+    const val T_FADE = LumenTokens.Duration.Fade
     const val T_DIM = LumenTokens.Duration.Dim
     const val T_UI = LumenTokens.Duration.Ui
     const val T_ENTER = LumenTokens.Duration.Enter
@@ -124,10 +132,10 @@ object Grid {
  * details / row cross-fades are shortened. Layout, focus rim, zoom-on-focus and navigation
  * are identical either way. Provided once at the app root (see LumenPlayRoot).
  */
-val LocalLightweight = androidx.compose.runtime.staticCompositionLocalOf { false }
+val LocalLightweight = staticCompositionLocalOf { false }
 
 /**
  * Every user preference (Settings), provided at the app root from the SettingsStore's hot
  * state. Dynamic local: only composables that read it recompose when a setting changes.
  */
-val LocalAppSettings = androidx.compose.runtime.compositionLocalOf { com.ribin.lumenplay.core.prefs.AppSettings.DEFAULT }
+val LocalAppSettings = compositionLocalOf { AppSettings.DEFAULT }

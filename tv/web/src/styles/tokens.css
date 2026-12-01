@@ -32,6 +32,9 @@
   --c-rim: rgba(255, 255, 255, .95);
   --c-progress-track: rgba(255, 255, 255, .22);
   --c-scrim-end: rgba(0, 0, 0, .9);
+  --c-glass: rgba(255, 255, 255, .04);
+  --c-fill: rgba(255, 255, 255, .08);
+  --c-edge: rgba(255, 255, 255, .14);
   /* text shadows (px on both: Compose Shadow offsets / blur are pixels, not dp) */
   --shadow-soft: 0 1px 10px rgba(0, 0, 0, .85);
   --shadow-title: 0 2px 18px rgba(0, 0, 0, .5);
@@ -55,7 +58,7 @@
   /* spacing */
   --s-canvas-w: 1920px; --s-canvas-h: 1080px; --s-edge-x: 96px; --s-header-top: 44px; --s-header-side: 72px; --s-card-gap: 24px;
   /* motion */
-  --d-press: .07s; --d-fast: .12s; --d-dim: .18s; --d-ui: .2s; --d-enter: .32s; --d-reveal: .45s; --d-ambient: 5.5s;
+  --d-press: .07s; --d-quick: .11s; --d-fast: .12s; --d-fade: .16s; --d-dim: .18s; --d-ui: .2s; --d-enter: .32s; --d-reveal: .45s; --d-ambient: 5.5s;
   --ease-out: cubic-bezier(.22, 1, .36, 1);
   --ease-in: cubic-bezier(.4, 0, 1, 1);
   --spring-focus-d: .26s; --spring-focus-e: cubic-bezier(.3, 1.3, .5, 1);

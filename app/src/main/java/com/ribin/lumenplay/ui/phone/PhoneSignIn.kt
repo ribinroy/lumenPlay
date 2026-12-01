@@ -2,6 +2,7 @@ package com.ribin.lumenplay.ui.phone
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -12,9 +13,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,19 +36,24 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -57,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ribin.lumenplay.R
 import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.data.demo.DemoMode
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.onboarding.OnboardingViewModel
 import com.ribin.lumenplay.ui.settings.MarkTile
@@ -71,6 +81,8 @@ import com.ribin.lumenplay.ui.settings.connect.SuccessMark
 import com.ribin.lumenplay.ui.settings.connect.TileSpec
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
+import com.ribin.lumenplay.ui.theme.Motion
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -89,7 +101,7 @@ private enum class Sheet { NONE, EMBY, JF_PASSWORD, JF_SERVERS, JF_ADDRESS }
 @Composable
 fun PhoneSignIn(onDone: () -> Unit) {
     // debug demo mode: fictional codes and server, nothing goes to plex.tv or the network
-    val model: SignInModel = if (com.ribin.lumenplay.data.demo.DemoMode.active) remember { DemoSignIn() }
+    val model: SignInModel = if (DemoMode.active) remember { DemoSignIn() }
     else { val vm: OnboardingViewModel = viewModel(); remember(vm) { VmSignIn(vm) } }
     PhoneSignIn(model, onDone)
 }
@@ -153,7 +165,7 @@ private fun PhoneSignIn(vm: SignInModel, onDone: () -> Unit) {
     var sheet by rememberSaveable { mutableStateOf(Sheet.NONE) }
     // phones: no on-screen Back; the system Back gesture leaves the code page (an open sheet
     // handles Back itself first)
-    androidx.activity.compose.BackHandler(enabled = vm.codes && sheet == Sheet.NONE) { vm.back() }
+    BackHandler(enabled = vm.codes && sheet == Sheet.NONE) { vm.back() }
     val plex by vm.plex.collectAsState()
     val jf by vm.jellyfin.collectAsState()
     val discovery by vm.discovery.collectAsState()
@@ -161,7 +173,7 @@ private fun PhoneSignIn(vm: SignInModel, onDone: () -> Unit) {
     val tint = when {
         jf is CodeState.Success || plex is CodeState.Success -> LumenColors.On
         // a deeper amber than the mark: the cover-scaled glow reads brighter on a tall phone than on the TV
-        else -> androidx.compose.ui.graphics.lerp(LumenColors.Plex, Color.Black, 0.35f)
+        else -> lerp(LumenColors.Plex, Color.Black, 0.35f)
     }
     // a password sign-in that worked closes its sheet (the pane shows the success)
     LaunchedEffect(jf) { if (jf is CodeState.Success && sheet == Sheet.JF_PASSWORD) sheet = Sheet.NONE }
@@ -169,10 +181,10 @@ private fun PhoneSignIn(vm: SignInModel, onDone: () -> Unit) {
     val amb = rememberBackdrop()
     val page = rememberBackdrop()
     Box(Modifier.fillMaxSize().background(LumenColors.Bg)) {
-      androidx.compose.runtime.CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
+      CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
        Box(Modifier.fillMaxSize().backdropSource(page)) {
         PhoneAmbient(tint, Modifier.backdropSource(amb))
-        AnimatedContent(vm.codes, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) }, label = "onbPage") { codes ->
+        AnimatedContent(vm.codes, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(Motion.T_FADE)) }, label = "onbPage") { codes ->
             if (!codes) Welcome(
                 onPick = { k -> if (k == ServerKind.EMBY) sheet = Sheet.EMBY else vm.startCodes() },
             ) else CodesPage(
@@ -190,8 +202,8 @@ private fun PhoneSignIn(vm: SignInModel, onDone: () -> Unit) {
         // fixed header: the logo over a fading band (the page scrolls under it)
         Box(
             Modifier.fillMaxWidth()
-                .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color(0xFA05070D), 0.7f to Color(0xD905070D), 1f to Color.Transparent))
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Top))
+                .background(Brush.verticalGradient(0f to Color(0xFA05070D), 0.7f to Color(0xD905070D), 1f to Color.Transparent))
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
                 .height(64.dp),
         ) {
             Image(
@@ -246,7 +258,7 @@ private fun OptCard(kind: ServerKind, title: String, text: String, onPick: (Serv
     Column(
         modifier
             .press(0.98f) { onPick(kind) }
-            .glass(TvScale.dp(16f), tintOf(kind), glowRadius = 150.dp, glowX = 0.78f, glowY = 34.dp, strength = 0.38f, base = Color(0x0FFFFFFF), under = Color(0xDB0B0E15))
+            .glass(TvScale.dp(16f), tintOf(kind), glowRadius = 150.dp, glowX = 0.78f, glowY = 34.dp, strength = 0.38f, base = LumenColors.Card, under = Color(0xDB0B0E15))
             .padding(TvScale.dp(16f)),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -318,8 +330,8 @@ private fun CodesPage(
         if (dims.landscape || dims.tablet) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { plexPane(Modifier.weight(1f)); jfPane(Modifier.weight(1f)) }
         else Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { plexPane(Modifier.fillMaxWidth()); jfPane(Modifier.fillMaxWidth()) }
         // the TV's button row (the primary one lit, as the TV focuses it)
-        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-        androidx.compose.foundation.layout.FlowRow(
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(
             Modifier.fillMaxWidth().padding(top = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -335,7 +347,7 @@ private fun CodesPage(
 }
 
 @Composable
-private fun Instr(text: androidx.compose.ui.text.AnnotatedString) {
+private fun Instr(text: AnnotatedString) {
     BasicText(text, Modifier.padding(top = 12.dp).widthIn(max = 440.dp), style = PT.Instr.copy(textAlign = TextAlign.Center))
 }
 
@@ -364,7 +376,7 @@ private fun Pane(
         }
         chip?.invoke()
         Box(Modifier.fillMaxWidth().heightIn(min = 150.dp).padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
-            AnimatedContent(st::class, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(120)) }, label = "pane") { _ ->
+            AnimatedContent(st::class, transitionSpec = { fadeIn(tween(Motion.T_UI)) togetherWith fadeOut(tween(Motion.T_FAST)) }, label = "pane") { _ ->
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     when (st) {
                         CodeState.Idle, CodeState.Loading -> Spinner(size = 26.dp)
@@ -379,7 +391,7 @@ private fun Pane(
                         }
                         is CodeState.Success -> SuccessMark(st, kind, 72.dp)
                         is CodeState.Error -> {
-                            Txt(st.message, PT.Body.copy(color = Color(0xFFFF8A80), textAlign = TextAlign.Center), maxLines = 4)
+                            Txt(st.message, PT.Body.copy(color = LumenColors.Danger, textAlign = TextAlign.Center), maxLines = 4)
                             if (st.retry) PillBtn("Try again", Modifier.padding(top = 14.dp), onClick = onRetry)
                         }
                     }
@@ -388,7 +400,7 @@ private fun Pane(
             }
         }
         if (st is CodeState.Code) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(LumenColors.Fill))
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Spinner(size = 14.dp)
                 Txt("Waiting for you to approve…", PT.Waiting, Modifier.padding(start = 10.dp).weight(1f))
@@ -401,8 +413,8 @@ private fun Pane(
 
 @Composable
 private fun ExpiresPhone(at: Long) {
-    val left by androidx.compose.runtime.produceState(((at - System.currentTimeMillis()) / 1000).coerceAtLeast(0), at) {
-        while (true) { value = ((at - System.currentTimeMillis()) / 1000).coerceAtLeast(0); kotlinx.coroutines.delay(1000) }
+    val left by produceState(((at - System.currentTimeMillis()) / 1000).coerceAtLeast(0), at) {
+        while (true) { value = ((at - System.currentTimeMillis()) / 1000).coerceAtLeast(0); delay(1000) }
     }
     Txt("expires ${left / 60}:${(left % 60).toString().padStart(2, '0')}", PT.Small)
 }
@@ -413,11 +425,11 @@ private fun ServerChip(d: Discovery, st: CodeState, onClick: () -> Unit) {
     val sel = d.servers.firstOrNull { it.url == d.selected }
     Row(
         Modifier.padding(top = 12.dp).fillMaxWidth().press(0.98f, onClick = onClick).height(TvScale.dp(32f))
-            .glass(TvScale.dp(10f), base = Color(0x0AFFFFFF)).padding(horizontal = 14.dp),
+            .glass(TvScale.dp(10f), base = LumenColors.Glass).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val ok = sel != null && st !is CodeState.Error
-        Box(Modifier.size(9.dp).background(if (ok) LumenColors.On else Color(0xFFE7B24A), CircleShape))
+        Box(Modifier.size(9.dp).background(if (ok) LumenColors.On else LumenColors.Wait, CircleShape))
         when {
             sel != null -> {
                 Txt(sel.name, PT.Button.copy(color = LumenColors.Text), Modifier.padding(start = 10.dp))
@@ -434,7 +446,7 @@ private fun ServerChip(d: Discovery, st: CodeState, onClick: () -> Unit) {
 private fun PickRow(s: ServerChoice, onClick: () -> Unit) {
     Row(
         Modifier.padding(top = 10.dp).fillMaxWidth().press(0.98f, onClick = onClick).heightIn(min = 52.dp)
-            .glass(14.dp, base = Color(0x0AFFFFFF)).padding(horizontal = 16.dp),
+            .glass(14.dp, base = LumenColors.Glass).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -490,7 +502,7 @@ private fun Sheets(
     var jBusy by remember { mutableStateOf(false) }
     PhoneSheet(sheet == Sheet.JF_PASSWORD, JellyfinPassword.TITLE, close) {
         if (selected != null) {
-            Row(Modifier.padding(top = 4.dp).fillMaxWidth().heightIn(min = 48.dp).glass(14.dp, base = Color(0x0AFFFFFF)).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(top = 4.dp).fillMaxWidth().heightIn(min = 48.dp).glass(14.dp, base = LumenColors.Glass).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 MarkTile(ServerKind.JELLYFIN, size = 28.dp)
                 Txt(selected.name, PT.Button.copy(color = LumenColors.Text, fontSize = 15.sp), Modifier.padding(start = 10.dp))
                 Txt(selected.address, PT.Small, Modifier.padding(start = 10.dp))

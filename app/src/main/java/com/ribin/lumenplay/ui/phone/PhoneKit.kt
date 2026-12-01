@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.ui.phone
 
 import android.app.Activity
+import android.content.pm.ActivityInfo
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -13,9 +14,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -34,22 +37,30 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.ui.components.AmbientGlow
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.theme.Grid
 import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.ui.theme.LumenTokens
 import com.ribin.lumenplay.ui.theme.LumenType
 
 /*
@@ -75,9 +86,9 @@ object TvScale {
 /** Phone type: the TV's LumenType sizes × [TvScale.TEXT] (headings capped for a narrow screen). */
 object PT {
     private fun s(tv: Float, w: FontWeight, c: Color, ls: Float = 0f, lh: Float = 0f) =
-        LumenType.style(TvScale.sp(tv), w, c, letterSpacing = (ls * TvScale.TEXT).sp, lineHeight = if (lh > 0f) TvScale.sp(lh) else androidx.compose.ui.unit.TextUnit.Unspecified)
+        LumenType.style(TvScale.sp(tv), w, c, letterSpacing = (ls * TvScale.TEXT).sp, lineHeight = if (lh > 0f) TvScale.sp(lh) else TextUnit.Unspecified)
     private fun f(size: Float, w: FontWeight, c: Color, ls: Float = 0f, lh: Float = 0f) =
-        LumenType.style(size.sp, w, c, letterSpacing = ls.sp, lineHeight = if (lh > 0f) lh.sp else androidx.compose.ui.unit.TextUnit.Unspecified)
+        LumenType.style(size.sp, w, c, letterSpacing = ls.sp, lineHeight = if (lh > 0f) lh.sp else TextUnit.Unspecified)
 
     // onboarding (TV: eyebrow 10, h1 ~40 — capped at 32 on a phone)
     val Eyebrow = s(10f, FontWeight.Bold, LumenColors.Accent, ls = 1.2f)
@@ -89,22 +100,22 @@ object PT {
     val OptText = s(10f, FontWeight.Medium, LumenColors.Muted, lh = 14.5f)
     val PaneTitle = s(14f, FontWeight.ExtraBold, LumenColors.Text)
     val PaneSub = s(9.5f, FontWeight.Medium, LumenColors.Muted2)
-    val Label = s(8.5f, FontWeight.Bold, Color(0xB3AEB6C4), ls = 1.4f)
+    val Label = s(8.5f, FontWeight.Bold, LumenTokens.Colors.Label, ls = 1.4f)
     val Instr = s(10.5f, FontWeight.Medium, LumenColors.Muted, lh = 15f)
     val Waiting = s(10f, FontWeight.Medium, LumenColors.Text2)
     val Small = s(9.5f, FontWeight.SemiBold, LumenColors.Muted2)
     /** TV `LumenType.Button` (13.5). */
-    val Button = s(12f, FontWeight.Bold, Color(0xFFE6EAF2))
+    val Button = s(12f, FontWeight.Bold, LumenTokens.Colors.Button)
     // Home / Details (TV LumenType)
     val RowHead = s(12.5f, FontWeight.Bold, LumenColors.Text, ls = 0.2f)
     val RowSub = s(11f, FontWeight.SemiBold, LumenColors.Muted)
     val Source = s(10f, FontWeight.Bold, LumenColors.Accent, ls = 1.2f)
     val HeroTitle = f(30f, FontWeight.ExtraBold, LumenColors.Text, ls = -0.4f, lh = 36f)
     val HeroMeta = s(11f, FontWeight.Medium, LumenColors.Muted)
-    val Overview = s(10.5f, FontWeight.Medium, Color(0xD1AEB6C4), lh = 15f)
+    val Overview = s(10.5f, FontWeight.Medium, LumenTokens.Colors.Overview, lh = 15f)
     val CardTitle = s(10.5f, FontWeight.Bold, LumenColors.Text)
-    val CardSub = s(8.5f, FontWeight.SemiBold, Color(0xB8FFFFFF))
-    val Chip = s(8.5f, FontWeight.Bold, Color(0xFFDDE3EE), ls = 0.5f)
+    val CardSub = s(8.5f, FontWeight.SemiBold, LumenTokens.Colors.CardSub)
+    val Chip = s(8.5f, FontWeight.Bold, LumenTokens.Colors.Chip, ls = 0.5f)
     val Nav = s(11f, FontWeight.SemiBold, LumenColors.Text2, ls = 0.1f)
 }
 
@@ -117,7 +128,7 @@ fun Modifier.press(scale: Float = 0.97f, enabled: Boolean = true, onClick: () ->
 }
 
 /** The thin white glass rim (CSS `inset 0 0 0 1.5px rgba(255,255,255,.1)`). */
-fun Modifier.rim(radius: Dp, color: Color = Color(0x1AFFFFFF), width: Dp = 1.5.dp): Modifier =
+fun Modifier.rim(radius: Dp, color: Color = LumenColors.Border, width: Dp = 1.5.dp): Modifier =
     this.border(width, color, RoundedCornerShape(radius))
 
 /** A server's tint (the cards' / panes' radial glow). */
@@ -184,23 +195,23 @@ fun PillBtn(
             .height(h)
             .then(
                 if (primary) Modifier.background(Color.White, shape)
-                else Modifier.backdropBlur(shape).background(Color(0x14FFFFFF), shape).border(1.dp, LumenColors.Border, shape),
+                else Modifier.backdropBlur(shape).background(LumenColors.Fill, shape).border(1.dp, LumenColors.Border, shape),
             )
             .graphicsLayer { alpha = if (enabled) 1f else 0.5f }
             // tighter than the TV's 18 dp: on a phone the TV padding left "Resume · time left" and
             // "From start" mostly padding
             .padding(horizontal = TvScale.dp(12f)),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+        horizontalArrangement = Arrangement.Center,
     ) {
-        leading?.let { it(); androidx.compose.foundation.layout.Spacer(Modifier.size(TvScale.dp(6f))) }
-        Txt(text, PT.Button.copy(color = when { primary -> LumenColors.OnLight; accent -> LumenColors.Accent; else -> Color(0xFFE6EAF2) }))
-        trailing?.let { androidx.compose.foundation.layout.Spacer(Modifier.size(TvScale.dp(5f))); it() }
+        leading?.let { it(); Spacer(Modifier.size(TvScale.dp(6f))) }
+        Txt(text, PT.Button.copy(color = when { primary -> LumenColors.OnLight; accent -> LumenColors.Accent; else -> LumenTokens.Colors.Button }))
+        trailing?.let { Spacer(Modifier.size(TvScale.dp(5f))); it() }
     }
 }
 
 /** The icon colour for content inside a [PillBtn]. */
-fun pillFg(primary: Boolean, accent: Boolean = false) = when { primary -> LumenColors.OnLight; accent -> LumenColors.Accent; else -> Color(0xFFE6EAF2) }
+fun pillFg(primary: Boolean, accent: Boolean = false) = when { primary -> LumenColors.OnLight; accent -> LumenColors.Accent; else -> LumenTokens.Colors.Button }
 
 /** Round glass icon button (Back): TV round-button size at phone scale, dark glass with the rim. */
 @Composable
@@ -208,7 +219,7 @@ fun CircleBtn(modifier: Modifier = Modifier, size: Dp = 44.dp, onClick: () -> Un
     Box(
         modifier.press(0.92f, onClick = onClick).size(size)
             .backdropBlur(CircleShape, 16.dp, LocalScreenBackdrop.current)
-            .background(Color(0x800A0D14), CircleShape).border(1.5.dp, Color(0x24FFFFFF), CircleShape),
+            .background(Color(0x800A0D14), CircleShape).border(1.5.dp, LumenColors.Edge, CircleShape),
         contentAlignment = Alignment.Center,
     ) { glyph() }
 }
@@ -222,7 +233,7 @@ fun GlyphIcon(g: Glyph, color: Color, modifier: Modifier = Modifier, size: Dp = 
         val u = this.size.width / 24f
         val st = Stroke(stroke.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
         fun line(vararg pts: Float) {
-            val p = androidx.compose.ui.graphics.Path()
+            val p = Path()
             p.moveTo(pts[0] * u, pts[1] * u)
             var i = 2
             while (i < pts.size) { p.lineTo(pts[i] * u, pts[i + 1] * u); i += 2 }
@@ -236,20 +247,20 @@ fun GlyphIcon(g: Glyph, color: Color, modifier: Modifier = Modifier, size: Dp = 
             Glyph.CHECK -> line(5f, 12.5f, 10f, 17.5f, 19f, 7f)
             Glyph.CLOSE -> { line(6f, 6f, 18f, 18f); line(18f, 6f, 6f, 18f) }
             Glyph.PLAY -> {
-                val p = androidx.compose.ui.graphics.Path().apply { moveTo(7f * u, 4.5f * u); lineTo(19.5f * u, 12f * u); lineTo(7f * u, 19.5f * u); close() }
+                val p = Path().apply { moveTo(7f * u, 4.5f * u); lineTo(19.5f * u, 12f * u); lineTo(7f * u, 19.5f * u); close() }
                 drawPath(p, color)
             }
             Glyph.PAUSE -> {
-                drawRoundRect(color, Offset(6f * u, 4.5f * u), androidx.compose.ui.geometry.Size(4f * u, 15f * u), CornerRadius(1.5f * u))
-                drawRoundRect(color, Offset(14f * u, 4.5f * u), androidx.compose.ui.geometry.Size(4f * u, 15f * u), CornerRadius(1.5f * u))
+                drawRoundRect(color, Offset(6f * u, 4.5f * u), Size(4f * u, 15f * u), CornerRadius(1.5f * u))
+                drawRoundRect(color, Offset(14f * u, 4.5f * u), Size(4f * u, 15f * u), CornerRadius(1.5f * u))
             }
             Glyph.REPLAY -> {
-                drawArc(color, -200f, 290f, false, topLeft = Offset(4f * u, 4f * u), size = androidx.compose.ui.geometry.Size(16f * u, 16f * u), style = st)
+                drawArc(color, -200f, 290f, false, topLeft = Offset(4f * u, 4f * u), size = Size(16f * u, 16f * u), style = st)
                 line(3.5f, 4.5f, 3.8f, 9.2f, 8.5f, 9f)
             }
             Glyph.BACK10, Glyph.FWD30 -> {
                 val back = g == Glyph.BACK10
-                drawArc(color, if (back) -230f else -130f, 320f, false, topLeft = Offset(3.5f * u, 3.5f * u), size = androidx.compose.ui.geometry.Size(17f * u, 17f * u), style = st)
+                drawArc(color, if (back) -230f else -130f, 320f, false, topLeft = Offset(3.5f * u, 3.5f * u), size = Size(17f * u, 17f * u), style = st)
                 if (back) line(4f, 3.5f, 4.3f, 8.2f, 9f, 8f) else line(20f, 3.5f, 19.7f, 8.2f, 15f, 8f)
             }
             Glyph.KEY -> {
@@ -257,7 +268,7 @@ fun GlyphIcon(g: Glyph, color: Color, modifier: Modifier = Modifier, size: Dp = 
                 line(12f, 12f, 20f, 12f, 20f, 15f); line(17f, 12f, 17f, 14.5f)
             }
             Glyph.MOON -> {
-                val p = androidx.compose.ui.graphics.Path().apply {
+                val p = Path().apply {
                     moveTo(19f * u, 14.5f * u)
                     cubicTo(14f * u, 16.5f * u, 8f * u, 12f * u, 10f * u, 5f * u)
                     cubicTo(5.5f * u, 6.5f * u, 3.5f * u, 12.5f * u, 7f * u, 16.5f * u)
@@ -268,7 +279,7 @@ fun GlyphIcon(g: Glyph, color: Color, modifier: Modifier = Modifier, size: Dp = 
             Glyph.ZOOM -> { line(4f, 9f, 4f, 4f, 9f, 4f); line(15f, 4f, 20f, 4f, 20f, 9f); line(20f, 15f, 20f, 20f, 15f, 20f); line(9f, 20f, 4f, 20f, 4f, 15f) }
             Glyph.AUDIO -> { line(6f, 9f, 6f, 15f); line(10f, 5f, 10f, 19f); line(14f, 8f, 14f, 16f); line(18f, 10.5f, 18f, 13.5f) }
             Glyph.SUBS -> {
-                drawRoundRect(color, Offset(3.5f * u, 5.5f * u), androidx.compose.ui.geometry.Size(17f * u, 13f * u), CornerRadius(3f * u), style = st)
+                drawRoundRect(color, Offset(3.5f * u, 5.5f * u), Size(17f * u, 13f * u), CornerRadius(3f * u), style = st)
                 line(7f, 13.5f, 11f, 13.5f); line(13f, 13.5f, 17f, 13.5f); line(7f, 10.5f, 15f, 10.5f)
             }
         }
@@ -287,7 +298,7 @@ fun PhoneAmbient(tint: Color, modifier: Modifier = Modifier) {
         val k = maxOf(maxWidth / Grid.W, maxHeight / Grid.H)
         Box(
             Modifier.requiredSize(Grid.W, Grid.H).graphicsLayer {
-                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                transformOrigin = TransformOrigin(0f, 0f)
                 scaleX = k; scaleY = k
                 // requiredSize centres the canvas box on an axis where it overflows: move it
                 // back to the top-left corner
@@ -324,14 +335,14 @@ object PhoneWindow {
 
     /** Immersive landscape for the player; [on] = false restores the browsing window. */
     fun player(activity: Activity, on: Boolean) {
-        val ctl = androidx.core.view.WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+        val ctl = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
         if (on) {
-            activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            ctl.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            ctl.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            ctl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            ctl.hide(WindowInsetsCompat.Type.systemBars())
         } else {
-            ctl.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-            activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            ctl.show(WindowInsetsCompat.Type.systemBars())
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
     }
 }

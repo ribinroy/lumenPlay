@@ -1,9 +1,19 @@
 package com.ribin.lumenplay.ui.player
 
+import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +34,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
+import com.ribin.lumenplay.BuildConfig
 import com.ribin.lumenplay.R
 import com.ribin.lumenplay.core.prefs.SubtitleEdge
 import com.ribin.lumenplay.core.prefs.SubtitlePosition
@@ -72,7 +83,7 @@ fun VideoSurface(state: VideoHostState) {
 @OptIn(UnstableApi::class)
 private class VideoHostView(context: Context) : FrameLayout(context), Player.Listener {
     private val playerView = (
-        if (com.ribin.lumenplay.BuildConfig.TEXTURE_VIDEO) android.view.LayoutInflater.from(context).inflate(R.layout.video_texture, null) as PlayerView
+        if (BuildConfig.TEXTURE_VIDEO) LayoutInflater.from(context).inflate(R.layout.video_texture, null) as PlayerView
         else PlayerView(context)
     ).apply {
         useController = false
@@ -116,16 +127,16 @@ private class VideoHostView(context: Context) : FrameLayout(context), Player.Lis
     }
 
     private var liftTarget = 0f
-    private var liftAnim: android.animation.ValueAnimator? = null
+    private var liftAnim: ValueAnimator? = null
 
     /** Raise bottom subtitles above the OSD panel ([f] = screen fraction), eased over 220 ms. */
     fun lift(f: Float) {
         if (f == liftTarget) return
         liftTarget = f
         liftAnim?.cancel()
-        liftAnim = android.animation.ValueAnimator.ofFloat(textCues.lift, f).apply {
+        liftAnim = ValueAnimator.ofFloat(textCues.lift, f).apply {
             duration = 220
-            interpolator = android.view.animation.DecelerateInterpolator()
+            interpolator = DecelerateInterpolator()
             addUpdateListener { a ->
                 val v = a.animatedValue as Float
                 textCues.lift = v
@@ -190,16 +201,16 @@ private const val BASE_TEXT_FRACTION = SubtitleView.DEFAULT_TEXT_SIZE_FRACTION *
  * colour, background, bold, edge style and position; cues with an explicit line position keep it.
  */
 @OptIn(UnstableApi::class)
-private class LumenCueView(context: Context) : android.view.View(context) {
+private class LumenCueView(context: Context) : View(context) {
     private var cues: List<Cue> = emptyList()
     private var settings = SubtitleSettings()
-    private val fill = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-    private val stroke = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        style = android.graphics.Paint.Style.STROKE
-        strokeJoin = android.graphics.Paint.Join.ROUND
+    private val fill = TextPaint(Paint.ANTI_ALIAS_FLAG)
+    private val stroke = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeJoin = Paint.Join.ROUND
     }
-    private val bg = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-    private val rect = android.graphics.RectF()
+    private val bg = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rect = RectF()
 
     /** Extra clearance at the bottom (screen fraction) while the OSD panel is up. */
     var lift = 0f
@@ -220,7 +231,7 @@ private class LumenCueView(context: Context) : android.view.View(context) {
         invalidate()
     }
 
-    override fun onDraw(canvas: android.graphics.Canvas) {
+    override fun onDraw(canvas: Canvas) {
         if (cues.isEmpty() || width == 0 || height == 0) return
         val s = settings
         val ts = height * BASE_TEXT_FRACTION * s.size.scale
@@ -250,8 +261,8 @@ private class LumenCueView(context: Context) : android.view.View(context) {
         // last cue at the bottom, earlier ones stacked above it
         for (cue in cues.asReversed()) {
             val text = cue.text ?: continue
-            val layout = android.text.StaticLayout.Builder.obtain(text, 0, text.length, fill, maxW)
-                .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+            val layout = StaticLayout.Builder.obtain(text, 0, text.length, fill, maxW)
+                .setAlignment(Layout.Alignment.ALIGN_CENTER)
                 .setLineSpacing(0f, 1.05f)
                 .setIncludePad(false)
                 .build()
@@ -274,8 +285,8 @@ private class LumenCueView(context: Context) : android.view.View(context) {
             }
             if (outline) {
                 // the same layout re-drawn with the stroke paint
-                val strokeLayout = android.text.StaticLayout.Builder.obtain(text, 0, text.length, stroke, maxW)
-                    .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+                val strokeLayout = StaticLayout.Builder.obtain(text, 0, text.length, stroke, maxW)
+                    .setAlignment(Layout.Alignment.ALIGN_CENTER)
                     .setLineSpacing(0f, 1.05f)
                     .setIncludePad(false)
                     .build()

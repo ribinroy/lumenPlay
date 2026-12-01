@@ -59,6 +59,7 @@ import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.prefs.CardArt
+import com.ribin.lumenplay.ui.components.rememberRowScroll
 import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import androidx.compose.ui.unit.Dp
 import com.ribin.lumenplay.data.TitleIndex
@@ -90,7 +91,9 @@ import com.ribin.lumenplay.ui.nav.Routes
 import com.ribin.lumenplay.ui.theme.Grid
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
-import com.ribin.lumenplay.ui.theme.Motion
+import com.ribin.lumenplay.ui.components.requestWhenAttached
+import com.ribin.lumenplay.ui.components.refocusEachFrame
+import kotlin.math.abs
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -208,8 +211,7 @@ fun BrowseScreen(
 
     // ---- vertical motion: one Animatable read in graphicsLayer (no relayout) -----------
     val pitchPx = with(density) { g.pitch.toPx() }
-    val scrollY = remember(gen) { Animatable(activeRow * pitchPx) }
-    LaunchedEffect(activeRow, scrollY, pitchPx) { scrollY.animateTo(activeRow * pitchPx, Motion.springRow()) }
+    val scrollY = rememberRowScroll(activeRow * pitchPx, key = gen)
 
     // ---- focus plumbing -----------------------------------------------------------------
     val navFocus = remember { FocusRequester() }
@@ -235,16 +237,11 @@ fun BrowseScreen(
     }
 
     suspend fun focusGrid(index: Int): Boolean {
-        repeat(20) {
-            withFrameNanos { }
-            if (gridHasFocus && focusedIndex == index) return true
-            val r = requesters[index]
-            if (r != null) runCatching { r.requestFocus() }
-        }
+        if (refocusEachFrame(20, { gridHasFocus && focusedIndex == index }) { requesters[index]?.requestFocus() }) return true
         if (gridHasFocus) return true
         // the wanted cell never became focusable: take the nearest cell that is composed, so a
         // key press is never swallowed (focus must not be left on the chips / nav)
-        val near = requesters.keys.filter { it <= titles.lastIndex }.sortedBy { kotlin.math.abs(it - index) }.take(24)
+        val near = requesters.keys.filter { it <= titles.lastIndex }.sortedBy { abs(it - index) }.take(24)
         for (i in near) {
             runCatching { requesters[i]?.requestFocus() }
             withFrameNanos { }
@@ -273,10 +270,7 @@ fun BrowseScreen(
     LaunchedEffect(titles.isEmpty(), gen) {
         if (menuFor != null || sheet != null) return@LaunchedEffect
         if (titles.isEmpty()) {
-            if (!headerHasFocus && !chipsHaveFocus) repeat(10) {
-                withFrameNanos { }
-                if (runCatching { navFocus.requestFocus() }.isSuccess) { navAutoFocused = true; return@LaunchedEffect }
-            }
+            if (!headerHasFocus && !chipsHaveFocus && navFocus.requestWhenAttached()) navAutoFocused = true
         } else if (!gridHasFocus && !chipsHaveFocus && (!headerHasFocus || navAutoFocused)) {
             if (focusGrid(focusedIndex.coerceAtMost(titles.lastIndex))) navAutoFocused = false
         }
@@ -308,7 +302,7 @@ fun BrowseScreen(
     LaunchedEffect(menuFor) { if (menuFor == null && vm.hasFocused && sheet == null) focusGrid(focusedIndex) }
     LaunchedEffect(sheet) {
         if (sheet == null) sheetFrom?.let { from ->
-            repeat(10) { withFrameNanos { }; if (runCatching { chipReq(from).requestFocus() }.isSuccess) return@LaunchedEffect }
+            chipReq(from).requestWhenAttached()
         }
     }
 

@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ribin.lumenplay.ui.theme.LumenColors
@@ -49,6 +50,6 @@ fun ProgressBar(progress: Float, width: Dp, modifier: Modifier = Modifier, anima
 
 /** "·" separator used in meta lines. */
 @Composable
-fun Dot(style: androidx.compose.ui.text.TextStyle = LumenType.Meta) {
+fun Dot(style: TextStyle = LumenType.Meta) {
     Txt("·", style.copy(color = style.color.copy(alpha = style.color.alpha * 0.6f)), Modifier.padding(horizontal = 6.dp))
 }

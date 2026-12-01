@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -80,7 +82,7 @@ fun PhoneBrowse(vm: BrowseViewModel, onOpen: (MediaItem) -> Unit) {
     val amb = rememberBackdrop()
     val page = rememberBackdrop()
     Box(Modifier.fillMaxSize().background(LumenColors.Bg)) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
+        CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
             Box(Modifier.fillMaxSize().backdropSource(page)) {
                 PhoneAmbient(LumenColors.DefaultAmbient, Modifier.backdropSource(amb))
                 BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -110,7 +112,7 @@ fun PhoneBrowse(vm: BrowseViewModel, onOpen: (MediaItem) -> Unit) {
                             )
                         }
                         if (ui.loading && ui.titles.isEmpty()) items(cols * 3) {
-                            Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(Color(0x0FFFFFFF), RoundedCornerShape(14.dp)))
+                            Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(LumenColors.Card, RoundedCornerShape(14.dp)))
                         }
                         if (ui.loading && ui.titles.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "more") {
                             Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { Spinner(size = 20.dp) }
@@ -118,10 +120,10 @@ fun PhoneBrowse(vm: BrowseViewModel, onOpen: (MediaItem) -> Unit) {
                         if (!ui.loading && ui.titles.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "empty") {
                             Txt(
                                 when {
-                                    ui.offline -> "Can't reach your servers right now."
-                                    ui.libraries.isEmpty() -> "No ${ui.kind.noun} libraries on your servers."
-                                    ui.genre != null -> "No ${ui.genre} ${ui.kind.noun} here."
-                                    else -> "Nothing here yet."
+                                    ui.offline -> "Can't reach your servers right now"
+                                    ui.libraries.isEmpty() -> "No ${ui.kind.noun} libraries on your servers"
+                                    ui.genre != null -> "No ${ui.genre} ${ui.kind.noun} here"
+                                    else -> "Nothing here yet"
                                 },
                                 PT.Body, Modifier.padding(vertical = 24.dp), maxLines = 2,
                             )
@@ -174,7 +176,7 @@ private fun Chips(ui: BrowseUiState, vm: BrowseViewModel, gutter: Dp, onSheet: (
                 val p = m.measure(c.copy(minWidth = w, maxWidth = w))
                 layout(c.maxWidth, p.height) { p.place(-g, 0) }
             }
-            .horizontalScroll(androidx.compose.foundation.rememberScrollState())
+            .horizontalScroll(rememberScrollState())
             .padding(horizontal = gutter),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -202,7 +204,7 @@ fun FilterPill(label: String, selected: Boolean = false, mark: ServerKind? = nul
     Row(
         Modifier.press(0.95f, onClick = onClick).height(TvScale.dp(30f))
             .backdropBlur(shape)
-            .background(if (selected) Color(0x268FB9FF) else Color(0x14FFFFFF), shape)
+            .background(if (selected) Color(0x268FB9FF) else LumenColors.Fill, shape)
             .border(1.dp, if (selected) Color(0x8C8FB9FF) else LumenColors.Border, shape)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,

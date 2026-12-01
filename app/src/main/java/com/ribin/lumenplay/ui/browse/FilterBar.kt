@@ -29,7 +29,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,6 +59,7 @@ import com.ribin.lumenplay.ui.components.isSelectKey
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
+import com.ribin.lumenplay.ui.components.requestWhenAttached
 
 /**
  * A filter / sort pill (§8 "pills"): glass at rest, accent-tinted when [selected]; focus →
@@ -158,7 +158,7 @@ fun BoxScope.OptionSheet(
     val scroll = remember { Animatable(scrollFor(focusedIdx)) }
     LaunchedEffect(focusedIdx) { scroll.animateTo(scrollFor(focusedIdx), Motion.springRow()) }
     LaunchedEffect(Unit) {
-        repeat(10) { withFrameNanos { }; if (runCatching { requesters[focusedIdx].requestFocus() }.isSuccess) return@LaunchedEffect }
+        requesters[focusedIdx].requestWhenAttached()
     }
     val appear = remember { Animatable(0f) }
     LaunchedEffect(Unit) { appear.animateTo(1f, tween(Motion.T_DIM)) }

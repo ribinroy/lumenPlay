@@ -32,12 +32,17 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.TextUnitType
 import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.prefs.DisplaySettings
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -115,7 +120,7 @@ internal fun slideAxis(t: Travel): Pair<Int, Int> {
 }
 
 /** One background thread for details text layout (layouts never race each other). */
-@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class)
 private val DetailsPrep = Dispatchers.Default.limitedParallelism(1)
 
 /** Max widths of the block's parts (mock `.details`): 600 wide, title 600, meta part 260, overview 520. */
@@ -141,7 +146,7 @@ private class PreparedDetails(
     val overview: TextLayoutResult?,
 ) {
     companion object {
-        fun of(t: MergedTitle, m: TextMeasurer, d: Density, display: com.ribin.lumenplay.core.prefs.DisplaySettings): PreparedDetails = with(d) {
+        fun of(t: MergedTitle, m: TextMeasurer, d: Density, display: DisplaySettings): PreparedDetails = with(d) {
             fun line(text: String, style: TextStyle, maxPx: Int) = m.measure(
                 text, style, overflow = TextOverflow.Ellipsis, softWrap = false, maxLines = 1,
                 constraints = Constraints(maxWidth = maxPx.coerceAtLeast(0)), density = d,
@@ -188,7 +193,7 @@ private class PreparedDetails(
     }
 }
 
-private val TimeLeftStyle = LumenType.style(11.sp, androidx.compose.ui.text.font.FontWeight.SemiBold, LumenType.Meta.color)
+private val TimeLeftStyle = LumenType.style(11.sp, FontWeight.SemiBold, LumenType.Meta.color)
 
 /** A pre-measured line: takes exactly its layout's size and draws it (as BasicText would). */
 @Composable
@@ -270,9 +275,9 @@ fun MetaLine(item: MediaItem, modifier: Modifier = Modifier) {
         }
         if (item.progress > 0f && !item.played) {
             ProgressBar(item.progress, 110.dp, Modifier.padding(start = 10.dp))
-            Format.timeLeft(item)?.let { Txt(it, LumenType.style(11.sp, androidx.compose.ui.text.font.FontWeight.SemiBold, LumenType.Meta.color), Modifier.padding(start = 9.dp)) }
+            Format.timeLeft(item)?.let { Txt(it, LumenType.style(11.sp, FontWeight.SemiBold, LumenType.Meta.color), Modifier.padding(start = 9.dp)) }
         }
     }
 }
 
-private val Int.sp get() = androidx.compose.ui.unit.TextUnit(this.toFloat(), androidx.compose.ui.unit.TextUnitType.Sp)
+private val Int.sp get() = TextUnit(this.toFloat(), TextUnitType.Sp)

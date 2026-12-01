@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.components
 
+import android.view.KeyEvent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,12 +41,13 @@ import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
+import kotlinx.coroutines.delay
 
 /** A short screen notice (e.g. a card-menu write the server refused); clears itself after 2.6 s. */
 @Composable
-fun rememberNotice(): androidx.compose.runtime.MutableState<String?> {
+fun rememberNotice(): MutableState<String?> {
     val notice = remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(notice.value) { if (notice.value != null) { kotlinx.coroutines.delay(2600); notice.value = null } }
+    LaunchedEffect(notice.value) { if (notice.value != null) { delay(2600); notice.value = null } }
     return notice
 }
 
@@ -122,11 +125,11 @@ private fun MenuRow(opt: MenuOption, modifier: Modifier, onUp: () -> Unit, onDow
                 val ev = e.nativeKeyEvent
                 when {
                     isSelectKey(ev.keyCode) -> keys.handle(ev, opt.action, opt.action)
-                    ev.action != android.view.KeyEvent.ACTION_DOWN -> false
-                    ev.keyCode == android.view.KeyEvent.KEYCODE_BACK -> { onBack(); true }
-                    ev.keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP -> { onUp(); true }
-                    ev.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN -> { onDown(); true }
-                    ev.keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT || ev.keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> true
+                    ev.action != KeyEvent.ACTION_DOWN -> false
+                    ev.keyCode == KeyEvent.KEYCODE_BACK -> { onBack(); true }
+                    ev.keyCode == KeyEvent.KEYCODE_DPAD_UP -> { onUp(); true }
+                    ev.keyCode == KeyEvent.KEYCODE_DPAD_DOWN -> { onDown(); true }
+                    ev.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || ev.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT -> true
                     else -> false
                 }
             }

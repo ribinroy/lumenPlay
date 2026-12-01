@@ -2,9 +2,11 @@ package com.ribin.lumenplay.ui.player
 
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -52,9 +54,9 @@ fun DrawScope.drawGlyph(g: PlayerGlyph, c: Color) {
         )
         // crescent: a disc with an offset disc cut out
         PlayerGlyph.MOON -> {
-            val disc = Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset(12f * s, 12.5f * s), 8.5f * s)) }
-            val cut = Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset(17.5f * s, 7.5f * s), 7f * s)) }
-            drawPath(Path.combine(androidx.compose.ui.graphics.PathOperation.Difference, disc, cut), c)
+            val disc = Path().apply { addOval(Rect(Offset(12f * s, 12.5f * s), 8.5f * s)) }
+            val cut = Path().apply { addOval(Rect(Offset(17.5f * s, 7.5f * s), 7f * s)) }
+            drawPath(Path.combine(PathOperation.Difference, disc, cut), c)
         }
         // circle c(10.5,10.5) r6.5 + "M15.5 15.5l4.5 4.5"
         PlayerGlyph.SEARCH -> {
