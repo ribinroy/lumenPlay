@@ -27,6 +27,10 @@ if (BROWSER) {
 const TEST = !!process.env.VITEST;
 const OPENSUBTITLES_KEY = BROWSER || TEST ? "" : process.env.OPENSUBTITLES_API_KEY ?? process.env.VITE_OPENSUBTITLES_API_KEY ?? "";
 
+// The web app's version lives only in package.json (the release workflow sets it from the git
+// tag): app.ts gets it here, the webOS / Tizen manifests from tv/scripts/package.mjs.
+const VERSION: string = JSON.parse(readFileSync(fileURLToPath(new URL("./package.json", import.meta.url)), "utf8")).version;
+
 function localPropertiesKey(): string | undefined {
   const f = fileURLToPath(new URL("../../local.properties", import.meta.url));
   if (!existsSync(f)) return undefined;
@@ -118,6 +122,7 @@ export default defineConfig({
   plugins: BROWSER ? [browserPage()] : [classicScript(), browserOnlyStubs()],
   define: {
     __LP_BROWSER__: JSON.stringify(BROWSER),
+    __LP_VERSION__: JSON.stringify(VERSION),
     __LP_TEST__: JSON.stringify(TEST), // browser-only code paths that tests cover too (buildTarget.ts BROWSER_OR_TEST)
     __LP_OPENSUBTITLES_KEY__: JSON.stringify(OPENSUBTITLES_KEY),
     // the player's built-in key (opensubtitles.ts); "" in the browser build (see the guard above)

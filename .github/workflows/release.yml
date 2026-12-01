@@ -176,10 +176,11 @@ jobs:
         # CLI's postinstall only chmods its own config files (ares-package works without it).
         run: |
           npm ci --ignore-scripts
+          # the TV app's version follows the tag: package.json is its one source (the app's
+          # VERSION via vite.config.ts, appinfo.json via scripts/package.mjs)
+          npm version "$VERSION_NAME" --no-git-tag-version --allow-same-version
           npm test
           npm run build
-          # the TV app's version follows the tag
-          node -e 'const fs=require("fs"),f="../lg-webos/appinfo.json",a=JSON.parse(fs.readFileSync(f,"utf8"));a.version=process.env.VERSION_NAME;fs.writeFileSync(f,JSON.stringify(a,null,2)+"\n")'
           # LG's packager, pinned (not a dependency of the app itself)
           npm install --ignore-scripts --no-save --no-package-lock @webos-tools/cli@3.2.6
           PATH="$PWD/node_modules/.bin:$PATH" node ../scripts/package.mjs webos
