@@ -18,7 +18,8 @@ import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { artUrl } from "../demo";
 import { loadHome, loadOptions, sourcesFor } from "../homeLoad";
 import { isMobile, whenNear } from "../mobile/kit";
-import { applyHomeRows, BUILT_IN, enabledKeys, type RowSetting } from "../homeRows";
+import { applyHomeRows, BUILT_IN, enabledKeys, K, type RowSetting } from "../homeRows";
+import { cardLook, spoilerArt, summaryHidden } from "../prefs";
 import { dedupeKey, inLibrary, NOT_IN_LIBRARY, onAServer, type Row } from "../library";
 import { KIND_LABEL, progress, type MediaItem, type ServerKind } from "../model";
 import type { Action } from "../platform";
@@ -98,7 +99,7 @@ export function homeScreen(app: App): Screen {
     else showDetails(hit.item, travel);
     if (colorTimer) clearTimeout(colorTimer);
     colorTimer = setTimeout(() => {
-      const art = cardArt(hit.item, hit.view.row.style === "landscape");
+      const art = cardArt(hit.item, rowLandscape(hit.view.row));
       void dominantColor(hit.item.key, artUrl(art, hit.view.cards[hit.i].offsetWidth * 1.1, hit.view.cards[hit.i].offsetHeight * 1.1), hit.item, app).then((c) => { if (focus.element === f) ambient.set(c); });
     }, 120);
   }
@@ -193,16 +194,19 @@ export function homeScreen(app: App): Screen {
   let nextTop = 0;
   /** Cards on screen, by what they show: a refresh reuses a card whose content didn't change. */
   let reuse: Record<string, HTMLElement> = {};
+  /** The Display → card settings the rows on screen were drawn with. */
+  let shownLook = "";
   const cardSig = (rowId: string, it: MediaItem, land: boolean, w: number, hh: number) =>
     [rowId, it.key, land ? 1 : 0, w, hh, it.title, it.seriesTitle, it.positionMs, it.durationMs, it.played ? 1 : 0, it.unwatched,
-      (it.alsoOn ?? []).join(","), cardArt(it, land), isNew(it) ? 1 : 0].join("|");
+      (it.alsoOn ?? []).join(","), cardArt(it, land), isNew(it) ? 1 : 0, cardLook().watchedBadges ? 1 : 0, spoilerArt(it, land) ? 1 : 0].join("|");
 
   /** Mobile mode: lazy-art observers of the rows on screen (dropped on a re-render). */
   let unobserve: Array<() => void> = [];
   function render(): void {
+    shownLook = lookKey();
     if (BROWSER_BUILD) { unobserve.forEach((u) => u()); unobserve = []; }
     reuse = {};
-    items.forEach((v, c) => { reuse[cardSig(v.view.row.id, v.item, v.view.row.style === "landscape" || v.view.row.id === "continue_watching" || v.view.row.id === "up_next", v.view.widths[v.i], v.view.shownH)] = c; });
+    items.forEach((v, c) => { reuse[cardSig(v.view.row.id, v.item, rowLandscape(v.view.row), v.view.widths[v.i], v.view.shownH)] = c; });
     items.clear();
     clear(rowsInner);
     views = [];
@@ -228,7 +232,7 @@ export function homeScreen(app: App): Screen {
   function addRow(row: Row): void {
     const y = nextTop;
     const index = views.length;
-    const land = row.style === "landscape" || row.id === "continue_watching" || row.id === "up_next";
+    const land = rowLandscape(row);
     const cardH = (land ? LAND_H : PORT_H) * scale;
     const cardW = Math.round(cardH * (land ? 16 / 9 : 2 / 3) * 10) / 10;
     // As on Android: the carousel's paddings leave the cards 2 dp less height than their
@@ -291,7 +295,7 @@ export function homeScreen(app: App): Screen {
     if (progressive && sameRows(final, rows)) return;
     // a refresh (back from Movies / Details / the player) that found nothing new leaves the rows
     // on screen as they are: no rebuild, so no artwork flashing back in
-    if (!progressive && sameHome(final, rows)) return;
+    if (!progressive && sameHome(final, rows) && lookKey() === shownLook) return; // (a Display setting changed: rebuild)
     const cur = focus.element ? items.get(focus.element) : undefined;
     const before = cur ? { key: cur.item.key, row: cur.view.row.id } : undefined;
     keepFocus = keepFocus || (progressive && !!before);
@@ -447,14 +451,39 @@ export function card(item: MediaItem, row: string, land: boolean, w: number, hh:
     art, h("div", { class: "pc-scrim" }));
   // ask for the zoomed on-screen size, so the 1.1× card stays sharp
   const src = artUrl(cardArt(item, land), w * 1.1, hh * 1.1);
+  if (spoilerArt(item, land)) c.classList.add("pc-spoiler"); // Display → Blur unwatched episode images (styles.css)
   if (src && deferArt) c.setAttribute("data-art", src);
   else if (src) revealArt(art, src);
   if (isNew(item)) c.appendChild(h("div", { class: "pc-new", text: "NEW" }));
+  else if (cardLook().watchedBadges) { const b = watchedBadge(item); if (b) c.appendChild(b); }
   c.appendChild(h("div", { class: "pc-text" }, h("b", { text: cardTitle(item) }), sub(item, land) ? h("span", { text: sub(item, land) }) : null));
   c.appendChild(sourceBadges(item.kind, item.alsoOn ?? []));
   const p = progress(item);
   if (p > 0) c.appendChild(h("div", { class: "pc-clip" }, h("div", { class: "pc-bar" }, h("i", { style: `width:${(p * 100).toFixed(2)}%` }))));
   return c;
+}
+
+/**
+ * Display → Watched badges (Marks.kt WatchedBadge): a show's unwatched count, or a tick over the
+ * mark of the server it was watched on. Null when there is nothing to badge.
+ */
+export function watchedBadge(item: MediaItem): HTMLElement | null {
+  const n = item.unwatched ?? 0;
+  if (!item.played && n > 0) return h("div", { class: "pc-unwatched", text: n > 99 ? "99+" : String(n) });
+  if (!item.played) return null;
+  const tick = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  tick.setAttribute("viewBox", "0 0 26 26");
+  tick.setAttribute("class", "pc-tick");
+  tick.innerHTML = '<path d="M7 13.5L11.4 17.7L19.2 8.8"/>';
+  return h("div", { class: "pc-watched" }, tick, serverGlyph(item.kind, "pc-watched-mark"));
+}
+
+const lookKey = (): string => { const l = cardLook(); return [l.landscape, l.watchedBadges, l.blurUnwatched, l.hideSummaries].join(); };
+
+/** Library rows (not Continue Watching / Up Next) follow Display → Card artwork (HomeScreen.displayRows). */
+export function rowLandscape(row: Pick<Row, "id" | "style">): boolean {
+  if (row.style === "landscape" || row.id === K.CONTINUE || row.id === K.UP_NEXT) return true;
+  return cardLook().landscape;
 }
 
 /** A card made with deferred artwork starts loading it. */
@@ -555,7 +584,8 @@ export function detailsContent(item: MediaItem): HTMLElement {
     const tl = timeLeft(item);
     if (tl) meta.appendChild(h("span", { class: "left", text: tl }));
   }
-  const overview = (item.overview ?? "").replace(/\n/g, " ").trim();
+  // Display → Hide unwatched episode summaries (Format.summaryHidden)
+  const overview = summaryHidden(item) ? "" : (item.overview ?? "").replace(/\n/g, " ").trim();
   return h("div", { class: "details-content" }, src,
     h("div", { class: "hero-title", text: cardTitle(item) }), meta,
     overview ? h("div", { class: "hero-text", text: overview }) : null);

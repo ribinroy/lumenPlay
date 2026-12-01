@@ -367,6 +367,14 @@ let look: CardLook = { landscape: false, watchedBadges: true, blurUnwatched: fal
 export function setCardLook(l: CardLook): void { look = l; }
 export function cardLook(): CardLook { return look; }
 
+type Seen = { type: string; played?: boolean; positionMs?: number };
+/** An episode not watched and not started — what the spoiler switches hide. */
+const unseenEpisode = (i: Seen): boolean => i.type === "episode" && !i.played && !((i.positionMs ?? 0) > 0);
+/** Display → Hide unwatched episode summaries (Format.summaryHidden). */
+export const summaryHidden = (i: Seen, l: CardLook = look): boolean => l.hideSummaries && unseenEpisode(i);
+/** Display → Blur unwatched episode images: a landscape card of an unseen episode (PosterCard spoiler). */
+export const spoilerArt = (i: Seen, land: boolean, l: CardLook = look): boolean => l.blurUnwatched && land && unseenEpisode(i);
+
 // ── what the player uses ──────────────────────────────────────────────────────────────────
 
 /** Streaming caps for a server conversion (the lower of the quality and resolution caps). */

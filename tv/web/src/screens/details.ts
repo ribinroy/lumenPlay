@@ -18,7 +18,8 @@ import { openCardMenu, type CardMenu } from "../ui/cardMenu";
 import { Focus } from "../ui/focus";
 import { holdOk } from "../ui/hold";
 import { optionSheet, type OptionSheet } from "../ui/optionSheet";
-import { runtime, timeLeft } from "./home";
+import { runtime, timeLeft, watchedBadge } from "./home";
+import { cardLook, spoilerArt, summaryHidden } from "../prefs";
 import { inLibrary, NOT_IN_LIBRARY } from "../library";
 import { playerScreen } from "./player";
 
@@ -106,7 +107,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
     text.appendChild(src);
     text.appendChild(titleBlock(item));
     text.appendChild(meta(item));
-    const ov = (item.overview ?? "").trim();
+    const ov = summaryHidden(item) ? "" : (item.overview ?? "").trim(); // Display → Hide unwatched episode summaries
     if (ov) {
       const o = h("div", { class: "det-overview", text: ov });
       // mobile: a tap shows the whole overview (clamped to a few lines)
@@ -181,6 +182,8 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
         art, h("div", { class: "pc-scrim" }),
         h("div", { class: "pc-text" }, h("b", { text: e.title || episodeCode(e) }), h("span", { text: [episodeCode(e), runtime(e.durationMs)].filter(Boolean).join(" · ") })));
       if (progress(e) > 0) c.appendChild(h("div", { class: "pc-clip" }, h("div", { class: "pc-bar" }, h("i", { style: `width:${(progress(e) * 100).toFixed(2)}%` }))));
+      if (cardLook().watchedBadges) { const b = watchedBadge(e); if (b) c.appendChild(b); }
+      if (spoilerArt(e, true)) c.classList.add("pc-spoiler"); // Display → Blur unwatched episode images (styles.css)
       const src = artUrl(e.still ?? e.thumb ?? e.backdrop, w * 1.1, hh * 1.1);
       if (src) revealArt(art, src);
       handlers.set(c, () => play(e, (e.positionMs ?? 0) > 0 && !e.played ? e.positionMs ?? 0 : 0));
