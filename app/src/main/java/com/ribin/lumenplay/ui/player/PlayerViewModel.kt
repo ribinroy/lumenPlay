@@ -196,6 +196,13 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     private var everPlayed = false
     private var lastResumeAt = 0L
     private var savedPosMs = 0L
+    /**
+     * A seek made while no stream is open (restoring after background, a reconnect, a reload):
+     * the open in flight starts here instead of at its own position. Without it the seek was
+     * silently dropped while the OSD (settleMs) already showed the target, and the restore
+     * landed at the old position.
+     */
+    private var pendingSeekMs: Long? = null
     private var ticker: Job? = null
     private var noticeSeq = 0
 
@@ -227,6 +234,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         loadingId = id
         loadingPos = routePos
         loadingMode = resumeMode
+        pendingSeekMs = null // a seek on the previous title never carries over
         cancelPrepared()
         _ui.update { it.copy(phase = PlayerPhase.LOADING, buffering = true, error = null, upNext = null, skip = null, firstFrame = false) }
         val fromServer = r.load(s, id).getOrElse { return fail("Couldn't load this title from ${s.server.name}.") }
@@ -445,15 +453,28 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     }
 
     private suspend fun startAttempt(mediaPosMs: Long, playWhenReady: Boolean, reconnecting: Boolean = false) {
+        opensInFlight++
+        try {
+            openStream(mediaPosMs, playWhenReady, reconnecting)
+        } finally {
+            opensInFlight--
+        }
+    }
+
+    /** Opens currently resolving a stream (seeks made meanwhile go to [pendingSeekMs]). */
+    private var opensInFlight = 0
+
+    private suspend fun openStream(mediaPosMs: Long, playWhenReady: Boolean, reconnecting: Boolean) {
         val s = session ?: return
         val r = repo ?: return
         val it0 = item ?: return
         val src = source ?: return
         _ui.update { it.copy(buffering = true) }
+        var posMs = pendingSeekMs ?: mediaPosMs
         while (attemptIndex < attempts.size) {
             val attempt = attempts[attemptIndex]
             val sid = newId()
-            val req = StreamRequest(it0, src, attempt, audio, subtitle, mediaPosMs, sid, isLocal())
+            val req = StreamRequest(it0, src, attempt, audio, subtitle, posMs, sid, isLocal())
             val pre = r.preflight(s, req)
             val built = pre.mapCatching { r.stream(s, req) }
             val sp = built.getOrNull()
@@ -461,7 +482,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
                 // server unreachable while reconnecting: wait and try the same plan again
                 val err = built.exceptionOrNull()
                 if (reconnecting && err !is ServerRefusedException && com.ribin.lumenplay.core.playback.NetworkRetry.isTransient(null, err)) {
-                    reconnect(mediaPosMs, playWhenReady)
+                    reconnect(posMs, playWhenReady)
                     return
                 }
                 lastFailure = built.exceptionOrNull()?.let(::friendly)
@@ -469,18 +490,31 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
                 attemptIndex++
                 continue
             }
+            // the user seeked while this stream was being resolved: a stream that starts at a
+            // server-side offset must be asked for again at the new position; others just open there
+            val seekTo = pendingSeekMs
+            if (seekTo != null && seekTo != posMs) {
+                if (BuildConfig.DEV_LOGS) Log.i(TAG, "seek ${posMs}ms → ${seekTo}ms arrived while opening (${sp.method}${if (sp.seekByRestart) ", re-resolving" else ""})")
+                posMs = seekTo
+                if (sp.seekByRestart) {
+                    // same attempt, new start position (end the server transcode just started for the old one)
+                    if (sp.method != PlayMethod.DIRECT_PLAY) { plexStreamSession = sid; stopPlexTranscode() }
+                    continue
+                }
+            }
+            pendingSeekMs = null
             plexStreamSession = if (sp.method == PlayMethod.DIRECT_PLAY) null else sid
             if (sp.sessionId != null && sp.method != PlayMethod.DIRECT_PLAY) playSessionId = sp.sessionId!!
             spec = sp
             val e = engine ?: createEngine()
             extraHeaders = r.streamHeaders(s, req)
             tracksApplied = false
-            e.open(sp, mediaPosMs - sp.startOffsetMs, playWhenReady, subtitleForStream(attempt), audio)
+            e.open(sp, posMs - sp.startOffsetMs, playWhenReady, subtitleForStream(attempt), audio)
             _ui.update { it.copy(tech = TechLines.describe(s.server.kind, src, attempt, caps), stats = statsLine(src, attempt)) }
             if (attemptIndex > 0 && lastFailure != null) {
                 notice(if (attempt.bestEffort) "Playing the original file — ${lastFailure!!.removeSuffix(".")}" else "Switched to ${attempt.method.label}")
             }
-            if (BuildConfig.DEV_LOGS) Log.i(TAG, "playing ${sp.method} at ${mediaPosMs}ms reasons=${attempt.reasons} bestEffort=${attempt.bestEffort}")
+            if (BuildConfig.DEV_LOGS) Log.i(TAG, "playing ${sp.method} at ${posMs}ms reasons=${attempt.reasons} bestEffort=${attempt.bestEffort}")
             ensureTicker()
             return
         }
@@ -657,7 +691,8 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     // ── transport ─────────────────────────────────────────────────────────────────────
 
-    fun mediaPositionMs(): Long = (spec?.startOffsetMs ?: 0L) + (player?.currentPosition ?: savedPosMs - (spec?.startOffsetMs ?: 0L))
+    /** Where playback is — or, with a seek waiting for a stream to open, where it is going. */
+    fun mediaPositionMs(): Long = pendingSeekMs ?: ((spec?.startOffsetMs ?: 0L) + (player?.currentPosition ?: savedPosMs - (spec?.startOffsetMs ?: 0L)))
 
     fun bufferedPositionMs(): Long = (spec?.startOffsetMs ?: 0L) + (player?.bufferedPosition ?: 0L)
 
@@ -675,10 +710,24 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     }
 
     fun seekTo(targetMs: Long) {
-        val p = player ?: return
-        val sp = spec ?: return
         val d = durationMs()
         val t = if (d > 0) targetMs.coerceIn(0L, (d - 1_000L).coerceAtLeast(0L)) else targetMs.coerceAtLeast(0L)
+        val p = player
+        val sp = spec
+        val opening = opensInFlight > 0 || reconnectJob?.isActive == true
+        if (p == null || sp == null || opening) {
+            // no stream open (restoring after background) or one being (re)opened (reconnect,
+            // reload): seeking the old player would be overwritten by the open's own start, so
+            // the open in flight — or the restore in onStart — starts at the target instead
+            val why = when { p == null -> "no player"; sp == null -> "no stream"; else -> "opening" }
+            if (_ui.value.phase == PlayerPhase.PLAYING) {
+                pendingSeekMs = t
+                if (BuildConfig.DEV_LOGS) Log.i(TAG, "seek → ${t}ms deferred: $why (stopped=$stopped)")
+            } else if (BuildConfig.DEV_LOGS) {
+                Log.i(TAG, "seek → ${t}ms ignored: ${_ui.value.phase}, $why")
+            }
+            return
+        }
         if (BuildConfig.DEV_LOGS) Log.i(TAG, "seek ${mediaPositionMs()}ms → ${t}ms (${sp.method}${if (sp.seekByRestart) ", restart" else ""}, buffered to ${bufferedPositionMs()}ms)")
         if (t < upNextAt) {
             upNextDismissed = false
