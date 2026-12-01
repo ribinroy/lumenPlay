@@ -18,8 +18,8 @@ import { KIND_LABEL, type ServerKind } from "../model";
 import { platform, type Action } from "../platform";
 import {
   ACTION_DIAGNOSTICS, ACTION_OPENSUBTITLES_KEY, ACTION_OPENSUBTITLES_LOGIN, ACTION_OPENSUBTITLES_REMOVE,
-  ACTION_RESET_HOME_ROWS, ACTION_RESET_SETTINGS, ACTION_SYNC, CATALOG, LANGUAGES, P,
-  get, getBool, getStr, isLanUrl, labelOf, resetSettings, setClockFormat, withPref, type Item, type Pref,
+  ACTION_RESET_HOME_ROWS, ACTION_RESET_SETTINGS, CATALOG, LANGUAGES, P, PROFILE_ITEMS,
+  cardLookOf, get, getBool, getStr, isLanUrl, labelOf, resetSettings, setCardLook, setClockFormat, withPref, type Item, type Pref,
 } from "../prefs";
 import { checkServer, type Health } from "../serverHealth";
 import type { ServerConfig, Settings } from "../store";
@@ -41,10 +41,10 @@ import { allowedKind, siteConfig } from "../siteConfig";
 import { moveButtons, settingsBack, settingsLayout, touchMove, type SettingsView } from "../mobile/settingsNav";
 
 type Section = "servers" | "home" | "playback" | "audio" | "subtitles" | "display" | "sound" | "advanced" | "about";
-const SECTIONS: Array<[Section, string, string]> = [
+export const SECTIONS: Array<[Section, string, string]> = [
   ["servers", "Servers", "Sign in once — both libraries merge into one Home."],
   ["home", "Home screen", "Choose which rows appear on Home, and in what order."],
-  ["playback", "Playback", "Quality, direct play and the skip buttons."],
+  ["playback", "Playback", "Quality, direct play and what happens between episodes."],
   ["audio", "Audio", "Which audio track plays first."],
   ["subtitles", "Subtitles", "When subtitles appear and how they look."],
   ["display", "Display", "Artwork, backgrounds and the clock."],
@@ -102,7 +102,9 @@ export function applyLook(s: Settings): void {
   c.toggle("blur", BROWSER_BUILD && getBool(s, P.BLUR)); // browser: frosted glass (styles/browser.css)
   c.toggle("no-backdrops", !getBool(s, P.BACKDROPS));
   c.toggle("no-clock", !getBool(s, P.SHOW_CLOCK));
+  c.toggle("lite", getBool(s, P.LIGHTWEIGHT)); // Lightweight mode: no ambient drift, card reveals or long fades (styles.css)
   setClockFormat(getStr(s, P.CLOCK));
+  setCardLook(cardLookOf(s)); // Card artwork, Watched badges, Spoilers (read by the cards)
 }
 
 const UPDATE_EXT = platform === "tizen" ? "wgt" : "ipk";
@@ -276,6 +278,8 @@ export function settingsScreen(app: App, initial?: string): Screen {
   function catalog(body: HTMLElement, items: Item[]): void {
     const s = settings();
     for (const it of items) {
+      // Profiles: only with more than one profile, as on Android — the web app has one
+      if (PROFILE_ITEMS.indexOf(it.type === "setting" ? it.pref.key : it.id) >= 0) continue;
       if (it.type === "header") { body.appendChild(slab(it.title)); continue; }
       if (it.type === "locked") {
         const r = glass(`r:${it.id}`);
@@ -305,12 +309,6 @@ export function settingsScreen(app: App, initial?: string): Screen {
   function actionRow(it: Extract<Item, { type: "action" }>): HTMLElement {
     const id = `r:${it.id}`;
     const r = glass(id);
-    if (it.id === ACTION_SYNC) {
-      const on = settings().syncProgress;
-      r.append(rowText(it.title, it.summary), toggle(on));
-      handlers.set(r, () => { save({ ...settings(), syncProgress: !settings().syncProgress }); render(0, id, true); });
-      return r;
-    }
     const confirm = it.id === ACTION_RESET_SETTINGS || it.id === ACTION_RESET_HOME_ROWS || it.id === ACTION_OPENSUBTITLES_REMOVE;
     const isArmed = armed === id;
     r.append(rowText(it.title, isArmed ? "Press OK again to confirm" : it.summary, true, !!it.destructive));

@@ -46,10 +46,10 @@ export function buildPlaylist(rows: Row[], max = MAX_SLIDES): Slide[] {
     seen.push(id);
     out.push(s);
   };
-  const primary = ["continue", "recent"].map((k) => ([] as MediaItem[]).concat(...rows.filter((r) => r.id === k).map((r) => r.items)));
+  const primary = ["continue_watching", "recently_added"].map((k) => ([] as MediaItem[]).concat(...rows.filter((r) => r.id === k).map((r) => r.items)));
   const longest = Math.max(0, ...primary.map((l) => l.length));
   for (let i = 0; i < longest; i++) primary.forEach((l) => { if (l[i]) add(l[i]); });
-  if (out.length < TOP_UP_BELOW) rows.filter((r) => r.id !== "continue" && r.id !== "recent").forEach((r) => r.items.forEach(add));
+  if (out.length < TOP_UP_BELOW) rows.filter((r) => r.id !== "continue_watching" && r.id !== "recently_added").forEach((r) => r.items.forEach(add));
   return out;
 }
 

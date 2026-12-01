@@ -271,6 +271,13 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .pc-art.in { opacity: 1; transform: none; }
 .pc-scrim { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: var(--r-card); background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 52%, var(--c-scrim-end) 100%); }
 .pc-new { position: absolute; left: var(--card-inset); top: var(--card-inset); height: 26px; padding: 0 8px; border-radius: var(--r-badge); background: var(--accent); color: var(--on-light); font-size: 13px; font-weight: 800; letter-spacing: 1px; display: flex; align-items: center; }
+/* Settings → Display → Blur unwatched episode images: the still of an unseen episode, blurred past recognition */
+.pc-spoiler .pc-art { overflow: hidden; }
+.pc-spoiler .art-img { filter: blur(14px); transform: scale(1.12); }
+/* Lightweight mode (Display → Performance; Android LocalLightweight): no art zoom-in, card / page entrances or long fades */
+html.lite .pc-art { transform: none; transition: opacity .15s linear; }
+html.lite .pc-enter, html.lite .det-page { animation: none; }
+html.lite .amb-layer { will-change: auto; }
 .pc-text { position: absolute; left: var(--card-text-start); right: var(--card-text-end); bottom: var(--card-text-bottom); }
 .pc-text b { display: block; font-size: var(--t-card-title-size); font-weight: var(--t-card-title-weight); color: var(--t-card-title-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pc-text span { display: block; margin-top: 4px; font-size: var(--t-card-sub-size); font-weight: var(--t-card-sub-weight); color: var(--t-card-sub-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

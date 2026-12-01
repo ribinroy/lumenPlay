@@ -15,6 +15,7 @@ import { App } from "./app";
 import { actionOf, platform, registerMediaKeys } from "./platform";
 import { homeScreen } from "./screens/home";
 import { applyLook, settingsScreen } from "./screens/settings";
+import { migrateHomeRows } from "./homeRows";
 import { welcomeScreen } from "./screens/onboarding";
 import { holdOk, isOkKey } from "./ui/hold";
 import { installPointer, pointerKey } from "./ui/pointer";
@@ -62,6 +63,10 @@ document.addEventListener("click", (e) => {
 }, true);
 installPointer(app);
 installScreensaver(app, root);
+{ // saved Home rows from before the keys matched Android's (homeRows.ts): renamed once
+  const s = app.store.settings(), m = migrateHomeRows(s);
+  if (m !== s) app.store.setSettings(m);
+}
 applyLook(app.store.settings()); // Settings → Display: ambient, backdrops, clock
 
 let lastKey = 0;

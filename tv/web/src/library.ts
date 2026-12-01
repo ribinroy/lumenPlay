@@ -222,7 +222,7 @@ export function watchedAnywhere(rows: Row[]): Row[] {
   const isWatched = (t: MediaItem) => (t.versions ?? [t]).some((v) => { const k = dedupeKey(v); return v.played || watched.has(v.key) || (!!k && watched.has(k)); });
   let changed = false;
   const out = rows.map((r) => {
-    const tracking = r.id === "continue" || r.id === "upnext";
+    const tracking = r.id === "continue_watching" || r.id === "up_next";
     let rowChanged = false;
     const items: MediaItem[] = [];
     for (const t of r.items) {
