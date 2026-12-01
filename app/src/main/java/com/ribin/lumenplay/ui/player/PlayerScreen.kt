@@ -212,7 +212,7 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
     LaunchedEffect(osd.visible) {
         if (osd.visible) {
             launch { shownA.animateTo(1f, tween(if (light) 120 else 180, easing = Motion.EaseOut)) }
-            if (!light && shownA.value < 0.5f) { riseA.snapTo(12f); riseA.animateTo(0f, tween(180, easing = Motion.EaseOut)) }
+            if (!light && shownA.value < 0.5f) { riseA.snapTo(12f); riseA.animateTo(0f, tween(Motion.T_DIM, easing = Motion.EaseOut)) }
         } else {
             shownA.animateTo(0f, tween(if (light) 160 else 300, easing = Motion.EaseIn))
         }

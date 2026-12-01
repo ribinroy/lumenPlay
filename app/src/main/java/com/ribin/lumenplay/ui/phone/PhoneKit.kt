@@ -50,6 +50,7 @@ import com.ribin.lumenplay.ui.components.AmbientGlow
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.theme.Grid
 import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.ui.theme.LumenTokens
 import com.ribin.lumenplay.ui.theme.LumenType
 
 /*
@@ -89,22 +90,22 @@ object PT {
     val OptText = s(10f, FontWeight.Medium, LumenColors.Muted, lh = 14.5f)
     val PaneTitle = s(14f, FontWeight.ExtraBold, LumenColors.Text)
     val PaneSub = s(9.5f, FontWeight.Medium, LumenColors.Muted2)
-    val Label = s(8.5f, FontWeight.Bold, Color(0xB3AEB6C4), ls = 1.4f)
+    val Label = s(8.5f, FontWeight.Bold, LumenTokens.Colors.Label, ls = 1.4f)
     val Instr = s(10.5f, FontWeight.Medium, LumenColors.Muted, lh = 15f)
     val Waiting = s(10f, FontWeight.Medium, LumenColors.Text2)
     val Small = s(9.5f, FontWeight.SemiBold, LumenColors.Muted2)
     /** TV `LumenType.Button` (13.5). */
-    val Button = s(12f, FontWeight.Bold, Color(0xFFE6EAF2))
+    val Button = s(12f, FontWeight.Bold, LumenTokens.Colors.Button)
     // Home / Details (TV LumenType)
     val RowHead = s(12.5f, FontWeight.Bold, LumenColors.Text, ls = 0.2f)
     val RowSub = s(11f, FontWeight.SemiBold, LumenColors.Muted)
     val Source = s(10f, FontWeight.Bold, LumenColors.Accent, ls = 1.2f)
     val HeroTitle = f(30f, FontWeight.ExtraBold, LumenColors.Text, ls = -0.4f, lh = 36f)
     val HeroMeta = s(11f, FontWeight.Medium, LumenColors.Muted)
-    val Overview = s(10.5f, FontWeight.Medium, Color(0xD1AEB6C4), lh = 15f)
+    val Overview = s(10.5f, FontWeight.Medium, LumenTokens.Colors.Overview, lh = 15f)
     val CardTitle = s(10.5f, FontWeight.Bold, LumenColors.Text)
-    val CardSub = s(8.5f, FontWeight.SemiBold, Color(0xB8FFFFFF))
-    val Chip = s(8.5f, FontWeight.Bold, Color(0xFFDDE3EE), ls = 0.5f)
+    val CardSub = s(8.5f, FontWeight.SemiBold, LumenTokens.Colors.CardSub)
+    val Chip = s(8.5f, FontWeight.Bold, LumenTokens.Colors.Chip, ls = 0.5f)
     val Nav = s(11f, FontWeight.SemiBold, LumenColors.Text2, ls = 0.1f)
 }
 
@@ -117,7 +118,7 @@ fun Modifier.press(scale: Float = 0.97f, enabled: Boolean = true, onClick: () ->
 }
 
 /** The thin white glass rim (CSS `inset 0 0 0 1.5px rgba(255,255,255,.1)`). */
-fun Modifier.rim(radius: Dp, color: Color = Color(0x1AFFFFFF), width: Dp = 1.5.dp): Modifier =
+fun Modifier.rim(radius: Dp, color: Color = LumenColors.Border, width: Dp = 1.5.dp): Modifier =
     this.border(width, color, RoundedCornerShape(radius))
 
 /** A server's tint (the cards' / panes' radial glow). */
@@ -184,7 +185,7 @@ fun PillBtn(
             .height(h)
             .then(
                 if (primary) Modifier.background(Color.White, shape)
-                else Modifier.backdropBlur(shape).background(Color(0x14FFFFFF), shape).border(1.dp, LumenColors.Border, shape),
+                else Modifier.backdropBlur(shape).background(LumenColors.Fill, shape).border(1.dp, LumenColors.Border, shape),
             )
             .graphicsLayer { alpha = if (enabled) 1f else 0.5f }
             // tighter than the TV's 18 dp: on a phone the TV padding left "Resume · time left" and
@@ -194,13 +195,13 @@ fun PillBtn(
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
     ) {
         leading?.let { it(); androidx.compose.foundation.layout.Spacer(Modifier.size(TvScale.dp(6f))) }
-        Txt(text, PT.Button.copy(color = when { primary -> LumenColors.OnLight; accent -> LumenColors.Accent; else -> Color(0xFFE6EAF2) }))
+        Txt(text, PT.Button.copy(color = when { primary -> LumenColors.OnLight; accent -> LumenColors.Accent; else -> LumenTokens.Colors.Button }))
         trailing?.let { androidx.compose.foundation.layout.Spacer(Modifier.size(TvScale.dp(5f))); it() }
     }
 }
 
 /** The icon colour for content inside a [PillBtn]. */
-fun pillFg(primary: Boolean, accent: Boolean = false) = when { primary -> LumenColors.OnLight; accent -> LumenColors.Accent; else -> Color(0xFFE6EAF2) }
+fun pillFg(primary: Boolean, accent: Boolean = false) = when { primary -> LumenColors.OnLight; accent -> LumenColors.Accent; else -> LumenTokens.Colors.Button }
 
 /** Round glass icon button (Back): TV round-button size at phone scale, dark glass with the rim. */
 @Composable
@@ -208,7 +209,7 @@ fun CircleBtn(modifier: Modifier = Modifier, size: Dp = 44.dp, onClick: () -> Un
     Box(
         modifier.press(0.92f, onClick = onClick).size(size)
             .backdropBlur(CircleShape, 16.dp, LocalScreenBackdrop.current)
-            .background(Color(0x800A0D14), CircleShape).border(1.5.dp, Color(0x24FFFFFF), CircleShape),
+            .background(Color(0x800A0D14), CircleShape).border(1.5.dp, LumenColors.Edge, CircleShape),
         contentAlignment = Alignment.Center,
     ) { glyph() }
 }

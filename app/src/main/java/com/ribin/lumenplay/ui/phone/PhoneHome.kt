@@ -115,7 +115,7 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
                             selected?.key,
                             transitionSpec = {
                                 (fadeIn(tween(Motion.T_UI)) + slideInHorizontally(tween(260, easing = Motion.EaseOut)) { it / 16 }) togetherWith
-                                    fadeOut(tween(120))
+                                    fadeOut(tween(Motion.T_FAST))
                             },
                             label = "details",
                         ) { _ -> if (selected != null) DetailsBlock(selected, dims) { tint = it } }
@@ -232,7 +232,7 @@ private fun SkeletonRail(row: HomeRow, dims: Dims) {
             repeat(if (land) 2 else 4) {
                 Box(
                     Modifier.size(if (land) dims.landW else dims.posterW, if (land) dims.landH else dims.posterH)
-                        .background(Color(0x0FFFFFFF), RoundedCornerShape(14.dp)).border(1.dp, Color(0x0DFFFFFF), RoundedCornerShape(14.dp)),
+                        .background(LumenColors.Card, RoundedCornerShape(14.dp)).border(1.dp, Color(0x0DFFFFFF), RoundedCornerShape(14.dp)),
                 )
             }
         }

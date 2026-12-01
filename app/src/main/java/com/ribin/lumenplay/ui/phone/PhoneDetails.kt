@@ -67,6 +67,7 @@ import com.ribin.lumenplay.ui.nav.Routes
 import com.ribin.lumenplay.ui.settings.MarkTile
 import com.ribin.lumenplay.ui.settings.Spinner
 import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.ui.theme.LumenTokens
 import com.ribin.lumenplay.ui.theme.LumenType
 import java.util.Locale
 
@@ -193,7 +194,7 @@ private fun Actions(ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (Me
         ) { onPlay(target, if (resumable) target.resumePositionMs else 0L) }
         Spacer(Modifier.width(10.dp))
         if (resumable) {
-            PillBtn("From start", leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(ButtonIcon.RESTART, Color(0xFFE6EAF2)) } }) { onPlay(target, 0L) }
+            PillBtn("From start", leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(ButtonIcon.RESTART, LumenTokens.Colors.Button) } }) { onPlay(target, 0L) }
             Spacer(Modifier.width(10.dp))
         }
         val canWrite = Routes.serverKey(item.server) in ui.writable
@@ -214,7 +215,7 @@ private fun Versions(ui: DetailsUiState, dims: Dims, onSelect: (Int) -> Unit) {
                 Row(
                     Modifier.press(0.97f) { onSelect(i) }.height(TvScale.dp(40f))
                         .background(if (on) Color(0x1A8FB9FF) else Color(0x0DFFFFFF), shape)
-                        .border(if (on) 1.5.dp else 1.dp, if (on) LumenColors.Accent.copy(alpha = 0.75f) else Color(0x1AFFFFFF), shape)
+                        .border(if (on) 1.5.dp else 1.dp, if (on) LumenColors.Accent.copy(alpha = 0.75f) else LumenColors.Border, shape)
                         .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -272,7 +273,7 @@ private fun Cast(people: List<Person>, item: MediaItem, dims: Dims) {
                     ) {
                         Txt(p.name.take(1).uppercase(Locale.getDefault()), LumenType.style(20.sp, FontWeight.ExtraBold, Color(0x99FFFFFF)))
                         if (req != null) AsyncImage(req, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-                        Box(Modifier.matchParentSize().border(1.dp, Color(0x1AFFFFFF), CircleShape))
+                        Box(Modifier.matchParentSize().border(1.dp, LumenColors.Border, CircleShape))
                     }
                     Txt(p.name, PT.CardTitle.copy(fontSize = 13.sp, textAlign = TextAlign.Center), Modifier.padding(top = 7.dp))
                     p.role?.let { Txt(it, PT.Small.copy(fontSize = 11.5.sp, textAlign = TextAlign.Center)) }

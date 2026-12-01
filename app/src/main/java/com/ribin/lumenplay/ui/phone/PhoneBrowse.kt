@@ -110,7 +110,7 @@ fun PhoneBrowse(vm: BrowseViewModel, onOpen: (MediaItem) -> Unit) {
                             )
                         }
                         if (ui.loading && ui.titles.isEmpty()) items(cols * 3) {
-                            Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(Color(0x0FFFFFFF), RoundedCornerShape(14.dp)))
+                            Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(LumenColors.Card, RoundedCornerShape(14.dp)))
                         }
                         if (ui.loading && ui.titles.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "more") {
                             Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { Spinner(size = 20.dp) }
@@ -202,7 +202,7 @@ fun FilterPill(label: String, selected: Boolean = false, mark: ServerKind? = nul
     Row(
         Modifier.press(0.95f, onClick = onClick).height(TvScale.dp(30f))
             .backdropBlur(shape)
-            .background(if (selected) Color(0x268FB9FF) else Color(0x14FFFFFF), shape)
+            .background(if (selected) Color(0x268FB9FF) else LumenColors.Fill, shape)
             .border(1.dp, if (selected) Color(0x8C8FB9FF) else LumenColors.Border, shape)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,

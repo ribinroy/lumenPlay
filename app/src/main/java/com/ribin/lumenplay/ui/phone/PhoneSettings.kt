@@ -62,6 +62,7 @@ import com.ribin.lumenplay.ui.settings.MarkTile
 import com.ribin.lumenplay.ui.settings.SettingsViewModel
 import com.ribin.lumenplay.ui.settings.Toggle
 import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.ui.theme.LumenTokens
 import com.ribin.lumenplay.ui.theme.LumenType
 import kotlinx.coroutines.delay
 
@@ -79,10 +80,10 @@ fun PhoneSettingsList(onSection: (SettingsSection) -> Unit) {
         items(SettingsSection.entries) { s ->
             Row(
                 Modifier.padding(top = 10.dp).fillMaxWidth().press(0.98f) { onSection(s) }.height(TvScale.dp(44f))
-                    .glass(TvScale.dp(14f), base = Color(0x0FFFFFFF)).padding(horizontal = 16.dp),
+                    .glass(TvScale.dp(14f), base = LumenColors.Card).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Canvas(Modifier.size(22.dp)) { sectionIcon(s, Color(0xFFDDE3EE)) }
+                Canvas(Modifier.size(22.dp)) { sectionIcon(s, LumenTokens.Colors.Chip) }
                 Txt(s.title, PT.Button.copy(color = LumenColors.Text, fontWeight = FontWeight.SemiBold), Modifier.padding(start = 16.dp).weight(1f))
                 GlyphIcon(Glyph.CHEVRON, LumenColors.Muted, size = 18.dp)
             }
@@ -119,7 +120,7 @@ fun PhoneSettingsSection(vm: SettingsViewModel, section: SettingsSection, onAddS
                 val who = vm.graph.profiles.active?.name ?: profiles.firstOrNull()?.name.orEmpty()
                 Row(
                     Modifier.padding(top = 10.dp).fillMaxWidth().press(0.985f) { vm.graph.profiles.openPicker() }
-                        .defaultMinSize(minHeight = TvScale.dp(44f)).glass(TvScale.dp(14f), base = Color(0x0AFFFFFF))
+                        .defaultMinSize(minHeight = TvScale.dp(44f)).glass(TvScale.dp(14f), base = LumenColors.Glass)
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -181,7 +182,7 @@ private fun Item(item: SettingItem, s: AppSettings, onPick: (Pref<*>) -> Unit, o
                 Modifier.padding(top = 10.dp).fillMaxWidth()
                     .press(0.985f, enabled = enabled) { if (p is BoolPref) onToggle(p, !p.get(s)) else onPick(p) }
                     .defaultMinSize(minHeight = TvScale.dp(44f))
-                    .glass(TvScale.dp(14f), base = Color(0x0AFFFFFF))
+                    .glass(TvScale.dp(14f), base = LumenColors.Glass)
                     .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -195,18 +196,18 @@ private fun Item(item: SettingItem, s: AppSettings, onPick: (Pref<*>) -> Unit, o
         }
         is SettingItem.Action -> Row(
             Modifier.padding(top = 10.dp).fillMaxWidth().press(0.985f) { onAction(item.id) }
-                .defaultMinSize(minHeight = TvScale.dp(44f)).glass(TvScale.dp(14f), base = Color(0x0AFFFFFF))
+                .defaultMinSize(minHeight = TvScale.dp(44f)).glass(TvScale.dp(14f), base = LumenColors.Glass)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Txt(item.title, PT.Button.copy(color = if (item.destructive) Color(0xFFFF8A80) else LumenColors.Text, fontWeight = FontWeight.SemiBold))
+                Txt(item.title, PT.Button.copy(color = if (item.destructive) LumenColors.Danger else LumenColors.Text, fontWeight = FontWeight.SemiBold))
                 item.summary?.let { Txt(it, PT.Small.copy(color = LumenColors.Muted), Modifier.padding(top = 3.dp), maxLines = 3) }
             }
             GlyphIcon(Glyph.CHEVRON, LumenColors.Muted, size = 16.dp)
         }
         is SettingItem.Locked -> Row(
-            Modifier.padding(top = 10.dp).fillMaxWidth().defaultMinSize(minHeight = TvScale.dp(44f)).glass(TvScale.dp(14f), base = Color(0x0AFFFFFF))
+            Modifier.padding(top = 10.dp).fillMaxWidth().defaultMinSize(minHeight = TvScale.dp(44f)).glass(TvScale.dp(14f), base = LumenColors.Glass)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -232,7 +233,7 @@ private fun BigToggle(on: Boolean, enabled: Boolean) {
 private fun ValuePill(text: String) {
     val shape = RoundedCornerShape(TvScale.dp(10f))
     Row(
-        Modifier.height(TvScale.dp(30f)).background(Color(0x0FFFFFFF), shape).border(1.dp, LumenColors.Border, shape).padding(horizontal = 12.dp),
+        Modifier.height(TvScale.dp(30f)).background(LumenColors.Card, shape).border(1.dp, LumenColors.Border, shape).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Txt(text, PT.Button.copy(color = LumenColors.Accent, fontWeight = FontWeight.SemiBold), Modifier.padding(end = 6.dp))
@@ -246,8 +247,8 @@ private fun LockBadge(text: String) {
     Row(Modifier.height(30.dp).border(1.dp, Color(0x59AEB6C4), shape).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.size(13.dp)) {
             val u = size.width / 24f
-            drawRoundRect(Color(0xFFAEB6C4), Offset(5f * u, 11f * u), Size(14f * u, 10f * u), CornerRadius(2f * u), style = Stroke(2.2f * u))
-            drawArc(Color(0xFFAEB6C4), 180f, 180f, false, Offset(8f * u, 4f * u), Size(8f * u, 12f * u), style = Stroke(2.2f * u))
+            drawRoundRect(LumenColors.Muted, Offset(5f * u, 11f * u), Size(14f * u, 10f * u), CornerRadius(2f * u), style = Stroke(2.2f * u))
+            drawArc(LumenColors.Muted, 180f, 180f, false, Offset(8f * u, 4f * u), Size(8f * u, 12f * u), style = Stroke(2.2f * u))
         }
         Txt(text, PT.Small.copy(color = LumenColors.Text2), Modifier.padding(start = 6.dp))
     }
@@ -299,7 +300,7 @@ private fun Servers(vm: SettingsViewModel, onAddServer: () -> Unit) {
                 val shape = RoundedCornerShape(TvScale.dp(14f))
                 Column(
                     Modifier.weight(1f).press(0.97f) { vm.serversTab = k }
-                        .glass(TvScale.dp(14f), base = if (on) Color(0x1FFFFFFF) else Color(0x0AFFFFFF))
+                        .glass(TvScale.dp(14f), base = if (on) LumenColors.CardFocus else LumenColors.Glass)
                         .border(if (on) 2.dp else 0.dp, if (on) Color(0x80FFFFFF) else Color.Transparent, shape)
                         .padding(12.dp),
                 ) {
@@ -323,9 +324,9 @@ private fun Servers(vm: SettingsViewModel, onAddServer: () -> Unit) {
                 if (cfg != null) {
                     val h = health[kind]
                     val (t, c) = when {
-                        h == null || h.checking -> "Checking" to Color(0xFFE7B24A)
+                        h == null || h.checking -> "Checking" to LumenColors.Wait
                         h.reachable -> "Connected" to LumenColors.On
-                        else -> "Unreachable" to Color(0xFFFF8A80)
+                        else -> "Unreachable" to LumenColors.Danger
                     }
                     PhoneStatusPill(t, c)
                 }
@@ -334,7 +335,7 @@ private fun Servers(vm: SettingsViewModel, onAddServer: () -> Unit) {
                 Txt("Not connected. Sign in to add its libraries to Home.", PT.Body, Modifier.padding(top = 12.dp), maxLines = 2)
                 PillBtn("Connect ${kind.label()}", Modifier.padding(top = 12.dp), primary = true, onClick = onAddServer)
             } else {
-                Row(Modifier.padding(top = 12.dp).fillMaxWidth().glass(12.dp, base = Color(0x0AFFFFFF)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(top = 12.dp).fillMaxWidth().glass(12.dp, base = LumenColors.Glass).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Avatar(stored?.sessions?.firstOrNull { it.server.kind == kind }?.server, kind, cfg.displayUser, 36.dp)
                     Column(Modifier.padding(start = 12.dp)) {
                         Txt(cfg.displayUser.name, PT.Button.copy(color = LumenColors.Text))
@@ -348,7 +349,7 @@ private fun Servers(vm: SettingsViewModel, onAddServer: () -> Unit) {
                 val canHide = stored?.canHide(kind) == true
                 Row(
                     Modifier.padding(top = 10.dp).fillMaxWidth().press(0.98f, enabled = !visible || canHide) { vm.setServerVisible(kind, !visible) }
-                        .glass(12.dp, base = Color(0x0AFFFFFF)).padding(horizontal = 14.dp, vertical = 12.dp),
+                        .glass(12.dp, base = LumenColors.Glass).padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
@@ -366,10 +367,10 @@ private fun Servers(vm: SettingsViewModel, onAddServer: () -> Unit) {
 }
 
 private fun dotColor(configured: Boolean, h: com.ribin.lumenplay.ui.settings.ServerHealth?) = when {
-    !configured -> Color(0xFF8A93A6)
-    h == null || h.checking -> Color(0xFFE7B24A)
+    !configured -> LumenColors.Muted2
+    h == null || h.checking -> LumenColors.Wait
     h.reachable -> LumenColors.On
-    else -> Color(0xFFFF8A80)
+    else -> LumenColors.Danger
 }
 
 @Composable
@@ -390,7 +391,7 @@ private fun HomeRows(vm: SettingsViewModel) {
         Txt("ROWS", PT.Label.copy(color = LumenColors.Accent), Modifier.padding(start = 6.dp, top = 12.dp))
         rows.forEachIndexed { i, r ->
             Row(
-                Modifier.padding(top = 8.dp).fillMaxWidth().glass(TvScale.dp(14f), base = Color(0x0AFFFFFF)).padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                Modifier.padding(top = 8.dp).fillMaxWidth().glass(TvScale.dp(14f), base = LumenColors.Glass).padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.press(0.95f) { vm.toggleRow(r.key) }) { BigToggle(r.enabled, true) }
@@ -414,15 +415,15 @@ private fun MoveBtn(up: Boolean, enabled: Boolean, onClick: () -> Unit) {
             val st = Stroke(2.4f * u * 1.2f, cap = StrokeCap.Round)
             val y0 = if (up) 15f else 9f
             val y1 = if (up) 9f else 15f
-            drawLine(Color(0xFFDDE3EE), Offset(6f * u, y0 * u), Offset(12f * u, y1 * u), st.width, StrokeCap.Round)
-            drawLine(Color(0xFFDDE3EE), Offset(12f * u, y1 * u), Offset(18f * u, y0 * u), st.width, StrokeCap.Round)
+            drawLine(LumenTokens.Colors.Chip, Offset(6f * u, y0 * u), Offset(12f * u, y1 * u), st.width, StrokeCap.Round)
+            drawLine(LumenTokens.Colors.Chip, Offset(12f * u, y1 * u), Offset(18f * u, y0 * u), st.width, StrokeCap.Round)
         }
     }
 }
 
 @Composable
 private fun About() {
-    Column(Modifier.padding(top = 10.dp).fillMaxWidth().glass(TvScale.dp(14f), base = Color(0x0AFFFFFF)).padding(16.dp)) {
+    Column(Modifier.padding(top = 10.dp).fillMaxWidth().glass(TvScale.dp(14f), base = LumenColors.Glass).padding(16.dp)) {
         Txt("LumenPlay ${BuildConfig.VERSION_NAME}", PT.Button.copy(color = LumenColors.Text))
         Txt("Build ${BuildConfig.VERSION_CODE} · one home for Plex, Jellyfin and Emby", PT.Small.copy(color = LumenColors.Muted), Modifier.padding(top = 3.dp))
     }

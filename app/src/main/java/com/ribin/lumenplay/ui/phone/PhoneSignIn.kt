@@ -71,6 +71,7 @@ import com.ribin.lumenplay.ui.settings.connect.SuccessMark
 import com.ribin.lumenplay.ui.settings.connect.TileSpec
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
+import com.ribin.lumenplay.ui.theme.Motion
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -172,7 +173,7 @@ private fun PhoneSignIn(vm: SignInModel, onDone: () -> Unit) {
       androidx.compose.runtime.CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
        Box(Modifier.fillMaxSize().backdropSource(page)) {
         PhoneAmbient(tint, Modifier.backdropSource(amb))
-        AnimatedContent(vm.codes, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) }, label = "onbPage") { codes ->
+        AnimatedContent(vm.codes, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(Motion.T_FADE)) }, label = "onbPage") { codes ->
             if (!codes) Welcome(
                 onPick = { k -> if (k == ServerKind.EMBY) sheet = Sheet.EMBY else vm.startCodes() },
             ) else CodesPage(
@@ -246,7 +247,7 @@ private fun OptCard(kind: ServerKind, title: String, text: String, onPick: (Serv
     Column(
         modifier
             .press(0.98f) { onPick(kind) }
-            .glass(TvScale.dp(16f), tintOf(kind), glowRadius = 150.dp, glowX = 0.78f, glowY = 34.dp, strength = 0.38f, base = Color(0x0FFFFFFF), under = Color(0xDB0B0E15))
+            .glass(TvScale.dp(16f), tintOf(kind), glowRadius = 150.dp, glowX = 0.78f, glowY = 34.dp, strength = 0.38f, base = LumenColors.Card, under = Color(0xDB0B0E15))
             .padding(TvScale.dp(16f)),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -364,7 +365,7 @@ private fun Pane(
         }
         chip?.invoke()
         Box(Modifier.fillMaxWidth().heightIn(min = 150.dp).padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
-            AnimatedContent(st::class, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(120)) }, label = "pane") { _ ->
+            AnimatedContent(st::class, transitionSpec = { fadeIn(tween(Motion.T_UI)) togetherWith fadeOut(tween(Motion.T_FAST)) }, label = "pane") { _ ->
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     when (st) {
                         CodeState.Idle, CodeState.Loading -> Spinner(size = 26.dp)
@@ -379,7 +380,7 @@ private fun Pane(
                         }
                         is CodeState.Success -> SuccessMark(st, kind, 72.dp)
                         is CodeState.Error -> {
-                            Txt(st.message, PT.Body.copy(color = Color(0xFFFF8A80), textAlign = TextAlign.Center), maxLines = 4)
+                            Txt(st.message, PT.Body.copy(color = LumenColors.Danger, textAlign = TextAlign.Center), maxLines = 4)
                             if (st.retry) PillBtn("Try again", Modifier.padding(top = 14.dp), onClick = onRetry)
                         }
                     }
@@ -388,7 +389,7 @@ private fun Pane(
             }
         }
         if (st is CodeState.Code) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(LumenColors.Fill))
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Spinner(size = 14.dp)
                 Txt("Waiting for you to approve…", PT.Waiting, Modifier.padding(start = 10.dp).weight(1f))
@@ -413,11 +414,11 @@ private fun ServerChip(d: Discovery, st: CodeState, onClick: () -> Unit) {
     val sel = d.servers.firstOrNull { it.url == d.selected }
     Row(
         Modifier.padding(top = 12.dp).fillMaxWidth().press(0.98f, onClick = onClick).height(TvScale.dp(32f))
-            .glass(TvScale.dp(10f), base = Color(0x0AFFFFFF)).padding(horizontal = 14.dp),
+            .glass(TvScale.dp(10f), base = LumenColors.Glass).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val ok = sel != null && st !is CodeState.Error
-        Box(Modifier.size(9.dp).background(if (ok) LumenColors.On else Color(0xFFE7B24A), CircleShape))
+        Box(Modifier.size(9.dp).background(if (ok) LumenColors.On else LumenColors.Wait, CircleShape))
         when {
             sel != null -> {
                 Txt(sel.name, PT.Button.copy(color = LumenColors.Text), Modifier.padding(start = 10.dp))
@@ -434,7 +435,7 @@ private fun ServerChip(d: Discovery, st: CodeState, onClick: () -> Unit) {
 private fun PickRow(s: ServerChoice, onClick: () -> Unit) {
     Row(
         Modifier.padding(top = 10.dp).fillMaxWidth().press(0.98f, onClick = onClick).heightIn(min = 52.dp)
-            .glass(14.dp, base = Color(0x0AFFFFFF)).padding(horizontal = 16.dp),
+            .glass(14.dp, base = LumenColors.Glass).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -490,7 +491,7 @@ private fun Sheets(
     var jBusy by remember { mutableStateOf(false) }
     PhoneSheet(sheet == Sheet.JF_PASSWORD, JellyfinPassword.TITLE, close) {
         if (selected != null) {
-            Row(Modifier.padding(top = 4.dp).fillMaxWidth().heightIn(min = 48.dp).glass(14.dp, base = Color(0x0AFFFFFF)).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(top = 4.dp).fillMaxWidth().heightIn(min = 48.dp).glass(14.dp, base = LumenColors.Glass).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 MarkTile(ServerKind.JELLYFIN, size = 28.dp)
                 Txt(selected.name, PT.Button.copy(color = LumenColors.Text, fontSize = 15.sp), Modifier.padding(start = 10.dp))
                 Txt(selected.address, PT.Small, Modifier.padding(start = 10.dp))

@@ -168,12 +168,12 @@ private fun SearchField(query: String, onQuery: (String) -> Unit, onDone: () -> 
             Row(
                 Modifier.fillMaxWidth().height(TvScale.dp(42f))
                     .backdropBlur(shape)
-                    .background(Color(0x14FFFFFF), shape)
+                    .background(LumenColors.Fill, shape)
                     .border(if (focused) 2.dp else 1.dp, if (focused) LumenColors.Accent.copy(alpha = 0.7f) else LumenColors.Border, shape)
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                androidx.compose.foundation.Canvas(Modifier.size(20.dp)) { navIcon(NavTab.SEARCH, Color(0xFFAEB6C4)) }
+                androidx.compose.foundation.Canvas(Modifier.size(20.dp)) { navIcon(NavTab.SEARCH, LumenColors.Muted) }
                 Box(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     if (query.isEmpty()) Txt("Movies, shows, people", LumenType.style(17.sp, FontWeight.Medium, Color(0x808A93A6)))
                     inner()
@@ -227,7 +227,7 @@ private fun People(people: List<PersonResult>, dims: Dims, onOpen: (PersonResult
                         ) {
                             Txt(p.name.take(1).uppercase(Locale.getDefault()), LumenType.style(24.sp, FontWeight.ExtraBold, Color(0x99FFFFFF)))
                             if (req != null) AsyncImage(req, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-                            Box(Modifier.matchParentSize().border(1.dp, Color(0x1AFFFFFF), CircleShape))
+                            Box(Modifier.matchParentSize().border(1.dp, LumenColors.Border, CircleShape))
                         }
                         val kinds = p.refs.map { it.server.kind }.distinct()
                         SourceBadges(kinds.first(), kinds.drop(1), Modifier.align(Alignment.TopEnd), size = 17.dp)

@@ -161,26 +161,26 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
         nav, startDestination = start,
         enterTransition = { fadeIn(tween(Motion.T_UI)) + slideInHorizontally(tween(260, easing = Motion.EaseOut)) { it / 12 } },
         exitTransition = { fadeOut(tween(150)) },
-        popEnterTransition = { fadeIn(tween(200)) },
-        popExitTransition = { fadeOut(tween(160)) + slideOutHorizontally(tween(200, easing = Motion.EaseIn)) { it / 12 } },
+        popEnterTransition = { fadeIn(tween(Motion.T_UI)) },
+        popExitTransition = { fadeOut(tween(Motion.T_FADE)) + slideOutHorizontally(tween(Motion.T_UI, easing = Motion.EaseIn)) { it / 12 } },
     ) {
         composable(Routes.ONBOARDING) {
             PhoneSignIn(onDone = { nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } } })
         }
-        composable(Routes.HOME, enterTransition = { fadeIn(tween(180)) }, popEnterTransition = { fadeIn(tween(180)) }) {
+        composable(Routes.HOME, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
             PhoneHome(viewModel(), onOpen = openDetails, onPlay = play)
         }
         listOf(Routes.MOVIES, Routes.SHOWS).forEach { r ->
             composable(
                 r,
                 arguments = listOf(navArgument(Routes.ARG_KIND) { type = NavType.StringType; defaultValue = r }),
-                enterTransition = { fadeIn(tween(180)) }, exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(180)) },
+                enterTransition = { fadeIn(tween(Motion.T_DIM)) }, exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) },
             ) { PhoneBrowse(viewModel(), onOpen = openDetails) }
         }
-        composable(Routes.SEARCH, enterTransition = { fadeIn(tween(180)) }, exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(180)) }) {
+        composable(Routes.SEARCH, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
             PhoneSearch(viewModel(), onOpen = openDetails)
         }
-        composable(Routes.SETTINGS, enterTransition = { fadeIn(tween(180)) }, popEnterTransition = { fadeIn(tween(180)) }) {
+        composable(Routes.SETTINGS, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
             PhoneSettingsList(onSection = { s -> nav.navigate("psettings/${s.id}") { launchSingleTop = true } })
         }
         composable(SETTINGS_SECTION, arguments = listOf(navArgument("section") { type = NavType.StringType })) { entry ->
@@ -207,7 +207,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
                 navArgument(Routes.ARG_ID) { type = NavType.StringType },
                 navArgument(Routes.ARG_POS) { type = NavType.LongType; defaultValue = 0L },
             ),
-            enterTransition = { fadeIn(tween(180, easing = Motion.EaseIn)) },
+            enterTransition = { fadeIn(tween(Motion.T_DIM, easing = Motion.EaseIn)) },
         ) { entry ->
             val exit: () -> Unit = { if (nav.previousBackStackEntry == null) activity?.finish() else nav.popBackStack() }
             if (DemoMode.active) {
@@ -221,7 +221,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
     }
     androidx.compose.animation.AnimatedVisibility(
         tab != null, Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
-        enter = fadeIn(tween(160)), exit = fadeOut(tween(120)),
+        enter = fadeIn(tween(Motion.T_FADE)), exit = fadeOut(tween(Motion.T_FAST)),
     ) {
         TabBar(
             tab, root,
@@ -242,7 +242,7 @@ private fun DemoPlayer(item: MediaItem?, onExit: () -> Unit) {
     // `--ez demo_bright true`: a bright, near-white frame instead of the art (readability check)
     val bright = (LocalContext.current as? Activity)?.intent?.getBooleanExtra("demo_bright", false) == true
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        if (bright) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFFFFFFF), Color(0xFFE8EEF6), Color(0xFFFFF6E0)))))
+        if (bright) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(LumenColors.Text, Color(0xFFE8EEF6), Color(0xFFFFF6E0)))))
         else if (item != null) Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
             val w = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
             PhoneArt(item, item.backdrop ?: item.poster, w.toInt().let { androidx.compose.ui.unit.Dp(it.toFloat()) }, androidx.compose.ui.unit.Dp(w * 9f / 16f),

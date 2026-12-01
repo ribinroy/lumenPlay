@@ -62,6 +62,7 @@ import com.ribin.lumenplay.ui.components.LocalArtwork
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.ui.theme.LumenTokens
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
 
@@ -122,12 +123,12 @@ fun BoxScope.PulseGlyph(trigger: Int, playing: Boolean) {
 fun BoxScope.SkipButton(label: String?, armed: Boolean, osdVisible: Boolean) {
     val shown by animateFloatAsState(if (label != null) 1f else 0f, tween(if (label != null) 200 else 260), label = "skipA")
     val y by animateFloatAsState(if (osdVisible) PANEL_TOP - 48f else 466f, Motion.springRow(), label = "skipY")
-    val f by animateFloatAsState(if (armed) 1f else 0f, tween(110), label = "skipF")
+    val f by animateFloatAsState(if (armed) 1f else 0f, tween(Motion.T_QUICK), label = "skipF")
     val scale by animateFloatAsState(if (armed) 1.06f else 1f, Motion.springPress(), label = "skipS")
     if (shown <= 0.001f) return
     val text = remember { mutableLabel() }
     if (label != null) text.value = label
-    val fg = lerp(Color(0xFFE6EAF2), LumenColors.OnLight, f)
+    val fg = lerp(LumenTokens.Colors.Button, LumenColors.OnLight, f)
     val shape = RoundedCornerShape(10.dp)
     Row(
         Modifier.align(Alignment.TopEnd).padding(end = 48.dp).offset(y = y.dp)
@@ -155,7 +156,7 @@ fun BoxScope.UpNextCard(next: UpNextUi?, focused: Boolean) {
         visible = next != null,
         modifier = Modifier.align(Alignment.TopEnd).padding(top = 74.dp, end = 48.dp),
         enter = fadeIn(tween(220)) + slideInHorizontally(tween(260, easing = Motion.EaseOut)) { slidePx },
-        exit = fadeOut(tween(180)) + slideOutHorizontally(tween(200, easing = Motion.EaseIn)) { slidePx },
+        exit = fadeOut(tween(Motion.T_DIM)) + slideOutHorizontally(tween(Motion.T_UI, easing = Motion.EaseIn)) { slidePx },
     ) {
         val n = remember { arrayOfNulls<UpNextUi>(1) }
         if (next != null) n[0] = next
@@ -167,7 +168,7 @@ fun BoxScope.UpNextCard(next: UpNextUi?, focused: Boolean) {
             Modifier.width(220.dp)
                 .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0f) }
                 .background(Color(0x8C0A0C12), shape)
-                .border((1f + 0.5f * rim).dp, lerp(Color(0x1AFFFFFF), Color(0xF2FFFFFF), rim), shape)
+                .border((1f + 0.5f * rim).dp, lerp(LumenColors.Border, LumenColors.Rim, rim), shape)
                 .clip(shape),
         ) {
             Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -189,7 +190,7 @@ fun BoxScope.UpNextCard(next: UpNextUi?, focused: Boolean) {
             }
             if (u.counting && u.totalMs > 0) {
                 val frac by animateFloatAsState(1f - u.remainingMs.toFloat() / u.totalMs, tween(260, easing = LinearEasing), label = "nextP")
-                Box(Modifier.fillMaxWidth().height(2.dp).background(Color(0x1FFFFFFF))) {
+                Box(Modifier.fillMaxWidth().height(2.dp).background(LumenColors.CardFocus)) {
                     Box(Modifier.fillMaxHeight().fillMaxWidth(frac.coerceIn(0f, 1f)).background(LumenColors.ProgressBrush))
                 }
             }
@@ -203,14 +204,14 @@ fun BoxScope.NoticeToast(text: String?, id: Int) {
     val a = remember { Animatable(0f) }
     LaunchedEffect(id) {
         if (text == null || id == 0) return@LaunchedEffect
-        a.animateTo(1f, tween(180))
+        a.animateTo(1f, tween(Motion.T_DIM))
         kotlinx.coroutines.delay(2400)
         a.animateTo(0f, tween(300, easing = Motion.EaseIn))
     }
     if (a.value <= 0.001f || text == null) return
     Box(
         Modifier.align(Alignment.TopCenter).padding(top = 30.dp).graphicsLayer { alpha = a.value }
-            .background(Color(0xB30A0C12), RoundedCornerShape(14.dp)).border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(14.dp))
+            .background(Color(0xB30A0C12), RoundedCornerShape(14.dp)).border(1.dp, LumenColors.CardFocus, RoundedCornerShape(14.dp))
             .padding(horizontal = 14.dp, vertical = 7.dp),
     ) { Txt(text, LumenType.style(11.sp, FontWeight.SemiBold, LumenColors.Text2)) }
 }
@@ -226,9 +227,9 @@ fun SheetRow(
     modifier: Modifier = Modifier,
     glyph: PlayerGlyph? = null,
 ) {
-    val bg by animateFloatAsState(if (focused) 1f else 0f, tween(110), label = "rowBg")
-    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, if (pressed) tween(70) else Motion.springPress(), label = "rowP")
-    val fg by animateColorAsState(if (focused) LumenColors.OnLight else Color(0xFFE6EAF2), tween(110), label = "rowFg")
+    val bg by animateFloatAsState(if (focused) 1f else 0f, tween(Motion.T_QUICK), label = "rowBg")
+    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, if (pressed) tween(Motion.T_PRESS) else Motion.springPress(), label = "rowP")
+    val fg by animateColorAsState(if (focused) LumenColors.OnLight else LumenTokens.Colors.Button, tween(Motion.T_QUICK), label = "rowFg")
     val shape = RoundedCornerShape(11.dp)
     Row(
         modifier.fillMaxWidth().height(38.dp).graphicsLayer { scaleX = scale; scaleY = scale }
@@ -274,12 +275,12 @@ fun BoxScope.TrackPanel(
     Row(
         Modifier.align(Alignment.BottomCenter).padding(bottom = 56.dp).width(640.dp).height(300.dp)
             .graphicsLayer { alpha = p; translationY = (1f - p) * 24.dp.toPx() }
-            .background(SheetBrush, SheetShape).border(1.dp, Color(0x24FFFFFF), SheetShape)
+            .background(SheetBrush, SheetShape).border(1.dp, LumenColors.Edge, SheetShape)
             .padding(horizontal = 14.dp, vertical = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         TrackColumn("Audio", audioRows, selectedAudio, if (column == 0) row else -1, pressed && column == 0, audioList, Modifier.weight(1f))
-        Box(Modifier.width(1.dp).fillMaxHeight().background(Color(0x14FFFFFF)))
+        Box(Modifier.width(1.dp).fillMaxHeight().background(LumenColors.Fill))
         TrackColumn("Subtitles", subtitleRows, selectedSubtitle, if (column == 1) row else -1, pressed && column == 1, subtitleList, Modifier.weight(1f), footer = "Search online…")
     }
 }
@@ -311,14 +312,14 @@ private fun TrackColumn(
 /** Resume prompt (Settings → Resume = Ask): "Resume from 37:57" / "Start from the beginning". */
 @Composable
 fun BoxScope.ResumePrompt(title: String, resumeMs: Long?, row: Int, pressed: Boolean) {
-    val p by animateFloatAsState(if (resumeMs != null) 1f else 0f, tween(200, easing = Motion.EaseOut), label = "resume")
+    val p by animateFloatAsState(if (resumeMs != null) 1f else 0f, tween(Motion.T_UI, easing = Motion.EaseOut), label = "resume")
     if (p <= 0.001f) return
     val ms = remember { longArrayOf(0L) }
     if (resumeMs != null) ms[0] = resumeMs
     Column(
         Modifier.align(Alignment.Center).width(320.dp)
             .graphicsLayer { alpha = p; val s = 0.96f + 0.04f * p; scaleX = s; scaleY = s }
-            .background(SheetBrush, SheetShape).border(1.dp, Color(0x24FFFFFF), SheetShape)
+            .background(SheetBrush, SheetShape).border(1.dp, LumenColors.Edge, SheetShape)
             .padding(horizontal = 14.dp, vertical = 16.dp),
     ) {
         Txt(title, LumenType.style(15.sp, FontWeight.ExtraBold, Color.White), Modifier.padding(start = 8.dp, bottom = 2.dp))
@@ -338,11 +339,11 @@ fun BoxScope.ErrorCard(message: String?, pressed: Boolean) {
     Column(
         Modifier.align(Alignment.Center).width(360.dp)
             .graphicsLayer { alpha = p; val s = 0.96f + 0.04f * p; scaleX = s; scaleY = s }
-            .background(SheetBrush, SheetShape).border(1.dp, Color(0x24FFFFFF), SheetShape)
+            .background(SheetBrush, SheetShape).border(1.dp, LumenColors.Edge, SheetShape)
             .padding(horizontal = 14.dp, vertical = 16.dp),
     ) {
         Txt("Can't play this", LumenType.style(15.sp, FontWeight.ExtraBold, Color.White), Modifier.padding(start = 8.dp, bottom = 4.dp))
-        Txt(m[0], LumenType.style(11.5.sp, FontWeight.Medium, Color(0xFFAEB6C4), lineHeight = 16.sp), Modifier.padding(start = 8.dp, end = 8.dp, bottom = 14.dp), maxLines = 4)
+        Txt(m[0], LumenType.style(11.5.sp, FontWeight.Medium, LumenColors.Muted, lineHeight = 16.sp), Modifier.padding(start = 8.dp, end = 8.dp, bottom = 14.dp), maxLines = 4)
         SheetRow("Back", focused = true, pressed = pressed)
     }
 }
@@ -371,7 +372,7 @@ fun BoxScope.ReconnectingPill(show: Boolean) {
     val shape = RoundedCornerShape(14.dp)
     Row(
         Modifier.align(Alignment.TopCenter).padding(top = 30.dp).graphicsLayer { alpha = a; translationY = (1f - a) * -6.dp.toPx() }
-            .background(Color(0xB30A0C12), shape).border(1.dp, Color(0x1FFFFFFF), shape)
+            .background(Color(0xB30A0C12), shape).border(1.dp, LumenColors.CardFocus, shape)
             .padding(horizontal = 14.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -390,7 +391,7 @@ fun BoxScope.SleepPanel(open: Boolean, rows: List<String>, selected: Int, row: I
     Column(
         Modifier.align(Alignment.BottomStart).padding(start = 48.dp, bottom = 84.dp).width(260.dp)
             .graphicsLayer { alpha = p; translationY = (1f - p) * 24.dp.toPx() }
-            .background(SheetBrush, SheetShape).border(1.dp, Color(0x24FFFFFF), SheetShape)
+            .background(SheetBrush, SheetShape).border(1.dp, LumenColors.Edge, SheetShape)
             .padding(horizontal = 14.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -417,7 +418,7 @@ fun BoxScope.SubtitleSearchPanel(state: SubtitleSearchUi?, row: Int, pressed: Bo
     Column(
         Modifier.align(Alignment.BottomCenter).padding(bottom = 56.dp).width(640.dp).height(300.dp)
             .graphicsLayer { alpha = p; translationY = (1f - p) * 24.dp.toPx() }
-            .background(SheetBrush, SheetShape).border(1.dp, Color(0x24FFFFFF), SheetShape)
+            .background(SheetBrush, SheetShape).border(1.dp, LumenColors.Edge, SheetShape)
             .padding(horizontal = 14.dp, vertical = 16.dp),
     ) {
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -441,7 +442,7 @@ fun BoxScope.SubtitleSearchPanel(state: SubtitleSearchUi?, row: Int, pressed: Bo
             s.results.isEmpty() -> {
                 Txt(
                     if (s.needsKey) "Add your OpenSubtitles API key in Settings → Subtitles → Online subtitles to search from here." else s.error ?: "Nothing found.",
-                    LumenType.style(12.sp, FontWeight.Medium, Color(0xFFAEB6C4), lineHeight = 17.sp),
+                    LumenType.style(12.sp, FontWeight.Medium, LumenColors.Muted, lineHeight = 17.sp),
                     Modifier.padding(start = 8.dp, end = 8.dp, bottom = 14.dp), maxLines = 3,
                 )
                 SheetRow(if (s.needsKey) "Back" else "Search again", focused = true, pressed = pressed)
@@ -457,9 +458,9 @@ fun BoxScope.SubtitleSearchPanel(state: SubtitleSearchUi?, row: Int, pressed: Bo
 
 @Composable
 private fun ResultRow(r: com.ribin.lumenplay.core.subtitles.OnlineSubtitle, focused: Boolean, pressed: Boolean, downloading: Boolean) {
-    val bg by animateFloatAsState(if (focused) 1f else 0f, tween(110), label = "resBg")
-    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, if (pressed) tween(70) else Motion.springPress(), label = "resP")
-    val fg by animateColorAsState(if (focused) LumenColors.OnLight else Color(0xFFE6EAF2), tween(110), label = "resFg")
+    val bg by animateFloatAsState(if (focused) 1f else 0f, tween(Motion.T_QUICK), label = "resBg")
+    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, if (pressed) tween(Motion.T_PRESS) else Motion.springPress(), label = "resP")
+    val fg by animateColorAsState(if (focused) LumenColors.OnLight else LumenTokens.Colors.Button, tween(Motion.T_QUICK), label = "resFg")
     val shape = RoundedCornerShape(11.dp)
     val lang = r.language?.let { com.ribin.lumenplay.core.prefs.Languages.name(it) } ?: r.languageCode
     val tags = if (downloading) "Downloading…" else listOfNotNull(

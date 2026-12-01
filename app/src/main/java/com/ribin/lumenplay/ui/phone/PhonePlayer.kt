@@ -73,6 +73,7 @@ import com.ribin.lumenplay.ui.player.PlayerPhase
 import com.ribin.lumenplay.ui.player.PlayerViewModel
 import com.ribin.lumenplay.ui.settings.Spinner
 import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.ui.theme.LumenTokens
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.TextShadowSoft
 import kotlinx.coroutines.delay
@@ -212,7 +213,7 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
 private fun OptionRow(title: String, detail: String?, selected: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.padding(top = 8.dp).fillMaxWidth().press(0.98f, onClick = onClick).height(TvScale.dp(42f))
-            .glass(12.dp, base = if (selected) Color(0x1A8FB9FF) else Color(0x0AFFFFFF)).padding(horizontal = 16.dp),
+            .glass(12.dp, base = if (selected) Color(0x1A8FB9FF) else LumenColors.Glass).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -224,7 +225,7 @@ private fun OptionRow(title: String, detail: String?, selected: Boolean, onClick
 }
 
 private val TitleShadow = androidx.compose.ui.graphics.Shadow(Color(0x99000000), Offset(0f, 2f), 18f)
-private val TimeStyle = LumenType.style(TvScale.sp(11f), FontWeight.Bold, Color(0xFFE6EAF2), shadow = TextShadowSoft)
+private val TimeStyle = LumenType.style(TvScale.sp(11f), FontWeight.Bold, LumenTokens.Colors.Button, shadow = TextShadowSoft)
 
 /**
  * The TV OSD for touch, stateless. [pinned] keeps it up (paused, a sheet, loading); otherwise a
@@ -330,7 +331,7 @@ fun PlayerChrome(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 12.dp)
                         .graphicsLayer { translationY = (1f - shown) * 12.dp.toPx() }
                         .background(Brush.verticalGradient(listOf(Color(0xC20B0E15), Color(0xEB06080D))), RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
-                        .border(1.dp, Brush.verticalGradient(0f to Color(0x2EFFFFFF), 0.45f to Color(0x0AFFFFFF), 0.8f to Color.Transparent), RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
+                        .border(1.dp, Brush.verticalGradient(0f to Color(0x2EFFFFFF), 0.45f to LumenColors.Glass, 0.8f to Color.Transparent), RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
                         .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 12.dp),
                 ) {
                     val shownMs = scrubMs ?: s.positionMs
@@ -357,10 +358,10 @@ fun PlayerChrome(
 /** TV `.pc` chip: 30 dp glass pill, glyph + label (+ a muted tag), at phone scale. */
 @Composable
 private fun OsdChip(glyph: Glyph, label: String, tag: String?, accent: Boolean = false, onClick: () -> Unit) {
-    val fg = if (accent) LumenColors.Accent else Color(0xFFEEF1F6)
+    val fg = if (accent) LumenColors.Accent else LumenColors.Text2
     val shape = RoundedCornerShape(TvScale.dp(15f))
     Row(
-        Modifier.press(0.95f, onClick = onClick).height(TvScale.dp(30f)).background(Color(0x14FFFFFF), shape).border(1.dp, Color(0x1AFFFFFF), shape)
+        Modifier.press(0.95f, onClick = onClick).height(TvScale.dp(30f)).background(LumenColors.Fill, shape).border(1.dp, LumenColors.Border, shape)
             .padding(start = 11.dp, end = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -398,7 +399,7 @@ private fun Tech(t: TechLine, kind: ServerKind) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         ServerMark(kind, size = 11.dp)
         Txt("  Playing from ", muted)
-        Txt(t.server, muted.copy(color = Color(0xFFEEF1F6), fontWeight = FontWeight.Bold))
+        Txt(t.server, muted.copy(color = LumenColors.Text2, fontWeight = FontWeight.Bold))
         Txt("  ·  ", muted)
         val methodColor = when (t.method) {
             PlayMethod.DIRECT_PLAY -> LumenColors.On

@@ -41,6 +41,9 @@ object LumenColors {
     val Rim = C.Rim
     val ProgressTrack = C.ProgressTrack
     val ScrimEnd = C.ScrimEnd
+    val Glass = C.Glass                 // white .04: glass panel / row base
+    val Fill = C.Fill                   // white .08: chip / divider fill
+    val Edge = C.Edge                   // white .14: sheet / control edge
     val ProgressBrush = Brush.horizontalGradient(listOf(AccentSoft, AccentDeep))
 }
 
@@ -99,7 +102,9 @@ object Motion {
     val EaseOut = LumenTokens.Easing.EaseOut
     val EaseIn = LumenTokens.Easing.EaseIn
     const val T_PRESS = LumenTokens.Duration.Press
+    const val T_QUICK = LumenTokens.Duration.Quick
     const val T_FAST = LumenTokens.Duration.Fast
+    const val T_FADE = LumenTokens.Duration.Fade
     const val T_DIM = LumenTokens.Duration.Dim
     const val T_UI = LumenTokens.Duration.Ui
     const val T_ENTER = LumenTokens.Duration.Enter

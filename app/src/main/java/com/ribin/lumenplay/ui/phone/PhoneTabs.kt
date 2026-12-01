@@ -53,6 +53,7 @@ import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.settings.Avatar
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
+import com.ribin.lumenplay.ui.theme.Motion
 
 /** Height of the bottom tab bar (above the system navigation inset): the web phone mode's 58 px. */
 val TAB_BAR_H: Dp = 58.dp
@@ -79,12 +80,12 @@ fun TabBar(active: NavTab?, backdrop: Backdrop?, onTab: (NavTab) -> Unit, modifi
         if (light) pos.snapTo(index.toFloat())
         else pos.animateTo(index.toFloat(), androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = 520f))
     }
-    val pillA by animateFloatAsState(if (active != null) 1f else 0f, tween(160), label = "pill")
+    val pillA by animateFloatAsState(if (active != null) 1f else 0f, tween(Motion.T_FADE), label = "pill")
     Column(
         modifier.fillMaxWidth()
             .backdropBlur(RectangleShape, 28.dp, backdrop)
             .background(Brush.verticalGradient(listOf(Color(0xD90A0D14), Color(0xF205070D))))
-            .border(1.dp, Brush.verticalGradient(0f to Color(0x24FFFFFF), 0.3f to Color.Transparent), RectangleShape),
+            .border(1.dp, Brush.verticalGradient(0f to LumenColors.Edge, 0.3f to Color.Transparent), RectangleShape),
     ) {
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(TAB_BAR_H).padding(horizontal = 6.dp)) {
             val slot = maxWidth / NavTab.entries.size
@@ -97,8 +98,8 @@ fun TabBar(active: NavTab?, backdrop: Backdrop?, onTab: (NavTab) -> Unit, modifi
                     }
                     .padding(vertical = 8.dp)
                     .size(slot - 8.dp, TAB_BAR_H - 16.dp)
-                    .background(Brush.verticalGradient(listOf(Color(0x2EFFFFFF), Color(0x14FFFFFF))), RoundedCornerShape(99.dp))
-                    .border(1.dp, Brush.verticalGradient(listOf(Color(0x47FFFFFF), Color(0x0FFFFFFF))), RoundedCornerShape(99.dp)),
+                    .background(Brush.verticalGradient(listOf(Color(0x2EFFFFFF), LumenColors.Fill)), RoundedCornerShape(99.dp))
+                    .border(1.dp, Brush.verticalGradient(listOf(Color(0x47FFFFFF), LumenColors.Card)), RoundedCornerShape(99.dp)),
             )
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                 NavTab.entries.forEach { tab ->

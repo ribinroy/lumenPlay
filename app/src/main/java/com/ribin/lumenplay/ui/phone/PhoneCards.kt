@@ -101,11 +101,11 @@ fun PhoneCard(
     @Suppress("NAME_SHADOWING") val scale = scale ?: cardScale(style, w)
     val shape = RoundedCornerShape(14.dp)
     val k by animateFloatAsState(if (selected) 1.06f else 1f, Motion.springFocus(), label = "cardSel")
-    val rim by animateFloatAsState(if (selected) 1f else 0f, tween(120), label = "cardRim")
+    val rim by animateFloatAsState(if (selected) 1f else 0f, tween(Motion.T_FAST), label = "cardRim")
     Box(modifier.graphicsLayer { scaleX = k; scaleY = k }.press(0.96f, onClick = onClick).size(w, h)) {
         Box(Modifier.fillMaxSize().clip(shape)) {
             PhoneArt(item, cardArt(item, style), w, h, Modifier.fillMaxSize())
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.52f to Color.Transparent, 1f to Color(0xE6000000))))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.52f to Color.Transparent, 1f to LumenColors.ScrimEnd)))
             if (Format.isNew(item) && item.resumePositionMs <= 0L) NewTag(Modifier.align(Alignment.TopStart).padding(8.dp * scale), scale)
             SourceBadges(
                 item.server.kind, t.alsoOnKinds,
@@ -124,7 +124,7 @@ fun PhoneCard(
             }
             Box(Modifier.fillMaxSize().border(1.dp, Color(0x12FFFFFF), shape))
         }
-        if (rim > 0.01f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = rim }.border(2.5.dp, Color(0xF2FFFFFF), shape))
+        if (rim > 0.01f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = rim }.border(2.5.dp, LumenColors.Rim, shape))
     }
 }
 
