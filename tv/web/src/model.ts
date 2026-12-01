@@ -73,6 +73,8 @@ export interface MediaItem {
 
 export interface MediaInfo {
   resolution?: string; hdr?: string; audio?: string; container?: string; sizeBytes?: number;
+  /** The file's overall bitrate and picture height, when the server says (direct play vs the quality caps). */
+  bitrateKbps?: number; height?: number;
   /** Default audio track for the player's chip: "English Stereo" + "AAC". */
   audioLabel?: string; audioCodec?: string;
   /** "H.264", "HEVC" (the player's tech line). */

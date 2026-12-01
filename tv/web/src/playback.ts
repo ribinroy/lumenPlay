@@ -5,7 +5,7 @@
  * Settings → Sync progress is on); and, when the player goes, the end of any transcode it started
  * (whatever the sync setting says). Plex stays read-only: no reports, only the transcode stop.
  */
-import type { MediaServerApi, PlayMethod, ReportEvent } from "./api/server";
+import type { MediaServerApi, PlayMethod, ReportEvent, StreamOptions } from "./api/server";
 import type { MediaItem } from "./model";
 
 export const REPORT_EVERY_MS = 10_000;
@@ -29,6 +29,13 @@ export interface SessionOptions {
   transcode: boolean;
   /** The HLS URL with Settings' quality caps applied. */
   withCaps(url: string, api: MediaServerApi): string;
+  /** Settings → Playback: direct stream / prefer HEVC for the server's conversion. */
+  stream?: StreamOptions;
+  /**
+   * Why the quality caps rule out direct play (PlaybackDecider.capProblems): the server
+   * converts first; the file itself is only the last resort when conversion fails or is off.
+   */
+  capReasons?: string[];
   /** Where playback is (a scrub target counts) and whether it is paused: what a report says. */
   position(): number;
   paused(): boolean;
@@ -45,6 +52,9 @@ export class PlaybackSession {
   /** The first frames were shown (a start report went). */
   started = false;
   private triedHls = false;
+  private triedDirect = false;
+  /** Why this method (the playback info line): caps, a failed direct play. */
+  reasons: string[] = [];
   /** A stop went (ended, next episode, closed): nothing after it. */
   private stopped = false;
   private destroyed = false;
@@ -67,7 +77,16 @@ export class PlaybackSession {
     const api = this.o.api;
     if (!api) { this.o.say("This server is no longer signed in."); return; }
     const direct = api.directUrl(this.o.item);
-    if (direct && this.o.directPlay) this.start(direct); else this.fallback();
+    const capped = (this.o.capReasons ?? []).length > 0;
+    if (direct && this.o.directPlay && (!capped || !this.o.transcode)) {
+      // over a cap with conversion off: the original file anyway (Android's best-effort last resort)
+      if (capped) this.reasons = (this.o.capReasons ?? []).slice();
+      this.triedDirect = true;
+      this.start(direct);
+    } else {
+      if (capped) this.reasons = (this.o.capReasons ?? []).slice();
+      this.fallback();
+    }
   }
 
   /** The demo: no media, playing from the start. */
@@ -76,12 +95,17 @@ export class PlaybackSession {
   /** The TV couldn't open the stream: the server's HLS transcode, once. */
   fallback(): void {
     const api = this.o.api;
+    if (this.triedHls && !this.triedDirect && api && this.o.directPlay) {
+      // the conversion failed (it was tried first because of the quality caps): the file itself
+      const direct = api.directUrl(this.o.item);
+      if (direct) { this.triedDirect = true; this.method = "DirectPlay"; this.reasons = ["Fallback"]; this.o.say(""); this.start(direct); return; }
+    }
     if (this.triedHls || !api) { this.o.say("This TV can't play this file."); return; }
     if (!this.o.transcode) { this.o.say("This TV can't play this file, and conversion is off in Settings → Playback."); return; }
     this.triedHls = true;
     this.method = "Transcode";
     this.o.say("");
-    this.start(this.o.withCaps(api.hlsUrl(this.o.item, this.id), api));
+    this.start(this.o.withCaps(api.hlsUrl(this.o.item, this.id, this.o.stream), api));
   }
 
   /** An engine error: before the first frames, the fallback; later, a message. */

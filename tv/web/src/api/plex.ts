@@ -7,6 +7,7 @@ import { ultraBlurList } from "../ambientHints";
 import { json, qs, request } from "../http";
 import type { MediaItem, MediaType, Person } from "../model";
 import type { PlexConfig } from "../store";
+import type { StreamOptions } from "./server";
 import type { BrowseSort, Library, Page } from "../browse";
 import type { PersonRef, SearchHits } from "../search";
 import type { Identity } from "./jellyfin";
@@ -278,12 +279,12 @@ export class PlexApi implements MediaServerApi {
   }
 
   /** Fallback: Plex's HLS transcode (a GET; nothing is written to the library). */
-  hlsUrl(item: MediaItem, session: string): string {
+  hlsUrl(item: MediaItem, session: string, opts: StreamOptions = {}): string {
     return `${this.cfg.baseUrl}/video/:/transcode/universal/start.m3u8${qs({
       path: `/library/metadata/${item.id}`,
       protocol: "hls",
       directPlay: 0,
-      directStream: 1,
+      directStream: opts.directStream === false ? 0 : 1, // Settings → Direct stream
       fastSeek: 1,
       mediaIndex: 0,
       partIndex: 0,
@@ -414,6 +415,8 @@ export function parseMetadata(m: Record<string, unknown>, cfg: Pick<PlexConfig, 
       audio: Number(media.audioChannels) >= 8 ? "7.1" : Number(media.audioChannels) >= 6 ? "5.1" : Number(media.audioChannels) === 2 ? "Stereo" : undefined,
       container: (media.container as string | undefined) || undefined,
       sizeBytes: Number(part?.size ?? 0) || undefined,
+      bitrateKbps: Number(media.bitrate ?? 0) || undefined,
+      height: Number(media.height ?? 0) || undefined,
     } : undefined,
     people: plexPeople(m, cfg),
   };

@@ -64,3 +64,10 @@
 .sub-cues { position: absolute; left: 160px; bottom: 84px; width: 1600px; text-align: center; pointer-events: none; transition: transform .25s cubic-bezier(.22, 1, .36, 1); }
 .osd-on .sub-cues { transform: translateY(-196px); }
 .sub-cues .cue-line { display: inline-block; white-space: pre-line; line-height: 1.25; padding: 0 8px; }
+/* Subtitles → Position (Android VideoHost: raised = 20 % of the height from the bottom; top = 6 % from the top) */
+.player.sub-raised .sub-cues { bottom: 216px; }
+.player.sub-raised.osd-on .sub-cues { transform: translateY(-64px); }
+.player.sub-top .sub-cues { bottom: auto; top: 64px; }
+.player.sub-top.osd-on .sub-cues { transform: none; }
+/* Playback → Playback info overlay: the stats after the tech line */
+.osd-stats { margin-left: 28px; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; color: rgba(174, 182, 196, .75); }

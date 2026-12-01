@@ -12,11 +12,11 @@
 import { VERSION, type App, type PointerAt, type Screen } from "../app";
 import type { MediaServerApi } from "../api/server";
 import { artUrl, demoNextEpisode } from "../demo";
-import { avplayApi, avplayEngine, html5Engine, type Engine, type EngineEvents, type Track } from "../engine";
+import { avplayApi, avplayEngine, cueLineFor, html5Engine, type Engine, type EngineEvents, type Track } from "../engine";
 import { formatClock, type MediaItem } from "../model";
-import { seekStepMs, startDecision } from "../policies";
+import { capProblems, seekStepMs, startDecision } from "../policies";
 import { platform, type Action } from "../platform";
-import { conversionCaps, cueCss, formatTime, getBool, getNum, getStr, isLanUrl, langName, normalizeLang, P, pickAudio, pickSubtitle, resumeMode, withCaps } from "../prefs";
+import { conversionCaps, cueCss, formatTime, getBool, getNum, getStr, isLanUrl, langName, normalizeLang, P, pickAudio, pickSubtitle, allowDirectStream, preferHevc, resumeMode, showPlaybackStats, subtitlePosition, withCaps } from "../prefs";
 import { h } from "../ui/dom";
 import type { Chapter } from "../chapters";
 import { demoChapters, demoMarkers, demoThumbnails } from "../demoPlayer";
@@ -149,7 +149,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   const poster = artUrl(item.backdrop ?? item.thumb, 1920, 1080);
   // Samsung: AVPlay (native player); LG / browsers: <video>. The backdrop shows while it opens.
   const av = !app.demo && platform === "tizen" ? avplayApi() : null;
-  const engine: Engine = av ? avplayEngine(av, events, () => screenRect()) : html5Engine(events, poster);
+  const engine: Engine = av ? avplayEngine(av, events, () => screenRect()) : html5Engine(events, poster, cueLineFor(subtitlePosition(prefs)));
   el.insertBefore(engine.el, cues.el);
   const session = new PlaybackSession({
     item, api, engine,
@@ -157,6 +157,9 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     directPlay: getBool(prefs, P.DIRECT_PLAY),
     transcode: getBool(prefs, P.TRANSCODE),
     withCaps: (url, a) => withCaps(url, a.kind, conversionCaps(prefs, isLanUrl(a.cfg.baseUrl))),
+    stream: { directStream: allowDirectStream(prefs), preferHevc: preferHevc(prefs) },
+    // the quality caps apply to direct play too (PlaybackDecider.capProblems): over a cap, the server converts
+    capReasons: api ? capProblems(item.media, conversionCaps(prefs, isLanUrl(api.cfg.baseUrl))) : [],
     position: () => positionMs(),
     paused: () => paused(),
     say: (text) => { msg.textContent = text; },
@@ -167,6 +170,8 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   const online: OnlineTrack[] = [];
   let extSel: string | null = null;
   el.appendChild(h("style", { text: cueCss(prefs, ".player .video") }));
+  // Subtitles → Position: the cues the app draws sit at the bottom, raised or at the top (Android VideoHost)
+  el.classList.add(`sub-${subtitlePosition(prefs)}`);
   // the same look for the cues the app draws itself (AVPlay, demo)
   el.appendChild(h("style", { text: cueCss(prefs, ".player .sub-cues").replace("::cue", " .cue-line") }));
   // browser build, phones / tablets: touch OSD, scrubber drag, fullscreen (mobile/player.ts)
@@ -277,7 +282,17 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     subsChip.set(t ? t.label : "Off", t && t.tag !== "Downloaded" && t.tag !== "SDH · Downloaded" ? t.tag ?? null : null);
     sleepChip.set(sleep === "off" ? "Sleep" : sleepLabel(), null);
     sleepChip.el.classList.toggle("accent", sleep !== "off");
-    view.paintTech(session.method);
+    view.paintTech(session.method, stats());
+  }
+
+  /** Playback → Playback info overlay: method · container · picture · bitrate · why (PlayerViewModel.statsLine). */
+  function stats(): string | null {
+    if (!showPlaybackStats(prefs)) return null;
+    const m = item.media;
+    const video = [m?.height ? `${m.height}p` : m?.resolution, m?.videoCodec].filter(Boolean).join(" ") || null;
+    const br = m?.bitrateKbps ? `${(m.bitrateKbps / 1000).toFixed(1)} Mbps` : null;
+    const parts = [session.method === "DirectPlay" ? "Direct Play" : "Transcode", m?.container ? m.container.toUpperCase() : null, video, m?.audioCodec ?? null, br, session.reasons.join(", ") || null];
+    return parts.filter((x): x is string => !!x).join(" · ");
   }
 
   function selectedTrack(kind: "audio" | "text"): Track | undefined { return (kind === "text" ? textTracks() : engine.tracks(kind)).filter((t) => t.selected)[0]; }

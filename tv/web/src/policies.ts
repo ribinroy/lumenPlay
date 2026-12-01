@@ -68,6 +68,23 @@ export function seekStepMs(baseMs: number, heldMs: number, durationMs: number): 
   return step >= 30_000 ? Math.floor(step / 10_000) * 10_000 : step;
 }
 
+// ── quality caps (PlaybackDecider.capProblems) ───────────────────────────────────────────
+
+const mbps = (kbps: number): string => (kbps % 1000 === 0 ? `${kbps / 1000} Mbps` : `${(kbps / 1000).toFixed(1)} Mbps`);
+
+/**
+ * Why the quality caps (Settings → Playback: Home network / Remote quality, Max resolution)
+ * rule out direct play of [media]: its bitrate over the cap, its height over the cap (+8 px of
+ * slack for 1088-line files). Android then converts on the server instead (PlaybackDecider).
+ */
+export function capProblems(media: MediaInfo | undefined, caps: { maxKbps: number | null; maxHeight: number | null }): string[] {
+  const out: string[] = [];
+  const br = media?.bitrateKbps, h = media?.height;
+  if (caps.maxKbps != null && br != null && br > caps.maxKbps) out.push(`Over ${mbps(caps.maxKbps)} limit`);
+  if (caps.maxHeight != null && h != null && h > caps.maxHeight + 8) out.push(`Over ${caps.maxHeight}p limit`);
+  return out;
+}
+
 // ── versions ────────────────────────────────────────────────────────────────────────────
 
 /** VersionRanking.score: resolution, then HDR, then audio, then file size in 0.1 GB steps. */
@@ -75,7 +92,7 @@ export function versionScore(v: MediaInfo | null | undefined): number {
   if (!v) return 0;
   const r = v.resolution == null ? null : v.resolution.toLowerCase();
   const res = r === "4k" || r === "2160p" ? 4 : r === "1080p" || r === "1080" ? 3 : r === "720p" || r === "720" ? 2 : r === null ? 0 : 1;
-  const hdr = v.hdr == null ? 0 : v.hdr === "DV" ? 3 : v.hdr === "HDR10+" || v.hdr === "HDR10" ? 2 : 1;
+  const hdr = v.hdr == null ? 0 : v.hdr === "DV" || v.hdr === "Dolby Vision" ? 3 : v.hdr === "HDR10+" || v.hdr === "HDR10" ? 2 : 1;
   const audio = v.audio === "Atmos" ? 4 : v.audio === "7.1" ? 3 : v.audio === "5.1" ? 2 : v.audio == null ? 0 : 1;
   const gb = Math.min(Math.floor((v.sizeBytes ?? 0) / 100_000_000), 9_999);
   return ((res * 10 + hdr) * 10 + audio) * 10_000 + gb;

@@ -9,6 +9,7 @@ import { HttpError, json, qs, request } from "../http";
 import { embyMarkers, jellyfinNextEpisode, jellyfinSegments, type Marker } from "../skip";
 import type { MediaInfo, MediaItem, MediaType, ServerKind } from "../model";
 import { idRecord, jellyfinProviderIds } from "../providerIds";
+import type { StreamOptions } from "./server";
 import type { BrowseSort, Library, Page } from "../browse";
 import type { PersonRef, SearchHits } from "../search";
 import type { JellyfinLikeConfig } from "../store";
@@ -273,12 +274,15 @@ export class JellyfinApi implements MediaServerApi {
   }
 
   /** Fallback when the TV can't open the file (container / codec): the server's HLS transcode. */
-  hlsUrl(item: MediaItem, playSessionId: string): string {
+  hlsUrl(item: MediaItem, playSessionId: string, opts: StreamOptions = {}): string {
     return `${this.cfg.baseUrl}/Videos/${item.id}/master.m3u8${qs({
       MediaSourceId: item.mediaSourceId ?? item.id,
       PlaySessionId: playSessionId,
       DeviceId: this.id.deviceId,
-      VideoCodec: "h264,hevc",
+      // Settings → Prefer HEVC when converting; Direct stream (copy the video / audio when they fit)
+      VideoCodec: opts.preferHevc ? "hevc,h264" : "h264,hevc",
+      AllowVideoStreamCopy: opts.directStream !== false,
+      AllowAudioStreamCopy: opts.directStream !== false,
       AudioCodec: "aac,ac3,eac3",
       TranscodingMaxAudioChannels: 6,
       SegmentContainer: "ts",
@@ -467,6 +471,7 @@ export function jfMedia(src: Record<string, unknown>): MediaInfo {
   const vc = String(v?.Codec ?? "").toLowerCase();
   return {
     resolution, hdr, audio, container: (src.Container as string | undefined) || undefined, sizeBytes: Number(src.Size ?? 0) || undefined,
+    bitrateKbps: Math.round(Number(src.Bitrate ?? 0) / 1000) || undefined, height: Number(v?.Height ?? 0) || undefined,
     audioLabel: a ? [languageName(a.Language as string | undefined), layout].filter(Boolean).join(" ") : undefined,
     audioCodec: a && a.Codec ? String(a.Codec).toUpperCase() : undefined,
     videoCodec: vc === "h264" ? "H.264" : vc === "hevc" || vc === "h265" ? "HEVC" : vc ? vc.toUpperCase() : undefined,
