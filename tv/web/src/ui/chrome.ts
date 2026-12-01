@@ -80,12 +80,18 @@ const NAV: Array<[NavTab, string | null]> = [["home", "Home"], ["movies", "Movie
 
 const SEARCH_ICON = '<circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/><line x1="15.4" y1="15.4" x2="20" y2="20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>';
 function gearIcon(): string {
-  let rays = "";
+  // the settings cog: an 8-toothed outline around a centre hole (the old circle with rays read
+  // as a brightness / sun icon); the same shape as Android's drawGear (ui/components/Header.kt)
+  const pts: string[] = [];
   for (let k = 0; k < 8; k++) {
-    const a = (k * 45 * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
-    rays += `<line x1="${(12 + c * 6.2).toFixed(2)}" y1="${(12 + s * 6.2).toFixed(2)}" x2="${(12 + c * 9.2).toFixed(2)}" y2="${(12 + s * 9.2).toFixed(2)}"/>`;
+    const mid = k * 45;
+    for (const [r, deg] of [[8.2, mid - 19], [11.6, mid - 10], [11.6, mid + 10], [8.2, mid + 19]]) {
+      const a = (deg * Math.PI) / 180;
+      pts.push(`${(12 + Math.cos(a) * r * 0.86).toFixed(2)},${(12 + Math.sin(a) * r * 0.86).toFixed(2)}`);
+    }
   }
-  return `<circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2.2"/><g stroke="currentColor" stroke-width="2.2" stroke-linecap="round">${rays}</g>`;
+  return `<polygon points="${pts.join(" ")}" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/>` +
+    '<circle cx="12" cy="12" r="3.1" fill="none" stroke="currentColor" stroke-width="2.1"/>';
 }
 
 /** Top nav (Home · Movies · Shows · search · settings), centred at y = 22 dp. Focus row "nav". */

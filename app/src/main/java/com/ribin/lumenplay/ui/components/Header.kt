@@ -304,13 +304,7 @@ private fun NavPill(tab: NavTab, active: Boolean, modifier: Modifier, onFocused:
                 drawCircle(fg, radius = 6.5f * s, center = Offset(10.5f * s, 10.5f * s), style = stroke)
                 drawLine(fg, Offset(15.4f * s, 15.4f * s), Offset(20f * s, 20f * s), strokeWidth = 2.4f * s, cap = StrokeCap.Round)
             } else {
-                drawCircle(fg, radius = 3.2f * s, center = Offset(12f * s, 12f * s), style = Stroke(2.2f * s))
-                val c = 12f * s
-                for (k in 0 until 8) {
-                    val a = Math.toRadians(k * 45.0)
-                    val cos = Math.cos(a).toFloat(); val sin = Math.sin(a).toFloat()
-                    drawLine(fg, Offset(c + cos * 6.2f * s, c + sin * 6.2f * s), Offset(c + cos * 9.2f * s, c + sin * 9.2f * s), strokeWidth = 2.2f * s, cap = StrokeCap.Round)
-                }
+                drawGear(fg, s)
             }
         }
         if (active) {
@@ -329,3 +323,27 @@ private val NavLabel = LumenType.Nav.copy(
     ),
     platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
 )
+
+/**
+ * The settings cog in a 24-unit box scaled by [s]: an 8-toothed outline around a centre hole
+ * (the earlier circle-with-rays read as a brightness / sun icon). Shared by the TV nav and the
+ * phone tab bar; the web draws the same shape (tv/web/src/ui/chrome.ts gearIcon).
+ */
+fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGear(fg: Color, s: Float) {
+    val c = 12f * s
+    val path = androidx.compose.ui.graphics.Path()
+    for (k in 0 until 8) {
+        val mid = k * 45.0
+        // per tooth: root, tip, tip, root (angles in degrees around the centre)
+        listOf(8.2f to mid - 19.0, 11.6f to mid - 10.0, 11.6f to mid + 10.0, 8.2f to mid + 19.0).forEachIndexed { i, (r, deg) ->
+            val a = Math.toRadians(deg)
+            val x = c + Math.cos(a).toFloat() * r * s * 0.86f
+            val y = c + Math.sin(a).toFloat() * r * s * 0.86f
+            if (k == 0 && i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+    }
+    path.close()
+    val stroke = Stroke(width = 2.1f * s, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+    drawPath(path, fg, style = stroke)
+    drawCircle(fg, radius = 3.1f * s, center = Offset(c, c), style = Stroke(2.1f * s))
+}

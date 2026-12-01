@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import com.ribin.lumenplay.R
 import com.ribin.lumenplay.ui.components.HeaderUser
 import com.ribin.lumenplay.ui.components.NavTab
+import com.ribin.lumenplay.ui.components.drawGear
 import com.ribin.lumenplay.ui.components.ServerMark
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.settings.Avatar
@@ -166,13 +167,7 @@ fun DrawScope.navIcon(tab: NavTab, fg: Color) {
         drawCircle(fg, radius = 6.5f * s, center = Offset(10.5f * s, 10.5f * s), style = stroke)
         drawLine(fg, Offset(15.4f * s, 15.4f * s), Offset(20f * s, 20f * s), strokeWidth = 2.4f * s, cap = StrokeCap.Round)
     } else {
-        drawCircle(fg, radius = 3.2f * s, center = Offset(12f * s, 12f * s), style = Stroke(2.2f * s))
-        val c = 12f * s
-        for (k in 0 until 8) {
-            val a = Math.toRadians(k * 45.0)
-            val cos = Math.cos(a).toFloat(); val sin = Math.sin(a).toFloat()
-            drawLine(fg, Offset(c + cos * 6.2f * s, c + sin * 6.2f * s), Offset(c + cos * 9.2f * s, c + sin * 9.2f * s), strokeWidth = 2.2f * s, cap = StrokeCap.Round)
-        }
+        drawGear(fg, s)
     }
 }
 
