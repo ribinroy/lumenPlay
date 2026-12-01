@@ -207,7 +207,12 @@ private fun TopBarContent(users: List<HeaderUser>) {
             .padding(horizontal = 16.dp),
     ) {
         Image(painterResource(R.drawable.logo_mark), "LumenPlay", Modifier.align(Alignment.CenterStart).size(TvScale.dp(26f)))
-        Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // with several profiles the accounts are the TV header's switcher: a tap opens "Who's watching?"
+        val switch = com.ribin.lumenplay.ui.components.LocalProfileSwitch.current
+        Row(
+            Modifier.align(Alignment.CenterEnd).then(if (switch != null && users.isNotEmpty()) Modifier.press(0.92f, onClick = switch.open) else Modifier),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             users.take(3).forEach { u ->
                 Box {
                     Avatar(u.server, u.server.kind, u.user, 30.dp)

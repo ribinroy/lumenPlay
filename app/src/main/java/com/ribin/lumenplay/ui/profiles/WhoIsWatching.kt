@@ -291,7 +291,7 @@ private val Palette = listOf(
 )
 
 @Composable
-private fun LockGlyph(modifier: Modifier) {
+internal fun LockGlyph(modifier: Modifier) {
     Canvas(modifier) {
         val s = size.width / 20f
         val c = Color(0xCCAEB6C4)

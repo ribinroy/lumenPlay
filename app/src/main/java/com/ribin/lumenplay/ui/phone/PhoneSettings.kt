@@ -99,7 +99,10 @@ fun PhoneSettingsSection(vm: SettingsViewModel, section: SettingsSection, onAddS
     var notice by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(notice) { if (notice != null) { delay(2600); notice = null } }
     LaunchedEffect(section) { if (section == SettingsSection.SERVERS) vm.checkServers() }
-    val items = remember(section) { SettingsCatalog.items(section).filterNot { it.id in SettingsCatalog.PROFILE_ITEMS } }
+    // "Profiles" only when there is more than one ("Who's watching?" is invisible otherwise, as on the TV)
+    val profiles by vm.graph.profiles.profiles.collectAsState()
+    val multi = profiles.size > 1
+    val items = remember(section, multi) { SettingsCatalog.items(section).filter { multi || it.id !in SettingsCatalog.PROFILE_ITEMS } }
     Box(Modifier.fillMaxSize()) {
         Page(title = section.title, subtitle = section.subtitle) {
             when (section) {
@@ -110,6 +113,22 @@ fun PhoneSettingsSection(vm: SettingsViewModel, section: SettingsSection, onAddS
             }
             items(items, key = { it.id }) { it ->
                 Item(it, settings, onPick = { p -> sheet = p }, onToggle = { p, v -> vm.set(p, v) }, onAction = { id -> notice = action(vm, id) })
+            }
+            // under "Profiles": who is watching now; a tap opens the picker
+            if (section == SettingsSection.HOME && multi) item(key = "switchProfile") {
+                val who = vm.graph.profiles.active?.name ?: profiles.firstOrNull()?.name.orEmpty()
+                Row(
+                    Modifier.padding(top = 10.dp).fillMaxWidth().press(0.985f) { vm.graph.profiles.openPicker() }
+                        .defaultMinSize(minHeight = TvScale.dp(44f)).glass(TvScale.dp(14f), base = Color(0x0AFFFFFF))
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Txt("Who's watching?", PT.Button.copy(color = LumenColors.Text, fontWeight = FontWeight.SemiBold))
+                        Txt("Switch to another person's profile.", PT.Small.copy(color = LumenColors.Muted), Modifier.padding(top = 3.dp), maxLines = 2)
+                    }
+                    ValuePill(who)
+                }
             }
         }
         OptionsSheet(sheet, settings, onDismiss = { sheet = null }) { p, v -> @Suppress("UNCHECKED_CAST") vm.set(p as Pref<Any?>, v) }
