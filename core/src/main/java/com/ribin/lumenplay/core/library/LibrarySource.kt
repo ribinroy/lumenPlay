@@ -1,6 +1,5 @@
 package com.ribin.lumenplay.core.library
 
-import kotlinx.coroutines.sync.withPermit
 import com.ribin.lumenplay.core.jellyfin.JellyfinClient
 import com.ribin.lumenplay.core.model.ExternalIds
 import com.ribin.lumenplay.core.model.JellyfinSession
@@ -13,10 +12,18 @@ import com.ribin.lumenplay.core.model.PlexSession
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerCapabilities
 import com.ribin.lumenplay.core.model.ServerSession
+import com.ribin.lumenplay.core.net.mapSuspendCatching
+import com.ribin.lumenplay.core.net.runSuspendCatching
 import com.ribin.lumenplay.core.plex.PlexClient
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import com.ribin.lumenplay.core.model.WriteDisabledException
+import com.ribin.lumenplay.core.plex.PlexDiscover
+import java.util.concurrent.ConcurrentHashMap
 
 /** In-progress items and the next episodes to watch, from one server. */
 data class Watching(
@@ -91,10 +98,17 @@ interface LibrarySource {
      * Jellyfin / Emby implement it; Plex stays read-only (GET only), so the default fails.
      */
     suspend fun setPlayed(item: MediaItem, played: Boolean): Result<Unit> =
-        Result.failure(com.ribin.lumenplay.core.model.WriteDisabledException("${server.kind} is read-only"))
+        Result.failure(WriteDisabledException("${server.kind} is read-only"))
 
     companion object {
         const val SEARCH_LIMIT = 20
+
+        /** Continue Watching / Up Next candidates asked of a server (Home shows ≤ a row's worth). */
+        internal const val WATCHING_FETCH = 30
+
+        /** findSame: title-search hits to check (episodes share titles like "Pilot", so more). */
+        internal const val FIND_SAME_HITS = 20
+        internal const val FIND_SAME_TITLE_HITS = 10
     }
 }
 
@@ -103,20 +117,21 @@ class PlexLibrarySource(
     override val capabilities: ServerCapabilities,
     private val client: PlexClient,
     /** Watchlist source + the plex.tv account token it needs (null = no Watchlist). */
-    private val discover: com.ribin.lumenplay.core.plex.PlexDiscover? = null,
+    private val discover: PlexDiscover? = null,
     private val accountToken: String? = null,
 ) : LibrarySource {
     override val server: Server get() = session.server
 
-    override suspend fun libraries() = client.libraries(session)
+    /** Cached briefly: Home, findSame and the rows editor all ask for it. */
+    override suspend fun libraries() = client.cachedLibraries(session)
 
     /**
      * On Deck holds both in-progress items and Plex's own "next episode" picks. In-progress
      * episodes additionally get their following episode looked up (season children, then
      * the next season), so Up Next is filled even when Plex only lists the in-progress one.
      */
-    override suspend fun watching(): Result<Watching> = runCatching {
-        val deck = client.onDeck(session, size = 30).getOrThrow()
+    override suspend fun watching(): Result<Watching> = runSuspendCatching {
+        val deck = client.onDeck(session, size = LibrarySource.WATCHING_FETCH).getOrThrow()
         val cw = deck.filter { it.resumePositionMs > 0L }
         val deckNext = deck.filter { it.type == MediaType.EPISODE && it.resumePositionMs == 0L && !it.played }
         val followUps = coroutineScope {
@@ -130,35 +145,24 @@ class PlexLibrarySource(
         Watching(continueWatching = cw, upNext = (deckNext + followUps).distinctBy { it.key })
     }
 
-    /** The episode after [ep] (same season, else the first of the next season), if unwatched. */
-    internal suspend fun nextEpisodeAfter(ep: MediaItem): Result<MediaItem?> = runCatching {
-        val seasonId = ep.seasonId ?: return@runCatching null
-        val idx = ep.episodeNumber ?: return@runCatching null
-        val sameSeason = client.children(session, seasonId).getOrThrow()
-            .filter { it.type == MediaType.EPISODE }
-            .sortedBy { it.episodeNumber ?: Int.MAX_VALUE }
-        val next = sameSeason.firstOrNull { (it.episodeNumber ?: -1) > idx }
-            ?: run {
-                val seriesId = ep.seriesId ?: return@run null
-                val season = ep.seasonNumber ?: return@run null
-                val nextSeason = client.children(session, seriesId).getOrThrow()
-                    .filter { it.type == MediaType.SEASON && (it.seasonNumber ?: -1) > season }
-                    .minByOrNull { it.seasonNumber ?: Int.MAX_VALUE } ?: return@run null
-                client.children(session, nextSeason.id).getOrThrow()
-                    .filter { it.type == MediaType.EPISODE }
-                    .minByOrNull { it.episodeNumber ?: Int.MAX_VALUE }
+    /**
+     * The episode after [ep] (same season, else the first of the next season), if unwatched.
+     * Season listings come from the client's short-lived cache: Home asks this for every
+     * in-progress show on every load.
+     */
+    internal suspend fun nextEpisodeAfter(ep: MediaItem): Result<MediaItem?> =
+        client.nextEpisode(session, ep, cached = true).map { next ->
+            next?.takeIf { !it.played }?.let { n ->
+                // season listings carry the episode's own thumb, not the show poster / art: take the
+                // show's from the episode we came from
+                n.copy(
+                    poster = ep.poster ?: n.poster,
+                    backdrop = n.backdrop ?: ep.backdrop,
+                    seriesTitle = n.seriesTitle ?: ep.seriesTitle,
+                    seriesId = n.seriesId ?: ep.seriesId,
+                )
             }
-        next?.takeIf { !it.played }?.let { n ->
-            // season listings carry the episode's own thumb, not the show poster / art: take the
-            // show's from the episode we came from
-            n.copy(
-                poster = ep.poster ?: n.poster,
-                backdrop = n.backdrop ?: ep.backdrop,
-                seriesTitle = n.seriesTitle ?: ep.seriesTitle,
-                seriesId = n.seriesId ?: ep.seriesId,
-            )
         }
-    }
 
     /** Movies as-is; seasons / episodes fold into their show (one card per show). */
     override suspend fun recentlyAdded(limit: Int): Result<List<MediaItem>> =
@@ -170,19 +174,19 @@ class PlexLibrarySource(
      * Jellyfin. Fetch those shows' own metadata (read-only GETs, a few at a time) for ids,
      * title and year; keep the recently-added time. A failed lookup keeps the folded item.
      */
-    private suspend fun withShowIds(items: List<MediaItem>): List<MediaItem> = kotlinx.coroutines.coroutineScope {
-        val gate = kotlinx.coroutines.sync.Semaphore(4)
-        items.map { it ->
-            if (it.type != MediaType.SERIES || !it.ids.isEmpty) return@map kotlinx.coroutines.CompletableDeferred(it)
+    private suspend fun withShowIds(items: List<MediaItem>): List<MediaItem> = coroutineScope {
+        val gate = Semaphore(SHOW_LOOKUP_PARALLELISM)
+        items.map { folded ->
+            if (folded.type != MediaType.SERIES || !folded.ids.isEmpty) return@map CompletableDeferred(folded)
             async {
                 gate.withPermit {
-                    client.item(session, it.id).getOrNull()
+                    client.cachedShow(session, folded.id).getOrNull()
                         ?.takeIf { show -> show.type == MediaType.SERIES }
-                        ?.let { show -> show.copy(addedAtMs = it.addedAtMs ?: show.addedAtMs) }
-                        ?: it
+                        ?.let { show -> show.copy(addedAtMs = folded.addedAtMs ?: show.addedAtMs) }
+                        ?: folded
                 }
             }
-        }.map { it.await() }
+        }.awaitAll()
     }
 
     override suspend fun libraryItems(library: Library, sort: RowSort, limit: Int): Result<List<MediaItem>> =
@@ -199,7 +203,7 @@ class PlexLibrarySource(
     override suspend fun children(parentId: String) = client.children(session, parentId)
 
     // genre title → PMS genre key, per section (PMS filters by key, not by name)
-    private val genreKeys = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
+    private val genreKeys = ConcurrentHashMap<String, Map<String, String>>()
 
     private suspend fun genreMap(library: Library): Result<Map<String, String>> =
         genreKeys[library.id]?.let { Result.success(it) }
@@ -207,39 +211,38 @@ class PlexLibrarySource(
 
     override suspend fun genres(library: Library): Result<List<String>> = genreMap(library).map { it.keys.toList() }
 
-    override suspend fun genreItems(library: Library, genre: String, limit: Int): Result<List<MediaItem>> = runCatching {
+    override suspend fun genreItems(library: Library, genre: String, limit: Int): Result<List<MediaItem>> = runSuspendCatching {
         val key = genreMap(library).getOrThrow().entries.firstOrNull { it.key.equals(genre, ignoreCase = true) }?.value
-            ?: return@runCatching emptyList()
+            ?: return@runSuspendCatching emptyList()
         client.libraryItems(session, library.id, 0, limit, sort = "addedAt:desc", filters = mapOf("genre" to key)).getOrThrow().items
     }
 
-    /** PMS has no provider-id search for new-agent items; versions come from Home's merge. */
     /**
      * The same movie / show on this Plex server. PMS can't filter by IMDb / TMDb / TVDb id, so
      * this asks each matching section for the title (read-only GET, `title` filter) and keeps
      * only results whose provider ids match (or title + year when one side has no ids).
      * Episodes: the same show by title, then its season / episode numbers.
      */
-    override suspend fun findSame(item: MediaItem): Result<List<MediaItem>> = runCatching {
+    override suspend fun findSame(item: MediaItem): Result<List<MediaItem>> = runSuspendCatching {
         val (kind, title) = when (item.type) {
             MediaType.MOVIE -> LibraryKind.MOVIES to item.title
             MediaType.SERIES -> LibraryKind.SHOWS to item.title
-            MediaType.EPISODE -> LibraryKind.SHOWS to (item.seriesTitle ?: return@runCatching emptyList())
-            else -> return@runCatching emptyList()
+            MediaType.EPISODE -> LibraryKind.SHOWS to (item.seriesTitle ?: return@runSuspendCatching emptyList())
+            else -> return@runSuspendCatching emptyList()
         }
-        val query = title.trim().takeIf { it.length >= 2 } ?: return@runCatching emptyList()
-        val libs = client.libraries(session).getOrThrow().filter { it.kind == kind }
+        val query = title.trim().takeIf { it.length >= TitleIdentity.MIN_TITLE_CHARS } ?: return@runSuspendCatching emptyList()
+        val libs = client.cachedLibraries(session).getOrThrow().filter { it.kind == kind }
         val hits = coroutineScope {
             libs.map { lib ->
-                async { client.libraryItems(session, lib.id, 0, 20, filters = mapOf("title" to query)).getOrNull()?.items.orEmpty() }
+                async { client.libraryItems(session, lib.id, 0, LibrarySource.FIND_SAME_HITS, filters = mapOf("title" to query)).getOrNull()?.items.orEmpty() }
             }.awaitAll().flatten()
         }
-        if (item.type != MediaType.EPISODE) return@runCatching hits.filter { HomeRowsBuilder.sameTitle(it, item) }
+        if (item.type != MediaType.EPISODE) return@runSuspendCatching hits.filter { TitleIdentity.same(it, item) }
         // an episode: the show by title (its ids aren't on the episode), then S/E numbers
-        val season = item.seasonNumber ?: return@runCatching emptyList()
-        val episode = item.episodeNumber ?: return@runCatching emptyList()
-        val norm = { t: String -> t.lowercase().filter { it.isLetterOrDigit() } }
-        val shows = hits.filter { it.type == MediaType.SERIES && norm(it.title) == norm(query) }.take(2)
+        val season = item.seasonNumber ?: return@runSuspendCatching emptyList()
+        val episode = item.episodeNumber ?: return@runSuspendCatching emptyList()
+        val show = TitleIdentity.normalize(query)
+        val shows = hits.filter { it.type == MediaType.SERIES && TitleIdentity.normalize(it.title) == show }.take(MAX_SHOW_MATCHES)
         shows.flatMap { show ->
             client.children(session, show.id).getOrNull().orEmpty()
                 .firstOrNull { it.type == MediaType.SEASON && it.seasonNumber == season }
@@ -274,7 +277,7 @@ class PlexLibrarySource(
             .map { it.items }
     }
 
-    override suspend fun collections(libraries: List<Library>): Result<List<MediaItem>> = runCatching {
+    override suspend fun collections(libraries: List<Library>): Result<List<MediaItem>> = runSuspendCatching {
         coroutineScope {
             val libs = libraries.filter { it.server == server && (it.kind == LibraryKind.MOVIES || it.kind == LibraryKind.SHOWS) }
             val results = libs.map { lib -> async { client.collections(session, lib.id) } }.awaitAll()
@@ -294,7 +297,7 @@ class PlexLibrarySource(
     }
 
     /** One GET per [GUID_CHUNK] GUIDs (PMS ORs a comma-separated `guid` filter). */
-    override suspend fun matchWatchlist(entries: List<WatchlistEntry>): Result<List<MediaItem>> = runCatching {
+    override suspend fun matchWatchlist(entries: List<WatchlistEntry>): Result<List<MediaItem>> = runSuspendCatching {
         coroutineScope {
             entries.mapNotNull { it.plexGuid }.distinct().chunked(GUID_CHUNK)
                 .map { chunk -> async { client.byGuids(session, chunk).getOrThrow() } }
@@ -305,6 +308,10 @@ class PlexLibrarySource(
     private companion object {
         const val GUID_CHUNK = 20
         const val MAX_FOLLOW_UPS = 8
+        /** Show metadata lookups in flight at once (a light stick, a shared connection pool). */
+        const val SHOW_LOOKUP_PARALLELISM = 4
+        /** findSame for an episode: shows with exactly this normalised title (more = ambiguous). */
+        const val MAX_SHOW_MATCHES = 2
         const val PERSON_LIMIT = 100
 
         fun plexSort(sort: BrowseSort) = when (sort) {
@@ -330,10 +337,10 @@ class JellyfinLibrarySource(
 
     override suspend fun libraries() = client.libraries(session)
 
-    override suspend fun watching(): Result<Watching> = runCatching {
+    override suspend fun watching(): Result<Watching> = runSuspendCatching {
         coroutineScope {
-            val resume = async { client.resume(session, 30) }
-            val next = async { client.nextUp(session, 30, maxDays = nextUp.maxDays, rewatching = nextUp.rewatching) }
+            val resume = async { client.resume(session, LibrarySource.WATCHING_FETCH) }
+            val next = async { client.nextUp(session, LibrarySource.WATCHING_FETCH, maxDays = nextUp.maxDays, rewatching = nextUp.rewatching) }
             Watching(resume.await().getOrThrow(), next.await().getOrDefault(emptyList()))
         }
     }
@@ -363,7 +370,7 @@ class JellyfinLibrarySource(
     override suspend fun children(parentId: String) = client.children(session, parentId)
 
     override suspend fun setPlayed(item: MediaItem, played: Boolean): Result<Unit> {
-        if (!capabilities.canWrite) return Result.failure(com.ribin.lumenplay.core.model.WriteDisabledException("${server.kind} writes are off"))
+        if (!capabilities.canWrite) return Result.failure(WriteDisabledException("${server.kind} writes are off"))
         if (item.server.kind != server.kind || item.server.id != server.id) return Result.failure(IllegalArgumentException("not this server's item"))
         return client.setPlayed(session, item.id, played)
     }
@@ -375,23 +382,23 @@ class JellyfinLibrarySource(
             MediaType.EPISODE -> "Episode"
             else -> return Result.success(emptyList())
         }
-        return client.byProviderIds(session, item.ids, types).mapCatching { found ->
-            val byIds = found.filter { HomeRowsBuilder.sameTitle(it, item) }
-            if (byIds.isNotEmpty()) return@mapCatching byIds
+        return client.byProviderIds(session, item.ids, types).mapSuspendCatching { found ->
+            val byIds = found.filter { TitleIdentity.same(it, item) }
+            if (byIds.isNotEmpty()) return@mapSuspendCatching byIds
             // no provider-id hit (the copy here may carry other ids, or the server's id
             // lookup misses it): search by title, confirmed by ids / title + year, or for an
             // episode by its show's title + season / episode numbers
-            val norm = { t: String? -> t.orEmpty().lowercase().filter { it.isLetterOrDigit() } }
             if (item.type == MediaType.EPISODE) {
-                val series = norm(item.seriesTitle).takeIf { it.length >= 2 } ?: return@mapCatching emptyList()
-                val q = item.title.trim().takeIf { it.length >= 2 } ?: return@mapCatching emptyList()
-                client.search(session, q, types, 20).getOrThrow().filter {
-                    it.type == MediaType.EPISODE && norm(it.seriesTitle) == series &&
+                val series = TitleIdentity.normalize(item.seriesTitle).takeIf { it.length >= TitleIdentity.MIN_TITLE_CHARS }
+                    ?: return@mapSuspendCatching emptyList()
+                val q = item.title.trim().takeIf { it.length >= TitleIdentity.MIN_TITLE_CHARS } ?: return@mapSuspendCatching emptyList()
+                client.search(session, q, types, LibrarySource.FIND_SAME_HITS).getOrThrow().filter {
+                    it.type == MediaType.EPISODE && TitleIdentity.normalize(it.seriesTitle) == series &&
                         it.seasonNumber == item.seasonNumber && it.episodeNumber == item.episodeNumber
                 }
             } else {
-                val q = item.title.trim().takeIf { it.length >= 2 } ?: return@mapCatching emptyList()
-                client.search(session, q, types, 10).getOrThrow().filter { HomeRowsBuilder.sameTitle(it, item) }
+                val q = item.title.trim().takeIf { it.length >= TitleIdentity.MIN_TITLE_CHARS } ?: return@mapSuspendCatching emptyList()
+                client.search(session, q, types, LibrarySource.FIND_SAME_TITLE_HITS).getOrThrow().filter { TitleIdentity.same(it, item) }
             }
         }
     }
@@ -414,7 +421,7 @@ class JellyfinLibrarySource(
     }
 
     /** Titles + episodes + people, concurrently; only the title search failing fails the call. */
-    override suspend fun search(query: String, limit: Int): Result<SearchHits> = runCatching {
+    override suspend fun search(query: String, limit: Int): Result<SearchHits> = runSuspendCatching {
         coroutineScope {
             val titles = async { client.search(session, query, "Movie,Series", limit) }
             val episodes = async { client.search(session, query, "Episode", limit) }
@@ -432,9 +439,9 @@ class JellyfinLibrarySource(
      * Box sets from the user's root; some servers only list them under the "Collections"
      * view itself, so with none at the root each mixed view of this server is asked too.
      */
-    override suspend fun collections(libraries: List<Library>): Result<List<MediaItem>> = runCatching {
+    override suspend fun collections(libraries: List<Library>): Result<List<MediaItem>> = runSuspendCatching {
         val root = client.boxSets(session).getOrThrow()
-        if (root.isNotEmpty()) return@runCatching root
+        if (root.isNotEmpty()) return@runSuspendCatching root
         coroutineScope {
             libraries.filter { it.server == server && it.kind == LibraryKind.MIXED }
                 .map { lib -> async { client.boxSets(session, parentId = lib.id).getOrDefault(emptyList()) } }
@@ -443,7 +450,7 @@ class JellyfinLibrarySource(
     }
 
     /** A box set's movies + shows: its direct (linked) children, else a recursive look. */
-    override suspend fun collectionItems(collection: MediaItem): Result<List<MediaItem>> = runCatching {
+    override suspend fun collectionItems(collection: MediaItem): Result<List<MediaItem>> = runSuspendCatching {
         fun titles(l: List<MediaItem>) = l.filter { it.type == MediaType.MOVIE || it.type == MediaType.SERIES }
         val direct = titles(client.boxSetItems(session, collection.id).getOrThrow())
         direct.ifEmpty { titles(client.boxSetItems(session, collection.id, recursive = true).getOrDefault(emptyList())) }
@@ -451,7 +458,7 @@ class JellyfinLibrarySource(
 
     override suspend fun favourites(): Result<List<MediaItem>> = client.favourites(session)
 
-    override suspend fun matchWatchlist(entries: List<WatchlistEntry>): Result<List<MediaItem>> = runCatching {
+    override suspend fun matchWatchlist(entries: List<WatchlistEntry>): Result<List<MediaItem>> = runSuspendCatching {
         coroutineScope {
             entries.map { it.item.ids }.filter { !it.isEmpty }.chunked(ID_CHUNK)
                 .map { chunk -> async { client.byAnyProviderIds(session, chunk).getOrThrow() } }
@@ -509,7 +516,7 @@ fun librarySourceFor(
     jellyfin: JellyfinClient,
     nextUp: NextUpOptions = NextUpOptions(),
     /** Plex Watchlist: the discover client + the plex.tv account token (may differ from the server token). */
-    plexDiscover: com.ribin.lumenplay.core.plex.PlexDiscover? = null,
+    plexDiscover: PlexDiscover? = null,
     plexAccountToken: String? = null,
 ): LibrarySource = when (session) {
     is PlexSession -> PlexLibrarySource(session, capabilities, plex, plexDiscover, plexAccountToken)

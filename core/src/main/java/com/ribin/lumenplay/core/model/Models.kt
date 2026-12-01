@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.core.model
 
+import java.io.Serializable
+
 /**
  * Common, backend-neutral domain model. Pure Kotlin (no Android, no UI) so it can move to a
  * Kotlin Multiplatform module later. Nothing here ever holds a server token except the
@@ -17,7 +19,7 @@ data class Server(
     val kind: ServerKind,
     val id: String,
     val name: String,
-) : java.io.Serializable
+) : Serializable
 
 /** Everything needed to call a server: where it is and who we are. */
 sealed interface ServerSession {
@@ -52,7 +54,7 @@ data class Library(
     val id: String,
     val title: String,
     val kind: LibraryKind,
-) : java.io.Serializable
+) : Serializable
 
 /** [COLLECTION] = a Plex collection / Jellyfin box set (its titles are its children). */
 enum class MediaType { MOVIE, SERIES, SEASON, EPISODE, COLLECTION, OTHER }
@@ -62,7 +64,7 @@ data class ExternalIds(
     val imdb: String? = null,
     val tmdb: String? = null,
     val tvdb: String? = null,
-) : java.io.Serializable {
+) : Serializable {
     val isEmpty: Boolean get() = imdb == null && tmdb == null && tvdb == null
 
     /** True when both items share at least one provider id. */
@@ -92,7 +94,7 @@ data class ExternalIds(
 data class Artwork(
     val path: String,
     val tag: String? = null,
-) : java.io.Serializable
+) : Serializable
 
 /** A fetchable image: URL without credentials + the headers that carry them. */
 data class ImageRequest(
@@ -114,7 +116,7 @@ data class MediaVersion(
     val videoCodec: String? = null,
     val container: String? = null,
     val sizeBytes: Long? = null,
-) : java.io.Serializable
+) : Serializable
 
 enum class PersonKind { ACTOR, DIRECTOR, WRITER, PRODUCER, OTHER }
 
@@ -129,7 +131,7 @@ data class Person(
     val kind: PersonKind = PersonKind.ACTOR,
     val photoUrl: String? = null,
     val photo: Artwork? = null,
-) : java.io.Serializable
+) : Serializable
 
 data class MediaItem(
     val server: Server,
@@ -183,7 +185,7 @@ data class MediaItem(
     val rating: Double? = null,
     /** Collections: how many titles they hold, if known. */
     val childCount: Int? = null,
-) : java.io.Serializable {
+) : Serializable {
     /** Watched fraction 0..1 (0 when unknown). */
     val progress: Float
         get() {
@@ -214,7 +216,7 @@ data class SignedInUser(
     val name: String,
     val avatarUrl: String? = null,
     val avatar: Artwork? = null,
-) : java.io.Serializable
+) : Serializable
 
 /**
  * What LumenPlay may do on a server. Writes (progress reports, scrobble / mark watched) are

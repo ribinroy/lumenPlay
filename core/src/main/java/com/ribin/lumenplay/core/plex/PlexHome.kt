@@ -2,15 +2,16 @@ package com.ribin.lumenplay.core.plex
 
 import com.ribin.lumenplay.core.ClientIdentity
 import com.ribin.lumenplay.core.net.Http
-import com.ribin.lumenplay.core.net.limitedBody
+import com.ribin.lumenplay.core.net.exchange
+import com.ribin.lumenplay.core.net.fetch
+import com.ribin.lumenplay.core.net.runSuspendCatching
+import com.ribin.lumenplay.core.plexHeaders
 import com.ribin.lumenplay.core.profiles.ProfileJson
 import com.ribin.lumenplay.core.profiles.ProfileUser
 import com.ribin.lumenplay.core.util.CoreLog
 import com.ribin.lumenplay.core.util.Js
 import com.ribin.lumenplay.core.util.objects
 import com.ribin.lumenplay.core.util.str
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -49,26 +50,18 @@ class PlexHome(
      * POST /api/v2/home/users/{uuid}/switch (with the PIN for protected users) → that user's
      * token. 401/403/422 with a PIN given = wrong PIN.
      */
-    suspend fun switchTo(ownerToken: String, uuid: String, pin: String?): Switch = withContext(Dispatchers.IO) {
-        runCatching {
-            val url = plexTv.toHttpUrl().newBuilder().addPathSegments("api/v2/home/users").addPathSegment(uuid).addPathSegment("switch").build()
-            val body = FormBody.Builder().apply { if (!pin.isNullOrEmpty()) add("pin", pin) }.build()
-            val req = Request.Builder().url(url).post(body).apply {
-                identity.plexHeaders().forEach { (k, v) -> header(k, v) }
-                header("X-Plex-Token", ownerToken)
-            }.build()
-            http.newCall(req).execute().use { resp ->
-                val text = resp.limitedBody()
-                when {
-                    resp.isSuccessful -> Js.parseObject(text).str("authToken")?.let { Switch.Ok(it) } ?: Switch.Failed("No token in the reply")
-                    resp.code in setOf(401, 403, 422) && !pin.isNullOrEmpty() -> Switch.WrongPin
-                    else -> Switch.Failed("HTTP ${resp.code}")
-                }
-            }
-        }.getOrElse {
-            CoreLog.w(TAG, "switch failed", it)
-            Switch.Failed(it.message ?: "Network error")
+    suspend fun switchTo(ownerToken: String, uuid: String, pin: String?): Switch = runSuspendCatching {
+        val url = plexTv.toHttpUrl().newBuilder().addPathSegments("api/v2/home/users").addPathSegment(uuid).addPathSegment("switch").build()
+        val body = FormBody.Builder().apply { if (!pin.isNullOrEmpty()) add("pin", pin) }.build()
+        val r = http.exchange(Request.Builder().url(url).post(body).plexHeaders(identity, ownerToken).build())
+        when {
+            r.isSuccessful -> Js.parseObject(r.text).str("authToken")?.let { Switch.Ok(it) } ?: Switch.Failed("No token in the reply")
+            r.code in WRONG_PIN_CODES && !pin.isNullOrEmpty() -> Switch.WrongPin
+            else -> Switch.Failed("HTTP ${r.code}")
         }
+    }.getOrElse {
+        CoreLog.w(TAG, "switch failed", it)
+        Switch.Failed(it.message ?: "Network error")
     }
 
     /**
@@ -80,21 +73,14 @@ class PlexHome(
             Js.parseArray(json).objects().firstOrNull { it.str("clientIdentifier") == machineId }?.str("accessToken") ?: userToken
         }
 
-    private suspend fun <T> get(pathAndQuery: String, token: String, parse: (String) -> T): Result<T> = withContext(Dispatchers.IO) {
-        runCatching {
-            val req = Request.Builder().url("$plexTv/$pathAndQuery").get().apply {
-                identity.plexHeaders().forEach { (k, v) -> header(k, v) }
-                header("X-Plex-Token", token)
-            }.build()
-            http.newCall(req).execute().use { resp ->
-                val text = resp.limitedBody()
-                if (!resp.isSuccessful) error("GET ${pathAndQuery.substringBefore('?')} failed: HTTP ${resp.code}")
-                parse(text)
-            }
-        }.onFailure { CoreLog.w(TAG, "plex.tv GET failed", it) }
-    }
+    private suspend fun <T> get(pathAndQuery: String, token: String, parse: (String) -> T): Result<T> = runSuspendCatching {
+        http.fetch(Request.Builder().url("$plexTv/$pathAndQuery").get().plexHeaders(identity, token).build(), parse = parse)
+    }.onFailure { CoreLog.w(TAG, "plex.tv GET failed", it) }
 
     private companion object {
         const val TAG = "PlexHome"
+
+        /** plex.tv's answers to a wrong / missing Home user PIN. */
+        val WRONG_PIN_CODES = setOf(401, 403, 422)
     }
 }

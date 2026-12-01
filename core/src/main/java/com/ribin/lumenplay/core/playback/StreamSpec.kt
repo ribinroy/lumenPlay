@@ -103,19 +103,21 @@ class ServerAuthInterceptor(baseUrl: String, private val headers: () -> Map<Stri
 /**
  * HARD read-only guard for Plex: refuses (before any I/O) every non-GET/HEAD request to the
  * Plex server and every root `/:/…` action endpoint (timeline, scrobble, progress, rate…).
- * Playback needs nothing else. Installed on every client that talks to a Plex server for
- * playback, so no code path can write to the user's Plex, whatever the caller does.
+ * Playback needs nothing else. Installed on every client that talks to a Plex server (the
+ * browse client and playback), so no code path can write to the user's Plex, whatever the
+ * caller does. [baseUrl] limits it to that server; null guards every host (for a client
+ * that only ever talks to Plex servers).
  */
-class PlexReadOnlyGuard(baseUrl: String) : Interceptor {
-    private val base = baseUrl.trimUrl().toHttpUrlOrNull()
+class PlexReadOnlyGuard(baseUrl: String?) : Interceptor {
+    private val base = baseUrl?.trimUrl()?.toHttpUrlOrNull()
+    private val anyHost = baseUrl == null
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val req = chain.request()
         val b = base
-        if (b != null && req.url.host == b.host && req.url.port == b.port) {
-            if (!isAllowed(req.method, req.url.encodedPath)) {
-                throw IOException("Blocked write to read-only Plex server: ${req.method} ${req.url.encodedPath}")
-            }
+        val guarded = anyHost || (b != null && req.url.host == b.host && req.url.port == b.port)
+        if (guarded && !isAllowed(req.method, req.url.encodedPath)) {
+            throw IOException("Blocked write to read-only Plex server: ${req.method} ${req.url.encodedPath}")
         }
         return chain.proceed(req)
     }

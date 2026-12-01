@@ -2,7 +2,10 @@ package com.ribin.lumenplay.core.jellyfin
 
 import com.ribin.lumenplay.core.ClientIdentity
 import com.ribin.lumenplay.core.net.Http
-import com.ribin.lumenplay.core.net.limitedBody
+import com.ribin.lumenplay.core.jellyfinHeaders
+import com.ribin.lumenplay.core.net.exchange
+import com.ribin.lumenplay.core.net.fetch
+import com.ribin.lumenplay.core.net.runSuspendCatching
 import com.ribin.lumenplay.core.net.trimUrl
 import com.ribin.lumenplay.core.util.CoreLog
 import com.ribin.lumenplay.core.util.Js
@@ -11,6 +14,7 @@ import com.ribin.lumenplay.core.util.obj
 import com.ribin.lumenplay.core.util.str
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -20,9 +24,11 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.net.SocketTimeoutException
 
 /**
  * Jellyfin easy sign-in: Quick Connect (code pairing, no password) plus validated LAN UDP
@@ -42,84 +48,47 @@ class JellyfinAuth(
     /** A server that answered LAN discovery. */
     data class DiscoveredServer(val url: String, val name: String, val id: String?)
 
-    private fun Request.Builder.jfHeaders(): Request.Builder = this
-        .header("X-Emby-Authorization", identity.jellyfinAuthorization())
-        .header("Accept", "application/json")
+    private fun request(url: String): Request.Builder = Request.Builder().url(url).jellyfinHeaders(identity, token = null)
 
     /** GET /QuickConnect/Enabled → whether the server allows Quick Connect. */
-    suspend fun quickConnectEnabled(baseUrl: String): Boolean = withContext(Dispatchers.IO) {
-        runCatching {
-            val req = Request.Builder().url("${baseUrl.trimUrl()}/QuickConnect/Enabled").get().jfHeaders().build()
-            http.newCall(req).execute().use { resp ->
-                resp.isSuccessful && resp.limitedBody().trim().equals("true", ignoreCase = true)
-            }
-        }.getOrElse {
-            CoreLog.w(TAG, "quickConnectEnabled failed", it)
-            false
-        }
+    suspend fun quickConnectEnabled(baseUrl: String): Boolean = runSuspendCatching {
+        val r = http.exchange(request("${baseUrl.trimUrl()}/QuickConnect/Enabled").get().build())
+        r.isSuccessful && r.text.trim().equals("true", ignoreCase = true)
+    }.getOrElse {
+        CoreLog.w(TAG, "quickConnectEnabled failed", it)
+        false
     }
 
     /** POST /QuickConnect/Initiate (GET on older servers) → a fresh (Secret, Code) pairing. */
-    suspend fun initiate(baseUrl: String): Result<QuickConnect> = withContext(Dispatchers.IO) {
-        runCatching {
-            val url = "${baseUrl.trimUrl()}/QuickConnect/Initiate"
-            fun call(post: Boolean) = http.newCall(
-                Request.Builder().url(url).apply { if (post) post(ByteArray(0).toRequestBody(null)) else get() }
-                    .jfHeaders().build(),
-            ).execute()
-            // 10.9+ wants POST; 10.8 only knows GET.
-            var resp = call(post = true)
-            if (resp.code == 404 || resp.code == 405) { resp.close(); resp = call(post = false) }
-            resp.use {
-                val text = it.limitedBody()
-                if (!it.isSuccessful) error("initiate failed: HTTP ${it.code}")
-                val obj = Js.parseObject(text)
-                val secret = obj.str("Secret").orEmpty()
-                val code = obj.str("Code").orEmpty()
-                if (secret.isBlank() || code.isBlank()) error("initiate: missing Secret/Code")
-                QuickConnect(secret = secret, code = code)
-            }
-        }.onFailure { CoreLog.w(TAG, "initiate failed", it) }
-    }
+    suspend fun initiate(baseUrl: String): Result<QuickConnect> = runSuspendCatching {
+        val url = "${baseUrl.trimUrl()}/QuickConnect/Initiate"
+        // 10.9+ wants POST; 10.8 only knows GET.
+        var r = http.exchange(request(url).post(ByteArray(0).toRequestBody(null)).build())
+        if (r.code == 404 || r.code == 405) r = http.exchange(request(url).get().build())
+        if (!r.isSuccessful) error("initiate failed: HTTP ${r.code}")
+        val obj = Js.parseObject(r.text)
+        val secret = obj.str("Secret").orEmpty()
+        val code = obj.str("Code").orEmpty()
+        if (secret.isBlank() || code.isBlank()) error("initiate: missing Secret/Code")
+        QuickConnect(secret = secret, code = code)
+    }.onFailure { CoreLog.w(TAG, "initiate failed", it) }
 
     /**
      * Poll /QuickConnect/Connect until the user approves the code, then exchange the secret
      * for an access token via /Users/AuthenticateWithQuickConnect.
      */
-    suspend fun poll(baseUrl: String, secret: String, timeoutMs: Long = 120_000): Result<Session> =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val base = baseUrl.trimUrl()
-                val deadline = System.currentTimeMillis() + timeoutMs
-                while (true) {
-                    val connectUrl = base.toHttpUrl().newBuilder().addPathSegments("QuickConnect/Connect")
-                        .addQueryParameter("Secret", secret).build()
-                    val authenticated = http.newCall(Request.Builder().url(connectUrl).get().jfHeaders().build())
-                        .execute().use { resp ->
-                            val text = resp.limitedBody()
-                            if (!resp.isSuccessful) error("Connect failed: HTTP ${resp.code}")
-                            Js.parseObject(text).bool("Authenticated") == true
-                        }
-                    if (authenticated) {
-                        val body = buildJsonObject { put("Secret", secret) }.toString().toRequestBody(JSON)
-                        val authReq = Request.Builder()
-                            .url("$base/Users/AuthenticateWithQuickConnect")
-                            .jfHeaders()
-                            .post(body)
-                            .build()
-                        return@runCatching http.newCall(authReq).execute().use { resp ->
-                            val text = resp.limitedBody()
-                            if (!resp.isSuccessful) error("AuthenticateWithQuickConnect: HTTP ${resp.code}")
-                            parseSession(text)
-                        }
-                    }
-                    if (System.currentTimeMillis() >= deadline) error("Timed out waiting for approval")
-                    delay(2_000)
-                }
-                @Suppress("UNREACHABLE_CODE")
-                error("unreachable")
-            }.onFailure { CoreLog.w(TAG, "poll failed", it) }
+    suspend fun poll(baseUrl: String, secret: String, timeoutMs: Long = 120_000): Result<Session> = runSuspendCatching {
+        val base = baseUrl.trimUrl()
+        val deadline = System.currentTimeMillis() + timeoutMs
+        val connectUrl = base.toHttpUrl().newBuilder().addPathSegments("QuickConnect/Connect")
+            .addQueryParameter("Secret", secret).build().toString()
+        while (!http.fetch(request(connectUrl).get().build()) { Js.parseObject(it).bool("Authenticated") == true }) {
+            if (System.currentTimeMillis() >= deadline) error("Timed out waiting for approval")
+            delay(POLL_INTERVAL_MS)
         }
+        val body = buildJsonObject { put("Secret", secret) }.toString().toRequestBody(JSON)
+        http.fetch(request("$base/Users/AuthenticateWithQuickConnect").post(body).build(), parse = ::parseSession)
+    }.onFailure { CoreLog.w(TAG, "poll failed", it) }
 
     /**
      * Sign in with a Jellyfin user name + password (`POST /Users/AuthenticateByName`) — the
@@ -127,25 +96,20 @@ class JellyfinAuth(
      * the returned access token is kept (by the caller). Failures carry a user-facing message:
      * a 401 is [WRONG_CREDENTIALS], other HTTP errors "Jellyfin sign-in failed (HTTP n).".
      */
-    suspend fun signIn(baseUrl: String, user: String, password: String): Result<Session> = withContext(Dispatchers.IO) {
-        runCatching {
-            val url = baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments("Users/AuthenticateByName").build()
-            val body = buildJsonObject { put("Username", user); put("Pw", password) }.toString().toRequestBody(JSON)
-            val req = Request.Builder().url(url).jfHeaders().post(body).build()
-            val call = try {
-                http.newCall(req).execute()
-            } catch (e: java.io.IOException) {
-                throw IllegalStateException("Couldn't reach the Jellyfin server.", e)
-            }
-            call.use { r ->
-                when {
-                    r.code == 401 -> error(WRONG_CREDENTIALS)
-                    !r.isSuccessful -> error("Jellyfin sign-in failed (HTTP ${r.code}).")
-                }
-                runCatching { parseSession(r.limitedBody()) }.getOrElse { error("Jellyfin sign-in: unexpected answer.") }
-            }
-        }.onFailure { CoreLog.w(TAG, "password sign-in failed: ${it.message}") }
-    }
+    suspend fun signIn(baseUrl: String, user: String, password: String): Result<Session> = runSuspendCatching {
+        val url = baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments("Users/AuthenticateByName").build().toString()
+        val body = buildJsonObject { put("Username", user); put("Pw", password) }.toString().toRequestBody(JSON)
+        val r = try {
+            http.exchange(request(url).post(body).build())
+        } catch (e: IOException) {
+            throw IllegalStateException("Couldn't reach the Jellyfin server.", e)
+        }
+        when {
+            r.code == 401 -> error(WRONG_CREDENTIALS)
+            !r.isSuccessful -> error("Jellyfin sign-in failed (HTTP ${r.code}).")
+        }
+        runCatching { parseSession(r.text) }.getOrElse { error("Jellyfin sign-in: unexpected answer.") }
+    }.onFailure { CoreLog.w(TAG, "password sign-in failed: ${it.message}") }
 
     /**
      * LAN discovery: UDP-broadcast "who is JellyfinServer?" on :7359 and collect replies. A
@@ -163,11 +127,12 @@ class JellyfinAuth(
                 socket.send(DatagramPacket(payload, payload.size, InetAddress.getByName("255.255.255.255"), 7359))
                 val deadline = System.currentTimeMillis() + listenMs
                 val buf = ByteArray(4096)
-                while (System.currentTimeMillis() < deadline) {
+                // isActive: a cancelled caller stops listening within one soTimeout
+                while (isActive && System.currentTimeMillis() < deadline) {
                     val packet = DatagramPacket(buf, buf.size)
                     try {
                         socket.receive(packet)
-                    } catch (_: java.net.SocketTimeoutException) {
+                    } catch (_: SocketTimeoutException) {
                         continue
                     }
                     val reply = String(packet.data, 0, packet.length, Charsets.UTF_8)
@@ -193,6 +158,9 @@ class JellyfinAuth(
     companion object {
         private const val TAG = "JellyfinAuth"
         internal val JSON = "application/json; charset=utf-8".toMediaType()
+
+        /** Quick Connect approval is polled at this pace (the web client's own interval). */
+        private const val POLL_INTERVAL_MS = 2_000L
 
         /** The sign-in error for a 401 from /Users/AuthenticateByName. */
         const val WRONG_CREDENTIALS = "Wrong user name or password."

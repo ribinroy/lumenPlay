@@ -165,7 +165,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun signOut(kind: ServerKind) {
         viewModelScope.launch {
             when (kind) {
-                ServerKind.PLEX -> { plexConnect.cancel(); graph.serverStore.clearPlex() }
+                ServerKind.PLEX -> { plexConnect.cancel(); graph.serverStore.clearPlex(); graph.plexClient().clearCache() }
                 ServerKind.JELLYFIN -> { jellyfinConnect.cancel(); graph.serverStore.clearJellyfin() }
                 ServerKind.EMBY -> graph.serverStore.clear(ServerKind.EMBY)
             }

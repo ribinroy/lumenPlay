@@ -5,6 +5,7 @@ import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.Server
 import java.text.Normalizer
 import java.util.Locale
+import java.io.Serializable
 
 /**
  * Library browse sorts (Movies / Shows screens). Each maps to the server's own sort (so
@@ -65,7 +66,7 @@ data class PersonRef(
     val photo: Artwork? = null,
     val sectionId: String? = null,
     val role: String? = null,
-) : java.io.Serializable
+) : Serializable
 
 /** One server's raw search answer. */
 data class SearchHits(
@@ -77,7 +78,7 @@ data class SearchHits(
 data class PersonResult(
     val name: String,
     val refs: List<PersonRef>,
-) : java.io.Serializable {
+) : Serializable {
     val key: String get() = "person:" + SearchText.normalize(name)
     val primary: PersonRef get() = refs.first()
 }

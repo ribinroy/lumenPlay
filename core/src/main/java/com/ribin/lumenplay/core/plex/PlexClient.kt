@@ -1,19 +1,23 @@
 package com.ribin.lumenplay.core.plex
 
 import com.ribin.lumenplay.core.ClientIdentity
+import com.ribin.lumenplay.core.library.SearchHits
 import com.ribin.lumenplay.core.model.Library
 import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Page
 import com.ribin.lumenplay.core.model.PlexSession
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.core.net.Http
-import com.ribin.lumenplay.core.net.limitedBody
+import com.ribin.lumenplay.core.net.fetch
+import com.ribin.lumenplay.core.net.runSuspendCatching
+import com.ribin.lumenplay.core.plexHeaders
 import com.ribin.lumenplay.core.net.trimUrl
+import com.ribin.lumenplay.core.playback.PlexReadOnlyGuard
 import com.ribin.lumenplay.core.util.CoreLog
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.ribin.lumenplay.core.util.TtlCache
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -25,8 +29,19 @@ import okhttp3.Request
  */
 class PlexClient(
     private val identity: ClientIdentity,
-    private val http: OkHttpClient = Http.client,
+    http: OkHttpClient = Http.client,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
+    /**
+     * Every request of this client goes to a Plex server, so the read-only guard covers all
+     * hosts: a future "convenience" POST here fails before any I/O instead of writing to the
+     * user's read-only Plex. Shares the caller's pool + dispatcher (newBuilder is cheap).
+     */
+    private val http: OkHttpClient = http.newBuilder()
+        .addInterceptor(PlexReadOnlyGuard(null))
+        .addNetworkInterceptor(PlexReadOnlyGuard(null)) // also after redirects
+        .build()
+
     /** GET /identity → the server's machineIdentifier (validates URL + token). */
     suspend fun identify(baseUrl: String, token: String, name: String = "Plex"): Result<Server> = get(
         baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegment("identity").build(), token,
@@ -69,7 +84,7 @@ class PlexClient(
         extraHeaders = mapOf("X-Plex-Container-Start" to "0", "X-Plex-Container-Size" to size.coerceIn(1, 200).toString()),
     ) { json ->
         PlexParser.items(json, session.server).items
-            .filter { it.type == com.ribin.lumenplay.core.model.MediaType.COLLECTION }
+            .filter { it.type == MediaType.COLLECTION }
             .map { if (it.libraryId == null) it.copy(libraryId = sectionId) else it }
     }
 
@@ -103,7 +118,7 @@ class PlexClient(
      * GET /hubs/search?query=… → movies, shows, episodes and people matching [query]
      * ([limit] per hub). The query travels in the URL (it is not a secret); the token in a header.
      */
-    suspend fun search(session: PlexSession, query: String, limit: Int = 20): Result<com.ribin.lumenplay.core.library.SearchHits> = get(
+    suspend fun search(session: PlexSession, query: String, limit: Int = 20): Result<SearchHits> = get(
         url(session, "hubs/search") {
             addQueryParameter("query", query)
             addQueryParameter("limit", limit.coerceIn(1, 100).toString())
@@ -151,6 +166,74 @@ class PlexClient(
     suspend fun account(session: PlexSession): Result<SignedInUser> =
         get(url(session, "myplex/account"), session.token) { PlexParser.account(it) ?: error("account: no name") }
 
+    // ---- per-session metadata cache --------------------------------------------------------
+    //
+    // Home asks for the same slow-changing metadata on every load: the section list, the shows
+    // behind recently-added seasons (for their provider ids) and season listings (to find the
+    // episode after an in-progress one). One PlexClient lives for the whole app, so the cache
+    // lives here, keyed by server + address + token: another server, address or Home profile
+    // never sees these entries, and [clearCache] drops everything on sign-out.
+
+    /** Cache key; the token is part of it but never printed. */
+    private data class SessionKey(val serverId: String, val baseUrl: String, val token: String, val id: String = "") {
+        override fun toString() = "SessionKey($serverId, $baseUrl, $id)"
+    }
+
+    private fun PlexSession.key(id: String = "") = SessionKey(server.id, baseUrl.trimUrl(), token, id)
+
+    private val librariesCache = TtlCache<SessionKey, List<Library>>(LIBRARIES_TTL_MS, MAX_SESSIONS, clock)
+    private val showCache = TtlCache<SessionKey, MediaItem>(SHOW_TTL_MS, MAX_CACHED_ITEMS, clock)
+    private val childrenCache = TtlCache<SessionKey, List<MediaItem>>(CHILDREN_TTL_MS, MAX_CACHED_ITEMS, clock)
+
+    /** [libraries], reused for [LIBRARIES_TTL_MS]. */
+    suspend fun cachedLibraries(session: PlexSession): Result<List<Library>> =
+        librariesCache.getOrLoad(session.key()) { libraries(session) }
+
+    /** [item] for a show (ids, title, art barely change), reused for [SHOW_TTL_MS]. */
+    suspend fun cachedShow(session: PlexSession, ratingKey: String): Result<MediaItem> =
+        showCache.getOrLoad(session.key(ratingKey)) { item(session, ratingKey) }
+
+    /**
+     * [children], reused for [CHILDREN_TTL_MS]. Short on purpose: listings carry watched
+     * state, and Up Next must not suggest an episode the user just finished elsewhere.
+     */
+    suspend fun cachedChildren(session: PlexSession, ratingKey: String): Result<List<MediaItem>> =
+        childrenCache.getOrLoad(session.key(ratingKey)) { children(session, ratingKey) }
+
+    /** Forget every cached listing (sign-out, server removed). */
+    fun clearCache() {
+        librariesCache.clear()
+        showCache.clear()
+        childrenCache.clear()
+    }
+
+    /**
+     * The episode after [ep]: the next one in its season, else the first of the next season
+     * (GETs only). [cached] reuses season listings — right for Home's Up Next, not for the
+     * player's "next episode", which must see the server's current state.
+     */
+    suspend fun nextEpisode(session: PlexSession, ep: MediaItem, cached: Boolean = false): Result<MediaItem?> = runSuspendCatching {
+        val list: suspend (String) -> List<MediaItem> = { id ->
+            (if (cached) cachedChildren(session, id) else children(session, id)).getOrThrow()
+        }
+        if (ep.type != MediaType.EPISODE) return@runSuspendCatching null
+        val seasonId = ep.seasonId ?: return@runSuspendCatching null
+        val idx = ep.episodeNumber ?: return@runSuspendCatching null
+        list(seasonId)
+            .filter { it.type == MediaType.EPISODE && (it.episodeNumber ?: -1) > idx }
+            .minByOrNull { it.episodeNumber ?: Int.MAX_VALUE }
+            ?: run {
+                val seriesId = ep.seriesId ?: return@run null
+                val season = ep.seasonNumber ?: return@run null
+                val next = list(seriesId)
+                    .filter { it.type == MediaType.SEASON && (it.seasonNumber ?: -1) > season }
+                    .minByOrNull { it.seasonNumber ?: Int.MAX_VALUE } ?: return@run null
+                list(next.id)
+                    .filter { it.type == MediaType.EPISODE }
+                    .minByOrNull { it.episodeNumber ?: Int.MAX_VALUE }
+            }
+    }
+
     private fun url(session: PlexSession, path: String, extra: HttpUrl.Builder.() -> Unit = {}): HttpUrl =
         session.baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments(path).apply(extra).build()
 
@@ -159,22 +242,22 @@ class PlexClient(
         token: String,
         extraHeaders: Map<String, String> = emptyMap(),
         parse: (String) -> T,
-    ): Result<T> = withContext(Dispatchers.IO) {
-        runCatching {
-            val req = Request.Builder().url(url).get().apply {
-                identity.plexHeaders().forEach { (k, v) -> header(k, v) }
-                extraHeaders.forEach { (k, v) -> header(k, v) }
-                header("X-Plex-Token", token)
-            }.build()
-            http.newCall(req).execute().use { resp ->
-                val text = resp.limitedBody()
-                if (!resp.isSuccessful) error("GET ${url.encodedPath} failed: HTTP ${resp.code}")
-                parse(text)
-            }
-        }.onFailure { CoreLog.w(TAG, "GET ${url.encodedPath} failed", it) }
-    }
+    ): Result<T> = runSuspendCatching {
+        http.fetch(Request.Builder().url(url).get().plexHeaders(identity, token, extraHeaders).build(), parse = parse)
+    }.onFailure { CoreLog.w(TAG, "GET ${url.encodedPath} failed", it) }
 
-    private companion object {
-        const val TAG = "PlexClient"
+    companion object {
+        private const val TAG = "PlexClient"
+
+        // Libraries and show metadata change rarely; season listings carry watched state.
+        const val LIBRARIES_TTL_MS = 5 * 60_000L
+        const val SHOW_TTL_MS = 10 * 60_000L
+        const val CHILDREN_TTL_MS = 2 * 60_000L
+
+        /** Library lists: one per signed-in server / profile. */
+        private const val MAX_SESSIONS = 8
+
+        /** Shows + season listings: enough for a Home load (≤ 40 recently-added shows, follow-ups). */
+        private const val MAX_CACHED_ITEMS = 200
     }
 }

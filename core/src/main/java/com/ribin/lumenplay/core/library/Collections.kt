@@ -58,7 +58,7 @@ object CollectionRows {
         val out = ArrayList<MergedTitle>()
         val used = HashSet<String>()
         for (e in entries) {
-            val versions = matched.mapNotNull { list -> list.firstOrNull { HomeRowsBuilder.sameTitle(e.item, it) } }
+            val versions = matched.mapNotNull { list -> list.firstOrNull { TitleIdentity.same(e.item, it) } }
                 .filter { used.add(it.key) }
             out += if (versions.isEmpty()) MergedTitle(e.item) else MergedTitle(versions.first(), versions)
         }
@@ -77,5 +77,5 @@ object CollectionRows {
 
     private fun sortKey(i: MediaItem) = (i.sortTitle ?: i.title).lowercase()
 
-    private fun norm(s: String) = s.lowercase().replace("collection", "").filter { it.isLetterOrDigit() }
+    private fun norm(s: String) = TitleIdentity.normalize(s.lowercase().replace("collection", ""))
 }

@@ -5,6 +5,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.io.PrintWriter
+import java.io.StringWriter
 
 /** What ended the app. [CRASH] comes from our handler; the rest from ApplicationExitInfo. */
 enum class CrashKind(val id: String, val label: String) {
@@ -59,8 +61,8 @@ data class CrashReport(
 
         /** From an uncaught throwable: scrubbed and capped. */
         fun fromThrowable(timeMs: Long, version: String, thread: String, e: Throwable): CrashReport {
-            val sw = java.io.StringWriter()
-            runCatching { e.printStackTrace(java.io.PrintWriter(sw)) }
+            val sw = StringWriter()
+            runCatching { e.printStackTrace(PrintWriter(sw)) }
             val trace = CrashScrubber.scrub(sw.toString())
             val summary = CrashScrubber.scrub("${e.javaClass.simpleName}: ${e.message.orEmpty()}").trimEnd(' ', ':')
             return CrashReport(timeMs, CrashKind.CRASH, version, thread, summary.take(300), cap(trace))

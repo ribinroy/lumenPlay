@@ -14,6 +14,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -118,7 +119,7 @@ class SettingsStore internal constructor(
 
     /** Suspends until every write issued so far is on disk (tests, before process death). */
     suspend fun flush() {
-        while (synchronized(lock) { pending } > 0) kotlinx.coroutines.delay(2)
+        while (synchronized(lock) { pending } > 0) delay(FLUSH_POLL_MS)
     }
 
     private fun mutate(change: (MutablePreferences) -> Unit) {
@@ -170,6 +171,9 @@ class SettingsStore internal constructor(
         }
 
         val CORRUPTION = ReplaceFileCorruptionHandler { emptyPreferences() }
+
+        /** [flush] re-checks the pending-write count this often (writes take a few ms). */
+        const val FLUSH_POLL_MS = 2L
     }
 }
 

@@ -26,6 +26,11 @@ import com.ribin.lumenplay.core.util.str
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import com.ribin.lumenplay.core.plex.PlexParser
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
 
 /** Pure JSON → domain mapping for Jellyfin responses (no I/O; JVM-testable). */
 object JellyfinParser {
@@ -173,7 +178,7 @@ object JellyfinParser {
             id = src.str("Id"),
             resolution = resolutionLabel(video?.int("Width"), video?.int("Height")),
             hdr = hdr,
-            audio = if (atmos) "Atmos" else com.ribin.lumenplay.core.plex.PlexParser.channelsLabel(audio?.int("Channels")),
+            audio = if (atmos) "Atmos" else PlexParser.channelsLabel(audio?.int("Channels")),
             videoCodec = video?.str("Codec"),
             container = src.str("Container"),
             sizeBytes = src.long("Size")?.takeIf { it > 0 },
@@ -213,9 +218,9 @@ object JellyfinParser {
     /** Jellyfin ISO-8601 timestamps ("2024-05-01T18:22:03.1234567Z") → epoch ms. */
     fun isoMillis(value: String?): Long? {
         if (value.isNullOrBlank() || value.startsWith("0001-")) return null
-        return runCatching { java.time.Instant.parse(value).toEpochMilli() }
-            .recoverCatching { java.time.OffsetDateTime.parse(value).toInstant().toEpochMilli() }
-            .recoverCatching { java.time.LocalDateTime.parse(value).toInstant(java.time.ZoneOffset.UTC).toEpochMilli() }
+        return runCatching { Instant.parse(value).toEpochMilli() }
+            .recoverCatching { OffsetDateTime.parse(value).toInstant().toEpochMilli() }
+            .recoverCatching { LocalDateTime.parse(value).toInstant(ZoneOffset.UTC).toEpochMilli() }
             .getOrNull()
     }
 
