@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
@@ -24,6 +25,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,29 +69,93 @@ val TOP_BAR_H: Dp = 56.dp
  */
 @Composable
 fun TabBar(active: NavTab?, backdrop: Backdrop?, onTab: (NavTab) -> Unit, modifier: Modifier = Modifier) {
+    val light = com.ribin.lumenplay.ui.theme.LocalAppSettings.current.display.lightweightMode
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    // the selection glides between tabs (read in the layer phase only: no recomposition per frame)
+    val index = NavTab.entries.indexOf(active).coerceAtLeast(0)
+    val pos = remember { androidx.compose.animation.core.Animatable(index.toFloat()) }
+    LaunchedEffect(index) {
+        if (light) pos.snapTo(index.toFloat())
+        else pos.animateTo(index.toFloat(), androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = 520f))
+    }
+    val pillA by animateFloatAsState(if (active != null) 1f else 0f, tween(160), label = "pill")
     Column(
         modifier.fillMaxWidth()
             .backdropBlur(RectangleShape, 28.dp, backdrop)
             .background(Brush.verticalGradient(listOf(Color(0xD90A0D14), Color(0xF205070D))))
             .border(1.dp, Brush.verticalGradient(0f to Color(0x24FFFFFF), 0.3f to Color.Transparent), RectangleShape),
     ) {
-        Row(Modifier.fillMaxWidth().height(TAB_BAR_H), verticalAlignment = Alignment.CenterVertically) {
-            NavTab.entries.forEach { tab -> TabItem(tab, tab == active, Modifier.weight(1f)) { onTab(tab) } }
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(TAB_BAR_H).padding(horizontal = 6.dp)) {
+            val slot = maxWidth / NavTab.entries.size
+            // the frosted capsule behind the active tab (TV focus pill, on glass): it slides
+            Box(
+                Modifier
+                    .graphicsLayer {
+                        translationX = (slot * pos.value).toPx() + 4.dp.toPx()
+                        alpha = pillA
+                    }
+                    .padding(vertical = 8.dp)
+                    .size(slot - 8.dp, TAB_BAR_H - 16.dp)
+                    .background(Brush.verticalGradient(listOf(Color(0x2EFFFFFF), Color(0x14FFFFFF))), RoundedCornerShape(99.dp))
+                    .border(1.dp, Brush.verticalGradient(listOf(Color(0x47FFFFFF), Color(0x0FFFFFFF))), RoundedCornerShape(99.dp)),
+            )
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                NavTab.entries.forEach { tab ->
+                    TabItem(tab, tab == active, light, Modifier.weight(1f)) {
+                        if (tab != active) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                        onTab(tab)
+                    }
+                }
+            }
         }
         Box(Modifier.windowInsetsPadding(WindowInsets.navigationBars))
     }
 }
 
 @Composable
-private fun TabItem(tab: NavTab, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val a by animateFloatAsState(if (active) 1f else 0f, tween(160), label = "tab")
-    val fg = androidx.compose.ui.graphics.lerp(Color(0x8CEEF1F6), Color.White, a)
-    Box(modifier.fillMaxHeight().press(0.92f, onClick = onClick), contentAlignment = Alignment.Center) {
-        // the TV nav's accent dot, above the label on a bottom bar (web `.nav-dot`)
-        Box(Modifier.align(Alignment.TopCenter).offset(y = 7.dp).size(5.dp).graphicsLayer { alpha = a }.background(LumenColors.Accent, CircleShape))
-        if (tab.label != null) Txt(tab.label, LumenType.style(TvScale.sp(11.5f), FontWeight.Bold, fg))
-        else Canvas(Modifier.size(22.dp)) { navIcon(tab, fg) }
+private fun TabItem(tab: NavTab, active: Boolean, light: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val a by animateFloatAsState(if (active) 1f else 0f, tween(if (light) 0 else 200), label = "tab")
+    // a small bounce when a tab becomes the active one
+    val bounce = remember { androidx.compose.animation.core.Animatable(1f) }
+    LaunchedEffect(active) {
+        if (active && !light) {
+            bounce.snapTo(0.86f)
+            bounce.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.42f, stiffness = 700f))
+        }
     }
+    val fg = androidx.compose.ui.graphics.lerp(Color(0x8CEEF1F6), Color.White, a)
+    Box(modifier.fillMaxHeight().press(0.86f, onClick = onClick), contentAlignment = Alignment.Center) {
+        Box(Modifier.graphicsLayer { scaleX = bounce.value; scaleY = bounce.value }, contentAlignment = Alignment.Center) {
+            if (tab.label != null) Txt(tab.label, LumenType.style(TvScale.sp(11.5f), FontWeight.Bold, fg))
+            else Canvas(Modifier.size(22.dp)) { navIcon(tab, fg) }
+        }
+        // the TV nav's accent dot, under the active tab's capsule
+        Box(Modifier.align(Alignment.BottomCenter).offset(y = (-6).dp).size(4.dp).graphicsLayer { alpha = a; scaleX = a; scaleY = a }.background(LumenColors.Accent, CircleShape))
+    }
+}
+
+/**
+ * Hides the tab bar while the content scrolls down and brings it back on any scroll up
+ * (a nested-scroll observer on the screens: it consumes nothing). [offset] 0 = shown, 1 = hidden.
+ */
+class TabBarScroll {
+    var hidden by androidx.compose.runtime.mutableStateOf(false)
+    val connection = object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
+            if (available.y < -6f) hidden = true else if (available.y > 6f) hidden = false
+            return Offset.Zero
+        }
+    }
+}
+
+/** Re-tapping the active tab: the tab's screen scrolls to the top. */
+val LocalTabReselect = staticCompositionLocalOf<kotlinx.coroutines.flow.SharedFlow<NavTab>> { kotlinx.coroutines.flow.MutableSharedFlow() }
+
+/** Scrolls [scroll] to the top when [tab] is re-tapped in the tab bar. */
+@Composable
+fun ScrollToTopOnReselect(tab: NavTab, scroll: suspend () -> Unit) {
+    val flow = LocalTabReselect.current
+    LaunchedEffect(flow, tab) { flow.collect { if (it == tab) scroll() } }
 }
 
 /** The TV nav's search / settings glyphs (ui/components/Header TopNav). */

@@ -88,8 +88,11 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit) {
         androidx.compose.runtime.CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
             Box(Modifier.fillMaxSize().backdropSource(page)) {
                 PhoneAmbient(LumenColors.DefaultAmbient, Modifier.backdropSource(amb))
+                val list = androidx.compose.foundation.lazy.rememberLazyListState()
+                ScrollToTopOnReselect(NavTab.SEARCH) { list.animateScrollToItem(0) }
                 LazyColumn(
-                    Modifier.fillMaxSize().imePadding(),
+                    state = list,
+                    modifier = Modifier.fillMaxSize().imePadding(),
                     contentPadding = PaddingValues(bottom = 16.dp + LocalTabBarSpace.current),
                 ) {
                     item(key = "field") {

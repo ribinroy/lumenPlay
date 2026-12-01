@@ -72,6 +72,7 @@ fun PhoneBrowse(vm: BrowseViewModel, onOpen: (MediaItem) -> Unit) {
     val grid = rememberLazyGridState()
     // filter / sort / genre changed: back to the top
     LaunchedEffect(ui.generation) { grid.scrollToItem(0) }
+    ScrollToTopOnReselect(ui.kind.tab) { grid.animateScrollToItem(0) }
     // page in as the end comes near (the TV pages on focus; here on scroll)
     LaunchedEffect(grid) {
         snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last -> vm.onFocus((last - 2).coerceAtLeast(0)) }

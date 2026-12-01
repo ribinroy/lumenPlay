@@ -40,6 +40,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.graphics.graphicsLayer
 import com.ribin.lumenplay.ui.player.LocalVideoHost
 import com.ribin.lumenplay.ui.player.VideoHostState
 import com.ribin.lumenplay.ui.player.VideoSurface
@@ -116,10 +118,21 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean) {
         else -> null
     }
     val root = rememberBackdrop()
+    val reselect = remember { kotlinx.coroutines.flow.MutableSharedFlow<NavTab>(extraBufferCapacity = 1) }
+    val barScroll = remember { TabBarScroll() }
+    // a new page always shows the bar
+    LaunchedEffect(route) { barScroll.hidden = false }
+    val hide by androidx.compose.animation.core.animateFloatAsState(
+        if (barScroll.hidden) 1f else 0f,
+        androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 420f), label = "barHide",
+    )
     val navInset = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Box(Modifier.fillMaxSize()) {
-    androidx.compose.runtime.CompositionLocalProvider(LocalTabBarSpace provides if (tab != null) TAB_BAR_H + navInset else 0.dp) {
-    Box(Modifier.fillMaxSize().backdropSource(root)) {
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalTabBarSpace provides if (tab != null) TAB_BAR_H + navInset else 0.dp,
+        LocalTabReselect provides reselect,
+    ) {
+    Box(Modifier.fillMaxSize().backdropSource(root).nestedScroll(barScroll.connection)) {
     NavHost(
         nav, startDestination = start,
         enterTransition = { fadeIn(tween(Motion.T_UI)) + slideInHorizontally(tween(260, easing = Motion.EaseOut)) { it / 12 } },
@@ -179,7 +192,13 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean) {
     androidx.compose.animation.AnimatedVisibility(
         tab != null, Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
         enter = fadeIn(tween(160)), exit = fadeOut(tween(120)),
-    ) { TabBar(tab, root, openTab) }
+    ) {
+        TabBar(
+            tab, root,
+            onTab = { t -> if (t == tab) { barScroll.hidden = false; reselect.tryEmit(t) } else openTab(t) },
+            modifier = Modifier.graphicsLayer { translationY = size.height * hide },
+        )
+    }
     }
 }
 

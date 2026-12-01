@@ -121,8 +121,11 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
                         ) { _ -> if (selected != null) DetailsBlock(selected, dims) { tint = it } }
                     }
                     // the rows scroll under the block; a short fade at the top edge (TV rows area mask)
+                    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+                    ScrollToTopOnReselect(com.ribin.lumenplay.ui.components.NavTab.HOME) { list.animateScrollToItem(0) }
                     LazyColumn(
-                        Modifier.weight(1f).fillMaxWidth()
+                        state = list,
+                        modifier = Modifier.weight(1f).fillMaxWidth()
                             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                             .drawWithContent {
                                 drawContent()
