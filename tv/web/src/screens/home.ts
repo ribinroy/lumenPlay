@@ -259,8 +259,15 @@ export function homeScreen(app: App): Screen {
     nextTop = y + rowPitch(cardH);
   }
 
+  /** A refresh asked for while a load runs (back from the player mid-load): one more after it. */
+  let reload: boolean | null = null;
   async function load(keepFocus: boolean): Promise<void> {
-    if (loading) return;
+    if (loading) { reload = !!reload || keepFocus; return; }
+    await loadOnce(keepFocus);
+    while (reload !== null && alive) { const k = reload; reload = null; await loadOnce(k); }
+  }
+
+  async function loadOnce(keepFocus: boolean): Promise<void> {
     loading = true;
     const settings = app.store.settings();
     const override = app.demo ? demoRowsParam() : null;
