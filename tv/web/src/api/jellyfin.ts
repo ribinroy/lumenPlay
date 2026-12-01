@@ -11,6 +11,7 @@ import type { MediaInfo, MediaItem, MediaType, ServerKind } from "../model";
 import type { BrowseSort, Library, Page } from "../browse";
 import type { PersonRef, SearchHits } from "../search";
 import type { JellyfinLikeConfig } from "../store";
+import type { MediaServerApi } from "./server";
 
 export const TICKS_PER_MS = 10_000;
 
@@ -96,7 +97,7 @@ export async function authenticateByName(baseUrl: string, id: Identity, user: st
 const FIELDS = "Overview,Genres,ProviderIds,MediaSources,OfficialRating,DateCreated,UserData,PrimaryImageAspectRatio";
 
 /** A signed-in Jellyfin / Emby server. */
-export class JellyfinApi {
+export class JellyfinApi implements MediaServerApi {
   readonly kind: ServerKind;
   constructor(readonly cfg: JellyfinLikeConfig, private id: Identity) { this.kind = cfg.kind; }
 

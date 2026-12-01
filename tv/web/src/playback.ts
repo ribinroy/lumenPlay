@@ -1,0 +1,131 @@
+/**
+ * One title's playback session, without any DOM (the player screen draws; this decides): direct
+ * play first, the server's HLS transcode if the TV can't open the file; the resume point; progress
+ * reports to Jellyfin / Emby (start → progress every 10 s / on pause and seeks → stop, only when
+ * Settings → Sync progress is on); and, when the player goes, the end of any transcode it started
+ * (whatever the sync setting says). Plex stays read-only: no reports, only the transcode stop.
+ */
+import type { MediaServerApi, PlayMethod, ReportEvent } from "./api/server";
+import type { MediaItem } from "./model";
+
+export const REPORT_EVERY_MS = 10_000;
+
+/** The part of the engine (engine.ts) the session drives. */
+export interface SessionEngine {
+  load(url: string, startMs: number): void;
+  destroy(): void;
+}
+
+export interface SessionOptions {
+  item: MediaItem;
+  /** The title's server; undefined = signed out (or the demo, which has no media). */
+  api: MediaServerApi | undefined;
+  engine: SessionEngine;
+  /** Settings → Sync progress (Jellyfin / Emby). */
+  sync: boolean;
+  /** Settings → Playback: try the file itself first. */
+  directPlay: boolean;
+  /** Settings → Playback: allow the server's conversion. */
+  transcode: boolean;
+  /** The HLS URL with Settings' quality caps applied. */
+  withCaps(url: string, api: MediaServerApi): string;
+  /** Where playback is (a scrub target counts) and whether it is paused: what a report says. */
+  position(): number;
+  paused(): boolean;
+  /** Something to tell the user ("" clears it). */
+  say(text: string): void;
+  /** Play session id (tests pass one). */
+  sessionId?: string;
+  now?: () => number;
+}
+
+export class PlaybackSession {
+  readonly id: string;
+  method: PlayMethod = "DirectPlay";
+  /** The first frames were shown (a start report went). */
+  started = false;
+  private triedHls = false;
+  /** A stop went (ended, next episode, closed): nothing after it. */
+  private stopped = false;
+  private destroyed = false;
+  private lastReport = 0;
+  private now: () => number;
+
+  constructor(private o: SessionOptions) {
+    this.id = o.sessionId ?? Math.random().toString(36).slice(2);
+    this.now = o.now ?? (() => Date.now());
+  }
+
+  /** Whether a report would reach the server at all. */
+  get syncs(): boolean { return this.o.sync && !!this.o.api && !!this.o.api.report; }
+
+  /** Open the title: the file itself if allowed and there is one, else the transcode. */
+  open(): void {
+    const api = this.o.api;
+    if (!api) { this.o.say("This server is no longer signed in."); return; }
+    const direct = api.directUrl(this.o.item);
+    if (direct && this.o.directPlay) this.start(direct); else this.fallback();
+  }
+
+  /** The demo: no media, playing from the start. */
+  markStarted(): void { this.started = true; }
+
+  /** The TV couldn't open the stream: the server's HLS transcode, once. */
+  fallback(): void {
+    const api = this.o.api;
+    if (this.triedHls || !api) { this.o.say("This TV can't play this file."); return; }
+    if (!this.o.transcode) { this.o.say("This TV can't play this file, and conversion is off in Settings → Playback."); return; }
+    this.triedHls = true;
+    this.method = "Transcode";
+    this.o.say("");
+    this.start(this.o.withCaps(api.hlsUrl(this.o.item, this.id), api));
+  }
+
+  /** An engine error: before the first frames, the fallback; later, a message. */
+  error(beforeStart: boolean): void {
+    if (this.destroyed) return;
+    if (beforeStart) this.fallback(); else this.o.say("Playback stopped: the stream failed.");
+  }
+
+  /** First frames: true the first time (the start report went; the player applies track prefs). */
+  playing(): boolean {
+    if (this.destroyed) return false;
+    this.o.say("");
+    if (this.started) return false;
+    this.started = true;
+    this.report("start");
+    return true;
+  }
+
+  /** Every position update: a progress report every [REPORT_EVERY_MS]. */
+  tick(): void {
+    if (this.started && this.now() - this.lastReport > REPORT_EVERY_MS) this.report("progress");
+  }
+
+  report(event: ReportEvent, keepalive = event === "stop"): void {
+    if (this.stopped || (this.destroyed && event !== "stop")) return; // a released engine reads 0
+    if (event === "stop") this.stopped = true; // once per title: ended, next episode or closed
+    const api = this.o.api;
+    if (!this.o.sync || !api || !api.report) return;
+    this.lastReport = this.now();
+    void api.report(event, this.o.item, this.o.position(), this.o.paused(), this.id, this.method, keepalive);
+  }
+
+  /** The end of the title (ended, Up Next): the stop report, nothing after it. */
+  stop(): void { this.report("stop"); }
+
+  /**
+   * The player goes: a stop where it is (if it ever started), the engine released, and the
+   * server's transcode ended whether or not progress is synced.
+   */
+  destroy(): void {
+    if (this.destroyed) return;
+    if (this.started) this.report("stop"); // while the engine still has the real position
+    this.stopped = true; // never started: no stop, and nothing after it either
+    this.destroyed = true;
+    if (this.triedHls && this.o.api) void this.o.api.stopTranscode(this.id);
+    this.o.engine.destroy(); // release the decoder
+  }
+
+  private start(url: string): void { this.o.engine.load(url, this.o.item.positionMs ?? 0); }
+}

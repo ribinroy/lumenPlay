@@ -10,6 +10,7 @@ import type { PlexConfig } from "../store";
 import type { BrowseSort, Library, Page } from "../browse";
 import type { PersonRef, SearchHits } from "../search";
 import type { Identity } from "./jellyfin";
+import type { MediaServerApi } from "./server";
 import { WATCHLIST_SERVER, type WatchlistEntry } from "../library";
 import { plexChapters, type Chapter } from "../chapters";
 import { plexTrickplay, type ThumbSource, type TrickplayInfo } from "../trickplay";
@@ -95,7 +96,7 @@ export async function accountName(id: Identity, accountToken: string): Promise<s
 }
 
 /** A signed-in Plex server (GET only). */
-export class PlexApi {
+export class PlexApi implements MediaServerApi {
   readonly kind = "plex" as const;
   constructor(readonly cfg: PlexConfig, private id: Identity) {}
 
