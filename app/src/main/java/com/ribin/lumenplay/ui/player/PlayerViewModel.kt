@@ -53,6 +53,8 @@ import com.ribin.lumenplay.ui.player.engine.PlayerEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -235,6 +237,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         loadingPos = routePos
         loadingMode = resumeMode
         pendingSeekMs = null // a seek on the previous title never carries over
+        cancelOpen() // (an open of the previous title must not finish after this one)
         cancelPrepared()
         _ui.update { it.copy(phase = PlayerPhase.LOADING, buffering = true, error = null, upNext = null, skip = null, firstFrame = false) }
         val fromServer = r.load(s, id).getOrElse { return fail("Couldn't load this title from ${s.server.name}.") }
@@ -378,6 +381,8 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         report { rep, st -> rep.stopped(if (auto && endMs > 0) st.copy(positionMs = endMs) else st) }
         recordResume(ended = auto)
         stopPlexTranscode()
+        cancelOpen()
+        pendingSeekMs = null
         reportedStart = false
         playSessionId = newId()
         prepared = null
@@ -449,22 +454,39 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         attemptIndex = 0
         lastFailure = null
         _ui.update { it.copy(phase = PlayerPhase.PLAYING) }
-        viewModelScope.launch { startAttempt(startMs, playWhenReady = true) }
+        launchOpen(startMs, playWhenReady = true)
     }
 
-    private suspend fun startAttempt(mediaPosMs: Long, playWhenReady: Boolean, reconnecting: Boolean = false) {
-        opensInFlight++
-        try {
-            openStream(mediaPosMs, playWhenReady, reconnecting)
-        } finally {
-            opensInFlight--
-        }
+    /**
+     * The one open in flight (first play, reload, restart-seek, error switch, reconnect,
+     * restore). Every open goes through [launchOpen], which cancels the previous one: with
+     * independent launches the last to *finish* won, and two waiting opens could both find no
+     * engine and each create one (a leaked ExoPlayer with its decoders).
+     */
+    private var openJob: Job? = null
+    /** Where [openJob] starts (a seek made meanwhile wins: [pendingSeekMs]). */
+    private var openTargetMs = 0L
+    private val opening get() = openJob?.isActive == true
+
+    private fun cancelOpen() {
+        openJob?.cancel()
+        openJob = null
     }
 
-    /** Opens currently resolving a stream (seeks made meanwhile go to [pendingSeekMs]). */
-    private var opensInFlight = 0
+    private fun launchOpen(posMs: Long, playWhenReady: Boolean, reconnecting: Boolean = false, delayMs: Long = 0L): Job? {
+        cancelOpen()
+        if (heldWhileStopped(pendingSeekMs ?: posMs, "open")) return null
+        openTargetMs = posMs
+        return viewModelScope.launch {
+            if (delayMs > 0) {
+                delay(delayMs)
+                stopPlexTranscode()
+            }
+            startAttempt(posMs, playWhenReady, reconnecting)
+        }.also { openJob = it }
+    }
 
-    private suspend fun openStream(mediaPosMs: Long, playWhenReady: Boolean, reconnecting: Boolean) {
+    private suspend fun startAttempt(mediaPosMs: Long, playWhenReady: Boolean, reconnecting: Boolean) {
         val s = session ?: return
         val r = repo ?: return
         val it0 = item ?: return
@@ -478,6 +500,10 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             val req = StreamRequest(it0, src, attempt, audio, subtitle, posMs, sid, isLocal())
             val pre = r.preflight(s, req)
             val built = pre.mapCatching { r.stream(s, req) }
+            // replaced by a newer open (or the screen left) while the server answered: stop
+            // here, before touching shared state — the client calls wrap errors in Result, so a
+            // cancellation can come back as an ordinary "attempt failed" and must not be counted
+            currentCoroutineContext().ensureActive()
             val sp = built.getOrNull()
             // backgrounded while the server answered: no decoder, no playback until onStart
             if (heldWhileStopped(pendingSeekMs ?: posMs, "after resolving")) return
@@ -611,7 +637,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED ||
             (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && com.ribin.lumenplay.core.playback.NetworkRetry.isTransient(status, null))
         if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
-            viewModelScope.launch { startAttempt(pos, playWhenReady = true) }
+            launchOpen(pos, playWhenReady = true)
             return
         }
         if (io) {
@@ -624,7 +650,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         if (attemptIndex < attempts.lastIndex) {
             attemptIndex++
             notice("Switching to ${attempts[attemptIndex].method.label.lowercase()}…")
-            viewModelScope.launch { startAttempt(pos, playWhenReady = true) }
+            launchOpen(pos, playWhenReady = true)
         } else {
             fail(lastFailure ?: "Playback failed.")
         }
@@ -644,12 +670,8 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         }
         if (BuildConfig.DEV_LOGS) Log.i(TAG, "reconnect #$ioRetries in ${wait}ms at ${pos}ms (failing for ${now - netSince}ms)")
         setReconnecting(true)
-        reconnectJob?.cancel()
-        reconnectJob = viewModelScope.launch {
-            delay(wait)
-            stopPlexTranscode()
-            startAttempt(pos, playWhenReady, reconnecting = true)
-        }
+        // (the reconnect is the open in flight: a newer open — a reload, a restore — replaces it)
+        reconnectJob = launchOpen(pos, playWhenReady, reconnecting = true, delayMs = wait)
     }
 
     private fun setReconnecting(on: Boolean) {
@@ -674,6 +696,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             switchToPrepared(p, auto = false)
             return
         }
+        cancelOpen()
         cancelPrepared()
         report { r, st -> r.stopped(st) }
         if (player?.playbackState != Player.STATE_ENDED) recordResume() // (credits → ≥ 90 % = finished)
@@ -719,7 +742,6 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         val t = if (d > 0) targetMs.coerceIn(0L, (d - 1_000L).coerceAtLeast(0L)) else targetMs.coerceAtLeast(0L)
         val p = player
         val sp = spec
-        val opening = opensInFlight > 0 || reconnectJob?.isActive == true
         if (p == null || sp == null || opening) {
             // no stream open (restoring after background) or one being (re)opened (reconnect,
             // reload): seeking the old player would be overwritten by the open's own start, so
@@ -744,7 +766,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             if (rel >= 0 && rel <= p.bufferedPosition) p.seekTo(rel)
             else {
                 stopPlexTranscode()
-                viewModelScope.launch { startAttempt(t, playWhenReady = p.playWhenReady) }
+                launchOpen(t, playWhenReady = p.playWhenReady)
             }
         } else {
             p.seekTo(t - sp.startOffsetMs)
@@ -841,7 +863,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         stopPlexTranscode()
         attempts = replan
         attemptIndex = 0
-        viewModelScope.launch { startAttempt(pos, wasPlaying) }
+        launchOpen(pos, wasPlaying)
     }
 
     // ── ticker: skip markers, Up Next, progress reports ───────────────────────────────
@@ -1013,9 +1035,10 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         // reconnect, fallback to another server) checks it and must not start playback in the
         // background — it parks its position in savedPosMs for onStart instead
         stopped = true
-        // (with no player this is savedPosMs, or a seek still waiting for the stream)
-        savedPosMs = mediaPositionMs()
-        reconnectJob?.cancel() // onStart re-opens at savedPosMs anyway
+        // an open in flight (reconnect, reload, restore) is where playback was going; otherwise
+        // the player's position (with no player: savedPosMs, or a seek waiting for a stream)
+        savedPosMs = if (opening) pendingSeekMs ?: openTargetMs else mediaPositionMs()
+        cancelOpen() // (the reconnect too: it is the open in flight) onStart re-opens at savedPosMs
         prepareJob?.cancel(); prepareJob = null; prepared = null
         // (a running server fallback is left to finish: cancelling it half-way would leave the
         // new server's session with the old server's title; its open is held back by `stopped`)
@@ -1036,7 +1059,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         if (!stopped) return
         stopped = false
         if (_ui.value.phase != PlayerPhase.PLAYING || source == null) return
-        viewModelScope.launch { startAttempt(savedPosMs, playWhenReady = false) }
+        launchOpen(savedPosMs, playWhenReady = false)
     }
 
     /** In the background: [posMs] is where an open wanted to start; onStart opens there. */
@@ -1073,6 +1096,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             if (wasPlaying) recordResume()
             report { r, st -> r.stopped(st) }
             stopPlexTranscode()
+            cancelOpen()
             prepareJob?.cancel(); prepareJob = null; prepared = null
             engine?.let { it.player.removeListener(listener); it.release() }
             engine = null
@@ -1149,7 +1173,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         graph.resume.flush()
         stopPlexTranscode()
         ticker?.cancel()
-        reconnectJob?.cancel()
+        cancelOpen()
         fallbackJob?.cancel()
         prepareJob?.cancel()
         previewJob?.cancel()
