@@ -25,15 +25,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -85,7 +88,7 @@ fun PhoneDetails(vm: DetailsViewModel, onBack: () -> Unit, onPlay: (MediaItem, L
     val item = ui.item
     val page = rememberBackdrop()
     Box(Modifier.fillMaxSize().background(LumenColors.Bg)) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalScreenBackdrop provides page) {
+        CompositionLocalProvider(LocalScreenBackdrop provides page) {
             Box(Modifier.fillMaxSize().backdropSource(page)) {
                 when {
                     item != null -> {
@@ -123,7 +126,7 @@ fun PhoneDetails(vm: DetailsViewModel, onBack: () -> Unit, onPlay: (MediaItem, L
     }
 }
 
-private val TitleShadow = Shadow(Color(0x73000000), androidx.compose.ui.geometry.Offset(0f, 4f), 30f)
+private val TitleShadow = Shadow(Color(0x73000000), Offset(0f, 4f), 30f)
 
 /** Source line · the TV title block (upper case, sized by length) · meta + chips · overview · progress. */
 @Composable
@@ -238,7 +241,7 @@ private fun Versions(ui: DetailsUiState, dims: Dims, onSelect: (Int) -> Unit) {
 private fun Episodes(ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (MediaItem, Long) -> Unit) {
     val current = ui.playTarget?.takeIf { it.type == MediaType.EPISODE } ?: item
     val start = ui.episodes.indexOfFirst { it.key == current.key }.coerceAtLeast(0)
-    val state = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = start)
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = start)
     Column(Modifier.padding(top = 18.dp)) {
         Txt(listOfNotNull("Episodes", ui.seasonLabel).joinToString(" · ").uppercase(Locale.ROOT), PT.Label.copy(color = Color.White), Modifier.padding(start = dims.gutter))
         LazyRow(state = state, contentPadding = PaddingValues(horizontal = dims.gutter, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

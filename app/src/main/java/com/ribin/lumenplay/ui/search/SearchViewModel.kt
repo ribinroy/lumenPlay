@@ -14,8 +14,11 @@ import com.ribin.lumenplay.core.library.PersonResult
 import com.ribin.lumenplay.core.library.SearchGroups
 import com.ribin.lumenplay.core.library.SearchRepository
 import com.ribin.lumenplay.core.library.WatchedEdit
+import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.SignedInUser
+import com.ribin.lumenplay.data.demo.DemoMode
 import com.ribin.lumenplay.ui.components.HeaderUser
+import com.ribin.lumenplay.ui.nav.Routes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -71,7 +74,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             _state.update {
                 it.copy(
                     users = servers.users.map { (server, user) -> HeaderUser(server, user) },
-                    writable = servers.writable.map { s -> com.ribin.lumenplay.ui.nav.Routes.serverKey(s) }.toSet(),
+                    writable = servers.writable.map { s -> Routes.serverKey(s) }.toSet(),
                 )
             }
             // a query typed before the sources were ready
@@ -89,7 +92,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Card menu "Mark as watched / unwatched" (Jellyfin / Emby); [onFailed] = the server refused it. */
-    fun setWatched(item: com.ribin.lumenplay.core.model.MediaItem, played: Boolean, onFailed: () -> Unit) =
+    fun setWatched(item: MediaItem, played: Boolean, onFailed: () -> Unit) =
         graph.watched.request(item, played, onFailed)
 
     fun type(c: Char) = setQuery(_state.value.query + c)
@@ -172,13 +175,13 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
 class RecentSearches(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("search", Context.MODE_PRIVATE)
 
-    fun read(): List<String> = if (com.ribin.lumenplay.data.demo.DemoMode.active) emptyList() else
+    fun read(): List<String> = if (DemoMode.active) emptyList() else
         prefs.getString(KEY, null)?.split('\n')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty().take(MAX)
 
     fun add(query: String): List<String> {
         val q = query.trim().replace('\n', ' ')
         val list = (listOf(q) + read().filterNot { it.equals(q, ignoreCase = true) }).take(MAX)
-        if (com.ribin.lumenplay.data.demo.DemoMode.active) return list
+        if (DemoMode.active) return list
         prefs.edit().putString(KEY, list.joinToString("\n")).apply()
         return list
     }

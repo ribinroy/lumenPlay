@@ -1,5 +1,12 @@
 package com.ribin.lumenplay.ui.nav
 
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.focus.FocusRequester
+import com.ribin.lumenplay.DevFlags
+import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.ui.collection.CollectionScreen
+import com.ribin.lumenplay.ui.collection.CollectionViewModel
 import com.ribin.lumenplay.ui.components.HeaderStatus
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.animateFloatAsState
@@ -38,11 +45,17 @@ import com.ribin.lumenplay.data.DevSeed
 import com.ribin.lumenplay.data.UiFlags
 import com.ribin.lumenplay.ui.components.ArtworkResolver
 import com.ribin.lumenplay.ui.components.DesignCanvas
+import com.ribin.lumenplay.ui.components.HeaderUser
+import com.ribin.lumenplay.ui.components.LaunchIntro
 import com.ribin.lumenplay.ui.components.LocalArtwork
 import com.ribin.lumenplay.ui.components.LocalNavSound
+import com.ribin.lumenplay.ui.components.LocalProfileSwitch
 import com.ribin.lumenplay.ui.components.NavTab
 import com.ribin.lumenplay.ui.browse.BrowseScreen
 import com.ribin.lumenplay.ui.browse.BrowseViewModel
+import com.ribin.lumenplay.ui.components.ProfileSwitch
+import com.ribin.lumenplay.ui.components.ProvideSkeletonClock
+import com.ribin.lumenplay.ui.profiles.WhoIsWatching
 import com.ribin.lumenplay.ui.search.SearchScreen
 import com.ribin.lumenplay.ui.search.SearchViewModel
 import com.ribin.lumenplay.ui.search.VoiceSearch
@@ -91,7 +104,7 @@ fun LumenPlayRoot(graph: AppGraph) {
     val videoHost = remember { VideoHostState() }
 
     // cold-start intro (not for lumenplay:// links from LumenTV, not after a config change)
-    var introShowing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(DeepLinks.pending.value == null) }
+    var introShowing by rememberSaveable { mutableStateOf(DeepLinks.pending.value == null) }
     var introSkip by remember { mutableStateOf(false) }
 
     // "Who's watching?": restore / gate once servers + settings are known
@@ -104,9 +117,9 @@ fun LumenPlayRoot(graph: AppGraph) {
     LaunchedEffect(seeded, settingsLoaded, servers != null) {
         if (seeded && settingsLoaded && servers != null) graph.profiles.start(settings.home.profileOnLaunch)
     }
-    val switchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val switchFocus = remember { FocusRequester() }
     val profileSwitch = remember(profileList.size > 1) {
-        if (profileList.size > 1) com.ribin.lumenplay.ui.components.ProfileSwitch(switchFocus) { graph.profiles.openPicker() } else null
+        if (profileList.size > 1) ProfileSwitch(switchFocus) { graph.profiles.openPicker() } else null
     }
     // closing the picker without switching: focus goes back to the header avatar
     var pickerWasOpen by remember { mutableStateOf(false) }
@@ -123,8 +136,8 @@ fun LumenPlayRoot(graph: AppGraph) {
         LocalLightweight provides lightweight,
         LocalAppSettings provides settings,
         LocalVideoHost provides videoHost,
-        com.ribin.lumenplay.ui.components.LocalProfileSwitch provides profileSwitch,
-    ) { com.ribin.lumenplay.ui.components.ProvideSkeletonClock {
+        LocalProfileSwitch provides profileSwitch,
+    ) { ProvideSkeletonClock {
         Box(Modifier.fillMaxSize().onPreviewKeyEvent { if (introShowing) { introSkip = true; true } else false }) {
             // full-screen video layer under the (then transparent) design canvas
             VideoSurface(videoHost)
@@ -139,19 +152,19 @@ fun LumenPlayRoot(graph: AppGraph) {
                     // while the picker is open nothing behind it takes keys
                     Modifier.fillMaxSize().onPreviewKeyEvent { pickerOpen },
                 ) {
-                    androidx.compose.runtime.key(activeProfile) {
+                    key(activeProfile) {
                         AppNav(
-                            startAtOnboarding = s.isEmpty || com.ribin.lumenplay.DevFlags.forceOnboarding,
+                            startAtOnboarding = s.isEmpty || DevFlags.forceOnboarding,
                             configured = !s.isEmpty,
                             videoActive = videoHost.active,
                             serverKeys = s.sessions.map { Routes.serverKey(it.server) }.toSet(),
-                            headerUsers = s.users.map { (server, user) -> com.ribin.lumenplay.ui.components.HeaderUser(server, user) },
+                            headerUsers = s.users.map { (server, user) -> HeaderUser(server, user) },
                         )
                     }
                 }
-                if (pickerOpen && !s.isEmpty) com.ribin.lumenplay.ui.profiles.WhoIsWatching(graph.profiles, ownerServers)
+                if (pickerOpen && !s.isEmpty) WhoIsWatching(graph.profiles, ownerServers)
             }
-            if (introShowing) com.ribin.lumenplay.ui.components.LaunchIntro(
+            if (introShowing) LaunchIntro(
                 ready = seeded && servers != null && settingsLoaded && profilesReady,
                 skip = introSkip,
                 onDone = { introShowing = false },
@@ -166,7 +179,7 @@ private fun AppNav(
     configured: Boolean,
     videoActive: Boolean,
     serverKeys: Set<String>,
-    headerUsers: List<com.ribin.lumenplay.ui.components.HeaderUser>,
+    headerUsers: List<HeaderUser>,
 ) {
     val nav = rememberNavController()
     val activity = LocalContext.current as? Activity
@@ -187,7 +200,7 @@ private fun AppNav(
     ConsumeDeepLinks(nav, serverKeys)
 
     val openDetails: (MediaItem) -> Unit = {
-        val route = if (it.type == com.ribin.lumenplay.core.model.MediaType.COLLECTION) Routes.collection(it) else Routes.details(it)
+        val route = if (it.type == MediaType.COLLECTION) Routes.collection(it) else Routes.details(it)
         nav.navigate(route) { launchSingleTop = true }
     }
     val play: (MediaItem, Long) -> Unit = { item, pos -> nav.navigate(Routes.player(item, pos)) { launchSingleTop = true } }
@@ -294,8 +307,8 @@ private fun AppNav(
                 exitTransition = { fadeOut(tween(150)) },
                 popEnterTransition = { fadeIn(tween(184)) },
             ) {
-                val vm: com.ribin.lumenplay.ui.collection.CollectionViewModel = viewModel()
-                com.ribin.lumenplay.ui.collection.CollectionScreen(vm, onOpenDetails = { openDetails(it.primary) })
+                val vm: CollectionViewModel = viewModel()
+                CollectionScreen(vm, onOpenDetails = { openDetails(it.primary) })
             }
             composable(
                 Routes.SETTINGS,

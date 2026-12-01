@@ -4,9 +4,12 @@ import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.MarqueeSpacing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,15 +27,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,9 +54,11 @@ import com.ribin.lumenplay.ui.components.LocalArtwork
 import com.ribin.lumenplay.ui.components.SourceBadges
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.components.cardArt
+import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
+import com.ribin.lumenplay.ui.theme.TextShadowCard
 
 /**
  * Server art through the TV's ArtworkResolver (token in a header, host-pinned), revealed like
@@ -112,7 +122,7 @@ fun PhoneCard(
                 Modifier.align(Alignment.TopEnd).padding(8.dp * scale).graphicsLayer { alpha = 1f - rim }, size = 17.dp * scale,
             )
             Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 11.dp * scale, end = 10.dp * scale, bottom = (if (style == CardStyle.LANDSCAPE) 12.dp else 10.dp) * scale)) {
-                MarqueeText(label ?: Format.cardTitle(item), PT.CardTitle.copy(fontSize = PT.CardTitle.fontSize * scale, shadow = com.ribin.lumenplay.ui.theme.TextShadowCard), marquee)
+                MarqueeText(label ?: Format.cardTitle(item), PT.CardTitle.copy(fontSize = PT.CardTitle.fontSize * scale, shadow = TextShadowCard), marquee)
                 (subLabel ?: Format.cardSub(item, long = style == CardStyle.LANDSCAPE))?.let {
                     MarqueeText(it, PT.CardSub.copy(fontSize = PT.CardSub.fontSize * scale), marquee, Modifier.padding(top = 2.dp * scale))
                 }
@@ -162,38 +172,38 @@ fun metaParts(item: MediaItem): List<String> = buildList {
  * of each loop, looping — between soft faded edges; otherwise it truncates with "…" as before.
  * Text that fits never moves.
  */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun MarqueeText(text: String, style: androidx.compose.ui.text.TextStyle, marquee: Boolean, modifier: Modifier = Modifier) {
-    val light = com.ribin.lumenplay.ui.theme.LocalAppSettings.current.display.lightweightMode
+fun MarqueeText(text: String, style: TextStyle, marquee: Boolean, modifier: Modifier = Modifier) {
+    val light = LocalAppSettings.current.display.lightweightMode
     if (!marquee || light) { Txt(text, style, modifier); return }
-    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
-        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val measurer = rememberTextMeasurer()
         val maxPx = constraints.maxWidth
         val overflow = remember(text, style, maxPx) {
             measurer.measure(text, style, maxLines = 1, softWrap = false).size.width > maxPx
         }
         if (!overflow) { Txt(text, style); return@BoxWithConstraints }
         val fade = 10.dp
-        androidx.compose.foundation.text.BasicText(
+        BasicText(
             text, style = style, maxLines = 1, softWrap = false,
             modifier = Modifier
                 .fillMaxWidth()
                 // soft edges: the text fades in / out over 10 dp at both ends (its own layer)
-                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
                     drawContent()
                     val f = fade.toPx() / size.width
                     drawRect(
                         Brush.horizontalGradient(0f to Color.Transparent, f to Color.Black, 1f - f to Color.Black, 1f to Color.Transparent),
-                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                        blendMode = BlendMode.DstIn,
                     )
                 }
                 .basicMarquee(
                     iterations = Int.MAX_VALUE,
                     initialDelayMillis = 1_200,
                     repeatDelayMillis = 1_600,
-                    spacing = androidx.compose.foundation.MarqueeSpacing(28.dp),
+                    spacing = MarqueeSpacing(28.dp),
                     velocity = 34.dp,
                 ),
         )

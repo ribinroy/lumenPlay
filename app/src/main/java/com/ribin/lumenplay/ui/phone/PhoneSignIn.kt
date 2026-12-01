@@ -2,6 +2,7 @@ package com.ribin.lumenplay.ui.phone
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -12,9 +13,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,19 +36,24 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -57,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ribin.lumenplay.R
 import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.data.demo.DemoMode
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.onboarding.OnboardingViewModel
 import com.ribin.lumenplay.ui.settings.MarkTile
@@ -72,6 +82,7 @@ import com.ribin.lumenplay.ui.settings.connect.TileSpec
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -90,7 +101,7 @@ private enum class Sheet { NONE, EMBY, JF_PASSWORD, JF_SERVERS, JF_ADDRESS }
 @Composable
 fun PhoneSignIn(onDone: () -> Unit) {
     // debug demo mode: fictional codes and server, nothing goes to plex.tv or the network
-    val model: SignInModel = if (com.ribin.lumenplay.data.demo.DemoMode.active) remember { DemoSignIn() }
+    val model: SignInModel = if (DemoMode.active) remember { DemoSignIn() }
     else { val vm: OnboardingViewModel = viewModel(); remember(vm) { VmSignIn(vm) } }
     PhoneSignIn(model, onDone)
 }
@@ -154,7 +165,7 @@ private fun PhoneSignIn(vm: SignInModel, onDone: () -> Unit) {
     var sheet by rememberSaveable { mutableStateOf(Sheet.NONE) }
     // phones: no on-screen Back; the system Back gesture leaves the code page (an open sheet
     // handles Back itself first)
-    androidx.activity.compose.BackHandler(enabled = vm.codes && sheet == Sheet.NONE) { vm.back() }
+    BackHandler(enabled = vm.codes && sheet == Sheet.NONE) { vm.back() }
     val plex by vm.plex.collectAsState()
     val jf by vm.jellyfin.collectAsState()
     val discovery by vm.discovery.collectAsState()
@@ -162,7 +173,7 @@ private fun PhoneSignIn(vm: SignInModel, onDone: () -> Unit) {
     val tint = when {
         jf is CodeState.Success || plex is CodeState.Success -> LumenColors.On
         // a deeper amber than the mark: the cover-scaled glow reads brighter on a tall phone than on the TV
-        else -> androidx.compose.ui.graphics.lerp(LumenColors.Plex, Color.Black, 0.35f)
+        else -> lerp(LumenColors.Plex, Color.Black, 0.35f)
     }
     // a password sign-in that worked closes its sheet (the pane shows the success)
     LaunchedEffect(jf) { if (jf is CodeState.Success && sheet == Sheet.JF_PASSWORD) sheet = Sheet.NONE }
@@ -170,7 +181,7 @@ private fun PhoneSignIn(vm: SignInModel, onDone: () -> Unit) {
     val amb = rememberBackdrop()
     val page = rememberBackdrop()
     Box(Modifier.fillMaxSize().background(LumenColors.Bg)) {
-      androidx.compose.runtime.CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
+      CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
        Box(Modifier.fillMaxSize().backdropSource(page)) {
         PhoneAmbient(tint, Modifier.backdropSource(amb))
         AnimatedContent(vm.codes, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(Motion.T_FADE)) }, label = "onbPage") { codes ->
@@ -191,8 +202,8 @@ private fun PhoneSignIn(vm: SignInModel, onDone: () -> Unit) {
         // fixed header: the logo over a fading band (the page scrolls under it)
         Box(
             Modifier.fillMaxWidth()
-                .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color(0xFA05070D), 0.7f to Color(0xD905070D), 1f to Color.Transparent))
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Top))
+                .background(Brush.verticalGradient(0f to Color(0xFA05070D), 0.7f to Color(0xD905070D), 1f to Color.Transparent))
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
                 .height(64.dp),
         ) {
             Image(
@@ -319,8 +330,8 @@ private fun CodesPage(
         if (dims.landscape || dims.tablet) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { plexPane(Modifier.weight(1f)); jfPane(Modifier.weight(1f)) }
         else Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { plexPane(Modifier.fillMaxWidth()); jfPane(Modifier.fillMaxWidth()) }
         // the TV's button row (the primary one lit, as the TV focuses it)
-        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-        androidx.compose.foundation.layout.FlowRow(
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(
             Modifier.fillMaxWidth().padding(top = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -336,7 +347,7 @@ private fun CodesPage(
 }
 
 @Composable
-private fun Instr(text: androidx.compose.ui.text.AnnotatedString) {
+private fun Instr(text: AnnotatedString) {
     BasicText(text, Modifier.padding(top = 12.dp).widthIn(max = 440.dp), style = PT.Instr.copy(textAlign = TextAlign.Center))
 }
 
@@ -402,8 +413,8 @@ private fun Pane(
 
 @Composable
 private fun ExpiresPhone(at: Long) {
-    val left by androidx.compose.runtime.produceState(((at - System.currentTimeMillis()) / 1000).coerceAtLeast(0), at) {
-        while (true) { value = ((at - System.currentTimeMillis()) / 1000).coerceAtLeast(0); kotlinx.coroutines.delay(1000) }
+    val left by produceState(((at - System.currentTimeMillis()) / 1000).coerceAtLeast(0), at) {
+        while (true) { value = ((at - System.currentTimeMillis()) / 1000).coerceAtLeast(0); delay(1000) }
     }
     Txt("expires ${left / 60}:${(left % 60).toString().padStart(2, '0')}", PT.Small)
 }

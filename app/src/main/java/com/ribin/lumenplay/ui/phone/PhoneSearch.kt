@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.ui.phone
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,6 +35,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -85,10 +87,10 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit) {
     val amb = rememberBackdrop()
     val page = rememberBackdrop()
     Box(Modifier.fillMaxSize().background(LumenColors.Bg)) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
+        CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
             Box(Modifier.fillMaxSize().backdropSource(page)) {
                 PhoneAmbient(LumenColors.DefaultAmbient, Modifier.backdropSource(amb))
-                val list = androidx.compose.foundation.lazy.rememberLazyListState()
+                val list = rememberLazyListState()
                 ScrollToTopOnReselect(NavTab.SEARCH) { list.animateScrollToItem(0) }
                 LazyColumn(
                     state = list,
@@ -173,7 +175,7 @@ private fun SearchField(query: String, onQuery: (String) -> Unit, onDone: () -> 
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                androidx.compose.foundation.Canvas(Modifier.size(20.dp)) { navIcon(NavTab.SEARCH, LumenColors.Muted) }
+                Canvas(Modifier.size(20.dp)) { navIcon(NavTab.SEARCH, LumenColors.Muted) }
                 Box(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     if (query.isEmpty()) Txt("Movies, shows, people", LumenType.style(17.sp, FontWeight.Medium, Color(0x808A93A6)))
                     inner()

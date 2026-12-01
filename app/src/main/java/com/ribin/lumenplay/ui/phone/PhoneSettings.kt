@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.phone
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,10 +20,12 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -35,6 +38,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -59,6 +63,7 @@ import com.ribin.lumenplay.core.prefs.labelOf
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.settings.Avatar
 import com.ribin.lumenplay.ui.settings.MarkTile
+import com.ribin.lumenplay.ui.settings.ServerHealth
 import com.ribin.lumenplay.ui.settings.SettingsViewModel
 import com.ribin.lumenplay.ui.settings.Toggle
 import com.ribin.lumenplay.ui.theme.LumenColors
@@ -148,12 +153,12 @@ private fun action(vm: SettingsViewModel, id: String): String = when (id) {
 
 /** A settings page: the title block under the top band, then [content] as a list. */
 @Composable
-private fun Page(title: String, subtitle: String, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+private fun Page(title: String, subtitle: String, content: LazyListScope.() -> Unit) {
     val dims = rememberDims()
     val amb = rememberBackdrop()
     val page = rememberBackdrop()
     Box(Modifier.fillMaxSize().background(LumenColors.Bg)) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
+        CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
             Box(Modifier.fillMaxSize().backdropSource(page)) {
                 PhoneAmbient(LumenColors.DefaultAmbient, Modifier.backdropSource(amb))
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = dims.gutter, end = dims.gutter, bottom = 24.dp + LocalTabBarSpace.current)) {
@@ -366,7 +371,7 @@ private fun Servers(vm: SettingsViewModel, onAddServer: () -> Unit) {
     }
 }
 
-private fun dotColor(configured: Boolean, h: com.ribin.lumenplay.ui.settings.ServerHealth?) = when {
+private fun dotColor(configured: Boolean, h: ServerHealth?) = when {
     !configured -> LumenColors.Muted2
     h == null || h.checking -> LumenColors.Wait
     h.reachable -> LumenColors.On
@@ -431,7 +436,7 @@ private fun About() {
 
 @Composable
 private fun Notice(text: String?, modifier: Modifier) {
-    androidx.compose.animation.AnimatedVisibility(text != null, modifier) {
+    AnimatedVisibility(text != null, modifier) {
         Box(
             Modifier.padding(bottom = 20.dp + LocalTabBarSpace.current)
                 .background(Color(0xE60B0E15), RoundedCornerShape(22.dp)).border(1.dp, LumenColors.Border, RoundedCornerShape(22.dp))
@@ -449,9 +454,9 @@ private fun DrawScope.sectionIcon(s: SettingsSection, c: Color) {
     when (s) {
         SettingsSection.SERVERS -> { rr(3f, 4f, 18f, 7f, 2.5f); rr(3f, 13f, 18f, 7f, 2.5f); drawCircle(c, 1.2f * u, Offset(7f * u, 7.5f * u)); drawCircle(c, 1.2f * u, Offset(7f * u, 16.5f * u)) }
         SettingsSection.HOME -> { rr(3f, 3.5f, 18f, 5f, 2f); rr(3f, 9.5f, 18f, 5f, 2f); rr(3f, 15.5f, 18f, 5f, 2f) }
-        SettingsSection.PLAYBACK -> { rr(3f, 4f, 18f, 16f, 3f); drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(10f * u, 8.5f * u); lineTo(15.5f * u, 12f * u); lineTo(10f * u, 15.5f * u); close() }, c) }
+        SettingsSection.PLAYBACK -> { rr(3f, 4f, 18f, 16f, 3f); drawPath(Path().apply { moveTo(10f * u, 8.5f * u); lineTo(15.5f * u, 12f * u); lineTo(10f * u, 15.5f * u); close() }, c) }
         SettingsSection.AUDIO, SettingsSection.SOUND -> {
-            drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(4f * u, 9.5f * u); lineTo(8f * u, 9.5f * u); lineTo(12.5f * u, 5.5f * u); lineTo(12.5f * u, 18.5f * u); lineTo(8f * u, 14.5f * u); lineTo(4f * u, 14.5f * u); close() }, c, style = st)
+            drawPath(Path().apply { moveTo(4f * u, 9.5f * u); lineTo(8f * u, 9.5f * u); lineTo(12.5f * u, 5.5f * u); lineTo(12.5f * u, 18.5f * u); lineTo(8f * u, 14.5f * u); lineTo(4f * u, 14.5f * u); close() }, c, style = st)
             ln(16f, 9.5f, 16f, 14.5f); ln(19f, 7.5f, 19f, 16.5f)
         }
         SettingsSection.SUBTITLES -> { rr(3f, 4.5f, 18f, 15f, 3f); ln(7f, 14f, 12f, 14f); ln(14f, 14f, 17f, 14f) }

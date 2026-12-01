@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -49,13 +51,17 @@ import androidx.palette.graphics.Palette
 import coil.compose.AsyncImage
 import com.ribin.lumenplay.core.library.CardStyle
 import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.LumenTokens
 import com.ribin.lumenplay.ui.theme.Motion
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
@@ -86,7 +92,7 @@ fun cardHeight(style: CardStyle, scale: Float = 1f): Dp =
 
 /** Settings → Display → Card size, as a scale relative to L. */
 @Composable
-@androidx.compose.runtime.ReadOnlyComposable
+@ReadOnlyComposable
 fun cardScale(): Float = LocalAppSettings.current.display.cardSize.scale
 private val CardShape = RoundedCornerShape(LumenTokens.Radius.Card)
 
@@ -110,9 +116,9 @@ fun PosterCard(
     enterDelayMs: Int = -1,
     showBadge: Boolean = true,
     /** Other servers that also have this title: their marks stack under the source badge. */
-    alsoOn: List<com.ribin.lumenplay.core.model.ServerKind> = emptyList(),
+    alsoOn: List<ServerKind> = emptyList(),
     /** Where it is watched (marks under the watched tick); empty = this card's own server. */
-    watchedOn: List<com.ribin.lumenplay.core.model.ServerKind> = emptyList(),
+    watchedOn: List<ServerKind> = emptyList(),
     height: Dp = CARD_HEIGHT,
     /** Override the label (e.g. episode rows show the episode name, not the show). */
     label: String? = null,
@@ -140,7 +146,7 @@ fun PosterCard(
     // Settings → Display → "Blur unwatched episode images": spoiler-free stills come from a
     // tiny server-scaled image drawn large (bilinear) — a pre-blurred picture, no runtime blur
     val spoiler = display.blurUnwatchedThumbs && style == CardStyle.LANDSCAPE &&
-        item.type == com.ribin.lumenplay.core.model.MediaType.EPISODE && !item.played && item.resumePositionMs <= 0L
+        item.type == MediaType.EPISODE && !item.played && item.resumePositionMs <= 0L
     val onFocusedNow by rememberUpdatedState(onFocused)
     val onColorNow by rememberUpdatedState(onColor)
 
@@ -267,9 +273,9 @@ private fun CardContent(
     label: String?,
     subLabel: String?,
     showBadge: Boolean,
-    alsoOn: List<com.ribin.lumenplay.core.model.ServerKind>,
-    watchedOn: List<com.ribin.lumenplay.core.model.ServerKind>,
-    rim: androidx.compose.runtime.State<Float>,
+    alsoOn: List<ServerKind>,
+    watchedOn: List<ServerKind>,
+    rim: State<Float>,
     onAspect: (Float) -> Unit,
     onArt: (Bitmap) -> Unit,
     onSettled: (Boolean) -> Unit,
@@ -315,7 +321,7 @@ private fun CardContent(
                         if (bmp.height > 0) {
                             val a = bmp.width.toFloat() / bmp.height
                             // adopt the real art ratio only when it clearly differs from the row's shape
-                            if (kotlin.math.abs(a - styleAspect(style)) / styleAspect(style) > 0.15f) onAspect(a.coerceIn(0.6f, 1.85f))
+                            if (abs(a - styleAspect(style)) / styleAspect(style) > 0.15f) onAspect(a.coerceIn(0.6f, 1.85f))
                         }
                         onArt(bmp)
                     }
@@ -354,7 +360,7 @@ private fun CardContent(
 private const val PALETTE_DEBOUNCE_MS = 120L
 
 /** One background thread for every Palette run. */
-@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class)
 private val PaletteThread = Dispatchers.Default.limitedParallelism(1)
 
 /** Palette reads pixels: a hardware bitmap (GPU-resident card art) is copied down first. */

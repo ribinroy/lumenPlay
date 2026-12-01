@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -57,6 +58,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.prefs.Languages
+import com.ribin.lumenplay.core.subtitles.OnlineSubtitle
 import com.ribin.lumenplay.ui.components.Format
 import com.ribin.lumenplay.ui.components.LocalArtwork
 import com.ribin.lumenplay.ui.components.Txt
@@ -65,6 +68,8 @@ import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenTokens
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
+import java.util.Locale
+import kotlinx.coroutines.delay
 
 /** Shared dark-glass sheet look (LumenTV CardMenu). */
 private val SheetBrush = Brush.verticalGradient(listOf(Color(0xFF1A2130), Color(0xFF11161F)))
@@ -132,7 +137,7 @@ fun BoxScope.SkipButton(label: String?, armed: Boolean, osdVisible: Boolean) {
     val shape = RoundedCornerShape(10.dp)
     Row(
         Modifier.align(Alignment.TopEnd).padding(end = 48.dp).offset(y = y.dp)
-            .graphicsLayer { alpha = shown; scaleX = scale; scaleY = scale; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f) }
+            .graphicsLayer { alpha = shown; scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(1f, 0.5f) }
             .height(36.dp)
             .background(lerp(Color(0x29000000), Color.White, f), shape)
             .border(1.dp, lerp(Color(0x40FFFFFF), Color.White, f), shape)
@@ -166,7 +171,7 @@ fun BoxScope.UpNextCard(next: UpNextUi?, focused: Boolean) {
         val shape = RoundedCornerShape(12.dp)
         Column(
             Modifier.width(220.dp)
-                .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0f) }
+                .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(1f, 0f) }
                 .background(Color(0x8C0A0C12), shape)
                 .border((1f + 0.5f * rim).dp, lerp(LumenColors.Border, LumenColors.Rim, rim), shape)
                 .clip(shape),
@@ -205,7 +210,7 @@ fun BoxScope.NoticeToast(text: String?, id: Int) {
     LaunchedEffect(id) {
         if (text == null || id == 0) return@LaunchedEffect
         a.animateTo(1f, tween(Motion.T_DIM))
-        kotlinx.coroutines.delay(2400)
+        delay(2400)
         a.animateTo(0f, tween(300, easing = Motion.EaseIn))
     }
     if (a.value <= 0.001f || text == null) return
@@ -457,18 +462,18 @@ fun BoxScope.SubtitleSearchPanel(state: SubtitleSearchUi?, row: Int, pressed: Bo
 }
 
 @Composable
-private fun ResultRow(r: com.ribin.lumenplay.core.subtitles.OnlineSubtitle, focused: Boolean, pressed: Boolean, downloading: Boolean) {
+private fun ResultRow(r: OnlineSubtitle, focused: Boolean, pressed: Boolean, downloading: Boolean) {
     val bg by animateFloatAsState(if (focused) 1f else 0f, tween(Motion.T_QUICK), label = "resBg")
     val scale by animateFloatAsState(if (pressed) 0.97f else 1f, if (pressed) tween(Motion.T_PRESS) else Motion.springPress(), label = "resP")
     val fg by animateColorAsState(if (focused) LumenColors.OnLight else LumenTokens.Colors.Button, tween(Motion.T_QUICK), label = "resFg")
     val shape = RoundedCornerShape(11.dp)
-    val lang = r.language?.let { com.ribin.lumenplay.core.prefs.Languages.name(it) } ?: r.languageCode
+    val lang = r.language?.let { Languages.name(it) } ?: r.languageCode
     val tags = if (downloading) "Downloading…" else listOfNotNull(
         "SDH".takeIf { r.hearingImpaired },
         "Foreign parts".takeIf { r.foreignPartsOnly },
         "AI translated".takeIf { r.machineTranslated },
         "Trusted".takeIf { r.trusted },
-        r.fps?.let { "%.3f fps".format(java.util.Locale.US, it).replace(".000", "") },
+        r.fps?.let { "%.3f fps".format(Locale.US, it).replace(".000", "") },
         "${compactCount(r.downloads)} downloads",
     ).joinToString(" · ")
     Column(
@@ -486,7 +491,7 @@ private fun ResultRow(r: com.ribin.lumenplay.core.subtitles.OnlineSubtitle, focu
 
 /** 1234 → "1.2k". */
 private fun compactCount(n: Int): String = when {
-    n >= 1_000_000 -> "%.1fM".format(java.util.Locale.US, n / 1_000_000f).replace(".0M", "M")
-    n >= 1_000 -> "%.1fk".format(java.util.Locale.US, n / 1_000f).replace(".0k", "k")
+    n >= 1_000_000 -> "%.1fM".format(Locale.US, n / 1_000_000f).replace(".0M", "M")
+    n >= 1_000 -> "%.1fk".format(Locale.US, n / 1_000f).replace(".0k", "k")
     else -> n.toString()
 }

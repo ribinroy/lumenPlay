@@ -9,6 +9,7 @@ import android.os.Binder
 import android.os.Bundle
 import android.util.Log
 import com.ribin.lumenplay.BuildConfig
+import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.link.LinkCodec
 import com.ribin.lumenplay.core.link.LinkContract
 import com.ribin.lumenplay.core.link.LinkTrust
@@ -73,7 +74,7 @@ class ServerLinkProvider : ContentProvider() {
      * cache holds the whole Home). Binder thread: blocking is fine; bounded by [HOME_TIMEOUT_MS].
      */
     private fun home(extras: Bundle?): Bundle? {
-        val app = context?.applicationContext as? com.ribin.lumenplay.LumenPlayApp ?: return null
+        val app = context?.applicationContext as? LumenPlayApp ?: return null
         val maxAge = extras?.getLong(HomeLink.EXTRA_MAX_AGE_MS, HomeLink.DEFAULT_MAX_AGE_MS) ?: HomeLink.DEFAULT_MAX_AGE_MS
         val json = runBlocking {
             withTimeoutOrNull(HOME_TIMEOUT_MS) {

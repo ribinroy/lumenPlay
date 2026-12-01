@@ -1,6 +1,8 @@
 package com.ribin.lumenplay.ui.phone
 
 import android.app.Activity
+import android.text.format.DateFormat
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -43,6 +45,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.scale
@@ -59,7 +62,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.Player
+import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.library.label
+import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.playback.Chapter
 import com.ribin.lumenplay.core.playback.PlayMethod
@@ -76,6 +81,7 @@ import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenTokens
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.TextShadowSoft
+import java.util.Date
 import kotlinx.coroutines.delay
 
 /** What the touch OSD shows (stateless, so the demo / screenshots can draw it too). */
@@ -112,7 +118,7 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
     val view = LocalView.current
     ImmersivePlayer()
     // phones: no on-screen Back; the system Back gesture leaves the player the same way
-    androidx.activity.compose.BackHandler(onBack = onExit)
+    BackHandler(onBack = onExit)
     DisposableEffect(host) {
         host?.active = true
         onDispose { host?.player = null; host?.active = false; host?.zoom = false }
@@ -120,7 +126,7 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
     LaunchedEffect(host, player) { host?.player = player }
     LaunchedEffect(host, vm.settings.subtitles) { host?.subtitles = vm.settings.subtitles }
     DisposableEffect(Unit) {
-        val theme = (ctx.applicationContext as com.ribin.lumenplay.LumenPlayApp).graph.themeMusic
+        val theme = (ctx.applicationContext as LumenPlayApp).graph.themeMusic
         theme.stopForPlayback(block = true)
         onDispose { theme.unblock() }
     }
@@ -151,7 +157,7 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
 
     var sheet by remember { mutableStateOf<String?>(null) }
     val item = ui.item
-    val episode = item?.type == com.ribin.lumenplay.core.model.MediaType.EPISODE
+    val episode = item?.type == MediaType.EPISODE
     val state = ChromeState(
         kind = item?.server?.kind ?: ServerKind.PLEX,
         title = ui.title,
@@ -224,7 +230,7 @@ private fun OptionRow(title: String, detail: String?, selected: Boolean, onClick
     }
 }
 
-private val TitleShadow = androidx.compose.ui.graphics.Shadow(Color(0x99000000), Offset(0f, 2f), 18f)
+private val TitleShadow = Shadow(Color(0x99000000), Offset(0f, 2f), 18f)
 private val TimeStyle = LumenType.style(TvScale.sp(11f), FontWeight.Bold, LumenTokens.Colors.Button, shadow = TextShadowSoft)
 
 /**
@@ -254,7 +260,7 @@ fun PlayerChrome(
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000L - now % 1000L) } }
     val ctx = LocalContext.current
-    val timeFmt = remember(ctx) { android.text.format.DateFormat.getTimeFormat(ctx) }
+    val timeFmt = remember(ctx) { DateFormat.getTimeFormat(ctx) }
     Box(
         Modifier.fillMaxSize()
             .pointerInput(Unit) {
@@ -297,7 +303,7 @@ fun PlayerChrome(
                 }
                 // clock · ends at (TV top right)
                 Row(Modifier.align(Alignment.TopEnd).padding(end = 20.dp, top = 22.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Txt(timeFmt.format(java.util.Date(now)), LumenType.style(TvScale.sp(12f), FontWeight.Medium, LumenColors.Text2, shadow = TextShadowSoft))
+                    Txt(timeFmt.format(Date(now)), LumenType.style(TvScale.sp(12f), FontWeight.Medium, LumenColors.Text2, shadow = TextShadowSoft))
                     if (s.durationMs > 0) Txt(
                         "  · ends ${timeFmt.format(java.util.Date(now + (s.durationMs - s.positionMs).coerceAtLeast(0)))}",
                         LumenType.style(TvScale.sp(10f), FontWeight.Medium, LumenColors.Text2.copy(alpha = 0.6f), shadow = TextShadowSoft),

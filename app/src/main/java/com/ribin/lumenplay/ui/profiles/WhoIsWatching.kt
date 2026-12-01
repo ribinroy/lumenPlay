@@ -38,13 +38,16 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
@@ -57,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.ribin.lumenplay.core.jellyfin.JellyfinAuth
+import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.profiles.Profile
 import com.ribin.lumenplay.core.profiles.ProfileUser
@@ -82,6 +86,7 @@ import com.ribin.lumenplay.ui.theme.Motion
 import com.ribin.lumenplay.ui.theme.TextShadowSoft
 import com.ribin.lumenplay.ui.components.requestWhenAttached
 import com.ribin.lumenplay.ui.components.refocusEachFrame
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private sealed interface Step {
@@ -199,7 +204,7 @@ private fun ProfileTile(
     profile: Profile,
     index: Int,
     active: Boolean,
-    jellyfinServer: com.ribin.lumenplay.core.model.Server?,
+    jellyfinServer: Server?,
     requester: FocusRequester,
     enabled: Boolean,
     onFocused: () -> Unit,
@@ -213,7 +218,7 @@ private fun ProfileTile(
     val rim by animateFloatAsState(if (focused) 1f else 0f, tween(Motion.T_FAST), label = "pr")
     // entry: fade + rise, 40 ms stagger
     val enter = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { kotlinx.coroutines.delay(60L + 40L * index); enter.animateTo(1f, tween(Motion.T_ENTER, easing = Motion.EaseOut)) }
+    LaunchedEffect(Unit) { delay(60L + 40L * index); enter.animateTo(1f, tween(Motion.T_ENTER, easing = Motion.EaseOut)) }
     val density = LocalDensity.current
     Column(
         Modifier
@@ -247,7 +252,7 @@ private fun ProfileTile(
             ProfileAvatar(profile.avatarUser, profile.name, AVATAR, jellyfinServer)
         }
         Spacer(Modifier.height(14.dp))
-        val nameColor = androidx.compose.ui.graphics.lerp(Color(0xB3EEF1F6), Color.White, rim)
+        val nameColor = lerp(Color(0xB3EEF1F6), Color.White, rim)
         Txt(profile.name, LumenType.style(13.5.sp, FontWeight.Bold, nameColor, shadow = TextShadowSoft))
         Row(Modifier.padding(top = 5.dp).height(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             profile.kinds.forEach { ServerMark(it, size = 9.dp) }
@@ -262,7 +267,7 @@ private val AVATAR = 84.dp
 
 /** Round avatar: the user's picture over a name-tinted gradient with their initial. */
 @Composable
-fun ProfileAvatar(user: ProfileUser?, name: String, size: Dp, jellyfinServer: com.ribin.lumenplay.core.model.Server?, modifier: Modifier = Modifier) {
+fun ProfileAvatar(user: ProfileUser?, name: String, size: Dp, jellyfinServer: Server?, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val resolver = LocalArtwork.current
     val px = (size.value * 2).toInt()
@@ -293,8 +298,8 @@ internal fun LockGlyph(modifier: Modifier) {
     Canvas(modifier) {
         val s = size.width / 20f
         val c = Color(0xCCAEB6C4)
-        drawRoundRect(c, topLeft = Offset(4f * s, 9f * s), size = androidx.compose.ui.geometry.Size(12f * s, 9f * s), cornerRadius = androidx.compose.ui.geometry.CornerRadius(2f * s))
-        drawArc(c, 180f, 180f, false, topLeft = Offset(6.5f * s, 3f * s), size = androidx.compose.ui.geometry.Size(7f * s, 12f * s), style = Stroke(2f * s, cap = StrokeCap.Round))
+        drawRoundRect(c, topLeft = Offset(4f * s, 9f * s), size = Size(12f * s, 9f * s), cornerRadius = CornerRadius(2f * s))
+        drawArc(c, 180f, 180f, false, topLeft = Offset(6.5f * s, 3f * s), size = Size(7f * s, 12f * s), style = Stroke(2f * s, cap = StrokeCap.Round))
     }
 }
 
@@ -305,7 +310,7 @@ internal fun LockGlyph(modifier: Modifier) {
  * keys). The fourth digit submits; a wrong PIN shakes the dots and clears them.
  */
 @Composable
-private fun PinPad(profile: Profile, error: String?, jellyfinServer: com.ribin.lumenplay.core.model.Server?, onCancel: () -> Unit, onSubmit: (String) -> Unit) {
+private fun PinPad(profile: Profile, error: String?, jellyfinServer: Server?, onCancel: () -> Unit, onSubmit: (String) -> Unit) {
     var pin by remember(profile.id, error) { mutableStateOf("") }
     val shake = remember { Animatable(0f) }
     LaunchedEffect(error) {
@@ -378,11 +383,11 @@ private fun PadKey(label: String, modifier: Modifier, onClick: () -> Unit) {
             .onKeyEvent { keys.handle(it.nativeKeyEvent, onClick) }
             .focusable()
             .size(64.dp, 36.dp)
-            .background(androidx.compose.ui.graphics.lerp(Color(0x14FFFFFF), Color.White, fill), shape)
-            .border(1.dp, androidx.compose.ui.graphics.lerp(LumenColors.Border, Color.White, fill), shape),
+            .background(lerp(Color(0x14FFFFFF), Color.White, fill), shape)
+            .border(1.dp, lerp(LumenColors.Border, Color.White, fill), shape),
         contentAlignment = Alignment.Center,
     ) {
-        val fg = androidx.compose.ui.graphics.lerp(Color(0xFFE6EAF2), LumenColors.OnLight, fill)
+        val fg = lerp(Color(0xFFE6EAF2), LumenColors.OnLight, fill)
         Txt(label, LumenType.style(if (label.length > 1) 11.5.sp else 15.sp, FontWeight.Bold, fg))
     }
 }

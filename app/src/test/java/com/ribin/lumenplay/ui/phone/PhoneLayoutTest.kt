@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.ui.phone
 
 import androidx.compose.ui.unit.dp
+import com.ribin.lumenplay.core.library.CardStyle
 import com.ribin.lumenplay.ui.settings.connect.JellyfinConnect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -62,10 +63,10 @@ class DimsTest {
 
 class CardScaleTest {
     @Test fun typeGrowsGentlyWithTheCard() {
-        assertEquals(1f, cardScale(com.ribin.lumenplay.core.library.CardStyle.PORTRAIT, 109.dp), 0.001f)
-        assertEquals(1.13f, cardScale(com.ribin.lumenplay.core.library.CardStyle.PORTRAIT, 160.dp), 0.01f)
-        assertEquals(1.23f, cardScale(com.ribin.lumenplay.core.library.CardStyle.PORTRAIT, 182.dp), 0.001f)
-        assertEquals(1f, cardScale(com.ribin.lumenplay.core.library.CardStyle.LANDSCAPE, 233.dp), 0.001f)
+        assertEquals(1f, cardScale(CardStyle.PORTRAIT, 109.dp), 0.001f)
+        assertEquals(1.13f, cardScale(CardStyle.PORTRAIT, 160.dp), 0.01f)
+        assertEquals(1.23f, cardScale(CardStyle.PORTRAIT, 182.dp), 0.001f)
+        assertEquals(1f, cardScale(CardStyle.LANDSCAPE, 233.dp), 0.001f)
     }
 }
 

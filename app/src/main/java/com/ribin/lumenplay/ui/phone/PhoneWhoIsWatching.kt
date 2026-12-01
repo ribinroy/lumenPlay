@@ -68,6 +68,7 @@ import com.ribin.lumenplay.ui.theme.LumenTokens
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
 import com.ribin.lumenplay.ui.theme.TextShadowSoft
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private sealed interface PStep {
@@ -170,7 +171,7 @@ private val AVATAR = 96.dp
 @Composable
 private fun Tile(profile: Profile, index: Int, active: Boolean, jellyfinServer: Server?, enabled: Boolean, onClick: () -> Unit) {
     val enter = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { kotlinx.coroutines.delay(60L + 40L * index); enter.animateTo(1f, tween(Motion.T_ENTER, easing = Motion.EaseOut)) }
+    LaunchedEffect(Unit) { delay(60L + 40L * index); enter.animateTo(1f, tween(Motion.T_ENTER, easing = Motion.EaseOut)) }
     val density = LocalDensity.current
     Column(
         Modifier.width(112.dp)

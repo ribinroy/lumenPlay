@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -80,7 +82,7 @@ fun PhoneBrowse(vm: BrowseViewModel, onOpen: (MediaItem) -> Unit) {
     val amb = rememberBackdrop()
     val page = rememberBackdrop()
     Box(Modifier.fillMaxSize().background(LumenColors.Bg)) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
+        CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
             Box(Modifier.fillMaxSize().backdropSource(page)) {
                 PhoneAmbient(LumenColors.DefaultAmbient, Modifier.backdropSource(amb))
                 BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -174,7 +176,7 @@ private fun Chips(ui: BrowseUiState, vm: BrowseViewModel, gutter: Dp, onSheet: (
                 val p = m.measure(c.copy(minWidth = w, maxWidth = w))
                 layout(c.maxWidth, p.height) { p.place(-g, 0) }
             }
-            .horizontalScroll(androidx.compose.foundation.rememberScrollState())
+            .horizontalScroll(rememberScrollState())
             .padding(horizontal = gutter),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,

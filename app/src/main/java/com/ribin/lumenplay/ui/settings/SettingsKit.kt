@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -36,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -44,6 +46,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -53,6 +56,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -61,6 +65,7 @@ import coil.compose.AsyncImage
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.model.SignedInUser
+import com.ribin.lumenplay.core.prefs.SettingsSection
 import com.ribin.lumenplay.ui.components.LocalArtwork
 import com.ribin.lumenplay.ui.components.LocalNavSound
 import com.ribin.lumenplay.ui.components.SelectKeyState
@@ -169,8 +174,8 @@ fun GlassRow(
 
 /** Title + optional summary column (dimmed when disabled). */
 @Composable
-fun RowScope.RowText(title: String, summary: String?, enabled: Boolean = true, titleStyle: androidx.compose.ui.text.TextStyle = SK.Title) {
-    Column(Modifier.weight(1f).graphicsLayer { alpha = if (enabled) 1f else 0.45f; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }) {
+fun RowScope.RowText(title: String, summary: String?, enabled: Boolean = true, titleStyle: TextStyle = SK.Title) {
+    Column(Modifier.weight(1f).graphicsLayer { alpha = if (enabled) 1f else 0.45f; compositingStrategy = CompositingStrategy.ModulateAlpha }) {
         Txt(title, titleStyle)
         if (summary != null) Txt(summary, SK.Summary, Modifier.padding(top = 2.dp), maxLines = 2)
     }
@@ -184,7 +189,7 @@ fun Toggle(on: Boolean, enabled: Boolean = true) {
     val cS = animateColorAsState(if (on) LumenColors.On else SK.ToggleOff, tween(160), label = "tglC")
     Box(
         Modifier
-            .graphicsLayer { alpha = if (enabled) 1f else 0.45f; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
+            .graphicsLayer { alpha = if (enabled) 1f else 0.45f; compositingStrategy = CompositingStrategy.ModulateAlpha }
             .size(44.dp, 22.dp)
             .drawBehind {
                 val t = tS.value.coerceIn(-0.1f, 1.1f)
@@ -206,7 +211,7 @@ fun ValuePill(text: String, enabled: Boolean = true, dim: Boolean = false, chevr
     val shape = RoundedCornerShape(9.dp)
     Row(
         Modifier
-            .graphicsLayer { alpha = if (enabled) 1f else 0.45f; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
+            .graphicsLayer { alpha = if (enabled) 1f else 0.45f; compositingStrategy = CompositingStrategy.ModulateAlpha }
             .widthIn(max = 260.dp)
             .height(26.dp)
             .background(Color(0x14FFFFFF), shape)
@@ -388,10 +393,10 @@ fun PillButton(
  * from the nav, after a sheet closes). No recomposition when focus moves.
  */
 @Composable
-fun Modifier.focusKey(vm: SettingsViewModel, section: com.ribin.lumenplay.core.prefs.SettingsSection, key: String): Modifier {
-    val fr = remember { androidx.compose.ui.focus.FocusRequester() }
+fun Modifier.focusKey(vm: SettingsViewModel, section: SettingsSection, key: String): Modifier {
+    val fr = remember { FocusRequester() }
     val id = "${section.id}/$key"
-    androidx.compose.runtime.DisposableEffect(id, fr) {
+    DisposableEffect(id, fr) {
         vm.registerFocus(id, fr)
         onDispose { vm.unregisterFocus(id, fr) }
     }

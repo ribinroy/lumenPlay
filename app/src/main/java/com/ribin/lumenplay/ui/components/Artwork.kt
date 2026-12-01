@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.ribin.lumenplay.core.ArtworkUrls
 import com.ribin.lumenplay.core.library.CardStyle
+import com.ribin.lumenplay.core.library.Watchlist
 import com.ribin.lumenplay.core.model.Artwork
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
@@ -24,7 +25,7 @@ class ArtworkResolver(private val sessions: Map<String, ServerSession>) {
     fun coil(ctx: Context, server: Server, art: Artwork?, widthPx: Int, heightPx: Int): CoilRequest? {
         art ?: return null
         // Watchlist titles that aren't on any server carry plex.tv's public https art (no token)
-        if (art.path.startsWith("https://") && server.id == com.ribin.lumenplay.core.library.Watchlist.SERVER.id) {
+        if (art.path.startsWith("https://") && server.id == Watchlist.SERVER.id) {
             return CoilRequest.Builder(ctx).data(art.path).size(widthPx, heightPx).allowHardware(true).crossfade(false).build()
         }
         val s = session(server) ?: return null

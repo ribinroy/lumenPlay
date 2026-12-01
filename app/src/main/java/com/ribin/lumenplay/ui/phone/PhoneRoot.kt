@@ -1,6 +1,9 @@
 package com.ribin.lumenplay.ui.phone
 
 import android.app.Activity
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -8,32 +11,49 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.ribin.lumenplay.DevFlags
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.playback.Chapter
+import com.ribin.lumenplay.core.playback.PlayMethod
+import com.ribin.lumenplay.core.playback.TechLine
+import com.ribin.lumenplay.core.prefs.SettingsSection
 import com.ribin.lumenplay.data.AppGraph
 import com.ribin.lumenplay.data.DevSeed
 import com.ribin.lumenplay.data.demo.DemoMode
 import com.ribin.lumenplay.ui.components.ArtworkResolver
+import com.ribin.lumenplay.ui.components.Format
 import com.ribin.lumenplay.ui.components.LocalArtwork
+import com.ribin.lumenplay.ui.components.LocalProfileSwitch
+import com.ribin.lumenplay.ui.components.ProfileSwitch
+import com.ribin.lumenplay.ui.nav.ConsumeDeepLinks
 import com.ribin.lumenplay.ui.nav.Routes
 import com.ribin.lumenplay.ui.components.NavTab
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -48,6 +68,7 @@ import com.ribin.lumenplay.ui.player.VideoSurface
 import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.Motion
+import kotlinx.coroutines.flow.MutableSharedFlow
 
 /**
  * The phone / tablet app root (FormFactor.PHONE): the same graph, view models and routes as
@@ -77,14 +98,14 @@ fun PhoneRoot(graph: AppGraph) {
     }
     // the top bar's avatars open the picker (only with more than one profile)
     val profileSwitch = remember(profileList.size > 1) {
-        if (profileList.size > 1) com.ribin.lumenplay.ui.components.ProfileSwitch(androidx.compose.ui.focus.FocusRequester()) { graph.profiles.openPicker() } else null
+        if (profileList.size > 1) ProfileSwitch(FocusRequester()) { graph.profiles.openPicker() } else null
     }
 
     CompositionLocalProvider(
         LocalArtwork provides resolver,
         LocalAppSettings provides settings,
         LocalVideoHost provides videoHost,
-        com.ribin.lumenplay.ui.components.LocalProfileSwitch provides profileSwitch,
+        LocalProfileSwitch provides profileSwitch,
     ) {
         Box(Modifier.fillMaxSize().background(if (videoHost.active) Color.Black else LumenColors.Bg)) {
             VideoSurface(videoHost)
@@ -104,13 +125,13 @@ fun PhoneRoot(graph: AppGraph) {
 private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<String>) {
     val nav = rememberNavController()
     val activity = LocalContext.current as? Activity
-    val start = remember { if (configured && !com.ribin.lumenplay.DevFlags.forceOnboarding) Routes.HOME else Routes.ONBOARDING }
+    val start = remember { if (configured && !DevFlags.forceOnboarding) Routes.HOME else Routes.ONBOARDING }
     // every server signed out → back to sign-in
     LaunchedEffect(configured) {
         if (!configured && nav.currentDestination?.route != Routes.ONBOARDING) nav.navigate(Routes.ONBOARDING) { popUpTo(0) { inclusive = true } }
     }
     // lumenplay:// links (LumenTV's cards), as on the TV: the target becomes the only entry
-    com.ribin.lumenplay.ui.nav.ConsumeDeepLinks(nav, serverKeys)
+    ConsumeDeepLinks(nav, serverKeys)
     val openDetails: (MediaItem) -> Unit = {
         val route = if (it.type == MediaType.COLLECTION) Routes.collection(it) else Routes.details(it)
         nav.navigate(route) { launchSingleTop = true }
@@ -142,17 +163,17 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
         else -> null
     }
     val root = rememberBackdrop()
-    val reselect = remember { kotlinx.coroutines.flow.MutableSharedFlow<NavTab>(extraBufferCapacity = 1) }
+    val reselect = remember { MutableSharedFlow<NavTab>(extraBufferCapacity = 1) }
     val barScroll = remember { TabBarScroll() }
     // a new page always shows the bar
     LaunchedEffect(route) { barScroll.hidden = false }
-    val hide by androidx.compose.animation.core.animateFloatAsState(
+    val hide by animateFloatAsState(
         if (barScroll.hidden) 1f else 0f,
-        androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 420f), label = "barHide",
+        spring(dampingRatio = 0.9f, stiffness = 420f), label = "barHide",
     )
-    val navInset = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Box(Modifier.fillMaxSize()) {
-    androidx.compose.runtime.CompositionLocalProvider(
+    CompositionLocalProvider(
         LocalTabBarSpace provides if (tab != null) TAB_BAR_H + navInset else 0.dp,
         LocalTabReselect provides reselect,
     ) {
@@ -185,7 +206,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
         }
         composable(SETTINGS_SECTION, arguments = listOf(navArgument("section") { type = NavType.StringType })) { entry ->
             val id = entry.arguments?.getString("section")
-            val section = com.ribin.lumenplay.core.prefs.SettingsSection.entries.firstOrNull { it.id == id } ?: com.ribin.lumenplay.core.prefs.SettingsSection.SERVERS
+            val section = SettingsSection.entries.firstOrNull { it.id == id } ?: SettingsSection.SERVERS
             PhoneSettingsSection(viewModel(), section, onAddServer = { nav.navigate(Routes.ONBOARDING) { launchSingleTop = true } })
         }
         composable(
@@ -219,8 +240,8 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
     }
     }
     }
-    androidx.compose.animation.AnimatedVisibility(
-        tab != null, Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
+    AnimatedVisibility(
+        tab != null, Modifier.align(Alignment.BottomCenter),
         enter = fadeIn(tween(Motion.T_FADE)), exit = fadeOut(tween(Motion.T_FAST)),
     ) {
         TabBar(
@@ -242,27 +263,27 @@ private fun DemoPlayer(item: MediaItem?, onExit: () -> Unit) {
     // `--ez demo_bright true`: a bright, near-white frame instead of the art (readability check)
     val bright = (LocalContext.current as? Activity)?.intent?.getBooleanExtra("demo_bright", false) == true
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        if (bright) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(LumenColors.Text, Color(0xFFE8EEF6), Color(0xFFFFF6E0)))))
-        else if (item != null) Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
-            val w = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
-            PhoneArt(item, item.backdrop ?: item.poster, w.toInt().let { androidx.compose.ui.unit.Dp(it.toFloat()) }, androidx.compose.ui.unit.Dp(w * 9f / 16f),
+        if (bright) Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(LumenColors.Text, Color(0xFFE8EEF6), Color(0xFFFFF6E0)))))
+        else if (item != null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            val w = LocalConfiguration.current.screenWidthDp
+            PhoneArt(item, item.backdrop ?: item.poster, w.toInt().let { Dp(it.toFloat()) }, Dp(w * 9f / 16f),
                 Modifier.fillMaxSize())
         }
         var playing by remember { mutableStateOf(true) }
         var zoom by remember { mutableStateOf(false) }
         PlayerChrome(
             ChromeState(
-                kind = item?.server?.kind ?: com.ribin.lumenplay.core.model.ServerKind.JELLYFIN,
-                title = item?.let { com.ribin.lumenplay.ui.components.Format.cardTitle(it) } ?: "Demo",
+                kind = item?.server?.kind ?: ServerKind.JELLYFIN,
+                title = item?.let { Format.cardTitle(it) } ?: "Demo",
                 sub = item?.let { metaParts(it).take(2).joinToString(" · ") },
                 playing = playing,
                 positionMs = item?.resumePositionMs?.takeIf { it > 0 } ?: 1_432_000L,
                 durationMs = item?.durationMs ?: 6_480_000L,
-                chapters = (1..6).map { com.ribin.lumenplay.core.playback.Chapter(null, it * 1_000_000L, it * 1_000_000L + 1_000_000L) },
+                chapters = (1..6).map { Chapter(null, it * 1_000_000L, it * 1_000_000L + 1_000_000L) },
                 audio = "English" to "7.1",
-                tech = com.ribin.lumenplay.core.playback.TechLine(
+                tech = TechLine(
                     item?.server?.kind?.label() ?: "Jellyfin",
-                    com.ribin.lumenplay.core.playback.PlayMethod.DIRECT_PLAY, "4K HEVC", "HDR10",
+                    PlayMethod.DIRECT_PLAY, "4K HEVC", "HDR10",
                 ),
                 zoom = zoom,
             ),
@@ -272,7 +293,7 @@ private fun DemoPlayer(item: MediaItem?, onExit: () -> Unit) {
         if (dims.tablet) Unit
     }
     val activity = LocalContext.current as? Activity
-    androidx.compose.runtime.DisposableEffect(activity) {
+    DisposableEffect(activity) {
         if (activity != null) PhoneWindow.player(activity, true)
         onDispose { if (activity != null) PhoneWindow.player(activity, false) }
     }

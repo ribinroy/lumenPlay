@@ -6,9 +6,14 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import com.ribin.lumenplay.data.AppGraph
+import com.ribin.lumenplay.data.CrashGuard
+import com.ribin.lumenplay.data.demo.DemoArt
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import com.ribin.lumenplay.core.net.Http
 import com.ribin.lumenplay.core.util.CoreLog
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 
 /**
  * Application: gives Coil the shared :core OkHttp client, so image loads share the
@@ -17,18 +22,18 @@ import com.ribin.lumenplay.core.util.CoreLog
  */
 class LumenPlayApp : Application(), ImageLoaderFactory {
     /** Process-wide singletons (stores, clients, repository, Home cache). */
-    lateinit var graph: com.ribin.lumenplay.data.AppGraph
+    lateinit var graph: AppGraph
         private set
 
     /** Completes once [graph] exists (a provider call can arrive during [onCreate]). */
-    val graphReady = kotlinx.coroutines.CompletableDeferred<com.ribin.lumenplay.data.AppGraph>()
+    val graphReady = CompletableDeferred<AppGraph>()
 
     override fun onCreate() {
         super.onCreate()
         // first: crashes anywhere after this point leave a scrubbed local report (Settings → About)
-        com.ribin.lumenplay.data.CrashGuard.install(this)
-        Thread({ com.ribin.lumenplay.data.CrashGuard.recordExitReasons(this) }, "exit-reasons").apply { priority = Thread.MIN_PRIORITY }.start()
-        graph = com.ribin.lumenplay.data.AppGraph(this)
+        CrashGuard.install(this)
+        Thread({ CrashGuard.recordExitReasons(this) }, "exit-reasons").apply { priority = Thread.MIN_PRIORITY }.start()
+        graph = AppGraph(this)
         graphReady.complete(graph)
         // :core logging only in dev builds (DEBUG is false: debug builds are non-debuggable
         // for AOT speed, so DEV_LOGS marks them). Never logs tokens either way.
@@ -44,7 +49,7 @@ class LumenPlayApp : Application(), ImageLoaderFactory {
      * cache headers: artwork URLs change when the art does (Plex thumb timestamps, Jellyfin
      * image tags), so a cold start reads posters from disk instead of re-transcoding them.
      */
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @OptIn(ExperimentalCoroutinesApi::class)
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
         .okHttpClient { Http.client }
         .fetcherDispatcher(Dispatchers.IO.limitedParallelism(FETCH_PARALLELISM))
@@ -53,7 +58,7 @@ class LumenPlayApp : Application(), ImageLoaderFactory {
         .diskCache { DiskCache.Builder().directory(cacheDir.resolve("image_cache")).maxSizeBytes(160L * 1024 * 1024).build() }
         .respectCacheHeaders(false)
         // debug demo mode: generated artwork for the fictional servers (release: compiled out)
-        .apply { if (BuildConfig.DEMO_MODE) components { add(com.ribin.lumenplay.data.demo.DemoArt.Factory(this@LumenPlayApp)) } }
+        .apply { if (BuildConfig.DEMO_MODE) components { add(DemoArt.Factory(this@LumenPlayApp)) } }
         .build()
 
     private companion object {

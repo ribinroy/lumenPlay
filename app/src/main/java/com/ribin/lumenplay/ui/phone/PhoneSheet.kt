@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -120,7 +121,7 @@ fun PhoneField(
         cursorBrush = SolidColor(LumenColors.Accent),
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else keyboard, imeAction = ime),
-        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onAny = { onIme() }),
+        keyboardActions = KeyboardActions(onAny = { onIme() }),
         modifier = Modifier.fillMaxWidth(),
         decorationBox = { inner ->
             Box(

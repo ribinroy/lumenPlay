@@ -16,7 +16,10 @@ import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.mergeGenres
 import com.ribin.lumenplay.core.model.Library
 import com.ribin.lumenplay.core.model.LibraryKind
+import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.SignedInUser
+import com.ribin.lumenplay.core.resume.ResumeBook
+import com.ribin.lumenplay.core.resume.WatchedAnywhere
 import com.ribin.lumenplay.core.store.StoredServers
 import com.ribin.lumenplay.ui.components.HeaderUser
 import com.ribin.lumenplay.ui.components.NavTab
@@ -82,7 +85,7 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     val kind = BrowseKind.of(handle[Routes.ARG_KIND])
     private val _state = MutableStateFlow(BrowseUiState(kind = kind, sort = BrowseCache.lastSort[kind] ?: BrowseSort.ADDED))
     // re-map only when the titles or the book change: the grid keys its rows on the list instance
-    private var mappedFrom: Pair<List<MergedTitle>, com.ribin.lumenplay.core.resume.ResumeBook>? = null
+    private var mappedFrom: Pair<List<MergedTitle>, ResumeBook>? = null
     private var mapped: List<MergedTitle> = emptyList()
     private var mappedAnywhere = false
     /** Grid state with local resume memory applied to the cards (progress bars, watched). */
@@ -91,14 +94,14 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     private val anywhere get() = graph.settingsStore.state.map { it.home.watchedAnywhere }.distinctUntilChanged()
 
-    private fun withResume(s: BrowseUiState, b: com.ribin.lumenplay.core.resume.ResumeBook, anywhere: Boolean): BrowseUiState {
+    private fun withResume(s: BrowseUiState, b: ResumeBook, anywhere: Boolean): BrowseUiState {
         if (b.isEmpty && !anywhere) return s
         val from = mappedFrom
         if (from == null || from.first !== s.titles || from.second !== b || mappedAnywhere != anywhere) {
             // local memory, then (setting on) a title watched on either server is watched
             mapped = s.titles.map { t ->
                 val r = if (b.isEmpty) t else b.apply(t)
-                if (anywhere) com.ribin.lumenplay.core.resume.WatchedAnywhere.title(r, emptyList(), b) else r
+                if (anywhere) WatchedAnywhere.title(r, emptyList(), b) else r
             }
             mappedFrom = s.titles to b
             mappedAnywhere = anywhere
@@ -142,7 +145,7 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     }
 
     /** Card menu "Mark as watched / unwatched" (Jellyfin / Emby); [onFailed] = the server refused it. */
-    fun setWatched(item: com.ribin.lumenplay.core.model.MediaItem, played: Boolean, onFailed: () -> Unit) =
+    fun setWatched(item: MediaItem, played: Boolean, onFailed: () -> Unit) =
         graph.watched.request(item, played, onFailed)
 
     /** Home's snapshot already listed the libraries; otherwise ask every server. */

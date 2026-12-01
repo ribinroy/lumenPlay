@@ -4,6 +4,7 @@ import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.library.inLibrary
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.MediaVersion
+import com.ribin.lumenplay.core.prefs.DisplaySettings
 import java.util.Locale
 
 /** Display formatting shared by cards, the details block and Details. */
@@ -93,8 +94,8 @@ object Format {
     }
 
     /** Settings → Display → "Hide unwatched episode summaries" (spoilers). */
-    fun summaryHidden(item: MediaItem, display: com.ribin.lumenplay.core.prefs.DisplaySettings): Boolean =
-        display.hideUnwatchedSummaries && item.type == com.ribin.lumenplay.core.model.MediaType.EPISODE &&
+    fun summaryHidden(item: MediaItem, display: DisplaySettings): Boolean =
+        display.hideUnwatchedSummaries && item.type == MediaType.EPISODE &&
             !item.played && item.resumePositionMs <= 0L
 
     fun isNew(item: MediaItem, now: Long = System.currentTimeMillis()): Boolean {

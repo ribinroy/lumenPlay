@@ -93,6 +93,7 @@ import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.components.requestWhenAttached
 import com.ribin.lumenplay.ui.components.refocusEachFrame
+import kotlin.math.abs
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -240,7 +241,7 @@ fun BrowseScreen(
         if (gridHasFocus) return true
         // the wanted cell never became focusable: take the nearest cell that is composed, so a
         // key press is never swallowed (focus must not be left on the chips / nav)
-        val near = requesters.keys.filter { it <= titles.lastIndex }.sortedBy { kotlin.math.abs(it - index) }.take(24)
+        val near = requesters.keys.filter { it <= titles.lastIndex }.sortedBy { abs(it - index) }.take(24)
         for (i in near) {
             runCatching { requesters[i]?.requestFocus() }
             withFrameNanos { }

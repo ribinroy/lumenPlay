@@ -22,10 +22,16 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import com.ribin.lumenplay.ui.components.NavInput
 import com.ribin.lumenplay.ui.components.rememberRowScroll
 import com.ribin.lumenplay.ui.components.rowTops
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -124,7 +130,7 @@ private val DIM_BAND_TOP = 18.dp
  * stack of independent, left-anchored carousels. Up/Down moves between rows and the focused
  * row slides to the anchor line (springRow); each row remembers its own card.
  */
-@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun HomeScreen(
     vm: HomeViewModel,
@@ -278,8 +284,8 @@ fun HomeScreen(
     var artWarm by remember { mutableStateOf(false) }
     LaunchedEffect(rows.isNotEmpty()) { if (rows.isNotEmpty() && !artWarm) { delay(ART_WARMUP_MS); artWarm = true } }
 
-    val moveScope = androidx.compose.runtime.rememberCoroutineScope()
-    var moveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val moveScope = rememberCoroutineScope()
+    var moveJob by remember { mutableStateOf<Job?>(null) }
     fun moveToRow(target: Int) {
         val row = rows.getOrNull(target) ?: return
         sound.play() // before the scroll animation
@@ -373,7 +379,7 @@ fun HomeScreen(
     val navDownImpl by rememberUpdatedState { moveToRow(activeRow) }
     val onNavSelect = remember { { tab: NavTab -> navSelectImpl(tab) } }
     val onNavDown = remember { { navDownImpl() } }
-    val onNavFocused = remember { { if (com.ribin.lumenplay.ui.components.NavInput.isUserMove()) navAutoFocused = false } }
+    val onNavFocused = remember { { if (NavInput.isUserMove()) navAutoFocused = false } }
     val pendingNow by rememberUpdatedState(pending)
     fun focusReady(row: HomeRow): Boolean {
         if (row.key in pendingNow) return true
@@ -441,10 +447,10 @@ fun HomeScreen(
                     )
                     val top = Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = topH)
                     val bottom = Brush.verticalGradient(0f to Color.Black, 1f to Color(0x4D000000), startY = size.height - botH, endY = size.height)
-                    val leftSize = androidx.compose.ui.geometry.Size(leftW, size.height)
-                    val topSize = androidx.compose.ui.geometry.Size(size.width, topH)
-                    val botSize = androidx.compose.ui.geometry.Size(size.width, botH)
-                    val botAt = androidx.compose.ui.geometry.Offset(0f, size.height - botH)
+                    val leftSize = Size(leftW, size.height)
+                    val topSize = Size(size.width, topH)
+                    val botSize = Size(size.width, botH)
+                    val botAt = Offset(0f, size.height - botH)
                     val bandTop = (ROW_ANCHOR + DIM_BAND_TOP).toPx()
                     val bandInset = DIM_BAND_TOP.toPx()
                     onDrawWithContent {
@@ -461,8 +467,8 @@ fun HomeScreen(
                             if (top > size.height || top + bandH < 0f) continue
                             drawRect(
                                 Color.Black.copy(alpha = a),
-                                topLeft = androidx.compose.ui.geometry.Offset(0f, top),
-                                size = androidx.compose.ui.geometry.Size(size.width, bandH),
+                                topLeft = Offset(0f, top),
+                                size = Size(size.width, bandH),
                                 blendMode = BlendMode.DstIn,
                             )
                         }

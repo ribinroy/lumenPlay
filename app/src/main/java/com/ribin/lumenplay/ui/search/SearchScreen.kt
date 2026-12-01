@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -69,6 +70,7 @@ import com.ribin.lumenplay.core.library.HomeRowKind
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.PersonResult
 import com.ribin.lumenplay.core.library.label
+import com.ribin.lumenplay.core.prefs.CardArt
 import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.ui.components.AmbientGlow
 import com.ribin.lumenplay.ui.components.CardMenu
@@ -98,12 +100,14 @@ import com.ribin.lumenplay.ui.components.RowHeading
 import com.ribin.lumenplay.ui.components.TopNav
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.theme.Grid
+import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
 import com.ribin.lumenplay.ui.components.requestWhenAttached
 import com.ribin.lumenplay.ui.components.refocusEachFrame
+import com.ribin.lumenplay.ui.theme.TextShadowTitle
 import kotlinx.coroutines.delay
 
 // Left panel (x = 48): query line · 6 × 6 keyboard · actions · recent searches.
@@ -154,8 +158,8 @@ fun SearchScreen(
     val keyboard = LocalSoftwareKeyboardController.current
 
     // ---- rows -----------------------------------------------------------------------
-    val cardArt = com.ribin.lumenplay.ui.theme.LocalAppSettings.current.display.cardArt
-    val titleStyle = if (cardArt == com.ribin.lumenplay.core.prefs.CardArt.LANDSCAPE) CardStyle.LANDSCAPE else CardStyle.PORTRAIT
+    val cardArt = LocalAppSettings.current.display.cardArt
+    val titleStyle = if (cardArt == CardArt.LANDSCAPE) CardStyle.LANDSCAPE else CardStyle.PORTRAIT
     val rows: List<ResultRow> = remember(ui.results, ui.person, ui.personResults, titleStyle) { buildRows(ui, titleStyle) }
 
     // ---- focus plumbing -----------------------------------------------------------------
@@ -596,7 +600,7 @@ private fun QueryLine(
         }
         Box(
             Modifier.padding(top = 4.dp).fillMaxWidth().height(1.dp)
-                .background(androidx.compose.ui.graphics.lerp(Color(0x24FFFFFF), LumenColors.Accent, underline)),
+                .background(lerp(Color(0x24FFFFFF), LumenColors.Accent, underline)),
         )
     }
 }
@@ -653,7 +657,7 @@ private fun ResultsHint(ui: SearchUiState) {
         else -> "No results" to "Nothing matches “$q”"
     }
     Column(Modifier.padding(start = Grid.EdgeX, top = ROW_ANCHOR + 4.dp)) {
-        Txt(title, LumenType.style(20.sp, FontWeight.ExtraBold, Color.White, shadow = com.ribin.lumenplay.ui.theme.TextShadowTitle))
+        Txt(title, LumenType.style(20.sp, FontWeight.ExtraBold, Color.White, shadow = TextShadowTitle))
         Txt(sub, LumenType.Meta, Modifier.padding(top = 6.dp))
     }
 }

@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.settings
 
+import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -18,7 +19,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,6 +29,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -41,8 +45,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -50,6 +58,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -95,7 +104,7 @@ fun SettingsScreen(onExit: () -> Unit) {
     var hadSheet by remember { mutableStateOf(false) }
     LaunchedEffect(sheet) {
         if (sheet != null) hadSheet = true
-        else if (hadSheet) { hadSheet = false; androidx.compose.runtime.withFrameNanos { }; vm.focusContent(selected) }
+        else if (hadSheet) { hadSheet = false; withFrameNanos { }; vm.focusContent(selected) }
     }
 
     BackHandler(enabled = contentFocused && sheet == null) { runCatching { navReq.getValue(selected).requestFocus() } }
@@ -134,9 +143,9 @@ fun SettingsScreen(onExit: () -> Unit) {
 private fun Modifier.settingsBackground() = this.drawWithCache {
     val w = (size.width / 4f).toInt().coerceAtLeast(1)
     val h = (size.height / 4f).toInt().coerceAtLeast(1)
-    val bmp = androidx.compose.ui.graphics.ImageBitmap(w, h)
+    val bmp = ImageBitmap(w, h)
     val q = 0.25f
-    androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+    CanvasDrawScope().draw(
         this, layoutDirection, androidx.compose.ui.graphics.Canvas(bmp), Size(w.toFloat(), h.toFloat()),
     ) {
         drawRect(Brush.verticalGradient(0f to Color(0xFF0B0F18), 0.55f to Color(0xFF070A11), 1f to Color(0xFF04060B)))
@@ -149,8 +158,8 @@ private fun Modifier.settingsBackground() = this.drawWithCache {
     }
     onDrawBehind {
         drawImage(
-            bmp, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
-            filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
+            bmp, dstSize = IntSize(size.width.toInt(), size.height.toInt()),
+            filterQuality = FilterQuality.Low,
         )
     }
 }
@@ -211,8 +220,8 @@ private fun NavItem(section: SettingsSection, selected: Boolean, req: FocusReque
             .onKeyEvent { e ->
                 val ev = e.nativeKeyEvent
                 when {
-                    ev.action != android.view.KeyEvent.ACTION_DOWN -> isSelectKey(ev.keyCode)
-                    ev.keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT || isSelectKey(ev.keyCode) -> { onRight(); true }
+                    ev.action != KeyEvent.ACTION_DOWN -> isSelectKey(ev.keyCode)
+                    ev.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || isSelectKey(ev.keyCode) -> { onRight(); true }
                     else -> false
                 }
             }
@@ -233,7 +242,7 @@ private fun NavItem(section: SettingsSection, selected: Boolean, req: FocusReque
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Canvas(Modifier.size(15.dp).graphicsLayer { alpha = 0.85f; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }) { drawSectionIcon(section, fg) }
+        Canvas(Modifier.size(15.dp).graphicsLayer { alpha = 0.85f; compositingStrategy = CompositingStrategy.ModulateAlpha }) { drawSectionIcon(section, fg) }
         Txt(section.title, LumenType.style(13.sp, FontWeight.SemiBold, fg), Modifier.padding(start = 10.dp))
     }
 }
@@ -356,7 +365,7 @@ private fun ContentPane(
 }
 
 /** Whether the pane a composable lives in is the visible one (inactive panes can't take focus). */
-val LocalPaneActive = androidx.compose.runtime.compositionLocalOf { true }
+val LocalPaneActive = compositionLocalOf { true }
 
 @Composable
 private fun Pane(active: Boolean, dir: Int, lightweight: Boolean, content: @Composable () -> Unit) {
@@ -371,11 +380,11 @@ private fun Pane(active: Boolean, dir: Int, lightweight: Boolean, content: @Comp
         Modifier.fillMaxSize().graphicsLayer {
             val v = vis.value
             alpha = v
-            compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+            compositingStrategy = CompositingStrategy.ModulateAlpha
             // incoming slides in from the travel direction, outgoing leaves the other way
             translationY = if (lightweight) 0f else if (active) slide * dir * (1f - v) else -slide * dir * (1f - v)
         },
     ) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalPaneActive provides active, content = content)
+        CompositionLocalProvider(LocalPaneActive provides active, content = content)
     }
 }

@@ -1,5 +1,11 @@
 package com.ribin.lumenplay.ui.player
 
+import android.os.SystemClock
+import android.util.Log
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.unit.IntOffset
+import com.ribin.lumenplay.BuildConfig
 import com.ribin.lumenplay.core.library.label
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -49,6 +55,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ribin.lumenplay.ui.theme.LumenTokens
+import java.util.Locale
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.playback.Chapter
@@ -141,7 +149,7 @@ fun BoxScope.Osd(f: OsdFrame, shown: () -> Float, rise: () -> Float, slot: Slot?
     Column(Modifier.offset(x = 48.dp, y = 28.dp).width(560.dp).graphicsLayer { alpha = shown() }) {
         if (f.kind != null) Row(verticalAlignment = Alignment.CenterVertically) {
             ServerMark(f.kind, size = 9.dp)
-            Txt(f.kind.label().uppercase(java.util.Locale.ROOT), LumenType.Source, Modifier.padding(start = 6.dp))
+            Txt(f.kind.label().uppercase(Locale.ROOT), LumenType.Source, Modifier.padding(start = 6.dp))
         }
         Txt(f.title, LumenType.style(22.sp, FontWeight.ExtraBold, Color.White, letterSpacing = (-0.2).sp, shadow = TitleShadow), Modifier.padding(top = 5.dp))
         f.subtitle?.let { Txt(it, LumenType.style(12.sp, FontWeight.SemiBold, Color(0xC7EEF1F6), shadow = TextShadowSoft), Modifier.padding(top = 3.dp)) }
@@ -215,13 +223,13 @@ private fun Times(f: OsdFrame, layer: Modifier) {
 private fun Scrubber(f: OsdFrame, focused: Boolean, layer: Modifier) {
     val light = LocalLightweight.current
     val grow by animateFloatAsState(if (focused) 1f else 0f, Motion.springPress(), label = "scrubGrow")
-    val frame by androidx.compose.runtime.rememberUpdatedState(f)
+    val frame by rememberUpdatedState(f)
     val knob = remember { Animatable(((f.scrubMs() ?: f.positionMs()).toFloat() / f.durationMs().coerceAtLeast(1L)).coerceIn(0f, 1f)) }
     // taps glide (spring); a held key's motor already moves every frame — follow it exactly.
     // Read in a snapshotFlow (not composition), and drawn from knob.value in the draw phase,
     // so scrubbing redraws the bar without recomposing anything.
     LaunchedEffect(light) {
-        androidx.compose.runtime.snapshotFlow {
+        snapshotFlow {
             val fr = frame
             ((fr.scrubMs() ?: fr.positionMs()).toFloat() / fr.durationMs().coerceAtLeast(1L)).coerceIn(0f, 1f) to fr.scrubLive
         }.collectLatest { (t, live) -> if (light || live) knob.snapTo(t) else knob.animateTo(t, Motion.springRow()) }
@@ -288,10 +296,10 @@ private fun Thumbnail(f: OsdFrame, scrubFocused: Boolean, thumbnails: Thumbnails
     val x = remember { Animatable(xFor(pos, d)) }
     // follows the knob from a snapshotFlow and is applied in the layout phase (offset lambda),
     // so a held key's glide moves it without recomposing
-    val frame by androidx.compose.runtime.rememberUpdatedState(f)
-    val shownA by androidx.compose.runtime.rememberUpdatedState(a)
+    val frame by rememberUpdatedState(f)
+    val shownA by rememberUpdatedState(a)
     LaunchedEffect(light) {
-        androidx.compose.runtime.snapshotFlow { val fr = frame; xFor(fr.previewExactMs() ?: lastPos[0], fr.durationMs()) to fr.scrubLive }
+        snapshotFlow { val fr = frame; xFor(fr.previewExactMs() ?: lastPos[0], fr.durationMs()) to fr.scrubLive }
             .collectLatest { (tx, live) -> if (light || live || shownA < 0.01f) x.snapTo(tx) else x.animateTo(tx, Motion.springRow()) }
     }
     val key = thumbnails?.keyFor(pos)
@@ -300,11 +308,11 @@ private fun Thumbnail(f: OsdFrame, scrubFocused: Boolean, thumbnails: Thumbnails
     LaunchedEffect(thumbnails, visible) {
         if (!visible || thumbnails == null) return@LaunchedEffect
         var lastAt = 0L
-        androidx.compose.runtime.snapshotFlow { frame.previewMs() }.collectLatest { p ->
+        snapshotFlow { frame.previewMs() }.collectLatest { p ->
             if (p == null) return@collectLatest
-            val wait = 120L - (android.os.SystemClock.uptimeMillis() - lastAt)
-            if (wait > 0) kotlinx.coroutines.delay(wait)
-            lastAt = android.os.SystemClock.uptimeMillis()
+            val wait = 120L - (SystemClock.uptimeMillis() - lastAt)
+            if (wait > 0) delay(wait)
+            lastAt = SystemClock.uptimeMillis()
             thumbnails.request(p)
         }
     }
@@ -313,16 +321,16 @@ private fun Thumbnail(f: OsdFrame, scrubFocused: Boolean, thumbnails: Thumbnails
     val last = remember(thumbnails) { arrayOfNulls<ImageBitmap>(1) }
     val bmp = remember(thumbnails, key, version) { thumbnails?.nearest(pos) } ?: last[0]
     if (bmp != null) last[0] = bmp
-    if (com.ribin.lumenplay.BuildConfig.DEV_LOGS) {
+    if (BuildConfig.DEV_LOGS) {
         val exact = bmp != null && thumbnails?.cached(pos) === bmp
         LaunchedEffect(visible, key, bmp) {
-            android.util.Log.i("LumenThumbs", "preview visible=$visible pos=${pos}ms key=$key picture=${if (bmp == null) "none" else if (exact) "exact" else "nearest"}")
+            Log.i("LumenThumbs", "preview visible=$visible pos=${pos}ms key=$key picture=${if (bmp == null) "none" else if (exact) "exact" else "nearest"}")
         }
     }
     if (a <= 0.001f) return
     val chapter = chapterLabel(f.chapters, pos)
     Column(
-        Modifier.offset { androidx.compose.ui.unit.IntOffset(x.value.dp.roundToPx(), (PANEL_TOP - if (thumbnails != null) 128f else 44f).dp.roundToPx()) }
+        Modifier.offset { IntOffset(x.value.dp.roundToPx(), (PANEL_TOP - if (thumbnails != null) 128f else 44f).dp.roundToPx()) }
             .width(150.dp).then(layer).graphicsLayer { alpha = a },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
