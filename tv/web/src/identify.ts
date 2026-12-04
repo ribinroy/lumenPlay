@@ -12,12 +12,13 @@ import { errorMessage, isBlankQuery, parseMatchQuery, type MatchAction, type Mat
 import { PlexApi } from "./api/plex";
 import { PlexMatchService } from "./api/plexMatch";
 import type { App } from "./app";
+import { demoLibrary } from "./demo";
 import { onAServer } from "./library";
 import { libraryChanged } from "./libraryEvents";
 import { matchLead, matchTargets, planMatch, runMatchPlan, type ServerResult } from "./matchPlan";
 import { KIND_LABEL, type MediaItem } from "./model";
 import type { ServerConfig } from "./store";
-import { family, mergeTitles, serverOf } from "./titleIdentity";
+import { family, idsMatch, mergeTitles, sameTitle, serverOf } from "./titleIdentity";
 
 const cfgServer = (c: ServerConfig) => `${c.kind}:${c.kind === "plex" ? c.machineId : c.serverId}`;
 
@@ -104,15 +105,48 @@ export async function runMatchFor(app: App, action: MatchAction, targets: MediaI
  */
 export async function reloadTitle(app: App, title: MediaItem): Promise<MediaItem | null> {
   if (app.demo) return title;
-  const copies = matchTargetsFor(title);
+  const { fresh, found } = await copiesEverywhere(app, matchTargetsFor(title));
+  const own = fresh.filter((x) => serverOf(x) === serverOf(title))[0] ?? fresh[0];
+  if (!own) return null;
+  const all = [own].concat(fresh.filter((x) => x !== own), found.filter((x) => family(x.type) === family(own.type)));
+  return mergeTitles(all).filter((g) => g.key === own.key || (g.versions ?? []).some((v) => v.key === own.key))[0] ?? own;
+}
+
+/**
+ * What Identify / Refresh / Unmatch on [title] acts on: its movie / show on EVERY server that
+ * has it (TODO item 8). A card carries only the copies its row knew (Continue Watching: the one
+ * in progress), so its copies are read again and the other servers asked for the same ids — the
+ * lookup [reloadTitle] does. Falls back to the card's own copies when the servers don't answer.
+ */
+export async function resolveMatchTargets(app: App, title: MediaItem): Promise<MediaItem[]> {
+  const own = matchTargetsFor(title);
+  if (!own.length) return own;
+  if (app.demo) return demoMatchTargets(own);
+  try {
+    const { fresh, found } = await copiesEverywhere(app, own);
+    // a copy that didn't load stays as the card had it
+    const base = own.map((t) => fresh.filter((x) => serverOf(x) === serverOf(t))[0] ?? t);
+    return matchTargets(base.concat(found.filter((x) => base.some((b) => idsMatch(b, x)))));
+  } catch {
+    return own;
+  }
+}
+
+/** Demo: the same title on the other fictional server (by id, else by title + year). */
+function demoMatchTargets(own: MediaItem[]): MediaItem[] {
+  const all = (["plex", "jellyfin"] as const).map((k) => demoLibrary(k)).reduce((a, l) => a.concat(l.movies, l.shows), [] as MediaItem[]);
+  const base = own.map((t) => all.filter((x) => x.key === t.key)[0] ?? t);
+  return matchTargets(base.concat(all.filter((x) => base.some((b) => sameTitle(b, x)))));
+}
+
+/** [copies] read fresh from their servers, plus what the servers without one have under the same provider ids. */
+async function copiesEverywhere(app: App, copies: MediaItem[]): Promise<{ fresh: MediaItem[]; found: MediaItem[] }> {
   const apis = app.apis();
   const apiOf = (c: MediaItem) => apis.filter((a) => cfgServer(a.cfg as ServerConfig) === serverOf(c))[0];
   const fresh = (await Promise.all(copies.map((c): Promise<MediaItem | null> => {
     const api = apiOf(c);
     return api ? api.item(c.id).then((x): MediaItem | null => (x ? { ...x, positionMs: x.positionMs ?? c.positionMs } : null), () => null) : Promise.resolve(null);
   }))).filter((x): x is MediaItem => !!x);
-  const own = fresh.filter((x) => serverOf(x) === serverOf(title))[0] ?? fresh[0];
-  if (!own) return null;
   const ids: Record<string, string> = {};
   fresh.forEach((x) => { for (const k of Object.keys(x.providerIds)) if (!ids[k]) ids[k] = x.providerIds[k]; });
   const have = fresh.map(serverOf);
@@ -122,8 +156,7 @@ export async function reloadTitle(app: App, title: MediaItem): Promise<MediaItem
       : a instanceof PlexApi ? a.byGuids(Object.keys(ids).map((k) => `${k}://${ids[k]}`)) : Promise.resolve([] as MediaItem[]);
     return q.catch(() => [] as MediaItem[]);
   })));
-  const all = [own].concat(fresh.filter((x) => x !== own), found.filter((x) => family(x.type) === family(own.type)));
-  return mergeTitles(all).filter((g) => g.key === own.key || (g.versions ?? []).some((v) => v.key === own.key))[0] ?? own;
+  return { fresh, found };
 }
 
 // ── ?demo: fictional servers that answer after a short wait ─────────────────────────────────

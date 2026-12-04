@@ -13,7 +13,7 @@ import { prefillQuery, type MatchAction, type MatchCandidate } from "../api/matc
 import type { App } from "../app";
 import { BROWSER_BUILD } from "../buildTarget";
 import { artUrl } from "../demo";
-import { matchLeadFor, matchTargetsFor, runMatchFor, searchCandidates } from "../identify";
+import { matchLeadFor, matchTargetsFor, resolveMatchTargets, runMatchFor, searchCandidates } from "../identify";
 import { matchSummary, serverNames, type ServerResult } from "../matchPlan";
 import { applyFieldHints, fieldHints } from "../mobile/settingsNav";
 import { KIND_LABEL, type MediaItem } from "../model";
@@ -28,16 +28,28 @@ const withYear = (name: string, year?: number) => (year ? `${name} (${year})` : 
 
 /** Open the sheet for [action] on [title] (a merged card: every copy is in `versions`). */
 export function matchSheet(app: App, host: HTMLElement, title: MediaItem, action: MatchAction, done: (changed: boolean) => void): Sheet {
-  const targets = matchTargetsFor(title);
+  // the card's copies first; every server's copy once the lookup answers (a Continue Watching
+  // card knows only the one in progress) — searches and actions wait for the full set
+  let targets = matchTargetsFor(title);
   const subject = targets[0] ?? title; // an episode card acts on its show
-  const where = serverNames(targets) || KIND_LABEL[title.kind];
+  let where = serverNames(targets) || KIND_LABEL[title.kind];
   const name = withYear(subject.title, subject.year);
   let changed = false;
+  /** Re-draws the current stage once the full set is known (its "on Plex and Jellyfin" text). */
+  let rescope: (() => void) | null = null;
+  const full = resolveMatchTargets(app, title).then((t) => {
+    if (t.length) targets = t;
+    where = serverNames(targets) || KIND_LABEL[title.kind];
+    const sub = sheet.el.querySelector(".sheet-sub");
+    if (sub) sub.textContent = `${name} · on ${where}`;
+    if (rescope) rescope();
+    return targets;
+  }, () => targets);
   const sheet = sideSheet(host, { title: TITLES[action], subtitle: `${name} · on ${where}`, width: 900, onClose: () => done(changed) }, (body, focus, close) => {
     const handlers = new Map<HTMLElement, () => void>();
     let busy = false;
     const on = (el: HTMLElement, fn: () => void) => { handlers.set(el, fn); return el; };
-    const reset = () => { handlers.clear(); while (body.firstChild) body.removeChild(body.firstChild); body.scrollTop = 0; };
+    const reset = () => { rescope = null; handlers.clear(); while (body.firstChild) body.removeChild(body.firstChild); body.scrollTop = 0; };
 
     // ── results (every action ends here) ──
     function showResults(results: ServerResult[]): void {
@@ -60,8 +72,10 @@ export function matchSheet(app: App, host: HTMLElement, title: MediaItem, action
       if (busy) return;
       busy = true;
       reset();
-      body.appendChild(h("div", { class: "idf-status busy", text: `${RUNNING[action]} on ${where}…` }));
-      void runMatchFor(app, action, targets, chosen).then((results) => { busy = false; if (sheet.el.isConnected) showResults(results); });
+      const status = h("div", { class: "idf-status busy", text: `${RUNNING[action]} on ${where}…` });
+      body.appendChild(status);
+      rescope = () => { status.textContent = `${RUNNING[action]} on ${where}…`; };
+      void full.then((all) => runMatchFor(app, action, all, chosen)).then((results) => { busy = false; if (sheet.el.isConnected) showResults(results); });
     }
 
     // ── confirm (Identify: the picked candidate; Unmatch: what it clears) ──
@@ -75,10 +89,13 @@ export function matchSheet(app: App, host: HTMLElement, title: MediaItem, action
       const go = on(pillButton(c ? "Apply" : "Unmatch", "confirm", true), () => run(c ?? undefined));
       body.appendChild(h("div", { class: "sheet-actions end" }, cancel, go));
       focus.set(go);
+      // Unmatch opens at once: its text names every server once they're known
+      rescope = () => confirm(c);
     }
 
     // ── search (Identify) ──
-    const lead = matchLeadFor(app, targets);
+    // the lead server: from the full set once known (a Jellyfin copy leads: its candidates carry ids)
+    const searching = () => { const lead = matchLeadFor(app, targets); return lead ? `Searching on ${KIND_LABEL[lead.kind]}…` : ""; };
     let query = prefillQuery(subject.title, subject.year);
     let candidates: MatchCandidate[] = [];
     let status = "";
@@ -105,9 +122,16 @@ export function matchSheet(app: App, host: HTMLElement, title: MediaItem, action
     function search(): void {
       const mine = ++seq;
       candidates = [];
-      status = lead ? `Searching on ${KIND_LABEL[lead.kind]}…` : "";
+      status = searching();
       searchStage();
-      void searchCandidates(app, targets, query).then((r) => {
+      void full.then((all) => {
+        if (mine === seq && status !== searching()) {
+          status = searching();
+          const st = body.querySelector(".idf-status");
+          if (st) st.textContent = status;
+        }
+        return searchCandidates(app, all, query);
+      }).then((r) => {
         if (mine !== seq || !sheet.el.isConnected) return;
         candidates = r.candidates;
         status = r.error ?? (candidates.length ? "" : "No results. Try the title alone, another year, or an IMDb / TMDb id.");
