@@ -96,7 +96,7 @@ fun PhoneSheet(visible: Boolean, title: String, onDismiss: () -> Unit, content: 
                     .verticalScroll(rememberScrollState())
                     .padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 18.dp),
             ) {
-                Txt(title, PT.PaneTitle.copy(fontSize = 22.sp), Modifier.padding(bottom = 10.dp))
+                Txt(title, PT.PaneTitle.copy(fontSize = 22.sp), Modifier.padding(bottom = 10.dp), maxLines = 2)
                 content()
             }
         }
