@@ -158,6 +158,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 load()
             }
         }
+        // a match fixed (Identify / Refresh / Unmatch): the copies may merge or split now
+        viewModelScope.launch { graph.matchFixes.changes.collect { load() } }
         // Settings → Home (Up Next look-back / rewatching) changes what the servers return
         viewModelScope.launch {
             graph.settingsStore.state.map { it.home.nextUpMaxDays to it.home.nextUpRewatching }
@@ -180,6 +182,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         val s = servers ?: return
         if (s.isEmpty) { raw.value = Raw(complete = true); _state.update { it.copy(loading = false) }; return }
         loadJob?.cancel()
+        graph.matchFixes.prime() // which servers allow fixing matches (asked once per session)
         loadJob = viewModelScope.launch {
             _state.update { it.copy(loading = true) }
             val t0 = SystemClock.elapsedRealtime()

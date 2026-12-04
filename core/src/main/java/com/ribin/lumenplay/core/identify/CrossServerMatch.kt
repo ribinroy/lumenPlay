@@ -17,9 +17,9 @@ import kotlinx.coroutines.coroutineScope
  */
 class CrossServerMatch(private val services: (Server) -> MatchService?) {
 
-    /** Servers (of [targets]) whose user may change matches, asked in parallel. */
-    suspend fun editable(targets: List<MediaItem>): Set<Server> = coroutineScope {
-        targets.map { t -> async { t.server.takeIf { services(it)?.canEdit() == true } } }.awaitAll().filterNotNull().toSet()
+    /** Which of [servers] let the user change matches, asked in parallel. */
+    suspend fun editable(servers: Collection<Server>): Set<Server> = coroutineScope {
+        servers.distinct().map { s -> async { s.takeIf { services(it)?.canEdit() == true } } }.awaitAll().filterNotNull().toSet()
     }
 
     /** Candidates from the [MatchPlanner.lead] server for [query] (failure when none may edit). */

@@ -92,6 +92,9 @@ class AppGraph(context: Context) {
     /** Card menu "Mark as watched / unwatched" (Jellyfin / Emby) + the change feed screens patch from. */
     val watched = WatchedWrites(this)
 
+    /** Identify / Refresh / Unmatch on the servers + the change feed Home / Details reload from. */
+    val matchFixes = MatchFixes(this)
+
     /** Latest Home result (cache or network) — Details reads its merged versions from here. */
     val snapshot = MutableStateFlow<HomeSnapshot?>(null)
 

@@ -49,7 +49,7 @@ class CrossServerMatchTest {
         val j = FakeService(jf)
         val m = CrossServerMatch(listOf(p, j).associateBy { it.server }::get)
         val targets = listOf(pCopy, jCopy)
-        val editable = m.editable(targets)
+        val editable = m.editable(targets.map { it.server })
         assertEquals(setOf(plex, jf), editable)
 
         val out = m.run(MatchAction.IDENTIFY, targets, editable, cand(jf, "jf-result", ids))

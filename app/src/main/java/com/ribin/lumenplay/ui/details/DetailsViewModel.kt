@@ -11,7 +11,10 @@ import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.playback.VersionRanking
 import com.ribin.lumenplay.core.resume.CrossResume
 import com.ribin.lumenplay.core.resume.ResumeBook
+import com.ribin.lumenplay.data.MatchChange
 import com.ribin.lumenplay.data.TitleIndex
+import com.ribin.lumenplay.core.library.MergedTitle
+import com.ribin.lumenplay.core.library.TitleIdentity
 import com.ribin.lumenplay.core.library.LibrarySource
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
@@ -80,6 +83,8 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
     private var sources: List<LibrarySource> = emptyList()
     /** The user picked a version on this page (then loads never change the selection). */
     private var userPickedKey: String? = null
+    /** The last match fix of this title: Home's merge predates it, so its copies come from here. */
+    private var fixed: MatchChange? = null
 
     init {
         val known = graph.snapshot.value?.find("$serverKey:$itemId") ?: TitleIndex.find("$serverKey:$itemId")
@@ -89,6 +94,15 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
             _state.update { it.copy(versions = versions, selected = defaultIndex(versions)) }
         }
         viewModelScope.launch { load() }
+        graph.matchFixes.prime()
+        // a match fixed here or from a card menu: re-read the title and find its copies afresh
+        viewModelScope.launch {
+            graph.matchFixes.changes.collect { c ->
+                if (_state.value.versions.none(c::touches)) return@collect
+                fixed = c
+                load()
+            }
+        }
         // a watched state written from a card menu (an episode card here): the row updates in place
         viewModelScope.launch {
             graph.watched.changes.collect { c ->
@@ -140,7 +154,8 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
         val detail = src.details(itemId).getOrNull()
         if (detail == null) { _state.update { it.copy(loading = false, error = it.versions.isEmpty(), writable = writable) }; return }
         val cached = _state.value.versions.firstOrNull()
-        val merged = graph.snapshot.value?.find(detail.key) ?: TitleIndex.find(detail.key)
+        val merged = fixed?.let { c -> MergedTitle(detail, listOf(detail) + c.refreshed.filter { it.key != detail.key && TitleIdentity.same(detail, it) }) }
+            ?: graph.snapshot.value?.find(detail.key) ?: TitleIndex.find(detail.key)
         // keep any list-only fields the details response lacks (e.g. folded show art)
         val primary = detail.copy(
             poster = detail.poster ?: cached?.poster,
