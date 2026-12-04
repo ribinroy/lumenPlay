@@ -1,6 +1,7 @@
 /**
  * The card menu's Mark as watched / unwatched: Jellyfin / Emby only (POST / DELETE
- * /Users/{uid}/PlayedItems/{id}); Plex stays read-only (GET only), as in the Android app. In
+ * /Users/{uid}/PlayedItems/{id}). Plex watched / progress sync isn't turned on yet (a separate
+ * decision: /:/scrobble, /:/timeline), so Plex has no Mark as watched. In
  * demo mode only the in-memory demo data changes.
  */
 import { JellyfinApi } from "./api/jellyfin";
@@ -8,7 +9,7 @@ import type { App } from "./app";
 import { demoSetWatched } from "./demo";
 import type { MediaItem, ServerKind } from "./model";
 
-/** Servers whose watched state the app may write: Jellyfin / Emby. Plex stays read-only (GET only). */
+/** Servers whose watched state the app writes: Jellyfin / Emby (Plex watched sync isn't on yet). */
 export function canWrite(kind: ServerKind): boolean { return kind !== "plex"; }
 
 /** Write [played] for [item] to its server. True = done (the caller refreshes its rows). */

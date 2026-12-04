@@ -161,9 +161,8 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
     if (!uri) { setPlex({ t: "error", message: "Signed in, but no Plex server answered.", retry: true, blocked: BROWSER_BUILD ? plexBlocked(c.uris) : null }); return; }
     const userName = await plex.accountName(app.identity, plexToken);
     if (run !== plexRun) return;
-    // read-only: nothing is ever written to the user's Plex server
     app.store.save({ kind: "plex", baseUrl: uri, token: c.token || plexToken, machineId: c.machineId, serverName: c.name, userName, accountToken: plexToken });
-    setPlex({ t: "success", user: userName, detail: `${c.name} · read-only` });
+    setPlex({ t: "success", user: userName, detail: c.name });
   }
 
   function plexCancel(): void { plexRun++; plexState = { t: "idle" }; }

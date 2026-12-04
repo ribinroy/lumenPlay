@@ -1,7 +1,7 @@
 /**
  * What the player needs from a signed-in server, whichever it is (Plex, Jellyfin, Emby): the
  * playback URLs, the extras (chapters, previews, skip markers), the next episode, the end of a
- * transcode, and — Jellyfin / Emby only — progress reports (Plex stays read-only: no [report]).
+ * transcode, and — Jellyfin / Emby only — progress reports (none to Plex yet: no [report]).
  */
 import type { Chapter } from "../chapters";
 import type { MediaItem, ServerKind } from "../model";
@@ -36,6 +36,6 @@ export interface MediaServerApi {
   /** [seasonId]: from [playbackExtras] where the server gives it (Plex). */
   nextEpisode(ep: MediaItem, seasonId?: string): Promise<MediaItem | null>;
   thumbSource(): ThumbSource;
-  /** Progress reports (Jellyfin / Emby); absent on Plex, which stays read-only. Never throws. */
+  /** Progress reports (Jellyfin / Emby); absent on Plex (no progress sync to Plex yet). Never throws. */
   report?(event: ReportEvent, item: MediaItem, positionMs: number, paused: boolean, session: string, method: PlayMethod, keepalive?: boolean): Promise<void>;
 }

@@ -1,7 +1,7 @@
 /**
  * Plex: PIN sign-in at plex.tv/link, server discovery, Home rows and direct-play URLs.
- * READ-ONLY, like the Android app: only GET requests ever reach the user's Plex server
- * (no timeline / scrobble writes) — Plex keeps its own resume points.
+ * Playback never writes to Plex (no timeline / scrobble yet — Plex keeps its own resume points);
+ * the only writes are Identify / Refresh metadata / Unmatch (api/plexMatch.ts), when asked.
  */
 import { ultraBlurList } from "../ambientHints";
 import { json, qs, request } from "../http";
@@ -97,7 +97,7 @@ export async function accountName(id: Identity, accountToken: string): Promise<s
   } catch { return "Plex user"; }
 }
 
-/** A signed-in Plex server (GET only). */
+/** A signed-in Plex server (browsing and playback: GETs). */
 export class PlexApi implements MediaServerApi {
   readonly kind = "plex" as const;
   constructor(readonly cfg: PlexConfig, private id: Identity) {}
@@ -141,7 +141,7 @@ export class PlexApi implements MediaServerApi {
     return this.items(await this.get(`/library/metadata/${show.id}/allLeaves`, { includeGuids: 1 }));
   }
 
-  // ── Movies / Shows grids, Search (read-only GETs) ──
+  // ── Movies / Shows grids, Search (GETs) ──
 
   /** GET /library/sections → movie / show libraries. */
   async libraries(): Promise<Library[]> {
@@ -196,7 +196,7 @@ export class PlexApi implements MediaServerApi {
     return (await this.libraryItems(ref.sectionId, 0, 100, "originallyAvailableAt:desc", { [role]: ref.id })).items;
   }
 
-  // ── Home rows: collections, Watchlist matching, Up Next follow-ups (read-only GETs) ──
+  // ── Home rows: collections, Watchlist matching, Up Next follow-ups (GETs) ──
 
   /** GET /library/metadata/{id}/children → a show's seasons, a season's episodes. */
   async children(id: string): Promise<MediaItem[]> {

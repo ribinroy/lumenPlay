@@ -33,6 +33,7 @@ import { detailsScreen } from "./details";
 import { playItem } from "./playItem";
 import { settingsScreen } from "./settings";
 import { openTab } from "./tabs";
+import { primeMatchCaps } from "../identify";
 
 // Geometry (px = dp × 2), HomeScreen.kt / Rail.kt
 const EDGE = 96;            // Grid.EdgeX: content left edge / carousel anchor
@@ -373,6 +374,8 @@ export function homeScreen(app: App): Screen {
       play: (target, startMs) => { void play(target, startMs); },
       details: () => open(it.item),
       changed: () => { void load(true); },
+      // Identify / Refresh / Unmatch: the rows load again, so the title's copies merge (or split)
+      matched: () => { void load(true); },
       closed: () => { menu = null; },
       say,
     });
@@ -385,6 +388,7 @@ export function homeScreen(app: App): Screen {
     enter() {
       // first show: load; back from the player / settings: refresh resume points, keep focus
       void load(!first || rows.length > 0);
+      void primeMatchCaps(app); // may this user Identify titles (card menu)? asked once per session
     },
     longPress: (c: HTMLElement) => openMenu(c),
     action(a: Action, repeat: boolean) {

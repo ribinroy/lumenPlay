@@ -275,7 +275,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     if (thumbs) { thumbs.onLoad = () => paintPreview(); thumbs.request(positionMs()); }
   }
 
-  /** Episodes: the next one (GETs; Plex stays read-only). Movies have none. */
+  /** Episodes: the next one (GETs). Movies have none. */
   function lookUpNext(seasonId: string | undefined): void {
     if (item.type !== "episode" || !api) return;
     api.nextEpisode(item, seasonId).then((n) => { if (!destroyed) nextEp = n; }, () => undefined);

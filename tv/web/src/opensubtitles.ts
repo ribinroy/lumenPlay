@@ -1,7 +1,6 @@
 /**
  * On-demand subtitles via the OpenSubtitles.com REST API (Android: core/subtitles/OpenSubtitles.kt
- * + data/OnlineSubtitles.kt). Talks to OpenSubtitles only, never to Plex / Jellyfin (Plex stays
- * read-only). api.opensubtitles.com and its file host answer cross-origin requests (also from
+ * + data/OnlineSubtitles.kt). Talks to OpenSubtitles only, never to Plex / Jellyfin. api.opensubtitles.com and its file host answer cross-origin requests (also from
  * the packaged app's file:// origin, checked on webOS 6).
  *
  * The key: a key entered in Settings → Subtitles wins, else the one built into this package

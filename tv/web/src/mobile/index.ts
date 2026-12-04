@@ -29,6 +29,7 @@ import "../styles/mobile/details.css";
 import "../styles/mobile/collection.css";
 import "./keyboard"; import "../styles/mobile/onboarding.css"; import "../styles/mobile/settings.css"; // first run, Settings, phone keyboards
 import "../styles/mobile/player.css";
+import "../styles/mobile/identify.css";
 
 const html = document.documentElement;
 

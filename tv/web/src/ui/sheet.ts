@@ -103,7 +103,7 @@ export function pillButton(text: string, row: string, primary = false): HTMLElem
 }
 
 /** A text field of a sheet (BasicTextField look): OK opens the TV keyboard. */
-function textField(placeholder: string, row: string, secret = false, value = ""): { wrap: HTMLElement; input: HTMLInputElement } {
+export function textField(placeholder: string, row: string, secret = false, value = ""): { wrap: HTMLElement; input: HTMLInputElement } {
   const input = h("input", { type: secret ? "password" : "text", placeholder, autocomplete: "off", autocapitalize: "off", spellcheck: "false" }) as HTMLInputElement;
   input.value = value;
   const wrap = h("label", { class: "sheet-field", "data-row": row }, input);
@@ -114,7 +114,7 @@ function textField(placeholder: string, row: string, secret = false, value = "")
  * Keys typed into a sheet's <input> arrive here first: Enter moves to the next field (the last
  * one submits), Up / Down leave the field, Back closes the keyboard.
  */
-function wireFields(el: HTMLElement, inputs: HTMLInputElement[], focus: Focus, submit: () => void): void {
+export function wireFields(el: HTMLElement, inputs: HTMLInputElement[], focus: Focus, submit: () => void): void {
   el.addEventListener("keydown", (e) => {
     const input = document.activeElement;
     if (!(input instanceof HTMLInputElement)) return;

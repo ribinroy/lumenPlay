@@ -10,7 +10,7 @@ const movie: MediaItem = {
   providerIds: {}, positionMs: 754_000, durationMs: 6_000_000,
 } as MediaItem;
 
-/** A server that logs what the player asks of it; [reports] = false: Plex (read-only). */
+/** A server that logs what the player asks of it; [reports] = false: Plex (no progress sync yet). */
 function fakeApi(kind: "jellyfin" | "plex" = "jellyfin", direct: string | null = "http://srv/direct") {
   const log: string[] = [];
   const api: MediaServerApi = {
@@ -137,7 +137,7 @@ describe("Playback session", () => {
     expect(log).toEqual([]);
   });
 
-  it("Plex: no reports at all (read-only), but its transcode is still ended", () => {
+  it("Plex: no reports at all (no progress sync yet), but its transcode is still ended", () => {
     const { api, log } = fakeApi("plex", null);
     const t = session({ api });
     t.s.open();
