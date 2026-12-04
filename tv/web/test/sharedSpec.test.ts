@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { LibraryPager, listStream } from "../src/browse";
 import { dedupe, mergeByRelease, mergeContinue, mergeInOrder, mergeRecent, mergeUpNext, ROW_LIMIT } from "../src/library";
 import type { MediaInfo, MediaItem, MediaType, ServerKind } from "../src/model";
-import { pickVersion, resumable, seekStepMs, startDecision, stopState, versionScore } from "../src/policies";
+import { finished, pickVersion, plexState, resumable, seekStepMs, startDecision, stopState, versionScore } from "../src/policies";
 import type { ResumeMode } from "../src/prefs";
 import { externalIds, jellyfinProviderIds, plexGuidIds } from "../src/providerIds";
 import { mergeTitles, normalizeTitle, sameTitle, titleYearKey } from "../src/titleIdentity";
@@ -24,13 +24,13 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["home-rows", "provider-ids", "resume", "seek-ramp", "title-identity", "title-normalisation", "tracks", "version-ranking"];
+const TOPICS = ["home-rows", "progress-sync", "provider-ids", "resume", "seek-ramp", "title-identity", "title-normalisation", "tracks", "version-ranking"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
  * the Android branch with `git show <branch>:spec/cases/identify.json`).
  */
-const PENDING = ["identify", "progress-sync"];
+const PENDING = ["identify"];
 const pendingFile = (topic: string): string => process.env[`LP_SPEC_${topic.toUpperCase()}`] || join(DIR, `${topic}.json`);
 const has = (topic: string): boolean => existsSync(pendingFile(topic));
 
@@ -105,6 +105,12 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     for (const k of c.resumable) it(`resumable ${k.savedMs} of ${k.durationMs}`, () => expect(resumable(k.savedMs, k.durationMs)).toBe(k.expect));
     for (const k of c.start) it(`start: ${k.name}`, () => expect(startDecision(k.requestedMs, k.savedMs, k.durationMs, k.mode as ResumeMode)).toEqual(k.expect));
     for (const k of c.record) it(`record ${k.positionMs} of ${k.durationMs}${k.ended ? " (ended)" : ""}`, () => expect(stopState(k.positionMs, k.durationMs, k.ended)).toEqual(k.expect));
+  });
+
+  describe("progress-sync", () => {
+    const c = load("progress-sync");
+    for (const k of c.plexState) it(`plexState ${k.event} paused=${k.paused} buffering=${k.buffering}`, () => expect(plexState(k.event, k.paused, k.buffering)).toBe(k.expect));
+    for (const k of c.finished) it(`finished ${k.positionMs} of ${k.durationMs}`, () => expect(finished(k.positionMs, k.durationMs)).toBe(k.expect));
   });
 
   describe("tracks", () => {

@@ -1,11 +1,13 @@
 /**
  * Playback policies ported from :core (PlaybackPolicies.kt ResumePolicy / SeekRamp,
- * ResumeBook.record, VersionRanking.kt). Pure; spec/cases/resume.json, seek-ramp.json and
- * version-ranking.json bind them to Android.
+ * ResumeBook.record, VersionRanking.kt, ProgressReports.kt ProgressSync). Pure;
+ * spec/cases/resume.json, seek-ramp.json, version-ranking.json and progress-sync.json bind them
+ * to Android.
  */
 import type { MediaInfo, MediaItem, ServerSubtitle } from "./model";
 import { isImageCodec } from "./trackPicker";
 import type { ResumeMode } from "./prefs";
+import type { ReportEvent } from "./api/server";
 
 // ── resume ──────────────────────────────────────────────────────────────────────────────
 
@@ -43,9 +45,28 @@ export function startDecision(requestedMs: number, savedMs: number, durationMs: 
 
 /** ResumeBook.record: what a stop at [positionMs] leaves behind (finished → position 0). */
 export function stopState(positionMs: number, durationMs: number | null | undefined, ended: boolean): { finished: boolean; positionMs: number } {
-  const d = durationMs != null && durationMs > 0 ? durationMs : null;
-  const finished = ended || (d !== null && positionMs >= d * FINISHED_FRACTION);
-  return { finished, positionMs: finished || positionMs < MIN_POSITION_MS ? 0 : positionMs };
+  const done = ended || finished(positionMs, durationMs);
+  return { finished: done, positionMs: done || positionMs < MIN_POSITION_MS ? 0 : positionMs };
+}
+
+// ── progress sync (ProgressSync in ProgressReports.kt; spec/cases/progress-sync.json) ───────
+
+/** Plex `/:/timeline` `state` values. */
+export type PlexTimelineState = "playing" | "paused" | "buffering" | "stopped";
+
+/**
+ * ProgressSync.plexState: a stop is "stopped"; else "buffering" (waiting for data while meant to
+ * play), "paused" or "playing".
+ */
+export function plexState(event: ReportEvent, paused: boolean, buffering = false): PlexTimelineState {
+  if (event === "stop") return "stopped";
+  if (buffering) return "buffering";
+  return paused ? "paused" : "playing";
+}
+
+/** ProgressSync.finished: a stop at ≥ 90 % of a known runtime finishes the title (Plex: scrobble). */
+export function finished(positionMs: number, durationMs: number | null | undefined): boolean {
+  return durationMs != null && durationMs > 0 && positionMs >= durationMs * FINISHED_FRACTION;
 }
 
 // ── held seek ───────────────────────────────────────────────────────────────────────────

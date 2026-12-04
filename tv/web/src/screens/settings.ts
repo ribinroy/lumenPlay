@@ -518,7 +518,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
       info("Libraries", !hl || hl.checking ? null : hl.libraries != null ? `${hl.libraries} ${hl.libraries === 1 ? "library" : "libraries"}` : "Unavailable"));
     const sync = settings().syncProgress;
     card.appendChild(h("div", { class: "srv-access" }, h("span", { class: "srv-info-label", text: "Access" }),
-      k === "plex" ? badge("Progress not synced", "muted") : sync ? badge("Progress syncs", "on") : badge("Sync off", "muted")));
+      sync ? badge("Progress syncs", "on") : badge("Sync off", "muted")));
     const hidden = settings().hidden ?? [];
     const shown = hidden.indexOf(k) < 0;
     const others = servers().filter((s) => s.kind !== k && hidden.indexOf(s.kind) < 0).length;
@@ -532,9 +532,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
       render(0, "show", true);
     });
     card.appendChild(show);
-    card.appendChild(h("div", { class: "srv-note2", text: k === "plex"
-      ? "LumenPlay reads this library and its resume points but never writes to it — progress and “watched” stay as Plex has them."
-      : sync ? `Playback progress and watched state sync back to ${KIND_LABEL[k]} as you watch.` : `Progress sync is off — ${KIND_LABEL[k]} keeps its own resume points.` }));
+    card.appendChild(h("div", { class: "srv-note2", text: sync ? `Playback progress and watched state sync back to ${KIND_LABEL[k]} as you watch.` : `Progress sync is off — ${KIND_LABEL[k]} keeps its own resume points.` }));
     card.appendChild(h("div", { class: "grow" }));
     const change = pillButton("Change server", "actions");
     const outId = "signout";

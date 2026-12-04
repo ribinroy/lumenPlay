@@ -149,12 +149,12 @@ describe("card menu entries and who sees them", () => {
   it("menuOptions: the three match entries for movies / shows when allowed, never on episodes", () => {
     const it = (o: Partial<MediaItem>): MediaItem => ({ key: "k", kind: "plex", serverId: "s", serverName: "S", id: "1", type: "movie", title: "T", providerIds: {}, ...o });
     const ids = (x: MediaItem, place: "home" | "grid" | "episodes", m: boolean) => menuOptions(x, place, m).map((o) => o.id);
-    expect(ids(it({}), "grid", true)).toEqual(["play", "details", "identify", "refresh", "unmatch"]);
-    expect(ids(it({ type: "show" }), "grid", true)).toEqual(["details", "identify", "refresh", "unmatch"]);
-    expect(ids(it({ type: "episode" }), "home", true)).toEqual(["play", "details"]); // no show id
-    expect(ids(it({ type: "episode", seriesId: "9" }), "home", true)).toEqual(["play", "details", "identify", "refresh", "unmatch"]);
-    expect(ids(it({ type: "episode" }), "episodes", true)).toEqual(["play"]);
-    expect(ids(it({}), "grid", false)).toEqual(["play", "details"]);
+    expect(ids(it({}), "grid", true)).toEqual(["play", "details", "watched", "identify", "refresh", "unmatch"]);
+    expect(ids(it({ type: "show" }), "grid", true)).toEqual(["details", "watched", "identify", "refresh", "unmatch"]);
+    expect(ids(it({ type: "episode" }), "home", true)).toEqual(["play", "details", "watched"]); // no show id
+    expect(ids(it({ type: "episode", seriesId: "9" }), "home", true)).toEqual(["play", "details", "watched", "identify", "refresh", "unmatch"]);
+    expect(ids(it({ type: "episode" }), "episodes", true)).toEqual(["play", "watched"]);
+    expect(ids(it({}), "grid", false)).toEqual(["play", "details", "watched"]);
   });
 
   afterEach(() => { vi.unstubAllGlobals(); resetMatchCaps(); });
