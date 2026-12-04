@@ -91,8 +91,8 @@ screens (a few hundred KB of code); nothing in the phone layout runs on a TV.
   tech chips, overview, progress, the TV buttons (Play / Resume · time left, From start, the
   read-only hint), version chips, episodes as TV cards, cast faces.
 - **Player:** the TV's PlayerViewModel (direct play / stream / transcode with fallbacks, resume,
-  Jellyfin / Emby progress reports, Plex read-only, tracks, sleep) and video layer, under the TV
-  OSD adapted to touch: title block (source, title, subtitle) with Back, clock · "ends at", the
+  progress reports to every server — Plex timeline, Jellyfin / Emby sessions — tracks, sleep)
+  and video layer, under the TV OSD adapted to touch: title block (source, title, subtitle) with Back, clock · "ends at", the
   dark glass control panel rising from the bottom — chaptered scrubber (drag / tap), times, the
   Audio / Subtitles / Sleep chips, Fit / Fill, the "Playing from … · Direct Play · 4K HEVC" line —
   and −10 / play-pause / +30 in the middle of the picture. Double-tap left / right skips; **pinch
@@ -152,8 +152,8 @@ builds; landscape, the 960×540 canvas scaled to the screen). The phone layout: 
 
 ## Open questions for the user
 
-1. **Plex progress on the phone:** LumenPlay keeps Plex read-only, so a movie paused on the phone
-   resumes on the phone but Plex (and the TV) won't know. Opt-in Plex timeline / scrobble writes?
+1. ~~**Plex progress on the phone**~~ — answered 2026-12-04: Plex progress / watched sync is on
+   (timeline + scrobble, Settings → Servers "Sync progress & watched"), so Plex and the TV know.
 2. **Distribution:** the same APK serves phones; is GitHub Releases enough, or Play Store / F-Droid
    later (needs a privacy policy and the leanback / touchscreen declarations reviewed)?
 3. **Minimum Android:** API 28 like the TV build; fine for your phones?

@@ -261,13 +261,28 @@ class HomeRepository(
     suspend fun matchTargetsOf(title: MergedTitle, sources: List<LibrarySource>): List<MediaItem> {
         val targets = MatchPlanner.targets(title.versions)
         val first = targets.firstOrNull() ?: return emptyList()
-        val full = if (!first.ids.isEmpty) first else {
-            val src = sources.firstOrNull { it.server == first.server }
-            src?.let { s -> withTimeoutOrNull(perCallTimeoutMs) { s.details(first.id) }?.getOrNull() }
-                ?.takeIf { it.type == first.type } ?: first
-        }
+        val full = withIds(first, sources)
         val known = MergedTitle(full, listOf(full) + targets.drop(1))
         return MatchPlanner.targets(versionsOf(full, known, sources))
+    }
+
+    /**
+     * [item] (a movie, show or episode) on every server that has it, one copy per server,
+     * [item] itself first — what "Mark as watched / unwatched" acts on. A card carries only the
+     * copies its row knew, so [known] (what Home merged) is completed the way Details finds its
+     * versions: [item] read in full when it has no provider ids, then [versionsOf].
+     */
+    suspend fun copiesOf(item: MediaItem, known: MergedTitle?, sources: List<LibrarySource>): List<MediaItem> {
+        val full = withIds(item, sources)
+        val others = versionsOf(full, known, sources).filter { it.type == item.type && it.server != item.server }
+        return (listOf(item) + others).distinctBy { it.server }
+    }
+
+    /** [item], read in full from its server when it has no provider ids (row items often lack them). */
+    private suspend fun withIds(item: MediaItem, sources: List<LibrarySource>): MediaItem {
+        if (!item.ids.isEmpty) return item
+        val src = sources.firstOrNull { it.server == item.server } ?: return item
+        return withTimeoutOrNull(perCallTimeoutMs) { src.details(item.id) }?.getOrNull()?.takeIf { it.type == item.type } ?: item
     }
 
     /**

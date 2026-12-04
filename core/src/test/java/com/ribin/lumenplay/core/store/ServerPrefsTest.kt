@@ -48,6 +48,8 @@ class ServerPrefsTest {
             PlexConfig("https://192-168-0-5.abc.plex.direct:32400", "P", "m1", "Den", SignedInUser("Ribin", "https://plex.tv/a.png")),
             s.plex,
         )
+        // older releases stored plex_can_write = false (Plex was read-only): Plex syncs now
+        assertTrue(s.plex!!.capabilities.canWrite)
         assertEquals(JellyfinConfig("http://192.168.0.6:8096", "J", "u1", "Anna", "s1", "Media", "tag1"), s.jellyfin)
         assertEquals(EmbyConfig("http://192.168.0.7:8096", "E", "u2", "Ben", "s2", "Attic", null), s.emby)
         assertEquals(setOf(ServerKind.JELLYFIN), s.hidden)

@@ -104,6 +104,11 @@ Saved 2026-11-28, cleaned 2026-12-01 (done items removed). Order is the suggeste
      for Fix Match). Remove/relax `PlexReadOnlyGuard` (core + web), the "Plex is read-only" texts in
      Details and Settings → Servers, and the README/CLAUDE.md wording. Follow-up to decide
      separately: turn on Plex progress / watched sync (`/:/timeline`, scrobble), which this unlocks.
+     *Done 2026-12-04 (branch `feat/plex-progress-sync`, Android + web):* `/:/timeline` reports
+     (playing / buffering / paused / stopped) through the same ProgressReporter queue as Jellyfin, a
+     scrobble at a stop past 90 %, card-menu Mark as watched / unwatched (`/:/scrobble`,
+     `/:/unscrobble`) on every server that has the title, one "Sync progress & watched" setting;
+     shared cases in `spec/cases/progress-sync.json`. Still to check against the real Plex server.
    - **Where:** a "⋯ More" menu on Details, and the card long-press menu (Home, Browse, Search).
      Same on TV, phone, web TV and web mobile.
    - **Actions:**

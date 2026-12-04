@@ -14,7 +14,7 @@ import { onAServer } from "../library";
 import { asWatched, type MediaItem } from "../model";
 import type { Action } from "../platform";
 import { cardTitle, sub } from "../screens/home";
-import { canWrite, setWatched } from "../watched";
+import { setWatched } from "../watched";
 import type { MatchAction } from "../api/match";
 import { matchTargets } from "../matchPlan";
 import { canMatchTitle, primeMatchCaps } from "../identify";
@@ -39,8 +39,8 @@ export type MenuPlace = "home" | "grid" | "episodes";
  * The menu's entries (HomeScreen.kt / BrowseScreen.kt `menuFor`):
  * - Resume (in progress, not watched) or Play; Play from start when resumable;
  * - Details;
- * - Jellyfin / Emby: Mark as watched / Mark as unwatched (POST / DELETE PlayedItems); Plex
- *   watched sync isn't turned on yet, so Plex cards have no watched entry.
+ * - Mark as watched / Mark as unwatched (Plex scrobble / unscrobble, Jellyfin / Emby PlayedItems),
+ *   written to every server that has the title (watched.ts).
  * - [match] (movies and shows the user may change on a server — Jellyfin / Emby admin, Plex
  *   owner; an episode card acts on its show): Identify…, Refresh metadata, Unmatch (TODO item 8;
  *   not on Details' episode cards).
@@ -57,7 +57,7 @@ export function menuOptions(item: MediaItem, place: MenuPlace, match = false): M
     if (resumable) out.push({ id: "start", label: "Play from start", enabled: true });
   }
   if (place !== "episodes") out.push({ id: "details", label: "Details", enabled: true });
-  if (canWrite(item.kind) && (item.type === "movie" || item.type === "episode" || item.type === "show")) {
+  if (item.type === "movie" || item.type === "episode" || item.type === "show") {
     out.push(isWatched(item) ? { id: "unwatched", label: "Mark as unwatched", enabled: true } : { id: "watched", label: "Mark as watched", enabled: true });
   }
   if (match && place !== "episodes" && matchTargets([item]).length > 0) out.push(...MATCH_OPTIONS);

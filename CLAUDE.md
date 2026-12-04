@@ -27,6 +27,9 @@ in LumenPlay instead of the Plex / Jellyfin apps.
   merge, progress sync in their own module) so a later web app for webOS/Tizen can reuse it
   (e.g. via Kotlin Multiplatform → JS) without a rewrite.
 - **No "Plex"/"Jellyfin" in the app name/branding** (trademarks).
+- **Plex is not read-only** (2026-12-04): progress / watched sync goes to Plex like Jellyfin / Emby
+  (one Settings → Servers "Sync progress & watched" switch), Mark as watched and Identify act on
+  every server that has the title. Tests use MockWebServer / fetch fakes — never the user's servers.
 
 ## Planned architecture
 - **Core module (UI-free):** Plex client + PIN auth + server discovery; Jellyfin client + Quick

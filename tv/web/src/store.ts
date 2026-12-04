@@ -13,7 +13,7 @@ export interface JellyfinLikeConfig { kind: "jellyfin" | "emby"; baseUrl: string
 export type ServerConfig = PlexConfig | JellyfinLikeConfig;
 
 export interface Settings {
-  /** Report progress / watched back to Jellyfin and Emby (no progress sync to Plex yet). */
+  /** Report progress / watched back to Plex, Jellyfin and Emby (Settings → Sync progress). */
   syncProgress: boolean;
   /** Settings → Display → Card size (Android's CardSize: s · m · l · xl · xxl). */
   cardSize?: string;

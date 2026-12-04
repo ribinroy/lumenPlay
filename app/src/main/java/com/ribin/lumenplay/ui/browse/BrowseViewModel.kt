@@ -151,7 +151,7 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         }
     }
 
-    /** Card menu "Mark as watched / unwatched" (Jellyfin / Emby); [onFailed] = the server refused it. */
+    /** Card menu "Mark as watched / unwatched" (every server that has the title); [onFailed] = the server refused it. */
     fun setWatched(item: MediaItem, played: Boolean, onFailed: () -> Unit) =
         graph.watched.request(item, played, onFailed)
 

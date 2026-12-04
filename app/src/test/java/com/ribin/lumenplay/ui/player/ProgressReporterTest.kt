@@ -1,6 +1,6 @@
 package com.ribin.lumenplay.ui.player
 
-import com.ribin.lumenplay.core.playback.JellyfinReporter
+import com.ribin.lumenplay.core.playback.ReportState
 import com.ribin.lumenplay.core.playback.PlayMethod
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -13,14 +13,14 @@ class ProgressReporterTest {
     /** Records each call; "started" can be held open to simulate a slow server. */
     private class FakeSink(val holdStarted: CompletableDeferred<Unit>? = null) : ProgressReporter.Sink {
         val calls = mutableListOf<String>()
-        override suspend fun started(s: JellyfinReporter.State): Result<Unit> {
+        override suspend fun started(s: ReportState): Result<Unit> {
             calls += "started:${s.positionMs}"
             holdStarted?.await()
             calls += "started-done"
             return Result.success(Unit)
         }
-        override suspend fun progress(s: JellyfinReporter.State): Result<Unit> { calls += "progress:${s.positionMs}"; return Result.success(Unit) }
-        override suspend fun stopped(s: JellyfinReporter.State): Result<Unit> { calls += "stopped:${s.positionMs}"; return Result.success(Unit) }
+        override suspend fun progress(s: ReportState): Result<Unit> { calls += "progress:${s.positionMs}"; return Result.success(Unit) }
+        override suspend fun stopped(s: ReportState): Result<Unit> { calls += "stopped:${s.positionMs}"; return Result.success(Unit) }
     }
 
     // Unconfined: the sender runs inline, so every call has been delivered when send returns
@@ -28,7 +28,7 @@ class ProgressReporterTest {
         ProgressReporter(CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), now).also { it.bind(sink) }
 
     private fun st(pos: Long, paused: Boolean = false) =
-        JellyfinReporter.State("item", "src", "sid", pos, paused, PlayMethod.DIRECT_PLAY, null, null)
+        ReportState("item", "src", "sid", pos, paused, PlayMethod.DIRECT_PLAY, null, null)
 
     @Test fun `stopped is reported once for onEnded then Up Next`() {
         val sink = FakeSink()

@@ -6,7 +6,6 @@ import com.ribin.lumenplay.core.library.Watchlist
 import com.ribin.lumenplay.core.library.WatchedEdit
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
-import com.ribin.lumenplay.core.model.ServerKind
 
 /**
  * Where a long-pressed card is:
@@ -35,9 +34,9 @@ data class MenuEntry(val id: MenuId, val label: String, val hint: String? = null
  * The card menu's entries — the same rules as the TV web app (`tv/web/src/ui/cardMenu.ts`):
  * - Resume (in progress, not watched) or Play; Play from start when resumable;
  * - Details (not on Details' own episode cards);
- * - Jellyfin / Emby: Mark as watched, or Mark as unwatched when the item is played / a show
- *   with no unwatched episodes left (movies, episodes and shows). Plex has no watched entry
- *   (Plex watched sync is not turned on).
+ * - Mark as watched, or Mark as unwatched when the item is played / a show with no unwatched
+ *   episodes left (movies, episodes and shows; Plex, Jellyfin and Emby) — written to every
+ *   server that has the title ([com.ribin.lumenplay.data.WatchedWrites]).
  * - Identify… · Refresh metadata · Unmatch for movies and shows, when [canFix] (a server that
  *   has the title lets the user change matches) — not on Details' own episode cards (Details
  *   has them under "More").
@@ -56,7 +55,7 @@ object CardMenuRules {
                 if (resumable) add(MenuEntry(MenuId.START, "Play from start"))
             }
             if (place != MenuPlace.EPISODES) add(MenuEntry(MenuId.DETAILS, "Details"))
-            if (item.server.kind != ServerKind.PLEX && canWrite && item.type in MARKABLE) {
+            if (canWrite && item.type in MARKABLE) {
                 add(
                     if (WatchedEdit.isWatched(item)) MenuEntry(MenuId.UNWATCHED, "Mark as unwatched")
                     else MenuEntry(MenuId.WATCHED, "Mark as watched"),

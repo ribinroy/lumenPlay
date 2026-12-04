@@ -347,30 +347,19 @@ class JellyfinPlaybackApi(
 
 /**
  * Jellyfin "now playing" reports (POST /Sessions/Playing, /Progress, /Stopped). Only created
- * when Settings → Jellyfin sync is on AND the server allows writes; failures are swallowed
- * (playback never depends on them). Plex has no reporter (Plex progress sync is not turned on).
+ * when Settings → Servers "Sync progress & watched" is on AND the server allows writes; failures are swallowed
+ * (playback never depends on them). Plex has its own: [PlexReporter].
  */
 class JellyfinReporter(
     private val identity: ClientIdentity,
     private val session: JellyfinSession,
     private val http: OkHttpClient = Http.client,
-) {
-    data class State(
-        val itemId: String,
-        val mediaSourceId: String,
-        val playSessionId: String,
-        val positionMs: Long,
-        val paused: Boolean,
-        val method: PlayMethod,
-        val audioIndex: Int?,
-        val subtitleIndex: Int?,
-    )
+) : PlaybackReporter {
+    override suspend fun started(s: ReportState) = post("Sessions/Playing", s)
+    override suspend fun progress(s: ReportState) = post("Sessions/Playing/Progress", s)
+    override suspend fun stopped(s: ReportState) = post("Sessions/Playing/Stopped", s)
 
-    suspend fun started(s: State) = post("Sessions/Playing", s)
-    suspend fun progress(s: State) = post("Sessions/Playing/Progress", s)
-    suspend fun stopped(s: State) = post("Sessions/Playing/Stopped", s)
-
-    private suspend fun post(path: String, s: State): Result<Unit> = runSuspendCatching {
+    private suspend fun post(path: String, s: ReportState): Result<Unit> = runSuspendCatching {
         val body = body(s).toString().toRequestBody("application/json".toMediaType())
         val req = Request.Builder()
             .url(session.baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments(path).build())
@@ -381,7 +370,7 @@ class JellyfinReporter(
     }.onFailure { CoreLog.w("JellyfinReporter", "POST $path failed", it) }
 
     companion object {
-        fun body(s: State): JsonObject = buildJsonObject {
+        fun body(s: ReportState): JsonObject = buildJsonObject {
             put("ItemId", s.itemId)
             put("MediaSourceId", s.mediaSourceId)
             put("PlaySessionId", s.playSessionId)

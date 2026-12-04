@@ -23,8 +23,8 @@ import java.io.File
 
 /**
  * Local resume memory on disk (`files/resume.json`, see core [ResumeBook]): what LumenPlay's
- * player last saw for each title. Never sent anywhere — Plex stays read-only; Jellyfin gets
- * its own progress reports separately (when its sync setting is on).
+ * player last saw for each title. Never sent anywhere itself — the servers get their own
+ * progress reports separately (when Settings → Servers "Sync progress & watched" is on).
  *
  * Reads are a [StateFlow] (Home / Details overlay it); writes are applied in memory at once
  * and persisted ~1.5 s later (atomic temp-file rename), or immediately via [flush].

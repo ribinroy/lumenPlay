@@ -9,7 +9,7 @@ Tizen, whose `<video>` handles MKV / multi-audio files poorly).
 ```
 tv/
 ├── web/             the app: TypeScript, no framework, Vite → one classic script + CSS (~60 KB)
-│   ├── src/api/     Plex (PIN) · Jellyfin / Emby (Quick Connect / password, progress sync)
+│   ├── src/api/     Plex (PIN) · Jellyfin / Emby (Quick Connect / password) · progress sync
 │   ├── src/library.ts   merged Home rows, de-duplicated by IMDb / TMDb / TVDb ids
 │   ├── src/homeLoad.ts  loads the enabled Home rows from every server, a few rows ahead at a time
 │   ├── src/screens/     first run · Home · player · Settings
@@ -124,8 +124,9 @@ generated artwork, so web and Android screenshots compare one to one.
   episode at its resume point (or from the start); Back cancels it. Next episode: Jellyfin /
   Emby `Shows/{id}/Episodes?StartItemId=…`, Plex the season's / show's children (GETs). Movies
   have none.
-- Progress / watched sync to Jellyfin and Emby (Settings toggle, default on). Plex is no longer
-  read-only (Identify / Fix Match writes to it), but its progress / watched sync isn't turned on yet.
+- Progress / watched sync to Plex (`/:/timeline`, scrobble at 90 %), Jellyfin and Emby (Settings
+  toggle, default on; failed reports are logged, never shown), and Mark as watched / unwatched on
+  every server that has the title.
 - Settings (Android's sections, values in web storage): Servers (a tab per server: account,
   address, libraries, access badge, Show in LumenPlay, change server / sign out; sync toggle),
   Home screen (switch rows on / off, hold OK to pick a row up and move it with ▲▼, Add row with the

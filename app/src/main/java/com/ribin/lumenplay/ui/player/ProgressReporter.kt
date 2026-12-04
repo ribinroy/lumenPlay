@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.ui.player
 
-import com.ribin.lumenplay.core.playback.JellyfinReporter
+import com.ribin.lumenplay.core.playback.PlaybackReporter
+import com.ribin.lumenplay.core.playback.ReportState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,7 +20,7 @@ object PlayerBackground {
 }
 
 /**
- * Jellyfin playback reports (Plex is never written to) for one player: the play session id and
+ * Playback reports to the title's server (Jellyfin / Emby sessions, Plex timeline) for one player: the play session id and
  * the started → progress → stopped bookkeeping.
  *
  *  - Calls go out one at a time, in the order they were made (one queue, one sender), so a
@@ -29,7 +30,7 @@ object PlayerBackground {
  *    session id, or progress while really playing again — e.g. replaying from the end)
  *    allows the next one.
  *
- * Pure Kotlin (no Android types): the caller builds each [JellyfinReporter.State] at the call
+ * Pure Kotlin (no Android types): the caller builds each [ReportState] at the call
  * (positions are read then, not when the request leaves).
  */
 class ProgressReporter(
@@ -38,14 +39,14 @@ class ProgressReporter(
 ) {
     /** Where the reports go (one per server). */
     interface Sink {
-        suspend fun started(s: JellyfinReporter.State): Result<Unit>
-        suspend fun progress(s: JellyfinReporter.State): Result<Unit>
-        suspend fun stopped(s: JellyfinReporter.State): Result<Unit>
+        suspend fun started(s: ReportState): Result<Unit>
+        suspend fun progress(s: ReportState): Result<Unit>
+        suspend fun stopped(s: ReportState): Result<Unit>
     }
 
     private var sink: Sink? = null
 
-    /** Reports are on (Jellyfin with reporting enabled and write access). */
+    /** Reports are on (sync enabled and the server takes writes). */
     val enabled: Boolean get() = sink != null
 
     var playSessionId: String = newSessionId()
@@ -89,19 +90,19 @@ class ProgressReporter(
     }
 
     /** First ready state of a run: "started" (once until [clearStarted] / [newSession]). */
-    fun start(st: JellyfinReporter.State?) {
+    fun start(st: ReportState?) {
         if (started) return
         started = true
         if (send(st) { s, v -> s.started(v) }) stopSent = false
     }
 
-    fun progress(st: JellyfinReporter.State?) {
+    fun progress(st: ReportState?) {
         // really playing again after a "stopped" (replay from the end): a new run
         if (send(st) { s, v -> s.progress(v) } && st?.paused == false) stopSent = false
     }
 
     /** "stopped" — at most once per run. */
-    fun stop(st: JellyfinReporter.State?) {
+    fun stop(st: ReportState?) {
         if (stopSent) return
         if (send(st) { s, v -> s.stopped(v) }) stopSent = true
     }
@@ -114,7 +115,7 @@ class ProgressReporter(
         queue.close()
     }
 
-    private fun send(st: JellyfinReporter.State?, call: suspend (Sink, JellyfinReporter.State) -> Result<Unit>): Boolean {
+    private fun send(st: ReportState?, call: suspend (Sink, ReportState) -> Result<Unit>): Boolean {
         val s = sink ?: return false
         val v = st ?: return false
         lastSentAt = clock()
@@ -124,11 +125,11 @@ class ProgressReporter(
     companion object {
         fun newSessionId() = UUID.randomUUID().toString().replace("-", "").take(20)
 
-        fun sinkOf(r: JellyfinReporter?): Sink? = r?.let {
+        fun sinkOf(r: PlaybackReporter?): Sink? = r?.let {
             object : Sink {
-                override suspend fun started(s: JellyfinReporter.State) = it.started(s)
-                override suspend fun progress(s: JellyfinReporter.State) = it.progress(s)
-                override suspend fun stopped(s: JellyfinReporter.State) = it.stopped(s)
+                override suspend fun started(s: ReportState) = it.started(s)
+                override suspend fun progress(s: ReportState) = it.progress(s)
+                override suspend fun stopped(s: ReportState) = it.stopped(s)
             }
         }
     }

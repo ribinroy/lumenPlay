@@ -10,7 +10,7 @@ const movie: MediaItem = {
   providerIds: {}, positionMs: 754_000, durationMs: 6_000_000,
 } as MediaItem;
 
-/** A server that logs what the player asks of it; [reports] = false: Plex (no progress sync yet). */
+/** A server that logs what the player asks of it (every kind reports: Plex too, since Plex sync). */
 function fakeApi(kind: "jellyfin" | "plex" = "jellyfin", direct: string | null = "http://srv/direct") {
   const log: string[] = [];
   const api: MediaServerApi = {
@@ -22,7 +22,7 @@ function fakeApi(kind: "jellyfin" | "plex" = "jellyfin", direct: string | null =
     nextEpisode: async () => null,
     thumbSource: () => ({ baseUrl: "http://srv", tokenParam: "t", token: "x" }),
   };
-  if (kind !== "plex") api.report = async (event, _item, pos, paused, session, method, keepalive) => { log.push(`${event} ${pos} ${paused ? "paused" : "playing"} ${session} ${method}${keepalive ? " keepalive" : ""}`); };
+  api.report = async (event, _item, pos, paused, session, method, keepalive) => { log.push(`${event} ${pos} ${paused ? "paused" : "playing"} ${session} ${method}${keepalive ? " keepalive" : ""}`); };
   return { api, log };
 }
 
@@ -137,15 +137,15 @@ describe("Playback session", () => {
     expect(log).toEqual([]);
   });
 
-  it("Plex: no reports at all (no progress sync yet), but its transcode is still ended", () => {
+  it("Plex: start / stop reports like the others, and its transcode is still ended", () => {
     const { api, log } = fakeApi("plex", null);
     const t = session({ api });
     t.s.open();
     expect(t.engineLog[0]).toBe("load http://srv/hls?session=S1&caps @754000");
     t.s.playing();
     t.s.destroy();
-    expect(log).toEqual(["stopTranscode S1"]);
-    expect(t.s.syncs).toBe(false);
+    expect(log).toEqual(["start 754000 playing S1 Transcode", "stop 754000 playing S1 Transcode keepalive", "stopTranscode S1"]);
+    expect(t.s.syncs).toBe(true);
   });
 });
 

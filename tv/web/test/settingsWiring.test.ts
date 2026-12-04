@@ -74,8 +74,8 @@ describe("player / server settings (accessors)", () => {
     expect(get(withPref(base, P.JELLYFIN_CONNECTION, "relay"), P.JELLYFIN_CONNECTION)).toBe("remote");
   });
 
-  it("the Jellyfin sync switch is Settings.syncProgress", () => {
-    expect(get({ syncProgress: false }, P.JELLYFIN_REPORT_PROGRESS)).toBe(false);
-    expect(withPref(base, P.JELLYFIN_REPORT_PROGRESS, false).syncProgress).toBe(false);
+  it("the sync switch (every server) is Settings.syncProgress", () => {
+    expect(get({ syncProgress: false }, P.REPORT_PROGRESS)).toBe(false);
+    expect(withPref(base, P.REPORT_PROGRESS, false).syncProgress).toBe(false);
   });
 });

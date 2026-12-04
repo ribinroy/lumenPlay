@@ -182,6 +182,35 @@ class HomeRepositoryTest {
         // nothing identifiable → nothing to do
         assertTrue(HomeRepository().matchTargetsOf(MergedTitle(item(plex, "c", MediaType.COLLECTION)), listOf(p, j)).isEmpty())
     }
+
+    @Test fun copiesOfAMovieCardFindsEveryServerOwnCopyFirst() = runTest {
+        // "Mark as watched" on a Plex card: the Jellyfin copy gets it too
+        val moviePlex = item(plex, "p", imdb = "tt9000101")
+        val movieJf = item(jf, "j", imdb = "tt9000101")
+        val j = object : LibrarySource by FakeSource(jf) {
+            override suspend fun findSame(item: MediaItem) = Result.success(listOf(movieJf))
+        }
+        assertEquals(listOf("p", "j"), HomeRepository().copiesOf(moviePlex, null, listOf(FakeSource(plex), j)).map { it.id })
+        // a copy Home already merged is reused, and one copy per server
+        assertEquals(listOf("p", "j"), HomeRepository().copiesOf(moviePlex, MergedTitle(moviePlex, listOf(moviePlex, movieJf)), listOf(FakeSource(plex), FakeSource(jf))).map { it.id })
+    }
+
+    @Test fun copiesOfAnEpisodeWithoutIdsReadsItAndKeepsTheType() = runTest {
+        val epCard = item(plex, "e1", MediaType.EPISODE, series = "Andor")
+        val epFull = item(plex, "e1", MediaType.EPISODE, series = "Andor", tvdb = "777")
+        val epJf = item(jf, "je", MediaType.EPISODE, series = "Andor", tvdb = "777")
+        val showJf = item(jf, "js", MediaType.SERIES, title = "Andor", tvdb = "777")
+        val p = object : LibrarySource by FakeSource(plex) {
+            override suspend fun details(id: String) = Result.success(epFull)
+        }
+        val j = object : LibrarySource by FakeSource(jf) {
+            override suspend fun findSame(item: MediaItem) = Result.success(listOf(showJf, epJf))
+        }
+        val copies = HomeRepository().copiesOf(epCard, null, listOf(p, j))
+        assertEquals(listOf("e1", "je"), copies.map { it.id })
+        // the lookup finds nothing → just the card's own copy
+        assertEquals(listOf("e1"), HomeRepository().copiesOf(epCard, null, listOf(FakeSource(plex), FakeSource(jf))).map { it.id })
+    }
 }
 
 /** Sources against a MockWebServer: real parsing, and proof that only GETs are sent. */

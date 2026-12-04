@@ -20,7 +20,7 @@ import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.ServerSession
 import com.ribin.lumenplay.core.playback.AudioTrack
 import com.ribin.lumenplay.core.playback.DeviceCaps
-import com.ribin.lumenplay.core.playback.JellyfinReporter
+import com.ribin.lumenplay.core.playback.ReportState
 import com.ribin.lumenplay.core.playback.PlaybackItem
 import com.ribin.lumenplay.core.playback.PlaybackRepository
 import com.ribin.lumenplay.core.playback.PlaybackSource
@@ -155,7 +155,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         caps = DeviceCapsProbe.get(getApplication())
         val identity = graph.identity()
         client = StreamHttp.client(s, identity, plexSessionId = { opener.plexStreamSession })
-        progress.bind(ProgressReporter.sinkOf(repo!!.reporter(s, enabled = settings.servers.jellyfinReportProgress && servers.config(s.server.kind)?.capabilities?.canWrite == true)))
+        progress.bind(ProgressReporter.sinkOf(repo!!.reporter(s, enabled = settings.servers.reportProgress && servers.config(s.server.kind)?.capabilities?.canWrite == true)))
         PlayerLog.i { "caps: video=${caps.video.values.map { "${it.codec}:${it.maxWidth}x${it.maxHeight}${if (it.tenBit) "/10b" else ""}" }} hdr=${caps.displayHdr} dv=${caps.dolbyVisionProfiles} audio=${caps.audioDecoders} pt=${caps.passthrough} ch=${caps.maxPcmChannels}" }
         loadItem(requestedItemId, requestedPos, resumeMode = settings.playback.resume)
     }
@@ -505,8 +505,12 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     private fun recordResume(ended: Boolean = false) =
         resume.record(item?.item, mediaPositionMs(), durationMs(), ended, failed = _ui.value.phase == PlayerPhase.ERROR)
 
-    /** What the next Jellyfin report says (null while nothing is open); built now, so positions are current. */
-    private fun reportState(): JellyfinReporter.State? = opener.report(progress.playSessionId, mediaPositionMs(), paused = player?.isPlaying != true)
+    /** What the next progress report says (null while nothing is open); built now, so positions are current. */
+    private fun reportState(): ReportState? = opener.report(
+        progress.playSessionId, mediaPositionMs(), paused = player?.isPlaying != true,
+        // waiting for data while meant to play (Plex shows "buffering"; Jellyfin ignores it)
+        buffering = player?.let { it.playWhenReady && it.playbackState == Player.STATE_BUFFERING } == true,
+    )
 
     // ── lifecycle ─────────────────────────────────────────────────────────────────────
 
@@ -571,7 +575,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             opener.switchedServer()
             session = s2
             client = StreamHttp.client(s2, graph.identity(), plexSessionId = { opener.plexStreamSession })
-            progress.bind(ProgressReporter.sinkOf(repo!!.reporter(s2, enabled = settings.servers.jellyfinReportProgress && servers.config(s2.server.kind)?.capabilities?.canWrite == true)))
+            progress.bind(ProgressReporter.sinkOf(repo!!.reporter(s2, enabled = settings.servers.reportProgress && servers.config(s2.server.kind)?.capabilities?.canWrite == true)))
             progress.newSession()
             notice(ServerFallback.message(s.server.kind, s2.server.kind))
             loadItem(alt.id, pos, if (pos > 0) ResumeMode.RESUME else loadingMode)

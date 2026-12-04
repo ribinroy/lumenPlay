@@ -31,7 +31,7 @@ class Resolved(val loaded: PlaybackItem, val src: PlaybackSource, val audio: Aud
 class TitleResolver(private val graph: AppGraph) {
     fun resolve(s: ServerSession, id: String, fromServer: PlaybackItem, settings: AppSettings, caps: DeviceCaps): Resolved? {
         // local resume memory wins when it is newer than the server's last-played time
-        // (Plex never learns positions from LumenPlay: it is read-only)
+        // (a server only learns positions from LumenPlay while "Sync progress & watched" is on)
         val book = graph.resume.book.value
         val local = book.apply(fromServer.item)
         // cross-server resume: the other server's copy (or LumenPlay's memory of it) may be newer

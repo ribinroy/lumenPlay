@@ -2,7 +2,6 @@ package com.ribin.lumenplay.data
 
 import android.util.Log
 import com.ribin.lumenplay.BuildConfig
-import com.ribin.lumenplay.core.model.ServerCapabilities
 import com.ribin.lumenplay.core.plex.PlexAuth
 import com.ribin.lumenplay.core.store.PlexConfig
 
@@ -31,7 +30,6 @@ object DevSeed {
                     machineId = server.id,
                     serverName = server.name,
                     user = user,
-                    capabilities = ServerCapabilities.READ_ONLY,
                 ),
             )
             if (BuildConfig.DEV_LOGS) Log.i(TAG, "seeded dev Plex server ${server.id} (user=${user?.name != null})")

@@ -137,8 +137,8 @@ export const P = {
   PLEX_CONNECTION: choice("servers.plex_connection", "remote", CONNECTIONS),
   /** Jellyfin and Emby (no relay service). */
   JELLYFIN_CONNECTION: choice("servers.jellyfin_connection", "remote", CONNECTIONS.filter((c) => c[0] !== "relay")),
-  /** Kept in Settings.syncProgress (it predates the catalogue). */
-  JELLYFIN_REPORT_PROGRESS: bool("servers.jellyfin_report_progress", true),
+  /** Every server (Plex, Jellyfin, Emby). Kept in Settings.syncProgress (it predates the catalogue; the key predates Plex sync). */
+  REPORT_PROGRESS: bool("servers.jellyfin_report_progress", true),
   PREFERRED_SOURCE: choice("servers.preferred_source", "best", [["best", "Best version"], ["plex", "Plex"], ["jellyfin", "Jellyfin"]]),
 };
 
@@ -148,7 +148,7 @@ type Value = boolean | string | number | string[];
 export function get(s: Settings, p: Pref): Value {
   // three prefs predate the catalogue and keep their own Settings fields
   if (p.key === P.CARD_SIZE.key && s.cardSize) return validChoice(p, s.cardSize);
-  if (p.key === P.JELLYFIN_REPORT_PROGRESS.key) return s.syncProgress !== false;
+  if (p.key === P.REPORT_PROGRESS.key) return s.syncProgress !== false;
   const raw = s.prefs ? s.prefs[p.key] : undefined;
   switch (p.kind) {
     case "bool": return typeof raw === "boolean" ? raw : p.def;
@@ -180,7 +180,7 @@ export const getLangs = (s: Settings, p: Pref) => get(s, p) as string[];
 /** [s] with [p] set to [v] (a new object; the caller saves it). */
 export function withPref(s: Settings, p: Pref, v: Value): Settings {
   if (p.key === P.CARD_SIZE.key) return { ...s, cardSize: v as string };
-  if (p.key === P.JELLYFIN_REPORT_PROGRESS.key) return { ...s, syncProgress: v === true };
+  if (p.key === P.REPORT_PROGRESS.key) return { ...s, syncProgress: v === true };
   const prefs: Record<string, unknown> = {};
   if (s.prefs) for (const k in s.prefs) prefs[k] = s.prefs[k];
   prefs[p.key] = v;
@@ -303,8 +303,7 @@ export const CATALOG: Record<string, Item[]> = {
   ],
   servers: [
     hd("sync", "Sync"),
-    st(P.JELLYFIN_REPORT_PROGRESS, "Jellyfin: sync progress & watched", "Report playback position and watched state back to Jellyfin."),
-    { type: "locked", id: "locked.plex_writes", title: "Plex: sync progress & watched", value: "Off", summary: "LumenPlay reads Plex resume points; it doesn't report progress or watched state to Plex yet." },
+    st(P.REPORT_PROGRESS, "Sync progress & watched", "Report playback position and watched state back to Plex, Jellyfin and Emby."),
     hd("conn", "Connections"),
     st(P.PLEX_CONNECTION, "Plex connection"),
     st(P.JELLYFIN_CONNECTION, "Jellyfin connection"),
