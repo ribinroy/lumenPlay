@@ -65,6 +65,7 @@ import com.ribin.lumenplay.ui.components.LocalArtwork
 import com.ribin.lumenplay.ui.components.NavTab
 import com.ribin.lumenplay.ui.components.SourceBadges
 import com.ribin.lumenplay.ui.components.Txt
+import com.ribin.lumenplay.ui.components.MenuPlace
 import com.ribin.lumenplay.ui.search.SearchViewModel
 import com.ribin.lumenplay.ui.settings.Spinner
 import com.ribin.lumenplay.ui.theme.LumenColors
@@ -78,12 +79,15 @@ import java.util.Locale
  * A person opens their titles; Back returns to the results.
  */
 @Composable
-fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit) {
+fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem, Long) -> Unit) {
     val ui by vm.state.collectAsState()
     val dims = rememberDims()
     val focus = LocalFocusManager.current
     BackHandler(enabled = ui.person != null) { vm.closePerson() }
     val open: (MediaItem) -> Unit = { focus.clearFocus(); vm.commitRecent(); onOpen(it) }
+    // long-press on a result: the TV card menu as a sheet (the keyboard goes away first)
+    val menu = rememberPhoneCardMenu()
+    val openMenu: (MergedTitle) -> Unit = { focus.clearFocus(); menu.open(it) }
     val amb = rememberBackdrop()
     val page = rememberBackdrop()
     Box(Modifier.fillMaxSize().background(LumenColors.Bg)) {
@@ -132,9 +136,9 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit) {
                     }
                     if (groups != null) {
                         val servers = (groups.movies + groups.shows + groups.episodes).flatMap { t -> t.versions.map { it.server.kind } }.distinct().sorted().joinToString(" + ") { it.label() }.ifEmpty { null }
-                        if (groups.movies.isNotEmpty()) item(key = "movies") { ResultRail("Movies", servers, groups.movies, CardStyle.PORTRAIT, dims, open) }
-                        if (groups.shows.isNotEmpty()) item(key = "shows") { ResultRail("Shows", servers, groups.shows, CardStyle.PORTRAIT, dims, open) }
-                        if (groups.episodes.isNotEmpty()) item(key = "episodes") { ResultRail("Episodes", servers, groups.episodes, CardStyle.LANDSCAPE, dims, open) }
+                        if (groups.movies.isNotEmpty()) item(key = "movies") { ResultRail("Movies", servers, groups.movies, CardStyle.PORTRAIT, dims, open, openMenu) }
+                        if (groups.shows.isNotEmpty()) item(key = "shows") { ResultRail("Shows", servers, groups.shows, CardStyle.PORTRAIT, dims, open, openMenu) }
+                        if (groups.episodes.isNotEmpty()) item(key = "episodes") { ResultRail("Episodes", servers, groups.episodes, CardStyle.LANDSCAPE, dims, open, openMenu) }
                         if (person == null && groups.people.isNotEmpty()) item(key = "people") { People(groups.people, dims) { vm.commitRecent(); vm.openPerson(it) } }
                         if (groups.isEmpty && !ui.searching) item(key = "none") {
                             Txt(if (person != null) "No titles found for ${person.name}" else "Nothing matches “${ui.query.trim()}”", PT.Body, Modifier.padding(start = dims.gutter, top = 28.dp), maxLines = 2)
@@ -146,6 +150,11 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit) {
                 }
             }
             TopBar(ui.users)
+            PhoneCardMenu(
+                menu, MenuPlace.GRID,
+                onPlay = { item, pos -> vm.commitRecent(); onPlay(item, pos) },
+                onOpen = { open(it.primary) },
+            )
         }
     }
 }
@@ -188,7 +197,10 @@ private fun SearchField(query: String, onQuery: (String) -> Unit, onDone: () -> 
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ResultRail(title: String, sub: String?, items: List<MergedTitle>, style: CardStyle, dims: Dims, onOpen: (MediaItem) -> Unit) {
+private fun ResultRail(
+    title: String, sub: String?, items: List<MergedTitle>, style: CardStyle, dims: Dims,
+    onOpen: (MediaItem) -> Unit, onLongPress: (MergedTitle) -> Unit,
+) {
     val state = rememberLazyListState()
     val land = style == CardStyle.LANDSCAPE
     Column(Modifier.padding(top = 18.dp)) {
@@ -203,7 +215,7 @@ private fun ResultRail(title: String, sub: String?, items: List<MergedTitle>, st
             horizontalArrangement = Arrangement.spacedBy(dims.cardGap),
         ) {
             items(items, key = { it.key }) { t ->
-                PhoneCard(t, style, if (land) dims.landW else dims.posterW, if (land) dims.landH else dims.posterH, onClick = { onOpen(t.primary) }, marquee = !state.isScrollInProgress)
+                PhoneCard(t, style, if (land) dims.landW else dims.posterW, if (land) dims.landH else dims.posterH, onClick = { onOpen(t.primary) }, marquee = !state.isScrollInProgress, onLongPress = { onLongPress(t) })
             }
         }
     }
