@@ -3,7 +3,7 @@
  * play first, the server's HLS transcode if the TV can't open the file; the resume point; progress
  * reports to Jellyfin / Emby (start → progress every 10 s / on pause and seeks → stop, only when
  * Settings → Sync progress is on); and, when the player goes, the end of any transcode it started
- * (whatever the sync setting says). Plex stays read-only: no reports, only the transcode stop.
+ * (whatever the sync setting says). Plex: no reports yet (progress sync to Plex is off), only the transcode stop.
  */
 import type { MediaServerApi, PlayMethod, ReportEvent, StreamOptions } from "./api/server";
 import type { MediaItem } from "./model";

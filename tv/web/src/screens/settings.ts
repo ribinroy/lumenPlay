@@ -518,7 +518,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
       info("Libraries", !hl || hl.checking ? null : hl.libraries != null ? `${hl.libraries} ${hl.libraries === 1 ? "library" : "libraries"}` : "Unavailable"));
     const sync = settings().syncProgress;
     card.appendChild(h("div", { class: "srv-access" }, h("span", { class: "srv-info-label", text: "Access" }),
-      k === "plex" ? badge("Read-only", "muted", true) : sync ? badge("Progress syncs", "on") : badge("Sync off", "muted")));
+      k === "plex" ? badge("Progress not synced", "muted") : sync ? badge("Progress syncs", "on") : badge("Sync off", "muted")));
     const hidden = settings().hidden ?? [];
     const shown = hidden.indexOf(k) < 0;
     const others = servers().filter((s) => s.kind !== k && hidden.indexOf(s.kind) < 0).length;
@@ -808,7 +808,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
     for (const c of servers()) {
       const hl = health[c.kind];
       const state = !hl || hl.checking ? "checking…" : hl.reachable ? `reachable${hl.libraries != null ? ` · ${hl.libraries} libraries` : ""}` : "not reachable";
-      out.push([KIND_LABEL[c.kind], `${c.serverName} · ${c.baseUrl} · ${state}${c.kind === "plex" ? " · read-only" : ""}${hidden.indexOf(c.kind) >= 0 ? " · hidden" : ""}`]);
+      out.push([KIND_LABEL[c.kind], `${c.serverName} · ${c.baseUrl} · ${state}${hidden.indexOf(c.kind) >= 0 ? " · hidden" : ""}`]);
     }
     if (!servers().length) out.push(["Servers", "None connected"]);
     out.push(["Screensaver", labelOf(settings(), P.SCREENSAVER)]);

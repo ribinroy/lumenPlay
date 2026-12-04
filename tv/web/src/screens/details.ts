@@ -1,8 +1,8 @@
 /**
  * Details, as on Android (details/DetailsScreen.kt) at 2× the dp canvas: full-bleed backdrop
  * under left + bottom scrims, source line ("PLEX also on Jellyfin"), the title set large and
- * letter-spaced, meta + tech chips, overview, progress, actions (Resume · Play from start, the
- * read-only hint for Plex), the version picker when the title is on several servers, the
+ * letter-spaced, meta + tech chips, overview, progress, actions (Resume · Play from start),
+ * the version picker when the title is on several servers, the
  * episodes row of a show, and cast & crew. Play opens the player with the chosen version.
  */
 import type { App, Screen } from "../app";
@@ -152,11 +152,6 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
       const fromStart = button("Play from start", RESTART_ICON, null, "start");
       handlers.set(fromStart, () => play(target, 0));
       row.appendChild(fromStart);
-    }
-    if (item.kind === "plex") {
-      // Plex stays read-only: watched state can't be written
-      row.appendChild(h("div", { class: "ro" }, h("div", { class: "ro-dot" }, svg(CHECK_ICON, "ro-check")),
-        h("div", { class: "ro-text" }, h("span", { text: "Mark watched" }), h("span", { text: "Plex is read-only" }))));
     }
     return row;
   }

@@ -6,7 +6,7 @@
  * still load. Continue Watching and Up Next share one call per server; the library list (for
  * Movies / Shows, Collections, library and genre rows) starts at once alongside it.
  *
- * [HomeSource] is one server, shaped for Home (GETs only; Plex stays read-only): adapters for
+ * [HomeSource] is one server, shaped for Home (GETs only): adapters for
  * the Plex and Jellyfin / Emby APIs here, the demo servers in demoHome.ts.
  */
 import { JellyfinApi, type NextUpOptions } from "./api/jellyfin";

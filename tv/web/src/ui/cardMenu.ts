@@ -2,7 +2,7 @@
  * The card long-press menu (components/CardMenu.kt, LumenTV's CardMenu) at 2× the dp canvas: a
  * dim scrim over the whole screen (the header too) and a 600 px dark-glass sheet in the middle
  * — the card's source badge, title and long subtitle, then one row per option. Disabled options
- * are greyed and skipped by focus ("Mark as watched · Plex is read-only"). Appears with a
+ * are greyed and skipped by focus. Appears with a
  * 180 ms fade + 0.96 → 1 zoom; Back closes it at once, as on Android.
  *
  * Rows are `data-row` elements on the menu's own Focus engine (focus trapped, Up / Down only),
@@ -21,7 +21,7 @@ import { Focus, showFocused } from "./focus";
 /** One option of the menu (MenuOption). Disabled options are shown greyed and skipped by focus. */
 export interface MenuOption { id: MenuId; label: string; hint?: string; enabled: boolean }
 
-export type MenuId = "resume" | "play" | "start" | "details" | "open" | "watched" | "unwatched" | "readonly";
+export type MenuId = "resume" | "play" | "start" | "details" | "open" | "watched" | "unwatched";
 
 /**
  * Where the card is: "home" (Home rails: everything plays, a show its next episode), "grid"
@@ -34,8 +34,8 @@ export type MenuPlace = "home" | "grid" | "episodes";
  * The menu's entries (HomeScreen.kt / BrowseScreen.kt `menuFor`):
  * - Resume (in progress, not watched) or Play; Play from start when resumable;
  * - Details;
- * - Plex: "Mark as watched · Plex is read-only", disabled;
- * - Jellyfin / Emby: Mark as watched / Mark as unwatched (POST / DELETE PlayedItems).
+ * - Jellyfin / Emby: Mark as watched / Mark as unwatched (POST / DELETE PlayedItems); Plex
+ *   watched sync isn't turned on yet, so Plex cards have no watched entry.
  * On Home, collections and Watchlist titles that aren't on a server have nothing to play or
  * mark: they get "Open" only.
  */
@@ -49,8 +49,7 @@ export function menuOptions(item: MediaItem, place: MenuPlace): MenuOption[] {
     if (resumable) out.push({ id: "start", label: "Play from start", enabled: true });
   }
   if (place !== "episodes") out.push({ id: "details", label: "Details", enabled: true });
-  if (!canWrite(item.kind)) out.push({ id: "readonly", label: "Mark as watched", hint: "Plex is read-only", enabled: false });
-  else if (item.type === "movie" || item.type === "episode" || item.type === "show") {
+  if (canWrite(item.kind) && (item.type === "movie" || item.type === "episode" || item.type === "show")) {
     out.push(isWatched(item) ? { id: "unwatched", label: "Mark as unwatched", enabled: true } : { id: "watched", label: "Mark as watched", enabled: true });
   }
   return out;

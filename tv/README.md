@@ -9,7 +9,7 @@ Tizen, whose `<video>` handles MKV / multi-audio files poorly).
 ```
 tv/
 ├── web/             the app: TypeScript, no framework, Vite → one classic script + CSS (~60 KB)
-│   ├── src/api/     Plex (PIN, read-only) · Jellyfin / Emby (Quick Connect / password, progress sync)
+│   ├── src/api/     Plex (PIN) · Jellyfin / Emby (Quick Connect / password, progress sync)
 │   ├── src/library.ts   merged Home rows, de-duplicated by IMDb / TMDb / TVDb ids
 │   ├── src/homeLoad.ts  loads the enabled Home rows from every server, a few rows ahead at a time
 │   ├── src/screens/     first run · Home · player · Settings
@@ -96,7 +96,7 @@ generated artwork, so web and Android screenshots compare one to one.
   say "Not in your libraries" and only open), **Favourites** (Jellyfin / Emby), a **row per library**
   and **genre rows** (every movie + show library). Rows load lazily: the first rows paint while later
   ones load, and rows far below the focused one get their artwork when focus nears.
-- Details: backdrop, set title, meta + chips, Resume / Play from start, Plex read-only hint,
+- Details: backdrop, set title, meta + chips, Resume / Play from start,
   version picker (every copy Home knows), episodes row, cast & crew. OK on a card opens it; the
   remote's Play key plays at once.
 - Player: the TV's own pipeline — `<video>` on LG, AVPlay on Samsung (the Tizen package loads
@@ -124,8 +124,8 @@ generated artwork, so web and Android screenshots compare one to one.
   episode at its resume point (or from the start); Back cancels it. Next episode: Jellyfin /
   Emby `Shows/{id}/Episodes?StartItemId=…`, Plex the season's / show's children (GETs). Movies
   have none.
-- Progress / watched sync to Jellyfin and Emby (Settings toggle, default on). **Plex stays
-  read-only**, like the Android app.
+- Progress / watched sync to Jellyfin and Emby (Settings toggle, default on). Plex is no longer
+  read-only (Identify / Fix Match writes to it), but its progress / watched sync isn't turned on yet.
 - Settings (Android's sections, values in web storage): Servers (a tab per server: account,
   address, libraries, access badge, Show in LumenPlay, change server / sign out; sync toggle),
   Home screen (switch rows on / off, hold OK to pick a row up and move it with ▲▼, Add row with the
@@ -151,7 +151,7 @@ generated artwork, so web and Android screenshots compare one to one.
   TV's auto-repeat ignored) or a Magic Remote long click on a card — Home rails, Movies / Shows
   grids, Search results, Details' episode cards. Resume / Play · Play from start · Details ·
   Mark as watched / unwatched on Jellyfin / Emby (`POST` / `DELETE /Users/{uid}/PlayedItems/{id}`,
-  then the rows refresh); on Plex "Mark as watched · Plex is read-only", disabled. A short
+  then the rows refresh); Plex cards have no watched entry yet. A short
   press still opens Details (on key-up, as on Android). `?demo` changes the demo data only.
 
 ## Browser version

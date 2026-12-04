@@ -130,13 +130,13 @@ const labels = (it: MediaItem, place: Parameters<typeof menuOptions>[1]) =>
   menuOptions(it, place).map((o) => (o.enabled ? "" : "(off) ") + o.label + (o.hint ? ` · ${o.hint}` : ""));
 
 describe("card menu entries per item type and server (HomeScreen.kt / BrowseScreen.kt menuFor)", () => {
-  it("Plex is read-only: Mark as watched shown disabled", () => {
+  it("Plex: no watched entry (Plex watched sync isn't on yet), no read-only hint", () => {
     expect(canWrite("plex")).toBe(false);
-    expect(labels(item({ kind: "plex" }), "home")).toEqual(["Play", "Details", "(off) Mark as watched · Plex is read-only"]);
+    expect(labels(item({ kind: "plex" }), "home")).toEqual(["Play", "Details"]);
     expect(labels(item({ kind: "plex", positionMs: 60_000, durationMs: 600_000 }), "home"))
-      .toEqual(["Resume", "Play from start", "Details", "(off) Mark as watched · Plex is read-only"]);
-    expect(labels(item({ kind: "plex", type: "show" }), "grid")).toEqual(["Details", "(off) Mark as watched · Plex is read-only"]);
-    expect(labels(item({ kind: "plex", played: true }), "grid")).toEqual(["Play", "Details", "(off) Mark as watched · Plex is read-only"]);
+      .toEqual(["Resume", "Play from start", "Details"]);
+    expect(labels(item({ kind: "plex", type: "show" }), "grid")).toEqual(["Details"]);
+    expect(labels(item({ kind: "plex", played: true }), "grid")).toEqual(["Play", "Details"]);
   });
 
   it("Jellyfin / Emby: Mark as watched / unwatched", () => {
@@ -158,7 +158,7 @@ describe("card menu entries per item type and server (HomeScreen.kt / BrowseScre
   it("Details' episode cards: no Details entry (that is the page)", () => {
     expect(labels(item({ type: "episode" }), "episodes")).toEqual(["Play", "Mark as watched"]);
     expect(labels(item({ type: "episode", kind: "plex", positionMs: 5, durationMs: 10 }), "episodes"))
-      .toEqual(["Resume", "Play from start", "(off) Mark as watched · Plex is read-only"]);
+      .toEqual(["Resume", "Play from start"]);
   });
 });
 
@@ -193,13 +193,13 @@ describe("card menu on screens (demo)", () => {
     await tick(LONG_PRESS_MS + 30);
     expect(root.querySelector(".cmenu")).not.toBeNull();
     expect(root.querySelector(".cmenu-titles b")?.textContent).toBe("The Glass Orchard");
-    expect(rowTexts(root)).toEqual(["Resume", "Play from start", "Details", "(off) Mark as watched · Plex is read-only"]);
+    expect(rowTexts(root)).toEqual(["Resume", "Play from start", "Details"]);
     expect(root.querySelector(".cmenu-row.focused")?.textContent).toBe("Resume");
     expect(root.querySelector(".home .pcard.focused")).toBeNull(); // the card settles under the scrim
     // the TV keeps repeating the held key: swallowed (no player opened)
     expect(holdOk.keyDown()).toBe("drop");
     holdOk.keyUp();
-    // Up / Down stay inside; the disabled row is skipped
+    // Up / Down stay inside
     app.dispatch("down", false);
     app.dispatch("down", false);
     app.dispatch("down", false);
