@@ -19,7 +19,9 @@ import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.data.MatchFixes
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
 /**
@@ -62,9 +64,20 @@ class FixMatchState internal constructor(private val fixes: MatchFixes, editable
     /** Whether the menus offer the actions for [title] (some server that has it lets the user edit). */
     fun canFix(title: MergedTitle): Boolean = fixes.canFix(title, editableKeys)
 
+    /**
+     * Every server's copy of the title being fixed ([MatchFixes.targetsOf]). A card only knows
+     * the copies of its row (Continue Watching: the one in progress), so the sheet opens on
+     * those and this lookup fills in the rest; searches and actions wait for it, since the
+     * lead server and the plan must come from the full set (TODO item 8).
+     */
+    private var resolved: Deferred<List<MediaItem>>? = null
+
     fun start(action: MatchAction, title: MergedTitle) {
         val targets = MatchPlanner.targets(title.versions)
         if (targets.isEmpty()) return
+        searchJob?.cancel()
+        val all = fixes.scope.async { fixes.targetsOf(title) }
+        resolved = all
         when (action) {
             MatchAction.IDENTIFY -> {
                 val t = targets.first()
@@ -75,7 +88,26 @@ class FixMatchState internal constructor(private val fixes: MatchFixes, editable
                 search(text)
             }
             MatchAction.REFRESH -> execute(MatchAction.REFRESH, title, targets, null)
-            MatchAction.UNMATCH -> step = Step.ConfirmUnmatch(title, targets)
+            MatchAction.UNMATCH -> {
+                step = Step.ConfirmUnmatch(title, targets)
+                fixes.scope.launch {
+                    val full = all.await()
+                    val now = step as? Step.ConfirmUnmatch ?: return@launch
+                    if (resolved === all && now.title == title) step = now.copy(targets = full)
+                }
+            }
+        }
+    }
+
+    /** The step shown for [title] again, now with its full [targets] (the sheet's "on Plex · Jellyfin" follows). */
+    private fun retarget(title: MergedTitle, targets: List<MediaItem>) {
+        val s = step ?: return
+        if (s.title != title || s.targets == targets) return
+        step = when (s) {
+            is Step.Identify -> s.copy(targets = targets)
+            is Step.ConfirmUnmatch -> s.copy(targets = targets)
+            is Step.Working -> s.copy(targets = targets)
+            is Step.Done -> s
         }
     }
 
@@ -86,8 +118,11 @@ class FixMatchState internal constructor(private val fixes: MatchFixes, editable
         if (query.isBlank) { step = s.copy(query = text, candidates = emptyList(), error = null); return }
         step = s.copy(query = text, searching = true, error = null)
         searchJob?.cancel()
+        val all = resolved
         searchJob = fixes.scope.launch {
-            val r = fixes.search(s.targets, query)
+            val targets = all?.await() ?: s.targets
+            retarget(s.title, targets)
+            val r = fixes.search(targets, query)
             val now = step as? Step.Identify ?: return@launch
             step = now.copy(
                 searching = false,
@@ -116,10 +151,14 @@ class FixMatchState internal constructor(private val fixes: MatchFixes, editable
     private fun execute(action: MatchAction, title: MergedTitle, targets: List<MediaItem>, chosen: MatchCandidate?) {
         searchJob?.cancel()
         step = Step.Working(title, targets, action)
+        val all = resolved
         fixes.scope.launch {
-            val outcome = fixes.run(action, targets, chosen)
+            // every server that has the title, even when the sheet was closed meanwhile
+            val full = all?.await() ?: targets
+            retarget(title, full)
+            val outcome = fixes.run(action, full, chosen)
             // still showing this title's progress (not closed, not another title) → the result
-            if ((step as? Step.Working)?.title == title) step = Step.Done(title, targets, outcome)
+            if ((step as? Step.Working)?.title == title) step = Step.Done(title, full, outcome)
         }
     }
 

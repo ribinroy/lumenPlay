@@ -147,6 +147,41 @@ class HomeRepositoryTest {
         // no provider ids → nothing to look up
         assertEquals(listOf("x"), HomeRepository().versionsOf(item(plex, "x"), null, listOf(j)).map { it.id })
     }
+
+    @Test fun matchTargetsOfACardWithOneCopyFindsEveryServer() = runTest {
+        // a Continue Watching card knows only its in-progress Plex copy; Jellyfin has it too
+        val orchardPlex = item(plex, "p", imdb = "tt9000101", resume = 5)
+        val orchardJf = item(jf, "j", imdb = "tt9000101")
+        val j = object : LibrarySource by FakeSource(jf) {
+            override suspend fun findSame(item: MediaItem) = Result.success(listOf(orchardJf))
+        }
+        val sources = listOf(FakeSource(plex), j)
+        val targets = HomeRepository().matchTargetsOf(MergedTitle(orchardPlex), sources)
+        assertEquals(listOf(plex, jf), targets.map { it.server })
+        // …so every action plans one step per server, not just the card's
+        val steps = com.ribin.lumenplay.core.identify.MatchPlanner.plan(
+            com.ribin.lumenplay.core.identify.MatchAction.REFRESH, targets, { true })
+        assertEquals(listOf(plex, jf), steps.map { it.target.server })
+    }
+
+    @Test fun matchTargetsOfAnEpisodeCardReadsItsShowAndFindsItElsewhere() = runTest {
+        // an Up Next episode: its show (no ids on the card) is read in full, then found on Jellyfin
+        val ep = item(plex, "e1", MediaType.EPISODE, series = "Andor").copy(seriesId = "s1")
+        val showPlex = item(plex, "s1", MediaType.SERIES, title = "Andor", imdb = "tt9253284")
+        val showJf = item(jf, "js", MediaType.SERIES, title = "Andor", imdb = "tt9253284")
+        val p = object : LibrarySource by FakeSource(plex) {
+            override suspend fun details(id: String) = if (id == "s1") Result.success(showPlex) else Result.failure(NoSuchElementException(id))
+        }
+        val j = object : LibrarySource by FakeSource(jf) {
+            override suspend fun findSame(item: MediaItem) =
+                Result.success(if (item.ids.matches(showJf.ids)) listOf(showJf) else emptyList())
+        }
+        val targets = HomeRepository().matchTargetsOf(MergedTitle(ep), listOf(p, j))
+        assertEquals(listOf("s1", "js"), targets.map { it.id })
+        assertTrue(targets.all { it.type == MediaType.SERIES })
+        // nothing identifiable → nothing to do
+        assertTrue(HomeRepository().matchTargetsOf(MergedTitle(item(plex, "c", MediaType.COLLECTION)), listOf(p, j)).isEmpty())
+    }
 }
 
 /** Sources against a MockWebServer: real parsing, and proof that only GETs are sent. */

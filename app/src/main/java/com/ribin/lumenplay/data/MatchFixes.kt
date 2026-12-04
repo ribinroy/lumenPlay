@@ -17,6 +17,7 @@ import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.PlexSession
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerSession
+import com.ribin.lumenplay.core.net.runSuspendCatching
 import com.ribin.lumenplay.data.demo.DemoMatchService
 import com.ribin.lumenplay.data.demo.DemoMode
 import kotlinx.coroutines.CoroutineScope
@@ -30,6 +31,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * A finished Identify / Refresh / Unmatch that at least one server took: [targets] are the
@@ -75,6 +77,24 @@ class MatchFixes(private val graph: AppGraph) {
     /** The menus' check: does any server that has [title] let the user fix it? */
     fun canFix(title: MergedTitle, editable: Set<String> = this.editable.value): Boolean =
         MatchPlanner.targets(title.versions).any { key(it.server) in editable }
+
+    /**
+     * What an action on [title] goes to: its movie / show on EVERY server that has it. A card
+     * carries only the copies its row knew (Continue Watching: the one in progress), so the
+     * copies Home merged elsewhere and the other servers' lookups are added — the way Details
+     * finds its versions ([com.ribin.lumenplay.core.library.HomeRepository.matchTargetsOf]).
+     * Falls back to the card's own copies when the lookup fails.
+     */
+    suspend fun targetsOf(title: MergedTitle): List<MediaItem> {
+        val own = MatchPlanner.targets(title.versions)
+        val key = title.primary.key
+        val known = graph.snapshot.value?.find(key) ?: TitleIndex.find(key)
+        val all = MergedTitle(title.primary, (title.versions + known?.versions.orEmpty()).distinctBy { it.key })
+        val found = runSuspendCatching {
+            withContext(Dispatchers.IO) { graph.homeRepository.matchTargetsOf(all, graph.sources(graph.serverStore.read())) }
+        }.getOrNull()
+        return found?.takeIf { it.isNotEmpty() } ?: own
+    }
 
     /** Candidates for [targets] (from the lead server, see [MatchPlanner.lead]). */
     suspend fun search(targets: List<MediaItem>, query: MatchQuery): Result<List<MatchCandidate>> {
