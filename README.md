@@ -75,7 +75,8 @@ _Captured in the debug-only demo mode: every title, poster, server and user belo
 LumenPlay is young; this is where it stands, honestly:
 
 - **Plex** and **Jellyfin**: sign-in, merged Home, playback and resume work, used daily.
-  Progress and watched state sync back to Jellyfin / Emby; Plex progress sync isn't turned on yet.
+  Progress and watched state sync back to every server (Plex timeline / scrobble, Jellyfin / Emby
+  playback reports) while Settings → Servers "Sync progress & watched" is on (default).
 - **Emby**: sign-in, browsing and playback are built, and intro / credits skip and seek previews
   are covered by unit tests, but it has **not yet been tested against a real Emby server**.
   Reports welcome.
@@ -84,8 +85,8 @@ LumenPlay is young; this is where it stands, honestly:
 - **Samsung Tizen app**: built (Samsung's AVPlay player), **not yet tested on a real Samsung TV**.
 - **Browser version**: live on GitHub Pages; your server must be reachable over **https**
   (browsers block https pages from calling `http://` servers). Plex usually just works.
-- The TV / browser app sends no progress to Plex either, and MKV / audio-track
-  support depends on the TV model; files a TV can't open fall back to the server's transcode.
+- On the TV / browser app, MKV / audio-track support depends on the TV model; files a TV can't
+  open fall back to the server's transcode.
 - Developed and tuned on one device (a 2 GB Android TV stick). Other devices should work, but
   [tell me](https://github.com/ribinroy/lumenPlay/issues) if something looks or plays wrong.
 
@@ -132,7 +133,7 @@ Requires Android TV 9+ (API 28). Developed and tuned on a 2 GB waipu.tv stick.
   screensaver's weather; approximate location from your IP).
 - Sign-in tokens are encrypted on the device (Android Keystore, AES-GCM), sent only as headers, and never logged.
 - Plain HTTP is only allowed to servers on your local network.
-- LumenPlay never writes progress or watched state to Plex (it keeps its own resume memory). It changes a server's library only when you ask it to: Identify / Refresh metadata / Unmatch.
+- LumenPlay writes to your servers only to keep them in sync — playback progress and watched state (Settings → Servers "Sync progress & watched"; off = nothing is reported, LumenPlay keeps its own resume memory) and "Mark as watched / unwatched" from a card — and changes a server's library only when you ask it to: Identify / Refresh metadata / Unmatch.
 - The LumenTV link only answers LumenTV builds signed with the pinned release certificate.
 
 ## Building
