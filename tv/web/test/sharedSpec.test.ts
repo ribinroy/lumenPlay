@@ -30,7 +30,7 @@ const TOPICS = ["home-rows", "provider-ids", "resume", "seek-ramp", "title-ident
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
  * the Android branch with `git show <branch>:spec/cases/identify.json`).
  */
-const PENDING = ["identify"];
+const PENDING = ["identify", "progress-sync"];
 const pendingFile = (topic: string): string => process.env[`LP_SPEC_${topic.toUpperCase()}`] || join(DIR, `${topic}.json`);
 const has = (topic: string): boolean => existsSync(pendingFile(topic));
 

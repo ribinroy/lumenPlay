@@ -19,6 +19,8 @@ import com.ribin.lumenplay.core.model.MediaVersion
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.playback.AudioTrack
+import com.ribin.lumenplay.core.playback.ProgressSync
+import com.ribin.lumenplay.core.playback.ReportEvent
 import com.ribin.lumenplay.core.playback.ResumePolicy
 import com.ribin.lumenplay.core.playback.SeekRamp
 import com.ribin.lumenplay.core.playback.StartDecision
@@ -173,6 +175,17 @@ class SharedSpecCasesTest {
         }
         c.list("library").forEach { k ->
             check(fail, "library/${k.s("name")}", k["expect"], groups(HomeRowsBuilder.library(items(k.a("items")), limit(k))))
+        }
+    }
+
+    @Test fun progressSync() = topic("progress-sync") { c, fail ->
+        c.list("plexState").forEach { k ->
+            val event = ReportEvent.valueOf(k.s("event")!!.uppercase())
+            val got = ProgressSync.plexState(event, k.bool("paused"), k.bool("buffering")).wire
+            check(fail, "plexState/${k.s("event")}/paused=${k.bool("paused")}/buffering=${k.bool("buffering")}", k["expect"], JsonPrimitive(got))
+        }
+        c.list("finished").forEach { k ->
+            check(fail, "finished/${k.l("positionMs")}/${k.l("durationMs")}", k["expect"], JsonPrimitive(ProgressSync.finished(k.l("positionMs")!!, k.l("durationMs"))))
         }
     }
 
@@ -352,7 +365,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify")
+        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),

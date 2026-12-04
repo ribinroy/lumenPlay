@@ -171,15 +171,15 @@ class StreamUrlsTest {
             assertFalse(r.path!!.contains(TOKEN))
             assertEquals(TOKEN, r.getHeader("X-Plex-Token"))
         }
-        // no reporter exists for Plex, whatever the setting says
-        assertNull(repo.reporter(session, enabled = true))
+        // Plex reports only when Settings → Servers "Sync progress & watched" is on
+        assertNull(repo.reporter(session, enabled = false))
     }
 
     @Test fun jellyfinReporterOnlyWhenEnabled() {
         val repo = PlaybackRepository(Fixtures.IDENTITY, PlexClient(Fixtures.IDENTITY))
         assertNull(repo.reporter(Fixtures.jellyfinSession(), enabled = false))
         assertTrue(repo.reporter(Fixtures.jellyfinSession(), enabled = true) != null)
-        val body = JellyfinReporter.body(JellyfinReporter.State("ep1", "ms1", "ps", 1234L, true, PlayMethod.DIRECT_PLAY, 1, null))
+        val body = JellyfinReporter.body(ReportState("ep1", "ms1", "ps", 1234L, true, PlayMethod.DIRECT_PLAY, 1, null))
         assertEquals("12340000", body["PositionTicks"].toString())
         assertEquals("\"DirectPlay\"", body["PlayMethod"].toString())
         assertEquals("-1", body["SubtitleStreamIndex"].toString())

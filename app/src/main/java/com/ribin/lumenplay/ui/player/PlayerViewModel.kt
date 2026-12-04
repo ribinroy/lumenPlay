@@ -20,7 +20,7 @@ import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.ServerSession
 import com.ribin.lumenplay.core.playback.AudioTrack
 import com.ribin.lumenplay.core.playback.DeviceCaps
-import com.ribin.lumenplay.core.playback.JellyfinReporter
+import com.ribin.lumenplay.core.playback.ReportState
 import com.ribin.lumenplay.core.playback.PlaybackItem
 import com.ribin.lumenplay.core.playback.PlaybackRepository
 import com.ribin.lumenplay.core.playback.PlaybackSource
@@ -505,8 +505,12 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     private fun recordResume(ended: Boolean = false) =
         resume.record(item?.item, mediaPositionMs(), durationMs(), ended, failed = _ui.value.phase == PlayerPhase.ERROR)
 
-    /** What the next Jellyfin report says (null while nothing is open); built now, so positions are current. */
-    private fun reportState(): JellyfinReporter.State? = opener.report(progress.playSessionId, mediaPositionMs(), paused = player?.isPlaying != true)
+    /** What the next progress report says (null while nothing is open); built now, so positions are current. */
+    private fun reportState(): ReportState? = opener.report(
+        progress.playSessionId, mediaPositionMs(), paused = player?.isPlaying != true,
+        // waiting for data while meant to play (Plex shows "buffering"; Jellyfin ignores it)
+        buffering = player?.let { it.playWhenReady && it.playbackState == Player.STATE_BUFFERING } == true,
+    )
 
     // ── lifecycle ─────────────────────────────────────────────────────────────────────
 

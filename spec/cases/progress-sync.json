@@ -1,0 +1,25 @@
+{
+  "topic": "progress-sync",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/playback/ProgressReports.kt (ProgressSync)",
+  "about": "plexState: the Plex /:/timeline state of a report — a stop is 'stopped'; otherwise 'buffering' (waiting for data while meant to play), 'paused' or 'playing'. finished: a stop at >= 90 % of a known runtime (ResumeBook's threshold) finishes the title, and Plex is then marked watched (/:/scrobble); no runtime = never.",
+  "plexState": [
+    {"event": "start", "paused": false, "buffering": false, "expect": "playing"},
+    {"event": "start", "paused": true, "buffering": false, "expect": "paused"},
+    {"event": "progress", "paused": false, "buffering": false, "expect": "playing"},
+    {"event": "progress", "paused": true, "buffering": false, "expect": "paused"},
+    {"event": "progress", "paused": true, "buffering": true, "expect": "buffering"},
+    {"event": "progress", "paused": false, "buffering": true, "expect": "buffering"},
+    {"event": "stop", "paused": false, "buffering": false, "expect": "stopped"},
+    {"event": "stop", "paused": true, "buffering": true, "expect": "stopped"}
+  ],
+  "finished": [
+    {"positionMs": 6480000, "durationMs": 7200000, "expect": true},
+    {"positionMs": 6479999, "durationMs": 7200000, "expect": false},
+    {"positionMs": 7200000, "durationMs": 7200000, "expect": true},
+    {"positionMs": 0, "durationMs": 7200000, "expect": false},
+    {"positionMs": 1350000, "durationMs": 1500000, "expect": true},
+    {"positionMs": 1349999, "durationMs": 1500000, "expect": false},
+    {"positionMs": 600000, "durationMs": null, "expect": false},
+    {"positionMs": 600000, "durationMs": 0, "expect": false}
+  ]
+}
