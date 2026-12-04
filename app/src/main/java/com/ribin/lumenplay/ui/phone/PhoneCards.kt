@@ -35,7 +35,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -106,13 +108,20 @@ fun PhoneCard(
     scale: Float? = null,
     /** Title / sub-line too long for the card scroll smoothly instead of ending in "…". */
     marquee: Boolean = false,
+    /** Long-press (the TV's held OK): a haptic tick, then this — the card menu. */
+    onLongPress: (() -> Unit)? = null,
 ) {
     val item = t.primary
+    val haptic = LocalHapticFeedback.current
     @Suppress("NAME_SHADOWING") val scale = scale ?: cardScale(style, w)
     val shape = RoundedCornerShape(14.dp)
     val k by animateFloatAsState(if (selected) 1.06f else 1f, Motion.springFocus(), label = "cardSel")
     val rim by animateFloatAsState(if (selected) 1f else 0f, tween(Motion.T_FAST), label = "cardRim")
-    Box(modifier.graphicsLayer { scaleX = k; scaleY = k }.press(0.96f, onClick = onClick).size(w, h)) {
+    Box(modifier.graphicsLayer { scaleX = k; scaleY = k }.press(
+            0.96f,
+            onLongClick = onLongPress?.let { f -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); f() } },
+            onClick = onClick,
+        ).size(w, h)) {
         Box(Modifier.fillMaxSize().clip(shape)) {
             PhoneArt(item, cardArt(item, style), w, h, Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.52f to Color.Transparent, 1f to LumenColors.ScrimEnd)))

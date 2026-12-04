@@ -9,9 +9,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -119,12 +121,16 @@ object PT {
     val Nav = s(11f, FontWeight.SemiBold, LumenColors.Text2, ls = 0.1f)
 }
 
-/** Touch press feedback (the web's `:active` scale) + tap, no ripple. */
-fun Modifier.press(scale: Float = 0.97f, enabled: Boolean = true, onClick: () -> Unit): Modifier = composed {
+/** Touch press feedback (the web's `:active` scale) + tap (+ [onLongClick]), no ripple. */
+@OptIn(ExperimentalFoundationApi::class)
+fun Modifier.press(scale: Float = 0.97f, enabled: Boolean = true, onLongClick: (() -> Unit)? = null, onClick: () -> Unit): Modifier = composed {
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val k by animateFloatAsState(if (pressed) scale else 1f, spring(dampingRatio = 0.6f, stiffness = 1100f), label = "press")
-    this.graphicsLayer { scaleX = k; scaleY = k }.clickable(src, indication = null, enabled = enabled, onClick = onClick)
+    this.graphicsLayer { scaleX = k; scaleY = k }.then(
+        if (onLongClick == null) Modifier.clickable(src, indication = null, enabled = enabled, onClick = onClick)
+        else Modifier.combinedClickable(src, indication = null, enabled = enabled, onLongClick = onLongClick, onClick = onClick),
+    )
 }
 
 /** The thin white glass rim (CSS `inset 0 0 0 1.5px rgba(255,255,255,.1)`). */
@@ -191,7 +197,7 @@ fun PillBtn(
     val shape = RoundedCornerShape(TvScale.dp(10f))
     Row(
         modifier
-            .press(0.96f, enabled, onClick)
+            .press(0.96f, enabled, onClick = onClick)
             .height(h)
             .then(
                 if (primary) Modifier.background(Color.White, shape)
