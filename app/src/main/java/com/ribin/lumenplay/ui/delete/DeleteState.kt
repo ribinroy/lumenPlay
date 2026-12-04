@@ -148,7 +148,7 @@ internal object DeleteCopyText {
     const val WORKING = "Deleting…"
     const val OK_LINE = "Deleted from the server's disk"
 
-    fun pickLead(target: MediaItem) = "Delete “${DeletePlanner.name(target)}” from which servers? Nothing is ticked."
+    fun pickLead(target: MediaItem) = "Delete “${DeletePlanner.name(target)}” from which servers?"
 
     fun confirmTitle(target: MediaItem) = "Delete “${DeletePlanner.name(target)}”?"
 

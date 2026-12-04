@@ -116,7 +116,7 @@ export function deleteSheet(app: App, host: HTMLElement, item: MediaItem, done: 
     function pick(): void {
       reset();
       setTitle(DELETE_TEXT.heading);
-      setSub(`Delete “${deleteName(item)}” from which servers? Nothing is ticked.`);
+      setSub(`Delete “${deleteName(item)}” from which servers?`);
       const list = h("div", { class: "del-list" });
       const note = h("div", { class: "idf-status del-note" });
       let next: HTMLElement | null = null;

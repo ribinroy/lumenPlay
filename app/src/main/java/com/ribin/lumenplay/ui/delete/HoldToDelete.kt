@@ -106,7 +106,7 @@ fun HoldToDelete(
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Txt(label, LumenType.style(fontSize, FontWeight.Bold, if (progress.value > 0.5f) LumenColors.OnLight else LumenColors.Text))
+        Txt(label, LumenType.style(fontSize, FontWeight.Bold, LumenColors.Text))
     }
 }
 

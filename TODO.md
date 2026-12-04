@@ -124,6 +124,17 @@ Saved 2026-11-28, cleaned 2026-12-01 (done items removed). Order is the suggeste
        Owner/admin token needed.
    - Logic in core + the web port with shared spec cases (candidate parsing, cross-server apply
      plan); unit tests with MockWebServer / vitest fakes.
+   - **Delete… (admins only)** — branch `feat/delete-media` (2026-12-04): next to Identify in the
+     card menu (`CardMenuRules`, so the phone menu gets it too) and Details' More (Delete show… /
+     Delete Season N… / Delete episode…). Jellyfin / Emby: `Policy.IsAdministrator` +
+     ``EnableContentDeletion` or the item's library in `EnableContentDeletionFromFolders`
+     (ancestors); Plex: owner token (`/:/prefs`) + `allowMediaDeletion`. Pick-servers sheet (every
+     copy resolved first, none ticked, non-deletable copies greyed with the reason) → confirm
+     (title, servers, total size, "can't be undone", Cancel focused, Delete held 2 s) →
+     per-server results; deleted copies leave Home / Browse / Search / Details at once.
+     `DELETE /Items/{id}`, `DELETE /library/metadata/{ratingKey}`. core `delete/` + web
+     `deletePlan.ts` / `mediaDelete.ts`, `spec/cases/delete.json`. Never tried against a real
+     server (demo + mock servers only).
 
 9. **(On hold) iOS / iPadOS / Apple TV app.** Possible (Mac + Xcode here; Apple Developer account
    $99/yr for TestFlight / App Store; Plex/Jellyfin clients are allowed there — Infuse, Swiftfin).

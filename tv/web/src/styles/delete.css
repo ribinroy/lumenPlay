@@ -28,5 +28,4 @@
 .pill-btn.del-hold.focused { background: rgba(var(--c-danger-rgb), .22); color: var(--c-text); box-shadow: inset 0 0 0 3px var(--c-danger); }
 .del-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(var(--c-danger-rgb), .9); }
 .del-label { position: relative; }
-.pill-btn.del-hold.holding .del-label { color: var(--on-light); }
 .del-hint { margin-top: 14px; text-align: right; font-size: 20px; }
