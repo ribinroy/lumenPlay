@@ -1,0 +1,184 @@
+{
+  "topic": "identify",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/identify/ (MatchQueryParser, PlexMatchParser, JellyfinMatchParser, MatchPlanner)",
+  "about": "Identify / Fix Match. 'query': MatchQueryParser.parse(input) -> {title, year, ids} (title/year null when absent; ids {} unless an id was found). 'prefill': MatchQueryParser.prefill(title, year). 'plexCandidates' / 'jellyfinCandidates': the server's search answer (input = response JSON) -> candidates [{name, year, overview, poster, source, ids, ref}] — keys with null values are left out; 'ref' is compared for Plex only (the guid; a Jellyfin ref is the raw result object). 'targets': MatchPlanner.targets(versions) -> [{server, ref, type, title}]. 'lead': MatchPlanner.lead(targets, editable) -> server or null. 'pick': MatchPlanner.pick(wanted ids, candidates) -> index or null. 'plan': MatchPlanner.plan(action, targets, editable, chosen) -> [{server, ref, step: apply|lookup|refresh|unmatch|skip, ids (lookup), reason (skip: not-allowed|no-shared-id)}]. 'summary': MatchPlanner.summary(results). Items: ref = item id, server = '<kind>:<serverId>', type movie|show|season|episode (default movie), seriesRef = the show's id (episodes / seasons). Ids are already normalised.",
+  "query": [
+    {"input": "Thuppakki (2012)", "expect": {"title": "Thuppakki", "year": 2012, "ids": {}}},
+    {"input": "  Thuppakki  ", "expect": {"title": "Thuppakki", "year": null, "ids": {}}},
+    {"input": "Blade Runner 2049", "expect": {"title": "Blade Runner 2049", "year": null, "ids": {}}},
+    {"input": "Blade Runner 2049 (2017)", "expect": {"title": "Blade Runner 2049", "year": 2017, "ids": {}}},
+    {"input": "tt2349460", "expect": {"title": null, "year": null, "ids": {"imdb": "tt2349460"}}},
+    {"input": "TT2349460", "expect": {"title": null, "year": null, "ids": {"imdb": "tt2349460"}}},
+    {"input": "https://www.imdb.com/title/tt2349460/?ref_=fn_al_tt_1", "expect": {"title": null, "year": null, "ids": {"imdb": "tt2349460"}}},
+    {"input": "https://www.themoviedb.org/movie/136835-thuppakki", "expect": {"title": null, "year": null, "ids": {"tmdb": "136835"}}},
+    {"input": "https://www.themoviedb.org/tv/1399-game-of-thrones", "expect": {"title": null, "year": null, "ids": {"tmdb": "1399"}}},
+    {"input": "tmdb:136835", "expect": {"title": null, "year": null, "ids": {"tmdb": "136835"}}},
+    {"input": "tmdb-136835", "expect": {"title": null, "year": null, "ids": {"tmdb": "136835"}}},
+    {"input": "tvdb 81189", "expect": {"title": null, "year": null, "ids": {"tvdb": "81189"}}},
+    {"input": "tmdb fan film", "expect": {"title": "tmdb fan film", "year": null, "ids": {}}},
+    {"input": "", "expect": {"title": null, "year": null, "ids": {}}},
+    {"input": "(2012)", "expect": {"title": null, "year": 2012, "ids": {}}}
+  ],
+  "prefill": [
+    {"title": "Thuppakki", "year": 2012, "expect": "Thuppakki (2012)"},
+    {"title": "Thuppakki", "year": null, "expect": "Thuppakki"}
+  ],
+  "plexCandidates": [
+    {
+      "name": "plex agent: plex:// guids, absolute thumbs, summary",
+      "server": "plex:p",
+      "input": {"MediaContainer": {"size": 2, "identifier": "com.plexapp.plugins.library", "SearchResult": [
+        {"guid": "plex://movie/5d776d1d7a53e9001e75a1b2", "name": "Thuppakki", "year": 2012, "score": 100, "type": "movie", "summary": "An army captain hunts a sleeper cell.", "thumb": "https://metadata-static.plex.tv/a/gracenote/thuppakki.jpg"},
+        {"guid": "plex://movie/5d776d1d7a53e9001e75a1b3", "name": "Indian Soldier Never On Holiday", "year": 2012, "score": 80, "type": "movie", "thumb": "/library/metadata/12/thumb/1"}
+      ]}},
+      "expect": [
+        {"name": "Thuppakki", "year": 2012, "overview": "An army captain hunts a sleeper cell.", "poster": "https://metadata-static.plex.tv/a/gracenote/thuppakki.jpg", "source": "Plex", "ids": {}, "ref": "plex://movie/5d776d1d7a53e9001e75a1b2"},
+        {"name": "Indian Soldier Never On Holiday", "year": 2012, "source": "Plex", "ids": {}, "ref": "plex://movie/5d776d1d7a53e9001e75a1b3"}
+      ]
+    },
+    {
+      "name": "legacy agent guid carries an imdb id; results without guid or name are dropped",
+      "server": "plex:p",
+      "input": {"MediaContainer": {"SearchResult": [
+        {"guid": "com.plexapp.agents.imdb://tt2349460?lang=en", "name": "Thuppakki", "year": "2012"},
+        {"name": "No guid"},
+        {"guid": "plex://movie/x"}
+      ]}},
+      "expect": [
+        {"name": "Thuppakki", "year": 2012, "source": "Plex", "ids": {"imdb": "tt2349460"}, "ref": "com.plexapp.agents.imdb://tt2349460?lang=en"}
+      ]
+    },
+    {"name": "no results", "server": "plex:p", "input": {"MediaContainer": {"size": 0}}, "expect": []}
+  ],
+  "jellyfinCandidates": [
+    {
+      "name": "TheMovieDb results with provider ids and image urls",
+      "server": "jellyfin:j",
+      "input": [
+        {"Name": "Thuppakki", "ProviderIds": {"Tmdb": "136835", "Imdb": "tt2349460"}, "ProductionYear": 2012, "PremiereDate": "2012-11-13T00:00:00.0000000Z", "ImageUrl": "https://image.tmdb.org/t/p/original/thuppakki.jpg", "SearchProviderName": "TheMovieDb", "Overview": "An army captain hunts a sleeper cell."},
+        {"Name": "Thuppakki Returns", "ProviderIds": {"Tmdb": "999001"}, "PremiereDate": "2020-01-01T00:00:00.0000000Z", "SearchProviderName": "TheMovieDb"}
+      ],
+      "expect": [
+        {"name": "Thuppakki", "year": 2012, "overview": "An army captain hunts a sleeper cell.", "poster": "https://image.tmdb.org/t/p/original/thuppakki.jpg", "source": "TheMovieDb", "ids": {"imdb": "tt2349460", "tmdb": "136835"}},
+        {"name": "Thuppakki Returns", "year": 2020, "source": "TheMovieDb", "ids": {"tmdb": "999001"}}
+      ]
+    },
+    {
+      "name": "no provider name -> server kind; relative image dropped; nameless dropped",
+      "server": "emby:e",
+      "input": [
+        {"Name": "Dark", "ProviderIds": {"Tvdb": "334824"}, "ProductionYear": 2017, "ImageUrl": "/Items/1/Images/Primary"},
+        {"ProviderIds": {"Tvdb": "1"}}
+      ],
+      "expect": [
+        {"name": "Dark", "year": 2017, "source": "Emby", "ids": {"tvdb": "334824"}}
+      ]
+    }
+  ],
+  "targets": [
+    {
+      "name": "a movie on two servers: one target each",
+      "versions": [
+        {"ref": "p1", "server": "plex:p", "title": "Indian Soldier Never On Holiday", "year": 2012},
+        {"ref": "j1", "server": "jellyfin:j", "title": "Thuppakki", "year": 2012}
+      ],
+      "expect": [
+        {"server": "plex:p", "ref": "p1", "type": "movie", "title": "Indian Soldier Never On Holiday"},
+        {"server": "jellyfin:j", "ref": "j1", "type": "movie", "title": "Thuppakki"}
+      ]
+    },
+    {
+      "name": "episodes act on their show; a second copy on one server is ignored",
+      "versions": [
+        {"ref": "pe", "server": "plex:p", "type": "episode", "title": "Pilot", "seriesTitle": "Dark", "seriesRef": "ps"},
+        {"ref": "je", "server": "jellyfin:j", "type": "episode", "title": "Secrets", "seriesTitle": "Dark", "seriesRef": "js"},
+        {"ref": "je2", "server": "jellyfin:j", "type": "episode", "title": "Secrets", "seriesTitle": "Dark", "seriesRef": "js"}
+      ],
+      "expect": [
+        {"server": "plex:p", "ref": "ps", "type": "show", "title": "Dark"},
+        {"server": "jellyfin:j", "ref": "js", "type": "show", "title": "Dark"}
+      ]
+    },
+    {
+      "name": "no show id, collections: nothing to identify",
+      "versions": [
+        {"ref": "pe", "server": "plex:p", "type": "episode", "title": "Pilot"},
+        {"ref": "c", "server": "jellyfin:j", "type": "collection", "title": "Box"}
+      ],
+      "expect": []
+    }
+  ],
+  "lead": [
+    {"name": "jellyfin searches when it may", "targets": [{"ref": "p1", "server": "plex:p"}, {"ref": "j1", "server": "jellyfin:j"}], "editable": ["plex:p", "jellyfin:j"], "expect": "jellyfin:j"},
+    {"name": "emby counts as jellyfin", "targets": [{"ref": "p1", "server": "plex:p"}, {"ref": "e1", "server": "emby:e"}], "editable": ["plex:p", "emby:e"], "expect": "emby:e"},
+    {"name": "jellyfin not admin -> plex", "targets": [{"ref": "p1", "server": "plex:p"}, {"ref": "j1", "server": "jellyfin:j"}], "editable": ["plex:p"], "expect": "plex:p"},
+    {"name": "nobody may edit", "targets": [{"ref": "p1", "server": "plex:p"}], "editable": [], "expect": null}
+  ],
+  "pick": [
+    {"name": "shared id wins over the top hit", "wanted": {"imdb": "tt2349460"}, "candidates": [{"name": "Other", "ids": {"imdb": "tt0000001"}}, {"name": "Thuppakki", "ids": {"imdb": "tt2349460", "tmdb": "136835"}}], "expect": 1},
+    {"name": "tmdb matches when imdb is unknown", "wanted": {"imdb": "tt2349460", "tmdb": "136835"}, "candidates": [{"name": "Thuppakki", "ids": {"tmdb": "136835"}}], "expect": 0},
+    {"name": "id-less hit (plex agent) is trusted", "wanted": {"imdb": "tt2349460"}, "candidates": [{"name": "Thuppakki", "ids": {}}], "expect": 0},
+    {"name": "conflicting ids are never picked", "wanted": {"imdb": "tt2349460"}, "candidates": [{"name": "Other", "ids": {"imdb": "tt0000001"}}], "expect": null},
+    {"name": "nothing found", "wanted": {"tmdb": "1"}, "candidates": [], "expect": null}
+  ],
+  "plan": [
+    {
+      "name": "identify on both: chosen server applies, the other looks up the ids",
+      "action": "identify",
+      "targets": [{"ref": "p1", "server": "plex:p"}, {"ref": "j1", "server": "jellyfin:j"}],
+      "editable": ["plex:p", "jellyfin:j"],
+      "chosen": {"server": "jellyfin:j", "name": "Thuppakki", "ids": {"imdb": "tt2349460", "tmdb": "136835"}},
+      "expect": [
+        {"server": "plex:p", "ref": "p1", "step": "lookup", "ids": {"imdb": "tt2349460", "tmdb": "136835"}},
+        {"server": "jellyfin:j", "ref": "j1", "step": "apply"}
+      ]
+    },
+    {
+      "name": "jellyfin user not an admin",
+      "action": "identify",
+      "targets": [{"ref": "p1", "server": "plex:p"}, {"ref": "j1", "server": "jellyfin:j"}],
+      "editable": ["plex:p"],
+      "chosen": {"server": "plex:p", "name": "Thuppakki", "ids": {}},
+      "expect": [
+        {"server": "plex:p", "ref": "p1", "step": "apply"},
+        {"server": "jellyfin:j", "ref": "j1", "step": "skip", "reason": "not-allowed"}
+      ]
+    },
+    {
+      "name": "an id-less plex candidate can't be mapped to another server",
+      "action": "identify",
+      "targets": [{"ref": "p1", "server": "plex:p"}, {"ref": "e1", "server": "emby:e"}],
+      "editable": ["plex:p", "emby:e"],
+      "chosen": {"server": "plex:p", "name": "Thuppakki", "ids": {}},
+      "expect": [
+        {"server": "plex:p", "ref": "p1", "step": "apply"},
+        {"server": "emby:e", "ref": "e1", "step": "skip", "reason": "no-shared-id"}
+      ]
+    },
+    {
+      "name": "refresh everywhere allowed",
+      "action": "refresh",
+      "targets": [{"ref": "p1", "server": "plex:p"}, {"ref": "j1", "server": "jellyfin:j"}],
+      "editable": ["plex:p", "jellyfin:j"],
+      "expect": [
+        {"server": "plex:p", "ref": "p1", "step": "refresh"},
+        {"server": "jellyfin:j", "ref": "j1", "step": "refresh"}
+      ]
+    },
+    {
+      "name": "unmatch skips a server the user can't edit",
+      "action": "unmatch",
+      "targets": [{"ref": "j1", "server": "jellyfin:j"}, {"ref": "p1", "server": "plex:p"}],
+      "editable": ["jellyfin:j"],
+      "expect": [
+        {"server": "jellyfin:j", "ref": "j1", "step": "unmatch"},
+        {"server": "plex:p", "ref": "p1", "step": "skip", "reason": "not-allowed"}
+      ]
+    }
+  ],
+  "summary": [
+    {"results": [{"server": "plex:p", "ok": true}, {"server": "jellyfin:j", "ok": true}], "expect": "Plex ✓ · Jellyfin ✓"},
+    {"results": [{"server": "plex:p", "ok": true}, {"server": "jellyfin:j", "ok": false}], "expect": "Plex ✓ · Jellyfin ✗"},
+    {"results": [{"server": "emby:e", "ok": false}], "expect": "Emby ✗"}
+  ]
+}
