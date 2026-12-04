@@ -99,6 +99,19 @@ Known-good Plex Android deep link (for "open in Plex" fallback):
   "janky" % overstates); judge smoothness by RenderThread `queueBuffer` intervals.
 - The stick's HDMI output is 4K (`4k2k-50hz`, 10-bit, "Always HDR"); Android reports only the
   1080p UI layer.
+- **Refreshing the baseline profile** (emulator only, e.g. AVD `lumen_tv`; no Gradle plugin /
+  macrobenchmark needed): own code is covered by wildcard rules, so refresh only when libraries
+  or journeys change. (1) `:app:assembleDebug` (unminified, has demo mode), strip its bundled
+  profile (`zip -d app-debug.apk 'assets/dexopt/*'`, zipalign, `apksigner` with the debug key),
+  install fresh; (2) `scripts/baseline-profile-journeys.sh <emulator-serial> dump.txt`
+  (`cmd package dump-profiles` works on non-debuggable apps on user images, no root);
+  (3) `scripts/profdump-to-hrf.py dump.txt > rules.txt`; (4) build release once, then
+  `scripts/merge-baseline-profile.py rules.txt app/build/intermediates/merged_art_profile/release/mergeReleaseArtProfile/baseline-prof.txt`
+  and replace section 2 of `app/src/main/baseline-prof.txt` with its output. Check: release
+  APK has `assets/dexopt/baseline.prof`; install, `am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE
+  com.ribin.lumenplay/androidx.profileinstaller.ProfileInstallReceiver` (result=1),
+  `cmd package compile -m speed-profile -f com.ribin.lumenplay`, then `am start -W` cold starts.
+  Emulator timings swing 2–3× when the host is busy (other emulators / Gradle) — interleave runs.
 
 ## Notes / constraints
 - Remote (outside-home) Plex streaming rules may depend on the Plex account type; LAN playback is
