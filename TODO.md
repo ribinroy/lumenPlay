@@ -22,14 +22,15 @@ Saved 2026-11-28, cleaned 2026-12-01 (done items removed). Order is the suggeste
 
 4. **Short Downloader code for TV installs.** People install on a TV by typing a short number
    into the Downloader app (AFTVnews), not a long GitHub link.
-   - First give the APK a **stable URL**: release assets are versioned (`lumenplay-0.3.3.apk`),
-     so `releases/latest/download/…` changes every release. Have the release workflow also
-     attach a fixed-name copy (`lumenplay.apk`), so
+   - ~~Stable URL~~ **done** (branch `feat/fixed-apk-link`): every release also attaches a
+     fixed-name `lumenplay.apk`, so
      `https://github.com/ribinroy/lumenPlay/releases/latest/download/lumenplay.apk` always
-     points at the newest build. Check the in-app updater isn't confused by two APK assets.
-   - The user registers a short code for that URL at aftv.news (their account, so it's theirs).
-   - Put the code in the README's Install section (step 3, "enter the APK link") and on the
-     release notes.
+     points at the newest build (live from the next tag on). The in-app updater prefers the
+     versioned asset; the web updater only looks at .ipk / .wgt. README step 3 uses the link.
+   - **Open:** the user registers a short code for that URL at aftv.news (their account, so
+     it's theirs).
+   - **Open:** put the code in the README's Install section (step 3 has a TODO placeholder) and
+     on the release notes.
 
 5. **Let people know (promotion).** Done in the repo: license, Status / known gaps, privacy line,
     issue templates. Before posting: the Downloader code (item 4). The user posts from their own
