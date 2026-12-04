@@ -18,13 +18,14 @@ import { parseMatchQuery, prefillQuery, type MatchCandidate } from "../src/api/m
 import { parsePlexMatches } from "../src/api/plexMatch";
 import { parseRemoteSearch } from "../src/api/jellyfinMatch";
 import { matchLead, matchSummary, matchTargets, pickCandidate, planMatch, type PlanStep } from "../src/matchPlan";
+import { copyLabel, deleteAccess, deleteMessage, deleteName, deleteReason, deleteSummary, deleteTotal, jellyfinDeleteAccess, mayOfferDelete, planDelete, plexAllowsDeletion, withoutDeleted, type DeleteAccess, type DeleteCopy } from "../src/deletePlan";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["home-rows", "provider-ids", "resume", "seek-ramp", "title-identity", "title-normalisation", "tracks", "version-ranking"];
+const TOPICS = ["delete", "home-rows", "provider-ids", "resume", "seek-ramp", "title-identity", "title-normalisation", "tracks", "version-ranking"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -52,6 +53,8 @@ function item(o: J): MediaItem {
   if (o.episode != null) it.episode = o.episode;
   if (o.durationMs != null) it.durationMs = o.durationMs;
   if (o.seriesRef != null) it.seriesId = o.seriesRef;
+  if (o.seasonRef != null) it.seasonId = o.seasonRef;
+  if (o.version != null) it.media = { ...o.version };
   return it;
 }
 const items = (a: J[]): MediaItem[] => a.map(item);
@@ -147,6 +150,32 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
   });
 
   // Identify / Fix Match (MatchQueryParser, PlexMatchParser, JellyfinMatchParser, MatchPlanner)
+  describe("delete", () => {
+    const c: J = load("delete");
+    const acc = (a: J): DeleteAccess => (a.access === "folders" ? { access: "folders", folders: a.folders } : a.access === "denied" ? { access: "denied", reason: a.reason } : { access: "everywhere" });
+    for (const k of c.access) it(`access: ${k.name}`, () => expect(deleteAccess(k.kind, k.admin, k.deletion, k.folders)).toEqual(k.expect));
+    for (const k of c.plexPrefs) it(`plexPrefs: ${k.name}`, () => expect(plexAllowsDeletion(k.input)).toBe(k.expect));
+    for (const k of c.jellyfinUser) it(`jellyfinUser: ${k.name}`, () => expect(jellyfinDeleteAccess(k.kind, k.input)).toEqual(k.expect));
+    for (const k of c.reason) it(`reason: ${k.name}`, () => expect(deleteReason(acc(k.access), k.libraryIds)).toBe(k.expect));
+    for (const k of c.offer) it(`offer: ${k.name}`, () => expect(mayOfferDelete(k.access ? acc(k.access) : null, k.libraryId)).toBe(k.expect));
+    for (const k of c.plan) it(`plan: ${k.name}`, () => {
+      const copies: DeleteCopy[] = (k.copies as J[]).map((o) => (o.reason ? { item: item(o), reason: o.reason } : { item: item(o) }));
+      const ticked = (k.ticked as string[]).map((r) => copies.filter((x) => x.item.id === r)[0].item.key);
+      expect(planDelete(copies, ticked).map((s) => (s.step === "skip"
+        ? { server: `${s.target.kind}:${s.target.serverId}`, ref: s.target.id, step: s.step, reason: s.reason }
+        : { server: `${s.target.kind}:${s.target.serverId}`, ref: s.target.id, step: s.step }))).toEqual(k.expect);
+    });
+    for (const k of c.label) it(`label ${k.expect}`, () => expect(copyLabel(item(k.item))).toBe(k.expect));
+    for (const k of c.name) it(`name ${k.expect}`, () => expect(deleteName(item(k.item))).toBe(k.expect));
+    for (const k of c.total) it(`total: ${k.name}`, () => expect(deleteTotal(items(k.items))).toBe(k.expect));
+    for (const k of c.summary) it(`summary ${k.expect}`, () => expect(deleteSummary(k.results)).toBe(k.expect));
+    for (const k of c.message) it(`message ${k.reason} ${k.kind}`, () => expect(deleteMessage(k.reason, k.kind)).toBe(k.expect));
+    for (const k of c.edit) it(`edit: ${k.name}`, () => {
+      const cards = (k.titles as J[][]).map((g) => { const vs = items(g); return { ...vs[0], versions: vs }; });
+      expect(groups(withoutDeleted(items(k.deleted), cards))).toEqual(k.expect);
+    });
+  });
+
   (has("identify") ? describe : describe.skip)("identify", () => {
     const c: J = has("identify") ? JSON.parse(readFileSync(pendingFile("identify"), "utf8")) : {};
     /** A candidate as the cases write it (null-valued keys left out; Jellyfin's ref not compared). */
