@@ -106,15 +106,13 @@ object Updater {
             if (json.optBoolean("draft") || json.optBoolean("prerelease")) return null
             val version = json.optString("tag_name").removePrefix("v").trim()
             val assets = json.optJSONArray("assets") ?: return null
-            for (i in 0 until assets.length()) {
-                val a = assets.optJSONObject(i) ?: continue
-                val name = a.optString("name")
-                val url = a.optString("browser_download_url")
-                if (name.endsWith(".apk", ignoreCase = true) && url.startsWith("https://")) {
-                    return Release(version, url, a.optLong("size", -1L))
+            val list = (0 until assets.length()).mapNotNull { i ->
+                assets.optJSONObject(i)?.let {
+                    ReleaseAsset(it.optString("name"), it.optString("browser_download_url"), it.optLong("size", -1L))
                 }
             }
-            return null
+            val apk = pickApkAsset(list) ?: return null
+            return Release(version, apk.url, apk.size)
         }
     }
 

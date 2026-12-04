@@ -95,9 +95,10 @@ LumenPlay is young; this is where it stands, honestly:
 1. On the Android TV / Google TV device, install **Downloader** (by AFTVnews) from the Play Store.
 2. Allow it to install apps: **Settings → Apps → Security & restrictions** (on some devices
    **Device Preferences → Security**) → **Unknown sources** → turn on **Downloader**.
-3. Open Downloader and enter the APK link from the
-   [latest release](https://github.com/ribinroy/lumenPlay/releases/latest) (`lumenplay-<version>.apk`).
-   Tip: make a short link (e.g. bit.ly) first — much easier to type with a remote.
+3. Open Downloader and enter this link — it always serves the newest release:
+   `https://github.com/ribinroy/lumenPlay/releases/latest/download/lumenplay.apk`
+   <!-- TODO: register a Downloader short code for the link above at aftv.news and put it here -->
+   Or type the Downloader code **TODO** (short code — coming soon).
 4. Install, then open LumenPlay.
 5. Sign in with the on-screen codes: Plex at **plex.tv/link**, Jellyfin with **Quick Connect**.
 
@@ -105,7 +106,7 @@ LumenPlay is young; this is where it stands, honestly:
 - **Send Files to TV** (Play Store) on your phone and the TV: send the APK over Wi-Fi, open it on the TV.
 - **USB stick**: copy the APK, plug it into the TV device and open it with a file manager
   (e.g. File Commander, X-plore).
-- **From a computer**: `adb install lumenplay-<version>.apk`.
+- **From a computer**: `adb install lumenplay.apk` (same link as above).
 
 **Updates** install from inside the app: **Settings → About → Check for updates**.
 
