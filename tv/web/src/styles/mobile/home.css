@@ -9,7 +9,7 @@ html.m .home { overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling:
 /* ── hero (details block): in the flow under the header, fixed height (the cross-fade stacks two) ── */
 html.m .home .details { position: relative; left: auto; top: auto; width: auto; height: 136px; margin: calc(var(--m-top) + 4px) var(--m-gutter) 0; z-index: 4; }
 html.m-tablet .home .details { height: 168px; }
-html.m .details-content { width: 100%; }
+html.m .details-content { width: 100%; box-sizing: border-box; min-width: 0; }
 html.m .hero-source { height: 22px; }
 html.m .hero-source > * + * { margin-left: 8px; }
 html.m .src { font-size: 11px; letter-spacing: 1.6px; }
@@ -22,7 +22,8 @@ html.m .hero-meta .dot { padding: 0 6px; }
 html.m .hero-meta .part { max-width: 45vw; }
 html.m .hero-meta .prog { width: 64px; height: 4px; margin-left: 10px; border-radius: 2px; }
 html.m .hero-meta .left { margin-left: 8px; font-size: 13px; }
-html.m .hero-text { margin-top: 6px; max-width: 720px; font-size: 14px; line-height: 20px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* the overview wraps inside the gutter (never wider than the block; long words break too) */
+html.m .hero-text { margin-top: 6px; max-width: min(720px, 100%); font-size: 14px; line-height: 20px; white-space: normal; overflow-wrap: anywhere; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 html.m-tablet .hero-title { font-size: 36px; line-height: 46px; }
 html.m-tablet .hero-meta, html.m-tablet .hero-text { font-size: 16px; line-height: 23px; }
 html.m .details-content.empty .hero-title { margin-top: 18px; }
