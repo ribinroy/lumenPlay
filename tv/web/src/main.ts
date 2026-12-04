@@ -7,6 +7,7 @@ import "./styles/player-extras.css";
 import "./styles/intro.css";
 import "./styles/skip.css";
 import "./styles/homerows.css";
+import "./styles/identify.css";
 import "./styles/browser.css"; // browser build only (stubbed out of the TV builds)
 import { installMobile, mobileFit } from "./mobile/index"; // browser build only (stubbed out of the TV builds)
 import { installRouter } from "./router"; // browser build only (stubbed out of the TV builds)

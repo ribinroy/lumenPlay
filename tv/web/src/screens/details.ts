@@ -1,8 +1,8 @@
 /**
  * Details, as on Android (details/DetailsScreen.kt) at 2× the dp canvas: full-bleed backdrop
  * under left + bottom scrims, source line ("PLEX also on Jellyfin"), the title set large and
- * letter-spaced, meta + tech chips, overview, progress, actions (Resume · Play from start),
- * the version picker when the title is on several servers, the
+ * letter-spaced, meta + tech chips, overview, progress, actions (Resume · Play from start ·
+ * "⋯ More": Identify…, Refresh metadata, Unmatch on every server that has it), the version picker when the title is on several servers, the
  * episodes row of a show, and cast & crew. Play opens the player with the chosen version.
  */
 import type { App, Screen } from "../app";
@@ -14,8 +14,9 @@ import { chipsOf, formatSize, KIND_LABEL, progress, versionTitle, type MediaItem
 import type { Action } from "../platform";
 import { headerLogo, headerStatus } from "../ui/chrome";
 import { clear, h, serverGlyph, revealArt } from "../ui/dom";
-import { openCardMenu, type CardMenu } from "../ui/cardMenu";
-import { Focus } from "../ui/focus";
+import { openCardMenu, openMatchMenu, type CardMenu } from "../ui/cardMenu";
+import { canMatchTitle, primeMatchCaps, reloadTitle } from "../identify";
+import { Focus, showFocused } from "../ui/focus";
 import { holdOk } from "../ui/hold";
 import { optionSheet, type OptionSheet } from "../ui/optionSheet";
 import { runtime, timeLeft, watchedBadge } from "./home";
@@ -142,7 +143,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
       return row;
     }
     const target = playTarget;
-    if (!target) { row.appendChild(h("div", { class: "det-skel-btn" })); return row; }
+    if (!target) { row.appendChild(h("div", { class: "det-skel-btn" })); addMore(row); return row; }
     const resumable = (target.positionMs ?? 0) > 0 && !target.played;
     const label = resumable ? "Resume" : item.type === "show" && target.type === "episode" ? `Play ${episodeCode(target)}`.trim() : "Play";
     const primary = button(label, PLAY_ICON, resumable ? timeLeft(target) : null, "play");
@@ -153,7 +154,37 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
       handlers.set(fromStart, () => play(target, 0));
       row.appendChild(fromStart);
     }
+    addMore(row);
     return row;
+  }
+
+  // ── "⋯ More": Identify… · Refresh metadata · Unmatch (movies and shows the user may change) ──
+  /** The title with every copy: the match actions run on each server that has it. */
+  const merged = (): MediaItem => ({ ...item, versions: versions.length > 1 ? versions.slice() : undefined });
+  function addMore(row: HTMLElement): void {
+    if (!canMatchTitle(app, merged())) return;
+    const more = button("More", MORE_ICON, null, "more");
+    more.classList.add("det-more");
+    handlers.set(more, () => openMore());
+    row.appendChild(more);
+  }
+  function openMore(): void {
+    if (menu) return;
+    // the button settles under the scrim while the menu / sheet is up (as the card menu's card)
+    const f = focus.element;
+    if (f) f.classList.remove("focused");
+    const back = () => { const m = column.querySelector('[data-role="more"]') as HTMLElement | null; if (m) { if (focus.element === m) showFocused(m); else focus.set(m); } };
+    menu = openMatchMenu({
+      app, host: el, item: merged(),
+      closed: () => { menu = null; back(); },
+      matched: () => { void reloadAfterMatch(); },
+    });
+  }
+  /** After a match: the title again from every server (its copies merge or split), in place of this page. */
+  async function reloadAfterMatch(): Promise<void> {
+    const next = await reloadTitle(app, merged());
+    if (!alive || !next || app.top !== routed) return;
+    app.replaceTop(detailsScreen(app, next, cardScale));
   }
 
   function versionPicker(): HTMLElement {
@@ -312,6 +343,10 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
   render();
   void loadDetails();
   void loadEpisodes();
+  // may this user change matches? (once per session) — the More button appears when a server says yes
+  void primeMatchCaps(app).then(() => {
+    if (alive && !column.querySelector('[data-role="more"]') && canMatchTitle(app, merged())) render(focus.element ? focus.element.getAttribute("data-role") : null);
+  });
 
   const routed: Screen = {
     el,
@@ -344,6 +379,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
 
 const PLAY_ICON = '<path d="M7 4.5V19.5L20 12Z" fill="currentColor"/>';
 const RESTART_ICON = '<path d="M6.2 6.7A8.5 8.5 0 1 1 3.6 12.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M3.5 4V9H8.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>';
+const MORE_ICON = '<circle cx="5" cy="12" r="2.2" fill="currentColor"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><circle cx="19" cy="12" r="2.2" fill="currentColor"/>';
 const CHECK_ICON = '<path d="M4.5 12.5L9 17L19.5 6.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>';
 
 function svg(inner: string, cls: string): SVGSVGElement {

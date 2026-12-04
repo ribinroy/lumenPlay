@@ -1,0 +1,29 @@
+/* ── Identify sheet on phones / tablets (styles/identify.css at dp × 1): a bottom sheet whose
+   body scrolls by touch (base.css), rows tap to pick ── */
+html.m .idf-layer .sheet-panel { height: calc(100% - var(--m-safe-t) - 24px); }
+html.m .idf-layer .sheet-body { overflow-y: auto; margin: 14px -6px 0; padding: 4px 6px; }
+html.m .idf-search > .pill-btn { height: 50px; margin-left: 10px; border-radius: 14px; }
+html.m .idf-hint { margin-top: 8px; font-size: 13px; }
+html.m .idf-status { margin-top: 14px; font-size: 14px; }
+html.m .idf-list { margin-top: 12px; }
+html.m .idf-list > * + * { margin-top: 8px; }
+html.m .idf-cand { padding: 10px 12px 10px 10px; border-radius: 14px; }
+html.m:not(.m-kbd) .idf-cand.focused { background: var(--c-glass); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .07); transform: none; }
+html.m .idf-cand:active { background: rgba(255, 255, 255, .12); }
+html.m .idf-cand.pick { padding: 12px; }
+html.m .idf-poster { width: 56px; height: 84px; margin-right: 12px; border-radius: 8px; }
+html.m .idf-cand.pick .idf-poster { width: 80px; height: 120px; border-radius: 10px; }
+html.m .idf-text { padding-top: 2px; }
+html.m .idf-text b { font-size: 16px; }
+html.m .idf-sub { margin-top: 2px; font-size: 12px; }
+html.m .idf-ov { margin-top: 6px; font-size: 13px; line-height: 18px; }
+html.m .idf-confirm { margin-top: 16px; font-size: 15px; line-height: 22px; }
+html.m .idf-done { font-size: 18px; }
+html.m .idf-results { margin-top: 12px; }
+html.m .idf-results > * + * { margin-top: 8px; }
+html.m .idf-res { min-height: 48px; padding: 0 14px; border-radius: 14px; flex-wrap: wrap; }
+html.m .idf-res-tile { width: 26px; height: 26px; border-radius: 7px; }
+html.m .idf-res-glyph { width: 16px; height: 16px; }
+html.m .idf-res b { margin-left: 10px; font-size: 15px; }
+html.m .idf-res-mark { margin-left: 8px; font-size: 16px; }
+html.m .idf-res-why { margin-left: 8px; font-size: 13px; }

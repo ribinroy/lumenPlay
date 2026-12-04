@@ -28,6 +28,7 @@ import { detailsScreen } from "./details";
 import { card, cardArt, cardScale, demoReady, demoUsers, dominantColor } from "./home";
 import { playItem } from "./playItem";
 import { openTab } from "./tabs";
+import { onLibraryChanged } from "../libraryEvents";
 
 const EDGE = 96;
 /** Results area: x = 282 dp, top = 52 dp, rows anchored 14 dp inside it. */
@@ -54,6 +55,7 @@ interface ResultRow { key: string; title: string; subtitle: string; items?: Medi
 // the query and results survive tab switches (Android restores the Search tab's state)
 let saved: { query: string; results: SearchGroups } | null = null;
 const resultCache: Array<[string, SearchGroups]> = [];
+onLibraryChanged(() => { resultCache.length = 0; }); // a title was re-matched: search again
 
 function cacheGet(q: string): SearchGroups | undefined {
   for (let i = 0; i < resultCache.length; i++) if (resultCache[i][0] === q) { const e = resultCache.splice(i, 1)[0]; resultCache.push(e); return e[1]; }
@@ -459,6 +461,8 @@ export function searchScreen(app: App): Screen {
         tileOf.set(c, hit);
         if (focus.element === old) focus.set(c);
       },
+      // Identify / Refresh / Unmatch: search again (the cached results were dropped)
+      matched: () => { if (!alive) return; const again = q; q = ""; setQuery(again); },
       closed: () => { menu = null; },
     });
     return true;

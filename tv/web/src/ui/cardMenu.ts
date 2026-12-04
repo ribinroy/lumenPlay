@@ -15,13 +15,17 @@ import { asWatched, type MediaItem } from "../model";
 import type { Action } from "../platform";
 import { cardTitle, sub } from "../screens/home";
 import { canWrite, setWatched } from "../watched";
+import { canIdentify, type MatchAction } from "../api/match";
+import { canMatchTitle, primeMatchCaps } from "../identify";
+import { matchSheet } from "./identifySheet";
+import type { Sheet } from "./sheet";
 import { h, serverGlyph } from "./dom";
 import { Focus, showFocused } from "./focus";
 
 /** One option of the menu (MenuOption). Disabled options are shown greyed and skipped by focus. */
 export interface MenuOption { id: MenuId; label: string; hint?: string; enabled: boolean }
 
-export type MenuId = "resume" | "play" | "start" | "details" | "open" | "watched" | "unwatched";
+export type MenuId = "resume" | "play" | "start" | "details" | "open" | "watched" | "unwatched" | MatchAction;
 
 /**
  * Where the card is: "home" (Home rails: everything plays, a show its next episode), "grid"
@@ -36,10 +40,12 @@ export type MenuPlace = "home" | "grid" | "episodes";
  * - Details;
  * - Jellyfin / Emby: Mark as watched / Mark as unwatched (POST / DELETE PlayedItems); Plex
  *   watched sync isn't turned on yet, so Plex cards have no watched entry.
+ * - [match] (movies and shows the user may change on a server — Jellyfin / Emby admin, Plex
+ *   owner): Identify…, Refresh metadata, Unmatch (TODO item 8; not on Details' episode cards).
  * On Home, collections and Watchlist titles that aren't on a server have nothing to play or
  * mark: they get "Open" only.
  */
-export function menuOptions(item: MediaItem, place: MenuPlace): MenuOption[] {
+export function menuOptions(item: MediaItem, place: MenuPlace, match = false): MenuOption[] {
   if (place === "home" && !onAServer(item)) return [{ id: "open", label: "Open", enabled: true }];
   const resumable = (item.positionMs ?? 0) > 0 && !item.played;
   const playable = place === "home" || item.type === "movie" || item.type === "episode";
@@ -52,8 +58,18 @@ export function menuOptions(item: MediaItem, place: MenuPlace): MenuOption[] {
   if (canWrite(item.kind) && (item.type === "movie" || item.type === "episode" || item.type === "show")) {
     out.push(isWatched(item) ? { id: "unwatched", label: "Mark as unwatched", enabled: true } : { id: "watched", label: "Mark as watched", enabled: true });
   }
+  if (match && place !== "episodes" && canIdentify(item)) out.push(...MATCH_OPTIONS);
   return out;
 }
+
+/** The More menu on Details / the end of the card menu: Identify…, Refresh metadata, Unmatch. */
+export const MATCH_OPTIONS: MenuOption[] = [
+  { id: "identify", label: "Identify…", enabled: true },
+  { id: "refresh", label: "Refresh metadata", enabled: true },
+  { id: "unmatch", label: "Unmatch", enabled: true },
+];
+
+const isMatchId = (id: MenuId): id is MatchAction => id === "identify" || id === "refresh" || id === "unmatch";
 
 /** Watched, for the menu: played, or a show with no episodes left. */
 export function isWatched(item: MediaItem): boolean {
@@ -133,14 +149,27 @@ export interface CardMenuOpts {
   closed(): void;
   /** A short notice (a write that failed). */
   say?(text: string): void;
+  /** Identify / Refresh metadata / Unmatch changed the title on a server: reload (default: [changed] with the item). */
+  matched?(): void;
 }
 
 /** Open the card menu with its entries and actions wired (Home, grids, Search, Details episodes). */
 export function openCardMenu(o: CardMenuOpts): CardMenu {
   const item = o.item;
   if (o.card) o.card.classList.remove("focused");
+  void primeMatchCaps(o.app); // first use: the entries appear from the next menu on
   const restore = () => { if (o.card && o.card.isConnected) showFocused(o.card); o.closed(); };
-  return cardMenu(o.host, item, menuOptions(item, o.place), (id) => {
+  let sheet: Sheet | null = null;
+  const menu = cardMenu(o.host, item, menuOptions(item, o.place, canMatchTitle(o.app, item)), (id) => {
+    if (isMatchId(id)) {
+      // the menu stays "open" for the screen until the sheet closes: keys go to the sheet
+      sheet = matchSheet(o.app, o.host, item, id, (changed) => {
+        sheet = null;
+        restore();
+        if (changed) { if (o.matched) o.matched(); else o.changed(item); }
+      });
+      return;
+    }
     restore();
     if (id === "resume") o.play(item, item.positionMs ?? 0);
     else if (id === "play" || id === "start") o.play({ ...item, positionMs: 0 }, 0);
@@ -153,4 +182,36 @@ export function openCardMenu(o: CardMenuOpts): CardMenu {
       });
     }
   }, restore);
+  return layered(menu, () => sheet);
+}
+
+/** The menu, then (once an entry opened it) the sheet: keys go to whichever is up. */
+function layered(menu: CardMenu, sheet: () => Sheet | null): CardMenu {
+  return {
+    el: menu.el,
+    // the held OK that picked the entry keeps repeating: swallowed, never a press in the sheet
+    action: (a, repeat) => { const s = sheet(); return s ? (repeat && a === "ok" ? true : s.action(a)) : menu.action(a, repeat); },
+    close: () => { menu.close(); const s = sheet(); if (s) s.close(); },
+  };
+}
+
+export interface MatchMenuOpts {
+  app: App;
+  host: HTMLElement;
+  /** The merged title (every copy in `versions`). */
+  item: MediaItem;
+  /** Everything closed (menu and sheet). */
+  closed(): void;
+  /** A server took the action: reload the title. */
+  matched(): void;
+}
+
+/** Details' "⋯ More": the match entries in the card menu's look, then their sheet. */
+export function openMatchMenu(o: MatchMenuOpts): CardMenu {
+  let sheet: Sheet | null = null;
+  const menu = cardMenu(o.host, o.item, MATCH_OPTIONS, (id) => {
+    if (!isMatchId(id)) { o.closed(); return; }
+    sheet = matchSheet(o.app, o.host, o.item, id, (changed) => { sheet = null; o.closed(); if (changed) o.matched(); });
+  }, () => o.closed());
+  return layered(menu, () => sheet);
 }

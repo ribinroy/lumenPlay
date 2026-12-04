@@ -193,17 +193,15 @@ describe("card menu on screens (demo)", () => {
     await tick(LONG_PRESS_MS + 30);
     expect(root.querySelector(".cmenu")).not.toBeNull();
     expect(root.querySelector(".cmenu-titles b")?.textContent).toBe("The Glass Orchard");
-    expect(rowTexts(root)).toEqual(["Resume", "Play from start", "Details"]);
+    expect(rowTexts(root)).toEqual(["Resume", "Play from start", "Details", "Identify…", "Refresh metadata", "Unmatch"]); // ?demo: may change matches
     expect(root.querySelector(".cmenu-row.focused")?.textContent).toBe("Resume");
     expect(root.querySelector(".home .pcard.focused")).toBeNull(); // the card settles under the scrim
     // the TV keeps repeating the held key: swallowed (no player opened)
     expect(holdOk.keyDown()).toBe("drop");
     holdOk.keyUp();
     // Up / Down stay inside
-    app.dispatch("down", false);
-    app.dispatch("down", false);
-    app.dispatch("down", false);
-    expect(root.querySelector(".cmenu-row.focused")?.textContent).toBe("Details");
+    for (let i = 0; i < 8; i++) app.dispatch("down", false);
+    expect(root.querySelector(".cmenu-row.focused")?.textContent).toBe("Unmatch");
     app.dispatch("back", false);
     expect(root.querySelector(".cmenu")).toBeNull();
     expect(root.querySelector(".home")).not.toBeNull(); // Back closed the menu, not Home
@@ -236,7 +234,7 @@ describe("card menu on screens (demo)", () => {
     jf.dispatchEvent(new MouseEvent("mouseup", opts));
     jf.dispatchEvent(new MouseEvent("click", { ...opts, detail: 1 }));
     expect(root.querySelector(".cmenu")).not.toBeNull();
-    expect(rowTexts(root)).toEqual(["Play", "Details", "Mark as watched"]);
+    expect(rowTexts(root)).toEqual(["Play", "Details", "Mark as watched", "Identify…", "Refresh metadata", "Unmatch"]);
     // pick Mark as watched with a pointer click on the row
     const mark = root.querySelectorAll(".cmenu-row")[2] as HTMLElement;
     await tick(450);
@@ -252,7 +250,7 @@ describe("card menu on screens (demo)", () => {
     app.dispatch("ok", false);
     await tick(LONG_PRESS_MS + 30);
     holdOk.keyUp();
-    expect(rowTexts(root)).toEqual(["Play", "Details", "Mark as unwatched"]);
+    expect(rowTexts(root)).toEqual(["Play", "Details", "Mark as unwatched", "Identify…", "Refresh metadata", "Unmatch"]);
     app.dispatch("back", false);
   });
 });
