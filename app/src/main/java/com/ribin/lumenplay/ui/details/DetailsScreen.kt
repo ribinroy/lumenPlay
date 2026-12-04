@@ -1,5 +1,9 @@
 package com.ribin.lumenplay.ui.details
 
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import com.ribin.lumenplay.ui.delete.DeleteSheets
+import com.ribin.lumenplay.ui.delete.DeleteState
+import com.ribin.lumenplay.ui.delete.rememberDelete
 import com.ribin.lumenplay.ui.identify.FixMatchSheets
 import com.ribin.lumenplay.ui.identify.rememberFixMatch
 import android.os.SystemClock
@@ -155,6 +159,10 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
     val moreFocus = remember { FocusRequester() }
     val title = remember(ui.versions) { ui.versions.firstOrNull()?.let { MergedTitle(it, ui.versions) } }
     val canFix = title != null && fix.canFix(title)
+    // "⋯ More" → Delete… (admins only): this title, or a show's shown season; episode cards: that episode
+    val del = rememberDelete()
+    val season = remember(ui.episodes, item) { DetailsDeletes.season(item, ui.episodes) }
+    val moreEntries = DetailsDeletes.moreEntries(canFix, item?.takeIf { title != null && del.canDelete(title) }, season?.takeIf(del::canDelete))
 
     val backdropIn = remember { Animatable(0f) }
     val crossfading = remember { mutableStateOf(false) }
@@ -246,7 +254,7 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
             }
             // a show's buttons wait for its episodes: skeleton pills hold their place
             if (ui.playTarget == null && ui.loading) ButtonsSkeleton(Modifier.padding(start = Grid.EdgeX, top = 19.dp))
-            else Actions(ui, primaryFocus, play, Modifier.padding(start = Grid.EdgeX, top = 19.dp), more = if (canFix) ({ moreOpen = true }) else null, moreFocus = moreFocus)
+            else Actions(ui, primaryFocus, play, Modifier.padding(start = Grid.EdgeX, top = 19.dp), more = if (moreEntries.isNotEmpty()) ({ moreOpen = true }) else null, moreFocus = moreFocus)
             if (ui.versions.size > 1) Versions(ui, vm, Modifier.padding(start = Grid.EdgeX, top = 20.dp))
             if (ui.episodes.isNotEmpty()) Episodes(ui, play, onEpisodeLongPress, menuFromKey, menuReturn, Modifier.padding(top = 18.dp))
             else if (ui.loading && item.type.hasEpisodes()) EpisodesSkeleton(Modifier.padding(top = 18.dp))
@@ -261,32 +269,41 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
         // long press on an episode card: the card menu (no "Details": this is the page)
         menuFor?.let { e ->
             val canWrite = Routes.serverKey(e.server) in ui.writable
-            val options = menuOptions(CardMenuRules.entries(e, MenuPlace.EPISODES, canWrite)) { id ->
+            val options = menuOptions(CardMenuRules.entries(e, MenuPlace.EPISODES, canWrite, canDelete = del.canDelete(e))) { id ->
                 menuFor = null
                 when (id) {
                     MenuId.RESUME -> play(e, e.resumePositionMs)
                     MenuId.PLAY, MenuId.START -> play(e, 0L)
                     MenuId.WATCHED, MenuId.UNWATCHED ->
                         vm.setWatched(e, id == MenuId.WATCHED) { notice = CardMenuRules.WRITE_FAILED }
-                    MenuId.DETAILS, MenuId.OPEN, MenuId.IDENTIFY, MenuId.REFRESH, MenuId.UNMATCH -> Unit
+                    MenuId.DELETE -> del.start(e)
+                    MenuId.DETAILS, MenuId.OPEN, MenuId.IDENTIFY, MenuId.REFRESH, MenuId.UNMATCH, MenuId.DELETE_SEASON -> Unit
                 }
             }
             CardMenu(remember(e) { MergedTitle(e) }, options, onDismiss = { menuFor = null })
         }
 
         if (moreOpen && title != null) {
-            val options = menuOptions(CardMenuRules.FIX_MATCH) { id ->
+            val options = menuOptions(moreEntries) { id ->
                 moreOpen = false
-                id.matchAction?.let { fix.start(it, title) }
+                when (id) {
+                    MenuId.DELETE -> item?.let { del.start(it, ui.versions) }
+                    MenuId.DELETE_SEASON -> season?.let { del.start(it) }
+                    else -> id.matchAction?.let { fix.start(it, title) }
+                }
             }
             CardMenu(title, options, onDismiss = { moreOpen = false })
         }
         FixMatchSheets(fix)
+        DeleteSheets(del)
     }
     BackHandler(enabled = menuFor != null) { menuFor = null }
     BackHandler(enabled = moreOpen) { moreOpen = false }
     // the More menu / Fix Match sheets closed: focus goes back to the More button
-    val fixOpen = moreOpen || fix.step != null
+    val fixOpen = moreOpen || fix.step != null || del.step != null
+    // every copy of this title was deleted: once the result sheet is closed, leave the page
+    val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    LaunchedEffect(ui.gone, del.step == null) { if (ui.gone && del.step == null) back?.onBackPressed() }
     var fixWasOpen by remember { mutableStateOf(false) }
     LaunchedEffect(fixOpen) {
         if (fixOpen) { fixWasOpen = true; return@LaunchedEffect }

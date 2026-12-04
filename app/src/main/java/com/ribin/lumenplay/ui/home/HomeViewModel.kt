@@ -10,6 +10,7 @@ import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.library.HomeRowKeys
 import com.ribin.lumenplay.core.library.HomeRowsConfig
 import com.ribin.lumenplay.core.library.HomeSnapshot
+import com.ribin.lumenplay.core.delete.DeleteEdit
 import com.ribin.lumenplay.core.library.WatchedEdit
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.Server
@@ -118,7 +119,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             // (local resume memory may hold titles of a hidden server: they're filtered out too)
             // "Watched on any server counts as watched": then drop / mark what any copy has watched
             combine(raw, graph.resume.book, shown, graph.watchedLookup.found, watchedAnywhere) { r, b, sh, found, anywhere ->
-                r.snap?.let { HomeView.compose(it, b, config, anywhere, found, sh) } to r.pending
+                // (copies deleted this session stay out, even while a server's listing lags behind)
+                r.snap?.let { HomeView.compose(graph.mediaDeletes.hide(it), b, config, anywhere, found, sh) } to r.pending
             }
                 // composing the rows walks every row: off the main thread. The player records
                 // resume memory every 10 s, so this runs during playback too (it must: the player
@@ -160,6 +162,13 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
         // a match fixed (Identify / Refresh / Unmatch): the copies may merge or split now
         viewModelScope.launch { graph.matchFixes.changes.collect { load() } }
+        // copies deleted (Delete…): their cards go at once, then the rows reload (a row refills)
+        viewModelScope.launch {
+            graph.mediaDeletes.changes.collect { d ->
+                raw.update { r -> r.snap?.let { r.copy(snap = DeleteEdit.apply(d, it)) } ?: r }
+                load()
+            }
+        }
         // Settings → Home (Up Next look-back / rewatching) changes what the servers return
         viewModelScope.launch {
             graph.settingsStore.state.map { it.home.nextUpMaxDays to it.home.nextUpRewatching }
@@ -183,6 +192,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         if (s.isEmpty) { raw.value = Raw(complete = true); _state.update { it.copy(loading = false) }; return }
         loadJob?.cancel()
         graph.matchFixes.prime() // which servers allow fixing matches (asked once per session)
+        graph.mediaDeletes.prime() // … and deleting (admins only)
         loadJob = viewModelScope.launch {
             _state.update { it.copy(loading = true) }
             val t0 = SystemClock.elapsedRealtime()

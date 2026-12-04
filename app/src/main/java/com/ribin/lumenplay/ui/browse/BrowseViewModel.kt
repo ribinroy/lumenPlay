@@ -12,6 +12,7 @@ import com.ribin.lumenplay.core.library.BrowseQuery
 import com.ribin.lumenplay.core.library.BrowseSort
 import com.ribin.lumenplay.core.library.LibraryPager
 import com.ribin.lumenplay.core.library.LibrarySource
+import com.ribin.lumenplay.core.delete.DeleteEdit
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.mergeGenres
 import com.ribin.lumenplay.core.model.Library
@@ -140,12 +141,16 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
                 if (pager != null) apply(reset = false)
             }
         }
+        // copies deleted (Delete…): they leave the grid at once (and every later page, see [shown])
+        viewModelScope.launch {
+            graph.mediaDeletes.changes.collect { d -> _state.update { it.copy(titles = DeleteEdit.applyAll(d, it.titles)) } }
+        }
         // a watched state written from a card menu: the cached grids' copies change in place
         viewModelScope.launch(Dispatchers.Default) {
             graph.watched.changes.collect { c ->
                 BrowseCache.pagers().forEach { it.apply(c) }
                 val p = pager ?: return@collect
-                val list = p.titles
+                val list = shown(p.titles)
                 _state.update { if (it.titles === list) it else it.copy(titles = list) }
             }
         }
@@ -203,6 +208,9 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         }
     }
 
+    /** [titles] without what was deleted this session (a server's listing can lag behind). */
+    private fun shown(titles: List<MergedTitle>): List<MergedTitle> = graph.mediaDeletes.hide(titles)
+
     private fun selected(): List<Library> {
         val s = _state.value
         return if (s.filter == null) s.libraries else s.libraries.filter { libraryKey(it) == s.filter }
@@ -220,7 +228,7 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         if (reset) { focusedIndex = 0 }
         _state.update {
             it.copy(
-                titles = p.titles,
+                titles = shown(p.titles),
                 exhausted = p.exhausted,
                 loading = p.titles.isEmpty() && !p.exhausted,
                 offline = false,
@@ -241,7 +249,7 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             if (BuildConfig.DEV_LOGS) Log.i(TAG, "${kind.name} page: ${list.size} titles (exhausted=${p.exhausted}) in ${SystemClock.elapsedRealtime() - t0} ms")
             _state.update {
                 it.copy(
-                    titles = p.titles, // = list, or newer (a watched change applied meanwhile)
+                    titles = shown(p.titles), // = list, or newer (a watched change applied meanwhile)
                     exhausted = p.exhausted,
                     loading = false,
                     offline = list.isEmpty() && p.failedStreams.isNotEmpty(),
