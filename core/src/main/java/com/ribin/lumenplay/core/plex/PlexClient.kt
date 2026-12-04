@@ -190,6 +190,16 @@ class PlexClient(
     suspend fun cachedChildren(session: PlexSession, ratingKey: String): Result<List<MediaItem>> =
         childrenCache.getOrLoad(session.key(ratingKey)) { children(session, ratingKey) }
 
+    /**
+     * Forget what is cached about one title after its metadata changed (a match fix): the
+     * show itself and its listing, plus every season listing — episode titles and art follow
+     * the show's match, and season keys aren't known here (they refill within one load).
+     */
+    fun forget(session: PlexSession, ratingKey: String) {
+        showCache.remove(session.key(ratingKey))
+        childrenCache.clear()
+    }
+
     /** Forget every cached listing (sign-out, server removed). */
     fun clearCache() {
         librariesCache.clear()
