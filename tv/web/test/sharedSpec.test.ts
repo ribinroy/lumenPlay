@@ -3,7 +3,7 @@
  * :core by core SharedSpecCasesTest — Android is the reference) replayed against the web port.
  * A case failing here is a web bug; a case failing on Android is a wrong case.
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { LibraryPager, listStream } from "../src/browse";
@@ -14,6 +14,10 @@ import type { ResumeMode } from "../src/prefs";
 import { externalIds, jellyfinProviderIds, plexGuidIds } from "../src/providerIds";
 import { mergeTitles, normalizeTitle, sameTitle, titleYearKey } from "../src/titleIdentity";
 import { isImageCodec, pickAudioTrack, pickSubtitleTrack, type SubtitleMode } from "../src/trackPicker";
+import { parseMatchQuery, prefillQuery, type MatchCandidate } from "../src/api/match";
+import { parsePlexMatches } from "../src/api/plexMatch";
+import { parseRemoteSearch } from "../src/api/jellyfinMatch";
+import { matchLead, matchSummary, matchTargets, pickCandidate, planMatch, type PlanStep } from "../src/matchPlan";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type J = any;
@@ -21,6 +25,14 @@ type J = any;
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
 const TOPICS = ["home-rows", "provider-ids", "resume", "seek-ramp", "title-identity", "title-normalisation", "tracks", "version-ranking"];
+/**
+ * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
+ * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
+ * the Android branch with `git show <branch>:spec/cases/identify.json`).
+ */
+const PENDING = ["identify"];
+const pendingFile = (topic: string): string => process.env[`LP_SPEC_${topic.toUpperCase()}`] || join(DIR, `${topic}.json`);
+const has = (topic: string): boolean => existsSync(pendingFile(topic));
 
 /** A case item → the web model (key "<kind>:<serverId>:<ref>"; id = ref). */
 function item(o: J): MediaItem {
@@ -39,6 +51,7 @@ function item(o: J): MediaItem {
   if (o.season != null) it.season = o.season;
   if (o.episode != null) it.episode = o.episode;
   if (o.durationMs != null) it.durationMs = o.durationMs;
+  if (o.seriesRef != null) it.seriesId = o.seriesRef;
   return it;
 }
 const items = (a: J[]): MediaItem[] => a.map(item);
@@ -49,7 +62,7 @@ const limitOf = (k: J): number => k.limit ?? ROW_LIMIT;
 
 describe("shared spec cases (spec/cases, Android is the reference)", () => {
   it("every topic has a runner", () => {
-    expect(readdirSync(DIR).filter((f) => f.endsWith(".json")).map((f) => f.replace(/\.json$/, "")).sort()).toEqual(TOPICS);
+    expect(readdirSync(DIR).filter((f) => f.endsWith(".json")).map((f) => f.replace(/\.json$/, "")).filter((t) => PENDING.indexOf(t) < 0).sort()).toEqual(TOPICS);
   });
 
   describe("title-identity", () => {
@@ -131,5 +144,49 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     for (const k of c.recentlyAdded) it(`recentlyAdded: ${k.name}`, () => expect(groups(mergeRecent(perServer(k.perServer), limitOf(k)))).toEqual(k.expect));
     for (const k of c.byRelease) it(`byRelease: ${k.name}`, () => expect(groups(mergeByRelease(perServer(k.perServer), limitOf(k)))).toEqual(k.expect));
     for (const k of c.library) it(`library: ${k.name}`, () => expect(groups(mergeInOrder(items(k.items), limitOf(k)))).toEqual(k.expect));
+  });
+
+  // Identify / Fix Match (MatchQueryParser, PlexMatchParser, JellyfinMatchParser, MatchPlanner)
+  (has("identify") ? describe : describe.skip)("identify", () => {
+    const c: J = has("identify") ? JSON.parse(readFileSync(pendingFile("identify"), "utf8")) : {};
+    /** A candidate as the cases write it (null-valued keys left out; Jellyfin's ref not compared). */
+    const shape = (x: MatchCandidate, withRef: boolean): J => {
+      const o: J = { name: x.name };
+      if (x.year != null) o.year = x.year;
+      if (x.overview != null) o.overview = x.overview;
+      if (x.poster != null) o.poster = x.poster;
+      o.source = x.source;
+      o.ids = x.ids;
+      if (withRef) o.ref = x.ref;
+      return o;
+    };
+    const cand = (o: J): MatchCandidate => ({ server: o.server ?? "plex:p", name: o.name, ids: { ...(o.ids ?? {}) }, source: o.source ?? "x", ref: o.ref ?? o.name });
+    const editable = (list: string[]) => (server: string) => list.indexOf(server) >= 0;
+    const step = (p: PlanStep): J => {
+      const o: J = { server: `${p.target.kind}:${p.target.serverId}`, ref: p.target.id, step: p.step };
+      if (p.step === "lookup") o.ids = p.ids;
+      if (p.step === "skip") o.reason = p.reason;
+      return o;
+    };
+    for (const k of c.query ?? []) it(`query ${JSON.stringify(k.input)}`, () => expect(parseMatchQuery(k.input)).toEqual(k.expect));
+    for (const k of c.prefill ?? []) it(`prefill ${k.title} ${k.year}`, () => expect(prefillQuery(k.title, k.year)).toBe(k.expect));
+    for (const k of c.plexCandidates ?? []) it(`plexCandidates: ${k.name}`, () => expect(parsePlexMatches(k.input, k.server).map((x) => shape(x, true))).toEqual(k.expect));
+    for (const k of c.jellyfinCandidates ?? []) it(`jellyfinCandidates: ${k.name}`, () => expect(parseRemoteSearch(k.input, k.server).map((x) => shape(x, false))).toEqual(k.expect));
+    for (const k of c.targets ?? []) it(`targets: ${k.name}`, () => {
+      expect(matchTargets(items(k.versions)).map((t) => ({ server: `${t.kind}:${t.serverId}`, ref: t.id, type: t.type, title: t.title }))).toEqual(k.expect);
+    });
+    for (const k of c.lead ?? []) it(`lead: ${k.name}`, () => {
+      const lead = matchLead(items(k.targets), editable(k.editable));
+      expect(lead ? `${lead.kind}:${lead.serverId}` : null).toBe(k.expect);
+    });
+    for (const k of c.pick ?? []) it(`pick: ${k.name}`, () => {
+      const cands = (k.candidates as J[]).map(cand);
+      const p = pickCandidate(k.wanted, cands);
+      expect(p ? cands.indexOf(p) : null).toBe(k.expect);
+    });
+    for (const k of c.plan ?? []) it(`plan: ${k.name}`, () => {
+      expect(planMatch(k.action, items(k.targets), editable(k.editable), k.chosen ? cand(k.chosen) : undefined).map(step)).toEqual(k.expect);
+    });
+    for (const k of c.summary ?? []) it(`summary ${k.expect}`, () => expect(matchSummary(k.results)).toBe(k.expect));
   });
 });
