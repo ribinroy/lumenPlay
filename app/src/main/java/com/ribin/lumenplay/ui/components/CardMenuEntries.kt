@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.components
 
+import com.ribin.lumenplay.core.delete.DeletePlanner
 import com.ribin.lumenplay.core.identify.MatchAction
 import com.ribin.lumenplay.core.identify.MatchPlanner
 import com.ribin.lumenplay.core.library.Watchlist
@@ -16,7 +17,7 @@ import com.ribin.lumenplay.core.model.MediaType
 enum class MenuPlace { HOME, GRID, EPISODES }
 
 /** What a card-menu entry does (the screen maps it to its action). */
-enum class MenuId { RESUME, PLAY, START, DETAILS, OPEN, WATCHED, UNWATCHED, IDENTIFY, REFRESH, UNMATCH;
+enum class MenuId { RESUME, PLAY, START, DETAILS, OPEN, WATCHED, UNWATCHED, IDENTIFY, REFRESH, UNMATCH, DELETE, DELETE_SEASON;
     /** The Fix Match action behind this entry, if it is one. */
     val matchAction: MatchAction?
         get() = when (this) {
@@ -41,11 +42,15 @@ data class MenuEntry(val id: MenuId, val label: String, val hint: String? = null
  *   has the title lets the user change matches) — not on Details' own episode cards (Details
  *   has them under "More").
  *
+ * - Delete… last, when [canDelete] (admins only: a server that has this copy lets the user
+ *   delete there, see MediaDeletes) — movies, shows, seasons and episodes, Details' own
+ *   episode cards included (that episode).
+ *
  * On Home, collections and Watchlist titles that aren't on a server have nothing to play or
  * mark: they get "Open" only. [canWrite] = the item's server takes writes (`StoredServers.writable`).
  */
 object CardMenuRules {
-    fun entries(item: MediaItem, place: MenuPlace, canWrite: Boolean, canFix: Boolean = false): List<MenuEntry> {
+    fun entries(item: MediaItem, place: MenuPlace, canWrite: Boolean, canFix: Boolean = false, canDelete: Boolean = false): List<MenuEntry> {
         if (place == MenuPlace.HOME && !onAServer(item)) return listOf(MenuEntry(MenuId.OPEN, "Open"))
         val resumable = item.resumePositionMs > 0L && !item.played
         val playable = place == MenuPlace.HOME || item.type == MediaType.MOVIE || item.type == MediaType.EPISODE
@@ -62,6 +67,7 @@ object CardMenuRules {
                 )
             }
             if (canFix && place != MenuPlace.EPISODES && MatchPlanner.identifiable(item.type)) addAll(FIX_MATCH)
+            if (canDelete && DeletePlanner.deletable(item.type)) add(DELETE)
         }
     }
 
@@ -71,6 +77,9 @@ object CardMenuRules {
         MenuEntry(MenuId.REFRESH, "Refresh metadata"),
         MenuEntry(MenuId.UNMATCH, "Unmatch"),
     )
+
+    /** Delete… (opens the pick-servers sheet; nothing is deleted without the held confirm). */
+    val DELETE = MenuEntry(MenuId.DELETE, "Delete…")
 
     /** A real title on a server (not a collection, not a Watchlist entry missing from the library). */
     private fun onAServer(item: MediaItem): Boolean =

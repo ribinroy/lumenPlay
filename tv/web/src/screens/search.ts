@@ -29,6 +29,7 @@ import { card, cardArt, cardScale, demoReady, demoUsers, dominantColor } from ".
 import { playItem } from "./playItem";
 import { openTab } from "./tabs";
 import { onLibraryChanged } from "../libraryEvents";
+import { hideDeleted } from "../mediaDelete";
 
 const EDGE = 96;
 /** Results area: x = 282 dp, top = 52 dp, rows anchored 14 dp inside it. */
@@ -346,7 +347,7 @@ export function searchScreen(app: App): Screen {
         g.movies.length ? { key: `p:${p.key}:movies`, title: "Movies", subtitle: `with ${p.name}`, items: g.movies } : null,
         g.shows.length ? { key: `p:${p.key}:shows`, title: "Shows", subtitle: `with ${p.name}`, items: g.shows } : null,
       ];
-      return out.filter((x): x is ResultRow => !!x);
+      return visible(out.filter((x): x is ResultRow => !!x));
     }
     const g = groups;
     if (!g.query) return [];
@@ -358,7 +359,11 @@ export function searchScreen(app: App): Screen {
       g.episodes.length ? { key: `q:${k}:episodes`, title: "Episodes", subtitle: servers(g.episodes), items: g.episodes, land: true } : null,
       g.people.length ? { key: `q:${k}:people`, title: "People", subtitle: serverLabel(([] as ServerKind[]).concat(...g.people.map((p) => p.refs.map((r) => r.kind)))), people: g.people } : null,
     ];
-    return out.filter((x): x is ResultRow => !!x);
+    return visible(out.filter((x): x is ResultRow => !!x));
+  }
+  /** Rows without what was deleted this session (Delete…); a row left empty goes. */
+  function visible(rows: ResultRow[]): ResultRow[] {
+    return rows.map((r) => (r.items ? { ...r, items: hideDeleted(r.items) } : r)).filter((r) => !r.items || r.items.length > 0);
   }
 
   function pending(): boolean {
@@ -463,6 +468,8 @@ export function searchScreen(app: App): Screen {
       },
       // Identify / Refresh / Unmatch: search again (the cached results were dropped)
       matched: () => { if (!alive) return; const again = q; q = ""; setQuery(again); },
+      // Delete…: search again (the deleted copies stay out, see [visible])
+      deleted: () => { if (!alive) return; const again = q; q = ""; setQuery(again); },
       closed: () => { menu = null; },
     });
     return true;

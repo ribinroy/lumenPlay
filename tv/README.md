@@ -155,6 +155,11 @@ generated artwork, so web and Android screenshots compare one to one.
   then the rows refresh); Plex cards have no watched entry yet; Identify… · Refresh metadata ·
   Unmatch where allowed (an episode card acts on its show). A short press still opens Details (on
   key-up, as on Android). `?demo` changes the demo data only.
+- Delete… (src/deletePlan.ts, src/api/deleteMedia.ts, src/mediaDelete.ts, src/ui/deleteSheet.ts —
+  Android's core `delete/`, the same `spec/cases/delete.json`): admins only, per server; a sheet
+  listing every server's copy (none ticked, non-deletable ones greyed with the reason), a confirm
+  whose Delete must be held 2 s (remote OK, touch or mouse), per-server results. Deleted copies
+  leave Home / grids / Search / Details at once. `?demo` fakes it (nothing is sent).
 - Identify / Fix Match (src/api/match.ts, plexMatch.ts, jellyfinMatch.ts, src/matchPlan.ts,
   src/identify.ts, src/ui/identifySheet.ts — Android's MatchPlanner, the same
   `spec/cases/identify.json`): a sheet with the search field ("Title (Year)", or a pasted IMDb /

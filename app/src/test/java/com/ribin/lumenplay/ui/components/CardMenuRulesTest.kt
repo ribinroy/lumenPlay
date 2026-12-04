@@ -92,5 +92,22 @@ class CardMenuRulesTest {
     @Test fun fixEntriesMapToTheirActions() {
         assertEquals(listOf(MatchAction.IDENTIFY, MatchAction.REFRESH, MatchAction.UNMATCH), fix.map { it.matchAction })
         assertEquals(null, MenuId.PLAY.matchAction)
+        assertEquals(null, MenuId.DELETE.matchAction)
+    }
+
+    private fun delIds(i: MediaItem, place: MenuPlace, canDelete: Boolean = true) =
+        CardMenuRules.entries(i, place, canWrite = false, canFix = true, canDelete = canDelete).map { it.id }
+
+    @Test fun deleteComesLastForEveryLevelWhenAllowed() {
+        assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS) + fix + MenuId.DELETE, delIds(item(plex, MediaType.MOVIE), MenuPlace.HOME))
+        assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS, MenuId.DELETE), delIds(item(plex, MediaType.EPISODE), MenuPlace.GRID))
+        assertEquals(listOf(MenuId.DETAILS, MenuId.DELETE), delIds(item(jf, MediaType.SEASON), MenuPlace.GRID))
+        // Details' own episode cards: that episode
+        assertEquals(listOf(MenuId.PLAY, MenuId.DELETE), delIds(item(plex, MediaType.EPISODE), MenuPlace.EPISODES))
+    }
+
+    @Test fun noDeleteWithoutPermissionOrForCollections() {
+        assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS) + fix, delIds(item(plex, MediaType.MOVIE), MenuPlace.HOME, canDelete = false))
+        assertEquals(listOf(MenuId.OPEN), delIds(item(jf, MediaType.COLLECTION), MenuPlace.HOME))
     }
 }

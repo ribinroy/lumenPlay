@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.ui.browse
 
+import com.ribin.lumenplay.ui.delete.DeleteSheets
+import com.ribin.lumenplay.ui.delete.rememberDelete
 import com.ribin.lumenplay.ui.identify.FixMatchSheets
 import com.ribin.lumenplay.ui.identify.rememberFixMatch
 import android.os.SystemClock
@@ -225,7 +227,9 @@ fun BrowseScreen(
     var menuFor by remember { mutableStateOf<MergedTitle?>(null) }
     // Identify / Refresh / Unmatch, opened from the card menu (an overlay like the menu itself)
     val fix = rememberFixMatch()
-    val menuOpen = menuFor != null || fix.step != null
+    // Delete… (admins only): pick servers → held confirm → result
+    val del = rememberDelete()
+    val menuOpen = menuFor != null || fix.step != null || del.step != null
     var notice by rememberNotice()
     var pendingFocus by remember { mutableStateOf<Int?>(null) }
 
@@ -475,7 +479,7 @@ fun BrowseScreen(
         menuFor?.let { t ->
             val item = t.primary
             val canWrite = Routes.serverKey(item.server) in ui.writable
-            val options = menuOptions(CardMenuRules.entries(item, MenuPlace.GRID, canWrite, canFix = fix.canFix(t))) { id ->
+            val options = menuOptions(CardMenuRules.entries(item, MenuPlace.GRID, canWrite, canFix = fix.canFix(t), canDelete = del.canDelete(t))) { id ->
                 menuFor = null
                 when (id) {
                     MenuId.RESUME -> onPlay(item, item.resumePositionMs)
@@ -484,11 +488,13 @@ fun BrowseScreen(
                     MenuId.WATCHED, MenuId.UNWATCHED ->
                         vm.setWatched(item, id == MenuId.WATCHED) { notice = CardMenuRules.WRITE_FAILED }
                     MenuId.IDENTIFY, MenuId.REFRESH, MenuId.UNMATCH -> id.matchAction?.let { fix.start(it, t) }
+                    MenuId.DELETE, MenuId.DELETE_SEASON -> del.start(t)
                 }
             }
             CardMenu(t, options, onDismiss = { menuFor = null })
         }
         FixMatchSheets(fix)
+        DeleteSheets(del)
 
         when (sheet) {
             Sheet.SORT -> OptionSheet(

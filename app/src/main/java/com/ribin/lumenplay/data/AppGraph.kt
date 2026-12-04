@@ -95,6 +95,9 @@ class AppGraph(context: Context) {
     /** Identify / Refresh / Unmatch on the servers + the change feed Home / Details reload from. */
     val matchFixes = MatchFixes(this)
 
+    /** Delete (admins only) on the servers + the feed screens drop deleted copies from. */
+    val mediaDeletes = MediaDeletes(this)
+
     /** Latest Home result (cache or network) — Details reads its merged versions from here. */
     val snapshot = MutableStateFlow<HomeSnapshot?>(null)
 

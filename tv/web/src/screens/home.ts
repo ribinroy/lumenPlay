@@ -26,6 +26,7 @@ import type { Action } from "../platform";
 import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, topNav } from "../ui/chrome";
 import { clear, h, serverGlyph, revealArt } from "../ui/dom";
 import { openCardMenu, type CardMenu } from "../ui/cardMenu";
+import { hideDeleted } from "../mediaDelete";
 import { Focus } from "../ui/focus";
 import { holdOk } from "../ui/hold";
 import { collectionScreen } from "./collection";
@@ -294,7 +295,7 @@ export function homeScreen(app: App): Screen {
       if (app.demo) await demoReady();
       next = await loadHome(sources, keys, loadOptions(s), (step, done) => {
         if (!progressive || done || !alive) return;
-        const shown = applyHomeRows(step, s).filter((r) => r.items.length > 0);
+        const shown = visibleRows(applyHomeRows(step, s));
         // only a grown list is appended; anything else waits for the full render at the end
         if (shown.length <= rows.length || rows.some((r, i) => r !== shown[i])) return;
         const had = rows.length;
@@ -310,7 +311,7 @@ export function homeScreen(app: App): Screen {
     offline = tracked.allFailed();
     if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
     if (offline) retryTimer = setTimeout(() => { retryTimer = null; if (alive) void load(true); }, RETRY_MS);
-    const final = applyHomeRows(next, s).filter((r) => r.items.length > 0);
+    const final = visibleRows(applyHomeRows(next, s));
     if (!final.length && !rows.length) { shownKey = "\u0000"; showDetails(null, [0, 0]); } // the empty hint, now that loading is over
     if (offline && rows.length) return;
     if (progressive && sameRows(final, rows)) return;
@@ -376,10 +377,29 @@ export function homeScreen(app: App): Screen {
       changed: () => { void load(true); },
       // Identify / Refresh / Unmatch: the rows load again, so the title's copies merge (or split)
       matched: () => { void load(true); },
+      // Delete…: the deleted copies' cards go at once, then the rows load again (a row refills)
+      deleted: () => { dropDeleted(); void load(true); },
       closed: () => { menu = null; },
       say,
     });
     return true;
+  }
+
+  /** [rs] without what was deleted this session (Delete…), empty rows dropped. */
+  function visibleRows(rs: Row[]): Row[] {
+    return rs.map((r) => { const it = hideDeleted(r.items); return it === r.items ? r : { ...r, items: it }; }).filter((r) => r.items.length > 0);
+  }
+  /** Take deleted copies off the rows on screen now; focus stays in the same row. */
+  function dropDeleted(): void {
+    const cur = focus.element ? items.get(focus.element) : undefined;
+    const next = visibleRows(rows);
+    if (next.length === rows.length && next.every((r, i) => r === rows[i])) return;
+    rows = next;
+    render();
+    const v = cur ? views.filter((x) => x.row.id === cur.view.row.id)[0] : views[0];
+    const target = v ? v.cards[Math.min(cur ? cur.view.index : 0, v.cards.length - 1)] : null;
+    if (target) focus.set(target);
+    else { showDetails(null, [0, 0]); focus.first("nav"); }
   }
 
   const routed: Screen = {

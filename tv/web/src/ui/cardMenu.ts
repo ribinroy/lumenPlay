@@ -19,6 +19,9 @@ import type { MatchAction } from "../api/match";
 import { matchTargets } from "../matchPlan";
 import { canMatchTitle, primeMatchCaps } from "../identify";
 import { matchSheet } from "./identifySheet";
+import { deletable } from "../deletePlan";
+import { canDeleteTitle, primeDeleteCaps } from "../mediaDelete";
+import { deleteSheet } from "./deleteSheet";
 import type { Sheet } from "./sheet";
 import { h, serverGlyph } from "./dom";
 import { Focus, showFocused } from "./focus";
@@ -26,7 +29,7 @@ import { Focus, showFocused } from "./focus";
 /** One option of the menu (MenuOption). Disabled options are shown greyed and skipped by focus. */
 export interface MenuOption { id: MenuId; label: string; hint?: string; enabled: boolean }
 
-export type MenuId = "resume" | "play" | "start" | "details" | "open" | "watched" | "unwatched" | MatchAction;
+export type MenuId = "resume" | "play" | "start" | "details" | "open" | "watched" | "unwatched" | MatchAction | "delete" | "delete-season";
 
 /**
  * Where the card is: "home" (Home rails: everything plays, a show its next episode), "grid"
@@ -44,10 +47,12 @@ export type MenuPlace = "home" | "grid" | "episodes";
  * - [match] (movies and shows the user may change on a server — Jellyfin / Emby admin, Plex
  *   owner; an episode card acts on its show): Identify…, Refresh metadata, Unmatch (TODO item 8;
  *   not on Details' episode cards).
+ * - [del] (admins only: a server with a copy lets the user delete there): Delete… last — movies,
+ *   shows, seasons and episodes, Details' episode cards included (that episode).
  * On Home, collections and Watchlist titles that aren't on a server have nothing to play or
  * mark: they get "Open" only.
  */
-export function menuOptions(item: MediaItem, place: MenuPlace, match = false): MenuOption[] {
+export function menuOptions(item: MediaItem, place: MenuPlace, match = false, del = false): MenuOption[] {
   if (place === "home" && !onAServer(item)) return [{ id: "open", label: "Open", enabled: true }];
   const resumable = (item.positionMs ?? 0) > 0 && !item.played;
   const playable = place === "home" || item.type === "movie" || item.type === "episode";
@@ -61,6 +66,7 @@ export function menuOptions(item: MediaItem, place: MenuPlace, match = false): M
     out.push(isWatched(item) ? { id: "unwatched", label: "Mark as unwatched", enabled: true } : { id: "watched", label: "Mark as watched", enabled: true });
   }
   if (match && place !== "episodes" && matchTargets([item]).length > 0) out.push(...MATCH_OPTIONS);
+  if (del && deletable(item.type)) out.push(DELETE_OPTION);
   return out;
 }
 
@@ -70,6 +76,9 @@ export const MATCH_OPTIONS: MenuOption[] = [
   { id: "refresh", label: "Refresh metadata", enabled: true },
   { id: "unmatch", label: "Unmatch", enabled: true },
 ];
+
+/** Delete… (the pick-servers sheet; nothing goes without the held confirm). */
+export const DELETE_OPTION: MenuOption = { id: "delete", label: "Delete…", enabled: true };
 
 const isMatchId = (id: MenuId): id is MatchAction => id === "identify" || id === "refresh" || id === "unmatch";
 
@@ -153,6 +162,8 @@ export interface CardMenuOpts {
   say?(text: string): void;
   /** Identify / Refresh metadata / Unmatch changed the title on a server: reload (default: [changed] with the item). */
   matched?(): void;
+  /** Delete removed [gone] from the servers: drop them (default: [matched], else [changed]). */
+  deleted?(gone: MediaItem[]): void;
 }
 
 /** Open the card menu with its entries and actions wired (Home, grids, Search, Details episodes). */
@@ -160,9 +171,18 @@ export function openCardMenu(o: CardMenuOpts): CardMenu {
   const item = o.item;
   if (o.card) o.card.classList.remove("focused");
   void primeMatchCaps(o.app); // first use: the entries appear from the next menu on
+  void primeDeleteCaps(o.app);
   const restore = () => { if (o.card && o.card.isConnected) showFocused(o.card); o.closed(); };
   let sheet: Sheet | null = null;
-  const menu = cardMenu(o.host, item, menuOptions(item, o.place, canMatchTitle(o.app, item)), (id) => {
+  const menu = cardMenu(o.host, item, menuOptions(item, o.place, canMatchTitle(o.app, item), canDeleteTitle(item)), (id) => {
+    if (id === "delete") {
+      sheet = deleteSheet(o.app, o.host, item, (gone) => {
+        sheet = null;
+        restore();
+        if (gone.length) { if (o.deleted) o.deleted(gone); else if (o.matched) o.matched(); else o.changed(item); }
+      });
+      return;
+    }
     if (isMatchId(id)) {
       // the menu stays "open" for the screen until the sheet closes: keys go to the sheet
       sheet = matchSheet(o.app, o.host, item, id, (changed) => {
@@ -206,12 +226,25 @@ export interface MatchMenuOpts {
   closed(): void;
   /** A server took the action: reload the title. */
   matched(): void;
+  /** Offer Identify / Refresh / Unmatch (default true). */
+  match?: boolean;
+  /** Delete entries: "Delete show…" ([id] "delete") / "Delete Season 2…" ("delete-season") and what each deletes. */
+  deletes?: Array<{ id: "delete" | "delete-season"; label: string; item: MediaItem }>;
+  /** Delete removed [gone] from the servers. */
+  deleted?(gone: MediaItem[]): void;
 }
 
-/** Details' "⋯ More": the match entries in the card menu's look, then their sheet. */
+/** Details' "⋯ More": the match entries (+ Delete…) in the card menu's look, then their sheet. */
 export function openMatchMenu(o: MatchMenuOpts): CardMenu {
   let sheet: Sheet | null = null;
-  const menu = cardMenu(o.host, o.item, MATCH_OPTIONS, (id) => {
+  const dels = o.deletes ?? [];
+  const options = (o.match === false ? [] : MATCH_OPTIONS).concat(dels.map((d): MenuOption => ({ id: d.id, label: d.label, enabled: true })));
+  const menu = cardMenu(o.host, o.item, options, (id) => {
+    const d = dels.filter((x) => x.id === id)[0];
+    if (d) {
+      sheet = deleteSheet(o.app, o.host, d.item, (gone) => { sheet = null; o.closed(); if (gone.length && o.deleted) o.deleted(gone); });
+      return;
+    }
     if (!isMatchId(id)) { o.closed(); return; }
     sheet = matchSheet(o.app, o.host, o.item, id, (changed) => { sheet = null; o.closed(); if (changed) o.matched(); });
   }, () => o.closed());

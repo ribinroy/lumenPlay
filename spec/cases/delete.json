@@ -1,0 +1,131 @@
+{
+  "topic": "delete",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/delete/ (DeletePlanner, DeleteEdit)",
+  "about": "Delete media from a server's disk (admins only). 'access': DeletePlanner.access(kind, admin, deletion, folders) -> {access: everywhere|folders|denied, reason (denied: not-admin|deletion-off), folders (folders: bare lower-case ids, sorted)}. 'plexPrefs': DeletePlanner.plexAllowsDeletion(GET /:/prefs JSON) -> bool. 'jellyfinUser': DeletePlanner.jellyfinAccess(kind, GET /Users/{uid} JSON) -> as 'access'. 'reason': DeletePlanner.reasonFor(access, libraryIds|null) -> reason|null (folder = not in an allowed library). 'offer': DeletePlanner.mayOffer(access|null, libraryId|null) -> bool. 'plan': DeletePlanner.plan(copies [{server, ref, reason?}], ticked refs) -> [{server, ref, step: delete|skip, reason (skip)}]. 'label': DeletePlanner.label(item) -> text. 'name': DeletePlanner.name(item). 'total': DeletePlanner.total(items) -> text|null. 'summary': DeletePlanner.summary(results). 'edit': DeleteEdit.applyAll(deleted, titles) -> remaining titles as [[version refs]] (titles = [[items]], first item = primary). 'message': DeletePlanner.message(reason, kind). Items: ref = item id, server = '<kind>:<serverId>', type movie|show|season|episode (default movie), seriesRef / seasonRef = the show's / season's id, season / episode numbers, version {resolution, hdr, container, sizeBytes} (one file).",
+  "access": [
+    {"name": "jellyfin admin with deletion everywhere", "kind": "jellyfin", "admin": true, "deletion": true, "folders": [], "expect": {"access": "everywhere"}},
+    {"name": "jellyfin admin limited to folders (ids normalised)", "kind": "jellyfin", "admin": true, "deletion": false, "folders": ["F137A2DD-21BB-C1B9-9AA5-C0F6BF02A805", "abc"], "expect": {"access": "folders", "folders": ["abc", "f137a2dd21bbc1b99aa5c0f6bf02a805"]}},
+    {"name": "jellyfin admin without deletion", "kind": "jellyfin", "admin": true, "deletion": false, "folders": [], "expect": {"access": "denied", "reason": "deletion-off"}},
+    {"name": "jellyfin user with deletion but no admin", "kind": "jellyfin", "admin": false, "deletion": true, "folders": [], "expect": {"access": "denied", "reason": "not-admin"}},
+    {"name": "emby follows jellyfin", "kind": "emby", "admin": true, "deletion": false, "folders": ["lib1"], "expect": {"access": "folders", "folders": ["lib1"]}},
+    {"name": "plex owner with allowMediaDeletion", "kind": "plex", "admin": true, "deletion": true, "folders": [], "expect": {"access": "everywhere"}},
+    {"name": "plex owner, allowMediaDeletion off", "kind": "plex", "admin": true, "deletion": false, "folders": ["1"], "expect": {"access": "denied", "reason": "deletion-off"}},
+    {"name": "plex shared user", "kind": "plex", "admin": false, "deletion": true, "folders": [], "expect": {"access": "denied", "reason": "not-admin"}}
+  ],
+  "plexPrefs": [
+    {"name": "bool true", "input": {"MediaContainer": {"Setting": [{"id": "FriendlyName", "value": "Home"}, {"id": "allowMediaDeletion", "type": "bool", "value": true}]}}, "expect": true},
+    {"name": "bool false", "input": {"MediaContainer": {"Setting": [{"id": "allowMediaDeletion", "type": "bool", "value": false}]}}, "expect": false},
+    {"name": "string 1", "input": {"MediaContainer": {"Setting": [{"id": "allowMediaDeletion", "value": "1"}]}}, "expect": true},
+    {"name": "missing setting", "input": {"MediaContainer": {"Setting": [{"id": "FriendlyName", "value": "Home"}]}}, "expect": false},
+    {"name": "empty", "input": {"MediaContainer": {}}, "expect": false}
+  ],
+  "jellyfinUser": [
+    {"name": "admin + EnableContentDeletion", "kind": "jellyfin", "input": {"Id": "u", "Policy": {"IsAdministrator": true, "EnableContentDeletion": true, "EnableContentDeletionFromFolders": []}}, "expect": {"access": "everywhere"}},
+    {"name": "admin + folders", "kind": "jellyfin", "input": {"Policy": {"IsAdministrator": true, "EnableContentDeletion": false, "EnableContentDeletionFromFolders": ["lib-movies"]}}, "expect": {"access": "folders", "folders": ["libmovies"]}},
+    {"name": "not admin", "kind": "jellyfin", "input": {"Policy": {"IsAdministrator": false, "EnableContentDeletion": true}}, "expect": {"access": "denied", "reason": "not-admin"}},
+    {"name": "no policy", "kind": "emby", "input": {"Id": "u"}, "expect": {"access": "denied", "reason": "not-admin"}},
+    {"name": "admin, deletion off", "kind": "emby", "input": {"Policy": {"IsAdministrator": true}}, "expect": {"access": "denied", "reason": "deletion-off"}}
+  ],
+  "reason": [
+    {"name": "everywhere", "access": {"access": "everywhere"}, "libraryIds": null, "expect": null},
+    {"name": "denied keeps its reason", "access": {"access": "denied", "reason": "not-admin"}, "libraryIds": ["x"], "expect": "not-admin"},
+    {"name": "in an allowed folder (dashes / case ignored)", "access": {"access": "folders", "folders": ["f137a2dd21bbc1b99aa5c0f6bf02a805"]}, "libraryIds": ["root", "F137A2DD-21BB-C1B9-9AA5-C0F6BF02A805"], "expect": null},
+    {"name": "another folder", "access": {"access": "folders", "folders": ["lib1"]}, "libraryIds": ["root", "lib2"], "expect": "folder"},
+    {"name": "folder unknown -> not on a guess", "access": {"access": "folders", "folders": ["lib1"]}, "libraryIds": null, "expect": "folder"}
+  ],
+  "offer": [
+    {"name": "not asked yet", "access": null, "libraryId": null, "expect": false},
+    {"name": "everywhere", "access": {"access": "everywhere"}, "libraryId": null, "expect": true},
+    {"name": "denied", "access": {"access": "denied", "reason": "deletion-off"}, "libraryId": null, "expect": false},
+    {"name": "folders, library unknown -> the sheet checks", "access": {"access": "folders", "folders": ["lib1"]}, "libraryId": null, "expect": true},
+    {"name": "folders, other library", "access": {"access": "folders", "folders": ["lib1"]}, "libraryId": "lib2", "expect": false},
+    {"name": "folders, same library", "access": {"access": "folders", "folders": ["lib1"]}, "libraryId": "LIB1", "expect": true}
+  ],
+  "plan": [
+    {
+      "name": "nothing ticked -> nothing to do",
+      "copies": [{"ref": "p1", "server": "plex:p"}, {"ref": "j1", "server": "jellyfin:j"}],
+      "ticked": [],
+      "expect": []
+    },
+    {
+      "name": "only the ticked copy, in sheet order",
+      "copies": [{"ref": "p1", "server": "plex:p"}, {"ref": "j1", "server": "jellyfin:j"}, {"ref": "e1", "server": "emby:e"}],
+      "ticked": ["e1", "p1"],
+      "expect": [{"server": "plex:p", "ref": "p1", "step": "delete"}, {"server": "emby:e", "ref": "e1", "step": "delete"}]
+    },
+    {
+      "name": "a ticked copy that may not be deleted is skipped with its reason",
+      "copies": [{"ref": "p1", "server": "plex:p", "reason": "deletion-off"}, {"ref": "j1", "server": "jellyfin:j"}],
+      "ticked": ["p1", "j1"],
+      "expect": [{"server": "plex:p", "ref": "p1", "step": "skip", "reason": "deletion-off"}, {"server": "jellyfin:j", "ref": "j1", "step": "delete"}]
+    }
+  ],
+  "label": [
+    {"item": {"server": "plex:p", "ref": "1", "title": "Dune", "version": {"resolution": "4K", "hdr": "HDR10", "container": "mkv", "sizeBytes": 38400000000}}, "expect": "Plex · 4K HDR10 · MKV · 38.4 GB"},
+    {"item": {"server": "jellyfin:j", "ref": "2", "title": "Dune", "version": {"resolution": "1080p", "sizeBytes": 7600000000}}, "expect": "Jellyfin · 1080p · 7.6 GB"},
+    {"item": {"server": "emby:e", "ref": "3", "title": "Dune", "version": {"container": "mp4", "sizeBytes": 740000000}}, "expect": "Emby · MP4 · 740 MB"},
+    {"item": {"server": "plex:p", "ref": "4", "type": "show", "title": "Dark"}, "expect": "Plex · Whole show"},
+    {"item": {"server": "jellyfin:j", "ref": "5", "type": "season", "title": "Season 2", "seriesTitle": "Dark", "season": 2}, "expect": "Jellyfin · Season 2"},
+    {"item": {"server": "jellyfin:j", "ref": "6", "type": "season", "title": "Specials", "season": 0}, "expect": "Jellyfin · Specials"},
+    {"item": {"server": "plex:p", "ref": "7", "type": "episode", "title": "Lost", "season": 2, "episode": 5}, "expect": "Plex · S2 · E5"},
+    {"item": {"server": "plex:p", "ref": "8", "type": "episode", "title": "Lost", "season": 2, "episode": 5, "version": {"resolution": "1080p", "container": "mkv", "sizeBytes": 2100000000}}, "expect": "Plex · 1080p · MKV · 2.1 GB"}
+  ],
+  "name": [
+    {"item": {"server": "plex:p", "ref": "1", "title": "Dune"}, "expect": "Dune"},
+    {"item": {"server": "plex:p", "ref": "4", "type": "show", "title": "Dark"}, "expect": "Dark (whole show)"},
+    {"item": {"server": "plex:p", "ref": "5", "type": "season", "title": "Season 2", "seriesTitle": "Dark", "season": 2}, "expect": "Dark · Season 2"},
+    {"item": {"server": "plex:p", "ref": "7", "type": "episode", "title": "Lost", "seriesTitle": "Dark", "season": 2, "episode": 5}, "expect": "Dark · S2 · E5 · Lost"}
+  ],
+  "total": [
+    {"name": "all known", "items": [{"server": "plex:p", "ref": "1", "version": {"sizeBytes": 38400000000}}, {"server": "jellyfin:j", "ref": "2", "version": {"sizeBytes": 7600000000}}], "expect": "46.0 GB"},
+    {"name": "some unknown", "items": [{"server": "plex:p", "ref": "1", "version": {"sizeBytes": 38400000000}}, {"server": "jellyfin:j", "ref": "2", "type": "show"}], "expect": "at least 38.4 GB"},
+    {"name": "none known", "items": [{"server": "plex:p", "ref": "4", "type": "show"}], "expect": null},
+    {"name": "small", "items": [{"server": "plex:p", "ref": "1", "version": {"sizeBytes": 512000000}}], "expect": "512 MB"}
+  ],
+  "summary": [
+    {"results": [{"server": "plex:p", "ok": true}, {"server": "jellyfin:j", "ok": false}], "expect": "Plex ✓ · Jellyfin ✗"},
+    {"results": [{"server": "emby:e", "ok": true}], "expect": "Emby ✓"}
+  ],
+  "message": [
+    {"reason": "not-admin", "kind": "jellyfin", "expect": "Your Jellyfin user isn't an administrator."},
+    {"reason": "not-admin", "kind": "plex", "expect": "Only the Plex server's owner can delete."},
+    {"reason": "deletion-off", "kind": "emby", "expect": "Deleting is turned off for your Emby user."},
+    {"reason": "deletion-off", "kind": "plex", "expect": "“Allow media deletion” is off in Plex's settings."},
+    {"reason": "folder", "kind": "jellyfin", "expect": "Your Jellyfin user can't delete from this library."},
+    {"reason": "unreachable", "kind": "plex", "expect": "Couldn't reach Plex."},
+    {"reason": "signed-out", "kind": "jellyfin", "expect": "Not signed in to Jellyfin."}
+  ],
+  "edit": [
+    {
+      "name": "one copy of a merged movie goes, the other stays (and becomes primary)",
+      "deleted": [{"server": "plex:p", "ref": "p1"}],
+      "titles": [[{"server": "plex:p", "ref": "p1"}, {"server": "jellyfin:j", "ref": "j1"}], [{"server": "plex:p", "ref": "p2"}]],
+      "expect": [["j1"], ["p2"]]
+    },
+    {
+      "name": "the only copy goes -> the title goes",
+      "deleted": [{"server": "jellyfin:j", "ref": "j1"}],
+      "titles": [[{"server": "jellyfin:j", "ref": "j1"}], [{"server": "jellyfin:j", "ref": "j2"}]],
+      "expect": [["j2"]]
+    },
+    {
+      "name": "same id on another server is another title",
+      "deleted": [{"server": "plex:p", "ref": "1"}],
+      "titles": [[{"server": "plex:q", "ref": "1"}]],
+      "expect": [["1"]]
+    },
+    {
+      "name": "a deleted show takes its episodes and seasons; a deleted season its episodes",
+      "deleted": [{"server": "plex:p", "ref": "show1", "type": "show"}, {"server": "jellyfin:j", "ref": "s2", "type": "season", "seriesRef": "jshow"}],
+      "titles": [
+        [{"server": "plex:p", "ref": "e1", "type": "episode", "seriesRef": "show1", "seasonRef": "s1"}],
+        [{"server": "plex:p", "ref": "show1", "type": "show"}],
+        [{"server": "jellyfin:j", "ref": "e9", "type": "episode", "seriesRef": "jshow", "seasonRef": "s2"}],
+        [{"server": "jellyfin:j", "ref": "e10", "type": "episode", "seriesRef": "jshow", "seasonRef": "s3"}],
+        [{"server": "jellyfin:j", "ref": "jshow", "type": "show"}]
+      ],
+      "expect": [["e10"], ["jshow"]]
+    }
+  ]
+}
