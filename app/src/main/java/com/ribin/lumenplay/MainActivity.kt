@@ -1,5 +1,6 @@
 package com.ribin.lumenplay
 
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.os.Bundle
@@ -86,6 +87,9 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Record real D-pad presses: the nav chime only sounds for user moves. */
+    // (RestrictedApi: a false positive — Activity.dispatchKeyEvent is public API; androidx.core's
+    // ComponentActivity override is what carries the library-group restriction)
+    @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (phone) return super.dispatchKeyEvent(event)
         // any key wakes the screensaver and is swallowed (never also an action)
@@ -106,6 +110,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Remote scroll wheels / mice: each notch steps the focus like a D-pad press (LumenTV). */
+    @SuppressLint("RestrictedApi") // (see dispatchKeyEvent)
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
         if (phone) return super.dispatchGenericMotionEvent(ev)
         if (Idle.asleep.value) { Idle.onInput(); return true }

@@ -5,32 +5,32 @@
         id="ObsoleteLintCustomCheck"
         message="Library lint checks reference invalid APIs; these checks **will be skipped**!&#xA;&#xA;Lint found an issue registry (`androidx.navigation.common.lint.NavigationCommonIssueRegistry`)&#xA;which contains some references to invalid API:&#xA;com.android.tools.lint.checks.infrastructure.TestFiles: com.android.tools.lint.checks.infrastructure.TestFile bytecode(java.lang.String,com.android.tools.lint.checks.infrastructure.TestFile,long,java.lang.String[])&#xA;(Referenced from androidx/navigation/lint/common/LintUtilKt.class)&#xA;&#xA;Therefore, this lint check library is **not** included&#xA;in analysis. This affects the following lint checks:&#xA;`EmptyNavDeepLink`,`WrongStartDestinationType`&#xA;&#xA;To use this lint check, upgrade to a more recent version&#xA;of the library.">
         <location
-            file="$GRADLE_USER_HOME/caches/transforms-4/01f4c92bdd9765e159dc8315d32449a2/transformed/navigation-common-2.8.2/jars/lint.jar"/>
+            file="$GRADLE_USER_HOME/caches/transforms-4/b7e6bd9b4efdc73b33cf8b13f8c7df47/transformed/navigation-common-2.8.2/jars/lint.jar"/>
     </issue>
 
     <issue
         id="ObsoleteLintCustomCheck"
         message="Library lint checks reference invalid APIs; these checks **will be skipped**!&#xA;&#xA;Lint found an issue registry (`androidx.navigation.compose.lint.NavigationComposeIssueRegistry`)&#xA;which contains some references to invalid API:&#xA;com.android.tools.lint.checks.infrastructure.TestFiles: com.android.tools.lint.checks.infrastructure.TestFile bytecode(java.lang.String,com.android.tools.lint.checks.infrastructure.TestFile,long,java.lang.String[])&#xA;(Referenced from androidx/navigation/lint/common/LintUtilKt.class)&#xA;&#xA;Therefore, this lint check library is **not** included&#xA;in analysis. This affects the following lint checks:&#xA;`ComposableDestinationInComposeScope`,`ComposableNavGraphInComposeScope`,`UnrememberedGetBackStackEntry`,`WrongStartDestinationType`&#xA;&#xA;To use this lint check, upgrade to a more recent version&#xA;of the library.">
         <location
-            file="$GRADLE_USER_HOME/caches/transforms-4/d56a3efda8130274bd2deff32247848b/transformed/navigation-compose-2.8.2/jars/lint.jar"/>
+            file="$GRADLE_USER_HOME/caches/transforms-4/7a6d76822a324dcbe303aa03afb86c29/transformed/navigation-compose-2.8.2/jars/lint.jar"/>
     </issue>
 
     <issue
         id="ObsoleteLintCustomCheck"
         message="Library lint checks reference invalid APIs; these checks **will be skipped**!&#xA;&#xA;Lint found an issue registry (`androidx.navigation.runtime.lint.NavigationRuntimeIssueRegistry`)&#xA;which contains some references to invalid API:&#xA;com.android.tools.lint.checks.infrastructure.TestFiles: com.android.tools.lint.checks.infrastructure.TestFile bytecode(java.lang.String,com.android.tools.lint.checks.infrastructure.TestFile,long,java.lang.String[])&#xA;(Referenced from androidx/navigation/lint/common/LintUtilKt.class)&#xA;&#xA;Therefore, this lint check library is **not** included&#xA;in analysis. This affects the following lint checks:&#xA;`DeepLinkInActivityDestination`,`WrongStartDestinationType`,`WrongNavigateRouteType`&#xA;&#xA;To use this lint check, upgrade to a more recent version&#xA;of the library.">
         <location
-            file="$GRADLE_USER_HOME/caches/transforms-4/8c141bd2eb1d18b2e726fe03958f6ab9/transformed/navigation-runtime-2.8.2/jars/lint.jar"/>
+            file="$GRADLE_USER_HOME/caches/transforms-4/1d0c43efc6db377caf324b74d9d5148d/transformed/navigation-runtime-2.8.2/jars/lint.jar"/>
     </issue>
 
     <issue
         id="InflateParams"
         message="Avoid passing `null` as the view root (needed to resolve layout parameters on the inflated layout&apos;s root element)"
-        errorLine1="        if (com.ribin.lumenplay.BuildConfig.TEXTURE_VIDEO) android.view.LayoutInflater.from(context).inflate(R.layout.video_texture, null) as PlayerView"
-        errorLine2="                                                                                                                                     ~~~~">
+        errorLine1="        if (BuildConfig.TEXTURE_VIDEO) LayoutInflater.from(context).inflate(R.layout.video_texture, null) as PlayerView"
+        errorLine2="                                                                                                    ~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/player/VideoHost.kt"
-            line="75"
-            column="134"/>
+            line="87"
+            column="101"/>
     </issue>
 
     <issue
@@ -67,123 +67,13 @@
     </issue>
 
     <issue
-        id="RestrictedApi"
-        message="ComponentActivity.dispatchKeyEvent can only be called from within the same library group prefix (referenced groupId=`androidx.core` with prefix androidx from groupId=`LumenPlay`)"
-        errorLine1="    override fun dispatchKeyEvent(event: KeyEvent): Boolean {"
-        errorLine2="                 ~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/ribin/lumenplay/MainActivity.kt"
-            line="81"
-            column="18"/>
-    </issue>
-
-    <issue
-        id="RestrictedApi"
-        message="ComponentActivity.dispatchKeyEvent can only be called from within the same library group prefix (referenced groupId=`androidx.core` with prefix androidx from groupId=`LumenPlay`)"
-        errorLine1="        if (phone) return super.dispatchKeyEvent(event)"
-        errorLine2="                                ~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/ribin/lumenplay/MainActivity.kt"
-            line="82"
-            column="33"/>
-    </issue>
-
-    <issue
-        id="RestrictedApi"
-        message="ComponentActivity.dispatchKeyEvent can only be called from within the same library group prefix (referenced groupId=`androidx.core` with prefix androidx from groupId=`LumenPlay`)"
-        errorLine1="        if (phone) return super.dispatchKeyEvent(event)"
-        errorLine2="                                                 ~~~~~">
-        <location
-            file="src/main/java/com/ribin/lumenplay/MainActivity.kt"
-            line="82"
-            column="50"/>
-    </issue>
-
-    <issue
-        id="RestrictedApi"
-        message="ComponentActivity.dispatchKeyEvent can only be called from within the same library group prefix (referenced groupId=`androidx.core` with prefix androidx from groupId=`LumenPlay`)"
-        errorLine1="        return super.dispatchKeyEvent(event)"
-        errorLine2="                     ~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/ribin/lumenplay/MainActivity.kt"
-            line="92"
-            column="22"/>
-    </issue>
-
-    <issue
-        id="RestrictedApi"
-        message="ComponentActivity.dispatchKeyEvent can only be called from within the same library group prefix (referenced groupId=`androidx.core` with prefix androidx from groupId=`LumenPlay`)"
-        errorLine1="        return super.dispatchKeyEvent(event)"
-        errorLine2="                                      ~~~~~">
-        <location
-            file="src/main/java/com/ribin/lumenplay/MainActivity.kt"
-            line="92"
-            column="39"/>
-    </issue>
-
-    <issue
-        id="RestrictedApi"
-        message="ComponentActivity.dispatchKeyEvent can only be called from within the same library group prefix (referenced groupId=`androidx.core` with prefix androidx from groupId=`LumenPlay`)"
-        errorLine1="                    super.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))"
-        errorLine2="                          ~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/ribin/lumenplay/MainActivity.kt"
-            line="115"
-            column="27"/>
-    </issue>
-
-    <issue
-        id="RestrictedApi"
-        message="ComponentActivity.dispatchKeyEvent can only be called from within the same library group prefix (referenced groupId=`androidx.core` with prefix androidx from groupId=`LumenPlay`)"
-        errorLine1="                    super.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))"
-        errorLine2="                                           ~~~~~~~~">
-        <location
-            file="src/main/java/com/ribin/lumenplay/MainActivity.kt"
-            line="115"
-            column="44"/>
-    </issue>
-
-    <issue
-        id="RestrictedApi"
-        message="ComponentActivity.dispatchKeyEvent can only be called from within the same library group prefix (referenced groupId=`androidx.core` with prefix androidx from groupId=`LumenPlay`)"
-        errorLine1="                    super.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))"
-        errorLine2="                          ~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/ribin/lumenplay/MainActivity.kt"
-            line="116"
-            column="27"/>
-    </issue>
-
-    <issue
-        id="RestrictedApi"
-        message="ComponentActivity.dispatchKeyEvent can only be called from within the same library group prefix (referenced groupId=`androidx.core` with prefix androidx from groupId=`LumenPlay`)"
-        errorLine1="                    super.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))"
-        errorLine2="                                           ~~~~~~~~">
-        <location
-            file="src/main/java/com/ribin/lumenplay/MainActivity.kt"
-            line="116"
-            column="44"/>
-    </issue>
-
-    <issue
-        id="UnsafeOptInUsageError"
-        message="This declaration is opt-in and its usage should be marked with `@androidx.media3.common.util.UnstableApi` or `@OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)`"
-        errorLine1="private const val BASE_TEXT_FRACTION = SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 0.85f"
-        errorLine2="                                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/ribin/lumenplay/ui/player/VideoHost.kt"
-            line="185"
-            column="53"/>
-    </issue>
-
-    <issue
         id="ModifierParameter"
         message="Modifier parameter should be the first optional parameter"
         errorLine1="fun PhoneStatusPill(text: String, color: Color = LumenColors.On, modifier: Modifier = Modifier) {"
         errorLine2="                                                                 ~~~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/phone/PhoneKit.kt"
-            line="303"
+            line="314"
             column="66"/>
     </issue>
 
@@ -194,7 +84,7 @@
         errorLine2="                               ~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/player/PlayerOsd.kt"
-            line="191"
+            line="212"
             column="32"/>
     </issue>
 
@@ -205,7 +95,7 @@
         errorLine2="                                                    ~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/player/PlayerOsd.kt"
-            line="202"
+            line="223"
             column="53"/>
     </issue>
 
@@ -216,7 +106,7 @@
         errorLine2="                                                                                   ~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/player/PlayerOsd.kt"
-            line="261"
+            line="285"
             column="84"/>
     </issue>
 
@@ -227,7 +117,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/player/PlayerOverlays.kt"
-            line="226"
+            line="232"
             column="5"/>
     </issue>
 
@@ -238,7 +128,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/settings/ServersSection.kt"
-            line="347"
+            line="356"
             column="5"/>
     </issue>
 
@@ -249,7 +139,7 @@
         errorLine2="                                                                                             ~~~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/settings/ServersSection.kt"
-            line="386"
+            line="395"
             column="94"/>
     </issue>
 
@@ -260,7 +150,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/settings/ServersSection.kt"
-            line="435"
+            line="444"
             column="5"/>
     </issue>
 
@@ -271,7 +161,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/settings/ServersSection.kt"
-            line="486"
+            line="495"
             column="5"/>
     </issue>
 
@@ -282,7 +172,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/settings/ServersSection.kt"
-            line="566"
+            line="575"
             column="5"/>
     </issue>
 
@@ -293,7 +183,7 @@
         errorLine2="                                                   ~~~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/settings/ServersSection.kt"
-            line="669"
+            line="678"
             column="52"/>
     </issue>
 
@@ -304,7 +194,7 @@
         errorLine2="                                    ~~~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/settings/ServersSection.kt"
-            line="679"
+            line="688"
             column="37"/>
     </issue>
 
@@ -315,7 +205,7 @@
         errorLine2="                                                             ~~~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/settings/SettingsKit.kt"
-            line="239"
+            line="244"
             column="62"/>
     </issue>
 
@@ -326,41 +216,8 @@
         errorLine2="                                                 ~~~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/settings/SettingsKit.kt"
-            line="280"
+            line="285"
             column="50"/>
-    </issue>
-
-    <issue
-        id="StateFlowValueCalledInComposition"
-        message="StateFlow.value should not be called within composition"
-        errorLine1="                DemoPlayer(graph.snapshot.value?.find(key)?.primary, exit)"
-        errorLine2="                                          ~~~~~">
-        <location
-            file="src/main/java/com/ribin/lumenplay/ui/phone/PhoneRoot.kt"
-            line="186"
-            column="43"/>
-    </issue>
-
-    <issue
-        id="UnusedContentLambdaTargetStateParameter"
-        message="Target state parameter `_` is not used"
-        errorLine1="                        ) { _ -> if (selected != null) DetailsBlock(selected, dims) { tint = it } }"
-        errorLine2="                            ~">
-        <location
-            file="src/main/java/com/ribin/lumenplay/ui/phone/PhoneHome.kt"
-            line="121"
-            column="29"/>
-    </issue>
-
-    <issue
-        id="UnusedContentLambdaTargetStateParameter"
-        message="Target state parameter `_` is not used"
-        errorLine1="            AnimatedContent(st::class, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(120)) }, label = &quot;pane&quot;) { _ ->"
-        errorLine2="                                                                                                                                   ~">
-        <location
-            file="src/main/java/com/ribin/lumenplay/ui/phone/PhoneSignIn.kt"
-            line="367"
-            column="132"/>
     </issue>
 
     <issue
@@ -415,28 +272,6 @@
     </issue>
 
     <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableFloatStateOf` instead of `mutableStateOf`"
-        errorLine1="    var subtitleLift by mutableStateOf(0f)"
-        errorLine2="                        ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/ribin/lumenplay/ui/player/VideoHost.kt"
-            line="45"
-            column="25"/>
-    </issue>
-
-    <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableIntStateOf` instead of `mutableStateOf`"
-        errorLine1="    var attempt by remember { mutableStateOf(0) }"
-        errorLine2="                              ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/ribin/lumenplay/ui/profiles/WhoIsWatching.kt"
-            line="405"
-            column="31"/>
-    </issue>
-
-    <issue
         id="UnusedResources"
         message="The resource `R.color.ic_launcher_background` appears to be unused"
         errorLine1="    &lt;color name=&quot;ic_launcher_background&quot;>#070A0F&lt;/color>"
@@ -454,7 +289,7 @@
         errorLine2="                                                              ~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/player/PlayerOverlays.kt"
-            line="133"
+            line="139"
             column="63"/>
     </issue>
 

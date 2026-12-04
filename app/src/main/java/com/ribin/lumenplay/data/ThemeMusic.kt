@@ -18,15 +18,14 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.ribin.lumenplay.BuildConfig
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.playback.StreamHttp
+import com.ribin.lumenplay.core.net.runSuspendCatching
 import com.ribin.lumenplay.core.playback.ThemeSongs
 import com.ribin.lumenplay.data.demo.DemoMode
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import androidx.media3.common.MediaItem as ExoItem
 import okhttp3.OkHttpClient
 
@@ -71,7 +70,7 @@ class ThemeMusic(context: Context, private val graph: AppGraph) {
             delay(SETTLE_MS) // let the page's entry animation and loads settle first
             val session = graph.serverStore.read().sessions.firstOrNull { it.server == item.server } ?: return@launch
             val client = StreamHttp.client(session, graph.identity())
-            val url = withContext(Dispatchers.IO) { runCatching { ThemeSongs.resolve(client, session, item) }.getOrNull() }
+            val url = runSuspendCatching { ThemeSongs.resolve(client, session, item) }.getOrNull()
             if (url == null || !isActive || key != k || blocked) {
                 if (BuildConfig.DEV_LOGS) Log.i(TAG, "no theme for ${item.type} ${item.id}")
                 return@launch

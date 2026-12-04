@@ -234,7 +234,8 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
             if (DemoMode.active) {
                 // demo mode has no media: the chrome over the title's art (screenshots)
                 val key = "${entry.arguments?.getString(Routes.ARG_SERVER)}:${entry.arguments?.getString(Routes.ARG_ID)}"
-                DemoPlayer(graph.snapshot.value?.find(key)?.primary, exit)
+                val title = remember(key) { graph.snapshot.value?.find(key)?.primary }
+                DemoPlayer(title, exit)
             } else PhonePlayer(viewModel(), onExit = exit)
         }
     }

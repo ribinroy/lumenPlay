@@ -163,8 +163,8 @@ fun railRowPitch(cardH: Dp): Dp = railCardTop(cardH) + cardH + 18.dp
  */
 @Composable
 fun RowHeading(title: String, subtitle: String?, active: Boolean, modifier: Modifier = Modifier) {
-    val head by animateColorAsState(if (active) Color.White else Color(0x80EEF1F6), tween(Motion.T_DIM), label = "rowHead")
-    val sub by animateColorAsState(if (active) Color(0xCCAEB6C4) else Color(0x73AEB6C4), tween(Motion.T_DIM), label = "rowSub")
+    val head by animateColorAsState(if (active) Color.White else LumenColors.Text2.copy(alpha = 0x80 / 255f), tween(Motion.T_DIM), label = "rowHead")
+    val sub by animateColorAsState(if (active) LumenColors.Muted.copy(alpha = 0xCC / 255f) else LumenColors.Muted.copy(alpha = 0x73 / 255f), tween(Motion.T_DIM), label = "rowSub")
     Row(modifier.padding(start = Grid.EdgeX), verticalAlignment = Alignment.Bottom) {
         Txt(title, LumenType.RowHeading.copy(color = head))
         if (!subtitle.isNullOrBlank()) Txt(subtitle, LumenType.RowSub.copy(color = sub), Modifier.padding(start = 8.dp, bottom = 0.5.dp))

@@ -84,7 +84,7 @@ fun LumenButton(
             .onKeyEvent { keys.handle(it.nativeKeyEvent, onClick) { p -> pressed = p } }
             .focusable()
             .height(38.dp)
-            .background(androidx.compose.ui.graphics.lerp(Color(0x14FFFFFF), Color.White, fill), shape)
+            .background(androidx.compose.ui.graphics.lerp(LumenColors.Fill, Color.White, fill), shape)
             .border(1.dp, androidx.compose.ui.graphics.lerp(LumenColors.Border, Color.White, fill), shape)
             .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -122,7 +122,7 @@ fun DrawScope.drawIcon(icon: ButtonIcon, c: Color) {
 fun ReadOnlyHint(title: String, reason: String, modifier: Modifier = Modifier) {
     Row(modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(
-            Modifier.size(38.dp).border(1.dp, Color(0x14FFFFFF), CircleShape).background(Color(0x08FFFFFF), CircleShape),
+            Modifier.size(38.dp).border(1.dp, LumenColors.Fill, CircleShape).background(Color(0x08FFFFFF), CircleShape),
             contentAlignment = Alignment.Center,
         ) { Canvas(Modifier.size(14.dp).graphicsLayer { alpha = 0.3f }) { drawIcon(ButtonIcon.CHECK, Color.White) } }
         Column {
@@ -150,7 +150,7 @@ fun VersionChip(
     val shape = RoundedCornerShape(10.dp)
     val border = when {
         focused -> LumenColors.Accent
-        selected -> Color(0xBF8FB9FF)
+        selected -> LumenColors.Accent.copy(alpha = 0xBF / 255f)
         else -> LumenColors.Border
     }
     Row(
@@ -160,7 +160,7 @@ fun VersionChip(
             .onKeyEvent { keys.handle(it.nativeKeyEvent, onClick) }
             .focusable()
             .height(40.dp)
-            .background(if (selected) Color(0x1A8FB9FF) else Color(0x0DFFFFFF), shape)
+            .background(if (selected) LumenColors.Accent.copy(alpha = 0x1A / 255f) else Color(0x0DFFFFFF), shape)
             .border((1f + ring).dp, border, shape)
             .padding(start = 10.dp, end = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
