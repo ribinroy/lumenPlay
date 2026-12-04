@@ -16,10 +16,10 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /**
- * ⚠ PLEX WRITE OPERATIONS — OFF BY DEFAULT. ⚠
+ * PLEX PROGRESS SYNC — OFF BY DEFAULT.
  *
- * The user's Plex access is READ-ONLY: nothing here may reach the server unless
- * [capabilities].canWrite was explicitly enabled after verifying write access. With the
+ * Progress / watched sync to Plex is not turned on yet: nothing here may reach the server
+ * unless [capabilities].canWrite was explicitly enabled. With the
  * default [ServerCapabilities.READ_ONLY] every call returns a [WriteDisabledException]
  * failure without any network I/O.
  *
@@ -64,7 +64,7 @@ class PlexWrites(
     }
 
     private suspend fun send(what: String, build: HttpUrl.Builder.() -> Unit): Result<Unit> {
-        if (!capabilities.canWrite) return Result.failure(WriteDisabledException("Plex writes are disabled (read-only server)"))
+        if (!capabilities.canWrite) return Result.failure(WriteDisabledException("Plex progress sync is off"))
         if (tripped) return Result.failure(WriteDisabledException("Plex writes stopped after an earlier failure"))
         return runSuspendCatching {
             val url = session.baseUrl.trimUrl().toHttpUrl().newBuilder().apply(build).build()

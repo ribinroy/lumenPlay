@@ -540,7 +540,6 @@ fun HomeScreen(
                     MenuId.DETAILS, MenuId.OPEN -> onOpenDetails(t)
                     MenuId.WATCHED, MenuId.UNWATCHED ->
                         vm.setWatched(item, id == MenuId.WATCHED) { notice = CardMenuRules.WRITE_FAILED }
-                    MenuId.READONLY -> Unit
                 }
             }
             CardMenu(t, options, onDismiss = { menuFor = null })

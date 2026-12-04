@@ -12,7 +12,6 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Response
-import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /** A subtitle file the player loads next to the video (fetched with the same auth headers). */
@@ -100,38 +99,6 @@ class ServerAuthInterceptor(baseUrl: String, private val headers: () -> Map<Stri
     }
 }
 
-/**
- * HARD read-only guard for Plex: refuses (before any I/O) every non-GET/HEAD request to the
- * Plex server and every root `/:/…` action endpoint (timeline, scrobble, progress, rate…).
- * Playback needs nothing else. Installed on every client that talks to a Plex server (the
- * browse client and playback), so no code path can write to the user's Plex, whatever the
- * caller does. [baseUrl] limits it to that server; null guards every host (for a client
- * that only ever talks to Plex servers).
- */
-class PlexReadOnlyGuard(baseUrl: String?) : Interceptor {
-    private val base = baseUrl?.trimUrl()?.toHttpUrlOrNull()
-    private val anyHost = baseUrl == null
-
-    override fun intercept(chain: Interceptor.Chain): Response {
-        val req = chain.request()
-        val b = base
-        val guarded = anyHost || (b != null && req.url.host == b.host && req.url.port == b.port)
-        if (guarded && !isAllowed(req.method, req.url.encodedPath)) {
-            throw IOException("Blocked write to read-only Plex server: ${req.method} ${req.url.encodedPath}")
-        }
-        return chain.proceed(req)
-    }
-
-    companion object {
-        fun isAllowed(method: String, encodedPath: String): Boolean {
-            if (method != "GET" && method != "HEAD") return false
-            val p = encodedPath.lowercase()
-            if (p.startsWith("/:/") || p.startsWith("/%3a/")) return false
-            return true
-        }
-    }
-}
-
 /** OkHttp clients for media: shared pool/dispatcher + cleartext guard, no overall call timeout. */
 object StreamHttp {
     fun client(session: ServerSession, identity: ClientIdentity, plexSessionId: () -> String? = { null }, base: OkHttpClient = Http.client): OkHttpClient {
@@ -140,10 +107,6 @@ object StreamHttp {
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .addInterceptor(ServerAuthInterceptor(session.baseUrl) { PlaybackAuth.headers(session, identity, plexSessionId()) })
-        if (session is PlexSession) {
-            b.addInterceptor(PlexReadOnlyGuard(session.baseUrl))
-            b.addNetworkInterceptor(PlexReadOnlyGuard(session.baseUrl)) // also after redirects
-        }
         return b.build()
     }
 }

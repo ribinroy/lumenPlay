@@ -125,7 +125,7 @@ private fun ServerTab(kind: ServerKind, selected: Boolean, status: Status, sub: 
 
 /**
  * Settings → Servers (mock/settings.png + settings-connected.png): a card per server with
- * the signed-in user, status, address, libraries and access (Plex: read-only, locked), plus
+ * the signed-in user, status, address, libraries and access (progress sync), plus
  * the shared quick-connect flow for a server that isn't connected yet. Below: sync and
  * connection preferences.
  */
@@ -378,8 +378,8 @@ private fun ColumnScope.PlexCard(
                 mode == "connected" && config != null -> ConnectedBody(
                     kind = ServerKind.PLEX, user = config.user, server = config.toSession().server,
                     signedVia = "plex.tv", serverName = config.serverName, url = config.baseUrl, health = health,
-                    access = { Badge("Read-only", LumenColors.Muted, lock = true) },
-                    note = "LumenPlay reads this library and its resume points but never writes to it — progress and “watched” stay as Plex has them.",
+                    access = { Badge("Sync off", LumenColors.Muted) },
+                    note = "Progress sync to Plex isn't turned on yet — Plex keeps its own resume points.",
                     visibility = vm.visibility(ServerKind.PLEX),
                     entryMod = entryMod, onFocus = onFocus,
                     onChange = { vm.plexConnect.changeServer() },

@@ -55,7 +55,6 @@ import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Person
-import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.ui.components.ButtonIcon
 import com.ribin.lumenplay.ui.components.Format
 import com.ribin.lumenplay.ui.components.LocalArtwork
@@ -200,8 +199,6 @@ private fun Actions(ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (Me
             PillBtn("From start", leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(ButtonIcon.RESTART, LumenTokens.Colors.Button) } }) { onPlay(target, 0L) }
             Spacer(Modifier.width(10.dp))
         }
-        val canWrite = Routes.serverKey(item.server) in ui.writable
-        if (!canWrite && item.server.kind == ServerKind.PLEX && !resumable) ReadOnlyHint("Mark watched", "Plex is read-only")
     }
 }
 

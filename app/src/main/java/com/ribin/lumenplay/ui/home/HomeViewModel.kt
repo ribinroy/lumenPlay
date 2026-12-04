@@ -42,7 +42,7 @@ data class HomeUiState(
     val loading: Boolean = true,
     /** The last network load failed for every server (showing cached rows, if any). */
     val offline: Boolean = false,
-    /** Which servers can take writes (Plex is read-only), by server key. */
+    /** Which servers take progress / watched writes (not Plex yet), by server key. */
     val writable: Set<String> = emptySet(),
     /** Rows still loading (empty placeholders in [snapshot]: Home draws a skeleton row). */
     val pending: Set<String> = emptySet(),

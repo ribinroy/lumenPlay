@@ -15,7 +15,7 @@ import com.ribin.lumenplay.core.model.ServerKind
 enum class MenuPlace { HOME, GRID, EPISODES }
 
 /** What a card-menu entry does (the screen maps it to its action). */
-enum class MenuId { RESUME, PLAY, START, DETAILS, OPEN, WATCHED, UNWATCHED, READONLY }
+enum class MenuId { RESUME, PLAY, START, DETAILS, OPEN, WATCHED, UNWATCHED }
 
 /** One entry of the card menu, before the screen attaches its action. */
 data class MenuEntry(val id: MenuId, val label: String, val hint: String? = null, val enabled: Boolean = true)
@@ -24,9 +24,9 @@ data class MenuEntry(val id: MenuId, val label: String, val hint: String? = null
  * The card menu's entries — the same rules as the TV web app (`tv/web/src/ui/cardMenu.ts`):
  * - Resume (in progress, not watched) or Play; Play from start when resumable;
  * - Details (not on Details' own episode cards);
- * - Plex (read-only): "Mark as watched · Plex is read-only", disabled;
  * - Jellyfin / Emby: Mark as watched, or Mark as unwatched when the item is played / a show
- *   with no unwatched episodes left (movies, episodes and shows).
+ *   with no unwatched episodes left (movies, episodes and shows). Plex has no watched entry
+ *   (Plex watched sync is not turned on).
  *
  * On Home, collections and Watchlist titles that aren't on a server have nothing to play or
  * mark: they get "Open" only. [canWrite] = the item's server takes writes (`StoredServers.writable`).
@@ -42,9 +42,7 @@ object CardMenuRules {
                 if (resumable) add(MenuEntry(MenuId.START, "Play from start"))
             }
             if (place != MenuPlace.EPISODES) add(MenuEntry(MenuId.DETAILS, "Details"))
-            if (item.server.kind == ServerKind.PLEX) {
-                if (!canWrite) add(MenuEntry(MenuId.READONLY, "Mark as watched", hint = "Plex is read-only", enabled = false))
-            } else if (canWrite && item.type in MARKABLE) {
+            if (item.server.kind != ServerKind.PLEX && canWrite && item.type in MARKABLE) {
                 add(
                     if (WatchedEdit.isWatched(item)) MenuEntry(MenuId.UNWATCHED, "Mark as unwatched")
                     else MenuEntry(MenuId.WATCHED, "Mark as watched"),

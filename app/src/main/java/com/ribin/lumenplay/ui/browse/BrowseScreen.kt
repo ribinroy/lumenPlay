@@ -478,7 +478,6 @@ fun BrowseScreen(
                     MenuId.DETAILS, MenuId.OPEN -> { TitleIndex.put(t); onOpenDetails(t) }
                     MenuId.WATCHED, MenuId.UNWATCHED ->
                         vm.setWatched(item, id == MenuId.WATCHED) { notice = CardMenuRules.WRITE_FAILED }
-                    MenuId.READONLY -> Unit
                 }
             }
             CardMenu(t, options, onDismiss = { menuFor = null })

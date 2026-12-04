@@ -90,9 +90,9 @@ LumenTV, so these apply here too.
   removed `tools` package and fails).
 
 ## User constraints for LumenPlay
-- **Plex is read-only** for this user: never send writes to the Plex server (no scrobble, timeline,
-  progress, mark-watched, remove). Plex write features are capability-gated, off by default, and
-  fail gracefully. Playback (GET streams) works read-only. Resume positions are read, not written.
+- **Plex was read-only** for this user until 2026-12-04; that rule is dropped (Identify / Fix
+  Match writes to Plex). Plex progress / watched sync (timeline, scrobble) is still off and
+  capability-gated — turning it on is a separate decision.
 - **Show who is signed in** per server (avatar + name) in Settings and subtly on Home.
 - Test Plex server: `http://192.168.0.135:32400` (LAN). The token is the user's — header only,
   never in git, source, tests or logs.

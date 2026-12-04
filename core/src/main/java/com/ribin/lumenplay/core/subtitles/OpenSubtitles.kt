@@ -34,7 +34,7 @@ import java.nio.charset.CodingErrorAction
 
 /**
  * On-demand subtitle search via the OpenSubtitles.com REST API (pure Kotlin + OkHttp, no UI).
- * Talks to OpenSubtitles only — never to the user's Plex / Jellyfin (Plex stays read-only);
+ * Talks to OpenSubtitles only — never to the user's Plex / Jellyfin;
  * a downloaded file lives on this device and is loaded by the player as a sidecar.
  *
  * Needs the user's own API key; signing in is optional (more downloads per day than the

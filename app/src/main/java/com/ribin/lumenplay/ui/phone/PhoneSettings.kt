@@ -349,7 +349,7 @@ private fun Servers(vm: SettingsViewModel, onAddServer: () -> Unit) {
                 }
                 InfoLine("Address", cfg.baseUrl.removePrefix("http://").removePrefix("https://"))
                 health[kind]?.libraries?.let { InfoLine("Libraries", if (it == 1) "1 library" else "$it libraries") }
-                InfoLine("Access", if (cfg.capabilities.canWrite) "Progress syncs" else "Read-only")
+                InfoLine("Access", if (cfg.capabilities.canWrite) "Progress syncs" else "Sync off")
                 val visible = stored?.isVisible(kind) != false
                 val canHide = stored?.canHide(kind) == true
                 Row(

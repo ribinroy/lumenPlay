@@ -44,13 +44,6 @@ class ClientsHttpTest {
         assertTrue(PlexClient(Fixtures.IDENTITY).libraries(Fixtures.plexSession(base)).isFailure)
     }
 
-    @Test fun plexBrowseClientRefusesARedirectToAWriteEndpoint() = runTest {
-        server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "/:/scrobble?key=1"))
-        val r = PlexClient(Fixtures.IDENTITY).libraries(Fixtures.plexSession(base))
-        assertTrue(r.exceptionOrNull()?.message.orEmpty().contains("read-only Plex"))
-        assertEquals(1, server.requestCount) // the scrobble was never sent
-    }
-
     @Test fun oversizedBodyIsRejected() = runTest {
         server.enqueue(MockResponse().setBody("x".repeat((Http.MAX_JSON_BYTES + 10).toInt())))
         val r = PlexClient(Fixtures.IDENTITY).libraries(Fixtures.plexSession(base))

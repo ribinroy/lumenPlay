@@ -121,7 +121,7 @@ import java.util.Locale
 /**
  * Details (mock/details.png): full-bleed backdrop with left + bottom scrims, source line
  * ("PLEX · also on Jellyfin"), the title set large, meta + tech chips, overview, progress,
- * actions (Resume · Play from start · Trailer, read-only hint for Plex), the version picker
+ * actions (Resume · Play from start · Trailer), the version picker
  * when the title is on several servers, and an episodes / cast row. Play actions open the
  * Player route with the chosen version + position.
  *
@@ -260,7 +260,7 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
                     MenuId.PLAY, MenuId.START -> play(e, 0L)
                     MenuId.WATCHED, MenuId.UNWATCHED ->
                         vm.setWatched(e, id == MenuId.WATCHED) { notice = CardMenuRules.WRITE_FAILED }
-                    MenuId.DETAILS, MenuId.OPEN, MenuId.READONLY -> Unit
+                    MenuId.DETAILS, MenuId.OPEN -> Unit
                 }
             }
             CardMenu(remember(e) { MergedTitle(e) }, options, onDismiss = { menuFor = null })
@@ -533,8 +533,6 @@ private fun Actions(ui: DetailsUiState, primaryFocus: FocusRequester, onPlay: (M
             LumenButton("Trailer", ButtonIcon.TRAILER) { onPlay(item.copy(id = tid, type = MediaType.OTHER), 0L) }
             Spacer(Modifier.width(10.dp))
         }
-        val canWrite = Routes.serverKey(item.server) in ui.writable
-        if (!canWrite && item.server.kind == ServerKind.PLEX) ReadOnlyHint("Mark watched", "Plex is read-only")
     }
 }
 

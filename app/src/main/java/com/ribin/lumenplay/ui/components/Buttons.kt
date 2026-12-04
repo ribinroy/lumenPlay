@@ -116,7 +116,7 @@ fun DrawScope.drawIcon(icon: ButtonIcon, c: Color) {
     }
 }
 
-/** Mock `.ro`: a disabled round check + "Mark watched / Plex is read-only" (not focusable). */
+/** Mock `.ro`: a disabled round check + a two-line notice, e.g. "Not in your library / On your Plex Watchlist" (not focusable). */
 @Composable
 fun ReadOnlyHint(title: String, reason: String, modifier: Modifier = Modifier) {
     Row(modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
