@@ -149,9 +149,7 @@ private fun Head(ui: DetailsUiState, item: MediaItem, dims: Dims) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Txt(item.server.kind.label().uppercase(), PT.Source)
             kinds.firstOrNull { it != item.server.kind }?.let { other ->
-                Txt("also on", PT.Small.copy(color = LumenColors.Muted), Modifier.padding(start = 10.dp))
-                ServerMark(other, Modifier.padding(start = 6.dp, end = 4.dp), size = 12.dp)
-                Txt(other.label(), PT.Small.copy(color = LumenColors.Muted))
+                PhoneAlsoOn(other, Modifier.weight(1f, fill = false).padding(start = 10.dp), nameGap = 4.dp)
             }
         }
         val (main, sub) = when (item.type) {
