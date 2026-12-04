@@ -20,7 +20,8 @@ import com.ribin.lumenplay.data.AppGraph
  * Swaps in two fictional servers ([DemoCatalog]) with on-device generated artwork
  * ([DemoArt]) for the life of the process. Everything is in memory: the stored sign-ins,
  * Home rows, Home cache and resume memory are neither read for display nor written; nothing
- * goes to the network for the fake servers. Leave with `am force-stop com.ribin.lumenplay`.
+ * goes to the network for the fake servers (Identify / Refresh / Unmatch included: see
+ * [DemoMatchService]). Leave with `am force-stop com.ribin.lumenplay`.
  *
  * Extras: `demo_skeleton_s` holds the first Home load that long (skeleton loaders);
  * `demo_screensaver_s` starts the screensaver after that many idle seconds.

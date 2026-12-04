@@ -17,6 +17,8 @@ import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.PlexSession
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerSession
+import com.ribin.lumenplay.data.demo.DemoMatchService
+import com.ribin.lumenplay.data.demo.DemoMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -107,7 +109,9 @@ class MatchFixes(private val graph: AppGraph) {
             services.keys.retainAll(sessions.toSet())
             sessions.associate { s ->
                 s.server to services.getOrPut(s) {
-                    when (s) {
+                    // demo mode: fake servers that never touch the network (debug builds only)
+                    if (DemoMode.active) DemoMatchService(s.server)
+                    else when (s) {
                         is PlexSession -> PlexMatchService(identity, s, plex)
                         is JellyfinSession -> JellyfinMatchService(identity, s, jellyfin)
                     }
