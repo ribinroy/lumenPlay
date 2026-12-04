@@ -1,0 +1,73 @@
+package com.ribin.lumenplay.core.delete
+
+import com.ribin.lumenplay.core.library.HomeRepository
+import com.ribin.lumenplay.core.library.LibrarySource
+import com.ribin.lumenplay.core.library.MergedTitle
+import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.core.net.runSuspendCatching
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * Every server's copy of what a Delete acts on, at [item]'s level — a card carries only the
+ * copies its row knew, but the pick-servers sheet lists them all (none pre-ticked):
+ * - a movie / show: [HomeRepository.matchTargetsOf] (the lookup Identify uses);
+ * - a season / episode: the show on every server the same way, then the same season number (and
+ *   episode number) inside each one (a server without that season / episode has no copy).
+ * Each copy is then read in full for its files' sizes. A lookup that fails keeps what is known;
+ * [item]'s own copy is always first.
+ */
+class DeleteCopies(private val repo: HomeRepository, private val perCallTimeoutMs: Long = 20_000L) {
+
+    suspend fun resolve(item: MediaItem, known: List<MediaItem>, sources: List<LibrarySource>): List<MediaItem> {
+        if (!DeletePlanner.deletable(item.type)) return emptyList()
+        val same = (listOf(item) + known.filter { it.type == item.type }).distinctBy { it.key }
+        val copies = when (item.type) {
+            MediaType.MOVIE, MediaType.SERIES ->
+                runSuspendCatching { repo.matchTargetsOf(MergedTitle(item, same), sources) }.getOrNull().orEmpty()
+            else -> children(item, same, sources)
+        }
+        val all = (same + copies.filter { c -> same.none { it.server == c.server } }).distinctBy { it.server }
+        return full(all, sources)
+    }
+
+    /** A season / episode on the servers whose copy isn't [same]: found inside each server's show. */
+    private suspend fun children(item: MediaItem, same: List<MediaItem>, sources: List<LibrarySource>): List<MediaItem> {
+        val season = item.seasonNumber ?: return emptyList()
+        val shows = runSuspendCatching { repo.matchTargetsOf(MergedTitle(item, same), sources) }.getOrNull().orEmpty()
+        return coroutineScope {
+            shows.filter { s -> same.none { it.server == s.server } }.map { show ->
+                async {
+                    val src = sources.firstOrNull { it.server == show.server } ?: return@async null
+                    val seasons = call { src.children(show.id) }.orEmpty()
+                    val s = seasons.firstOrNull { it.type == MediaType.SEASON && it.seasonNumber == season } ?: return@async null
+                    val found = if (item.type == MediaType.SEASON) s else {
+                        val ep = item.episodeNumber ?: return@async null
+                        call { src.children(s.id) }.orEmpty().firstOrNull { it.type == MediaType.EPISODE && it.episodeNumber == ep }
+                    }
+                    found?.let { f ->
+                        f.copy(seriesId = f.seriesId ?: show.id, seriesTitle = f.seriesTitle ?: show.title, seasonNumber = f.seasonNumber ?: season)
+                    }
+                }
+            }.awaitAll().filterNotNull()
+        }
+    }
+
+    /** [copies] read in full (files + sizes); a copy that doesn't load stays as it was. */
+    private suspend fun full(copies: List<MediaItem>, sources: List<LibrarySource>): List<MediaItem> = coroutineScope {
+        copies.map { c ->
+            async {
+                if (c.type == MediaType.SERIES || c.type == MediaType.SEASON || c.versions.any { it.sizeBytes != null }) return@async c
+                val src = sources.firstOrNull { it.server == c.server } ?: return@async c
+                call { src.details(c.id) }?.takeIf { it.type == c.type }
+                    ?.let { d -> d.copy(seriesTitle = d.seriesTitle ?: c.seriesTitle, seriesId = d.seriesId ?: c.seriesId) } ?: c
+            }
+        }.awaitAll()
+    }
+
+    private suspend fun <T> call(block: suspend () -> Result<T>): T? =
+        withTimeoutOrNull(perCallTimeoutMs) { block() }?.getOrNull()
+}

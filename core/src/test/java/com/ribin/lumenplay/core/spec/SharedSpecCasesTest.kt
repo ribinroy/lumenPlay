@@ -1,5 +1,12 @@
 package com.ribin.lumenplay.core.spec
 
+import com.ribin.lumenplay.core.delete.DeleteAccess
+import com.ribin.lumenplay.core.delete.DeleteCopy
+import com.ribin.lumenplay.core.delete.DeleteEdit
+import com.ribin.lumenplay.core.delete.DeletePlanner
+import com.ribin.lumenplay.core.delete.DeleteReason
+import com.ribin.lumenplay.core.delete.DeleteResult
+import com.ribin.lumenplay.core.delete.DeleteStep
 import com.ribin.lumenplay.core.identify.JellyfinMatchParser
 import com.ribin.lumenplay.core.identify.MatchAction
 import com.ribin.lumenplay.core.identify.MatchCandidate
@@ -240,6 +247,76 @@ class SharedSpecCasesTest {
         }
     }
 
+    @Test fun delete() = topic("delete") { c, fail ->
+        fun kind(k: JsonObject) = ServerKind.valueOf(k.s("kind")!!.uppercase())
+        c.list("access").forEach { k ->
+            val got = DeletePlanner.access(kind(k), k.bool("admin"), k.bool("deletion"), k.strings("folders"))
+            check(fail, "access/${k.s("name")}", k["expect"], access(got))
+        }
+        c.list("plexPrefs").forEach { k ->
+            check(fail, "plexPrefs/${k.s("name")}", k["expect"], JsonPrimitive(DeletePlanner.plexAllowsDeletion(k.o("input").toString())))
+        }
+        c.list("jellyfinUser").forEach { k ->
+            check(fail, "jellyfinUser/${k.s("name")}", k["expect"], access(DeletePlanner.jellyfinAccess(kind(k), k.o("input").toString())))
+        }
+        c.list("reason").forEach { k ->
+            val ids = (k["libraryIds"] as? JsonArray)?.map { it.jsonPrimitive.content }
+            val got = DeletePlanner.reasonFor(accessOf(k.o("access")), ids)
+            check(fail, "reason/${k.s("name")}", k["expect"], got?.let { JsonPrimitive(it.wire) } ?: JsonNull)
+        }
+        c.list("offer").forEach { k ->
+            val got = DeletePlanner.mayOffer((k["access"] as? JsonObject)?.let(::accessOf), k.s("libraryId"))
+            check(fail, "offer/${k.s("name")}", k["expect"], JsonPrimitive(got))
+        }
+        c.list("plan").forEach { k ->
+            val copies = k.list("copies").map { o -> DeleteCopy(item(o), o.s("reason")?.let(::reasonOf)) }
+            val ticked = k.strings("ticked").map { r -> copies.first { it.item.id == r }.item.key }.toSet()
+            val got = DeletePlanner.plan(copies, ticked).map { st ->
+                buildJsonObject {
+                    put("server", serverKey(st.target.server))
+                    put("ref", st.target.id)
+                    when (st) {
+                        is DeleteStep.Delete -> put("step", "delete")
+                        is DeleteStep.Skip -> { put("step", "skip"); put("reason", st.reason.wire) }
+                    }
+                }
+            }
+            check(fail, "plan/${k.s("name")}", k["expect"], JsonArray(got))
+        }
+        c.list("label").forEach { k -> check(fail, "label/${k["item"]}", k["expect"], JsonPrimitive(DeletePlanner.label(item(k.o("item"))))) }
+        c.list("name").forEach { k -> check(fail, "name/${k["item"]}", k["expect"], JsonPrimitive(DeletePlanner.name(item(k.o("item"))))) }
+        c.list("total").forEach { k ->
+            check(fail, "total/${k.s("name")}", k["expect"], DeletePlanner.total(items(k.a("items")))?.let { JsonPrimitive(it) } ?: JsonNull)
+        }
+        c.list("summary").forEach { k ->
+            val results = k.list("results").map { DeleteResult(MediaItem(SERVERS.getValue(it.s("server")!!), "x", MediaType.MOVIE, "X"), it.bool("ok")) }
+            check(fail, "summary/${k["results"]}", k["expect"], JsonPrimitive(DeletePlanner.summary(results)))
+        }
+        c.list("message").forEach { k ->
+            check(fail, "message/${k.s("reason")}/${k.s("kind")}", k["expect"], JsonPrimitive(DeletePlanner.message(reasonOf(k.s("reason")!!), kind(k))))
+        }
+        c.list("edit").forEach { k ->
+            val titles = k.a("titles").map { g -> items(g.jsonArray).let { MergedTitle(it.first(), it) } }
+            check(fail, "edit/${k.s("name")}", k["expect"], groups(DeleteEdit.applyAll(items(k.a("deleted")), titles)))
+        }
+    }
+
+    private fun reasonOf(wire: String) = DeleteReason.entries.first { it.wire == wire }
+
+    private fun accessOf(o: JsonObject): DeleteAccess = when (o.s("access")) {
+        "everywhere" -> DeleteAccess.Everywhere
+        "folders" -> DeleteAccess.Folders(o.strings("folders").toSet())
+        else -> DeleteAccess.Denied(reasonOf(o.s("reason")!!))
+    }
+
+    private fun access(a: DeleteAccess): JsonElement = buildJsonObject {
+        when (a) {
+            DeleteAccess.Everywhere -> put("access", "everywhere")
+            is DeleteAccess.Folders -> { put("access", "folders"); put("folders", JsonArray(a.ids.sorted().map { JsonPrimitive(it) })) }
+            is DeleteAccess.Denied -> { put("access", "denied"); put("reason", a.reason.wire) }
+        }
+    }
+
     // ── helpers ─────────────────────────────────────────────────────────────────────────
 
     private fun upNext(k: JsonObject, fail: (String) -> Unit) {
@@ -315,6 +392,8 @@ class SharedSpecCasesTest {
             releaseDate = o.s("releaseDate"),
             seriesTitle = o.s("seriesTitle"),
             seriesId = o.s("seriesRef"),
+            seasonId = o.s("seasonRef"),
+            versions = listOfNotNull((o["version"] as? JsonObject)?.let { version(it) }),
             seasonNumber = o.l("season")?.toInt(),
             episodeNumber = o.l("episode")?.toInt(),
             durationMs = o.l("durationMs"),
@@ -322,7 +401,7 @@ class SharedSpecCasesTest {
     }
 
     private fun version(o: JsonObject) = MediaVersion(
-        resolution = o.s("resolution"), hdr = o.s("hdr"), audio = o.s("audio"), sizeBytes = o.l("sizeBytes"),
+        resolution = o.s("resolution"), hdr = o.s("hdr"), audio = o.s("audio"), container = o.s("container"), sizeBytes = o.l("sizeBytes"),
     )
 
     private fun audio(o: JsonObject, i: Int) = AudioTrack(
@@ -352,7 +431,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify")
+        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "delete")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),
