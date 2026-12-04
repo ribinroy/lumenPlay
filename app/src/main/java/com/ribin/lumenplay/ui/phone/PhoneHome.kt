@@ -114,13 +114,14 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
                     // the details block (TV DetailsBlock): fixed height, follows the selection
                     Box(Modifier.fillMaxWidth().height(if (dims.heroOverview) 172.dp else 104.dp).press(1f) { selected?.let { onOpen(it.primary) } }) {
                         AnimatedContent(
-                            selected?.key,
+                            selected,
                             transitionSpec = {
                                 (fadeIn(tween(Motion.T_UI)) + slideInHorizontally(tween(260, easing = Motion.EaseOut)) { it / 16 }) togetherWith
                                     fadeOut(tween(Motion.T_FAST))
                             },
+                            contentKey = { it?.key },
                             label = "details",
-                        ) { _ -> if (selected != null) DetailsBlock(selected, dims) { tint = it } }
+                        ) { s -> if (s != null) DetailsBlock(s, dims) { c -> if (s.key == selected?.key) tint = c } }
                     }
                     // the rows scroll under the block; a short fade at the top edge (TV rows area mask)
                     val list = rememberLazyListState()

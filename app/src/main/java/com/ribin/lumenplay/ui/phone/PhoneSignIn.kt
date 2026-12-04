@@ -376,26 +376,28 @@ private fun Pane(
         }
         chip?.invoke()
         Box(Modifier.fillMaxWidth().heightIn(min = 150.dp).padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
-            AnimatedContent(st::class, transitionSpec = { fadeIn(tween(Motion.T_UI)) togetherWith fadeOut(tween(Motion.T_FAST)) }, label = "pane") { _ ->
+            // one transition per kind of state (contentKey); the content draws the state it was given,
+            // so the outgoing pane keeps its own state while it fades
+            AnimatedContent(st, transitionSpec = { fadeIn(tween(Motion.T_UI)) togetherWith fadeOut(tween(Motion.T_FAST)) }, contentKey = { it::class }, label = "pane") { s ->
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    when (st) {
+                    when (s) {
                         CodeState.Idle, CodeState.Loading -> Spinner(size = 26.dp)
                         is CodeState.Code -> {
                             Txt("YOUR CODE", PT.Label)
-                            CodeTiles(st.code, TilesPhone, Modifier.padding(top = 12.dp))
-                            codeExtra(st)
+                            CodeTiles(s.code, TilesPhone, Modifier.padding(top = 12.dp))
+                            codeExtra(s)
                         }
                         is CodeState.PickServer -> {
                             Txt("CHOOSE A SERVER", PT.Label)
-                            st.servers.forEach { s -> PickRow(s) { onPick(s) } }
+                            s.servers.forEach { s -> PickRow(s) { onPick(s) } }
                         }
-                        is CodeState.Success -> SuccessMark(st, kind, 72.dp)
+                        is CodeState.Success -> SuccessMark(s, kind, 72.dp)
                         is CodeState.Error -> {
-                            Txt(st.message, PT.Body.copy(color = LumenColors.Danger, textAlign = TextAlign.Center), maxLines = 4)
-                            if (st.retry) PillBtn("Try again", Modifier.padding(top = 14.dp), onClick = onRetry)
+                            Txt(s.message, PT.Body.copy(color = LumenColors.Danger, textAlign = TextAlign.Center), maxLines = 4)
+                            if (s.retry) PillBtn("Try again", Modifier.padding(top = 14.dp), onClick = onRetry)
                         }
                     }
-                    if (st == CodeState.Idle) codeExtra(st)
+                    if (s == CodeState.Idle) codeExtra(s)
                 }
             }
         }

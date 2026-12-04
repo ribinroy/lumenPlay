@@ -27,6 +27,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -405,7 +406,7 @@ private fun QuickConnectPanel(
     onCancel: () -> Unit,
 ) {
     val p = step.profile
-    var attempt by remember { mutableStateOf(0) }
+    var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(p.id, attempt) {
         val qc: JellyfinAuth.QuickConnect = manager.quickConnectCode().getOrElse {
             onResult(SelectResult.Failed("Quick Connect isn't available on this Jellyfin server.")); return@LaunchedEffect
