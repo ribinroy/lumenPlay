@@ -51,12 +51,12 @@ describe("Details: ⋯ More → Identify (demo)", () => {
     expect(sheet).not.toBeNull();
     expect(sheet.querySelector(".sheet-title")?.textContent).toBe("Identify");
     expect(sheet.querySelector(".sheet-sub")?.textContent).toBe(`${title.title} (${title.year}) · on Plex and Jellyfin`);
-    expect((sheet.querySelector(".idf-field input") as HTMLInputElement).value).toBe(`${title.title} ${title.year}`);
-    expect(sheet.querySelector(".idf-status")?.textContent).toBe("Searching on Plex…");
+    expect((sheet.querySelector(".idf-field input") as HTMLInputElement).value).toBe(`${title.title} (${title.year})`);
+    expect(sheet.querySelector(".idf-status")?.textContent).toBe("Searching on Jellyfin…"); // the lead: its candidates carry ids
     await tick(400);
     // candidates: poster, name, year · source · id, overview; the first is focused
     expect(texts(sheet, ".idf-cand b")).toEqual([title.title, `${title.title}: Director's Cut`, `The ${title.title.replace(/^The /, "")} Story`]);
-    expect(texts(sheet, ".idf-cand .idf-sub")[0]).toBe(`${title.year}  ·  TheMovieDb  ·  tt9000101`.replace(/\s+/g, " "));
+    expect(texts(sheet, ".idf-cand .idf-sub")[0]).toBe(`${title.year} · TheMovieDb · tt9000101`);
     expect(focused(root)?.classList.contains("idf-cand")).toBe(true);
     // Up reaches the search row (field + Search)
     app.dispatch("up", false);
@@ -151,7 +151,8 @@ describe("card menu entries and who sees them", () => {
     const ids = (x: MediaItem, place: "home" | "grid" | "episodes", m: boolean) => menuOptions(x, place, m).map((o) => o.id);
     expect(ids(it({}), "grid", true)).toEqual(["play", "details", "identify", "refresh", "unmatch"]);
     expect(ids(it({ type: "show" }), "grid", true)).toEqual(["details", "identify", "refresh", "unmatch"]);
-    expect(ids(it({ type: "episode" }), "home", true)).toEqual(["play", "details"]);
+    expect(ids(it({ type: "episode" }), "home", true)).toEqual(["play", "details"]); // no show id
+    expect(ids(it({ type: "episode", seriesId: "9" }), "home", true)).toEqual(["play", "details", "identify", "refresh", "unmatch"]);
     expect(ids(it({ type: "episode" }), "episodes", true)).toEqual(["play"]);
     expect(ids(it({}), "grid", false)).toEqual(["play", "details"]);
   });
@@ -167,7 +168,7 @@ describe("card menu entries and who sees them", () => {
     (app as unknown as { store: Store }).store = store;
     vi.stubGlobal("fetch", (url: string) => {
       if (url.indexOf("http://jf/Users/u") === 0) return Promise.resolve(new Response(JSON.stringify({ Policy: { IsAdministrator: false } })));
-      if (url.indexOf("https://plex.tv/api/v2/resources") === 0) return Promise.resolve(new Response(JSON.stringify([{ clientIdentifier: "m1", owned: true }])));
+      if (url.indexOf("http://plex/:/prefs") === 0) return Promise.resolve(new Response(JSON.stringify({ MediaContainer: {} })));
       return Promise.resolve(new Response("", { status: 404 }));
     });
     const jf: MediaItem = { key: "jellyfin:s1:a", kind: "jellyfin", serverId: "s1", serverName: "Media Room", id: "a", type: "movie", title: "T", providerIds: { imdb: "tt1234567" } };
@@ -179,5 +180,8 @@ describe("card menu entries and who sees them", () => {
     expect(canMatchTitle(app, jf)).toBe(false); // Jellyfin user isn't an admin: hidden
     expect(canMatchTitle(app, px)).toBe(true);
     expect(canMatchTitle(app, { ...jf, versions: [jf, px] })).toBe(true); // Plex may: shown, Jellyfin gets a clear error
+    // an episode card (Continue Watching) acts on its show
+    expect(canMatchTitle(app, { ...px, type: "episode", seriesId: "9", seriesTitle: "Dark" })).toBe(true);
+    expect(canMatchTitle(app, { ...px, type: "episode" })).toBe(false); // no show id
   });
 });

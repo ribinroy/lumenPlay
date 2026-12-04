@@ -15,7 +15,8 @@ import { asWatched, type MediaItem } from "../model";
 import type { Action } from "../platform";
 import { cardTitle, sub } from "../screens/home";
 import { canWrite, setWatched } from "../watched";
-import { canIdentify, type MatchAction } from "../api/match";
+import type { MatchAction } from "../api/match";
+import { matchTargets } from "../matchPlan";
 import { canMatchTitle, primeMatchCaps } from "../identify";
 import { matchSheet } from "./identifySheet";
 import type { Sheet } from "./sheet";
@@ -41,7 +42,8 @@ export type MenuPlace = "home" | "grid" | "episodes";
  * - Jellyfin / Emby: Mark as watched / Mark as unwatched (POST / DELETE PlayedItems); Plex
  *   watched sync isn't turned on yet, so Plex cards have no watched entry.
  * - [match] (movies and shows the user may change on a server — Jellyfin / Emby admin, Plex
- *   owner): Identify…, Refresh metadata, Unmatch (TODO item 8; not on Details' episode cards).
+ *   owner; an episode card acts on its show): Identify…, Refresh metadata, Unmatch (TODO item 8;
+ *   not on Details' episode cards).
  * On Home, collections and Watchlist titles that aren't on a server have nothing to play or
  * mark: they get "Open" only.
  */
@@ -58,7 +60,7 @@ export function menuOptions(item: MediaItem, place: MenuPlace, match = false): M
   if (canWrite(item.kind) && (item.type === "movie" || item.type === "episode" || item.type === "show")) {
     out.push(isWatched(item) ? { id: "unwatched", label: "Mark as unwatched", enabled: true } : { id: "watched", label: "Mark as watched", enabled: true });
   }
-  if (match && place !== "episodes" && canIdentify(item)) out.push(...MATCH_OPTIONS);
+  if (match && place !== "episodes" && matchTargets([item]).length > 0) out.push(...MATCH_OPTIONS);
   return out;
 }
 
