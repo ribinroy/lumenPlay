@@ -60,12 +60,18 @@ Saved 2026-11-28, cleaned 2026-12-01 (done items removed). Order is the suggeste
      transcode stop, scrub-knob position.
    - **Decisions:** web OpenSubtitles keeps only the session token (may ask "Sign in again" often;
      alternative: keep the password encrypted); Plex libraries cached 5 min (new libraries appear late).
-   - **Small leftovers:** unit tests for `StreamOpener` / `PlaybackTimeline`; web Prefer HEVC on Plex;
-     web theme music (needs theme-song endpoints); `preferredSource` / connection policy are stored but
-     unused on Android (and so not wired on web); phone chips row may overflow on narrow phones; web
-     phone Home overview text runs off the right edge; `ThemeSongs.resolve` still blocking; 13 old
-     lint errors in `app/lint-baseline.xml`; hard-coded one-off colours left in screensaver / settings /
-     components.
+   - **Small leftovers:** web Prefer HEVC on Plex; web theme music (needs theme-song endpoints);
+     `preferredSource` / connection policy are stored but unused on Android (and so not wired on
+     web); one-off colours in Settings (left while Settings → Servers is being reworked) and the ones
+     with no equal token (screensaver / components); 31 old lint *warnings* still in
+     `app/lint-baseline.xml` (ModifierParameter in Settings / player OSD, manifest, banner vector…);
+     web phone Home overview: CSS made to wrap inside the gutter, but not yet checked in a browser
+     (headless Chrome wouldn't start in the agent session) — check at 390×844 with `?demo`.
+     *Done 2026-12-04 (branch `fix/review-leftovers`):* unit tests for `StreamOpener` (via a
+     `StreamEngine` interface) and `PlaybackTimeline`; `ThemeSongs.resolve` suspends on the shared
+     transport; phone Home chips row gives way on 360 dp ("also on" ellipsizes first); the 13 lint
+     errors fixed (baseline regenerated, warnings only); one-off colours equal to a token replaced
+     in screensaver / components.
    - **Not chosen:** moving the web app off the shared `ribinroy.github.io` origin.
 
 7. **Cast pages (person page).** Selecting an actor / director in Details opens their own page,
