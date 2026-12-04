@@ -5,8 +5,8 @@ import kotlin.math.abs
 import kotlin.math.roundToLong
 
 /**
- * Cross-server resume for a title on both servers. Plex is read-only (it never learns what
- * was watched on Jellyfin or in LumenPlay), so every copy takes the watch state of the copy
+ * Cross-server resume for a title on both servers. Plex gets no progress reports (it never
+ * learns what was watched on Jellyfin or in LumenPlay), so every copy takes the watch state of the copy
  * played most recently — local resume memory already applied, then Jellyfin's and Plex's
  * own last-played times compared. Used the same way on Home cards, Details and the player.
  */

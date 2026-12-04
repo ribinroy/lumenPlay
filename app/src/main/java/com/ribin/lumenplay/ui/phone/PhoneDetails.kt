@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.ui.identify.rememberFixMatch
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,7 +33,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,7 +58,6 @@ import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Person
-import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.ui.components.ButtonIcon
 import com.ribin.lumenplay.ui.components.Format
 import com.ribin.lumenplay.ui.components.LocalArtwork
@@ -78,7 +80,7 @@ import java.util.Locale
  * Details on phones — the TV Details adapted to touch. Landscape: the TV layout (art on the
  * right fading into the left text column). Portrait: the art on top fading into the page, then
  * the same column: source line, the TV's upper-case title block, meta + tech chips, overview,
- * progress, TV buttons (Play / Resume · time left, Play from start, the read-only hint), the
+ * progress, TV buttons (Play / Resume · time left, Play from start, More), the
  * version chips, the episodes as TV cards and the cast faces. Logic: the TV's DetailsViewModel.
  */
 @Composable
@@ -87,6 +89,11 @@ fun PhoneDetails(vm: DetailsViewModel, onBack: () -> Unit, onPlay: (MediaItem, L
     val dims = rememberDims()
     val item = ui.item
     val page = rememberBackdrop()
+    // "⋯ More" → Identify… · Refresh metadata · Unmatch (on every server that has the title)
+    val fix = rememberFixMatch()
+    var moreOpen by remember { mutableStateOf(false) }
+    val title = remember(ui.versions) { ui.versions.firstOrNull()?.let { MergedTitle(it, ui.versions) } }
+    val more = if (title != null && fix.canFix(title)) ({ moreOpen = true }) else null
     Box(Modifier.fillMaxSize().background(LumenColors.Bg)) {
         CompositionLocalProvider(LocalScreenBackdrop provides page) {
             Box(Modifier.fillMaxSize().backdropSource(page)) {
@@ -111,7 +118,7 @@ fun PhoneDetails(vm: DetailsViewModel, onBack: () -> Unit, onPlay: (MediaItem, L
                                     Box(Modifier.padding(top = dims.backdropH * 0.62f)) { Head(ui, item, dims) }
                                 }
                             }
-                            item(key = "actions") { Actions(ui, item, dims, onPlay) }
+                            item(key = "actions") { Actions(ui, item, dims, onPlay, more) }
                             if (ui.versions.size > 1) item(key = "versions") { Versions(ui, dims, vm::select) }
                             if (ui.episodes.isNotEmpty()) item(key = "episodes") { Episodes(ui, item, dims, onPlay) }
                             if (item.people.isNotEmpty()) item(key = "cast") { Cast(item.people, item, dims) }
@@ -122,6 +129,12 @@ fun PhoneDetails(vm: DetailsViewModel, onBack: () -> Unit, onPlay: (MediaItem, L
                     else -> Spinner(Modifier.align(Alignment.Center), size = 28.dp)
                 }
             }
+            PhoneMoreSheet(moreOpen, { moreOpen = false }) { id ->
+                moreOpen = false
+                val t = title ?: return@PhoneMoreSheet
+                id.matchAction?.let { fix.start(it, t) }
+            }
+            PhoneFixMatch(fix)
         }
     }
 }
@@ -178,9 +191,9 @@ private fun Head(ui: DetailsUiState, item: MediaItem, dims: Dims) {
     }
 }
 
-/** TV Actions: Play / Resume (· time left), Play from start, and the read-only hint for Plex. */
+/** TV Actions: Play / Resume (· time left), Play from start, and "More" (Fix Match) when [more] is set. */
 @Composable
-private fun Actions(ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (MediaItem, Long) -> Unit) {
+private fun Actions(ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (MediaItem, Long) -> Unit, more: (() -> Unit)?) {
     Row(Modifier.padding(horizontal = dims.gutter).padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
         if (!item.inLibrary) { ReadOnlyHint(Format.NOT_IN_LIBRARY, "On your Plex Watchlist"); return@Row }
         val target = ui.playTarget ?: return@Row
@@ -200,8 +213,7 @@ private fun Actions(ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (Me
             PillBtn("From start", leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(ButtonIcon.RESTART, LumenTokens.Colors.Button) } }) { onPlay(target, 0L) }
             Spacer(Modifier.width(10.dp))
         }
-        val canWrite = Routes.serverKey(item.server) in ui.writable
-        if (!canWrite && item.server.kind == ServerKind.PLEX && !resumable) ReadOnlyHint("Mark watched", "Plex is read-only")
+        if (more != null) PillBtn("More", leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(ButtonIcon.MORE, LumenTokens.Colors.Button) } }, onClick = more)
     }
 }
 

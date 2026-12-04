@@ -57,7 +57,7 @@ data class PlexConfig(
     override val serverName: String,
     /** Cached signed-in account, for display (refresh via PlexClient.account / PlexAuth.account). */
     val user: SignedInUser? = null,
-    /** Writes stay OFF unless explicitly verified — the user's Plex access is read-only. */
+    /** Progress / watched sync stays OFF unless explicitly enabled (Plex sync is not turned on). */
     override val capabilities: ServerCapabilities = ServerCapabilities.READ_ONLY,
     /**
      * plex.tv token of the active profile's user (Watchlist, Home users) when it differs

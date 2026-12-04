@@ -71,7 +71,7 @@ class WatchedWriteTest {
     @Test fun readOnlyServersSendNothing() = runTest {
         val jf = JellyfinLibrarySource(Fixtures.jellyfinSession(base), ServerCapabilities.READ_ONLY, JellyfinClient(Fixtures.IDENTITY))
         assertTrue(jf.setPlayed(movie(Fixtures.JELLYFIN), true).exceptionOrNull() is WriteDisabledException)
-        // Plex stays read-only even when its writes were verified
+        // Plex watched sync is not turned on, even with writes allowed
         val plex = PlexLibrarySource(Fixtures.plexSession(base), ServerCapabilities(canWrite = true), PlexClient(Fixtures.IDENTITY))
         assertTrue(plex.setPlayed(movie(Fixtures.PLEX), true).exceptionOrNull() is WriteDisabledException)
         // another server's item is refused

@@ -219,9 +219,10 @@ data class SignedInUser(
 ) : Serializable
 
 /**
- * What LumenPlay may do on a server. Writes (progress reports, scrobble / mark watched) are
- * OFF unless explicitly enabled — the user's Plex access is read-only. Playback itself only
- * needs reads (streaming is a GET).
+ * Whether LumenPlay syncs progress and watched state to a server (progress reports, scrobble /
+ * mark watched). OFF unless explicitly enabled; Plex progress sync is not turned on yet.
+ * Playback itself only needs reads (streaming is a GET). Match fixes (`identify`) are gated
+ * by the server's own admin rights, not by this.
  */
 data class ServerCapabilities(
     val canWrite: Boolean = false,
@@ -231,5 +232,5 @@ data class ServerCapabilities(
     }
 }
 
-/** A write was refused locally because the server is configured read-only. */
+/** A write was refused locally because syncing to that server is off. */
 class WriteDisabledException(message: String) : IllegalStateException(message)

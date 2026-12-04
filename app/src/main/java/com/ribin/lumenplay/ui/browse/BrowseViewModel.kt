@@ -133,6 +133,13 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             apply(reset = false)
             loadGenres()
         }
+        // a match fixed (Identify / Refresh / Unmatch): titles and merges change → reload the grid
+        viewModelScope.launch {
+            graph.matchFixes.changes.collect {
+                BrowseCache.clear()
+                if (pager != null) apply(reset = false)
+            }
+        }
         // a watched state written from a card menu: the cached grids' copies change in place
         viewModelScope.launch(Dispatchers.Default) {
             graph.watched.changes.collect { c ->
@@ -298,6 +305,10 @@ object BrowseCache {
         map[key]?.takeIf { now - it.at < TTL_MS && it.pager.failedStreams.isEmpty() }?.let { return it.pager }
         return create().also { map[key] = Entry(it, now) }
     }
+
+    /** Forget every pager (a fixed match changes titles and how copies merge). */
+    @Synchronized
+    fun clear() = map.clear()
 
     /** Every cached pager (a watched change is applied to all of them). */
     @Synchronized

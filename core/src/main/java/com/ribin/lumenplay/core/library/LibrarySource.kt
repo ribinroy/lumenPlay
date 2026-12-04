@@ -95,10 +95,10 @@ interface LibrarySource {
 
     /**
      * Mark [item] (a movie, episode or show of this server) watched / unwatched. Only
-     * Jellyfin / Emby implement it; Plex stays read-only (GET only), so the default fails.
+     * Jellyfin / Emby implement it; Plex watched sync is not turned on, so the default fails.
      */
     suspend fun setPlayed(item: MediaItem, played: Boolean): Result<Unit> =
-        Result.failure(WriteDisabledException("${server.kind} is read-only"))
+        Result.failure(WriteDisabledException("${server.kind}: watched sync is off"))
 
     companion object {
         const val SEARCH_LIMIT = 20

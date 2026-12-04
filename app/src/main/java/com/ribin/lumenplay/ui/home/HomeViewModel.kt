@@ -42,7 +42,7 @@ data class HomeUiState(
     val loading: Boolean = true,
     /** The last network load failed for every server (showing cached rows, if any). */
     val offline: Boolean = false,
-    /** Which servers can take writes (Plex is read-only), by server key. */
+    /** Which servers take progress / watched writes (not Plex yet), by server key. */
     val writable: Set<String> = emptySet(),
     /** Rows still loading (empty placeholders in [snapshot]: Home draws a skeleton row). */
     val pending: Set<String> = emptySet(),
@@ -158,6 +158,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 load()
             }
         }
+        // a match fixed (Identify / Refresh / Unmatch): the copies may merge or split now
+        viewModelScope.launch { graph.matchFixes.changes.collect { load() } }
         // Settings → Home (Up Next look-back / rewatching) changes what the servers return
         viewModelScope.launch {
             graph.settingsStore.state.map { it.home.nextUpMaxDays to it.home.nextUpRewatching }
@@ -180,6 +182,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         val s = servers ?: return
         if (s.isEmpty) { raw.value = Raw(complete = true); _state.update { it.copy(loading = false) }; return }
         loadJob?.cancel()
+        graph.matchFixes.prime() // which servers allow fixing matches (asked once per session)
         loadJob = viewModelScope.launch {
             _state.update { it.copy(loading = true) }
             val t0 = SystemClock.elapsedRealtime()

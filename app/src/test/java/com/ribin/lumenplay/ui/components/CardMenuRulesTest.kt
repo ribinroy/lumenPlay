@@ -1,12 +1,12 @@
 package com.ribin.lumenplay.ui.components
 
+import com.ribin.lumenplay.core.identify.MatchAction
 import com.ribin.lumenplay.core.library.Watchlist
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Test
 
 /** The card menu's entries per place / item type / server (same rules as the TV web app). */
@@ -30,15 +30,10 @@ class CardMenuRulesTest {
         assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS, MenuId.UNWATCHED), ids(item(jf, MediaType.MOVIE, played = true), MenuPlace.HOME))
     }
 
-    @Test fun plexKeepsTheDisabledReadOnlyEntry() {
-        val e = CardMenuRules.entries(item(plex, MediaType.MOVIE), MenuPlace.HOME, canWrite = false)
-        assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS, MenuId.READONLY), e.map { it.id })
-        val ro = e.last()
-        assertEquals("Mark as watched", ro.label)
-        assertEquals("Plex is read-only", ro.hint)
-        assertFalse(ro.enabled)
-        // a played Plex title still only gets the read-only entry
-        assertEquals(MenuId.READONLY, ids(item(plex, MediaType.EPISODE, played = true), MenuPlace.GRID, false).last())
+    @Test fun plexHasNoWatchedEntry() {
+        // Plex watched sync is not turned on: no (disabled) "Mark as watched" either
+        assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS), ids(item(plex, MediaType.MOVIE), MenuPlace.HOME, canWrite = false))
+        assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS), ids(item(plex, MediaType.EPISODE, played = true), MenuPlace.GRID, canWrite = true))
     }
 
     @Test fun showsOnGridsDontPlayAndFollowTheirUnwatchedCount() {
@@ -50,7 +45,7 @@ class CardMenuRulesTest {
 
     @Test fun gridAndSearchEpisodesAndMovies() {
         assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS, MenuId.WATCHED), ids(item(emby, MediaType.EPISODE), MenuPlace.GRID))
-        assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS, MenuId.READONLY), ids(item(plex, MediaType.MOVIE), MenuPlace.GRID, false))
+        assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS), ids(item(plex, MediaType.MOVIE), MenuPlace.GRID, false))
     }
 
     @Test fun detailsEpisodeCardsHaveNoDetailsEntry() {
@@ -59,7 +54,7 @@ class CardMenuRulesTest {
             ids(item(jf, MediaType.EPISODE, pos = 10_000L), MenuPlace.EPISODES),
         )
         assertEquals(listOf(MenuId.PLAY, MenuId.UNWATCHED), ids(item(jf, MediaType.EPISODE, played = true), MenuPlace.EPISODES))
-        assertEquals(listOf(MenuId.PLAY, MenuId.READONLY), ids(item(plex, MediaType.EPISODE), MenuPlace.EPISODES, false))
+        assertEquals(listOf(MenuId.PLAY), ids(item(plex, MediaType.EPISODE), MenuPlace.EPISODES, false))
     }
 
     @Test fun nothingToMarkWithoutWritesOrForOtherTypes() {
@@ -70,5 +65,30 @@ class CardMenuRulesTest {
     @Test fun homeCollectionsAndWatchlistOnlyOpen() {
         assertEquals(listOf(MenuId.OPEN), ids(item(jf, MediaType.COLLECTION), MenuPlace.HOME))
         assertEquals(listOf(MenuId.OPEN), ids(item(Watchlist.SERVER, MediaType.MOVIE), MenuPlace.HOME, false))
+    }
+
+    private val fix = listOf(MenuId.IDENTIFY, MenuId.REFRESH, MenuId.UNMATCH)
+
+    private fun fixIds(i: MediaItem, place: MenuPlace, canFix: Boolean = true) =
+        CardMenuRules.entries(i, place, canWrite = i.server.kind != ServerKind.PLEX, canFix = canFix).map { it.id }
+
+    @Test fun fixMatchEntriesForMoviesAndShowsWhenAServerAllowsIt() {
+        assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS) + fix, fixIds(item(plex, MediaType.MOVIE), MenuPlace.HOME))
+        assertEquals(listOf(MenuId.DETAILS, MenuId.WATCHED) + fix, fixIds(item(jf, MediaType.SERIES, unwatched = 3), MenuPlace.GRID))
+        assertEquals(listOf("Identify…", "Refresh metadata", "Unmatch"), CardMenuRules.FIX_MATCH.map { it.label })
+        // no server lets the user change matches: hidden
+        assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS), fixIds(item(plex, MediaType.MOVIE), MenuPlace.HOME, canFix = false))
+    }
+
+    @Test fun noFixMatchForEpisodesSeasonsCollectionsOrDetailsEpisodeCards() {
+        assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS, MenuId.WATCHED), fixIds(item(jf, MediaType.EPISODE), MenuPlace.GRID))
+        assertEquals(listOf(MenuId.DETAILS), fixIds(item(jf, MediaType.SEASON), MenuPlace.GRID))
+        assertEquals(listOf(MenuId.OPEN), fixIds(item(jf, MediaType.COLLECTION), MenuPlace.HOME))
+        assertEquals(listOf(MenuId.PLAY, MenuId.WATCHED), fixIds(item(jf, MediaType.MOVIE), MenuPlace.EPISODES))
+    }
+
+    @Test fun fixEntriesMapToTheirActions() {
+        assertEquals(listOf(MatchAction.IDENTIFY, MatchAction.REFRESH, MatchAction.UNMATCH), fix.map { it.matchAction })
+        assertEquals(null, MenuId.PLAY.matchAction)
     }
 }

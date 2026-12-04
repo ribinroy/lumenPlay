@@ -85,18 +85,33 @@ Saved 2026-11-28, cleaned 2026-12-01 (done items removed). Order is the suggeste
      titles by provider id, ordering: owned first, then by year/popularity).
 
 
-8. **Identify / re-identify a title on its server (fix a wrong match).** From Details (long-press /
-   "More"), let the user pick the right match for a file, like Jellyfin's **Identify** and Plex's
-   **Fix Match**: search by title + year (or paste an IMDb/TMDb id), show candidates with poster and
-   year, apply it on the server that owns the file, then refresh Home/Details so de-duplication
-   picks it up. Example seen 2026-12-01: the same film is "Thuppakki" on one server and
-   "Indian Soldier Never On Holiday" on Plex.
-   - Jellyfin/Emby: `GET /Items/RemoteSearch/Movie|Series` → `POST /Items/RemoteSearch/Apply/{id}`
-     (admin user needed).
-   - Plex: `GET /library/metadata/{id}/matches` → `PUT /library/metadata/{id}/match` — **decision
-     needed:** LumenPlay keeps Plex read-only today (guard interceptor); this would be the first
-     write. Option: allow only this call, behind a confirm.
-   - Same flow on every device (TV, phone, web), logic in core + web port with shared spec cases.
+8. **Identify / re-identify a title on its server (fix a wrong match).** — *clarified with the user
+   2026-12-04.* Example: the same film is "Thuppakki" on Jellyfin and "Indian Soldier Never On
+   Holiday" on Plex.
+   - **Plex is no longer read-only.** Decision: drop the read-only rule for Plex entirely (not just
+     for Fix Match). Remove/relax `PlexReadOnlyGuard` (core + web), the "Plex is read-only" texts in
+     Details and Settings → Servers, and the README/CLAUDE.md wording. Follow-up to decide
+     separately: turn on Plex progress / watched sync (`/:/timeline`, scrobble), which this unlocks.
+   - **Where:** a "⋯ More" menu on Details, and the card long-press menu (Home, Browse, Search).
+     Same on TV, phone, web TV and web mobile.
+   - **Actions:**
+     - **Identify…** for movies and whole shows (seasons/episodes follow): search by title + year,
+       or paste an IMDb/TMDb id; candidates with poster, year and overview; apply.
+     - **Refresh metadata** (re-download art/overview without changing the match).
+     - **Unmatch** (clear the match).
+   - **Both servers:** when the title exists on more than one server, apply the action on **every**
+     server that has it, in one go (same IMDb/TMDb ids), then refresh Home/Details so the copies
+     merge. Show per-server results ("Plex ✓ · Jellyfin ✓"), and a clear error if one fails (e.g.
+     the Jellyfin user isn't an admin).
+   - **Server APIs:**
+     - Jellyfin/Emby: `GET /Items/RemoteSearch/Movie|Series` → `POST /Items/RemoteSearch/Apply/{id}`;
+       refresh `POST /Items/{id}/Refresh`; unmatch = clear ProviderIds via `POST /Items/{id}`. Admin
+       user needed — hide the actions when the user isn't one.
+     - Plex: `GET /library/metadata/{id}/matches` → `PUT /library/metadata/{id}/match?guid=&name=&year=`;
+       refresh `PUT /library/metadata/{id}/refresh`; unmatch `PUT /library/metadata/{id}/unmatch`.
+       Owner/admin token needed.
+   - Logic in core + the web port with shared spec cases (candidate parsing, cross-server apply
+     plan); unit tests with MockWebServer / vitest fakes.
 
 9. **(On hold) iOS / iPadOS / Apple TV app.** Possible (Mac + Xcode here; Apple Developer account
    $99/yr for TestFlight / App Store; Plex/Jellyfin clients are allowed there — Infuse, Swiftfin).
