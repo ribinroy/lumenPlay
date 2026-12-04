@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.ui.details
 
+import com.ribin.lumenplay.ui.identify.FixMatchSheets
+import com.ribin.lumenplay.ui.identify.rememberFixMatch
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.togetherWith
@@ -147,6 +149,12 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
     val menuReturn = remember { FocusRequester() }
     var notice by rememberNotice()
     val onEpisodeLongPress = remember { { e: MediaItem -> menuFromKey = e.key; menuFor = e } }
+    // "⋯ More" → Identify… · Refresh metadata · Unmatch (on every server that has the title)
+    val fix = rememberFixMatch()
+    var moreOpen by remember { mutableStateOf(false) }
+    val moreFocus = remember { FocusRequester() }
+    val title = remember(ui.versions) { ui.versions.firstOrNull()?.let { MergedTitle(it, ui.versions) } }
+    val canFix = title != null && fix.canFix(title)
 
     val backdropIn = remember { Animatable(0f) }
     val crossfading = remember { mutableStateOf(false) }
@@ -238,7 +246,7 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
             }
             // a show's buttons wait for its episodes: skeleton pills hold their place
             if (ui.playTarget == null && ui.loading) ButtonsSkeleton(Modifier.padding(start = Grid.EdgeX, top = 19.dp))
-            else Actions(ui, primaryFocus, play, Modifier.padding(start = Grid.EdgeX, top = 19.dp))
+            else Actions(ui, primaryFocus, play, Modifier.padding(start = Grid.EdgeX, top = 19.dp), more = if (canFix) ({ moreOpen = true }) else null, moreFocus = moreFocus)
             if (ui.versions.size > 1) Versions(ui, vm, Modifier.padding(start = Grid.EdgeX, top = 20.dp))
             if (ui.episodes.isNotEmpty()) Episodes(ui, play, onEpisodeLongPress, menuFromKey, menuReturn, Modifier.padding(top = 18.dp))
             else if (ui.loading && item.type.hasEpisodes()) EpisodesSkeleton(Modifier.padding(top = 18.dp))
@@ -260,13 +268,32 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
                     MenuId.PLAY, MenuId.START -> play(e, 0L)
                     MenuId.WATCHED, MenuId.UNWATCHED ->
                         vm.setWatched(e, id == MenuId.WATCHED) { notice = CardMenuRules.WRITE_FAILED }
-                    MenuId.DETAILS, MenuId.OPEN -> Unit
+                    MenuId.DETAILS, MenuId.OPEN, MenuId.IDENTIFY, MenuId.REFRESH, MenuId.UNMATCH -> Unit
                 }
             }
             CardMenu(remember(e) { MergedTitle(e) }, options, onDismiss = { menuFor = null })
         }
+
+        if (moreOpen && title != null) {
+            val options = menuOptions(CardMenuRules.FIX_MATCH) { id ->
+                moreOpen = false
+                id.matchAction?.let { fix.start(it, title) }
+            }
+            CardMenu(title, options, onDismiss = { moreOpen = false })
+        }
+        FixMatchSheets(fix)
     }
     BackHandler(enabled = menuFor != null) { menuFor = null }
+    BackHandler(enabled = moreOpen) { moreOpen = false }
+    // the More menu / Fix Match sheets closed: focus goes back to the More button
+    val fixOpen = moreOpen || fix.step != null
+    var fixWasOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(fixOpen) {
+        if (fixOpen) { fixWasOpen = true; return@LaunchedEffect }
+        if (!fixWasOpen) return@LaunchedEffect
+        fixWasOpen = false
+        moreFocus.requestWhenAttached()
+    }
     // the menu closed: focus goes back to the episode card it was opened on
     var menuWasOpen by remember { mutableStateOf(false) }
     LaunchedEffect(menuFor) {
@@ -508,7 +535,15 @@ private fun WatchedOnLine(kinds: List<ServerKind>, modifier: Modifier) {
 }
 
 @Composable
-private fun Actions(ui: DetailsUiState, primaryFocus: FocusRequester, onPlay: (MediaItem, Long) -> Unit, modifier: Modifier) {
+private fun Actions(
+    ui: DetailsUiState,
+    primaryFocus: FocusRequester,
+    onPlay: (MediaItem, Long) -> Unit,
+    modifier: Modifier,
+    /** Opens the Fix Match menu; null = no server lets the user change this title's match. */
+    more: (() -> Unit)?,
+    moreFocus: FocusRequester,
+) {
     val item = ui.item ?: return
     // a Watchlist title none of the user's servers has: nothing to play
     if (!item.inLibrary) { ReadOnlyHint(Format.NOT_IN_LIBRARY, "On your Plex Watchlist", modifier); return }
@@ -533,6 +568,7 @@ private fun Actions(ui: DetailsUiState, primaryFocus: FocusRequester, onPlay: (M
             LumenButton("Trailer", ButtonIcon.TRAILER) { onPlay(item.copy(id = tid, type = MediaType.OTHER), 0L) }
             Spacer(Modifier.width(10.dp))
         }
+        if (more != null) LumenButton("More", ButtonIcon.MORE, Modifier.focusRequester(moreFocus), onClick = more)
     }
 }
 

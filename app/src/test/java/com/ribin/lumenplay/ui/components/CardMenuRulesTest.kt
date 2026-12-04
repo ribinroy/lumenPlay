@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.components
 
+import com.ribin.lumenplay.core.identify.MatchAction
 import com.ribin.lumenplay.core.library.Watchlist
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
@@ -64,5 +65,30 @@ class CardMenuRulesTest {
     @Test fun homeCollectionsAndWatchlistOnlyOpen() {
         assertEquals(listOf(MenuId.OPEN), ids(item(jf, MediaType.COLLECTION), MenuPlace.HOME))
         assertEquals(listOf(MenuId.OPEN), ids(item(Watchlist.SERVER, MediaType.MOVIE), MenuPlace.HOME, false))
+    }
+
+    private val fix = listOf(MenuId.IDENTIFY, MenuId.REFRESH, MenuId.UNMATCH)
+
+    private fun fixIds(i: MediaItem, place: MenuPlace, canFix: Boolean = true) =
+        CardMenuRules.entries(i, place, canWrite = i.server.kind != ServerKind.PLEX, canFix = canFix).map { it.id }
+
+    @Test fun fixMatchEntriesForMoviesAndShowsWhenAServerAllowsIt() {
+        assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS) + fix, fixIds(item(plex, MediaType.MOVIE), MenuPlace.HOME))
+        assertEquals(listOf(MenuId.DETAILS, MenuId.WATCHED) + fix, fixIds(item(jf, MediaType.SERIES, unwatched = 3), MenuPlace.GRID))
+        assertEquals(listOf("Identify…", "Refresh metadata", "Unmatch"), CardMenuRules.FIX_MATCH.map { it.label })
+        // no server lets the user change matches: hidden
+        assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS), fixIds(item(plex, MediaType.MOVIE), MenuPlace.HOME, canFix = false))
+    }
+
+    @Test fun noFixMatchForEpisodesSeasonsCollectionsOrDetailsEpisodeCards() {
+        assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS, MenuId.WATCHED), fixIds(item(jf, MediaType.EPISODE), MenuPlace.GRID))
+        assertEquals(listOf(MenuId.DETAILS), fixIds(item(jf, MediaType.SEASON), MenuPlace.GRID))
+        assertEquals(listOf(MenuId.OPEN), fixIds(item(jf, MediaType.COLLECTION), MenuPlace.HOME))
+        assertEquals(listOf(MenuId.PLAY, MenuId.WATCHED), fixIds(item(jf, MediaType.MOVIE), MenuPlace.EPISODES))
+    }
+
+    @Test fun fixEntriesMapToTheirActions() {
+        assertEquals(listOf(MatchAction.IDENTIFY, MatchAction.REFRESH, MatchAction.UNMATCH), fix.map { it.matchAction })
+        assertEquals(null, MenuId.PLAY.matchAction)
     }
 }

@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.ui.search
 
+import com.ribin.lumenplay.ui.identify.FixMatchSheets
+import com.ribin.lumenplay.ui.identify.rememberFixMatch
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
@@ -172,6 +174,9 @@ fun SearchScreen(
     var resultsHaveFocus by remember { mutableStateOf(false) }
     var imeActive by remember { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<MergedTitle?>(null) }
+    // Identify / Refresh / Unmatch, opened from the card menu (an overlay like the menu itself)
+    val fix = rememberFixMatch()
+    val menuOpen = menuFor != null || fix.step != null
     var notice by rememberNotice()
 
     var activeRowKey by remember { mutableStateOf(vm.focusedRowKey) }
@@ -240,7 +245,7 @@ fun SearchScreen(
     LaunchedEffect(rows) {
         withFrameNanos { }
         // (not while the card menu is up: a watched change re-builds the rows under it)
-        if (!kbHasFocus && !resultsHaveFocus && !navHasFocus && !imeActive && ui.person == null && menuFor == null) focusKb()
+        if (!kbHasFocus && !resultsHaveFocus && !navHasFocus && !imeActive && ui.person == null && !menuOpen) focusKb()
     }
 
     // keyboard D-pad routing (by hand: deterministic, never escapes into results / nav)
@@ -332,8 +337,8 @@ fun SearchScreen(
     BackHandler(enabled = menuFor != null) { menuFor = null }
     // the menu closed: focus goes back to the card it was opened on
     var menuWasOpen by remember { mutableStateOf(false) }
-    LaunchedEffect(menuFor) {
-        if (menuFor != null) { menuWasOpen = true; return@LaunchedEffect }
+    LaunchedEffect(menuOpen) {
+        if (menuOpen) { menuWasOpen = true; return@LaunchedEffect }
         if (!menuWasOpen) return@LaunchedEffect
         menuWasOpen = false
         refocusEachFrame(20, { resultsHaveFocus }) { rows.getOrNull(activeRow)?.let { rowReq(it.key).requestFocus() } }
@@ -372,7 +377,7 @@ fun SearchScreen(
             // physical keyboards / `adb shell input text` type anywhere on the screen
             .onPreviewKeyEvent { e ->
                 val ev = e.nativeKeyEvent
-                if (imeActive || menuFor != null || ev.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
+                if (imeActive || menuOpen || ev.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
                 when {
                     ev.keyCode == KeyEvent.KEYCODE_DEL -> { vm.backspace(); true }
                     else -> {
@@ -537,7 +542,7 @@ fun SearchScreen(
         menuFor?.let { t ->
             val item = t.primary
             val canWrite = Routes.serverKey(item.server) in ui.writable
-            val options = menuOptions(CardMenuRules.entries(item, MenuPlace.GRID, canWrite)) { id ->
+            val options = menuOptions(CardMenuRules.entries(item, MenuPlace.GRID, canWrite, canFix = fix.canFix(t))) { id ->
                 menuFor = null
                 when (id) {
                     MenuId.RESUME -> { vm.commitRecent(); onPlay(item, item.resumePositionMs) }
@@ -545,10 +550,12 @@ fun SearchScreen(
                     MenuId.DETAILS, MenuId.OPEN -> onOpenTitle(t)
                     MenuId.WATCHED, MenuId.UNWATCHED ->
                         vm.setWatched(item, id == MenuId.WATCHED) { notice = CardMenuRules.WRITE_FAILED }
+                    MenuId.IDENTIFY, MenuId.REFRESH, MenuId.UNMATCH -> id.matchAction?.let { fix.start(it, t) }
                 }
             }
             CardMenu(t, options, onDismiss = { menuFor = null })
         }
+        FixMatchSheets(fix)
     }
 }
 

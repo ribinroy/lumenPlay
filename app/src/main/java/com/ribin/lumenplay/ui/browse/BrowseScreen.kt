@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.ui.browse
 
+import com.ribin.lumenplay.ui.identify.FixMatchSheets
+import com.ribin.lumenplay.ui.identify.rememberFixMatch
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
@@ -221,6 +223,9 @@ fun BrowseScreen(
     var sheet by remember { mutableStateOf<Sheet?>(null) }
     var sheetFrom by remember { mutableStateOf<String?>(null) }
     var menuFor by remember { mutableStateOf<MergedTitle?>(null) }
+    // Identify / Refresh / Unmatch, opened from the card menu (an overlay like the menu itself)
+    val fix = rememberFixMatch()
+    val menuOpen = menuFor != null || fix.step != null
     var notice by rememberNotice()
     var pendingFocus by remember { mutableStateOf<Int?>(null) }
 
@@ -268,7 +273,7 @@ fun BrowseScreen(
     // titles arrive, unless the user already moved somewhere themselves
     var navAutoFocused by remember { mutableStateOf(false) }
     LaunchedEffect(titles.isEmpty(), gen) {
-        if (menuFor != null || sheet != null) return@LaunchedEffect
+        if (menuOpen || sheet != null) return@LaunchedEffect
         if (titles.isEmpty()) {
             if (!headerHasFocus && !chipsHaveFocus && navFocus.requestWhenAttached()) navAutoFocused = true
         } else if (!gridHasFocus && !chipsHaveFocus && (!headerHasFocus || navAutoFocused)) {
@@ -297,9 +302,9 @@ fun BrowseScreen(
     val onCellLongPress = remember { { t: MergedTitle -> menuFor = t } }
 
     BackHandler(enabled = menuFor != null) { menuFor = null }
-    val overlayOpen = menuFor != null || sheet != null
+    val overlayOpen = menuOpen || sheet != null
     LaunchedEffect(overlayOpen) { if (overlayOpen) focusInGrid = false }
-    LaunchedEffect(menuFor) { if (menuFor == null && vm.hasFocused && sheet == null) focusGrid(focusedIndex) }
+    LaunchedEffect(menuOpen) { if (!menuOpen && vm.hasFocused && sheet == null) focusGrid(focusedIndex) }
     LaunchedEffect(sheet) {
         if (sheet == null) sheetFrom?.let { from ->
             chipReq(from).requestWhenAttached()
@@ -470,7 +475,7 @@ fun BrowseScreen(
         menuFor?.let { t ->
             val item = t.primary
             val canWrite = Routes.serverKey(item.server) in ui.writable
-            val options = menuOptions(CardMenuRules.entries(item, MenuPlace.GRID, canWrite)) { id ->
+            val options = menuOptions(CardMenuRules.entries(item, MenuPlace.GRID, canWrite, canFix = fix.canFix(t))) { id ->
                 menuFor = null
                 when (id) {
                     MenuId.RESUME -> onPlay(item, item.resumePositionMs)
@@ -478,10 +483,12 @@ fun BrowseScreen(
                     MenuId.DETAILS, MenuId.OPEN -> { TitleIndex.put(t); onOpenDetails(t) }
                     MenuId.WATCHED, MenuId.UNWATCHED ->
                         vm.setWatched(item, id == MenuId.WATCHED) { notice = CardMenuRules.WRITE_FAILED }
+                    MenuId.IDENTIFY, MenuId.REFRESH, MenuId.UNMATCH -> id.matchAction?.let { fix.start(it, t) }
                 }
             }
             CardMenu(t, options, onDismiss = { menuFor = null })
         }
+        FixMatchSheets(fix)
 
         when (sheet) {
             Sheet.SORT -> OptionSheet(
