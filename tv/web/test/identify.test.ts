@@ -44,7 +44,7 @@ describe("Details: ⋯ More → Identify (demo)", () => {
     // focus the More button with the remote: it sits on the actions row
     while (focused(root) !== more) app.dispatch("right", false);
     app.dispatch("ok", false);
-    expect(texts(root, ".cmenu-row")).toEqual(["Identify…", "Refresh metadata", "Unmatch"]);
+    expect(texts(root, ".cmenu-row")).toEqual(["Identify…", "Refresh metadata", "Unmatch", "Delete…"]); // ?demo: may delete too
     app.dispatch("ok", false); // Identify…
     expect(root.querySelector(".cmenu")).toBeNull();
     const sheet = root.querySelector(".idf-layer") as HTMLElement;

@@ -30,6 +30,7 @@ import { card, cardArt, cardScale, demoReady, demoUsers, detailsContent, dominan
 import { playItem } from "./playItem";
 import { openTab } from "./tabs";
 import { onLibraryChanged } from "../libraryEvents";
+import { hideDeleted } from "../mediaDelete";
 
 const EDGE = 96;
 const INITIAL = 54;
@@ -352,7 +353,7 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
     pager = p;
     loadingMore = false;
     if (reset) { focusedIndex = 0; generation++; if (BROWSER_BUILD && mg) el.scrollTop = 0; }
-    titles = p.titles;
+    titles = hideDeleted(p.titles);
     exhausted = p.exhausted;
     loading = !titles.length && !exhausted;
     offline = false;
@@ -373,7 +374,7 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
     loadingMore = false;
     const wasEmpty = !titles.length;
     const changed = p.revision !== rev;
-    titles = list;
+    titles = hideDeleted(list);
     exhausted = p.exhausted;
     loading = false;
     offline = !list.length && p.failedStreams.length > 0;
@@ -567,13 +568,21 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
       changed: (updated) => {
         if (!alive) return;
         // the grid's copy takes the new state (and the cached pager keeps it for re-opening)
-        if (pager) { pager.update(updated.key, (it) => asWatched(it, !!updated.played)); titles = pager.titles; }
+        if (pager) { pager.update(updated.key, (it) => asWatched(it, !!updated.played)); titles = hideDeleted(pager.titles); }
         syncWindow(true);
         const now = titles[focusedIndex];
         if (now && now.key === shownKey) { shownKey = null; showDetails(now, [0, 0]); }
       },
       // Identify / Refresh / Unmatch: the grid loads again (the cached pagers were dropped)
       matched: () => { if (alive) apply(false); },
+      // Delete…: the deleted copies leave the grid at once (and stay out of later pages)
+      deleted: () => {
+        if (!alive) return;
+        titles = hideDeleted(titles);
+        focusedIndex = Math.min(focusedIndex, Math.max(0, titles.length - 1));
+        renderGrid();
+        refreshSummary();
+      },
       closed: () => { menu = null; },
     });
     return true;

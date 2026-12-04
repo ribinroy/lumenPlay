@@ -1,0 +1,19 @@
+/* ── Delete sheet on phones / tablets (styles/delete.css at dp × 1): rows tap to tick, the
+   Delete pill is pressed and held ── */
+html.m .del-list > * + * { margin-top: 8px; }
+html.m .del-row { min-height: 60px; padding: 10px 14px; border-radius: 14px; }
+html.m:not(.m-kbd) .del-row.focused { background: var(--c-glass); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .07); transform: none; }
+html.m:not(.m-kbd) .del-row.ticked { background: rgba(var(--c-danger-rgb), .10); }
+html.m .del-row .idf-res-tile { margin-left: 12px; }
+html.m .del-box { width: 20px; height: 20px; border-radius: 6px; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .6); }
+html.m .del-row.ticked .del-box::after { left: 6px; top: 2px; width: 5px; height: 10px; border-width: 0 2px 2px 0; }
+html.m .del-text { margin-left: 12px; }
+html.m .del-text b { font-size: 15px; }
+html.m .del-sub, html.m .del-why { margin-top: 2px; font-size: 12px; }
+html.m .idf-res .del-sub { margin-left: 8px; }
+html.m .del-note { margin-top: 12px; }
+html.m .del-chosen-row { margin-top: 8px; font-size: 14px; }
+html.m .del-chosen-row > span + span { margin-left: 10px; }
+html.m .del-warning { margin-top: 14px; font-size: 15px; line-height: 21px; }
+html.m .pill-btn.del-hold { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html.m .del-hint { margin-top: 8px; font-size: 12px; }

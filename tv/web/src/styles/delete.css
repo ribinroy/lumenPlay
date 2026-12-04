@@ -1,0 +1,32 @@
+/* ── Delete sheet (ui/deleteSheet.ts), 2× the dp canvas — DeleteSheets.kt ──
+   Rides on the Identify sheet's layout (.idf-layer: scrolling body, result rows). Copy rows are
+   glass rows with a check box; non-deletable ones are greyed with their reason; the held
+   Delete pill fills with the danger colour. */
+.del-list > * + * { margin-top: 12px; }
+.del-row { display: flex; align-items: center; min-height: 108px; padding: 14px 28px 14px 24px; border-radius: var(--r-glass-row); background: var(--c-glass); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .07);
+  transition: background-color var(--d-fast) linear, box-shadow var(--d-fast) linear, transform .3s var(--spring-lift-e); }
+.del-row.focused { background: var(--c-card-focus); box-shadow: inset 0 0 0 4px var(--accent); transform: scale(1.012); }
+.del-row.ticked { background: rgba(var(--c-danger-rgb), .10); }
+.del-row.off { opacity: .45; }
+.del-row .idf-res-tile { margin-left: 20px; }
+.del-box { flex: none; position: relative; width: 36px; height: 36px; border-radius: 10px; box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .6); }
+.del-row.off .del-box { box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .27); }
+.del-row.ticked .del-box { background: var(--c-danger); box-shadow: none; }
+.del-row.ticked .del-box::after { content: ""; position: absolute; left: 12px; top: 5px; width: 9px; height: 18px; border: solid var(--on-light); border-width: 0 4px 4px 0; transform: rotate(45deg); }
+.del-text { flex: 1; min-width: 0; margin-left: 20px; }
+.del-text b { display: block; font-size: 26px; font-weight: 700; color: var(--c-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.del-sub, .del-why { display: block; margin-top: 4px; font-size: 21px; font-weight: 600; color: var(--c-muted2); }
+.del-why { color: var(--c-danger); }
+.idf-res .del-sub { display: inline; margin: 0 0 0 14px; }
+.del-note { margin-top: 20px; }
+.pill-btn.off { opacity: .45; }
+
+.del-chosen-row { display: flex; align-items: center; margin-top: 12px; font-size: 24px; font-weight: 600; color: var(--c-text2); }
+.del-chosen-row > span + span { margin-left: 18px; }
+.del-warning { margin-top: 26px; font-size: 25px; font-weight: 700; line-height: 36px; color: var(--c-danger); }
+.pill-btn.del-hold { position: relative; overflow: hidden; color: var(--c-text); background: rgba(var(--c-danger-rgb), .12); box-shadow: inset 0 0 0 2px rgba(var(--c-danger-rgb), .55); }
+.pill-btn.del-hold.focused { background: rgba(var(--c-danger-rgb), .22); color: var(--c-text); box-shadow: inset 0 0 0 3px var(--c-danger); }
+.del-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(var(--c-danger-rgb), .9); }
+.del-label { position: relative; }
+.pill-btn.del-hold.holding .del-label { color: var(--on-light); }
+.del-hint { margin-top: 14px; text-align: right; font-size: 20px; }
