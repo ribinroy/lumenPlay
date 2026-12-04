@@ -196,10 +196,10 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
                 r,
                 arguments = listOf(navArgument(Routes.ARG_KIND) { type = NavType.StringType; defaultValue = r }),
                 enterTransition = { fadeIn(tween(Motion.T_DIM)) }, exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) },
-            ) { PhoneBrowse(viewModel(), onOpen = openDetails) }
+            ) { PhoneBrowse(viewModel(), onOpen = openDetails, onPlay = play) }
         }
         composable(Routes.SEARCH, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
-            PhoneSearch(viewModel(), onOpen = openDetails)
+            PhoneSearch(viewModel(), onOpen = openDetails, onPlay = play)
         }
         composable(Routes.SETTINGS, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
             PhoneSettingsList(onSection = { s -> nav.navigate("psettings/${s.id}") { launchSingleTop = true } })
@@ -219,7 +219,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
             Routes.COLLECTION,
             arguments = listOf(navArgument(Routes.ARG_SERVER) { type = NavType.StringType }, navArgument(Routes.ARG_ID) { type = NavType.StringType }),
         ) {
-            PhoneCollection(viewModel(), onOpen = openDetails)
+            PhoneCollection(viewModel(), onOpen = openDetails, onPlay = play)
         }
         composable(
             Routes.PLAYER,

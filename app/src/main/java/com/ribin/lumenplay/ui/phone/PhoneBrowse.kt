@@ -55,6 +55,8 @@ import com.ribin.lumenplay.ui.browse.BrowseUiState
 import com.ribin.lumenplay.ui.browse.BrowseViewModel
 import com.ribin.lumenplay.ui.components.ServerMark
 import com.ribin.lumenplay.ui.components.Txt
+import com.ribin.lumenplay.ui.components.MenuPlace
+import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.ui.settings.Spinner
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
@@ -67,10 +69,11 @@ import java.util.Locale
  * TV filter pills, option sheets for Sort and Genre).
  */
 @Composable
-fun PhoneBrowse(vm: BrowseViewModel, onOpen: (MediaItem) -> Unit) {
+fun PhoneBrowse(vm: BrowseViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem, Long) -> Unit) {
     val ui by vm.state.collectAsState()
     val dims = rememberDims()
     var sheet by remember { mutableStateOf<String?>(null) }
+    val menu = rememberPhoneCardMenu()
     val grid = rememberLazyGridState()
     // filter / sort / genre changed: back to the top
     LaunchedEffect(ui.generation) { grid.scrollToItem(0) }
@@ -109,6 +112,7 @@ fun PhoneBrowse(vm: BrowseViewModel, onOpen: (MediaItem) -> Unit) {
                                 // on-screen cards marquee long titles; paused while the grid is scrolling
                                 marquee = !scrolling,
                                 subLabel = subLabel(t.primary, ui.sort),
+                                onLongPress = { menu.open(t) },
                             )
                         }
                         if (ui.loading && ui.titles.isEmpty()) items(cols * 3) {
@@ -139,6 +143,7 @@ fun PhoneBrowse(vm: BrowseViewModel, onOpen: (MediaItem) -> Unit) {
                 SheetOption("All genres", selected = ui.genre == null) { vm.setGenre(null); sheet = null }
                 ui.genres.forEach { g -> SheetOption(g, selected = g.equals(ui.genre, ignoreCase = true)) { vm.setGenre(g); sheet = null } }
             }
+            PhoneCardMenu(menu, MenuPlace.GRID, onPlay = onPlay, onOpen = { TitleIndex.put(it); onOpen(it.primary) })
         }
     }
 }
