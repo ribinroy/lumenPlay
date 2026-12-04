@@ -33,6 +33,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +64,12 @@ import com.ribin.lumenplay.ui.theme.Motion
 @Composable
 fun PhoneSheet(visible: Boolean, title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     if (visible) BackHandler(onBack = onDismiss)
+    // the tab bar slides away while a sheet is open
+    val openSheets = LocalOpenSheets.current
+    if (visible && openSheets != null) DisposableEffect(openSheets) {
+        openSheets.intValue++
+        onDispose { openSheets.intValue-- }
+    }
     AnimatedVisibility(visible, enter = fadeIn(tween(Motion.T_DIM)), exit = fadeOut(tween(Motion.T_FADE))) {
         Box(Modifier.fillMaxSize().background(Color(0x99000000)).clickable(remember { MutableInteractionSource() }, null, onClick = onDismiss))
     }

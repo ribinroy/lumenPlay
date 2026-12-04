@@ -67,6 +67,7 @@ import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
+import androidx.compose.runtime.MutableIntState
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 
@@ -75,6 +76,9 @@ val TAB_BAR_H: Dp = 58.dp
 
 /** Bottom space a tab screen leaves for the tab bar (0 on screens without it). */
 val LocalTabBarSpace = staticCompositionLocalOf { 0.dp }
+
+/** How many [PhoneSheet]s are open: the tab bar slides away under an open sheet (null = no tab bar). */
+val LocalOpenSheets = staticCompositionLocalOf<MutableIntState?> { null }
 
 /** The fixed top band (status bar + 56 dp) a tab screen starts under. */
 val TOP_BAR_H: Dp = 56.dp
