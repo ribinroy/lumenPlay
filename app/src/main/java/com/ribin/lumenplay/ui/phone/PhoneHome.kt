@@ -73,7 +73,6 @@ import com.ribin.lumenplay.ui.components.Format
 import com.ribin.lumenplay.ui.components.HeaderUser
 import com.ribin.lumenplay.ui.components.NavTab
 import com.ribin.lumenplay.ui.components.ProgressBar
-import com.ribin.lumenplay.ui.components.ServerMark
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.components.dominantColor
 import com.ribin.lumenplay.ui.home.HomeViewModel
@@ -173,16 +172,8 @@ private fun DetailsBlock(t: MergedTitle, dims: Dims, onTint: (Color) -> Unit) {
             Txt(i.server.kind.label().uppercase(), PT.Source)
             Format.chips(i.versions.firstOrNull()).forEach { PhoneChip(it) }
             t.alsoOnKinds.firstOrNull()?.let { other ->
-                // narrow phones (360 dp): "also on …" gives way first (ellipsized); source + chips stay whole
-                Row(
-                    Modifier.weight(1f, fill = false).padding(start = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Txt("also on", PT.Small.copy(color = LumenColors.Muted), Modifier.weight(1f, fill = false))
-                    ServerMark(other, size = 12.dp)
-                    Txt(other.label(), PT.Small.copy(color = LumenColors.Muted))
-                }
+                // narrow phones: "also on" is dropped first, then the server too; source + chips stay whole
+                PhoneAlsoOn(other, Modifier.weight(1f, fill = false).padding(start = 4.dp))
             }
         }
         Txt(Format.cardTitle(i), if (dims.tablet) PT.HeroTitle.copy(fontSize = PT.H1.fontSize * 1.25f) else PT.HeroTitle, Modifier.padding(top = 4.dp))
