@@ -66,7 +66,7 @@ fun PhoneFixMatch(state: FixMatchState) {
     }
     PhoneSheet(step is Step.Done, done?.let { FixMatchCopy.doneTitle(it.outcome) }.orEmpty(), state::close) {
         done?.let { d ->
-            Txt(d.outcome.summary, PT.Source, Modifier.padding(bottom = 12.dp))
+            Txt(d.outcome.summary, PT.Body.copy(color = LumenColors.Text2), Modifier.padding(bottom = 12.dp))
             d.outcome.results.forEach { ResultLine(it) }
             if (d.outcome.anyOk) Txt(FixMatchCopy.DONE_NOTE, PT.Small, Modifier.padding(top = 4.dp), maxLines = 3)
             PillBtn("Done", Modifier.fillMaxWidth().padding(top = 18.dp), primary = true, onClick = state::close)
@@ -102,7 +102,7 @@ private fun CandidateRow(c: MatchCandidate, onClick: () -> Unit) {
         Poster(c.posterUrl, Modifier.width(52.dp).height(78.dp))
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
             Txt(FixMatchCopy.nameYear(c), PT.Button.copy(color = LumenColors.Text), maxLines = 1)
-            Txt(FixMatchCopy.source(c), PT.Source, Modifier.padding(top = 2.dp), maxLines = 1)
+            Txt(FixMatchCopy.source(c), PT.Small.copy(color = LumenColors.Accent), Modifier.padding(top = 2.dp), maxLines = 1)
             c.overview?.let { Txt(it, PT.Small, Modifier.padding(top = 4.dp), maxLines = 2) }
         }
     }

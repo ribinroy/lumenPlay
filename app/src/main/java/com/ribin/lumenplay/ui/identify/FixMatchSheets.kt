@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -90,9 +91,20 @@ private fun BoxScope.IdentifySheet(s: FixMatchState.Step.Identify, state: FixMat
     var text by remember(s.title) { mutableStateOf(s.query) }
     val field = remember { FocusRequester() }
     val first = remember { FocusRequester() }
+    val searchButton = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
     val search = { state.search(text) }
     // results in: focus the best candidate (the field stays one press Up)
-    LaunchedEffect(s.candidates) { if (!s.candidates.isNullOrEmpty()) runCatching { first.requestFocus() } else runCatching { field.requestFocus() } }
+    // focusing the field opens the TV keyboard, so it gets focus only when typing is the next
+    // step (nothing found); results in → the best candidate (the field stays one press Up)
+    LaunchedEffect(s.candidates) {
+        val c = s.candidates
+        when {
+            c == null -> runCatching { searchButton.requestFocus() }
+            c.isEmpty() -> runCatching { field.requestFocus() }
+            else -> { keyboard?.hide(); runCatching { first.requestFocus() } }
+        }
+    }
     SideSheet("Identify", FixMatchCopy.identifyLead(s.targets), state::close, width = SHEET_W) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val shape = RoundedCornerShape(10.dp)
@@ -117,7 +129,7 @@ private fun BoxScope.IdentifySheet(s: FixMatchState.Step.Identify, state: FixMat
                     }
                 },
             )
-            PillButton("Search", onClick = search)
+            PillButton("Search", Modifier.focusRequester(searchButton), onClick = { keyboard?.hide(); search() })
         }
         Txt(FixMatchCopy.HINT, SK.Summary, Modifier.padding(top = 6.dp, start = 2.dp))
         VSpace(12.dp)
@@ -175,7 +187,8 @@ private fun BoxScope.ConfirmUnmatchSheet(s: FixMatchState.Step.ConfirmUnmatch, s
     SideSheet(FixMatchCopy.unmatchTitle(s.targets), FixMatchCopy.unmatchBody(s.targets), state::close, width = SHEET_W) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
             PillButton("Cancel", Modifier.focusRequester(cancel), onClick = state::close)
-            PillButton("Unmatch", primary = true, onClick = state::confirmUnmatch)
+            // not "primary" (white): on TV that reads as focused, and Cancel is where focus starts
+            PillButton("Unmatch", onClick = state::confirmUnmatch)
         }
     }
 }
