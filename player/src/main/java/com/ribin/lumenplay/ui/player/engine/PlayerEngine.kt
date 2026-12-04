@@ -55,7 +55,7 @@ class PlayerEngine(
     private val settings: AppSettings,
     /** Passthrough formats from the decision (already filtered by Settings + sink). */
     private val passthrough: Set<String>,
-) {
+) : StreamEngine {
     val player: ExoPlayer
     private val session: MediaSession
     private val trackSelector = DefaultTrackSelector(context)
@@ -139,8 +139,11 @@ class PlayerEngine(
         }
     }
 
+    override val currentTracks: Tracks get() = player.currentTracks
+    override val playWhenReady: Boolean get() = player.playWhenReady
+
     /** Open [spec] at [positionMs] (position within the stream, i.e. minus its start offset). */
-    fun open(spec: StreamSpec, positionMs: Long, playWhenReady: Boolean, subtitle: SubtitleTrack?, audio: AudioTrack?) {
+    override fun open(spec: StreamSpec, positionMs: Long, playWhenReady: Boolean, subtitle: SubtitleTrack?, audio: AudioTrack?) {
         val item = mediaItem(spec)
         trackPrefs(subtitle, audio)
         player.setMediaItem(item, positionMs.coerceAtLeast(0L))
@@ -203,7 +206,7 @@ class PlayerEngine(
      * their order in the container ([AudioTrack.ordinal]); sidecars by their Format id.
      * Returns false if the wanted track isn't in this stream (caller re-plans the stream).
      */
-    fun applyTracks(tracks: Tracks, audio: AudioTrack?, subtitle: SubtitleTrack?): Boolean {
+    override fun applyTracks(tracks: Tracks, audio: AudioTrack?, subtitle: SubtitleTrack?): Boolean {
         var ok = true
         val b = trackSelector.buildUponParameters()
         val audioGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }

@@ -215,7 +215,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     private fun prepareNext(n: MediaItem) {
         val s = session ?: return
         val r = repo ?: return
-        prebuffer.prepare({ UpNextPrebuffer.plan(s, r, resolver, n, settings, caps, { opener.extraHeaders }, StreamOpener::newId) }) {
+        prebuffer.prepare({ UpNextPrebuffer.plan(s, r, resolver, n, settings, caps, { opener.extraHeaders }, StreamOpener.Companion::newId) }) {
             _ui.value.upNext != null && !upNext.dismissed
         }
     }

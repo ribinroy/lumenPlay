@@ -14,12 +14,15 @@ import okhttp3.Request
 internal object PlayerLog {
     const val TAG = "LumenPlayer"
 
+    /** On in DEV_LOGS builds; JVM unit tests switch it off (android.util.Log isn't available there). */
+    @JvmField var enabled: Boolean = BuildConfig.DEV_LOGS
+
     inline fun i(message: () -> String) {
-        if (BuildConfig.DEV_LOGS) Log.i(TAG, message())
+        if (enabled) Log.i(TAG, message())
     }
 
     inline fun w(error: Throwable? = null, message: () -> String) {
-        if (BuildConfig.DEV_LOGS) Log.w(TAG, message(), error)
+        if (enabled) Log.w(TAG, message(), error)
     }
 }
 
