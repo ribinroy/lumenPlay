@@ -39,7 +39,7 @@ sealed interface SettingItem {
     /** A button (handled by the UI): clear cache, reset, diagnostics… */
     data class Action(override val id: String, val title: String, val summary: String? = null, val destructive: Boolean = false) : SettingItem
 
-    /** A read-only value with a lock (e.g. Plex write access). */
+    /** A read-only value with a lock. */
     data class Locked(override val id: String, val title: String, val value: String, val summary: String? = null) : SettingItem
 }
 
@@ -49,7 +49,6 @@ object SettingsCatalog {
     const val ACTION_RESET_SETTINGS = "action.reset_settings"
     const val ACTION_RESET_HOME_ROWS = "action.reset_home_rows"
     const val ACTION_DIAGNOSTICS = "action.diagnostics"
-    const val LOCKED_PLEX_WRITES = "locked.plex_writes"
     const val ACTION_OPENSUBTITLES_KEY = "action.opensubtitles_key"
     const val ACTION_OPENSUBTITLES_LOGIN = "action.opensubtitles_login"
     const val ACTION_OPENSUBTITLES_REMOVE = "action.opensubtitles_remove"
@@ -208,11 +207,9 @@ object SettingsCatalog {
     /** Shown under the server cards. */
     val SERVERS: List<SettingItem> = listOf(
         h("sync", "Sync"),
-        s(Prefs.JELLYFIN_REPORT_PROGRESS, "Jellyfin: sync progress & watched",
-            "Report playback position and watched state back to Jellyfin.",
-            "Jellyfin playback reporting (Sessions/Playing)"),
-        SettingItem.Locked(LOCKED_PLEX_WRITES, "Plex: sync progress & watched", "Not yet",
-            "LumenPlay reads Plex resume points but doesn't report progress or watched state to Plex yet."),
+        s(Prefs.REPORT_PROGRESS, "Sync progress & watched",
+            "Report playback position and watched state back to Plex, Jellyfin and Emby.",
+            "Plex timeline / scrobble · Jellyfin playback reporting (Sessions/Playing)"),
         h("conn", "Connections"),
         s(Prefs.PLEX_CONNECTION, "Plex connection", null,
             "Plex “Allow insecure connections” / relay · server address selection"),

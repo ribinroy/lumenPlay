@@ -155,7 +155,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         caps = DeviceCapsProbe.get(getApplication())
         val identity = graph.identity()
         client = StreamHttp.client(s, identity, plexSessionId = { opener.plexStreamSession })
-        progress.bind(ProgressReporter.sinkOf(repo!!.reporter(s, enabled = settings.servers.jellyfinReportProgress && servers.config(s.server.kind)?.capabilities?.canWrite == true)))
+        progress.bind(ProgressReporter.sinkOf(repo!!.reporter(s, enabled = settings.servers.reportProgress && servers.config(s.server.kind)?.capabilities?.canWrite == true)))
         PlayerLog.i { "caps: video=${caps.video.values.map { "${it.codec}:${it.maxWidth}x${it.maxHeight}${if (it.tenBit) "/10b" else ""}" }} hdr=${caps.displayHdr} dv=${caps.dolbyVisionProfiles} audio=${caps.audioDecoders} pt=${caps.passthrough} ch=${caps.maxPcmChannels}" }
         loadItem(requestedItemId, requestedPos, resumeMode = settings.playback.resume)
     }
@@ -575,7 +575,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             opener.switchedServer()
             session = s2
             client = StreamHttp.client(s2, graph.identity(), plexSessionId = { opener.plexStreamSession })
-            progress.bind(ProgressReporter.sinkOf(repo!!.reporter(s2, enabled = settings.servers.jellyfinReportProgress && servers.config(s2.server.kind)?.capabilities?.canWrite == true)))
+            progress.bind(ProgressReporter.sinkOf(repo!!.reporter(s2, enabled = settings.servers.reportProgress && servers.config(s2.server.kind)?.capabilities?.canWrite == true)))
             progress.newSession()
             notice(ServerFallback.message(s.server.kind, s2.server.kind))
             loadItem(alt.id, pos, if (pos > 0) ResumeMode.RESUME else loadingMode)

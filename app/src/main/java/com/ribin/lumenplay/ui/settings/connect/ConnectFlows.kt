@@ -4,7 +4,6 @@ import com.ribin.lumenplay.core.emby.EmbyAuth
 import com.ribin.lumenplay.core.jellyfin.JellyfinAuth
 import com.ribin.lumenplay.core.model.JellyfinSession
 import com.ribin.lumenplay.core.model.Server
-import com.ribin.lumenplay.core.model.ServerCapabilities
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.core.net.isLanHost
@@ -120,7 +119,6 @@ class PlexConnect(private val graph: AppGraph, private val scope: CoroutineScope
             machineId = choice.id.orEmpty(),
             serverName = choice.name,
             user = user,
-            capabilities = ServerCapabilities.READ_ONLY,
         )
         val libs = graph.plexClient().libraries(config.toSession()).getOrNull()?.size
         graph.serverStore.savePlex(config)

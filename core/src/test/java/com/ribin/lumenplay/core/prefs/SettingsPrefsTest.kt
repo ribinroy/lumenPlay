@@ -48,7 +48,7 @@ class SettingsPrefsTest {
         assertEquals(PassthroughMode.AUTO, d.audio.passthrough)
         assertTrue(d.audio.passthroughAc3 && d.audio.passthroughEac3)
         assertFalse(d.audio.passthroughTrueHd)
-        assertTrue(d.servers.jellyfinReportProgress)
+        assertTrue(d.servers.reportProgress)
         assertEquals(ClockFormat.SYSTEM, d.display.clock)
         assertTrue(d.sound.navSound)
         assertEquals(365, d.home.nextUpMaxDays)
@@ -94,8 +94,12 @@ class SettingsPrefsTest {
         }
     }
 
-    @Test fun plexWritesAreShownLocked() {
-        assertTrue(SettingsCatalog.SERVERS.any { it is SettingItem.Locked && it.id == SettingsCatalog.LOCKED_PLEX_WRITES })
+    @Test fun oneSyncSwitchForEveryServer() {
+        // Plex syncs too now: one switch, no locked "Plex: not yet" row
+        assertTrue(SettingsCatalog.SERVERS.none { it is SettingItem.Locked })
+        val sync = SettingsCatalog.SERVERS.filterIsInstance<SettingItem.Setting>().single { it.pref == Prefs.REPORT_PROGRESS }
+        assertEquals("Sync progress & watched", sync.title)
+        assertEquals("servers.jellyfin_report_progress", Prefs.REPORT_PROGRESS.key) // saved choices carry over
     }
 
     // ── Serialization ─────────────────────────────────────────────────────────────────
@@ -138,7 +142,7 @@ class SettingsPrefsTest {
             subtitles = SubtitleSettings(mode = SubtitleMode.ALWAYS, color = SubtitleColor.YELLOW, background = SubtitleBackground.DARK),
             display = DisplaySettings(lightweightMode = true, clock = ClockFormat.H24),
             sound = SoundSettings(navSound = false, volume = SoundVolume.HIGH),
-            servers = ServerSettings(jellyfinReportProgress = false, plexConnection = ConnectionPolicy.LOCAL_ONLY),
+            servers = ServerSettings(reportProgress = false, plexConnection = ConnectionPolicy.LOCAL_ONLY),
         )
         val p = mutablePreferencesOf()
         SettingsCodec.encode(s, p)

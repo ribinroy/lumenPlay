@@ -52,8 +52,8 @@
             "id": "servers.jellyfin_report_progress",
             "type": "bool",
             "default": true,
-            "label": "Jellyfin: sync progress & watched",
-            "summary": "Report playback position and watched state back to Jellyfin.",
+            "label": "Sync progress & watched",
+            "summary": "Report playback position and watched state back to Plex, Jellyfin and Emby.",
             "section": "servers",
             "group": "Sync",
             "order": 0

@@ -44,7 +44,7 @@ class StoredServersTest {
     @Test fun usersAndWritable() {
         val s = StoredServers(plex, jf)
         assertEquals(listOf("Den", "Anna"), s.users.map { it.second.name }) // Plex without a cached user → server name
-        assertEquals(listOf(ServerKind.JELLYFIN), s.writable.map { it.kind }) // Plex progress sync off by default
+        assertEquals(listOf(ServerKind.PLEX, ServerKind.JELLYFIN), s.writable.map { it.kind }) // Plex syncs too (since Plex sync)
         assertEquals(listOf(ServerKind.PLEX, ServerKind.JELLYFIN), s.sessions.map { it.server.kind })
     }
 }
