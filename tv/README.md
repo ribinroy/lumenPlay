@@ -96,8 +96,8 @@ generated artwork, so web and Android screenshots compare one to one.
   say "Not in your libraries" and only open), **Favourites** (Jellyfin / Emby), a **row per library**
   and **genre rows** (every movie + show library). Rows load lazily: the first rows paint while later
   ones load, and rows far below the focused one get their artwork when focus nears.
-- Details: backdrop, set title, meta + chips, Resume / Play from start,
-  version picker (every copy Home knows), episodes row, cast & crew. OK on a card opens it; the
+- Details: backdrop, set title, meta + chips, Resume / Play from start, "⋯ More" (Identify…,
+  Refresh metadata, Unmatch — see below), version picker (every copy Home knows), episodes row, cast & crew. OK on a card opens it; the
   remote's Play key plays at once.
 - Player: the TV's own pipeline — `<video>` on LG, AVPlay on Samsung (the Tizen package loads
   `$WEBAPIS/webapis/webapis.js`; the page turns transparent over AVPlay's video plane) — HEVC /
@@ -151,8 +151,23 @@ generated artwork, so web and Android screenshots compare one to one.
   TV's auto-repeat ignored) or a Magic Remote long click on a card — Home rails, Movies / Shows
   grids, Search results, Details' episode cards. Resume / Play · Play from start · Details ·
   Mark as watched / unwatched on Jellyfin / Emby (`POST` / `DELETE /Users/{uid}/PlayedItems/{id}`,
-  then the rows refresh); Plex cards have no watched entry yet. A short
-  press still opens Details (on key-up, as on Android). `?demo` changes the demo data only.
+  then the rows refresh); Plex cards have no watched entry yet; Identify… · Refresh metadata ·
+  Unmatch where allowed (an episode card acts on its show). A short press still opens Details (on
+  key-up, as on Android). `?demo` changes the demo data only.
+- Identify / Fix Match (src/api/match.ts, plexMatch.ts, jellyfinMatch.ts, src/matchPlan.ts,
+  src/identify.ts, src/ui/identifySheet.ts — Android's MatchPlanner, the same
+  `spec/cases/identify.json`): a sheet with the search field ("Title (Year)", or a pasted IMDb /
+  TMDb / TVDb id or link) and the candidates (poster, year · source · id, overview) from the lead
+  server (Jellyfin / Emby when there is one: its results carry ids); confirm → the action runs on
+  **every server that has the title** — the chosen result on its own server, the others look it up
+  by its ids — with one result row per server ("Plex ✓ · Jellyfin ✗ · Your Jellyfin user isn't an
+  administrator."). Then the Movies / Shows / Search caches are dropped and Home / Details load
+  again, so the copies merge. Shown only where the user may: Jellyfin / Emby administrators
+  (`Policy.IsAdministrator`), the Plex owner (`GET /:/prefs`), asked once per session. Plex:
+  `GET …/matches` · `PUT …/match|refresh|unmatch`; Jellyfin / Emby: `POST /Items/RemoteSearch/
+  Movie|Series` · `…/Apply/{id}` · `/Items/{id}/Refresh` · unmatch = `POST /Items/{id}` with empty
+  ProviderIds. Not yet tried against real servers; Plex's PUTs from a browser origin (CORS) are
+  unverified.
 
 ## Browser version
 
