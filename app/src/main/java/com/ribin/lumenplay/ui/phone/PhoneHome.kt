@@ -114,13 +114,14 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
                     // the details block (TV DetailsBlock): fixed height, follows the selection
                     Box(Modifier.fillMaxWidth().height(if (dims.heroOverview) 172.dp else 104.dp).press(1f) { selected?.let { onOpen(it.primary) } }) {
                         AnimatedContent(
-                            selected?.key,
+                            selected,
                             transitionSpec = {
                                 (fadeIn(tween(Motion.T_UI)) + slideInHorizontally(tween(260, easing = Motion.EaseOut)) { it / 16 }) togetherWith
                                     fadeOut(tween(Motion.T_FAST))
                             },
+                            contentKey = { it?.key },
                             label = "details",
-                        ) { _ -> if (selected != null) DetailsBlock(selected, dims) { tint = it } }
+                        ) { s -> if (s != null) DetailsBlock(s, dims) { c -> if (s.key == selected?.key) tint = c } }
                     }
                     // the rows scroll under the block; a short fade at the top edge (TV rows area mask)
                     val list = rememberLazyListState()
@@ -168,13 +169,20 @@ private fun DetailsBlock(t: MergedTitle, dims: Dims, onTint: (Color) -> Unit) {
                 val c = dominantColor(bmp); CardColors.put(i.key, c); onTint(c)
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Txt(i.server.kind.label().uppercase(), PT.Source)
             Format.chips(i.versions.firstOrNull()).forEach { PhoneChip(it) }
             t.alsoOnKinds.firstOrNull()?.let { other ->
-                Txt("also on", PT.Small.copy(color = LumenColors.Muted), Modifier.padding(start = 4.dp))
-                ServerMark(other, size = 12.dp)
-                Txt(other.label(), PT.Small.copy(color = LumenColors.Muted))
+                // narrow phones (360 dp): "also on …" gives way first (ellipsized); source + chips stay whole
+                Row(
+                    Modifier.weight(1f, fill = false).padding(start = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Txt("also on", PT.Small.copy(color = LumenColors.Muted), Modifier.weight(1f, fill = false))
+                    ServerMark(other, size = 12.dp)
+                    Txt(other.label(), PT.Small.copy(color = LumenColors.Muted))
+                }
             }
         }
         Txt(Format.cardTitle(i), if (dims.tablet) PT.HeroTitle.copy(fontSize = PT.H1.fontSize * 1.25f) else PT.HeroTitle, Modifier.padding(top = 4.dp))

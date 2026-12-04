@@ -18,7 +18,11 @@ CI ([`.github/workflows/release.yml`](.github/workflows/release.yml)) derives th
 from the tag (`vMAJOR.MINOR.PATCH` → code `MAJOR·10000 + MINOR·100 + PATCH`; minor/patch
 ≤ 99; malformed tags fail), runs the :core unit tests, builds the R8-minified release APK
 signed with the release key and publishes `lumenplay-<version>.apk` as this repo's GitHub
-Release (with the workflow's own `GITHUB_TOKEN`; only that job can write).
+Release (with the workflow's own `GITHUB_TOKEN`; only that job can write). The same APK is
+also attached as a fixed-name `lumenplay.apk`, so
+`https://github.com/ribinroy/lumenPlay/releases/latest/download/lumenplay.apk` always serves
+the newest build (the README's install link and the Downloader short code point there). The
+in-app updater prefers the versioned asset; both are identical.
 The keystore is decoded only for the Gradle step and deleted as soon as it exits.
 When the tagged commit contains the TV web app (`tv/web`), a separate job (`webos-ipk`, on a
 fresh runner that never sees the keystore) then runs its tests, builds the LG webOS package

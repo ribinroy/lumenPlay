@@ -384,7 +384,7 @@ private fun WeatherGlyph(sky: Sky, isDay: Boolean, modifier: Modifier) {
             }
             Sky.CLOUDS -> cloud()
             Sky.RAIN -> {
-                cloud(); for (x in listOf(17f, 25f, 33f)) drawLine(Color(0xFF8FB9FF), Offset(x * u, 39f * u), Offset((x - 2f) * u, 44f * u), 3f * u, StrokeCap.Round)
+                cloud(); for (x in listOf(17f, 25f, 33f)) drawLine(LumenColors.Accent, Offset(x * u, 39f * u), Offset((x - 2f) * u, 44f * u), 3f * u, StrokeCap.Round)
             }
             Sky.SNOW -> {
                 cloud(); for (x in listOf(17f, 25f, 33f)) drawCircle(Color(0xFFEAF1FF), 2f * u, Offset(x * u, 42f * u))

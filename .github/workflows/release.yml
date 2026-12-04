@@ -118,17 +118,22 @@ jobs:
           ./gradlew :core:testDebugUnitTest :app:assembleRelease --no-daemon
 
       - name: Name the APK
-        # Asset name: lumenplay-<version>.apk. The in-app updater picks the first *.apk
-        # asset of the latest release, so keep exactly one APK per release.
+        # Two identical assets: lumenplay-<version>.apk, and a fixed-name lumenplay.apk so
+        # https://github.com/<repo>/releases/latest/download/lumenplay.apk always serves the
+        # newest build (the Downloader short code points there). The in-app updater prefers
+        # the versioned name (update/ReleaseAssets.kt); the TV web app only looks at .ipk/.wgt.
         run: |
           cp app/build/outputs/apk/release/app-release.apk "lumenplay-${VERSION_NAME}.apk"
+          cp app/build/outputs/apk/release/app-release.apk lumenplay.apk
 
       - name: Publish the GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: ${{ github.ref_name }}
           name: LumenPlay ${{ steps.version.outputs.version_name }}
-          files: lumenplay-${{ steps.version.outputs.version_name }}.apk
+          files: |
+            lumenplay-${{ steps.version.outputs.version_name }}.apk
+            lumenplay.apk
           fail_on_unmatched_files: true
 
       - name: Remove decoded keystore (backstop)

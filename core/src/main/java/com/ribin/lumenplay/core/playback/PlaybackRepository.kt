@@ -52,7 +52,7 @@ object TechLines {
 /**
  * Playback facade over both servers: load a title's playback model, find the next episode,
  * check a server conversion before starting it, and build token-free stream URLs.
- * GETs only for Plex (the read-only guard backs this up at the HTTP layer).
+ * GETs only for Plex (progress reporting to Plex is not turned on).
  */
 class PlaybackRepository(
     private val identity: ClientIdentity,

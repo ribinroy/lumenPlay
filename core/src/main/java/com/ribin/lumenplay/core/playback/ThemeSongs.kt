@@ -5,7 +5,7 @@ import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.PlexSession
 import com.ribin.lumenplay.core.model.ServerSession
-import com.ribin.lumenplay.core.net.limitedBody
+import com.ribin.lumenplay.core.net.exchange
 import com.ribin.lumenplay.core.net.trimUrl
 import com.ribin.lumenplay.core.util.Js
 import com.ribin.lumenplay.core.util.arr
@@ -44,8 +44,12 @@ object ThemeSongs {
     fun jellyfinSongId(json: String): String? =
         Js.parseObject(json).arr("Items")?.objects()?.firstNotNullOfOrNull { it.str("Id")?.takeIf { id -> id.isNotBlank() } }
 
-    /** The theme's stream URL for [item], or null when it has none. Blocking (call off the main thread). */
-    fun resolve(client: OkHttpClient, session: ServerSession, item: MediaItem): String? {
+    /**
+     * The theme's stream URL for [item], or null when it has none. Suspends on the shared
+     * cancellable transport: leaving Details cancels the request (any thread may call it).
+     * Network errors are thrown (callers use `runSuspendCatching`).
+     */
+    suspend fun resolve(client: OkHttpClient, session: ServerSession, item: MediaItem): String? {
         val base = session.baseUrl.trimUrl().toHttpUrlOrNull() ?: return null
         return when (session) {
             is PlexSession -> {
@@ -69,8 +73,8 @@ object ThemeSongs {
     private fun sameServer(base: HttpUrl, url: HttpUrl?): String? =
         url?.takeIf { it.host == base.host && it.port == base.port && it.scheme == base.scheme && !UrlSafety.hasCredentials(it.toString()) }?.toString()
 
-    private fun getJson(client: OkHttpClient, url: HttpUrl): String? {
+    private suspend fun getJson(client: OkHttpClient, url: HttpUrl): String? {
         val req = Request.Builder().url(url).get().header("Accept", "application/json").build()
-        return client.newCall(req).execute().use { r -> if (r.isSuccessful) r.limitedBody() else null }
+        return client.exchange(req).takeIf { it.isSuccessful }?.text
     }
 }

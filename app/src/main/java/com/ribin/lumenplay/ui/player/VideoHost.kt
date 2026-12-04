@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -53,7 +54,7 @@ class VideoHostState {
     var player by mutableStateOf<Player?>(null)
     var subtitles by mutableStateOf(SubtitleSettings())
     /** Screen-height fraction subtitles must clear at the bottom (the OSD's control panel), 0 = none. */
-    var subtitleLift by mutableStateOf(0f)
+    var subtitleLift by mutableFloatStateOf(0f)
     /**
      * Fill the screen, cropping the picture's edges (phone layout: pinch / the Zoom chip, for a
      * 16:9 or 2.39:1 picture on a ~20:9 phone). False = fit, the whole picture (the TV's only mode).
@@ -193,6 +194,7 @@ private class VideoHostView(context: Context) : FrameLayout(context), Player.Lis
 }
 
 /** Subtitle text height as a fraction of the video area at "Normal" (Media3's default ×0.85). */
+@OptIn(UnstableApi::class)
 private const val BASE_TEXT_FRACTION = SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 0.85f
 
 /**

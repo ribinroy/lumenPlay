@@ -29,8 +29,8 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  * Quick-connect sign-in flows, shared by Onboarding and Settings → Servers so both servers
  * use ONE visual pattern: [optional server step] → code tiles → "Waiting for approval…" +
  * expiry → success ("Signed in as …"). All network work runs off the main thread (the :core
- * calls switch to IO). Plex: only plex.tv (PIN, resources, account) + a GET /identity probe —
- * nothing is ever written to the user's Plex server, which is saved READ-ONLY.
+ * calls switch to IO). Plex: only plex.tv (PIN, resources, account) + a GET /identity probe;
+ * the server is saved with progress sync off.
  */
 
 /** State of one sign-in pane. */
@@ -53,7 +53,7 @@ data class ServerChoice(val name: String, val url: String, val id: String?) {
     val isLan: Boolean get() = url.toHttpUrlOrNull()?.let { isLanHost(it.host) } ?: false
 }
 
-/** Plex PIN link: code at plex.tv/link → token → server (auto if one) → saved read-only. */
+/** Plex PIN link: code at plex.tv/link → token → server (auto if one) → saved. */
 class PlexConnect(private val graph: AppGraph, private val scope: CoroutineScope) {
     private val _state = MutableStateFlow<CodeState>(CodeState.Idle)
     val state: StateFlow<CodeState> = _state.asStateFlow()
@@ -124,7 +124,7 @@ class PlexConnect(private val graph: AppGraph, private val scope: CoroutineScope
         )
         val libs = graph.plexClient().libraries(config.toSession()).getOrNull()?.size
         graph.serverStore.savePlex(config)
-        _state.value = CodeState.Success(user, Server(ServerKind.PLEX, choice.id.orEmpty(), choice.name), listOfNotNull(choice.name, libs?.let { plural(it, "library", "libraries") }, "read-only").joinToString(" · "))
+        _state.value = CodeState.Success(user, Server(ServerKind.PLEX, choice.id.orEmpty(), choice.name), listOfNotNull(choice.name, libs?.let { plural(it, "library", "libraries") }).joinToString(" · "))
     }
 
     fun cancel() { job?.cancel(); job = null; token = null; _state.value = CodeState.Idle }

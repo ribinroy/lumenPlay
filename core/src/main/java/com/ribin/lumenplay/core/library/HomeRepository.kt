@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.core.library
 
+import com.ribin.lumenplay.core.identify.MatchPlanner
 import com.ribin.lumenplay.core.model.Library
 import com.ribin.lumenplay.core.model.LibraryKind
 import com.ribin.lumenplay.core.model.MediaItem
@@ -247,6 +248,26 @@ class HomeRepository(
             .map { s -> async { withTimeoutOrNull(perCallTimeoutMs) { s.findSame(item) }?.getOrNull().orEmpty() } }
             .awaitAll().flatten()
         (base + found).distinctBy { it.key }
+    }
+
+    /**
+     * Every server's copy of what Identify / Refresh / Unmatch on [title] acts on
+     * ([MatchPlanner.targets]: the movie / show, an episode card's show) — a card only carries
+     * the copies its row knew (Continue Watching: the one in progress), but the action goes to
+     * every server that has the title (TODO item 8). The first target is read in full when it
+     * has no provider ids (row items / a show built from an episode often lack them), then
+     * [versionsOf] adds the other servers' copies — the lookup Details uses for its versions.
+     */
+    suspend fun matchTargetsOf(title: MergedTitle, sources: List<LibrarySource>): List<MediaItem> {
+        val targets = MatchPlanner.targets(title.versions)
+        val first = targets.firstOrNull() ?: return emptyList()
+        val full = if (!first.ids.isEmpty) first else {
+            val src = sources.firstOrNull { it.server == first.server }
+            src?.let { s -> withTimeoutOrNull(perCallTimeoutMs) { s.details(first.id) }?.getOrNull() }
+                ?.takeIf { it.type == first.type } ?: first
+        }
+        val known = MergedTitle(full, listOf(full) + targets.drop(1))
+        return MatchPlanner.targets(versionsOf(full, known, sources))
     }
 
     /**

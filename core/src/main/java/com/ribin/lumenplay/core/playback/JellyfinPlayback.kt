@@ -348,7 +348,7 @@ class JellyfinPlaybackApi(
 /**
  * Jellyfin "now playing" reports (POST /Sessions/Playing, /Progress, /Stopped). Only created
  * when Settings → Jellyfin sync is on AND the server allows writes; failures are swallowed
- * (playback never depends on them). Plex has no reporter at all (read-only).
+ * (playback never depends on them). Plex has no reporter (Plex progress sync is not turned on).
  */
 class JellyfinReporter(
     private val identity: ClientIdentity,

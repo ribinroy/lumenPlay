@@ -297,7 +297,6 @@ class PlexPlaybackApi(
 
     private suspend fun <T> get(url: HttpUrl, session: PlexSession, extra: Map<String, String> = emptyMap(), parse: (String) -> T): Result<T> =
         runSuspendCatching {
-            check(PlexReadOnlyGuard.isAllowed("GET", url.encodedPath)) { "refusing Plex write endpoint" }
             http.fetch(Request.Builder().url(url).get().plexHeaders(identity, session.token, extra).build(), parse = parse)
         }.onFailure { CoreLog.w(TAG, "GET ${url.encodedPath} failed", it) }
 

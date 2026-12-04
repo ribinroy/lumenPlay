@@ -6,9 +6,7 @@ import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.plex.PlexClient
 import kotlinx.coroutines.test.runTest
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -19,9 +17,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
-import java.io.IOException
 
-/** URL building (never a token in a URL) + the Plex read-only guarantee at the HTTP layer. */
+/** URL building (never a token in a URL) + Plex playback issuing GETs only. */
 class StreamUrlsTest {
     private lateinit var server: MockWebServer
     private val base get() = server.url("/").toString()
@@ -150,28 +147,6 @@ class StreamUrlsTest {
         } finally {
             other.shutdown()
         }
-    }
-
-    @Test fun plexReadOnlyGuardBlocksEveryWrite() {
-        val client: OkHttpClient = StreamHttp.client(Fixtures.plexSession(base), Fixtures.IDENTITY)
-        val blocked = listOf(
-            Request.Builder().url(server.url("/:/timeline?ratingKey=1&state=playing")).build(),
-            Request.Builder().url(server.url("/:/scrobble?key=1")).build(),
-            Request.Builder().url(server.url("/:/progress?key=1")).build(),
-            Request.Builder().url(server.url("/library/parts/1?audioStreamID=2")).put("".toRequestBody()).build(),
-            Request.Builder().url(server.url("/library/metadata/1")).delete().build(),
-            Request.Builder().url(server.url("/library/metadata/1")).post("x".toRequestBody()).build(),
-        )
-        for (req in blocked) {
-            try {
-                client.newCall(req).execute().close()
-                fail("write was sent: ${req.method} ${req.url}")
-            } catch (_: IOException) {
-            }
-        }
-        assertEquals(0, server.requestCount)
-        assertTrue(PlexReadOnlyGuard.isAllowed("GET", "/video/:/transcode/universal/start.m3u8"))
-        assertTrue(PlexReadOnlyGuard.isAllowed("GET", "/library/parts/1/2/file.mkv"))
     }
 
     @Test fun plexPlaybackApiOnlyIssuesGets() = runTest {

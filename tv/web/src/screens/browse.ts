@@ -29,6 +29,7 @@ import { detailsScreen } from "./details";
 import { card, cardArt, cardScale, demoReady, demoUsers, detailsContent, dominantColor } from "./home";
 import { playItem } from "./playItem";
 import { openTab } from "./tabs";
+import { onLibraryChanged } from "../libraryEvents";
 
 const EDGE = 96;
 const INITIAL = 54;
@@ -62,6 +63,8 @@ function cachedPager(key: string, create: () => LibraryPager): LibraryPager {
   return pager;
 }
 const genreCache: Record<string, string[]> = {};
+// a title was re-matched: the grids load again (its copies merge or split)
+onLibraryChanged(() => { pagerCache.length = 0; });
 
 /** The signed-in servers (or the demo ones) as library sources. */
 interface Source {
@@ -569,6 +572,8 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
         const now = titles[focusedIndex];
         if (now && now.key === shownKey) { shownKey = null; showDetails(now, [0, 0]); }
       },
+      // Identify / Refresh / Unmatch: the grid loads again (the cached pagers were dropped)
+      matched: () => { if (alive) apply(false); },
       closed: () => { menu = null; },
     });
     return true;

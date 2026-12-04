@@ -17,19 +17,25 @@ Saved 2026-11-28, cleaned 2026-12-01 (done items removed). Order is the suggeste
    builds log every seek (`-PDEV_LOGS=true`, tag `LumenPlayer`). Try background → restore →
    seek sequences to reproduce.
 
-3. **Refresh the baseline profile.** `app/src/main/baseline-prof.txt` predates the recent
-   Home / player / server changes; regenerate it so cold start stays ~0.5 s.
+3. **Refresh the baseline profile.** *Done 2026-12-04 (branch `perf/baseline-profile`):* own
+   code stays on wildcard rules (they already cover the 2026-12-01 refactors); added ~9k rules
+   for library code the main journeys run that the libraries' own profiles miss (coroutines,
+   DataStore, OkHttp, Navigation, Coil, …), captured on the `lumen_tv` emulator in demo mode —
+   procedure in CLAUDE.md, scripts in `scripts/`. Emulator cold start (no servers, onboarding,
+   30 interleaved runs on a busy host): median 709 → 590 ms, noisy. Still to do: confirm cold
+   start + first Home moves on the stick; journeys don't cover real decoding (demo can't stream).
 
 4. **Short Downloader code for TV installs.** People install on a TV by typing a short number
    into the Downloader app (AFTVnews), not a long GitHub link.
-   - First give the APK a **stable URL**: release assets are versioned (`lumenplay-0.3.3.apk`),
-     so `releases/latest/download/…` changes every release. Have the release workflow also
-     attach a fixed-name copy (`lumenplay.apk`), so
+   - ~~Stable URL~~ **done** (branch `feat/fixed-apk-link`): every release also attaches a
+     fixed-name `lumenplay.apk`, so
      `https://github.com/ribinroy/lumenPlay/releases/latest/download/lumenplay.apk` always
-     points at the newest build. Check the in-app updater isn't confused by two APK assets.
-   - The user registers a short code for that URL at aftv.news (their account, so it's theirs).
-   - Put the code in the README's Install section (step 3, "enter the APK link") and on the
-     release notes.
+     points at the newest build (live from the next tag on). The in-app updater prefers the
+     versioned asset; the web updater only looks at .ipk / .wgt. README step 3 uses the link.
+   - **Open:** the user registers a short code for that URL at aftv.news (their account, so
+     it's theirs).
+   - **Open:** put the code in the README's Install section (step 3 has a TODO placeholder) and
+     on the release notes.
 
 5. **Let people know (promotion).** Done in the repo: license, Status / known gaps, privacy line,
     issue templates. Before posting: the Downloader code (item 4). The user posts from their own
@@ -60,12 +66,18 @@ Saved 2026-11-28, cleaned 2026-12-01 (done items removed). Order is the suggeste
      transcode stop, scrub-knob position.
    - **Decisions:** web OpenSubtitles keeps only the session token (may ask "Sign in again" often;
      alternative: keep the password encrypted); Plex libraries cached 5 min (new libraries appear late).
-   - **Small leftovers:** unit tests for `StreamOpener` / `PlaybackTimeline`; web Prefer HEVC on Plex;
-     web theme music (needs theme-song endpoints); `preferredSource` / connection policy are stored but
-     unused on Android (and so not wired on web); phone chips row may overflow on narrow phones; web
-     phone Home overview text runs off the right edge; `ThemeSongs.resolve` still blocking; 13 old
-     lint errors in `app/lint-baseline.xml`; hard-coded one-off colours left in screensaver / settings /
-     components.
+   - **Small leftovers:** web Prefer HEVC on Plex; web theme music (needs theme-song endpoints);
+     `preferredSource` / connection policy are stored but unused on Android (and so not wired on
+     web); one-off colours in Settings (left while Settings → Servers is being reworked) and the ones
+     with no equal token (screensaver / components); 31 old lint *warnings* still in
+     `app/lint-baseline.xml` (ModifierParameter in Settings / player OSD, manifest, banner vector…);
+     web phone Home overview: CSS made to wrap inside the gutter, but not yet checked in a browser
+     (headless Chrome wouldn't start in the agent session) — check at 390×844 with `?demo`.
+     *Done 2026-12-04 (branch `fix/review-leftovers`):* unit tests for `StreamOpener` (via a
+     `StreamEngine` interface) and `PlaybackTimeline`; `ThemeSongs.resolve` suspends on the shared
+     transport; phone Home chips row gives way on 360 dp ("also on" ellipsizes first); the 13 lint
+     errors fixed (baseline regenerated, warnings only); one-off colours equal to a token replaced
+     in screensaver / components.
    - **Not chosen:** moving the web app off the shared `ribinroy.github.io` origin.
 
 7. **Cast pages (person page).** Selecting an actor / director in Details opens their own page,
@@ -85,18 +97,33 @@ Saved 2026-11-28, cleaned 2026-12-01 (done items removed). Order is the suggeste
      titles by provider id, ordering: owned first, then by year/popularity).
 
 
-8. **Identify / re-identify a title on its server (fix a wrong match).** From Details (long-press /
-   "More"), let the user pick the right match for a file, like Jellyfin's **Identify** and Plex's
-   **Fix Match**: search by title + year (or paste an IMDb/TMDb id), show candidates with poster and
-   year, apply it on the server that owns the file, then refresh Home/Details so de-duplication
-   picks it up. Example seen 2026-12-01: the same film is "Thuppakki" on one server and
-   "Indian Soldier Never On Holiday" on Plex.
-   - Jellyfin/Emby: `GET /Items/RemoteSearch/Movie|Series` → `POST /Items/RemoteSearch/Apply/{id}`
-     (admin user needed).
-   - Plex: `GET /library/metadata/{id}/matches` → `PUT /library/metadata/{id}/match` — **decision
-     needed:** LumenPlay keeps Plex read-only today (guard interceptor); this would be the first
-     write. Option: allow only this call, behind a confirm.
-   - Same flow on every device (TV, phone, web), logic in core + web port with shared spec cases.
+8. **Identify / re-identify a title on its server (fix a wrong match).** — *clarified with the user
+   2026-12-04.* Example: the same film is "Thuppakki" on Jellyfin and "Indian Soldier Never On
+   Holiday" on Plex.
+   - **Plex is no longer read-only.** Decision: drop the read-only rule for Plex entirely (not just
+     for Fix Match). Remove/relax `PlexReadOnlyGuard` (core + web), the "Plex is read-only" texts in
+     Details and Settings → Servers, and the README/CLAUDE.md wording. Follow-up to decide
+     separately: turn on Plex progress / watched sync (`/:/timeline`, scrobble), which this unlocks.
+   - **Where:** a "⋯ More" menu on Details, and the card long-press menu (Home, Browse, Search).
+     Same on TV, phone, web TV and web mobile.
+   - **Actions:**
+     - **Identify…** for movies and whole shows (seasons/episodes follow): search by title + year,
+       or paste an IMDb/TMDb id; candidates with poster, year and overview; apply.
+     - **Refresh metadata** (re-download art/overview without changing the match).
+     - **Unmatch** (clear the match).
+   - **Both servers:** when the title exists on more than one server, apply the action on **every**
+     server that has it, in one go (same IMDb/TMDb ids), then refresh Home/Details so the copies
+     merge. Show per-server results ("Plex ✓ · Jellyfin ✓"), and a clear error if one fails (e.g.
+     the Jellyfin user isn't an admin).
+   - **Server APIs:**
+     - Jellyfin/Emby: `GET /Items/RemoteSearch/Movie|Series` → `POST /Items/RemoteSearch/Apply/{id}`;
+       refresh `POST /Items/{id}/Refresh`; unmatch = clear ProviderIds via `POST /Items/{id}`. Admin
+       user needed — hide the actions when the user isn't one.
+     - Plex: `GET /library/metadata/{id}/matches` → `PUT /library/metadata/{id}/match?guid=&name=&year=`;
+       refresh `PUT /library/metadata/{id}/refresh`; unmatch `PUT /library/metadata/{id}/unmatch`.
+       Owner/admin token needed.
+   - Logic in core + the web port with shared spec cases (candidate parsing, cross-server apply
+     plan); unit tests with MockWebServer / vitest fakes.
 
 9. **(On hold) iOS / iPadOS / Apple TV app.** Possible (Mac + Xcode here; Apple Developer account
    $99/yr for TestFlight / App Store; Plex/Jellyfin clients are allowed there — Infuse, Swiftfin).

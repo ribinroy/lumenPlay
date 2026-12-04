@@ -304,7 +304,7 @@ export const CATALOG: Record<string, Item[]> = {
   servers: [
     hd("sync", "Sync"),
     st(P.JELLYFIN_REPORT_PROGRESS, "Jellyfin: sync progress & watched", "Report playback position and watched state back to Jellyfin."),
-    { type: "locked", id: "locked.plex_writes", title: "Plex: sync progress & watched", value: "Read-only", summary: "LumenPlay reads Plex resume points but never writes to your Plex server." },
+    { type: "locked", id: "locked.plex_writes", title: "Plex: sync progress & watched", value: "Off", summary: "LumenPlay reads Plex resume points; it doesn't report progress or watched state to Plex yet." },
     hd("conn", "Connections"),
     st(P.PLEX_CONNECTION, "Plex connection"),
     st(P.JELLYFIN_CONNECTION, "Jellyfin connection"),

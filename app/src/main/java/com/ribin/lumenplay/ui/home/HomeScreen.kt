@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.ui.home
 
+import com.ribin.lumenplay.ui.identify.FixMatchSheets
+import com.ribin.lumenplay.ui.identify.rememberFixMatch
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
@@ -251,6 +253,9 @@ fun HomeScreen(
     var rowsHaveFocus by remember { mutableStateOf(false) }
     var headerHasFocus by remember { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<MergedTitle?>(null) }
+    // Identify / Refresh / Unmatch, opened from the card menu (an overlay like the menu itself)
+    val fix = rememberFixMatch()
+    val menuOpen = menuFor != null || fix.step != null
     var notice by rememberNotice()
 
     suspend fun focusActiveRow(): Boolean {
@@ -262,7 +267,7 @@ fun HomeScreen(
     // unless the user has moved there themselves.
     var navAutoFocused by remember { mutableStateOf(false) }
     LaunchedEffect(rows.isEmpty(), rows) {
-        if (menuFor != null) return@LaunchedEffect
+        if (menuOpen) return@LaunchedEffect
         if (rows.isEmpty()) {
             if (!headerHasFocus && navFocus.requestWhenAttached()) navAutoFocused = true
         } else if (!rowsHaveFocus && (!headerHasFocus || navAutoFocused)) {
@@ -357,7 +362,7 @@ fun HomeScreen(
     val onPendingFocus = remember { { row: HomeRow -> activeRowKey = row.key; vm.focusedRowKey = row.key } }
 
     BackHandler(enabled = menuFor != null) { menuFor = null }
-    LaunchedEffect(menuFor) { if (menuFor == null && vm.hasFocused) focusActiveRow() }
+    LaunchedEffect(menuOpen) { if (!menuOpen && vm.hasFocused) focusActiveRow() }
 
     // Focus entering Home from nowhere (a D-pad press that beats the restore after Back)
     // goes to the active row's card, never to the top nav.
@@ -531,7 +536,7 @@ fun HomeScreen(
         menuFor?.let { t ->
             val item = t.primary
             val canWrite = HomeViewModel.key(item.server) in ui.writable
-            val entries = CardMenuRules.entries(item, MenuPlace.HOME, canWrite)
+            val entries = CardMenuRules.entries(item, MenuPlace.HOME, canWrite, canFix = fix.canFix(t))
             val options = menuOptions(entries) { id ->
                 menuFor = null
                 when (id) {
@@ -540,11 +545,12 @@ fun HomeScreen(
                     MenuId.DETAILS, MenuId.OPEN -> onOpenDetails(t)
                     MenuId.WATCHED, MenuId.UNWATCHED ->
                         vm.setWatched(item, id == MenuId.WATCHED) { notice = CardMenuRules.WRITE_FAILED }
-                    MenuId.READONLY -> Unit
+                    MenuId.IDENTIFY, MenuId.REFRESH, MenuId.UNMATCH -> id.matchAction?.let { fix.start(it, t) }
                 }
             }
             CardMenu(t, options, onDismiss = { menuFor = null })
         }
+        FixMatchSheets(fix)
     }
 }
 

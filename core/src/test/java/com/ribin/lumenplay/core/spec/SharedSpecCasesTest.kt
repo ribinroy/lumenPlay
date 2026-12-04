@@ -1,5 +1,13 @@
 package com.ribin.lumenplay.core.spec
 
+import com.ribin.lumenplay.core.identify.JellyfinMatchParser
+import com.ribin.lumenplay.core.identify.MatchAction
+import com.ribin.lumenplay.core.identify.MatchCandidate
+import com.ribin.lumenplay.core.identify.MatchPlanner
+import com.ribin.lumenplay.core.identify.MatchQueryParser
+import com.ribin.lumenplay.core.identify.PlanStep
+import com.ribin.lumenplay.core.identify.PlexMatchParser
+import com.ribin.lumenplay.core.identify.ServerResult
 import com.ribin.lumenplay.core.jellyfin.JellyfinParser
 import com.ribin.lumenplay.core.library.HomeRowsBuilder
 import com.ribin.lumenplay.core.library.MergedTitle
@@ -168,6 +176,70 @@ class SharedSpecCasesTest {
         }
     }
 
+    @Test fun identify() = topic("identify") { c, fail ->
+        c.list("query").forEach { k ->
+            val q = MatchQueryParser.parse(k.s("input")!!)
+            val got = buildJsonObject {
+                put("title", q.title)
+                put("year", q.year)
+                put("ids", ids(q.ids))
+            }
+            check(fail, "query/${k.s("input")}", k["expect"], got)
+        }
+        c.list("prefill").forEach { k ->
+            check(fail, "prefill/${k.s("title")}", k["expect"], JsonPrimitive(MatchQueryParser.prefill(k.s("title")!!, k.l("year")?.toInt())))
+        }
+        c.list("plexCandidates").forEach { k ->
+            val got = PlexMatchParser.candidates(k.o("input").toString(), SERVERS.getValue(k.s("server")!!))
+            check(fail, "plexCandidates/${k.s("name")}", k["expect"], JsonArray(got.map { candidate(it, withRef = true) }))
+        }
+        c.list("jellyfinCandidates").forEach { k ->
+            val got = JellyfinMatchParser.candidates(k.a("input").toString(), SERVERS.getValue(k.s("server")!!))
+            check(fail, "jellyfinCandidates/${k.s("name")}", k["expect"], JsonArray(got.map { candidate(it, withRef = false) }))
+        }
+        c.list("targets").forEach { k ->
+            val got = MatchPlanner.targets(items(k.a("versions"))).map { t ->
+                buildJsonObject { put("server", serverKey(t.server)); put("ref", t.id); put("type", typeName(t.type)); put("title", t.title) }
+            }
+            check(fail, "targets/${k.s("name")}", k["expect"], JsonArray(got))
+        }
+        c.list("lead").forEach { k ->
+            val editable = k.strings("editable").map { SERVERS.getValue(it) }.toSet()
+            val got = MatchPlanner.lead(items(k.a("targets")), editable::contains)
+            check(fail, "lead/${k.s("name")}", k["expect"], got?.let { JsonPrimitive(serverKey(it.server)) } ?: JsonNull)
+        }
+        c.list("pick").forEach { k ->
+            val cands = k.list("candidates").map { MatchCandidate(SERVERS.getValue("plex:p"), it.s("name")!!, ids = idsOf(it), source = "x", ref = "") }
+            val got = MatchPlanner.pick(idsOf(k, "wanted"), cands)
+            check(fail, "pick/${k.s("name")}", k["expect"], got?.let { p -> JsonPrimitive(cands.indexOfFirst { it === p }) } ?: JsonNull)
+        }
+        c.list("plan").forEach { k ->
+            val editable = k.strings("editable").map { SERVERS.getValue(it) }.toSet()
+            val chosen = (k["chosen"] as? JsonObject)?.let { o ->
+                MatchCandidate(SERVERS.getValue(o.s("server")!!), o.s("name")!!, ids = idsOf(o), source = "x", ref = "")
+            }
+            val action = MatchAction.valueOf(k.s("action")!!.uppercase())
+            val got = MatchPlanner.plan(action, items(k.a("targets")), editable::contains, chosen).map { st ->
+                buildJsonObject {
+                    put("server", serverKey(st.target.server))
+                    put("ref", st.target.id)
+                    when (st) {
+                        is PlanStep.Apply -> put("step", "apply")
+                        is PlanStep.Lookup -> { put("step", "lookup"); put("ids", ids(st.ids)) }
+                        is PlanStep.Refresh -> put("step", "refresh")
+                        is PlanStep.Unmatch -> put("step", "unmatch")
+                        is PlanStep.Skip -> { put("step", "skip"); put("reason", st.reason.wire) }
+                    }
+                }
+            }
+            check(fail, "plan/${k.s("name")}", k["expect"], JsonArray(got))
+        }
+        c.list("summary").forEach { k ->
+            val results = k.list("results").map { ServerResult(SERVERS.getValue(it.s("server")!!), it.bool("ok")) }
+            check(fail, "summary/${k["results"]}", k["expect"], JsonPrimitive(MatchPlanner.summary(results)))
+        }
+    }
+
     // ── helpers ─────────────────────────────────────────────────────────────────────────
 
     private fun upNext(k: JsonObject, fail: (String) -> Unit) {
@@ -190,6 +262,27 @@ class SharedSpecCasesTest {
 
     private fun groups(titles: List<MergedTitle>): JsonElement =
         JsonArray(titles.map { t -> JsonArray(t.versions.map { JsonPrimitive(it.id) }) })
+
+    private fun idsOf(o: JsonObject, key: String = "ids"): ExternalIds =
+        (o[key] as? JsonObject).let { ExternalIds(it?.s("imdb"), it?.s("tmdb"), it?.s("tvdb")) }
+
+    private fun serverKey(s: Server) = "${s.kind.name.lowercase()}:${s.id}"
+
+    private fun typeName(t: MediaType) = when (t) {
+        MediaType.MOVIE -> "movie"; MediaType.SERIES -> "show"; MediaType.SEASON -> "season"
+        MediaType.EPISODE -> "episode"; MediaType.COLLECTION -> "collection"; MediaType.OTHER -> "other"
+    }
+
+    /** A candidate as the cases write it: null fields left out; [withRef] = compare the ref (Plex guid). */
+    private fun candidate(c: MatchCandidate, withRef: Boolean): JsonElement = buildJsonObject {
+        put("name", c.name)
+        c.year?.let { put("year", it) }
+        c.overview?.let { put("overview", it) }
+        c.posterUrl?.let { put("poster", it) }
+        put("source", c.source)
+        put("ids", ids(c.ids))
+        if (withRef) put("ref", c.ref)
+    }
 
     private fun ids(e: ExternalIds): JsonElement = JsonObject(buildMap {
         e.imdb?.let { put("imdb", JsonPrimitive(it)) }
@@ -221,6 +314,7 @@ class SharedSpecCasesTest {
             addedAtMs = o.l("addedAt"),
             releaseDate = o.s("releaseDate"),
             seriesTitle = o.s("seriesTitle"),
+            seriesId = o.s("seriesRef"),
             seasonNumber = o.l("season")?.toInt(),
             episodeNumber = o.l("episode")?.toInt(),
             durationMs = o.l("durationMs"),
@@ -258,7 +352,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows")
+        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),

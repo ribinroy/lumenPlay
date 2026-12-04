@@ -33,6 +33,8 @@ class TtlCache<K : Any, V : Any>(
 
     @Synchronized fun clear() = map.clear()
 
+    @Synchronized fun remove(key: K) { map.remove(key) }
+
     @Synchronized fun size(): Int = map.size
 
     suspend fun getOrLoad(key: K, load: suspend () -> Result<V>): Result<V> {

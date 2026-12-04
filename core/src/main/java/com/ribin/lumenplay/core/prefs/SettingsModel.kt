@@ -343,7 +343,7 @@ enum class PreferredSource(override val id: String, override val label: String) 
 data class ServerSettings(
     val plexConnection: ConnectionPolicy = ConnectionPolicy.ALLOW_REMOTE,
     val jellyfinConnection: ConnectionPolicy = ConnectionPolicy.ALLOW_REMOTE,
-    /** Jellyfin progress / watched sync. Plex never syncs (read-only; see ServerCapabilities). */
+    /** Jellyfin progress / watched sync. Plex sync is not turned on (see ServerCapabilities). */
     val jellyfinReportProgress: Boolean = true,
     val preferredSource: PreferredSource = PreferredSource.BEST,
 )

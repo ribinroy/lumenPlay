@@ -80,6 +80,18 @@ class PlexCacheTest {
         assertEquals(2, paths.count { it == "/library/sections" })
     }
 
+    @Test fun forgetDropsOneTitleAndTheSeasonListings() = runTest {
+        val c = client()
+        val s = Fixtures.plexSession(base)
+        c.cachedLibraries(s).getOrThrow()
+        c.cachedChildren(s, "s1").getOrThrow()
+        c.forget(s, "show")
+        c.cachedLibraries(s).getOrThrow() // untouched
+        c.cachedChildren(s, "s1").getOrThrow()
+        assertEquals(1, paths.count { it == "/library/sections" })
+        assertEquals(2, paths.count { it == "/library/metadata/s1/children" })
+    }
+
     @Test fun failuresAreNotCached() = runTest {
         val c = client()
         val s = Fixtures.plexSession(base)

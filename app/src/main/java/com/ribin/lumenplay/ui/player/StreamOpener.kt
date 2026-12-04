@@ -16,7 +16,7 @@ import com.ribin.lumenplay.core.playback.StreamRequest
 import com.ribin.lumenplay.core.playback.StreamSpec
 import com.ribin.lumenplay.core.playback.SubtitleTrack
 import com.ribin.lumenplay.core.playback.TechLines
-import com.ribin.lumenplay.ui.player.engine.PlayerEngine
+import com.ribin.lumenplay.ui.player.engine.StreamEngine
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -35,9 +35,9 @@ import java.util.UUID
  * a seek made meanwhile.
  */
 @OptIn(UnstableApi::class)
-class StreamOpener(
+class StreamOpener<E : StreamEngine>(
     private val now: NowPlaying,
-    private val playback: PlaybackSession<PlayerEngine>,
+    private val playback: PlaybackSession<E>,
     private val progress: ProgressReporter,
     private val ui: MutableStateFlow<PlayerUi>,
     clock: () -> Long,
@@ -78,7 +78,7 @@ class StreamOpener(
     fun launchOpen(posMs: Long, playWhenReady: Boolean, reconnecting: Boolean = false, delayMs: Long = 0L): Job? =
         playback.open(posMs, delayMs, afterDelay = ::stopPlexTranscode) { startAttempt(this, playWhenReady, reconnecting) }
 
-    private suspend fun startAttempt(open: PlaybackSession<PlayerEngine>.Open, playWhenReady: Boolean, reconnecting: Boolean) {
+    private suspend fun startAttempt(open: PlaybackSession<E>.Open, playWhenReady: Boolean, reconnecting: Boolean) {
         val s = now.session ?: return
         val r = now.repo ?: return
         val it0 = now.item ?: return
@@ -158,7 +158,7 @@ class StreamOpener(
     fun subtitleFor(a: PlaybackAttempt): SubtitleTrack? = if (a.burnSubtitle != null) null else now.subtitle
 
     /** The stream's tracks are known: map the chosen audio / subtitle onto them (once per open). */
-    fun onTracksChanged(e: PlayerEngine, tracks: Tracks) {
+    fun onTracksChanged(e: E, tracks: Tracks) {
         val a = attempts.getOrNull(attemptIndex) ?: return
         if (tracksApplied || tracks.groups.isEmpty()) return
         tracksApplied = true
@@ -225,14 +225,14 @@ class StreamOpener(
     }
 
     /** New audio / subtitle: switch inside the current stream when it can (direct play), else re-plan at [pos]. */
-    fun applyOrReload(e: PlayerEngine, pos: Long) {
+    fun applyOrReload(e: E, pos: Long) {
         val sp = spec ?: return
         val replan = PlaybackDecider.plan(now.decisionInput())
         val sub = now.subtitle
         val inStream = sp.method == PlayMethod.DIRECT_PLAY && replan.first().method == PlayMethod.DIRECT_PLAY &&
             (sub == null || !sub.external || sp.sidecars.any { it.trackId == sub.id })
-        if (inStream && e.applyTracks(e.player.currentTracks, now.audio, sub)) return
-        val wasPlaying = e.player.playWhenReady
+        if (inStream && e.applyTracks(e.currentTracks, now.audio, sub)) return
+        val wasPlaying = e.playWhenReady
         stopPlexTranscode()
         attempts = replan
         attemptIndex = 0

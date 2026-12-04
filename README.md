@@ -74,8 +74,8 @@ _Captured in the debug-only demo mode: every title, poster, server and user belo
 
 LumenPlay is young; this is where it stands, honestly:
 
-- **Plex** and **Jellyfin**: sign-in, merged Home, playback, resume and progress sync work, used
-  daily. Plex can also be kept strictly read-only (Settings).
+- **Plex** and **Jellyfin**: sign-in, merged Home, playback and resume work, used daily.
+  Progress and watched state sync back to Jellyfin / Emby; Plex progress sync isn't turned on yet.
 - **Emby**: sign-in, browsing and playback are built, and intro / credits skip and seek previews
   are covered by unit tests, but it has **not yet been tested against a real Emby server**.
   Reports welcome.
@@ -84,7 +84,7 @@ LumenPlay is young; this is where it stands, honestly:
 - **Samsung Tizen app**: built (Samsung's AVPlay player), **not yet tested on a real Samsung TV**.
 - **Browser version**: live on GitHub Pages; your server must be reachable over **https**
   (browsers block https pages from calling `http://` servers). Plex usually just works.
-- The TV / browser app keeps Plex read-only (no progress written back), and MKV / audio-track
+- The TV / browser app sends no progress to Plex either, and MKV / audio-track
   support depends on the TV model; files a TV can't open fall back to the server's transcode.
 - Developed and tuned on one device (a 2 GB Android TV stick). Other devices should work, but
   [tell me](https://github.com/ribinroy/lumenPlay/issues) if something looks or plays wrong.
@@ -95,9 +95,10 @@ LumenPlay is young; this is where it stands, honestly:
 1. On the Android TV / Google TV device, install **Downloader** (by AFTVnews) from the Play Store.
 2. Allow it to install apps: **Settings → Apps → Security & restrictions** (on some devices
    **Device Preferences → Security**) → **Unknown sources** → turn on **Downloader**.
-3. Open Downloader and enter the APK link from the
-   [latest release](https://github.com/ribinroy/lumenPlay/releases/latest) (`lumenplay-<version>.apk`).
-   Tip: make a short link (e.g. bit.ly) first — much easier to type with a remote.
+3. Open Downloader and enter this link — it always serves the newest release:
+   `https://github.com/ribinroy/lumenPlay/releases/latest/download/lumenplay.apk`
+   <!-- TODO: register a Downloader short code for the link above at aftv.news and put it here -->
+   Or type the Downloader code **TODO** (short code — coming soon).
 4. Install, then open LumenPlay.
 5. Sign in with the on-screen codes: Plex at **plex.tv/link**, Jellyfin with **Quick Connect**.
 
@@ -105,7 +106,7 @@ LumenPlay is young; this is where it stands, honestly:
 - **Send Files to TV** (Play Store) on your phone and the TV: send the APK over Wi-Fi, open it on the TV.
 - **USB stick**: copy the APK, plug it into the TV device and open it with a file manager
   (e.g. File Commander, X-plore).
-- **From a computer**: `adb install lumenplay-<version>.apk`.
+- **From a computer**: `adb install lumenplay.apk` (same link as above).
 
 **Updates** install from inside the app: **Settings → About → Check for updates**.
 
@@ -131,7 +132,7 @@ Requires Android TV 9+ (API 28). Developed and tuned on a 2 GB waipu.tv stick.
   screensaver's weather; approximate location from your IP).
 - Sign-in tokens are encrypted on the device (Android Keystore, AES-GCM), sent only as headers, and never logged.
 - Plain HTTP is only allowed to servers on your local network.
-- Plex can be used strictly **read-only**: LumenPlay keeps its own resume memory and never writes progress or watched state back.
+- LumenPlay never writes progress or watched state to Plex (it keeps its own resume memory). It changes a server's library only when you ask it to: Identify / Refresh metadata / Unmatch.
 - The LumenTV link only answers LumenTV builds signed with the pinned release certificate.
 
 ## Building

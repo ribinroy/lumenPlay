@@ -31,8 +31,8 @@ import kotlinx.serialization.json.putJsonArray
 
 /**
  * What LumenPlay's own player last saw for one title: where playback stopped, whether it was
- * finished, and when. Plex is read-only for this user, so this local record is the only
- * place a Plex resume point from LumenPlay lives; for Jellyfin it complements the server.
+ * finished, and when. LumenPlay doesn't report progress to Plex, so this local record is the
+ * only place a Plex resume point from LumenPlay lives; for Jellyfin it complements the server.
  *
  * [item] is a lean snapshot (no cast / extra versions) — enough to draw a Continue Watching
  * card and open the title again.

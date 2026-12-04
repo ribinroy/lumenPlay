@@ -1,0 +1,43 @@
+/* ── Identify / Refresh metadata / Unmatch sheet (ui/identifySheet.ts), 2× the dp canvas ──
+   A right-side sheet (ui/sheet.ts) whose body scrolls inside the panel: search row, candidate
+   rows in the glass-row look (poster · name · year · source · overview), confirm, results. */
+.idf-layer .sheet-panel { display: flex; flex-direction: column; box-sizing: border-box; }
+/* padding: room for the focused row's ring and zoom; scrolled by the sheet's keepInView */
+.idf-layer .sheet-body { position: relative; flex: 1; min-height: 0; overflow: hidden; margin: 20px -12px 0; padding: 8px 12px; }
+
+.idf-search { display: flex; align-items: center; }
+.idf-field { flex: 1; min-width: 0; }
+.idf-search > .pill-btn { flex: none; height: 80px; margin-left: 20px; border-radius: var(--r-button); }
+.idf-hint { margin-top: 14px; font-size: 20px; }
+.idf-status { margin-top: 24px; font-size: 23px; font-weight: 600; color: var(--c-muted2); }
+.idf-status:empty { display: none; }
+.idf-status.busy { color: var(--c-muted); }
+
+.idf-list { margin-top: 20px; }
+.idf-list > * + * { margin-top: 14px; }
+.idf-cand { display: flex; align-items: flex-start; padding: 16px 24px 16px 16px; border-radius: var(--r-glass-row); background: var(--c-glass); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .07);
+  transition: background-color var(--d-fast) linear, box-shadow var(--d-fast) linear, transform .3s var(--spring-lift-e); }
+.idf-cand.focused { background: var(--c-card-focus); box-shadow: inset 0 0 0 4px var(--accent); transform: scale(1.012); }
+.idf-cand.pick { padding: 20px; background: rgba(var(--c-accent-rgb), .08); box-shadow: inset 0 0 0 2px rgba(var(--c-accent-rgb), .45); }
+.idf-poster { flex: none; width: 96px; height: 144px; margin-right: 24px; border-radius: 12px; background: var(--c-card-placeholder) center / cover no-repeat; box-shadow: inset 0 0 0 1px var(--c-border); }
+.idf-cand.pick .idf-poster { width: 140px; height: 210px; border-radius: 16px; }
+.idf-text { flex: 1; min-width: 0; padding-top: 6px; }
+.idf-text b { display: block; font-size: 27px; font-weight: 800; color: var(--c-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.idf-sub { display: block; margin-top: 4px; font-size: 20px; font-weight: 600; color: var(--c-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.idf-ov { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: 10px 0 0; font-size: 20px; font-weight: 500; line-height: 28px; color: var(--c-overview); }
+.idf-cand.pick .idf-ov { -webkit-line-clamp: 4; }
+
+.idf-confirm { margin-top: 28px; font-size: 25px; font-weight: 600; line-height: 36px; color: var(--c-text2); }
+
+.idf-done { font-size: 30px; font-weight: 800; color: var(--c-text); }
+.idf-results { margin-top: 22px; }
+.idf-results > * + * { margin-top: 12px; }
+.idf-res { display: flex; align-items: center; min-height: 76px; padding: 0 24px; border-radius: var(--r-glass-row); background: var(--c-glass); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .07); }
+.idf-res.fail { background: rgba(var(--c-danger-rgb), .06); box-shadow: inset 0 0 0 2px rgba(var(--c-danger-rgb), .3); }
+.idf-res-tile { flex: none; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 10.8px; background: rgba(8, 10, 16, .72); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); }
+.idf-res-glyph { display: block; width: 24px; height: 24px; }
+.idf-res b { margin-left: 18px; font-size: 26px; font-weight: 700; }
+.idf-res-mark { margin-left: 14px; font-size: 28px; font-weight: 800; }
+.idf-res.ok .idf-res-mark { color: var(--c-on); }
+.idf-res.fail .idf-res-mark, .idf-res-why { color: var(--c-danger); }
+.idf-res-why { margin-left: 14px; font-size: 22px; font-weight: 600; }
