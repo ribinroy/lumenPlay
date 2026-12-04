@@ -17,8 +17,13 @@ Saved 2026-11-28, cleaned 2026-12-01 (done items removed). Order is the suggeste
    builds log every seek (`-PDEV_LOGS=true`, tag `LumenPlayer`). Try background → restore →
    seek sequences to reproduce.
 
-3. **Refresh the baseline profile.** `app/src/main/baseline-prof.txt` predates the recent
-   Home / player / server changes; regenerate it so cold start stays ~0.5 s.
+3. **Refresh the baseline profile.** *Done 2026-12-04 (branch `perf/baseline-profile`):* own
+   code stays on wildcard rules (they already cover the 2026-12-01 refactors); added ~9k rules
+   for library code the main journeys run that the libraries' own profiles miss (coroutines,
+   DataStore, OkHttp, Navigation, Coil, …), captured on the `lumen_tv` emulator in demo mode —
+   procedure in CLAUDE.md, scripts in `scripts/`. Emulator cold start (no servers, onboarding,
+   30 interleaved runs on a busy host): median 709 → 590 ms, noisy. Still to do: confirm cold
+   start + first Home moves on the stick; journeys don't cover real decoding (demo can't stream).
 
 4. **Short Downloader code for TV installs.** People install on a TV by typing a short number
    into the Downloader app (AFTVnews), not a long GitHub link.
