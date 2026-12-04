@@ -24,8 +24,8 @@ import okhttp3.Request
 
 /**
  * Plex Media Server browse client. Every call here is a GET; the token always travels in the
- * `X-Plex-Token` header, never in the URL. Progress writes live in [PlexWrites], match fixes
- * in `identify/PlexMatchService`.
+ * `X-Plex-Token` header, never in the URL. Watched / progress writes live in [PlexWrites]
+ * ([setPlayed] for the card menu), match fixes in `identify/PlexMatchService`.
  */
 class PlexClient(
     private val identity: ClientIdentity,
@@ -199,6 +199,15 @@ class PlexClient(
         showCache.remove(session.key(ratingKey))
         childrenCache.clear()
     }
+
+    /**
+     * Mark [ratingKey] watched / unwatched ([PlexWrites]: /:/scrobble, /:/unscrobble; a show
+     * covers its episodes). Cached listings carry watched state, so they are dropped on success.
+     */
+    suspend fun setPlayed(session: PlexSession, ratingKey: String, played: Boolean): Result<Unit> =
+        writes.setPlayed(session, ratingKey, played).onSuccess { childrenCache.clear() }
+
+    private val writes = PlexWrites(identity, http)
 
     /** Forget every cached listing (sign-out, server removed). */
     fun clearCache() {

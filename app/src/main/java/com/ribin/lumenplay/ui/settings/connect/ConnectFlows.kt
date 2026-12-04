@@ -29,7 +29,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  * use ONE visual pattern: [optional server step] → code tiles → "Waiting for approval…" +
  * expiry → success ("Signed in as …"). All network work runs off the main thread (the :core
  * calls switch to IO). Plex: only plex.tv (PIN, resources, account) + a GET /identity probe;
- * the server is saved with progress sync off.
+ * progress / watched then sync to it like the other servers (Settings → Servers decides).
  */
 
 /** State of one sign-in pane. */
