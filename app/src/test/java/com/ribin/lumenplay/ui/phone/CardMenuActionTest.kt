@@ -38,6 +38,11 @@ class CardMenuActionTest {
         assertEquals(CardMenuAction.Fix(MatchAction.UNMATCH), CardMenuAction.of(MenuId.UNMATCH, item))
     }
 
+    @Test fun delete() {
+        assertEquals(CardMenuAction.Delete, CardMenuAction.of(MenuId.DELETE, item))
+        assertEquals(CardMenuAction.Delete, CardMenuAction.of(MenuId.DELETE_SEASON, item))
+    }
+
     @Test fun everyEntryHasAnAction() {
         MenuId.entries.forEach { CardMenuAction.of(it, item) }
     }
