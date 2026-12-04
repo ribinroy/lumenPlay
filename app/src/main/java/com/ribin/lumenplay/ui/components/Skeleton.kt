@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ribin.lumenplay.ui.theme.LocalLightweight
+import com.ribin.lumenplay.ui.theme.LumenColors
 import kotlinx.coroutines.flow.collectLatest
 
 // ---------------------------------------------------------------------------------------------
@@ -128,7 +129,7 @@ fun ProvideSkeletonClock(content: @Composable () -> Unit) {
 }
 
 /** Dark-glass skeleton tone over the app's near-black / ambient background. */
-val SkeletonTone = Color(0x14FFFFFF)
+val SkeletonTone = LumenColors.Fill
 private val HighlightColors = listOf(Color.Transparent, Color(0x12FFFFFF), Color(0x1CFFFFFF), Color(0x12FFFFFF), Color.Transparent)
 
 /**

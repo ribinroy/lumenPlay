@@ -291,7 +291,7 @@ private fun NavPill(tab: NavTab, active: Boolean, modifier: Modifier, onFocused:
     val fill by animateFloatAsState(if (focused) 1f else 0f, tween(110), label = "navFill")
     val scale by animateFloatAsState(if (focused) 1.06f else 1f, Motion.springPress(), label = "navScale")
     val fg by animateColorAsState(
-        when { focused -> LumenColors.OnLight; active -> Color.White; else -> Color(0x7AEEF1F6) }, tween(110), label = "navFg",
+        when { focused -> LumenColors.OnLight; active -> Color.White; else -> LumenColors.Text2.copy(alpha = 0x7A / 255f) }, tween(110), label = "navFg",
     )
     Box(
         modifier

@@ -174,7 +174,7 @@ fun WatchedBadge(
             // hairline between the tick and the marks
             Box(
                 Modifier.align(Alignment.TopCenter).offset(y = size * 0.98f)
-                    .size(width - size * 0.36f, 0.5.dp).background(Color(0x24FFFFFF)),
+                    .size(width - size * 0.36f, 0.5.dp).background(LumenColors.Edge),
             )
             Row(
                 Modifier.align(Alignment.BottomCenter).padding(bottom = size * 0.17f),
