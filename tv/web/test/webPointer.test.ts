@@ -4,6 +4,7 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../src/app";
+import { browseScreen } from "../src/screens/browse";
 import { homeScreen } from "../src/screens/home";
 import { settingsScreen } from "../src/screens/settings";
 import { mirrorFocused } from "../src/ui/hoverCss";
@@ -86,6 +87,104 @@ describe("web pointer: hover highlights, click selects", () => {
     expect(pill.classList.contains("focused")).toBe(false);
     expect(root.querySelector(".home .pcard.focused")).toBe(focusedBefore); // the card keeps focus
     expect(root.querySelector(".home")).not.toBeNull();
+  });
+});
+
+function wheel(el: Element, deltaX: number, deltaY: number): void {
+  el.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaX, deltaY }));
+}
+const focusedTitle = () => root.querySelector(".pcard.focused .pc-text b")?.textContent ?? null;
+const homeRows = () => Array.prototype.slice.call(root.querySelectorAll(".home .row")) as HTMLElement[];
+
+describe("web pointer: the wheel scrolls, focus stays", () => {
+  it("Home: sideways over a row scrolls that row; down scrolls the rows; the focused card never changes", async () => {
+    setWebPointer(true);
+    app.reset(homeScreen(app));
+    await tick(150);
+    const before = focusedTitle();
+    expect(before).not.toBeNull();
+    const track = homeRows()[0].querySelector(".track") as HTMLElement;
+    const card = track.children[1] as HTMLElement;
+    for (let i = 0; i < 6; i++) wheel(card, 40, 2); // a trackpad swipe: many small deltas
+    expect(focusedTitle()).toBe(before);
+    expect(track.style.transform).toBe("translate3d(-240px, 0, 0)");
+    wheel(card, -1000, 0); // clamped at the start
+    expect(track.style.transform).toBe("translate3d(0px, 0, 0)");
+    const inner = root.querySelector(".rows-inner") as HTMLElement;
+    wheel(card, 0, 120);
+    expect(focusedTitle()).toBe(before);
+    expect(inner.style.transform).toBe("translate3d(0, -120px, 0)");
+    // a key snaps back to the focused card's row (TV behaviour) and moves focus
+    app.dispatch("right", false);
+    expect(inner.style.transform).toBe("translate3d(0, 0px, 0)");
+    expect(focusedTitle()).not.toBe(before);
+  });
+
+  it("Movies grid: the wheel scrolls the grid (the rows scrolled to render), focus stays", async () => {
+    setWebPointer(true);
+    app.reset(browseScreen(app, "movies"));
+    await tick(500);
+    const before = focusedTitle();
+    expect(before).not.toBeNull();
+    const inner = root.querySelector(".bgrid-inner") as HTMLElement;
+    const rows = () => (Array.prototype.map.call(inner.querySelectorAll(".pcard"), (c: HTMLElement) => c.getAttribute("data-row")) as string[])
+      .filter((r, i, a) => a.indexOf(r) === i);
+    const last = rows()[rows().length - 1];
+    wheel(inner, 0, 150);
+    expect(inner.style.transform).toBe("translate3d(0, -150px, 0)");
+    expect(focusedTitle()).toBe(before);
+    for (let i = 0; i < 40; i++) wheel(inner, 0, 100);
+    // stops with the last row at the top; every row scrolled to is in the DOM
+    expect(inner.style.transform).toMatch(/^translate3d\(0, -\d+px, 0\)$/);
+    expect(rows()).toContain(last);
+    expect(focusedTitle()).toBe(before);
+    // a key moves on from the focused card, and the grid snaps back to it (TV behaviour)
+    app.dispatch("right", false);
+    expect(inner.style.transform).toBe("translate3d(0, 0px, 0)");
+  });
+
+  it("TV (Magic Remote): the wheel still steps the focus, as the arrows do", async () => {
+    app.reset(homeScreen(app));
+    await tick(150);
+    const before = focusedTitle();
+    const card = homeRows()[0].querySelector(".pcard") as HTMLElement;
+    wheel(card, 40, 2);
+    expect(focusedTitle()).not.toBe(before);
+  });
+});
+
+describe("web pointer: one click opens a card", () => {
+  it("Home: hovering a card at the row's edge doesn't slide the row away; one click opens its Details", async () => {
+    setWebPointer(true);
+    app.reset(homeScreen(app));
+    await tick(150);
+    const track = homeRows()[0].querySelector(".track") as HTMLElement;
+    const card = track.children[3] as HTMLElement;
+    const title = card.querySelector(".pc-text b")?.textContent ?? "?";
+    const at = track.style.transform;
+    hover(card); // (jsdom: every box is at 0,0 — the card reads as "at the left edge")
+    expect(track.style.transform).toBe(at); // the card stays under the pointer
+    click(card);
+    await tick(20);
+    expect(root.querySelector(".details-screen")?.textContent).toContain(title);
+  });
+
+  it("TV (Magic Remote): hovering an edge card still slides it into view, as before", async () => {
+    app.reset(homeScreen(app));
+    await tick(150);
+    const track = homeRows()[0].querySelector(".track") as HTMLElement;
+    const at = track.style.transform;
+    hover(track.children[3] as HTMLElement);
+    expect(track.style.transform).not.toBe(at);
+  });
+
+  it("Movies grid: one click opens Details", async () => {
+    setWebPointer(true);
+    app.reset(browseScreen(app, "movies"));
+    await tick(500);
+    click(root.querySelectorAll(".browse .pcard")[4]);
+    await tick(20);
+    expect(root.querySelector(".details-screen")).not.toBeNull();
   });
 });
 

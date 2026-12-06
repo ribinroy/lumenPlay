@@ -29,6 +29,8 @@ import { openCardMenu, type CardMenu } from "../ui/cardMenu";
 import { hideDeleted } from "../mediaDelete";
 import { Focus } from "../ui/focus";
 import { holdOk } from "../ui/hold";
+import { scrolledBy, webPointer } from "../ui/pointer";
+import { horizontal, wheelMove } from "../ui/wheel";
 import { collectionScreen } from "./collection";
 import { detailsScreen } from "./details";
 import { playItem } from "./playItem";
@@ -70,6 +72,8 @@ export function homeScreen(app: App): Screen {
   const items = new Map<HTMLElement, { item: MediaItem; view: RowView; i: number }>();
   const revealed = new Set<string>();
   let active = 0;
+  /** Browser build: the rows area's wheel scroll offset (null = resting on the active row; see wheelRows). */
+  let freeY: number | null = null;
   let loading = false;
   /** Every server failed on the last load (HomeViewModel `offline`). */
   let offline = false;
@@ -118,7 +122,8 @@ export function homeScreen(app: App): Screen {
    */
   function scrollTo(view: RowView, i: number): void {
     const r = views.indexOf(view);
-    if (r !== active || first) {
+    if (r !== active || first || freeY !== null) {
+      freeY = null;
       active = r;
       hydrateNear(r);
       rowsInner.style.transform = `translate3d(0, ${-view.top}px, 0)`;
@@ -130,8 +135,7 @@ export function homeScreen(app: App): Screen {
     }
     let left = 0;
     for (let k = 0; k < i; k++) left += view.widths[k] + GAP;
-    const content = EDGE * 2 + view.widths.reduce((a, b) => a + b, 0) + GAP * Math.max(0, view.widths.length - 1);
-    const x = Math.max(0, Math.min(left, content - 1920));
+    const x = Math.max(0, Math.min(left, rowContent(view) - 1920));
     view.index = i;
     if (x !== view.scrollX) {
       view.scrollX = x;
@@ -145,9 +149,11 @@ export function homeScreen(app: App): Screen {
    * just enough to show the card. A fully visible card in another row just becomes the active row.
    */
   function pointerScroll(view: RowView, i: number, f: HTMLElement): void {
+    // browser (mouse / trackpad): the wheel scrolls, a hover never moves the rows
+    const web = webPointer();
     const box = el.getBoundingClientRect();
     const b = f.getBoundingClientRect();
-    if (b.top < box.top || b.bottom > box.bottom) { scrollTo(view, i); return; }
+    if (!web && (b.top < box.top || b.bottom > box.bottom)) { scrollTo(view, i); return; }
     const r = views.indexOf(view);
     if (r !== active) {
       active = r;
@@ -155,9 +161,10 @@ export function homeScreen(app: App): Screen {
       views.forEach((v, k) => { v.el.classList.toggle("active", k === r); if (k === r) v.el.classList.remove("below"); });
     }
     view.index = i;
+    if (web) return;
     let left = 0;
     for (let k = 0; k < i; k++) left += view.widths[k] + GAP;
-    const content = EDGE * 2 + view.widths.reduce((a, c) => a + c, 0) + GAP * Math.max(0, view.widths.length - 1);
+    const content = rowContent(view);
     let x = view.scrollX;
     if (b.left < box.left + EDGE / 2) x = left;
     else if (b.right > box.right - EDGE / 2) x = left + view.widths[i] + 2 * EDGE - 1920;
@@ -166,6 +173,42 @@ export function homeScreen(app: App): Screen {
       view.scrollX = x;
       view.track.style.transform = `translate3d(${-x}px, 0, 0)`;
     }
+  }
+
+  /** A row's carousel width: its cards, the gaps, the edges each side. */
+  function rowContent(view: RowView): number {
+    return EDGE * 2 + view.widths.reduce((a, c) => a + c, 0) + GAP * Math.max(0, view.widths.length - 1);
+  }
+
+  /**
+   * Browser build, wheel / trackpad: the rows area scrolls freely ([freeY], null = resting on
+   * the active row as the remote leaves it); a row reads as active until half of it has passed
+   * the anchor line, then fades like a row above. The next key snaps back to the focused row.
+   */
+  function wheelRows(dy: number): void {
+    if (!views.length) return;
+    const y = scrolledBy(freeY ?? views[Math.min(active, views.length - 1)].top, dy, views[views.length - 1].top);
+    freeY = y;
+    let r = 0;
+    while (r < views.length - 1 && views[r].top + rowPitch(views[r].cardH) / 2 < y) r++;
+    if (r !== active) {
+      active = r;
+      hydrateNear(r);
+      views.forEach((v, k) => {
+        v.el.classList.toggle("active", k === r);
+        v.el.classList.toggle("above", k < r);
+        v.el.classList.toggle("below", k > r);
+      });
+    }
+    wheelMove(rowsInner, `translate3d(0, ${-y}px, 0)`);
+  }
+
+  /** Browser build, wheel / trackpad sideways over [view]: its carousel scrolls; focus stays. */
+  function wheelRow(view: RowView, dx: number): void {
+    const x = scrolledBy(view.scrollX, dx, rowContent(view) - 1920);
+    if (x === view.scrollX) return;
+    view.scrollX = x;
+    wheelMove(view.track, `translate3d(${-x}px, 0, 0)`);
   }
 
   // ── details block (fixed 110 dp tall; cross-fade + 12 dp slide in the direction of travel) ──
@@ -411,6 +454,15 @@ export function homeScreen(app: App): Screen {
       void primeMatchCaps(app); // may this user Identify titles (card menu)? asked once per session
     },
     longPress: (c: HTMLElement) => openMenu(c),
+    wheel(dx: number, dy: number, target: Element | null) {
+      if (menu || (BROWSER_BUILD && isMobile())) return false; // the menu steps; mobile scrolls natively
+      if (horizontal(dx, dy)) {
+        const rowEl = target ? target.closest(".row") : null;
+        const v = views.filter((x) => x.el === rowEl)[0];
+        if (v) wheelRow(v, dx);
+      } else wheelRows(dy);
+      return true;
+    },
     action(a: Action, repeat: boolean) {
       if (menu) return menu.action(a, repeat);
       const f = focus.element;

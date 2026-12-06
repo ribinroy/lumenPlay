@@ -66,3 +66,7 @@ html:not(.m).d-can-back .player .osd-title { top: 116px; }
 /* Mouse (ui/pointer.ts web rules): hover only highlights — `.hover` is drawn as `.focused` (each
    `.focused` rule gets a `.hover` twin at build time, src/ui/hoverCss.ts); a click selects. */
 .pointer-on [data-row]:not([data-disabled]) { cursor: pointer; }
+
+/* Wheel / trackpad scrolling (src/ui/wheel.ts): rails and lists follow the gesture closely, not
+   with their remote-step spring */
+.wheeling { transition: transform .12s linear, opacity var(--d-dim) linear !important; }
