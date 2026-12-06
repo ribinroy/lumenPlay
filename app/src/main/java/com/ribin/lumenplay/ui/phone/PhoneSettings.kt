@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -134,7 +135,7 @@ fun PhoneSettingsSection(vm: SettingsViewModel, section: SettingsSection, onAddS
                 ) {
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
                         Txt("Who's watching?", PT.Button.copy(color = LumenColors.Text, fontWeight = FontWeight.SemiBold))
-                        Txt("Switch to another person's profile.", PT.Small.copy(color = LumenColors.Muted), Modifier.padding(top = 3.dp), maxLines = 2)
+                        Txt("Switch to another person's profile.", PT.Small.copy(color = LumenColors.Muted), Modifier.padding(top = 3.dp), maxLines = 4)
                     }
                     ValuePill(who)
                 }
@@ -189,8 +190,8 @@ private fun Item(item: SettingItem, s: AppSettings, onPick: (Pref<*>) -> Unit, o
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                    Txt(item.title, PT.Button.copy(color = LumenColors.Text, fontWeight = FontWeight.SemiBold), maxLines = 2)
-                    item.summary?.let { Txt(it, PT.Small.copy(color = LumenColors.Muted), Modifier.padding(top = 3.dp), maxLines = 3) }
+                    Txt(item.title, PT.Button.copy(color = LumenColors.Text, fontWeight = FontWeight.SemiBold), maxLines = 4)
+                    item.summary?.let { Txt(it, PT.Small.copy(color = LumenColors.Muted), Modifier.padding(top = 3.dp), maxLines = 8) }
                 }
                 if (p is BoolPref) BigToggle(p.get(s), enabled) else ValuePill(p.labelOf(s))
             }
@@ -202,8 +203,8 @@ private fun Item(item: SettingItem, s: AppSettings, onPick: (Pref<*>) -> Unit, o
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Txt(item.title, PT.Button.copy(color = LumenColors.Text, fontWeight = FontWeight.SemiBold), maxLines = 2)
-                item.summary?.let { Txt(it, PT.Small.copy(color = LumenColors.Muted), Modifier.padding(top = 3.dp), maxLines = 3) }
+                Txt(item.title, PT.Button.copy(color = LumenColors.Text, fontWeight = FontWeight.SemiBold), maxLines = 4)
+                item.summary?.let { Txt(it, PT.Small.copy(color = LumenColors.Muted), Modifier.padding(top = 3.dp), maxLines = 8) }
             }
             LockBadge(item.value)
         }
@@ -223,10 +224,10 @@ private fun BigToggle(on: Boolean, enabled: Boolean) {
 internal fun ValuePill(text: String, chevron: Boolean = true) {
     val shape = RoundedCornerShape(TvScale.dp(10f))
     Row(
-        Modifier.height(TvScale.dp(30f)).background(LumenColors.Card, shape).border(1.dp, LumenColors.Border, shape).padding(horizontal = 12.dp),
+        Modifier.widthIn(max = 116.dp).height(TvScale.dp(30f)).background(LumenColors.Card, shape).border(1.dp, LumenColors.Border, shape).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Txt(text, PT.Button.copy(color = LumenColors.Accent, fontWeight = FontWeight.SemiBold), Modifier.padding(end = if (chevron) 6.dp else 0.dp))
+        Txt(text, PT.Button.copy(color = LumenColors.Accent, fontWeight = FontWeight.SemiBold), Modifier.weight(1f, fill = false).padding(end = if (chevron) 6.dp else 0.dp))
         if (chevron) GlyphIcon(Glyph.CHEVRON, LumenColors.Accent, size = 13.dp, stroke = 2.dp)
     }
 }

@@ -84,8 +84,8 @@ internal fun SettingsRow(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Txt(title, PT.Button.copy(color = titleColor, fontWeight = FontWeight.SemiBold), maxLines = 2)
-                summary?.let { Txt(it, PT.Small.copy(color = summaryColor), Modifier.padding(top = 3.dp), maxLines = 4) }
+                Txt(title, PT.Button.copy(color = titleColor, fontWeight = FontWeight.SemiBold), maxLines = 4)
+                summary?.let { Txt(it, PT.Small.copy(color = summaryColor), Modifier.padding(top = 3.dp), maxLines = 8) }
             }
             trailing()
         }
