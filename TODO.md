@@ -155,3 +155,54 @@ Saved 2026-11-28, cleaned 2026-12-01 (done items removed). Order is the suggeste
    - Player notes: AVPlayer = HLS, HEVC, HDR10, Dolby Vision; no MKV direct play or ASS/PGS
      (VLCKit / mpv add size + licence care).
    - Suggested when resumed: web wrap for iPhone/iPad first; KMP only if Apple TV is wanted.
+
+10. **Phone app parity (Android phone layout `ui/phone` vs the TV layout).** User (2026-12-06): "I
+    don't see as many options as in the TV app in the mobile app, there's even no update option."
+    Audit + work 2026-12-06 (branch `feat/phone-parity`). Rule: the phone copies the TV look and
+    reuses the TV view models / SettingsCatalog — no forked logic.
+    - Settings
+      - [x] Every SettingsCatalog section and preference row (catalogue-driven; `PhoneSettingsRules`
+            lists the only exclusions, each commented: Sound section (D-pad chime), Screensaver,
+            Clock / Clock format, Card size, Match resolution — none has an effect on phones).
+      - [x] About: **Check for updates** (Updater: https asset, higher versionCode, same signing key;
+            download progress; "Install unknown apps" round trip resumes by itself), device,
+            licences, trademarks, privacy, Diagnostics → crash log, maker credit.
+      - [x] Advanced → Diagnostics sheet; Subtitles → OpenSubtitles key / sign-in / remove (text-field
+            sheets); resets / remove ask for a second tap (as the TV's "press OK again").
+      - [x] Display rows now honoured on phones: Watched badges, Blur unwatched episode images, Hide
+            unwatched summaries, Theme music, Backdrops.
+    - Details
+      - [x] Trailer button, theme music, "Watched on …" line, hidden summaries, Backdrops off.
+      - [x] Episode long-press card menu (Resume / Play from start / Mark watched / Delete).
+      - [x] Version picker, episodes, cast, More (Identify / Refresh / Unmatch / Delete) — already there.
+      - Collection link: the TV has none either (collections open from cards).
+      - [ ] Season picker: phones show the TV's one season row too (no season switcher on either).
+    - Player
+      - [x] Skip intro / credits, Up Next card, notices, "Reconnecting…".
+      - [x] Subtitles → Search online (OpenSubtitles results + download).
+      - [x] Seek previews (trick-play frame + time + chapter over the scrub point).
+      - [x] Playback info line (Settings → Playback info), sleep-timer expiry leaves the player.
+      - [x] Track pickers, sleep timer, chapters, resume prompt, zoom — already there.
+      - [ ] Real playback of these overlays is only verified in demo mode (no media on the emulator).
+    - Elsewhere
+      - [x] Home rows, search (incl. people), browse, collections, onboarding, Who's watching, card menu.
+      - Screensaver: skipped on phones on purpose — phones sleep / lock on their own. Voice search:
+        the phone keyboard's own mic covers it.
+    - Phone interactions (user: "feel like a mobile app, not a TV app ported — without changing the UI")
+      - [x] No focus step: a Home card opens Details on the first tap; no focus rim / zoom on touch;
+            the details block follows the card a rail is swiped to.
+      - [x] Native scrolling: rails fling freely (no card-by-card snap on Home / Search), Android's
+            edge overscroll kept; Browse keeps its scroll position on Back.
+      - [x] Pull-to-refresh on Home and Movies / Shows (`PullMath`, LumenPlay spinner disc).
+      - [x] Bottom sheets: drag down to dismiss (`SheetDragMath`), scrim tap and Back close them.
+      - [x] Player: tap toggles controls; double-tap left / right skips by Settings → Skip back /
+            forward (taps add up, soft edge flash "+60 s"); horizontal swipe scrubs with the preview;
+            vertical swipe right = volume, left = brightness (window only, reset on exit); pinch =
+            fill / fit; long-press = 2× while held (`PlayerGestures`, JVM-tested).
+      - [x] Haptics: long-press, toggles, pinch snap, volume / brightness range ends, pull trigger.
+      - [x] Search: opens with the keyboard (Search action), dragging results hides it.
+      - [x] Tap targets: Compose extends every touch target under 48 dp to 48 dp (minimum touch
+            target) without changing its look; the Up Next ✕ has an explicit 48 dp area.
+      - [ ] Predictive back animation: needs `enableOnBackInvokedCallback`, which on Android 13+ also
+            changes BACK key delivery the TV screens rely on (KEYCODE_BACK handlers) — left off; the
+            system back gesture works on every screen and sheet through BackHandler.

@@ -31,7 +31,7 @@ import com.ribin.lumenplay.R
 import com.ribin.lumenplay.core.prefs.SettingsSection
 
 /** Who built LumenPlay (Settings → About), as in LumenTV. TVs rarely have a browser, so the site gets a QR code. */
-private const val SITE_URL = "https://ribinroy.com"
+const val SITE_URL = "https://ribinroy.com"
 
 /** One credit card (LumenTV's About): logo, "Built with love", the site, and a QR to it. */
 @Composable
@@ -52,7 +52,7 @@ fun CreditRow(vm: SettingsViewModel) {
 }
 
 /** ACTION_VIEW for [url] if something can open it (resolved first), else null. */
-private fun browserIntent(context: Context, url: String): Intent? {
+fun browserIntent(context: Context, url: String): Intent? {
     val i = Intent(Intent.ACTION_VIEW, Uri.parse(url))
         .addCategory(Intent.CATEGORY_BROWSABLE)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

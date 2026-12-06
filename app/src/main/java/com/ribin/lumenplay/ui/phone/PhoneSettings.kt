@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -65,6 +66,7 @@ import com.ribin.lumenplay.ui.settings.Avatar
 import com.ribin.lumenplay.ui.settings.MarkTile
 import com.ribin.lumenplay.ui.settings.ServerHealth
 import com.ribin.lumenplay.ui.settings.SettingsViewModel
+import com.ribin.lumenplay.ui.settings.SheetRequest
 import com.ribin.lumenplay.ui.settings.Toggle
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenTokens
@@ -82,7 +84,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun PhoneSettingsList(onSection: (SettingsSection) -> Unit) {
     Page(title = "Settings", subtitle = "LumenPlay preferences") {
-        items(SettingsSection.entries) { s ->
+        items(PhoneSettingsRules.sections()) { s ->
             Row(
                 Modifier.padding(top = 10.dp).fillMaxWidth().press(0.98f) { onSection(s) }.height(TvScale.dp(44f))
                     .glass(TvScale.dp(14f), base = LumenColors.Card).padding(horizontal = 16.dp),
@@ -102,23 +104,25 @@ fun PhoneSettingsList(onSection: (SettingsSection) -> Unit) {
 fun PhoneSettingsSection(vm: SettingsViewModel, section: SettingsSection, onAddServer: () -> Unit) {
     val settings by vm.settings.collectAsState()
     var sheet by remember { mutableStateOf<Pref<*>?>(null) }
+    var request by remember { mutableStateOf<SheetRequest?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(notice) { if (notice != null) { delay(2600); notice = null } }
     LaunchedEffect(section) { if (section == SettingsSection.SERVERS) vm.checkServers() }
     // "Profiles" only when there is more than one ("Who's watching?" is invisible otherwise, as on the TV)
     val profiles by vm.graph.profiles.profiles.collectAsState()
     val multi = profiles.size > 1
-    val items = remember(section, multi) { SettingsCatalog.items(section).filter { multi || it.id !in SettingsCatalog.PROFILE_ITEMS } }
+    val items = remember(section, multi) { PhoneSettingsRules.items(section, multi) }
     Box(Modifier.fillMaxSize()) {
         Page(title = section.title, subtitle = section.subtitle) {
             when (section) {
                 SettingsSection.SERVERS -> item(key = "servers") { Servers(vm, onAddServer) }
                 SettingsSection.HOME -> item(key = "rows") { HomeRows(vm) }
-                SettingsSection.ABOUT -> item(key = "about") { About() }
+                SettingsSection.ABOUT -> item(key = "about") { PhoneAbout(openSheet = { request = it }) }
                 else -> Unit
             }
             items(items, key = { it.id }) { it ->
-                Item(it, settings, onPick = { p -> sheet = p }, onToggle = { p, v -> vm.set(p, v) }, onAction = { id -> notice = action(vm, id) })
+                if (it is SettingItem.Action) PhoneActionRow(it, vm, openSheet = { r -> request = r })
+                else Item(it, settings, onPick = { p -> sheet = p }, onToggle = { p, v -> vm.set(p, v) })
             }
             // under "Profiles": who is watching now; a tap opens the picker
             if (section == SettingsSection.HOME && multi) item(key = "switchProfile") {
@@ -131,24 +135,16 @@ fun PhoneSettingsSection(vm: SettingsViewModel, section: SettingsSection, onAddS
                 ) {
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
                         Txt("Who's watching?", PT.Button.copy(color = LumenColors.Text, fontWeight = FontWeight.SemiBold))
-                        Txt("Switch to another person's profile.", PT.Small.copy(color = LumenColors.Muted), Modifier.padding(top = 3.dp), maxLines = 2)
+                        Txt("Switch to another person's profile.", PT.Small.copy(color = LumenColors.Muted), Modifier.padding(top = 3.dp), maxLines = 4)
                     }
                     ValuePill(who)
                 }
             }
         }
         OptionsSheet(sheet, settings, onDismiss = { sheet = null }) { p, v -> @Suppress("UNCHECKED_CAST") vm.set(p as Pref<Any?>, v) }
+        PhoneRequestSheet(request, onClose = { request = null })
         Notice(notice, Modifier.align(Alignment.BottomCenter))
     }
-}
-
-/** Handles a catalogue action; the text is shown as a notice. */
-private fun action(vm: SettingsViewModel, id: String): String = when (id) {
-    SettingsCatalog.ACTION_CLEAR_IMAGE_CACHE -> { vm.clearImageCache(); "Image cache cleared" }
-    SettingsCatalog.ACTION_CLEAR_HOME_CACHE -> { vm.clearHomeCache(); "Home cache cleared" }
-    SettingsCatalog.ACTION_RESET_HOME_ROWS -> { vm.resetRows(); "Home rows reset" }
-    SettingsCatalog.ACTION_RESET_SETTINGS -> { vm.resetSettings(); "Settings reset — servers stay signed in" }
-    else -> "Not on phones yet — use the TV app for this one."
 }
 
 /** A settings page: the title block under the top band, then [content] as a list. */
@@ -177,7 +173,8 @@ private fun Page(title: String, subtitle: String, content: LazyListScope.() -> U
 }
 
 @Composable
-private fun Item(item: SettingItem, s: AppSettings, onPick: (Pref<*>) -> Unit, onToggle: (BoolPref, Boolean) -> Unit, onAction: (String) -> Unit) {
+private fun Item(item: SettingItem, s: AppSettings, onPick: (Pref<*>) -> Unit, onToggle: (BoolPref, Boolean) -> Unit) {
+    val toggleTick = rememberToggleTick()
     when (item) {
         is SettingItem.Header -> Txt(item.title.uppercase(), PT.Label.copy(color = LumenColors.Accent), Modifier.padding(start = 6.dp, top = 22.dp, bottom = 2.dp))
         is SettingItem.Setting -> {
@@ -185,7 +182,7 @@ private fun Item(item: SettingItem, s: AppSettings, onPick: (Pref<*>) -> Unit, o
             val p = item.pref
             Row(
                 Modifier.padding(top = 10.dp).fillMaxWidth()
-                    .press(0.985f, enabled = enabled) { if (p is BoolPref) onToggle(p, !p.get(s)) else onPick(p) }
+                    .press(0.985f, enabled = enabled) { if (p is BoolPref) { toggleTick(); onToggle(p, !p.get(s)) } else onPick(p) }
                     .defaultMinSize(minHeight = TvScale.dp(44f))
                     .glass(TvScale.dp(14f), base = LumenColors.Glass)
                     .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
@@ -193,32 +190,21 @@ private fun Item(item: SettingItem, s: AppSettings, onPick: (Pref<*>) -> Unit, o
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                    Txt(item.title, PT.Button.copy(color = LumenColors.Text, fontWeight = FontWeight.SemiBold), maxLines = 2)
-                    item.summary?.let { Txt(it, PT.Small.copy(color = LumenColors.Muted), Modifier.padding(top = 3.dp), maxLines = 3) }
+                    Txt(item.title, PT.Button.copy(color = LumenColors.Text, fontWeight = FontWeight.SemiBold), maxLines = 4)
+                    item.summary?.let { Txt(it, PT.Small.copy(color = LumenColors.Muted), Modifier.padding(top = 3.dp), maxLines = 8) }
                 }
                 if (p is BoolPref) BigToggle(p.get(s), enabled) else ValuePill(p.labelOf(s))
             }
         }
-        is SettingItem.Action -> Row(
-            Modifier.padding(top = 10.dp).fillMaxWidth().press(0.985f) { onAction(item.id) }
-                .defaultMinSize(minHeight = TvScale.dp(44f)).glass(TvScale.dp(14f), base = LumenColors.Glass)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Txt(item.title, PT.Button.copy(color = if (item.destructive) LumenColors.Danger else LumenColors.Text, fontWeight = FontWeight.SemiBold))
-                item.summary?.let { Txt(it, PT.Small.copy(color = LumenColors.Muted), Modifier.padding(top = 3.dp), maxLines = 3) }
-            }
-            GlyphIcon(Glyph.CHEVRON, LumenColors.Muted, size = 16.dp)
-        }
+        is SettingItem.Action -> Unit // PhoneActionRow
         is SettingItem.Locked -> Row(
             Modifier.padding(top = 10.dp).fillMaxWidth().defaultMinSize(minHeight = TvScale.dp(44f)).glass(TvScale.dp(14f), base = LumenColors.Glass)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Txt(item.title, PT.Button.copy(color = LumenColors.Text, fontWeight = FontWeight.SemiBold), maxLines = 2)
-                item.summary?.let { Txt(it, PT.Small.copy(color = LumenColors.Muted), Modifier.padding(top = 3.dp), maxLines = 3) }
+                Txt(item.title, PT.Button.copy(color = LumenColors.Text, fontWeight = FontWeight.SemiBold), maxLines = 4)
+                item.summary?.let { Txt(it, PT.Small.copy(color = LumenColors.Muted), Modifier.padding(top = 3.dp), maxLines = 8) }
             }
             LockBadge(item.value)
         }
@@ -235,14 +221,14 @@ private fun BigToggle(on: Boolean, enabled: Boolean) {
 
 /** "Original ›" — the current value; tapping the row opens the options. */
 @Composable
-private fun ValuePill(text: String) {
+internal fun ValuePill(text: String, chevron: Boolean = true) {
     val shape = RoundedCornerShape(TvScale.dp(10f))
     Row(
-        Modifier.height(TvScale.dp(30f)).background(LumenColors.Card, shape).border(1.dp, LumenColors.Border, shape).padding(horizontal = 12.dp),
+        Modifier.widthIn(max = 116.dp).height(TvScale.dp(30f)).background(LumenColors.Card, shape).border(1.dp, LumenColors.Border, shape).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Txt(text, PT.Button.copy(color = LumenColors.Accent, fontWeight = FontWeight.SemiBold), Modifier.padding(end = 6.dp))
-        GlyphIcon(Glyph.CHEVRON, LumenColors.Accent, size = 13.dp, stroke = 2.dp)
+        Txt(text, PT.Button.copy(color = LumenColors.Accent, fontWeight = FontWeight.SemiBold), Modifier.weight(1f, fill = false).padding(end = if (chevron) 6.dp else 0.dp))
+        if (chevron) GlyphIcon(Glyph.CHEVRON, LumenColors.Accent, size = 13.dp, stroke = 2.dp)
     }
 }
 
@@ -294,6 +280,7 @@ private fun titleOf(p: Pref<*>): String =
 /** The TV server tabs + the selected server's card (web phone mode layout). */
 @Composable
 private fun Servers(vm: SettingsViewModel, onAddServer: () -> Unit) {
+    val toggleTick = rememberToggleTick()
     val stored by vm.servers.collectAsState()
     val health by vm.health.collectAsState()
     val kind = vm.serversTab
@@ -353,7 +340,7 @@ private fun Servers(vm: SettingsViewModel, onAddServer: () -> Unit) {
                 val visible = stored?.isVisible(kind) != false
                 val canHide = stored?.canHide(kind) == true
                 Row(
-                    Modifier.padding(top = 10.dp).fillMaxWidth().press(0.98f, enabled = !visible || canHide) { vm.setServerVisible(kind, !visible) }
+                    Modifier.padding(top = 10.dp).fillMaxWidth().press(0.98f, enabled = !visible || canHide) { toggleTick(); vm.setServerVisible(kind, !visible) }
                         .glass(12.dp, base = LumenColors.Glass).padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -391,6 +378,7 @@ private fun InfoLine(label: String, value: String) {
 /** The TV Home-row editor for touch: a toggle per row, up / down to reorder. */
 @Composable
 private fun HomeRows(vm: SettingsViewModel) {
+    val toggleTick = rememberToggleTick()
     val rows by vm.homeRows.collectAsState()
     Column(Modifier.padding(top = 6.dp)) {
         Txt("ROWS", PT.Label.copy(color = LumenColors.Accent), Modifier.padding(start = 6.dp, top = 12.dp))
@@ -399,7 +387,7 @@ private fun HomeRows(vm: SettingsViewModel) {
                 Modifier.padding(top = 8.dp).fillMaxWidth().glass(TvScale.dp(14f), base = LumenColors.Glass).padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.press(0.95f) { vm.toggleRow(r.key) }) { BigToggle(r.enabled, true) }
+                Box(Modifier.press(0.95f) { toggleTick(); vm.toggleRow(r.key) }) { BigToggle(r.enabled, true) }
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Txt(r.title, PT.Button.copy(color = if (r.enabled) LumenColors.Text else LumenColors.Muted, fontWeight = FontWeight.SemiBold))
                     Txt(r.source, PT.Small)
@@ -423,14 +411,6 @@ private fun MoveBtn(up: Boolean, enabled: Boolean, onClick: () -> Unit) {
             drawLine(LumenTokens.Colors.Chip, Offset(6f * u, y0 * u), Offset(12f * u, y1 * u), st.width, StrokeCap.Round)
             drawLine(LumenTokens.Colors.Chip, Offset(12f * u, y1 * u), Offset(18f * u, y0 * u), st.width, StrokeCap.Round)
         }
-    }
-}
-
-@Composable
-private fun About() {
-    Column(Modifier.padding(top = 10.dp).fillMaxWidth().glass(TvScale.dp(14f), base = LumenColors.Glass).padding(16.dp)) {
-        Txt("LumenPlay ${BuildConfig.VERSION_NAME}", PT.Button.copy(color = LumenColors.Text))
-        Txt("Build ${BuildConfig.VERSION_CODE} · one home for Plex, Jellyfin and Emby", PT.Small.copy(color = LumenColors.Muted), Modifier.padding(top = 3.dp))
     }
 }
 

@@ -299,16 +299,7 @@ private fun ActionRow(item: SettingItem.Action, vm: SettingsViewModel, modifier:
 @Composable
 fun AboutSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
     val listState = remember { vm.listState(SettingsSection.ABOUT) }
-    val rows = remember {
-        listOf(
-            Triple("version", "LumenPlay ${BuildConfig.VERSION_NAME}", "Build ${BuildConfig.VERSION_CODE} · one home for Plex and Jellyfin"),
-            Triple("device", "This device", "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}"),
-            Triple("licences", "Open-source licences", "Manrope, AndroidX, Jetpack Compose, OkHttp, Coil, Media3"),
-            Triple("trademarks", "Trademarks", "Plex and Jellyfin are trademarks of their owners. LumenPlay is not affiliated with either."),
-            Triple("privacy", "Privacy", "Sign-in tokens are encrypted on this device and only ever sent to your own servers and plex.tv."),
-            Triple("diagnostics", "Diagnostics", "Recent crashes and app exits"),
-        )
-    }
+    val rows = remember { aboutRows() }
     // Diagnostics: the local crash log (see CrashReportsSheet)
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -342,7 +333,20 @@ fun AboutSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
     }
 }
 
-private val LICENCES = listOf(
+/**
+ * Settings → About's info rows (id, title, summary) after "Check for updates" — shared by the TV
+ * pane and the phone page. "licences" opens [LICENCES]; "diagnostics" the crash log.
+ */
+fun aboutRows(): List<Triple<String, String, String>> = listOf(
+    Triple("version", "LumenPlay ${BuildConfig.VERSION_NAME}", "Build ${BuildConfig.VERSION_CODE} · one home for Plex and Jellyfin"),
+    Triple("device", "This device", "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}"),
+    Triple("licences", "Open-source licences", "Manrope, AndroidX, Jetpack Compose, OkHttp, Coil, Media3"),
+    Triple("trademarks", "Trademarks", "Plex and Jellyfin are trademarks of their owners. LumenPlay is not affiliated with either."),
+    Triple("privacy", "Privacy", "Sign-in tokens are encrypted on this device and only ever sent to your own servers and plex.tv."),
+    Triple("diagnostics", "Diagnostics", "Recent crashes and app exits"),
+)
+
+val LICENCES = listOf(
     "Manrope" to "SIL Open Font License 1.1 — Mikhail Sharanda",
     "Jetpack Compose" to "Apache License 2.0 — The Android Open Source Project",
     "AndroidX" to "Apache License 2.0 — The Android Open Source Project",
