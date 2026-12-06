@@ -146,10 +146,10 @@ fun PhoneField(
 
 /** Cancel | primary action row at the bottom of a sheet. */
 @Composable
-fun SheetActions(primary: String, busy: Boolean, onCancel: () -> Unit, onPrimary: () -> Unit) {
+fun SheetActions(primary: String, busy: Boolean, onCancel: () -> Unit, busyLabel: String = "Connecting…", onPrimary: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         PillBtn("Cancel", Modifier.weight(1f), onClick = onCancel)
-        PillBtn(if (busy) "Connecting…" else primary, Modifier.weight(1f), primary = true, enabled = !busy, onClick = onPrimary)
+        PillBtn(if (busy) busyLabel else primary, Modifier.weight(1f), primary = true, enabled = !busy, onClick = onPrimary)
     }
 }
 
