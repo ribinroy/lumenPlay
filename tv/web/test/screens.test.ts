@@ -51,6 +51,10 @@ describe("Search (demo): on-screen keyboard + results", () => {
     app.push(searchScreen(app));
     await tick(10);
     const key = (label: string) => Array.prototype.filter.call(root.querySelectorAll(".skey"), (k: Element) => k.textContent === label)[0] as HTMLElement;
+    // the TV packages keep the on-screen keyboard (the browser build's full-width field: searchBrowser.test.ts)
+    expect(root.querySelectorAll(".skey")).toHaveLength(36 + 4);
+    expect(root.querySelector(".search.sfull")).toBeNull();
+    expect(root.querySelector(".sfield-icon")).toBeNull();
     expect(key("a").classList.contains("focused")).toBe(true);
     app.dispatch("down", false);
     app.dispatch("ok", false); // g
