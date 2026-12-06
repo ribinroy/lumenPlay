@@ -99,3 +99,26 @@ html:not(.m) .sfull .sresults { left: 0; top: 228px; width: 1920px; height: 852p
   -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0, #000 28px, #000 772px, rgba(0, 0, 0, .3) 852px); }
 html:not(.m) .sfull .sres-inner, html:not(.m) .sfull .row.srow, html:not(.m) .sfull .sskel { width: 1920px; }
 html:not(.m) .sfull.srecent-on:not(.m-hasq) .shint { top: 128px; } /* under the recent chips */
+
+/* Mouse (ui/pointer.ts web rules): hover only highlights — `.hover` is drawn as `.focused` (each
+   `.focused` rule gets a `.hover` twin at build time, src/ui/hoverCss.ts); a click selects. */
+.pointer-on [data-row]:not([data-disabled]) { cursor: pointer; }
+
+/* Wheel / trackpad scrolling (src/ui/wheel.ts): rails and lists follow the gesture closely, not
+   with their remote-step spring */
+.wheeling { transition: transform .12s linear, opacity var(--d-dim) linear !important; }
+
+/* Home rows, mouse: ‹ › on the row's ends while it is hovered (src/screens/home.ts) — the glass
+   pills' look, over a fade into the page */
+.row-arrow { position: absolute; z-index: 4; width: 80px; display: flex; align-items: center; justify-content: center;
+  opacity: 0; pointer-events: none; transition: opacity var(--d-fade) linear; cursor: pointer; }
+.row-arrow.prev { left: 0; background: linear-gradient(90deg, rgba(5, 7, 13, .72), rgba(5, 7, 13, 0)); }
+.row-arrow.next { right: 0; background: linear-gradient(270deg, rgba(5, 7, 13, .72), rgba(5, 7, 13, 0)); }
+.row-arrow i { display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 28px;
+  background: rgba(20, 25, 36, .55); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .14); color: rgba(var(--c-text2-rgb), .9);
+  font-size: 44px; font-style: normal; font-weight: 500; line-height: 1; padding-bottom: 6px;
+  transition: background-color var(--d-quick) linear, color var(--d-quick) linear, transform .26s var(--spring-press-e); }
+html:not(.m) .row:not(.above):hover > .row-arrow { opacity: 1; pointer-events: auto; }
+.row-arrow:hover i { background: rgba(255, 255, 255, .94); color: var(--on-light); box-shadow: none; transform: scale(1.06); }
+.row-arrow:active i { transform: scale(.96); }
+html.m .row-arrow { display: none; }

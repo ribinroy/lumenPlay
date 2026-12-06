@@ -28,7 +28,8 @@ import { headerLogo } from "../ui/chrome";
 import { append, h, logoMark, markTile, serverGlyph } from "../ui/dom";
 import { Focus } from "../ui/focus";
 import { holdOk } from "../ui/hold";
-import { focusableAt } from "../ui/pointer";
+import { focusableAt, scrolledBy } from "../ui/pointer";
+import { wheelMove } from "../ui/wheel";
 import { fieldsSheet, glassRow, optionSheet, pillButton, sideSheet, type Sheet } from "../ui/sheet";
 import { builtInKey, OpenSubtitlesClient, openSubtitlesKey, type OsAccount } from "../opensubtitles";
 import { welcomeScreen } from "./onboarding";
@@ -862,6 +863,15 @@ export function settingsScreen(app: App, initial?: string): Screen {
       render(0, focus.element.getAttribute("data-row"), true);
     },
     destroy() { holdOk.cancel(); },
+    // browser, wheel / trackpad: the section's page scrolls (nothing else does); focus stays
+    wheel(_dx: number, dy: number, target: Element | null) {
+      if (sheet || (BROWSER_BUILD && isMobile())) return false; // a picker steps; mobile scrolls natively
+      if (!page || !target || !page.viewport.contains(target)) return true;
+      const max = page.scroller.offsetHeight - page.viewport.clientHeight;
+      const y = scrolledBy(page.scroll, dy, max);
+      if (y !== page.scroll) { page.scroll = y; page.scroller.classList.remove("instant"); wheelMove(page.scroller, `translate3d(0, ${-Math.round(y)}px, 0)`); }
+      return true;
+    },
     pointerClick(target: Element) {
       if (sheet) return false;
       if (BROWSER_BUILD && isMobile()) {

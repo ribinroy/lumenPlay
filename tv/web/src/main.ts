@@ -20,7 +20,7 @@ import { applyLook, settingsScreen } from "./screens/settings";
 import { migrateHomeRows } from "./homeRows";
 import { welcomeScreen } from "./screens/onboarding";
 import { holdOk, isOkKey } from "./ui/hold";
-import { installPointer, pointerKey } from "./ui/pointer";
+import { installPointer, pointerKey, setWebPointer } from "./ui/pointer";
 import { enableHighlightGate, highlightHidden, revealHighlight } from "./ui/focus";
 import { installScreensaver } from "./screens/screensaver";
 import { playerScreen } from "./screens/player";
@@ -63,6 +63,9 @@ document.addEventListener("click", (e) => {
   if (app.depth === 1 && app.top && app.top.el.classList.contains("home")) return; // already Home
   app.reset(homeScreen(app));
 }, true);
+// browser: a mouse / trackpad acts as on a web page — hover highlights, click selects, the wheel
+// scrolls (ui/pointer.ts); the TV builds keep hover = focus and the wheel = arrow steps
+if (BROWSER_BUILD) setWebPointer();
 installPointer(app);
 installScreensaver(app, root);
 { // saved Home rows from before the keys matched Android's (homeRows.ts): renamed once

@@ -28,6 +28,8 @@ import { clear, h, serverGlyph, revealArt } from "../ui/dom";
 import { openCardMenu, type CardMenu } from "../ui/cardMenu";
 import { Focus } from "../ui/focus";
 import { holdOk } from "../ui/hold";
+import { scrolledBy, webPointer } from "../ui/pointer";
+import { horizontal, wheelMove } from "../ui/wheel";
 import { detailsScreen } from "./details";
 import { card, cardArt, cardScale, demoReady, demoUsers, dominantColor } from "./home";
 import { playItem } from "./playItem";
@@ -177,6 +179,8 @@ export function searchScreen(app: App): Screen {
   let rows: ResultRow[] = [];
   let views: RowView[] = [];
   let activeKey: string | null = null;
+  /** Browser build: the results' wheel scroll offset (null = resting on the active row). */
+  let resY: number | null = null;
   const rowMemory: Record<string, number> = {};
   const tileOf = new Map<HTMLElement, { view: RowView; i: number }>();
 
@@ -610,6 +614,7 @@ export function searchScreen(app: App): Screen {
   }
 
   function scrollRows(animate = true): void {
+    resY = null;
     const a = activeIndex();
     const y = views[a] ? views[a].top : 0;
     if (!animate) resInner.style.transition = "none";
@@ -620,14 +625,34 @@ export function searchScreen(app: App): Screen {
   function scrollRail(v: RowView, i: number, animate = true): void {
     let left = 0;
     for (let k = 0; k < i; k++) left += v.widths[k] + v.gap;
-    const content = v.start + v.widths.reduce((s, w) => s + w, 0) + v.gap * Math.max(0, v.widths.length - 1) + EDGE;
-    const x = Math.max(0, Math.min(left, content - resultsW));
+    const x = Math.max(0, Math.min(left, railMax(v)));
     v.index = i;
     if (x === v.scrollX) return;
     v.scrollX = x;
     if (!animate) v.track.style.transition = "none";
     v.track.style.transform = `translate3d(${-x}px, 0, 0)`;
     if (!animate) { void v.track.offsetWidth; v.track.style.transition = ""; }
+  }
+
+  /** How far [v]'s rail can scroll. */
+  function railMax(v: RowView): number {
+    return v.start + v.widths.reduce((s, w) => s + w, 0) + v.gap * Math.max(0, v.widths.length - 1) + EDGE - resultsW;
+  }
+
+  /** Browser build, wheel / trackpad over the results: the rows (or the rail under it, sideways) scroll; focus stays. */
+  function wheelResults(dx: number, dy: number, target: Element): void {
+    if (horizontal(dx, dy)) {
+      const rowEl = target.closest(".srow");
+      const v = views.filter((x) => x.el === rowEl)[0];
+      if (!v) return;
+      const x = scrolledBy(v.scrollX, dx, railMax(v));
+      if (x !== v.scrollX) { v.scrollX = x; wheelMove(v.track, `translate3d(${-x}px, 0, 0)`); }
+      return;
+    }
+    if (!views.length) return;
+    const y = scrolledBy(resY ?? (views[activeIndex()] ? views[activeIndex()].top : 0), dy, views[views.length - 1].top);
+    resY = y;
+    wheelMove(resInner, `translate3d(0, ${-y}px, 0)`);
   }
 
   function focusRow(r: number, snap = false): void {
@@ -653,7 +678,9 @@ export function searchScreen(app: App): Screen {
     if (BROWSER_BUILD && isMobile() && !fromPointer) clearOfBar(el, hit.view.el, query);
     const changedRow = activeKey !== hit.view.row.key;
     activeKey = hit.view.row.key;
-    if (fromPointer) {
+    if (fromPointer && webPointer()) {
+      hit.view.index = hit.i; // browser (mouse / trackpad): the wheel scrolls, a hover never moves the rows
+    } else if (fromPointer) {
       // the pointer keeps a fully visible card where it is
       const box = results.getBoundingClientRect(), b = f.getBoundingClientRect();
       const s = box.width / resultsW || 1;
@@ -737,6 +764,11 @@ export function searchScreen(app: App): Screen {
     pointerClick(target: Element): boolean {
       if (!full || !qBox.contains(target) || clearBtn.contains(target)) return false;
       if (desk()) startIme(); else input.focus();
+      return true;
+    },
+    wheel(dx: number, dy: number, target: Element | null) {
+      if (menu || (BROWSER_BUILD && isMobile())) return false; // the menu steps; mobile scrolls natively
+      if (target && results.contains(target)) wheelResults(dx, dy, target);
       return true;
     },
     action(a: Action, repeat: boolean) {

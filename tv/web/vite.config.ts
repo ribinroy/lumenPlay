@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
+import { mirrorFocused } from "./src/ui/hoverCss";
 import { defineConfig } from "vitest/config";
 
 declare const process: { env: Record<string, string | undefined> };
@@ -89,6 +90,20 @@ function browserPage(): Plugin {
 }
 
 /**
+ * Browser build: a mouse hover only highlights (ui/pointer.ts web rules) — drawn with the
+ * remote's focus look: each `.focused` rule gets a `.hover` copy (src/ui/hoverCss.ts).
+ */
+function hoverLooksFocused(): Plugin {
+  return {
+    name: "lumenplay-hover-looks-focused",
+    enforce: "pre",
+    transform(code, id) {
+      return /\.css(\?|$)/.test(id) && !/[?&](url|raw)\b/.test(id) ? { code: mirrorFocused(code), map: null } : null;
+    },
+  };
+}
+
+/**
  * TV builds: browser-only modules are replaced by stubs, so the packages stay byte-for-byte as
  * before. src/hls.ts (the hls.js loader): its call is dead code there (BROWSER_BUILD), but the
  * dynamic import alone would pull Vite's preload helper in. styles/browser.css: rules only the
@@ -119,7 +134,7 @@ function browserOnlyStubs(): Plugin {
 
 export default defineConfig({
   base: "./", // relative paths: file:// inside the TV package, any sub-path on GitHub Pages
-  plugins: BROWSER ? [browserPage()] : [classicScript(), browserOnlyStubs()],
+  plugins: BROWSER ? [browserPage(), hoverLooksFocused()] : [classicScript(), browserOnlyStubs()],
   define: {
     __LP_BROWSER__: JSON.stringify(BROWSER),
     __LP_VERSION__: JSON.stringify(VERSION),

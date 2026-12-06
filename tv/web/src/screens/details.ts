@@ -20,6 +20,8 @@ import { isGone } from "../deletePlan";
 import { canDeleteTitle, primeDeleteCaps, seasonItem } from "../mediaDelete";
 import { Focus, showFocused } from "../ui/focus";
 import { holdOk } from "../ui/hold";
+import { scrolledBy } from "../ui/pointer";
+import { contentWidth, horizontal, wheelMove } from "../ui/wheel";
 import { optionSheet, type OptionSheet } from "../ui/optionSheet";
 import { runtime, timeLeft, watchedBadge } from "./home";
 import { cardLook, spoilerArt, summaryHidden } from "../prefs";
@@ -95,6 +97,26 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
       if (left - nx < 0) nx = left;
       if (nx !== x) { track.setAttribute("data-x", String(nx)); track.style.transform = `translate3d(${-nx}px, 0, 0)`; }
     }
+  }
+  /**
+   * Browser build, wheel / trackpad: the page scrolls (as far as the focus could take it), or —
+   * sideways over a carousel (episodes, cast) — that carousel; focus stays.
+   */
+  function wheel(dx: number, dy: number, target: Element | null): void {
+    if (horizontal(dx, dy)) {
+      const wrap = target ? target.closest(".det-track-wrap") : null;
+      const track = wrap ? wrap.querySelector(".det-track") as HTMLElement | null : null;
+      if (!track) return;
+      const x = Number(track.getAttribute("data-x") || 0);
+      const nx = scrolledBy(x, dx, contentWidth(track) - (1920 - EDGE * 2));
+      if (nx !== x) { track.setAttribute("data-x", String(nx)); wheelMove(track, `translate3d(${-nx}px, 0, 0)`); }
+      return;
+    }
+    const y = scrolledBy(scrollY, dy, column.offsetHeight - 1080);
+    if (y === scrollY) return;
+    scrollY = y;
+    page.classList.toggle("scrolled", y > 0);
+    wheelMove(page, `translate3d(0, ${-y}px, 0)`);
   }
   function offsetIn(p: HTMLElement | null): number {
     let y = 0;
@@ -401,6 +423,11 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
         return true;
       }
       return false;
+    },
+    wheel(dx: number, dy: number, target: Element | null) {
+      if (sheet || menu || (BROWSER_BUILD && isMobile())) return false; // a sheet / menu steps; mobile scrolls natively
+      wheel(dx, dy, target);
+      return true;
     },
     destroy() { alive = false; holdOk.cancel(); status.destroy(); },
   };

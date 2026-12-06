@@ -17,6 +17,8 @@ import { Ambient, DEFAULT_AMBIENT, headerLogo } from "../ui/chrome";
 import { h, serverGlyph } from "../ui/dom";
 import { Focus } from "../ui/focus";
 import { holdOk } from "../ui/hold";
+import { scrolledBy, webPointer } from "../ui/pointer";
+import { horizontal, wheelMove } from "../ui/wheel";
 import { detailsScreen } from "./details";
 import { card, cardArt, detailsContent, dominantColor } from "./home";
 import { playItem } from "./playItem";
@@ -40,7 +42,7 @@ export function collectionScreen(app: App, collection: MediaItem, scale = 1): Sc
   const msg = h("div", { class: "col-msg", text: "Loading the collection…" });
   const row = h("div", { class: "row active" }, head, track, msg);
   const el = h("div", { class: "screen home collection-screen" }, ambient.el, headerLogo(), details, h("div", { class: "col-area" }, row));
-  const focus = new Focus(el, (f) => onFocus(f));
+  const focus = new Focus(el, (f, fromPointer) => onFocus(f, fromPointer));
   const cards: HTMLElement[] = [];
   let titles: MediaItem[] = [];
   let index = -1;
@@ -73,7 +75,7 @@ export function collectionScreen(app: App, collection: MediaItem, scale = 1): Sc
     node.style.transform = "";
   }
 
-  function onFocus(f: HTMLElement): void {
+  function onFocus(f: HTMLElement, fromPointer = false): void {
     const i = cards.indexOf(f);
     if (i < 0 || i === index) return;
     // mobile mode, touch: a tap opens the title at once — the hero keeps the collection (the
@@ -82,15 +84,19 @@ export function collectionScreen(app: App, collection: MediaItem, scale = 1): Sc
     const dx = index < 0 ? 0 : Math.sign(i - index);
     index = i;
     // the focused card rests at the left edge; at the end of the rail the highlight drifts right
-    const content = EDGE * 2 + cards.length * cardW + GAP * Math.max(0, cards.length - 1);
-    const x = Math.max(0, Math.min(i * (cardW + GAP), content - 1920));
-    if (x !== scrollX) { scrollX = x; track.style.transform = `translate3d(${-x}px, 0, 0)`; }
+    const x = Math.max(0, Math.min(i * (cardW + GAP), content() - 1920));
+    // browser (mouse / trackpad): a hover or click never slides the rail (the card would move
+    // out from under the pointer); the wheel scrolls it
+    if (x !== scrollX && !(fromPointer && webPointer())) { scrollX = x; track.style.transform = `translate3d(${-x}px, 0, 0)`; }
     showDetails(titles[i], dx);
     if (colorTimer) clearTimeout(colorTimer);
     colorTimer = setTimeout(() => {
       void dominantColor(titles[i].key, artUrl(cardArt(titles[i], false), cardW * 1.1, shownH * 1.1), titles[i], app).then((c) => { if (focus.element === f) ambient.set(c); });
     }, 120);
   }
+
+  /** The rail's width: its cards, the gaps, the edges each side. */
+  function content(): number { return EDGE * 2 + cards.length * cardW + GAP * Math.max(0, cards.length - 1); }
 
   async function load(): Promise<void> {
     const got = await loadCollection(sourcesFor(app), collection).catch(() => null);
@@ -114,6 +120,13 @@ export function collectionScreen(app: App, collection: MediaItem, scale = 1): Sc
   const routed: Screen = {
     el,
     screensaver: true,
+    // browser, wheel / trackpad: the rail scrolls (a plain wheel too: the page has one row)
+    wheel(dx: number, dy: number) {
+      if (BROWSER_BUILD && isMobile()) return false;
+      const x = scrolledBy(scrollX, horizontal(dx, dy) ? dx : dy, content() - 1920);
+      if (x !== scrollX) { scrollX = x; wheelMove(track, `translate3d(${-x}px, 0, 0)`); }
+      return true;
+    },
     longPress: (c: HTMLElement) => { const i = cards.indexOf(c); if (i < 0) return false; app.push(detailsScreen(app, titles[i], scale)); return true; },
     action(a: Action, repeat: boolean) {
       const i = focus.element ? cards.indexOf(focus.element) : -1;
