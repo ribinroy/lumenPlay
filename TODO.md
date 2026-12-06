@@ -155,3 +155,40 @@ Saved 2026-11-28, cleaned 2026-12-01 (done items removed). Order is the suggeste
    - Player notes: AVPlayer = HLS, HEVC, HDR10, Dolby Vision; no MKV direct play or ASS/PGS
      (VLCKit / mpv add size + licence care).
    - Suggested when resumed: web wrap for iPhone/iPad first; KMP only if Apple TV is wanted.
+
+10. **Phone app parity (Android phone layout `ui/phone` vs the TV layout).** User (2026-12-06): "I
+    don't see as many options as in the TV app in the mobile app, there's even no update option."
+    Audit 2026-12-06 (branch `feat/phone-parity`). Rule: the phone copies the TV look and reuses the
+    TV view models / SettingsCatalog — no forked logic.
+    - Settings
+      - [x] Every SettingsCatalog section and preference row (already catalogue-driven).
+      - [ ] About: only "LumenPlay x.y" — missing **Check for updates** (in-app updater), device,
+            open-source licences, trademarks, privacy, **Diagnostics → crash reports**, maker credit.
+      - [ ] Advanced → Diagnostics: "Not on phones yet" (TV: device / decoders / display / servers sheet).
+      - [ ] Subtitles → OpenSubtitles API key / sign-in / remove: "Not on phones yet" (needs a text-field sheet).
+      - [ ] Reset all settings / Reset Home rows / Remove account run on one tap (TV: press again to confirm).
+      - [ ] Rows that do nothing on phones are shown: Sound (no navigation chime on touch),
+            Screensaver (none on phones), Clock / Clock format (no clock in the phone top bar),
+            Card size (phone cards are sized from the screen width), Match resolution (only the
+            TV player switches modes). Display rows the phone ignored: Watched badges, Blur
+            unwatched episode images, Hide unwatched summaries, Theme music, Backdrops.
+    - Details
+      - [ ] Trailer button (TV: Trailer pill when the server has one).
+      - [ ] Theme music, "Watched on …" line, spoiler-hidden summaries, Backdrops off.
+      - [ ] Episode long-press card menu (Resume / Play from start / Mark watched / Delete).
+      - [x] Version picker, seasons' episode row, cast, More (Identify / Refresh / Unmatch / Delete).
+      - Collection link: the TV has none either (collections open from cards).
+    - Player
+      - [ ] Skip intro / credits button (TV SkipButton).
+      - [ ] Up Next card (countdown, Play now / dismiss).
+      - [ ] Subtitles → Search online (OpenSubtitles results + download).
+      - [ ] Seek previews (trickplay / chapter thumbnails over the scrubber).
+      - [ ] Playback info overlay (Settings → Playback info), notices / "Reconnecting…" pill.
+      - [ ] Sleep timer expiry → leave the player (TV goes Home).
+      - [x] Audio / subtitle track pickers, sleep timer, chapters, resume prompt, zoom.
+    - Elsewhere
+      - [x] Home rows (shared HomeViewModel + the phone row editor), search (incl. people),
+            browse (sort / genre / watched filters), collections, onboarding (Quick Connect / PIN /
+            password / address), Who's watching, card menu (watched, Fix Match, Delete).
+      - Screensaver: skipped on phones on purpose — phones sleep on their own and there is no
+        idle Home on a lock-screened device. Voice search: the phone keyboard's own mic covers it.
