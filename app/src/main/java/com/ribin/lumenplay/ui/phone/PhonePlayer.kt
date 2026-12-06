@@ -4,6 +4,20 @@ import android.app.Activity
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.ribin.lumenplay.ui.player.Thumbnails
+import com.ribin.lumenplay.ui.theme.Motion
+import kotlinx.coroutines.launch
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -99,6 +113,11 @@ data class ChromeState(
     val tech: TechLine? = null,
     val loading: Boolean = false,
     val zoom: Boolean = false,
+    /** Settings → Playback → Skip back / forward (double-tap and the round buttons). */
+    val backSec: Int = 10,
+    val fwdSec: Int = 30,
+    /** Settings → Playback info overlay: the TV's stats line under the title. */
+    val stats: String? = null,
 )
 
 /**
@@ -172,7 +191,12 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
         tech = ui.tech,
         loading = ui.buffering || ui.phase == PlayerPhase.LOADING,
         zoom = host?.zoom == true,
+        backSec = vm.settings.playback.seekBackSec,
+        fwdSec = vm.settings.playback.seekForwardSec,
+        stats = ui.stats,
     )
+    // the sleep timer ran out (audio faded, paused): leave the player so the phone can sleep
+    LaunchedEffect(ui.sleepExpired) { if (ui.sleepExpired) { delay(400); onExit() } }
     Box(Modifier.fillMaxSize()) {
         PlayerChrome(
             state,
@@ -183,8 +207,16 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
             onSubtitles = { sheet = "subs" },
             onSleep = { sheet = "sleep" },
             onZoom = { z -> host?.zoom = z },
-            pinned = ui.phase != PlayerPhase.PLAYING || sheet != null,
-        )
+            pinned = ui.phase != PlayerPhase.PLAYING || sheet != null || ui.subSearch != null,
+            thumbnails = vm.thumbnails,
+            onSpeed = { sp -> vm.player?.setPlaybackSpeed(sp) },
+        ) { osd, lift ->
+            val playingNow = ui.phase == PlayerPhase.PLAYING
+            PhoneSkipButton(ui.skip?.kind?.skipLabel.takeIf { playingNow && (ui.skipInWindow || osd) }, lift, onSkip = vm::skipMarker)
+            PhoneUpNextCard(ui.upNext.takeIf { playingNow }, lift, onPlay = vm::playNext, onDismiss = vm::dismissUpNext)
+        }
+        PhoneNotice(ui.notice, ui.noticeId)
+        PhoneReconnecting(ui.reconnecting && ui.phase == PlayerPhase.PLAYING)
         if (ui.phase == PlayerPhase.ERROR) Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Txt(ui.error ?: "This video can't be played.", PT.Lead.copy(color = LumenColors.Text), maxLines = 4)
             PillBtn("Back", Modifier.padding(top = 16.dp), onClick = onExit)
@@ -208,7 +240,10 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
                 val (a, b) = TrackPicker.subtitleLabel(t)
                 OptionRow(a, b, t.id == ui.subtitleTrack?.id) { vm.selectSubtitle(t); sheet = null }
             }
+            // the TV's "Search online…" (OpenSubtitles; the file stays on this device)
+            OptionRow("Search online…", "OpenSubtitles", false) { sheet = null; vm.openSubtitleSearch() }
         }
+        PhoneSubtitleSearch(ui.subSearch, onRetry = vm::openSubtitleSearch, onPick = vm::downloadSubtitle, onClose = vm::closeSubtitleSearch)
         PhoneSheet(sheet == "sleep", "Sleep timer", { sheet = null }) {
             SleepOption.entries.forEach { o -> OptionRow(o.label(episode), null, o == ui.sleep) { vm.setSleep(o); sheet = null } }
         }
@@ -248,14 +283,29 @@ fun PlayerChrome(
     onSleep: () -> Unit,
     onZoom: (Boolean) -> Unit = {},
     pinned: Boolean = false,
+    /** The scrubber's trick-play frames (null: the time label only). */
+    thumbnails: Thumbnails? = null,
+    /** Long-press: 2× while held, back to 1× on release. */
+    onSpeed: (Float) -> Unit = {},
+    /** Skip / Up Next: drawn over the picture, placed by whether the controls show. */
+    overlay: @Composable BoxScope.(osdShown: Boolean, lift: Dp) -> Unit = { _, _ -> },
 ) {
     var visible by remember { mutableStateOf(true) }
     var touchedAt by remember { mutableLongStateOf(0L) }
     var scrubMs by remember { mutableStateOf<Long?>(null) }
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val levels = rememberLevels()
+    var flash by remember { mutableStateOf<SkipFlash?>(null) }
+    var fast by remember { mutableStateOf(false) }
+    var level by remember { mutableStateOf<Pair<PlayerGestures.Drag, Float>?>(null) }
+    // the latest state for the long-lived gesture handlers
+    val now0 by rememberUpdatedState(s)
     val show = visible || pinned || !s.playing || scrubMs != null
     LaunchedEffect(show, touchedAt, s.playing) {
         if (show && s.playing && !pinned && scrubMs == null) { delay(3500); visible = false }
     }
+    var panelH by remember { mutableIntStateOf(0) }
     val shown by animateFloatAsState(if (show) 1f else 0f, tween(if (show) 160 else 220), label = "osd")
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000L - now % 1000L) } }
@@ -267,16 +317,75 @@ fun PlayerChrome(
                 detectTapGestures(
                     onTap = { visible = !visible; touchedAt = System.nanoTime() },
                     onDoubleTap = { o ->
-                        val third = size.width / 3f
-                        if (o.x < third) onSeek((s.positionMs - 10_000).coerceAtLeast(0)) else if (o.x > 2 * third) onSeek(s.positionMs + 30_000)
-                        touchedAt = System.nanoTime()
+                        // double-tap a side: skip by Settings → Skip back / forward; taps in a row add up
+                        val side = PlayerGestures.doubleTapSide(o.x, size.width.toFloat())
+                        if (side != 0) {
+                            val st = now0
+                            val prev = flash?.takeIf { it.side == side && System.nanoTime() - it.at < 900_000_000L }
+                            val step = if (side < 0) st.backSec else st.fwdSec
+                            val to = PlayerGestures.doubleTapTarget(prev?.targetMs ?: st.positionMs, st.durationMs, side, st.backSec, st.fwdSec)
+                            flash = SkipFlash(side, (prev?.totalSec ?: 0) + step, to, System.nanoTime())
+                            onSeek(to)
+                        }
                     },
+                    onLongPress = { fast = true; haptic.performHapticFeedback(HapticFeedbackType.LongPress); onSpeed(2f) },
+                    onPress = { tryAwaitRelease(); if (fast) { fast = false; onSpeed(1f) } },
                 )
             }
-            .pointerInput(s.zoom) {
-                // pinch: out = fill the screen, in = the whole picture
-                detectTransformGestures { _, _, zoom, _ ->
-                    if (zoom > 1.08f && !s.zoom) onZoom(true) else if (zoom < 0.92f && s.zoom) onZoom(false)
+            .pointerInput(Unit) {
+                // one finger: swipe across = scrub (with the previews), up / down on the right =
+                // volume, on the left = brightness; two fingers: pinch out = fill, in = fit
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var drag: PlayerGestures.Drag? = null
+                    var pinching = false
+                    var startDist = 0f
+                    var startMs = 0L
+                    var startLevel = 0f
+                    var lastEdge = false
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val pressed = ev.changes.filter { it.pressed }
+                        if (pressed.isEmpty()) break
+                        if (pressed.size >= 2 && drag == null) {
+                            val d = (pressed[0].position - pressed[1].position).getDistance()
+                            if (!pinching) { pinching = true; startDist = d }
+                            else if (startDist > 0f) PlayerGestures.pinch(d / startDist, now0.zoom)?.let { z ->
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onZoom(z); startDist = d
+                            }
+                            ev.changes.forEach { it.consume() }
+                            continue
+                        }
+                        if (pinching) continue
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        val delta = ch.position - down.position
+                        if (drag == null) {
+                            // the scrubber / a button took it, or not past the slop yet
+                            if (ch.isConsumed) break
+                            if (delta.getDistance() < viewConfiguration.touchSlop) continue
+                            drag = PlayerGestures.dragKind(delta.x, delta.y, down.position.x, size.width.toFloat())
+                            when (drag) {
+                                PlayerGestures.Drag.SCRUB -> startMs = now0.positionMs
+                                PlayerGestures.Drag.VOLUME -> startLevel = levels.volume()
+                                PlayerGestures.Drag.BRIGHTNESS -> startLevel = levels.brightness()
+                            }
+                        }
+                        ch.consume()
+                        when (drag) {
+                            PlayerGestures.Drag.SCRUB -> scrubMs = PlayerGestures.scrubTarget(startMs, delta.x, size.width.toFloat(), now0.durationMs)
+                            else -> {
+                                val v = PlayerGestures.level(startLevel, delta.y, size.height.toFloat())
+                                if (drag == PlayerGestures.Drag.VOLUME) levels.setVolume(v) else levels.setBrightness(v)
+                                level = drag to v
+                                // a light tick at the ends of the range
+                                val edge = v <= 0f || v >= 1f
+                                if (edge && !lastEdge) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                lastEdge = edge
+                            }
+                        }
+                    }
+                    if (drag == PlayerGestures.Drag.SCRUB) scrubMs?.let { ms -> scrubMs = null; onSeek(ms); touchedAt = System.nanoTime() }
+                    if (drag != null && drag != PlayerGestures.Drag.SCRUB) scope.launch { delay(700); level = null }
                 }
             },
     ) {
@@ -299,6 +408,7 @@ fun PlayerChrome(
                         }
                         Txt(s.title, LumenType.style(TvScale.sp(19f), FontWeight.ExtraBold, Color.White, letterSpacing = (-0.2).sp, shadow = TitleShadow), Modifier.padding(top = 3.dp))
                         s.sub?.let { Txt(it, LumenType.style(TvScale.sp(10.5f), FontWeight.SemiBold, Color(0xC7EEF1F6), shadow = TextShadowSoft), Modifier.padding(top = 2.dp)) }
+                        s.stats?.let { Txt(it, LumenType.style(TvScale.sp(9.5f), FontWeight.Medium, LumenTokens.Colors.Label, shadow = TextShadowSoft), Modifier.padding(top = 8.dp), maxLines = 2) }
                     }
                 }
                 // clock · ends at (TV top right)
@@ -328,9 +438,9 @@ fun PlayerChrome(
                     },
                 )
                 Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(36.dp)) {
-                    RoundIcon(Glyph.BACK10, "10", big = false) { onSeek((s.positionMs - 10_000).coerceAtLeast(0)); touchedAt = System.nanoTime() }
+                    RoundIcon(Glyph.BACK10, "${s.backSec}", big = false) { onSeek(PlayerGestures.doubleTapTarget(s.positionMs, s.durationMs, -1, s.backSec, s.fwdSec)); touchedAt = System.nanoTime() }
                     RoundIcon(if (s.playing) Glyph.PAUSE else Glyph.PLAY, null, big = true) { onToggle(); touchedAt = System.nanoTime() }
-                    RoundIcon(Glyph.FWD30, "30", big = false) { onSeek(s.positionMs + 30_000); touchedAt = System.nanoTime() }
+                    RoundIcon(Glyph.FWD30, "${s.fwdSec}", big = false) { onSeek(PlayerGestures.doubleTapTarget(s.positionMs, s.durationMs, 1, s.backSec, s.fwdSec)); touchedAt = System.nanoTime() }
                 }
                 // the TV control panel: dark glass rising from the bottom edge
                 Column(
@@ -338,6 +448,7 @@ fun PlayerChrome(
                         .graphicsLayer { translationY = (1f - shown) * 12.dp.toPx() }
                         .background(Brush.verticalGradient(listOf(Color(0xC20B0E15), Color(0xEB06080D))), RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
                         .border(1.dp, Brush.verticalGradient(0f to Color(0x2EFFFFFF), 0.45f to LumenColors.Glass, 0.8f to Color.Transparent), RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
+                        .onSizeChanged { panelH = it.height }
                         .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 12.dp),
                 ) {
                     val shownMs = scrubMs ?: s.positionMs
@@ -358,6 +469,18 @@ fun PlayerChrome(
                 }
             }
         }
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            val lift by animateDpAsState(
+                if (show && panelH > 0) with(LocalDensity.current) { panelH.toDp() } + 14.dp else 20.dp,
+                Motion.springRow(), label = "overlayLift",
+            )
+            overlay(show, lift)
+            // the scrub target with its trick-play frame, above the panel (scrubber drag or a swipe)
+            ScrubPreview(scrubMs, s.durationMs, s.chapters, thumbnails, panelH)
+        }
+        SkipFlashOverlay(flash) { flash = null }
+        LevelPill(level)
+        SpeedPill(fast)
     }
 }
 

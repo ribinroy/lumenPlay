@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.graphicsLayer
 import com.ribin.lumenplay.ui.player.LocalVideoHost
+import com.ribin.lumenplay.ui.player.UpNextUi
 import com.ribin.lumenplay.ui.player.VideoHostState
 import com.ribin.lumenplay.ui.player.VideoSurface
 import com.ribin.lumenplay.ui.theme.LocalAppSettings
@@ -274,6 +275,7 @@ private fun DemoPlayer(item: MediaItem?, onExit: () -> Unit) {
             PhoneArt(item, item.backdrop ?: item.poster, w.toInt().let { Dp(it.toFloat()) }, Dp(w * 9f / 16f),
                 Modifier.fillMaxSize())
         }
+        val overlay = (LocalContext.current as? Activity)?.intent?.getStringExtra("demo_overlay")
         var playing by remember { mutableStateOf(true) }
         var zoom by remember { mutableStateOf(false) }
         PlayerChrome(
@@ -294,7 +296,13 @@ private fun DemoPlayer(item: MediaItem?, onExit: () -> Unit) {
             ),
             onBack = onExit, onToggle = { playing = !playing }, onSeek = {}, onAudio = {}, onSubtitles = {}, onSleep = {},
             onZoom = { zoom = it }, pinned = true,
-        )
+        ) { _, lift ->
+            // `--es demo_overlay skip|next`: the Skip / Up Next overlays (screenshots)
+            when (overlay) {
+                "skip" -> PhoneSkipButton("Skip intro", lift) {}
+                "next" -> if (item != null) PhoneUpNextCard(UpNextUi(item, 10_000L, 6_000L, true), lift, {}, {})
+            }
+        }
         if (dims.tablet) Unit
     }
     val activity = LocalContext.current as? Activity
