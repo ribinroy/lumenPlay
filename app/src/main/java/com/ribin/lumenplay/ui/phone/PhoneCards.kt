@@ -56,6 +56,7 @@ import com.ribin.lumenplay.ui.components.LocalArtwork
 import com.ribin.lumenplay.ui.components.SourceBadges
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.components.cardArt
+import com.ribin.lumenplay.ui.components.WatchedBadge
 import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
@@ -122,10 +123,21 @@ fun PhoneCard(
             onLongClick = onLongPress?.let { f -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); f() } },
             onClick = onClick,
         ).size(w, h)) {
+        val display = LocalAppSettings.current.display
+        // Settings → Display → Blur unwatched episode images: a tiny server-scaled still drawn
+        // large (pre-blurred, as the TV card)
+        val spoiler = display.blurUnwatchedThumbs && style == CardStyle.LANDSCAPE &&
+            item.type == MediaType.EPISODE && !item.played && item.resumePositionMs <= 0L
         Box(Modifier.fillMaxSize().clip(shape)) {
-            PhoneArt(item, cardArt(item, style), w, h, Modifier.fillMaxSize())
+            if (spoiler) PhoneArt(item, cardArt(item, style), 16.dp, 9.dp, Modifier.fillMaxSize())
+            else PhoneArt(item, cardArt(item, style), w, h, Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.52f to Color.Transparent, 1f to LumenColors.ScrimEnd)))
             if (Format.isNew(item) && item.resumePositionMs <= 0L) NewTag(Modifier.align(Alignment.TopStart).padding(8.dp * scale), scale)
+            // Settings → Display → Watched badges (the TV card's tick / unwatched count)
+            else if (display.watchedBadges && (item.played || (item.unwatchedCount ?: 0) > 0)) WatchedBadge(
+                item.played, item.unwatchedCount, Modifier.align(Alignment.TopStart).padding(8.dp * scale),
+                watchedOn = listOf(item.server.kind), size = 15.dp * scale,
+            )
             SourceBadges(
                 item.server.kind, t.alsoOnKinds,
                 Modifier.align(Alignment.TopEnd).padding(8.dp * scale).graphicsLayer { alpha = 1f - rim }, size = 17.dp * scale,

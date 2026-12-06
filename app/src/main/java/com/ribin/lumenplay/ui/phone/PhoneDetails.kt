@@ -1,6 +1,14 @@
 package com.ribin.lumenplay.ui.phone
 
 import com.ribin.lumenplay.ui.components.MenuId
+import com.ribin.lumenplay.ui.components.MenuPlace
+import com.ribin.lumenplay.ui.components.WatchedBadge
+import com.ribin.lumenplay.ui.details.ThemeMusicEffect
+import com.ribin.lumenplay.ui.theme.LocalAppSettings
+import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.core.model.ServerKind
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import com.ribin.lumenplay.ui.delete.rememberDelete
 import com.ribin.lumenplay.ui.details.DetailsDeletes
 import com.ribin.lumenplay.ui.identify.rememberFixMatch
@@ -90,6 +98,14 @@ import java.util.Locale
 @Composable
 fun PhoneDetails(vm: DetailsViewModel, onBack: () -> Unit, onPlay: (MediaItem, Long) -> Unit) {
     val ui by vm.state.collectAsState()
+    // Settings → Theme music: the title's (or its show's) theme while the page is up (as on the TV)
+    ThemeMusicEffect(ui.item)
+    val theme = (LocalContext.current.applicationContext as LumenPlayApp).graph.themeMusic
+    @Suppress("NAME_SHADOWING")
+    val onPlay: (MediaItem, Long) -> Unit = remember(onPlay, theme) { { m, pos -> theme.stopForPlayback(block = false); onPlay(m, pos) } }
+    val display = LocalAppSettings.current.display
+    // long-press on an episode card: the TV card menu (Resume / Play from start / watched / Delete)
+    val menu = rememberPhoneCardMenu()
     val dims = rememberDims()
     val item = ui.item
     val page = rememberBackdrop()
@@ -112,7 +128,7 @@ fun PhoneDetails(vm: DetailsViewModel, onBack: () -> Unit, onPlay: (MediaItem, L
                         if (dims.landscape) Box(Modifier.fillMaxSize()) {
                             // TV layout: art right, fading left into the page
                             Box(Modifier.align(Alignment.TopEnd).fillMaxHeight().fillMaxWidth(0.62f)) {
-                                PhoneArt(item, item.backdrop ?: item.poster, 960.dp, 540.dp, Modifier.fillMaxSize())
+                                if (display.backdrops) PhoneArt(item, item.backdrop ?: item.poster, 960.dp, 540.dp, Modifier.fillMaxSize())
                                 Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to LumenColors.Bg, 0.45f to Color(0x8005070D), 1f to Color.Transparent)))
                                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to LumenColors.Bg)))
                             }
@@ -122,7 +138,7 @@ fun PhoneDetails(vm: DetailsViewModel, onBack: () -> Unit, onPlay: (MediaItem, L
                                 if (dims.landscape) Column(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = 56.dp)) { Head(ui, item, dims) }
                                 else Box {
                                     Box(Modifier.fillMaxWidth().height(dims.backdropH)) {
-                                        PhoneArt(item, item.backdrop ?: item.still ?: item.poster, 960.dp, 540.dp, Modifier.fillMaxSize())
+                                        if (display.backdrops) PhoneArt(item, item.backdrop ?: item.still ?: item.poster, 960.dp, 540.dp, Modifier.fillMaxSize())
                                         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x8005070D), 0.25f to Color.Transparent, 0.6f to Color(0x6605070D), 1f to LumenColors.Bg)))
                                     }
                                     Box(Modifier.padding(top = dims.backdropH * 0.62f)) { Head(ui, item, dims) }
@@ -130,7 +146,7 @@ fun PhoneDetails(vm: DetailsViewModel, onBack: () -> Unit, onPlay: (MediaItem, L
                             }
                             item(key = "actions") { Actions(ui, item, dims, onPlay, more) }
                             if (ui.versions.size > 1) item(key = "versions") { Versions(ui, dims, vm::select) }
-                            if (ui.episodes.isNotEmpty()) item(key = "episodes") { Episodes(ui, item, dims, onPlay) }
+                            if (ui.episodes.isNotEmpty()) item(key = "episodes") { Episodes(ui, item, dims, onPlay) { e -> menu.open(MergedTitle(e)) } }
                             if (item.people.isNotEmpty()) item(key = "cast") { Cast(item.people, item, dims) }
                             item(key = "bottom") { Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) }
                         }
@@ -150,6 +166,7 @@ fun PhoneDetails(vm: DetailsViewModel, onBack: () -> Unit, onPlay: (MediaItem, L
             }
             PhoneFixMatch(fix)
             PhoneDelete(del)
+            PhoneCardMenu(menu, MenuPlace.EPISODES, onPlay = onPlay, onOpen = {})
         }
     }
 }
@@ -189,9 +206,10 @@ private fun Head(ui: DetailsUiState, item: MediaItem, dims: Dims) {
             item.genres.take(2).takeIf { it.isNotEmpty() }?.let { add(it.joinToString(", ")) }
         }
         Txt(parts.joinToString("  ·  "), PT.HeroMeta, Modifier.padding(top = 10.dp), maxLines = 2)
+        if (ui.watchedOn.isNotEmpty()) WatchedOn(ui.watchedOn)
         val chips = Format.chips(item.versions.firstOrNull()).ifEmpty { listOfNotNull(item.versions.firstOrNull()?.resolution) }
         if (chips.isNotEmpty()) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { chips.forEach { PhoneChip(it) } }
-        item.overview?.takeIf { it.isNotBlank() }?.let {
+        item.overview?.takeIf { it.isNotBlank() && !Format.summaryHidden(item, LocalAppSettings.current.display) }?.let {
             Txt(it.replace('\n', ' '), PT.Overview.copy(color = Color(0xE6D7DDE8)), Modifier.padding(top = 10.dp), maxLines = if (dims.landscape) 3 else 5)
         }
         val target = ui.playTarget
@@ -205,11 +223,16 @@ private fun Head(ui: DetailsUiState, item: MediaItem, dims: Dims) {
 }
 
 /** TV Actions: Play / Resume (· time left), Play from start, and "More" (Fix Match) when [more] is set. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Actions(ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (MediaItem, Long) -> Unit, more: (() -> Unit)?) {
-    Row(Modifier.padding(horizontal = dims.gutter).padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (!item.inLibrary) { ReadOnlyHint(Format.NOT_IN_LIBRARY, "On your Plex Watchlist"); return@Row }
-        val target = ui.playTarget ?: return@Row
+    // wraps onto a second line on a narrow phone instead of running off the edge
+    FlowRow(
+        Modifier.padding(horizontal = dims.gutter).padding(top = 18.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (!item.inLibrary) { ReadOnlyHint(Format.NOT_IN_LIBRARY, "On your Plex Watchlist"); return@FlowRow }
+        val target = ui.playTarget ?: return@FlowRow
         val resumable = target.resumePositionMs > 0L && !target.played
         val label = when {
             resumable -> "Resume"
@@ -221,10 +244,14 @@ private fun Actions(ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (Me
             leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(ButtonIcon.PLAY, LumenColors.OnLight) } },
             trailing = if (resumable) ({ Txt("· ${Format.timeLeft(target) ?: ""}", PT.Button.copy(color = Color(0x990A0E16), fontWeight = FontWeight.SemiBold)) }) else null,
         ) { onPlay(target, if (resumable) target.resumePositionMs else 0L) }
-        Spacer(Modifier.width(10.dp))
         if (resumable) {
             PillBtn("From start", leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(ButtonIcon.RESTART, LumenTokens.Colors.Button) } }) { onPlay(target, 0L) }
-            Spacer(Modifier.width(10.dp))
+        }
+        // the server's trailer (as the TV's Trailer button)
+        ui.trailerId?.let { tid ->
+            PillBtn("Trailer", leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(ButtonIcon.TRAILER, LumenTokens.Colors.Button) } }) {
+                onPlay(item.copy(id = tid, type = MediaType.OTHER), 0L)
+            }
         }
         if (more != null) PillBtn("More", leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(ButtonIcon.MORE, LumenTokens.Colors.Button) } }, onClick = more)
     }
@@ -263,7 +290,7 @@ private fun Versions(ui: DetailsUiState, dims: Dims, onSelect: (Int) -> Unit) {
 
 /** The TV's episode row: landscape TV cards (episode title · S·E · runtime); tap plays. */
 @Composable
-private fun Episodes(ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (MediaItem, Long) -> Unit) {
+private fun Episodes(ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (MediaItem, Long) -> Unit, onLongPress: (MediaItem) -> Unit) {
     val current = ui.playTarget?.takeIf { it.type == MediaType.EPISODE } ?: item
     val start = ui.episodes.indexOfFirst { it.key == current.key }.coerceAtLeast(0)
     val state = rememberLazyListState(initialFirstVisibleItemIndex = start)
@@ -277,6 +304,7 @@ private fun Episodes(ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (M
                     selected = e.key == current.key, marquee = e.key == current.key,
                     label = e.title.ifBlank { Format.episodeCode(e) ?: "" },
                     subLabel = listOfNotNull(Format.episodeCode(e), Format.runtime(e.durationMs)).joinToString(" · "),
+                    onLongPress = { onLongPress(e) },
                 )
             }
         }
@@ -307,6 +335,21 @@ private fun Cast(people: List<Person>, item: MediaItem, dims: Dims) {
                     p.role?.let { Txt(it, PT.Small.copy(fontSize = 11.5.sp, textAlign = TextAlign.Center)) }
                 }
             }
+        }
+    }
+}
+
+/** "✓ Watched on Plex · Jellyfin" under the meta line (the TV's WatchedOnLine). */
+@Composable
+private fun WatchedOn(kinds: List<ServerKind>) {
+    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        WatchedBadge(watched = true, unwatched = null, size = 15.dp)
+        val st = PT.Small.copy(color = LumenColors.Muted)
+        Txt("Watched on", st, Modifier.padding(start = 7.dp))
+        kinds.forEachIndexed { i, k ->
+            if (i > 0) Txt("·", st, Modifier.padding(start = 6.dp))
+            ServerMark(k, Modifier.padding(start = 6.dp, end = 4.dp), size = 12.dp)
+            Txt(k.label(), st)
         }
     }
 }
