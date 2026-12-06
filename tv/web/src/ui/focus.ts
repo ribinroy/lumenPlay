@@ -101,6 +101,11 @@ export function noteTouch(now: number = Date.now()): void {
   hideHighlight();
 }
 
+/** A finger touched the screen within [TOUCH_MOUSE_MS]: a mouse event now is its emulation. */
+export function touchedRecently(now: number = Date.now()): boolean {
+  return BROWSER_OR_TEST && gate && now - touchAt <= TOUCH_MOUSE_MS;
+}
+
 /** Draw [el] as focused — or, while the highlight is hidden, remember it for the reveal. */
 export function showFocused(el: HTMLElement): void {
   if (BROWSER_OR_TEST && gate && hidden) pending.add(el);

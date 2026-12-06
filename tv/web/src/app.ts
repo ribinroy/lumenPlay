@@ -31,6 +31,12 @@ export interface Screen {
   pointerMove?(target: Element | null, at?: PointerAt): void;
   /** A click on [target] for screens with their own focus (the player's slots): true = handled. */
   pointerClick?(target: Element, at?: PointerAt): boolean;
+  /**
+   * Browser build, mouse / trackpad (ui/pointer.ts webPointer): scroll what is under [target] by
+   * [dx] / [dy] stage pixels, as a web page would — focus does not move. True = handled; false
+   * = the wheel steps the focus as on the TV (pickers, menus, the player).
+   */
+  wheel?(dx: number, dy: number, target: Element | null): boolean;
   /** A long press on [el] (hold OK / Magic Remote long click): true = handled (its click is dropped). */
   longPress?(el: HTMLElement): boolean;
   /** The screensaver may start while this screen is shown and idle (Home; never the player). */
@@ -123,6 +129,18 @@ export class App {
 
   /** Pointer moved over the app (ui/pointer.ts). */
   pointerMoved(target: Element | null = null, at?: PointerAt): void { this.top?.pointerMove?.(target, at); }
+
+  /**
+   * Wheel / trackpad scroll in the browser build (ui/pointer.ts): [dx] / [dy] in screen pixels,
+   * handed to the top screen in stage pixels (the 1920×1080 stage is scaled to the window).
+   */
+  wheel(dx: number, dy: number, target: Element | null): boolean {
+    const s = this.top;
+    if (!s || !s.wheel) return false;
+    const w = this.root.getBoundingClientRect().width;
+    const k = w > 0 ? 1920 / w : 1;
+    return s.wheel(dx * k, dy * k, target && s.el.contains(target) ? target : null);
+  }
 
   /**
    * Pointer click (ui/pointer.ts) = OK: focus what was clicked (through the screen's Focus engine,

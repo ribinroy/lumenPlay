@@ -62,3 +62,7 @@ html:not(.m).d-can-back .player .osd-title { top: 116px; }
   html.blur .opt, html.blur .pane, html.blur .srv-tab, html.blur .server-chip, html.blur .m-back {
     -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%); }
 }
+
+/* Mouse (ui/pointer.ts web rules): hover only highlights — `.hover` is drawn as `.focused` (each
+   `.focused` rule gets a `.hover` twin at build time, src/ui/hoverCss.ts); a click selects. */
+.pointer-on [data-row]:not([data-disabled]) { cursor: pointer; }
