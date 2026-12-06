@@ -12,17 +12,36 @@ import { playerScreen } from "../src/screens/player";
 import { settingsScreen } from "../src/screens/settings";
 import { openTab } from "../src/screens/tabs";
 
-const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+const turn = () => new Promise((r) => setTimeout(r, 0));
+
+/** Every FakeHistory, so [settle] can see pending traversals. */
+const histories: FakeHistory[] = [];
+
+/**
+ * Wait until the router and the history are idle: no traversal pending for a few macrotask turns
+ * in a row. Waiting a fixed few milliseconds instead was flaky on slow CI machines, where the
+ * router's go() / popstate chain could land after the wait.
+ */
+async function settle(): Promise<void> {
+  let idle = 0;
+  for (let i = 0; i < 500 && idle < 5; i++) {
+    await turn();
+    idle = histories.some((h) => h.pending > 0) ? 0 : idle + 1;
+  }
+}
 
 /** Session history + location of one tab, with async traversals and popstate. */
 class FakeHistory {
   entries: Array<{ state: unknown; hash: string }>;
   i = 0;
   gos = 0;
+  /** Traversals scheduled but not landed yet. */
+  pending = 0;
   readonly location = { pathname: "/lumenplay/", search: "?demo", hash: "" };
   constructor(hash = "", state: unknown = null) {
     this.entries = [{ state, hash }];
     this.location.hash = hash;
+    histories.push(this);
   }
   get state(): unknown { return this.entries[this.i].state; }
   get length(): number { return this.entries.length; }
@@ -39,10 +58,14 @@ class FakeHistory {
   }
   go(n: number): void {
     this.gos++;
-    setTimeout(() => this.travel(n), 0);
+    this.later(n);
   }
-  back(): void { setTimeout(() => this.travel(-1), 0); }
-  forward(): void { setTimeout(() => this.travel(1), 0); }
+  back(): void { this.later(-1); }
+  forward(): void { this.later(1); }
+  private later(n: number): void {
+    this.pending++;
+    setTimeout(() => { this.pending--; this.travel(n); }, 0);
+  }
   private travel(n: number): void {
     const j = Math.max(0, Math.min(this.entries.length - 1, this.i + n));
     if (j === this.i) return;
@@ -72,7 +95,7 @@ function sheetScreen(route: string): Screen & { openSheet(): void } {
 }
 
 let routers: Router[] = [];
-afterEach(() => { routers.forEach((r) => r.dispose()); routers = []; document.body.innerHTML = ""; localStorage.clear(); });
+afterEach(() => { routers.forEach((r) => r.dispose()); routers = []; histories.length = 0; document.body.innerHTML = ""; localStorage.clear(); });
 beforeEach(() => { vi.stubGlobal("fetch", () => Promise.reject(new Error("offline"))); });
 
 function setup(opts: { hash?: string; state?: unknown; demo?: boolean; loadTitle?: (r: { kind: string; id: string }) => Promise<MediaItem | null>; root?: () => Screen } = {}) {
@@ -117,17 +140,17 @@ describe("router: app → URL", () => {
     await router.ready;
     expect(h.trail()).toEqual([""]);
     app.push(detailsScreen(app, movie()));
-    await tick();
+    await settle();
     expect(h.trail()).toEqual(["", "#/movie/plex/pm0"]);
     app.push(playerScreen(app, movie()));
-    await tick();
+    await settle();
     expect(h.trail()).toEqual(["", "#/movie/plex/pm0", "#/play/plex/pm0"]);
     app.pop(); // in-app Back: the history goes back one entry (no duplicate, no new entry)
-    await tick(5);
+    await settle();
     expect(h.trail()).toEqual(["", "#/movie/plex/pm0"]);
     expect(h.entries).toHaveLength(3); // the player is a forward entry now
     app.pop();
-    await tick(5);
+    await settle();
     expect(h.trail()).toEqual([""]);
   });
 
@@ -135,23 +158,23 @@ describe("router: app → URL", () => {
     const { app, h, router } = setup();
     await router.ready;
     openTab(app, "movies");
-    await tick();
+    await settle();
     expect(h.trail()).toEqual(["", "#/movies"]);
     openTab(app, "shows");
-    await tick();
+    await settle();
     expect(h.trail()).toEqual(["", "#/shows"]);
     openTab(app, "search");
-    await tick();
+    await settle();
     expect(h.trail()).toEqual(["", "#/search"]);
     openTab(app, "home");
-    await tick(5);
+    await settle();
     expect(h.trail()).toEqual([""]);
     app.push(settingsScreen(app, "home"));
-    await tick();
+    await settle();
     expect(h.trail()).toEqual(["", "#/settings/home"]);
     app.dispatch("left", false); // focus on the section nav
     app.dispatch("down", false); // → Playback
-    await tick();
+    await settle();
     expect(h.trail()[1]).toMatch(/^#\/settings\/(?!home)/);
     expect(h.trail()).toHaveLength(2);
   });
@@ -163,11 +186,11 @@ describe("router: app → URL", () => {
     app.push(sheetScreen("ignored")); // e.g. Settings → Change server → the sign-in
     const signIn: Screen = { el: document.createElement("div"), action: () => false }; // no route of its own
     app.push(signIn);
-    await tick();
+    await settle();
     expect(h.trail()).toHaveLength(4);
     expect(h.trail()[3]).toBe(h.trail()[2]); // a screen without a route keeps the URL below
     app.reset(home()); // signed in → Home
-    await tick(5);
+    await settle();
     expect(h.gos).toBe(1);
     expect(h.trail()).toEqual([""]);
     expect(router.levels()).toEqual([""]);
@@ -181,15 +204,15 @@ describe("router: browser Back / Forward → app", () => {
     app.push(detailsScreen(app, movie()));
     app.push(settingsScreen(app));
     app.push(sheetScreen("search"));
-    await tick();
+    await settle();
     expect(app.depth).toBe(4);
     h.back();
-    await tick(5);
+    await settle();
     expect(app.depth).toBe(3);
     expect(h.trail()).toEqual(["", "#/movie/plex/pm0", "#/settings/servers"]);
     h.back();
     h.back(); // quickly, twice
-    await tick(10);
+    await settle();
     expect(app.depth).toBe(1);
     expect(h.trail()).toEqual([""]);
     expect(router.levels()).toEqual([""]);
@@ -200,17 +223,17 @@ describe("router: browser Back / Forward → app", () => {
     await router.ready;
     const s = sheetScreen("movies");
     app.push(s);
-    await tick();
+    await settle();
     s.openSheet();
-    await tick();
+    await settle();
     expect(h.trail()).toEqual(["", "#/movies", "#/movies"]);
     h.back();
-    await tick(5);
+    await settle();
     expect(app.depth).toBe(2); // the sheet closed, the screen stayed
     expect(s.el.querySelector(".sheet-layer")).toBeNull();
     expect(h.trail()).toEqual(["", "#/movies"]);
     h.back();
-    await tick(5);
+    await settle();
     expect(app.depth).toBe(1);
     expect(h.trail()).toEqual([""]);
   });
@@ -220,10 +243,10 @@ describe("router: browser Back / Forward → app", () => {
     const { app, h, router } = setup({ root: () => s });
     await router.ready;
     s.openSheet();
-    await tick();
+    await settle();
     expect(h.trail()).toEqual(["", ""]);
     h.back();
-    await tick(5);
+    await settle();
     expect(app.depth).toBe(1);
     expect(s.el.querySelector(".sheet-layer")).toBeNull();
     expect(h.trail()).toEqual([""]);
@@ -235,10 +258,10 @@ describe("router: browser Back / Forward → app", () => {
     const s = sheetScreen("shows");
     app.push(s);
     s.openSheet();
-    await tick();
+    await settle();
     expect(h.trail()).toHaveLength(3);
     app.dispatch("back", false);
-    await tick(5);
+    await settle();
     expect(app.depth).toBe(2);
     expect(h.trail()).toEqual(["", "#/shows"]);
   });
@@ -247,12 +270,12 @@ describe("router: browser Back / Forward → app", () => {
     const { app, h, router } = setup();
     await router.ready;
     app.push(detailsScreen(app, movie()));
-    await tick();
+    await settle();
     h.back();
-    await tick(5);
+    await settle();
     expect(app.depth).toBe(1);
     h.forward();
-    await tick(20);
+    await settle();
     expect(app.depth).toBe(2);
     expect(app.top!.el.classList.contains("details-screen")).toBe(true);
     expect(h.trail()).toEqual(["", "#/movie/plex/pm0"]);
@@ -263,12 +286,12 @@ describe("router: deep links and reloads", () => {
   it("a title link opens its Details over Home; in-app Back goes Home", async () => {
     const { app, h, router } = setup({ hash: "#/movie/plex/pm0" });
     await router.ready;
-    await tick();
+    await settle();
     expect(app.depth).toBe(2);
     expect(app.top!.el.classList.contains("details-screen")).toBe(true);
     expect(h.trail()).toEqual(["", "#/movie/plex/pm0"]);
     app.dispatch("back", false);
-    await tick(5);
+    await settle();
     expect(app.depth).toBe(1);
     expect(h.trail()).toEqual([""]);
   });
@@ -279,7 +302,7 @@ describe("router: deep links and reloads", () => {
     h.entries = [{ state: { lp: 1, d: 0, rs: [""] }, hash: "" }, { state: { lp: 1, d: 1, rs: ["", "movie/plex/pm0"] }, hash: "#/movie/plex/pm0" }, { state, hash: "#/play/plex/pm0" }];
     h.i = 2;
     await router.ready;
-    await tick(5);
+    await settle();
     expect(app.depth).toBe(2);
     expect(app.top!.el.classList.contains("details-screen")).toBe(true);
     expect(app.top!.el.classList.contains("player")).toBe(false);
@@ -292,19 +315,19 @@ describe("router: deep links and reloads", () => {
     h.entries = [{ state: { lp: 1, d: 0, rs: [""] }, hash: "" }, { state, hash: "#/movies" }];
     h.i = 1;
     await router.ready;
-    await tick();
+    await settle();
     expect(app.depth).toBe(2);
     expect(h.gos).toBe(0);
     expect(h.trail()).toEqual(["", "#/movies"]);
     h.back();
-    await tick(5);
+    await settle();
     expect(app.depth).toBe(1);
   });
 
   it("a title that can't be loaded leaves Home as it is", async () => {
     const { app, h, router } = setup({ hash: "#/movie/plex/missing" });
     await router.ready;
-    await tick();
+    await settle();
     expect(app.depth).toBe(1);
     expect(h.trail()).toEqual([""]);
   });
@@ -314,13 +337,13 @@ describe("router: deep links and reloads", () => {
     const loadTitle = vi.fn(async () => ({ ...movie(), kind: "jellyfin" as const, id: "abc", serverId: "s1", key: "jellyfin:s1:abc" }));
     const { app, h, router } = setup({ demo: false, hash: "#/movie/jellyfin/abc", root: welcome, loadTitle });
     await router.ready;
-    await tick();
+    await settle();
     expect(app.depth).toBe(1);
     expect(loadTitle).not.toHaveBeenCalled();
     expect(h.trail()).toEqual(["#/movie/jellyfin/abc"]); // a reload during the sign-in keeps the link
     app.store.save({ kind: "jellyfin", baseUrl: "https://media.example", token: "t", userId: "u", serverId: "s1", serverName: "S", userName: "U" });
     app.reset(home()); // signed in
-    await tick(10);
+    await settle();
     expect(loadTitle).toHaveBeenCalledTimes(1);
     expect(app.depth).toBe(2);
     expect(app.top!.el.classList.contains("details-screen")).toBe(true);
