@@ -9,7 +9,7 @@ Tizen, whose `<video>` handles MKV / multi-audio files poorly).
 ```
 tv/
 ├── web/             the app: TypeScript, no framework, Vite → one classic script + CSS (~60 KB)
-│   ├── src/api/     Plex (PIN) · Jellyfin / Emby (Quick Connect / password, progress sync)
+│   ├── src/api/     Plex (PIN) · Jellyfin / Emby (Quick Connect / password) · progress sync
 │   ├── src/library.ts   merged Home rows, de-duplicated by IMDb / TMDb / TVDb ids
 │   ├── src/homeLoad.ts  loads the enabled Home rows from every server, a few rows ahead at a time
 │   ├── src/screens/     first run · Home · player · Settings
@@ -124,8 +124,9 @@ generated artwork, so web and Android screenshots compare one to one.
   episode at its resume point (or from the start); Back cancels it. Next episode: Jellyfin /
   Emby `Shows/{id}/Episodes?StartItemId=…`, Plex the season's / show's children (GETs). Movies
   have none.
-- Progress / watched sync to Jellyfin and Emby (Settings toggle, default on). Plex is no longer
-  read-only (Identify / Fix Match writes to it), but its progress / watched sync isn't turned on yet.
+- Progress / watched sync to Plex (`/:/timeline`, scrobble at 90 %), Jellyfin and Emby (Settings
+  toggle, default on; failed reports are logged, never shown), and Mark as watched / unwatched on
+  every server that has the title.
 - Settings (Android's sections, values in web storage): Servers (a tab per server: account,
   address, libraries, access badge, Show in LumenPlay, change server / sign out; sync toggle),
   Home screen (switch rows on / off, hold OK to pick a row up and move it with ▲▼, Add row with the
@@ -154,6 +155,11 @@ generated artwork, so web and Android screenshots compare one to one.
   then the rows refresh); Plex cards have no watched entry yet; Identify… · Refresh metadata ·
   Unmatch where allowed (an episode card acts on its show). A short press still opens Details (on
   key-up, as on Android). `?demo` changes the demo data only.
+- Delete… (src/deletePlan.ts, src/api/deleteMedia.ts, src/mediaDelete.ts, src/ui/deleteSheet.ts —
+  Android's core `delete/`, the same `spec/cases/delete.json`): admins only, per server; a sheet
+  listing every server's copy (none ticked, non-deletable ones greyed with the reason), a confirm
+  whose Delete must be held 2 s (remote OK, touch or mouse), per-server results. Deleted copies
+  leave Home / grids / Search / Details at once. `?demo` fakes it (nothing is sent).
 - Identify / Fix Match (src/api/match.ts, plexMatch.ts, jellyfinMatch.ts, src/matchPlan.ts,
   src/identify.ts, src/ui/identifySheet.ts — Android's MatchPlanner, the same
   `spec/cases/identify.json`): a sheet with the search field ("Title (Year)", or a pasted IMDb /

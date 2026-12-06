@@ -1,9 +1,9 @@
 /**
  * One title's playback session, without any DOM (the player screen draws; this decides): direct
  * play first, the server's HLS transcode if the TV can't open the file; the resume point; progress
- * reports to Jellyfin / Emby (start → progress every 10 s / on pause and seeks → stop, only when
- * Settings → Sync progress is on); and, when the player goes, the end of any transcode it started
- * (whatever the sync setting says). Plex: no reports yet (progress sync to Plex is off), only the transcode stop.
+ * reports to the title's server — Plex timeline, Jellyfin / Emby sessions — (start → progress every
+ * 10 s / on pause and seeks → stop, only when Settings → Sync progress is on); and, when the player
+ * goes, the end of any transcode it started (whatever the sync setting says).
  */
 import type { MediaServerApi, PlayMethod, ReportEvent, StreamOptions } from "./api/server";
 import type { MediaItem } from "./model";
@@ -21,7 +21,7 @@ export interface SessionOptions {
   /** The title's server; undefined = signed out (or the demo, which has no media). */
   api: MediaServerApi | undefined;
   engine: SessionEngine;
-  /** Settings → Sync progress (Jellyfin / Emby). */
+  /** Settings → Sync progress (every server). */
   sync: boolean;
   /** Settings → Playback: try the file itself first. */
   directPlay: boolean;

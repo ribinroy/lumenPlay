@@ -47,6 +47,7 @@ import com.ribin.lumenplay.ui.collection.collectionSubtitle
 import com.ribin.lumenplay.ui.components.CardColors
 import com.ribin.lumenplay.ui.components.ServerMark
 import com.ribin.lumenplay.ui.components.Txt
+import com.ribin.lumenplay.ui.components.MenuPlace
 import com.ribin.lumenplay.ui.components.dominantColor
 import com.ribin.lumenplay.ui.settings.Spinner
 import com.ribin.lumenplay.ui.theme.LumenColors
@@ -59,9 +60,10 @@ import com.ribin.lumenplay.ui.theme.LumenColors
  * title's Details. Data: the TV's CollectionViewModel.
  */
 @Composable
-fun PhoneCollection(vm: CollectionViewModel, onOpen: (MediaItem) -> Unit) {
+fun PhoneCollection(vm: CollectionViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem, Long) -> Unit) {
     val ui by vm.state.collectAsState()
     val dims = rememberDims()
+    val menu = rememberPhoneCardMenu()
     val grid = rememberLazyGridState()
     var tint by remember { mutableStateOf(ui.collection?.key?.let(CardColors::get) ?: LumenColors.DefaultAmbient) }
     val ambient by animateColorAsState(tint, tween(600), label = "collectionAmbient")
@@ -91,6 +93,7 @@ fun PhoneCollection(vm: CollectionViewModel, onOpen: (MediaItem) -> Unit) {
                                 t, CardStyle.PORTRAIT, cellW, cellW * 1.5f,
                                 onClick = { TitleIndex.put(t); onOpen(t.primary) },
                                 marquee = !scrolling,
+                                onLongPress = { menu.open(t) },
                             )
                         }
                         if (ui.loading && ui.titles.isEmpty()) items(cols * 2) {
@@ -104,6 +107,7 @@ fun PhoneCollection(vm: CollectionViewModel, onOpen: (MediaItem) -> Unit) {
                 }
                 if (ui.collection == null && ui.loading) Spinner(Modifier.align(Alignment.Center), size = 28.dp)
             }
+            PhoneCardMenu(menu, MenuPlace.GRID, onPlay = onPlay, onOpen = { TitleIndex.put(it); onOpen(it.primary) })
         }
     }
 }

@@ -6,7 +6,6 @@ import { homeScreen } from "../src/screens/home";
 import { menuOptions } from "../src/ui/cardMenu";
 import { HoldOk, holdOk, LONG_PRESS_MS, STALE_MS, type HoldClock } from "../src/ui/hold";
 import { installPointer } from "../src/ui/pointer";
-import { canWrite } from "../src/watched";
 
 /** A hand-driven clock: [advance] runs the timers that come due. */
 function fakeClock(): HoldClock & { advance(ms: number): void } {
@@ -130,18 +129,16 @@ const labels = (it: MediaItem, place: Parameters<typeof menuOptions>[1]) =>
   menuOptions(it, place).map((o) => (o.enabled ? "" : "(off) ") + o.label + (o.hint ? ` · ${o.hint}` : ""));
 
 describe("card menu entries per item type and server (HomeScreen.kt / BrowseScreen.kt menuFor)", () => {
-  it("Plex: no watched entry (Plex watched sync isn't on yet), no read-only hint", () => {
-    expect(canWrite("plex")).toBe(false);
-    expect(labels(item({ kind: "plex" }), "home")).toEqual(["Play", "Details"]);
+  it("Plex: Mark as watched / unwatched too (scrobble / unscrobble), no read-only hint", () => {
+    expect(labels(item({ kind: "plex" }), "home")).toEqual(["Play", "Details", "Mark as watched"]);
     expect(labels(item({ kind: "plex", positionMs: 60_000, durationMs: 600_000 }), "home"))
-      .toEqual(["Resume", "Play from start", "Details"]);
-    expect(labels(item({ kind: "plex", type: "show" }), "grid")).toEqual(["Details"]);
-    expect(labels(item({ kind: "plex", played: true }), "grid")).toEqual(["Play", "Details"]);
+      .toEqual(["Resume", "Play from start", "Details", "Mark as watched"]);
+    expect(labels(item({ kind: "plex", type: "show" }), "grid")).toEqual(["Details", "Mark as watched"]);
+    expect(labels(item({ kind: "plex", type: "show", unwatched: 0 }), "grid")).toEqual(["Details", "Mark as unwatched"]);
+    expect(labels(item({ kind: "plex", played: true }), "grid")).toEqual(["Play", "Details", "Mark as unwatched"]);
   });
 
   it("Jellyfin / Emby: Mark as watched / unwatched", () => {
-    expect(canWrite("jellyfin")).toBe(true);
-    expect(canWrite("emby")).toBe(true);
     expect(labels(item({}), "grid")).toEqual(["Play", "Details", "Mark as watched"]);
     expect(labels(item({ kind: "emby", played: true }), "grid")).toEqual(["Play", "Details", "Mark as unwatched"]);
     expect(labels(item({ type: "episode", positionMs: 5, durationMs: 10 }), "home")).toEqual(["Resume", "Play from start", "Details", "Mark as watched"]);
@@ -158,7 +155,7 @@ describe("card menu entries per item type and server (HomeScreen.kt / BrowseScre
   it("Details' episode cards: no Details entry (that is the page)", () => {
     expect(labels(item({ type: "episode" }), "episodes")).toEqual(["Play", "Mark as watched"]);
     expect(labels(item({ type: "episode", kind: "plex", positionMs: 5, durationMs: 10 }), "episodes"))
-      .toEqual(["Resume", "Play from start"]);
+      .toEqual(["Resume", "Play from start", "Mark as watched"]);
   });
 });
 
@@ -193,15 +190,15 @@ describe("card menu on screens (demo)", () => {
     await tick(LONG_PRESS_MS + 30);
     expect(root.querySelector(".cmenu")).not.toBeNull();
     expect(root.querySelector(".cmenu-titles b")?.textContent).toBe("The Glass Orchard");
-    expect(rowTexts(root)).toEqual(["Resume", "Play from start", "Details", "Identify…", "Refresh metadata", "Unmatch"]); // ?demo: may change matches
+    expect(rowTexts(root)).toEqual(["Resume", "Play from start", "Details", "Mark as watched", "Identify…", "Refresh metadata", "Unmatch", "Delete…"]); // ?demo: may change matches and delete
     expect(root.querySelector(".cmenu-row.focused")?.textContent).toBe("Resume");
     expect(root.querySelector(".home .pcard.focused")).toBeNull(); // the card settles under the scrim
     // the TV keeps repeating the held key: swallowed (no player opened)
     expect(holdOk.keyDown()).toBe("drop");
     holdOk.keyUp();
     // Up / Down stay inside
-    for (let i = 0; i < 8; i++) app.dispatch("down", false);
-    expect(root.querySelector(".cmenu-row.focused")?.textContent).toBe("Unmatch");
+    for (let i = 0; i < 9; i++) app.dispatch("down", false);
+    expect(root.querySelector(".cmenu-row.focused")?.textContent).toBe("Delete…");
     app.dispatch("back", false);
     expect(root.querySelector(".cmenu")).toBeNull();
     expect(root.querySelector(".home")).not.toBeNull(); // Back closed the menu, not Home
@@ -234,7 +231,7 @@ describe("card menu on screens (demo)", () => {
     jf.dispatchEvent(new MouseEvent("mouseup", opts));
     jf.dispatchEvent(new MouseEvent("click", { ...opts, detail: 1 }));
     expect(root.querySelector(".cmenu")).not.toBeNull();
-    expect(rowTexts(root)).toEqual(["Play", "Details", "Mark as watched", "Identify…", "Refresh metadata", "Unmatch"]);
+    expect(rowTexts(root)).toEqual(["Play", "Details", "Mark as watched", "Identify…", "Refresh metadata", "Unmatch", "Delete…"]);
     // pick Mark as watched with a pointer click on the row
     const mark = root.querySelectorAll(".cmenu-row")[2] as HTMLElement;
     await tick(450);
@@ -250,7 +247,7 @@ describe("card menu on screens (demo)", () => {
     app.dispatch("ok", false);
     await tick(LONG_PRESS_MS + 30);
     holdOk.keyUp();
-    expect(rowTexts(root)).toEqual(["Play", "Details", "Mark as unwatched", "Identify…", "Refresh metadata", "Unmatch"]);
+    expect(rowTexts(root)).toEqual(["Play", "Details", "Mark as unwatched", "Identify…", "Refresh metadata", "Unmatch", "Delete…"]);
     app.dispatch("back", false);
   });
 });

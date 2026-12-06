@@ -11,6 +11,7 @@ import com.ribin.lumenplay.core.net.Http
 import com.ribin.lumenplay.core.net.isLanHost
 import com.ribin.lumenplay.core.net.trimUrl
 import com.ribin.lumenplay.core.plex.PlexClient
+import com.ribin.lumenplay.core.plex.PlexWrites
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 
@@ -52,7 +53,7 @@ object TechLines {
 /**
  * Playback facade over both servers: load a title's playback model, find the next episode,
  * check a server conversion before starting it, and build token-free stream URLs.
- * GETs only for Plex (progress reporting to Plex is not turned on).
+ * Progress reports go to the title's own server ([reporter]: Jellyfin / Emby sessions, Plex timeline).
  */
 class PlaybackRepository(
     private val identity: ClientIdentity,
@@ -100,8 +101,13 @@ class PlaybackRepository(
             mapOf("X-Plex-Client-Profile-Extra" to PlexStreams.profileExtra(req.attempt.target))
         } else emptyMap()
 
-    fun reporter(session: ServerSession, enabled: Boolean, http: OkHttpClient = Http.client): JellyfinReporter? =
-        if (enabled && session is JellyfinSession) JellyfinReporter(identity, session, http) else null
+    /** The reports for [session] while it plays; null when [enabled] is false (sync off / no write access). */
+    fun reporter(session: ServerSession, enabled: Boolean, http: OkHttpClient = Http.client): PlaybackReporter? = when {
+        !enabled -> null
+        session is JellyfinSession -> JellyfinReporter(identity, session, http)
+        session is PlexSession -> PlexReporter(PlexWrites(identity, http), session)
+        else -> null
+    }
 
     companion object {
         /** LAN server (incl. Plex's `<private-ip>.<hash>.plex.direct` https names): no remote caps. */

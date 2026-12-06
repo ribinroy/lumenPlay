@@ -18,7 +18,7 @@ class CardMenuRulesTest {
     private fun item(s: Server, type: MediaType, pos: Long = 0L, played: Boolean = false, unwatched: Int? = null) =
         MediaItem(s, "1", type, "T", durationMs = 100_000L, resumePositionMs = pos, played = played, unwatchedCount = unwatched)
 
-    private fun ids(i: MediaItem, place: MenuPlace, canWrite: Boolean = i.server.kind != ServerKind.PLEX) =
+    private fun ids(i: MediaItem, place: MenuPlace, canWrite: Boolean = true) =
         CardMenuRules.entries(i, place, canWrite).map { it.id }
 
     @Test fun homeMovieOnJellyfin() {
@@ -30,10 +30,12 @@ class CardMenuRulesTest {
         assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS, MenuId.UNWATCHED), ids(item(jf, MediaType.MOVIE, played = true), MenuPlace.HOME))
     }
 
-    @Test fun plexHasNoWatchedEntry() {
-        // Plex watched sync is not turned on: no (disabled) "Mark as watched" either
+    @Test fun plexHasTheWatchedEntriesToo() {
+        assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS, MenuId.WATCHED), ids(item(plex, MediaType.MOVIE), MenuPlace.HOME))
+        assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS, MenuId.UNWATCHED), ids(item(plex, MediaType.EPISODE, played = true), MenuPlace.GRID))
+        assertEquals(listOf(MenuId.DETAILS, MenuId.UNWATCHED), ids(item(plex, MediaType.SERIES, unwatched = 0), MenuPlace.GRID))
+        // a server without write access: no (disabled) entry either
         assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS), ids(item(plex, MediaType.MOVIE), MenuPlace.HOME, canWrite = false))
-        assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS), ids(item(plex, MediaType.EPISODE, played = true), MenuPlace.GRID, canWrite = true))
     }
 
     @Test fun showsOnGridsDontPlayAndFollowTheirUnwatchedCount() {
@@ -70,14 +72,14 @@ class CardMenuRulesTest {
     private val fix = listOf(MenuId.IDENTIFY, MenuId.REFRESH, MenuId.UNMATCH)
 
     private fun fixIds(i: MediaItem, place: MenuPlace, canFix: Boolean = true) =
-        CardMenuRules.entries(i, place, canWrite = i.server.kind != ServerKind.PLEX, canFix = canFix).map { it.id }
+        CardMenuRules.entries(i, place, canWrite = true, canFix = canFix).map { it.id }
 
     @Test fun fixMatchEntriesForMoviesAndShowsWhenAServerAllowsIt() {
-        assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS) + fix, fixIds(item(plex, MediaType.MOVIE), MenuPlace.HOME))
+        assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS, MenuId.WATCHED) + fix, fixIds(item(plex, MediaType.MOVIE), MenuPlace.HOME))
         assertEquals(listOf(MenuId.DETAILS, MenuId.WATCHED) + fix, fixIds(item(jf, MediaType.SERIES, unwatched = 3), MenuPlace.GRID))
         assertEquals(listOf("Identify…", "Refresh metadata", "Unmatch"), CardMenuRules.FIX_MATCH.map { it.label })
         // no server lets the user change matches: hidden
-        assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS), fixIds(item(plex, MediaType.MOVIE), MenuPlace.HOME, canFix = false))
+        assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS, MenuId.WATCHED), fixIds(item(plex, MediaType.MOVIE), MenuPlace.HOME, canFix = false))
     }
 
     @Test fun noFixMatchForEpisodesSeasonsCollectionsOrDetailsEpisodeCards() {
@@ -90,5 +92,22 @@ class CardMenuRulesTest {
     @Test fun fixEntriesMapToTheirActions() {
         assertEquals(listOf(MatchAction.IDENTIFY, MatchAction.REFRESH, MatchAction.UNMATCH), fix.map { it.matchAction })
         assertEquals(null, MenuId.PLAY.matchAction)
+        assertEquals(null, MenuId.DELETE.matchAction)
+    }
+
+    private fun delIds(i: MediaItem, place: MenuPlace, canDelete: Boolean = true) =
+        CardMenuRules.entries(i, place, canWrite = false, canFix = true, canDelete = canDelete).map { it.id }
+
+    @Test fun deleteComesLastForEveryLevelWhenAllowed() {
+        assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS) + fix + MenuId.DELETE, delIds(item(plex, MediaType.MOVIE), MenuPlace.HOME))
+        assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS, MenuId.DELETE), delIds(item(plex, MediaType.EPISODE), MenuPlace.GRID))
+        assertEquals(listOf(MenuId.DETAILS, MenuId.DELETE), delIds(item(jf, MediaType.SEASON), MenuPlace.GRID))
+        // Details' own episode cards: that episode
+        assertEquals(listOf(MenuId.PLAY, MenuId.DELETE), delIds(item(plex, MediaType.EPISODE), MenuPlace.EPISODES))
+    }
+
+    @Test fun noDeleteWithoutPermissionOrForCollections() {
+        assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS) + fix, delIds(item(plex, MediaType.MOVIE), MenuPlace.HOME, canDelete = false))
+        assertEquals(listOf(MenuId.OPEN), delIds(item(jf, MediaType.COLLECTION), MenuPlace.HOME))
     }
 }

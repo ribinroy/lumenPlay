@@ -219,10 +219,11 @@ data class SignedInUser(
 ) : Serializable
 
 /**
- * Whether LumenPlay syncs progress and watched state to a server (progress reports, scrobble /
- * mark watched). OFF unless explicitly enabled; Plex progress sync is not turned on yet.
- * Playback itself only needs reads (streaming is a GET). Match fixes (`identify`) are gated
- * by the server's own admin rights, not by this.
+ * Whether a server takes LumenPlay's progress and watched-state writes (progress reports,
+ * scrobble / mark watched). Saved Plex, Jellyfin and Emby servers all do; Settings → Servers
+ * "Sync progress & watched" turns the writes on or off. Playback itself only needs reads
+ * (streaming is a GET). Match fixes (`identify`) are gated by the server's own admin rights,
+ * not by this.
  */
 data class ServerCapabilities(
     val canWrite: Boolean = false,

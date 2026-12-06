@@ -9,12 +9,18 @@
  * - mode: webOS fires `cursorStateChange` (detail.visibility) when its cursor shows / hides; any
  *   real mouse move counts as shown, any arrow key as hidden. `html.pointer-on` while shown.
  * The delta → direction mapping, the throttle and the OK de-duplication are pure (unit-tested).
+ *
+ * Browser build (mouse / trackpad, [setWebPointer]): a web page's rules instead — hover only
+ * highlights (`.hover`, drawn as `.focused`: vite.config.ts mirrors the CSS) and never focuses or
+ * selects, except on a title card (`.pcard`), whose hover still drives the hero and the ambient
+ * colour; a click selects; the wheel / trackpad scrolls the content under the pointer (the
+ * screen's [Screen.wheel]) without moving focus. The TV builds never turn this on.
  */
 import type { App } from "../app";
-import { BROWSER_BUILD } from "../buildTarget";
+import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { isMobile } from "../mobile/kit";
 import type { Action } from "../platform";
-import { Focus, noteTouch, type Dir } from "./focus";
+import { Focus, noteTouch, touchedRecently, type Dir } from "./focus";
 import { holdOk, LONG_PRESS_MS } from "./hold";
 
 /** Minimum time between two wheel steps (ms). */
@@ -50,6 +56,48 @@ export function focusableAt(target: EventTarget | null): { el: HTMLElement; focu
   if (!el || el.hasAttribute("data-disabled")) return null;
   const focus = Focus.of(el);
   return focus && focus.has(el) ? { el, focus } : null;
+}
+
+// ── browser build: web-style pointer ─────────────────────────────────────────────────────
+
+let web = false;
+
+/** Browser build (main.ts): hover highlights only, the wheel scrolls (see the header). Tests turn it on themselves. */
+export function setWebPointer(on = true): void { if (BROWSER_OR_TEST) web = on; }
+
+/** Web-style pointer rules are on (never in the TV builds). */
+export function webPointer(): boolean { return BROWSER_OR_TEST && web; }
+
+/** Whether hovering [el] focuses it under web rules: only a title card (its hero / ambient colour follow it). */
+export function hoverFocuses(el: HTMLElement): boolean { return el.classList.contains("pcard"); }
+
+let hovered: HTMLElement | null = null;
+/** Draw [el] as hovered (`.hover`), un-drawing the last one; null = none. */
+function setHover(el: HTMLElement | null): void {
+  if (hovered === el) return;
+  if (hovered) hovered.classList.remove("hover");
+  hovered = el;
+  if (el) el.classList.add("hover");
+}
+
+/** Pixels per wheel "line" / "page" (deltaMode 1 / 2: Firefox with a mouse wheel). */
+const LINE_PX = 40;
+const PAGE_PX = 800;
+
+/**
+ * A wheel event's movement in screen pixels, [dx, dy]: lines / pages converted, and Shift + a
+ * plain wheel (vertical only) read as horizontal, as browsers scroll it.
+ */
+export function wheelDelta(e: { deltaX: number; deltaY: number; deltaMode?: number; shiftKey?: boolean }): [number, number] {
+  const k = e.deltaMode === 1 ? LINE_PX : e.deltaMode === 2 ? PAGE_PX : 1;
+  let dx = e.deltaX * k, dy = e.deltaY * k;
+  if (e.shiftKey && dx === 0) { dx = dy; dy = 0; }
+  return [dx, dy];
+}
+
+/** A scroll offset moved by [delta], kept within [0, max]. */
+export function scrolledBy(pos: number, delta: number, max: number): number {
+  return Math.max(0, Math.min(Math.max(0, max), pos + delta));
 }
 
 let visible = false;
@@ -101,8 +149,16 @@ export function installPointer(app: App, doc: Document = document): void {
     const now = Date.now();
     if (throttleOk(lastMoveHook, now, 100)) { lastMoveHook = now; app.pointerMoved(e.target instanceof Element ? e.target : null, e); }
     const hit = focusableAt(e.target);
+    if (BROWSER_OR_TEST && web) {
+      // web rules: hover only highlights; a title card still takes focus (hero, ambient colour)
+      if (touchedRecently()) return; // a touch's emulated mouse move: no hover look left behind
+      const card = !!hit && hoverFocuses(hit.el);
+      setHover(hit && !card ? hit.el : null);
+      if (!card) return;
+    }
     if (hit && hit.focus.element !== hit.el) hit.focus.set(hit.el, true);
   });
+  if (BROWSER_OR_TEST) doc.addEventListener("mouseleave", () => setHover(null));
 
   // long click: mousedown → 450 ms → still down = long press; mouseup sooner = a normal click
   let longTimer: ReturnType<typeof setTimeout> | null = null;
@@ -141,6 +197,13 @@ export function installPointer(app: App, doc: Document = document): void {
   doc.addEventListener("wheel", (e: WheelEvent) => {
     if (BROWSER_BUILD && isMobile()) return; // mobile mode: rails and pages scroll natively
     e.preventDefault();
+    if (BROWSER_OR_TEST && web) {
+      // web rules: the content under the pointer scrolls by the gesture; focus stays. Screens
+      // without their own scrolling (pickers, the player) keep the step-per-notch below.
+      const [dx, dy] = wheelDelta(e);
+      setHover(null); // the content moves under the pointer: the next real move draws the hover again
+      if (app.wheel(dx, dy, e.target instanceof Element ? e.target : null)) return;
+    }
     if (doc.activeElement instanceof HTMLInputElement) return;
     const dir = wheelDir(e.deltaX, e.deltaY);
     const now = Date.now();

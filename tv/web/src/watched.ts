@@ -1,26 +1,34 @@
 /**
- * The card menu's Mark as watched / unwatched: Jellyfin / Emby only (POST / DELETE
- * /Users/{uid}/PlayedItems/{id}). Plex watched / progress sync isn't turned on yet (a separate
- * decision: /:/scrobble, /:/timeline), so Plex has no Mark as watched. In
- * demo mode only the in-memory demo data changes.
+ * The card menu's Mark as watched / unwatched (Android's WatchedWrites): Plex /:/scrobble ·
+ * /:/unscrobble, Jellyfin / Emby POST / DELETE /Users/{uid}/PlayedItems/{id} — on EVERY server
+ * that has the title (identify.copiesOf, the lookup Identify uses), as Android does. In demo
+ * mode only the in-memory demo data changes.
  */
 import { JellyfinApi } from "./api/jellyfin";
+import { PlexApi } from "./api/plex";
 import type { App } from "./app";
 import { demoSetWatched } from "./demo";
-import type { MediaItem, ServerKind } from "./model";
+import { copiesOf } from "./identify";
+import type { MediaItem } from "./model";
+import type { ServerConfig } from "./store";
+import { serverOf } from "./titleIdentity";
 
-/** Servers whose watched state the app writes: Jellyfin / Emby (Plex watched sync isn't on yet). */
-export function canWrite(kind: ServerKind): boolean { return kind !== "plex"; }
+const cfgServer = (c: ServerConfig) => `${c.kind}:${c.kind === "plex" ? c.machineId : c.serverId}`;
 
-/** Write [played] for [item] to its server. True = done (the caller refreshes its rows). */
+/**
+ * Write [played] for [item] to every server that has the title. True = every server took it
+ * (the caller refreshes its rows); false = at least one refused (the others still changed).
+ */
 export async function setWatched(app: App, item: MediaItem, played: boolean): Promise<boolean> {
-  if (!canWrite(item.kind)) return false;
-  if (app.demo) { demoSetWatched(item, played); return true; }
-  const apis = app.apis().filter((a): a is JellyfinApi => a instanceof JellyfinApi && a.kind === item.kind);
-  const api = apis.filter((a) => a.cfg.serverId === item.serverId)[0] ?? apis[0];
-  if (!api) return false;
-  try {
-    await api.setPlayed(item.id, played);
-    return true;
-  } catch { return false; }
+  const copies = await copiesOf(app, item).catch(() => [item]);
+  if (app.demo) { copies.forEach((c) => demoSetWatched(c, played)); return true; }
+  const apis = app.apis();
+  const results = await Promise.all(copies.map(async (c) => {
+    const api = apis.filter((a) => cfgServer(a.cfg as ServerConfig) === serverOf(c))[0];
+    try {
+      if (api instanceof PlexApi || api instanceof JellyfinApi) { await api.setPlayed(c.id, played); return true; }
+    } catch { /* refused: reported below */ }
+    return false;
+  }));
+  return results.length > 0 && results.every((ok) => ok);
 }

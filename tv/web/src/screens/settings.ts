@@ -28,7 +28,8 @@ import { headerLogo } from "../ui/chrome";
 import { append, h, logoMark, markTile, serverGlyph } from "../ui/dom";
 import { Focus } from "../ui/focus";
 import { holdOk } from "../ui/hold";
-import { focusableAt } from "../ui/pointer";
+import { focusableAt, scrolledBy } from "../ui/pointer";
+import { wheelMove } from "../ui/wheel";
 import { fieldsSheet, glassRow, optionSheet, pillButton, sideSheet, type Sheet } from "../ui/sheet";
 import { builtInKey, OpenSubtitlesClient, openSubtitlesKey, type OsAccount } from "../opensubtitles";
 import { welcomeScreen } from "./onboarding";
@@ -518,7 +519,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
       info("Libraries", !hl || hl.checking ? null : hl.libraries != null ? `${hl.libraries} ${hl.libraries === 1 ? "library" : "libraries"}` : "Unavailable"));
     const sync = settings().syncProgress;
     card.appendChild(h("div", { class: "srv-access" }, h("span", { class: "srv-info-label", text: "Access" }),
-      k === "plex" ? badge("Progress not synced", "muted") : sync ? badge("Progress syncs", "on") : badge("Sync off", "muted")));
+      sync ? badge("Progress syncs", "on") : badge("Sync off", "muted")));
     const hidden = settings().hidden ?? [];
     const shown = hidden.indexOf(k) < 0;
     const others = servers().filter((s) => s.kind !== k && hidden.indexOf(s.kind) < 0).length;
@@ -532,9 +533,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
       render(0, "show", true);
     });
     card.appendChild(show);
-    card.appendChild(h("div", { class: "srv-note2", text: k === "plex"
-      ? "LumenPlay reads this library and its resume points but never writes to it — progress and “watched” stay as Plex has them."
-      : sync ? `Playback progress and watched state sync back to ${KIND_LABEL[k]} as you watch.` : `Progress sync is off — ${KIND_LABEL[k]} keeps its own resume points.` }));
+    card.appendChild(h("div", { class: "srv-note2", text: sync ? `Playback progress and watched state sync back to ${KIND_LABEL[k]} as you watch.` : `Progress sync is off — ${KIND_LABEL[k]} keeps its own resume points.` }));
     card.appendChild(h("div", { class: "grow" }));
     const change = pillButton("Change server", "actions");
     const outId = "signout";
@@ -864,6 +863,15 @@ export function settingsScreen(app: App, initial?: string): Screen {
       render(0, focus.element.getAttribute("data-row"), true);
     },
     destroy() { holdOk.cancel(); },
+    // browser, wheel / trackpad: the section's page scrolls (nothing else does); focus stays
+    wheel(_dx: number, dy: number, target: Element | null) {
+      if (sheet || (BROWSER_BUILD && isMobile())) return false; // a picker steps; mobile scrolls natively
+      if (!page || !target || !page.viewport.contains(target)) return true;
+      const max = page.scroller.offsetHeight - page.viewport.clientHeight;
+      const y = scrolledBy(page.scroll, dy, max);
+      if (y !== page.scroll) { page.scroll = y; page.scroller.classList.remove("instant"); wheelMove(page.scroller, `translate3d(0, ${-Math.round(y)}px, 0)`); }
+      return true;
+    },
     pointerClick(target: Element) {
       if (sheet) return false;
       if (BROWSER_BUILD && isMobile()) {

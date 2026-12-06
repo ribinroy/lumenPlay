@@ -4,7 +4,6 @@ import com.ribin.lumenplay.core.emby.EmbyAuth
 import com.ribin.lumenplay.core.jellyfin.JellyfinAuth
 import com.ribin.lumenplay.core.model.JellyfinSession
 import com.ribin.lumenplay.core.model.Server
-import com.ribin.lumenplay.core.model.ServerCapabilities
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.core.net.isLanHost
@@ -30,7 +29,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  * use ONE visual pattern: [optional server step] → code tiles → "Waiting for approval…" +
  * expiry → success ("Signed in as …"). All network work runs off the main thread (the :core
  * calls switch to IO). Plex: only plex.tv (PIN, resources, account) + a GET /identity probe;
- * the server is saved with progress sync off.
+ * progress / watched then sync to it like the other servers (Settings → Servers decides).
  */
 
 /** State of one sign-in pane. */
@@ -120,7 +119,6 @@ class PlexConnect(private val graph: AppGraph, private val scope: CoroutineScope
             machineId = choice.id.orEmpty(),
             serverName = choice.name,
             user = user,
-            capabilities = ServerCapabilities.READ_ONLY,
         )
         val libs = graph.plexClient().libraries(config.toSession()).getOrNull()?.size
         graph.serverStore.savePlex(config)

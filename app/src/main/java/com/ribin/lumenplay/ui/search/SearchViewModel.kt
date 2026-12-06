@@ -13,6 +13,7 @@ import com.ribin.lumenplay.core.library.LibrarySource
 import com.ribin.lumenplay.core.library.PersonResult
 import com.ribin.lumenplay.core.library.SearchGroups
 import com.ribin.lumenplay.core.library.SearchRepository
+import com.ribin.lumenplay.core.delete.DeleteEdit
 import com.ribin.lumenplay.core.library.WatchedEdit
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.SignedInUser
@@ -89,9 +90,18 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                 cache.snapshot().forEach { (k, v) -> val u = WatchedEdit.apply(c, v); if (u !== v) cache.put(k, u) }
             }
         }
+        // copies deleted (Delete…): they leave the results (and cached answers) at once
+        viewModelScope.launch {
+            graph.mediaDeletes.changes.collect { d ->
+                _state.update {
+                    it.copy(results = DeleteEdit.apply(d, it.results), personResults = it.personResults?.let { g -> DeleteEdit.apply(d, g) })
+                }
+                cache.snapshot().forEach { (k, v) -> val u = DeleteEdit.apply(d, v); if (u !== v) cache.put(k, u) }
+            }
+        }
     }
 
-    /** Card menu "Mark as watched / unwatched" (Jellyfin / Emby); [onFailed] = the server refused it. */
+    /** Card menu "Mark as watched / unwatched" (every server that has the title); [onFailed] = the server refused it. */
     fun setWatched(item: MediaItem, played: Boolean, onFailed: () -> Unit) =
         graph.watched.request(item, played, onFailed)
 

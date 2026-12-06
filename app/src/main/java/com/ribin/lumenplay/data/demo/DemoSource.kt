@@ -104,7 +104,6 @@ internal class DemoSource(
 
     /** Demo "Mark as watched / unwatched": only the in-memory marks change ([DemoWatched]). */
     override suspend fun setPlayed(item: MediaItem, played: Boolean): Result<Unit> {
-        if (server.kind == ServerKind.PLEX) return super.setPlayed(item, played)
         delay(120L)
         DemoWatched.set(item, played)
         return Result.success(Unit)

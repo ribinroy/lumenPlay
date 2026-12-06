@@ -24,12 +24,15 @@ import { clear, h, serverGlyph } from "../ui/dom";
 import { openCardMenu, type CardMenu } from "../ui/cardMenu";
 import { Focus } from "../ui/focus";
 import { holdOk } from "../ui/hold";
+import { scrolledBy, webPointer } from "../ui/pointer";
+import { horizontal, wheelMove } from "../ui/wheel";
 import { optionSheet, type OptionSheet } from "../ui/optionSheet";
 import { detailsScreen } from "./details";
 import { card, cardArt, cardScale, demoReady, demoUsers, detailsContent, dominantColor } from "./home";
 import { playItem } from "./playItem";
 import { openTab } from "./tabs";
 import { onLibraryChanged } from "../libraryEvents";
+import { hideDeleted } from "../mediaDelete";
 
 const EDGE = 96;
 const INITIAL = 54;
@@ -125,6 +128,8 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
   let focusedIndex = 0;
   let hasFocused = false;
   let activeRow = 0;
+  /** Browser build: the grid's wheel scroll offset (null = resting on [activeRow]; see wheelGrid). */
+  let gridY: number | null = null;
   const revealed: Record<number, true> = {};
   let sheet: OptionSheet | null = null;
   let lastChip: string | null = null;
@@ -174,7 +179,8 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
     hasFocused = true;
     const row = Math.floor(i / cols);
     // the pointer keeps a fully visible card where it is; the remote slides its row to the anchor
-    if (!fromPointer || !fullyVisible(f)) scrollToRow(row);
+    // (browser, mouse / trackpad: a hover or click never moves the grid; the wheel scrolls it)
+    if (!fromPointer || (!webPointer() && !fullyVisible(f))) scrollToRow(row);
     const item = cells.get(i)?.item;
     if (!item) return;
     const now = Date.now();
@@ -198,10 +204,27 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
   }
 
   function scrollToRow(row: number): void {
-    if (row === activeRow && inner.style.transform) return;
+    if (row === activeRow && inner.style.transform && gridY === null) return;
+    gridY = null;
     activeRow = row;
     inner.style.transform = `translate3d(0, ${-row * pitch}px, 0)`;
     syncWindow();
+  }
+
+  /**
+   * Browser build, wheel / trackpad: the grid scrolls freely ([gridY], null = resting on
+   * [activeRow] as the remote leaves it); the window of cards in the DOM follows the first row
+   * in view, and the next page loads as the end comes near. Focus stays.
+   */
+  function wheelGrid(dy: number): void {
+    const rows = Math.ceil(titles.length / cols);
+    if (!rows) return;
+    const y = scrolledBy(gridY ?? activeRow * pitch, dy, (rows - 1) * pitch);
+    gridY = y;
+    const r = Math.floor(y / pitch);
+    if (r !== activeRow) { activeRow = r; syncWindow(); }
+    wheelMove(inner, `translate3d(0, ${-y}px, 0)`);
+    if (!exhausted && (r + 4) * cols >= titles.length - PREFETCH_AHEAD) void loadMore(PAGE);
   }
 
   // ── details block (DetailsBlock: cross-fade + 12 dp slide; the summary when no poster has focus) ──
@@ -352,7 +375,7 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
     pager = p;
     loadingMore = false;
     if (reset) { focusedIndex = 0; generation++; if (BROWSER_BUILD && mg) el.scrollTop = 0; }
-    titles = p.titles;
+    titles = hideDeleted(p.titles);
     exhausted = p.exhausted;
     loading = !titles.length && !exhausted;
     offline = false;
@@ -373,7 +396,7 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
     loadingMore = false;
     const wasEmpty = !titles.length;
     const changed = p.revision !== rev;
-    titles = list;
+    titles = hideDeleted(list);
     exhausted = p.exhausted;
     loading = false;
     offline = !list.length && p.failedStreams.length > 0;
@@ -395,6 +418,7 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
     clear(inner);
     if (BROWSER_BUILD) relayout();
     activeRow = BROWSER_BUILD && mg ? firstRow() : Math.floor(focusedIndex / cols);
+    gridY = null;
     inner.style.transition = "none";
     inner.style.transform = `translate3d(0, ${-activeRow * pitch}px, 0)`;
     void inner.offsetWidth;
@@ -472,7 +496,7 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
     const idx = Math.max(0, Math.min(i, titles.length - 1));
     if (!titles.length) return;
     const row = Math.floor(idx / cols);
-    if ((!(BROWSER_BUILD && mg) && Math.abs(row - activeRow) > 2) || !cells.get(idx)) { activeRow = row; inner.style.transform = `translate3d(0, ${-row * pitch}px, 0)`; syncWindow(); }
+    if ((!(BROWSER_BUILD && mg) && Math.abs(row - activeRow) > 2) || !cells.get(idx)) { activeRow = row; gridY = null; inner.style.transform = `translate3d(0, ${-row * pitch}px, 0)`; syncWindow(); }
     const c = cells.get(idx);
     if (c) focus.set(c.el);
   }
@@ -567,13 +591,21 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
       changed: (updated) => {
         if (!alive) return;
         // the grid's copy takes the new state (and the cached pager keeps it for re-opening)
-        if (pager) { pager.update(updated.key, (it) => asWatched(it, !!updated.played)); titles = pager.titles; }
+        if (pager) { pager.update(updated.key, (it) => asWatched(it, !!updated.played)); titles = hideDeleted(pager.titles); }
         syncWindow(true);
         const now = titles[focusedIndex];
         if (now && now.key === shownKey) { shownKey = null; showDetails(now, [0, 0]); }
       },
       // Identify / Refresh / Unmatch: the grid loads again (the cached pagers were dropped)
       matched: () => { if (alive) apply(false); },
+      // Delete…: the deleted copies leave the grid at once (and stay out of later pages)
+      deleted: () => {
+        if (!alive) return;
+        titles = hideDeleted(titles);
+        focusedIndex = Math.min(focusedIndex, Math.max(0, titles.length - 1));
+        renderGrid();
+        refreshSummary();
+      },
       closed: () => { menu = null; },
     });
     return true;
@@ -590,9 +622,16 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
       if (BROWSER_BUILD && mg) el.scrollTop = pageY;
       if (hasFocused && titles.length) focusCell(focusedIndex);
     },
+    wheel(dx: number, dy: number) {
+      if (sheet || menu || (BROWSER_BUILD && mg)) return false; // a sheet / the menu steps; mobile scrolls natively
+      if (!horizontal(dx, dy)) wheelGrid(dy); // anywhere on the page, as a web page scrolls
+      return true;
+    },
     action(a: Action, repeat: boolean) {
       if (sheet) return sheet.action(a);
       if (menu) return menu.action(a, repeat);
+      // browser: the wheel scrolled the focused card out of the DOM window — a key brings it back
+      if (gridY !== null && !focus.element && hasFocused && titles.length && a !== "back") { focusCell(focusedIndex); return true; }
       const cur = focus.element;
       if (cur) navAuto = false;
       if (cur && nav.pills.has(cur)) {

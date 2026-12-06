@@ -132,6 +132,28 @@ export async function resolveMatchTargets(app: App, title: MediaItem): Promise<M
   }
 }
 
+/**
+ * [item] (a movie, show or episode) on every server that has it, one copy per server, its own
+ * first — what Mark as watched / unwatched acts on (HomeRepository.copiesOf). The card's copies
+ * are read again and the other servers asked for the same ids, as for Identify; the card's own
+ * copies when the servers don't answer.
+ */
+export async function copiesOf(app: App, item: MediaItem): Promise<MediaItem[]> {
+  const own = [item].concat((item.versions ?? []).filter((v) => v.type === item.type && serverOf(v) !== serverOf(item)));
+  const onePerServer = (list: MediaItem[]) => list.filter((x, i) => list.map(serverOf).indexOf(serverOf(x)) === i);
+  if (app.demo) {
+    const lib = (["plex", "jellyfin"] as const).map((k) => demoLibrary(k)).reduce((a, l) => a.concat(l.movies, l.shows), [] as MediaItem[]);
+    return onePerServer(own.concat(lib.filter((x) => x.type === item.type && own.some((b) => sameTitle(b, x)))));
+  }
+  try {
+    const { fresh, found } = await copiesEverywhere(app, own);
+    const base = own.map((t) => fresh.filter((x) => serverOf(x) === serverOf(t))[0] ?? t);
+    return onePerServer(base.concat(found.filter((x) => x.type === item.type && base.some((b) => idsMatch(b, x)))));
+  } catch {
+    return onePerServer(own);
+  }
+}
+
 /** Demo: the same title on the other fictional server (by id, else by title + year). */
 function demoMatchTargets(own: MediaItem[]): MediaItem[] {
   const all = (["plex", "jellyfin"] as const).map((k) => demoLibrary(k)).reduce((a, l) => a.concat(l.movies, l.shows), [] as MediaItem[]);

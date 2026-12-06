@@ -89,7 +89,8 @@ object Prefs {
         "servers.jellyfin_connection",
         ConnectionPolicy.entries - ConnectionPolicy.ALLOW_RELAY, // no relay service for Jellyfin
     ) { it.servers.jellyfinConnection }
-    val JELLYFIN_REPORT_PROGRESS = BoolPref("servers.jellyfin_report_progress") { it.servers.jellyfinReportProgress }
+    // (the key predates Plex sync: kept so the saved choice carries over)
+    val REPORT_PROGRESS = BoolPref("servers.jellyfin_report_progress") { it.servers.reportProgress }
     val PREFERRED_SOURCE = ChoicePref("servers.preferred_source", PreferredSource.entries) { it.servers.preferredSource }
 
     val ALL: List<Pref<*>> = listOf(
@@ -103,7 +104,7 @@ object Prefs {
         SHOW_CLOCK, CLOCK, LIGHTWEIGHT, SCREENSAVER,
         NEXT_UP_DAYS, NEXT_UP_REWATCH, HIDE_WATCHED, WATCHED_ANYWHERE, PROFILE_ON_LAUNCH,
         NAV_SOUND, NAV_VOLUME,
-        PLEX_CONNECTION, JELLYFIN_CONNECTION, JELLYFIN_REPORT_PROGRESS, PREFERRED_SOURCE,
+        PLEX_CONNECTION, JELLYFIN_CONNECTION, REPORT_PROGRESS, PREFERRED_SOURCE,
     )
 }
 
@@ -188,7 +189,7 @@ object SettingsCodec {
             servers = ServerSettings(
                 plexConnection = PLEX_CONNECTION.read(p),
                 jellyfinConnection = JELLYFIN_CONNECTION.read(p),
-                jellyfinReportProgress = JELLYFIN_REPORT_PROGRESS.read(p),
+                reportProgress = REPORT_PROGRESS.read(p),
                 preferredSource = PREFERRED_SOURCE.read(p),
             ),
         )

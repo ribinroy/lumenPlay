@@ -10,7 +10,6 @@ import com.ribin.lumenplay.core.model.MediaVersion
 import com.ribin.lumenplay.core.model.Person
 import com.ribin.lumenplay.core.model.PersonKind
 import com.ribin.lumenplay.core.model.Server
-import com.ribin.lumenplay.core.model.ServerCapabilities
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.core.store.JellyfinConfig
@@ -33,7 +32,7 @@ internal object DemoCatalog {
     val servers = StoredServers(
         plex = PlexConfig(
             baseUrl = "http://$HOST:32400", token = TOKEN, machineId = plexServer.id, serverName = plexServer.name,
-            user = SignedInUser("Alex"), capabilities = ServerCapabilities.READ_ONLY,
+            user = SignedInUser("Alex"),
         ),
         jellyfin = JellyfinConfig(
             baseUrl = "http://$HOST:8096", token = TOKEN, userId = "demo-user", userName = "Alex",

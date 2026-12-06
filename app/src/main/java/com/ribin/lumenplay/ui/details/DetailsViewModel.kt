@@ -11,6 +11,7 @@ import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.playback.VersionRanking
 import com.ribin.lumenplay.core.resume.CrossResume
 import com.ribin.lumenplay.core.resume.ResumeBook
+import com.ribin.lumenplay.core.delete.DeleteEdit
 import com.ribin.lumenplay.data.MatchChange
 import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.core.library.MergedTitle
@@ -56,6 +57,8 @@ data class DetailsUiState(
     val episodesElsewhere: List<MediaItem> = emptyList(),
     /** Per episode key: where it is watched (episode tiles' badge marks). */
     val episodeWatchedOn: Map<String, List<ServerKind>> = emptyMap(),
+    /** Every copy of the title was deleted (Details closes once the result is read). */
+    val gone: Boolean = false,
 ) {
     val item: MediaItem? get() = versions.getOrNull(selected) ?: versions.firstOrNull()
 
@@ -95,6 +98,11 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
         }
         viewModelScope.launch { load() }
         graph.matchFixes.prime()
+        graph.mediaDeletes.prime()
+        // copies deleted here or from a card menu: they leave the page at once
+        viewModelScope.launch {
+            graph.mediaDeletes.changes.collect { d -> _state.update { DetailsDeletes.apply(it, d) } }
+        }
         // a match fixed here or from a card menu: re-read the title and find its copies afresh
         viewModelScope.launch {
             graph.matchFixes.changes.collect { c ->
@@ -116,7 +124,7 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
         }
     }
 
-    /** Card menu "Mark as watched / unwatched" (Jellyfin / Emby); [onFailed] = the server refused it. */
+    /** Card menu "Mark as watched / unwatched" (every server that has the title); [onFailed] = the server refused it. */
     fun setWatched(item: MediaItem, played: Boolean, onFailed: () -> Unit) = graph.watched.request(item, played, onFailed)
 
     /** Server data with LumenPlay's local resume memory applied (Play → Resume at the newer position). */
@@ -171,7 +179,7 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
             }
         }.awaitAll()
         _state.update { s ->
-            val all = listOf(primary) + others
+            val all = graph.mediaDeletes.gone.value.let { d -> (listOf(primary) + others).filterNot { DeleteEdit.gone(d, it) } }.ifEmpty { listOf(primary) }
             val keep = userPickedKey?.let { k -> all.indexOfFirst { it.key == k }.takeIf { it >= 0 } }
             s.copy(versions = all, selected = keep ?: defaultIndex(all))
         }
@@ -197,7 +205,7 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
             .filter { it.type == MediaType.EPISODE }
             .sortedBy { it.episodeNumber ?: Int.MAX_VALUE }
             .map { e -> e.copy(poster = item.poster ?: e.poster, seriesTitle = e.seriesTitle ?: item.seriesTitle ?: item.title.takeIf { item.type == MediaType.SERIES }) }
-        _state.update { it.copy(episodes = eps, seasonLabel = label) }
+        _state.update { it.copy(episodes = eps.filterNot { e -> DeleteEdit.gone(graph.mediaDeletes.gone.value, e) }, seasonLabel = label) }
         if (graph.settingsStore.state.value.home.watchedAnywhere) {
             val season = eps.firstOrNull()?.seasonNumber ?: item.seasonNumber
             if (season != null) loadEpisodesElsewhere(item, season)

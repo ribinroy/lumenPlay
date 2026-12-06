@@ -197,12 +197,12 @@ fun ServersSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
                 when (tab) {
                     ServerKind.PLEX -> ServerCard(Modifier) {
                         val entry = Modifier.focusKey(vm, SettingsSection.SERVERS, KEY_PLEX)
-                        PlexCard(s.plex, health[ServerKind.PLEX], plexState, vm, entry, { if (it) vm.lastFocusedKey[SettingsSection.SERVERS] = KEY_PLEX }, openSheet)
+                        PlexCard(s.plex, health[ServerKind.PLEX], plexState, settings.value.servers.reportProgress, vm, entry, { if (it) vm.lastFocusedKey[SettingsSection.SERVERS] = KEY_PLEX }, openSheet)
                     }
                     ServerKind.JELLYFIN -> ServerCard(Modifier) {
                         JellyfinCard(
                             s.jellyfin, health[ServerKind.JELLYFIN], jfState, discovery, changingJf,
-                            reportProgress = settings.value.servers.jellyfinReportProgress,
+                            reportProgress = settings.value.servers.reportProgress,
                             vm = vm, entryMod = Modifier.focusKey(vm, SettingsSection.SERVERS, KEY_JF),
                             onFocus = { if (it) vm.lastFocusedKey[SettingsSection.SERVERS] = KEY_JF }, openSheet = openSheet,
                             onChange = { changingJf = true; vm.jellyfinConnect.discover() },
@@ -210,7 +210,7 @@ fun ServersSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
                         )
                     }
                     ServerKind.EMBY -> ServerCard(Modifier) {
-                        EmbyCard(s.emby, health[ServerKind.EMBY], settings.value.servers.jellyfinReportProgress, vm, openSheet)
+                        EmbyCard(s.emby, health[ServerKind.EMBY], settings.value.servers.reportProgress, vm, openSheet)
                     }
                 }
             }
@@ -352,6 +352,7 @@ private fun ColumnScope.PlexCard(
     config: PlexConfig?,
     health: ServerHealth?,
     state: CodeState,
+    reportProgress: Boolean,
     vm: SettingsViewModel,
     entryMod: Modifier,
     onFocus: (Boolean) -> Unit,
@@ -378,8 +379,12 @@ private fun ColumnScope.PlexCard(
                 mode == "connected" && config != null -> ConnectedBody(
                     kind = ServerKind.PLEX, user = config.user, server = config.toSession().server,
                     signedVia = "plex.tv", serverName = config.serverName, url = config.baseUrl, health = health,
-                    access = { Badge("Sync off", LumenColors.Muted) },
-                    note = "Progress sync to Plex isn't turned on yet — Plex keeps its own resume points.",
+                    access = {
+                        if (reportProgress) Badge("Progress syncs", LumenColors.On)
+                        else Badge("Sync off", LumenColors.Muted)
+                    },
+                    note = if (reportProgress) "Playback progress and watched state sync back to Plex as you watch."
+                    else "Progress sync is off — Plex keeps its own resume points.",
                     visibility = vm.visibility(ServerKind.PLEX),
                     entryMod = entryMod, onFocus = onFocus,
                     onChange = { vm.plexConnect.changeServer() },

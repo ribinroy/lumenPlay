@@ -71,9 +71,9 @@ import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.ui.components.CardColors
 import com.ribin.lumenplay.ui.components.Format
 import com.ribin.lumenplay.ui.components.HeaderUser
+import com.ribin.lumenplay.ui.components.MenuPlace
 import com.ribin.lumenplay.ui.components.NavTab
 import com.ribin.lumenplay.ui.components.ProgressBar
-import com.ribin.lumenplay.ui.components.ServerMark
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.components.dominantColor
 import com.ribin.lumenplay.ui.home.HomeViewModel
@@ -102,6 +102,8 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
     val selected: MergedTitle? = all.firstOrNull { it.key == selRow }?.items?.firstOrNull { it.key == selKey }
         ?: all.firstOrNull()?.items?.firstOrNull()
     var tint by remember { mutableStateOf(LumenColors.DefaultAmbient) }
+    // long-press on a card: the TV card menu as a sheet
+    val menu = rememberPhoneCardMenu()
 
     val amb = rememberBackdrop()
     val page = rememberBackdrop()
@@ -144,7 +146,7 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
                         }
                         items(rows, key = { it.key }) { row ->
                             if (row.key in ui.pending) SkeletonRail(row, dims)
-                            else Rail(row, dims, selectedKey = selected?.key.takeIf { row.key == (selRow ?: all.firstOrNull()?.key) }) { t ->
+                            else Rail(row, dims, selectedKey = selected?.key.takeIf { row.key == (selRow ?: all.firstOrNull()?.key) }, onLongPress = menu::open) { t ->
                                 if (selected?.key == t.key && (selRow ?: all.firstOrNull()?.key) == row.key) onOpen(t.primary)
                                 else { selRow = row.key; selKey = t.key }
                             }
@@ -153,6 +155,7 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
                 }
             }
             TopBar(ui.users)
+            PhoneCardMenu(menu, MenuPlace.HOME, onPlay = onPlay, onOpen = { onOpen(it.primary) })
         }
     }
 }
@@ -173,16 +176,8 @@ private fun DetailsBlock(t: MergedTitle, dims: Dims, onTint: (Color) -> Unit) {
             Txt(i.server.kind.label().uppercase(), PT.Source)
             Format.chips(i.versions.firstOrNull()).forEach { PhoneChip(it) }
             t.alsoOnKinds.firstOrNull()?.let { other ->
-                // narrow phones (360 dp): "also on …" gives way first (ellipsized); source + chips stay whole
-                Row(
-                    Modifier.weight(1f, fill = false).padding(start = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Txt("also on", PT.Small.copy(color = LumenColors.Muted), Modifier.weight(1f, fill = false))
-                    ServerMark(other, size = 12.dp)
-                    Txt(other.label(), PT.Small.copy(color = LumenColors.Muted))
-                }
+                // narrow phones: "also on" is dropped first, then the server too; source + chips stay whole
+                PhoneAlsoOn(other, Modifier.weight(1f, fill = false).padding(start = 4.dp))
             }
         }
         Txt(Format.cardTitle(i), if (dims.tablet) PT.HeroTitle.copy(fontSize = PT.H1.fontSize * 1.25f) else PT.HeroTitle, Modifier.padding(top = 4.dp))
@@ -210,7 +205,7 @@ private fun RowHead(row: HomeRow, dims: Dims) {
 /** A rail of TV cards; flings settle on a card edge. [selectedKey] wears the TV focus look. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Rail(row: HomeRow, dims: Dims, selectedKey: String?, onTap: (MergedTitle) -> Unit) {
+private fun Rail(row: HomeRow, dims: Dims, selectedKey: String?, onLongPress: (MergedTitle) -> Unit, onTap: (MergedTitle) -> Unit) {
     val state = rememberLazyListState()
     val land = row.style == CardStyle.LANDSCAPE
     Column {
@@ -226,6 +221,7 @@ private fun Rail(row: HomeRow, dims: Dims, selectedKey: String?, onTap: (MergedT
                 PhoneCard(
                     t, row.style, if (land) dims.landW else dims.posterW, if (land) dims.landH else dims.posterH,
                     onClick = { onTap(t) }, selected = t.key == selectedKey, marquee = t.key == selectedKey,
+                    onLongPress = { onLongPress(t) },
                 )
             }
         }

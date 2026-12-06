@@ -41,7 +41,7 @@ class EmbyTest {
         val all = StoredServers(PlexConfig("http://p:32400", "P", "m", "Den"), JellyfinConfig("http://j:8096", "J", "u", "T", "s", "Thia")).with(emby)
         assertEquals(listOf(ServerKind.PLEX, ServerKind.JELLYFIN, ServerKind.EMBY), all.configs.map { it.kind })
         assertEquals(emby, all.emby)
-        assertEquals(listOf(ServerKind.JELLYFIN, ServerKind.EMBY), all.writable.map { it.kind })
+        assertEquals(listOf(ServerKind.PLEX, ServerKind.JELLYFIN, ServerKind.EMBY), all.writable.map { it.kind })
         assertTrue(all.canHide(ServerKind.EMBY))
     }
 }

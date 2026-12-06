@@ -68,12 +68,30 @@ class WatchedWriteTest {
         assertEquals("/Users/u-emby/PlayedItems/m1", req.requestUrl!!.encodedPath)
     }
 
+    @Test fun plexScrobblesThroughItsSource() = runTest {
+        repeat(2) { server.enqueue(MockResponse()) }
+        val src = PlexLibrarySource(Fixtures.plexSession(base), ServerCapabilities(canWrite = true), PlexClient(Fixtures.IDENTITY))
+        src.setPlayed(movie(Fixtures.PLEX, "101"), played = true).getOrThrow()
+        src.setPlayed(MediaItem(Fixtures.PLEX, "55", MediaType.SERIES, "Show"), played = false).getOrThrow()
+        val watched = server.takeRequest()
+        assertEquals("GET", watched.method)
+        assertEquals("/:/scrobble", watched.requestUrl!!.encodedPath)
+        assertEquals("101", watched.requestUrl!!.queryParameter("key"))
+        assertEquals("com.plexapp.plugins.library", watched.requestUrl!!.queryParameter("identifier"))
+        assertEquals(TOKEN, watched.getHeader("X-Plex-Token"))
+        assertFalse(watched.path!!.contains(TOKEN))
+        val unwatched = server.takeRequest()
+        assertEquals("/:/unscrobble", unwatched.requestUrl!!.encodedPath)
+        assertEquals("55", unwatched.requestUrl!!.queryParameter("key"))
+    }
+
     @Test fun readOnlyServersSendNothing() = runTest {
         val jf = JellyfinLibrarySource(Fixtures.jellyfinSession(base), ServerCapabilities.READ_ONLY, JellyfinClient(Fixtures.IDENTITY))
         assertTrue(jf.setPlayed(movie(Fixtures.JELLYFIN), true).exceptionOrNull() is WriteDisabledException)
-        // Plex watched sync is not turned on, even with writes allowed
-        val plex = PlexLibrarySource(Fixtures.plexSession(base), ServerCapabilities(canWrite = true), PlexClient(Fixtures.IDENTITY))
+        val plex = PlexLibrarySource(Fixtures.plexSession(base), ServerCapabilities.READ_ONLY, PlexClient(Fixtures.IDENTITY))
         assertTrue(plex.setPlayed(movie(Fixtures.PLEX), true).exceptionOrNull() is WriteDisabledException)
+        val plexRw = PlexLibrarySource(Fixtures.plexSession(base), ServerCapabilities(canWrite = true), PlexClient(Fixtures.IDENTITY))
+        assertTrue(plexRw.setPlayed(movie(Server(ServerKind.PLEX, "other-machine", "X")), true).isFailure)
         // another server's item is refused
         val other = JellyfinLibrarySource(Fixtures.jellyfinSession(base), ServerCapabilities(canWrite = true), JellyfinClient(Fixtures.IDENTITY))
         assertTrue(other.setPlayed(movie(Server(ServerKind.JELLYFIN, "elsewhere", "X")), true).isFailure)

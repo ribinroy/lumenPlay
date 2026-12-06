@@ -16,8 +16,12 @@ import { headerLogo, headerStatus } from "../ui/chrome";
 import { clear, h, serverGlyph, revealArt } from "../ui/dom";
 import { openCardMenu, openMatchMenu, type CardMenu } from "../ui/cardMenu";
 import { canMatchTitle, primeMatchCaps, reloadTitle } from "../identify";
+import { isGone } from "../deletePlan";
+import { canDeleteTitle, primeDeleteCaps, seasonItem } from "../mediaDelete";
 import { Focus, showFocused } from "../ui/focus";
 import { holdOk } from "../ui/hold";
+import { scrolledBy } from "../ui/pointer";
+import { contentWidth, horizontal, wheelMove } from "../ui/wheel";
 import { optionSheet, type OptionSheet } from "../ui/optionSheet";
 import { runtime, timeLeft, watchedBadge } from "./home";
 import { cardLook, spoilerArt, summaryHidden } from "../prefs";
@@ -94,6 +98,26 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
       if (nx !== x) { track.setAttribute("data-x", String(nx)); track.style.transform = `translate3d(${-nx}px, 0, 0)`; }
     }
   }
+  /**
+   * Browser build, wheel / trackpad: the page scrolls (as far as the focus could take it), or —
+   * sideways over a carousel (episodes, cast) — that carousel; focus stays.
+   */
+  function wheel(dx: number, dy: number, target: Element | null): void {
+    if (horizontal(dx, dy)) {
+      const wrap = target ? target.closest(".det-track-wrap") : null;
+      const track = wrap ? wrap.querySelector(".det-track") as HTMLElement | null : null;
+      if (!track) return;
+      const x = Number(track.getAttribute("data-x") || 0);
+      const nx = scrolledBy(x, dx, contentWidth(track) - (1920 - EDGE * 2));
+      if (nx !== x) { track.setAttribute("data-x", String(nx)); wheelMove(track, `translate3d(${-nx}px, 0, 0)`); }
+      return;
+    }
+    const y = scrolledBy(scrollY, dy, column.offsetHeight - 1080);
+    if (y === scrollY) return;
+    scrollY = y;
+    page.classList.toggle("scrolled", y > 0);
+    wheelMove(page, `translate3d(0, ${-y}px, 0)`);
+  }
   function offsetIn(p: HTMLElement | null): number {
     let y = 0;
     while (p && p !== page) { y += p.offsetTop; p = p.offsetParent as HTMLElement | null; }
@@ -161,8 +185,21 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
   // ── "⋯ More": Identify… · Refresh metadata · Unmatch (movies and shows the user may change) ──
   /** The title with every copy: the match actions run on each server that has it. */
   const merged = (): MediaItem => ({ ...item, versions: versions.length > 1 ? versions.slice() : undefined });
+  /** Delete entries (admins only): this title ("Delete show…" / "Delete episode…" / "Delete…") and a show's shown season. */
+  function deletes(): Array<{ id: "delete" | "delete-season"; label: string; item: MediaItem }> {
+    const out: Array<{ id: "delete" | "delete-season"; label: string; item: MediaItem }> = [];
+    const t = merged();
+    if (canDeleteTitle(t)) out.push({ id: "delete", label: item.type === "show" ? "Delete show…" : item.type === "episode" ? "Delete episode…" : "Delete…", item: { ...item, versions: t.versions } });
+    const first = item.type === "show" ? episodes.filter((e) => e.kind === item.kind && e.serverId === item.serverId && e.season != null)[0] : undefined;
+    const sid = first ? first.seasonId ?? (app.demo ? `${item.id}-s${first.season}` : undefined) : undefined;
+    if (first && sid && first.season != null) {
+      const s = seasonItem(item, sid, first.season);
+      if (canDeleteTitle(s)) out.push({ id: "delete-season", label: `Delete ${s.title}…`, item: s });
+    }
+    return out;
+  }
   function addMore(row: HTMLElement): void {
-    if (!canMatchTitle(app, merged())) return;
+    if (!canMatchTitle(app, merged()) && !deletes().length) return;
     const more = button("More", MORE_ICON, null, "more");
     more.classList.add("det-more");
     handlers.set(more, () => openMore());
@@ -178,7 +215,20 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
       app, host: el, item: merged(),
       closed: () => { menu = null; back(); },
       matched: () => { void reloadAfterMatch(); },
+      match: canMatchTitle(app, merged()),
+      deletes: deletes(),
+      deleted: (gone) => afterDelete(gone),
     });
+  }
+  /** Copies deleted: they leave the page; no copy left → back to where the user came from. */
+  function afterDelete(gone: MediaItem[]): void {
+    if (!alive) return;
+    const left = versions.filter((v) => !isGone(gone, v));
+    if (!left.length) { app.pop(); return; }
+    if (left.length < versions.length) { app.replaceTop(detailsScreen(app, { ...left[0], versions: left.length > 1 ? left : undefined }, cardScale)); return; }
+    episodes = episodes.filter((e) => !isGone(gone, e));
+    if (playTarget && isGone(gone, playTarget)) playTarget = episodes[0] ?? null;
+    render(null);
   }
   /** After a match: the title again from every server (its copies merge or split), in place of this page. */
   async function reloadAfterMatch(): Promise<void> {
@@ -334,6 +384,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
         if (playTarget && playTarget.key === updated.key) playTarget = updated;
         render(c.getAttribute("data-role"));
       },
+      deleted: (gone) => afterDelete(gone),
       closed: () => { menu = null; },
     });
     return true;
@@ -346,6 +397,10 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
   // may this user change matches? (once per session) — the More button appears when a server says yes
   void primeMatchCaps(app).then(() => {
     if (alive && !column.querySelector('[data-role="more"]') && canMatchTitle(app, merged())) render(focus.element ? focus.element.getAttribute("data-role") : null);
+  });
+  // … and delete (admins only): the More button appears once a server says yes
+  void primeDeleteCaps(app).then(() => {
+    if (alive && !column.querySelector('[data-role="more"]') && deletes().length) render(focus.element ? focus.element.getAttribute("data-role") : null);
   });
 
   const routed: Screen = {
@@ -368,6 +423,11 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
         return true;
       }
       return false;
+    },
+    wheel(dx: number, dy: number, target: Element | null) {
+      if (sheet || menu || (BROWSER_BUILD && isMobile())) return false; // a sheet / menu steps; mobile scrolls natively
+      wheel(dx, dy, target);
+      return true;
     },
     destroy() { alive = false; holdOk.cancel(); status.destroy(); },
   };

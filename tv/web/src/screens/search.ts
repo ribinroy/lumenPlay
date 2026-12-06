@@ -5,6 +5,10 @@
  * Home-style rows — Movies / Shows / Episodes / People across every server, merged. Typing is
  * debounced; focus never jumps while results update. A person shows their titles (Back returns).
  * The remote's number keys and a computer keyboard type too.
+ *
+ * Browser build (desktop + phones): no on-screen keyboard — a full-width search field (a real
+ * <input>) right under the top nav, recent searches as chips under it while it's empty, and the
+ * results across the whole width below. The webOS / Tizen packages keep the keyboard layout.
  */
 import { PlexApi } from "../api/plex";
 import type { App, Screen } from "../app";
@@ -24,11 +28,14 @@ import { clear, h, serverGlyph, revealArt } from "../ui/dom";
 import { openCardMenu, type CardMenu } from "../ui/cardMenu";
 import { Focus } from "../ui/focus";
 import { holdOk } from "../ui/hold";
+import { scrolledBy, webPointer } from "../ui/pointer";
+import { horizontal, wheelMove } from "../ui/wheel";
 import { detailsScreen } from "./details";
 import { card, cardArt, cardScale, demoReady, demoUsers, dominantColor } from "./home";
 import { playItem } from "./playItem";
 import { openTab } from "./tabs";
 import { onLibraryChanged } from "../libraryEvents";
+import { hideDeleted } from "../mediaDelete";
 
 const EDGE = 96;
 /** Results area: x = 282 dp, top = 52 dp, rows anchored 14 dp inside it. */
@@ -91,6 +98,8 @@ const ICON: Record<string, string> = {
   del: '<path d="M8.5 5H21V19H8.5L2.5 12Z"/><path d="M11.5 9L17.5 15M17.5 9L11.5 15"/>',
   keyboard: '<rect x="2.5" y="5.5" width="19" height="13" rx="2.5"/><circle cx="7" cy="10" r="1.1" class="dot"/><circle cx="12" cy="10" r="1.1" class="dot"/><circle cx="17" cy="10" r="1.1" class="dot"/><path d="M8 14.5H16"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12L15 14"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/>',
+  close: '<path d="M7 7L17 17M17 7L7 17"/>',
 };
 function keyIcon(name: string, cls = "skey-icon"): SVGSVGElement {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -101,6 +110,11 @@ function keyIcon(name: string, cls = "skey-icon"): SVGSVGElement {
 }
 
 export function searchScreen(app: App): Screen {
+  /** Browser build: the full-width field instead of the on-screen keyboard (see the header). */
+  const full = BROWSER_BUILD;
+  /** Desktop browser (the scaled 1920×1080 stage): the field is the arrow-key / typing home. */
+  const desk = () => full && !isMobile();
+  const resultsW = full ? 1920 : RESULTS_W;
   const scale = cardScale(app);
   const sources = sourcesFor(app);
   const ambient = new Ambient(DEFAULT_AMBIENT);
@@ -122,24 +136,29 @@ export function searchScreen(app: App): Screen {
   const hint = h("div", { class: "shint" });
   const skel = h("div", { class: "sskel" });
   const results = h("div", { class: "sresults" }, skel, resInner, hint);
-  const el = h("div", { class: "screen search" }, ambient.el, headerLogo(), nav.el, status.el, query, kb, results);
+  const el = h("div", { class: full ? "screen search sfull" : "screen search" }, ambient.el, headerLogo(), nav.el, status.el, query, kb, results);
   // mobile mode (browser build): the field is a real search input (the phone's keyboard); the
   // on-screen keyboard is hidden (styles/mobile/browse.css), a person's titles get a back bar
   const personBar = BROWSER_BUILD ? h("div", { class: "m-person" }) : null;
   let pageY = 0;
   if (BROWSER_BUILD) {
     input.setAttribute("enterkeyhint", "search");
-    input.setAttribute("placeholder", "Movies, shows, people");
+    input.setAttribute("placeholder", isMobile() ? "Movies, shows, people" : "Search movies, shows, people");
     if (isMobile()) input.type = "search";
     if (personBar) results.insertBefore(personBar, skel);
     personBar?.addEventListener("click", () => { if (person) closePerson(); });
-    input.addEventListener("focus", () => { if (isMobile()) { imeActive = true; el.classList.add("ime"); } });
+    input.addEventListener("focus", () => {
+      imeActive = true;
+      el.classList.add("ime");
+      // desktop: a click into the field (or Tab) makes the field the focused element too
+      if (!isMobile() && focus.element !== qBox) focus.set(qBox);
+    });
     el.addEventListener("scroll", () => { if (el.isConnected) pageY = el.scrollTop; }, { passive: true });
   }
 
   const keys = new Map<string, HTMLElement>();
   const keyOf = new Map<HTMLElement, string>();
-  let lastKb = "c0";
+  let lastKb = full ? "field" : "c0";
 
   // state (SearchUiState)
   let q = saved ? saved.query : "";
@@ -160,6 +179,8 @@ export function searchScreen(app: App): Screen {
   let rows: ResultRow[] = [];
   let views: RowView[] = [];
   let activeKey: string | null = null;
+  /** Browser build: the results' wheel scroll offset (null = resting on the active row). */
+  let resY: number | null = null;
   const rowMemory: Record<string, number> = {};
   const tileOf = new Map<HTMLElement, { view: RowView; i: number }>();
 
@@ -174,24 +195,37 @@ export function searchScreen(app: App): Screen {
     keyOf.set(k, id);
     return k;
   }
-  for (let r = 0; r < KB_CHARS.length / KB_COLS; r++) {
-    const line = h("div", { class: "skb-row" });
-    for (let c = 0; c < KB_COLS; c++) { const i = r * KB_COLS + c; line.appendChild(key(`c${i}`, `k${r}`, 72, KB_CHARS[i])); }
-    kb.appendChild(line);
+  // the full-width field (browser build): [search icon · input · ×]; the box itself takes the
+  // arrow-key focus, OK / Enter (or a click) puts the caret in the input
+  const clearBtn = h("div", { class: "sclear", "data-row": "sq", title: "Clear" }, keyIcon("close", "sclear-icon"));
+  if (full) {
+    qBox.insertBefore(keyIcon("search", "sfield-icon"), qBox.firstChild);
+    qBox.appendChild(clearBtn);
+    qBox.setAttribute("data-row", "sq");
+    keys.set("field", qBox); keyOf.set(qBox, "field");
+    keys.set("clear", clearBtn); keyOf.set(clearBtn, "clear");
+  } else {
+    for (let r = 0; r < KB_CHARS.length / KB_COLS; r++) {
+      const line = h("div", { class: "skb-row" });
+      for (let c = 0; c < KB_COLS; c++) { const i = r * KB_COLS + c; line.appendChild(key(`c${i}`, `k${r}`, 72, KB_CHARS[i])); }
+      kb.appendChild(line);
+    }
+    kb.appendChild(h("div", { class: "skb-row actions" }, key("space", "ka", 196, "space", "space", true), key("del", "ka", 136, null, "del"), key("clear", "ka", 136, "clear", undefined, true)));
+    // no speech recogniser in the TVs' web runtimes: the TV's own keyboard (with its mic) instead of "voice"
+    kb.appendChild(h("div", { class: "skb-row" }, key("ime", "kb", 492, "system keyboard", "keyboard", true)));
   }
-  kb.appendChild(h("div", { class: "skb-row actions" }, key("space", "ka", 196, "space", "space", true), key("del", "ka", 136, null, "del"), key("clear", "ka", 136, "clear", undefined, true)));
-  // no speech recogniser in the TVs' web runtimes: the TV's own keyboard (with its mic) instead of "voice"
-  kb.appendChild(h("div", { class: "skb-row" }, key("ime", "kb", 492, "system keyboard", "keyboard", true)));
   kb.appendChild(recentBox);
 
   function renderRecent(): void {
     for (const id of Array.from(keys.keys())) if (isRecent(id)) { const k = keys.get(id); if (k) keyOf.delete(k); keys.delete(id); }
     clear(recentBox);
+    if (full) el.classList.toggle("srecent-on", recent.length > 0);
     const list = recent.slice(0, MAX_RECENT);
     if (!list.length) return;
     recentBox.appendChild(h("div", { class: "srecent-label", text: "RECENT" }));
     list.forEach((text, i) => {
-      const r = h("div", { class: "srecent-row", "data-row": `r${i}` }, keyIcon("clock", "srecent-icon"), h("span", { text }));
+      // browser build: chips in one line (one focus row, left / right between them)
+      const r = h("div", { class: "srecent-row", "data-row": desk() ? "rc" : `r${i}` }, keyIcon("clock", "srecent-icon"), h("span", { text }));
       keys.set(`r${i}`, r);
       keyOf.set(r, `r${i}`);
       recentBox.appendChild(r);
@@ -204,12 +238,35 @@ export function searchScreen(app: App): Screen {
       if (recent.length && !q) id = "r0";
       else { if (views.length) toResults(); else focusNav(); return; }
     }
-    const k = keys.get(id) ?? keys.get("c0");
+    // the × shows only with a query, the recent chips only without one
+    if (full && ((id === "clear" && !q) || (isRecent(id) && q))) id = "field";
+    const k = keys.get(id) ?? keys.get(full ? "field" : "c0");
     if (k) focus.set(k);
+  }
+
+  /** Desktop browser: Down from the field — the recent chips (empty query) or the results. */
+  function belowField(): void {
+    if (!q && recent.length) focusKb("r0");
+    else toResults();
+  }
+
+  /** Arrow-key moves around the full-width field (desktop browser): field · × · recent chips. */
+  function moveField(from: string, a: Action): void {
+    const nRecent = Math.min(recent.length, MAX_RECENT);
+    if (a === "up") { if (isRecent(from)) focusKb("field"); else focusNav(); return; }
+    if (a === "down") { if (!isRecent(from)) belowField(); else toResults(); return; }
+    if (from === "field") { if (a === "right" && q) focusKb("clear"); return; }
+    if (from === "clear") { if (a === "left") focusKb("field"); return; }
+    if (isRecent(from)) {
+      const i = Number(from.slice(1));
+      if (a === "left" && i > 0) focusKb(`r${i - 1}`);
+      if (a === "right" && i < nRecent - 1) focusKb(`r${i + 1}`);
+    }
   }
 
   /** D-pad moves on the left panel (moveKb: by hand, never escapes into results / nav by accident). */
   function moveKb(from: string, a: Action): void {
+    if (desk()) { moveField(from, a); return; }
     const up = a === "up", down = a === "down", left = a === "left";
     const nRecent = Math.min(recent.length, MAX_RECENT);
     let target: string | null = null;
@@ -237,6 +294,12 @@ export function searchScreen(app: App): Screen {
   function pressKey(id: string, repeat: boolean): void {
     // OK fires once per press; holding ⌫ clears (Android: hold ≥ 450 ms)
     if (repeat) { if (id === "del" && q) setQuery(""); return; }
+    if (full) {
+      if (id === "field") startIme();
+      else if (id === "clear") { setQuery(""); if (desk()) startIme(); }
+      else if (isRecent(id)) { setQuery(recent[Number(id.slice(1))] ?? q); if (desk()) focusKb("field"); }
+      return;
+    }
     if (isChar(id)) setQuery(q + KB_CHARS[Number(id.slice(1))]);
     else if (id === "space") { if (q && q.charAt(q.length - 1) !== " ") setQuery(q + " "); }
     else if (id === "del") setQuery(q.slice(0, -1));
@@ -250,14 +313,16 @@ export function searchScreen(app: App): Screen {
     imeActive = true;
     el.classList.add("ime");
     input.value = q;
+    if (desk()) focus.set(qBox);
     input.focus();
   }
-  function endIme(): void {
+  /** Leave the text field; [then] = where the focus goes (default: the key / field it came from). */
+  function endIme(then?: () => void): void {
     if (!imeActive) return;
     imeActive = false;
     el.classList.remove("ime");
     if (document.activeElement === input) input.blur();
-    focusKb("ime");
+    if (then) then(); else focusKb(full ? "field" : "ime");
   }
   input.addEventListener("input", () => setQuery(input.value));
   input.addEventListener("keydown", (e) => {
@@ -265,6 +330,8 @@ export function searchScreen(app: App): Screen {
     e.preventDefault();
     // mobile: Search on the phone's keyboard puts it away and keeps the query as a recent search
     if (BROWSER_BUILD && isMobile()) { input.blur(); commitRecent(); return; }
+    // desktop browser: Enter = into the results (or the recent chips); nothing there → stay typing
+    if (full) { if (views.length || (!q && recent.length)) endIme(belowField); return; }
     endIme();
   });
   input.addEventListener("blur", () => { if (imeActive) { imeActive = false; el.classList.remove("ime"); } });
@@ -273,8 +340,9 @@ export function searchScreen(app: App): Screen {
   function renderQuery(): void {
     qText.textContent = q || "Search";
     qText.classList.toggle("empty", !q);
-    if ((imeActive || (BROWSER_BUILD && isMobile())) && input.value !== q) input.value = q;
+    if ((imeActive || full) && input.value !== q) input.value = q; // browser: the field is always shown
     if (BROWSER_BUILD) el.classList.toggle("m-hasq", !!q);
+    if (full) clearBtn.classList.toggle("on", !!q);
   }
 
   function setQuery(raw: string): void {
@@ -346,7 +414,7 @@ export function searchScreen(app: App): Screen {
         g.movies.length ? { key: `p:${p.key}:movies`, title: "Movies", subtitle: `with ${p.name}`, items: g.movies } : null,
         g.shows.length ? { key: `p:${p.key}:shows`, title: "Shows", subtitle: `with ${p.name}`, items: g.shows } : null,
       ];
-      return out.filter((x): x is ResultRow => !!x);
+      return visible(out.filter((x): x is ResultRow => !!x));
     }
     const g = groups;
     if (!g.query) return [];
@@ -358,7 +426,11 @@ export function searchScreen(app: App): Screen {
       g.episodes.length ? { key: `q:${k}:episodes`, title: "Episodes", subtitle: servers(g.episodes), items: g.episodes, land: true } : null,
       g.people.length ? { key: `q:${k}:people`, title: "People", subtitle: serverLabel(([] as ServerKind[]).concat(...g.people.map((p) => p.refs.map((r) => r.kind)))), people: g.people } : null,
     ];
-    return out.filter((x): x is ResultRow => !!x);
+    return visible(out.filter((x): x is ResultRow => !!x));
+  }
+  /** Rows without what was deleted this session (Delete…); a row left empty goes. */
+  function visible(rows: ResultRow[]): ResultRow[] {
+    return rows.map((r) => (r.items ? { ...r, items: hideDeleted(r.items) } : r)).filter((r) => !r.items || r.items.length > 0);
   }
 
   function pending(): boolean {
@@ -463,6 +535,8 @@ export function searchScreen(app: App): Screen {
       },
       // Identify / Refresh / Unmatch: search again (the cached results were dropped)
       matched: () => { if (!alive) return; const again = q; q = ""; setQuery(again); },
+      // Delete…: search again (the deleted copies stay out, see [visible])
+      deleted: () => { if (!alive) return; const again = q; q = ""; setQuery(again); },
       closed: () => { menu = null; },
     });
     return true;
@@ -540,6 +614,7 @@ export function searchScreen(app: App): Screen {
   }
 
   function scrollRows(animate = true): void {
+    resY = null;
     const a = activeIndex();
     const y = views[a] ? views[a].top : 0;
     if (!animate) resInner.style.transition = "none";
@@ -550,14 +625,34 @@ export function searchScreen(app: App): Screen {
   function scrollRail(v: RowView, i: number, animate = true): void {
     let left = 0;
     for (let k = 0; k < i; k++) left += v.widths[k] + v.gap;
-    const content = v.start + v.widths.reduce((s, w) => s + w, 0) + v.gap * Math.max(0, v.widths.length - 1) + EDGE;
-    const x = Math.max(0, Math.min(left, content - RESULTS_W));
+    const x = Math.max(0, Math.min(left, railMax(v)));
     v.index = i;
     if (x === v.scrollX) return;
     v.scrollX = x;
     if (!animate) v.track.style.transition = "none";
     v.track.style.transform = `translate3d(${-x}px, 0, 0)`;
     if (!animate) { void v.track.offsetWidth; v.track.style.transition = ""; }
+  }
+
+  /** How far [v]'s rail can scroll. */
+  function railMax(v: RowView): number {
+    return v.start + v.widths.reduce((s, w) => s + w, 0) + v.gap * Math.max(0, v.widths.length - 1) + EDGE - resultsW;
+  }
+
+  /** Browser build, wheel / trackpad over the results: the rows (or the rail under it, sideways) scroll; focus stays. */
+  function wheelResults(dx: number, dy: number, target: Element): void {
+    if (horizontal(dx, dy)) {
+      const rowEl = target.closest(".srow");
+      const v = views.filter((x) => x.el === rowEl)[0];
+      if (!v) return;
+      const x = scrolledBy(v.scrollX, dx, railMax(v));
+      if (x !== v.scrollX) { v.scrollX = x; wheelMove(v.track, `translate3d(${-x}px, 0, 0)`); }
+      return;
+    }
+    if (!views.length) return;
+    const y = scrolledBy(resY ?? (views[activeIndex()] ? views[activeIndex()].top : 0), dy, views[views.length - 1].top);
+    resY = y;
+    wheelMove(resInner, `translate3d(0, ${-y}px, 0)`);
   }
 
   function focusRow(r: number, snap = false): void {
@@ -583,10 +678,12 @@ export function searchScreen(app: App): Screen {
     if (BROWSER_BUILD && isMobile() && !fromPointer) clearOfBar(el, hit.view.el, query);
     const changedRow = activeKey !== hit.view.row.key;
     activeKey = hit.view.row.key;
-    if (fromPointer) {
+    if (fromPointer && webPointer()) {
+      hit.view.index = hit.i; // browser (mouse / trackpad): the wheel scrolls, a hover never moves the rows
+    } else if (fromPointer) {
       // the pointer keeps a fully visible card where it is
       const box = results.getBoundingClientRect(), b = f.getBoundingClientRect();
-      const s = box.width / RESULTS_W || 1;
+      const s = box.width / resultsW || 1;
       if (b.top < box.top + 28 * s || b.bottom > box.bottom - 40 * s) scrollRows();
       if (b.left < box.left + 72 * s || b.right > box.right) scrollRail(hit.view, hit.i);
       else hit.view.index = hit.i;
@@ -608,16 +705,31 @@ export function searchScreen(app: App): Screen {
   // physical keys (a computer keyboard, the remote's number keys) type anywhere on the screen
   let self: Screen | null = null;
   const onKey = (e: KeyboardEvent) => {
+    // desktop browser: "/" or Ctrl / Cmd + K → the caret in the field, its text selected
+    if (desk() && self && app.top === self && !menu && (e.ctrlKey || e.metaKey ? (e.key === "k" || e.key === "K") : e.key === "/" && document.activeElement !== input)) {
+      e.preventDefault(); e.stopPropagation(); focusField(true); return;
+    }
     if (!self || app.top !== self || imeActive || menu || document.activeElement === input) return;
     if (e.keyCode === 8) { e.preventDefault(); e.stopPropagation(); setQuery(q.slice(0, -1)); return; }
     const ch = e.key && e.key.length === 1 ? e.key : e.keyCode >= 48 && e.keyCode <= 57 ? String(e.keyCode - 48) : "";
     if (!ch || !TYPABLE.test(ch) || e.ctrlKey || e.metaKey || e.altKey) return;
     e.preventDefault();
     e.stopPropagation();
+    // desktop browser: typing anywhere goes into the field (caret in the input)
+    if (desk()) { setQuery(q + ch); startIme(); return; }
     if (resultsHaveFocus()) focusKb();
     setQuery(q + ch.toLowerCase());
   };
   document.addEventListener("keydown", onKey, true);
+
+  /**
+   * Browser build: the text cursor in the field (desktop: the field focused too; phones: their
+   * keyboard opens — this runs inside the tap that opened Search). [select] = select its text.
+   */
+  function focusField(select = false): void {
+    if (desk()) startIme(); else { input.value = q; input.focus(); }
+    if (select) { try { input.select(); } catch { /* not selectable */ } }
+  }
 
   async function start(): Promise<void> {
     if (app.demo) await demoReady();
@@ -625,21 +737,51 @@ export function searchScreen(app: App): Screen {
     renderQuery();
     renderRecent();
     refresh();
-    focusKb("c0");
+    // desktop browser: a normal search box — the caret is in the field on open
+    // (browser: enter() already put the cursor in the field; only if nothing has focus now)
+    if (full) { if (!focus.element && document.activeElement !== input) focusField(); }
+    else focusKb("c0");
   }
 
   let entered = false;
   const screen: Screen = {
     el,
     enter() {
-      if (!entered) { entered = true; void start(); return; }
+      if (!entered) {
+        entered = true;
+        // browser: the cursor in the field at once (still inside the click / tap on the nav's
+        // search icon, so a phone opens its keyboard), before the results load
+        if (full) { renderQuery(); focusField(); }
+        void start();
+        return;
+      }
       if (BROWSER_BUILD && isMobile()) el.scrollTop = pageY;
       const f = focus.element;
       if (f) focus.set(f); else focusKb();
     },
     longPress: (t: HTMLElement) => openMenu(t),
+    // browser build: a click into the field puts the caret there (the × is a plain click target)
+    pointerClick(target: Element): boolean {
+      if (!full || !qBox.contains(target) || clearBtn.contains(target)) return false;
+      if (desk()) startIme(); else input.focus();
+      return true;
+    },
+    wheel(dx: number, dy: number, target: Element | null) {
+      if (menu || (BROWSER_BUILD && isMobile())) return false; // the menu steps; mobile scrolls natively
+      if (target && results.contains(target)) wheelResults(dx, dy, target);
+      return true;
+    },
     action(a: Action, repeat: boolean) {
       if (menu) return menu.action(a, repeat);
+      // desktop: a click elsewhere (a card, the ×) took the focus off the field — typing is over
+      if (imeActive && desk() && focus.element !== qBox) endIme(() => undefined);
+      if (imeActive && desk()) {
+        // in the field: Down → the chips / results; Up → the nav; Esc clears, then leaves Search
+        if (a === "down") { if (views.length || (!q && recent.length)) endIme(belowField); return true; }
+        if (a === "up") { endIme(focusNav); return true; }
+        if (a === "back") { if (q) { setQuery(""); return true; } endIme(); return false; }
+        return true;
+      }
       if (imeActive) {
         if (a === "down" || a === "up" || a === "back" || a === "ok") { endIme(); return true; }
         return true;
@@ -647,10 +789,10 @@ export function searchScreen(app: App): Screen {
       const f = focus.element;
       if (!f) { focusKb(); return true; }
       if (nav.pills.has(f)) {
-        if (a === "down") { focusKb(); return true; }
+        if (a === "down") { focusKb(full ? "field" : lastKb); return true; }
         if (a === "left" || a === "right") { focus.move(a); return true; }
         if (a === "up") return true;
-        if (a === "ok") { const tab = nav.pills.get(f); if (tab === "search") focusKb(); else if (tab) { leavingForTab = tab === "movies" || tab === "shows"; openTab(app, tab); } return true; }
+        if (a === "ok") { const tab = nav.pills.get(f); if (tab === "search") { if (full) focusField(true); else focusKb(); } else if (tab) { leavingForTab = tab === "movies" || tab === "shows"; openTab(app, tab); } return true; }
         return a !== "back" ? true : person ? (closePerson(), true) : false;
       }
       const k = keyOf.get(f);
@@ -658,14 +800,16 @@ export function searchScreen(app: App): Screen {
         if (a === "left" || a === "right" || a === "up" || a === "down") { moveKb(k, a); return true; }
         if (a === "ok") { pressKey(k, repeat); return true; }
         if (a === "back" && person) { closePerson(); return true; }
+        // desktop browser: Esc on the × / a chip → the field; on the field it leaves Search
+        if (a === "back" && desk() && k !== "field") { focusKb("field"); return true; }
         return a !== "back";
       }
       const hit = tileOf.get(f);
       if (hit) {
         const r = views.indexOf(hit.view);
         if (a === "down") { if (r < views.length - 1) focusRow(r + 1); return true; }
-        if (a === "up") { if (r > 0) focusRow(r - 1); else focusNav(); return true; }
-        if (a === "left") { if (hit.i > 0) focus.set(hit.view.tiles[hit.i - 1]); else focusKb(); return true; }
+        if (a === "up") { if (r > 0) focusRow(r - 1); else if (desk()) focusKb("field"); else focusNav(); return true; }
+        if (a === "left") { if (hit.i > 0) focus.set(hit.view.tiles[hit.i - 1]); else if (!desk()) focusKb(); return true; }
         if (a === "right") { if (hit.i < hit.view.tiles.length - 1) focus.set(hit.view.tiles[hit.i + 1]); return true; }
         if (a === "ok" && !repeat) {
           const item = (hit.view.row.items ?? [])[hit.i];
@@ -676,6 +820,8 @@ export function searchScreen(app: App): Screen {
           return true;
         }
         if (a === "back" && person) { closePerson(); return true; }
+        // desktop browser: Back / Esc from the results → the field
+        if (a === "back" && desk()) { focusKb("field"); return true; }
         return a !== "back";
       }
       return false;

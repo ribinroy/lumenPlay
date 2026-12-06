@@ -89,11 +89,14 @@ class AppGraph(context: Context) {
         playback ?: PlaybackRepository(identity(), plexClient()).also { playback = it } // stateless: a rare double init is harmless
     @Volatile private var playback: PlaybackRepository? = null
 
-    /** Card menu "Mark as watched / unwatched" (Jellyfin / Emby) + the change feed screens patch from. */
+    /** Card menu "Mark as watched / unwatched" (every server that has the title) + the change feed screens patch from. */
     val watched = WatchedWrites(this)
 
     /** Identify / Refresh / Unmatch on the servers + the change feed Home / Details reload from. */
     val matchFixes = MatchFixes(this)
+
+    /** Delete (admins only) on the servers + the feed screens drop deleted copies from. */
+    val mediaDeletes = MediaDeletes(this)
 
     /** Latest Home result (cache or network) — Details reads its merged versions from here. */
     val snapshot = MutableStateFlow<HomeSnapshot?>(null)

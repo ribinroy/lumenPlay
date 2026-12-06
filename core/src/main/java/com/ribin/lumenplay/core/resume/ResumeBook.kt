@@ -13,6 +13,7 @@ import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.MediaVersion
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.playback.ProgressSync
 import com.ribin.lumenplay.core.util.Js
 import com.ribin.lumenplay.core.util.arr
 import com.ribin.lumenplay.core.util.bool
@@ -31,8 +32,8 @@ import kotlinx.serialization.json.putJsonArray
 
 /**
  * What LumenPlay's own player last saw for one title: where playback stopped, whether it was
- * finished, and when. LumenPlay doesn't report progress to Plex, so this local record is the
- * only place a Plex resume point from LumenPlay lives; for Jellyfin it complements the server.
+ * finished, and when. It complements what the servers learn from progress reports (and is
+ * the only record when Settings → Servers "Sync progress & watched" is off).
  *
  * [item] is a lean snapshot (no cast / extra versions) — enough to draw a Continue Watching
  * card and open the title again.
@@ -71,7 +72,7 @@ class ResumeBook private constructor(
     /** Record playback of [item] stopped at [positionMs]; [ended] = playback reached the end. */
     fun record(item: MediaItem, positionMs: Long, durationMs: Long?, nowMs: Long, ended: Boolean = false): ResumeBook {
         val d = durationMs?.takeIf { it > 0 } ?: item.durationMs?.takeIf { it > 0 }
-        val finished = ended || (d != null && positionMs >= d * FINISHED_FRACTION)
+        val finished = ended || ProgressSync.finished(positionMs, d)
         val pos = when {
             finished -> 0L
             positionMs < MIN_POSITION_MS -> 0L

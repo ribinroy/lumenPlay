@@ -1,13 +1,14 @@
 /**
- * Plex: PIN sign-in at plex.tv/link, server discovery, Home rows and direct-play URLs.
- * Playback never writes to Plex (no timeline / scrobble yet — Plex keeps its own resume points);
- * the only writes are Identify / Refresh metadata / Unmatch (api/plexMatch.ts), when asked.
+ * Plex: PIN sign-in at plex.tv/link, server discovery, Home rows and direct-play URLs, and the
+ * writes: progress reports (/:/timeline) and watched / unwatched (/:/scrobble, /:/unscrobble) —
+ * Android's PlexWrites / PlexReporter — plus Identify / Refresh metadata / Unmatch (api/plexMatch.ts).
  */
 import { ultraBlurList } from "../ambientHints";
-import { json, qs, request } from "../http";
+import { HttpError, json, qs, request } from "../http";
 import type { MediaItem, MediaType, Person, ServerSubtitle } from "../model";
 import type { PlexConfig } from "../store";
-import type { StreamOptions } from "./server";
+import type { PlayMethod, ReportEvent, StreamOptions } from "./server";
+import { finished, plexState } from "../policies";
 import type { BrowseSort, Library, Page } from "../browse";
 import type { PersonRef, SearchHits } from "../search";
 import type { Identity } from "./jellyfin";
@@ -300,12 +301,49 @@ export class PlexApi implements MediaServerApi {
 
   /**
    * End the HLS transcode [hlsUrl] started for [session] (the player closed): session cleanup
-   * on the server, not a library write — Plex stays read-only.
+   * on the server, sent whatever Sync progress says.
    */
   async stopTranscode(session: string): Promise<void> {
     await request(`${this.cfg.baseUrl}/video/:/transcode/universal/stop${qs({ session, "X-Plex-Token": this.cfg.token })}`,
       { headers: plexHeaders(this.id, this.cfg.token), keepalive: true }).catch(() => undefined);
   }
+
+  /** Titles this instance scrobbled at a finished stop (once per title, as PlexReporter). */
+  private scrobbled: Record<string, true> = {};
+
+  /**
+   * Progress reports (only when Settings → Sync progress is on) — PlexReporter: GET /:/timeline
+   * with ratingKey, key, state (plexState), time and duration; a stop past the finished
+   * threshold (90 %) also scrobbles the title, once. Never throws: a failure (a server or a
+   * browser that refuses the call) is logged and playback goes on.
+   */
+  async report(event: ReportEvent, item: MediaItem, positionMs: number, paused: boolean, _session: string, _method: PlayMethod, keepalive = false): Promise<void> {
+    const params: Record<string, string | number> = {
+      ratingKey: item.id, key: `/library/metadata/${item.id}`, state: plexState(event, paused), time: Math.max(0, Math.round(positionMs)),
+    };
+    if (item.durationMs && item.durationMs > 0) params.duration = Math.round(item.durationMs);
+    await request(`${this.cfg.baseUrl}/:/timeline${qs(params)}`, { headers: plexHeaders(this.id, this.cfg.token), keepalive })
+      .then((r) => { if (!r.ok) warn(`timeline ${event}: HTTP ${r.status}`); }, (e) => warn(`timeline ${event}`, e));
+    if (event === "stop" && finished(positionMs, item.durationMs) && !this.scrobbled[item.id]) {
+      this.scrobbled[item.id] = true;
+      await this.setPlayed(item.id, true, keepalive).catch((e) => { delete this.scrobbled[item.id]; warn("scrobble", e); });
+    }
+  }
+
+  /** Mark watched / unwatched (card menu, a finished stop): GET /:/scrobble or /:/unscrobble (a show covers its episodes). */
+  async setPlayed(ratingKey: string, played: boolean, keepalive = false): Promise<void> {
+    const res = await request(`${this.cfg.baseUrl}/:/${played ? "scrobble" : "unscrobble"}${qs({ key: ratingKey, identifier: LIBRARY_IDENTIFIER })}`,
+      { headers: plexHeaders(this.id, this.cfg.token), keepalive });
+    if (!res.ok) throw new HttpError(res.status, `HTTP ${res.status}`);
+  }
+}
+
+/** The library's identifier for /:/scrobble and /:/unscrobble. */
+export const LIBRARY_IDENTIFIER = "com.plexapp.plugins.library";
+
+/** A failed progress / watched write: logged, never shown (playback doesn't depend on it). */
+function warn(what: string, e?: unknown): void {
+  if (typeof console !== "undefined") console.warn(`[LumenPlay] Plex ${what} failed`, e ?? "");
 }
 
 const PLEX_SORT: Record<BrowseSort, string> = {

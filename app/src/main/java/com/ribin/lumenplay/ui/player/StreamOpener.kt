@@ -5,7 +5,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import com.ribin.lumenplay.core.model.ServerKind
-import com.ribin.lumenplay.core.playback.JellyfinReporter
+import com.ribin.lumenplay.core.playback.ReportState
 import com.ribin.lumenplay.core.playback.NetworkRetry
 import com.ribin.lumenplay.core.playback.PlayMethod
 import com.ribin.lumenplay.core.playback.PlaybackAttempt
@@ -239,12 +239,12 @@ class StreamOpener<E : StreamEngine>(
         launchOpen(pos, wasPlaying)
     }
 
-    /** What the next Jellyfin report says (null while nothing is open); built now, so positions are current. */
-    fun report(playSessionId: String, positionMs: Long, paused: Boolean): JellyfinReporter.State? {
+    /** What the next progress report says (null while nothing is open); built now, so positions are current. */
+    fun report(playSessionId: String, positionMs: Long, paused: Boolean, buffering: Boolean = false): ReportState? {
         val it0 = now.item ?: return null
         val src = now.source ?: return null
         val sp = spec ?: return null
-        return JellyfinReporter.State(
+        return ReportState(
             itemId = it0.item.id,
             mediaSourceId = src.id,
             playSessionId = playSessionId,
@@ -253,6 +253,8 @@ class StreamOpener<E : StreamEngine>(
             method = sp.method,
             audioIndex = now.audio?.serverIndex,
             subtitleIndex = now.subtitle?.serverIndex,
+            durationMs = src.durationMs ?: it0.item.durationMs,
+            buffering = buffering,
         )
     }
 

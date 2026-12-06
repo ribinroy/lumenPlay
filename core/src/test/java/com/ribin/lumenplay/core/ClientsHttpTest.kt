@@ -2,10 +2,9 @@ package com.ribin.lumenplay.core
 
 import com.ribin.lumenplay.core.Fixtures.TOKEN
 import com.ribin.lumenplay.core.jellyfin.JellyfinClient
-import com.ribin.lumenplay.core.model.ServerCapabilities
-import com.ribin.lumenplay.core.model.WriteDisabledException
 import com.ribin.lumenplay.core.net.Http
 import com.ribin.lumenplay.core.plex.PlexClient
+import com.ribin.lumenplay.core.playback.PlexTimelineState
 import com.ribin.lumenplay.core.plex.PlexWrites
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
@@ -50,32 +49,40 @@ class ClientsHttpTest {
         assertTrue(r.exceptionOrNull()?.message.orEmpty().contains("too large"))
     }
 
-    @Test fun plexWritesOffByDefaultSendNothing() = runTest {
-        val w = PlexWrites(Fixtures.IDENTITY, Fixtures.plexSession(base))
-        assertFalse(w.enabled)
-        assertTrue(w.markWatched("101").exceptionOrNull() is WriteDisabledException)
-        assertTrue(w.reportTimeline("101", PlexWrites.PlaybackState.STOPPED, 1, 2).exceptionOrNull() is WriteDisabledException)
-        assertEquals(0, server.requestCount)
+    @Test fun plexTimelineQueryAndHeaders() = runTest {
+        server.enqueue(MockResponse())
+        PlexWrites(Fixtures.IDENTITY).timeline(Fixtures.plexSession(base), "101", PlexTimelineState.PAUSED, 61_000, 7_200_000).getOrThrow()
+        val req = server.takeRequest()
+        val url = req.requestUrl!!
+        assertEquals("GET", req.method)
+        assertEquals("/:/timeline", url.encodedPath)
+        assertEquals("101", url.queryParameter("ratingKey"))
+        assertEquals("/library/metadata/101", url.queryParameter("key"))
+        assertEquals("paused", url.queryParameter("state"))
+        assertEquals("61000", url.queryParameter("time"))
+        assertEquals("7200000", url.queryParameter("duration"))
+        assertEquals(TOKEN, req.getHeader("X-Plex-Token"))
+        assertEquals("lumenplay-test-device", req.getHeader("X-Plex-Client-Identifier"))
+        assertTrue(req.getHeader("X-Plex-Product").orEmpty().isNotBlank())
+        assertFalse("the token never goes in the URL", url.toString().contains(TOKEN))
     }
 
-    @Test fun plexWritesTripAfterFirstFailure() = runTest {
+    @Test fun plexScrobbleAndUnscrobble() = runTest {
+        repeat(2) { server.enqueue(MockResponse()) }
+        val w = PlexWrites(Fixtures.IDENTITY)
+        w.setPlayed(Fixtures.plexSession(base), "101", played = true).getOrThrow()
+        w.setPlayed(Fixtures.plexSession(base), "102", played = false).getOrThrow()
+        for ((path, key) in listOf("/:/scrobble" to "101", "/:/unscrobble" to "102")) {
+            val url = server.takeRequest().requestUrl!!
+            assertEquals(path, url.encodedPath)
+            assertEquals(key, url.queryParameter("key"))
+            assertEquals("com.plexapp.plugins.library", url.queryParameter("identifier"))
+        }
+    }
+
+    @Test fun plexWriteFailureIsAResultNotACrash() = runTest {
         server.enqueue(MockResponse().setResponseCode(403))
-        val w = PlexWrites(Fixtures.IDENTITY, Fixtures.plexSession(base), ServerCapabilities(canWrite = true))
-        assertTrue(w.markWatched("101").isFailure)
-        assertTrue(w.markWatched("101").exceptionOrNull() is WriteDisabledException)
-        assertEquals(1, server.requestCount)
-        assertFalse(w.enabled)
-    }
-
-    @Test fun plexTimelineThrottled() = runTest {
-        repeat(3) { server.enqueue(MockResponse()) }
-        var now = 0L
-        val w = PlexWrites(Fixtures.IDENTITY, Fixtures.plexSession(base), ServerCapabilities(canWrite = true), clock = { now })
-        w.reportTimeline("1", PlexWrites.PlaybackState.PLAYING, 0, 100).getOrThrow()
-        now = 5_000
-        w.reportTimeline("1", PlexWrites.PlaybackState.PLAYING, 5, 100).getOrThrow() // throttled
-        w.reportTimeline("1", PlexWrites.PlaybackState.STOPPED, 6, 100).getOrThrow() // always sent
-        assertEquals(2, server.requestCount)
+        assertTrue(PlexWrites(Fixtures.IDENTITY).setPlayed(Fixtures.plexSession(base), "101", true).isFailure)
     }
 
     @Test fun jellyfinItemsQueryAndAuthHeader() = runTest {

@@ -57,8 +57,8 @@ data class PlexConfig(
     override val serverName: String,
     /** Cached signed-in account, for display (refresh via PlexClient.account / PlexAuth.account). */
     val user: SignedInUser? = null,
-    /** Progress / watched sync stays OFF unless explicitly enabled (Plex sync is not turned on). */
-    override val capabilities: ServerCapabilities = ServerCapabilities.READ_ONLY,
+    /** Takes progress / watched writes, like Jellyfin / Emby (Settings → Servers "Sync progress & watched" decides). */
+    override val capabilities: ServerCapabilities = ServerCapabilities(canWrite = true),
     /**
      * plex.tv token of the active profile's user (Watchlist, Home users) when it differs
      * from [token] (a Home user's server access token). In memory only, never stored here.
@@ -201,7 +201,7 @@ data class StoredServers(
     /** Each server with its signed-in user (header avatars). */
     val users: List<Pair<Server, SignedInUser>> get() = configs.map { it.toSession().server to it.displayUser }
 
-    /** Servers that accept writes (watched state, progress): Plex is read-only unless verified. */
+    /** Servers that accept writes (watched state, progress). */
     val writable: List<Server> get() = configs.filter { it.capabilities.canWrite }.map { it.toSession().server }
 
     fun isVisible(kind: ServerKind) = kind !in hidden
@@ -425,6 +425,7 @@ internal object ServerPrefs {
     private val PLEX_NAME = stringPreferencesKey("plex_server_name")
     private val PLEX_USER_NAME = stringPreferencesKey("plex_user_name")
     private val PLEX_USER_AVATAR = stringPreferencesKey("plex_user_avatar_url")
+    // written as false by releases before Plex sync; no longer written or read (cleared on sign-out)
     private val PLEX_CAN_WRITE = booleanPreferencesKey("plex_can_write")
     private val PLEX_HIDDEN = booleanPreferencesKey("plex_hidden")
 
@@ -439,7 +440,7 @@ internal object ServerPrefs {
             p[PLEX_MACHINE_ID] = config.machineId
             p[PLEX_NAME] = config.serverName
             writeUser(p, config.user)
-            p[PLEX_CAN_WRITE] = config.capabilities.canWrite
+            p.remove(PLEX_CAN_WRITE)
         }
 
         fun writeUser(p: MutablePreferences, user: SignedInUser?) {
@@ -455,7 +456,6 @@ internal object ServerPrefs {
             user = p[PLEX_USER_NAME]?.takeIf { it.isNotBlank() }?.let {
                 SignedInUser(name = it, avatarUrl = p[PLEX_USER_AVATAR]?.takeIf { a -> a.isNotBlank() })
             },
-            capabilities = ServerCapabilities(canWrite = p[PLEX_CAN_WRITE] ?: false),
         ).takeIf { it.ready() }
     }
 

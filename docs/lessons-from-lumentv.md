@@ -91,8 +91,9 @@ LumenTV, so these apply here too.
 
 ## User constraints for LumenPlay
 - **Plex was read-only** for this user until 2026-12-04; that rule is dropped (Identify / Fix
-  Match writes to Plex). Plex progress / watched sync (timeline, scrobble) is still off and
-  capability-gated — turning it on is a separate decision.
+  Match writes to Plex), and Plex progress / watched sync (timeline, scrobble) is on like
+  Jellyfin's — the user chose it the same day. Settings → Servers "Sync progress & watched" turns
+  it off for every server.
 - **Show who is signed in** per server (avatar + name) in Settings and subtly on Home.
 - Test Plex server: `http://192.168.0.135:32400` (LAN). The token is the user's — header only,
   never in git, source, tests or logs.

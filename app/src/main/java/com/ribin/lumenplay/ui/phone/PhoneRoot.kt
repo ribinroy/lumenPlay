@@ -19,6 +19,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -167,8 +168,10 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
     val barScroll = remember { TabBarScroll() }
     // a new page always shows the bar
     LaunchedEffect(route) { barScroll.hidden = false }
+    // an open bottom sheet (card menu, Sort, Identify…) has the whole bottom edge
+    val openSheets = remember { mutableIntStateOf(0) }
     val hide by animateFloatAsState(
-        if (barScroll.hidden) 1f else 0f,
+        if (barScroll.hidden || openSheets.intValue > 0) 1f else 0f,
         spring(dampingRatio = 0.9f, stiffness = 420f), label = "barHide",
     )
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -176,6 +179,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
     CompositionLocalProvider(
         LocalTabBarSpace provides if (tab != null) TAB_BAR_H + navInset else 0.dp,
         LocalTabReselect provides reselect,
+        LocalOpenSheets provides openSheets,
     ) {
     Box(Modifier.fillMaxSize().backdropSource(root).nestedScroll(barScroll.connection)) {
     NavHost(
@@ -196,10 +200,10 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
                 r,
                 arguments = listOf(navArgument(Routes.ARG_KIND) { type = NavType.StringType; defaultValue = r }),
                 enterTransition = { fadeIn(tween(Motion.T_DIM)) }, exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) },
-            ) { PhoneBrowse(viewModel(), onOpen = openDetails) }
+            ) { PhoneBrowse(viewModel(), onOpen = openDetails, onPlay = play) }
         }
         composable(Routes.SEARCH, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
-            PhoneSearch(viewModel(), onOpen = openDetails)
+            PhoneSearch(viewModel(), onOpen = openDetails, onPlay = play)
         }
         composable(Routes.SETTINGS, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
             PhoneSettingsList(onSection = { s -> nav.navigate("psettings/${s.id}") { launchSingleTop = true } })
@@ -219,7 +223,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
             Routes.COLLECTION,
             arguments = listOf(navArgument(Routes.ARG_SERVER) { type = NavType.StringType }, navArgument(Routes.ARG_ID) { type = NavType.StringType }),
         ) {
-            PhoneCollection(viewModel(), onOpen = openDetails)
+            PhoneCollection(viewModel(), onOpen = openDetails, onPlay = play)
         }
         composable(
             Routes.PLAYER,

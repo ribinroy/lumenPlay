@@ -94,8 +94,8 @@ interface LibrarySource {
     // ---- the one write: watched state (card menu) --------------------------------------
 
     /**
-     * Mark [item] (a movie, episode or show of this server) watched / unwatched. Only
-     * Jellyfin / Emby implement it; Plex watched sync is not turned on, so the default fails.
+     * Mark [item] (a movie, episode or show of this server) watched / unwatched: Plex
+     * /:/scrobble · /:/unscrobble, Jellyfin / Emby PlayedItems. Fails without write access.
      */
     suspend fun setPlayed(item: MediaItem, played: Boolean): Result<Unit> =
         Result.failure(WriteDisabledException("${server.kind}: watched sync is off"))
@@ -201,6 +201,12 @@ class PlexLibrarySource(
     override suspend fun details(id: String) = client.item(session, id)
 
     override suspend fun children(parentId: String) = client.children(session, parentId)
+
+    override suspend fun setPlayed(item: MediaItem, played: Boolean): Result<Unit> {
+        if (!capabilities.canWrite) return Result.failure(WriteDisabledException("${server.kind} writes are off"))
+        if (item.server.kind != server.kind || item.server.id != server.id) return Result.failure(IllegalArgumentException("not this server's item"))
+        return client.setPlayed(session, item.id, played)
+    }
 
     // genre title → PMS genre key, per section (PMS filters by key, not by name)
     private val genreKeys = ConcurrentHashMap<String, Map<String, String>>()

@@ -104,6 +104,11 @@ Saved 2026-11-28, cleaned 2026-12-01 (done items removed). Order is the suggeste
      for Fix Match). Remove/relax `PlexReadOnlyGuard` (core + web), the "Plex is read-only" texts in
      Details and Settings → Servers, and the README/CLAUDE.md wording. Follow-up to decide
      separately: turn on Plex progress / watched sync (`/:/timeline`, scrobble), which this unlocks.
+     *Done 2026-12-04 (branch `feat/plex-progress-sync`, Android + web):* `/:/timeline` reports
+     (playing / buffering / paused / stopped) through the same ProgressReporter queue as Jellyfin, a
+     scrobble at a stop past 90 %, card-menu Mark as watched / unwatched (`/:/scrobble`,
+     `/:/unscrobble`) on every server that has the title, one "Sync progress & watched" setting;
+     shared cases in `spec/cases/progress-sync.json`. Still to check against the real Plex server.
    - **Where:** a "⋯ More" menu on Details, and the card long-press menu (Home, Browse, Search).
      Same on TV, phone, web TV and web mobile.
    - **Actions:**
@@ -124,6 +129,17 @@ Saved 2026-11-28, cleaned 2026-12-01 (done items removed). Order is the suggeste
        Owner/admin token needed.
    - Logic in core + the web port with shared spec cases (candidate parsing, cross-server apply
      plan); unit tests with MockWebServer / vitest fakes.
+   - **Delete… (admins only)** — branch `feat/delete-media` (2026-12-04): next to Identify in the
+     card menu (`CardMenuRules`, so the phone menu gets it too) and Details' More (Delete show… /
+     Delete Season N… / Delete episode…). Jellyfin / Emby: `Policy.IsAdministrator` +
+     ``EnableContentDeletion` or the item's library in `EnableContentDeletionFromFolders`
+     (ancestors); Plex: owner token (`/:/prefs`) + `allowMediaDeletion`. Pick-servers sheet (every
+     copy resolved first, none ticked, non-deletable copies greyed with the reason) → confirm
+     (title, servers, total size, "can't be undone", Cancel focused, Delete held 2 s) →
+     per-server results; deleted copies leave Home / Browse / Search / Details at once.
+     `DELETE /Items/{id}`, `DELETE /library/metadata/{ratingKey}`. core `delete/` + web
+     `deletePlan.ts` / `mediaDelete.ts`, `spec/cases/delete.json`. Never tried against a real
+     server (demo + mock servers only).
 
 9. **(On hold) iOS / iPadOS / Apple TV app.** Possible (Mac + Xcode here; Apple Developer account
    $99/yr for TestFlight / App Store; Plex/Jellyfin clients are allowed there — Infuse, Swiftfin).

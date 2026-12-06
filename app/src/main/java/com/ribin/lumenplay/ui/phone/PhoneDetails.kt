@@ -1,5 +1,8 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.ui.components.MenuId
+import com.ribin.lumenplay.ui.delete.rememberDelete
+import com.ribin.lumenplay.ui.details.DetailsDeletes
 import com.ribin.lumenplay.ui.identify.rememberFixMatch
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -30,6 +33,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -93,7 +97,13 @@ fun PhoneDetails(vm: DetailsViewModel, onBack: () -> Unit, onPlay: (MediaItem, L
     val fix = rememberFixMatch()
     var moreOpen by remember { mutableStateOf(false) }
     val title = remember(ui.versions) { ui.versions.firstOrNull()?.let { MergedTitle(it, ui.versions) } }
-    val more = if (title != null && fix.canFix(title)) ({ moreOpen = true }) else null
+    // … and Delete… (admins only): this title, or a show's shown season
+    val del = rememberDelete()
+    val season = remember(ui.episodes, item) { DetailsDeletes.season(item, ui.episodes) }
+    val moreEntries = DetailsDeletes.moreEntries(title != null && fix.canFix(title), item?.takeIf { title != null && del.canDelete(title) }, season?.takeIf(del::canDelete))
+    val more = if (moreEntries.isNotEmpty()) ({ moreOpen = true }) else null
+    // every copy was deleted: once the result sheet is closed, leave the page
+    LaunchedEffect(ui.gone, del.step == null) { if (ui.gone && del.step == null) onBack() }
     Box(Modifier.fillMaxSize().background(LumenColors.Bg)) {
         CompositionLocalProvider(LocalScreenBackdrop provides page) {
             Box(Modifier.fillMaxSize().backdropSource(page)) {
@@ -129,12 +139,17 @@ fun PhoneDetails(vm: DetailsViewModel, onBack: () -> Unit, onPlay: (MediaItem, L
                     else -> Spinner(Modifier.align(Alignment.Center), size = 28.dp)
                 }
             }
-            PhoneMoreSheet(moreOpen, { moreOpen = false }) { id ->
+            PhoneMoreSheet(moreOpen, { moreOpen = false }, moreEntries) { id ->
                 moreOpen = false
                 val t = title ?: return@PhoneMoreSheet
-                id.matchAction?.let { fix.start(it, t) }
+                when (id) {
+                    MenuId.DELETE -> item?.let { del.start(it, ui.versions) }
+                    MenuId.DELETE_SEASON -> season?.let { del.start(it) }
+                    else -> id.matchAction?.let { fix.start(it, t) }
+                }
             }
             PhoneFixMatch(fix)
+            PhoneDelete(del)
         }
     }
 }
@@ -149,9 +164,7 @@ private fun Head(ui: DetailsUiState, item: MediaItem, dims: Dims) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Txt(item.server.kind.label().uppercase(), PT.Source)
             kinds.firstOrNull { it != item.server.kind }?.let { other ->
-                Txt("also on", PT.Small.copy(color = LumenColors.Muted), Modifier.padding(start = 10.dp))
-                ServerMark(other, Modifier.padding(start = 6.dp, end = 4.dp), size = 12.dp)
-                Txt(other.label(), PT.Small.copy(color = LumenColors.Muted))
+                PhoneAlsoOn(other, Modifier.weight(1f, fill = false).padding(start = 10.dp), nameGap = 4.dp)
             }
         }
         val (main, sub) = when (item.type) {

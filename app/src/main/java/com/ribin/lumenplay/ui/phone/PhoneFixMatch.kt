@@ -20,6 +20,7 @@ import com.ribin.lumenplay.core.identify.MatchCandidate
 import com.ribin.lumenplay.core.identify.ServerResult
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.ui.components.CardMenuRules
+import com.ribin.lumenplay.ui.components.MenuEntry
 import com.ribin.lumenplay.ui.components.MenuId
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.identify.FixMatchCopy
@@ -132,10 +133,11 @@ private fun <T : Any> latest(v: T?): T? {
     return last[0] as T?
 }
 
-/** The "More" sheet on phone Details: the same three entries as the TV menu. */
+/** The "More" sheet on phone Details: the same entries as the TV menu (Fix Match, Delete…). */
 @Composable
-fun PhoneMoreSheet(visible: Boolean, onDismiss: () -> Unit, onPick: (MenuId) -> Unit) {
+fun PhoneMoreSheet(visible: Boolean, onDismiss: () -> Unit, entries: List<MenuEntry> = CardMenuRules.FIX_MATCH, onPick: (MenuId) -> Unit) {
+    val shown = latest(entries.takeIf { visible })
     PhoneSheet(visible, "More", onDismiss) {
-        CardMenuRules.FIX_MATCH.forEach { e -> SheetOption(e.label, selected = false) { onPick(e.id) } }
+        shown.orEmpty().forEach { e -> SheetOption(e.label, selected = false) { onPick(e.id) } }
     }
 }
