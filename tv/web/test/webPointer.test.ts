@@ -150,6 +150,24 @@ describe("web pointer: the wheel scrolls, focus stays", () => {
     const card = homeRows()[0].querySelector(".pcard") as HTMLElement;
     wheel(card, 40, 2);
     expect(focusedTitle()).not.toBe(before);
+    expect(root.querySelector(".row-arrow")).toBeNull(); // no mouse arrows on the TV
+  });
+
+  it("Home: a row's › / ‹ buttons scroll it; focus stays", async () => {
+    setWebPointer(true);
+    app.reset(homeScreen(app));
+    await tick(150);
+    const before = focusedTitle();
+    const row = homeRows()[0];
+    const track = row.querySelector(".track") as HTMLElement;
+    click(row.querySelector(".row-arrow.next") as HTMLElement);
+    expect(track.style.transform).not.toBe("");
+    expect(track.style.transform).not.toBe("translate3d(0px, 0, 0)");
+    expect(focusedTitle()).toBe(before);
+    await tick(450); // (the OK de-duplication window)
+    click(row.querySelector(".row-arrow.prev") as HTMLElement);
+    expect(track.style.transform).toBe("translate3d(0px, 0, 0)");
+    expect(root.querySelector(".details-screen")).toBeNull();
   });
 });
 

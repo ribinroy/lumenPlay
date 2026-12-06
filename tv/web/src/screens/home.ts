@@ -292,6 +292,11 @@ export function homeScreen(app: App): Screen {
     if (BROWSER_BUILD) track.classList.toggle("land", land); // mobile CSS sizes landscape vs poster cards
     const head = h("div", { class: "row-head" }, h("b", { text: row.title }), row.subtitle ? h("span", { text: row.subtitle }) : null);
     const rowEl = h("div", { class: "row below", style: `top:${ANCHOR + y}px;height:${rowPitch(cardH).toFixed(1)}px` }, head, track);
+    // browser, mouse: ‹ › on the row's ends while hovered (a plain wheel only scrolls down)
+    if (BROWSER_OR_TEST && webPointer()) for (const d of ["prev", "next"]) {
+      rowEl.appendChild(h("div", { class: `row-arrow ${d}`, "data-dir": d, style: `top:${cardTop(cardH).toFixed(1)}px;height:${shownH}px` },
+        h("i", { text: d === "prev" ? "\u2039" : "\u203a" })));
+    }
     const lazy = index > Math.max(active, 0) + 2;
     const view: RowView = { row, el: rowEl, track, cards: [], widths: [], top: y, cardH, index: 0, scrollX: 0, hydrated: !lazy, shownH };
     const enter = !revealed.has(row.id);
@@ -454,6 +459,14 @@ export function homeScreen(app: App): Screen {
       void primeMatchCaps(app); // may this user Identify titles (card menu)? asked once per session
     },
     longPress: (c: HTMLElement) => openMenu(c),
+    // browser, mouse: a row's ‹ › scroll it by most of a screen (focus stays)
+    pointerClick(t: Element) {
+      const arrow = BROWSER_OR_TEST && !menu ? t.closest(".row-arrow") : null;
+      if (!arrow) return false;
+      const v = views.filter((x) => x.el === arrow.parentElement)[0];
+      if (v) wheelRow(v, (arrow.getAttribute("data-dir") === "prev" ? -1 : 1) * (1920 - EDGE * 2) * 0.8);
+      return true;
+    },
     wheel(dx: number, dy: number, target: Element | null) {
       if (menu || (BROWSER_BUILD && isMobile())) return false; // the menu steps; mobile scrolls natively
       if (horizontal(dx, dy)) {
