@@ -1,5 +1,10 @@
 package com.ribin.lumenplay.ui.phone
 
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -75,8 +80,12 @@ fun PhoneBrowse(vm: BrowseViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
     var sheet by remember { mutableStateOf<String?>(null) }
     val menu = rememberPhoneCardMenu()
     val grid = rememberLazyGridState()
-    // filter / sort / genre changed: back to the top
-    LaunchedEffect(ui.generation) { grid.scrollToItem(0) }
+    // filter / sort / genre changed: back to the top (not when coming back from Details — the
+    // grid keeps its place then)
+    var seenGeneration by rememberSaveable { mutableIntStateOf(ui.generation) }
+    LaunchedEffect(ui.generation) { if (ui.generation != seenGeneration) { seenGeneration = ui.generation; grid.scrollToItem(0) } }
+    // pull the grid down to reload it
+    val pull = rememberPullRefresh(ui.loading, vm::refresh)
     ScrollToTopOnReselect(ui.kind.tab) { grid.animateScrollToItem(0) }
     // page in as the end comes near (the TV pages on focus; here on scroll)
     LaunchedEffect(grid) {
@@ -88,7 +97,7 @@ fun PhoneBrowse(vm: BrowseViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
         CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
             Box(Modifier.fillMaxSize().backdropSource(page)) {
                 PhoneAmbient(LumenColors.DefaultAmbient, Modifier.backdropSource(amb))
-                BoxWithConstraints(Modifier.fillMaxSize()) {
+                BoxWithConstraints(Modifier.fillMaxSize().nestedScroll(pull.connection)) {
                     // two wide posters per row on a phone held upright; elsewhere as many as fit at
                     // about that width (a landscape phone / tablet isn't two giant cards)
                     val gap = dims.cardGap
@@ -133,6 +142,7 @@ fun PhoneBrowse(vm: BrowseViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
                             )
                         }
                     }
+                    PullIndicator(pull, Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = TOP_BAR_H))
                 }
             }
             TopBar(ui.users)

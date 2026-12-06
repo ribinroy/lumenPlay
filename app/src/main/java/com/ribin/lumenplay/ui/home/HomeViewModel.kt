@@ -180,6 +180,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun setWatched(item: MediaItem, played: Boolean, onFailed: () -> Unit) =
         graph.watched.request(item, played, onFailed)
 
+    /** Pull-to-refresh (phones): reload now unless a load is already running. */
+    fun refresh() {
+        if (loadJob?.isActive == true) return
+        load()
+    }
+
     /** Called while Home is RESUMED: reload when older than [maxAgeMs]. */
     fun refreshIfStale(maxAgeMs: Long) {
         if (loadJob?.isActive == true) return

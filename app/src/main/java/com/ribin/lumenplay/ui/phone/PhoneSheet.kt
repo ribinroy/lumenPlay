@@ -1,6 +1,20 @@
 package com.ribin.lumenplay.ui.phone
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Velocity
+import kotlinx.coroutines.launch
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -73,6 +87,41 @@ fun PhoneSheet(visible: Boolean, title: String, onDismiss: () -> Unit, content: 
     AnimatedVisibility(visible, enter = fadeIn(tween(Motion.T_DIM)), exit = fadeOut(tween(Motion.T_FADE))) {
         Box(Modifier.fillMaxSize().background(Color(0x99000000)).clickable(remember { MutableInteractionSource() }, null, onClick = onDismiss))
     }
+    // drag down to dismiss: the content's own scrolling hands the pull at its top to the sheet
+    val drag = remember { Animatable(0f) }
+    var panelH by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    val dismissNow by rememberUpdatedState(onDismiss)
+    val flingClose = with(LocalDensity.current) { SheetDragMath.DISMISS_VELOCITY_DP.dp.toPx() }
+    LaunchedEffect(visible) { if (visible) drag.snapTo(0f) }
+    val dragConn = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < 0f && drag.value > 0f) {
+                    val before = drag.value
+                    val after = SheetDragMath.offset(before, available.y)
+                    scope.launch { drag.snapTo(after) }
+                    return Offset(0f, after - before)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && available.y > 0f) {
+                    scope.launch { drag.snapTo(SheetDragMath.offset(drag.value, available.y)) }
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (drag.value <= 0f) return Velocity.Zero
+                if (SheetDragMath.dismisses(drag.value, panelH.toFloat(), available.y, flingClose)) dismissNow()
+                else drag.animateTo(0f, spring(dampingRatio = 0.85f, stiffness = 600f))
+                return available
+            }
+        }
+    }
     Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.BottomCenter) {
         AnimatedVisibility(
             visible,
@@ -84,6 +133,8 @@ fun PhoneSheet(visible: Boolean, title: String, onDismiss: () -> Unit, content: 
                     .widthIn(max = 640.dp)
                     .fillMaxWidth()
                     .clickable(remember { MutableInteractionSource() }, null) { }
+                    .onSizeChanged { panelH = it.height }
+                    .graphicsLayer { translationY = drag.value }
                     // frosted glass over the page (Android 12+); opaque where blur isn't available
                     .backdropBlur(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), 56.dp, LocalScreenBackdrop.current)
                     .background(
@@ -93,6 +144,7 @@ fun PhoneSheet(visible: Boolean, title: String, onDismiss: () -> Unit, content: 
                     )
                     .border(1.5.dp, LumenColors.Fill, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                     .windowInsetsPadding(WindowInsets.navigationBars)
+                    .nestedScroll(dragConn)
                     .verticalScroll(rememberScrollState())
                     .padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 18.dp),
             ) {

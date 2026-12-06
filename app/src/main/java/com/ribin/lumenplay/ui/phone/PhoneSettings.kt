@@ -173,6 +173,7 @@ private fun Page(title: String, subtitle: String, content: LazyListScope.() -> U
 
 @Composable
 private fun Item(item: SettingItem, s: AppSettings, onPick: (Pref<*>) -> Unit, onToggle: (BoolPref, Boolean) -> Unit) {
+    val toggleTick = rememberToggleTick()
     when (item) {
         is SettingItem.Header -> Txt(item.title.uppercase(), PT.Label.copy(color = LumenColors.Accent), Modifier.padding(start = 6.dp, top = 22.dp, bottom = 2.dp))
         is SettingItem.Setting -> {
@@ -180,7 +181,7 @@ private fun Item(item: SettingItem, s: AppSettings, onPick: (Pref<*>) -> Unit, o
             val p = item.pref
             Row(
                 Modifier.padding(top = 10.dp).fillMaxWidth()
-                    .press(0.985f, enabled = enabled) { if (p is BoolPref) onToggle(p, !p.get(s)) else onPick(p) }
+                    .press(0.985f, enabled = enabled) { if (p is BoolPref) { toggleTick(); onToggle(p, !p.get(s)) } else onPick(p) }
                     .defaultMinSize(minHeight = TvScale.dp(44f))
                     .glass(TvScale.dp(14f), base = LumenColors.Glass)
                     .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
@@ -278,6 +279,7 @@ private fun titleOf(p: Pref<*>): String =
 /** The TV server tabs + the selected server's card (web phone mode layout). */
 @Composable
 private fun Servers(vm: SettingsViewModel, onAddServer: () -> Unit) {
+    val toggleTick = rememberToggleTick()
     val stored by vm.servers.collectAsState()
     val health by vm.health.collectAsState()
     val kind = vm.serversTab
@@ -337,7 +339,7 @@ private fun Servers(vm: SettingsViewModel, onAddServer: () -> Unit) {
                 val visible = stored?.isVisible(kind) != false
                 val canHide = stored?.canHide(kind) == true
                 Row(
-                    Modifier.padding(top = 10.dp).fillMaxWidth().press(0.98f, enabled = !visible || canHide) { vm.setServerVisible(kind, !visible) }
+                    Modifier.padding(top = 10.dp).fillMaxWidth().press(0.98f, enabled = !visible || canHide) { toggleTick(); vm.setServerVisible(kind, !visible) }
                         .glass(12.dp, base = LumenColors.Glass).padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -375,6 +377,7 @@ private fun InfoLine(label: String, value: String) {
 /** The TV Home-row editor for touch: a toggle per row, up / down to reorder. */
 @Composable
 private fun HomeRows(vm: SettingsViewModel) {
+    val toggleTick = rememberToggleTick()
     val rows by vm.homeRows.collectAsState()
     Column(Modifier.padding(top = 6.dp)) {
         Txt("ROWS", PT.Label.copy(color = LumenColors.Accent), Modifier.padding(start = 6.dp, top = 12.dp))
@@ -383,7 +386,7 @@ private fun HomeRows(vm: SettingsViewModel) {
                 Modifier.padding(top = 8.dp).fillMaxWidth().glass(TvScale.dp(14f), base = LumenColors.Glass).padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.press(0.95f) { vm.toggleRow(r.key) }) { BigToggle(r.enabled, true) }
+                Box(Modifier.press(0.95f) { toggleTick(); vm.toggleRow(r.key) }) { BigToggle(r.enabled, true) }
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Txt(r.title, PT.Button.copy(color = if (r.enabled) LumenColors.Text else LumenColors.Muted, fontWeight = FontWeight.SemiBold))
                     Txt(r.source, PT.Small)

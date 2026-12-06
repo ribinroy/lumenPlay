@@ -1,5 +1,10 @@
 package com.ribin.lumenplay.ui.phone
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -9,12 +14,9 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.snapping.SnapPosition
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -83,12 +85,11 @@ import com.ribin.lumenplay.ui.theme.Motion
 import kotlinx.coroutines.delay
 
 /**
- * Home on phones — the TV Home adapted to touch: the header (logo · Home / Movies / Shows /
- * search / settings · accounts), the details block that follows the selected card (source +
- * tech chips, title, meta with progress, overview), the ambient glow tinted from that card's
- * art, and the rows as rails that snap to cards with the TV's focus look on the selected one.
- * Touch: a tap selects a card (the details block follows, as focus does on the TV); a tap on
- * the selected card, or on the details block, opens Details. Data: the TV's HomeViewModel.
+ * Home on phones — the TV Home's look with phone behaviour: the header, the details block (source
+ * + tech chips, title, meta with progress, overview) and the ambient glow follow the card a rail
+ * was last swiped to (or last touched), the rows are free-scrolling rails. A tap on a card opens
+ * its Details at once (no select-then-open focus step); a long-press opens the card menu; pull
+ * the rows down to reload. Data: the TV's HomeViewModel.
  */
 @Composable
 fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem, Long) -> Unit) {
@@ -104,6 +105,8 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
     var tint by remember { mutableStateOf(LumenColors.DefaultAmbient) }
     // long-press on a card: the TV card menu as a sheet
     val menu = rememberPhoneCardMenu()
+    val follow: (String, String) -> Unit = { r, k -> selRow = r; selKey = k }
+    val pull = rememberPullRefresh(ui.loading, vm::refresh)
 
     val amb = rememberBackdrop()
     val page = rememberBackdrop()
@@ -128,9 +131,10 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
                     // the rows scroll under the block; a short fade at the top edge (TV rows area mask)
                     val list = rememberLazyListState()
                     ScrollToTopOnReselect(NavTab.HOME) { list.animateScrollToItem(0) }
+                    Box(Modifier.weight(1f).fillMaxWidth().nestedScroll(pull.connection)) {
                     LazyColumn(
                         state = list,
-                        modifier = Modifier.weight(1f).fillMaxWidth()
+                        modifier = Modifier.fillMaxSize()
                             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                             .drawWithContent {
                                 drawContent()
@@ -146,11 +150,13 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
                         }
                         items(rows, key = { it.key }) { row ->
                             if (row.key in ui.pending) SkeletonRail(row, dims)
-                            else Rail(row, dims, selectedKey = selected?.key.takeIf { row.key == (selRow ?: all.firstOrNull()?.key) }, onLongPress = menu::open) { t ->
-                                if (selected?.key == t.key && (selRow ?: all.firstOrNull()?.key) == row.key) onOpen(t.primary)
-                                else { selRow = row.key; selKey = t.key }
+                            else Rail(row, dims, onFollow = { k -> follow(row.key, k) }, onLongPress = { t -> follow(row.key, t.key); menu.open(t) }) { t ->
+                                follow(row.key, t.key)
+                                onOpen(t.primary)
                             }
                         }
+                    }
+                    PullIndicator(pull)
                     }
                 }
             }
@@ -202,25 +208,34 @@ private fun RowHead(row: HomeRow, dims: Dims) {
     }
 }
 
-/** A rail of TV cards; flings settle on a card edge. [selectedKey] wears the TV focus look. */
-@OptIn(ExperimentalFoundationApi::class)
+/**
+ * A rail of TV cards with a phone's free fling (no card-by-card snapping). When the user swipes
+ * it, the card it comes to rest on leads the details block ([onFollow]).
+ */
 @Composable
-private fun Rail(row: HomeRow, dims: Dims, selectedKey: String?, onLongPress: (MergedTitle) -> Unit, onTap: (MergedTitle) -> Unit) {
+private fun Rail(row: HomeRow, dims: Dims, onFollow: (String) -> Unit, onLongPress: (MergedTitle) -> Unit, onTap: (MergedTitle) -> Unit) {
     val state = rememberLazyListState()
     val land = row.style == CardStyle.LANDSCAPE
+    val followNow by rememberUpdatedState(onFollow)
+    LaunchedEffect(state, row.items) {
+        snapshotFlow { state.isScrollInProgress }.drop(1).filter { !it }.collect {
+            // the first card that is mostly on screen
+            val info = state.layoutInfo
+            val first = info.visibleItemsInfo.firstOrNull { it.offset >= -it.size / 2 } ?: return@collect
+            row.items.getOrNull(first.index)?.let { followNow(it.key) }
+        }
+    }
     Column {
         RowHead(row, dims)
         LazyRow(
             state = state,
-            flingBehavior = rememberSnapFlingBehavior(state, SnapPosition.Start),
-            // room for the selected card's 1.06× + rim (a rail clips to its bounds)
             contentPadding = PaddingValues(horizontal = dims.gutter, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(dims.cardGap),
         ) {
             items(row.items, key = { it.key }) { t ->
                 PhoneCard(
                     t, row.style, if (land) dims.landW else dims.posterW, if (land) dims.landH else dims.posterH,
-                    onClick = { onTap(t) }, selected = t.key == selectedKey, marquee = t.key == selectedKey,
+                    onClick = { onTap(t) },
                     onLongPress = { onLongPress(t) },
                 )
             }

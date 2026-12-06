@@ -199,6 +199,13 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         if (!s.exhausted && index >= s.titles.size - PREFETCH_AHEAD) loadMore()
     }
 
+    /** Pull-to-refresh (phones): drop the cached pages of this grid and load it again. */
+    fun refresh() {
+        if (_state.value.libraries.isEmpty()) return
+        pager?.let(BrowseCache::drop)
+        apply(reset = false)
+    }
+
     /** Back on screen after a failure: try again. */
     fun retryIfFailed() {
         val s = _state.value

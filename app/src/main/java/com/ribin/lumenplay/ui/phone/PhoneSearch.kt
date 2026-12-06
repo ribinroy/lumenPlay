@@ -1,12 +1,15 @@
 package com.ribin.lumenplay.ui.phone
 
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.snapping.SnapPosition
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -96,6 +99,14 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
                 PhoneAmbient(LumenColors.DefaultAmbient, Modifier.backdropSource(amb))
                 val list = rememberLazyListState()
                 ScrollToTopOnReselect(NavTab.SEARCH) { list.animateScrollToItem(0) }
+                // dragging the results puts the keyboard away (as phone apps do)
+                val keyboard = LocalSoftwareKeyboardController.current
+                LaunchedEffect(list) {
+                    list.interactionSource.interactions.collect { if (it is DragInteraction.Start) { keyboard?.hide(); focus.clearFocus() } }
+                }
+                // a fresh Search opens with the keyboard up, ready to type
+                val fieldFocus = remember { FocusRequester() }
+                LaunchedEffect(Unit) { if (ui.query.isEmpty() && ui.person == null) runCatching { fieldFocus.requestFocus() } }
                 LazyColumn(
                     state = list,
                     modifier = Modifier.fillMaxSize().imePadding(),
@@ -103,7 +114,7 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
                 ) {
                     item(key = "field") {
                         Column(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = TOP_BAR_H, start = dims.gutter, end = dims.gutter)) {
-                            SearchField(ui.query, vm::setQuery, onDone = { focus.clearFocus() })
+                            SearchField(ui.query, vm::setQuery, Modifier.focusRequester(fieldFocus), onDone = { focus.clearFocus() })
                         }
                     }
                     val person = ui.person
@@ -161,7 +172,7 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
 
 /** The web phone mode's search field in the TV glass: icon, the query, a clear ×. */
 @Composable
-private fun SearchField(query: String, onQuery: (String) -> Unit, onDone: () -> Unit) {
+private fun SearchField(query: String, onQuery: (String) -> Unit, modifier: Modifier = Modifier, onDone: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
     val shape = RoundedCornerShape(TvScale.dp(14f))
@@ -174,7 +185,7 @@ private fun SearchField(query: String, onQuery: (String) -> Unit, onDone: () -> 
         cursorBrush = SolidColor(LumenColors.Accent),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { onDone() }),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         decorationBox = { inner ->
             Row(
                 Modifier.fillMaxWidth().height(TvScale.dp(42f))
@@ -210,7 +221,6 @@ private fun ResultRail(
         }
         LazyRow(
             state = state,
-            flingBehavior = rememberSnapFlingBehavior(state, SnapPosition.Start),
             contentPadding = PaddingValues(horizontal = dims.gutter, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(dims.cardGap),
         ) {
