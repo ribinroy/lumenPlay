@@ -19,6 +19,8 @@ import com.ribin.lumenplay.core.store.PlexConfig
 import com.ribin.lumenplay.core.store.ServerStore
 import com.ribin.lumenplay.core.store.StoredServers
 import com.ribin.lumenplay.core.store.SubtitleAccountStore
+import com.ribin.lumenplay.core.store.SubtitleChoiceStore
+import com.ribin.lumenplay.core.playback.SubtitleChoice
 import com.ribin.lumenplay.data.demo.DemoMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -79,6 +81,13 @@ class AppGraph(context: Context) {
 
     /** OpenSubtitles.com key + optional sign-in (encrypted) and the player's on-demand search. */
     val subtitleAccounts = SubtitleAccountStore(app)
+    /** The subtitle picked for each title (restored when it opens again). */
+    val subtitleChoices = SubtitleChoiceStore(app)
+
+    /** Save a subtitle pick for [itemKey]'s [sourceId] (outlives the player screen). */
+    fun rememberSubtitle(itemKey: String, sourceId: String?, choice: SubtitleChoice) {
+        appScope.launch { runCatching { subtitleChoices.remember(itemKey, sourceId, choice) } }
+    }
     val onlineSubtitles: OnlineSubtitles by lazy { OnlineSubtitles(app, subtitleAccounts) }
 
     /** Same store (the player reads playback / audio / subtitle prefs through this name). */

@@ -5,11 +5,18 @@
  */
 import type { Chapter } from "../chapters";
 import type { MediaItem, ServerKind, ServerSubtitle } from "../model";
+import type { OnlineSubtitle } from "../opensubtitles";
 import type { Marker } from "../skip";
 import type { ThumbSource, TrickplayInfo } from "../trickplay";
 
 export type PlayMethod = "DirectPlay" | "Transcode";
 export type ReportEvent = "start" | "progress" | "stop";
+
+/** The streams playing, for the server's "now playing" (Jellyfin / Emby; Plex ignores them). */
+export interface ReportStreams {
+  /** The server's index of the subtitle stream shown; -1 = none (off, or a file of this TV); absent = unknown. */
+  subtitleIndex?: number;
+}
 
 /** How the server may convert (Settings → Playback). */
 export interface StreamOptions {
@@ -44,6 +51,13 @@ export interface MediaServerApi {
   /** [seasonId]: from [playbackExtras] where the server gives it (Plex). */
   nextEpisode(ep: MediaItem, seasonId?: string): Promise<MediaItem | null>;
   thumbSource(): ThumbSource;
+  // Subtitles through the server (Jellyfin / Emby; serverSubtitles.ts). Absent: the server has none (Plex).
+  /** The server's own subtitle search in [languages]; throws ServerSubtitlesError when it can't help. */
+  remoteSubtitles?(item: MediaItem, languages: string[]): Promise<OnlineSubtitle[]>;
+  /** The server downloads [subtitleId] for [item] (an external stream from then on); throws ServerSubtitlesError. */
+  downloadRemoteSubtitle?(item: MediaItem, subtitleId: string): Promise<void>;
+  /** [item]'s subtitle streams as the server lists them now. */
+  subtitleStreams?(item: MediaItem): Promise<ServerSubtitle[]>;
   /** Progress reports (Jellyfin / Emby sessions, Plex timeline + a scrobble at a finished stop). Never throws. */
-  report?(event: ReportEvent, item: MediaItem, positionMs: number, paused: boolean, session: string, method: PlayMethod, keepalive?: boolean): Promise<void>;
+  report?(event: ReportEvent, item: MediaItem, positionMs: number, paused: boolean, session: string, method: PlayMethod, keepalive?: boolean, streams?: ReportStreams): Promise<void>;
 }

@@ -31,6 +31,8 @@ import com.ribin.lumenplay.core.playback.ReportEvent
 import com.ribin.lumenplay.core.playback.ResumePolicy
 import com.ribin.lumenplay.core.playback.SeekRamp
 import com.ribin.lumenplay.core.playback.StartDecision
+import com.ribin.lumenplay.core.playback.SavedSubtitle
+import com.ribin.lumenplay.core.playback.SubtitleChoice
 import com.ribin.lumenplay.core.playback.SubtitleTrack
 import com.ribin.lumenplay.core.playback.TrackPicker
 import com.ribin.lumenplay.core.playback.VersionRanking
@@ -145,6 +147,25 @@ class SharedSpecCasesTest {
             val audio = k.s("audioLanguage")?.let { AudioTrack("a", 0, "aac", language = it) }
             val got = TrackPicker.subtitle(tracks, audio, SubtitleSettings(mode = mode, languages = p.strings("languages")), k.s("deviceLanguage"))
             check(fail, "subtitle/${k.s("name")}", k["expect"], index(tracks, got))
+        }
+        // the subtitle a title opens with: the saved per-title choice > the mode > none
+        c.list("initial").forEach { k ->
+            val tracks = k.a("tracks").mapIndexed { i, t -> subtitle(t.jsonObject, i) }
+            val p = k.o("prefs")
+            val mode = SubtitleMode.entries.first { it.id == p.s("mode") }
+            val audio = k.s("audioLanguage")?.let { AudioTrack("a", 0, "aac", language = it) }
+            val saved = (k["saved"] as? JsonObject)?.let { sv ->
+                val ch = sv.o("choice")
+                SavedSubtitle(
+                    SubtitleChoice(
+                        off = ch.bool("off"), id = ch.s("id"), language = ch.s("language"), codec = ch.s("codec"), title = ch.s("title"),
+                        forced = ch.bool("forced"), hearingImpaired = ch.bool("hearingImpaired"),
+                    ),
+                    sameSource = sv.bool("sameSource"),
+                )
+            }
+            val got = TrackPicker.initialSubtitle(tracks, audio, SubtitleSettings(mode = mode, languages = p.strings("languages")), k.s("deviceLanguage"), saved)
+            check(fail, "initial/${k.s("name")}", k["expect"], index(tracks, got))
         }
     }
 
@@ -423,7 +444,7 @@ class SharedSpecCasesTest {
     )
 
     private fun subtitle(o: JsonObject, i: Int) = SubtitleTrack(
-        id = "$i", ordinal = i, codec = o.s("codec") ?: "srt", language = o.s("language"),
+        id = "$i", ordinal = i, codec = o.s("codec") ?: "srt", language = o.s("language"), title = o.s("title"),
         isDefault = o.bool("isDefault"), isForced = o.bool("isForced"), isHearingImpaired = o.bool("isHearingImpaired"), isSelected = o.bool("isSelected"),
     )
 

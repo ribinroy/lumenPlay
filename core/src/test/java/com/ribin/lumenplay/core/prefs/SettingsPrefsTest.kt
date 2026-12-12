@@ -43,7 +43,7 @@ class SettingsPrefsTest {
         assertEquals(10, d.playback.seekBackSec)
         assertEquals(30, d.playback.seekForwardSec)
         assertEquals(SkipMode.BUTTON, d.playback.skipIntro)
-        assertEquals(SubtitleMode.SMART, d.subtitles.mode)
+        assertEquals(SubtitleMode.PREFERRED, d.subtitles.mode)
         assertEquals(BurnInPolicy.AUTO, d.subtitles.burnIn)
         assertEquals(PassthroughMode.AUTO, d.audio.passthrough)
         assertTrue(d.audio.passthroughAc3 && d.audio.passthroughEac3)

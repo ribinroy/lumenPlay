@@ -15,18 +15,18 @@ import { artUrl, demoNextEpisode } from "../demo";
 import { avplayApi, avplayEngine, cueLineFor, html5Engine, type Engine, type EngineEvents, type Track } from "../engine";
 import { formatClock, type MediaItem, type ServerSubtitle } from "../model";
 import { capProblems, needsBurn, seekStepMs, startDecision } from "../policies";
-import { isImageCodec, pickSubtitleTrack, type SubtitleMode } from "../trackPicker";
+import { initialSubtitleTrack, isImageCodec, type SubtitleMode } from "../trackPicker";
 import { platform, type Action } from "../platform";
-import { conversionCaps, cueCss, formatTime, getBool, getNum, getStr, isLanUrl, langName, normalizeLang, P, pickAudio, pickSubtitle, allowDirectStream, burnInPolicy, getLangs, preferHevc, resumeMode, showPlaybackStats, subtitlePosition, withCaps } from "../prefs";
+import { choiceOf, restoreSubtitleOn, conversionCaps, cueCss, formatTime, getBool, getNum, getStr, isLanUrl, langName, normalizeLang, P, pickAudio, pickSubtitle, allowDirectStream, burnInPolicy, getLangs, preferHevc, resumeMode, showPlaybackStats, subtitlePosition, withCaps } from "../prefs";
 import { h } from "../ui/dom";
 import type { Chapter } from "../chapters";
 import { demoChapters, demoMarkers, demoThumbnails } from "../demoPlayer";
 import { activeSkip, buttonVisible, SKIP_LABEL, skippedNotice, skipPrefs, skipTarget, startOfNext, UpNextClock, upNextAt, upNextLine, type Marker, type SkipPrompt } from "../skip";
 import { skipButton, upNextCard } from "./playerSkip";
 import { OpenSubtitlesClient, openSubtitlesKey, type OnlineSubtitle } from "../opensubtitles";
-import { saveSubtitle, savedFor } from "../savedSubtitles";
+import { rememberChoice, saveSubtitle, savedChoice, savedFor } from "../savedSubtitles";
+import { awaitNewServerSubtitle, loadCues, OPENSUBTITLES, SERVER_TRACK_PREFIX, serverTrackLabel, textUrl } from "../serverSubtitles";
 import { parseCues, srtToVtt, type Cue } from "../subtitleText";
-import { loadCues, SERVER_TRACK_PREFIX, serverTrackLabel, textUrl } from "../serverSubtitles";
 import { Thumbnails } from "../trickplay";
 import { navChime } from "../navSound";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
@@ -58,7 +58,7 @@ const ROW: Slot[] = ["audio", "subs", "sleep", "back", "play", "fwd"];
 /** How long the preview stays at a committed seek (Android: ~1.2 s). */
 const PREVIEW_HOLD_MS = 1200;
 
-/** A subtitle downloaded from OpenSubtitles (or saved from an earlier download). */
+/** A subtitle downloaded from OpenSubtitles (or saved from an earlier download). The server's own streams: serverTracks. */
 interface OnlineTrack { id: string; label: string; lang: string; cues: Cue[]; vtt: string; hi: boolean; engineId?: string }
 
 /**
@@ -138,7 +138,9 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   const events: EngineEvents = {
     onPlaying() {
       if (av) el.style.backgroundImage = "none"; // the video plane shows through from here
-      if (session.playing()) applyTrackPrefs();
+      // first frames: the tracks first, so the start report already names the subtitle shown
+      if (!session.started && !destroyed) applyTrackPrefs();
+      session.playing();
       showOsd();
     },
     onPause() { showOsd(true); if (!away) session.report("progress"); },
@@ -153,6 +155,13 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   const av = !app.demo && platform === "tizen" ? avplayApi() : null;
   const engine: Engine = av ? avplayEngine(av, events, () => screenRect()) : html5Engine(events, poster, cueLineFor(subtitlePosition(prefs)));
   el.insertBefore(engine.el, cues.el);
+  // the subtitle picked for this title last time (off included): restored before Settings decide
+  const choiceSource = item.mediaSourceId ?? item.partKey ?? null;
+  const savedSub = app.demo ? null : savedChoice(item.key, choiceSource);
+  /** The user picked a subtitle in this session (a late restore never overrides it). */
+  let userPicked = false;
+  /** The track prefs ran (first frames) but the saved track wasn't there yet (server sidecars still loading). */
+  let restorePending = false;
   const session = new PlaybackSession({
     item, api, engine,
     sync: app.store.settings().syncProgress,
@@ -164,6 +173,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     capReasons: api ? capProblems(item.media, conversionCaps(prefs, isLanUrl(api.cfg.baseUrl))) : [],
     position: () => positionMs(),
     paused: () => paused(),
+    subtitleIndex: () => subtitleIndex(),
     say: (text) => { msg.textContent = text; },
   });
   // downloaded subtitles: a <track> on <video>; AVPlay (local files only) and the demo draw the cues themselves
@@ -204,9 +214,24 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   /**
    * <video> never exposes the subtitles inside the file (webOS, browsers): the server's stream
    * list stands in — text the server hands out is fetched and drawn by the app, the rest is
-   * burned in. Samsung AVPlay lists the file's own tracks (unchanged there); the demo has none.
+   * burned in. Samsung AVPlay lists the file's own tracks; of the server's streams it gets only
+   * the text files next to the video (sidecars, e.g. one the server downloaded), drawn by the app.
+   * The demo has none. Every server stream is one row, "srv:<index>" (saved choices, reports);
+   * no subtitle is listed twice: where the pipeline does list the file's own text subtitles, those
+   * rows stand for the server's embedded text streams.
    */
   const useServerSubs = !app.demo && !!api && engine.name === "html5";
+  /** The pipeline lists subtitles of the file itself (not only the app's downloads). */
+  const pipelineHasOwn = () => engine.tracks("text").some((t) => !online.some((o) => o.engineId === t.id));
+  /**
+   * Whether [s] is a row of the picker: sidecar files the app can draw always (AVPlay: only
+   * those); on <video> every stream, except embedded text ones the pipeline already lists.
+   */
+  const listed = (s: ServerSubtitle, pipelineOwn: boolean) => {
+    if (app.demo) return false;
+    if (s.external) return useServerSubs || drawable(s);
+    return useServerSubs && (!pipelineOwn || isImageCodec(s.codec));
+  };
   /** The server's subtitle streams of the playing file (a GET first when the item came from a listing). */
   let serverSubs: ServerSubtitle[] = (item.media && item.media.subtitles) || [];
   let audioLanguage = item.media?.audioLanguage;
@@ -219,21 +244,24 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
 
   /**
    * The subtitle the server must draw (PlaybackDecider.needsBurn): the initial pick from the
-   * server's own stream list (TrackPicker), when Settings → Burn in or the format asks for it.
+   * server's own stream list (the title's saved choice, else TrackPicker), when Settings → Burn
+   * in or the format asks for it. (The saved ids are the player's: matched by language / flags.)
    */
   function burnTarget(): string | undefined {
     const subs = serverSubs;
     if (!subs.length) return undefined;
-    const pick = pickSubtitleTrack(subs.map((s) => ({ ...s, isImage: isImageCodec(s.codec) })), audioLanguage,
-      getStr(prefs, P.SUB_MODE) as SubtitleMode, getLangs(prefs, P.SUB_LANGUAGES), navigator.language);
-    return pick && needsBurn(pick, burnInPolicy(prefs), useServerSubs ? drawable(pick) : !isImageCodec(pick.codec)) ? pick.id : undefined;
+    // the same ids and labels as the picker rows (srv:<id>), so a saved choice matches exactly
+    const pick = initialSubtitleTrack(subs.map((s) => ({ ...s, id: SERVER_TRACK_PREFIX + s.id, s, title: serverTrackLabel(s).label, isImage: isImageCodec(s.codec) })), audioLanguage,
+      getStr(prefs, P.SUB_MODE) as SubtitleMode, getLangs(prefs, P.SUB_LANGUAGES), navigator.language, savedSub);
+    if (!pick) return undefined;
+    return needsBurn(pick.s, burnInPolicy(prefs), useServerSubs ? drawable(pick.s) : !isImageCodec(pick.s.codec)) ? pick.s.id : undefined;
   }
 
   /** The server's subtitle streams as picker rows ("srv:<id>"). */
   function serverTracks(): Track[] {
-    if (!useServerSubs) return [];
     const burned = session.burnedSubtitle;
-    return serverSubs.map((s) => {
+    const own = pipelineHasOwn();
+    return serverSubs.filter((s) => listed(s, own)).map((s) => {
       const { label, tag } = serverTrackLabel(s);
       const canDraw = drawable(s);
       // drawn by the server: said on the row ("Burned in"; conversion off: it can't be shown)
@@ -282,6 +310,9 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     engine.selectTrack("text", null);
   }
 
+  /** [loadServerSubs] got the server's list just now (no refresh needed). */
+  let freshList = false;
+
   /** A listing's item has no stream list (Plex): one GET for it, at most a few seconds. */
   function loadServerSubs(): Promise<void> {
     if (!useServerSubs || !api || !api.item || (item.media && item.media.subtitles !== undefined)) return Promise.resolve();
@@ -291,6 +322,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       // the same file: Jellyfin / Emby list per media source (Plex: the item's first part)
       if (item.mediaSourceId && full.mediaSourceId && full.mediaSourceId !== item.mediaSourceId) return;
       serverSubs = m.subtitles || [];
+      freshList = true;
       if (m.audioLanguage) audioLanguage = m.audioLanguage;
     }, () => undefined);
     return Promise.race([get, new Promise<void>((r) => setTimeout(r, 4000))]);
@@ -429,6 +461,65 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     engine.selectTrack("text", id);
   }
 
+  /**
+   * The same tracks with ids that survive a reopen (saved choices): an app-loaded track by its own
+   * id ("os:…" / "srv:…") rather than the <video> pipeline's position.
+   */
+  function choiceTracks(): Track[] {
+    if (drawCues) return textTracks();
+    return textTracks().map((t) => { const o = online.filter((x) => x.engineId === t.id)[0]; return o ? { ...t, id: o.id } : t; });
+  }
+  /** A [choiceTracks] id → the id to select. */
+  function selectIdOf(id: string): string | null { const o = online.filter((x) => x.id === id)[0]; return o ? trackIdOf(o) : id; }
+
+  /**
+   * The user picked subtitle [id] (a [textTracks] id; null = off): shown, remembered for this
+   * title (restored when it opens again) and reported to the server.
+   */
+  function choose(id: string | null): void {
+    selectText(id);
+    userPicked = true;
+    restorePending = false;
+    const ids = textTracks().map((t) => t.id);
+    const t = id === null ? null : choiceTracks()[ids.indexOf(id)] ?? null;
+    if (!app.demo) rememberChoice(item.key, choiceSource, choiceOf(t, Date.now()));
+    if (session.started) session.report("progress");
+  }
+
+  /** A track just added for the user (a download): chosen — unless the pipeline couldn't take it (never remembered as "off"). */
+  function chooseAdded(o: OnlineTrack): void {
+    const id = trackIdOf(o);
+    if (id !== null) choose(id);
+    else selectText(null);
+  }
+
+  /** The server's index of the subtitle shown (Jellyfin / Emby reports): -1 = none / a file of this TV; undefined = unknown. */
+  function subtitleIndex(): number | undefined {
+    if (session.burned) { const b = session.burnedSubtitle; return b !== undefined && !isNaN(Number(b)) ? Number(b) : undefined; }
+    const all = choiceTracks();
+    const sel = all.filter((t) => t.selected)[0];
+    if (!sel) return -1;
+    if (sel.id.indexOf("srv:") === 0) return Number(sel.id.slice(4));
+    if (sel.id.indexOf("os:") === 0) return -1;
+    // a track of the file: its server index when the pipeline lists the same embedded streams
+    const embedded = serverSubs.filter((s) => !s.external);
+    const own = all.filter((t) => t.id.indexOf("srv:") !== 0 && t.id.indexOf("os:") !== 0);
+    const at = own.indexOf(sel);
+    return own.length === embedded.length && at >= 0 && !isNaN(Number(embedded[at].id)) ? Number(embedded[at].id) : undefined;
+  }
+
+  /** The saved choice once late tracks arrived (server sidecars): if the user hasn't picked one meanwhile. */
+  function retryRestore(): void {
+    if (!restorePending || userPicked || session.burned) return;
+    const r = restoreSubtitleOn(choiceTracks(), savedSub);
+    if (!r || !("track" in r)) return;
+    restorePending = false;
+    // not [auto]: a saved subtitle the server must burn in may start that conversion
+    if (!r.track.selected) selectText(selectIdOf(r.track.id));
+    paintChips();
+    if (session.started) session.report("progress");
+  }
+
   /** Add a downloaded / saved subtitle as a track of this title (not selected). */
   function addOnline(o: OnlineTrack): OnlineTrack {
     const same = online.filter((x) => x.id === o.id)[0];
@@ -454,9 +545,45 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     const lang = r.language ?? normalizeLang(r.languageCode) ?? r.languageCode;
     const o = addOnline({ id: `os:${r.fileId}`, label: langName(lang), lang, cues: drawCues ? parseCues(text) : [], vtt: drawCues ? "" : srtToVtt(text), hi: r.hearingImpaired });
     if (!app.demo) saveSubtitle({ id: String(r.fileId), itemKey: item.key, lang, release: r.release, hi: r.hearingImpaired, text, at: Date.now() });
-    selectText(trackIdOf(o));
+    chooseAdded(o);
     paintChips();
     notice.show(`Subtitles added — ${o.label}`);
+  }
+
+  // ── the server's stream list, fresh (Jellyfin / Emby; serverSubtitles.ts) ───────────────
+  const serverName = api && api.kind !== "plex" ? (api as { cfg: { serverName?: string } }).cfg.serverName || null : null;
+
+  /**
+   * On open: the server's current stream list (a subtitle downloaded since Home loaded is listed
+   * too, as a row of [serverTracks]); a saved choice that only it has is restored then.
+   */
+  function refreshServerSubs(): void {
+    const a = api;
+    if (app.demo || !a || !a.subtitleStreams || freshList) return;
+    a.subtitleStreams(item).then((subs) => {
+      if (destroyed) return;
+      serverSubs = subs;
+      retryRestore();
+      paintChips();
+    }, () => undefined);
+  }
+
+  /** Subtitles → Search online → a server result: the server downloads it, the new stream is listed and selected. */
+  function serverDownload(r: OnlineSubtitle): Promise<void> {
+    const a = api;
+    if (!a || !a.downloadRemoteSubtitle || !a.subtitleStreams || r.serverId === undefined) return Promise.reject(new Error("This server can't download subtitles."));
+    const before = serverSubs;
+    return a.downloadRemoteSubtitle(item, r.serverId)
+      .then(() => awaitNewServerSubtitle(before, r.language ?? r.languageCode, () => a.subtitleStreams!(item)))
+      .then((found) => {
+        if (!found) throw new Error(`${serverName ?? "The server"} saved the subtitle but doesn't list it yet. Play the title again in a moment.`);
+        if (destroyed) return;
+        serverSubs = found.all;
+        // one row per server stream: the new one is a [serverTracks] row, fetched and drawn when chosen
+        choose(SERVER_TRACK_PREFIX + found.added.id);
+        paintChips();
+        notice.show(`Subtitles saved on ${serverName ?? "the server"} — ${serverTrackLabel(found.added).label}`);
+      });
   }
 
   function setSlot(s: Slot, quiet = false): void {
@@ -503,18 +630,25 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       if (destroyed) return;
       session.setBurnSubtitle(burnTarget());
       session.open(at);
+      refreshServerSubs();
     });
   }
 
-  /** First frames: the audio / subtitle tracks Settings ask for (core TrackPicker). */
+  /** First frames: the subtitle saved for this title, else the tracks Settings ask for (core TrackPicker). */
   function applyTrackPrefs(): void {
     const tv = navigator.language;
     const a = pickAudio(engine.tracks("audio"), prefs, tv);
     if (a && !a.selected) engine.selectTrack("audio", a.id);
-    const sub = pickSubtitle(textTracks(), a ? a.lang ?? null : null, prefs, tv);
-    if (session.burned) { if (engine.tracks("text").some((t) => t.selected)) engine.selectTrack("text", null); } // burned in: already in the picture
+    const list = choiceTracks();
+    // a saved track that isn't listed yet (a stream the server lists only now) is tried again when it comes
+    restorePending = !userPicked && !!savedSub && !savedSub.choice.off && restoreSubtitleOn(list, savedSub) === null;
+    // saved choice > Settings ("Show subtitles automatically") > none; [auto]: never a new conversion
+    // (a subtitle the server must burn in was decided before opening: burnTarget)
+    const sub = userPicked ? null : pickSubtitle(list, a ? a.lang ?? null : null, prefs, tv, savedSub);
+    if (userPicked) { /* picked before the first frames: keep it */ }
+    else if (session.burned) { if (engine.tracks("text").some((t) => t.selected)) engine.selectTrack("text", null); } // burned in: already in the picture
     else if (sub === null) { if (textTracks().some((t) => t.selected)) selectText(null, true); }
-    else if (!sub.selected) selectText(sub.id, true);
+    else if (!sub.selected) selectText(selectIdOf(sub.id), true);
     paintChips();
   }
 
@@ -707,7 +841,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     app, item, prefs, overlay,
     audioTracks: () => engine.tracks("audio"),
     selectAudio: (id) => engine.selectTrack("audio", id),
-    textTracks, selectText,
+    textTracks, selectText: choose,
     durationMs: () => durationMs(),
     gone: () => destroyed,
     client,
@@ -716,6 +850,9 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     opened() { slots[slot].classList.remove("focused"); if (osdTimer) clearTimeout(osdTimer); },
     closed() { showOsd(); },
     downloaded,
+    serverSearch: api && api.remoteSubtitles ? (langs) => api.remoteSubtitles!(item, langs) : null,
+    serverLabel: api ? (api.kind === "emby" ? "Emby" : api.kind === "jellyfin" ? "Jellyfin" : "Plex") : OPENSUBTITLES,
+    serverDownload,
   });
 
   function slotAt(t: Element | null): Slot | null {

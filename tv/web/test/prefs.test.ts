@@ -11,8 +11,8 @@ const base: Settings = { syncProgress: true };
 describe("prefs", () => {
   it("reads defaults, validates stored values and snaps ints to the nearest choice", () => {
     expect(get(base, P.SEEK_BACK)).toBe(10);
-    expect(get(base, P.SUB_MODE)).toBe("smart");
-    expect(get({ ...base, prefs: { "subs.mode": "bogus", "playback.seek_back": 12, "playback.direct_play": "yes" } }, P.SUB_MODE)).toBe("smart");
+    expect(get(base, P.SUB_MODE)).toBe("preferred");
+    expect(get({ ...base, prefs: { "subs.mode": "bogus", "playback.seek_back": 12, "playback.direct_play": "yes" } }, P.SUB_MODE)).toBe("preferred");
     expect(get({ ...base, prefs: { "playback.seek_back": 12 } }, P.SEEK_BACK)).toBe(10);
     expect(get({ ...base, prefs: { "playback.seek_back": 40 } }, P.SEEK_BACK)).toBe(30);
     expect(get({ ...base, prefs: { "playback.direct_play": "yes" } }, P.DIRECT_PLAY)).toBe(true);
@@ -62,16 +62,23 @@ describe("prefs", () => {
     expect(pickAudio([], s, "en")).toBeNull();
   });
 
-  it("picks subtitles per mode (Smart, Always, Forced only, Off, As the file says)", () => {
+  it("picks subtitles per mode (Preferred language, Smart, Always, Forced only, Off, As the file says)", () => {
     const subs: PickTrack[] = [
       { id: "a", label: "English", lang: "eng", selected: false },
       { id: "b", label: "English (Forced)", lang: "eng", selected: false },
       { id: "c", label: "German", selected: false },
     ];
-    const ger = withPref(base, P.SUB_LANGUAGES, ["ger"]);
+    // the default, Preferred language: a full track in my language whatever the audio
+    expect(pickSubtitle(subs, "eng", base, "en")?.id).toBe("a");
+    expect(pickSubtitle(subs, "eng", withPref(base, P.SUB_LANGUAGES, ["ger"]), "en")?.id).toBe("c");
+    expect(pickSubtitle(subs, "eng", withPref(base, P.SUB_LANGUAGES, ["fre"]), "en")).toBeNull();
+    const smart = withPref(base, P.SUB_MODE, "smart");
+    const ger = withPref(smart, P.SUB_LANGUAGES, ["ger"]);
     expect(pickSubtitle(subs, "eng", ger, "en")?.id).toBe("c"); // smart: English audio, German speaker
     expect(pickSubtitle(subs, "ger", ger, "en")).toBeNull(); // smart: understood, no forced German track
-    expect(pickSubtitle(subs, "eng", base, "en")?.id).toBe("b"); // smart, English TV: only the forced track
+    expect(pickSubtitle(subs, "eng", smart, "en")?.id).toBe("b"); // smart, English TV: only the forced track
+    // always: a preferred language, else the first track
+    expect(pickSubtitle(subs, "eng", withPref(withPref(base, P.SUB_MODE, "always"), P.SUB_LANGUAGES, ["fre"]), "en")?.id).toBe("a");
     expect(pickSubtitle(subs, null, withPref(base, P.SUB_MODE, "always"), "en")?.id).toBe("a");
     expect(pickSubtitle(subs, "eng", withPref(base, P.SUB_MODE, "forced"), "en")?.id).toBe("b");
     expect(pickSubtitle(subs, "eng", withPref(base, P.SUB_MODE, "off"), "en")).toBeNull();

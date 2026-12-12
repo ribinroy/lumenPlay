@@ -8,7 +8,7 @@
 import type { ServerKind } from "./model";
 import type { Settings } from "./store";
 import { BROWSER_BUILD } from "./buildTarget";
-import { pickAudioTrack, pickSubtitleTrack, type SubtitleMode } from "./trackPicker";
+import { initialSubtitleTrack, pickAudioTrack, restoreSubtitle, type SavedChoice, type SubtitleChoice, type SubtitleMode } from "./trackPicker";
 
 export interface Choice { id: string; label: string }
 
@@ -100,7 +100,7 @@ export const P = {
   AUDIO_LANGUAGES: { kind: "langs", key: "audio.languages" } as Pref,
   PLAY_DEFAULT_TRACK: bool("audio.play_default_track", true),
 
-  SUB_MODE: choice("subs.mode", "smart", [["smart", "Smart"], ["default", "As the file says"], ["forced", "Forced only"], ["always", "Always"], ["off", "Off"]]),
+  SUB_MODE: choice("subs.mode", "preferred", [["preferred", "Preferred language"], ["always", "Always"], ["smart", "Smart"], ["default", "As the file says"], ["forced", "Forced only"], ["off", "Off"]]),
   SUB_LANGUAGES: { kind: "langs", key: "subs.languages" } as Pref,
   SUB_SIZE: choice("subs.size", "normal", [["tiny", "Tiny"], ["small", "Small"], ["normal", "Normal"], ["large", "Large"], ["huge", "Huge"]]),
   SUB_COLOR: choice("subs.color", "white", [["white", "White"], ["yellow", "Yellow"], ["cyan", "Cyan"], ["green", "Green"], ["grey", "Grey"]]),
@@ -251,7 +251,7 @@ export const CATALOG: Record<string, Item[]> = {
   ],
   subtitles: [
     hd("when", "When to show"),
-    st(P.SUB_MODE, "Subtitles", "Smart turns them on when the audio isn't in your language."),
+    st(P.SUB_MODE, "Show subtitles automatically", "Preferred language: whenever there are subtitles in your language. A subtitle you pick for a title is remembered."),
     st(P.SUB_LANGUAGES, "Preferred subtitle language", "In order of preference. Empty = this TV's language.", (s) => getStr(s, P.SUB_MODE) !== "off"),
     hd("look", "Appearance"),
     st(P.SUB_SIZE, "Size"),
@@ -439,14 +439,31 @@ export function pickAudio(tracks: PickTrack[], s: Settings, tvLanguage: string |
 }
 
 /**
- * The initial subtitle track per Subtitles mode (core TrackPicker.subtitle, trackPicker.ts).
- * [audioLang] = the playing audio's language (null = unknown). Null = subtitles off.
+ * The initial subtitle track (core TrackPicker.initialSubtitle, trackPicker.ts): the choice
+ * [saved] for this title (off included), else the Subtitles mode. [audioLang] = the playing
+ * audio's language (null = unknown). Null = subtitles off.
  */
-export function pickSubtitle(tracks: PickTrack[], audioLang: string | null, s: Settings, tvLanguage: string | null | undefined): PickTrack | null {
-  const c = tracks.map((t) => ({ t, language: trackLang(t), isForced: isForced(t), isHearingImpaired: isSdh(t), isImage: isImage(t), isDefault: !!t.isDefault, isSelected: t.selected }));
-  const r = pickSubtitleTrack(c, audioLang, getStr(s, P.SUB_MODE) as SubtitleMode, getLangs(s, P.SUB_LANGUAGES), tvLanguage);
+export function pickSubtitle(tracks: PickTrack[], audioLang: string | null, s: Settings, tvLanguage: string | null | undefined, saved?: SavedChoice | null): PickTrack | null {
+  const r = initialSubtitleTrack(tracks.map(subtitleCandidate), audioLang, getStr(s, P.SUB_MODE) as SubtitleMode, getLangs(s, P.SUB_LANGUAGES), tvLanguage, saved);
   return r ? r.t : null;
 }
+
+/** [saved] on [tracks] alone (no Settings fallback): `{ off }`, `{ track }`, or null (not found / nothing saved). */
+export function restoreSubtitleOn(tracks: PickTrack[], saved: SavedChoice | null | undefined): { off: true } | { track: PickTrack } | null {
+  const r = restoreSubtitle(saved, tracks.map(subtitleCandidate));
+  return r ? ("off" in r ? r : { track: r.track.t }) : null;
+}
+
+/** What to remember when the user picks [t] (null = subtitles off) — SubtitleChoice.of. */
+export function choiceOf(t: PickTrack | null, at: number): SubtitleChoice {
+  if (!t) return { off: true, at };
+  const c = subtitleCandidate(t);
+  return { id: t.id, language: c.language, title: t.label, forced: c.isForced, hearingImpaired: c.isHearingImpaired, at };
+}
+
+const subtitleCandidate = (t: PickTrack) => ({
+  t, id: t.id, title: t.label, language: trackLang(t), isForced: isForced(t), isHearingImpaired: isSdh(t), isImage: isImage(t), isDefault: !!t.isDefault, isSelected: t.selected,
+});
 
 /** `::cue` CSS for the subtitle look (HTML5 <video> text tracks; the TV draws them). */
 export function cueCss(s: Settings, selector: string): string {

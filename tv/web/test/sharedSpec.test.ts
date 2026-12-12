@@ -13,7 +13,7 @@ import { finished, pickVersion, plexState, resumable, seekStepMs, startDecision,
 import type { ResumeMode } from "../src/prefs";
 import { externalIds, jellyfinProviderIds, plexGuidIds } from "../src/providerIds";
 import { mergeTitles, normalizeTitle, sameTitle, titleYearKey } from "../src/titleIdentity";
-import { isImageCodec, pickAudioTrack, pickSubtitleTrack, type SubtitleMode } from "../src/trackPicker";
+import { initialSubtitleTrack, isImageCodec, pickAudioTrack, pickSubtitleTrack, type SubtitleMode } from "../src/trackPicker";
 import { parseMatchQuery, prefillQuery, type MatchCandidate } from "../src/api/match";
 import { parsePlexMatches } from "../src/api/plexMatch";
 import { parseRemoteSearch } from "../src/api/jellyfinMatch";
@@ -125,6 +125,12 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     for (const k of c.subtitle) it(`subtitle: ${k.name}`, () => {
       const tracks = (k.tracks as J[]).map((t) => ({ ...t, isImage: isImageCodec(t.codec) }));
       const picked = pickSubtitleTrack(tracks, k.audioLanguage, k.prefs.mode as SubtitleMode, k.prefs.languages, k.deviceLanguage);
+      expect(picked === null ? null : tracks.indexOf(picked)).toBe(k.expect);
+    });
+    // the subtitle a title opens with: the saved per-title choice > the mode > none
+    for (const k of c.initial) it(`initial: ${k.name}`, () => {
+      const tracks = (k.tracks as J[]).map((t, i) => ({ ...t, id: String(i), isImage: isImageCodec(t.codec) }));
+      const picked = initialSubtitleTrack(tracks, k.audioLanguage, k.prefs.mode as SubtitleMode, k.prefs.languages, k.deviceLanguage, k.saved);
       expect(picked === null ? null : tracks.indexOf(picked)).toBe(k.expect);
     });
   });

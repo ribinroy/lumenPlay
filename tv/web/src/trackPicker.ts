@@ -4,7 +4,10 @@
  * TV's pipeline knows; unknown flags are simply false.
  *  - Audio: "Play default track" → the server's pick (selected, else default). Otherwise the
  *    first preferred language with tracks — the server's pick among them, else the most channels.
- *  - Subtitles per mode: smart / default ("As the file says") / forced / always / off.
+ *  - Subtitles per mode (Settings → Subtitles → "Show subtitles automatically"): preferred (a
+ *    track in a preferred language whenever there is one, full before forced) / always (that,
+ *    else the file's default track, else the first) / smart / default ("As the file says") /
+ *    forced / off. [initialSubtitleTrack] puts a title's saved pick first.
  */
 import { effectiveLangs, normalizeLang } from "./prefs";
 
@@ -25,7 +28,7 @@ export interface SubtitleCandidate {
   isImage?: boolean;
 }
 
-export type SubtitleMode = "smart" | "default" | "forced" | "always" | "off";
+export type SubtitleMode = "preferred" | "always" | "smart" | "default" | "forced" | "off";
 
 /** SubtitleFormat.of(codec).isImage. */
 export function isImageCodec(codec: string | null | undefined): boolean {
@@ -54,6 +57,53 @@ export function pickAudioTrack<T extends AudioCandidate>(tracks: T[], playDefaul
   return serverPick ?? tracks[0];
 }
 
+// ── the subtitle saved for a title (core SubtitleChoices.kt + TrackPicker.restore) ─────────────
+
+/**
+ * The subtitle the user picked for one title: [off] = turned off on purpose. A track is kept by
+ * its [id] (server stream index / the TV pipeline's id / "os:<file>") plus language, codec and
+ * title, so it is found again when indexes shift.
+ */
+export interface SubtitleChoice {
+  off?: boolean; id?: string | null; language?: string | null; codec?: string | null; title?: string | null;
+  forced?: boolean; hearingImpaired?: boolean; at?: number;
+}
+/** A saved choice found for a title: [sameSource] = made on this very version (its ids are valid). */
+export interface SavedChoice { choice: SubtitleChoice; sameSource: boolean }
+/** A track as [restoreSubtitle] compares it. */
+export interface RestoreCandidate extends SubtitleCandidate { id?: string; codec?: string | null; title?: string | null }
+
+/**
+ * [saved] on this version's [tracks]: `{ off }`, `{ track }`, or null (nothing saved / the track
+ * is gone). Tiers: the same stream (id, only on the version it was made on) with the same
+ * language / codec / title → same language, codec, title and forced / SDH flags (indexes shifted)
+ * → same language and forced flag. Codec and title only count when both sides know them.
+ */
+export function restoreSubtitle<T extends RestoreCandidate>(saved: SavedChoice | null | undefined, tracks: T[]): { off: true } | { track: T } | null {
+  const c = saved ? saved.choice : null;
+  if (!c) return null;
+  if (c.off) return { off: true };
+  const norm = (l: string | null | undefined) => normalizeLang(l) ?? (l || null);
+  const lang = norm(c.language);
+  const langEq = (t: T) => norm(t.language) === lang;
+  const soft = (a: string | null | undefined, b: string | null | undefined) => !a || !b || a.toLowerCase() === b.toLowerCase();
+  const attrs = (t: T) => langEq(t) && soft(t.codec, c.codec) && soft(t.title, c.title);
+  const hit = (saved!.sameSource && c.id ? tracks.filter((t) => t.id === c.id && attrs(t))[0] : undefined)
+    ?? tracks.filter((t) => attrs(t) && !!t.isForced === !!c.forced && !!t.isHearingImpaired === !!c.hearingImpaired)[0]
+    ?? tracks.filter((t) => langEq(t) && !!t.isForced === !!c.forced)[0];
+  return hit ? { track: hit } : null;
+}
+
+/** The subtitle a title opens with: the saved choice (off included) > Settings' mode > none. */
+export function initialSubtitleTrack<T extends RestoreCandidate>(
+  tracks: T[], audioLanguage: string | null | undefined, mode: SubtitleMode, languages: string[], deviceLanguage: string | null | undefined,
+  saved: SavedChoice | null | undefined,
+): T | null {
+  const r = restoreSubtitle(saved, tracks);
+  if (r) return "off" in r ? null : r.track;
+  return pickSubtitleTrack(tracks, audioLanguage, mode, languages, deviceLanguage);
+}
+
 export function pickSubtitleTrack<T extends SubtitleCandidate>(
   tracks: T[], audioLanguage: string | null | undefined, mode: SubtitleMode, languages: string[], deviceLanguage: string | null | undefined,
 ): T | null {
@@ -72,10 +122,16 @@ export function pickSubtitleTrack<T extends SubtitleCandidate>(
     }
     return null;
   };
+  const forcedInAny = (ls: string[]): T | null => {
+    for (const l of ls) { const f = tracks.filter((t) => !!t.isForced && matches(t.language, l))[0]; if (f) return f; }
+    return null;
+  };
+  const preferred = () => fullIn(langs) ?? forcedInAny(langs);
   switch (mode) {
     case "off": return null;
     case "forced": return forcedIn(audioLang) ?? tracks.filter((t) => !!t.isForced && t.language == null)[0] ?? null;
-    case "always": return fullIn(langs) ?? forcedIn(audioLang);
+    case "preferred": return preferred();
+    case "always": return preferred() ?? tracks.filter((t) => !!t.isDefault)[0] ?? tracks[0];
     case "default": return tracks.filter((t) => t.isSelected)[0] ?? tracks.filter((t) => t.isDefault)[0] ?? forcedIn(audioLang);
     default: {
       const understood = audioLang !== null && langs.some((l) => normalizeLang(l) === audioLang);

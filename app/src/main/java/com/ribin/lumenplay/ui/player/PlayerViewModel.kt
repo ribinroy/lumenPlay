@@ -15,6 +15,8 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.core.library.label
+import com.ribin.lumenplay.core.model.JellyfinSession
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.ServerSession
@@ -31,6 +33,7 @@ import com.ribin.lumenplay.core.playback.SleepOption
 import com.ribin.lumenplay.core.playback.StartDecision
 import com.ribin.lumenplay.core.playback.StreamHttp
 import com.ribin.lumenplay.core.playback.StreamSpec
+import com.ribin.lumenplay.core.playback.SubtitleChoice
 import com.ribin.lumenplay.core.playback.SubtitleTrack
 import com.ribin.lumenplay.core.playback.TechLines
 import com.ribin.lumenplay.core.playback.TrackPicker
@@ -39,6 +42,7 @@ import com.ribin.lumenplay.core.prefs.AppSettings
 import com.ribin.lumenplay.core.prefs.Languages
 import com.ribin.lumenplay.core.prefs.ResumeMode
 import com.ribin.lumenplay.core.subtitles.OnlineSubtitle
+import com.ribin.lumenplay.core.subtitles.SubtitleSearch
 import com.ribin.lumenplay.ui.nav.Routes
 import com.ribin.lumenplay.ui.player.engine.DeviceCapsProbe
 import com.ribin.lumenplay.ui.player.engine.PlayerEngine
@@ -121,7 +125,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     private val resolver = TitleResolver(graph)
     private val otherCopies = OtherCopies(graph)
     private val previews = SeekPreviews(viewModelScope, otherCopies)
-    private val subSearch = OnlineSubtitleSearch(viewModelScope, { graph.onlineSubtitles }, _ui) { item?.item }
+    private val subSearch = OnlineSubtitleSearch(viewModelScope, ::subtitleSearchFor, ::fetchSubtitle, _ui) { item?.item }
 
     /** Cross-server fallback: servers already tried for this title, and what was asked for. */
     private val triedServers = HashSet<String>()
@@ -199,6 +203,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
                 item = m, title = PlayerText.title(m), subtitle = PlayerText.subtitle(m),
                 audioTracks = src.audio, subtitleTracks = src.subtitles, audio = audio, subtitleTrack = subtitle,
                 chapters = loaded.chapters, durationMs = duration, subSearch = null,
+                subSearchVia = if (s is JellyfinSession) s.server.kind.label() else SubtitleSearch.OPENSUBTITLES,
             )
         }
         previews.load(s, r, client, loaded, src, duration, { item?.item?.key == m.key }, { engine?.player?.currentPosition ?: 0L })
@@ -430,7 +435,12 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         applyOrReload()
     }
 
+    /** The user picked [t] (null = off): play it, and remember it for this title. */
     fun selectSubtitle(t: SubtitleTrack?) {
+        val m = item?.item
+        val src = source
+        // an explicit pick (re-confirming the current track too): restored when the title opens again
+        if (m != null && src != null) graph.rememberSubtitle(m.key, src.id, SubtitleChoice.of(t, System.currentTimeMillis()))
         if (t?.id == subtitle?.id) return
         subtitle = t
         _ui.update { it.copy(subtitleTrack = t) }
@@ -449,11 +459,40 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     fun downloadSubtitle(r: OnlineSubtitle) {
         val m = item?.item ?: return
         subSearch.download(m, r) { t ->
-            source?.let { src -> source = src.copy(subtitles = src.subtitles.filterNot { it.id == t.id } + t) }
+            source?.let { src -> if (src.subtitles.none { it.id == t.id }) source = src.copy(subtitles = src.subtitles + t) }
             _ui.update { it.copy(subtitleTracks = source?.subtitles.orEmpty(), subSearch = null) }
             selectSubtitle(t)
-            notice("Subtitles added — ${TrackPicker.subtitleLabel(t).first}")
+            val label = TrackPicker.subtitleLabel(t).first
+            notice(if (r.serverId != null) "Subtitles saved on ${session?.server?.name ?: "the server"} — $label" else "Subtitles added — $label")
         }
+    }
+
+    /** "Search online…" for [m]: its server first (Jellyfin / Emby), else OpenSubtitles. */
+    private fun subtitleSearchFor(m: MediaItem): SubtitleSearch {
+        val os: suspend (List<String>) -> List<OnlineSubtitle> = { langs -> graph.onlineSubtitles.search(m, langs) }
+        val s = session
+        val r = repo
+        val src = source
+        return if (s != null && r != null && src != null && item?.item?.key == m.key) r.subtitleSearch(s, m, src, os)
+        else SubtitleSearch(SubtitleSearch.OPENSUBTITLES, null, os)
+    }
+
+    /**
+     * Download [r]: a server result goes to the server (the refreshed stream list replaces this
+     * version's, the new external track is returned); an OpenSubtitles one is kept on this device.
+     */
+    private suspend fun fetchSubtitle(m: MediaItem, r: OnlineSubtitle): SubtitleTrack {
+        if (r.serverId == null) return graph.onlineSubtitles.download(m, r)
+        val s = session ?: error("This server isn't signed in any more.")
+        val rp = repo ?: error("This server isn't signed in any more.")
+        val src = source ?: error("Nothing is playing.")
+        val added = rp.downloadServerSubtitle(s, m, src, r)
+        if (item?.item?.key == m.key && source?.id == src.id) {
+            // keep the playing track's object in step with the refreshed list (indexes may have shifted)
+            source = src.copy(subtitles = added.subtitles)
+            subtitle = subtitle?.let { cur -> added.subtitles.firstOrNull { it.id == cur.id && it.language == cur.language && it.codec == cur.codec } ?: cur }
+        }
+        return added.track
     }
 
     private fun applyOrReload() {

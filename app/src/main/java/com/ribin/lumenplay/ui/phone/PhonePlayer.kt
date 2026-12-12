@@ -241,7 +241,7 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
                 OptionRow(a, b, t.id == ui.subtitleTrack?.id) { vm.selectSubtitle(t); sheet = null }
             }
             // the TV's "Search online…" (OpenSubtitles; the file stays on this device)
-            OptionRow("Search online…", "OpenSubtitles", false) { sheet = null; vm.openSubtitleSearch() }
+            OptionRow("Search online…", ui.subSearchVia, false) { sheet = null; vm.openSubtitleSearch() }
         }
         PhoneSubtitleSearch(ui.subSearch, onRetry = vm::openSubtitleSearch, onPick = vm::downloadSubtitle, onClose = vm::closeSubtitleSearch)
         PhoneSheet(sheet == "sleep", "Sleep timer", { sheet = null }) {

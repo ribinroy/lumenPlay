@@ -335,6 +335,7 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
             pressed = osd.pressed != null && osd.panel != null,
             audioList = audioList,
             subtitleList = subList,
+            searchVia = ui.subSearchVia,
         )
         SubtitleSearchPanel(
             state = ui.subSearch.takeIf { osd.searchRow != null },

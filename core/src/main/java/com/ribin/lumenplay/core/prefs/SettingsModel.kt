@@ -159,14 +159,20 @@ data class AudioSettings(
 
 // ── Subtitles ───────────────────────────────────────────────────────────────────────────
 
-/** Mirrors Jellyfin "Subtitle mode" and Plex "Subtitle mode". */
+/**
+ * Settings → Subtitles → "Show subtitles automatically" (a title's own saved pick comes first —
+ * TrackPicker.initialSubtitle). Mirrors Jellyfin "Subtitle mode" and Plex "Subtitle mode".
+ */
 enum class SubtitleMode(override val id: String, override val label: String) : Choice {
+    /** A subtitle in a preferred language whenever the file or server has one (full before forced). */
+    PREFERRED("preferred", "Preferred language"),
+    /** Always a subtitle: a preferred language, else the file's default track, else the first. */
+    ALWAYS("always", "Always"),
     /** On when the audio isn't in one of your languages (Plex "Shown with foreign audio" / Jellyfin "Smart"). */
     SMART("smart", "Smart"),
     /** Follow the file's default / forced flags (Jellyfin "Default"). */
     DEFAULT("default", "As the file says"),
     FORCED_ONLY("forced", "Forced only"),
-    ALWAYS("always", "Always"),
     OFF("off", "Off"),
 }
 
@@ -221,7 +227,7 @@ enum class BurnInPolicy(override val id: String, override val label: String) : C
 }
 
 data class SubtitleSettings(
-    val mode: SubtitleMode = SubtitleMode.SMART,
+    val mode: SubtitleMode = SubtitleMode.PREFERRED,
     /** ISO 639-2/B codes in priority order; empty = the device language. */
     val languages: List<String> = emptyList(),
     val size: SubtitleSize = SubtitleSize.NORMAL,

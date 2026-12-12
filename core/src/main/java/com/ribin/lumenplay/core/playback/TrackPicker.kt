@@ -11,9 +11,12 @@ import com.ribin.lumenplay.core.prefs.SubtitleSettings
  *  - Audio: Jellyfin "Play default audio track regardless of language" → the track the server
  *    would play (Plex: the account's remembered selection, else the file default). Otherwise
  *    the first track in a preferred language (more channels wins a tie), else the default.
- *  - Subtitles per [SubtitleMode]: SMART = on when the audio isn't in a subtitle language
- *    (otherwise only a forced track in the audio language); DEFAULT = the file / server
- *    flags; FORCED_ONLY; ALWAYS = a full track in a preferred language; OFF.
+ *  - Subtitles per [SubtitleMode] (Settings → Subtitles → "Show subtitles automatically"):
+ *    PREFERRED = a track in a preferred language whenever there is one (full before forced);
+ *    ALWAYS = PREFERRED, else the file's default track, else the first; SMART = on when the
+ *    audio isn't in a subtitle language (otherwise only a forced track in the audio language);
+ *    DEFAULT = the file / server flags; FORCED_ONLY; OFF. Within a language a regular track wins
+ *    over SDH and text over image ([initialSubtitle] puts a title's saved pick first).
  */
 object TrackPicker {
 
@@ -57,10 +60,15 @@ object TrackPicker {
             }
             return null
         }
+        fun forcedInAny(languages: List<String>): SubtitleTrack? =
+            languages.firstNotNullOfOrNull { l -> tracks.firstOrNull { it.isForced && Languages.matches(it.language, listOf(l)) } }
+
+        val preferred = { fullIn(langs) ?: forcedInAny(langs) }
         return when (prefs.mode) {
             SubtitleMode.OFF -> null
             SubtitleMode.FORCED_ONLY -> forcedIn(audioLang) ?: tracks.firstOrNull { it.isForced && it.language == null }
-            SubtitleMode.ALWAYS -> fullIn(langs) ?: forcedIn(audioLang)
+            SubtitleMode.PREFERRED -> preferred()
+            SubtitleMode.ALWAYS -> preferred() ?: tracks.firstOrNull { it.isDefault } ?: tracks.first()
             SubtitleMode.SMART -> {
                 val audioUnderstood = audioLang != null && langs.any { Languages.normalize(it) == audioLang }
                 // unknown audio language: assume it's understood (untagged files are usually native)
@@ -71,6 +79,42 @@ object TrackPicker {
                 ?: tracks.firstOrNull { it.isDefault }
                 ?: forcedIn(audioLang)
         }
+    }
+
+    /**
+     * The subtitle a title opens with. Precedence: the choice saved for this title ([saved],
+     * subtitles off included) > Settings ([subtitle]) > none. A saved track that can't be found
+     * any more falls through to Settings.
+     */
+    fun initialSubtitle(
+        tracks: List<SubtitleTrack>,
+        audio: AudioTrack?,
+        prefs: SubtitleSettings,
+        deviceLanguage: String?,
+        saved: SavedSubtitle?,
+    ): SubtitleTrack? = when (val r = restore(saved, tracks)) {
+        RestoredSubtitle.Off -> null
+        is RestoredSubtitle.Track -> r.track
+        null -> subtitle(tracks, audio, prefs, deviceLanguage)
+    }
+
+    /**
+     * [saved] on this version's [tracks], or null when nothing was saved / the track is gone.
+     * Tiers: the same stream (id, only on the version it was made on) with the same language /
+     * codec / title → the same language, codec, title and forced / SDH flags (indexes shifted)
+     * → the same language and forced flag. Codec and title only count when both sides know them.
+     */
+    fun restore(saved: SavedSubtitle?, tracks: List<SubtitleTrack>): RestoredSubtitle? {
+        val c = saved?.choice ?: return null
+        if (c.off) return RestoredSubtitle.Off
+        val lang = Languages.normalize(c.language) ?: c.language
+        fun langEq(t: SubtitleTrack) = (Languages.normalize(t.language) ?: t.language) == lang
+        fun soft(a: String?, b: String?) = a == null || b == null || a.equals(b, ignoreCase = true)
+        fun attrs(t: SubtitleTrack) = langEq(t) && soft(t.codec, c.codec) && soft(t.title, c.title)
+        val hit = (if (saved.sameSource && c.id != null) tracks.firstOrNull { it.id == c.id && attrs(it) } else null)
+            ?: tracks.firstOrNull { attrs(it) && it.isForced == c.forced && it.isHearingImpaired == c.hearingImpaired }
+            ?: tracks.firstOrNull { langEq(it) && it.isForced == c.forced }
+        return hit?.let { RestoredSubtitle.Track(it) }
     }
 
     /** Human label for a track list row: "English 5.1" + "EAC3", "English" + "SDH". */

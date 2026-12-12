@@ -1,13 +1,14 @@
 /**
  * The player's picker panels (Android PlayerOverlays.kt): Audio | Subtitles side by side (with
- * "Search online…" → OpenSubtitles results), and the sleep timer. Their own focus (columns ×
+ * "Search online…" → the server's / OpenSubtitles results), and the sleep timer. Their own focus (columns ×
  * rows), opened over the OSD, sliding in and out. (ui/optionSheet.ts is a different, centred
  * sheet: these keep Android's player look.)
  */
 import type { App } from "../app";
 import type { Track } from "../engine";
 import type { MediaItem } from "../model";
-import { NO_KEY_MESSAGE, OpenSubtitlesClient, OpenSubtitlesError, openSubtitlesKey, queryOf, type OnlineSubtitle } from "../opensubtitles";
+import { NO_KEY_MESSAGE, OpenSubtitlesClient, OpenSubtitlesError, openSubtitlesKey, queryOf, resultKey, type OnlineSubtitle } from "../opensubtitles";
+import { OPENSUBTITLES, searchSubtitles, type SubtitleSearchResult } from "../serverSubtitles";
 import type { Action } from "../platform";
 import { effectiveLangs, getLangs, langName, P } from "../prefs";
 import type { Settings } from "../store";
@@ -43,6 +44,14 @@ export interface PanelHost {
   closed(): void;
   /** A downloaded subtitle [text] for result [r]: added, kept and selected. */
   downloaded(r: OnlineSubtitle, text: string): void;
+  /**
+   * The title's server's own subtitle search (Jellyfin / Emby; null: none — Plex) and its name
+   * ("Jellyfin") for the sheet. OpenSubtitles is the fallback (serverSubtitles.searchSubtitles).
+   */
+  serverSearch: ((languages: string[]) => Promise<OnlineSubtitle[]>) | null;
+  serverLabel: string;
+  /** Have the server download [r] (a server result): resolves once the new stream is added and selected. */
+  serverDownload(r: OnlineSubtitle): Promise<void>;
 }
 
 /** [pick] returning true keeps the panel open (it opened another). [list] scrolls (search results). */
@@ -99,12 +108,13 @@ export function playerPanels(host: PanelHost): PlayerPanels {
       host.selectText(i === 0 ? null : text[i - 1].id);
       return false;
     });
-    // "Search online… OpenSubtitles" after the tracks (without a key it says where to add one)
-    const hasKey = app.demo || !!openSubtitlesKey(app.store.settings());
+    // "Search online… Jellyfin / OpenSubtitles" after the tracks (OpenSubtitles without a key: where to add one)
+    const hasKey = app.demo || !!host.serverSearch || !!openSubtitlesKey(app.store.settings());
+    const via = host.serverSearch ? host.serverLabel : OPENSUBTITLES;
     const searchRow = h("div", { class: "sheet-row", "data-row": "os-search" },
       h("span", { class: "sr-glyph" }, icon(G.search, "sr-search-glyph")),
       h("span", { class: "sr-label", text: "Search online…" }),
-      h("span", { class: "sr-tag", text: hasKey ? "  OpenSubtitles" : "  Needs an API key" }));
+      h("span", { class: "sr-tag", text: hasKey ? `  ${via}` : "  Needs an API key" }));
     s.c.appendChild(searchRow);
     s.rows.push(searchRow);
     const none = s.c.querySelector(".tp-none");
@@ -115,7 +125,7 @@ export function playerPanels(host: PanelHost): PlayerPanels {
       atSearch ? s.rows.length - 1 : start === 0 ? Math.max(0, audioRows.findIndex((r) => r[2])) : Math.max(0, subRows.findIndex((r) => r[2])));
   }
 
-  // ── Subtitles → "Search online…" (OpenSubtitles) ───────────────────────────────────────
+  // ── Subtitles → "Search online…" (the title's server first, else OpenSubtitles) ──────────
   let search: SearchState | null = null;
   let searchSeq = 0;
 
@@ -148,19 +158,22 @@ export function playerPanels(host: PanelHost): PlayerPanels {
 
   function runSearch(langs: string[]): void {
     const seq = ++searchSeq;
-    const done = (found: OnlineSubtitle[] | null, e?: unknown) => {
+    const done = (found: SubtitleSearchResult | null, e?: unknown) => {
       if (seq !== searchSeq || !search) return;
-      if (found) search = { ...search, loading: false, results: found, error: found.length ? undefined : `Nothing found for this title in ${search.languages}.` };
+      if (found) search = { ...search, loading: false, source: found.label, results: found.results, error: found.results.length ? undefined : `Nothing found for this title in ${search.languages}.` };
       else {
         const noKey = e instanceof OpenSubtitlesError && e.kind === "NO_KEY";
-        search = { ...search, loading: false, needsKey: noKey, error: e instanceof Error ? e.message : "Couldn't search for subtitles." };
+        search = { ...search, loading: false, source: OPENSUBTITLES, needsKey: noKey, error: e instanceof Error ? e.message : "Couldn't search for subtitles." };
       }
       paintSearch();
     };
-    if (app.demo) { setTimeout(() => done(demoSearch(item)), 700); return; }
-    const c = host.client();
-    if (!c) { done(null, new OpenSubtitlesError(NO_KEY_MESSAGE, "NO_KEY")); return; } // no key built in, none entered: point to Settings
-    c.search(queryOf(item), langs).then((r) => done(r), (e) => done(null, e));
+    if (app.demo) { setTimeout(() => done({ source: "opensubtitles", label: OPENSUBTITLES, results: demoSearch(item) }), 700); return; }
+    const openSubs = (l: string[]): Promise<OnlineSubtitle[]> => {
+      const c = host.client();
+      // no key built in, none entered: point to Settings
+      return c ? c.search(queryOf(item), l) : Promise.reject(new OpenSubtitlesError(NO_KEY_MESSAGE, "NO_KEY"));
+    };
+    searchSubtitles(host.serverLabel, host.serverSearch, openSubs, langs).then((r) => done(r), (e) => done(null, e));
   }
 
   function paintSearch(): void {
@@ -189,10 +202,13 @@ export function playerPanels(host: PanelHost): PlayerPanels {
     return true;
   }
 
-  /** Download [r], keep it on this TV, add it to the title's subtitles and switch to it. */
+  /**
+   * Download [r] and switch to it: a server result goes to the server (an external stream of the
+   * title from then on); an OpenSubtitles one is kept on this TV.
+   */
   function download(r: OnlineSubtitle): void {
     if (!search) return;
-    search = { ...search, downloading: r.fileId, downloadError: undefined };
+    search = { ...search, downloading: resultKey(r), downloadError: undefined };
     paintSearch();
     const seq = searchSeq;
     const got = (text: string) => {
@@ -208,6 +224,15 @@ export function playerPanels(host: PanelHost): PlayerPanels {
       paintSearch();
     };
     if (app.demo) { setTimeout(() => got(demoSrt(host.durationMs())), 600); return; }
+    if (r.serverId !== undefined) {
+      host.serverDownload(r).then(() => {
+        if (seq !== searchSeq || host.gone()) return;
+        search = null;
+        searchSeq++;
+        closePanel();
+      }, failed);
+      return;
+    }
     const c = host.client();
     if (!c) { failed(new OpenSubtitlesError(NO_KEY_MESSAGE, "NO_KEY")); return; }
     c.download(r.fileId).then((d) => got(d.text), failed);

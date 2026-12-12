@@ -132,7 +132,7 @@ object SettingsCatalog {
 
     val SUBTITLES: List<SettingItem> = listOf(
         h("when", "When to show"),
-        s(Prefs.SUB_MODE, "Subtitles", "Smart turns them on when the audio isn't in your language.",
+        s(Prefs.SUB_MODE, "Show subtitles automatically", "Preferred language: whenever there are subtitles in your language. A subtitle you pick for a title is remembered.",
             "Plex “Subtitle mode” · Jellyfin “Subtitle mode”"),
         s(Prefs.SUB_LANGUAGES, "Preferred subtitle language", "In order of preference. Empty = this TV's language.",
             "Plex “Preferred subtitle language” · Jellyfin “Preferred subtitle language”",
