@@ -10,6 +10,7 @@
  * the Plex and Jellyfin / Emby APIs here, the demo servers in demoHome.ts.
  */
 import { serverMarksVisible } from "./serverMarks";
+import { failed, isOffline, offlineKinds, onlineItems, reachable } from "./serverOffline";
 import { JellyfinApi, type NextUpOptions } from "./api/jellyfin";
 import type { PlexApi } from "./api/plex";
 import type { App } from "./app";
@@ -69,8 +70,10 @@ export async function loadHome(sources: HomeSource[], keys: string[], opts: Load
   const needLibs = keys.some((k) => k !== K.CONTINUE && k !== K.UP_NEXT && k !== K.RECENT && k !== K.FAVOURITES && k !== K.WATCHLIST);
   const libs = needLibs ? librariesOf(sources) : Promise.resolve({ live: sources, libraries: [] as Library[] });
   // one server connected: no "Jellyfin" row subtitles (every title is evidently from it; ServerMarks)
-  const named = serverMarksVisible(sources.map((s) => s.kind));
-  const labels = named ? sources.map((s) => KIND_LABEL[s.kind]).filter((l, i, a) => a.indexOf(l) === i) : [];
+  // (a server found offline doesn't count: its titles are filtered out of the rows, serverOffline.ts)
+  const counted = sources.filter((s) => !isOffline(s.kind));
+  const named = serverMarksVisible(counted.map((s) => s.kind));
+  const labels = named ? counted.map((s) => KIND_LABEL[s.kind]).filter((l, i, a) => a.indexOf(l) === i) : [];
 
   const cwOf = (w: Watching[]) => mergeContinue(w.map((x) => x.cw));
   async function perLive<T>(f: (s: HomeSource, libraries: Library[]) => Promise<T[]>): Promise<T[][]> {
@@ -199,6 +202,23 @@ export async function loadCollection(sources: HomeSource[], collection: MediaIte
   return res.every((r) => r === null) ? null : collectionTitles(res.map((r) => r ?? []));
 }
 
+/**
+ * [rows] without the titles of servers found offline (Android HomeView.compose's `shown`): rows
+ * left empty go; unchanged rows stay the same objects (Home compares them by identity).
+ */
+export function onlineRows(rows: Row[], off: readonly ServerKind[] = offlineKinds()): Row[] {
+  if (!off.length) return rows;
+  const out: Row[] = [];
+  let changed = false;
+  for (const r of rows) {
+    const items = onlineItems(r.items, off);
+    if (items === r.items) { out.push(r); continue; }
+    changed = true;
+    if (items.length) out.push({ ...r, items });
+  }
+  return changed ? out : rows;
+}
+
 const TRACKED: Array<keyof HomeSource> = ["libraries", "watching", "recentlyAdded", "libraryItems", "genres", "genreItems", "collections", "favourites"];
 
 /**
@@ -212,19 +232,25 @@ export function trackFailures(sources: HomeSource[]): { sources: HomeSource[]; a
     const w = Object.create(s) as Record<string, unknown>;
     for (const m of TRACKED) {
       const f = (s as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)[m];
+      // the libraries call tells whether the server can be reached (serverOffline.ts; Android
+      // HomeRepository reports the same call): a network error / timeout = offline, an answer = back
       w[m] = (...args: unknown[]) => f.apply(s, args).then(
-        (v) => { stats[i].ok++; return v; },
-        (e) => { stats[i].failed++; throw e; });
+        (v) => { stats[i].ok++; if (m === "libraries") reachable(s.kind); return v; },
+        (e) => { stats[i].failed++; if (m === "libraries") failed(s.kind, e); throw e; });
     }
     return w as unknown as HomeSource;
   });
   return { sources: wrapped, allFailed: () => stats.length > 0 && stats.every((x) => x.failed > 0 && x.ok === 0) };
 }
 
-/** The app's sources: the demo servers in `?demo`, else the shown servers. */
-export function sourcesFor(app: App): HomeSource[] {
+/**
+ * The app's sources: the demo servers in `?demo`, else the shown servers — without those found
+ * offline, unless [withOffline] (Home's load: how one is found offline / back; it filters their
+ * titles itself).
+ */
+export function sourcesFor(app: App, withOffline = false): HomeSource[] {
   const s = app.store.settings();
-  const list = app.demo ? demoSources() : app.apis().map(sourceOf);
+  const list = app.demo ? demoSources() : (withOffline ? app.allApis() : app.apis()).map(sourceOf);
   // Settings → Servers "Use favorites" off: that server's favorites aren't read
   return list.map((src) => (favoritesOn(s, src.kind) ? src : withoutFavorites(src)));
 }

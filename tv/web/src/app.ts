@@ -1,5 +1,7 @@
 /** App shell: shared context + a screen stack (Back pops; Back on the root exits the app). */
-import { setServerMarksSource } from "./serverMarks";
+import { invalidateServerMarks, setServerMarksSource } from "./serverMarks";
+import { checkServer } from "./serverHealth";
+import { isOffline, offlineKinds, onOfflineChange, retain } from "./serverOffline";
 import type { Identity } from "./api/jellyfin";
 import { BROWSER_OR_TEST } from "./buildTarget";
 import { apiFor, type Api } from "./library";
@@ -13,6 +15,9 @@ import type { MediaItem, ServerKind } from "./model";
 /** tv/web/package.json's "version", injected by vite.config.ts (the release workflow sets it from the tag). */
 declare const __LP_VERSION__: string;
 export const VERSION: string = typeof __LP_VERSION__ !== "undefined" ? __LP_VERSION__ : "0.0.0";
+
+/** How often a server found offline is asked again (Android AppGraph.PROBE_MS). */
+const PROBE_MS = 30_000;
 
 export interface Screen {
   el: HTMLElement;
@@ -78,13 +83,35 @@ export class App {
     // per-title server marks only with 2+ servers connected (demo: Plex + Jellyfin; `&servers=jellyfin` previews one)
     const demoKinds = (new URLSearchParams(search).get("servers") || "plex,jellyfin").split(",") as ServerKind[];
     setServerMarksSource(() => this.demo ? demoKinds : this.connectedKinds());
+    // a server found offline / back: the marks recount, and while one is offline a probe asks it
+    // every 30 s (Android AppGraph): an answer brings it back, its titles return
+    this.unwatchOffline = onOfflineChange(() => { invalidateServerMarks(); this.probe(); });
+  }
+
+  /** Stops following server health (tests build many Apps). */
+  readonly unwatchOffline: () => void;
+  private probeTimer: ReturnType<typeof setTimeout> | null = null;
+  private probe(): void {
+    if (this.probeTimer || this.demo || !offlineKinds().length) return;
+    this.probeTimer = setTimeout(() => {
+      this.probeTimer = null;
+      retain(this.store.servers().map((c) => c.kind));
+      const off = this.store.servers().filter((c) => isOffline(c.kind));
+      // (checkServer tells serverOffline what it found; still offline → the next probe)
+      void Promise.all(off.map((c) => checkServer(c, this.identity))).then(() => this.probe(), () => this.probe());
+    }, PROBE_MS);
   }
 
   /** The kinds signed in and shown (Settings → Servers → Show in LumenPlay). */
-  connectedKinds(): ServerKind[] { const hidden = this.store.settings().hidden ?? []; return this.store.servers().map((c) => c.kind).filter((k) => hidden.indexOf(k) < 0); }
+  /** (A server found offline counts as not connected: per-title marks need two online ones.) */
+  connectedKinds(): ServerKind[] { const hidden = this.store.settings().hidden ?? []; return this.store.servers().map((c) => c.kind).filter((k) => hidden.indexOf(k) < 0 && !isOffline(k)); }
 
   /** The servers to load from: signed in and shown (Settings → Servers → Show in LumenPlay). */
-  apis(): Api[] { const hidden = this.store.settings().hidden ?? []; return this.store.servers().filter((c) => hidden.indexOf(c.kind) < 0).map((c) => apiFor(c, this.identity)); }
+  /** (Servers found offline are left out: their titles leave every listing until they are back, serverOffline.ts.) */
+  apis(): Api[] { return this.allApis().filter((a) => !isOffline(a.kind)); }
+
+  /** Shown servers, offline ones too: Home's load, which is how one is found offline / back. */
+  allApis(): Api[] { const hidden = this.store.settings().hidden ?? []; return this.store.servers().filter((c) => hidden.indexOf(c.kind) < 0).map((c) => apiFor(c, this.identity)); }
 
   get configured(): boolean { return this.demo || this.store.servers().length > 0; }
 

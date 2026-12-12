@@ -1,6 +1,8 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.core.library.ServerHealth
 import com.ribin.lumenplay.core.library.ServerMarks
+import com.ribin.lumenplay.ui.components.LocalOfflineServers
 import com.ribin.lumenplay.ui.components.LocalServerMarks
 import com.ribin.lumenplay.ui.components.rememberFavoritesUi
 import com.ribin.lumenplay.ui.components.LocalFavorites
@@ -113,10 +115,15 @@ fun PhoneRoot(graph: AppGraph) {
         if (profileList.size > 1) ProfileSwitch(FocusRequester()) { graph.profiles.openPicker() } else null
     }
 
-    // per-title server marks only with 2+ servers connected (one: every title is evidently from it)
-    val serverMarks = ServerMarks.visible(servers?.configs?.map { it.kind }.orEmpty())
+    // per-title server marks only with 2+ servers connected (one: every title is evidently from it);
+    // an offline server doesn't count (its titles are gone from every listing)
+    val offlineServers by graph.serverHealth.offline.collectAsState()
+    val serverMarks = ServerMarks.visible(
+        servers?.configs?.filter { ServerHealth.key(it.toSession().server) !in offlineServers }?.map { it.kind }.orEmpty(),
+    )
     CompositionLocalProvider(
         LocalServerMarks provides serverMarks,
+        LocalOfflineServers provides offlineServers,
         LocalArtwork provides resolver,
         LocalAppSettings provides settings,
         LocalVideoHost provides videoHost,

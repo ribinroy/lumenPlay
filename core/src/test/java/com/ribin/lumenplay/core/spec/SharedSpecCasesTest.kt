@@ -20,6 +20,7 @@ import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import com.ribin.lumenplay.core.jellyfin.JellyfinParser
 import com.ribin.lumenplay.core.library.HomeRowsBuilder
 import com.ribin.lumenplay.core.library.MergedTitle
+import com.ribin.lumenplay.core.library.ServerHealth
 import com.ribin.lumenplay.core.library.ServerMarks
 import com.ribin.lumenplay.core.library.SeasonTabs
 import com.ribin.lumenplay.core.library.SimilarTitles
@@ -241,6 +242,18 @@ class SharedSpecCasesTest {
             check(fail, "labels/$n", k["labels"], JsonArray(tabs.map { JsonPrimitive(it.label) }))
             check(fail, "initial/$n", k["initial"], JsonPrimitive(SeasonTabs.initial(tabs, item(k.o("item")))))
             check(fail, "show/$n", k["show"], JsonPrimitive(SeasonTabs.show(tabs)))
+        }
+    }
+
+    @Test fun serverOffline() = topic("server-offline") { c, fail ->
+        val off = { k: JsonObject -> k.strings("offline").map { ServerHealth.key(SERVERS.getValue(it)) }.toSet() }
+        c.list("online").forEach { k ->
+            val titles = k.a("titles").map { t -> items(t.jsonArray).let { v -> MergedTitle(v.first(), v) } }
+            check(fail, "online/${k.s("name")}", k["expect"], groups(ServerHealth.onlineTitles(titles, off(k))))
+        }
+        c.list("marks").forEach { k ->
+            val online = ServerHealth.online(k.strings("servers").map { SERVERS.getValue(it) }, off(k))
+            check(fail, "marks/${k.s("name")}", k["expect"], JsonPrimitive(ServerMarks.visible(online.map { it.kind })))
         }
     }
 
@@ -561,7 +574,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs")
+        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),

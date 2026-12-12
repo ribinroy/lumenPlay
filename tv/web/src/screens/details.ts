@@ -13,6 +13,7 @@ import { artUrl, demoEpisodes, demoSimilar } from "../demo";
 import { loadSimilar, similarSupported, type SimilarSource } from "../similar";
 import { isMobile } from "../mobile/kit";
 import { chipsOf, formatSize, KIND_LABEL, progress, versionTitle, type MediaItem, type Person } from "../model";
+import { offlineKinds, onlineItem } from "../serverOffline";
 import type { Action } from "../platform";
 import { headerLogo, headerStatus } from "../ui/chrome";
 import { clear, h, serverGlyph, revealArt } from "../ui/dom";
@@ -43,7 +44,9 @@ const SEASON_SWITCH_MS = 200;
 const PORT_H = 250;    // "More like this": Home's poster card (125 dp) …
 const LAND_H = 228;    // … or its landscape card (114 dp) with Display → Card artwork
 
-export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen {
+export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Screen {
+  // copies on a server found offline aren't offered (serverOffline.ts; the opened one stays if it's the only)
+  const title = onlineItem(opened, offlineKinds()) ?? opened;
   const versions = title.versions && title.versions.length > 1 ? title.versions : [title];
   // the copy picked here last time for this title, else the best one (Android DetailsViewModel.defaultIndex)
   const choiceKey = versions.length > 1 ? versionTitleKey(versions) : null;

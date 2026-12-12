@@ -12,6 +12,7 @@ import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.library.BrowseQuery
 import com.ribin.lumenplay.core.library.BrowseSort
 import com.ribin.lumenplay.core.library.LibraryPager
+import com.ribin.lumenplay.core.library.ServerHealth
 import com.ribin.lumenplay.core.library.LibrarySource
 import com.ribin.lumenplay.core.delete.DeleteEdit
 import com.ribin.lumenplay.core.library.MergedTitle
@@ -151,10 +152,12 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             _state.update { it.copy(users = users(servers), writable = writable(servers)) }
         }
         viewModelScope.launch {
-            combine(graph.favorites.book, graph.favorites.loading, _state.map { it.sort }.distinctUntilChanged()) { b, loading, sort ->
-                Triple(b, loading, sort)
-            }.collect { (b, loading, sort) ->
-                val titles = shown(FavoritesPlan.sorted(b.titles(), sort))
+            // (an offline server's favorites leave the grid until it is back)
+            combine(graph.favorites.book, graph.favorites.loading, _state.map { it.sort }.distinctUntilChanged(), graph.serverHealth.offline) { b, loading, sort, off ->
+                Triple(b, loading, sort) to off
+            }.collect { (t, off) ->
+                val (b, loading, sort) = t
+                val titles = shown(ServerHealth.onlineTitles(FavoritesPlan.sorted(b.titles(), sort), off))
                 _state.update {
                     it.copy(titles = titles, loading = loading && titles.isEmpty(), exhausted = true, offline = false)
                 }
@@ -170,8 +173,10 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     private fun initLibraries() {
         viewModelScope.launch {
             val servers = graph.serverStore.servers.first()
-            serversTag = servers.sessions.joinToString(",") { "${it.server.kind}:${it.server.id}" }
+            // (offline servers are left out: the cache key follows, so a grid cached while one was
+            // up isn't reused with its titles once it is down, nor the other way round)
             sources = graph.sources(servers)
+            serversTag = sources.joinToString(",") { "${it.server.kind}:${it.server.id}" }
             _state.update { it.copy(users = users(servers), writable = writable(servers)) }
             val libs = libraries()
             _state.update { it.copy(libraries = libs) }
