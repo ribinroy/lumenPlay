@@ -268,7 +268,10 @@ Mobile screenshots (real phone / tablet emulation via the DevTools protocol; hea
 ## Home server (Docker / Portainer)
 
 The browser build as a small nginx image, published by the release workflow on every `vX.Y.Z`
-tag: `ghcr.io/ribinroy/lumenplay-web:<version>` and `:latest` (amd64 + arm64).
+tag: `ghcr.io/ribinroy/lumenplay-web:<version>` and `:latest` (amd64 + arm64). `docker run` /
+compose commands, the settings table and the image's help text (`docker run --rm
+ghcr.io/ribinroy/lumenplay-web help`, from `tv/docker/help.txt`) are in the main
+[README → Docker](../README.md#docker).
 
 - Portainer: Stacks → Add stack → paste `tv/docker/docker-compose.yml` → Deploy. Open
   `http://<server-ip>:8095`. New release: open the stack → **Pull and redeploy**.

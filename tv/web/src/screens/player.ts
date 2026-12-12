@@ -3,7 +3,8 @@
  * decodes HEVC / HDR / Dolby audio natively. The session (playback.ts: direct play, the HLS
  * fallback, resume, progress reports to Jellyfin / Emby, the transcode's end) has no DOM; this
  * screen wires it to the OSD (playerOsd.ts), the picker panels (playerPanels.ts) and the remote:
- * one seek step per press and acceleration only after a 3 s hold, the sleep timer, subtitles drawn by the app.
+ * presses add up and land after the key-up, a hold glides (ramping after 3 s), the sleep timer;
+ * the subtitles (server streams, downloads, the saved pick) are playerSubtitles.ts.
  *
  * The OSD is Android's (player/PlayerOsd.kt, PlayerOverlays.kt) at 2× the dp canvas. Skip intro /
  * credits / recap and the Up Next card with its countdown follow PlayerViewModel (tickSkip /
@@ -13,20 +14,17 @@ import { VERSION, type App, type PointerAt, type Screen } from "../app";
 import type { MediaServerApi } from "../api/server";
 import { artUrl, demoNextEpisode } from "../demo";
 import { avplayApi, avplayEngine, html5Engine, type Engine, type EngineEvents, type Track } from "../engine";
-import { formatClock, type MediaItem, type ServerSubtitle } from "../model";
-import { capProblems, needsBurn, SeekHold, startDecision } from "../policies";
-import { initialSubtitleTrack, isImageCodec, type SubtitleMode } from "../trackPicker";
+import { formatClock, type MediaItem } from "../model";
+import { capProblems, SeekHold, seekSpeed, sleepExpired, sleepVolume, startDecision } from "../policies";
 import { platform, type Action } from "../platform";
-import { choiceOf, restoreSubtitleOn, conversionCaps, cueCss, formatTime, getBool, getNum, getStr, isLanUrl, langName, normalizeLang, P, pickAudio, pickSubtitle, allowDirectStream, burnInPolicy, getLangs, preferHevc, resumeMode, showPlaybackStats, subtitlePosition, withCaps } from "../prefs";
+import { conversionCaps, cueCss, formatTime, getBool, getNum, getStr, isLanUrl, P, pickAudio, allowDirectStream, preferHevc, resumeMode, showPlaybackStats, subtitlePosition, withCaps } from "../prefs";
 import { h } from "../ui/dom";
 import type { Chapter } from "../chapters";
 import { demoChapters, demoMarkers, demoThumbnails } from "../demoPlayer";
 import { activeSkip, buttonVisible, SKIP_LABEL, skippedNotice, skipPrefs, skipTarget, startOfNext, UpNextClock, upNextAt, upNextLine, type Marker, type SkipPrompt } from "../skip";
 import { skipButton, upNextCard } from "./playerSkip";
-import { OpenSubtitlesClient, openSubtitlesKey, type OnlineSubtitle } from "../opensubtitles";
-import { rememberChoice, saveSubtitle, savedChoice, savedFor } from "../savedSubtitles";
-import { awaitNewServerSubtitle, loadCues, OPENSUBTITLES, SERVER_TRACK_PREFIX, serverTrackLabel, textUrl } from "../serverSubtitles";
-import { parseCues, srtToVtt, type Cue } from "../subtitleText";
+import { OpenSubtitlesClient, openSubtitlesKey } from "../opensubtitles";
+import { OPENSUBTITLES } from "../serverSubtitles";
 import { Thumbnails } from "../trickplay";
 import { navChime, setNavChimeQuiet } from "../navSound";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
@@ -34,9 +32,10 @@ import { playRoute } from "../routes";
 import { isMobile } from "../mobile/kit";
 import { mobileCueCss, playerTouch } from "../mobile/player"; // browser build only (calls behind BROWSER_BUILD)
 import { PlaybackSession } from "../playback";
-import { playerOsd } from "./playerOsd";
+import { METHOD_LABEL, playerOsd, playerStatus, resolutionLabel } from "./playerOsd";
 import { playerPanels, type SleepOption } from "./playerPanels";
 import { episodeShelf } from "./playerShelf";
+import { playerSubtitles } from "./playerSubtitles";
 import { demoShowEpisodes } from "../demo";
 
 /** The stage's on-screen rectangle in real pixels (AVPlay draws on the video plane, unscaled). */
@@ -58,8 +57,17 @@ const ROW: Slot[] = ["sleep", "back", "play", "fwd", "audio", "subs"];
 /** How long the preview stays at a committed seek (Android: ~1.2 s). */
 const PREVIEW_HOLD_MS = 1200;
 
-/** A subtitle downloaded from OpenSubtitles (or saved from an earlier download). The server's own streams: serverTracks. */
-interface OnlineTrack { id: string; label: string; lang: string; cues: Cue[]; vtt: string; hi: boolean; engineId?: string }
+/**
+ * After a seek-key press is released, the video seeks this late (another press meanwhile adds its
+ * step to the same target and waits again: quick presses land as one seek). Android TAP_COMMIT_MS.
+ */
+const TAP_COMMIT_MS = 700;
+/** After a real (key-repeat) hold is released, the video seeks this soon (Android RELEASE_COMMIT_MS). */
+const RELEASE_COMMIT_MS = 120;
+/** While gliding, the time labels / preview refresh at most this often (the bar every frame). */
+const LABEL_EVERY_MS = 50;
+/** Sleep timer ran out: the OSD fades, then Home (Android PlayerScreen: 400 ms). */
+const SLEEP_HOME_MS = 400;
 
 /**
  * The player for [item], starting at [startMs]: an explicit position (Details' Resume / Play from
@@ -74,7 +82,9 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   const SEEK_FWD_S = getNum(prefs, P.SEEK_FORWARD);
   const view = playerOsd(item, SEEK_BACK_S, SEEK_FWD_S);
   const { osd, scrub, preview, notice, cues, audioChip, subsChip, sleepChip, back, playBtn, fwd } = view;
-  const msg = h("div", { class: "player-msg" });
+  /** Spinner, pulse glyph, "Reconnecting…", the error card (Android PlayerOverlays). */
+  const status = playerStatus();
+  const msg = status.el;
   const overlay = h("div", { class: "player-overlay" });
   // Skip intro / credits / recap + Up Next (above the OSD, under the picker panels)
   const skipBtn = skipButton();
@@ -87,8 +97,12 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   const api: MediaServerApi | undefined = app.demo ? undefined : app.apis().find((a) => a.kind === item.kind);
   let osdTimer: ReturnType<typeof setTimeout> | undefined;
   let repeats = 0;
-  /** Press vs hold of the seek keys (core SeekHold: one step per press; a hold ramps after 3 s). */
+  /** Press vs hold of the seek keys (core SeekHold: one step per press; a hold glides, ramping after 3 s). */
   const seekHold = new SeekHold();
+  /** A held seek key: the per-frame glide (Android's scrub motor); its direction, last frame time. */
+  let motor: { dir: number; last: number; labelAt: number; frame: number } | null = null;
+  let lastSeekDownAt = 0;
+  let lastSeekUpAt = 0;
   /** While seeking: the target (the video catches up when the key is released). */
   let pending: number | null = null;
   let commitTimer: ReturnType<typeof setTimeout> | undefined;
@@ -140,27 +154,22 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       // first frames: the tracks first, so the start report already names the subtitle shown
       if (!session.started && !destroyed) applyTrackPrefs();
       session.playing();
+      buffering(false);
       showOsd();
     },
     onPause() { showOsd(true); if (!away) session.report("progress"); },
     onTime() { tick(); },
     onEnded() { ended(); },
     onError(beforeStart) { session.error(beforeStart); },
+    onBuffering(on) { buffering(on); },
     // browser build: the <video> track's cues are drawn in the app's own layer (moves above the controls)
-    onCues() { if (!extSel && !srvSel && engine.activeCueText) cues.text(engine.activeCueText()); },
+    onCues() { if (!subs.drawing() && engine.activeCueText) cues.text(engine.activeCueText()); },
   };
   const poster = artUrl(item.backdrop ?? item.thumb, 1920, 1080);
   // Samsung: AVPlay (native player); LG / browsers: <video>. The backdrop shows while it opens.
   const av = !app.demo && platform === "tizen" ? avplayApi() : null;
   const engine: Engine = av ? avplayEngine(av, events, () => screenRect()) : html5Engine(events, poster);
   el.insertBefore(engine.el, cues.el);
-  // the subtitle picked for this title last time (off included): restored before Settings decide
-  const choiceSource = item.mediaSourceId ?? item.partKey ?? null;
-  const savedSub = app.demo ? null : savedChoice(item.key, choiceSource);
-  /** The user picked a subtitle in this session (a late restore never overrides it). */
-  let userPicked = false;
-  /** The track prefs ran (first frames) but the saved track wasn't there yet (server sidecars still loading). */
-  let restorePending = false;
   const session = new PlaybackSession({
     item, api, engine,
     sync: app.store.settings().syncProgress,
@@ -172,14 +181,11 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     capReasons: api ? capProblems(item.media, conversionCaps(prefs, isLanUrl(api.cfg.baseUrl))) : [],
     position: () => positionMs(),
     paused: () => paused(),
-    subtitleIndex: () => subtitleIndex(),
-    say: (text) => { msg.textContent = text; },
+    subtitleIndex: () => subs.subtitleIndex(),
+    say: (text) => { status.error(text || null); if (text) { status.spinner(false); status.reconnecting(false); el.classList.remove("osd-on"); } },
   });
-  // downloaded subtitles: a <track> on <video>; AVPlay (local files only) and the demo draw the cues themselves
-  const drawCues = app.demo || !engine.addSubtitle;
-  /** Online tracks of this title; [extSel] = the one the app is drawing (drawCues mode). */
-  const online: OnlineTrack[] = [];
-  let extSel: string | null = null;
+  // subtitles: the server's streams, the pipeline's, downloaded ones; picks remembered (playerSubtitles.ts)
+  const subs = playerSubtitles({ app, item, api, engine, prefs, session, cues, notice, realPos: () => realPos(), paintChips: () => paintChips(), gone: () => destroyed });
   el.appendChild(h("style", { text: cueCss(prefs, ".player .video") }));
   // Subtitles → Position: the cues the app draws sit at the bottom, raised or at the top (Android VideoHost)
   el.classList.add(`sub-${subtitlePosition(prefs)}`);
@@ -209,124 +215,6 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   }
   if ((av || app.demo) && poster) el.style.backgroundImage = `url("${poster}")`;
 
-  // ── the server's subtitle streams (serverSubtitles.ts) ────────────────────────────────
-  /**
-   * <video> never exposes the subtitles inside the file (webOS, browsers): the server's stream
-   * list stands in — text the server hands out is fetched and drawn by the app, the rest is
-   * burned in. Samsung AVPlay lists the file's own tracks; of the server's streams it gets only
-   * the text files next to the video (sidecars, e.g. one the server downloaded), drawn by the app.
-   * The demo has none. Every server stream is one row, "srv:<index>" (saved choices, reports);
-   * no subtitle is listed twice: where the pipeline does list the file's own text subtitles, those
-   * rows stand for the server's embedded text streams.
-   */
-  const useServerSubs = !app.demo && !!api && engine.name === "html5";
-  /** The pipeline lists subtitles of the file itself (not only the app's downloads). */
-  const pipelineHasOwn = () => engine.tracks("text").some((t) => !online.some((o) => o.engineId === t.id));
-  /**
-   * Whether [s] is a row of the picker: sidecar files the app can draw always (AVPlay: only
-   * those); on <video> every stream, except embedded text ones the pipeline already lists.
-   */
-  const listed = (s: ServerSubtitle, pipelineOwn: boolean) => {
-    if (app.demo) return false;
-    if (s.external) return useServerSubs || drawable(s);
-    return useServerSubs && (!pipelineOwn || isImageCodec(s.codec));
-  };
-  /** The server's subtitle streams of the playing file (a GET first when the item came from a listing). */
-  let serverSubs: ServerSubtitle[] = (item.media && item.media.subtitles) || [];
-  let audioLanguage = item.media?.audioLanguage;
-  /** The server subtitle the app draws (its id), or null. */
-  let srvSel: string | null = null;
-  const srvCues: Record<string, Cue[]> = {};
-
-  /** Whether the app can draw [s] itself (the server hands it out as text). */
-  const drawable = (s: ServerSubtitle) => !!textUrl(api, item, s);
-
-  /**
-   * The subtitle the server must draw (PlaybackDecider.needsBurn): the initial pick from the
-   * server's own stream list (the title's saved choice, else TrackPicker), when Settings → Burn
-   * in or the format asks for it. (The saved ids are the player's: matched by language / flags.)
-   */
-  function burnTarget(): string | undefined {
-    const subs = serverSubs;
-    if (!subs.length) return undefined;
-    // the same ids and labels as the picker rows (srv:<id>), so a saved choice matches exactly
-    const pick = initialSubtitleTrack(subs.map((s) => ({ ...s, id: SERVER_TRACK_PREFIX + s.id, s, title: serverTrackLabel(s).label, isImage: isImageCodec(s.codec) })), audioLanguage,
-      getStr(prefs, P.SUB_MODE) as SubtitleMode, getLangs(prefs, P.SUB_LANGUAGES), navigator.language, savedSub);
-    if (!pick) return undefined;
-    return needsBurn(pick.s, burnInPolicy(prefs), useServerSubs ? drawable(pick.s) : !isImageCodec(pick.s.codec)) ? pick.s.id : undefined;
-  }
-
-  /** The server's subtitle streams as picker rows ("srv:<id>"). */
-  function serverTracks(): Track[] {
-    const burned = session.burnedSubtitle;
-    const own = pipelineHasOwn();
-    return serverSubs.filter((s) => listed(s, own)).map((s) => {
-      const { label, tag } = serverTrackLabel(s);
-      const canDraw = drawable(s);
-      // drawn by the server: said on the row ("Burned in"; conversion off: it can't be shown)
-      const how = canDraw ? null : getBool(prefs, P.TRANSCODE) ? "Burned in" : "Needs conversion";
-      return {
-        id: SERVER_TRACK_PREFIX + s.id, label, tag: [tag, how].filter(Boolean).join(" · "), lang: s.language,
-        selected: canDraw ? srvSel === s.id : burned === s.id,
-        isDefault: !!s.isDefault, isForced: !!s.isForced, isHearingImpaired: !!s.isHearingImpaired, isImage: isImageCodec(s.codec),
-      };
-    });
-  }
-
-  /** Show server subtitle [id]: fetched and drawn by the app, or burned in by a new conversion. */
-  function selectServer(id: string, auto: boolean): void {
-    const s = serverSubs.filter((x) => x.id === id)[0];
-    if (!s) return;
-    const url = textUrl(api, item, s);
-    if (!url) {
-      if (session.burnedSubtitle === id || auto) return; // already in the picture / never convert unasked
-      if (!getBool(prefs, P.TRANSCODE)) { notice.show("This subtitle needs the server's conversion — it's off in Settings → Playback"); return; }
-      clearOwnSubs();
-      session.reopen(realPos(), id);
-      paintChips();
-      return;
-    }
-    clearOwnSubs();
-    if (session.burnedSubtitle !== undefined && !auto) session.reopen(realPos(), undefined); // the file again, without the burned one
-    srvSel = id;
-    const show = (c: Cue[]) => { if (srvSel === id && !destroyed) { cues.set(c); cues.paint(realPos()); paintChips(); } };
-    if (srvCues[id]) { show(srvCues[id]); return; }
-    paintChips();
-    loadCues(url).then((c) => { srvCues[id] = c; show(c); }, () => {
-      if (srvSel !== id || destroyed) return;
-      srvSel = null;
-      cues.set(null);
-      paintChips();
-      notice.show("Couldn't load these subtitles from the server");
-    });
-  }
-
-  /** No subtitle of the app's own (pipeline tracks off, drawn cues gone). */
-  function clearOwnSubs(): void {
-    srvSel = null;
-    extSel = null;
-    cues.set(null);
-    engine.selectTrack("text", null);
-  }
-
-  /** [loadServerSubs] got the server's list just now (no refresh needed). */
-  let freshList = false;
-
-  /** A listing's item has no stream list (Plex): one GET for it, at most a few seconds. */
-  function loadServerSubs(): Promise<void> {
-    if (!useServerSubs || !api || !api.item || (item.media && item.media.subtitles !== undefined)) return Promise.resolve();
-    const get = api.item(item.id).then((full) => {
-      const m = full && full.media;
-      if (!full || !m) return;
-      // the same file: Jellyfin / Emby list per media source (Plex: the item's first part)
-      if (item.mediaSourceId && full.mediaSourceId && full.mediaSourceId !== item.mediaSourceId) return;
-      serverSubs = m.subtitles || [];
-      freshList = true;
-      if (m.audioLanguage) audioLanguage = m.audioLanguage;
-    }, () => undefined);
-    return Promise.race([get, new Promise<void>((r) => setTimeout(r, 4000))]);
-  }
-
   const durationMs = () => (app.demo ? item.durationMs ?? 0 : engine.durationMs() || item.durationMs || 0);
   const realPos = () => (app.demo ? demoPos : engine.positionMs());
   const positionMs = () => pending ?? realPos();
@@ -334,7 +222,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
 
   function tick(): void {
     if (el.classList.contains("osd-on")) paint();
-    if (extSel || srvSel) cues.paint(realPos());
+    if (subs.drawing()) cues.paint(realPos());
     session.tick();
     checkSleep();
   }
@@ -403,15 +291,40 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     return 0;
   }
 
+  /** The server / pipeline lists audio (Android hides the Audio chip without tracks). */
+  function hasAudio(): boolean {
+    return engine.tracks("audio").length > 0 || !!(item.media && (item.media.audioLabel || item.media.audioCodec));
+  }
+  /** The controls row, Left to Right (Audio only with tracks). */
+  function row(): Slot[] { return hasAudio() ? ROW : ROW.filter((x) => x !== "audio"); }
+
   function paintChips(): void {
+    const audioOn = hasAudio();
+    audioChip.el.style.display = audioOn ? "" : "none";
+    if (!audioOn && slot === "audio") setSlot("subs", true);
     const a = selectedTrack("audio");
     audioChip.set(a ? a.label : item.media?.audioLabel ?? "Audio", a ? a.tag ?? null : item.media?.audioCodec ?? null);
     const t = selectedTrack("text");
-    // a downloaded track: just its language on the chip (the sheet says "Downloaded")
-    subsChip.set(t ? t.label : "Off", t && t.tag !== "Downloaded" && t.tag !== "SDH · Downloaded" ? t.tag ?? null : null);
+    // the chip keeps only meaningful tags, Forced / SDH (Android); format, "Downloaded", where: in the sheet
+    const keep = t && t.tag ? t.tag.split(" · ").filter((x) => x === "Forced" || x === "SDH").join(" · ") : "";
+    subsChip.set(t ? t.label : "Off", keep || null);
     sleepChip.set(sleep === "off" ? "Sleep" : sleepLabel(), null);
     sleepChip.el.classList.toggle("accent", sleep !== "off");
-    view.paintTech(session.method, stats());
+    view.paintTech(session.method, techVideo(), stats());
+  }
+
+  /**
+   * The tech line's picture (Android TechLines.describe): the file's resolution, codec and HDR when
+   * its video plays as it is (direct play / stream); a conversion's target otherwise — the caps'
+   * height (never above the file's) and the codec asked for, SDR.
+   */
+  function techVideo(): string[] {
+    const m = item.media;
+    if (session.method !== "Transcode") return [[m?.resolution, m?.videoCodec].filter(Boolean).join(" "), m?.hdr ?? ""].filter((x) => !!x);
+    const cap = api ? conversionCaps(prefs, isLanUrl(api.cfg.baseUrl)).maxHeight : null;
+    const src = m?.height ?? (m?.resolution === "4K" ? 2160 : m?.resolution ? parseInt(m.resolution, 10) || undefined : undefined);
+    const hgt = cap && src ? Math.min(cap, src) : cap ?? src;
+    return [[resolutionLabel(hgt), preferHevc(prefs) ? "HEVC" : "H.264"].filter(Boolean).join(" ")];
   }
 
   /** Playback → Playback info overlay: method · container · picture · bitrate · why (PlayerViewModel.statsLine). */
@@ -420,170 +333,11 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     const m = item.media;
     const video = [m?.height ? `${m.height}p` : m?.resolution, m?.videoCodec].filter(Boolean).join(" ") || null;
     const br = m?.bitrateKbps ? `${(m.bitrateKbps / 1000).toFixed(1)} Mbps` : null;
-    const parts = [session.method === "DirectPlay" ? "Direct Play" : "Transcode", m?.container ? m.container.toUpperCase() : null, video, m?.audioCodec ?? null, br, session.reasons.join(", ") || null];
+    const parts = [METHOD_LABEL[session.method], m?.container ? m.container.toUpperCase() : null, video, m?.audioCodec ?? null, br, session.reasons.join(", ") || null];
     return parts.filter((x): x is string => !!x).join(" · ");
   }
 
-  function selectedTrack(kind: "audio" | "text"): Track | undefined { return (kind === "text" ? textTracks() : engine.tracks(kind)).filter((t) => t.selected)[0]; }
-
-  // ── subtitle tracks: the pipeline's + downloaded ones ───────────────────────────────────
-  const onlineTag = (o: OnlineTrack) => (o.hi ? "SDH · Downloaded" : "Downloaded");
-
-  function textTracks(): Track[] {
-    const base = engine.tracks("text");
-    // the server's streams first (the file's own), then the pipeline's / downloaded ones
-    const own = serverTracks();
-    const serverShown = own.some((t) => t.selected);
-    if (!drawCues) {
-      return own.concat(base.map((t) => {
-        const o = online.filter((x) => x.engineId === t.id)[0];
-        const u = o ? { ...t, label: o.label, tag: onlineTag(o), lang: o.lang } : t;
-        return serverShown ? { ...u, selected: false } : u;
-      }));
-    }
-    return own.concat(base.map((t) => (extSel || serverShown ? { ...t, selected: false } : t)))
-      .concat(online.map((o) => ({ id: o.id, label: o.label, tag: onlineTag(o), lang: o.lang, selected: extSel === o.id })));
-  }
-
-  /** [auto]: the initial pick (Settings), which never starts a new conversion. */
-  function selectText(id: string | null, auto = false): void {
-    if (id !== null && id.indexOf(SERVER_TRACK_PREFIX) === 0) { selectServer(id.slice(SERVER_TRACK_PREFIX.length), auto); return; }
-    if (srvSel !== null) { srvSel = null; cues.set(null); }
-    // leaving a burned-in subtitle: the file again (without it), where it is
-    if (session.burnedSubtitle !== undefined && !auto) session.reopen(realPos(), undefined);
-    if (drawCues) {
-      const o = id ? online.filter((x) => x.id === id)[0] : undefined;
-      extSel = o ? o.id : null;
-      cues.set(o ? o.cues : null);
-      if (o) { engine.selectTrack("text", null); cues.paint(realPos()); return; }
-    }
-    engine.selectTrack("text", id);
-  }
-
-  /**
-   * The same tracks with ids that survive a reopen (saved choices): an app-loaded track by its own
-   * id ("os:…" / "srv:…") rather than the <video> pipeline's position.
-   */
-  function choiceTracks(): Track[] {
-    if (drawCues) return textTracks();
-    return textTracks().map((t) => { const o = online.filter((x) => x.engineId === t.id)[0]; return o ? { ...t, id: o.id } : t; });
-  }
-  /** A [choiceTracks] id → the id to select. */
-  function selectIdOf(id: string): string | null { const o = online.filter((x) => x.id === id)[0]; return o ? trackIdOf(o) : id; }
-
-  /**
-   * The user picked subtitle [id] (a [textTracks] id; null = off): shown, remembered for this
-   * title (restored when it opens again) and reported to the server.
-   */
-  function choose(id: string | null): void {
-    selectText(id);
-    userPicked = true;
-    restorePending = false;
-    const ids = textTracks().map((t) => t.id);
-    const t = id === null ? null : choiceTracks()[ids.indexOf(id)] ?? null;
-    if (!app.demo) rememberChoice(item.key, choiceSource, choiceOf(t, Date.now()));
-    if (session.started) session.report("progress");
-  }
-
-  /** A track just added for the user (a download): chosen — unless the pipeline couldn't take it (never remembered as "off"). */
-  function chooseAdded(o: OnlineTrack): void {
-    const id = trackIdOf(o);
-    if (id !== null) choose(id);
-    else selectText(null);
-  }
-
-  /** The server's index of the subtitle shown (Jellyfin / Emby reports): -1 = none / a file of this TV; undefined = unknown. */
-  function subtitleIndex(): number | undefined {
-    if (session.burned) { const b = session.burnedSubtitle; return b !== undefined && !isNaN(Number(b)) ? Number(b) : undefined; }
-    const all = choiceTracks();
-    const sel = all.filter((t) => t.selected)[0];
-    if (!sel) return -1;
-    if (sel.id.indexOf("srv:") === 0) return Number(sel.id.slice(4));
-    if (sel.id.indexOf("os:") === 0) return -1;
-    // a track of the file: its server index when the pipeline lists the same embedded streams
-    const embedded = serverSubs.filter((s) => !s.external);
-    const own = all.filter((t) => t.id.indexOf("srv:") !== 0 && t.id.indexOf("os:") !== 0);
-    const at = own.indexOf(sel);
-    return own.length === embedded.length && at >= 0 && !isNaN(Number(embedded[at].id)) ? Number(embedded[at].id) : undefined;
-  }
-
-  /** The saved choice once late tracks arrived (server sidecars): if the user hasn't picked one meanwhile. */
-  function retryRestore(): void {
-    if (!restorePending || userPicked || session.burned) return;
-    const r = restoreSubtitleOn(choiceTracks(), savedSub);
-    if (!r || !("track" in r)) return;
-    restorePending = false;
-    // not [auto]: a saved subtitle the server must burn in may start that conversion
-    if (!r.track.selected) selectText(selectIdOf(r.track.id));
-    paintChips();
-    if (session.started) session.report("progress");
-  }
-
-  /** Add a downloaded / saved subtitle as a track of this title (not selected). */
-  function addOnline(o: OnlineTrack): OnlineTrack {
-    const same = online.filter((x) => x.id === o.id)[0];
-    if (same) return same;
-    if (!drawCues && engine.addSubtitle) o.engineId = engine.addSubtitle(o.vtt, o.label, o.lang) ?? undefined;
-    online.push(o);
-    return o;
-  }
-
-  /** The track id to select for [o] (the pipeline's id on <video>). */
-  const trackIdOf = (o: OnlineTrack) => (drawCues ? o.id : o.engineId ?? null);
-
-  /** Subtitles downloaded for this title before (kept on this TV). */
-  function restoreSaved(): void {
-    if (app.demo) return;
-    for (const s of savedFor(item.key)) {
-      addOnline({ id: `os:${s.id}`, label: langName(s.lang), lang: s.lang, cues: drawCues ? parseCues(s.text) : [], vtt: drawCues ? "" : srtToVtt(s.text), hi: s.hi });
-    }
-  }
-
-  /** A subtitle just downloaded from OpenSubtitles: kept on this TV, added and switched to. */
-  function downloaded(r: OnlineSubtitle, text: string): void {
-    const lang = r.language ?? normalizeLang(r.languageCode) ?? r.languageCode;
-    const o = addOnline({ id: `os:${r.fileId}`, label: langName(lang), lang, cues: drawCues ? parseCues(text) : [], vtt: drawCues ? "" : srtToVtt(text), hi: r.hearingImpaired });
-    if (!app.demo) saveSubtitle({ id: String(r.fileId), itemKey: item.key, lang, release: r.release, hi: r.hearingImpaired, text, at: Date.now() });
-    chooseAdded(o);
-    paintChips();
-    notice.show(`Subtitles added — ${o.label}`);
-  }
-
-  // ── the server's stream list, fresh (Jellyfin / Emby; serverSubtitles.ts) ───────────────
-  const serverName = api && api.kind !== "plex" ? (api as { cfg: { serverName?: string } }).cfg.serverName || null : null;
-
-  /**
-   * On open: the server's current stream list (a subtitle downloaded since Home loaded is listed
-   * too, as a row of [serverTracks]); a saved choice that only it has is restored then.
-   */
-  function refreshServerSubs(): void {
-    const a = api;
-    if (app.demo || !a || !a.subtitleStreams || freshList) return;
-    a.subtitleStreams(item).then((subs) => {
-      if (destroyed) return;
-      serverSubs = subs;
-      retryRestore();
-      paintChips();
-    }, () => undefined);
-  }
-
-  /** Subtitles → Search online → a server result: the server downloads it, the new stream is listed and selected. */
-  function serverDownload(r: OnlineSubtitle): Promise<void> {
-    const a = api;
-    if (!a || !a.downloadRemoteSubtitle || !a.subtitleStreams || r.serverId === undefined) return Promise.reject(new Error("This server can't download subtitles."));
-    const before = serverSubs;
-    return a.downloadRemoteSubtitle(item, r.serverId)
-      .then(() => awaitNewServerSubtitle(before, r.language ?? r.languageCode, () => a.subtitleStreams!(item)))
-      .then((found) => {
-        if (!found) throw new Error(`${serverName ?? "The server"} saved the subtitle but doesn't list it yet. Play the title again in a moment.`);
-        if (destroyed) return;
-        serverSubs = found.all;
-        // one row per server stream: the new one is a [serverTracks] row, fetched and drawn when chosen
-        choose(SERVER_TRACK_PREFIX + found.added.id);
-        paintChips();
-        notice.show(`Subtitles saved on ${serverName ?? "the server"} — ${serverTrackLabel(found.added).label}`);
-      });
-  }
+  function selectedTrack(kind: "audio" | "text"): Track | undefined { return (kind === "text" ? subs.textTracks() : engine.tracks(kind)).filter((t) => t.selected)[0]; }
 
   function setSlot(s: Slot, quiet = false): void {
     if (s !== slot && !quiet) navChime();
@@ -605,7 +359,28 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     if (!stay && !open) osdTimer = setTimeout(hideOsd, OSD_MS);
     paintSkip();
   }
+  /** Up with nothing above / Back (Android hide()): the OSD fades now, paused or not; a pending scrub still lands. */
+  function dropOsd(): void {
+    committed = null;
+    if (osdTimer) clearTimeout(osdTimer);
+    el.classList.remove("osd-on");
+    setSlot("play", true);
+  }
   function hideOsd(): void { if (!paused() && !panels.isOpen() && !shelfOpen() && pending === null) { el.classList.remove("osd-on"); setSlot("play"); } }
+
+  // ── buffering: the spinner after 350 ms (CSS), "Reconnecting…" when it lasts (Android PlayerOverlays) ──
+  let stallTimer: ReturnType<typeof setTimeout> | undefined;
+  /** A stall this long while playing reads as a lost connection (the pill; Android: a network retry). */
+  const STALL_MS = 4000;
+  function buffering(on: boolean): void {
+    if (destroyed) return;
+    status.spinner(on && !status.errorShown());
+    if (stallTimer) { clearTimeout(stallTimer); stallTimer = undefined; }
+    if (!on) { status.reconnecting(false); return; }
+    if (!session.started) return; // opening: the spinner only
+    if (typeof navigator !== "undefined" && navigator.onLine === false) status.reconnecting(true);
+    else stallTimer = setTimeout(() => { if (!destroyed) status.reconnecting(true); }, STALL_MS);
+  }
 
   /** Settings → Resume on the saved position (core ResumePolicy), then the media opens. */
   function open(): void {
@@ -622,15 +397,16 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   function begin(at: number): void {
     if (destroyed) return;
     loadExtras();
-    restoreSaved();
+    subs.restoreSaved();
     if (shelf) shelf.prefetch();
     if (app.demo) { demoPos = at; demoPlaying = true; session.markStarted(); showOsd(); return; }
+    status.spinner(true); // until the first frames
     // the server's subtitle list first (Plex listings have none): whether one must be burned in
-    void loadServerSubs().then(() => {
+    void subs.loadServerSubs().then(() => {
       if (destroyed) return;
-      session.setBurnSubtitle(burnTarget());
+      session.setBurnSubtitle(subs.burnTarget());
       session.open(at);
-      refreshServerSubs();
+      subs.refreshServerSubs();
     });
   }
 
@@ -639,52 +415,115 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     const tv = navigator.language;
     const a = pickAudio(engine.tracks("audio"), prefs, tv);
     if (a && !a.selected) engine.selectTrack("audio", a.id);
-    const list = choiceTracks();
-    // a saved track that isn't listed yet (a stream the server lists only now) is tried again when it comes
-    restorePending = !userPicked && !!savedSub && !savedSub.choice.off && restoreSubtitleOn(list, savedSub) === null;
-    // saved choice > Settings ("Show subtitles automatically") > none; [auto]: never a new conversion
-    // (a subtitle the server must burn in was decided before opening: burnTarget)
-    const sub = userPicked ? null : pickSubtitle(list, a ? a.lang ?? null : null, prefs, tv, savedSub);
-    if (userPicked) { /* picked before the first frames: keep it */ }
-    else if (session.burned) { if (engine.tracks("text").some((t) => t.selected)) engine.selectTrack("text", null); } // burned in: already in the picture
-    else if (sub === null) { if (textTracks().some((t) => t.selected)) selectText(null, true); }
-    else if (!sub.selected) selectText(selectIdOf(sub.id), true);
+    subs.applyPrefs(a ? a.lang ?? null : null);
     paintChips();
   }
 
+  /**
+   * Play / pause (Android KeyHandler.toggle): pausing shows the OSD (and keeps it up); resuming
+   * with the OSD hidden leaves it hidden and pulses the play glyph in the middle.
+   */
   function togglePlay(): void {
+    const shown = osdShown();
     if (app.demo) demoPlaying = !demoPlaying;
     else if (engine.paused()) engine.play();
     else engine.pause();
-    showOsd(paused());
+    if (!shown) status.pulse(!paused());
+    if (paused()) showOsd(true);
+    else if (shown) showOsd();
   }
 
+  /** A jump (a click on the scrubber): at once. */
   function seekBy(deltaMs: number): void {
-    const d = durationMs();
-    const target = Math.max(0, Math.min(d > 0 ? d - 1000 : Infinity, realPos() + deltaMs));
+    const target = clampScrub(realPos() + deltaMs);
     if (app.demo) demoPos = target; else engine.seek(target);
     afterSeek(target);
     session.report("progress");
     showOsd();
   }
 
-  function seek(deltaSign: number, repeat: boolean): void {
-    const now = Date.now();
+  /** [ms] kept inside the title (never its last second). */
+  function clampScrub(ms: number): number {
     const d = durationMs();
-    // core SeekHold + SeekRamp: the user's step per press (quick presses add up); a held key
-    // repeats it steadily, then after 3 s of holding 30 s doubling every 1.25 s (≤ 1/12 of the title)
-    const base = 1000 * (deltaSign > 0 ? SEEK_FWD_S : SEEK_BACK_S);
-    const step = seekHold.press(deltaSign, repeat, now, base, d);
-    repeats = seekHold.heldMs(now) > 0 ? repeats + 1 : 0;
-    pending = Math.max(0, Math.min(d > 0 ? d - 1000 : Infinity, positionMs() + deltaSign * step));
-    setSlot("scrub");
+    return Math.max(0, Math.min(d > 0 ? d - 1000 : Infinity, ms));
+  }
+
+  /** ⏪ / ⏩ on the controls: their step added to the scrub target, one seek once the presses stop (Android). */
+  function stepBy(deltaMs: number): void {
+    pending = clampScrub(positionMs() + deltaMs);
+    repeats = 0;
     showOsd(true);
+    scheduleCommit(TAP_COMMIT_MS);
+  }
+
+  /**
+   * Seek keys (Android KeyHandler.step): every press moves the scrub target by exactly the user's
+   * step, however quickly presses follow each other; a hold (key repeats, core SeekHold) glides
+   * it every frame at SeekRamp.speed — steady for 3 s, then ramping. The video seeks once the
+   * key is released ([seekKeyUp]): [TAP_COMMIT_MS] after a press, [RELEASE_COMMIT_MS] after a hold.
+   */
+  function seek(dir: number, repeat: boolean): void {
+    const now = Date.now();
+    const holding = seekHold.keyDown(dir, repeat, now);
+    lastSeekDownAt = now;
+    committed = null;
+    setSlot("scrub");
+    if (!holding) {
+      stopMotor();
+      repeats = 0;
+      pending = clampScrub(positionMs() + dir * 1000 * (dir > 0 ? SEEK_FWD_S : SEEK_BACK_S));
+    } else if (!motor) startMotor(dir, now);
+    showOsd(true);
+    // the commit waits for the key-up; if that never comes (a lost key-up, replayed keys) the
+    // target still lands, as after a tap (each repeat pushes it back)
+    scheduleCommit(TAP_COMMIT_MS);
+  }
+
+  /** A seek key came up: the hold ends; land soon after a hold, a moment later after a tap. */
+  function seekKeyUp(): void {
+    seekHold.keyUp();
+    lastSeekUpAt = Date.now();
+    if (pending === null) return;
+    scheduleCommit(motor ? RELEASE_COMMIT_MS : TAP_COMMIT_MS);
+  }
+
+  const frame: (f: () => void) => number = typeof requestAnimationFrame === "function"
+    ? (f) => requestAnimationFrame(f) : (f) => setTimeout(f, 16) as unknown as number;
+  const cancelFrame = (id: number) => { if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(id); clearTimeout(id); };
+
+  /** The held key's glide: the bar every frame, the labels / preview at most every [LABEL_EVERY_MS]. */
+  function startMotor(dir: number, now: number): void {
+    repeats = 1; // the preview follows the target exactly (no glide animation of its own)
+    if (pending === null) pending = clampScrub(positionMs());
+    motor = { dir, last: now, labelAt: 0, frame: 0 };
+    const run = () => {
+      const m = motor;
+      if (!m || destroyed) return;
+      const t = Date.now();
+      if (lastSeekUpAt > lastSeekDownAt) { stopMotor(); paint(); return; } // released: stop at once
+      const dt = Math.max(0, Math.min(50, t - m.last)); // a dropped frame never leaps
+      m.last = t;
+      const base = 1000 * (m.dir > 0 ? SEEK_FWD_S : SEEK_BACK_S);
+      pending = clampScrub((pending === null ? realPos() : pending) + m.dir * seekSpeed(base, seekHold.heldMs(t), durationMs()) * dt);
+      if (t - m.labelAt >= LABEL_EVERY_MS) { m.labelAt = t; paint(); } else view.paintBar(pending, durationMs());
+      m.frame = frame(run);
+    };
+    motor.frame = frame(run);
+  }
+
+  function stopMotor(): void {
+    if (motor) cancelFrame(motor.frame);
+    motor = null;
+  }
+
+  function scheduleCommit(ms: number): void {
     if (commitTimer) clearTimeout(commitTimer);
-    // one real seek once the key is released (a TV pipeline re-buffers on every seek)
-    commitTimer = setTimeout(commit, 500);
+    commitTimer = setTimeout(commit, ms);
   }
 
   function commit(): void {
+    stopMotor();
+    if (commitTimer) { clearTimeout(commitTimer); commitTimer = undefined; }
     if (pending === null) return;
     if (app.demo) demoPos = pending; else engine.seek(pending);
     afterSeek(pending);
@@ -811,12 +650,32 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     if (sleep === "off") return "Off";
     return `${Math.max(1, Math.ceil((sleepAt - Date.now()) / 60_000))} min`;
   }
+  /** Time left on the sleep timer (null: off, or the end of a title whose length is unknown). */
+  function sleepLeft(): number | null {
+    if (sleep === "off") return null;
+    if (sleep === "end") { const d = durationMs(); return d > 0 ? Math.max(0, d - realPos()) : null; }
+    return Math.max(0, sleepAt - Date.now());
+  }
+  /**
+   * Sleep timer (Android SleepController / PlaybackTimeline): the volume fades over the last
+   * 10 s; once it runs out (end of the title: within its last 300 ms) playback pauses, the spot is
+   * reported, the OSD fades and the app goes Home, where the TV can idle.
+   */
   function checkSleep(): void {
-    if (sleep === "off") return;
-    const d = durationMs();
-    const done = sleep === "end" ? d > 0 && realPos() >= d - 1500 : Date.now() >= sleepAt;
-    if (done) { if (!paused()) togglePlay(); sleep = "off"; paintChips(); }
-    else if (sleep !== "end" && el.classList.contains("osd-on")) sleepChip.set(sleepLabel(), null);
+    if (sleep === "off" || leaving) return;
+    const left = sleepLeft();
+    if (engine.setVolume) engine.setVolume(sleepVolume(left));
+    if (sleepExpired(sleep === "end", left)) { sleepEnd(); return; }
+    if (sleep !== "end" && el.classList.contains("osd-on")) sleepChip.set(sleepLabel(), null);
+  }
+  function sleepEnd(): void {
+    leaving = true;
+    sleep = "off";
+    if (app.demo) demoPlaying = false; else if (!engine.paused()) engine.pause();
+    session.stop();
+    card.hide();
+    el.classList.remove("osd-on");
+    setTimeout(() => { if (!destroyed) app.popToRoot(); }, SLEEP_HOME_MS);
   }
 
   // ── picker panels (Audio | Subtitles + OpenSubtitles search, Sleep timer) ───────────────
@@ -841,18 +700,22 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     app, item, prefs, overlay,
     audioTracks: () => engine.tracks("audio"),
     selectAudio: (id) => engine.selectTrack("audio", id),
-    textTracks, selectText: choose,
+    textTracks: subs.textTracks, selectText: subs.choose,
     durationMs: () => durationMs(),
     gone: () => destroyed,
     client,
     sleep: () => sleep,
-    setSleep(o) { sleep = o; sleepAt = typeof o === "number" ? Date.now() + o * 60_000 : 0; },
+    setSleep(o) {
+      sleep = o;
+      sleepAt = typeof o === "number" ? Date.now() + o * 60_000 : 0;
+      if (o === "off" && engine.setVolume) engine.setVolume(1); // (turned off inside the fade)
+    },
     opened() { slots[slot].classList.remove("focused"); if (osdTimer) clearTimeout(osdTimer); },
     closed() { showOsd(); },
-    downloaded,
+    downloaded: subs.downloaded,
     serverSearch: api && api.remoteSubtitles ? (langs) => api.remoteSubtitles!(item, langs) : null,
     serverLabel: api ? (api.kind === "emby" ? "Emby" : api.kind === "jellyfin" ? "Jellyfin" : "Plex") : OPENSUBTITLES,
-    serverDownload,
+    serverDownload: subs.serverDownload,
   });
 
   // episodes: Down from the controls opens the shelf (playerShelf.ts); movies have none
@@ -880,8 +743,8 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
 
   function activate(s: Slot): void {
     if (s === "play") togglePlay();
-    else if (s === "back") seekBy(-SEEK_BACK_S * 1000);
-    else if (s === "fwd") seekBy(SEEK_FWD_S * 1000);
+    else if (s === "back") stepBy(-SEEK_BACK_S * 1000);
+    else if (s === "fwd") stepBy(SEEK_FWD_S * 1000);
     else if (s === "audio") panels.openTracks(0);
     else if (s === "subs") panels.openTracks(1);
     else if (s === "sleep") panels.openSleep();
@@ -896,6 +759,8 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     el,
     playsVideo: true, // no Details theme music over the video (src/themeMusic.ts)
     action(a: Action, repeat: boolean) {
+      // the error card: OK / Back leave (Android ErrorCard)
+      if (status.errorShown()) { if ((a === "ok" || a === "back") && !repeat) app.pop(); return true; }
       if (panels.isOpen()) { panels.action(a); return true; }
       if (shelf && shelf.action(a, repeat)) return true; // the episode shelf has focus
       const shown = el.classList.contains("osd-on");
@@ -906,31 +771,38 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
         case "pause": if (!paused()) togglePlay(); return true;
         case "rw": seek(-1, repeat); return true;
         case "ff": seek(1, repeat); return true;
+        case "next": if (!repeat) playNext(); return true; // the remote's Next key: the next episode (Android MEDIA_NEXT)
         case "stop": app.pop(); return true;
         case "ok":
           if (!shown) {
-            // OSD hidden: OK acts on the visible Skip pill / Up Next card (the armed one), else shows the OSD
-            if (!repeat && skipVisible() && !upNextVisible()) { doSkip(); return true; }
-            if (!repeat && upNextVisible()) { playNext(); return true; }
-            showOsd();
+            // OSD hidden (Android): OK acts on the visible Skip pill / Up Next card (the armed one),
+            // else plays / pauses (pausing shows the OSD; resuming pulses the glyph)
+            if (repeat) return true;
+            if (skipVisible() && !upNextVisible()) { doSkip(); return true; }
+            if (upNextVisible()) { playNext(); return true; }
+            togglePlay();
             return true;
           }
-          if (!repeat) activate(slot);
-          if (!destroyed) showOsd(paused());
+          // the scrubber: OK lands a pending scrub at once, else plays / pauses
+          if (!repeat) { if (slot === "scrub" && pending !== null) commit(); else activate(slot); }
+          if (!destroyed && !leaving && osdShown()) showOsd(paused() || pending !== null);
           return true;
-        case "left": case "right":
+        case "left": case "right": {
           // hidden OSD or the scrubber focused: seek; else move along the controls (not from Skip / Up Next)
           if (!shown || slot === "scrub") { seek(a === "left" ? -1 : 1, repeat); return true; }
-          if (slot !== "skip" && slot !== "upnext") setSlot(ROW[Math.max(0, Math.min(ROW.length - 1, ROW.indexOf(slot) + (a === "left" ? -1 : 1)))]);
+          const r = row();
+          const i = Math.max(0, r.indexOf(slot));
+          if (slot !== "skip" && slot !== "upnext") setSlot(r[Math.max(0, Math.min(r.length - 1, i + (a === "left" ? -1 : 1)))]);
           showOsd(paused());
           return true;
+        }
         case "up":
-          // scrubber → Skip → Up Next (Android's column above the panel)
-          if (shown) {
-            if (slot === "scrub") { if (skipVisible()) setSlot("skip"); else if (upNextVisible()) setSlot("upnext"); }
-            else if (slot === "skip") { if (upNextVisible()) setSlot("upnext"); }
-            else if (slot !== "upnext") setSlot("scrub");
-          }
+          if (!shown) { showOsd(paused()); return true; }
+          // scrubber → Skip → Up Next (Android's column above the panel); nothing further up: the OSD hides
+          if (slot === "scrub") { if (skipVisible()) setSlot("skip"); else if (upNextVisible()) setSlot("upnext"); else { dropOsd(); return true; } }
+          else if (slot === "skip") { if (upNextVisible()) setSlot("upnext"); else { dropOsd(); return true; } }
+          else if (slot === "upnext") { dropOsd(); return true; }
+          else setSlot("scrub");
           showOsd(paused());
           return true;
         case "down":
@@ -943,12 +815,18 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
           showOsd(paused());
           return true;
         case "back":
-          if (pending !== null) { pending = null; if (commitTimer) clearTimeout(commitTimer); showOsd(); return true; }
-          if (shown && !paused()) { el.classList.remove("osd-on"); setSlot("play"); return true; }
-          if (upNextVisible()) { dismissUpNext(); return true; } // Back cancels Up Next before it leaves
+          if (pending !== null) { stopMotor(); pending = null; repeats = 0; if (commitTimer) clearTimeout(commitTimer); showOsd(paused()); return true; }
+          // Back cancels Up Next first, even with the OSD up: no auto-play into the next episode (Android)
+          if (upNextVisible()) { dismissUpNext(); return true; }
+          // the OSD shown (playing or paused, Android): it hides; the next Back leaves
+          if (shown) { dropOsd(); return true; }
           return false;
         default: return false;
       }
+    },
+    // a seek key came up: the hold ends and the scrub lands (Android: TAP / RELEASE commit)
+    keyUp(a: Action) {
+      if (a === "left" || a === "right" || a === "rw" || a === "ff") seekKeyUp();
     },
     // Magic Remote: the panel's slots (data-slot) and the track picker's rows have their own
     // focus, so hover / click are mapped here; a click on the bare picture plays / pauses.
@@ -1023,11 +901,13 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       clearInterval(skipTimer);
       if (osdTimer) clearTimeout(osdTimer);
       if (commitTimer) clearTimeout(commitTimer);
+      stopMotor();
       if (previewTimer) clearTimeout(previewTimer);
       notice.destroy();
       if (thumbs) thumbs.close();
       if (demoTimer) clearInterval(demoTimer);
       clearInterval(clockTimer);
+      if (stallTimer) clearTimeout(stallTimer);
       // the stop report (where it is), the server's transcode ended, the decoder released
       session.destroy();
       document.documentElement.classList.remove("video-plane");

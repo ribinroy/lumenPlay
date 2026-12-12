@@ -75,14 +75,5 @@ html.m .shint { position: relative; left: auto; top: auto; padding: 20px var(--m
 html.m .shint-title { font-size: 20px; white-space: normal; }
 html.m .shint-sub { margin-top: 6px; font-size: 14px; line-height: 20px; white-space: normal; }
 
-/* a person's titles: back bar (search.ts) */
-.m-person { display: none; }
-html.m .m-person:not(:empty) { display: flex; margin: 4px var(--m-gutter) 0; }
-html.m .m-person-in { display: flex; align-items: center; min-height: 44px; padding: 0 16px 0 8px; border-radius: 22px; background: rgba(20, 25, 36, .82); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); max-width: 100%; transition: transform var(--d-fast) var(--ease); }
-html.m .m-person-in:active { transform: scale(.96); }
-html.m .m-person-icon { flex: none; width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-html.m .m-person-in b { margin-left: 4px; font-size: 15px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-html.m .m-person-in span { margin-left: 8px; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
 /* the desktop field's own icon / × (styles/browser.css): the phone field draws its own (above) */
 html.m .sfield-icon, html.m .sclear { display: none; }

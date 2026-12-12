@@ -4,7 +4,10 @@ import com.ribin.lumenplay.ui.theme.Motion
 import kotlinx.coroutines.delay
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.TransformOrigin
+import android.content.Context
 import android.graphics.Bitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import coil.request.ImageRequest
 import android.graphics.BlurMaskFilter
 import android.graphics.Paint
 import android.graphics.drawable.BitmapDrawable
@@ -98,11 +101,8 @@ fun TitleOrLogo(
     LaunchedEffect(cacheKey) { if (waiting) { delay(LOGO_GRACE_MS); waiting = false } }
     LaunchedEffect(cacheKey) {
         if (request == null || cacheKey == null || logo != null) return@LaunchedEffect
-        val loaded = runCatching { ctx.imageLoader.execute(request) }.getOrNull() as? SuccessResult
-        val bmp = (loaded?.drawable as? BitmapDrawable)?.bitmap
-        val ready = bmp?.let { withContext(Dispatchers.Default) { LoadedLogo.of(it, density.density) } }
+        val ready = decodeLogo(ctx, request, cacheKey, density.density)
         if (ready == null) { waiting = false; return@LaunchedEffect }
-        LogoCache.put(cacheKey, ready)
         if (!activeNow) return@LaunchedEffect // stale: this title is leaving
         logo = ready
         if (waiting) { waiting = false; fade.snapTo(1f); return@LaunchedEffect }
@@ -131,20 +131,9 @@ fun TitleOrLogo(
                     .drawBehind {
                         // a name set on two lines doesn't make the logo twice as tall
                         val maxH = minOf((size.height * heightFactor).roundToInt(), boxH)
-                        val (w, h) = TitleLogo.fit(l.image.width, l.image.height, boxW, maxH)
-                        if (w == 0) return@drawBehind
+                        val (_, h) = TitleLogo.fit(l.image.width, l.image.height, boxW, maxH)
                         val top = if (topAligned) 0 else ((size.height - h) / 2f).roundToInt()
-                        val scale = w.toFloat() / l.image.width
-                        l.shadow?.let { s ->
-                            // a dark logo would vanish on the dark glass: a soft light glow behind it
-                            // instead of the drop shadow (light logos keep the shadow)
-                            val dy = if (l.dark) 0 else (SHADOW_DY * density.density).roundToInt()
-                            val ss = IntSize((s.width * scale).roundToInt(), (s.height * scale).roundToInt())
-                            val so = IntOffset((l.shadowOffset.x * scale).roundToInt(), top + (l.shadowOffset.y * scale).roundToInt() + dy)
-                            drawImage(s, dstOffset = so, dstSize = ss, colorFilter = if (l.dark) GlowTint else ShadowTint)
-                            if (l.dark) drawImage(s, dstOffset = so, dstSize = ss, colorFilter = GlowTint)
-                        }
-                        drawImage(l.image, dstOffset = IntOffset(0, top), dstSize = IntSize(w, h))
+                        drawLogo(l, boxW, maxH, top)
                     },
             )
         }
@@ -154,8 +143,50 @@ fun TitleOrLogo(
     }
 }
 
+/**
+ * Draws [l] fitted into [boxW] × [maxH] px (keeping its aspect), left-aligned at [top], with its
+ * drop shadow (a light glow behind a dark logo). Shared by [TitleOrLogo] and the screensaver.
+ */
+internal fun DrawScope.drawLogo(l: LoadedLogo, boxW: Int, maxH: Int, top: Int) {
+    val (w, h) = TitleLogo.fit(l.image.width, l.image.height, boxW, maxH)
+    if (w == 0) return
+    val scale = w.toFloat() / l.image.width
+    l.shadow?.let { s ->
+        // a dark logo would vanish on the dark glass: a soft light glow behind it
+        // instead of the drop shadow (light logos keep the shadow)
+        val dy = if (l.dark) 0 else (SHADOW_DY * density).roundToInt()
+        val ss = IntSize((s.width * scale).roundToInt(), (s.height * scale).roundToInt())
+        val so = IntOffset((l.shadowOffset.x * scale).roundToInt(), top + (l.shadowOffset.y * scale).roundToInt() + dy)
+        drawImage(s, dstOffset = so, dstSize = ss, colorFilter = if (l.dark) GlowTint else ShadowTint)
+        if (l.dark) drawImage(s, dstOffset = so, dstSize = ss, colorFilter = GlowTint)
+    }
+    drawImage(l.image, dstOffset = IntOffset(0, top), dstSize = IntSize(w, h))
+}
+
+/** Loads + decodes [request] (cached under [cacheKey]) into a ready-to-draw logo; null on failure. */
+private suspend fun decodeLogo(ctx: Context, request: ImageRequest, cacheKey: String, density: Float): LoadedLogo? {
+    LogoCache[cacheKey]?.let { return it }
+    val loaded = runCatching { ctx.imageLoader.execute(request) }.getOrNull() as? SuccessResult
+    val bmp = (loaded?.drawable as? BitmapDrawable)?.bitmap ?: return null
+    val ready = withContext(Dispatchers.Default) { LoadedLogo.of(bmp, density) } ?: return null
+    LogoCache.put(cacheKey, ready)
+    return ready
+}
+
+/**
+ * [owner]'s logo loaded and decoded for a [boxW] × [boxH] px box (from this session's cache when
+ * seen before); null when it has none or it fails. The screensaver waits for it, and prefetches
+ * upcoming slides' logos through it.
+ */
+internal suspend fun loadTitleLogo(ctx: Context, resolver: ArtworkResolver, owner: MediaItem, boxW: Int, boxH: Int, density: Float): LoadedLogo? {
+    val art = owner.logo ?: return null
+    val request = resolver.logo(ctx, owner.server, art, boxW, boxH) ?: return null
+    val key = request.data as? String ?: return null
+    return decodeLogo(ctx, request, key, density)
+}
+
 /** A decoded logo + its blurred alpha (the drop shadow), both ready to draw. */
-private class LoadedLogo(val image: ImageBitmap, val shadow: ImageBitmap?, val shadowOffset: IntOffset, val dark: Boolean) {
+internal class LoadedLogo(val image: ImageBitmap, val shadow: ImageBitmap?, val shadowOffset: IntOffset, val dark: Boolean) {
     companion object {
         fun of(src: Bitmap, density: Float): LoadedLogo? {
             if (src.width <= 0 || src.height <= 0) return null

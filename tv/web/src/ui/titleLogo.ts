@@ -46,6 +46,55 @@ function remember(url: string): void {
   if (decoded.length > DECODED_MAX) decoded.shift();
 }
 
+/** Origins whose logos failed with CORS this session: asked plainly from then on (one request, not two). */
+const noCors: string[] = [];
+
+function originOf(url: string): string {
+  const m = /^(https?:\/\/[^/]+)/i.exec(url);
+  return m ? m[1].toLowerCase() : "";
+}
+
+/** A logo loaded and decoded (never half-loaded), and whether it measured dark. */
+export interface LoadedLogo { img: HTMLImageElement; dark: boolean }
+
+/**
+ * Loads and decodes the logo at [url]; null when it fails. Asked with CORS so its pixels can be
+ * read (dark-logo check); a server that refuses gets one plain retry (shown, not measured), and
+ * its origin is remembered, so later logos from it are asked plainly at once (one request each,
+ * not two). Remembers the URL as decoded (a title seen again shows its logo without the fade).
+ * The screensaver waits for it too, and prefetches upcoming slides' logos through it.
+ */
+export function loadLogo(url: string): Promise<LoadedLogo | null> {
+  return new Promise((resolve) => {
+    const origin = originOf(url);
+    const tryLoad = (cors: boolean, corsRefused: boolean): void => {
+      const img = new Image();
+      if (cors) img.crossOrigin = "anonymous";
+      const ready = (): void => {
+        if (!img.naturalWidth) { resolve(null); return; }
+        if (cors && darkUrls.indexOf(url) < 0 && measureDark(img)) darkUrls.push(url);
+        // the plain retry worked where CORS failed: this origin refuses CORS (a 404 is not remembered)
+        if (corsRefused && origin && noCors.indexOf(origin) < 0) noCors.push(origin);
+        remember(url);
+        resolve({ img, dark: darkUrls.indexOf(url) >= 0 });
+      };
+      img.onload = () => {
+        if (typeof img.decode === "function") img.decode().then(ready, () => resolve(null));
+        else ready();
+      };
+      img.onerror = () => {
+        if (!cors) { resolve(null); return; }
+        tryLoad(false, true);
+      };
+      img.src = url;
+    };
+    tryLoad(noCors.indexOf(origin) < 0, false);
+  });
+}
+
+/** Test hook: forget the origins remembered as refusing CORS. */
+export function resetLogoCorsMemory(): void { noCors.length = 0; }
+
 /**
  * Wraps [text] (the name's element, unchanged) with its logo. [versions] = the title's copies,
  * primary first: the logo comes from the first that has one. [maxHeight] (px) caps a name set on
@@ -77,31 +126,12 @@ export function titleOrLogo(versions: MediaItem[], name: string, text: HTMLEleme
   let waiting = true;
   const timer = setTimeout(() => { waiting = false; wrap.classList.remove("tl-wait"); }, LOGO_GRACE_MS);
   // the image shown is the one decoded here: it can't appear half-loaded
-  // asked with CORS so its pixels can be read (dark-logo check); a server that refuses gets
-  // one plain retry (shown, not measured)
-  let probe = new Image();
-  probe.crossOrigin = "anonymous";
-  const ready = (): void => {
-    if (!probe.naturalWidth) return;
-    if (darkUrls.indexOf(url) < 0 && measureDark(probe)) darkUrls.push(url);
-    remember(url);
+  void loadLogo(url).then((logo) => {
+    if (!logo) { if (waiting) { clearTimeout(timer); waiting = false; wrap.classList.remove("tl-wait"); } return; }
     // stale: this title has left (or is leaving) the screen — keep it decoded for later only
     if (!document.body.contains(wrap) || wrap.closest(".out")) return;
-    if (waiting) { clearTimeout(timer); waiting = false; wrap.classList.remove("tl-wait"); show(probe, false); return; }
-    show(probe, true);
-  };
-  const onload = (): void => {
-    if (typeof probe.decode === "function") probe.decode().then(ready, () => undefined);
-    else ready();
-  };
-  probe.onload = onload;
-  probe.onerror = () => {
-    if (!probe.crossOrigin) { if (waiting) { clearTimeout(timer); waiting = false; wrap.classList.remove("tl-wait"); } return; }
-    probe = new Image();
-    probe.onload = onload;
-    probe.onerror = () => { if (waiting) { clearTimeout(timer); waiting = false; wrap.classList.remove("tl-wait"); } };
-    probe.src = url;
-  };
-  probe.src = url;
+    if (waiting) { clearTimeout(timer); waiting = false; wrap.classList.remove("tl-wait"); show(logo.img, false); return; }
+    show(logo.img, true);
+  });
   return wrap;
 }

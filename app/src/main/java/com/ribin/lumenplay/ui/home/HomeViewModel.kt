@@ -165,13 +165,16 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
         // a match fixed (Identify / Refresh / Unmatch): the copies may merge or split now
         viewModelScope.launch { graph.matchFixes.changes.collect { load() } }
-        // an offline server is back (the probe or Settings found it): its rows load again
+        // a server found offline (the row subtitles recount) or back (its rows return) by the probe
+        // or Settings: the rows load again. Not while Home's own load runs: that load is what
+        // reported it (its end already has the server, or leaves it out); a server the probe
+        // brought back meanwhile is caught when the load ends (see [load])
         viewModelScope.launch {
             var before = graph.serverHealth.offline.value
             graph.serverHealth.offline.collect { now ->
-                val back = before.any { it !in now }
+                val changed = now != before
                 before = now
-                if (back) load()
+                if (changed && loadJob?.isActive != true) load()
             }
         }
         // copies deleted (Delete…): their cards go at once, then the rows reload (a row refills)
@@ -214,6 +217,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         loadJob = viewModelScope.launch {
             _state.update { it.copy(loading = true) }
             val t0 = SystemClock.elapsedRealtime()
+            val offAtStart = graph.serverHealth.offline.value
             // every server, offline ones included: this load is how one is found offline / back
             // (its titles are filtered out where Home composes them, see [shown])
             val sources = graph.allSources(s)
@@ -236,6 +240,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 raw.value = if (keepOld) raw.value.copy(complete = true) else Raw(snap, complete = true)
                 if (!keepOld && !allFailed) graph.homeCache.write(tag(s), snap)
                 _state.update { it.copy(loading = false, offline = allFailed) }
+                // a server offline when this load began, left out by it, that the probe found
+                // back meanwhile (its "back" came while this load ran): load once more for its rows
+                if (snap.failedServers.any { it.key in offAtStart && !graph.serverHealth.isOffline(it) }) {
+                    viewModelScope.launch { load() }
+                }
             }
         }
     }
@@ -253,6 +262,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         private const val TAG = "LumenHome"
         /** Lookups wait until Home's first screen (and its posters) has had its turn. */
         private const val LOOKUP_DELAY_MS = 1_500L
-        fun key(server: Server) = "${server.kind}:${server.id}"
+        fun key(server: Server) = server.key
     }
 }

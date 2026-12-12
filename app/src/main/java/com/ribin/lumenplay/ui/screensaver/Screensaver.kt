@@ -65,7 +65,19 @@ import com.ribin.lumenplay.core.prefs.ClockFormat
 import com.ribin.lumenplay.core.weather.Sky
 import com.ribin.lumenplay.data.WeatherSource
 import com.ribin.lumenplay.data.demo.DemoMode
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntSize
+import com.ribin.lumenplay.core.library.TitleLogo
 import com.ribin.lumenplay.ui.components.ArtworkResolver
+import com.ribin.lumenplay.ui.components.LoadedLogo
+import com.ribin.lumenplay.ui.components.drawLogo
+import com.ribin.lumenplay.ui.components.loadTitleLogo
 import com.ribin.lumenplay.ui.components.LocalArtwork
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.theme.Grid
@@ -76,6 +88,9 @@ import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
 import com.ribin.lumenplay.ui.theme.TextShadowSoft
 import java.text.SimpleDateFormat
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -162,8 +177,11 @@ fun BoxScope.ScreensaverHost(enabled: Boolean, onCovered: (Boolean) -> Unit) {
     }
 }
 
+/** A slide ready to show: its decoded backdrop, and its title logo (loading or done; null = none). */
+private class Prepared(val slide: ScreensaverSlide, val image: ImageBitmap, val logo: Deferred<LoadedLogo?>?)
+
 @Stable
-private class Layer(val slide: ScreensaverSlide, val image: ImageBitmap, val move: KenBurnsMove) {
+private class Layer(val slide: ScreensaverSlide, val image: ImageBitmap, val logo: Deferred<LoadedLogo?>?, val move: KenBurnsMove) {
     val alpha = Animatable(0f)
     val progress = Animatable(0f)
     /** 1 = caption shown; fades to 0 as soon as the next slide starts (never two titles at once). */
@@ -176,6 +194,8 @@ private fun Screensaver() {
     val ctx = LocalContext.current
     val resolver = LocalArtwork.current
     val lightweight = LocalLightweight.current
+    val density = LocalDensity.current
+    val logoBox = with(density) { IntSize(LOGO_MAX_W.roundToPx(), LOGO_MAX_H.roundToPx()) }
     val slides = remember { ScreensaverPlaylist.build((ctx.applicationContext as LumenPlayApp).graph.snapshot.value) }
     // at most two layers (showing + fading in); every transform is a graphicsLayer property
     val layers = remember { mutableStateListOf<Layer>() }
@@ -185,12 +205,17 @@ private fun Screensaver() {
         // start somewhere different each time
         var i = (SystemClock.uptimeMillis() / 1000L % slides.size).toInt()
         var shownCount = 0
-        var next = load(ctx, resolver, slides, i)
+        // a slide's logo loads alongside its backdrop (one slide ahead), and the one after that is
+        // prefetched too, so a caption rarely waits for its logo
+        val logoOf = { index: Int ->
+            val slide = slides[((index % slides.size) + slides.size) % slides.size]
+            slide.logo?.let { owner -> async { loadTitleLogo(ctx, resolver, owner, logoBox.width, logoBox.height, density.density) } }
+        }
+        var next = load(ctx, resolver, slides, i, logoOf)
         while (true) {
             val cur = next
-            if (cur == null) { delay(5_000); next = load(ctx, resolver, slides, ++i); continue }
-            val (slide, image) = cur
-            val layer = Layer(slide, image, if (lightweight) KenBurnsMove.STILL else KenBurns.move(shownCount))
+            if (cur == null) { delay(5_000); next = load(ctx, resolver, slides, ++i, logoOf); continue }
+            val layer = Layer(cur.slide, cur.image, cur.logo, if (lightweight) KenBurnsMove.STILL else KenBurns.move(shownCount))
             // the outgoing slide's caption leaves first; the new one comes in after it (Caption)
             layers.forEach { old -> launch { old.captionOut.animateTo(0f, tween(CAPTION_OUT_MS, easing = Motion.EaseIn)) } }
             layers += layer
@@ -203,7 +228,8 @@ private fun Screensaver() {
             shownCount++
             // preload exactly one image ahead while this one is on screen
             val started = SystemClock.uptimeMillis()
-            next = if (slides.size > 1) load(ctx, resolver, slides, ++i) else next
+            next = if (slides.size > 1) load(ctx, resolver, slides, ++i, logoOf) else next
+            if (slides.size > 2) logoOf(i + 1) // prefetch (kept in the session's logo cache)
             delay((ScreensaverTiming.SLIDE_MS - ScreensaverTiming.CROSSFADE_MS - (SystemClock.uptimeMillis() - started)).coerceAtLeast(0L))
         }
     }
@@ -225,7 +251,7 @@ private fun Screensaver() {
                         },
                     )
                     CornerShade()
-                    Caption(layer.slide, layer.captionOut)
+                    Caption(layer.slide, layer.logo, logoBox, layer.captionOut)
                 }
             }
         }
@@ -233,11 +259,15 @@ private fun Screensaver() {
     }
 }
 
-private suspend fun load(ctx: Context, resolver: ArtworkResolver, slides: List<ScreensaverSlide>, index: Int): Pair<ScreensaverSlide, ImageBitmap>? {
+private suspend fun load(
+    ctx: Context, resolver: ArtworkResolver, slides: List<ScreensaverSlide>, index: Int,
+    logoOf: (Int) -> Deferred<LoadedLogo?>?,
+): Prepared? {
     val slide = slides[((index % slides.size) + slides.size) % slides.size]
-    val req = resolver.coil(ctx, slide.item.server, slide.art, 1920, 1080) ?: return null
-    val res = ctx.imageLoader.execute(req) as? SuccessResult ?: return null
-    return runCatching { slide to res.drawable.toBitmap().asImageBitmap() }.getOrNull()
+    val logo = logoOf(index) // in parallel with the backdrop
+    val req = resolver.coil(ctx, slide.item.server, slide.art, 1920, 1080) ?: return null.also { logo?.cancel() }
+    val res = ctx.imageLoader.execute(req) as? SuccessResult ?: return null.also { logo?.cancel() }
+    return runCatching { Prepared(slide, res.drawable.toBitmap().asImageBitmap(), logo) }.getOrNull()
 }
 
 /**
@@ -272,22 +302,48 @@ private fun CornerShade() {
  * ([out], CAPTION_OUT_MS); the new slide's caption then rises 14 dp and fades in (title first, the
  * line 140 ms later), so two titles never overlap. Draw-phase only, so the Ken Burns pan
  * underneath isn't disturbed. Lightweight mode: no rise, just the fades.
+ *
+ * A slide with a title logo ([logo]) shows the logo instead of the name, fitted into [logoBox]
+ * (px) bottom-left, with the dark-logo glow of [TitleOrLogo]. Nothing of the caption shows until
+ * the logo has loaded and decoded; then logo and line come in together. A logo that fails shows
+ * the name instead.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @Composable
-private fun BoxScope.Caption(slide: ScreensaverSlide, out: Animatable<Float, *>) {
+private fun BoxScope.Caption(slide: ScreensaverSlide, logo: Deferred<LoadedLogo?>?, logoBox: IntSize, out: Animatable<Float, *>) {
     val light = LocalLightweight.current
-    val title = remember { Animatable(if (light) 1f else 0f) }
-    val sub = remember { Animatable(if (light) 1f else 0f) }
+    // already decoded (prefetched): known at once
+    var ready by remember { mutableStateOf(logo == null || logo.isCompleted) }
+    var image by remember { mutableStateOf(if (logo != null && logo.isCompleted) runCatching { logo.getCompleted() }.getOrNull() else null) }
+    val title = remember { Animatable(if (light && ready) 1f else 0f) }
+    val sub = remember { Animatable(if (light && ready) 1f else 0f) }
     LaunchedEffect(Unit) {
-        if (light) return@LaunchedEffect
+        val started = SystemClock.uptimeMillis()
+        if (!ready && logo != null) {
+            image = runCatching { logo.await() }.getOrNull()
+            ready = true
+        }
+        if (light) { title.snapTo(1f); sub.snapTo(1f); return@LaunchedEffect }
         // after the previous caption has faded out (CAPTION_OUT_MS) — never two titles at once
-        delay(CAPTION_OUT_MS + 250L)
+        delay((CAPTION_OUT_MS + 250L - (SystemClock.uptimeMillis() - started)).coerceAtLeast(0L))
         launch { title.animateTo(1f, tween(800, easing = Motion.EaseOut)) }
-        delay(140)
+        // a logo comes in with its line (together); a name leads its line by 140 ms
+        if (image == null) delay(140)
         sub.animateTo(1f, tween(800, easing = Motion.EaseOut))
     }
+    if (!ready) return
     Column(Modifier.align(Alignment.BottomStart).padding(start = Grid.EdgeX, bottom = 44.dp).widthIn(max = 620.dp)) {
-        Txt(
+        val l = image
+        if (l != null) {
+            val (_, h) = TitleLogo.fit(l.image.width, l.image.height, logoBox.width, logoBox.height)
+            Spacer(
+                Modifier
+                    .size(with(LocalDensity.current) { logoBox.width.toDp() }, with(LocalDensity.current) { h.toDp() })
+                    .semantics { contentDescription = slide.title; role = Role.Image }
+                    .graphicsLayer { alpha = title.value * out.value; translationY = (1f - title.value) * 14.dp.toPx() }
+                    .drawBehind { drawLogo(l, logoBox.width, logoBox.height, 0) },
+            )
+        } else Txt(
             slide.title, LumenType.HeroTitle.copy(shadow = TextShadowSoft),
             Modifier.graphicsLayer { alpha = title.value * out.value; translationY = (1f - title.value) * 14.dp.toPx() },
         )
@@ -410,6 +466,10 @@ private val SLIDE_FILTER: ColorFilter = run {
         ),
     )
 }
+
+/** The box a slide's title logo is fitted into (web screensaver.ts SS_LOGO_W / SS_LOGO_H, ÷ 2). */
+private val LOGO_MAX_W = 450.dp
+private val LOGO_MAX_H = 88.dp
 
 /** How fast the outgoing slide's caption fades before the next one rises in. */
 private const val CAPTION_OUT_MS = 400

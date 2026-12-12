@@ -2,7 +2,7 @@
  * Browser build, mouse / trackpad (ui/pointer.ts web rules): hover highlights only — a click
  * selects — except on a title card, whose hover still drives the hero; the TV keeps hover = focus.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/app";
 import { browseScreen } from "../src/screens/browse";
 import { homeScreen } from "../src/screens/home";
@@ -70,9 +70,9 @@ describe("web pointer: hover highlights, click selects", () => {
     const target = cards[2];
     const title = target.querySelector(".pc-text b")?.textContent;
     hover(target);
-    await tick(150); // (a focus right after another settles its details 90 ms later)
     expect(target.classList.contains("focused")).toBe(true);
-    expect(root.querySelector(".details .details-content:last-child .hero-title")?.textContent).toBe(title);
+    // the details settle ~90 ms after a focus (later on a busy CI runner): wait for them, not a fixed tick
+    await vi.waitFor(() => expect(root.querySelector(".details .details-content:last-child .hero-title")?.textContent).toBe(title), { timeout: 2000, interval: 30 });
   });
 
   it("Home: hovering a top-nav tab neither focuses nor opens it", async () => {
@@ -154,20 +154,28 @@ describe("web pointer: the wheel scrolls, focus stays", () => {
   });
 
   it("Home: a row's › / ‹ buttons scroll it; focus stays", async () => {
-    setWebPointer(true);
-    app.reset(homeScreen(app));
-    await tick(150);
-    const before = focusedTitle();
-    const row = homeRows()[0];
-    const track = row.querySelector(".track") as HTMLElement;
-    click(row.querySelector(".row-arrow.next") as HTMLElement);
-    expect(track.style.transform).not.toBe("");
-    expect(track.style.transform).not.toBe("translate3d(0px, 0, 0)");
-    expect(focusedTitle()).toBe(before);
-    await tick(450); // (the OK de-duplication window)
-    click(row.querySelector(".row-arrow.prev") as HTMLElement);
-    expect(track.style.transform).toBe("translate3d(0px, 0, 0)");
-    expect(root.querySelector(".details-screen")).toBeNull();
+    // fake timers (Date too): the two clicks are exactly 450 ms apart however busy the machine
+    // is, so the second is never taken for the first's duplicate (flaky with a real wait)
+    vi.useFakeTimers();
+    try {
+      setWebPointer(true);
+      app.reset(homeScreen(app));
+      await vi.advanceTimersByTimeAsync(150);
+      const before = focusedTitle();
+      const row = homeRows()[0];
+      const track = row.querySelector(".track") as HTMLElement;
+      click(row.querySelector(".row-arrow.next") as HTMLElement);
+      expect(track.style.transform).not.toBe("");
+      expect(track.style.transform).not.toBe("translate3d(0px, 0, 0)");
+      expect(focusedTitle()).toBe(before);
+      await vi.advanceTimersByTimeAsync(450); // (the OK de-duplication window)
+      click(row.querySelector(".row-arrow.prev") as HTMLElement);
+      expect(track.style.transform).toBe("translate3d(0px, 0, 0)");
+      expect(root.querySelector(".details-screen")).toBeNull();
+      await vi.advanceTimersByTimeAsync(450); // clear of the window before real timers return
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

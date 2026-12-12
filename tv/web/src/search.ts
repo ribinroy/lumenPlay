@@ -133,10 +133,3 @@ export async function searchAll(sources: SearchSource[], query: string, timeoutM
   return groupResults(q, results.map((r) => r ?? { items: [], people: [] }), results.filter((r) => r === null).length);
 }
 
-export async function filmographyAll(sources: SearchSource[], person: PersonResult, timeoutMs = 12_000): Promise<SearchGroups> {
-  const perRef = await Promise.all(person.refs.map((ref) => {
-    const src = sources.filter((s) => s.owns(ref))[0];
-    return src ? withTimeout(src.personTitles(ref), timeoutMs).then((r) => r ?? []) : Promise.resolve([] as MediaItem[]);
-  }));
-  return filmography(person, perRef);
-}

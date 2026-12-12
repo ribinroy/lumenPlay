@@ -92,7 +92,8 @@ object CardMenuRules {
     val DELETE = MenuEntry(MenuId.DELETE, "Delete…")
 
     /** A real title on a server (not a collection, not a Watchlist entry missing from the library). */
-    private fun onAServer(item: MediaItem): Boolean =
+    /** A title that can play straight away: not a collection, not a Watchlist title in no library. */
+    fun onAServer(item: MediaItem): Boolean =
         item.type != MediaType.COLLECTION && item.server.id != Watchlist.SERVER.id
 
     private val MARKABLE = setOf(MediaType.MOVIE, MediaType.EPISODE, MediaType.SERIES)

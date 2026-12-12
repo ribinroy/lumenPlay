@@ -209,7 +209,7 @@ private fun Head(ui: DetailsUiState, item: MediaItem, dims: Dims) {
     Column(Modifier.padding(horizontal = dims.gutter).widthIn(max = 560.dp)) {
         // no server line above the title (TV DetailsScreen): the servers are marks after the meta line
         val (main, sub) = when (item.type) {
-            MediaType.EPISODE -> (item.seriesTitle ?: item.title) to listOfNotNull(Format.episodeCode(item), item.title).joinToString("  ·  ")
+            MediaType.EPISODE -> (item.seriesTitle ?: item.title) to listOfNotNull(Format.episodeCode(item), item.title).joinToString(" · ") // evenly spaced: "S2 · E4 · TITLE" (web)
             else -> item.title.indexOf(": ").let { i -> if (i > 0) item.title.substring(0, i) to item.title.substring(i + 2) else item.title to null }
         }
         val upper = main.uppercase(Locale.getDefault())

@@ -10,7 +10,7 @@
  * the Plex and Jellyfin / Emby APIs here, the demo servers in demoHome.ts.
  */
 import { serverMarksVisible } from "./serverMarks";
-import { failed, isOffline, offlineKinds, onlineItems, reachable } from "./serverOffline";
+import { failed, HOME_CALL_TIMEOUT_MS, offlineKinds, onlineItems, reachable } from "./serverOffline";
 import { JellyfinApi, type NextUpOptions } from "./api/jellyfin";
 import type { PlexApi } from "./api/plex";
 import type { App } from "./app";
@@ -21,7 +21,7 @@ import {
   collectionTitles, interleave, mergeByRelease, mergeCollections, mergeContinue, mergeInOrder, mergeRecent, mergeUpNext,
   mergeWatchlist, ROW_LIMIT, watchedAnywhere, type Api, type Row, type WatchlistEntry,
 } from "./library";
-import { KIND_LABEL, type MediaItem, type ServerKind } from "./model";
+import { KIND_LABEL, rowSubtitle, serverKey, type MediaItem, type ServerKind } from "./model";
 import { getBool, getNum, P } from "./prefs";
 import { favoritesOn, type Settings } from "./store";
 
@@ -55,8 +55,12 @@ export function loadOptions(s: Settings): LoadOptions {
   return { nextUp: { maxDays: getNum(s, P.NEXT_UP_DAYS), rewatching: getBool(s, P.NEXT_UP_REWATCH) }, watchedAnywhere: getBool(s, P.WATCHED_ANYWHERE) };
 }
 
-/** ServerKind's enum order (Plex, Jellyfin, Emby): how Android lists servers in a row subtitle. */
-const ORDER: ServerKind[] = ["plex", "jellyfin", "emby"];
+/** The servers [items]' copies are on (a row subtitle's input). */
+function kindsOf(items: MediaItem[]): ServerKind[] {
+  const kinds: ServerKind[] = [];
+  for (const t of items) for (const v of t.versions ?? [t]) if (kinds.indexOf(v.kind) < 0) kinds.push(v.kind);
+  return kinds;
+}
 const ownsLib = (s: HomeSource, l: Library) => l.kind === s.kind && l.serverId === s.serverId;
 
 /**
@@ -67,13 +71,15 @@ export async function loadHome(sources: HomeSource[], keys: string[], opts: Load
   // Continue Watching / Up Next need no library list: their shared call starts now
   const wantWatching = keys.indexOf(K.CONTINUE) >= 0 || keys.indexOf(K.UP_NEXT) >= 0;
   const watching = wantWatching ? Promise.all(sources.map((s) => s.watching(opts.nextUp).catch(() => ({ cw: [], next: [] } as Watching)))) : null;
-  const needLibs = keys.some((k) => k !== K.CONTINUE && k !== K.UP_NEXT && k !== K.RECENT && k !== K.FAVOURITES && k !== K.WATCHLIST);
-  const libs = needLibs ? librariesOf(sources) : Promise.resolve({ live: sources, libraries: [] as Library[] });
+  // always asked, whatever rows are on (Android HomeRepository): it is how a server is found
+  // offline / back (trackFailures), and which servers answered ([live]) names the rows
+  const libs = librariesOf(sources);
   // one server connected: no "Jellyfin" row subtitles (every title is evidently from it; ServerMarks)
-  // (a server found offline doesn't count: its titles are filtered out of the rows, serverOffline.ts)
-  const counted = sources.filter((s) => !isOffline(s.kind));
-  const named = serverMarksVisible(counted.map((s) => s.kind));
-  const labels = named ? counted.map((s) => KIND_LABEL[s.kind]).filter((l, i, a) => a.indexOf(l) === i) : [];
+  // (only the servers that could list their libraries count: an offline one's titles are left out)
+  const naming = libs.then(({ live }) => {
+    const named = serverMarksVisible(live.map((s) => s.kind));
+    return { named, labels: named ? live.map((s) => KIND_LABEL[s.kind]).filter((l, i, a) => a.indexOf(l) === i) : [] };
+  });
 
   const cwOf = (w: Watching[]) => mergeContinue(w.map((x) => x.cw));
   async function perLive<T>(f: (s: HomeSource, libraries: Library[]) => Promise<T[]>): Promise<T[][]> {
@@ -85,7 +91,7 @@ export async function loadHome(sources: HomeSource[], keys: string[], opts: Load
 
   async function fetch(key: string): Promise<Row | null> {
     switch (key) {
-      case K.CONTINUE: return row(key, "Continue Watching", labels.join(" + ") || undefined, cwOf(await watching!), true);
+      case K.CONTINUE: { const w = await watching!; return row(key, "Continue Watching", (await naming).labels.join(" + ") || undefined, cwOf(w), true); }
       case K.UP_NEXT: { const w = await watching!; return row(key, "Up Next", "Next episodes", mergeUpNext(w.map((x) => x.next), cwOf(w)), true); }
       case K.RECENT: return row(key, "Recently Added", undefined, mergeRecent(await Promise.all(sources.map((s) => s.recentlyAdded().catch(() => [])))));
       case K.MOVIES: case K.SHOWS: {
@@ -96,17 +102,13 @@ export async function loadHome(sources: HomeSource[], keys: string[], opts: Load
       }
       case K.COLLECTIONS: {
         const items = mergeCollections(await perLive((s, ls) => s.collections(ls)));
-        const kinds: ServerKind[] = [];
-        for (const t of items) for (const v of t.versions ?? [t]) if (kinds.indexOf(v.kind) < 0) kinds.push(v.kind);
         // only the servers that actually have collections
-        return row(key, "Collections", named ? kinds.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).map((k) => KIND_LABEL[k]).join(" + ") || undefined : undefined, items);
+        return row(key, "Collections", rowSubtitle(kindsOf(items), (await naming).named), items);
       }
       case K.FAVOURITES: {
         const items = mergeInOrder(interleave(await Promise.all(sources.map((s) => s.favourites().catch(() => [])))));
-        const kinds: ServerKind[] = [];
-        for (const t of items) for (const v of t.versions ?? [t]) if (kinds.indexOf(v.kind) < 0) kinds.push(v.kind);
         // the servers the favorites come from
-        return row(key, "Favorites", named ? kinds.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).map((k) => KIND_LABEL[k]).join(" + ") || undefined : undefined, items);
+        return row(key, "Favorites", rowSubtitle(kindsOf(items), (await naming).named), items);
       }
       case K.WATCHLIST: {
         const entries: WatchlistEntry[] = [];
@@ -116,7 +118,7 @@ export async function loadHome(sources: HomeSource[], keys: string[], opts: Load
         if (!entries.length) return null;
         const head = entries.slice(0, ROW_LIMIT);
         const matched = await Promise.all(sources.map((s) => s.matchWatchlist(head).catch(() => [])));
-        return row(key, "Watchlist", named ? "Plex" : undefined, mergeWatchlist(head, matched));
+        return row(key, "Watchlist", (await naming).named ? "Plex" : undefined, mergeWatchlist(head, matched));
       }
     }
     if (isGenreKey(key)) {
@@ -131,7 +133,7 @@ export async function loadHome(sources: HomeSource[], keys: string[], opts: Load
       const lib = libraries.filter((l) => libraryKey(l) === key)[0];
       const src = lib ? live.filter((s) => ownsLib(s, lib))[0] : undefined;
       if (!lib || !src) return null;
-      return row(key, lib.title, named ? KIND_LABEL[lib.kind] : undefined, mergeInOrder(await src.libraryItems(lib, "added", ROW_LIMIT).catch(() => [])));
+      return row(key, lib.title, (await naming).named ? KIND_LABEL[lib.kind] : undefined, mergeInOrder(await src.libraryItems(lib, "added", ROW_LIMIT).catch(() => [])));
     }
     return null;
   }
@@ -226,8 +228,10 @@ const TRACKED: Array<keyof HomeSource> = ["libraries", "watching", "recentlyAdde
  * "Can't reach your server — retrying…"). A server counts as failed when its requests failed
  * and none succeeded; the Watchlist (plex.tv) never counts against a server.
  */
-export function trackFailures(sources: HomeSource[]): { sources: HomeSource[]; allFailed(): boolean } {
+export function trackFailures(sources: HomeSource[]): { sources: HomeSource[]; allFailed(): boolean; listed(): string[] } {
   const stats = sources.map(() => ({ ok: 0, failed: 0 }));
+  /** The servers ([serverKey]) whose libraries call answered in this load. */
+  const listed: string[] = [];
   const wrapped = sources.map((s, i) => {
     const w = Object.create(s) as Record<string, unknown>;
     for (const m of TRACKED) {
@@ -235,12 +239,12 @@ export function trackFailures(sources: HomeSource[]): { sources: HomeSource[]; a
       // the libraries call tells whether the server can be reached (serverOffline.ts; Android
       // HomeRepository reports the same call): a network error / timeout = offline, an answer = back
       w[m] = (...args: unknown[]) => f.apply(s, args).then(
-        (v) => { stats[i].ok++; if (m === "libraries") reachable(s.kind); return v; },
-        (e) => { stats[i].failed++; if (m === "libraries") failed(s.kind, e); throw e; });
+        (v) => { stats[i].ok++; if (m === "libraries") { listed.push(serverKey(s.kind, s.serverId)); reachable(serverKey(s.kind, s.serverId)); } return v; },
+        (e) => { stats[i].failed++; if (m === "libraries") failed(serverKey(s.kind, s.serverId), e); throw e; });
     }
     return w as unknown as HomeSource;
   });
-  return { sources: wrapped, allFailed: () => stats.length > 0 && stats.every((x) => x.failed > 0 && x.ok === 0) };
+  return { sources: wrapped, allFailed: () => stats.length > 0 && stats.every((x) => x.failed > 0 && x.ok === 0), listed: () => listed.slice() };
 }
 
 /**
@@ -293,7 +297,7 @@ function plexSource(api: PlexApi): HomeSource {
   return {
     kind: "plex",
     serverId: api.cfg.machineId,
-    libraries: () => api.libraries(),
+    libraries: () => api.libraries(HOME_CALL_TIMEOUT_MS),
     /**
      * On Deck holds both in-progress items and Plex's own "next episode" picks; in-progress
      * episodes also get their following episode looked up, so Up Next is filled even when Plex
@@ -339,7 +343,7 @@ function jellyfinSource(api: JellyfinApi): HomeSource {
   return {
     kind: api.kind,
     serverId: api.cfg.serverId,
-    libraries: () => api.libraries(),
+    libraries: () => api.libraries(HOME_CALL_TIMEOUT_MS),
     async watching(o) {
       const [cw, next] = await Promise.all([api.resume(30), api.nextUp(30, o).catch(() => [] as MediaItem[])]);
       return { cw, next };

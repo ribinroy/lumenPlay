@@ -88,8 +88,7 @@ data class DetailsUiState(
             if (it.type != MediaType.SERIES) return it
             // another season's tab is shown: Play still plays on from the season it opened on
             val eps = if (seasonIndex == playSeasonIndex) episodes else playEpisodes
-            return eps.firstOrNull { e -> e.resumePositionMs > 0L && !e.played }
-                ?: eps.firstOrNull { e -> !e.played } ?: eps.firstOrNull()
+            return SeasonTabs.playTarget(eps) // (core: in progress, else first unwatched, else first)
         }
 
     /** Season tabs show for more than one season. */
@@ -348,5 +347,11 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
         VersionRanking.titleKey(_state.value.versions)?.let { graph.versionChoices.put(it, "${v.server.kind}:${v.server.id}") }
         _state.update { it.copy(selected = index, trailerId = null, switchSeq = it.switchSeq + 1, switchDir = if (index > old) 1 else -1) }
         viewModelScope.launch { loadTrailer() }
+        // a show / an episode: that server's episodes (its own ids, watched marks and resume points), as on web
+        if (v.type == MediaType.SERIES || v.type == MediaType.EPISODE) {
+            val src = sources.firstOrNull { it.server == v.server } ?: return
+            seasonJob?.cancel()
+            seasonJob = viewModelScope.launch { loadEpisodes(src, v) }
+        }
     }
 }

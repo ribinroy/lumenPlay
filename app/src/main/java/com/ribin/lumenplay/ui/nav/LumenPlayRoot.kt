@@ -149,7 +149,7 @@ fun LumenPlayRoot(graph: AppGraph) {
     // an offline server doesn't count (its titles are gone from every listing)
     val offlineServers by graph.serverHealth.offline.collectAsState()
     val serverMarks = ServerMarks.visible(
-        servers?.configs?.filter { ServerHealth.key(it.toSession().server) !in offlineServers }?.map { it.kind }.orEmpty(),
+        servers?.configs?.filter { it.toSession().server.key !in offlineServers }?.map { it.kind }.orEmpty(),
     )
     CompositionLocalProvider(
         LocalServerMarks provides serverMarks,
@@ -326,10 +326,11 @@ private fun AppNav(
             ) {
                 val vm: DetailsViewModel = viewModel()
                 // "More like this": a new Details on top (not launchSingleTop — that would reuse
-                // this entry with the new arguments), so Back returns to this title
+                // this entry with the new arguments), so Back returns to this title; a title
+                // already in the stack is popped back to instead (openSimilarDetails)
                 DetailsScreen(vm, onPlay = play, onOpen = { t ->
                     TitleIndex.put(t)
-                    nav.navigate(Routes.details(t.primary))
+                    nav.openSimilarDetails(t)
                 }, onOpenPerson = { ref -> nav.navigate(Routes.person(ref)) })
             }
             composable(

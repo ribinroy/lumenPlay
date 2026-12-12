@@ -157,8 +157,10 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             // (offline ones too: this is where the user checks them; an answer brings one back)
             val checks = graph.allSources(s).map { src ->
                 async {
-                    val libs = withTimeoutOrNull(8_000) { src.libraries().getOrNull() }
-                    if (libs != null) graph.serverHealth.reachable(src.server)
+                    val r = withTimeoutOrNull(com.ribin.lumenplay.core.library.ServerHealth.CHECK_TIMEOUT_MS) { src.libraries() }
+                    val libs = r?.getOrNull()
+                    // an answer brings an offline server back, a network failure counts against it (as the probe)
+                    if (libs != null) graph.serverHealth.reachable(src.server) else graph.serverHealth.failed(src.server, r?.exceptionOrNull())
                     src.server.kind to ServerHealth(checking = false, reachable = libs != null, libraries = libs?.size)
                 }
             }

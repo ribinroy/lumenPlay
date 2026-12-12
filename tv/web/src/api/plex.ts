@@ -105,8 +105,8 @@ export class PlexApi implements MediaServerApi {
   readonly kind = "plex" as const;
   constructor(readonly cfg: PlexConfig, private id: Identity) {}
 
-  private get<T>(path: string, params: Record<string, string | number | boolean | undefined> = {}): Promise<T> {
-    return json<T>(`${this.cfg.baseUrl}${path}${qs(params)}`, { headers: plexHeaders(this.id, this.cfg.token) });
+  private get<T>(path: string, params: Record<string, string | number | boolean | undefined> = {}, timeoutMs?: number): Promise<T> {
+    return json<T>(`${this.cfg.baseUrl}${path}${qs(params)}`, { headers: plexHeaders(this.id, this.cfg.token), timeoutMs });
   }
 
   private items(o: unknown): MediaItem[] {
@@ -144,6 +144,22 @@ export class PlexApi implements MediaServerApi {
     return list.filter((i) => i.type === "movie" || i.type === "show");
   }
 
+  /**
+   * The title's trailer (its `primaryExtraKey` extra, as Android PlexParser.trailerId), playable
+   * like a movie (type "other"); null = none.
+   */
+  async trailer(item: MediaItem): Promise<MediaItem | null> {
+    const o = await this.get<Record<string, unknown>>(`/library/metadata/${item.id}`);
+    const m = (((o.MediaContainer ?? {}) as Record<string, unknown>).Metadata ?? []) as Record<string, unknown>[];
+    const key = m[0] && typeof m[0].primaryExtraKey === "string" ? m[0].primaryExtraKey : "";
+    const id = key.slice(key.lastIndexOf("/") + 1);
+    if (!id) return null;
+    const x = await this.get<Record<string, unknown>>(`/library/metadata/${id}`);
+    const t = (((x.MediaContainer ?? {}) as Record<string, unknown>).Metadata ?? []) as Record<string, unknown>[];
+    const it = t[0] ? parseMetadata({ ...t[0], type: "movie" }, this.cfg) : null;
+    return it ? { ...it, type: "other" } : null;
+  }
+
   /** A show (or season): its first unwatched episode (else the first one). */
   async firstEpisode(show: MediaItem): Promise<MediaItem | null> {
     const eps = await this.episodes(show);
@@ -157,9 +173,9 @@ export class PlexApi implements MediaServerApi {
 
   // ── Movies / Shows grids, Search (GETs) ──
 
-  /** GET /library/sections → movie / show libraries. */
-  async libraries(): Promise<Library[]> {
-    return parseSections(await this.get("/library/sections"), this.cfg);
+  /** GET /library/sections → movie / show libraries ([timeoutMs]: Home's, serverOffline HOME_CALL_TIMEOUT_MS). */
+  async libraries(timeoutMs?: number): Promise<Library[]> {
+    return parseSections(await this.get("/library/sections", {}, timeoutMs), this.cfg);
   }
 
   /** GET /library/sections/{id}/all, paged, server-side sorted, optional filters. */

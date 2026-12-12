@@ -48,6 +48,16 @@ describe("screensaver idle timer", () => {
     expect(p[2].subtitle).toBe("2020 · Thriller");
     expect(buildPlaylist(rows, 2)).toHaveLength(2);
   });
+
+  it("carries the title logo of any version (core slideCarriesTheTitleLogoOfAnyVersion)", () => {
+    const plain = item("m", { backdrop: "b:m" });
+    expect(buildPlaylist([row("continue_watching", [plain])])[0].logo).toBeNull();
+    const jf = item("j", { kind: "jellyfin", key: "jellyfin:s:j", logo: "l:j" });
+    const merged = { ...plain, versions: [plain, jf] };
+    const s = buildPlaylist([row("continue_watching", [merged])])[0];
+    expect(s.item.id).toBe("m"); // backdrop from the primary
+    expect(s.logo && s.logo.id).toBe("j"); // logo from the other copy
+  });
 });
 
 describe("weather (ipapi.co + Open-Meteo)", () => {

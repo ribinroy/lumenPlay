@@ -56,7 +56,7 @@ export interface PanelHost {
 
 /** [pick] returning true keeps the panel open (it opened another). [list] scrolls (search results). */
 interface Panel {
-  el: HTMLElement; cols: Array<{ rows: HTMLElement[]; pick: (i: number) => boolean | void }>; col: number; row: number;
+  el: HTMLElement; cols: Array<{ rows: HTMLElement[]; pick: (i: number) => boolean | void; selected?: number }>; col: number; row: number;
   onBack?: () => void; list?: HTMLElement | null; first?: number;
 }
 
@@ -121,8 +121,11 @@ export function playerPanels(host: PanelHost): PlayerPanels {
     if (none && none.parentNode) none.parentNode.removeChild(none);
     const box = h("div", { class: "track-panel" }, a.c, h("div", { class: "tp-divider" }), s.c);
     const start = col === 0 && a.rows.length && !atSearch ? 0 : 1;
-    openPanel(box, [{ rows: a.rows, pick: a.pick }, { rows: s.rows, pick: s.pick }], start,
-      atSearch ? s.rows.length - 1 : start === 0 ? Math.max(0, audioRows.findIndex((r) => r[2])) : Math.max(0, subRows.findIndex((r) => r[2])));
+    // each column's selected row: where its focus lands (opening it, Left / Right: Android's selectedRow)
+    const audioSel = Math.max(0, audioRows.findIndex((r) => r[2]));
+    const subSel = Math.max(0, subRows.findIndex((r) => r[2]));
+    openPanel(box, [{ rows: a.rows, pick: a.pick, selected: audioSel }, { rows: s.rows, pick: s.pick, selected: subSel }], start,
+      atSearch ? s.rows.length - 1 : start === 0 ? audioSel : subSel);
   }
 
   // ── Subtitles → "Search online…" (the title's server first, else OpenSubtitles) ──────────
@@ -290,7 +293,8 @@ export function playerPanels(host: PanelHost): PlayerPanels {
     else if (a === "down") p.row = Math.min(rows.length - 1, p.row + 1);
     else if ((a === "left" || a === "right") && p.cols.length > 1) {
       const nc = a === "left" ? 0 : 1;
-      if (nc !== p.col && p.cols[nc].rows.length) { p.col = nc; p.row = Math.min(p.row, p.cols[nc].rows.length - 1); }
+      // to the other column's selected row (Android), not the same row number
+      if (nc !== p.col && p.cols[nc].rows.length) { p.col = nc; p.row = Math.min(p.cols[nc].selected ?? p.row, p.cols[nc].rows.length - 1); }
     } else if (a === "ok") {
       if (search && p.onBack) { p.cols[0].pick(p.row); return; } // the search sheet decides itself
       if (rows.length && p.cols[p.col].pick(p.row) === true) return;

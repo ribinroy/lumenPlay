@@ -25,13 +25,15 @@ export const platform: Platform = detectPlatform();
 
 export type Action =
   | "left" | "right" | "up" | "down" | "ok" | "back"
-  | "play" | "pause" | "playpause" | "stop" | "ff" | "rw";
+  | "play" | "pause" | "playpause" | "stop" | "ff" | "rw" | "next";
 
 /** Key codes: arrows / OK are standard; Back and media keys differ per TV. */
 export const KEY = {
   LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, ENTER: 13,
   BACK_WEBOS: 461, BACK_TIZEN: 10009, ESC: 27, BACKSPACE: 8,
   PLAY: 415, PAUSE: 19, PLAY_PAUSE: 10252, STOP: 413, FF: 417, RW: 412,
+  /** Next track: Tizen MediaTrackNext, webOS / HbbTV VK_TRACK_NEXT, a keyboard's media key. */
+  NEXT_TIZEN: 10233, NEXT_WEBOS: 425, NEXT_KEYBOARD: 176,
 } as const;
 
 /** The remote action for a key event (null = not ours). [typing] = a text field has focus. */
@@ -50,6 +52,7 @@ export function actionOf(keyCode: number, typing = false): Action | null {
     case KEY.STOP: return "stop";
     case KEY.FF: return "ff";
     case KEY.RW: return "rw";
+    case KEY.NEXT_TIZEN: case KEY.NEXT_WEBOS: case KEY.NEXT_KEYBOARD: return "next";
     default: return null;
   }
 }
@@ -58,7 +61,7 @@ export function actionOf(keyCode: number, typing = false): Action | null {
 export function registerMediaKeys(): void {
   const input = w.tizen?.tvinputdevice;
   if (!input) return;
-  for (const k of ["MediaPlay", "MediaPause", "MediaPlayPause", "MediaStop", "MediaFastForward", "MediaRewind"]) {
+  for (const k of ["MediaPlay", "MediaPause", "MediaPlayPause", "MediaStop", "MediaFastForward", "MediaRewind", "MediaTrackNext"]) {
     try { input.registerKey(k); } catch { /* not on this model */ }
   }
 }

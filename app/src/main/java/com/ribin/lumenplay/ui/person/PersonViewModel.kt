@@ -104,7 +104,9 @@ class PersonViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             ?: server?.let { PersonRef(it, personId, routeName, role = routeRole) }
         if (start == null || start.name.isBlank()) { _state.update { it.copy(loading = false, error = true) }; return }
         _state.update { it.copy(ref = start) }
-        val page = withContext(Dispatchers.IO) { repo.load(sources, start) }
-        _state.update { it.copy(page = page, loading = false) }
+        // (a failed load says so, as on web: "Couldn't load their titles", not "No titles with …")
+        val page = runCatching { withContext(Dispatchers.IO) { repo.load(sources, start) } }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+        _state.update { it.copy(page = page, loading = false, error = page == null) }
     }
 }

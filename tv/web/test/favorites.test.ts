@@ -171,6 +171,28 @@ describe("the ♡ toggle (optimistic, per-server rollback)", () => {
     expect(favoritesBook().items.map((x) => x.key)).toEqual(["plex:m1:101"]);
   });
 
+  it("a read already in flight can't flip a toggled heart back (review B7)", async () => {
+    const app = signedIn();
+    fakeFetch([], { "http://jf/Users/u1/Items": { Items: [] } });
+    const load = loadFavorites(app, true); // started before the toggle: answers "no favorites"
+    const t = toggleFavorite(app, card, true);
+    await load;
+    expect(isFavorite(card)).toBe(true);
+    expect(await t).toBeNull();
+    expect(isFavorite(card)).toBe(true);
+    // and the other way: a stale read that still lists it doesn't bring a removed heart back
+    fakeFetch([], { "http://jf/Users/u1/Items": { Items: [{ Id: "a", Type: "Movie", Name: "The Glass Orchard", ProductionYear: 2024, ProviderIds: { Imdb: "tt9000101" } }] } });
+    const load2 = loadFavorites(app, true);
+    const t2 = toggleFavorite(app, card, false);
+    await load2;
+    expect(isFavorite(card)).toBe(false);
+    await t2;
+    // a load started after the writes ended reads the servers again (no override left)
+    fakeFetch([], { "http://jf/Users/u1/Items": { Items: [] } });
+    await loadFavorites(app, true);
+    expect(isFavorite(card)).toBe(false);
+  });
+
   it("a Plex copy with a legacy GUID is skipped locally (no request), the others still written", async () => {
     const app = signedIn();
     const legacy = { ...plexMovie, plexGuid: undefined };

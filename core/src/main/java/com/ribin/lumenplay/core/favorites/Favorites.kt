@@ -54,7 +54,7 @@ object FavoritesPlan {
         val writes: Boolean get() = skip == null
     }
 
-    fun serverKey(s: Server): String = "${s.kind}:${s.id}"
+    fun serverKey(s: Server): String = s.key
 
     /**
      * Which copies a toggle writes to: one per server (the first copy of a server wins), in

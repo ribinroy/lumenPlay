@@ -52,7 +52,7 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .hdr-users { display: flex; align-items: center; }
 .hdr-users > * + * { margin-left: 8px; }
 .hdr-user { position: relative; width: 40px; height: 40px; }
-.hdr-user-face { width: 40px; height: 40px; border-radius: 50%; border: 3px solid var(--bg); display: flex; align-items: center; justify-content: center; font-size: 19px; font-weight: 800; color: #e8eef8; }
+.hdr-user-face { position: relative; overflow: hidden; width: 40px; height: 40px; border-radius: 50%; border: 3px solid var(--bg); display: flex; align-items: center; justify-content: center; font-size: 19px; font-weight: 800; color: #e8eef8; }
 .hdr-user-plex .hdr-user-face { background: linear-gradient(135deg, #3b4f7a, #1c2540); }
 .hdr-user-jf .hdr-user-face { background: linear-gradient(135deg, #4a3f6e, #262040); }
 .hdr-user-mark { position: absolute; right: -8px; bottom: -8px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--bg); background: #0b0e16; display: flex; align-items: center; justify-content: center; }
@@ -60,8 +60,9 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 /* a server found offline (serverOffline.ts): the chip dims and a slash crosses it (Android UserChip) */
 .hdr-user.offline { opacity: 0.45; }
 .hdr-user.offline::after { content: ""; position: absolute; left: 50%; top: -2px; width: 3px; height: 44px; margin-left: -1.5px; border-radius: 2px; background: #e8eef8; transform: rotate(45deg); }
-.hdr-sep { width: 2px; height: 24px; margin: 0 0 0 28px; background: rgba(255, 255, 255, .18); } /* 20 px from the user badge, which sticks out 8 px */
-.hdr-status > .hdr-sep + * { margin-left: 20px; } /* …and 20 px to the clock: centred */
+.hdr-user-img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+.hdr-sep { width: 2px; height: 24px; margin: 0 0 0 24px; background: rgba(255, 255, 255, .18); } /* Android: 10 dp spacing + 2 dp padding = 24 px each side */
+.hdr-status > .hdr-sep + * { margin-left: 24px; }
 .hdr-clock { font-size: var(--t-clock-size); font-weight: var(--t-clock-weight); color: var(--t-clock-color); text-shadow: var(--shadow-soft); white-space: nowrap; }
 .hdr-wifi { width: 30px; height: 30px; fill: #eaf1ff; }
 .hdr-wifi-x { stroke: #ff6b6b; stroke-width: 3.3; stroke-linecap: round; display: none; }
@@ -101,6 +102,8 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .pill-btn.focused { transform: scale(1.06); }
 .lumen-btn { display: inline-flex; align-items: center; height: 76px; padding: 0 36px; border-radius: 20px; background: rgba(255, 255, 255, .08); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .10); color: var(--c-button); font-size: 27px; font-weight: 700; white-space: nowrap; transform-origin: 0 50%; transition: background-color .11s linear, color .11s linear, box-shadow .11s linear, transform .26s var(--spring-press-e); }
 .lumen-btn.focused { background: #fff; color: var(--on-light); box-shadow: inset 0 0 0 2px #fff; transform: scale(1.06); }
+/* the press dip while OK is held (ui/pressDip.ts; Android LumenButton 0.96, PosterCard focus × 0.96) */
+.lumen-btn.pressed { transform: scale(.96); transition: background-color .11s linear, color .11s linear, box-shadow .11s linear, transform .09s linear; }
 .spinner { flex: none; display: block; width: 24px; height: 24px; border-radius: 50%; border: 4px solid rgba(var(--c-accent-rgb), .25); border-top-color: var(--accent); animation: spin .9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -292,7 +295,7 @@ html.lite .home-bd-layer.out { transition-duration: .16s; }
 .rows-area { position: absolute; left: 0; top: 336px; width: 1920px; height: 744px; overflow: hidden; z-index: 3;
   -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0, #000 40px, #000 664px, rgba(0, 0, 0, .3) 744px), linear-gradient(90deg, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 28px, rgba(0, 0, 0, .35) 52px, #000 72px);
   -webkit-mask-composite: source-in; }
-.rows-inner { position: absolute; left: 0; top: 0; width: 1920px; will-change: transform; transition: transform .42s var(--spring-size-e); }
+.rows-inner { position: absolute; left: 0; top: 0; width: 1920px; will-change: transform; transition: transform var(--spring-row-d) var(--spring-row-e); } /* Android RowStack: springRow */
 .row { position: absolute; left: 0; width: 1920px; }
 .row-head { position: absolute; left: var(--s-edge-x); top: 0; display: flex; align-items: flex-end; white-space: nowrap; }
 .row-head b { font-size: 25px; font-weight: 700; letter-spacing: .4px; color: rgba(var(--c-text2-rgb), .5); transition: color var(--d-dim) linear; }
@@ -307,12 +310,22 @@ html.lite .home-bd-layer.out { transition-duration: .16s; }
    card on the TV's GPU; the art, scrim and rim carry the radius themselves, the bar has its own clip */
 .pcard { position: relative; flex: none; border-radius: var(--r-card); background: var(--card-base); transition: transform .26s var(--spring-focus-e); }
 .pcard.focused { transform: scale(var(--card-focus-scale)); z-index: 2; }
+.pcard.focused.pressed { transform: scale(1.056); transition: transform .09s linear; } /* --card-focus-scale × --card-press-scale */
 .pcard::after { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: var(--r-card); border: var(--card-rim-width) solid var(--c-rim); opacity: 0; transition: opacity var(--d-fast) linear; }
 .pcard.focused::after { opacity: 1; }
 .pc-enter { animation: card-in var(--d-enter) var(--ease-out) backwards; }
 @keyframes card-in { from { opacity: 0; transform: translateY(var(--card-enter-rise)); } }
 .pc-art { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: var(--r-card); background-size: cover; background-position: center; opacity: 0; transform: scale(1.08); transition: opacity var(--d-reveal) var(--ease-out), transform var(--d-reveal) var(--ease-out); }
 .pc-art.in { opacity: 1; transform: none; }
+/* the art is on its way: a soft shimmer over the card's base (Android SkeletonBlock); none / failed:
+   a gradient (Android FallbackArt); a row card adopting its art's real shape settles with the size spring */
+.pcard { transition: transform .26s var(--spring-focus-e), width var(--spring-size-d) var(--spring-size-e); }
+.pcard.pc-loading::before { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: var(--r-card);
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, .06) 50%, rgba(255, 255, 255, 0) 70%) var(--c-card-base);
+  background-size: 300% 100%; animation: pc-shimmer 1.4s linear infinite; }
+@keyframes pc-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.pcard.pc-fallback .pc-art { opacity: 1; transform: none; background: linear-gradient(135deg, var(--c-card-placeholder), rgba(var(--c-card-placeholder-rgb), .45), var(--c-card-base)); }
+html.lite .pcard.pc-loading::before { animation: none; }
 .pc-scrim { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: var(--r-card); background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 52%, var(--c-scrim-end) 100%); }
 .pc-new { position: absolute; left: var(--card-inset); top: var(--card-inset); height: 26px; padding: 0 8px; border-radius: var(--r-badge); background: var(--accent); color: var(--on-light); font-size: 13px; font-weight: 800; letter-spacing: 1px; display: flex; align-items: center; }
 /* Settings → Display → Blur unwatched episode images: the still of an unseen episode, blurred past recognition */
@@ -340,11 +353,15 @@ html.lite .amb-layer { will-change: auto; }
 /* ════ Details (details/DetailsScreen.kt) ════ */
 .details-screen { background: var(--bg); }
 .det-backdrop { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
-.det-bd { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background-size: cover; background-position: center; opacity: 0; transform: scale(1.04); transition: opacity .23s var(--ease-out), transform .38s var(--ease-out); }
+.det-bd { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background-size: cover; background-position: center; opacity: 0; transform: scale(1.04); transition: opacity .23s var(--ease-out), transform .23s var(--ease-out); } /* Android: one 230 ms entry */
+.det-bd.sw { transition-duration: .38s; }
 .det-bd.in { opacity: 1; transform: none; }
 .det-scrim-left { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: linear-gradient(90deg, rgba(var(--c-bg-rgb), .97) 0, rgba(var(--c-bg-rgb), .88) 32%, rgba(var(--c-bg-rgb), .4) 56%, rgba(var(--c-bg-rgb), 0) 74%); }
 .det-scrim-rows { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; opacity: 0; pointer-events: none; background: linear-gradient(180deg, rgba(var(--c-bg-rgb), .72) 0, rgba(var(--c-bg-rgb), .85) 35%, rgba(var(--c-bg-rgb), .95) 100%); }
 .det-scrim-bottom { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: linear-gradient(180deg, rgba(var(--c-bg-rgb), .55) 0, rgba(var(--c-bg-rgb), 0) 22%, rgba(var(--c-bg-rgb), 0) 50%, rgba(var(--c-bg-rgb), .92) 82%, var(--c-bg) 100%); }
+/* the page's window: scrolled, its top fades out (104 → 152 px) under the logo, as on Android */
+.det-view { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; }
+.det-view.scrolled { -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 104px, #000 152px); mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 104px, #000 152px); }
 .det-page { position: absolute; left: 0; top: 0; width: 1920px; transition: transform .3s var(--spring-row-e); animation: det-in .26s var(--ease-out) .04s backwards; }
 @keyframes det-in { from { opacity: .4; transform: translateY(32px); } } /* never invisible (Android: 0.4 + 0.6 × textIn) */
 .det-column { padding: 132px 0 48px; }
@@ -360,17 +377,28 @@ html.lite .amb-layer { will-change: auto; }
 .det-meta .dot { padding: 0 12px; color: rgba(198, 205, 216, .6); }
 .det-chips { display: flex; margin-left: 8px; }
 .det-chips > * { margin-left: 12px; }
-.det-overview { margin-top: 16px; max-width: 900px; font-size: 24px; font-weight: 500; line-height: 37.2px; color: rgba(220, 225, 234, .95); text-shadow: 0 1px 3px rgba(0, 0, 0, .45); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+/* "✓ Watched on Plex · Jellyfin" under the meta line (Android WatchedOnLine: 11 sp, 7 dp under) */
+.det-watched { margin-top: 14px; display: flex; align-items: center; height: 28px; font-size: 22px; font-weight: 600; letter-spacing: .4px; color: var(--muted); white-space: nowrap; text-shadow: 0 1px 3px rgba(0, 0, 0, .45); }
+.det-wtick { flex: none; position: relative; width: 26px; height: 26px; margin-right: 14px; border-radius: 7.8px; background: #0a0c12; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); }
+.det-wtick svg { position: absolute; left: 0; top: 0; width: 26px; height: 26px; fill: none; stroke: var(--accent); stroke-width: 3.1; stroke-linecap: round; stroke-linejoin: round; }
+.det-wdot { margin-left: 12px; }
+.det-wmark { flex: none; width: 20px; height: 20px; margin: 0 8px 0 12px; }
+.det-overview { margin-top: 16px; max-width: 900px; font-size: 24px; font-weight: 500; line-height: 37.2px; color: rgba(214, 220, 230, .86); text-shadow: 0 1px 3px rgba(0, 0, 0, .45); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .det-progress { margin-top: 20px; display: flex; align-items: center; }
 .det-progress .prog { position: relative; width: 360px; height: 8px; border-radius: 4px; overflow: hidden; background: rgba(255, 255, 255, .16); }
 .det-progress .prog i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: linear-gradient(90deg, var(--c-accent-soft), var(--c-accent-deep)); }
 .det-pos { margin-left: 20px; font-size: 22px; font-weight: 600; color: var(--muted); }
-.det-actions { margin: 35px 0 0 96px; display: flex; align-items: center; height: 76px; }
+.det-actions { margin: 38px 0 0 96px; display: flex; align-items: center; height: 76px; }
 /* one gap between every button (Android DetailsScreen ActionGap 14 dp): the primary's focus zoom
    grows at most ~8 px into it, the reveal buttons don't zoom (their label slides out instead) */
 .det-actions > * + * { margin-left: 28px; }
 .det-actions > [data-role="play"].focused, .det-actions > [data-role="trailer"].focused { transform: scale(1.024); }
 .det-actions > .lumen-btn.reveal.focused { transform: none; }
+/* loading: the episodes / cast rows' skeletons (Android SkeletonCardRow / CastSkeleton) */
+.det-skel .det-skel-line { display: block; height: 14px; margin-left: 96px; border-radius: 7px; background: rgba(255, 255, 255, .08); }
+.det-skel-track .det-skel-line { margin-left: 0; }
+.det-skel-card { flex: none; display: block; border-radius: var(--r-card); background: rgba(255, 255, 255, .06); }
+.det-skel-face { display: block; width: 128px; height: 128px; margin: 0 auto; border-radius: 50%; background: rgba(255, 255, 255, .06); }
 .det-skel-btn { width: 236px; height: 76px; border-radius: 20px; background: rgba(255, 255, 255, .06); }
 .lumen-btn.with-icon .btn-icon { width: 26px; height: 26px; margin-right: 16px; }
 /* Details' ♡ and ⋯: square, icon only (Android LumenButton iconOnly, 38 dp) */
@@ -444,10 +472,34 @@ html.lite .lumen-btn.reveal .btn-label { transition-duration: .12s; }
 .video-plane body, .video-plane #app, .video-plane .player { background-color: transparent; }
 .avplayer { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 .video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: #000; }
-.player-msg { position: absolute; left: 0; right: 0; top: 46%; text-align: center; font-size: 30px; font-weight: 700; color: var(--text2); text-shadow: 0 2px 12px rgba(0, 0, 0, .7); }
-.player-msg:empty { display: none; }
-.osd { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; opacity: 0; transition: opacity .25s linear; pointer-events: none; }
-.osd-on .osd { opacity: 1; }
+/* spinner · pulse · "Reconnecting…" · error card (Android PlayerOverlays at 2×) */
+.p-status { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; z-index: 9; }
+.p-spinner { position: absolute; left: 930px; top: 510px; width: 60px; height: 60px; opacity: 0; transition: opacity .18s linear; }
+.p-spinner.on { opacity: 1; transition: opacity .3s linear .35s; }
+.p-spinner i { position: absolute; left: 0; top: 0; width: 50px; height: 50px; border: 5px solid rgba(255, 255, 255, .9); border-left-color: transparent; border-radius: 50%; animation: p-spin .9s linear infinite; }
+@keyframes p-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+.p-pulse { position: absolute; left: 876px; top: 456px; width: 168px; height: 168px; border-radius: 50%; background: rgba(0, 0, 0, .35); color: #fff; opacity: 0; }
+.p-pulse .pp-glyph { position: absolute; left: 50px; top: 50px; width: 68px; height: 68px; }
+.p-pulse.go { animation: p-pulse .45s cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes p-pulse { from { opacity: .8; transform: scale(.9); } to { opacity: 0; transform: scale(1.15); } }
+html.lite .p-pulse.go { animation-duration: .25s; animation-name: p-pulse-light; }
+@keyframes p-pulse-light { from { opacity: .8; } to { opacity: 0; } }
+.p-reconnect { position: absolute; left: 50%; top: 60px; display: flex; align-items: center; height: 56px; padding: 0 28px; border-radius: 28px; background: rgba(10, 12, 18, .7); box-shadow: inset 0 0 0 2px var(--c-card-focus);
+  white-space: nowrap; opacity: 0; transform: translate(-50%, -12px); transition: opacity .22s var(--ease-out), transform .22s var(--ease-out); }
+.p-reconnect.on { opacity: 1; transform: translate(-50%, 0); transition: opacity .26s var(--ease-out) .6s, transform .26s var(--ease-out) .6s; }
+.p-reconnect i { width: 12px; height: 12px; margin-right: 16px; border-radius: 50%; background: #e5b45c; animation: p-breathe .9s cubic-bezier(.22, 1, .36, 1) infinite alternate; }
+@keyframes p-breathe { from { opacity: .35; } to { opacity: 1; } }
+.p-reconnect span { font-size: 22px; font-weight: 600; color: var(--text2); }
+.p-error { position: absolute; left: 600px; top: 50%; width: 720px; box-sizing: border-box; padding: 32px 28px; border-radius: 40px; background: linear-gradient(180deg, rgba(11, 14, 21, .76), rgba(6, 8, 13, .92));
+  box-shadow: inset 0 0 0 2px rgba(var(--c-text-rgb), .18); opacity: 0; transform: translateY(-50%) scale(.96); transition: opacity .22s var(--ease-out), transform .22s var(--ease-out); }
+.p-error.on { opacity: 1; transform: translateY(-50%); }
+.pe-title { padding-left: 16px; margin-bottom: 8px; font-size: 30px; font-weight: 800; color: var(--c-text); }
+.pe-text { padding: 0 16px; margin-bottom: 28px; font-size: 23px; font-weight: 500; line-height: 32px; color: var(--muted); max-height: 128px; overflow: hidden; }
+/* the OSD fades in 180 ms (ease-out) and out 300 ms (ease-in); the controls rise 24 px only on the way in (Android) */
+.osd { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; opacity: 0; transition: opacity .3s var(--ease-in); pointer-events: none; }
+.osd-on .osd { opacity: 1; transition: opacity .18s var(--ease-out); }
+html.lite .osd { transition-duration: .16s; }
+html.lite .osd-on .osd { transition-duration: .12s; }
 .osd-grad-top { position: absolute; left: 0; top: 0; width: 1920px; height: 300px; background: linear-gradient(180deg, rgba(0, 0, 0, .72), rgba(0, 0, 0, 0)); }
 .osd-grad-bottom { position: absolute; left: 0; bottom: 0; width: 1920px; height: 340px; background: linear-gradient(180deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, .55)); }
 .osd-title { position: absolute; left: 96px; top: 56px; width: 1120px; }
@@ -456,8 +508,12 @@ html.lite .lumen-btn.reveal .btn-label { transition-duration: .12s; }
 .osd-time { position: absolute; right: 72px; top: 44px; height: 52px; display: flex; align-items: center; white-space: pre; }
 .osd-clock { font-size: 30px; font-weight: 500; color: var(--text2); text-shadow: var(--shadow-soft); }
 .osd-ends { font-size: 24px; font-weight: 500; color: rgba(var(--c-text2-rgb), .6); text-shadow: var(--shadow-soft); }
-.osd-bottom { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform: translateY(24px); transition: transform .25s var(--ease-out); }
-.osd-on .osd-bottom { transform: none; }
+.osd-bottom { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform: translateY(24px); transition: transform 0s linear .3s; }
+.osd-on .osd-bottom { transform: none; transition: transform var(--d-dim) var(--ease-out); }
+html.lite .osd-bottom, html.lite .osd-on .osd-bottom { transform: none; transition: none; }
+/* Settings → Playback info: under the title (Android: 9.5 sp label colour, two lines at most) */
+.osd-stats { margin-top: 16px; max-width: 1120px; max-height: 52px; overflow: hidden; font-size: 19px; line-height: 26px; font-weight: 500; color: var(--c-label, #9aa3b2); text-shadow: var(--shadow-soft); white-space: normal; }
+.osd-stats:empty { display: none; }
 .osd-panel { position: absolute; left: 48px; top: 828px; width: 1824px; height: 300px; border-radius: 40px 40px 0 0; background: linear-gradient(180deg, rgba(11, 14, 21, .76), rgba(6, 8, 13, .92)); }
 .osd-panel::before { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 40px 40px 0 0; border: 2px solid rgba(var(--c-text-rgb), .18); border-bottom: 0;
   -webkit-mask-image: linear-gradient(180deg, #000 0, rgba(0, 0, 0, .22) 45%, rgba(0, 0, 0, 0) 80%); }

@@ -23,6 +23,7 @@ import { demoBrowse, demoGenres, demoLibraries } from "../demoBrowse";
 import { clearOfBar, gridChanged, mobileGrid, visibleRows, type MobileGrid } from "../mobile/grid";
 import { isMobile } from "../mobile/kit";
 import { asWatched, KIND_LABEL, type MediaItem, type ServerKind } from "../model";
+import { cardLook } from "../prefs";
 import type { Action } from "../platform";
 import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, topNav } from "../ui/chrome";
 import { clear, h, serverGlyph } from "../ui/dom";
@@ -46,6 +47,8 @@ const EDGE = 96;
 const INITIAL = 54;
 const PAGE = 54;
 const PREFETCH_AHEAD = 36;
+/** Every server failed: the grid asks again this often while it is shown (Home: 30 s too). */
+const RETRY_MS = 30_000;
 
 /** What a grid shows: a library kind, or the favorites. */
 export type GridKind = BrowseKind | "favorites";
@@ -108,7 +111,10 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
   const K = KIND[kind];
   const fav = kind === "favorites";
   const scale = cardScale(app);
-  const g: GridSpec = gridSpec(scale);
+  // Display → Card artwork = Landscape: 16:9 thumbs, 4 to a row at L (Android BrowseScreen.gridSpec);
+  // phones keep posters (their grid sizes cells from the viewport)
+  const land = cardLook().landscape && !(BROWSER_BUILD && isMobile());
+  const g: GridSpec = gridSpec(scale, land);
   const cellW = g.cellW * 2, cellH = g.cellH * 2, gapX = g.gapX * 2, pitch = g.pitch * 2, anchor = g.anchor * 2;
   const src = sourceFor(app);
 
@@ -204,7 +210,7 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
     else showDetails(item, travel);
     if (colorTimer) clearTimeout(colorTimer);
     colorTimer = setTimeout(() => {
-      void dominantColor(item.key, artUrl(cardArt(item, false), cellW * 1.1, cellH * 1.1), item, app).then((c) => { if (focus.element === f) ambient.set(c); });
+      void dominantColor(item.key, artUrl(cardArt(item, land), cellW * 1.1, cellH * 1.1), item, app).then((c) => { if (focus.element === f) ambient.set(c); });
     }, 120);
     if (!exhausted && i >= titles.length - PREFETCH_AHEAD) void loadMore(PAGE);
   }
@@ -443,10 +449,23 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
     exhausted = p.exhausted;
     loading = false;
     offline = !list.length && p.failedStreams.length > 0;
+    if (offline) scheduleRetry();
     count.textContent = countLabel(titles.length, exhausted, genre, K.noun) ?? "";
     if (wasEmpty) { renderGrid(); refreshSummary(); if (titles.length && !gridHasFocus() && !overlayOrUserElsewhere()) focusCell(focusedIndex); }
     else { syncWindow(changed); refreshSummary(); }
     if (!exhausted && list.length && focusedIndex >= list.length - PREFETCH_AHEAD) void loadMore(PAGE);
+  }
+
+  // ── every server failed: "retrying…" means it — again every 30 s while this grid is on top,
+  // and at once when the user comes back to it (Android BrowseViewModel.retryIfFailed) ──
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  function scheduleRetry(): void {
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = setTimeout(() => { retryTimer = undefined; if (app.top === routed) retryIfFailed(); else if (alive) scheduleRetry(); }, RETRY_MS);
+  }
+  function retryIfFailed(): void {
+    if (!alive || fav || !offline || titles.length || !libraries.length) return;
+    apply(false); // (a pager with failed streams isn't reused: cachedPager)
   }
 
   function gridHasFocus(): boolean { const f = focus.element; return !!f && byEl.has(f); }
@@ -523,7 +542,7 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
   }
 
   function gridCard(item: MediaItem, r: number, c: number, delay: number): HTMLElement {
-    const el = card(item, `g${r}`, false, Math.round(cellW * 10) / 10, Math.round(cellH * 10) / 10, delay);
+    const el = card(item, `g${r}`, land, Math.round(cellW * 10) / 10, Math.round(cellH * 10) / 10, delay);
     el.style.position = "absolute";
     el.style.left = `${(EDGE + c * (cellW + gapX)).toFixed(1)}px`;
     el.style.top = `${(anchor + r * pitch).toFixed(1)}px`;
@@ -679,6 +698,7 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
     longPress: (c: HTMLElement) => openMenu(c),
     enter() {
       if (!entered) { entered = true; void start(); return; }
+      retryIfFailed();
       // back from Details: the card we left keeps focus (mobile: and the page its scroll position)
       if (BROWSER_BUILD && mg) el.scrollTop = pageY;
       if (hasFocused && titles.length) focusCell(focusedIndex);
@@ -741,6 +761,7 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
       ambient.destroy();
       if (detailsTimer) clearTimeout(detailsTimer);
       if (colorTimer) clearTimeout(colorTimer);
+      if (retryTimer) clearTimeout(retryTimer);
     },
   };
   if (BROWSER_OR_TEST) routed.route = kind;

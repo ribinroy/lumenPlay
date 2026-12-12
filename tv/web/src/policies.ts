@@ -96,6 +96,18 @@ export function seekStepMs(baseMs: number, heldMs: number, durationMs: number): 
 }
 
 /**
+ * SeekRamp.speed: a held key's continuous scrub speed, in media ms per real ms — the user's step
+ * per [HOLD_STEP_MS] until [RAMP_AFTER_MS], then the [seekStepMs] curve (without its 10 s rounding)
+ * spread over [STEP_INTERVAL_MS], capped like it. The player glides the scrub target at this speed.
+ */
+export function seekSpeed(baseMs: number, heldMs: number, durationMs: number): number {
+  if (heldMs < RAMP_AFTER_MS) return baseMs / HOLD_STEP_MS;
+  const ramp = RAMP_START_MS * Math.pow(2, (heldMs - RAMP_AFTER_MS) / DOUBLING_MS);
+  const cap = Math.max(durationMs > 0 ? Math.max(MIN_CAP_MS, Math.floor(durationMs / 12)) : NO_DURATION_CAP_MS, baseMs);
+  return Math.min(Math.max(ramp, baseMs), cap) / STEP_INTERVAL_MS;
+}
+
+/**
  * core SeekHold: a held seek key vs separate presses, from key-repeat information only — never the
  * time between presses. A key-down that is not a repeat is a fresh press (exactly one step of the
  * user's setting; the hold clock restarts), so quick double / triple presses add up linearly.
@@ -213,4 +225,22 @@ export function versionTitleKey(versions: MediaItem[]): string | null {
   if (!withIds) return versions.length ? versions[0].key : null;
   const p = withIds.providerIds;
   return p.imdb ? `imdb:${p.imdb}` : p.tmdb ? `tmdb:${p.tmdb}` : `tvdb:${p.tvdb}`;
+}
+
+// ── sleep timer (SleepTimer.kt) ─────────────────────────────────────────────────────────
+
+/** SleepTimer.FADE_MS: the volume fades out over the timer's last 10 s. */
+export const SLEEP_FADE_MS = 10_000;
+
+/** SleepTimer.volume: 1 until the last [SLEEP_FADE_MS], then an eased fade to 0 (null = no deadline). */
+export function sleepVolume(remainingMs: number | null): number {
+  if (remainingMs === null || remainingMs >= SLEEP_FADE_MS) return 1;
+  const t = Math.max(0, Math.min(1, remainingMs / SLEEP_FADE_MS));
+  return t * t;
+}
+
+/** SleepTimer.expired: run out; "end of the item" counts within its last 300 ms. */
+export function sleepExpired(atEnd: boolean, remainingMs: number | null): boolean {
+  if (remainingMs === null) return false;
+  return atEnd ? remainingMs <= 300 : remainingMs <= 0;
 }

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -99,12 +100,15 @@ fun PersonScreen(vm: PersonViewModel, onOpenDetails: (MergedTitle) -> Unit) {
     Box(Modifier.fillMaxSize()) {
         AmbientGlow(ambient, Modifier.fillMaxSize())
         HeaderLogo()
-        Column(Modifier.fillMaxSize().offset(y = shift)) {
+        // unbounded height: the rails keep their full pitch below the block (bounded to the
+        // screen, the second rail — Shows — was squashed to what was left, its cards ~67 dp tall)
+        Column(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).offset(y = shift)) {
             PersonBlock(ui, Modifier.padding(start = Grid.EdgeX, top = 68.dp).graphicsLayer { alpha = headAlpha })
             Column(Modifier.padding(top = 14.dp).fillMaxWidth()) {
                 if (rows.isEmpty()) {
                     val msg = when {
                         ui.loading -> "Finding their titles…"
+                        ui.error -> "Couldn't load their titles"
                         else -> "No titles with ${ui.name.ifEmpty { "them" }} on your servers"
                     }
                     Txt(msg, LumenType.Meta, Modifier.padding(start = Grid.EdgeX, top = 18.dp))

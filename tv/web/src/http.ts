@@ -3,6 +3,22 @@ export class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
+/**
+ * A request that got no answer at all (Android: an IOException): [stage] "connect" = fetch
+ * itself failed (refused, unknown host, no route, TLS, CORS — the browser doesn't say which),
+ * "read" = the connection broke while the body came in. A TypeError, as fetch's own errors are,
+ * so code that checks `instanceof TypeError` keeps working. serverOffline.ts counts only these
+ * (and our timeout, HttpError 0) as "can't reach the server" — never a parser bug's TypeError.
+ */
+export class NetworkError extends TypeError {
+  readonly network = true;
+  constructor(public stage: "connect" | "read", message: string) {
+    super(message);
+    // (ES5-targeted subclasses of built-ins lose their prototype)
+    Object.setPrototypeOf(this, NetworkError.prototype);
+  }
+}
+
 export interface Req {
   method?: string; headers?: Record<string, string>; body?: string; timeoutMs?: number;
   /** Outlives the page (a report / session stop sent while the app closes; Chrome 66+). */
@@ -26,12 +42,18 @@ async function timed<T>(url: string, req: Req, run: (res: Response) => Promise<T
     if (req.signal.aborted) ctrl.abort();
     else req.signal.addEventListener("abort", () => ctrl.abort());
   }
+  /** fetch's own rejection → a [NetworkError] (not when the caller cancelled: that's no failure of the server). */
+  const tag = (stage: "connect" | "read") => (e: unknown): never => {
+    const cancelled = !!req.signal && req.signal.aborted;
+    if (!cancelled && e instanceof TypeError && !(e instanceof NetworkError)) throw new NetworkError(stage, e.message || "Failed to fetch");
+    throw e;
+  };
   try {
     const res = await Promise.race([
-      fetch(url, { method: req.method ?? "GET", headers: req.headers, body: req.body, signal: ctrl?.signal, ...(req.keepalive ? { keepalive: true } : {}) }),
+      fetch(url, { method: req.method ?? "GET", headers: req.headers, body: req.body, signal: ctrl?.signal, ...(req.keepalive ? { keepalive: true } : {}) }).catch(tag("connect")),
       late,
     ]);
-    return await Promise.race([run(res), late]);
+    return await Promise.race([run(res).catch(tag("read")), late]);
   } finally {
     if (timer) clearTimeout(timer);
   }

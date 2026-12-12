@@ -108,7 +108,7 @@ export function collectionScreen(app: App, collection: MediaItem, scale = 1): Sc
     msg.parentNode && msg.parentNode.removeChild(msg);
     setSubtitle(titles.length);
     titles.forEach((t, i) => {
-      const c = card(t, "collection", false, cardW, shownH, Math.min(i, 6) * 60);
+      const c = card(t, "collection", false, cardW, shownH, Math.min(i, 6) * 30);
       cards.push(c);
       track.appendChild(c);
     });

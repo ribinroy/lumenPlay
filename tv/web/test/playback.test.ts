@@ -164,7 +164,7 @@ describe("playItem (Play on a card)", () => {
     let made = 0;
     const show: MediaItem = { ...movie, type: "show" } as MediaItem;
     let release: (m: MediaItem | null) => void = () => undefined;
-    app.apis = () => [{ kind: "jellyfin", firstEpisode: () => new Promise<MediaItem | null>((r) => { release = r; }) }] as never;
+    app.allApis = app.apis = () => [{ kind: "jellyfin", firstEpisode: () => new Promise<MediaItem | null>((r) => { release = r; }) }] as never;
     const a = playItem(app, show, owner, () => { made++; return player(); });
     const b = playItem(app, show, owner, () => { made++; return player(); });
     release({ ...movie, type: "episode" } as MediaItem);
@@ -180,7 +180,7 @@ describe("playItem (Play on a card)", () => {
     const { app, owner } = mount();
     const other: Screen = { el: document.createElement("div"), action: () => false };
     let release: (m: MediaItem | null) => void = () => undefined;
-    app.apis = () => [{ kind: "jellyfin", firstEpisode: () => new Promise<MediaItem | null>((r) => { release = r; }) }] as never;
+    app.allApis = app.apis = () => [{ kind: "jellyfin", firstEpisode: () => new Promise<MediaItem | null>((r) => { release = r; }) }] as never;
     const p = playItem(app, { ...movie, type: "show" } as MediaItem, owner, player);
     app.push(other); // e.g. Details opened meanwhile
     release({ ...movie, type: "episode" } as MediaItem);

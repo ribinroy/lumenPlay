@@ -1,12 +1,12 @@
 /** App shell: shared context + a screen stack (Back pops; Back on the root exits the app). */
 import { invalidateServerMarks, setServerMarksSource } from "./serverMarks";
 import { checkServer } from "./serverHealth";
-import { isOffline, offlineKinds, onOfflineChange, retain } from "./serverOffline";
+import { isOffline, isServerOffline, offlineKinds, onOfflineChange, PROBE_EVERY_MS, PROBE_TIMEOUT_MS, retain } from "./serverOffline";
 import type { Identity } from "./api/jellyfin";
 import { BROWSER_OR_TEST } from "./buildTarget";
 import { apiFor, type Api } from "./library";
 import { deviceName, exitApp, type Action } from "./platform";
-import { Store } from "./store";
+import { configKey, Store } from "./store";
 import { clear } from "./ui/dom";
 import { Focus, hideHighlight } from "./ui/focus";
 import { focusableAt } from "./ui/pointer";
@@ -16,13 +16,12 @@ import type { MediaItem, ServerKind } from "./model";
 declare const __LP_VERSION__: string;
 export const VERSION: string = typeof __LP_VERSION__ !== "undefined" ? __LP_VERSION__ : "0.0.0";
 
-/** How often a server found offline is asked again (Android AppGraph.PROBE_MS). */
-const PROBE_MS = 30_000;
-
 export interface Screen {
   el: HTMLElement;
   /** Handle a remote action; false = not handled (Back then pops the screen). */
   action(a: Action, repeat: boolean): boolean;
+  /** A remote key came up (only screens that tell a press from a hold: the player's seek keys). */
+  keyUp?(a: Action): void;
   /** Shown (again): e.g. Home refreshes resume points after the player. */
   enter?(): void;
   /** Removed for good. */
@@ -60,6 +59,8 @@ export interface Screen {
   themeDelayMs?: number;
   /** The player: theme music stays silent while this screen is on top (src/themeMusic.ts). */
   playsVideo?: boolean;
+  /** Details: the keys of the title's copies ("More like this" pops back to an open page of the same title). */
+  titleKeys?: string[];
 }
 
 /** What [App.watch] hears: the stack / the top screen changed, the app went to / came back from the background. */
@@ -95,19 +96,24 @@ export class App {
     if (this.probeTimer || this.demo || !offlineKinds().length) return;
     this.probeTimer = setTimeout(() => {
       this.probeTimer = null;
-      retain(this.store.servers().map((c) => c.kind));
-      const off = this.store.servers().filter((c) => isOffline(c.kind));
+      retain(this.store.servers().map(configKey));
+      const off = this.store.servers().filter((c) => isServerOffline(configKey(c)));
       // (checkServer tells serverOffline what it found; still offline → the next probe)
-      void Promise.all(off.map((c) => checkServer(c, this.identity))).then(() => this.probe(), () => this.probe());
-    }, PROBE_MS);
+      void Promise.all(off.map((c) => checkServer(c, this.identity, PROBE_TIMEOUT_MS))).then(() => this.probe(), () => this.probe());
+    }, PROBE_EVERY_MS);
   }
 
-  /** The kinds signed in and shown (Settings → Servers → Show in LumenPlay). */
-  /** (A server found offline counts as not connected: per-title marks need two online ones.) */
+  /**
+   * The kinds signed in and shown (Settings → Servers → Show in LumenPlay). A server found
+   * offline counts as not connected: per-title marks need two online ones.
+   */
   connectedKinds(): ServerKind[] { const hidden = this.store.settings().hidden ?? []; return this.store.servers().map((c) => c.kind).filter((k) => hidden.indexOf(k) < 0 && !isOffline(k)); }
 
-  /** The servers to load from: signed in and shown (Settings → Servers → Show in LumenPlay). */
-  /** (Servers found offline are left out: their titles leave every listing until they are back, serverOffline.ts.) */
+  /**
+   * The servers to load from: signed in and shown (Settings → Servers → Show in LumenPlay).
+   * Servers found offline are left out: their titles leave every listing until they are back
+   * (serverOffline.ts).
+   */
   apis(): Api[] { return this.allApis().filter((a) => !isOffline(a.kind)); }
 
   /** Shown servers, offline ones too: Home's load, which is how one is found offline / back. */
@@ -140,6 +146,13 @@ export class App {
     if (this.stack.length <= 1) { this.push(s); return; }
     this.stack.pop()?.destroy?.();
     this.stack.push(s);
+    this.show();
+  }
+
+  /** Back to the root screen (Home), or out of the app when this is the root (the sleep timer). */
+  popToRoot(): void {
+    if (this.stack.length <= 1) { exitApp(); return; }
+    while (this.stack.length > 1) this.stack.pop()?.destroy?.();
     this.show();
   }
 
@@ -227,5 +240,11 @@ export class App {
     if (!s) return;
     if (s.action(a, repeat)) return;
     if (a === "back" && !repeat) this.pop();
+  }
+
+  /** A remote key came up (the player: a seek hold ends and lands). */
+  dispatchUp(a: Action): void {
+    const s = this.top;
+    if (s && s.keyUp) s.keyUp(a);
   }
 }

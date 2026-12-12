@@ -23,7 +23,8 @@ export async function playItem(
   try {
     let target: MediaItem | null = item;
     if (item.type === "show" && !app.demo) {
-      const api = app.apis().filter((a) => a.kind === item.kind)[0];
+      // every shown server, an offline one too: if it answers after all, the title plays
+      const api = app.allApis().filter((a) => a.kind === item.kind)[0];
       target = api ? await api.firstEpisode(item).catch(() => null) : null;
     }
     if (!target || app.top !== owner) return false;

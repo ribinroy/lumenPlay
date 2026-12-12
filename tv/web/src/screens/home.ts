@@ -19,14 +19,16 @@ import { PlexApi } from "../api/plex";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { artUrl } from "../demo";
-import { loadHome, loadOptions, onlineRows, sourcesFor, trackFailures } from "../homeLoad";
-import { offlineKinds, onOfflineChange } from "../serverOffline";
+import { loadHome, loadOptions, onlineRows, sourcesFor, trackFailures, type HomeSource } from "../homeLoad";
+import { readHomeCache, writeHomeCache } from "../homeCache";
+import { isServerOffline, offlineKinds, onOfflineChange } from "../serverOffline";
 import { isMobile, whenNear } from "../mobile/kit";
 import { HOME_DWELL_MS } from "../themeMusic";
 import { applyHomeRows, BUILT_IN, enabledKeys, K, type RowSetting } from "../homeRows";
 import { cardLook, spoilerArt, summaryHidden } from "../prefs";
 import { inLibrary, NOT_IN_LIBRARY, onAServer, sameTitle, type Row } from "../library";
 import { KIND_LABEL, progress, type MediaItem, type ServerKind } from "../model";
+import { configKey } from "../store";
 import type { Action } from "../platform";
 import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, topNav } from "../ui/chrome";
 import { clear, h, serverGlyph, revealArt } from "../ui/dom";
@@ -49,9 +51,9 @@ import { primeMatchCaps } from "../identify";
 const EDGE = 96;            // Grid.EdgeX: content left edge / carousel anchor
 const ANCHOR = 40;          // the focused row's heading rests here, inside the rows area
 const GAP = 24;             // card spacing
-const LAND_H = 228;         // CARD_HEIGHT 114 dp
-const PORT_H = 250;         // POSTER_CARD_HEIGHT 125 dp
-const CARD_SCALE: Record<string, number> = { s: 0.82, m: 0.91, l: 1, xl: 1.1, xxl: 1.2 };
+export const LAND_H = 228;         // CARD_HEIGHT 114 dp
+export const PORT_H = 250;         // POSTER_CARD_HEIGHT 125 dp
+export const CARD_SCALE: Record<string, number> = { s: 0.82, m: 0.91, l: 1, xl: 1.1, xxl: 1.2 };
 
 /** Where a row's cards start (heading 17 dp + 13 dp gap + the 5 % the zoom grows upwards). */
 const cardTop = (cardH: number) => 60 + cardH * 0.05;
@@ -61,6 +63,13 @@ const rowPitch = (cardH: number) => cardTop(cardH) + cardH + 36;
 const NEW_WINDOW_MS = 10 * 24 * 3_600_000;
 /** Every server failed: Home tries again this often. */
 const RETRY_MS = 30_000;
+/** While Home is in front, it reloads this often (Android HomeScreen: every 5 min) … */
+export const REFRESH_EVERY_MS = 5 * 60_000;
+/** … unless its rows are younger than this (HomeViewModel.refreshIfStale(60 s)). */
+const REFRESH_MIN_AGE_MS = 60_000;
+
+/** Which servers a Home snapshot came from (the disk cache's tag; Android HomeViewModel.tag). */
+const cacheTag = (sources: HomeSource[]) => sources.map((s) => `${s.kind}:${s.serverId}`).join(",");
 
 export function homeScreen(app: App): Screen {
   const scale = cardScale(app);
@@ -87,12 +96,23 @@ export function homeScreen(app: App): Screen {
   /** Every server failed on the last load (HomeViewModel `offline`). */
   let offline = false;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  /** When the last load finished (the 5-min refresh skips fresh rows). */
+  let lastLoadAt = 0;
+  /** The disk cache is read once, on the first load. */
+  let cacheTried = false;
+  // while Home is in front (top of the stack, page visible), reload every 5 min (Android
+  // HomeScreen's RESUMED loop): Continue Watching / Up Next follow what was watched elsewhere
+  const refreshTimer = setInterval(() => {
+    const hidden = typeof document !== "undefined" && document.hidden;
+    if (alive && app.top === routed && !hidden && !loading && Date.now() - lastLoadAt >= REFRESH_MIN_AGE_MS) void load(true);
+  }, REFRESH_EVERY_MS);
   let first = true;
   let alive = true;
-  // a server found offline (its titles leave, the row subtitles recount) or back (its rows return):
-  // load again, keeping the focus (Android HomeViewModel reloads on a server's return)
-  // (found offline by this very load: its end filters already, no second load)
-  const unwatchOffline = onOfflineChange((_, back) => { if (alive && (back || !loading)) void load(true); });
+  // a server found offline (its titles leave, the row subtitles recount) or back (its rows return)
+  // by the probe or Settings: load again, keeping the focus (Android HomeViewModel). Not while
+  // Home's own load runs: that load is what reported it (its end already has the server, or
+  // filters it out); one the probe brought back meanwhile is caught when the load ends (loadOnce)
+  const unwatchOffline = onOfflineChange(() => { if (alive && !loading) void load(true); });
 
   const focus = new Focus(el, (f, fromPointer) => onFocus(f, fromPointer));
 
@@ -250,11 +270,17 @@ export function homeScreen(app: App): Screen {
   }
 
   function emptyDetails(): HTMLElement {
+    // first load: bars at the details lines' places (Android DetailsSkeleton, ×2 px)
+    if (loading) {
+      const line = (w: number, bar: number, lineH: number, top: number) =>
+        h("div", { class: "sk-line", style: `height:${lineH}px;margin-top:${top}px` }, h("div", { class: "sk", style: `width:${w}px;height:${bar}px` }));
+      return h("div", { class: "details-content empty skel" }, line(92, 14, 28, 0), line(600, 44, 88, 10), line(420, 18, 36, 8), line(860, 16, 34, 14));
+    }
     const hour = new Date().getHours();
     const greet = hour >= 5 && hour <= 11 ? "Good morning" : hour >= 12 && hour <= 16 ? "Good afternoon" : "Good evening";
     return h("div", { class: "details-content empty" },
-      h("div", { class: "hero-title", text: loading ? "" : greet }),
-      h("div", { class: "hero-meta", text: loading ? "Loading your libraries…" : emptyHint(offline) }));
+      h("div", { class: "hero-title", text: greet }),
+      h("div", { class: "hero-meta", text: emptyHint(offline) }));
   }
 
   // ── rows ──────────────────────────────────────────────────────────────────────────────
@@ -269,7 +295,42 @@ export function homeScreen(app: App): Screen {
 
   /** Mobile mode: lazy-art observers of the rows on screen (dropped on a re-render). */
   let unobserve: Array<() => void> = [];
+  /**
+   * First load with nothing cached: skeleton rows at the real rows' places (Android
+   * HomeSkeletonRows: Continue Watching + Up Next thumbs, then a library row as Display → Card
+   * artwork draws it); the first real rows replace them (render), fading them out.
+   */
+  let skel: HTMLElement | null = null;
+  function showSkeleton(): void {
+    if (skel) return;
+    skel = h("div", { class: "home-skel" });
+    let y = 0;
+    [true, true, cardLook().landscape].forEach((land, r) => {
+      const cardH = (land ? LAND_H : PORT_H) * scale;
+      const cardW = Math.round(cardH * (land ? 16 / 9 : 2 / 3) * 10) / 10;
+      const track = h("div", { class: "sk-track", style: `top:${cardTop(cardH).toFixed(1)}px` });
+      for (let i = 0; i * (cardW + GAP) < 1920 - EDGE; i++) {
+        track.appendChild(h("div", { class: "sk sk-card", style: `left:${(i * (cardW + GAP)).toFixed(1)}px;width:${cardW}px;height:${(cardH - 4).toFixed(1)}px` }));
+      }
+      skel!.appendChild(h("div", { class: "sk-row", style: `top:${ANCHOR + y}px` }, h("div", { class: "sk sk-head", style: `width:${r === 0 ? 256 : 192}px` }), track));
+      y += rowPitch(cardH);
+    });
+    rowsInner.appendChild(skel);
+  }
+  /** The skeleton fades out where it is (over the first rows, or over an empty Home). */
+  function hideSkeleton(): void {
+    const s = skel;
+    skel = null;
+    if (!s) return;
+    s.classList.add("out");
+    el.appendChild(s); // (out of rowsInner, which a render clears) — over the rows area
+    s.style.top = rowsArea.offsetTop ? `${rowsArea.offsetTop}px` : "336px";
+    s.style.zIndex = "3";
+    setTimeout(() => { if (s.parentNode) s.parentNode.removeChild(s); }, 300);
+  }
+
   function render(): void {
+    hideSkeleton();
     shownLook = lookKey();
     if (BROWSER_BUILD) { unobserve.forEach((u) => u()); unobserve = []; }
     reuse = {};
@@ -322,12 +383,16 @@ export function homeScreen(app: App): Screen {
       const sig = cardSig(row.id, it, land, cardW, shownH);
       const old = reuse[sig];
       if (old) { delete reuse[sig]; old.classList.remove("pc-enter", "focused"); old.style.animationDelay = ""; }
-      const c = old ?? card(it, row.id, land, cardW, shownH, enter ? Math.min(i, 6) * 60 : -1, lazy);
+      // entrance stagger: 30 ms a card (Android Rail enterDelayMs)
+      const c = old ?? card(it, row.id, land, cardW, shownH, enter ? Math.min(i, 6) * 30 : -1, lazy);
+      if (!old) c.setAttribute("data-adopt", "1");
       items.set(c, { item: it, view, i });
       view.cards.push(c);
       view.widths.push(cardW);
       track.appendChild(c);
     });
+    // a card took its art's real shape: the row's scroll maths follow its new width
+    track.addEventListener("pc-aspect", (e) => { const k = view.cards.indexOf(e.target as HTMLElement); if (k >= 0) view.widths[k] = Number((e as CustomEvent).detail) || view.widths[k]; });
     views.push(view);
     rowsInner.appendChild(rowEl);
     // mobile mode: rows below the fold get their artwork as they scroll near (not as focus nears)
@@ -352,11 +417,20 @@ export function homeScreen(app: App): Screen {
     // titles are filtered out below, onlineRows)
     const tracked = trackFailures(sourcesFor(app, true));
     const sources = tracked.sources;
+    const offAtStart = app.demo ? [] : app.store.servers().map(configKey).filter(isServerOffline);
     const keys = enabledKeys(s.homeRows, { kinds: sources.map((x) => x.kind) });
+    const tag = cacheTag(sources);
+    // first load: the rows from the last visit (disk cache) show at once, then refresh in place
+    if (!rows.length && !cacheTried && !app.demo) {
+      cacheTried = true;
+      const cached = readHomeCache(tag);
+      const shown = cached ? visibleRows(applyHomeRows(onlineRows(cached), s)) : [];
+      if (shown.length) { rows = shown; render(); first = true; focus.set(views[0].cards[0]); first = false; }
+    }
     // first load: rows appear as they land; a refresh (back from the player) keeps the rows on
     // screen until the new ones are all in
     const progressive = rows.length === 0;
-    if (!rows.length) showDetails(null, [0, 0]);
+    if (!rows.length) { showDetails(null, [0, 0]); showSkeleton(); }
     let next: Row[] = [];
     try {
       if (app.demo) await demoReady();
@@ -372,14 +446,20 @@ export function homeScreen(app: App): Screen {
       });
     } catch { next = []; }
     loading = false;
+    lastLoadAt = Date.now();
     if (!alive) return;
+    // offline when this load began, not listed by it, back now (the probe, meanwhile): once more
+    const listed = tracked.listed();
+    if (offAtStart.some((k) => !isServerOffline(k) && listed.indexOf(k) < 0)) reload = true;
     // every server failed (HomeViewModel `offline`): keep what is on screen, say so when Home is
     // empty, and try again
     offline = tracked.allFailed();
     if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
     if (offline) retryTimer = setTimeout(() => { retryTimer = null; if (alive) void load(true); }, RETRY_MS);
+    // the next visit starts from these rows (not after every server failed: the old ones stay)
+    if (!offline && !app.demo) writeHomeCache(tag, next, app.store.servers().map((c) => c.token));
     const final = visibleRows(applyHomeRows(onlineRows(next), s));
-    if (!final.length && !rows.length) { shownKey = "\u0000"; showDetails(null, [0, 0]); } // the empty hint, now that loading is over
+    if (!final.length && !rows.length) { hideSkeleton(); shownKey = "\u0000"; showDetails(null, [0, 0]); } // the empty hint, now that loading is over
     // (servers found offline: their titles leave the rows on screen too)
     if (offline && rows.length && !offlineKinds().length) return;
     if (progressive && sameRows(final, rows)) return;
@@ -541,6 +621,8 @@ export function homeScreen(app: App): Screen {
         if (it && f) holdOk.press(() => { if (focus.element === f && !menu) open(it.item); }, () => { openMenu(f); }, repeat);
         return true;
       }
+      // the remote's Play: the focused title plays (Settings → Resume applies; a show its first
+      // unwatched episode); a collection / Watchlist title opens. Android HomeScreen does the same
       if (a === "play" || a === "playpause") {
         const it = f ? items.get(f) : undefined;
         if (it) void play(it.item);
@@ -560,6 +642,7 @@ export function homeScreen(app: App): Screen {
       if (colorTimer) clearTimeout(colorTimer);
       if (noticeTimer) clearTimeout(noticeTimer);
       if (retryTimer) clearTimeout(retryTimer);
+      clearInterval(refreshTimer);
     },
   };
   if (BROWSER_OR_TEST) routed.route = "";
@@ -575,13 +658,17 @@ export function cardArt(item: MediaItem, land: boolean): string | undefined {
 
 export function card(item: MediaItem, row: string, land: boolean, w: number, hh: number, enterDelay: number, deferArt = false): HTMLElement {
   const art = h("div", { class: "pc-art" });
-  const c = h("div", { class: `pcard${enterDelay >= 0 ? " pc-enter" : ""}`, "data-row": row, style: `width:${w}px;height:${hh}px${enterDelay >= 0 ? `;animation-delay:${enterDelay}ms` : ""}` },
+  const c = h("div", { class: `pcard${land ? " pc-land" : ""}${enterDelay >= 0 ? " pc-enter" : ""}`, "data-row": row, style: `width:${w}px;height:${hh}px${enterDelay >= 0 ? `;animation-delay:${enterDelay}ms` : ""}` },
     art, h("div", { class: "pc-scrim" }));
   // ask for the zoomed on-screen size, so the 1.1× card stays sharp
   const src = artUrl(cardArt(item, land), w * 1.1, hh * 1.1);
   if (spoilerArt(item, land)) c.classList.add("pc-spoiler"); // Display → Blur unwatched episode images (styles.css)
+  // loading: a shimmer on the card's base; no art / failed: a gradient (Android PosterCard
+  // SkeletonBlock / FallbackArt); a row card adopts its art's real shape (see adoptAspect)
+  if (src) c.classList.add("pc-loading");
+  else c.classList.add("pc-fallback");
   if (src && deferArt) c.setAttribute("data-art", src);
-  else if (src) revealArt(art, src);
+  else if (src) revealArt(art, src, (img) => artSettled(c, img, land));
   if (isNew(item)) c.appendChild(h("div", { class: "pc-new", text: "NEW" }));
   else if (cardLook().watchedBadges) { const b = watchedBadge(item); if (b) c.appendChild(b); }
   c.appendChild(h("div", { class: "pc-text" }, h("b", { text: cardTitle(item) }), sub(item, land) ? h("span", { text: sub(item, land) }) : null));
@@ -596,7 +683,7 @@ export function card(item: MediaItem, row: string, land: boolean, w: number, hh:
  * Watched tick / unwatched count, top-left (Marks.WatchedBadge, 13 dp; styles/browse.css). Every
  * card() gets it unless Display → Watched badges is off. Null when there is nothing to badge.
  */
-export function watchedBadge(item: MediaItem): HTMLElement | null {
+export function watchedBadge(item: MediaItem, on?: ServerKind[]): HTMLElement | null {
   if (!item.played && (item.unwatched ?? 0) > 0) {
     const n = item.unwatched as number;
     return h("div", { class: "pc-count", text: n > 99 ? "99+" : String(n) });
@@ -604,7 +691,25 @@ export function watchedBadge(item: MediaItem): HTMLElement | null {
   if (!item.played) return null;
   const b = h("div", { class: "pc-watched" });
   b.innerHTML = '<svg viewBox="0 0 26 26"><path d="M7 13.5L11.4 17.7L19.2 8.8"/></svg>';
+  // under the tick: the marks of the servers it was watched on (Android WatchedBadge; one server: none)
+  const kinds = serverMarks() ? (on && on.length ? on : watchedKinds(item)) : [];
+  if (kinds.length) {
+    b.classList.add("marks");
+    if (kinds.length > 1) b.style.width = `${Math.max(26, 13 * kinds.length + 3 * (kinds.length - 1) + 10.4)}px`;
+    b.appendChild(h("i", { class: "pc-wline" }));
+    const row = h("span", { class: "pc-wmarks" });
+    kinds.forEach((k) => row.appendChild(serverGlyph(k, "pc-wmark")));
+    b.appendChild(row);
+  }
   return b;
+}
+
+/** Where [item] is watched: its played copies' servers (alphabetical; Android WatchedAnywhere.watchedOn). */
+export function watchedKinds(item: MediaItem): ServerKind[] {
+  const copies = item.versions && item.versions.length ? item.versions : [item];
+  const kinds = copies.filter((v) => v.played).map((v) => v.kind);
+  if (item.played && kinds.indexOf(item.kind) < 0) kinds.push(item.kind);
+  return kinds.filter((k, i) => kinds.indexOf(k) === i).sort();
 }
 
 /** Home with nothing to show (HomeScreen.EmptyDetails): every server failed, or simply empty. */
@@ -626,7 +731,29 @@ export function hydrateArt(c: HTMLElement): void {
   if (!src) return;
   c.removeAttribute("data-art");
   const art = c.querySelector(".pc-art") as HTMLElement | null;
-  if (art) revealArt(art, src);
+  if (art) revealArt(art, src, (img) => artSettled(c, img, c.classList.contains("pc-land")));
+}
+
+/**
+ * A card's art arrived ([img]) or failed (null): the shimmer stops (failed: the gradient). A row
+ * card (`data-adopt`) whose art is clearly another shape than the row's (> 15 % off) takes the
+ * art's ratio (0.6 – 1.85), as Android PosterCard's onAspect: its width settles with the size
+ * spring and the row hears a `pc-aspect` event (its scroll maths use the new width).
+ */
+function artSettled(c: HTMLElement, img: HTMLImageElement | null, land: boolean): void {
+  c.classList.remove("pc-loading");
+  if (!img) { c.classList.add("pc-fallback"); return; }
+  if (!c.hasAttribute("data-adopt") || c.classList.contains("pc-spoiler") || !img.naturalWidth || !img.naturalHeight) return;
+  const base = land ? 16 / 9 : 2 / 3;
+  const a = img.naturalWidth / img.naturalHeight;
+  if (Math.abs(a - base) / base <= 0.15) return;
+  const hh = parseFloat(c.style.height) || 0;
+  if (!hh) return;
+  const w = Math.round(hh * Math.max(0.6, Math.min(1.85, a)) * 10) / 10;
+  c.style.width = `${w}px`;
+  const ev = document.createEvent("CustomEvent"); // (old TV browsers: initCustomEvent, not `new CustomEvent`)
+  ev.initCustomEvent("pc-aspect", true, false, w);
+  c.dispatchEvent(ev);
 }
 
 /** Source marks, alphabetical (Emby, Jellyfin, Plex), fanned like a stack when there are several. */
@@ -639,7 +766,7 @@ function sourceBadges(primary: ServerKind, others: ServerKind[]): HTMLElement {
   return wrap;
 }
 
-function isNew(item: MediaItem, now = Date.now()): boolean {
+export function isNew(item: MediaItem, now = Date.now()): boolean {
   if (!item.addedAt || item.played || (item.positionMs ?? 0) > 0) return false;
   const age = now - item.addedAt;
   return age >= 0 && age <= NEW_WINDOW_MS;
@@ -730,8 +857,6 @@ export function detailsContent(item: MediaItem): HTMLElement {
     overview ? h("div", { class: "hero-text", text: overview }) : null);
 }
 
-/** Home: the logo replaces the source line AND the name, top-aligned in their joint box with
- *  space left below it (styles.css `.tl-home`, Android TitleLogo.HOME_HEIGHT_FACTOR). */
 /** The server mark(s) over the logo's top-left corner (Android LogoServerBadge). */
 function logoBadge(item: MediaItem): HTMLElement {
   const b = h("div", { class: "logo-badge" }, serverGlyph(item.kind, "logo-badge-mark"));
@@ -739,6 +864,9 @@ function logoBadge(item: MediaItem): HTMLElement {
   if (other) b.appendChild(serverGlyph(other, "logo-badge-mark"));
   return b;
 }
+
+/** Home: the logo replaces the source line AND the name, top-aligned in their joint box with
+ *  space left below it (styles.css `.tl-home`, Android TitleLogo.HOME_HEIGHT_FACTOR). */
 function homeLogo(wrap: HTMLElement): HTMLElement { wrap.classList.add("tl-home"); return wrap; }
 
 // ── ambient colour (LumenTV's pick: vibrant → light vibrant → muted → dominant) ─────────

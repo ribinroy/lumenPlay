@@ -9,7 +9,7 @@
  *     different show with the same name);
  *  3. otherwise → the normalised title + year decide, and only across different servers.
  */
-import type { MediaItem, MediaType } from "./model";
+import { serverKey, type MediaItem, type MediaType } from "./model";
 
 export type IdVerdict = "match" | "conflict" | "unknown";
 
@@ -57,7 +57,7 @@ export function idVerdict(a: MediaItem, b: MediaItem): IdVerdict {
   return conflict ? "conflict" : "unknown";
 }
 
-export const serverOf = (i: MediaItem): string => `${i.kind}:${i.serverId}`;
+export const serverOf = (i: MediaItem): string => serverKey(i.kind, i.serverId);
 
 /** Same family and a shared provider id (rule 1 only — no title fallback). */
 export const idsMatch = (a: MediaItem, b: MediaItem): boolean => family(a.type) === family(b.type) && idVerdict(a, b) === "match";

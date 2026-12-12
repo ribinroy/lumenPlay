@@ -53,6 +53,15 @@ object SeasonTabs {
         return tabs.indexOfFirst { it.unwatched && it.number != SPECIALS && it.number != null }.takeIf { it >= 0 } ?: 0
     }
 
+    /**
+     * What a show's Play plays, out of [episodes] — the season the page opened on ([initial]: the
+     * first regular season with something left, so Specials are skipped): the episode in progress,
+     * else the first unwatched one, else the first. Null = no episodes.
+     */
+    fun playTarget(episodes: List<MediaItem>): MediaItem? =
+        episodes.firstOrNull { it.resumePositionMs > 0L && !it.played }
+            ?: episodes.firstOrNull { !it.played } ?: episodes.firstOrNull()
+
     /** Tabs are shown only for more than one season. */
     fun show(tabs: List<Tab>): Boolean = tabs.size > 1
 

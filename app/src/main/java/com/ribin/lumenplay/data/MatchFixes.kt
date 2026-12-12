@@ -142,6 +142,6 @@ class MatchFixes(private val graph: AppGraph) {
 
     private companion object {
         const val TAG = "LumenMatch"
-        fun key(server: Server) = "${server.kind}:${server.id}"
+        fun key(server: Server) = server.key
     }
 }

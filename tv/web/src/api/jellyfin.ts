@@ -11,7 +11,7 @@ import { embyMarkers, jellyfinNextEpisode, jellyfinSegments, type Marker } from 
 import type { MediaInfo, MediaItem, MediaType, Person, ServerKind, ServerSubtitle } from "../model";
 import { idRecord, jellyfinProviderIds } from "../providerIds";
 import { jellyfinLogo, LOGO_MAX_H, LOGO_MAX_W } from "../titleLogo";
-import type { ReportStreams, StreamOptions } from "./server";
+import type { ReportStreams, StreamOptions, PlayMethod } from "./server";
 import type { BrowseSort, Library, Page } from "../browse";
 import type { PersonRef, SearchHits } from "../search";
 import type { PersonDetails } from "../person";
@@ -112,8 +112,8 @@ export class JellyfinApi implements MediaServerApi {
     return { "X-Emby-Authorization": authorization(this.id, this.cfg.token), "X-Emby-Token": this.cfg.token, ...extra };
   }
 
-  private get<T>(path: string, params: Record<string, string | number | boolean | undefined> = {}): Promise<T> {
-    return json<T>(`${this.cfg.baseUrl}/${path}${qs(params)}`, { headers: this.headers() });
+  private get<T>(path: string, params: Record<string, string | number | boolean | undefined> = {}, timeoutMs?: number): Promise<T> {
+    return json<T>(`${this.cfg.baseUrl}/${path}${qs(params)}`, { headers: this.headers(), timeoutMs });
   }
 
   private items(o: unknown): MediaItem[] {
@@ -154,6 +154,17 @@ export class JellyfinApi implements MediaServerApi {
     return list.filter((i) => i.type === "movie" || i.type === "show");
   }
 
+  /**
+   * The title's first local trailer (GET /Users/{uid}/Items/{id}/LocalTrailers, as Android
+   * JellyfinClient.localTrailers), playable like a movie (type "other"); null = none.
+   */
+  async trailer(item: MediaItem): Promise<MediaItem | null> {
+    const o = await this.get<unknown>(`Users/${this.cfg.userId}/Items/${item.id}/LocalTrailers`, { Fields: FIELDS });
+    const list = (Array.isArray(o) ? o : ((o as Record<string, unknown>).Items ?? [])) as Record<string, unknown>[];
+    const it = list[0] ? parseItem({ ...list[0], Type: "Movie" }, this.cfg) : null;
+    return it ? { ...it, type: "other" } : null;
+  }
+
   /** A show: its first unwatched episode (else the first one). */
   async firstEpisode(show: MediaItem): Promise<MediaItem | null> {
     const eps = await this.episodes(show);
@@ -167,9 +178,9 @@ export class JellyfinApi implements MediaServerApi {
 
   // ── Movies / Shows grids, Search ──
 
-  /** GET /Users/{uid}/Views → libraries (movies / tvshows views). */
-  async libraries(): Promise<Library[]> {
-    return parseViews(await this.get(`Users/${this.cfg.userId}/Views`), this.cfg);
+  /** GET /Users/{uid}/Views → libraries (movies / tvshows views; [timeoutMs]: Home's, serverOffline HOME_CALL_TIMEOUT_MS). */
+  async libraries(timeoutMs?: number): Promise<Library[]> {
+    return parseViews(await this.get(`Users/${this.cfg.userId}/Views`, {}, timeoutMs), this.cfg);
   }
 
   /** One grid page of a library, server-side sorted (BrowseSort → SortBy), optional genre. */
@@ -302,12 +313,16 @@ export class JellyfinApi implements MediaServerApi {
   /**
    * A text subtitle (inside the file or next to it) converted by the server to WebVTT
    * (Android JellyfinStreams.subtitle; the same route on Emby). Picture formats: null (burned in).
+   * No token in the URL: it's fetched by the app with [subtitleHeaders] (never logged in a URL).
    */
   subtitleUrl(item: MediaItem, sub: ServerSubtitle): string | null {
     if (isImageCodec(sub.codec) || !/^\d+$/.test(sub.id)) return null;
     const source = encodeURIComponent(item.mediaSourceId ?? item.id);
-    return `${this.cfg.baseUrl}/Videos/${encodeURIComponent(item.id)}/${source}/Subtitles/${sub.id}/0/Stream.vtt${qs({ api_key: this.cfg.token })}`;
+    return `${this.cfg.baseUrl}/Videos/${encodeURIComponent(item.id)}/${source}/Subtitles/${sub.id}/0/Stream.vtt`;
   }
+
+  /** The headers [subtitleUrl]'s fetch sends: the token as X-Emby-Token. */
+  subtitleHeaders(): Record<string, string> { return { "X-Emby-Token": this.cfg.token }; }
 
   /** Fallback when the TV can't open the file (container / codec): the server's HLS transcode. */
   hlsUrl(item: MediaItem, playSessionId: string, opts: StreamOptions = {}): string {
@@ -341,7 +356,7 @@ export class JellyfinApi implements MediaServerApi {
   }
 
   /** Progress reports (only when Settings → Sync progress is on). */
-  async report(event: "start" | "progress" | "stop", item: MediaItem, positionMs: number, paused: boolean, playSessionId: string, method: "DirectPlay" | "Transcode", keepalive = false, streams: ReportStreams = {}): Promise<void> {
+  async report(event: "start" | "progress" | "stop", item: MediaItem, positionMs: number, paused: boolean, playSessionId: string, method: PlayMethod, keepalive = false, streams: ReportStreams = {}): Promise<void> {
     const path = event === "start" ? "Sessions/Playing" : event === "progress" ? "Sessions/Playing/Progress" : "Sessions/Playing/Stopped";
     await request(`${this.cfg.baseUrl}/${path}`, {
       method: "POST",

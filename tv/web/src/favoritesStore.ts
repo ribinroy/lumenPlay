@@ -14,10 +14,10 @@ import { failureMessage, favoritable, FavoritesBook, plexRatingKey, targets } fr
 import { copiesOf } from "./identify";
 import type { Api } from "./library";
 import type { MediaItem, ServerKind } from "./model";
-import { favoritesOn, type ServerConfig } from "./store";
+import { configKey, favoritesOn, type ServerConfig } from "./store";
 import { serverOf } from "./titleIdentity";
 
-const cfgServer = (c: ServerConfig) => `${c.kind}:${c.kind === "plex" ? c.machineId : c.serverId}`;
+const cfgServer = configKey;
 
 let book = FavoritesBook.EMPTY;
 let loadedFor: string | null = null;
@@ -35,6 +35,26 @@ export function favoritesBook(): FavoritesBook { return book; }
 export function onFavorites(fn: () => void): () => void {
   listeners.push(fn);
   return () => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); };
+}
+
+/**
+ * One ♡ toggle's changes to the book, in order (optimistic flip, copies found, roll-backs).
+ * A load re-applies them over what it read, so a read that started before (or raced) the toggle
+ * can't flip the heart back. Kept until the next load *starts* after its writes ended (that read
+ * sees the servers' new state). Android Favorites.Pending.
+ */
+interface Pending { sets: Array<[MediaItem, boolean]>; done: boolean }
+let pending: Pending[] = [];
+
+function reapplyPending(b: FavoritesBook): FavoritesBook {
+  for (const p of pending) for (const [c, on] of p.sets) b = b.set(c, on);
+  return b;
+}
+
+/** [c] set to [on] in [b], recorded in [p] (re-applied over a racing load). */
+function setRecorded(p: Pending, b: FavoritesBook, c: MediaItem, on: boolean): FavoritesBook {
+  p.sets.push([c, on]);
+  return b.set(c, on);
 }
 
 function publish(next: FavoritesBook): void {
@@ -78,6 +98,8 @@ export function loadFavorites(app: App, force = false): Promise<void> {
   loadedFor = sig;
   // servers no longer taking part drop out at once
   publish(book.only(servers));
+  // toggles whose writes have ended are on the servers now: this read sees them
+  pending = pending.filter((p) => !p.done);
   const run = (async () => {
     if (app.demo) {
       let b = book;
@@ -92,7 +114,8 @@ export function loadFavorites(app: App, force = false): Promise<void> {
     let b = book;
     // a server that didn't answer keeps what it had
     for (const [key, list] of lists) if (list) b = b.withServer(key, list);
-    publish(b.only(favoriteServers(app)));
+    // toggles made meanwhile win over what this (possibly older) read says
+    publish(reapplyPending(b).only(favoriteServers(app)));
   })();
   loading = run.then(() => { loading = null; }, () => { loading = null; });
   return loading;
@@ -126,9 +149,19 @@ export async function toggleFavorite(app: App, item: MediaItem, on: boolean): Pr
   // optimistic (Android Favorites.toggle): the card's own copies on participating servers flip
   // now; a removal clears every entry the book holds for the title
   const known = (item.versions ?? [item]).filter((c) => servers.indexOf(serverOf(c)) >= 0);
+  const p: Pending = { sets: [], done: false };
+  pending.push(p);
+  try {
+    return await writeToggle(app, item, on, servers, before, known, p);
+  } finally {
+    p.done = true;
+  }
+}
+
+async function writeToggle(app: App, item: MediaItem, on: boolean, servers: string[], before: FavoritesBook, known: MediaItem[], p: Pending): Promise<string | null> {
   let b = book;
-  for (const c of known) b = b.set(c, on);
-  if (!on) for (const v of item.versions ?? [item]) for (const e of b.entriesFor(v)) b = b.set(e, false);
+  for (const c of known) b = setRecorded(p, b, c, on);
+  if (!on) for (const v of item.versions ?? [item]) for (const e of b.entriesFor(v)) b = setRecorded(p, b, e, false);
   publish(b);
   // then the copies on every participating server (a server with "Use favorites" off isn't asked)
   const scoped = Object.create(app) as App;
@@ -140,7 +173,7 @@ export async function toggleFavorite(app: App, item: MediaItem, on: boolean): Pr
   // a Plex copy without a plex:// GUID (legacy agent) can't be on the Watchlist: skipped, no request
   const writes = targets(all, servers).filter((t) => !t.skip).map((t) => t.item);
   b = book;
-  for (const c of writes) b = b.set(c, on);
+  for (const c of writes) b = setRecorded(p, b, c, on);
   publish(b);
   const results = await Promise.all(writes.map((c) => write(app, c, on).then(() => true, () => false)));
   // a server that refused: its entry goes back to what it was
@@ -149,11 +182,11 @@ export async function toggleFavorite(app: App, item: MediaItem, on: boolean): Pr
   writes.forEach((c, i) => {
     if (results[i]) return;
     failed.push(c.kind);
-    b = b.set(c, before.has(c));
+    b = setRecorded(p, b, c, before.has(c));
   });
   publish(b);
   return failureMessage(failed);
 }
 
 /** Tests: forget everything. */
-export function resetFavorites(): void { book = FavoritesBook.EMPTY; loadedFor = null; loading = null; }
+export function resetFavorites(): void { book = FavoritesBook.EMPTY; loadedFor = null; loading = null; pending = []; }

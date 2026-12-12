@@ -70,6 +70,14 @@ export function initialTab(tabs: SeasonTab[], item: MediaItem): number {
   return i >= 0 ? i : 0;
 }
 
+/**
+ * What a show's Play plays, out of [episodes] — the season the page opened on ([initialTab]: Specials
+ * skipped): the episode in progress, else the first unwatched one, else the first (core SeasonTabs.playTarget).
+ */
+export function playTarget(episodes: MediaItem[]): MediaItem | null {
+  return episodes.filter((e) => (e.positionMs || 0) > 0 && !e.played)[0] || episodes.filter((e) => !e.played)[0] || episodes[0] || null;
+}
+
 /** Tabs show for more than one season. */
 export const showTabs = (tabs: SeasonTab[]): boolean => tabs.length > 1;
 

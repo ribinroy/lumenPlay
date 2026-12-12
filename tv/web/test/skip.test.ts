@@ -228,6 +228,10 @@ function mount(title: string, settings?: Settings): { app: App; root: HTMLElemen
 }
 const q = (root: HTMLElement, sel: string) => root.querySelector(sel) as HTMLElement;
 const hideOsd = (app: App) => app.dispatch("back", false); // playing: Back hides the OSD
+/** With Up Next up, Back cancels it: hide the OSD by Up until nothing is above (Android). */
+const hideOsdByUp = (app: App, root: HTMLElement) => {
+  for (let i = 0; i < 5 && q(root, ".player").classList.contains("osd-on"); i++) app.dispatch("up", false);
+};
 
 describe("Skip + Up Next in the player (demo)", () => {
   it("Skip intro: shows in the marker, armed with the OSD hidden; OK skips to its end", async () => {
@@ -301,24 +305,43 @@ describe("Skip + Up Next in the player (demo)", () => {
     expect(q(root, ".un-title").textContent).toBe(demoNextEpisode(demoPlayable("northern-static:s1e2")!)!.title);
     expect(q(root, ".un-line").textContent).toMatch(/^S1 · E3 · Playing in (9|10) s$/);
     expect(q(root, ".skip-pos").classList.contains("on")).toBe(false); // the credits belong to Up Next
-    hideOsd(app);
+    hideOsdByUp(app, root);
     expect(card.classList.contains("focused")).toBe(true);
     app.dispatch("back", false); // Back: cancel Up Next (the player stays)
     expect(card.classList.contains("on")).toBe(false);
     expect(app.depth).toBe(2);
     // seek back before the credits and forward again: the card returns; OK plays the next one
-    app.dispatch("ok", false); // OSD
+    app.dispatch("down", false); // OSD (OK would pause: Android)
     app.dispatch("up", false);
     app.dispatch("left", false);
-    await wait(650);
+    await wait(1000); // (no key-up here: the seek lands 700 ms after the press)
     app.dispatch("right", false);
-    await wait(900);
+    await wait(1100);
     expect(card.classList.contains("on")).toBe(true);
-    hideOsd(app);
+    hideOsdByUp(app, root);
     app.dispatch("ok", false);
     expect(app.depth).toBe(2);
     expect(q(root, ".osd-sub").textContent).toMatch(/^S1 · E3 · /);
     expect(q(root, ".t-pos").textContent).toBe("0:00");
+    app.pop();
+  });
+
+  it("Back with the controls up cancels Up Next first: no auto-play when the countdown would end", async () => {
+    const d = demoPlayable("northern-static:s1e2")!.durationMs! / 1000;
+    const s = withPref(base, P.AUTO_PLAY_COUNTDOWN, 5);
+    const { app, root } = mount(`northern-static:s1e2@${d - 95}`, s);
+    await wait(300);
+    const player = q(root, ".player");
+    const card = q(root, ".un-pos");
+    if (!player.classList.contains("osd-on")) app.dispatch("down", false);
+    expect(player.classList.contains("osd-on")).toBe(true);
+    expect(card.classList.contains("on")).toBe(true);
+    app.dispatch("back", false); // cancels Up Next; the controls stay up
+    expect(card.classList.contains("on")).toBe(false);
+    expect(player.classList.contains("osd-on")).toBe(true);
+    await wait(5600); // past where the countdown would have ended
+    expect(q(root, ".osd-sub").textContent).toMatch(/^S1 · E2 · /);
+    expect(app.depth).toBe(2);
     app.pop();
   });
 

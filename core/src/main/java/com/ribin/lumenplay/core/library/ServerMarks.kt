@@ -11,4 +11,12 @@ import com.ribin.lumenplay.core.model.ServerKind
 object ServerMarks {
     /** [connected]: the servers signed in and shown for the current profile (one per kind). */
     fun visible(connected: Collection<ServerKind>): Boolean = connected.distinct().size >= 2
+
+    /**
+     * A row's "Plex + Jellyfin" subtitle: the servers [kinds] come from, in enum order; null when
+     * there are none or marks are off ([named] = [visible] for the connected servers). Shared with
+     * the web app (model.ts rowSubtitle; spec/cases/server-marks.json `rowSubtitle`).
+     */
+    fun rowSubtitle(kinds: Collection<ServerKind>, named: Boolean): String? =
+        if (!named) null else kinds.distinct().sorted().joinToString(" + ") { it.label() }.ifEmpty { null }
 }

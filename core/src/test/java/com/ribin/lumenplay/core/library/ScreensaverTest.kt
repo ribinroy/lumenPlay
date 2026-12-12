@@ -56,6 +56,14 @@ class ScreensaverTest {
         assertEquals("/art/m", s.art.path)
     }
 
+    @Test fun slideCarriesTheTitleLogoOfAnyVersion() {
+        assertNull(ScreensaverPlaylist.slideOf(MergedTitle(movie("m")))!!.logo)
+        val withLogo = movie("j").copy(server = Server(ServerKind.JELLYFIN, "j1", "J"), backdrop = null, logo = Artwork("/Items/j/Images/Logo", "t"))
+        val s = ScreensaverPlaylist.slideOf(MergedTitle(movie("m"), listOf(movie("m"), withLogo)))!!
+        assertEquals(ServerKind.PLEX, s.item.server.kind) // backdrop from the primary
+        assertEquals("j", s.logo!!.id) // logo from the other copy
+    }
+
     @Test fun usesAnotherVersionsBackdropWhenThePrimaryHasNone() {
         val other = movie("jf").copy(server = Server(ServerKind.JELLYFIN, "j", "Den"))
         val t = MergedTitle(movie("p", backdrop = false), listOf(movie("p", backdrop = false), other))

@@ -1,0 +1,467 @@
+package com.ribin.lumenplay.ui.player
+
+import android.os.SystemClock
+import android.view.KeyEvent
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.withFrameNanos
+import com.ribin.lumenplay.core.playback.SeekRamp
+import com.ribin.lumenplay.core.playback.SubtitleTrack
+import com.ribin.lumenplay.ui.components.NavInput
+import com.ribin.lumenplay.ui.components.isSelectKey
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+// The player's remote: one deterministic key handler (split out of PlayerScreen.kt; the key map is
+// documented on [PlayerScreen]).
+
+/**
+ * After a seek-key press is released, the video seeks this late (another press meanwhile adds
+ * its step to the same scrub target and waits again: quick presses land as one seek).
+ */
+private const val TAP_COMMIT_MS = 700L
+
+/** After a real (key-repeat) hold is released, the video seeks this soon. */
+private const val RELEASE_COMMIT_MS = 120L
+
+/** While gliding, time labels and the preview picture refresh at most this often (the knob every frame). */
+private const val LABEL_EVERY_MS = 50L
+
+/** The single key handler (see [PlayerScreen] for the map). Returns true when consumed. */
+internal class KeyHandler(
+    private val vm: PlayerViewModel,
+    private val uiNow: () -> PlayerUi,
+    private val osd: OsdState,
+    private val playWhenReadyNow: () -> Boolean,
+    private val chime: () -> Unit,
+    private val exit: () -> Unit,
+    private val scope: CoroutineScope,
+    private val audioList: LazyListState,
+    private val subList: LazyListState,
+    private val searchList: LazyListState,
+) {
+    // (read at each key: the handler outlives recompositions)
+    private val ui get() = uiNow()
+    private val playWhenReady get() = playWhenReadyNow()
+
+    private val skipVisible get() = ui.phase == PlayerPhase.PLAYING && ui.skip != null && (ui.skipInWindow || osd.visible)
+    private val upNextVisible get() = ui.phase == PlayerPhase.PLAYING && ui.upNext != null
+
+    fun handle(e: KeyEvent): Boolean {
+        val code = e.keyCode
+        if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
+            if (e.action == KeyEvent.ACTION_UP) back()
+            return true
+        }
+        if (isSelectKey(code)) {
+            when (e.action) {
+                KeyEvent.ACTION_DOWN -> if (e.repeatCount == 0) osd.pressed = pressedTarget()
+                KeyEvent.ACTION_UP -> { osd.pressed = null; select() }
+            }
+            return true
+        }
+        if (e.action == KeyEvent.ACTION_UP) {
+            if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT ||
+                code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD || code == KeyEvent.KEYCODE_MEDIA_REWIND) {
+                osd.lastSeekUpAt = SystemClock.uptimeMillis()
+                osd.seekHold.keyUp() // the acceleration ends with the release
+                // a real hold ends with this release: stop gliding and land quickly
+                scheduleCommit(if (osd.motorJob?.isActive == true) RELEASE_COMMIT_MS else TAP_COMMIT_MS)
+            }
+            return code in NavInput.NAV_KEYS
+        }
+        if (e.action != KeyEvent.ACTION_DOWN) return false
+        when (code) {
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> { toggle(); return true }
+            KeyEvent.KEYCODE_MEDIA_PLAY -> { if (!playWhenReady) toggle(); return true }
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> { if (playWhenReady) toggle(); return true }
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { osd.show(Slot.SCRUB); osd.slot = Slot.SCRUB; step(+1, e); return true }
+            KeyEvent.KEYCODE_MEDIA_REWIND -> { osd.show(Slot.SCRUB); osd.slot = Slot.SCRUB; step(-1, e); return true }
+            KeyEvent.KEYCODE_MEDIA_NEXT -> { vm.playNext(); return true }
+            KeyEvent.KEYCODE_MEDIA_STOP -> { exit(); return true }
+        }
+        if (code !in NavInput.NAV_KEYS) return false
+        when (ui.phase) {
+            PlayerPhase.ASK_RESUME -> {
+                if (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN) {
+                    val n = if (code == KeyEvent.KEYCODE_DPAD_UP) 0 else 1
+                    if (n != osd.promptRow) { osd.promptRow = n; chime() }
+                }
+                return true
+            }
+            PlayerPhase.ERROR, PlayerPhase.ENDED -> return true
+            else -> Unit
+        }
+        osd.searchRow?.let { r -> searchKey(code, r); return true }
+        osd.panel?.let { col -> panelKey(code, col); return true }
+        osd.sleepRow?.let { r ->
+            when (code) {
+                KeyEvent.KEYCODE_DPAD_UP -> if (r > 0) { osd.sleepRow = r - 1; chime() }
+                KeyEvent.KEYCODE_DPAD_DOWN -> if (r < SLEEP_OPTIONS.lastIndex) { osd.sleepRow = r + 1; chime() }
+            }
+            return true
+        }
+        osd.shelf?.let { i -> shelfKey(code, i); return true }
+        if (!osd.visible) {
+            when (code) {
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    osd.show(Slot.SCRUB); osd.slot = Slot.SCRUB
+                    step(if (code == KeyEvent.KEYCODE_DPAD_RIGHT) +1 else -1, e)
+                }
+                else -> osd.show(Slot.PLAY)
+            }
+            return true
+        }
+        osd.touch()
+        when (osd.slot) {
+            Slot.SCRUB -> when (code) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> step(-1, e)
+                KeyEvent.KEYCODE_DPAD_RIGHT -> step(+1, e)
+                KeyEvent.KEYCODE_DPAD_DOWN -> move(Slot.PLAY)
+                KeyEvent.KEYCODE_DPAD_UP -> when {
+                    skipVisible -> move(Slot.SKIP)
+                    upNextVisible -> move(Slot.UPNEXT)
+                    else -> hide()
+                }
+            }
+            Slot.SKIP -> when (code) {
+                KeyEvent.KEYCODE_DPAD_DOWN -> move(Slot.SCRUB)
+                KeyEvent.KEYCODE_DPAD_UP -> if (upNextVisible) move(Slot.UPNEXT) else hide()
+            }
+            Slot.UPNEXT -> when (code) {
+                KeyEvent.KEYCODE_DPAD_DOWN -> move(if (skipVisible) Slot.SKIP else Slot.SCRUB)
+                KeyEvent.KEYCODE_DPAD_UP -> hide()
+            }
+            else -> {
+                val row = listOfNotNull(Slot.SLEEP, Slot.BACK, Slot.PLAY, Slot.FWD, Slot.AUDIO.takeIf { ui.audioTracks.isNotEmpty() }, Slot.SUBS)
+                val i = row.indexOf(osd.slot).coerceAtLeast(0)
+                when (code) {
+                    KeyEvent.KEYCODE_DPAD_LEFT -> if (i > 0) move(row[i - 1])
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> if (i < row.lastIndex) move(row[i + 1])
+                    KeyEvent.KEYCODE_DPAD_UP -> move(Slot.SCRUB)
+                    KeyEvent.KEYCODE_DPAD_DOWN -> openShelf()
+                }
+            }
+        }
+        return true
+    }
+
+    // ── episode shelf (episodes only: a movie's Down does nothing, as before) ────────────
+
+    private fun openShelf() {
+        if (vm.shelf.value == null) return
+        vm.loadShelf()
+        osd.shelf = ShelfKeys.start(vm.shelf.value)
+        osd.touch()
+        chime()
+    }
+
+    private fun closeShelf() {
+        osd.shelf = null
+        osd.touch()
+    }
+
+    private fun shelfKey(code: Int, i: Int) {
+        osd.touch()
+        when (val to = ShelfKeys.move(code, i, vm.shelf.value?.cards?.size ?: 1)) {
+            null -> Unit
+            ShelfKeys.CLOSE -> { closeShelf(); chime() }
+            else -> { osd.shelf = to; chime() }
+        }
+    }
+
+    /**
+     * YouTube-style: Up with nothing further up hides the OSD (normal fade-out). A pending
+     * scrub still commits; playback is untouched.
+     */
+    private fun hide() {
+        osd.clearPreview()
+        osd.visible = false
+    }
+
+    private fun move(to: Slot) {
+        if (to == osd.slot) return
+        osd.slot = to
+        chime()
+    }
+
+    private fun pressedTarget(): Slot? = when {
+        ui.phase != PlayerPhase.PLAYING -> Slot.PLAY
+        osd.panel != null || osd.sleepRow != null || osd.searchRow != null -> Slot.PLAY
+        osd.visible -> osd.slot
+        else -> null
+    }
+
+    /**
+     * Seek keys. Every press (repeatCount 0) moves the scrub target by exactly the user's step
+     * (the bar glides there), however quickly presses follow each other. A hold (key repeats,
+     * [SeekHold]) runs a per-frame motor ([SeekRamp.speed]): steady for the first
+     * [SeekRamp.RAMP_AFTER_MS], then ramping up; the bar, times and preview move continuously.
+     * The video seeks on release.
+     */
+    private fun step(dir: Int, e: KeyEvent) {
+        val now = SystemClock.uptimeMillis()
+        val holding = osd.seekHold.keyDown(dir, e.repeatCount > 0, now)
+        osd.lastSeekDownAt = now
+        osd.commitJob?.cancel() // still scrubbing: the commit waits for the real release
+        osd.clearPreview()
+        osd.touch()
+        if (!holding) {
+            stopMotor()
+            val base = baseStep(dir)
+            val dur = vm.durationMs()
+            val from = osd.scrubMs ?: osd.settleMs ?: vm.mediaPositionMs()
+            osd.scrubMs = clampScrub(from + dir * base, dur)
+            return
+        }
+        if (osd.motorJob?.isActive != true) startMotor(dir)
+    }
+
+    private fun baseStep(dir: Int) = 1000L * (if (dir > 0) vm.settings.playback.seekForwardSec else vm.settings.playback.seekBackSec)
+
+    private fun clampScrub(t: Long, dur: Long) = if (dur > 0) t.coerceIn(0L, (dur - 1_000L).coerceAtLeast(0L)) else t.coerceAtLeast(0L)
+
+    private fun startMotor(dir: Int) {
+        osd.scrubLive = true
+        osd.motorJob = scope.launch {
+            val base = baseStep(dir)
+            var pos = (osd.scrubMs ?: osd.settleMs ?: vm.mediaPositionMs()).toDouble()
+            var last = withFrameNanos { it }
+            var labelAt = 0L
+            while (true) {
+                val frame = withFrameNanos { it }
+                val dt = ((frame - last) / 1_000_000.0).coerceIn(0.0, 50.0) // a dropped frame never leaps
+                last = frame
+                val now = SystemClock.uptimeMillis()
+                if (osd.lastSeekUpAt > osd.lastSeekDownAt) break // released: stop at once
+                val dur = vm.durationMs()
+                val v = SeekRamp.speed(base, osd.seekHold.heldMs(now), dur)
+                pos += dir * v * dt
+                val clamped = clampScrub(pos.toLong(), dur)
+                pos = clamped.toDouble()
+                // (no touch(): auto-hide already waits while scrubbing)
+                val label = now - labelAt >= LABEL_EVERY_MS
+                if (label) labelAt = now
+                osd.glide(clamped, label)
+            }
+            osd.scrubMs?.let { osd.scrubMs = it } // labels land exactly where it stopped
+            osd.scrubLive = false
+        }
+    }
+
+    private fun stopMotor() {
+        osd.motorJob?.cancel()
+        osd.motorJob = null
+        osd.scrubLive = false
+    }
+
+    /**
+     * The video seeks only once scrubbing has stopped: [TAP_COMMIT_MS] after the last press's
+     * release (quick presses add their steps to one target, then seek once), or
+     * [RELEASE_COMMIT_MS] after a hold's.
+     */
+    private fun scheduleCommit(delayMs: Long = TAP_COMMIT_MS) {
+        if (osd.scrubMs == null) return
+        osd.commitJob?.cancel()
+        osd.commitJob = scope.launch {
+            delay(delayMs)
+            osd.motorJob?.join() // the motor stops on its next frame: land where it stops
+            osd.scrubMs?.let { commit(it) }
+        }
+    }
+
+    private fun commit(target: Long) {
+        stopMotor()
+        osd.commitJob?.cancel()
+        osd.settleMs = target
+        osd.settleSince = SystemClock.uptimeMillis()
+        vm.seekTo(target)
+        // keep the preview up a moment after the seek commits
+        osd.clearPreview()
+        osd.previewMs = target
+        osd.previewJob = scope.launch {
+            delay(1200)
+            osd.previewMs = null
+        }
+        osd.scrubMs = null
+        osd.touch()
+    }
+
+    private fun toggle() {
+        val pausing = playWhenReady
+        vm.togglePlay()
+        if (!osd.visible) osd.pulse++
+        if (pausing) osd.show(Slot.PLAY) else osd.touch()
+    }
+
+    private fun select() {
+        when (ui.phase) {
+            PlayerPhase.ASK_RESUME -> { vm.answerResume(osd.promptRow == 0); return }
+            PlayerPhase.ERROR, PlayerPhase.ENDED -> { exit(); return }
+            PlayerPhase.LOADING -> return
+            PlayerPhase.PLAYING -> Unit
+        }
+        osd.searchRow?.let { r -> searchSelect(r); return }
+        osd.panel?.let { col -> panelSelect(col); return }
+        osd.sleepRow?.let { r ->
+            vm.setSleep(SLEEP_OPTIONS[r])
+            scope.launch { delay(320); osd.sleepRow = null; osd.touch() }
+            return
+        }
+        osd.shelf?.let { i ->
+            val e = ShelfKeys.choose(vm.shelf.value, i)
+            closeShelf()
+            if (e != null) vm.playEpisode(e)
+            return
+        }
+        if (!osd.visible) {
+            when {
+                skipVisible && ui.upNext == null -> vm.skipMarker()
+                upNextVisible -> vm.playNext()
+                skipVisible -> vm.skipMarker()
+                else -> toggle()
+            }
+            return
+        }
+        osd.touch()
+        when (osd.slot) {
+            Slot.SCRUB -> { val t = osd.scrubMs; if (t != null) commit(t) else toggle() }
+            Slot.SKIP -> { vm.skipMarker(); osd.slot = Slot.SCRUB }
+            Slot.UPNEXT -> vm.playNext()
+            Slot.AUDIO -> openPanel(0)
+            Slot.SUBS -> openPanel(1)
+            Slot.SLEEP -> { osd.sleepRow = SLEEP_OPTIONS.indexOf(ui.sleep).coerceAtLeast(0); chime() }
+            Slot.PLAY -> toggle()
+            Slot.BACK, Slot.FWD -> {
+                val sec = if (osd.slot == Slot.FWD) vm.settings.playback.seekForwardSec else -vm.settings.playback.seekBackSec
+                val dur = vm.durationMs()
+                val to = ((osd.scrubMs ?: osd.settleMs ?: vm.mediaPositionMs()) + sec * 1000L).let { if (dur > 0) it.coerceIn(0L, dur - 1_000L) else it.coerceAtLeast(0L) }
+                osd.scrubMs = to
+                scheduleCommit()
+            }
+        }
+    }
+
+    fun back() {
+        when {
+            ui.phase == PlayerPhase.ASK_RESUME || ui.phase == PlayerPhase.ERROR || ui.phase == PlayerPhase.ENDED -> exit()
+            osd.searchRow != null -> closeSearch()
+            osd.panel != null -> { osd.panel = null; osd.touch() }
+            osd.sleepRow != null -> { osd.sleepRow = null; osd.touch() }
+            osd.shelf != null -> closeShelf()
+            osd.scrubMs != null -> { stopMotor(); osd.commitJob?.cancel(); osd.scrubMs = null; osd.clearPreview(); osd.touch() }
+            // Back cancels Up Next first (even with the controls up): no auto-play into the next episode
+            ui.upNext != null -> vm.dismissUpNext()
+            osd.visible && ui.phase == PlayerPhase.PLAYING -> { osd.clearPreview(); osd.visible = false }
+            else -> exit()
+        }
+    }
+
+    // ── track sheet ───────────────────────────────────────────────────────────────────
+
+    /** Subtitles: "Off", the tracks, then "Search online…". */
+    private fun rows(col: Int) = if (col == 0) ui.audioTracks.size else ui.subtitleTracks.size + 2
+
+    private val searchOnlineRow get() = ui.subtitleTracks.size + 1
+
+    private fun selectedRow(col: Int) =
+        if (col == 0) ui.audioTracks.indexOfFirst { it.id == ui.audio?.id }.coerceAtLeast(0)
+        else ui.subtitleTrack?.let { s -> 1 + ui.subtitleTracks.indexOfFirst { it.id == s.id } }?.coerceAtLeast(0) ?: 0
+
+    private fun openPanel(col: Int) {
+        val c = if (col == 0 && ui.audioTracks.isEmpty()) 1 else col
+        osd.panel = c
+        osd.panelRow = selectedRow(c)
+        scroll(c, osd.panelRow, animate = false)
+        chime()
+    }
+
+    private fun panelKey(code: Int, col: Int) {
+        when (code) {
+            KeyEvent.KEYCODE_DPAD_UP -> if (osd.panelRow > 0) { osd.panelRow--; chime(); scroll(col, osd.panelRow) }
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (osd.panelRow < rows(col) - 1) { osd.panelRow++; chime(); scroll(col, osd.panelRow) }
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                val other = if (code == KeyEvent.KEYCODE_DPAD_LEFT) 0 else 1
+                if (other != col && rows(other) > 0) {
+                    osd.panel = other
+                    osd.panelRow = selectedRow(other)
+                    scroll(other, osd.panelRow, animate = false)
+                    chime()
+                }
+            }
+        }
+    }
+
+    private fun panelSelect(col: Int) {
+        if (col == 0) ui.audioTracks.getOrNull(osd.panelRow)?.let(vm::selectAudio)
+        else if (osd.panelRow == searchOnlineRow) {
+            vm.openSubtitleSearch()
+            osd.panel = null
+            osd.searchRow = 0
+            scope.launch { searchList.scrollToItem(0) }
+            chime()
+            return
+        } else {
+            val t: SubtitleTrack? = if (osd.panelRow == 0) null else ui.subtitleTracks.getOrNull(osd.panelRow - 1)
+            vm.selectSubtitle(t)
+        }
+        // let the check mark animate, then close
+        scope.launch { delay(320); osd.panel = null; osd.touch() }
+    }
+
+    // ── subtitle search sheet ─────────────────────────────────────────────────────────
+
+    private fun searchKey(code: Int, r: Int) {
+        val n = ui.subSearch?.results?.size ?: 0
+        when (code) {
+            KeyEvent.KEYCODE_DPAD_UP -> if (r > 0) { osd.searchRow = r - 1; chime(); scrollSearch(r - 1) }
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (r < n - 1) { osd.searchRow = r + 1; chime(); scrollSearch(r + 1) }
+        }
+    }
+
+    private fun searchSelect(r: Int) {
+        val s = ui.subSearch ?: return
+        when {
+            s.loading -> Unit
+            s.results.isEmpty() -> if (s.needsKey) closeSearch() else vm.openSubtitleSearch()
+            else -> s.results.getOrNull(r)?.let(vm::downloadSubtitle)
+        }
+    }
+
+    /** Back from the search: to the track sheet, on "Search online…". */
+    private fun closeSearch() {
+        vm.closeSubtitleSearch()
+        osd.searchRow = null
+        osd.panel = 1
+        osd.panelRow = searchOnlineRow
+        scroll(1, osd.panelRow, animate = false)
+        osd.touch()
+    }
+
+    private fun scrollSearch(row: Int) {
+        scope.launch {
+            val first = searchList.firstVisibleItemIndex
+            val visible = 5
+            val target = when {
+                row < first -> row
+                row >= first + visible -> row - visible + 1
+                else -> return@launch
+            }
+            searchList.animateScrollToItem(target)
+        }
+    }
+
+    private fun scroll(col: Int, row: Int, animate: Boolean = true) {
+        val state = if (col == 0) audioList else subList
+        scope.launch {
+            val first = state.firstVisibleItemIndex
+            val visible = 6
+            val target = when {
+                row < first -> row
+                row >= first + visible -> row - visible + 1
+                else -> return@launch
+            }
+            if (animate) state.animateScrollToItem(target) else state.scrollToItem(target)
+        }
+    }
+}

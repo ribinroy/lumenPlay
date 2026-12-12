@@ -39,11 +39,21 @@ import com.ribin.lumenplay.core.playback.ProgressSync
 import com.ribin.lumenplay.core.playback.ReportEvent
 import com.ribin.lumenplay.core.playback.ResumePolicy
 import com.ribin.lumenplay.core.playback.SeekRamp
+import com.ribin.lumenplay.core.playback.SleepOption
+import com.ribin.lumenplay.core.playback.SleepTimer
 import com.ribin.lumenplay.core.playback.StartDecision
 import com.ribin.lumenplay.core.playback.SavedSubtitle
 import com.ribin.lumenplay.core.playback.SubtitleChoice
 import com.ribin.lumenplay.core.playback.SubtitleTrack
+import com.ribin.lumenplay.core.playback.ThemeController
+import com.ribin.lumenplay.core.playback.ThemeOutput
+import com.ribin.lumenplay.core.playback.ThemeSongs
 import com.ribin.lumenplay.core.playback.TrackPicker
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import com.ribin.lumenplay.core.playback.VersionRanking
 import com.ribin.lumenplay.core.plex.PlexParser
 import com.ribin.lumenplay.core.prefs.AudioSettings
@@ -121,6 +131,62 @@ class SharedSpecCasesTest {
             check(fail, "jellyfin/${k.s("name")}", k["expect"], ids(JellyfinParser.externalIds(o)))
         }
     }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun themeMusic() = topic("theme-music") { c, fail ->
+        val k = c.o("constants")
+        fun konst(name: String, v: Number) { if (kotlin.math.abs((k[name]?.jsonPrimitive?.content?.toDouble() ?: Double.NaN) - v.toDouble()) > 1e-6) fail("constants/$name: expected ${k[name]}, got $v") }
+        konst("TARGET_VOLUME", ThemeController.TARGET_VOLUME); konst("SETTLE_MS", ThemeController.SETTLE_MS)
+        konst("HOME_DWELL_MS", ThemeController.HOME_DWELL_MS); konst("FADE_IN_MS", ThemeController.FADE_IN_MS)
+        konst("FADE_OUT_MS", ThemeController.FADE_OUT_MS); konst("FADE_PLAYBACK_MS", ThemeController.FADE_PLAYBACK_MS)
+        konst("LEAVE_GRACE_MS", ThemeController.LEAVE_GRACE_MS); konst("STEP_MS", ThemeController.STEP_MS)
+        konst("CACHE_SIZE", ThemeController.CACHE_SIZE)
+        c.list("key").forEach { e ->
+            val i = item(e.o("item"))
+            val got = ThemeSongs.key(i).replaceFirst(i.server.kind.name, i.server.kind.name.lowercase())
+            check(fail, "key/${e.s("name")}", e["expect"], JsonPrimitive(got))
+        }
+        c.list("plexThemePath").forEach { e -> check(fail, "plexThemePath/${e.s("name")}", e["expect"], ThemeSongs.plexThemePath(e["input"].toString())?.let { JsonPrimitive(it) } ?: JsonNull) }
+        c.list("jellyfinSongId").forEach { e -> check(fail, "jellyfinSongId/${e.s("name")}", e["expect"], ThemeSongs.jellyfinSongId(e["input"].toString())?.let { JsonPrimitive(it) } ?: JsonNull) }
+        c.list("scenarios").forEach { sc -> runTest { themeScenario(sc, fail) } }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun TestScope.themeScenario(sc: JsonObject, fail: (String) -> Unit) {
+        val name = "scenarios/${sc.s("name")}"
+        val items = sc.o("items").mapValues { (_, v) -> item(JsonObject(v.jsonObject + ("server" to JsonPrimitive("plex:p")))) }
+        val themes = sc.o("themes")
+        val started = mutableListOf<String>()
+        var playing = false
+        var lookups = 0
+        val out = object : ThemeOutput {
+            override var volume = 0f
+            override suspend fun start(item: MediaItem, url: String): Boolean { started += url; playing = true; volume = 0f; return true }
+            override fun release() { playing = false }
+        }
+        val ctl = ThemeController(backgroundScope, { i -> lookups++; themes.s(i.id) }, out)
+        sc.list("steps").forEachIndexed { n, st ->
+            st.s("want")?.let { ctl.want(items.getValue(it), st.l("delayMs") ?: ThemeController.SETTLE_MS) }
+            st.s("leave")?.let { ctl.leave(items.getValue(it)) }
+            if (st.containsKey("stopForPlayback")) ctl.stopForPlayback(st.bool("stopForPlayback"))
+            if (st.bool("unblock")) ctl.unblock()
+            st.l("wait")?.let { advanceTimeBy(it); runCurrent() }
+            (st["expect"] as? JsonObject)?.let { e ->
+                val at = "$name step $n"
+                (e["started"] as? JsonArray)?.let { want -> if (want.map { it.jsonPrimitive.content } != started) fail("$at: started $want, got $started") }
+                (e["playing"] as? JsonPrimitive)?.booleanOrNull?.let { if (it != playing) fail("$at: playing $it, got $playing") }
+                e.l("lookups")?.let { if (it.toInt() != lookups) fail("$at: lookups $it, got $lookups") }
+                if (playing) {
+                    val v = out.volume.toDouble()
+                    e.d("volume")?.let { if (kotlin.math.abs(it - v) > 1e-3) fail("$at: volume $it, got $v") }
+                    e.d("volumeBelow")?.let { if (v >= it) fail("$at: volume below $it, got $v") }
+                    e.d("volumeAbove")?.let { if (v <= it) fail("$at: volume above $it, got $v") }
+                }
+            }
+        }
+    }
+
+    private fun JsonObject.d(k: String) = (this[k] as? JsonPrimitive)?.content?.toDoubleOrNull()
 
     @Test fun titleLogo() = topic("title-logo") { c, fail ->
         fun art(a: Artwork?): JsonElement = a?.let { buildJsonObject { put("path", it.path); it.tag?.let { t -> put("tag", t) } } } ?: JsonNull
@@ -215,12 +281,32 @@ class SharedSpecCasesTest {
             val got = SeekRamp.stepMs(k.l("baseMs")!!, k.l("heldMs")!!, k.l("durationMs")!!)
             check(fail, "step/${k.l("baseMs")}/${k.l("heldMs")}/${k.l("durationMs")}", k["expect"], JsonPrimitive(got))
         }
+        c.list("speed").forEach { k ->
+            val got = Math.round(SeekRamp.speed(k.l("baseMs")!!, k.l("heldMs")!!, k.l("durationMs")!!) * 1000.0)
+            check(fail, "speed/${k.l("baseMs")}/${k.l("heldMs")}/${k.l("durationMs")}", k["expectMsPerSec"], JsonPrimitive(got))
+        }
+    }
+
+    @Test fun sleepTimer() = topic("sleep-timer") { c, fail ->
+        c.list("volume").forEach { k ->
+            val got = Math.round(SleepTimer.volume(k.l("remainingMs")) * 1000.0)
+            check(fail, "volume/${k.l("remainingMs")}", k["expectPermille"], JsonPrimitive(got))
+        }
+        c.list("expired").forEach { k ->
+            val option = if (k.bool("atEnd")) SleepOption.END_OF_ITEM else SleepOption.entries.first { it.minutes != null }
+            val got = SleepTimer.expired(option, k.l("remainingMs"))
+            check(fail, "expired/${k.bool("atEnd")}/${k.l("remainingMs")}", k["expect"], JsonPrimitive(got))
+        }
     }
 
     @Test fun serverMarks() = topic("server-marks") { c, fail ->
         c.list("visible").forEach { k ->
             val got = ServerMarks.visible(k.strings("servers").map { ServerKind.valueOf(it.uppercase()) })
             check(fail, "visible/${k.s("name")}", k["expect"], JsonPrimitive(got))
+        }
+        c.list("rowSubtitle").forEach { k ->
+            val got = ServerMarks.rowSubtitle(k.strings("kinds").map { ServerKind.valueOf(it.uppercase()) }, k["named"]!!.jsonPrimitive.booleanOrNull!!)
+            check(fail, "rowSubtitle/${k.s("name")}", k["expect"], JsonPrimitive(got))
         }
     }
 
@@ -243,6 +329,9 @@ class SharedSpecCasesTest {
             check(fail, "initial/$n", k["initial"], JsonPrimitive(SeasonTabs.initial(tabs, item(k.o("item")))))
             check(fail, "show/$n", k["show"], JsonPrimitive(SeasonTabs.show(tabs)))
         }
+        c.list("playTarget").forEach { k ->
+            check(fail, "playTarget/${k.s("name")}", k["expect"], SeasonTabs.playTarget(items(k.a("episodes")))?.let { JsonPrimitive(it.id) } ?: JsonNull)
+        }
     }
 
     @Test fun serverOffline() = topic("server-offline") { c, fail ->
@@ -255,6 +344,27 @@ class SharedSpecCasesTest {
             val online = ServerHealth.online(k.strings("servers").map { SERVERS.getValue(it) }, off(k))
             check(fail, "marks/${k.s("name")}", k["expect"], JsonPrimitive(ServerMarks.visible(online.map { it.kind })))
         }
+        val server = SERVERS.getValue("plex:p")
+        c.list("strikes").forEach { k ->
+            val h = ServerHealth()
+            k.strings("events").forEach { e ->
+                when (e) {
+                    "ok" -> h.reachable(server)
+                    "timeout" -> h.failed(server, null)
+                    "reset" -> h.failed(server, java.net.SocketException("Connection reset"))
+                    "refused" -> h.failed(server, java.net.ConnectException("Failed to connect"))
+                    "dns" -> h.failed(server, java.net.UnknownHostException("nas.local"))
+                    "http" -> h.failed(server, com.ribin.lumenplay.core.net.HttpStatusException(500, "boom"))
+                    else -> fail("strikes/${k.s("name")}: unknown event $e")
+                }
+            }
+            check(fail, "strikes/${k.s("name")}", k["expect"], JsonPrimitive(h.isOffline(server)))
+        }
+        val t = c.o("timeouts")
+        check(fail, "timeouts/checkMs", t["checkMs"], JsonPrimitive(ServerHealth.CHECK_TIMEOUT_MS))
+        check(fail, "timeouts/probeMs", t["probeMs"], JsonPrimitive(ServerHealth.PROBE_TIMEOUT_MS))
+        check(fail, "timeouts/probeEveryMs", t["probeEveryMs"], JsonPrimitive(ServerHealth.PROBE_EVERY_MS))
+        check(fail, "timeouts/homeCallMs", t["homeCallMs"], JsonPrimitive(ServerHealth.HOME_CALL_TIMEOUT_MS))
     }
 
     @Test fun similar() = topic("similar") { c, fail ->
@@ -574,7 +684,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline")
+        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "theme-music")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),

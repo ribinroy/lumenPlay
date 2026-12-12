@@ -20,7 +20,7 @@ import {
   awaitNewServerSubtitle, codecLabel, loadCues, newServerSubtitle, parseRemoteSubtitles, rankRemoteSubtitles, searchSubtitles,
   serverTrackLabel, ServerSubtitlesError, textUrl,
 } from "../src/serverSubtitles";
-import { rememberChoice } from "../src/savedSubtitles";
+import { rememberChoice, savedChoice } from "../src/savedSubtitles";
 import { parseAss, parseSubtitleText } from "../src/subtitleText";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -34,8 +34,8 @@ const srt = "1\n00:00:01,000 --> 00:00:04,000\nHello <i>there</i>\n\n2\n00:00:05
 
 describe("server subtitle URLs (Android JellyfinStreams.subtitle / PlexStreams.externalSubtitle)", () => {
   it("Jellyfin / Emby: any text stream, inside the file or next to it, as WebVTT; pictures: none", () => {
-    expect(textUrl(jf, jfMovie, { id: "3", codec: "subrip" })).toBe("http://jf:8096/Videos/m1/src1/Subtitles/3/0/Stream.vtt?api_key=tok");
-    expect(textUrl(jf, jfMovie, { id: "4", codec: "ass", external: true })).toBe("http://jf:8096/Videos/m1/src1/Subtitles/4/0/Stream.vtt?api_key=tok");
+    expect(textUrl(jf, jfMovie, { id: "3", codec: "subrip" })).toBe("http://jf:8096/Videos/m1/src1/Subtitles/3/0/Stream.vtt");
+    expect(textUrl(jf, jfMovie, { id: "4", codec: "ass", external: true })).toBe("http://jf:8096/Videos/m1/src1/Subtitles/4/0/Stream.vtt");
     expect(textUrl(jf, { ...jfMovie, mediaSourceId: undefined }, { id: "3", codec: "srt" })).toContain("/Videos/m1/m1/Subtitles/3/0/");
     expect(textUrl(jf, jfMovie, { id: "5", codec: "pgssub" })).toBeNull();
     expect(textUrl(jf, jfMovie, { id: "6", codec: "dvd_subtitle" })).toBeNull();
@@ -215,7 +215,7 @@ describe("the player on the TV (<video>): the file's subtitles from the server",
     await wait(10);
     t.video.dispatchEvent(new Event("playing"));
     await wait(10);
-    expect(t.fetched).toEqual(["http://jf:8096/Videos/m1/src1/Subtitles/2/0/Stream.vtt?api_key=tok"]);
+    expect(t.fetched).toEqual(["http://jf:8096/Videos/m1/src1/Subtitles/2/0/Stream.vtt"]);
     t.at(2);
     expect(t.root.querySelector(".sub-cues")!.textContent).toBe("Hello there");
     t.at(4.5);
@@ -250,6 +250,25 @@ describe("the player on the TV (<video>): the file's subtitles from the server",
     expect(t.video.getAttribute("src")).toBe("http://jf:8096/direct");
     expect(log).toEqual(["hls burn=3"]);
     t.app.pop();
+  });
+
+  it("a picture subtitle with conversion off: a notice, nothing applied, nothing remembered (B6)", async () => {
+    localStorage.clear();
+    const subs: ServerSubtitle[] = [{ id: "3", codec: "pgssub", language: "ger" }];
+    const { api, log } = fakeServer("jellyfin", null, jf);
+    const t = mount({ ...jfMovie, media: { subtitles: subs } }, api, (s) => withPref(withPref(s, P.SUB_MODE, "off"), P.TRANSCODE, false) as never);
+    await wait(10);
+    t.video.dispatchEvent(new Event("playing"));
+    t.app.dispatch("ok", false);
+    for (let i = 0; i < 3; i++) t.app.dispatch("right", false); // Play → ⏩ → Audio → Subtitles
+    t.app.dispatch("ok", false); // the sheet, on "Off"
+    t.app.dispatch("down", false);
+    t.app.dispatch("ok", false); // German (PGS): needs the conversion, which is off
+    expect(log).toEqual([]);
+    expect(t.root.querySelector(".p-notice")!.textContent).toContain("off in Settings");
+    expect(savedChoice(jfMovie.key, "src1")).toBeNull();
+    t.app.pop();
+    localStorage.clear(); // (conversion back on for the next tests)
   });
 
   it("Plex from a listing: the stream list is fetched first; a forced subtitle inside the file is burned in", async () => {
@@ -296,7 +315,7 @@ describe("the player on the TV (<video>): the file's subtitles from the server",
       t.video.dispatchEvent(new Event("playing"));
       await wait(10);
       expect(log).toEqual([]);
-      expect(t.fetched).toEqual(["http://jf:8096/Videos/m1/src1/Subtitles/2/0/Stream.vtt?api_key=tok"]);
+      expect(t.fetched).toEqual(["http://jf:8096/Videos/m1/src1/Subtitles/2/0/Stream.vtt"]);
       expect(t.root.querySelector(".pchip[data-slot=subs] .pc-label")!.textContent).toBe("English");
       t.app.pop();
     });
@@ -333,7 +352,7 @@ describe("the player on the TV (<video>): the file's subtitles from the server",
       expect(t.fetched).toEqual([]);
       release();
       await wait(10);
-      expect(t.fetched).toEqual(["http://jf:8096/Videos/m1/src1/Subtitles/5/0/Stream.vtt?api_key=tok"]);
+      expect(t.fetched).toEqual(["http://jf:8096/Videos/m1/src1/Subtitles/5/0/Stream.vtt"]);
       t.app.dispatch("ok", false);
       for (let i = 0; i < 3; i++) t.app.dispatch("right", false); // Play → ⏩ → Audio → Subtitles
       t.app.dispatch("ok", false);
@@ -410,17 +429,22 @@ describe("server subtitle search (Jellyfin / Emby RemoteSearch)", () => {
   });
 
   it("the item's streams now, and a stream's file (the one server-subtitle loader: textUrl + loadCues)", async () => {
-    vi.stubGlobal("fetch", async (url: string) => {
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
       if (url.indexOf("/Users/u1/Items/item-9") >= 0) return reply({ MediaSources: [{ Id: "other", MediaStreams: [] }, { Id: "src-1", MediaStreams: [{ Type: "Subtitle", Index: 4, Codec: "SRT", Language: "eng", IsExternal: true, Title: "Eng" }] }] });
-      if (url === "http://192.168.0.20:8096/Videos/item-9/src-1/Subtitles/4/0/Stream.vtt?api_key=SECRET") return new Response("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHi\n", { status: 200 });
+      if (url === "http://192.168.0.20:8096/Videos/item-9/src-1/Subtitles/4/0/Stream.vtt") {
+        // the token travels as a header, never in the subtitle URL
+        expect((init!.headers as Record<string, string>)["X-Emby-Token"]).toBe("SECRET");
+        return new Response("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHi\n", { status: 200 });
+      }
       return reply({}, 404);
     });
     const api = new JellyfinApi(cfg, clientId);
     const subs = await api.subtitleStreams(item);
     expect(subs).toEqual([{ id: "4", codec: "srt", language: "eng", title: "Eng", isForced: false, isDefault: false, isHearingImpaired: false, external: true }]);
     const url = textUrl(api, item, subs[0]);
-    expect(url).toBe("http://192.168.0.20:8096/Videos/item-9/src-1/Subtitles/4/0/Stream.vtt?api_key=SECRET");
-    expect((await loadCues(url!))[0].text).toBe("Hi");
+    expect(url).toBe("http://192.168.0.20:8096/Videos/item-9/src-1/Subtitles/4/0/Stream.vtt");
+    expect(url).not.toContain("SECRET");
+    expect((await loadCues(url!, undefined, api.subtitleHeaders()))[0].text).toBe("Hi");
   });
 });
 

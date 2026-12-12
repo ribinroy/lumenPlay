@@ -10,7 +10,6 @@ import androidx.lifecycle.viewModelScope
 import com.ribin.lumenplay.BuildConfig
 import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.library.LibrarySource
-import com.ribin.lumenplay.core.library.PersonResult
 import com.ribin.lumenplay.core.library.SearchGroups
 import com.ribin.lumenplay.core.library.SearchRepository
 import com.ribin.lumenplay.core.delete.DeleteEdit
@@ -36,9 +35,6 @@ data class SearchUiState(
     /** Results for [SearchGroups.query] (may lag [query] by the debounce). */
     val results: SearchGroups = SearchGroups(),
     val searching: Boolean = false,
-    /** A person picked from the results: their titles replace the groups until Back. */
-    val person: PersonResult? = null,
-    val personResults: SearchGroups? = null,
     val recent: List<String> = emptyList(),
     val users: List<HeaderUser> = emptyList(),
     /** Which servers can take writes (card menu "Mark as watched"), by server key. */
@@ -65,7 +61,6 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
 
     private var sources: List<LibrarySource>? = null
     private var job: Job? = null
-    private var personJob: Job? = null
     private val cache = LruCache<String, SearchGroups>(24)
 
     init {
@@ -85,7 +80,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             graph.watched.changes.collect { c ->
                 _state.update {
-                    it.copy(results = WatchedEdit.apply(c, it.results), personResults = it.personResults?.let { g -> WatchedEdit.apply(c, g) })
+                    it.copy(results = WatchedEdit.apply(c, it.results))
                 }
                 cache.snapshot().forEach { (k, v) -> val u = WatchedEdit.apply(c, v); if (u !== v) cache.put(k, u) }
             }
@@ -94,7 +89,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             graph.mediaDeletes.changes.collect { d ->
                 _state.update {
-                    it.copy(results = DeleteEdit.apply(d, it.results), personResults = it.personResults?.let { g -> DeleteEdit.apply(d, g) })
+                    it.copy(results = DeleteEdit.apply(d, it.results))
                 }
                 cache.snapshot().forEach { (k, v) -> val u = DeleteEdit.apply(d, v); if (u !== v) cache.put(k, u) }
             }
@@ -119,8 +114,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     fun setQuery(raw: String) {
         val q = raw.take(MAX_LEN)
         if (q == _state.value.query) return
-        _state.update { it.copy(query = q, person = null, personResults = null) }
-        personJob?.cancel()
+        _state.update { it.copy(query = q) }
         val norm = q.trim()
         if (norm.length < MIN_LEN) {
             job?.cancel()
@@ -149,21 +143,6 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             if (groups.failedServers.isEmpty()) cache.put(q.lowercase(), groups)
             if (_state.value.query.trim() == q) _state.update { it.copy(results = groups, searching = false) }
         }
-    }
-
-    fun openPerson(p: PersonResult) {
-        _state.update { it.copy(person = p, personResults = null) }
-        personJob?.cancel()
-        personJob = viewModelScope.launch {
-            val src = sources ?: return@launch
-            val groups = withContext(Dispatchers.Default) { repo.filmography(src, p) }
-            if (_state.value.person?.key == p.key) _state.update { it.copy(personResults = groups) }
-        }
-    }
-
-    fun closePerson() {
-        personJob?.cancel()
-        _state.update { it.copy(person = null, personResults = null) }
     }
 
     /** The current query led somewhere (a title / person was opened): remember it. */

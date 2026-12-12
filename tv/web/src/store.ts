@@ -3,7 +3,7 @@
  * sit in localStorage of the app's own origin (the packaged app; nothing else can read it).
  */
 import { invalidateServerMarks } from "./serverMarks";
-import type { ServerKind } from "./model";
+import { serverKey, type ServerKind } from "./model";
 
 export interface PlexConfig {
   kind: "plex"; baseUrl: string; token: string; machineId: string; serverName: string; userName: string;
@@ -13,6 +13,9 @@ export interface PlexConfig {
 export interface JellyfinLikeConfig { kind: "jellyfin" | "emby"; baseUrl: string; token: string; userId: string; serverId: string; serverName: string; userName: string }
 export type ServerConfig = PlexConfig | JellyfinLikeConfig;
 
+/** A signed-in server's [serverKey] ("kind:id": Plex machine id, Jellyfin / Emby server id). */
+export function configKey(c: ServerConfig): string { return serverKey(c.kind, c.kind === "plex" ? c.machineId : c.serverId); }
+
 export interface Settings {
   /** Report progress / watched back to Plex, Jellyfin and Emby (Settings → Sync progress). */
   syncProgress: boolean;
@@ -20,6 +23,8 @@ export interface Settings {
   cardSize?: string;
   /** Settings → every other preference, by its Android key (prefs.ts). */
   prefs?: Record<string, unknown>;
+  /** The [prefs] schema (absent = 1; prefs.ts migratePrefs brings it up to PREFS_SCHEMA once). */
+  prefsSchema?: number;
   /** Servers whose "Show in LumenPlay" is off: still signed in, nothing is loaded or shown. */
   hidden?: ServerKind[];
   /** Servers whose Settings → Servers "Use favorites" is off (default on): favorites aren't read from or written to them. */

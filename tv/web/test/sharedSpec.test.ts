@@ -5,11 +5,13 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { jellyfinSongId, plexThemePath, themeKey } from "../src/api/themeSongs";
+import { CACHE_SIZE, FADE_IN_MS, FADE_OUT_MS, FADE_PLAYBACK_MS, HOME_DWELL_MS, LEAVE_GRACE_MS, SETTLE_MS, STEP_MS, TARGET_VOLUME, ThemeMusic } from "../src/themeMusic";
 import { LibraryPager, listStream } from "../src/browse";
 import { dedupe, mergeByRelease, mergeContinue, mergeInOrder, mergeRecent, mergeUpNext, ROW_LIMIT } from "../src/library";
-import type { MediaInfo, MediaItem, MediaType, ServerKind } from "../src/model";
-import { finished, pickVersion, plexState, resumable, seekStepMs, startDecision, stopState, versionScore } from "../src/policies";
+import { rowSubtitle, type MediaInfo, type MediaItem, type MediaType, type ServerKind } from "../src/model";
+import { finished, pickVersion, plexState, resumable, seekStepMs, seekSpeed, sleepExpired, sleepVolume, startDecision, stopState, versionScore } from "../src/policies";
 import type { ResumeMode } from "../src/prefs";
 import { externalIds, jellyfinProviderIds, plexGuidIds } from "../src/providerIds";
 import { mergeTitles, normalizeTitle, sameTitle, titleYearKey } from "../src/titleIdentity";
@@ -20,9 +22,10 @@ import { parsePlexMatches } from "../src/api/plexMatch";
 import { parseRemoteSearch } from "../src/api/jellyfinMatch";
 import { matchLead, matchSummary, matchTargets, pickCandidate, planMatch, type PlanStep } from "../src/matchPlan";
 import { serverMarksVisible } from "../src/serverMarks";
-import { onlineItems } from "../src/serverOffline";
+import { CHECK_TIMEOUT_MS, failed, HOME_CALL_TIMEOUT_MS, isServerOffline, onlineItems, PROBE_EVERY_MS, PROBE_TIMEOUT_MS, reachable, resetOffline } from "../src/serverOffline";
+import { HttpError, NetworkError } from "../src/http";
 import { shelfOrder, shelfSeasonLabels, SHELF_MAX_CARDS } from "../src/episodeShelf";
-import { initialTab, seasonTabs, showTabs } from "../src/seasonTabs";
+import { initialTab, playTarget, seasonTabs, showTabs } from "../src/seasonTabs";
 import { buildSimilar, SIMILAR_LIMIT } from "../src/similar";
 import { FavoritesBook, failureMessage, plexRatingKey, targets } from "../src/favorites";
 import { copyLabel, deleteAccess, deleteMessage, deleteName, deleteReason, deleteSummary, deleteTotal, jellyfinDeleteAccess, mayOfferDelete, planDelete, plexAllowsDeletion, withoutDeleted, type DeleteAccess, type DeleteCopy } from "../src/deletePlan";
@@ -32,7 +35,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["delete", "episode-shelf", "favorites", "home-rows", "progress-sync", "provider-ids", "resume", "season-tabs", "seek-ramp", "server-marks", "server-offline", "similar", "title-identity", "title-logo", "title-normalisation", "tracks", "version-ranking"];
+const TOPICS = ["delete", "episode-shelf", "favorites", "home-rows", "progress-sync", "provider-ids", "resume", "season-tabs", "seek-ramp", "server-marks", "server-offline", "similar", "sleep-timer", "theme-music", "title-identity", "title-logo", "title-normalisation", "tracks", "version-ranking"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -103,6 +106,55 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     for (const k of c.upNext) it(`upNext: ${k.name}`, () => {
       const cw = k.cwPerServer ? mergeContinue(perServer(k.cwPerServer)) : [];
       expect(groups(mergeUpNext(perServer(k.perServer), cw, limitOf(k)))).toEqual(k.expect);
+    });
+  });
+
+  describe("theme-music", () => {
+    const c = load("theme-music");
+    it("constants", () => expect({ TARGET_VOLUME, SETTLE_MS, HOME_DWELL_MS, FADE_IN_MS, FADE_OUT_MS, FADE_PLAYBACK_MS, LEAVE_GRACE_MS, STEP_MS, CACHE_SIZE }).toEqual(c.constants));
+    for (const k of c.key) it(`key: ${k.name}`, () => expect(themeKey(item(k.item))).toBe(k.expect));
+    for (const k of c.plexThemePath) it(`plexThemePath: ${k.name}`, () => expect(plexThemePath(k.input)).toBe(k.expect));
+    for (const k of c.jellyfinSongId) it(`jellyfinSongId: ${k.name}`, () => expect(jellyfinSongId(k.input)).toBe(k.expect));
+    for (const sc of c.scenarios) it(`scenario: ${sc.name}`, async () => {
+      vi.useFakeTimers();
+      try {
+        const started: string[] = [];
+        const audio = {
+          volume: 1, loop: true, preload: "", attrs: {} as Record<string, string>,
+          set src(v: string) { this.attrs.src = v; }, get src(): string { return this.attrs.src ?? ""; },
+          getAttribute(k: string): string | null { return k in this.attrs ? this.attrs[k] : null; },
+          removeAttribute(k: string): void { delete this.attrs[k]; },
+          play(): Promise<void> { started.push(this.attrs.src); return Promise.resolve(); },
+          pause(): void { /* */ }, load(): void { /* */ }, addEventListener(): void { /* */ },
+        };
+        let lookups = 0;
+        const m = new ThemeMusic({
+          resolve: (i: MediaItem) => { lookups++; return Promise.resolve(sc.themes[i.id] ?? null); },
+          audio: () => audio as unknown as HTMLAudioElement,
+        });
+        m.gesture(); // the browser's autoplay rule: a key came first (as on a TV)
+        const items: Record<string, MediaItem> = {};
+        for (const n of Object.keys(sc.items)) items[n] = item({ ...sc.items[n], server: "plex:p" });
+        for (const [n, st] of (sc.steps as J[]).entries()) {
+          if (st.want) m.want(items[st.want], st.delayMs ?? SETTLE_MS);
+          if (st.leave) m.leave(items[st.leave]);
+          if ("stopForPlayback" in st) m.stopForPlayback(!!st.stopForPlayback);
+          if (st.unblock) m.unblock();
+          if (st.wait) await vi.advanceTimersByTimeAsync(st.wait);
+          const e = st.expect;
+          if (!e) continue;
+          const at = `step ${n}`;
+          const s = m.state;
+          if (e.started) expect(started, at).toEqual(e.started);
+          if (e.playing != null) expect(s.playing, at).toBe(e.playing);
+          if (e.lookups != null) expect(lookups, at).toBe(e.lookups);
+          if (s.playing) {
+            if (e.volume != null) expect(Math.abs(s.volume - e.volume), at).toBeLessThan(1e-3);
+            if (e.volumeBelow != null) expect(s.volume, at).toBeLessThan(e.volumeBelow);
+            if (e.volumeAbove != null) expect(s.volume, at).toBeGreaterThan(e.volumeAbove);
+          }
+        }
+      } finally { vi.useRealTimers(); }
     });
   });
 
@@ -186,16 +238,28 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
       expect(initialTab(tabs, item(k.item))).toBe(k.initial);
       expect(showTabs(tabs)).toBe(k.show);
     });
+    for (const k of c.playTarget) it(`playTarget: ${k.name}`, () => {
+      const t = playTarget(items(k.episodes));
+      expect(t ? t.id : null).toBe(k.expect);
+    });
   });
 
   describe("seek-ramp", () => {
     const c = load("seek-ramp");
     for (const k of c.step) it(`step ${k.baseMs} held ${k.heldMs} of ${k.durationMs}`, () => expect(seekStepMs(k.baseMs, k.heldMs, k.durationMs)).toBe(k.expect));
+    for (const k of c.speed) it(`speed ${k.baseMs} held ${k.heldMs} of ${k.durationMs}`, () => expect(Math.round(seekSpeed(k.baseMs, k.heldMs, k.durationMs) * 1000)).toBe(k.expectMsPerSec));
+  });
+
+  describe("sleep-timer", () => {
+    const c = load("sleep-timer");
+    for (const k of c.volume) it(`volume ${k.remainingMs}`, () => expect(Math.round(sleepVolume(k.remainingMs) * 1000)).toBe(k.expectPermille));
+    for (const k of c.expired) it(`expired ${k.atEnd} ${k.remainingMs}`, () => expect(sleepExpired(k.atEnd, k.remainingMs)).toBe(k.expect));
   });
 
   describe("server-marks", () => {
     const c = load("server-marks");
     for (const k of c.visible) it(`visible ${k.name}`, () => expect(serverMarksVisible(k.servers)).toBe(k.expect));
+    for (const k of c.rowSubtitle) it(`rowSubtitle ${k.name}`, () => expect(rowSubtitle(k.kinds, k.named) ?? null).toBe(k.expect));
   });
 
   describe("server-offline", () => {
@@ -209,6 +273,24 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     for (const k of c.marks) it(`marks: ${k.name}`, () => {
       const off = kinds(k.offline);
       expect(serverMarksVisible(kinds(k.servers).filter((s) => off.indexOf(s) < 0))).toBe(k.expect);
+    });
+    // (the web can't tell refused from an unknown host: both are fetch failing to connect)
+    const event: Record<string, () => unknown> = {
+      timeout: () => new HttpError(0, "timeout"), reset: () => new NetworkError("read", "network error"),
+      refused: () => new NetworkError("connect", "Failed to fetch"), dns: () => new NetworkError("connect", "Failed to fetch"),
+      http: () => new HttpError(500, "HTTP 500"),
+    };
+    for (const k of c.strikes) it(`strikes: ${k.name}`, () => {
+      resetOffline();
+      for (const e of k.events as string[]) {
+        if (e === "ok") reachable("plex:p");
+        else failed("plex:p", event[e]());
+      }
+      expect(isServerOffline("plex:p")).toBe(k.expect);
+      resetOffline();
+    });
+    it("timeouts", () => {
+      expect({ checkMs: CHECK_TIMEOUT_MS, probeMs: PROBE_TIMEOUT_MS, probeEveryMs: PROBE_EVERY_MS, homeCallMs: HOME_CALL_TIMEOUT_MS }).toEqual(c.timeouts);
     });
   });
 
