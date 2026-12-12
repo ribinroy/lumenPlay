@@ -3,7 +3,7 @@
  * Pure helpers, unit-tested; screens call them only behind `BROWSER_BUILD`, so TV bundles drop them.
  *
  *   (no hash)                      Home
- *   #/movies · #/shows · #/search  the top-nav tabs
+ *   #/movies · #/shows · #/favorites · #/search  the top-nav tabs
  *   #/settings · #/settings/<sec>  Settings (at a section)
  *   #/movie/<kind>/<id>            Details of a movie (also show · episode · season · title)
  *   #/collection/<kind>/<id>       a collection
@@ -17,7 +17,7 @@ import type { MediaItem, ServerKind } from "./model";
 
 export type Route =
   | { name: "home" }
-  | { name: "movies" | "shows" | "search" }
+  | { name: "movies" | "shows" | "favorites" | "search" }
   | { name: "settings"; section?: string }
   | { name: "title" | "collection" | "play"; type: string; kind: ServerKind; id: string };
 
@@ -30,7 +30,7 @@ export function parseRoute(hash: string): Route | null {
   if (!path) return { name: "home" };
   const parts = path.split("/").map((p) => { try { return decodeURIComponent(p); } catch { return p; } });
   const [head] = parts;
-  if ((head === "movies" || head === "shows" || head === "search") && parts.length === 1) return { name: head };
+  if ((head === "movies" || head === "shows" || head === "favorites" || head === "search") && parts.length === 1) return { name: head };
   if (head === "settings" && parts.length <= 2) return parts[1] ? { name: "settings", section: parts[1] } : { name: "settings" };
   if (parts.length === 3 && KINDS.indexOf(parts[1] as ServerKind) >= 0 && parts[2]) {
     const kind = parts[1] as ServerKind, id = parts[2];
@@ -45,7 +45,7 @@ export function parseRoute(hash: string): Route | null {
 export function formatRoute(r: Route): string {
   switch (r.name) {
     case "home": return "";
-    case "movies": case "shows": case "search": return r.name;
+    case "movies": case "shows": case "favorites": case "search": return r.name;
     case "settings": return r.section ? `settings/${enc(r.section)}` : "settings";
     case "play": return `play/${r.kind}/${enc(r.id)}`;
     case "collection": return `collection/${r.kind}/${enc(r.id)}`;

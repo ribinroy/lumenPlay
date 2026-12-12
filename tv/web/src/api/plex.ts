@@ -242,7 +242,10 @@ export class PlexApi implements MediaServerApi {
   /** The plex.tv account token (Watchlist): the sign-in's account token, else the server token. */
   get accountToken(): string { return this.cfg.accountToken || this.cfg.token; }
 
-  /** The signed-in account's Plex Watchlist (discover.provider.plex.tv, one GET; nothing is ever added or removed). */
+  /**
+   * The signed-in account's Plex Watchlist (discover.provider.plex.tv, one GET). Written only by
+   * the ♡ toggle ([setWatchlisted]): Plex has no server-side favorite, the Watchlist stands in.
+   */
   async watchlist(size = 60): Promise<WatchlistEntry[]> {
     const url = `${DISCOVER}/library/sections/watchlist/all${qs({ includeGuids: 1, "X-Plex-Container-Start": 0, "X-Plex-Container-Size": Math.max(1, Math.min(200, size)) })}`;
     return parseWatchlist(await json(url, { headers: plexHeaders(this.id, this.accountToken) }));
@@ -350,6 +353,31 @@ export class PlexApi implements MediaServerApi {
       this.scrobbled[item.id] = true;
       await this.setPlayed(item.id, true, keepalive).catch((e) => { delete this.scrobbled[item.id]; warn("scrobble", e); });
     }
+  }
+
+  /**
+   * The ♡ toggle on Plex: PUT {discover}/actions/addToWatchlist (removeFromWatchlist)?ratingKey=…
+   * with the plex.tv account token in the header; [ratingKey] = the last segment of the title's
+   * `plex://` GUID (favorites.ts plexRatingKey). Only while "Use favorites" is on.
+   */
+  async setWatchlisted(ratingKey: string, on: boolean): Promise<void> {
+    const res = await request(`${DISCOVER}/actions/${on ? "addToWatchlist" : "removeFromWatchlist"}${qs({ ratingKey })}`,
+      { method: "PUT", headers: plexHeaders(this.id, this.accountToken) });
+    if (!res.ok) throw new HttpError(res.status, `HTTP ${res.status}`);
+  }
+
+  /** The Watchlist titles this server has (by `plex://` GUID), Watchlist order: Plex's favorites. */
+  async favorites(size = 200): Promise<MediaItem[]> {
+    const entries = await this.watchlist(size);
+    const guids = entries.map((e) => e.guid).filter((g, i, a): g is string => !!g && a.indexOf(g) === i);
+    const local: MediaItem[] = [];
+    for (let i = 0; i < guids.length; i += 20) local.push(...await this.byGuids(guids.slice(i, i + 20)));
+    const out: MediaItem[] = [];
+    for (const g of guids) {
+      const hit = local.filter((m) => m.plexGuid === g && (m.type === "movie" || m.type === "show"))[0];
+      if (hit && !out.some((o) => o.key === hit.key)) out.push(hit);
+    }
+    return out;
   }
 
   /** Mark watched / unwatched (card menu, a finished stop): GET /:/scrobble or /:/unscrobble (a show covers its episodes). */
@@ -474,6 +502,7 @@ export function parseMetadata(m: Record<string, unknown>, cfg: Pick<PlexConfig, 
     childCount: type === "collection" && m.childCount != null ? Number(m.childCount) : undefined,
     score: Number(m.audienceRating ?? m.rating ?? 0) > 0 ? Number(m.audienceRating ?? m.rating) : undefined,
     sortTitle: (m.titleSort as string | undefined) || undefined,
+    plexGuid: !isSeason && typeof m.guid === "string" && m.guid.indexOf("plex://") === 0 ? m.guid : undefined,
     partKey: (part?.key as string | undefined) ?? undefined,
     media: media ? {
       resolution: media.videoResolution ? (/^4k$/i.test(String(media.videoResolution)) ? "4K" : /^\d+$/.test(String(media.videoResolution)) ? `${media.videoResolution}p` : String(media.videoResolution).toUpperCase()) : undefined,

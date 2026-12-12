@@ -111,7 +111,9 @@ class CollectionRowsTest {
         val byKey = resolved.associateBy { it.key }
         assertEquals(false, byKey[HomeRowKeys.COLLECTIONS]?.enabled)
         assertEquals(false, byKey[HomeRowKeys.WATCHLIST]?.enabled)
-        assertNull(byKey[HomeRowKeys.FAVOURITES]) // no Jellyfin server
+        // favorites come from every server (Plex: its Watchlist titles), off until added
+        assertEquals(false, byKey[HomeRowKeys.FAVOURITES]?.enabled)
+        assertNull(HomeRowsConfig().resolve(emptyList()).firstOrNull { it.key == HomeRowKeys.FAVOURITES })
         assertFalse(HomeRowKeys.COLLECTIONS in HomeRowsConfig().enabledKeys(plexOnly))
         // once enabled + stored, a row survives a load that hasn't seen libraries yet
         val stored = HomeRowsConfig(listOf(RowSetting(HomeRowKeys.WATCHLIST, true)))
@@ -176,7 +178,8 @@ class CollectionRowsRepositoryTest {
         assertEquals(listOf("c1", "b1"), snap.rows[0].items.single().versions.map { it.id })
         assertEquals("Watchlist", snap.rows[1].title)
         assertEquals(listOf("p42", "j42"), snap.rows[1].items.single().versions.map { it.id })
-        assertEquals("Favourites", snap.rows[2].title)
+        assertEquals("Favorites", snap.rows[2].title)
+        assertEquals("Jellyfin", snap.rows[2].subtitle)
         assertEquals("match:1", p.calls.first { it.startsWith("match") })
     }
 

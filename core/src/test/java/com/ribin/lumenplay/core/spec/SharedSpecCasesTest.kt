@@ -15,6 +15,8 @@ import com.ribin.lumenplay.core.identify.MatchQueryParser
 import com.ribin.lumenplay.core.identify.PlanStep
 import com.ribin.lumenplay.core.identify.PlexMatchParser
 import com.ribin.lumenplay.core.identify.ServerResult
+import com.ribin.lumenplay.core.favorites.FavoritesBook
+import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import com.ribin.lumenplay.core.jellyfin.JellyfinParser
 import com.ribin.lumenplay.core.library.HomeRowsBuilder
 import com.ribin.lumenplay.core.library.MergedTitle
@@ -372,6 +374,38 @@ class SharedSpecCasesTest {
         }
     }
 
+    @Test fun favorites() = topic("favorites") { c, fail ->
+        fun book(a: JsonArray) = items(a).fold(FavoritesBook.EMPTY) { b, i -> b.withServer(i.server, b.items.filter { it.server == i.server } + i) }
+        c.list("ratingKey").forEach { k ->
+            check(fail, "ratingKey/${k.s("guid")}", k["expect"], FavoritesPlan.plexRatingKey(k.s("guid"))?.let { JsonPrimitive(it) } ?: JsonNull)
+        }
+        c.list("targets").forEach { k ->
+            val participating = k.strings("participating").map { FavoritesPlan.serverKey(SERVERS.getValue(it)) }.toSet()
+            val got = FavoritesPlan.targets(items(k.a("copies")), participating).map { t ->
+                buildJsonObject {
+                    put("ref", t.item.id)
+                    put("server", serverKey(t.item.server))
+                    t.skip?.let { put("skip", it.wire) }
+                }
+            }
+            check(fail, "targets/${k.s("name")}", k["expect"], JsonArray(got))
+        }
+        c.list("favorite").forEach { k ->
+            check(fail, "favorite/${k.s("name")}", k["expect"], JsonPrimitive(book(k.a("book")).isFavorite(item(k.o("item")))))
+        }
+        c.list("toggle").forEach { k ->
+            val b = k.list("steps").fold(book(k.a("book"))) { b, st -> b.set(item(st.o("item")), st.bool("on")) }
+            check(fail, "toggle/${k.s("name")}", k["expect"], JsonArray(b.items.map { "${serverKey(it.server)}/${it.id}" }.sorted().map { JsonPrimitive(it) }))
+        }
+        c.list("titles").forEach { k ->
+            check(fail, "titles/${k.s("name")}", k["expect"], groups(book(k.a("book")).titles()))
+        }
+        c.list("message").forEach { k ->
+            val kinds = k.strings("failed").map { ServerKind.valueOf(it.uppercase()) }
+            check(fail, "message/${k.strings("failed")}", k["expect"], FavoritesPlan.failureMessage(kinds)?.let { JsonPrimitive(it) } ?: JsonNull)
+        }
+    }
+
     private fun reasonOf(wire: String) = DeleteReason.entries.first { it.wire == wire }
 
     private fun accessOf(o: JsonObject): DeleteAccess = when (o.s("access")) {
@@ -468,6 +502,8 @@ class SharedSpecCasesTest {
             seasonNumber = o.l("season")?.toInt(),
             episodeNumber = o.l("episode")?.toInt(),
             durationMs = o.l("durationMs"),
+            plexGuid = o.s("plexGuid"),
+            sortTitle = o.s("sortTitle"),
         )
     }
 
@@ -502,7 +538,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar")
+        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),

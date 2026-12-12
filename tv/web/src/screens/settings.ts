@@ -22,7 +22,9 @@ import {
   cardLookOf, get, getBool, getStr, isLanUrl, labelOf, resetSettings, setCardLook, setClockFormat, withPref, type Item, type Pref,
 } from "../prefs";
 import { checkServer, type Health } from "../serverHealth";
-import type { ServerConfig, Settings } from "../store";
+import { favoritesOn, withFavorites, type ServerConfig, type Settings } from "../store";
+import { switchSummary } from "../favorites";
+import { favoritesChanged } from "../favoritesStore";
 import { checkForUpdate, describe, type UpdateState } from "../update";
 import { headerLogo } from "../ui/chrome";
 import { append, h, logoMark, markTile, serverGlyph } from "../ui/dom";
@@ -530,9 +532,20 @@ export function settingsScreen(app: App, initial?: string): Screen {
       if (!canToggle) return;
       const cur = settings().hidden ?? [];
       save({ ...settings(), hidden: shown ? cur.concat(k) : cur.filter((x) => x !== k) });
+      favoritesChanged(app);
       render(0, "show", true);
     });
     card.appendChild(show);
+    // "Use favorites" (default on): off = favorites are neither read from nor written to this server
+    const favOn = favoritesOn(settings(), k);
+    const favs = glass("favs", "srv-show srv-favs");
+    favs.append(rowText("Use favorites", switchSummary(k, favOn), true), toggle(favOn, true));
+    handlers.set(favs, () => {
+      save(withFavorites(settings(), k, !favOn));
+      favoritesChanged(app);
+      render(0, "favs", true);
+    });
+    card.appendChild(favs);
     card.appendChild(h("div", { class: "srv-note2", text: sync ? `Playback progress and watched state sync back to ${KIND_LABEL[k]} as you watch.` : `Progress sync is off — ${KIND_LABEL[k]} keeps its own resume points.` }));
     card.appendChild(h("div", { class: "grow" }));
     const change = pillButton("Change server", "actions");
@@ -545,6 +558,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
       armed = null;
       if (app.demo) { out.textContent = "Sign out"; return; }
       app.store.remove(k);
+      favoritesChanged(app);
       delete health[k];
       if (!app.store.servers().length) { app.reset(welcomeScreen(app)); return; }
       render(0, "tabs");

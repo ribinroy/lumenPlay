@@ -32,9 +32,10 @@ describe("Home row config: optional, library and genre rows (HomeRowsConfig.reso
       "continue_watching=1", "up_next=1", "recently_added=1", "movies=1", "shows=1",
       "collections=0", "watchlist=0", "favourites=0", "lib:plex:p:1=0", "lib:jellyfin:j:jm=0",
     ]);
-    // Plex only: no Favourites; Jellyfin only: no Watchlist
+    // Favorites on every server (Plex: its Watchlist titles in the library); Jellyfin only: no Watchlist
     expect(resolveRows(undefined, { kinds: ["plex"] }).map((x) => x.key)).toContain("watchlist");
-    expect(resolveRows(undefined, { kinds: ["plex"] }).map((x) => x.key)).not.toContain("favourites");
+    expect(resolveRows(undefined, { kinds: ["plex"] }).map((x) => x.key)).toContain("favourites");
+    expect(resolveRows(undefined, { kinds: [] }).map((x) => x.key)).not.toContain("favourites");
     expect(resolveRows(undefined, { kinds: ["emby"] }).map((x) => x.key)).toEqual(["continue_watching", "up_next", "recently_added", "movies", "shows", "collections", "favourites"]);
   });
 
@@ -61,8 +62,8 @@ describe("Home row config: optional, library and genre rows (HomeRowsConfig.reso
     expect(rowInfo("collections", kinds)).toEqual({ title: "Collections", source: "Collections · box sets", marks: kinds, landscape: false });
     expect(rowInfo("collections", ["plex"]).source).toBe("Collections");
     expect(rowInfo("watchlist", kinds)).toMatchObject({ title: "Watchlist", source: "Plex Watchlist", marks: ["plex"] });
-    expect(rowInfo("favourites", kinds)).toMatchObject({ title: "Favourites", source: "Jellyfin favourites", marks: ["jellyfin"] });
-    expect(rowInfo("favourites", ["plex", "jellyfin", "emby"]).source).toBe("Jellyfin + Emby favourites");
+    expect(rowInfo("favourites", kinds)).toMatchObject({ title: "Favorites", source: "Plex + Jellyfin favorites", marks: kinds });
+    expect(rowInfo("favourites", ["plex", "jellyfin", "emby"]).source).toBe("Plex + Jellyfin + Emby favorites");
     expect(rowInfo("genre:Drama", kinds)).toMatchObject({ title: "Drama", source: "Genre", marks: [] });
     expect(rowInfo(libraryKey(libs[1]), kinds, libs)).toMatchObject({ title: "Films", source: "Jellyfin library", marks: ["jellyfin"] });
     expect(rowInfo("lib:plex:p:7", kinds, libs)).toMatchObject({ title: "7", source: "Library" });
@@ -208,7 +209,7 @@ describe("loading Home (HomeRepository.loadProgressively)", () => {
     expect(rows.map((r) => `${r.id}|${r.title}|${r.subtitle ?? ""}|${r.style}`)).toEqual([
       "continue_watching|Continue Watching|Plex + Jellyfin|landscape",
       "collections|Collections|Plex|portrait",
-      "favourites|Favourites|Jellyfin|portrait",
+      "favourites|Favorites|Jellyfin|portrait",
       "lib:jellyfin:j:jm|Films|Jellyfin|portrait",
       "genre:Drama|Drama|Genre|portrait",
       "up_next|Up Next|Next episodes|landscape",

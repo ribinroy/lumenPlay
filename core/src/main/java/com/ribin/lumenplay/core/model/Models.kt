@@ -187,6 +187,10 @@ data class MediaItem(
     val rating: Double? = null,
     /** Collections: how many titles they hold, if known. */
     val childCount: Int? = null,
+    /** Plex only: the agent GUID `plex://movie/…` / `plex://show/…` (maps a title to the plex.tv Watchlist). */
+    val plexGuid: String? = null,
+    /** Jellyfin / Emby `UserData.IsFavorite` as the server sent it (favorites live in `core/favorites`). */
+    val favorite: Boolean = false,
 ) : Serializable {
     /** Watched fraction 0..1 (0 when unknown). */
     val progress: Float
@@ -229,6 +233,11 @@ data class SignedInUser(
  */
 data class ServerCapabilities(
     val canWrite: Boolean = false,
+    /**
+     * Settings → Servers "Use favorites" for this server (default on): off = favorites are
+     * neither read from nor written to it (Plex: the plex.tv Watchlist).
+     */
+    val favorites: Boolean = true,
 ) {
     companion object {
         val READ_ONLY = ServerCapabilities(canWrite = false)

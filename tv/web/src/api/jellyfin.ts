@@ -210,7 +210,7 @@ export class JellyfinApi implements MediaServerApi {
     })).filter((i) => i.type === "movie" || i.type === "show");
   }
 
-  /** Favourite movies + shows (IsFavorite), newest added first. */
+  /** Favorite movies + shows (`IsFavorite` = `UserData.IsFavorite`), newest added first. */
   async favourites(limit = 60): Promise<MediaItem[]> {
     return this.items(await this.get(`Users/${this.cfg.userId}/Items`, {
       Recursive: true, IsFavorite: true, IncludeItemTypes: "Movie,Series", Fields: FIELDS,
@@ -391,6 +391,15 @@ export class JellyfinApi implements MediaServerApi {
     if (!res.ok) throw new HttpError(res.status, `HTTP ${res.status}`);
   }
 
+  /**
+   * The ♡ toggle: POST (add) / DELETE (remove) /Users/{uid}/FavoriteItems/{id} — only while the
+   * server's Settings → Servers "Use favorites" is on (favoritesStore.ts decides). Emby shares it.
+   */
+  async setFavorite(itemId: string, favorite: boolean): Promise<void> {
+    const res = await request(`${this.cfg.baseUrl}/Users/${this.cfg.userId}/FavoriteItems/${itemId}`, { method: favorite ? "POST" : "DELETE", headers: this.headers() });
+    if (!res.ok) throw new HttpError(res.status, `HTTP ${res.status}`);
+  }
+
   image(itemId: string, type: "Primary" | "Backdrop" | "Thumb", tag: string | undefined, maxHeight: number): string | undefined {
     if (!tag) return undefined;
     return `${this.cfg.baseUrl}/Items/${itemId}/Images/${type}${qs({ maxHeight, tag, quality: 90 })}`;
@@ -512,6 +521,7 @@ export function parseItem(o: Record<string, unknown>, cfg: Pick<JellyfinLikeConf
     childCount: type === "collection" && o.ChildCount != null ? Number(o.ChildCount) : undefined,
     score: Number(o.CommunityRating ?? 0) > 0 ? Number(o.CommunityRating) : undefined,
     sortTitle: (o.SortName as string | undefined) || undefined,
+    favorite: user.IsFavorite === true ? true : undefined,
     mediaSourceId: (sources[0]?.Id as string | undefined) ?? undefined,
     media: sources[0] ? jfMedia(sources[0]) : undefined,
     people: Array.isArray(o.People) ? (o.People as Record<string, unknown>[]).slice(0, 16).map((pp) => ({

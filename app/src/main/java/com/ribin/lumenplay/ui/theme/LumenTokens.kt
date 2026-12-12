@@ -26,6 +26,7 @@ object LumenTokens {
         val Muted2 = Color(0xFF8A93A6)
         val On = Color(0xFF63D6A0)
         val Danger = Color(0xFFFF8A80)
+        val Favorite = Color(0xFFFF7D95)
         val Wait = Color(0xFFE7B24A)
         val OnLight = Color(0xFF0A0E16)
         val Card = Color(0x0FFFFFFF)

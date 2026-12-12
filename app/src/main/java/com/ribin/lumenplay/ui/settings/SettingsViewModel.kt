@@ -186,6 +186,19 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * "Use favorites": with it off, this server's favorites (Plex: the plex.tv Watchlist) are
+     * neither read nor written. The favorites book re-reads by itself; Home reloads its rows.
+     */
+    fun setServerFavorites(kind: ServerKind, on: Boolean) {
+        viewModelScope.launch {
+            graph.serverStore.setFavorites(kind, on)
+            graph.homeCache.clear()
+            withTimeoutOrNull(2_000) { servers.first { it?.usesFavorites(kind) == on } }
+            publishRows()
+        }
+    }
+
+    /**
      * "Show in LumenPlay": a hidden server stays signed in but disappears from every screen
      * (the filter is [StoredServers.visibleOnly]); Home reloads on the change by itself.
      */
@@ -257,8 +270,9 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                 HomeRowKeys.COLLECTIONS -> HomeRowItem(r.key, "Collections", if (kinds.size > 1) "Collections · box sets" else "Collections", kinds, r.enabled, false)
                 HomeRowKeys.WATCHLIST -> HomeRowItem(r.key, "Watchlist", "Plex Watchlist", listOf(ServerKind.PLEX), r.enabled, false)
                 HomeRowKeys.FAVOURITES -> {
-                    val favKinds = kinds.filter { it.jellyfinApi }.ifEmpty { listOf(ServerKind.JELLYFIN) }
-                    HomeRowItem(r.key, "Favourites", favKinds.joinToString(" + ") { it.label() } + " favourites", favKinds, r.enabled, false)
+                    // the servers whose "Use favorites" is on (Plex: its Watchlist)
+                    val favKinds = kinds.filter { servers.usesFavorites(it) }.ifEmpty { kinds }
+                    HomeRowItem(r.key, "Favorites", favKinds.joinToString(" + ") { it.label() } + " favorites", favKinds, r.enabled, false)
                 }
                 else -> if (HomeRowKeys.isGenre(r.key)) {
                     HomeRowItem(r.key, HomeRowKeys.genreName(r.key).orEmpty(), "Genre", emptyList(), r.enabled, false)

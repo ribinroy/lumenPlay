@@ -19,6 +19,8 @@ object Routes {
     /** Top-nav tabs. Movies and Shows are separate destinations (saved / restored independently). */
     const val MOVIES = "movies"
     const val SHOWS = "shows"
+    /** Every participating server's favorites, merged (the Movies / Shows grid). */
+    const val FAVORITES = "favorites"
     const val SEARCH = "search"
 
     const val ARG_SERVER = "server"

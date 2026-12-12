@@ -101,6 +101,9 @@ class AppGraph(context: Context) {
     /** Card menu "Mark as watched / unwatched" (every server that has the title) + the change feed screens patch from. */
     val watched = WatchedWrites(this)
 
+    /** Favorites (♡) across the participating servers: the book every screen reads + the toggle. */
+    val favorites: Favorites by lazy { Favorites(this) }
+
     /** Identify / Refresh / Unmatch on the servers + the change feed Home / Details reload from. */
     val matchFixes = MatchFixes(this)
 
@@ -137,10 +140,10 @@ class AppGraph(context: Context) {
         val discover = discover ?: PlexDiscover(identity()).also { discover = it }
         return servers.configs.map { c ->
             when (c) {
-                // Watchlist (plex.tv, read-only) uses the account token
+                // Watchlist (plex.tv: the Watchlist row + Plex favorites) uses the account token
                 is PlexConfig ->
-                    librarySourceFor(c.toSession(), c.capabilities, plex, jf, plexDiscover = discover, plexAccountToken = c.plexTvToken)
-                else -> librarySourceFor(c.toSession(), c.capabilities, plex, jf, nextUp)
+                    librarySourceFor(c.toSession(), servers.capabilitiesOf(c), plex, jf, plexDiscover = discover, plexAccountToken = c.plexTvToken)
+                else -> librarySourceFor(c.toSession(), servers.capabilitiesOf(c), plex, jf, nextUp)
             }
         }
     }

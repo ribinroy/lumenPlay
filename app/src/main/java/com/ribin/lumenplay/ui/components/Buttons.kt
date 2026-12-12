@@ -47,7 +47,9 @@ import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
 import com.ribin.lumenplay.ui.theme.TextShadowSoft
 
-enum class ButtonIcon { PLAY, RESTART, TRAILER, CHECK, MORE }
+enum class ButtonIcon { PLAY, RESTART, TRAILER, CHECK, MORE,
+    /** ♡ outline (not a favorite) / filled in the favorite colour. */
+    HEART, HEART_ON }
 
 /**
  * `.btn` (§8): 38 dp glass pill. Focus → scale 1.06 (springPress, pivot left like the
@@ -110,6 +112,8 @@ fun DrawScope.drawIcon(icon: ButtonIcon, c: Color) {
             drawPath(Path().apply { moveTo(10f * s, 9.2f * s); lineTo(10f * s, 14.8f * s); lineTo(14.6f * s, 12f * s); close() }, c)
         }
         ButtonIcon.MORE -> for (x in listOf(5f, 12f, 19f)) drawCircle(c, 2.1f * s, Offset(x * s, 12f * s))
+        ButtonIcon.HEART -> drawHeart(false, c)
+        ButtonIcon.HEART_ON -> drawHeart(true, c)
         ButtonIcon.CHECK -> drawPath(
             Path().apply { moveTo(4.5f * s, 12.5f * s); lineTo(9f * s, 17f * s); lineTo(19.5f * s, 6.5f * s) }, c,
             style = Stroke(2.6f * s, cap = StrokeCap.Round, join = StrokeJoin.Round),

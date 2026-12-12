@@ -154,7 +154,7 @@ export function installRouter(app: App, deps: RouterDeps = { history, location }
     if (!r) return;
     switch (r.name) {
       case "home": if (app.depth > 1) openTab(app, "home"); return;
-      case "movies": case "shows": case "search": openTab(app, r.name); return;
+      case "movies": case "shows": case "favorites": case "search": openTab(app, r.name); return;
       case "settings": app.push(settingsScreen(app, r.section)); return;
       default: {
         const from = app.top;

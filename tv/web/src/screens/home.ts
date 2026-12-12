@@ -11,6 +11,8 @@
  * A collection card opens the collection; a Watchlist title in no library opens Details
  * (nothing to play).
  */
+import { favoritesActive, loadFavorites } from "../favoritesStore";
+import { favoriteBadge } from "../ui/favoriteUi";
 import { blurHashPixels, colorsPixels } from "../ambientHints";
 import { PlexApi } from "../api/plex";
 import type { App, Screen } from "../app";
@@ -63,7 +65,7 @@ export function homeScreen(app: App): Screen {
   const ambient = new Ambient(DEFAULT_AMBIENT);
   // the focused title's fanart, top right behind the details block (homeBackdrop.ts)
   const backdrop = new HomeBackdrop();
-  const nav = topNav("home");
+  const nav = topNav("home", favoritesActive(app));
   const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
   const details = h("div", { class: "details" });
   const rowsInner = h("div", { class: "rows-inner" });
@@ -467,6 +469,7 @@ export function homeScreen(app: App): Screen {
     enter() {
       // first show: load; back from the player / settings: refresh resume points, keep focus
       void load(!first || rows.length > 0);
+      void loadFavorites(app); // the ♡ badges, the Details button (once per set of servers)
       void primeMatchCaps(app); // may this user Identify titles (card menu)? asked once per session
     },
     longPress: (c: HTMLElement) => openMenu(c),
@@ -573,6 +576,7 @@ export function card(item: MediaItem, row: string, land: boolean, w: number, hh:
   else if (cardLook().watchedBadges) { const b = watchedBadge(item); if (b) c.appendChild(b); }
   c.appendChild(h("div", { class: "pc-text" }, h("b", { text: cardTitle(item) }), sub(item, land) ? h("span", { text: sub(item, land) }) : null));
   c.appendChild(sourceBadges(item.kind, item.alsoOn ?? []));
+  favoriteBadge(c, item); // ♡ top-left, after the NEW tag / watched badge
   const p = progress(item);
   if (p > 0) c.appendChild(h("div", { class: "pc-clip" }, h("div", { class: "pc-bar" }, h("i", { style: `width:${(p * 100).toFixed(2)}%` }))));
   return c;

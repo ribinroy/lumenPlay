@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.ui.components.rememberNotice
+import com.ribin.lumenplay.ui.components.LocalFavorites
 import com.ribin.lumenplay.ui.components.MenuId
 import com.ribin.lumenplay.ui.components.MenuPlace
 import com.ribin.lumenplay.ui.components.WatchedBadge
@@ -118,6 +120,8 @@ fun PhoneDetails(
     val menu = rememberPhoneCardMenu()
     // … and on a "More like this" card: the grids' menu (movies play, every title opens)
     val similarMenu = rememberPhoneCardMenu()
+    val favs = LocalFavorites.current
+    var notice by rememberNotice()
     val dims = rememberDims()
     val item = ui.item
     val page = rememberBackdrop()
@@ -156,7 +160,7 @@ fun PhoneDetails(
                                     Box(Modifier.padding(top = dims.backdropH * 0.62f)) { Head(ui, item, dims) }
                                 }
                             }
-                            item(key = "actions") { Actions(ui, item, dims, onPlay, more) }
+                            item(key = "actions") { Actions(ui, item, dims, onPlay, more, favs.state(title)) { title?.let { t -> favs.toggle(t, favs.state(t) != true) { notice = it } } } }
                             if (ui.versions.size > 1) item(key = "versions") { Versions(ui, dims, vm::select) }
                             if (ui.episodes.isNotEmpty()) item(key = "episodes") { Episodes(ui, item, dims, onPlay) { e -> menu.open(MergedTitle(e)) } }
                             if (item.people.isNotEmpty()) item(key = "cast") { Cast(item.people, item, dims) }
@@ -180,6 +184,7 @@ fun PhoneDetails(
             }
             PhoneFixMatch(fix)
             PhoneDelete(del)
+            PhoneNotice(notice)
             PhoneCardMenu(menu, MenuPlace.EPISODES, onPlay = onPlay, onOpen = {})
             PhoneCardMenu(similarMenu, MenuPlace.GRID, onPlay = onPlay, onOpen = onOpen)
         }
@@ -247,7 +252,11 @@ private fun Head(ui: DetailsUiState, item: MediaItem, dims: Dims) {
 /** TV Actions: Play / Resume (· time left), Play from start, and "More" (Fix Match) when [more] is set. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Actions(ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (MediaItem, Long) -> Unit, more: (() -> Unit)?) {
+private fun Actions(
+    ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (MediaItem, Long) -> Unit, more: (() -> Unit)?,
+    /** The title's ♡ (null = no button), and its toggle. */
+    favorite: Boolean? = null, onFavorite: () -> Unit = {},
+) {
     // wraps onto a second line on a narrow phone instead of running off the edge
     FlowRow(
         Modifier.padding(horizontal = dims.gutter).padding(top = 18.dp),
@@ -274,6 +283,9 @@ private fun Actions(ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (Me
             PillBtn("Trailer", leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(ButtonIcon.TRAILER, LumenTokens.Colors.Button) } }) {
                 onPlay(item.copy(id = tid, type = MediaType.OTHER), 0L)
             }
+        }
+        if (favorite != null) {
+            PillBtn("Favorite", leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(if (favorite) ButtonIcon.HEART_ON else ButtonIcon.HEART, LumenTokens.Colors.Button) } }, onClick = onFavorite)
         }
         if (more != null) PillBtn("More", leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(ButtonIcon.MORE, LumenTokens.Colors.Button) } }, onClick = more)
     }

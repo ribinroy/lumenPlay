@@ -29,6 +29,8 @@ object LumenColors {
     val Muted2 = C.Muted2
     val On = C.On
     val Danger = C.Danger
+    /** The ♡ (favorite) colour. */
+    val Favorite = C.Favorite
     val Wait = C.Wait
     val Card = C.Card                   // rgba(255,255,255,.06)
     val CardFocus = C.CardFocus         // .12

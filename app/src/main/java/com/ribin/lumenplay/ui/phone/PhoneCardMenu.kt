@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.ui.components.LocalFavorites
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -50,6 +51,8 @@ sealed interface CardMenuAction {
     data class Play(val item: MediaItem, val positionMs: Long) : CardMenuAction
     data object Open : CardMenuAction
     data class SetWatched(val item: MediaItem, val played: Boolean) : CardMenuAction
+    /** ♡ on / off (every participating server that has the title). */
+    data class SetFavorite(val on: Boolean) : CardMenuAction
     data class Fix(val action: MatchAction) : CardMenuAction
     /** Delete… / Delete season…: the shared delete flow (pick servers → hold to delete). */
     data object Delete : CardMenuAction
@@ -62,6 +65,8 @@ sealed interface CardMenuAction {
             MenuId.DETAILS, MenuId.OPEN -> Open
             MenuId.WATCHED -> SetWatched(item, true)
             MenuId.UNWATCHED -> SetWatched(item, false)
+            MenuId.FAVORITE -> SetFavorite(true)
+            MenuId.UNFAVORITE -> SetFavorite(false)
             MenuId.IDENTIFY, MenuId.REFRESH, MenuId.UNMATCH -> Fix(requireNotNull(id.matchAction))
             MenuId.DELETE, MenuId.DELETE_SEASON -> Delete
         }
@@ -103,10 +108,12 @@ fun BoxScope.PhoneCardMenu(
     val fix = rememberFixMatch()
     val del = rememberDelete()
     var notice by rememberNotice()
+    val favs = LocalFavorites.current
 
     val t = state.shown
-    val entries = remember(t, place, writable, t?.let(fix::canFix), t?.let(del::canDelete)) {
-        t?.let { CardMenuRules.entries(it.primary, place, Routes.serverKey(it.primary.server) in writable, canFix = fix.canFix(it), canDelete = del.canDelete(it)) }.orEmpty()
+    val fav = favs.state(t)
+    val entries = remember(t, place, writable, t?.let(fix::canFix), t?.let(del::canDelete), fav) {
+        t?.let { CardMenuRules.entries(it.primary, place, Routes.serverKey(it.primary.server) in writable, canFix = fix.canFix(it), canDelete = del.canDelete(it), favorite = fav) }.orEmpty()
     }
     PhoneSheet(state.title != null, t?.let { Format.cardTitle(it.primary) }.orEmpty(), state::close) {
         t?.let { title ->
@@ -125,6 +132,7 @@ fun BoxScope.PhoneCardMenu(
                         CardMenuAction.Open -> onOpen(title)
                         is CardMenuAction.SetWatched ->
                             graph.watched.request(a.item, a.played) { notice = CardMenuRules.WRITE_FAILED }
+                        is CardMenuAction.SetFavorite -> favs.toggle(title, a.on) { notice = it }
                         is CardMenuAction.Fix -> fix.start(a.action, title)
                         CardMenuAction.Delete -> del.start(title)
                     }
@@ -136,6 +144,12 @@ fun BoxScope.PhoneCardMenu(
     PhoneDelete(del)
 
     // a write the server refused (Home's notice, above the tab bar)
+    PhoneNotice(notice)
+}
+
+/** A short notice (a write a server refused), bottom centre above the tab bar. */
+@Composable
+fun BoxScope.PhoneNotice(notice: String?) {
     AnimatedVisibility(
         notice != null,
         Modifier.align(Alignment.BottomCenter).padding(bottom = LocalTabBarSpace.current + 18.dp),

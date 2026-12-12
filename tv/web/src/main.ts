@@ -17,6 +17,7 @@ import { BROWSER_BUILD } from "./buildTarget";
 import { App } from "./app";
 import { actionOf, platform, registerMediaKeys } from "./platform";
 import { homeScreen } from "./screens/home";
+import { openTab } from "./screens/tabs";
 import { applyLook, settingsScreen } from "./screens/settings";
 import { migrateHomeRows } from "./homeRows";
 import { welcomeScreen } from "./screens/onboarding";
@@ -26,7 +27,7 @@ import { installPointer, pointerKey, setWebPointer } from "./ui/pointer";
 import { enableHighlightGate, highlightHidden, revealHighlight } from "./ui/focus";
 import { installScreensaver } from "./screens/screensaver";
 import { playerScreen } from "./screens/player";
-import { demoPlayable } from "./demo";
+import { demoClearFavorites, demoPlayable } from "./demo";
 import { markUserMove } from "./navSound";
 import { introWanted, launchIntro } from "./launchIntro";
 import { installThemeMusic } from "./themeMusic";
@@ -119,6 +120,9 @@ if (params.has("still")) document.documentElement.classList.add("still");
 app.reset(app.configured && params.get("screen") !== "welcome" ? homeScreen(app) : welcomeScreen(app));
 // demo previews: `?demo&screen=settings&section=home` opens Settings at a section
 if (app.demo && params.get("screen") === "settings") app.push(settingsScreen(app, params.get("section") ?? undefined));
+// `?demo&screen=favorites` opens the Favorites grid (the demo favorites; `&nofav`: none, the empty grid)
+if (app.demo && params.has("nofav")) demoClearFavorites();
+if (app.demo && params.get("screen") === "favorites") openTab(app, "favorites");
 // `?demo&screen=player&title=paper-lanterns` opens the player on a demo title (fictional media)
 if (app.demo && params.get("screen") === "player") {
   const item = demoPlayable(params.get("title") ?? "paper-lanterns");
@@ -133,5 +137,12 @@ if (BROWSER_BUILD) installRouter(app, undefined, { deepLink: !params.has("screen
 if (app.demo && params.get("keys")) {
   const keys = (params.get("keys") ?? "").split(",").filter(Boolean) as Parameters<App["dispatch"]>[0][];
   // replayed keys count as keyboard use: the focus highlight shows (browser build, ui/focus.ts)
-  keys.forEach((k, i) => setTimeout(() => { if (BROWSER_BUILD) revealHighlight(); app.dispatch(k, false); }, 400 + i * 250));
+  // "hold" = OK held past the long press (the card menu)
+  keys.forEach((k, i) => setTimeout(() => {
+    if (BROWSER_BUILD) revealHighlight();
+    if ((k as string) !== "hold") { app.dispatch(k, false); return; }
+    holdOk.keyDown();
+    app.dispatch("ok", false);
+    setTimeout(() => holdOk.keyUp(), 600);
+  }, 400 + i * 250));
 }

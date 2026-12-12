@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.ui.components
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import androidx.collection.LruCache
@@ -335,13 +337,18 @@ private fun CardContent(
         }
         // full-height scrim (transparent top → dark bottom): no band edge
         Box(Modifier.matchParentSize().background(ScrimBrush))
-        if (tag != null) NewTag(Modifier.align(Alignment.TopStart).padding(top = 6.dp, start = 6.dp), tag)
-        else if (Format.isNew(item)) NewTag(Modifier.align(Alignment.TopStart).padding(top = 6.dp, start = 6.dp))
-        else if (display.watchedBadges && (item.played || (item.unwatchedCount ?: 0) > 0)) {
-            WatchedBadge(
-                item.played, item.unwatchedCount, Modifier.align(Alignment.TopStart).padding(top = 6.dp, start = 6.dp),
-                watchedOn = watchedOn.ifEmpty { listOf(item.server.kind) },
-            )
+        // top-left: NEW (or the row's tag) or the watched badge, then the ♡ badge when it is a favorite
+        val favorite = LocalFavorites.current.isFavorite(item)
+        Row(Modifier.align(Alignment.TopStart).padding(top = 6.dp, start = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (tag != null) NewTag(Modifier, tag)
+            else if (Format.isNew(item)) NewTag(Modifier)
+            else if (display.watchedBadges && (item.played || (item.unwatchedCount ?: 0) > 0)) {
+                WatchedBadge(
+                    item.played, item.unwatchedCount, Modifier,
+                    watchedOn = watchedOn.ifEmpty { listOf(item.server.kind) },
+                )
+            }
+            if (favorite) FavoriteBadge()
         }
         Column(Modifier.align(Alignment.BottomStart).padding(start = 9.dp, end = 8.dp, bottom = 9.dp)) {
             Txt(label ?: Format.cardTitle(item), LumenType.CardTitle)
