@@ -70,9 +70,9 @@ describe("web pointer: hover highlights, click selects", () => {
     const target = cards[2];
     const title = target.querySelector(".pc-text b")?.textContent;
     hover(target);
-    await tick(150); // (a focus right after another settles its details 90 ms later)
     expect(target.classList.contains("focused")).toBe(true);
-    expect(root.querySelector(".details .details-content:last-child .hero-title")?.textContent).toBe(title);
+    // the details settle ~90 ms after a focus (later on a busy CI runner): wait for them, not a fixed tick
+    await vi.waitFor(() => expect(root.querySelector(".details .details-content:last-child .hero-title")?.textContent).toBe(title), { timeout: 2000, interval: 30 });
   });
 
   it("Home: hovering a top-nav tab neither focuses nor opens it", async () => {
