@@ -55,6 +55,12 @@ interface LibrarySource {
     /** A playable trailer item id for [item], if any. */
     suspend fun trailer(item: MediaItem): Result<String?>
 
+    /**
+     * The server's "more like this" for [item] (a movie / show of this server): its own order,
+     * library items only. Details' row ([SimilarRepository]); a server without it → empty.
+     */
+    suspend fun similar(item: MediaItem, limit: Int = SimilarTitles.FETCH): Result<List<MediaItem>> = Result.success(emptyList())
+
     /** Genre names used in [library] (for "Add row → Genre"). */
     suspend fun genres(library: Library): Result<List<String>> = Result.success(emptyList())
 
@@ -259,6 +265,12 @@ class PlexLibrarySource(
 
     override suspend fun trailer(item: MediaItem): Result<String?> = Result.success(item.trailerId)
 
+    /** PMS's similar titles; movies / shows only (it may mix in other types on some versions). */
+    override suspend fun similar(item: MediaItem, limit: Int): Result<List<MediaItem>> {
+        if (!SimilarTitles.supports(item.type) || item.server != server) return Result.success(emptyList())
+        return client.similar(session, item.id, limit).map { list -> list.filter { SimilarTitles.supports(it.type) } }
+    }
+
     override suspend fun browse(library: Library, query: BrowseQuery, start: Int, size: Int): Result<Page<MediaItem>> {
         val filters = when (val genre = query.genre) {
             null -> emptyMap()
@@ -412,6 +424,12 @@ class JellyfinLibrarySource(
     override suspend fun trailer(item: MediaItem): Result<String?> =
         if (!item.hasLocalTrailer) Result.success(null)
         else client.localTrailers(session, item.id).map { it.firstOrNull()?.id }
+
+    /** Jellyfin / Emby `/Items/{id}/Similar`; movies / shows only. */
+    override suspend fun similar(item: MediaItem, limit: Int): Result<List<MediaItem>> {
+        if (!SimilarTitles.supports(item.type) || item.server != server) return Result.success(emptyList())
+        return client.similar(session, item.id, limit).map { list -> list.filter { SimilarTitles.supports(it.type) } }
+    }
 
 
     override suspend fun browse(library: Library, query: BrowseQuery, start: Int, size: Int): Result<Page<MediaItem>> {
