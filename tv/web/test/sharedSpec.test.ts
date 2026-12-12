@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { jellyfinSongId, plexThemePath, themeKey } from "../src/api/themeSongs";
+import { metNoCode, parseCurrent, parseGeojs, parseIpwho, parseLocation, parseMetNo, parsePlaces, parseWttr, wttrCode, type Place, type WeatherNow } from "../src/weather";
 import { CACHE_SIZE, END_FADE_MS, END_POLL_MS, FADE_IN_MS, FADE_OUT_MS, FADE_PLAYBACK_MS, HOME_DWELL_MS, HOME_VOLUME, LEAVE_GRACE_MS, SETTLE_MS, STEP_MS, TARGET_VOLUME, ThemeMusic } from "../src/themeMusic";
 import { LibraryPager, listStream } from "../src/browse";
 import { dedupe, mergeByRelease, mergeContinue, mergeInOrder, mergeRecent, mergeUpNext, ROW_LIMIT } from "../src/library";
@@ -35,7 +36,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["delete", "episode-shelf", "favorites", "home-rows", "progress-sync", "provider-ids", "resume", "season-tabs", "seek-ramp", "server-marks", "server-offline", "similar", "sleep-timer", "theme-music", "title-identity", "title-logo", "title-normalisation", "tracks", "version-ranking"];
+const TOPICS = ["delete", "episode-shelf", "favorites", "home-rows", "progress-sync", "provider-ids", "resume", "season-tabs", "seek-ramp", "server-marks", "server-offline", "similar", "sleep-timer", "theme-music", "title-identity", "title-logo", "title-normalisation", "tracks", "version-ranking", "weather"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -159,6 +160,24 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
         }
       } finally { vi.useRealTimers(); }
     });
+  });
+
+  describe("weather", () => {
+    const c = load("weather");
+    // the spec's place shape: every key present, missing text = null
+    const place = (p: Place | null) => (p ? { lat: p.lat, lon: p.lon, city: p.city ?? null, country: p.country ?? null, countryCode: p.countryCode ?? null } : null);
+    const now = (w: WeatherNow | null) => (w ? { sky: w.sky, temp: w.temp, isDay: w.isDay, condition: w.condition } : null);
+    for (const k of c.location) it(`location: ${k.name}`, () => {
+      const parse = k.provider === "ipapi" ? parseLocation : k.provider === "ipwho" ? parseIpwho : parseGeojs;
+      expect(place(parse(k.input))).toEqual(k.expect);
+    });
+    for (const k of c.places) it(`places: ${k.name}`, () => expect(parsePlaces(k.input).map(place)).toEqual(k.expect));
+    for (const k of c.current) it(`current: ${k.name}`, () => {
+      const parse = k.provider === "open-meteo" ? parseCurrent : k.provider === "met-no" ? parseMetNo : parseWttr;
+      expect(now(parse(k.input, !!k.fahrenheit))).toEqual(k.expect);
+    });
+    for (const [sym, code] of c.metNoCode) it(`metNoCode ${sym}`, () => expect(metNoCode(sym)).toBe(code));
+    for (const [wwo, code] of c.wttrCode) it(`wttrCode ${wwo}`, () => expect(wttrCode(wwo)).toBe(code));
   });
 
   describe("title-logo", () => {
