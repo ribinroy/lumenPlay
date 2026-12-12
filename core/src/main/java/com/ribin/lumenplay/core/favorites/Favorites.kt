@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.core.favorites
 
+import com.ribin.lumenplay.core.library.BrowseSort
 import com.ribin.lumenplay.core.library.HomeRowsBuilder
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.TitleIdentity
@@ -88,6 +89,10 @@ object FavoritesPlan {
         else -> "Off · this server's favorites aren't read or changed."
     }
 
+    /** The Favorites grid in the chosen sort (on the device: the list is the whole book). */
+    fun sorted(titles: List<MergedTitle>, sort: BrowseSort): List<MergedTitle> =
+        titles.sortedWith(compareBy(sort.comparator) { it.primary })
+
     /** The Favorites screen with nothing in it. */
     const val EMPTY = "No favorites yet — press ♡ on any title"
     const val ADD = "Add to favorites"
@@ -164,7 +169,7 @@ class FavoritesBook private constructor(private val byServer: Map<String, List<M
 
     /**
      * The Favorites screen: every favorite merged across servers (one card per title, every
-     * favorite copy as a version), A–Z by sort title, then year. No server records when a
+     * favorite copy as a version), A–Z ([BrowseSort.sortKey]), then year. No server records when a
      * title became a favorite (Jellyfin / Emby), so the order is by title.
      */
     fun titles(): List<MergedTitle> =
@@ -178,8 +183,8 @@ class FavoritesBook private constructor(private val byServer: Map<String, List<M
     companion object {
         val EMPTY = FavoritesBook(emptyMap())
 
-        /** The server's sort title (Plex `titleSort`, Jellyfin `SortName`: articles already moved), normalised. */
-        private fun sortKey(i: MediaItem) = TitleIdentity.normalize(i.sortTitle ?: i.title)
+        /** The grids' A–Z key ([BrowseSort.sortKey]: sort title, leading article dropped). */
+        private fun sortKey(i: MediaItem) = BrowseSort.sortKey(i)
 
         /** Two entries of ONE server that are the same title (same id, a shared provider id, or title + year without conflict). */
         private fun sameOnServer(a: MediaItem, b: MediaItem): Boolean {

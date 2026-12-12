@@ -1,7 +1,7 @@
 {
   "topic": "favorites",
   "reference": "core/src/main/java/com/ribin/lumenplay/core/favorites/Favorites.kt (FavoritesPlan, FavoritesBook)",
-  "about": "Favorites across servers (Jellyfin / Emby favorites, the Plex Watchlist). 'ratingKey': FavoritesPlan.plexRatingKey(guid) -> Discover ratingKey|null. 'targets': FavoritesPlan.targets(copies, participating server keys) -> [{ref, server, skip?: off|type|no-plex-guid}]. 'favorite': FavoritesBook built from 'book' (items; each added to its server's list, in order) -> isFavorite(item). 'toggle': FavoritesBook from 'book', then set(item, on) per step -> the book's entries as 'server/ref', sorted. 'titles': FavoritesBook.titles() -> groups [[refs]] (A-Z by sortTitle else title, then year). 'message': FavoritesPlan.failureMessage(kinds). Items: ref = item id, server = '<kind>:<serverId>', type movie|show|episode (default movie), plexGuid, sortTitle.",
+  "about": "Favorites across servers (Jellyfin / Emby favorites, the Plex Watchlist). 'ratingKey': FavoritesPlan.plexRatingKey(guid) -> Discover ratingKey|null. 'targets': FavoritesPlan.targets(copies, participating server keys) -> [{ref, server, skip?: off|type|no-plex-guid}]. 'favorite': FavoritesBook built from 'book' (items; each added to its server's list, in order) -> isFavorite(item). 'toggle': FavoritesBook from 'book', then set(item, on) per step -> the book's entries as 'server/ref', sorted. 'titles': FavoritesBook.titles() -> groups [[refs]] (A-Z by the browse sort key: sortTitle else title, leading The/A/An dropped, case folded; then year). 'message': FavoritesPlan.failureMessage(kinds). Items: ref = item id, server = '<kind>:<serverId>', type movie|show|episode (default movie), plexGuid, sortTitle.",
   "ratingKey": [
     {"guid": "plex://movie/5d776b59ad5437001f79c6f8", "expect": "5d776b59ad5437001f79c6f8"},
     {"guid": "plex://show/5d9c086c46115600200aa2fe", "expect": "5d9c086c46115600200aa2fe"},
@@ -133,7 +133,7 @@
       "book": [
         {"ref": "j1", "server": "jellyfin:j", "title": "The Odyssey", "sortTitle": "Odyssey", "year": 2026},
         {"ref": "j2", "server": "jellyfin:j", "type": "show", "title": "Northern Static", "year": 2023},
-        {"ref": "p1", "server": "plex:p", "title": "Amber Coast", "year": 2021},
+        {"ref": "p1", "server": "plex:p", "title": "The Amber Coast", "year": 2021},
         {"ref": "p2", "server": "plex:p", "title": "The Odyssey", "sortTitle": "Odyssey", "year": 2026}
       ],
       "expect": [["p1"], ["j2"], ["p2", "j1"]]
