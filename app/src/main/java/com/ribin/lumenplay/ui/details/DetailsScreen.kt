@@ -596,7 +596,7 @@ private fun serverKinds(ui: DetailsUiState): List<ServerKind> {
 @Composable
 private fun TitleBlock(item: MediaItem, versions: List<MediaItem>, modifier: Modifier = Modifier) {
     val (main, sub) = when (item.type) {
-        MediaType.EPISODE -> (item.seriesTitle ?: item.title) to listOfNotNull(Format.episodeCode(item), item.title).joinToString("  ·  ")
+        MediaType.EPISODE -> (item.seriesTitle ?: item.title) to listOfNotNull(Format.episodeCode(item), item.title).joinToString(" · ") // evenly spaced: "S2 · E4 · TITLE" (web)
         else -> {
             val i = item.title.indexOf(": ")
             if (i > 0) item.title.substring(0, i) to item.title.substring(i + 2) else item.title to null

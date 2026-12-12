@@ -62,13 +62,22 @@ internal class DemoSource(
         }.take(limit).map(::w)
     }
 
+    /**
+     * A title as its server would answer: with the Continue Watching resume point (as on the web
+     * demo), so Details shows its progress, Resume and Play from start.
+     */
     override suspend fun details(id: String): Result<MediaItem> {
         val item = data.byId[id] ?: return Result.failure(NoSuchElementException(id))
-        return answer { w(item) }
+        return answer { w(resumed(item)) }
     }
 
     override suspend fun children(parentId: String) = answer {
-        (data.seasons[parentId] ?: data.episodes[parentId].orEmpty()).map(::w)
+        (data.seasons[parentId] ?: data.episodes[parentId].orEmpty()).map { w(resumed(it)) }
+    }
+
+    private fun resumed(item: MediaItem): MediaItem {
+        val cw = data.continueWatching.firstOrNull { it.id == item.id } ?: return item
+        return item.copy(resumePositionMs = cw.resumePositionMs, lastPlayedAtMs = cw.lastPlayedAtMs)
     }
 
     override suspend fun findSame(item: MediaItem) = answer {

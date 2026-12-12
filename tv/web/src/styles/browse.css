@@ -81,13 +81,11 @@
 .skey-icon .dot, .srecent-icon .dot { fill: currentColor; stroke: none; }
 .skey-icon + span { margin-left: 12px; }
 
-/* recent searches (RecentRow) */
 /* recent searches (TV): a chip row under the query line, above the keys (Android RecentChip:
    glass at rest, white pill on focus, no zoom: the row clips); scrolls sideways via scrollLeft */
 .srecent { display: flex; width: 492px; height: 48px; margin-bottom: 24px; overflow: hidden; white-space: nowrap; transition: opacity .16s linear; }
 .srecent:empty { display: none; }
 .srecent.dim { opacity: .45; }
-.srecent-label { margin: 28px 0 12px 4px; font-size: 20px; font-weight: 700; letter-spacing: 2.4px; color: rgba(var(--c-muted-rgb), .7); }
 .srecent-row { flex: none; display: flex; align-items: center; max-width: 300px; height: 48px; padding: 0 20px 0 16px; border-radius: 24px; color: rgba(var(--c-text2-rgb), .87); background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .10); transition: background-color .11s linear, color .11s linear, box-shadow .11s linear; }
 .srecent-row + .srecent-row { margin-left: 12px; }
 .srecent-row.focused { background: rgba(255, 255, 255, .95); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0); color: var(--on-light); }

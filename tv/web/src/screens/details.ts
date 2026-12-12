@@ -618,7 +618,7 @@ function episodeCode(item: MediaItem): string {
 /** The title set like the mock's "DUNE / PART TWO": large, letter-spaced, the rest under it. */
 function titleBlock(item: MediaItem, copies: MediaItem[]): HTMLElement {
   let main = item.title, sub: string | null = null;
-  if (item.type === "episode") { main = item.seriesTitle ?? item.title; sub = [episodeCode(item) || null, item.title].filter(Boolean).join("  ·  "); }
+  if (item.type === "episode") { main = item.seriesTitle ?? item.title; sub = [episodeCode(item) || null, item.title].filter(Boolean).join(" · "); }
   else { const i = item.title.indexOf(": "); if (i > 0) { main = item.title.slice(0, i); sub = item.title.slice(i + 2); } }
   const upper = main.toUpperCase();
   const [size, spacing] = upper.length <= 6 ? [100, 26] : upper.length <= 10 ? [84, 12] : upper.length <= 16 ? [68, 4] : [56, 0];
