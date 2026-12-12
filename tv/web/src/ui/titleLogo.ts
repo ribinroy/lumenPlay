@@ -29,7 +29,7 @@ function remember(url: string): void {
  * primary first: the logo comes from the first that has one. [maxHeight] (px) caps a name set on
  * several lines (Details); Home's one-line name needs none.
  */
-export function titleOrLogo(versions: MediaItem[], name: string, text: HTMLElement, maxHeight?: number): HTMLElement {
+export function titleOrLogo(versions: MediaItem[], name: string, text: HTMLElement, maxHeight?: number, badge?: HTMLElement): HTMLElement {
   const wrap = h("div", { class: "tl-wrap" }, text);
   const owner = pickLogo(versions);
   const url = owner ? artUrl(owner.logo, LOGO_MAX_W, LOGO_MAX_H) : undefined;
@@ -40,6 +40,7 @@ export function titleOrLogo(versions: MediaItem[], name: string, text: HTMLEleme
     img.setAttribute("draggable", "false");
     if (maxHeight) img.style.maxHeight = `${Math.round(maxHeight)}px`;
     wrap.appendChild(img);
+    if (badge) wrap.appendChild(badge);
     text.setAttribute("aria-hidden", "true");
     if (!fade) { wrap.classList.add("tl-on", "tl-now"); return; }
     void img.offsetWidth;

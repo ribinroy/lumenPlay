@@ -66,6 +66,10 @@ fun TitleOrLogo(
     /** How much taller than the name's box the logo may be ([TitleLogo.HEIGHT_FACTOR]); Home's
      *  tight hero (source label above, meta line below) uses [TitleLogo.HOME_HEIGHT_FACTOR]. */
     heightFactor: Float = TitleLogo.HEIGHT_FACTOR,
+    /** Logo at the top of the box instead of centred (Home: the space below it stays free). */
+    topAligned: Boolean = false,
+    /** Drawn over the logo's top-left corner while the logo shows (Home: the server mark). */
+    badge: (@Composable () -> Unit)? = null,
     text: @Composable () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -108,7 +112,7 @@ fun TitleOrLogo(
                         val maxH = minOf((size.height * heightFactor).roundToInt(), boxH)
                         val (w, h) = TitleLogo.fit(l.image.width, l.image.height, boxW, maxH)
                         if (w == 0) return@drawBehind
-                        val top = ((size.height - h) / 2f).roundToInt()
+                        val top = if (topAligned) 0 else ((size.height - h) / 2f).roundToInt()
                         val scale = w.toFloat() / l.image.width
                         l.shadow?.let { s ->
                             drawImage(
@@ -121,6 +125,9 @@ fun TitleOrLogo(
                         drawImage(l.image, dstOffset = IntOffset(0, top), dstSize = IntSize(w, h))
                     },
             )
+        }
+        if (l != null && badge != null) {
+            Box(Modifier.graphicsLayer { alpha = fade.value }) { badge() }
         }
     }
 }

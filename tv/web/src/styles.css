@@ -252,8 +252,15 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .title-logo { position: absolute; left: 0; top: 50%; width: 100%; height: 160%; transform: translateY(-50%); object-fit: contain; object-position: 0 50%; pointer-events: none;
   filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .55)); transition: opacity .25s linear; }
 .title-logo.pre { opacity: 0; transition: none; }
-/* Home (TitleLogo.HOME_HEIGHT_FACTOR 1.2): never over the source label above or the meta line below */
-.tl-wrap.tl-home > .title-logo { height: 120%; }
+/* Home (TitleLogo.HOME_HEIGHT_FACTOR 0.86): the logo replaces the source line + name, top-aligned in
+   their joint box with space left below; the server shows as a mark on the logo's corner */
+.tl-wrap.tl-home > .title-logo { top: 0; height: 86%; transform: none; object-position: 0 0; }
+.tl-wrap > .logo-badge { position: absolute; left: -12px; top: -12px; display: flex; align-items: center; padding: 8px 10px;
+  border-radius: 14px; background: rgba(16, 18, 24, .7); border: 2px solid rgba(255, 255, 255, .18); opacity: 0; transition: opacity .25s linear; }
+.tl-wrap.tl-on > .logo-badge { opacity: 1; }
+.tl-wrap.tl-now > .logo-badge { transition: none; }
+.logo-badge-mark { width: 22px; height: 22px; }
+.logo-badge-mark + .logo-badge-mark { margin-left: 10px; }
 html.lite .title-logo { filter: none; }
 .details-content.empty .hero-meta { margin-top: 16px; }
 

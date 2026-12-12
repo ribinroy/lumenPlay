@@ -710,13 +710,23 @@ export function detailsContent(item: MediaItem): HTMLElement {
   }
   // Display → Hide unwatched episode summaries (Format.summaryHidden)
   const overview = summaryHidden(item) ? "" : (item.overview ?? "").replace(/\n/g, " ").trim();
-  return h("div", { class: "details-content" }, src,
+  return h("div", { class: "details-content" },
     // the title's logo replaces the name once loaded (ui/titleLogo.ts); the name's box keeps the layout
-    homeLogo(titleOrLogo(item.versions || [item], cardTitle(item), h("div", { class: "hero-title", text: cardTitle(item) }))), meta,
+    homeLogo(titleOrLogo(item.versions || [item], cardTitle(item),
+      h("div", { class: "hero-head" }, src, h("div", { class: "hero-title", text: cardTitle(item) })),
+      undefined, logoBadge(item))), meta,
     overview ? h("div", { class: "hero-text", text: overview }) : null);
 }
 
-/** Home's logo may spill only a little past the name's box (styles.css `.tl-home`). */
+/** Home: the logo replaces the source line AND the name, top-aligned in their joint box with
+ *  space left below it (styles.css `.tl-home`, Android TitleLogo.HOME_HEIGHT_FACTOR). */
+/** The server mark(s) over the logo's top-left corner (Android LogoServerBadge). */
+function logoBadge(item: MediaItem): HTMLElement {
+  const b = h("div", { class: "logo-badge" }, serverGlyph(item.kind, "logo-badge-mark"));
+  const other = (item.alsoOn ?? [])[0];
+  if (other) b.appendChild(serverGlyph(other, "logo-badge-mark"));
+  return b;
+}
 function homeLogo(wrap: HTMLElement): HTMLElement { wrap.classList.add("tl-home"); return wrap; }
 
 // ── ambient colour (LumenTV's pick: vibrant → light vibrant → muted → dominant) ─────────

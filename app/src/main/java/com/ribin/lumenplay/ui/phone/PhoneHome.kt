@@ -80,6 +80,7 @@ import com.ribin.lumenplay.ui.components.NavTab
 import com.ribin.lumenplay.ui.components.ProgressBar
 import com.ribin.lumenplay.ui.components.TitleOrLogo
 import com.ribin.lumenplay.core.library.TitleLogo
+import com.ribin.lumenplay.ui.components.LogoServerBadge
 import com.ribin.lumenplay.ui.components.Txt
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -190,22 +191,28 @@ private fun DetailsBlock(t: MergedTitle, dims: Dims, onTint: (Color) -> Unit) {
                 val c = dominantColor(bmp); CardColors.put(i.key, c); onTint(c)
             }
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Txt(i.server.kind.label().uppercase(), PT.Source)
-            Format.chips(i.versions.firstOrNull()).forEach { PhoneChip(it) }
-            t.alsoOnKinds.firstOrNull()?.let { other ->
-                // narrow phones: "also on" is dropped first, then the server too; source + chips stay whole
-                PhoneAlsoOn(other, Modifier.weight(1f, fill = false).padding(start = 4.dp))
-            }
-        }
         val heroStyle = if (dims.tablet) PT.HeroTitle.copy(fontSize = PT.H1.fontSize * 1.25f) else PT.HeroTitle
-        // the logo replaces the name once loaded (TV DetailsBlock); the name's box keeps the layout
+        // the logo replaces the source line AND the name once loaded (TV DetailsBlock); their joint
+        // box keeps the layout and the server shows as a mark on the logo's corner
+        val headH = with(LocalDensity.current) { PT.Source.fontSize.toDp() * 1.6f + heroStyle.fontSize.toDp() * 1.35f + 4.dp }
         TitleOrLogo(
             versions = t.versions, name = Format.cardTitle(i),
             maxWidth = (LocalConfiguration.current.screenWidthDp.dp - dims.gutter * 2).coerceAtMost(600.dp),
-            lineHeight = with(LocalDensity.current) { heroStyle.fontSize.toDp() } * 1.35f,
-            modifier = Modifier.padding(top = 4.dp), heightFactor = TitleLogo.HOME_HEIGHT_FACTOR,
-        ) { Txt(Format.cardTitle(i), heroStyle) }
+            lineHeight = headH, heightFactor = TitleLogo.HOME_HEIGHT_FACTOR, topAligned = true,
+            badge = { LogoServerBadge(i.server.kind, t.alsoOnKinds.firstOrNull()) },
+        ) {
+            Column {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Txt(i.server.kind.label().uppercase(), PT.Source)
+                    Format.chips(i.versions.firstOrNull()).forEach { PhoneChip(it) }
+                    t.alsoOnKinds.firstOrNull()?.let { other ->
+                        // narrow phones: "also on" is dropped first, then the server too; source + chips stay whole
+                        PhoneAlsoOn(other, Modifier.weight(1f, fill = false).padding(start = 4.dp))
+                    }
+                }
+                Txt(Format.cardTitle(i), heroStyle, Modifier.padding(top = 4.dp))
+            }
+        }
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Txt(metaParts(i).joinToString("  ·  "), PT.HeroMeta, Modifier.weight(1f, fill = false))
             if (i.progress > 0f && !i.played) {
