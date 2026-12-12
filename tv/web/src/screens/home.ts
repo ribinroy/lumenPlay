@@ -712,9 +712,12 @@ export function detailsContent(item: MediaItem): HTMLElement {
   const overview = summaryHidden(item) ? "" : (item.overview ?? "").replace(/\n/g, " ").trim();
   return h("div", { class: "details-content" }, src,
     // the title's logo replaces the name once loaded (ui/titleLogo.ts); the name's box keeps the layout
-    titleOrLogo(item.versions || [item], cardTitle(item), h("div", { class: "hero-title", text: cardTitle(item) })), meta,
+    homeLogo(titleOrLogo(item.versions || [item], cardTitle(item), h("div", { class: "hero-title", text: cardTitle(item) }))), meta,
     overview ? h("div", { class: "hero-text", text: overview }) : null);
 }
+
+/** Home's logo may spill only a little past the name's box (styles.css `.tl-home`). */
+function homeLogo(wrap: HTMLElement): HTMLElement { wrap.classList.add("tl-home"); return wrap; }
 
 // ── ambient colour (LumenTV's pick: vibrant → light vibrant → muted → dominant) ─────────
 

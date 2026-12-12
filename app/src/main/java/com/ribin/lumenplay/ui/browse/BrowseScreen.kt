@@ -608,11 +608,13 @@ private fun EmptyGrid(ui: BrowseUiState) {
 @Composable
 private fun Summary(ui: BrowseUiState) {
     if (ui.loading && ui.titles.isEmpty()) { DetailsSkeleton(); return }
+    val favKinds = LocalFavorites.current.servers
     Column {
         Txt(ui.kind.title, LumenType.HeroTitle.copy(fontSize = 32.sp), Modifier.padding(top = 18.dp))
         val hint = when {
             ui.offline -> "Can't reach your servers — retrying…"
-            ui.kind.isList && ui.titles.isEmpty() -> FavoritesPlan.EMPTY
+            // the grid below already says "No favorites yet": name the servers they'd come from (as web)
+            ui.kind.isList && ui.titles.isEmpty() -> favKinds
             ui.kind.isList -> listOfNotNull(
                 countLabel(ui),
                 // the servers the favorites are on

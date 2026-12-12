@@ -27,6 +27,8 @@ import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.inLibrary
 import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.ui.theme.LumenColors
 
 /**
@@ -39,6 +41,8 @@ class FavoritesUi(
     val book: FavoritesBook,
     val active: Boolean,
     val toggle: (MergedTitle, Boolean, (String) -> Unit) -> Unit,
+    /** The taking-part servers by kind ("Plex + Jellyfin"), for the empty Favorites summary. */
+    val servers: String = "",
 ) {
     /** The card badge: a favorite on any participating server. */
     fun isFavorite(item: MediaItem): Boolean = active && book.isFavorite(item)
@@ -53,7 +57,7 @@ class FavoritesUi(
     }
 
     companion object {
-        val OFF = FavoritesUi(FavoritesBook.EMPTY, false) { _, _, _ -> }
+        val OFF = FavoritesUi(FavoritesBook.EMPTY, false, { _, _, _ -> })
     }
 }
 
@@ -64,7 +68,11 @@ val LocalFavorites = compositionLocalOf { FavoritesUi.OFF }
 fun rememberFavoritesUi(favorites: com.ribin.lumenplay.data.Favorites): FavoritesUi {
     val book by favorites.book.collectAsState()
     val active by favorites.active.collectAsState()
-    return remember(book, active) { FavoritesUi(book, active, favorites::toggle) }
+    val keys by favorites.participatingKeys.collectAsState()
+    return remember(book, active, keys) {
+        val servers = ServerKind.entries.filter { k -> keys.any { it.startsWith("$k:") } }.joinToString(" + ") { it.label() }
+        FavoritesUi(book, active, favorites::toggle, servers)
+    }
 }
 
 /** The Material "favorite" heart in a 24-unit box (the web draws the same path). */

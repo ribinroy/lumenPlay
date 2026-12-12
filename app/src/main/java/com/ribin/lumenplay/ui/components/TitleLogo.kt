@@ -63,6 +63,9 @@ fun TitleOrLogo(
     lineHeight: Dp,
     modifier: Modifier = Modifier,
     active: Boolean = true,
+    /** How much taller than the name's box the logo may be ([TitleLogo.HEIGHT_FACTOR]); Home's
+     *  tight hero (source label above, meta line below) uses [TitleLogo.HOME_HEIGHT_FACTOR]. */
+    heightFactor: Float = TitleLogo.HEIGHT_FACTOR,
     text: @Composable () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -70,7 +73,7 @@ fun TitleOrLogo(
     val resolver = LocalArtwork.current
     val light = LocalLightweight.current
     val boxW = with(density) { maxWidth.roundToPx() }
-    val boxH = with(density) { (lineHeight * TitleLogo.HEIGHT_FACTOR).roundToPx() }
+    val boxH = with(density) { (lineHeight * heightFactor).roundToPx() }
     val owner = remember(versions) { TitleLogo.pick(versions) }
     val request = remember(owner, boxW, boxH) {
         owner?.logo?.let { resolver.logo(ctx, owner.server, it, boxW, boxH) }
@@ -102,7 +105,7 @@ fun TitleOrLogo(
                     .graphicsLayer { alpha = fade.value }
                     .drawBehind {
                         // a name set on two lines doesn't make the logo twice as tall
-                        val maxH = minOf((size.height * TitleLogo.HEIGHT_FACTOR).roundToInt(), boxH)
+                        val maxH = minOf((size.height * heightFactor).roundToInt(), boxH)
                         val (w, h) = TitleLogo.fit(l.image.width, l.image.height, boxW, maxH)
                         if (w == 0) return@drawBehind
                         val top = ((size.height - h) / 2f).roundToInt()

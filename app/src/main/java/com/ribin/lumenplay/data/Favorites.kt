@@ -45,6 +45,9 @@ class Favorites(private val graph: AppGraph) {
     /** Server keys taking part (signed in, shown, "Use favorites" on). */
     private val _participating = MutableStateFlow<Set<String>>(emptySet())
 
+    /** The taking-part server keys ("JELLYFIN:id"), for the empty Favorites summary line. */
+    val participatingKeys: StateFlow<Set<String>> = _participating.asStateFlow()
+
     /** Some server takes part: the nav item, the ♡ buttons and menu entries show. */
     val active: StateFlow<Boolean> = _participating.map { it.isNotEmpty() }.stateIn(scope, SharingStarted.Eagerly, false)
 

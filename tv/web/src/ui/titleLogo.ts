@@ -41,10 +41,10 @@ export function titleOrLogo(versions: MediaItem[], name: string, text: HTMLEleme
     if (maxHeight) img.style.maxHeight = `${Math.round(maxHeight)}px`;
     wrap.appendChild(img);
     text.setAttribute("aria-hidden", "true");
-    if (!fade) { wrap.className = "tl-wrap tl-on tl-now"; return; }
+    if (!fade) { wrap.classList.add("tl-on", "tl-now"); return; }
     void img.offsetWidth;
     img.className = "title-logo";
-    wrap.className = "tl-wrap tl-on";
+    wrap.classList.add("tl-on");
   };
   if (decoded.indexOf(url) >= 0) { show(h("img", { src: url }), false); return wrap; }
   // the image shown is the one decoded here: it can't appear half-loaded

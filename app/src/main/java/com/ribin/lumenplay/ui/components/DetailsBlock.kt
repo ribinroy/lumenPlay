@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.components
 
+import com.ribin.lumenplay.core.library.TitleLogo
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
@@ -235,7 +236,7 @@ private fun DetailsContent(p: PreparedDetails, active: Boolean) {
         TitleOrLogo(
             versions = p.title.versions, name = p.heroName, maxWidth = BLOCK_W,
             lineHeight = with(LocalDensity.current) { p.heroTitle.size.height.toDp() },
-            modifier = Modifier.padding(top = 5.dp), active = active,
+            modifier = Modifier.padding(top = 5.dp), active = active, heightFactor = TitleLogo.HOME_HEIGHT_FACTOR,
         ) { Laid(p.heroTitle) }
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             p.meta.forEachIndexed { i, r ->

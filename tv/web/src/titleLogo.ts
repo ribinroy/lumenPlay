@@ -12,6 +12,8 @@
 
 /** How much taller than the title's line the logo may be (it may overflow the line box, centred). */
 export const LOGO_HEIGHT_FACTOR = 1.6;
+/** Home's details block (Android TitleLogo.HOME_HEIGHT_FACTOR): only a little past the name's box. */
+export const LOGO_HOME_HEIGHT_FACTOR = 1.2;
 
 /** The size logos are asked for (px; the 1920×1080 canvas): Home's 1200 px text column, Details' tallest title × 1.6. */
 export const LOGO_MAX_W = 1200;

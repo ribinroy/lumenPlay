@@ -79,6 +79,7 @@ import com.ribin.lumenplay.ui.components.MenuPlace
 import com.ribin.lumenplay.ui.components.NavTab
 import com.ribin.lumenplay.ui.components.ProgressBar
 import com.ribin.lumenplay.ui.components.TitleOrLogo
+import com.ribin.lumenplay.core.library.TitleLogo
 import com.ribin.lumenplay.ui.components.Txt
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -203,7 +204,7 @@ private fun DetailsBlock(t: MergedTitle, dims: Dims, onTint: (Color) -> Unit) {
             versions = t.versions, name = Format.cardTitle(i),
             maxWidth = (LocalConfiguration.current.screenWidthDp.dp - dims.gutter * 2).coerceAtMost(600.dp),
             lineHeight = with(LocalDensity.current) { heroStyle.fontSize.toDp() } * 1.35f,
-            modifier = Modifier.padding(top = 4.dp),
+            modifier = Modifier.padding(top = 4.dp), heightFactor = TitleLogo.HOME_HEIGHT_FACTOR,
         ) { Txt(Format.cardTitle(i), heroStyle) }
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Txt(metaParts(i).joinToString("  ·  "), PT.HeroMeta, Modifier.weight(1f, fill = false))

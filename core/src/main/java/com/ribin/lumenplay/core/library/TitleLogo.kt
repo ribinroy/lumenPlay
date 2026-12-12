@@ -26,6 +26,10 @@ object TitleLogo {
     /** How much taller than the title's line the logo may be (it may overflow the line box, centred). */
     const val HEIGHT_FACTOR = 1.6f
 
+    /** Home's details block: the logo may only spill a little past the name's box, so it never
+     *  covers the source label above or the meta line below (web `.hero .title-logo`). */
+    const val HOME_HEIGHT_FACTOR = 1.2f
+
     /** A Jellyfin / Emby BaseItemDto's logo, as `/Items/{id}/Images/Logo` + tag. */
     fun jellyfin(o: JsonObject): Artwork? {
         val series = when (o.str("Type")) { "Episode", "Season" -> true; else -> false }
