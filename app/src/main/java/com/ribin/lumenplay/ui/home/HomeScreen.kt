@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.home
 
+import com.ribin.lumenplay.ui.components.LocalFavorites
 import com.ribin.lumenplay.ui.delete.DeleteSheets
 import com.ribin.lumenplay.ui.delete.rememberDelete
 import com.ribin.lumenplay.ui.identify.FixMatchSheets
@@ -261,6 +262,7 @@ fun HomeScreen(
     val del = rememberDelete()
     val menuOpen = menuFor != null || fix.step != null || del.step != null
     var notice by rememberNotice()
+    val favs = LocalFavorites.current
 
     suspend fun focusActiveRow(): Boolean {
         val key = rows.getOrNull(activeRow)?.key ?: return false
@@ -540,7 +542,7 @@ fun HomeScreen(
         menuFor?.let { t ->
             val item = t.primary
             val canWrite = HomeViewModel.key(item.server) in ui.writable
-            val entries = CardMenuRules.entries(item, MenuPlace.HOME, canWrite, canFix = fix.canFix(t), canDelete = del.canDelete(t))
+            val entries = CardMenuRules.entries(item, MenuPlace.HOME, canWrite, canFix = fix.canFix(t), canDelete = del.canDelete(t), favorite = favs.state(t))
             val options = menuOptions(entries) { id ->
                 menuFor = null
                 when (id) {
@@ -550,6 +552,7 @@ fun HomeScreen(
                     MenuId.WATCHED, MenuId.UNWATCHED ->
                         vm.setWatched(item, id == MenuId.WATCHED) { notice = CardMenuRules.WRITE_FAILED }
                     MenuId.IDENTIFY, MenuId.REFRESH, MenuId.UNMATCH -> id.matchAction?.let { fix.start(it, t) }
+                    MenuId.FAVORITE, MenuId.UNFAVORITE -> favs.toggle(t, id == MenuId.FAVORITE) { notice = it }
                     MenuId.DELETE, MenuId.DELETE_SEASON -> del.start(t)
                 }
             }

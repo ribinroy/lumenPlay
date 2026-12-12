@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.search
 
+import com.ribin.lumenplay.ui.components.LocalFavorites
 import com.ribin.lumenplay.ui.delete.DeleteSheets
 import com.ribin.lumenplay.ui.delete.rememberDelete
 import com.ribin.lumenplay.ui.identify.FixMatchSheets
@@ -182,6 +183,7 @@ fun SearchScreen(
     val del = rememberDelete()
     val menuOpen = menuFor != null || fix.step != null || del.step != null
     var notice by rememberNotice()
+    val favs = LocalFavorites.current
 
     var activeRowKey by remember { mutableStateOf(vm.focusedRowKey) }
     val activeRow = rows.indexOfFirst { it.key == activeRowKey }.let { if (it < 0) 0 else it }
@@ -546,7 +548,7 @@ fun SearchScreen(
         menuFor?.let { t ->
             val item = t.primary
             val canWrite = Routes.serverKey(item.server) in ui.writable
-            val options = menuOptions(CardMenuRules.entries(item, MenuPlace.GRID, canWrite, canFix = fix.canFix(t), canDelete = del.canDelete(t))) { id ->
+            val options = menuOptions(CardMenuRules.entries(item, MenuPlace.GRID, canWrite, canFix = fix.canFix(t), canDelete = del.canDelete(t), favorite = favs.state(t))) { id ->
                 menuFor = null
                 when (id) {
                     MenuId.RESUME -> { vm.commitRecent(); onPlay(item, item.resumePositionMs) }
@@ -555,6 +557,7 @@ fun SearchScreen(
                     MenuId.WATCHED, MenuId.UNWATCHED ->
                         vm.setWatched(item, id == MenuId.WATCHED) { notice = CardMenuRules.WRITE_FAILED }
                     MenuId.IDENTIFY, MenuId.REFRESH, MenuId.UNMATCH -> id.matchAction?.let { fix.start(it, t) }
+                    MenuId.FAVORITE, MenuId.UNFAVORITE -> favs.toggle(t, id == MenuId.FAVORITE) { notice = it }
                     MenuId.DELETE, MenuId.DELETE_SEASON -> del.start(t)
                 }
             }

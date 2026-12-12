@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.ui.browse
 
+import com.ribin.lumenplay.core.favorites.FavoritesPlan
+import com.ribin.lumenplay.ui.components.LocalFavorites
 import com.ribin.lumenplay.ui.delete.DeleteSheets
 import com.ribin.lumenplay.ui.delete.rememberDelete
 import com.ribin.lumenplay.ui.identify.FixMatchSheets
@@ -231,6 +233,7 @@ fun BrowseScreen(
     val del = rememberDelete()
     val menuOpen = menuFor != null || fix.step != null || del.step != null
     var notice by rememberNotice()
+    val favs = LocalFavorites.current
     var pendingFocus by remember { mutableStateOf<Int?>(null) }
 
     val showLibraryChips = ui.libraries.size > 1
@@ -479,7 +482,7 @@ fun BrowseScreen(
         menuFor?.let { t ->
             val item = t.primary
             val canWrite = Routes.serverKey(item.server) in ui.writable
-            val options = menuOptions(CardMenuRules.entries(item, MenuPlace.GRID, canWrite, canFix = fix.canFix(t), canDelete = del.canDelete(t))) { id ->
+            val options = menuOptions(CardMenuRules.entries(item, MenuPlace.GRID, canWrite, canFix = fix.canFix(t), canDelete = del.canDelete(t), favorite = favs.state(t))) { id ->
                 menuFor = null
                 when (id) {
                     MenuId.RESUME -> onPlay(item, item.resumePositionMs)
@@ -488,6 +491,7 @@ fun BrowseScreen(
                     MenuId.WATCHED, MenuId.UNWATCHED ->
                         vm.setWatched(item, id == MenuId.WATCHED) { notice = CardMenuRules.WRITE_FAILED }
                     MenuId.IDENTIFY, MenuId.REFRESH, MenuId.UNMATCH -> id.matchAction?.let { fix.start(it, t) }
+                    MenuId.FAVORITE, MenuId.UNFAVORITE -> favs.toggle(t, id == MenuId.FAVORITE) { notice = it }
                     MenuId.DELETE, MenuId.DELETE_SEASON -> del.start(t)
                 }
             }
@@ -589,6 +593,7 @@ private fun SkeletonRows(g: GridSpec) {
 @Composable
 private fun EmptyGrid(ui: BrowseUiState) {
     val text = when {
+        ui.kind.isList -> FavoritesPlan.EMPTY
         ui.offline -> "Can't reach your servers right now"
         ui.libraries.isEmpty() -> "No ${ui.kind.noun} libraries on your servers"
         ui.genre != null -> "No ${ui.genre} ${ui.kind.noun} here"
@@ -607,6 +612,12 @@ private fun Summary(ui: BrowseUiState) {
         Txt(ui.kind.title, LumenType.HeroTitle.copy(fontSize = 32.sp), Modifier.padding(top = 18.dp))
         val hint = when {
             ui.offline -> "Can't reach your servers — retrying…"
+            ui.kind.isList && ui.titles.isEmpty() -> FavoritesPlan.EMPTY
+            ui.kind.isList -> listOfNotNull(
+                countLabel(ui),
+                // the servers the favorites are on
+                ui.titles.flatMap { t -> t.versions.map { it.server.kind } }.distinct().sorted().joinToString(" + ") { it.label() }.ifEmpty { null },
+            ).joinToString("  ·  ")
             ui.libraries.isEmpty() && !ui.loading -> "No ${ui.kind.noun} libraries yet"
             else -> listOfNotNull(
                 countLabel(ui),

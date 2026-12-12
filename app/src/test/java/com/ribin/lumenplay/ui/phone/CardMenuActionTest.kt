@@ -38,6 +38,11 @@ class CardMenuActionTest {
         assertEquals(CardMenuAction.Fix(MatchAction.UNMATCH), CardMenuAction.of(MenuId.UNMATCH, item))
     }
 
+    @Test fun favorites() {
+        assertEquals(CardMenuAction.SetFavorite(true), CardMenuAction.of(MenuId.FAVORITE, item))
+        assertEquals(CardMenuAction.SetFavorite(false), CardMenuAction.of(MenuId.UNFAVORITE, item))
+    }
+
     @Test fun delete() {
         assertEquals(CardMenuAction.Delete, CardMenuAction.of(MenuId.DELETE, item))
         assertEquals(CardMenuAction.Delete, CardMenuAction.of(MenuId.DELETE_SEASON, item))

@@ -1,5 +1,8 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.ui.components.FavoriteBadge
+import com.ribin.lumenplay.ui.components.LocalFavorites
+import androidx.compose.foundation.layout.Arrangement
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import androidx.compose.animation.core.animateFloatAsState
@@ -132,12 +135,17 @@ fun PhoneCard(
             if (spoiler) PhoneArt(item, cardArt(item, style), 16.dp, 9.dp, Modifier.fillMaxSize())
             else PhoneArt(item, cardArt(item, style), w, h, Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.52f to Color.Transparent, 1f to LumenColors.ScrimEnd)))
-            if (Format.isNew(item) && item.resumePositionMs <= 0L) NewTag(Modifier.align(Alignment.TopStart).padding(8.dp * scale), scale)
-            // Settings → Display → Watched badges (the TV card's tick / unwatched count)
-            else if (display.watchedBadges && (item.played || (item.unwatchedCount ?: 0) > 0)) WatchedBadge(
-                item.played, item.unwatchedCount, Modifier.align(Alignment.TopStart).padding(8.dp * scale),
-                watchedOn = listOf(item.server.kind), size = 15.dp * scale,
-            )
+            // top-left: NEW or the watched badge, then the ♡ badge (the TV card's)
+            val favorite = LocalFavorites.current.isFavorite(t)
+            Row(Modifier.align(Alignment.TopStart).padding(8.dp * scale), horizontalArrangement = Arrangement.spacedBy(4.dp * scale)) {
+                if (Format.isNew(item) && item.resumePositionMs <= 0L) NewTag(Modifier, scale)
+                // Settings → Display → Watched badges (the TV card's tick / unwatched count)
+                else if (display.watchedBadges && (item.played || (item.unwatchedCount ?: 0) > 0)) WatchedBadge(
+                    item.played, item.unwatchedCount, Modifier,
+                    watchedOn = listOf(item.server.kind), size = 15.dp * scale,
+                )
+                if (favorite) FavoriteBadge(size = 15.dp * scale)
+            }
             SourceBadges(
                 item.server.kind, t.alsoOnKinds,
                 Modifier.align(Alignment.TopEnd).padding(8.dp * scale).graphicsLayer { alpha = 1f - rim }, size = 17.dp * scale,

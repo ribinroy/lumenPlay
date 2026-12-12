@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.ui.components.LocalNavTabs
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -93,7 +94,8 @@ fun TabBar(active: NavTab?, backdrop: Backdrop?, onTab: (NavTab) -> Unit, modifi
     val light = LocalAppSettings.current.display.lightweightMode
     val haptic = LocalHapticFeedback.current
     // the selection glides between tabs (read in the layer phase only: no recomposition per frame)
-    val index = NavTab.entries.indexOf(active).coerceAtLeast(0)
+    val tabs = LocalNavTabs.current
+    val index = tabs.indexOf(active).coerceAtLeast(0)
     val pos = remember { Animatable(index.toFloat()) }
     LaunchedEffect(index) {
         if (light) pos.snapTo(index.toFloat())
@@ -107,7 +109,7 @@ fun TabBar(active: NavTab?, backdrop: Backdrop?, onTab: (NavTab) -> Unit, modifi
             .border(1.dp, Brush.verticalGradient(0f to LumenColors.Edge, 0.3f to Color.Transparent), RectangleShape),
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth().height(TAB_BAR_H).padding(horizontal = 6.dp)) {
-            val slot = maxWidth / NavTab.entries.size
+            val slot = maxWidth / tabs.size
             // the frosted capsule behind the active tab (TV focus pill, on glass): it slides
             Box(
                 Modifier
@@ -121,7 +123,7 @@ fun TabBar(active: NavTab?, backdrop: Backdrop?, onTab: (NavTab) -> Unit, modifi
                     .border(1.dp, Brush.verticalGradient(listOf(Color(0x47FFFFFF), LumenColors.Card)), RoundedCornerShape(99.dp)),
             )
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                NavTab.entries.forEach { tab ->
+                tabs.forEach { tab ->
                     TabItem(tab, tab == active, light, Modifier.weight(1f)) {
                         if (tab != active) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onTab(tab)

@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.details
 
+import com.ribin.lumenplay.ui.components.LocalFavorites
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import com.ribin.lumenplay.ui.delete.DeleteSheets
 import com.ribin.lumenplay.ui.delete.DeleteState
@@ -152,6 +153,7 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
     var menuFromKey by remember { mutableStateOf<String?>(null) }
     val menuReturn = remember { FocusRequester() }
     var notice by rememberNotice()
+    val favs = LocalFavorites.current
     val onEpisodeLongPress = remember { { e: MediaItem -> menuFromKey = e.key; menuFor = e } }
     // "⋯ More" → Identify… · Refresh metadata · Unmatch (on every server that has the title)
     val fix = rememberFixMatch()
@@ -254,7 +256,8 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
             }
             // a show's buttons wait for its episodes: skeleton pills hold their place
             if (ui.playTarget == null && ui.loading) ButtonsSkeleton(Modifier.padding(start = Grid.EdgeX, top = 19.dp))
-            else Actions(ui, primaryFocus, play, Modifier.padding(start = Grid.EdgeX, top = 19.dp), more = if (moreEntries.isNotEmpty()) ({ moreOpen = true }) else null, moreFocus = moreFocus)
+            else Actions(ui, primaryFocus, play, Modifier.padding(start = Grid.EdgeX, top = 19.dp), more = if (moreEntries.isNotEmpty()) ({ moreOpen = true }) else null, moreFocus = moreFocus,
+                favorite = favs.state(title), onFavorite = { title?.let { t -> favs.toggle(t, favs.state(t) != true) { notice = it } } })
             if (ui.versions.size > 1) Versions(ui, vm, Modifier.padding(start = Grid.EdgeX, top = 20.dp))
             if (ui.episodes.isNotEmpty()) Episodes(ui, play, onEpisodeLongPress, menuFromKey, menuReturn, Modifier.padding(top = 18.dp))
             else if (ui.loading && item.type.hasEpisodes()) EpisodesSkeleton(Modifier.padding(top = 18.dp))
@@ -277,7 +280,8 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
                     MenuId.WATCHED, MenuId.UNWATCHED ->
                         vm.setWatched(e, id == MenuId.WATCHED) { notice = CardMenuRules.WRITE_FAILED }
                     MenuId.DELETE -> del.start(e)
-                    MenuId.DETAILS, MenuId.OPEN, MenuId.IDENTIFY, MenuId.REFRESH, MenuId.UNMATCH, MenuId.DELETE_SEASON -> Unit
+                    MenuId.DETAILS, MenuId.OPEN, MenuId.IDENTIFY, MenuId.REFRESH, MenuId.UNMATCH, MenuId.DELETE_SEASON,
+                    MenuId.FAVORITE, MenuId.UNFAVORITE -> Unit
                 }
             }
             CardMenu(remember(e) { MergedTitle(e) }, options, onDismiss = { menuFor = null })
@@ -560,6 +564,9 @@ private fun Actions(
     /** Opens the Fix Match menu; null = no server lets the user change this title's match. */
     more: (() -> Unit)?,
     moreFocus: FocusRequester,
+    /** The title's ♡ (null = no button: favorites off / not a movie or show). */
+    favorite: Boolean? = null,
+    onFavorite: () -> Unit = {},
 ) {
     val item = ui.item ?: return
     // a Watchlist title none of the user's servers has: nothing to play
@@ -583,6 +590,10 @@ private fun Actions(
         }
         ui.trailerId?.let { tid ->
             LumenButton("Trailer", ButtonIcon.TRAILER) { onPlay(item.copy(id = tid, type = MediaType.OTHER), 0L) }
+            Spacer(Modifier.width(10.dp))
+        }
+        if (favorite != null) {
+            LumenButton("Favorite", if (favorite) ButtonIcon.HEART_ON else ButtonIcon.HEART, onClick = onFavorite)
             Spacer(Modifier.width(10.dp))
         }
         if (more != null) LumenButton("More", ButtonIcon.MORE, Modifier.focusRequester(moreFocus), onClick = more)

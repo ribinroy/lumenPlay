@@ -1,5 +1,10 @@
 package com.ribin.lumenplay.ui.nav
 
+import com.ribin.lumenplay.ui.components.rememberFavoritesUi
+import com.ribin.lumenplay.ui.components.LocalFavorites
+import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.ui.components.navTabs
+import com.ribin.lumenplay.ui.components.LocalNavTabs
 import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.focus.FocusRequester
@@ -216,6 +221,7 @@ private fun AppNav(
             NavTab.HOME -> nav.popBackStack(Routes.HOME, inclusive = false)
             NavTab.MOVIES -> tabRoute(Routes.MOVIES)
             NavTab.SHOWS -> tabRoute(Routes.SHOWS)
+            NavTab.FAVORITES -> tabRoute(Routes.FAVORITES)
             NavTab.SEARCH -> tabRoute(Routes.SEARCH)
             NavTab.SETTINGS -> nav.navigate(Routes.SETTINGS) { launchSingleTop = true }
         }
@@ -228,9 +234,14 @@ private fun AppNav(
     LaunchedEffect(Unit) { VoiceSearch.openRequests.collect { openTab(NavTab.SEARCH) } }
 
     // ambient screensaver: only on the browsing screens, never with video up
-    val screensaverOk = !videoActive && (route == Routes.HOME || route == Routes.MOVIES || route == Routes.SHOWS)
+    val screensaverOk = !videoActive && (route == Routes.HOME || route == Routes.MOVIES || route == Routes.SHOWS || route == Routes.FAVORITES)
+    // the Favorites nav item shows while some server takes part in favorites
+    val favorites = (LocalContext.current.applicationContext as LumenPlayApp).graph.favorites
+    val favoritesActive by favorites.active.collectAsState()
+    val favoritesUi = rememberFavoritesUi(favorites)
     var covered by remember { mutableStateOf(false) }
 
+    CompositionLocalProvider(LocalNavTabs provides navTabs(favoritesActive), LocalFavorites provides favoritesUi) {
     Box(Modifier.fillMaxSize()) {
         // fully hidden under the screensaver: skip drawing the screens underneath
         Box(Modifier.fillMaxSize().drawWithContent { if (!covered) drawContent() }) {
@@ -261,7 +272,7 @@ private fun AppNav(
                     onOpenTab = openTab,
                 )
             }
-            listOf(Routes.MOVIES, Routes.SHOWS).forEach { route ->
+            listOf(Routes.MOVIES, Routes.SHOWS, Routes.FAVORITES).forEach { route ->
                 composable(
                     route,
                     arguments = listOf(navArgument(Routes.ARG_KIND) { type = NavType.StringType; defaultValue = route }),
@@ -351,9 +362,10 @@ private fun AppNav(
         }
         ScreensaverHost(enabled = screensaverOk, onCovered = { covered = it })
     }
+    }
 }
 
 /** Screens that show the app-wide status header (not Settings, not the player). */
 private val HEADER_ROUTES = setOf(
-    Routes.HOME, Routes.MOVIES, Routes.SHOWS, Routes.SEARCH, Routes.DETAILS, Routes.COLLECTION, Routes.ONBOARDING,
+    Routes.HOME, Routes.MOVIES, Routes.SHOWS, Routes.FAVORITES, Routes.SEARCH, Routes.DETAILS, Routes.COLLECTION, Routes.ONBOARDING,
 )

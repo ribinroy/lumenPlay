@@ -1,5 +1,9 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.ui.components.rememberFavoritesUi
+import com.ribin.lumenplay.ui.components.LocalFavorites
+import com.ribin.lumenplay.ui.components.navTabs
+import com.ribin.lumenplay.ui.components.LocalNavTabs
 import android.app.Activity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -151,6 +155,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
             NavTab.HOME -> nav.popBackStack(Routes.HOME, inclusive = false)
             NavTab.MOVIES -> tabRoute(Routes.MOVIES)
             NavTab.SHOWS -> tabRoute(Routes.SHOWS)
+            NavTab.FAVORITES -> tabRoute(Routes.FAVORITES)
             NavTab.SEARCH -> tabRoute(Routes.SEARCH)
             NavTab.SETTINGS -> tabRoute(Routes.SETTINGS)
         }
@@ -160,6 +165,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
         Routes.HOME -> NavTab.HOME
         Routes.MOVIES -> NavTab.MOVIES
         Routes.SHOWS -> NavTab.SHOWS
+        Routes.FAVORITES -> NavTab.FAVORITES
         Routes.SEARCH -> NavTab.SEARCH
         Routes.SETTINGS, SETTINGS_SECTION -> NavTab.SETTINGS
         else -> null
@@ -177,7 +183,11 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
     )
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Box(Modifier.fillMaxSize()) {
+    val favoritesActive by graph.favorites.active.collectAsState()
+    val favoritesUi = rememberFavoritesUi(graph.favorites)
     CompositionLocalProvider(
+        LocalNavTabs provides navTabs(favoritesActive),
+        LocalFavorites provides favoritesUi,
         LocalTabBarSpace provides if (tab != null) TAB_BAR_H + navInset else 0.dp,
         LocalTabReselect provides reselect,
         LocalOpenSheets provides openSheets,
@@ -196,7 +206,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
         composable(Routes.HOME, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
             PhoneHome(viewModel(), onOpen = openDetails, onPlay = play)
         }
-        listOf(Routes.MOVIES, Routes.SHOWS).forEach { r ->
+        listOf(Routes.MOVIES, Routes.SHOWS, Routes.FAVORITES).forEach { r ->
             composable(
                 r,
                 arguments = listOf(navArgument(Routes.ARG_KIND) { type = NavType.StringType; defaultValue = r }),
@@ -250,11 +260,13 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
         tab != null, Modifier.align(Alignment.BottomCenter),
         enter = fadeIn(tween(Motion.T_FADE)), exit = fadeOut(tween(Motion.T_FAST)),
     ) {
-        TabBar(
-            tab, root,
-            onTab = { t -> if (t == tab) { barScroll.hidden = false; reselect.tryEmit(t) } else openTab(t) },
-            modifier = Modifier.graphicsLayer { translationY = size.height * hide },
-        )
+        CompositionLocalProvider(LocalNavTabs provides navTabs(favoritesActive)) {
+            TabBar(
+                tab, root,
+                onTab = { t -> if (t == tab) { barScroll.hidden = false; reselect.tryEmit(t) } else openTab(t) },
+                modifier = Modifier.graphicsLayer { translationY = size.height * hide },
+            )
+        }
     }
     }
 }
