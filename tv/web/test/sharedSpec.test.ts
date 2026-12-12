@@ -18,6 +18,7 @@ import { parseMatchQuery, prefillQuery, type MatchCandidate } from "../src/api/m
 import { parsePlexMatches } from "../src/api/plexMatch";
 import { parseRemoteSearch } from "../src/api/jellyfinMatch";
 import { matchLead, matchSummary, matchTargets, pickCandidate, planMatch, type PlanStep } from "../src/matchPlan";
+import { shelfOrder, shelfSeasonLabels, SHELF_MAX_CARDS } from "../src/episodeShelf";
 import { copyLabel, deleteAccess, deleteMessage, deleteName, deleteReason, deleteSummary, deleteTotal, jellyfinDeleteAccess, mayOfferDelete, planDelete, plexAllowsDeletion, withoutDeleted, type DeleteAccess, type DeleteCopy } from "../src/deletePlan";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -25,7 +26,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["delete", "home-rows", "progress-sync", "provider-ids", "resume", "seek-ramp", "title-identity", "title-normalisation", "tracks", "version-ranking"];
+const TOPICS = ["delete", "episode-shelf", "home-rows", "progress-sync", "provider-ids", "resume", "seek-ramp", "title-identity", "title-normalisation", "tracks", "version-ranking"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -141,6 +142,15 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     for (const k of c.pick) it(`pick: ${k.name}`, () => {
       const copies = (k.versions as J[]).map((v, i) => ({ ...item({ ref: `v${i}`, server: v.server, title: "T" }), media: v.version ?? undefined }));
       expect(pickVersion(copies, k.remembered)).toBe(k.expect);
+    });
+  });
+
+  describe("episode-shelf", () => {
+    const c = load("episode-shelf");
+    for (const k of c.order) it(`order: ${k.name}`, () => {
+      const cards = shelfOrder(items(k.episodes), item(k.current), k.limit ?? SHELF_MAX_CARDS);
+      expect(cards.map((x) => x.id)).toEqual(k.expect);
+      expect(shelfSeasonLabels(cards)).toEqual(k.labels);
     });
   });
 

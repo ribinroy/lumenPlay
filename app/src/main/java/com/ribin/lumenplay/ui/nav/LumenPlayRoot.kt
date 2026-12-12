@@ -67,6 +67,8 @@ import com.ribin.lumenplay.ui.details.DetailsViewModel
 import com.ribin.lumenplay.ui.home.HomeScreen
 import com.ribin.lumenplay.ui.home.HomeViewModel
 import com.ribin.lumenplay.ui.onboarding.OnboardingScreen
+import com.ribin.lumenplay.data.demo.DemoMode
+import com.ribin.lumenplay.ui.player.DemoTvPlayer
 import com.ribin.lumenplay.ui.player.LocalVideoHost
 import com.ribin.lumenplay.ui.player.PlayerScreen
 import com.ribin.lumenplay.ui.player.VideoHostState
@@ -325,7 +327,15 @@ private fun AppNav(
                 ),
                 // Details → Player: everything fades to black 180 ms (easeIn); no zoom
                 enterTransition = { fadeIn(tween(Motion.T_DIM, easing = Motion.EaseIn)) },
-            ) {
+            ) { entry ->
+                // debug demo mode has no media: the OSD + episode shelf over the title's art
+                if (DemoMode.active) {
+                    DemoTvPlayer(
+                        entry.arguments?.getString(Routes.ARG_SERVER).orEmpty(), entry.arguments?.getString(Routes.ARG_ID).orEmpty(),
+                        onExit = { if (nav.previousBackStackEntry == null) activity?.finish() else nav.popBackStack() },
+                    )
+                    return@composable
+                }
                 // a deep-linked player is the only entry: leaving it returns to LumenTV
                 PlayerScreen(
                     viewModel(),

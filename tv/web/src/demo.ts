@@ -240,6 +240,23 @@ export function demoPlayable(slug: string): MediaItem | undefined {
   return at(cw ?? (EPISODES[`${show.key}|1`] ?? [])[0]);
 }
 
+/**
+ * Every episode of [item]'s show in demo mode (the player's episode shelf): the ones before the
+ * show's Continue Watching episode count as watched, that one carries its resume point (Android's
+ * DemoEpisodes does the same, so the screenshots compare).
+ */
+export function demoShowEpisodes(item: MediaItem): MediaItem[] {
+  const show = `${item.kind}:demo-${item.kind}:${item.seriesId}`;
+  const all: MediaItem[] = [];
+  for (let s = 1; EPISODES[`${show}|${s}`]; s++) all.push(...EPISODES[`${show}|${s}`]);
+  const cw = demoRows()[0].items.filter((m) => m.type === "episode" && m.kind === item.kind && m.seriesId === item.seriesId)[0];
+  return all.map((e) => {
+    if (!cw || cw.season == null || cw.episode == null || e.season == null || e.episode == null) return demoWatched(e);
+    if (e.season < cw.season || (e.season === cw.season && e.episode < cw.episode)) return demoWatched({ ...e, played: true });
+    return demoWatched(e.key === cw.key ? { ...e, positionMs: cw.positionMs } : e);
+  });
+}
+
 /** The episode after [item] in demo mode: the next in its season, else the next season's first. */
 export function demoNextEpisode(item: MediaItem): MediaItem | null {
   if (item.type !== "episode" || item.season == null || item.episode == null) return null;

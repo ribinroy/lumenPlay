@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +49,7 @@ import com.ribin.lumenplay.core.playback.TechLine
 import com.ribin.lumenplay.core.prefs.SettingsSection
 import com.ribin.lumenplay.data.AppGraph
 import com.ribin.lumenplay.data.DevSeed
+import com.ribin.lumenplay.data.demo.DemoCatalog
 import com.ribin.lumenplay.data.demo.DemoMode
 import com.ribin.lumenplay.ui.components.ArtworkResolver
 import com.ribin.lumenplay.ui.components.Format
@@ -63,6 +65,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.graphicsLayer
+import com.ribin.lumenplay.ui.player.EpisodeShelfLoader
 import com.ribin.lumenplay.ui.player.LocalVideoHost
 import com.ribin.lumenplay.ui.player.UpNextUi
 import com.ribin.lumenplay.ui.player.VideoHostState
@@ -239,7 +242,10 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
             if (DemoMode.active) {
                 // demo mode has no media: the chrome over the title's art (screenshots)
                 val key = "${entry.arguments?.getString(Routes.ARG_SERVER)}:${entry.arguments?.getString(Routes.ARG_ID)}"
-                val title = remember(key) { graph.snapshot.value?.find(key)?.primary }
+                val title = remember(key) {
+                    graph.snapshot.value?.find(key)?.primary
+                        ?: DemoCatalog.playable(entry.arguments?.getString(Routes.ARG_SERVER).orEmpty(), entry.arguments?.getString(Routes.ARG_ID).orEmpty())
+                }
                 DemoPlayer(title, exit)
             } else PhonePlayer(viewModel(), onExit = exit)
         }
@@ -264,8 +270,15 @@ private const val SETTINGS_SECTION = "psettings/{section}"
 
 /** Debug demo mode only: the player chrome over the title's backdrop (nothing plays). */
 @Composable
-private fun DemoPlayer(item: MediaItem?, onExit: () -> Unit) {
+private fun DemoPlayer(start: MediaItem?, onExit: () -> Unit) {
     val dims = rememberDims()
+    // the episode shelf from the demo catalogue (a pick switches the shown title)
+    var current by remember(start) { mutableStateOf(start) }
+    val item = current
+    val scope = rememberCoroutineScope()
+    val shelfLoader = remember { EpisodeShelfLoader(scope) }
+    LaunchedEffect(item?.key) { val m = item; shelfLoader.reset(m, prefetchMs = 600L) { m?.let(DemoCatalog::showEpisodes) } }
+    val shelf by shelfLoader.state.collectAsState()
     // `--ez demo_bright true`: a bright, near-white frame instead of the art (readability check)
     val bright = (LocalContext.current as? Activity)?.intent?.getBooleanExtra("demo_bright", false) == true
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -296,6 +309,7 @@ private fun DemoPlayer(item: MediaItem?, onExit: () -> Unit) {
             ),
             onBack = onExit, onToggle = { playing = !playing }, onSeek = {}, onAudio = {}, onSubtitles = {}, onSleep = {},
             onZoom = { zoom = it }, pinned = true,
+            shelf = shelf, onShelfOpen = shelfLoader::ensure, onEpisode = { current = it },
         ) { _, lift ->
             // `--es demo_overlay skip|next`: the Skip / Up Next overlays (screenshots)
             when (overlay) {

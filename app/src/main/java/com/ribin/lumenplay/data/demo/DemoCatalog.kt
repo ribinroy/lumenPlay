@@ -371,6 +371,39 @@ internal object DemoCatalog {
         return ServerData(movies, shows, seasons, episodes, cw, next)
     }
 
+    /** A title by the player route's server key ("PLEX:demo-plex") and id, as the demo shows it. */
+    fun playable(serverKey: String, id: String): MediaItem? {
+        val d = data.entries.firstOrNull { (k, _) -> "$k:${server(k).id}" == serverKey }?.value ?: return null
+        val item = d.continueWatching.firstOrNull { it.id == id } ?: d.byId[id] ?: return null
+        return DemoWatched.apply(item)
+    }
+
+    /**
+     * Every episode of [item]'s show, as the player's episode shelf gets them from a server
+     * (the web demo's `demoShowEpisodes`): episodes before the show's Continue Watching one
+     * are watched, that one is part-way.
+     */
+    fun showEpisodes(item: MediaItem): List<MediaItem> {
+        val d = data[item.server.kind] ?: return emptyList()
+        val show = item.seriesId ?: return emptyList()
+        val all = d.seasons[show].orEmpty().flatMap { d.episodes[it.id].orEmpty() }
+        val cw = d.continueWatching.firstOrNull { it.seriesId == show }
+        fun before(e: MediaItem, c: MediaItem): Boolean {
+            val es = e.seasonNumber ?: 0
+            val cs = c.seasonNumber ?: 0
+            return es < cs || (es == cs && (e.episodeNumber ?: 0) < (c.episodeNumber ?: 0))
+        }
+        return all.map { e ->
+            val marked = when {
+                cw == null -> e
+                e.id == cw.id -> e.copy(resumePositionMs = cw.resumePositionMs, lastPlayedAtMs = cw.lastPlayedAtMs)
+                before(e, cw) -> e.copy(played = true)
+                else -> e
+            }
+            DemoWatched.apply(marked)
+        }
+    }
+
     /** Fictional person refs for Search. */
     val peopleNames: List<String> get() = PEOPLE
 }

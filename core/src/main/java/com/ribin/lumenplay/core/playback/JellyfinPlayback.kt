@@ -332,6 +332,21 @@ class JellyfinPlaybackApi(
         if (items.firstOrNull()?.id == ep.id) items.getOrNull(1) else items.firstOrNull { it.id != ep.id }
     }.onFailure { CoreLog.w(TAG, "nextEpisode failed", it) }
 
+    /**
+     * [ep] and the episodes after it in its show (GET Shows/{seriesId}/Episodes from [ep]) — the
+     * episode shelf orders them ([EpisodeShelf]); capped like the shelf (+ room for specials).
+     */
+    suspend fun episodes(session: JellyfinSession, ep: MediaItem): Result<List<MediaItem>> = runSuspendCatching {
+        val seriesId = ep.seriesId ?: return@runSuspendCatching emptyList()
+        val json = get(url(session, "Shows/$seriesId/Episodes") {
+            addQueryParameter("UserId", session.userId)
+            addQueryParameter("StartItemId", ep.id)
+            addQueryParameter("Limit", (EpisodeShelf.MAX_CARDS * 2).toString())
+            addQueryParameter("Fields", "PrimaryImageAspectRatio")
+        }, session)
+        JellyfinParser.items(json, session.server).items
+    }.onFailure { CoreLog.w(TAG, "episodes failed", it) }
+
     private fun url(session: JellyfinSession, path: String, extra: HttpUrl.Builder.() -> Unit = {}): HttpUrl =
         session.baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments(path).apply(extra).build()
 

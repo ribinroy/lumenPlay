@@ -111,6 +111,10 @@ fun PhoneCard(
     marquee: Boolean = false,
     /** Long-press (the TV's held OK): a haptic tick, then this — the card menu. */
     onLongPress: (() -> Unit)? = null,
+    /** A tag in the NEW tag's place and look (the player's episode shelf: "PLAYING"). */
+    tag: String? = null,
+    /** false: no source marks (the player's episode shelf, as the TV card's showBadge). */
+    showBadge: Boolean = true,
 ) {
     val item = t.primary
     val haptic = LocalHapticFeedback.current
@@ -132,13 +136,14 @@ fun PhoneCard(
             if (spoiler) PhoneArt(item, cardArt(item, style), 16.dp, 9.dp, Modifier.fillMaxSize())
             else PhoneArt(item, cardArt(item, style), w, h, Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.52f to Color.Transparent, 1f to LumenColors.ScrimEnd)))
-            if (Format.isNew(item) && item.resumePositionMs <= 0L) NewTag(Modifier.align(Alignment.TopStart).padding(8.dp * scale), scale)
+            if (tag != null) NewTag(Modifier.align(Alignment.TopStart).padding(8.dp * scale), scale, tag)
+            else if (Format.isNew(item) && item.resumePositionMs <= 0L) NewTag(Modifier.align(Alignment.TopStart).padding(8.dp * scale), scale)
             // Settings → Display → Watched badges (the TV card's tick / unwatched count)
             else if (display.watchedBadges && (item.played || (item.unwatchedCount ?: 0) > 0)) WatchedBadge(
                 item.played, item.unwatchedCount, Modifier.align(Alignment.TopStart).padding(8.dp * scale),
                 watchedOn = listOf(item.server.kind), size = 15.dp * scale,
             )
-            SourceBadges(
+            if (showBadge) SourceBadges(
                 item.server.kind, t.alsoOnKinds,
                 Modifier.align(Alignment.TopEnd).padding(8.dp * scale).graphicsLayer { alpha = 1f - rim }, size = 17.dp * scale,
             )
@@ -160,9 +165,9 @@ fun PhoneCard(
 }
 
 @Composable
-private fun NewTag(modifier: Modifier, scale: Float = 1f) {
+private fun NewTag(modifier: Modifier, scale: Float = 1f, text: String = "NEW") {
     Box(modifier.height(17.dp * scale).background(LumenColors.Accent, RoundedCornerShape(5.dp * scale)).padding(horizontal = 5.dp * scale), contentAlignment = Alignment.Center) {
-        Txt("NEW", LumenType.style(8.5.sp * scale, FontWeight.ExtraBold, LumenColors.OnLight, letterSpacing = 1.sp * scale))
+        Txt(text, LumenType.style(8.5.sp * scale, FontWeight.ExtraBold, LumenColors.OnLight, letterSpacing = 1.sp * scale))
     }
 }
 

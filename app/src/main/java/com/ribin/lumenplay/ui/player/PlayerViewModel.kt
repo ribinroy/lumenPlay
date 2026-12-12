@@ -138,6 +138,12 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     private val next: MediaItem? get() = upNext.next
     private val timeline = PlaybackTimeline(_ui, now, upNext, TimelineHost(), SystemClock::elapsedRealtime)
     private val prebuffer = UpNextPrebuffer(viewModelScope) { engine }
+    private val shelfLoader = EpisodeShelfLoader(viewModelScope)
+
+    /** The episode shelf (null = not an episode): prefetched after a title starts, or loaded by [loadShelf]. */
+    val shelf: StateFlow<ShelfUi?> = shelfLoader.state
+
+    fun loadShelf() = shelfLoader.ensure()
 
     private val resume = ResumeRecorder { m, pos, d, ended -> graph.resume.record(m, pos, d, ended) }
     private var ticker: Job? = null
@@ -211,6 +217,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             val n = r.nextEpisode(s, m).getOrNull()
             if (item?.item?.key == m.key) upNext.next = n // (not if another title started meanwhile)
         }
+        shelfLoader.reset(m) { r.episodes(s, m).getOrNull() }
         return duration
     }
 
@@ -347,6 +354,17 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             switchToPrepared(p, auto = false)
             return
         }
+        switchTo(n)
+    }
+
+    /** The episode shelf's OK: [e] plays next — the current one is reported and saved first, as Up Next. */
+    fun playEpisode(e: MediaItem) {
+        if (e.key == item?.item?.key) return
+        if (e.id == next?.id) playNext() else switchTo(e)
+    }
+
+    /** Stop this title (report, save the resume point) and load [n] in its place. */
+    private fun switchTo(n: MediaItem) {
         playback.cancelOpen()
         cancelPrepared()
         progress.stop(reportState())

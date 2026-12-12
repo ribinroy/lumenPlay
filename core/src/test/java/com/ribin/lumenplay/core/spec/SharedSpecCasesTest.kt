@@ -26,6 +26,7 @@ import com.ribin.lumenplay.core.model.MediaVersion
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.playback.AudioTrack
+import com.ribin.lumenplay.core.playback.EpisodeShelf
 import com.ribin.lumenplay.core.playback.ProgressSync
 import com.ribin.lumenplay.core.playback.ReportEvent
 import com.ribin.lumenplay.core.playback.ResumePolicy
@@ -187,6 +188,14 @@ class SharedSpecCasesTest {
         c.list("step").forEach { k ->
             val got = SeekRamp.stepMs(k.l("baseMs")!!, k.l("heldMs")!!, k.l("durationMs")!!)
             check(fail, "step/${k.l("baseMs")}/${k.l("heldMs")}/${k.l("durationMs")}", k["expect"], JsonPrimitive(got))
+        }
+    }
+
+    @Test fun episodeShelf() = topic("episode-shelf") { c, fail ->
+        c.list("order").forEach { k ->
+            val cards = EpisodeShelf.order(items(k.a("episodes")), item(k.o("current")), k.l("limit")?.toInt() ?: EpisodeShelf.MAX_CARDS)
+            check(fail, "order/${k.s("name")}", k["expect"], JsonArray(cards.map { JsonPrimitive(it.id) }))
+            check(fail, "labels/${k.s("name")}", k["labels"], JsonArray(EpisodeShelf.seasonLabels(cards).map { JsonPrimitive(it) }))
         }
     }
 
@@ -465,7 +474,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete")
+        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),

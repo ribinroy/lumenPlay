@@ -15,12 +15,16 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import com.ribin.lumenplay.ui.player.ShelfKeys
+import com.ribin.lumenplay.ui.player.ShelfUi
 import com.ribin.lumenplay.ui.player.Thumbnails
 import com.ribin.lumenplay.ui.theme.Motion
 import kotlinx.coroutines.launch
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -78,6 +82,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.Player
 import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.library.label
+import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.playback.Chapter
@@ -175,6 +180,7 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
     LaunchedEffect(ui.phase) { if (ui.phase == PlayerPhase.ENDED) onExit() }
 
     var sheet by remember { mutableStateOf<String?>(null) }
+    val shelf by vm.shelf.collectAsState()
     val item = ui.item
     val episode = item?.type == MediaType.EPISODE
     val state = ChromeState(
@@ -210,6 +216,9 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
             pinned = ui.phase != PlayerPhase.PLAYING || sheet != null || ui.subSearch != null,
             thumbnails = vm.thumbnails,
             onSpeed = { sp -> vm.player?.setPlaybackSpeed(sp) },
+            shelf = shelf.takeIf { ui.phase == PlayerPhase.PLAYING },
+            onShelfOpen = vm::loadShelf,
+            onEpisode = vm::playEpisode,
         ) { osd, lift ->
             val playingNow = ui.phase == PlayerPhase.PLAYING
             PhoneSkipButton(ui.skip?.kind?.skipLabel.takeIf { playingNow && (ui.skipInWindow || osd) }, lift, onSkip = vm::skipMarker)
@@ -287,10 +296,17 @@ fun PlayerChrome(
     thumbnails: Thumbnails? = null,
     /** Long-press: 2× while held, back to 1× on release. */
     onSpeed: (Float) -> Unit = {},
+    /** The episode shelf (null = a movie: no Episodes chip); opening it calls [onShelfOpen]. */
+    shelf: ShelfUi? = null,
+    onShelfOpen: () -> Unit = {},
+    onEpisode: (MediaItem) -> Unit = {},
     /** Skip / Up Next: drawn over the picture, placed by whether the controls show. */
     overlay: @Composable BoxScope.(osdShown: Boolean, lift: Dp) -> Unit = { _, _ -> },
 ) {
     var visible by remember { mutableStateOf(true) }
+    var shelfOpen by remember { mutableStateOf(false) }
+    if (shelf == null && shelfOpen) shelfOpen = false
+    val openShelf = { if (shelf != null && !shelfOpen) { onShelfOpen(); shelfOpen = true } }
     var touchedAt by remember { mutableLongStateOf(0L) }
     var scrubMs by remember { mutableStateOf<Long?>(null) }
     val haptic = LocalHapticFeedback.current
@@ -301,9 +317,9 @@ fun PlayerChrome(
     var level by remember { mutableStateOf<Pair<PlayerGestures.Drag, Float>?>(null) }
     // the latest state for the long-lived gesture handlers
     val now0 by rememberUpdatedState(s)
-    val show = visible || pinned || !s.playing || scrubMs != null
-    LaunchedEffect(show, touchedAt, s.playing) {
-        if (show && s.playing && !pinned && scrubMs == null) { delay(3500); visible = false }
+    val show = visible || pinned || !s.playing || scrubMs != null || shelfOpen
+    LaunchedEffect(show, touchedAt, s.playing, shelfOpen) {
+        if (show && s.playing && !pinned && scrubMs == null && !shelfOpen) { delay(3500); visible = false }
     }
     var panelH by remember { mutableIntStateOf(0) }
     val shown by animateFloatAsState(if (show) 1f else 0f, tween(if (show) 160 else 220), label = "osd")
@@ -315,7 +331,7 @@ fun PlayerChrome(
         Modifier.fillMaxSize()
             .pointerInput(Unit) {
                 detectTapGestures(
-                    onTap = { visible = !visible; touchedAt = System.nanoTime() },
+                    onTap = { if (shelfOpen) shelfOpen = false else visible = !visible; touchedAt = System.nanoTime() },
                     onDoubleTap = { o ->
                         // double-tap a side: skip by Settings → Skip back / forward; taps in a row add up
                         val side = PlayerGestures.doubleTapSide(o.x, size.width.toFloat())
@@ -422,7 +438,7 @@ fun PlayerChrome(
                 // the transport in the middle of the picture on a phone (thumb reach), over a soft
                 // radial darkening so it reads on a bright frame (the video can't be blurred: it is
                 // a separate hardware surface)
-                Box(
+                if (!shelfOpen) Box(
                     Modifier.align(Alignment.Center).size(560.dp, 360.dp).drawBehind {
                         // an elliptical falloff that reaches transparent well inside the box (no edges)
                         val r = size.height / 2f
@@ -437,7 +453,7 @@ fun PlayerChrome(
                         }
                     },
                 )
-                Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(36.dp)) {
+                if (!shelfOpen) Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(36.dp)) {
                     RoundIcon(Glyph.BACK10, "${s.backSec}", big = false) { onSeek(PlayerGestures.doubleTapTarget(s.positionMs, s.durationMs, -1, s.backSec, s.fwdSec)); touchedAt = System.nanoTime() }
                     RoundIcon(if (s.playing) Glyph.PAUSE else Glyph.PLAY, null, big = true) { onToggle(); touchedAt = System.nanoTime() }
                     RoundIcon(Glyph.FWD30, "${s.fwdSec}", big = false) { onSeek(PlayerGestures.doubleTapTarget(s.positionMs, s.durationMs, 1, s.backSec, s.fwdSec)); touchedAt = System.nanoTime() }
@@ -449,6 +465,7 @@ fun PlayerChrome(
                         .background(Brush.verticalGradient(listOf(Color(0xC20B0E15), Color(0xEB06080D))), RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
                         .border(1.dp, Brush.verticalGradient(0f to Color(0x2EFFFFFF), 0.45f to LumenColors.Glass, 0.8f to Color.Transparent), RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
                         .onSizeChanged { panelH = it.height }
+                        .shelfSwipe(shelf != null, onOpen = openShelf, onClose = { shelfOpen = false })
                         .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 12.dp),
                 ) {
                     val shownMs = scrubMs ?: s.positionMs
@@ -464,7 +481,15 @@ fun PlayerChrome(
                         OsdChip(Glyph.SUBS, s.subtitles.first, s.subtitles.second, onClick = onSubtitles)
                         OsdChip(Glyph.MOON, s.sleep ?: "Sleep", null, accent = s.sleep != null, onClick = onSleep)
                         OsdChip(Glyph.ZOOM, if (s.zoom) "Fill" else "Fit", null, accent = s.zoom) { onZoom(!s.zoom) }
+                        // the episode shelf's handle (episodes only); swiping the panel up works too
+                        if (shelf != null) OsdChip(Glyph.STACK, "Episodes", null, accent = shelfOpen) { if (shelfOpen) shelfOpen = false else openShelf() }
                         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { s.tech?.let { Tech(it, s.kind) } }
+                    }
+                    AnimatedVisibility(shelfOpen && shelf != null, enter = expandVertically(Motion.springSize()) + fadeIn(), exit = shrinkVertically(Motion.springSize()) + fadeOut()) {
+                        if (shelf != null) PhoneShelfRow(shelf, s.positionMs) { i ->
+                            shelfOpen = false
+                            ShelfKeys.choose(shelf, i)?.let(onEpisode)
+                        }
                     }
                 }
             }
@@ -474,7 +499,7 @@ fun PlayerChrome(
                 if (show && panelH > 0) with(LocalDensity.current) { panelH.toDp() } + 14.dp else 20.dp,
                 Motion.springRow(), label = "overlayLift",
             )
-            overlay(show, lift)
+            if (!shelfOpen) overlay(show, lift) // (Skip / Up Next step aside for the shelf)
             // the scrub target with its trick-play frame, above the panel (scrubber drag or a swipe)
             ScrubPreview(scrubMs, s.durationMs, s.chapters, thumbnails, panelH)
         }

@@ -81,6 +81,12 @@ class PlaybackRepository(
         is JellyfinSession -> jellyfin.nextEpisode(session, item)
     }
 
+    /** The episodes for [item]'s episode shelf (unordered: [EpisodeShelf.order] picks and orders). */
+    suspend fun episodes(session: ServerSession, item: MediaItem): Result<List<MediaItem>> = when (session) {
+        is PlexSession -> plex.episodes(session, item)
+        is JellyfinSession -> jellyfin.episodes(session, item)
+    }
+
     /**
      * Before a Plex stream/transcode: ask the transcoder (GET …/decision) so a server that can't
      * convert fails fast with its own reason instead of a broken playlist. Direct play and
