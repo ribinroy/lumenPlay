@@ -102,12 +102,17 @@ export class App {
     }, PROBE_MS);
   }
 
-  /** The kinds signed in and shown (Settings → Servers → Show in LumenPlay). */
-  /** (A server found offline counts as not connected: per-title marks need two online ones.) */
+  /**
+   * The kinds signed in and shown (Settings → Servers → Show in LumenPlay). A server found
+   * offline counts as not connected: per-title marks need two online ones.
+   */
   connectedKinds(): ServerKind[] { const hidden = this.store.settings().hidden ?? []; return this.store.servers().map((c) => c.kind).filter((k) => hidden.indexOf(k) < 0 && !isOffline(k)); }
 
-  /** The servers to load from: signed in and shown (Settings → Servers → Show in LumenPlay). */
-  /** (Servers found offline are left out: their titles leave every listing until they are back, serverOffline.ts.) */
+  /**
+   * The servers to load from: signed in and shown (Settings → Servers → Show in LumenPlay).
+   * Servers found offline are left out: their titles leave every listing until they are back
+   * (serverOffline.ts).
+   */
   apis(): Api[] { return this.allApis().filter((a) => !isOffline(a.kind)); }
 
   /** Shown servers, offline ones too: Home's load, which is how one is found offline / back. */

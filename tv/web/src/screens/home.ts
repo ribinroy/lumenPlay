@@ -730,8 +730,6 @@ export function detailsContent(item: MediaItem): HTMLElement {
     overview ? h("div", { class: "hero-text", text: overview }) : null);
 }
 
-/** Home: the logo replaces the source line AND the name, top-aligned in their joint box with
- *  space left below it (styles.css `.tl-home`, Android TitleLogo.HOME_HEIGHT_FACTOR). */
 /** The server mark(s) over the logo's top-left corner (Android LogoServerBadge). */
 function logoBadge(item: MediaItem): HTMLElement {
   const b = h("div", { class: "logo-badge" }, serverGlyph(item.kind, "logo-badge-mark"));
@@ -739,6 +737,9 @@ function logoBadge(item: MediaItem): HTMLElement {
   if (other) b.appendChild(serverGlyph(other, "logo-badge-mark"));
   return b;
 }
+
+/** Home: the logo replaces the source line AND the name, top-aligned in their joint box with
+ *  space left below it (styles.css `.tl-home`, Android TitleLogo.HOME_HEIGHT_FACTOR). */
 function homeLogo(wrap: HTMLElement): HTMLElement { wrap.classList.add("tl-home"); return wrap; }
 
 // ── ambient colour (LumenTV's pick: vibrant → light vibrant → muted → dominant) ─────────
