@@ -8,7 +8,7 @@
  */
 import type { MediaItem } from "../model";
 import type { ServerConfig } from "../store";
-import { json, qs } from "../http";
+import { HttpError, json, qs } from "../http";
 import { authorization, type Identity } from "./jellyfin";
 import { plexHeaders } from "./plex";
 
@@ -54,26 +54,28 @@ function sameServer(base: string, url: string): string | null {
 }
 
 /**
- * The theme's stream URL for [item] on [cfg] (its server), or null when it has none, the server
- * says no, or the network fails — never throws.
+ * The theme's stream URL for [item] on [cfg] (its server), or null when it has none or the server
+ * answers with an error. A network failure, timeout or [signal] abort rejects (so callers don't
+ * remember it as "no theme").
  */
-export async function resolveTheme(cfg: ServerConfig, id: Identity, item: MediaItem): Promise<string | null> {
+export async function resolveTheme(cfg: ServerConfig, id: Identity, item: MediaItem, signal?: AbortSignal): Promise<string | null> {
   if (cfg.kind !== item.kind) return null;
   const base = cfg.baseUrl.replace(/\/+$/, "");
   try {
     if (cfg.kind === "plex") {
-      const o = await json(`${base}/library/metadata/${encodeURIComponent(item.id)}`, { headers: plexHeaders(id, cfg.token) });
+      const o = await json(`${base}/library/metadata/${encodeURIComponent(item.id)}`, { headers: plexHeaders(id, cfg.token), signal });
       const path = plexThemePath(o);
       if (!path) return null;
       return sameServer(base, `${base}${path}${path.indexOf("?") >= 0 ? "&" : "?"}X-Plex-Token=${encodeURIComponent(cfg.token)}`);
     }
     const owner = item.type === "episode" || item.type === "season" ? item.seriesId || item.id : item.id;
     const o = await json(`${base}/Items/${encodeURIComponent(owner)}/ThemeSongs${qs({ UserId: cfg.userId, InheritFromParent: true })}`,
-      { headers: { "X-Emby-Authorization": authorization(id, cfg.token), "X-Emby-Token": cfg.token } });
+      { headers: { "X-Emby-Authorization": authorization(id, cfg.token), "X-Emby-Token": cfg.token }, signal });
     const song = jellyfinSongId(o);
     if (!song) return null;
     return sameServer(base, `${base}/Audio/${encodeURIComponent(song)}/stream${qs({ static: true, api_key: cfg.token })}`);
-  } catch {
-    return null;
+  } catch (e) {
+    if (e instanceof HttpError && e.status > 0) return null; // the server said no
+    throw e;
   }
 }

@@ -79,12 +79,12 @@ describe("ThemeSongs.resolve (fetch fakes)", () => {
     expect(calls[0].pathname).toBe("/Items/mov/ThemeSongs");
   });
 
-  it("no theme, a server error or a network failure: null, not an exception", async () => {
+  it("no theme or a server error: null; a network failure rejects (not remembered as no theme)", async () => {
     fake([{ body: { Items: [] } }, { status: 500 }, "throw", { body: { MediaContainer: { Metadata: [{ title: "x" }] } } }]);
     const jep = item("jellyfin", "j1", "e1", "episode", "s1");
     expect(await resolveTheme(jfCfg, id, jep)).toBeNull();
     expect(await resolveTheme(jfCfg, id, jep)).toBeNull();
-    expect(await resolveTheme(jfCfg, id, jep)).toBeNull();
+    await expect(resolveTheme(jfCfg, id, jep)).rejects.toThrow();
     expect(await resolveTheme(plexCfg, id, item("plex", "m1", "20", "movie"))).toBeNull();
   });
 

@@ -47,8 +47,10 @@ export interface Screen {
    * screen below (sign-in panes). Screens may change it while shown (Settings' section).
    */
   route?: string;
-  /** Details: the title whose theme music plays while this screen is on top (src/themeMusic.ts). */
+  /** Details / Home (the focused card): the title whose theme music plays while this screen is on top (src/themeMusic.ts). */
   themeItem?(): MediaItem | null;
+  /** How long [themeItem] must stay before its theme starts (Home's focused card: 1 s); unset = Details' settle delay. */
+  themeDelayMs?: number;
   /** The player: theme music stays silent while this screen is on top (src/themeMusic.ts). */
   playsVideo?: boolean;
 }

@@ -1,15 +1,21 @@
 /**
- * Theme music on Details (Settings → Display → Theme music, off by default), as on Android
- * (data/ThemeMusic.kt + ui/details/ThemeMusicEffect.kt): ONE shared <audio> element, quiet
- * (35 %), faded in and out, never looped. A Details screen on top of the stack [want]s its
- * title's theme; when it stops being on top (navigated away, another title) it [leave]s, which
- * fades out after a short grace. The theme of a show keeps playing — no restart — when the next
- * Details is the same show (episode / season pages share the show's key, api/themeSongs.ts
- * themeKey). The player screen silences it ([stopForPlayback] / [unblock]).
+ * Theme music (Settings → Display → Theme music, off by default) on Details and on Home's
+ * focused card — a port of Android's core ThemeController (core/playback/ThemeController.kt:
+ * same constants, same tests) with ONE shared <audio> element as its output: quiet (35 %),
+ * faded in and out, never looped.
+ *  - A screen on top [want]s a title's theme: Details after [SETTLE_MS], Home's focused card
+ *    after [HOME_DWELL_MS] of focus resting there (each move restarts the wait — the debounce).
+ *  - The same key (a show and its seasons / episodes, api/themeSongs.ts themeKey) keeps playing,
+ *    no restart: card → card of one show, Home → that title's Details.
+ *  - Another key fades the current theme out while the new one waits.
+ *  - [leave]: the screen went away — fade out after a short grace.
+ *  - [stopForPlayback]: the player opens — a quick fade, silent until [unblock].
+ *  - Lookups are cached per key ("no theme" included, network failures not); one at a time: a
+ *    new want aborts the pending one.
  *
  * Web differences: the app going to the background stops it at once ([suspend]; a hidden page's
- * timers are throttled or frozen, so a fade can't be trusted there) — back in front, Details
- * starts it again, as Android's ON_RESUME does. Browsers may refuse to start audio before the
+ * timers are throttled or frozen, so a fade can't be trusted there) — back in front, the screen
+ * wants it again, as Android's ON_RESUME does. Browsers may refuse to start audio before the
  * user pressed a key or clicked: nothing starts until then ([gesture]; on a TV the remote always
  * came first) and a refused play() is dropped quietly. Where a page can't set an audio element's
  * volume (iOS Safari), there is no theme at all rather than one at full volume.
@@ -22,68 +28,79 @@ import { themeMusic as themeMusicOn } from "./prefs";
 
 export const TARGET_VOLUME = 0.35;
 export const SETTLE_MS = 900;
+export const HOME_DWELL_MS = 1000;
 export const FADE_IN_MS = 1500;
 export const FADE_OUT_MS = 900;
 export const FADE_PLAYBACK_MS = 250;
 export const LEAVE_GRACE_MS = 450;
 const STEP_MS = 40;
+const CACHE_SIZE = 200;
 
 export interface ThemeDeps {
-  /** The theme's URL for [item] (null: none). */
-  resolve(item: MediaItem): Promise<string | null>;
+  /** The theme's URL for [item] (null: none); rejects on a network failure / [signal] abort. */
+  resolve(item: MediaItem, signal?: AbortSignal): Promise<string | null>;
   /** The shared audio element (created on first use). */
   audio(): HTMLAudioElement;
 }
 
+type Timer = ReturnType<typeof setTimeout>;
+
 export class ThemeMusic {
   private el: HTMLAudioElement | null = null;
-  private playing = false;
   private key: string | null = null;
-  private startTimer: ReturnType<typeof setTimeout> | null = null;
-  private fadeTimer: ReturnType<typeof setTimeout> | null = null;
-  private leaveTimer: ReturnType<typeof setTimeout> | null = null;
-  /** Bumped to drop a pending resolve / fade-out continuation. */
+  /** The key of what the audio element plays (may differ from [key] while it fades out). */
+  private playingKey: string | null = null;
+  private startTimer: Timer | null = null;
+  private fadeTimer: Timer | null = null;
+  private leaveTimer: Timer | null = null;
+  /** Bumped to drop a pending start / fade-out continuation. */
   private startGen = 0;
   private leaveGen = 0;
+  private lookupAbort: AbortController | null = null;
   private blocked = false;
-  /** A Details that wanted its theme while the player was up (retried on [unblock]). */
-  private pending: MediaItem | null = null;
+  /** A screen that wanted its theme while the player was up (retried on [unblock]). */
+  private pending: { item: MediaItem; delayMs: number } | null = null;
   /** A user key / click happened (browsers' autoplay rule). */
   private activated = false;
   /** A resolved theme waiting for the first key / click. */
   private armed: { key: string; url: string } | null = null;
+  /** key → theme URL or null (no theme); a Map keeps insertion order: the oldest goes first. */
+  private cache = new Map<string, string | null>();
 
   constructor(private deps: ThemeDeps) {}
 
-  /** Details for [item] is on top: play (or keep playing) its theme. */
-  want(item: MediaItem): void {
-    if (this.blocked) { this.pending = item; return; }
+  /** A screen shows [item]: play (or keep playing) its theme, starting after [delayMs]. */
+  want(item: MediaItem, delayMs: number = SETTLE_MS): void {
+    if (this.blocked) { this.pending = { item, delayMs }; return; }
     this.pending = null;
     const k = themeKey(item);
     this.cancelLeave();
     if (k === this.key) {
       // same show: keep going (fade back up if a leave had started fading it)
-      if (this.playing) this.fadeTo(TARGET_VOLUME, FADE_IN_MS / 2);
+      if (this.playingKey === k) this.fadeTo(TARGET_VOLUME, FADE_IN_MS / 2);
       return;
     }
-    this.stopNow();
+    this.cancelStart();
+    this.armed = null;
     this.key = k;
+    if (this.playingKey === k) { this.fadeTo(TARGET_VOLUME, FADE_IN_MS / 2); return; } // back to the one fading out
+    if (this.playingKey) this.fadeTo(0, FADE_OUT_MS, () => { if (this.playingKey !== this.key) this.release(); });
     const gen = this.startGen;
     this.startTimer = setTimeout(() => {
       this.startTimer = null;
-      // let the page's entry animation and loads settle first
-      this.deps.resolve(item).then((url) => {
+      // focus rests / the page settles first
+      void this.lookup(k, item).then((url) => {
         if (!url || gen !== this.startGen || this.key !== k || this.blocked) return;
         if (!this.activated) { this.armed = { key: k, url }; return; }
-        this.start(url);
-      }, () => undefined);
-    }, SETTLE_MS);
+        this.start(k, url);
+      });
+    }, delayMs);
   }
 
-  /** Details for [item] stopped being on top: fade out after a short grace (the next page may be the same show). */
+  /** The screen showing [item] went away: fade out after a short grace (the next one may be the same show). */
   leave(item: MediaItem): void {
     const k = themeKey(item);
-    if (this.pending && themeKey(this.pending) === k) this.pending = null;
+    if (this.pending && themeKey(this.pending.item) === k) this.pending = null;
     if (k !== this.key) return;
     this.cancelLeave();
     const gen = this.leaveGen;
@@ -100,7 +117,7 @@ export class ThemeMusic {
     this.pending = null;
     this.cancelLeave();
     this.cancelStart();
-    if (!this.playing) { this.stopNow(); return; }
+    if (!this.playingKey) { this.stopNow(); return; }
     const gen = this.leaveGen;
     this.fadeTo(0, FADE_PLAYBACK_MS, () => { if (gen === this.leaveGen) this.stopNow(); });
   }
@@ -108,10 +125,10 @@ export class ThemeMusic {
   unblock(): void {
     this.blocked = false;
     const p = this.pending;
-    if (p) { this.pending = null; this.want(p); }
+    if (p) { this.pending = null; this.want(p.item, p.delayMs); }
   }
 
-  /** The app went to the background: silent at once (its Details wants it again when back). */
+  /** The app went to the background: silent at once (its screen wants it again when back). */
   suspend(): void {
     this.pending = null;
     this.cancelLeave();
@@ -124,25 +141,48 @@ export class ThemeMusic {
     this.activated = true;
     const a = this.armed;
     this.armed = null;
-    if (a && a.key === this.key && !this.playing && !this.blocked) this.start(a.url);
+    if (a && a.key === this.key && !this.playingKey && !this.blocked) this.start(a.key, a.url);
   }
 
-  /** For tests: playing now, and the continuity key. */
+  /** For tests: playing now, the continuity key, the volume. */
   get state(): { playing: boolean; key: string | null; volume: number } {
-    return { playing: this.playing, key: this.key, volume: this.el ? this.el.volume : 0 };
+    return { playing: this.playingKey !== null, key: this.key, volume: this.el ? this.el.volume : 0 };
   }
 
-  private start(url: string): void {
+  /** The cached answer for [k], else one lookup (aborted by the next [cancelStart]). Never rejects. */
+  private lookup(k: string, item: MediaItem): Promise<string | null> {
+    if (this.cache.has(k)) {
+      const v = this.cache.get(k) as string | null;
+      this.cache.delete(k); // most recently used: last
+      this.cache.set(k, v);
+      return Promise.resolve(v);
+    }
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    this.lookupAbort = ctrl;
+    const done = () => { if (this.lookupAbort === ctrl) this.lookupAbort = null; };
+    let p: Promise<string | null>;
+    try { p = this.deps.resolve(item, ctrl ? ctrl.signal : undefined); } catch { done(); return Promise.resolve(null); }
+    return p.then((url) => {
+      done();
+      if (ctrl && ctrl.signal.aborted) return null;
+      this.cache.set(k, url);
+      if (this.cache.size > CACHE_SIZE) this.cache.delete(this.cache.keys().next().value as string);
+      return url;
+    }, () => { done(); return null; }); // network / aborted: ask again next time
+  }
+
+  private start(k: string, url: string): void {
+    this.release(); // whatever still fades out
     const a = this.audio();
     if (!a) return;
     a.loop = false;
     a.volume = 0;
     a.src = url;
-    this.playing = true;
+    this.playingKey = k;
     try {
       const p = a.play() as Promise<void> | undefined;
       // autoplay refused / no such file: quietly no theme
-      if (p && typeof p.then === "function") p.then(undefined, () => { if (this.el === a && a.getAttribute("src") === url) this.release(); });
+      if (p && typeof p.then === "function") p.then(undefined, () => { if (this.playingKey === k && a.getAttribute("src") === url) this.release(); });
     } catch { this.release(); return; }
     this.fadeTo(TARGET_VOLUME, FADE_IN_MS);
   }
@@ -156,7 +196,7 @@ export class ThemeMusic {
     if (Math.abs(a.volume - 0.5) > 0.01) return null;
     a.preload = "auto";
     // ended (no loop) / failed: the theme is over; the key stays, so the same show doesn't restart it
-    const over = () => { if (this.playing) this.release(); };
+    const over = () => { if (this.playingKey) this.release(); };
     a.addEventListener("ended", over);
     a.addEventListener("error", over);
     this.el = a;
@@ -164,7 +204,7 @@ export class ThemeMusic {
   }
 
   private release(): void {
-    this.playing = false;
+    this.playingKey = null;
     if (this.fadeTimer) { clearTimeout(this.fadeTimer); this.fadeTimer = null; }
     const a = this.el;
     if (!a) return;
@@ -185,6 +225,9 @@ export class ThemeMusic {
   private cancelStart(): void {
     if (this.startTimer) { clearTimeout(this.startTimer); this.startTimer = null; }
     this.startGen++;
+    const c = this.lookupAbort;
+    this.lookupAbort = null;
+    if (c) c.abort(); // the stale lookup's request ends here
   }
 
   private cancelLeave(): void {
@@ -195,7 +238,7 @@ export class ThemeMusic {
   /** Ease-in-out volume ramp in 40 ms steps; false = nothing playing. [done] runs at its end (not if another fade replaced it). */
   private fadeTo(target: number, ms: number, done?: () => void): boolean {
     const a = this.el;
-    if (!this.playing || !a) return false;
+    if (!this.playingKey || !a) return false;
     if (this.fadeTimer) { clearTimeout(this.fadeTimer); this.fadeTimer = null; }
     const from = a.volume;
     const steps = Math.max(1, Math.floor(ms / STEP_MS));
@@ -218,10 +261,11 @@ export class ThemeMusic {
 }
 
 /**
- * Wires theme music into the app: the top screen's [Screen.themeItem] (Details) wants its theme
- * while Settings → Theme music is on; a screen that [Screen.playsVideo] silences it; the app
- * going to the background stops it. Demo mode plays nothing (as Android), except a preview
- * `?demo&theme=<audio url>`, which also turns the setting on.
+ * Wires theme music into the app: the top screen's [Screen.themeItem] (Details; Home's focused
+ * card, after its [Screen.themeDelayMs]) wants its theme while Settings → Theme music is on; a
+ * screen that [Screen.playsVideo] silences it; the app going to the background stops it. Demo
+ * mode plays nothing (as Android), except a preview `?demo&theme=<audio url>`, which also turns
+ * the setting on.
  */
 export function installThemeMusic(app: App, search: string = location.search, deps?: ThemeDeps): ThemeMusic {
   const demoTheme = app.demo ? new URLSearchParams(search).get("theme") : null;
@@ -239,7 +283,7 @@ export function installThemeMusic(app: App, search: string = location.search, de
     if (shown && (!next || themeKey(next) !== themeKey(shown))) music.leave(shown);
     if (playsVideo && !videoUp) { videoUp = true; music.stopForPlayback(true); }
     if (!playsVideo && videoUp) { videoUp = false; music.unblock(); }
-    if (next) music.want(next);
+    if (next) music.want(next, top && top.themeDelayMs ? top.themeDelayMs : SETTLE_MS);
     shown = next;
   };
 
@@ -257,12 +301,12 @@ export function installThemeMusic(app: App, search: string = location.search, de
 function appDeps(app: App, demoTheme: string | null): ThemeDeps {
   let shared: HTMLAudioElement | null = null;
   return {
-    resolve: (item) => {
+    resolve: (item, signal) => {
       if (app.demo) return Promise.resolve(demoTheme);
       if (!inLibrary(item)) return Promise.resolve(null);
       const cfg = app.store.server(item.kind);
       if (!cfg || (cfg.kind === "plex" ? cfg.machineId : cfg.serverId) !== item.serverId) return Promise.resolve(null);
-      return resolveTheme(cfg, app.identity, item);
+      return resolveTheme(cfg, app.identity, item, signal);
     },
     audio: () => shared || (shared = new Audio()),
   };

@@ -71,6 +71,7 @@ import com.ribin.lumenplay.core.library.HomeRowKind
 import com.ribin.lumenplay.core.prefs.CardArt
 import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.core.library.MergedTitle
+import com.ribin.lumenplay.ui.details.HomeThemeMusicEffect
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.ui.components.AmbientGlow
 import com.ribin.lumenplay.ui.components.CardColors
@@ -208,6 +209,9 @@ fun HomeScreen(
         val k = shownTitle?.key ?: return@LaunchedEffect
         rows.firstNotNullOfOrNull { r -> r.items.firstOrNull { it.key == k } }?.let { shownTitle = it; focusedTitle = it }
     }
+    // Settings → Theme music: the focused card's theme once focus rests ~1 s on it
+    val themeTitle = remember { { focusedTitle?.primary } }
+    HomeThemeMusicEffect(themeTitle)
     var ambientWanted by remember { mutableStateOf(vm.focusedRowKey?.let { rk -> vm.focusedItemByRow[rk] }?.let { CardColors.get(it) } ?: LumenColors.DefaultAmbient) }
     var ambient by remember { mutableStateOf(ambientWanted) }
     var ambientAt by remember { mutableLongStateOf(0L) }

@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, type Screen } from "../src/app";
 import type { MediaItem } from "../src/model";
 import { P, withPref } from "../src/prefs";
-import { FADE_IN_MS, FADE_OUT_MS, FADE_PLAYBACK_MS, installThemeMusic, LEAVE_GRACE_MS, SETTLE_MS, TARGET_VOLUME, ThemeMusic, type ThemeDeps } from "../src/themeMusic";
+import { FADE_IN_MS, FADE_OUT_MS, FADE_PLAYBACK_MS, HOME_DWELL_MS, installThemeMusic, LEAVE_GRACE_MS, SETTLE_MS, TARGET_VOLUME, ThemeMusic, type ThemeDeps } from "../src/themeMusic";
 
 class FakeAudio {
   volume = 1; loop = true; preload = "";
@@ -33,6 +33,7 @@ function ep(id: string, seriesId: string | undefined, type: MediaItem["type"] = 
 const show = ep("10", undefined, "show");
 const episode = ep("12", "10");
 const movie = ep("20", undefined, "movie");
+const other = ep("30", undefined, "movie");
 
 function setup(url: string | null = "http://plex/theme.mp3") {
   const audio = new FakeAudio();
@@ -99,23 +100,86 @@ describe("ThemeMusic", () => {
     expect(audio.getAttribute("src")).toBeNull();
   });
 
-  it("another title stops the old theme at once and starts its own after the settle delay", async () => {
+  it("another title fades the old theme out, then starts its own after the wait", async () => {
     const { audio, resolve, deps } = setup();
     const m = new ThemeMusic(deps);
     m.gesture();
-    m.want(show);
-    await tick(SETTLE_MS + 50);
+    m.want(show, HOME_DWELL_MS);
+    await tick(HOME_DWELL_MS + FADE_IN_MS + 100);
     m.leave(show);
-    m.want(movie);
-    expect(audio.paused).toBe(true);
-    await tick(SETTLE_MS + 50);
+    m.want(movie, HOME_DWELL_MS);
+    await tick(FADE_OUT_MS / 2);
+    expect(audio.paused).toBe(false);
+    expect(audio.volume).toBeGreaterThan(0.01);
+    expect(audio.volume).toBeLessThan(TARGET_VOLUME - 0.01);
+    await tick(FADE_OUT_MS / 2 + 30);
+    expect(audio.paused).toBe(true); // faded out and released before the new one starts
+    await tick(HOME_DWELL_MS - FADE_OUT_MS);
     expect(resolve).toHaveBeenCalledTimes(2);
     expect(m.state.key).toBe("plex:m1:20");
     expect(m.state.playing).toBe(true);
+    expect(audio.plays).toBe(2);
+  });
+
+  it("Home: focus gliding over cards looks nothing up; it starts once focus rests", async () => {
+    const { audio, resolve, deps } = setup();
+    const m = new ThemeMusic(deps);
+    m.gesture();
+    for (const it of [movie, other, show, movie]) { m.want(it, HOME_DWELL_MS); await tick(300); }
+    expect(resolve).not.toHaveBeenCalled();
+    await tick(HOME_DWELL_MS);
+    expect(resolve.mock.calls.map((c) => c[0].id)).toEqual(["20"]);
+    expect(audio.plays).toBe(1);
+  });
+
+  it("Home: cards of one show and then its Details keep one theme playing", async () => {
+    const { audio, resolve, deps } = setup();
+    const m = new ThemeMusic(deps);
+    m.gesture();
+    m.want(episode, HOME_DWELL_MS);
+    await tick(HOME_DWELL_MS + FADE_IN_MS + 100);
+    m.leave(episode); m.want(ep("13", "10"), HOME_DWELL_MS);
+    m.leave(ep("13", "10")); m.want(show); // OK → the show's Details
+    await tick(LEAVE_GRACE_MS + FADE_OUT_MS + 500);
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(audio.plays).toBe(1);
+    expect(audio.volume).toBeCloseTo(TARGET_VOLUME, 5);
+  });
+
+  it("lookups are cached per key, 'no theme' included; network failures are asked again", async () => {
+    const { deps } = setup();
+    const answers: Record<string, string | null | "fail"> = { "20": "u/movie", "30": null, "40": "fail" };
+    const resolve = vi.fn((it: MediaItem) => { const a = answers[it.id]; return a === "fail" ? Promise.reject(new TypeError("Failed to fetch")) : Promise.resolve(a); });
+    const m = new ThemeMusic({ ...deps, resolve });
+    m.gesture();
+    for (let n = 0; n < 2; n++) {
+      for (const it of [other, movie, ep("40", undefined, "movie")]) { m.want(it, HOME_DWELL_MS); await tick(HOME_DWELL_MS + 10); }
+    }
+    expect(resolve.mock.calls.map((c) => c[0].id)).toEqual(["30", "20", "40", "40"]);
+  });
+
+  it("a stale lookup is aborted when focus moves on (one in flight)", async () => {
+    const { deps } = setup();
+    const signals: AbortSignal[] = [];
+    const resolve = vi.fn((it: MediaItem, signal?: AbortSignal) => {
+      if (signal) signals.push(signal);
+      if (it.id !== "20") return Promise.resolve("u/" + it.id);
+      return new Promise<string | null>((_, reject) => { if (signal) signal.addEventListener("abort", () => reject(new Error("aborted"))); });
+    });
+    const m = new ThemeMusic({ ...deps, resolve });
+    m.gesture();
+    m.want(movie, HOME_DWELL_MS); await tick(HOME_DWELL_MS + 10); // hangs
+    m.want(show, HOME_DWELL_MS);
+    expect(signals[0].aborted).toBe(true);
+    await tick(HOME_DWELL_MS + 10);
+    expect(m.state).toMatchObject({ playing: true, key: "plex:m1:10" });
+    // the aborted lookup cached nothing
+    m.want(movie, HOME_DWELL_MS); await tick(HOME_DWELL_MS + 10);
+    expect(resolve.mock.calls.map((c) => c[0].id)).toEqual(["20", "10", "20"]);
   });
 
   it("the player fades it out quickly and keeps it silent until it closes", async () => {
-    const { resolve, deps } = setup();
+    const { audio, resolve, deps } = setup();
     const m = new ThemeMusic(deps);
     m.gesture();
     m.want(show);
@@ -125,10 +189,11 @@ describe("ThemeMusic", () => {
     expect(m.state.playing).toBe(false);
     m.want(show); // Details wanting while the player is up: waits
     await tick(SETTLE_MS * 2);
-    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(audio.plays).toBe(1);
     m.unblock(); // the player closed, Details is back: the theme starts again
     await tick(SETTLE_MS + 50);
-    expect(resolve).toHaveBeenCalledTimes(2);
+    expect(audio.plays).toBe(2);
+    expect(resolve).toHaveBeenCalledTimes(1); // cached
     expect(m.state.playing).toBe(true);
   });
 
@@ -235,7 +300,7 @@ describe("installThemeMusic (the app's screens)", () => {
   });
 
   it("the player silences it; back on Details it starts again", async () => {
-    const { app, m, resolve } = appWith(true);
+    const { app, m, audio, resolve } = appWith(true);
     app.push(details(movie));
     await tick(SETTLE_MS + FADE_IN_MS + 100);
     app.push(screen({ playsVideo: true }));
@@ -243,7 +308,8 @@ describe("installThemeMusic (the app's screens)", () => {
     expect(m.state.playing).toBe(false);
     app.pop();
     await tick(SETTLE_MS + 100);
-    expect(resolve).toHaveBeenCalledTimes(2);
+    expect(audio.plays).toBe(2);
+    expect(resolve).toHaveBeenCalledTimes(1); // cached
     expect(m.state.playing).toBe(true);
   });
 
@@ -256,6 +322,25 @@ describe("installThemeMusic (the app's screens)", () => {
     app.foregrounded();
     await tick(SETTLE_MS + 100);
     expect(m.state.playing).toBe(true);
+  });
+
+  it("Home: the focused card after 1 s; on to its Details keeps it; the player silences it", async () => {
+    const { app, m, resolve } = appWith(true);
+    let focused: MediaItem | null = null;
+    const home = screen({ themeItem: () => focused, themeDelayMs: HOME_DWELL_MS });
+    app.reset(home);
+    focused = movie; app.topChanged();
+    await tick(SETTLE_MS + 50); // Details' delay is not Home's
+    expect(resolve).not.toHaveBeenCalled();
+    await tick(HOME_DWELL_MS - SETTLE_MS);
+    expect(m.state.playing).toBe(true);
+    app.push(details(movie));
+    await tick(LEAVE_GRACE_MS + FADE_OUT_MS + 100);
+    expect(m.state.playing).toBe(true);
+    expect(resolve).toHaveBeenCalledTimes(1);
+    app.push(screen({ playsVideo: true }));
+    await tick(FADE_PLAYBACK_MS + 50);
+    expect(m.state.playing).toBe(false);
   });
 
   it("Details switching to another server's copy restarts with that copy's theme", async () => {

@@ -1,0 +1,170 @@
+package com.ribin.lumenplay.core.playback
+
+import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.net.runSuspendCatching
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** What plays a theme (Android: a small audio-only Media3 player; tests: a fake). */
+interface ThemeOutput {
+    /** Start [url] (the theme of [item]) at volume 0; false = it could not. */
+    suspend fun start(item: MediaItem, url: String): Boolean
+    var volume: Float
+    /** Stop and free the player (no-op when nothing plays). */
+    fun release()
+}
+
+/**
+ * Theme music (Settings → Display → Theme music): when it starts, fades and stops — UI-free so
+ * Details, Home and the web port (tv/web/src/themeMusic.ts) share one tested behaviour.
+ *
+ *  - A page [want]s a title's theme: Details after [SETTLE_MS], Home's focused card after
+ *    [HOME_DWELL_MS] (focus must rest there; each move restarts the wait — the debounce).
+ *  - The same key (a show and its seasons / episodes, [ThemeSongs.key]) keeps playing, no restart:
+ *    card → card of one show, Home → that title's Details.
+ *  - Another key fades the current theme out ([FADE_OUT_MS]) while the new one waits.
+ *  - [leave]: the page went away — fade out after [LEAVE_GRACE_MS] (the next page may be the same show).
+ *  - [stopForPlayback]: the player opens — a quick fade; blocked until [unblock].
+ *  - Lookups: cached per key, "no theme" included ([CACHE_SIZE] keys, least recently used out);
+ *    network failures are not cached. One at a time: a new want cancels the pending one (its
+ *    request is cancelled with it), so scrolling never queues lookups.
+ *
+ * Call from one thread (Android: the main thread; [scope] runs there).
+ */
+class ThemeController(
+    private val scope: CoroutineScope,
+    private val resolve: suspend (MediaItem) -> String?,
+    private val output: ThemeOutput,
+) {
+    private var key: String? = null
+    /** The key of what the output plays (may differ from [key] while it fades out). */
+    private var playingKey: String? = null
+    private var startJob: Job? = null
+    private var fadeJob: Job? = null
+    private var leaveJob: Job? = null
+    private var blocked = false
+    /** A page that wanted its theme while the player was up (retried on [unblock]). */
+    private var pending: Pair<MediaItem, Long>? = null
+    private val cache = object : LinkedHashMap<String, String?>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String?>?) = size > CACHE_SIZE
+    }
+
+    val isPlaying: Boolean get() = playingKey != null
+    val currentKey: String? get() = key
+
+    /** A page shows [item]: play (or keep playing) its theme, starting after [delayMs]. */
+    fun want(item: MediaItem, delayMs: Long = SETTLE_MS) {
+        if (blocked) { pending = item to delayMs; return }
+        pending = null
+        val k = ThemeSongs.key(item)
+        leaveJob?.cancel()
+        if (k == key) {
+            // same show: keep going (fade back up if a leave had started fading it)
+            if (playingKey == k) fadeTo(TARGET_VOLUME, FADE_IN_MS / 2)
+            return
+        }
+        startJob?.cancel()
+        key = k
+        if (playingKey == k) { fadeTo(TARGET_VOLUME, FADE_IN_MS / 2); return } // back to the one fading out
+        if (playingKey != null) fadeTo(0f, FADE_OUT_MS) { if (playingKey != key) releaseOutput() }
+        startJob = scope.launch {
+            delay(delayMs) // focus rests / the page settles first
+            val url = lookup(k, item) ?: return@launch
+            if (key != k || blocked) return@launch
+            releaseOutput() // whatever still fades out
+            if (!output.start(item, url) || key != k) { output.release(); return@launch }
+            playingKey = k
+            fadeTo(TARGET_VOLUME, FADE_IN_MS)
+        }
+    }
+
+    /** The page showing [item] went away: fade out after a short grace (the next page may be the same show). */
+    fun leave(item: MediaItem) {
+        val k = ThemeSongs.key(item)
+        if (pending?.first?.let(ThemeSongs::key) == k) pending = null
+        if (k != key) return
+        leaveJob?.cancel()
+        leaveJob = scope.launch {
+            delay(LEAVE_GRACE_MS)
+            startJob?.cancel()
+            fadeTo(0f, FADE_OUT_MS)?.join()
+            stopNow()
+        }
+    }
+
+    /** Playback is starting: fade out quickly. With [block] (the player is up) stay silent until [unblock]. */
+    fun stopForPlayback(block: Boolean) {
+        if (block) blocked = true
+        pending = null
+        leaveJob?.cancel()
+        startJob?.cancel()
+        if (playingKey == null) { stopNow(); return }
+        leaveJob = scope.launch {
+            fadeTo(0f, FADE_PLAYBACK_MS)?.join()
+            stopNow()
+        }
+    }
+
+    fun unblock() {
+        blocked = false
+        pending?.let { (item, ms) -> pending = null; want(item, ms) }
+    }
+
+    /** The output finished (no loop) or failed: the key stays, so the same show doesn't restart it. */
+    fun ended() {
+        fadeJob?.cancel()
+        releaseOutput()
+    }
+
+    /** Silent at once, everything forgotten but the lookup cache. */
+    fun stopNow() {
+        startJob?.cancel(); startJob = null
+        fadeJob?.cancel(); fadeJob = null
+        releaseOutput()
+        key = null
+    }
+
+    private fun releaseOutput() {
+        if (playingKey != null) output.release()
+        playingKey = null
+    }
+
+    private suspend fun lookup(k: String, item: MediaItem): String? {
+        if (cache.containsKey(k)) return cache[k]
+        val r = runSuspendCatching { resolve(item) }
+        if (r.isFailure) return null // network: ask again next time
+        return r.getOrNull().also { cache[k] = it }
+    }
+
+    /** Ease-in-out volume ramp in 40 ms steps; null = nothing plays. [then] runs at its end (not when replaced). */
+    private fun fadeTo(target: Float, ms: Long, then: (() -> Unit)? = null): Job? {
+        if (playingKey == null) return null
+        fadeJob?.cancel()
+        return scope.launch {
+            val from = output.volume
+            val steps = (ms / STEP_MS).coerceAtLeast(1L)
+            for (i in 1..steps) {
+                val t = i.toFloat() / steps
+                val e = t * t * (3f - 2f * t)
+                output.volume = (from + (target - from) * e).coerceIn(0f, 1f)
+                delay(STEP_MS)
+            }
+            output.volume = target
+            then?.invoke()
+        }.also { fadeJob = it }
+    }
+
+    companion object {
+        const val TARGET_VOLUME = 0.35f
+        const val SETTLE_MS = 900L
+        const val HOME_DWELL_MS = 1000L
+        const val FADE_IN_MS = 1500L
+        const val FADE_OUT_MS = 900L
+        const val FADE_PLAYBACK_MS = 250L
+        const val LEAVE_GRACE_MS = 450L
+        const val STEP_MS = 40L
+        const val CACHE_SIZE = 200
+    }
+}

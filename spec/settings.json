@@ -1187,7 +1187,7 @@
             "type": "bool",
             "default": false,
             "label": "Theme music",
-            "summary": "Play a show's theme on its Details page.",
+            "summary": "Play a title's theme on Home (focused card) and its Details page.",
             "section": "display",
             "group": "Extras",
             "order": 8
