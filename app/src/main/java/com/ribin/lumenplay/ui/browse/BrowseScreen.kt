@@ -172,6 +172,11 @@ fun BrowseScreen(
     LaunchedEffect(owner) {
         owner.repeatOnLifecycle(Lifecycle.State.RESUMED) { vm.retryIfFailed() }
     }
+    // every server failed ("… — retrying…"): ask again every 30 s while the grid is shown (web: the same)
+    LaunchedEffect(owner, ui.offline) {
+        if (!ui.offline) return@LaunchedEffect
+        owner.repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { delay(30_000L); vm.retryIfFailed() } }
+    }
 
     // ---- focus memory -------------------------------------------------------------------
     var focusedIndex by remember(gen) { mutableIntStateOf(vm.focusedIndex.coerceAtLeast(0)) }

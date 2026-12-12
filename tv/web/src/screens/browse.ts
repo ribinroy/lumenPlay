@@ -47,6 +47,8 @@ const EDGE = 96;
 const INITIAL = 54;
 const PAGE = 54;
 const PREFETCH_AHEAD = 36;
+/** Every server failed: the grid asks again this often while it is shown (Home: 30 s too). */
+const RETRY_MS = 30_000;
 
 /** What a grid shows: a library kind, or the favorites. */
 export type GridKind = BrowseKind | "favorites";
@@ -447,10 +449,23 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
     exhausted = p.exhausted;
     loading = false;
     offline = !list.length && p.failedStreams.length > 0;
+    if (offline) scheduleRetry();
     count.textContent = countLabel(titles.length, exhausted, genre, K.noun) ?? "";
     if (wasEmpty) { renderGrid(); refreshSummary(); if (titles.length && !gridHasFocus() && !overlayOrUserElsewhere()) focusCell(focusedIndex); }
     else { syncWindow(changed); refreshSummary(); }
     if (!exhausted && list.length && focusedIndex >= list.length - PREFETCH_AHEAD) void loadMore(PAGE);
+  }
+
+  // ── every server failed: "retrying…" means it — again every 30 s while this grid is on top,
+  // and at once when the user comes back to it (Android BrowseViewModel.retryIfFailed) ──
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  function scheduleRetry(): void {
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = setTimeout(() => { retryTimer = undefined; if (app.top === routed) retryIfFailed(); else if (alive) scheduleRetry(); }, RETRY_MS);
+  }
+  function retryIfFailed(): void {
+    if (!alive || fav || !offline || titles.length || !libraries.length) return;
+    apply(false); // (a pager with failed streams isn't reused: cachedPager)
   }
 
   function gridHasFocus(): boolean { const f = focus.element; return !!f && byEl.has(f); }
@@ -683,6 +698,7 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
     longPress: (c: HTMLElement) => openMenu(c),
     enter() {
       if (!entered) { entered = true; void start(); return; }
+      retryIfFailed();
       // back from Details: the card we left keeps focus (mobile: and the page its scroll position)
       if (BROWSER_BUILD && mg) el.scrollTop = pageY;
       if (hasFocused && titles.length) focusCell(focusedIndex);
@@ -745,6 +761,7 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
       ambient.destroy();
       if (detailsTimer) clearTimeout(detailsTimer);
       if (colorTimer) clearTimeout(colorTimer);
+      if (retryTimer) clearTimeout(retryTimer);
     },
   };
   if (BROWSER_OR_TEST) routed.route = kind;
