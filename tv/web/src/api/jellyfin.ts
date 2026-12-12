@@ -11,7 +11,7 @@ import { embyMarkers, jellyfinNextEpisode, jellyfinSegments, type Marker } from 
 import type { MediaInfo, MediaItem, MediaType, Person, ServerKind, ServerSubtitle } from "../model";
 import { idRecord, jellyfinProviderIds } from "../providerIds";
 import { jellyfinLogo, LOGO_MAX_H, LOGO_MAX_W } from "../titleLogo";
-import type { ReportStreams, StreamOptions } from "./server";
+import type { ReportStreams, StreamOptions, PlayMethod } from "./server";
 import type { BrowseSort, Library, Page } from "../browse";
 import type { PersonRef, SearchHits } from "../search";
 import type { PersonDetails } from "../person";
@@ -345,7 +345,7 @@ export class JellyfinApi implements MediaServerApi {
   }
 
   /** Progress reports (only when Settings → Sync progress is on). */
-  async report(event: "start" | "progress" | "stop", item: MediaItem, positionMs: number, paused: boolean, playSessionId: string, method: "DirectPlay" | "Transcode", keepalive = false, streams: ReportStreams = {}): Promise<void> {
+  async report(event: "start" | "progress" | "stop", item: MediaItem, positionMs: number, paused: boolean, playSessionId: string, method: PlayMethod, keepalive = false, streams: ReportStreams = {}): Promise<void> {
     const path = event === "start" ? "Sessions/Playing" : event === "progress" ? "Sessions/Playing/Progress" : "Sessions/Playing/Stopped";
     await request(`${this.cfg.baseUrl}/${path}`, {
       method: "POST",

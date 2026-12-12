@@ -108,9 +108,9 @@ describe("subtitle position + playback info (demo player)", () => {
     app.pop();
   });
 
-  it("Playback info overlay adds the stats line to the tech row", () => {
+  it("Playback info overlay adds the stats line under the title (Android PlayerOsd)", () => {
     const off = mount((b) => b);
-    expect(off.root.querySelector(".osd-stats")).toBeNull();
+    expect(off.root.querySelector(".osd-stats")!.textContent).toBe("");
     off.app.pop();
     const on = mount((b) => withPref(b, P.PLAYBACK_STATS, true));
     expect(on.root.querySelector(".osd-stats")!.textContent).toMatch(/^Direct Play/);

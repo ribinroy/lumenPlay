@@ -23,6 +23,8 @@ export interface Screen {
   el: HTMLElement;
   /** Handle a remote action; false = not handled (Back then pops the screen). */
   action(a: Action, repeat: boolean): boolean;
+  /** A remote key came up (only screens that tell a press from a hold: the player's seek keys). */
+  keyUp?(a: Action): void;
   /** Shown (again): e.g. Home refreshes resume points after the player. */
   enter?(): void;
   /** Removed for good. */
@@ -143,6 +145,13 @@ export class App {
     this.show();
   }
 
+  /** Back to the root screen (Home), or out of the app when this is the root (the sleep timer). */
+  popToRoot(): void {
+    if (this.stack.length <= 1) { exitApp(); return; }
+    while (this.stack.length > 1) this.stack.pop()?.destroy?.();
+    this.show();
+  }
+
   pop(): void {
     if (this.stack.length <= 1) { exitApp(); return; }
     this.stack.pop()?.destroy?.();
@@ -227,5 +236,11 @@ export class App {
     if (!s) return;
     if (s.action(a, repeat)) return;
     if (a === "back" && !repeat) this.pop();
+  }
+
+  /** A remote key came up (the player: a seek hold ends and lands). */
+  dispatchUp(a: Action): void {
+    const s = this.top;
+    if (s && s.keyUp) s.keyUp(a);
   }
 }

@@ -9,7 +9,8 @@ import type { OnlineSubtitle } from "../opensubtitles";
 import type { Marker } from "../skip";
 import type { ThumbSource, TrickplayInfo } from "../trickplay";
 
-export type PlayMethod = "DirectPlay" | "Transcode";
+/** Android PlayMethod: the file itself; the server remuxes it, copying the video (Direct Stream); the server re-encodes it. */
+export type PlayMethod = "DirectPlay" | "DirectStream" | "Transcode";
 export type ReportEvent = "start" | "progress" | "stop";
 
 /** The streams playing, for the server's "now playing" (Jellyfin / Emby; Plex ignores them). */

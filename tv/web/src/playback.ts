@@ -98,6 +98,18 @@ export class PlaybackSession {
     }
   }
 
+  /**
+   * The server's HLS keeps the file's video (Android DIRECT_STREAM: a remux): stream copy allowed in
+   * Settings, nothing burned in, no quality cap to meet, and a video codec the conversion accepts
+   * as it is (H.264 / HEVC: the codecs the HLS URL lists).
+   */
+  private copiesVideo(): boolean {
+    const st = this.o.stream;
+    if (!st || st.directStream === false || this.burned || (this.o.capReasons ?? []).length) return false;
+    const vc = ((this.o.item.media && this.o.item.media.videoCodec) || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    return vc === "h264" || vc === "avc" || vc === "hevc" || vc === "h265";
+  }
+
   /** The subtitle stream the picture carries (burned in by the server), if any. */
   get burnedSubtitle(): string | undefined { return this.burned ? this.o.burnSubtitle : undefined; }
 
@@ -140,9 +152,9 @@ export class PlaybackSession {
     if (this.triedHls || !api) { this.o.say("This TV can't play this file."); return; }
     if (!this.o.transcode) { this.o.say("This TV can't play this file, and conversion is off in Settings → Playback."); return; }
     this.triedHls = true;
-    this.method = "Transcode";
     this.o.say("");
     this.burned = this.o.burnSubtitle !== undefined;
+    this.method = this.copiesVideo() ? "DirectStream" : "Transcode";
     const opts = this.burned ? { ...(this.o.stream ?? {}), burnSubtitle: this.o.burnSubtitle } : this.o.stream;
     this.start(this.o.withCaps(api.hlsUrl(this.o.item, this.id, opts), api));
   }

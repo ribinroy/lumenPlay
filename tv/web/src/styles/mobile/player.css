@@ -124,7 +124,11 @@ html.m .player .sub-cues { left: var(--m-gutter); right: var(--m-gutter); bottom
 html.m .player.osd-on .sub-cues { transform: translateY(-104px); }
 html.m .p-notice { left: 0; right: 0; top: calc(var(--m-safe-t) + 64px); width: auto; padding: 0 var(--m-gutter); }
 html.m .p-notice span { max-width: 100%; padding: 9px 16px; border-radius: 18px; font-size: 14px; white-space: normal; box-shadow: inset 0 0 0 1px var(--c-card-focus); }
-html.m .player-msg { padding: 0 var(--m-gutter); font-size: 16px; line-height: 22px; }
+html.m .p-error { left: 50%; width: 340px; margin-left: -170px; padding: 18px 14px; border-radius: 22px; }
+html.m .pe-title { font-size: 17px; }
+html.m .pe-text { font-size: 14px; line-height: 20px; max-height: 80px; margin-bottom: 14px; }
+html.m .p-spinner { left: 50%; top: 50%; margin: -30px 0 0 -30px; }
+html.m .p-pulse { left: 50%; top: 50%; margin: -84px 0 0 -84px; }
 
 /* ── picker panels → bottom sheets (Audio | Subtitles, Sleep timer, Find subtitles) ── */
 html.m .pp-layer, html.m .pp-scrim { width: 100%; height: 100%; }
