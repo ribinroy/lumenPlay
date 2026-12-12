@@ -30,7 +30,7 @@ export function weatherLocationSheet(host: HTMLElement, d: WeatherSheetDeps): Sh
     if (BROWSER_BUILD) applyFieldHints(f.input, fieldHints(T.searchLabel, T.placeholder, false, true)); // phone keyboards
     const status = h("div", { class: "wl-status" });
     const list = h("div", { class: "sheet-list wl-results" });
-    body.append(h("div", { class: "sheet-list wl-auto" }, auto), h("div", { class: "sheet-label", text: T.searchLabel.toUpperCase() }), f.wrap, status, list);
+    body.append(h("div", { class: "wl-auto" }, auto), h("div", { class: "sheet-label", text: T.searchLabel.toUpperCase() }), f.wrap, status, list);
     const places = new Map<HTMLElement, Place>();
 
     let query = "";
