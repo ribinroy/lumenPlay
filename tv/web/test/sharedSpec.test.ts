@@ -20,6 +20,7 @@ import { parsePlexMatches } from "../src/api/plexMatch";
 import { parseRemoteSearch } from "../src/api/jellyfinMatch";
 import { matchLead, matchSummary, matchTargets, pickCandidate, planMatch, type PlanStep } from "../src/matchPlan";
 import { serverMarksVisible } from "../src/serverMarks";
+import { onlineItems } from "../src/serverOffline";
 import { shelfOrder, shelfSeasonLabels, SHELF_MAX_CARDS } from "../src/episodeShelf";
 import { initialTab, seasonTabs, showTabs } from "../src/seasonTabs";
 import { buildSimilar, SIMILAR_LIMIT } from "../src/similar";
@@ -31,7 +32,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["delete", "episode-shelf", "favorites", "home-rows", "progress-sync", "provider-ids", "resume", "season-tabs", "seek-ramp", "server-marks", "similar", "title-identity", "title-logo", "title-normalisation", "tracks", "version-ranking"];
+const TOPICS = ["delete", "episode-shelf", "favorites", "home-rows", "progress-sync", "provider-ids", "resume", "season-tabs", "seek-ramp", "server-marks", "server-offline", "similar", "title-identity", "title-logo", "title-normalisation", "tracks", "version-ranking"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -195,6 +196,20 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
   describe("server-marks", () => {
     const c = load("server-marks");
     for (const k of c.visible) it(`visible ${k.name}`, () => expect(serverMarksVisible(k.servers)).toBe(k.expect));
+  });
+
+  describe("server-offline", () => {
+    const c = load("server-offline");
+    // one server per kind on the web: "plex:p" → plex
+    const kinds = (list: string[]) => list.map((s) => s.split(":")[0] as ServerKind);
+    for (const k of c.online) it(`online: ${k.name}`, () => {
+      const titles = (k.titles as J[][]).map((t) => { const v = items(t); return { ...v[0], versions: v.length > 1 ? v : undefined }; });
+      expect(groups(onlineItems(titles, kinds(k.offline)))).toEqual(k.expect);
+    });
+    for (const k of c.marks) it(`marks: ${k.name}`, () => {
+      const off = kinds(k.offline);
+      expect(serverMarksVisible(kinds(k.servers).filter((s) => off.indexOf(s) < 0))).toBe(k.expect);
+    });
   });
 
   describe("similar", () => {

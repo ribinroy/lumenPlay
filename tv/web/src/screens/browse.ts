@@ -40,6 +40,7 @@ import { onLibraryChanged } from "../libraryEvents";
 import { hideDeleted } from "../mediaDelete";
 import { FAV_EMPTY, sortFavorites } from "../favorites";
 import { favoriteServers, favoritesActive, favoritesBook, loadFavorites, onFavorites } from "../favoritesStore";
+import { offlineKinds, onlineItems } from "../serverOffline";
 
 const EDGE = 96;
 const INITIAL = 54;
@@ -396,7 +397,7 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
       // the book, merged across servers and sorted here (no paging)
       pager = null;
       if (reset) { focusedIndex = 0; generation++; if (BROWSER_BUILD && mg) el.scrollTop = 0; }
-      titles = hideDeleted(sortFavorites(favoritesBook().titles(), sort));
+      titles = hideDeleted(onlineItems(sortFavorites(favoritesBook().titles(), sort), offlineKinds())); // (an offline server's favorites leave until it is back)
       focusedIndex = Math.min(focusedIndex, Math.max(0, titles.length - 1));
       exhausted = true;
       offline = false;
@@ -406,7 +407,8 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
       return;
     }
     const libs = selected();
-    const key = [app.demo ? "demo" : app.store.servers().map((s) => s.kind + ":" + s.baseUrl).join(","), kind, filter ?? "*", sort, genre ? genre.toLowerCase() : "*"].join("|");
+    // (offline servers are in the key: a grid cached with one up isn't reused while it is down, nor back)
+    const key = [app.demo ? "demo" : app.store.servers().map((s) => s.kind + ":" + s.baseUrl).join(",") + "~" + offlineKinds().join(","), kind, filter ?? "*", sort, genre ? genre.toLowerCase() : "*"].join("|");
     const p = cachedPager(key, () => new LibraryPager(libs.map((lib): Stream => ({
       id: libraryKey(lib),
       fetch: (start, size) => src.browse(lib, sort, genre, start, size),

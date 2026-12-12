@@ -19,7 +19,8 @@ import { PlexApi } from "../api/plex";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { artUrl } from "../demo";
-import { loadHome, loadOptions, sourcesFor, trackFailures } from "../homeLoad";
+import { loadHome, loadOptions, onlineRows, sourcesFor, trackFailures } from "../homeLoad";
+import { offlineKinds, onOfflineChange } from "../serverOffline";
 import { isMobile, whenNear } from "../mobile/kit";
 import { HOME_DWELL_MS } from "../themeMusic";
 import { applyHomeRows, BUILT_IN, enabledKeys, K, type RowSetting } from "../homeRows";
@@ -88,6 +89,10 @@ export function homeScreen(app: App): Screen {
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let first = true;
   let alive = true;
+  // a server found offline (its titles leave, the row subtitles recount) or back (its rows return):
+  // load again, keeping the focus (Android HomeViewModel reloads on a server's return)
+  // (found offline by this very load: its end filters already, no second load)
+  const unwatchOffline = onOfflineChange((_, back) => { if (alive && (back || !loading)) void load(true); });
 
   const focus = new Focus(el, (f, fromPointer) => onFocus(f, fromPointer));
 
@@ -343,7 +348,9 @@ export function homeScreen(app: App): Screen {
     const settings = app.store.settings();
     const override = app.demo ? demoRowsParam() : null;
     const s = override ? { ...settings, homeRows: override } : settings;
-    const tracked = trackFailures(sourcesFor(app));
+    // every shown server, offline ones too: this load is how one is found offline / back (its
+    // titles are filtered out below, onlineRows)
+    const tracked = trackFailures(sourcesFor(app, true));
     const sources = tracked.sources;
     const keys = enabledKeys(s.homeRows, { kinds: sources.map((x) => x.kind) });
     // first load: rows appear as they land; a refresh (back from the player) keeps the rows on
@@ -355,7 +362,7 @@ export function homeScreen(app: App): Screen {
       if (app.demo) await demoReady();
       next = await loadHome(sources, keys, loadOptions(s), (step, done) => {
         if (!progressive || done || !alive) return;
-        const shown = visibleRows(applyHomeRows(step, s));
+        const shown = visibleRows(applyHomeRows(onlineRows(step), s));
         // only a grown list is appended; anything else waits for the full render at the end
         if (shown.length <= rows.length || rows.some((r, i) => r !== shown[i])) return;
         const had = rows.length;
@@ -371,9 +378,10 @@ export function homeScreen(app: App): Screen {
     offline = tracked.allFailed();
     if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
     if (offline) retryTimer = setTimeout(() => { retryTimer = null; if (alive) void load(true); }, RETRY_MS);
-    const final = visibleRows(applyHomeRows(next, s));
+    const final = visibleRows(applyHomeRows(onlineRows(next), s));
     if (!final.length && !rows.length) { shownKey = "\u0000"; showDetails(null, [0, 0]); } // the empty hint, now that loading is over
-    if (offline && rows.length) return;
+    // (servers found offline: their titles leave the rows on screen too)
+    if (offline && rows.length && !offlineKinds().length) return;
     if (progressive && sameRows(final, rows)) return;
     // a refresh (back from Movies / Details / the player) that found nothing new leaves the rows
     // on screen as they are: no rebuild, so no artwork flashing back in
@@ -543,6 +551,7 @@ export function homeScreen(app: App): Screen {
     destroy() {
       alive = false;
       if (BROWSER_BUILD) unobserve.forEach((u) => u());
+      unwatchOffline();
       holdOk.cancel();
       status.destroy();
       ambient.destroy();
