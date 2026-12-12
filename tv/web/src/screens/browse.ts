@@ -23,6 +23,7 @@ import { demoBrowse, demoGenres, demoLibraries } from "../demoBrowse";
 import { clearOfBar, gridChanged, mobileGrid, visibleRows, type MobileGrid } from "../mobile/grid";
 import { isMobile } from "../mobile/kit";
 import { asWatched, KIND_LABEL, type MediaItem, type ServerKind } from "../model";
+import { cardLook } from "../prefs";
 import type { Action } from "../platform";
 import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, topNav } from "../ui/chrome";
 import { clear, h, serverGlyph } from "../ui/dom";
@@ -108,7 +109,10 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
   const K = KIND[kind];
   const fav = kind === "favorites";
   const scale = cardScale(app);
-  const g: GridSpec = gridSpec(scale);
+  // Display → Card artwork = Landscape: 16:9 thumbs, 4 to a row at L (Android BrowseScreen.gridSpec);
+  // phones keep posters (their grid sizes cells from the viewport)
+  const land = cardLook().landscape && !(BROWSER_BUILD && isMobile());
+  const g: GridSpec = gridSpec(scale, land);
   const cellW = g.cellW * 2, cellH = g.cellH * 2, gapX = g.gapX * 2, pitch = g.pitch * 2, anchor = g.anchor * 2;
   const src = sourceFor(app);
 
@@ -204,7 +208,7 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
     else showDetails(item, travel);
     if (colorTimer) clearTimeout(colorTimer);
     colorTimer = setTimeout(() => {
-      void dominantColor(item.key, artUrl(cardArt(item, false), cellW * 1.1, cellH * 1.1), item, app).then((c) => { if (focus.element === f) ambient.set(c); });
+      void dominantColor(item.key, artUrl(cardArt(item, land), cellW * 1.1, cellH * 1.1), item, app).then((c) => { if (focus.element === f) ambient.set(c); });
     }, 120);
     if (!exhausted && i >= titles.length - PREFETCH_AHEAD) void loadMore(PAGE);
   }
@@ -523,7 +527,7 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
   }
 
   function gridCard(item: MediaItem, r: number, c: number, delay: number): HTMLElement {
-    const el = card(item, `g${r}`, false, Math.round(cellW * 10) / 10, Math.round(cellH * 10) / 10, delay);
+    const el = card(item, `g${r}`, land, Math.round(cellW * 10) / 10, Math.round(cellH * 10) / 10, delay);
     el.style.position = "absolute";
     el.style.left = `${(EDGE + c * (cellW + gapX)).toFixed(1)}px`;
     el.style.top = `${(anchor + r * pitch).toFixed(1)}px`;

@@ -21,6 +21,7 @@ import { clearOfBar } from "../mobile/grid";
 import { isMobile } from "../mobile/kit";
 import type { MediaItem, ServerKind } from "../model";
 import type { Action } from "../platform";
+import { cardLook } from "../prefs";
 import {
   addRecent, emptyGroups, isEmpty, MAX_LEN, MIN_LEN, searchAll, serverLabel,
   type PersonRef, type PersonResult, type SearchGroups, type SearchSource,
@@ -442,7 +443,9 @@ export function searchScreen(app: App): Screen {
       g.episodes.length ? { key: `q:${k}:episodes`, title: "Episodes", subtitle: servers(g.episodes), items: g.episodes, land: true } : null,
       g.people.length ? { key: `q:${k}:people`, title: "People", subtitle: named ? serverLabel(([] as ServerKind[]).concat(...g.people.map((p) => p.refs.map((r) => r.kind)))) : "", people: g.people } : null,
     ];
-    return visible(out.filter((x): x is ResultRow => !!x));
+    // Display → Card artwork = Landscape: the Movies / Shows rows too (Android SearchScreen titleStyle)
+    const land = cardLook().landscape;
+    return visible(out.filter((x): x is ResultRow => !!x)).map((r) => (land && r.items && !r.land ? { ...r, land: true } : r));
   }
   /** Rows without what was deleted this session (Delete…); a row left empty goes. */
   function visible(rows: ResultRow[]): ResultRow[] {
