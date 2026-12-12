@@ -87,7 +87,7 @@ fun PersonScreen(vm: PersonViewModel, onOpenDetails: (MergedTitle) -> Unit) {
     val lists = remember { List(2) { LazyListState() } }
     val focusedIndex = remember { mutableStateListOf(0, 0) }
     val shift by animateDpAsState(if (activeRow > 0) -pitch else 0.dp, tween(Motion.T_UI, easing = Motion.EaseOut), label = "personShift")
-    val headAlpha by animateFloatAsState(if (activeRow > 0) 0.35f else 1f, tween(Motion.T_UI), label = "personHead")
+    val headAlpha by animateFloatAsState(if (activeRow > 0) 0f else 1f, tween(Motion.T_UI), label = "personHead")
 
     // focus the first row once the titles are there
     LaunchedEffect(rows.isNotEmpty()) {
