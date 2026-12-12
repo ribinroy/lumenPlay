@@ -115,8 +115,8 @@ internal class DemoSource(
     private fun w(item: MediaItem): MediaItem = DemoWatched.apply(item).let { i ->
         if (i.server.kind != ServerKind.PLEX || i.plexGuid != null) i
         else when (i.type) {
-            MediaType.MOVIE -> i.copy(plexGuid = "plex://movie/demo-${DemoFavorites.slug(i)}")
-            MediaType.SERIES -> i.copy(plexGuid = "plex://show/demo-${DemoFavorites.slug(i)}")
+            MediaType.MOVIE -> i.copy(plexGuid = "plex://movie/demo${DemoFavorites.slug(i).replace("-", "")}")
+            MediaType.SERIES -> i.copy(plexGuid = "plex://show/demo${DemoFavorites.slug(i).replace("-", "")}")
             else -> i
         }
     }

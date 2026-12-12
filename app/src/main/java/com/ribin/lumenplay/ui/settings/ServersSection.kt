@@ -192,7 +192,8 @@ fun ServersSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
             }
         }
         item(key = "card") {
-            Box(Modifier.fillMaxWidth().height(404.dp)) {
+            // fixed so the tabs never jump; fits a connected card (+ Show in LumenPlay + Use favorites)
+            Box(Modifier.fillMaxWidth().height(440.dp)) {
                 // stored servers not read yet: the card's skeleton (never a flash of "sign in")
                 if (s == null) { ServerCard(Modifier) { ServerCardSkeleton() }; return@Box }
                 when (tab) {

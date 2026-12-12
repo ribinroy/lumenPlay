@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -133,6 +134,7 @@ fun PhoneBrowse(vm: BrowseViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
                         if (!ui.loading && ui.titles.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "empty") {
                             Txt(
                                 when {
+                                    ui.kind.isList -> FavoritesPlan.EMPTY
                                     ui.offline -> "Can't reach your servers right now"
                                     ui.libraries.isEmpty() -> "No ${ui.kind.noun} libraries on your servers"
                                     ui.genre != null -> "No ${ui.genre} ${ui.kind.noun} here"
@@ -170,6 +172,8 @@ private fun Head(ui: BrowseUiState) {
         }
         val hint = when {
             ui.offline -> "Can't reach your servers — retrying…"
+            // Favorites: the servers the favorites are on
+            ui.kind.isList -> listOfNotNull(count, ui.titles.flatMap { t -> t.versions.map { it.server.kind } }.distinct().sorted().joinToString(" + ") { it.label() }.ifEmpty { null }).joinToString("  ·  ")
             else -> listOfNotNull(count, ui.libraries.map { it.server.kind.label() }.distinct().joinToString(" + ").ifEmpty { null }).joinToString("  ·  ")
         }
         Txt(hint, PT.HeroMeta, Modifier.padding(top = 4.dp))
