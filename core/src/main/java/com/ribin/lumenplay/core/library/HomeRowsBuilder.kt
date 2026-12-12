@@ -12,31 +12,36 @@ object HomeRowsBuilder {
     const val ROW_LIMIT = 30
 
     /**
-     * Continue Watching: every in-progress item from every server except episodes (shows live
-     * in Up Next), most recently played first; the same title in progress on two servers shows
-     * once (primary = most recent).
+     * Continue Watching: every item in progress ([isInProgress]) from every server except
+     * episodes (shows live in [upNext]), most recently played first; the same title in progress
+     * on two servers shows once (primary = most recent).
      */
     fun continueWatching(perServer: List<List<MediaItem>>, limit: Int = ROW_LIMIT): List<MergedTitle> {
-        val inProgress = perServer.flatten().filter { it.type != MediaType.EPISODE && isStarted(it) }
+        val inProgress = perServer.flatten().filter { it.type != MediaType.EPISODE && isInProgress(it) }
         return merge(inProgress.sortedWith(RECENTLY_PLAYED)).take(limit)
     }
 
     /**
-     * Up Next: one card per show. Episodes in progress ([inProgress], the servers' Continue
+     * Up Next: one card per show. Episodes in progress (from [inProgress], the servers' Continue
      * Watching lists) come first, most recently played first, then the servers' next unwatched
-     * episodes (per-server lists keep their own order and are interleaved). A show's episode in
-     * progress wins over its next one; played episodes are dropped; the same episode on two
-     * servers is one card.
+     * episodes ([perServer]: each list keeps its own order, the lists are interleaved). A show's
+     * episode in progress wins over its next one; played episodes are dropped; the same episode
+     * on two servers is one card.
      */
     fun upNext(perServer: List<List<MediaItem>>, inProgress: List<List<MediaItem>>, limit: Int = ROW_LIMIT): List<MergedTitle> {
-        val started = inProgress.flatten().filter { it.type == MediaType.EPISODE && isStarted(it) }.sortedWith(RECENTLY_PLAYED)
-        val seenShows = HashSet<String>()
-        val candidates = (started + interleave(perServer)).filter { !it.played }
-        val merged = merge(candidates)
-        return merged.filter { t -> seenShows.add(showKey(t.primary)) }.take(limit)
+        val episodesInProgress = inProgress.flatten().filter { it.type == MediaType.EPISODE && isInProgress(it) }
+        val candidates = (episodesInProgress.sortedWith(RECENTLY_PLAYED) + interleave(perServer)).filter { !it.played }
+        return onePerShow(merge(candidates)).take(limit)
     }
 
-    private fun isStarted(i: MediaItem) = i.resumePositionMs > 0L && !i.played
+    /** Started (a resume position) and not finished: what Continue Watching holds and Up Next leads with. */
+    fun isInProgress(item: MediaItem): Boolean = item.resumePositionMs > 0L && !item.played
+
+    /** The first of [titles] for each show ([showKey]); order is kept. */
+    fun onePerShow(titles: List<MergedTitle>): List<MergedTitle> {
+        val seen = HashSet<String>()
+        return titles.filter { seen.add(showKey(it.primary)) }
+    }
 
     /** Recently Added: newest first across all servers. */
     fun recentlyAdded(perServer: List<List<MediaItem>>, limit: Int = ROW_LIMIT): List<MergedTitle> =
