@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.details
 
+import com.ribin.lumenplay.ui.components.LocalServerMarks
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.MutatePriority
@@ -635,7 +636,7 @@ private fun Meta(item: MediaItem, kinds: List<ServerKind>, modifier: Modifier) {
         // each field animates on its own when a version switch changes it (unchanged ones stay still)
         parts.forEachIndexed { i, p -> if (i > 0) Dot(); Swap(p, line = 2) { Txt(it, LumenType.Meta) } }
         // · the servers' marks (after the genre: the title keeps the top line's room)
-        if (kinds.isNotEmpty()) Swap(kinds, line = 2) { ks ->
+        if (kinds.isNotEmpty() && LocalServerMarks.current) Swap(kinds, line = 2) { ks ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (parts.isNotEmpty()) Dot()
                 ks.forEachIndexed { i, k -> ServerMark(k, Modifier.padding(start = if (i > 0) 5.dp else 0.dp), size = 11.dp) }
@@ -654,11 +655,15 @@ private fun WatchedOnLine(kinds: List<ServerKind>, modifier: Modifier) {
         Row(modifier, verticalAlignment = Alignment.CenterVertically) {
             WatchedBadge(watched = true, unwatched = null, size = 13.dp)
             val st = LumenType.style(11.sp, FontWeight.SemiBold, LumenColors.Muted, letterSpacing = 0.2.sp)
-            Txt("Watched on", st, Modifier.padding(start = 7.dp))
-            ks.forEachIndexed { i, k ->
-                if (i > 0) Txt("·", st, Modifier.padding(start = 6.dp))
-                ServerMark(k, Modifier.padding(start = 6.dp, end = 4.dp), size = 10.dp)
-                Txt(k.label(), st)
+            // one server: just "Watched" (where is evident)
+            if (!LocalServerMarks.current) Txt("Watched", st, Modifier.padding(start = 7.dp))
+            else {
+                Txt("Watched on", st, Modifier.padding(start = 7.dp))
+                ks.forEachIndexed { i, k ->
+                    if (i > 0) Txt("·", st, Modifier.padding(start = 6.dp))
+                    ServerMark(k, Modifier.padding(start = 6.dp, end = 4.dp), size = 10.dp)
+                    Txt(k.label(), st)
+                }
             }
         }
     }

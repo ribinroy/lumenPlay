@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.ui.components.LocalServerMarks
 import android.app.Activity
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
@@ -547,8 +548,7 @@ private fun RoundIcon(g: Glyph, number: String?, big: Boolean, onClick: () -> Un
 private fun Tech(t: TechLine, kind: ServerKind) {
     val muted = LumenType.style(TvScale.sp(9.5f), FontWeight.SemiBold, Color(0xE6AEB6C4))
     Row(verticalAlignment = Alignment.CenterVertically) {
-        ServerMark(kind, size = 11.dp)
-        Txt("  ", muted)
+        if (LocalServerMarks.current) { ServerMark(kind, size = 11.dp); Txt("  ", muted) }
         val methodColor = when (t.method) {
             PlayMethod.DIRECT_PLAY -> LumenColors.On
             PlayMethod.DIRECT_STREAM -> LumenColors.Accent

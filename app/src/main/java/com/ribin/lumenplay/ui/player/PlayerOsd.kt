@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.player
 
+import com.ribin.lumenplay.ui.components.LocalServerMarks
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.rememberUpdatedState
@@ -425,7 +426,9 @@ private fun RoundIcon(glyph: PlayerGlyph, number: String?, big: Boolean, focused
 private fun Tech(t: TechLine, kind: ServerKind?, modifier: Modifier) {
     val muted = LumenType.style(9.sp, FontWeight.SemiBold, Color(0xE6AEB6C4))
     Row(modifier.height(30.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (kind != null) { ServerMark(kind, size = 9.dp); Box(Modifier.width(6.dp)) }
+        // one server connected: no mark / name at all (the source is evident)
+        if (!LocalServerMarks.current) Unit
+        else if (kind != null) { ServerMark(kind, size = 9.dp); Box(Modifier.width(6.dp)) }
         else { Txt(t.server, muted.copy(color = TextMain, fontWeight = FontWeight.Bold)); Txt("  ·  ", muted) }
         val methodColor = when (t.method) {
             PlayMethod.DIRECT_PLAY -> LumenColors.On

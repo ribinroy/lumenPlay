@@ -20,6 +20,7 @@ import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import com.ribin.lumenplay.core.jellyfin.JellyfinParser
 import com.ribin.lumenplay.core.library.HomeRowsBuilder
 import com.ribin.lumenplay.core.library.MergedTitle
+import com.ribin.lumenplay.core.library.ServerMarks
 import com.ribin.lumenplay.core.library.SimilarTitles
 import com.ribin.lumenplay.core.library.TitleIdentity
 import com.ribin.lumenplay.core.library.TitleLogo
@@ -211,6 +212,13 @@ class SharedSpecCasesTest {
         c.list("step").forEach { k ->
             val got = SeekRamp.stepMs(k.l("baseMs")!!, k.l("heldMs")!!, k.l("durationMs")!!)
             check(fail, "step/${k.l("baseMs")}/${k.l("heldMs")}/${k.l("durationMs")}", k["expect"], JsonPrimitive(got))
+        }
+    }
+
+    @Test fun serverMarks() = topic("server-marks") { c, fail ->
+        c.list("visible").forEach { k ->
+            val got = ServerMarks.visible(k.strings("servers").map { ServerKind.valueOf(it.uppercase()) })
+            check(fail, "visible/${k.s("name")}", k["expect"], JsonPrimitive(got))
         }
     }
 
@@ -540,7 +548,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites")
+        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),

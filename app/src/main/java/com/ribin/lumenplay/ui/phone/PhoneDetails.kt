@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.ui.components.LocalServerMarks
 import com.ribin.lumenplay.ui.components.rememberNotice
 import com.ribin.lumenplay.ui.components.LocalFavorites
 import com.ribin.lumenplay.ui.components.MenuId
@@ -233,8 +234,9 @@ private fun Head(ui: DetailsUiState, item: MediaItem, dims: Dims) {
         }
         val servers = (listOf(item.server.kind) + kinds).distinct()
         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Txt(parts.joinToString("  ·  ") + if (parts.isNotEmpty()) "  ·  " else "", PT.HeroMeta, Modifier.weight(1f, fill = false), maxLines = 2)
-            servers.forEachIndexed { i, k -> ServerMark(k, Modifier.padding(start = if (i > 0) 5.dp else 0.dp), size = 12.dp) }
+            val marks = LocalServerMarks.current
+            Txt(parts.joinToString("  ·  ") + if (parts.isNotEmpty() && marks) "  ·  " else "", PT.HeroMeta, Modifier.weight(1f, fill = false), maxLines = 2)
+            if (marks) servers.forEachIndexed { i, k -> ServerMark(k, Modifier.padding(start = if (i > 0) 5.dp else 0.dp), size = 12.dp) }
         }
         if (ui.watchedOn.isNotEmpty()) WatchedOn(ui.watchedOn)
         val chips = Format.chips(item.versions.firstOrNull()).ifEmpty { listOfNotNull(item.versions.firstOrNull()?.resolution) }
@@ -406,11 +408,15 @@ private fun WatchedOn(kinds: List<ServerKind>) {
     Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         WatchedBadge(watched = true, unwatched = null, size = 15.dp)
         val st = PT.Small.copy(color = LumenColors.Muted)
-        Txt("Watched on", st, Modifier.padding(start = 7.dp))
-        kinds.forEachIndexed { i, k ->
-            if (i > 0) Txt("·", st, Modifier.padding(start = 6.dp))
-            ServerMark(k, Modifier.padding(start = 6.dp, end = 4.dp), size = 12.dp)
-            Txt(k.label(), st)
+        // one server: just "Watched" (where is evident)
+        if (!LocalServerMarks.current) Txt("Watched", st, Modifier.padding(start = 7.dp))
+        else {
+            Txt("Watched on", st, Modifier.padding(start = 7.dp))
+            kinds.forEachIndexed { i, k ->
+                if (i > 0) Txt("·", st, Modifier.padding(start = 6.dp))
+                ServerMark(k, Modifier.padding(start = 6.dp, end = 4.dp), size = 12.dp)
+                Txt(k.label(), st)
+            }
         }
     }
 }
