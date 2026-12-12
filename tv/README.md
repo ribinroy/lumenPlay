@@ -51,6 +51,9 @@ plays an episode with recap / intro / credits markers and a next episode:
 `title=northern-static:s1e2@3022` (from 50:22, the credits: Up Next),
 `?demo&rows=continue,collections,watchlist,favourites,lib:jellyfin:demo-jellyfin:jm,genre:Mystery` (a Home row
 set, the built-in rows not listed off; nothing is stored).
+Theme music (Settings → Display, off by default; demo titles have none, as on Android):
+`?demo&theme=<audio url>` turns it on and gives every demo title that theme (Home's focused card
+after 1 s, Details after 0.9 s; it waits for a first key / click, as browsers require).
 
 OpenSubtitles key: the build bakes in `OPENSUBTITLES_API_KEY` from the environment (release CI:
 the repository secret; locally e.g. `OPENSUBTITLES_API_KEY=$(grep ^OPENSUBTITLES_API_KEY= ../../local.properties | cut -d= -f2-) npm run build`).

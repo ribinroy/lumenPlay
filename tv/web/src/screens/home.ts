@@ -18,6 +18,7 @@ import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { artUrl } from "../demo";
 import { loadHome, loadOptions, sourcesFor, trackFailures } from "../homeLoad";
 import { isMobile, whenNear } from "../mobile/kit";
+import { HOME_DWELL_MS } from "../themeMusic";
 import { applyHomeRows, BUILT_IN, enabledKeys, K, type RowSetting } from "../homeRows";
 import { cardLook, spoilerArt, summaryHidden } from "../prefs";
 import { inLibrary, NOT_IN_LIBRARY, onAServer, sameTitle, type Row } from "../library";
@@ -90,10 +91,13 @@ export function homeScreen(app: App): Screen {
   let colorTimer: ReturnType<typeof setTimeout> | undefined;
   let prevRow = -1;
   let prevIdx = -1;
+  let themeFocused: MediaItem | null = null;
 
   function onFocus(f: HTMLElement, fromPointer = false): void {
     const hit = items.get(f);
     if (!hit) return; // the top nav: rows and details stay as they are
+    // Settings → Theme music: the focused card's theme once focus rests on it (src/themeMusic.ts; not in touch mode)
+    if (hit.item !== themeFocused && !(BROWSER_BUILD && isMobile())) { themeFocused = hit.item; app.topChanged(); }
     const r = views.indexOf(hit.view);
     const travel: [number, number] = prevRow < 0 ? [0, 1] : r !== prevRow ? [0, Math.sign(r - prevRow)] : hit.i !== prevIdx ? [Math.sign(hit.i - prevIdx), 0] : [0, 0];
     prevRow = r; prevIdx = hit.i;
@@ -453,6 +457,8 @@ export function homeScreen(app: App): Screen {
   const routed: Screen = {
     el,
     screensaver: true,
+    themeItem: () => themeFocused,
+    themeDelayMs: HOME_DWELL_MS,
     enter() {
       // first show: load; back from the player / settings: refresh resume points, keep focus
       void load(!first || rows.length > 0);

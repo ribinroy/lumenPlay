@@ -286,7 +286,7 @@ export const CATALOG: Record<string, Item[]> = {
     st(P.BLUR_UNWATCHED, "Blur unwatched episode images"),
     st(P.HIDE_SUMMARIES, "Hide unwatched episode summaries"),
     hd("extras", "Extras"),
-    st(P.THEME_MUSIC, "Theme music", "Play a show's theme on its Details page."),
+    st(P.THEME_MUSIC, "Theme music", "Play a title's theme on Home (focused card) and its Details page."),
     st(P.SHOW_CLOCK, "Clock"),
     st(P.CLOCK, "Clock format", undefined, (s) => getBool(s, P.SHOW_CLOCK)),
     st(P.SCREENSAVER, "Screensaver", "Backdrops from your libraries with the clock when Home sits idle. Never during playback."),
@@ -341,7 +341,7 @@ export const allowDirectStream = (s: Settings): boolean => getBool(s, P.DIRECT_S
 export const preferHevc = (s: Settings): boolean => getBool(s, P.TRANSCODE) && getBool(s, P.PREFER_HEVC);
 /** Playback → Playback info overlay. */
 export const showPlaybackStats = (s: Settings): boolean => getBool(s, P.PLAYBACK_STATS);
-/** Display → Theme music (Details; needs the servers' theme-song endpoints in src/api). */
+/** Display → Theme music (Details + Home's focused card: src/themeMusic.ts, src/api/themeSongs.ts). */
 export const themeMusic = (s: Settings): boolean => getBool(s, P.THEME_MUSIC);
 
 export type ConnectionPolicy = "local" | "remote" | "relay";

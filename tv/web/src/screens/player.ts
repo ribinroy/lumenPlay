@@ -892,6 +892,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
 
   const screen: Screen = {
     el,
+    playsVideo: true, // no Details theme music over the video (src/themeMusic.ts)
     action(a: Action, repeat: boolean) {
       if (panels.isOpen()) { panels.action(a); return true; }
       if (shelf && shelf.action(a, repeat)) return true; // the episode shelf has focus

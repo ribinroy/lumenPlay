@@ -172,7 +172,7 @@ object SettingsCatalog {
             "Plex “Hide spoilers: thumbnails” · Jellyfin “Blur unplayed episode images”"),
         s(Prefs.HIDE_SUMMARIES, "Hide unwatched episode summaries", null, "Plex “Hide spoilers: summaries”"),
         h("extras", "Extras"),
-        s(Prefs.THEME_MUSIC, "Theme music", "Play a show's theme on its Details page.",
+        s(Prefs.THEME_MUSIC, "Theme music", "Play a title's theme on Home (focused card) and its Details page.",
             "Plex “Play theme music” · Jellyfin “Theme songs”"),
         s(Prefs.SHOW_CLOCK, "Clock", null, "LumenTV clock"),
         s(Prefs.CLOCK, "Clock format", null, "Android system 12/24-hour", enabledWhen = { it.display.showClock }),
