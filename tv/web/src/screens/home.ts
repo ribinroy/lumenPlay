@@ -19,7 +19,8 @@ import { PlexApi } from "../api/plex";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { artUrl } from "../demo";
-import { loadHome, loadOptions, onlineRows, sourcesFor, trackFailures } from "../homeLoad";
+import { loadHome, loadOptions, onlineRows, sourcesFor, trackFailures, type HomeSource } from "../homeLoad";
+import { readHomeCache, writeHomeCache } from "../homeCache";
 import { isServerOffline, offlineKinds, onOfflineChange } from "../serverOffline";
 import { isMobile, whenNear } from "../mobile/kit";
 import { HOME_DWELL_MS } from "../themeMusic";
@@ -62,6 +63,13 @@ const rowPitch = (cardH: number) => cardTop(cardH) + cardH + 36;
 const NEW_WINDOW_MS = 10 * 24 * 3_600_000;
 /** Every server failed: Home tries again this often. */
 const RETRY_MS = 30_000;
+/** While Home is in front, it reloads this often (Android HomeScreen: every 5 min) … */
+export const REFRESH_EVERY_MS = 5 * 60_000;
+/** … unless its rows are younger than this (HomeViewModel.refreshIfStale(60 s)). */
+const REFRESH_MIN_AGE_MS = 60_000;
+
+/** Which servers a Home snapshot came from (the disk cache's tag; Android HomeViewModel.tag). */
+const cacheTag = (sources: HomeSource[]) => sources.map((s) => `${s.kind}:${s.serverId}`).join(",");
 
 export function homeScreen(app: App): Screen {
   const scale = cardScale(app);
@@ -88,6 +96,16 @@ export function homeScreen(app: App): Screen {
   /** Every server failed on the last load (HomeViewModel `offline`). */
   let offline = false;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  /** When the last load finished (the 5-min refresh skips fresh rows). */
+  let lastLoadAt = 0;
+  /** The disk cache is read once, on the first load. */
+  let cacheTried = false;
+  // while Home is in front (top of the stack, page visible), reload every 5 min (Android
+  // HomeScreen's RESUMED loop): Continue Watching / Up Next follow what was watched elsewhere
+  const refreshTimer = setInterval(() => {
+    const hidden = typeof document !== "undefined" && document.hidden;
+    if (alive && app.top === routed && !hidden && !loading && Date.now() - lastLoadAt >= REFRESH_MIN_AGE_MS) void load(true);
+  }, REFRESH_EVERY_MS);
   let first = true;
   let alive = true;
   // a server found offline (its titles leave, the row subtitles recount) or back (its rows return)
@@ -252,11 +270,17 @@ export function homeScreen(app: App): Screen {
   }
 
   function emptyDetails(): HTMLElement {
+    // first load: bars at the details lines' places (Android DetailsSkeleton, ×2 px)
+    if (loading) {
+      const line = (w: number, bar: number, lineH: number, top: number) =>
+        h("div", { class: "sk-line", style: `height:${lineH}px;margin-top:${top}px` }, h("div", { class: "sk", style: `width:${w}px;height:${bar}px` }));
+      return h("div", { class: "details-content empty skel" }, line(92, 14, 28, 0), line(600, 44, 88, 10), line(420, 18, 36, 8), line(860, 16, 34, 14));
+    }
     const hour = new Date().getHours();
     const greet = hour >= 5 && hour <= 11 ? "Good morning" : hour >= 12 && hour <= 16 ? "Good afternoon" : "Good evening";
     return h("div", { class: "details-content empty" },
-      h("div", { class: "hero-title", text: loading ? "" : greet }),
-      h("div", { class: "hero-meta", text: loading ? "Loading your libraries…" : emptyHint(offline) }));
+      h("div", { class: "hero-title", text: greet }),
+      h("div", { class: "hero-meta", text: emptyHint(offline) }));
   }
 
   // ── rows ──────────────────────────────────────────────────────────────────────────────
@@ -271,7 +295,42 @@ export function homeScreen(app: App): Screen {
 
   /** Mobile mode: lazy-art observers of the rows on screen (dropped on a re-render). */
   let unobserve: Array<() => void> = [];
+  /**
+   * First load with nothing cached: skeleton rows at the real rows' places (Android
+   * HomeSkeletonRows: Continue Watching + Up Next thumbs, then a library row as Display → Card
+   * artwork draws it); the first real rows replace them (render), fading them out.
+   */
+  let skel: HTMLElement | null = null;
+  function showSkeleton(): void {
+    if (skel) return;
+    skel = h("div", { class: "home-skel" });
+    let y = 0;
+    [true, true, cardLook().landscape].forEach((land, r) => {
+      const cardH = (land ? LAND_H : PORT_H) * scale;
+      const cardW = Math.round(cardH * (land ? 16 / 9 : 2 / 3) * 10) / 10;
+      const track = h("div", { class: "sk-track", style: `top:${cardTop(cardH).toFixed(1)}px` });
+      for (let i = 0; i * (cardW + GAP) < 1920 - EDGE; i++) {
+        track.appendChild(h("div", { class: "sk sk-card", style: `left:${(i * (cardW + GAP)).toFixed(1)}px;width:${cardW}px;height:${(cardH - 4).toFixed(1)}px` }));
+      }
+      skel!.appendChild(h("div", { class: "sk-row", style: `top:${ANCHOR + y}px` }, h("div", { class: "sk sk-head", style: `width:${r === 0 ? 256 : 192}px` }), track));
+      y += rowPitch(cardH);
+    });
+    rowsInner.appendChild(skel);
+  }
+  /** The skeleton fades out where it is (over the first rows, or over an empty Home). */
+  function hideSkeleton(): void {
+    const s = skel;
+    skel = null;
+    if (!s) return;
+    s.classList.add("out");
+    el.appendChild(s); // (out of rowsInner, which a render clears) — over the rows area
+    s.style.top = rowsArea.offsetTop ? `${rowsArea.offsetTop}px` : "336px";
+    s.style.zIndex = "3";
+    setTimeout(() => { if (s.parentNode) s.parentNode.removeChild(s); }, 300);
+  }
+
   function render(): void {
+    hideSkeleton();
     shownLook = lookKey();
     if (BROWSER_BUILD) { unobserve.forEach((u) => u()); unobserve = []; }
     reuse = {};
@@ -356,10 +415,18 @@ export function homeScreen(app: App): Screen {
     const sources = tracked.sources;
     const offAtStart = app.demo ? [] : app.store.servers().map(configKey).filter(isServerOffline);
     const keys = enabledKeys(s.homeRows, { kinds: sources.map((x) => x.kind) });
+    const tag = cacheTag(sources);
+    // first load: the rows from the last visit (disk cache) show at once, then refresh in place
+    if (!rows.length && !cacheTried && !app.demo) {
+      cacheTried = true;
+      const cached = readHomeCache(tag);
+      const shown = cached ? visibleRows(applyHomeRows(onlineRows(cached), s)) : [];
+      if (shown.length) { rows = shown; render(); first = true; focus.set(views[0].cards[0]); first = false; }
+    }
     // first load: rows appear as they land; a refresh (back from the player) keeps the rows on
     // screen until the new ones are all in
     const progressive = rows.length === 0;
-    if (!rows.length) showDetails(null, [0, 0]);
+    if (!rows.length) { showDetails(null, [0, 0]); showSkeleton(); }
     let next: Row[] = [];
     try {
       if (app.demo) await demoReady();
@@ -375,6 +442,7 @@ export function homeScreen(app: App): Screen {
       });
     } catch { next = []; }
     loading = false;
+    lastLoadAt = Date.now();
     if (!alive) return;
     // offline when this load began, not listed by it, back now (the probe, meanwhile): once more
     const listed = tracked.listed();
@@ -384,8 +452,10 @@ export function homeScreen(app: App): Screen {
     offline = tracked.allFailed();
     if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
     if (offline) retryTimer = setTimeout(() => { retryTimer = null; if (alive) void load(true); }, RETRY_MS);
+    // the next visit starts from these rows (not after every server failed: the old ones stay)
+    if (!offline && !app.demo) writeHomeCache(tag, next, app.store.servers().map((c) => c.token));
     const final = visibleRows(applyHomeRows(onlineRows(next), s));
-    if (!final.length && !rows.length) { shownKey = "\u0000"; showDetails(null, [0, 0]); } // the empty hint, now that loading is over
+    if (!final.length && !rows.length) { hideSkeleton(); shownKey = "\u0000"; showDetails(null, [0, 0]); } // the empty hint, now that loading is over
     // (servers found offline: their titles leave the rows on screen too)
     if (offline && rows.length && !offlineKinds().length) return;
     if (progressive && sameRows(final, rows)) return;
@@ -568,6 +638,7 @@ export function homeScreen(app: App): Screen {
       if (colorTimer) clearTimeout(colorTimer);
       if (noticeTimer) clearTimeout(noticeTimer);
       if (retryTimer) clearTimeout(retryTimer);
+      clearInterval(refreshTimer);
     },
   };
   if (BROWSER_OR_TEST) routed.route = "";

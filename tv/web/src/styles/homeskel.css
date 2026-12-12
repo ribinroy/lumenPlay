@@ -1,0 +1,21 @@
+/* Home's first load with nothing cached (Android HomeSkeletonRows / DetailsSkeleton, components/
+   Skeleton.kt): dark-glass blocks at the real rows' and details lines' places, a faint band
+   sweeping across them (not in lightweight mode). Chrome 79: no `inset`, no flex `gap`. */
+.sk { position: relative; overflow: hidden; background: rgba(255, 255, 255, .08); border-radius: 24px; }
+.sk::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 100%;
+  background: linear-gradient(105deg, rgba(255, 255, 255, 0) 0, rgba(255, 255, 255, .07) 40%, rgba(255, 255, 255, .11) 50%, rgba(255, 255, 255, .07) 60%, rgba(255, 255, 255, 0) 100%);
+  transform: translate3d(-100%, 0, 0); animation: sk-sweep 1.6s linear infinite; }
+html.lite .sk::after { display: none; }
+@keyframes sk-sweep { to { transform: translate3d(100%, 0, 0); } }
+
+/* rows: heading bar at the row top, cards where the row's track would be */
+.home-skel { position: absolute; left: 0; top: 0; width: 1920px; transition: opacity .26s linear; }
+.home-skel.out { opacity: 0; }
+.sk-row { position: absolute; left: 0; width: 1920px; }
+.sk-head { position: absolute; left: var(--s-edge-x); top: 8px; height: 18px; border-radius: 9px; }
+.sk-card { position: absolute; top: 0; }
+.sk-track { position: absolute; left: var(--s-edge-x); }
+
+/* the details block: source · title · meta · overview bars (DetailsSkeleton, ×2) */
+.details-content.skel .sk { border-radius: 99px; }
+.sk-line { display: flex; align-items: center; }
