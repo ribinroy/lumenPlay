@@ -134,6 +134,8 @@ html.m .player .track-panel, html.m .player .sleep-panel, html.m .player .os-pan
   transform: translateY(100%); transition: opacity var(--d-ui) var(--ease-out), transform .26s var(--ease-out); }
 html.m .player .pp-layer.in .track-panel, html.m .player .pp-layer.in .sleep-panel, html.m .player .pp-layer.in .os-panel { transform: none; }
 html.m .player .resume-panel { left: 16px; right: 16px; width: auto; max-width: 400px; margin: 0 auto; padding: 16px 10px; border-radius: 22px; }
+/* the sheets keep their own corners + inset rim: no TV glass rim (it would scroll with a long list) */
+html.m .player .track-panel::before, html.m .player .sleep-panel::before, html.m .player .os-panel::before, html.m .player .resume-panel::before { display: none; }
 html.m .player .rp-title { font-size: 17px; padding-left: 8px; }
 html.m .player .rp-sub { font-size: 13px; padding-left: 8px; margin-bottom: 12px; }
 html.m .player .sleep-panel { max-width: 480px; overflow-y: auto; overscroll-behavior: contain; }

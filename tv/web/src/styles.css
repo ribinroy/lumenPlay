@@ -477,8 +477,13 @@ html.lite .lumen-btn.reveal .btn-label { transition-duration: .12s; }
 .osd-tech b.m-direct { color: var(--on); }
 .osd-tech b.m-transcode { color: #e5b45c; }
 .pp-layer { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; z-index: 10; }
-.pp-scrim { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: rgba(0, 0, 0, .6); opacity: 0; transition: opacity var(--d-ui) linear; }
-.track-panel, .sleep-panel, .resume-panel { position: absolute; border-radius: 36px; background: linear-gradient(180deg, #1a2130, #11161f); box-shadow: inset 0 0 0 2px var(--c-edge); padding: 32px 28px; opacity: 0; transform: translateY(48px); transition: opacity var(--d-ui) var(--ease-out), transform var(--d-ui) var(--ease-out); }
+.pp-scrim { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: rgba(0, 0, 0, .35); opacity: 0; transition: opacity var(--d-ui) linear; }
+/* every sheet over the video wears the control panel's glass (.osd-panel; Android OsdGlass): the same
+   tint, a lit top rim fading down the sides (never quite gone on a floating sheet), 40 px corners */
+.track-panel, .sleep-panel, .resume-panel, .os-panel { background: linear-gradient(180deg, rgba(11, 14, 21, .76), rgba(6, 8, 13, .92)); border-radius: 40px; box-shadow: none; }
+.track-panel::before, .sleep-panel::before, .resume-panel::before, .os-panel::before { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 40px;
+  border: 2px solid rgba(var(--c-text-rgb), .18); pointer-events: none; -webkit-mask-image: linear-gradient(180deg, #000 0, rgba(0, 0, 0, .22) 45%, rgba(0, 0, 0, .33) 100%); }
+.track-panel, .sleep-panel, .resume-panel { position: absolute; padding: 32px 28px; opacity: 0; transform: translateY(48px); transition: opacity var(--d-ui) var(--ease-out), transform var(--d-ui) var(--ease-out); }
 .track-panel { left: 320px; bottom: 112px; width: 1280px; height: 600px; display: flex; }
 .sleep-panel { left: 96px; bottom: 168px; width: 520px; }
 /* resume prompt (Android ResumePrompt): centred, 320 dp wide, scales in */
@@ -492,15 +497,16 @@ html.lite .lumen-btn.reveal .btn-label { transition-duration: .12s; }
 .tp-divider { width: 2px; margin: 0 28px; background: var(--c-fill); }
 .tp-label { padding-left: 16px; margin-bottom: 20px; font-size: var(--t-label-size); font-weight: var(--t-label-weight); color: var(--t-label-color); letter-spacing: var(--t-label-ls); }
 .tp-none { padding-left: 16px; font-size: 24px; font-weight: 500; color: var(--muted2); }
-.sheet-row { display: flex; align-items: center; height: 76px; padding: 0 24px; border-radius: 22px; color: var(--c-button); white-space: nowrap; transition: background-color var(--d-quick) linear, color var(--d-quick) linear; }
+.sheet-row { display: flex; align-items: center; height: 72px; padding: 0 24px; border-radius: 30px; color: var(--c-button); white-space: nowrap; transition: background-color var(--d-quick) linear, color var(--d-quick) linear; }
 .sheet-row + .sheet-row { margin-top: 4px; }
-.sheet-row.focused { background: rgba(var(--c-text-rgb), .92); color: var(--on-light); }
+.sheet-row.focused { background: var(--c-text); color: var(--on-light); }
 .sr-check { flex: none; width: 32px; height: 32px; margin-right: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; visibility: hidden; background: var(--accent); color: var(--on-light); }
 .sr-check.on { visibility: visible; }
 .sheet-row.focused .sr-check { background: var(--on-light); color: var(--c-text); }
 .sr-check-glyph { width: 18px; height: 18px; }
-.sr-label { font-size: 25px; font-weight: 600; }
-.sr-tag { font-size: 22px; font-weight: 500; opacity: .62; white-space: pre; min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* never past the panel edge */
+.sr-label { font-size: 24px; font-weight: 700; }
+.sr-tag { font-size: 22px; font-weight: 600; color: rgba(174, 182, 196, .95); white-space: pre; min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* never past the panel edge */
+.sheet-row.focused .sr-tag { color: rgba(10, 14, 22, .7); }
 .sr-label, .sr-glyph { flex-shrink: 0; }
 
 /* ════ Settings (settings/SettingsScreen.kt, ServersSection.kt, SettingsKit.kt) ════ */
