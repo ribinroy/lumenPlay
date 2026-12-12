@@ -28,12 +28,18 @@ object HomeView {
      * [raw] with [book]'s local resume memory applied ([ResumeBook.overlay]); a Continue
      * Watching / Up Next row the servers had no cards for is created at its configured place.
      */
-    fun withLocalResume(raw: HomeSnapshot, book: ResumeBook, config: HomeRowsConfig): HomeSnapshot =
-        book.overlay(raw, rowAt(raw, config, HomeRowKeys.CONTINUE_WATCHING), rowAt(raw, config, HomeRowKeys.UP_NEXT))
+    fun withLocalResume(raw: HomeSnapshot, book: ResumeBook, config: HomeRowsConfig): HomeSnapshot {
+        val keys = config.enabledKeys(raw.libraries)
+        return book.overlay(
+            raw,
+            continueWatchingAt = rowAt(raw, keys, HomeRowKeys.CONTINUE_WATCHING),
+            upNextAt = rowAt(raw, keys, HomeRowKeys.UP_NEXT),
+            upNextFirst = keys.indexOf(HomeRowKeys.UP_NEXT) < keys.indexOf(HomeRowKeys.CONTINUE_WATCHING),
+        )
+    }
 
-    /** Where the row [key] goes among [snap]'s rows (configured order), or null if it is off. */
-    private fun rowAt(snap: HomeSnapshot, config: HomeRowsConfig, key: String): Int? {
-        val keys = config.enabledKeys(snap.libraries)
+    /** Where the row [key] goes among [snap]'s rows (configured order [keys]), or null if it is off. */
+    private fun rowAt(snap: HomeSnapshot, keys: List<String>, key: String): Int? {
         val at = keys.indexOf(key).takeIf { it >= 0 } ?: return null
         return snap.rows.count { r -> keys.indexOf(r.key).let { it in 0 until at } }
     }

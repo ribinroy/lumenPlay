@@ -122,9 +122,11 @@ class ResumeBook private constructor(
      * episodes in progress (from the servers or started here) lead it, newest first, one per
      * show, then the rest of its cards minus finished episodes and shows already led by one in
      * progress. When a row is enabled ([continueWatchingAt] / [upNextAt] = its index among the
-     * rows, by configured order) but the servers had nothing for it, the row is created.
+     * rows, by configured order) but the servers had nothing for it, the row is created; when
+     * both are created at the same index, [upNextFirst] (Up Next configured above Continue
+     * Watching) decides which goes on top.
      */
-    fun overlay(snapshot: HomeSnapshot, continueWatchingAt: Int?, upNextAt: Int? = null): HomeSnapshot {
+    fun overlay(snapshot: HomeSnapshot, continueWatchingAt: Int?, upNextAt: Int? = null, upNextFirst: Boolean = false): HomeSnapshot {
         if (entries.isEmpty()) return aligned(snapshot)
         val rows = snapshot.rows.map { r -> r.copy(items = r.items.map(::apply)) }.toMutableList()
         val cwIndex = rows.indexOfFirst { it.kind == HomeRowKind.CONTINUE_WATCHING }
@@ -138,12 +140,11 @@ class ResumeBook private constructor(
         // rows the servers sent keep their place; missing ones that now have cards are created
         if (cwIndex >= 0) rows[cwIndex] = rows[cwIndex].copy(items = cw)
         if (upIndex >= 0) rows[upIndex] = rows[upIndex].copy(items = up)
-        val created = listOfNotNull(
-            upNextAt?.takeIf { upIndex < 0 && up.isNotEmpty() }?.let { it to upNextRow(up) },
-            continueWatchingAt?.takeIf { cwIndex < 0 && cw.isNotEmpty() }?.let { it to continueWatchingRow(cw) },
-        )
-        // highest index first, so every index still counts only the servers' rows; on equal
-        // indexes Up Next goes in first (listed first, stable sort), leaving Continue Watching above
+        val createdUp = upNextAt?.takeIf { upIndex < 0 && up.isNotEmpty() }?.let { it to upNextRow(up) }
+        val createdCw = continueWatchingAt?.takeIf { cwIndex < 0 && cw.isNotEmpty() }?.let { it to continueWatchingRow(cw) }
+        // the lower row of a tie is listed (and so inserted) first, the upper one then goes above it
+        val created = if (upNextFirst) listOfNotNull(createdCw, createdUp) else listOfNotNull(createdUp, createdCw)
+        // highest index first (stable sort), so every index still counts only the servers' rows
         for ((at, row) in created.sortedByDescending { it.first }) rows.add(at.coerceIn(0, rows.size), row)
         return snapshot.copy(rows = rows.filter { it.items.isNotEmpty() })
     }

@@ -161,6 +161,9 @@ class ResumeBookTest {
         // configured: Up Next, Movies, Continue Watching
         val apart = b.overlay(snap, continueWatchingAt = 1, upNextAt = 0)
         assertEquals(listOf(HomeRowKind.UP_NEXT, HomeRowKind.MOVIES, HomeRowKind.CONTINUE_WATCHING), apart.rows.map { it.kind })
+        // configured: Up Next, Continue Watching, Movies (both land on index 0: the configured order wins)
+        val upFirst = b.overlay(snap, continueWatchingAt = 0, upNextAt = 0, upNextFirst = true)
+        assertEquals(listOf(HomeRowKind.UP_NEXT, HomeRowKind.CONTINUE_WATCHING, HomeRowKind.MOVIES), upFirst.rows.map { it.kind })
     }
 
     @Test fun emptyBookLeavesHomeUntouched() {
