@@ -30,7 +30,7 @@ import { contentWidth, horizontal, wheelMove } from "../ui/wheel";
 import { card, runtime, timeLeft, watchedBadge } from "./home";
 import { cardLook, spoilerArt, summaryHidden } from "../prefs";
 import { inLibrary, NOT_IN_LIBRARY } from "../library";
-import { playerScreen } from "./player";
+import { playerScreen, START_AUTO } from "./player";
 import { pickVersion, serverChoiceKey, versionTitleKey } from "../policies";
 import { rememberedVersion, rememberVersion } from "../versionChoices";
 import { canFavorite, isFavorite, onFavorites } from "../favoritesStore";
@@ -340,7 +340,8 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
       if (spoilerArt(e, true)) c.classList.add("pc-spoiler"); // Display → Blur unwatched episode images (styles.css)
       const src = artUrl(e.still ?? e.thumb ?? e.backdrop, w * 1.1, hh * 1.1);
       if (src) revealArt(art, src);
-      handlers.set(c, () => play(e, (e.positionMs ?? 0) > 0 && !e.played ? e.positionMs ?? 0 : 0));
+      // an episode tile is an implicit "play": Settings → Resume decides (may ask; Android POS_AUTO)
+      handlers.set(c, () => play(e, (e.positionMs ?? 0) > 0 && !e.played ? START_AUTO : 0));
       epOf.set(c, e);
       track.appendChild(c);
     });
