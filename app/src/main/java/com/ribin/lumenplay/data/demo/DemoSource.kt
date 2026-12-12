@@ -123,6 +123,16 @@ internal class DemoSource(
         data.all.filter { t -> t.people.any { it.name == person.name } }.map(::w)
     }
 
+    override suspend fun findPeople(name: String) = answer {
+        DemoCatalog.peopleNames.filter { it.equals(name.trim(), ignoreCase = true) }.map {
+            PersonRef(server, it.lowercase().replace(' ', '-'), it, photo = Artwork("/demo/person/" + it.lowercase().replace(' ', '-'), "1"), role = "actor")
+        }
+    }
+
+    override suspend fun personDetails(person: PersonRef) = answer {
+        if (server.kind == ServerKind.PLEX) null else DemoCatalog.personDetails(server, person.name)
+    }
+
     /** Demo "Mark as watched / unwatched": only the in-memory marks change ([DemoWatched]). */
     override suspend fun setPlayed(item: MediaItem, played: Boolean): Result<Unit> {
         delay(120L)
