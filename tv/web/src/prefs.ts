@@ -410,11 +410,15 @@ export function withCaps(url: string, kind: "plex" | "jellyfin" | "emby", caps: 
  * A track as the player sees it ([lang] = its language tag when the TV's pipeline gives one;
  * the flags when the server / pipeline knows them — else read from the label).
  */
-export interface PickTrack { id: string; label: string; lang?: string; selected: boolean; tag?: string; isDefault?: boolean; channels?: number }
+export interface PickTrack {
+  id: string; label: string; lang?: string; selected: boolean; tag?: string; isDefault?: boolean; channels?: number;
+  /** Subtitle flags the server knows (its stream list); else read from the label / tag. */
+  isForced?: boolean; isHearingImpaired?: boolean; isImage?: boolean;
+}
 
-const isForced = (t: PickTrack) => /forced/i.test(t.label) || /forced/i.test(t.tag ?? "");
-const isSdh = (t: PickTrack) => /\b(sdh|cc)\b|hearing/i.test(`${t.label} ${t.tag ?? ""}`);
-const isImage = (t: PickTrack) => /\b(pgs|vobsub|dvb|sup)\b/i.test(t.tag ?? "");
+const isForced = (t: PickTrack) => (t.isForced !== undefined ? t.isForced : /forced/i.test(t.label) || /forced/i.test(t.tag ?? ""));
+const isSdh = (t: PickTrack) => (t.isHearingImpaired !== undefined ? t.isHearingImpaired : /\b(sdh|cc)\b|hearing/i.test(`${t.label} ${t.tag ?? ""}`));
+const isImage = (t: PickTrack) => (t.isImage !== undefined ? t.isImage : /\b(pgs|vobsub|dvb|sup)\b/i.test(t.tag ?? ""));
 const trackLang = (t: PickTrack) => normalizeLang(t.lang) ?? normalizeLangName(t.label);
 function channelsOf(t: PickTrack): number | undefined {
   if (t.channels) return t.channels;

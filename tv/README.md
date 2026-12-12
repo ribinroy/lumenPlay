@@ -103,8 +103,13 @@ generated artwork, so web and Android screenshots compare one to one.
   `$WEBAPIS/webapis/webapis.js`; the page turns transparent over AVPlay's video plane) — HEVC /
   HDR / Dolby audio decoded by the TV. Direct play first; if the TV can't open the file, the
   server's HLS transcode. Android's control panel: scrubber, times, audio / subtitle / sleep chips,
-  −10 · play / pause · +30, "Playing from …"; Audio | Subtitles picker (tracks the TV's pipeline
-  exposes) and the sleep timer.
+  −10 · play / pause · +30, "Playing from …"; Audio | Subtitles picker and the sleep timer. `<video>`
+  never exposes the subtitles inside an MKV / MP4, so on LG and in browsers the picker lists the
+  server's subtitle streams (src/serverSubtitles.ts): text ones are fetched (Jellyfin / Emby:
+  `/Videos/{id}/{source}/Subtitles/{index}/0/Stream.vtt`, any text stream; Plex: external files via
+  `/library/streams/{id}`) and drawn by the app; picture formats (PGS / VobSub) and Plex's text
+  streams inside the file are burned in by a server conversion (picked mid-film: it reopens there).
+  Samsung AVPlay keeps the file's own tracks.
 - Player extras (as on Android): the scrubber split into chapters (Plex chapters, Jellyfin / Emby
   `Chapters` — Emby's non-"Chapter" markers skipped); a trick-play preview above the knob while
   seeking (or under the Magic Remote pointer) with the time and "Chapter 2 · Name" — Jellyfin

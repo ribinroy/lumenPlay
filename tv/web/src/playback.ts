@@ -49,7 +49,8 @@ export interface SessionOptions {
 }
 
 export class PlaybackSession {
-  readonly id: string;
+  /** The play session id (a new one when [reopen] starts another conversion). */
+  id: string;
   method: PlayMethod = "DirectPlay";
   /** The first frames were shown (a start report went). */
   started = false;
@@ -66,6 +67,7 @@ export class PlaybackSession {
   private now: () => number;
   /** Where playback starts (the player decided: resume point, the start, or what the user picked). */
   private startMs = 0;
+  private reopens = 0;
 
   constructor(private o: SessionOptions) {
     this.id = o.sessionId ?? Math.random().toString(36).slice(2);
@@ -92,6 +94,34 @@ export class PlaybackSession {
       if (capped) this.reasons = (this.o.capReasons ?? []).concat(this.o.burnSubtitle !== undefined ? ["Subtitles burned in"] : []);
       this.fallback();
     }
+  }
+
+  /** The subtitle stream the picture carries (burned in by the server), if any. */
+  get burnedSubtitle(): string | undefined { return this.burned ? this.o.burnSubtitle : undefined; }
+
+  /** Before [open]: the subtitle the server must burn in (undefined: none). */
+  setBurnSubtitle(id: string | undefined): void { this.o.burnSubtitle = id; }
+
+  /**
+   * The user picked a subtitle the server must draw into the picture, or left one: open the title
+   * again at [atMs] with [burnSubtitle] (undefined = none: the file itself again where allowed).
+   * A conversion already running ends; a new one gets its own session id. Playback already
+   * started, so no new start report (progress reports carry on).
+   */
+  reopen(atMs: number, burnSubtitle: string | undefined): void {
+    const api = this.o.api;
+    if (this.destroyed || !api) return;
+    if (this.triedHls) {
+      void api.stopTranscode(this.id);
+      this.id = `${this.o.sessionId ?? Math.random().toString(36).slice(2)}-${++this.reopens}`;
+    }
+    this.o.burnSubtitle = burnSubtitle;
+    this.triedHls = false;
+    this.triedDirect = false;
+    this.burned = false;
+    this.method = "DirectPlay";
+    this.reasons = [];
+    this.open(atMs);
   }
 
   /** The demo: no media, playing from the start. */
