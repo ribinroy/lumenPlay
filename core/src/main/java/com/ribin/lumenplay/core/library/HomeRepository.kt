@@ -135,11 +135,12 @@ class HomeRepository(
                 val w = watching.awaitAll()
                 w to (sources.isEmpty() || watchingFailed.size < sources.size)
             }
-            suspend fun cwOf(w: List<Watching?>) = HomeRowsBuilder.continueWatching(w.map { it?.continueWatching.orEmpty() })
+            /** Each server's titles in progress (feeds Continue Watching and leads Up Next). */
+            fun inProgressOf(w: List<Watching?>) = w.map { it?.continueWatching.orEmpty() }
 
             suspend fun fetch(key: String): Fetched = when (key) {
-                HomeRowKeys.CONTINUE_WATCHING -> watchingNow().let { (w, ok) -> Fetched(cwOf(w), ok) }
-                HomeRowKeys.UP_NEXT -> watchingNow().let { (w, ok) -> Fetched(HomeRowsBuilder.upNext(w.map { it?.upNext.orEmpty() }, w.map { it?.continueWatching.orEmpty() }), ok) }
+                HomeRowKeys.CONTINUE_WATCHING -> watchingNow().let { (w, ok) -> Fetched(HomeRowsBuilder.continueWatching(inProgressOf(w)), ok) }
+                HomeRowKeys.UP_NEXT -> watchingNow().let { (w, ok) -> Fetched(HomeRowsBuilder.upNext(w.map { it?.upNext.orEmpty() }, inProgressOf(w)), ok) }
                 HomeRowKeys.RECENTLY_ADDED -> perSource("recent") { s, f -> call(s, "recentlyAdded", f) { s.recentlyAdded() } }
                     .let { (r, ok) -> Fetched(HomeRowsBuilder.recentlyAdded(r.map { it.orEmpty() }), ok) }
                 HomeRowKeys.MOVIES, HomeRowKeys.SHOWS -> {
