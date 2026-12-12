@@ -131,6 +131,17 @@ export class PlexApi implements MediaServerApi {
     return this.items(await this.get(`/library/metadata/${ratingKey}`, { includeGuids: 1 }))[0] ?? null;
   }
 
+  /**
+   * GET /library/metadata/{id}/similar → PMS's "more like this" (titles of the user's own
+   * libraries, with Guids for cross-server merging); movies / shows only. Some PMS versions
+   * answer 404 or nothing: the caller treats a failure as "none" (similar.ts).
+   */
+  async similar(item: MediaItem, limit = 24): Promise<MediaItem[]> {
+    const n = Math.max(1, Math.min(100, limit));
+    const list = this.items(await this.get(`/library/metadata/${item.id}/similar`, { includeGuids: 1, count: n, "X-Plex-Container-Start": 0, "X-Plex-Container-Size": n }));
+    return list.filter((i) => i.type === "movie" || i.type === "show");
+  }
+
   /** A show (or season): its first unwatched episode (else the first one). */
   async firstEpisode(show: MediaItem): Promise<MediaItem | null> {
     const eps = await this.episodes(show);

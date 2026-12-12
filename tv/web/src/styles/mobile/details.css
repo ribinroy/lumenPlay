@@ -98,6 +98,12 @@ html.m .det-cast { margin-top: 22px; }
 html.m .det-cast-track { padding: 12px 0 4px var(--m-gutter); }
 html.m .det-cast-track > * + * { margin-left: 6px; }
 html.m .person { width: 84px; scroll-snap-align: start; }
+
+/* "More like this" (PhoneDetails.Similar): Home's phone posters, landscape with Card artwork */
+html.m .det-similar { margin-top: 22px; }
+html.m .det-similar-track { padding: 10px 0 10px var(--m-gutter); }
+html.m .det-similar-track .pcard { width: var(--m-pw) !important; height: var(--m-ph) !important; }
+html.m .det-similar-track.land .pcard { width: var(--m-lw) !important; height: var(--m-lh) !important; }
 html.m .face { width: 64px; height: 64px; }
 html.m .face::after { border-width: 2px; }
 html.m .face span { font-size: 22px; }

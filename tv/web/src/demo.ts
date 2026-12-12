@@ -248,6 +248,24 @@ export function demoNextEpisode(item: MediaItem): MediaItem | null {
   return next ? demoWatched(next) : null;
 }
 
+/**
+ * "More like this" in demo mode (Android DemoSource.similar, the same rule): the item's server's
+ * titles of the same kind sharing a genre, most shared genres first, then catalogue order.
+ */
+export function demoSimilar(item: MediaItem, limit: number): MediaItem[] {
+  if (item.kind !== "plex" && item.kind !== "jellyfin") return [];
+  const d = marked(build(item.kind, DEMO_NOW));
+  const pool = item.type === "movie" ? d.movies : item.type === "show" ? d.shows : [];
+  const own = pool.filter((m) => m.id === item.id)[0] ?? item;
+  const genres = own.genres ?? [];
+  return pool.filter((m) => m.id !== item.id)
+    .map((m, i) => ({ m, i, n: (m.genres ?? []).filter((g) => genres.indexOf(g) >= 0).length }))
+    .filter((x) => x.n > 0)
+    .sort((a, b) => b.n - a.n || a.i - b.i)
+    .slice(0, limit)
+    .map((x) => x.m);
+}
+
 /** An image URL for the card / screen: demo art is drawn on demand at the asked size. */
 export function artUrl(url: string | undefined, w: number, h: number): string | undefined {
   if (!url || url.indexOf("demo:") !== 0) return url;

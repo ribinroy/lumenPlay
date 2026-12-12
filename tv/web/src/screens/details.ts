@@ -8,7 +8,8 @@
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { titleRoute } from "../routes";
-import { artUrl, demoEpisodes } from "../demo";
+import { artUrl, demoEpisodes, demoSimilar } from "../demo";
+import { loadSimilar, similarSupported, type SimilarSource } from "../similar";
 import { isMobile } from "../mobile/kit";
 import { chipsOf, formatSize, KIND_LABEL, progress, versionTitle, type MediaItem, type Person } from "../model";
 import type { Action } from "../platform";
@@ -16,14 +17,14 @@ import { headerLogo, headerStatus } from "../ui/chrome";
 import { clear, h, serverGlyph, revealArt } from "../ui/dom";
 import { openCardMenu, openMatchMenu, type CardMenu } from "../ui/cardMenu";
 import { canMatchTitle, primeMatchCaps, reloadTitle } from "../identify";
-import { isGone } from "../deletePlan";
+import { isGone, withoutDeleted } from "../deletePlan";
 import { canDeleteTitle, primeDeleteCaps, seasonItem } from "../mediaDelete";
 import { Focus, showFocused } from "../ui/focus";
 import { holdOk } from "../ui/hold";
 import { scrolledBy } from "../ui/pointer";
 import { contentWidth, horizontal, wheelMove } from "../ui/wheel";
 import { optionSheet, type OptionSheet } from "../ui/optionSheet";
-import { runtime, timeLeft, watchedBadge } from "./home";
+import { card, runtime, timeLeft, watchedBadge } from "./home";
 import { cardLook, spoilerArt, summaryHidden } from "../prefs";
 import { inLibrary, NOT_IN_LIBRARY } from "../library";
 import { playerScreen } from "./player";
@@ -32,6 +33,8 @@ import { rememberedVersion, rememberVersion } from "../versionChoices";
 
 const EDGE = 96;
 const EPISODE_H = 160; // 80 dp at card size L
+const PORT_H = 250;    // "More like this": Home's poster card (125 dp) …
+const LAND_H = 228;    // … or its landscape card (114 dp) with Display → Card artwork
 
 export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen {
   const versions = title.versions && title.versions.length > 1 ? title.versions : [title];
@@ -53,6 +56,10 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
   const handlers = new Map<HTMLElement, () => void>();
   /** Episode cards → their episode (hold OK opens the card menu on them). */
   const epOf = new Map<HTMLElement, MediaItem>();
+  /** "More like this" (movies / shows): every server's similar titles, merged; loaded after the page. */
+  let similar: MediaItem[] = [];
+  /** Similar cards → their title (OK opens its Details, hold OK the card menu). */
+  const simOf = new Map<HTMLElement, MediaItem>();
   let scrollY = 0;
   let moved = false;
   // mobile mode (browser build): the page scrolls natively; a show's seasons get a picker
@@ -127,6 +134,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
   function render(keepRole?: string | null): void {
     handlers.clear();
     epOf.clear();
+    simOf.clear();
     clear(column);
     const text = h("div", { class: "det-text" });
     // source line
@@ -154,6 +162,8 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
     if (versions.length > 1) column.appendChild(versionPicker());
     if (episodes.length) column.appendChild(episodeRow());
     if (item.people && item.people.length) column.appendChild(castRow(item.people.slice(0, 16)));
+    // nothing found (or not loaded yet) → no row at all, no empty header
+    if (similar.length) column.appendChild(similarRow());
     const again = keepRole ? (column.querySelector(`[data-role="${keepRole}"]`) as HTMLElement | null) : null;
     focus.set(again ?? (column.querySelector(".det-actions [data-row]") as HTMLElement | null) ?? (column.querySelector("[data-row]") as HTMLElement | null));
   }
@@ -312,6 +322,40 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
     return h("div", { class: "det-cast" }, h("div", { class: "det-section", text: "CAST & CREW" }), h("div", { class: "det-track-wrap" }, track));
   }
 
+  // ── "More like this" (DetailsScreen.Similar): Home's poster cards, merged across servers ──
+  function similarRow(): HTMLElement {
+    const land = cardLook().landscape;
+    const cardH = (land ? LAND_H : PORT_H) * cardScale;
+    const w = Math.round(cardH * (land ? 16 / 9 : 2 / 3) * 10) / 10;
+    const shown = Math.round((cardH - 4) * 10) / 10;
+    const track = h("div", { class: `det-track det-similar-track${land ? " land" : ""}`, "data-x": "0" });
+    similar.forEach((t) => {
+      const c = card(t, "similar", land, w, shown, -1);
+      c.setAttribute("data-role", `sim:${t.key}`);
+      handlers.set(c, () => openSimilar(t));
+      simOf.set(c, t);
+      track.appendChild(c);
+    });
+    return h("div", { class: "det-similar" }, h("div", { class: "det-section", text: "MORE LIKE THIS" }), h("div", { class: "det-track-wrap" }, track));
+  }
+
+  /** A similar title's Details on top of this page; Back returns here with focus on its card. */
+  function openSimilar(t: MediaItem): void {
+    app.push(detailsScreen(app, t, cardScale));
+  }
+
+  /** Every server that has this title, asked once the rest of the page is in (GETs; failures = none). */
+  async function loadSimilarRow(): Promise<void> {
+    if (!similarSupported(item.type) || !inLibrary(item)) return;
+    const sources: SimilarSource[] = app.demo
+      ? (["plex", "jellyfin"] as const).map((kind) => ({ kind, similar: (it: MediaItem, n: number) => Promise.resolve(demoSimilar(it, n)) }))
+      : app.apis();
+    const found = await loadSimilar(versions, sources);
+    if (!alive || !found.length) return;
+    similar = found;
+    render(moved && focus.element ? focus.element.getAttribute("data-role") : null);
+  }
+
   function select(i: number): void {
     if (i === selected) return;
     selected = i;
@@ -373,6 +417,8 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
   // ── card long-press menu on the episode cards (hold OK >= 450 ms / Magic Remote long click) ──
   let menu: CardMenu | null = null;
   function openMenu(c: HTMLElement): boolean {
+    const s = simOf.get(c);
+    if (s) return openSimilarMenu(c, s);
     const e = epOf.get(c);
     if (!e || menu) return false;
     menu = openCardMenu({
@@ -389,11 +435,33 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
     });
     return true;
   }
+  /** A "More like this" card: the grids' menu (movies play, every title opens its Details). */
+  function openSimilarMenu(c: HTMLElement, t: MediaItem): boolean {
+    if (menu) return false;
+    menu = openCardMenu({
+      app, host: el, item: t, place: "grid", card: c,
+      play: (target, startMs) => play(target, startMs),
+      details: () => openSimilar(t),
+      changed: (updated) => {
+        if (!alive) return;
+        similar = similar.map((x) => (x.key === updated.key ? { ...updated, versions: x.versions, alsoOn: x.alsoOn } : x));
+        render(c.getAttribute("data-role"));
+      },
+      matched: () => { if (alive) void loadSimilarRow(); },
+      deleted: (gone) => {
+        if (!alive) return;
+        similar = withoutDeleted(gone, similar);
+        render(similar.length ? c.getAttribute("data-role") : null);
+      },
+      closed: () => { menu = null; },
+    });
+    return true;
+  }
 
   setBackdrop(item);
   render();
-  void loadDetails();
-  void loadEpisodes();
+  // "More like this" last, once the page's own data is in: it never slows the page down
+  void Promise.all([loadDetails(), loadEpisodes()]).then(() => { if (alive) return loadSimilarRow(); });
   // may this user change matches? (once per session) — the More button appears when a server says yes
   void primeMatchCaps(app).then(() => {
     if (alive && !column.querySelector('[data-role="more"]') && canMatchTitle(app, merged())) render(focus.element ? focus.element.getAttribute("data-role") : null);
@@ -418,7 +486,8 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
         const f = focus.element;
         if (!f) return true;
         // an episode card: OK plays on key-up, held >= 450 ms opens the card menu
-        if (a === "ok" && epOf.has(f)) { holdOk.press(() => { if (focus.element === f && !menu) handlers.get(f)?.(); }, () => { openMenu(f); }, repeat); return true; }
+        // (a "More like this" card: OK opens its Details, held opens the card menu)
+        if (a === "ok" && (epOf.has(f) || simOf.has(f))) { holdOk.press(() => { if (focus.element === f && !menu) handlers.get(f)?.(); }, () => { openMenu(f); }, repeat); return true; }
         handlers.get(f)?.();
         return true;
       }

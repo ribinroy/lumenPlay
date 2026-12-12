@@ -18,6 +18,7 @@ import { parseMatchQuery, prefillQuery, type MatchCandidate } from "../src/api/m
 import { parsePlexMatches } from "../src/api/plexMatch";
 import { parseRemoteSearch } from "../src/api/jellyfinMatch";
 import { matchLead, matchSummary, matchTargets, pickCandidate, planMatch, type PlanStep } from "../src/matchPlan";
+import { buildSimilar, SIMILAR_LIMIT } from "../src/similar";
 import { copyLabel, deleteAccess, deleteMessage, deleteName, deleteReason, deleteSummary, deleteTotal, jellyfinDeleteAccess, mayOfferDelete, planDelete, plexAllowsDeletion, withoutDeleted, type DeleteAccess, type DeleteCopy } from "../src/deletePlan";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -25,7 +26,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["delete", "home-rows", "progress-sync", "provider-ids", "resume", "seek-ramp", "title-identity", "title-normalisation", "tracks", "version-ranking"];
+const TOPICS = ["delete", "home-rows", "progress-sync", "provider-ids", "resume", "seek-ramp", "similar", "title-identity", "title-normalisation", "tracks", "version-ranking"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -141,6 +142,11 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
   describe("seek-ramp", () => {
     const c = load("seek-ramp");
     for (const k of c.step) it(`step ${k.baseMs} held ${k.heldMs} of ${k.durationMs}`, () => expect(seekStepMs(k.baseMs, k.heldMs, k.durationMs)).toBe(k.expect));
+  });
+
+  describe("similar", () => {
+    const c = load("similar");
+    for (const k of c.build) it(`build: ${k.name}`, () => expect(groups(buildSimilar(items(k.versions), perServer(k.perServer), k.limit ?? SIMILAR_LIMIT))).toEqual(k.expect));
   });
 
   describe("home-rows", () => {
