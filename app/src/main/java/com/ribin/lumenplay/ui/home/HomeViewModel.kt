@@ -146,7 +146,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 if (rr == null || !rr.complete) return@collectLatest
                 val r = rr.snap ?: return@collectLatest
                 delay(LOOKUP_DELAY_MS)
-                val withLocal = graph.resume.book.value.overlay(r, continueWatchingAt(r), HomeView.upNextAt(r, config))
+                val withLocal = HomeView.withLocalResume(r, graph.resume.book.value, config)
                 val candidates = withLocal.rows
                     .filter { it.kind == HomeRowKind.CONTINUE_WATCHING || it.kind == HomeRowKind.UP_NEXT }
                     .flatMap { it.items }
@@ -248,9 +248,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
-
-    /** Where Continue Watching goes among [snap]'s rows (configured order), or null if it is off. */
-    private fun continueWatchingAt(snap: HomeSnapshot): Int? = HomeView.continueWatchingAt(snap, config)
 
     private fun tag(s: StoredServers) = s.sessions.joinToString(",") { "${it.server.kind}:${it.server.id}" } + "|" + s.profileId
 
