@@ -96,6 +96,8 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
     let y = scrollY;
     if (bottom - y > view) y = bottom - view;
     if (top - y < 152) y = Math.max(0, top - 152);
+    // back on the buttons: the page returns to its top (the title in full), as on Android
+    if (f.getAttribute("data-row") === "actions") y = 0;
     if (y !== scrollY) { scrollY = y; page.style.transform = `translate3d(0, ${-y}px, 0)`; page.classList.toggle("scrolled", y > 0); }
     // a carousel row scrolls just enough to show its focused card
     const track = f.parentElement;

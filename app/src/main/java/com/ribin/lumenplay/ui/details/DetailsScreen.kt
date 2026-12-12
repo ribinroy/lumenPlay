@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.ui.details
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import com.ribin.lumenplay.ui.components.LocalFavorites
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import com.ribin.lumenplay.ui.delete.DeleteSheets
@@ -226,11 +228,14 @@ fun DetailsScreen(
         }
 
         val scroll = rememberScrollState()
+        val pageScope = rememberCoroutineScope()
         // The page scrolls only when the focused element would be cut off (Compose's TV
         // default pivots every focus move to 30 % of the height, which scrolled the title
         // under the header on open). Rows inside keep the platform default.
         val rowsSpec = LocalBringIntoViewSpec.current
-        CompositionLocalProvider(LocalBringIntoViewSpec provides OnlyIfNeeded) {
+        val density = LocalDensity.current
+        val onlyIfNeeded = remember(density) { with(density) { onlyIfNeeded(top = 76.dp.toPx(), bottom = 24.dp.toPx()) } }
+        CompositionLocalProvider(LocalBringIntoViewSpec provides onlyIfNeeded) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -276,7 +281,9 @@ fun DetailsScreen(
             }
             // a show's buttons wait for its episodes: skeleton pills hold their place
             if (ui.playTarget == null && ui.loading) ButtonsSkeleton(Modifier.padding(start = Grid.EdgeX, top = 19.dp))
-            else Actions(ui, primaryFocus, play, Modifier.padding(start = Grid.EdgeX, top = 19.dp), more = if (moreEntries.isNotEmpty()) ({ moreOpen = true }) else null, moreFocus = moreFocus,
+            // back on the buttons: the page returns to its top (the title in full), not just "far enough"
+            else Actions(ui, primaryFocus, play, Modifier.padding(start = Grid.EdgeX, top = 19.dp)
+                .onFocusChanged { if (it.hasFocus && scroll.value > 0) pageScope.launch { scroll.animateScrollTo(0) } }, more = if (moreEntries.isNotEmpty()) ({ moreOpen = true }) else null, moreFocus = moreFocus,
                 favorite = favs.state(title), onFavorite = { title?.let { t -> favs.toggle(t, favs.state(t) != true) { notice = it } } })
             if (ui.versions.size > 1) Versions(ui, vm, Modifier.padding(start = Grid.EdgeX, top = 20.dp))
             if (ui.episodes.isNotEmpty()) Episodes(ui, play, onEpisodeLongPress, menuFromKey, menuReturn, Modifier.padding(top = 18.dp))
@@ -448,15 +455,21 @@ private fun CastSkeleton(modifier: Modifier) {
     }
 }
 
-/** Scroll only as far as needed to show the focused element (never "pivot"). */
+/**
+ * Scroll only as far as needed to show the focused element (never "pivot"), keeping it [top] below
+ * the page's top (under the header fade) and [bottom] above the screen's edge — scrolled flush, the
+ * last row's text (Cast's roles) sat on the edge and was cut (web details.ts: 152 / 48 px).
+ */
 @OptIn(ExperimentalFoundationApi::class)
-private val OnlyIfNeeded = object : BringIntoViewSpec {
+private fun onlyIfNeeded(top: Float, bottom: Float) = object : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         val end = offset + size
+        val lo = top.coerceAtMost(containerSize / 3f)
+        val hi = containerSize - bottom
         return when {
-            offset >= 0f && end <= containerSize -> 0f
-            offset < 0f || size > containerSize -> offset
-            else -> end - containerSize
+            offset >= lo && end <= hi -> 0f
+            offset < lo || size > hi - lo -> offset - lo
+            else -> end - hi
         }
     }
 }
