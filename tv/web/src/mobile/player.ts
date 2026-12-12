@@ -16,6 +16,7 @@
  * in every browser-build player but are hidden outside mobile mode. Pure parts are unit-tested.
  */
 import { isMobile } from "./kit";
+import { CUE_BASE_PX } from "../prefs";
 
 /** A touch's emulated mouse events arrive this soon after it (ms). */
 const TOUCH_MOUSE_MS = 1000;
@@ -54,7 +55,7 @@ export function previewLeft(fraction: number, trackLeft: number, trackW: number,
  */
 export function mobileCueCss(css: string): string {
   return css.replace(/font-size:([\d.]+)px/g, (_m, px: string) => {
-    const k = Number(px) / 46; // the size setting (46 px = normal)
+    const k = Number(px) / CUE_BASE_PX; // the size setting (CUE_BASE_PX = normal)
     const r = (n: number) => +(n * k).toFixed(2);
     return `font-size:max(${r(14)}px,min(${r(4.26)}vh,${r(2.4)}vw))`;
   }).replace(/(^|\})\s*([^{}]+)\{/g, (_m, end: string, sel: string) => `${end}html.m ${sel.trim()}{`);

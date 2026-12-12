@@ -465,21 +465,41 @@ const subtitleCandidate = (t: PickTrack) => ({
   t, id: t.id, title: t.label, language: trackLang(t), isForced: isForced(t), isHearingImpaired: isSdh(t), isImage: isImage(t), isDefault: !!t.isDefault, isSelected: t.selected,
 });
 
-/** `::cue` CSS for the subtitle look (HTML5 <video> text tracks; the TV draws them). */
+/**
+ * Subtitle text at "Normal" on the 1080 px canvas: Android draws cues at Media3's default
+ * 0.0533 of the video height × 0.85 (VideoHost BASE_TEXT_FRACTION) = 48.9 px.
+ */
+export const CUE_BASE_PX = 49;
+
+/** A dark ring of [o] em around the glyphs (Android strokes the text under its fill), alpha [a]. */
+function cueRing(o: number, a: number): string {
+  const c = `rgba(0,0,0,${a})`;
+  return [[-o, -o], [o, -o], [-o, o], [o, o], [0, o], [0, -o], [o, 0], [-o, 0]].map(([x, y]) => `${x}em ${y}em 0 ${c}`).join(",");
+}
+
+/**
+ * The subtitle look as `::cue` CSS, the same as Android's LumenCueView (VideoHost.kt): Manrope
+ * SemiBold (ExtraBold when bold), size × the setting, a soft drop shadow (blur .22 em, .07 em down)
+ * under a thin dark stroke (Outline .10 em, Drop shadow .06 em), Raised / Depressed as a small
+ * offset shadow. The player turns it into its cue layer's CSS (`.cue-line`); the background is
+ * drawn per line there (styles/player-extras.css).
+ */
 export function cueCss(s: Settings, selector: string): string {
   const size: Record<string, number> = { tiny: 0.7, small: 0.85, normal: 1, large: 1.2, huge: 1.45 };
   const color: Record<string, string> = { white: "#ffffff", yellow: "#ffe14d", cyan: "#7fe8ff", green: "#8cf29b", grey: "#bdbdbd" };
   const bg = Number(getStr(s, P.SUB_BACKGROUND)) / 100;
+  // Android: shadow radius .22 ts → CSS blur ≈ 1.15 × radius (Skia's radius → sigma; CSS blur = 2 σ)
+  const soft = "0 .07em .25em rgba(0,0,0,.92)";
   const edge: Record<string, string> = {
     none: "none",
-    outline: "-2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000",
-    shadow: "3px 3px 6px rgba(0,0,0,.9)",
-    raised: "-1px -1px 0 #fff, 2px 2px 0 #000",
-    depressed: "1px 1px 0 #fff, -2px -2px 0 #000",
+    outline: `${cueRing(0.05, 0.9)},${soft}`,
+    shadow: `${cueRing(0.03, 0.59)},${soft}`,
+    raised: "-.04em -.04em .05em rgba(0,0,0,.9)",
+    depressed: ".04em .04em .05em rgba(0,0,0,.9)",
   };
-  return `${selector}::cue{font-family:Manrope,sans-serif;font-size:${(46 * (size[getStr(s, P.SUB_SIZE)] ?? 1)).toFixed(1)}px;` +
+  return `${selector}::cue{font-family:Manrope,sans-serif;font-size:${(CUE_BASE_PX * (size[getStr(s, P.SUB_SIZE)] ?? 1)).toFixed(1)}px;` +
     `color:${color[getStr(s, P.SUB_COLOR)] ?? "#fff"};background-color:rgba(0,0,0,${bg});` +
-    `text-shadow:${edge[getStr(s, P.SUB_EDGE)] ?? "none"};font-weight:${getBool(s, P.SUB_BOLD) ? 700 : 500}}`;
+    `text-shadow:${edge[getStr(s, P.SUB_EDGE)] ?? "none"};font-weight:${getBool(s, P.SUB_BOLD) ? 800 : 600}}`;
 }
 
 /** Time of day per Settings → Display → Clock format. */

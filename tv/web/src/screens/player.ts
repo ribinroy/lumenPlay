@@ -12,7 +12,7 @@
 import { VERSION, type App, type PointerAt, type Screen } from "../app";
 import type { MediaServerApi } from "../api/server";
 import { artUrl, demoNextEpisode } from "../demo";
-import { avplayApi, avplayEngine, cueLineFor, html5Engine, type Engine, type EngineEvents, type Track } from "../engine";
+import { avplayApi, avplayEngine, html5Engine, type Engine, type EngineEvents, type Track } from "../engine";
 import { formatClock, type MediaItem, type ServerSubtitle } from "../model";
 import { capProblems, needsBurn, SeekHold, startDecision } from "../policies";
 import { initialSubtitleTrack, isImageCodec, type SubtitleMode } from "../trackPicker";
@@ -152,7 +152,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   const poster = artUrl(item.backdrop ?? item.thumb, 1920, 1080);
   // Samsung: AVPlay (native player); LG / browsers: <video>. The backdrop shows while it opens.
   const av = !app.demo && platform === "tizen" ? avplayApi() : null;
-  const engine: Engine = av ? avplayEngine(av, events, () => screenRect()) : html5Engine(events, poster, cueLineFor(subtitlePosition(prefs)));
+  const engine: Engine = av ? avplayEngine(av, events, () => screenRect()) : html5Engine(events, poster);
   el.insertBefore(engine.el, cues.el);
   // the subtitle picked for this title last time (off included): restored before Settings decide
   const choiceSource = item.mediaSourceId ?? item.partKey ?? null;

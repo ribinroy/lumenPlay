@@ -28,12 +28,12 @@ describe("mobile player: scrubber by touch", () => {
 
 describe("mobile player: subtitle size", () => {
   it("scopes the cue rules to html.m and scales the TV px size with the picture", () => {
-    const css = ".player .video::cue{font-family:Manrope,sans-serif;font-size:46.0px;color:#fff}";
+    const css = ".player .video::cue{font-family:Manrope,sans-serif;font-size:49.0px;color:#fff}";
     expect(mobileCueCss(css)).toBe("html.m .player .video::cue{font-family:Manrope,sans-serif;font-size:max(14px,min(4.26vh,2.4vw));color:#fff}");
   });
 
   it("keeps the size setting (large = 1.2×) and handles two rules", () => {
-    const out = mobileCueCss(".a::cue{font-size:55.2px}.b .cue-line{font-size:55.2px}");
+    const out = mobileCueCss(".a::cue{font-size:58.8px}.b .cue-line{font-size:58.8px}");
     expect(out).toBe("html.m .a::cue{font-size:max(16.8px,min(5.11vh,2.88vw))}html.m .b .cue-line{font-size:max(16.8px,min(5.11vh,2.88vw))}");
   });
 });
