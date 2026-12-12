@@ -31,6 +31,8 @@ class PhoneSettingsRulesTest {
         assertFalse(Prefs.SCREENSAVER.key in ids(SettingsSection.DISPLAY))
         assertFalse(Prefs.SHOW_CLOCK.key in ids(SettingsSection.DISPLAY))
         assertFalse(Prefs.CARD_SIZE.key in ids(SettingsSection.DISPLAY))
+        assertTrue(SettingsCatalog.ACTION_WEATHER_LOCATION in SettingsCatalog.items(SettingsSection.DISPLAY).map { it.id }) // on the TV…
+        assertFalse(SettingsCatalog.ACTION_WEATHER_LOCATION in ids(SettingsSection.DISPLAY)) // the screensaver's weather
         assertFalse(Prefs.RESOLUTION_MATCH.key in ids(SettingsSection.PLAYBACK))
         // the rest of their groups stays
         assertTrue(Prefs.THEME_MUSIC.key in ids(SettingsSection.DISPLAY))

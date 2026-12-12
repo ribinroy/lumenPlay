@@ -1,0 +1,633 @@
+{
+ "topic": "weather",
+ "reference": "core/src/main/java/com/ribin/lumenplay/core/weather/Weather.kt (WeatherParser)",
+ "about": "Screensaver weather: every provider's answer -> one shape. location: an IP-lookup answer (provider ipapi | ipwho | geojs) -> place {lat, lon, city, country, countryCode} (missing text = null) or null (an error / rate-limit answer). places: Open-Meteo geocoding -> places (city = 'name, region' unless the region is the name). current: a conditions answer (provider open-meteo | met-no | wttr; fahrenheit = the unit asked for) -> {sky (clear|clouds|rain|snow), temp (rounded), isDay, condition} or null. MET Norway is always in Celsius (converted for fahrenheit); wttr.in doesn't say day or night (day). metNoCode / wttrCode: a provider condition code -> WMO code. Services are tried in order: location ipapi -> ipwho -> geojs, current open-meteo -> met-no -> wttr. locationUi: Settings -> Display -> Weather location (core WeatherLocationCopy): texts = the row's and sheet's words and timings; value: saved place (or null) -> the row's value; status: query + results (how many the last search found, null = still searching) -> the line under the search field (null = none, the results show); row: a place -> [title, sub]; same: two places -> whether they're the same (the saved one is marked).",
+ "location": [
+  {
+   "name": "ipapi",
+   "provider": "ipapi",
+   "input": {
+    "city": "Berlin",
+    "country_name": "Germany",
+    "country_code": "DE",
+    "latitude": 52.52,
+    "longitude": 13.4
+   },
+   "expect": {
+    "lat": 52.52,
+    "lon": 13.4,
+    "city": "Berlin",
+    "country": "Germany",
+    "countryCode": "DE"
+   }
+  },
+  {
+   "name": "ipapi rate limited",
+   "provider": "ipapi",
+   "input": {
+    "error": true,
+    "reason": "RateLimited"
+   },
+   "expect": null
+  },
+  {
+   "name": "ipwho",
+   "provider": "ipwho",
+   "input": {
+    "success": true,
+    "city": "Kochi",
+    "country": "India",
+    "country_code": "IN",
+    "latitude": 9.93,
+    "longitude": 76.26
+   },
+   "expect": {
+    "lat": 9.93,
+    "lon": 76.26,
+    "city": "Kochi",
+    "country": "India",
+    "countryCode": "IN"
+   }
+  },
+  {
+   "name": "ipwho failure",
+   "provider": "ipwho",
+   "input": {
+    "success": false,
+    "message": "You've hit the monthly limit"
+   },
+   "expect": null
+  },
+  {
+   "name": "geojs (coordinates as strings)",
+   "provider": "geojs",
+   "input": {
+    "city": "Berlin",
+    "country": "Germany",
+    "country_code": "DE",
+    "latitude": "52.5196",
+    "longitude": "13.4069"
+   },
+   "expect": {
+    "lat": 52.5196,
+    "lon": 13.4069,
+    "city": "Berlin",
+    "country": "Germany",
+    "countryCode": "DE"
+   }
+  },
+  {
+   "name": "geojs without coordinates",
+   "provider": "geojs",
+   "input": {
+    "country": "Germany"
+   },
+   "expect": null
+  }
+ ],
+ "places": [
+  {
+   "name": "regions disambiguate",
+   "input": {
+    "results": [
+     {
+      "name": "Kochi",
+      "admin1": "Kerala",
+      "country": "India",
+      "country_code": "IN",
+      "latitude": 9.93988,
+      "longitude": 76.26022
+     },
+     {
+      "name": "Kochi",
+      "admin1": "Kochi",
+      "country": "Japan",
+      "country_code": "JP",
+      "latitude": 33.55,
+      "longitude": 133.53333
+     }
+    ]
+   },
+   "expect": [
+    {
+     "lat": 9.93988,
+     "lon": 76.26022,
+     "city": "Kochi, Kerala",
+     "country": "India",
+     "countryCode": "IN"
+    },
+    {
+     "lat": 33.55,
+     "lon": 133.53333,
+     "city": "Kochi",
+     "country": "Japan",
+     "countryCode": "JP"
+    }
+   ]
+  },
+  {
+   "name": "nothing found",
+   "input": {
+    "generationtime_ms": 0.5
+   },
+   "expect": []
+  }
+ ],
+ "current": [
+  {
+   "name": "open-meteo",
+   "provider": "open-meteo",
+   "fahrenheit": false,
+   "input": {
+    "current": {
+     "temperature_2m": 5.6,
+     "weather_code": 61,
+     "is_day": 0
+    }
+   },
+   "expect": {
+    "sky": "rain",
+    "temp": 6,
+    "isDay": false,
+    "condition": "Light rain"
+   }
+  },
+  {
+   "name": "met-no night, Celsius",
+   "provider": "met-no",
+   "fahrenheit": false,
+   "input": {
+    "properties": {
+     "timeseries": [
+      {
+       "data": {
+        "instant": {
+         "details": {
+          "air_temperature": -0.9
+         }
+        },
+        "next_1_hours": {
+         "summary": {
+          "symbol_code": "partlycloudy_night"
+         }
+        }
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "sky": "clouds",
+    "temp": -1,
+    "isDay": false,
+    "condition": "Partly cloudy"
+   }
+  },
+  {
+   "name": "met-no converted to Fahrenheit, 6-hour symbol when no 1-hour",
+   "provider": "met-no",
+   "fahrenheit": true,
+   "input": {
+    "properties": {
+     "timeseries": [
+      {
+       "data": {
+        "instant": {
+         "details": {
+          "air_temperature": 20
+         }
+        },
+        "next_6_hours": {
+         "summary": {
+          "symbol_code": "heavyrainshowers_day"
+         }
+        }
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "sky": "rain",
+    "temp": 68,
+    "isDay": true,
+    "condition": "Heavy rain"
+   }
+  },
+  {
+   "name": "met-no empty",
+   "provider": "met-no",
+   "fahrenheit": false,
+   "input": {
+    "properties": {
+     "timeseries": []
+    }
+   },
+   "expect": null
+  },
+  {
+   "name": "wttr Celsius",
+   "provider": "wttr",
+   "fahrenheit": false,
+   "input": {
+    "current_condition": [
+     {
+      "temp_C": "-1",
+      "temp_F": "31",
+      "weatherCode": "122"
+     }
+    ]
+   },
+   "expect": {
+    "sky": "clouds",
+    "temp": -1,
+    "isDay": true,
+    "condition": "Overcast"
+   }
+  },
+  {
+   "name": "wttr Fahrenheit, snow",
+   "provider": "wttr",
+   "fahrenheit": true,
+   "input": {
+    "current_condition": [
+     {
+      "temp_C": "-3",
+      "temp_F": "27",
+      "weatherCode": "338"
+     }
+    ]
+   },
+   "expect": {
+    "sky": "snow",
+    "temp": 27,
+    "isDay": true,
+    "condition": "Heavy snow"
+   }
+  },
+  {
+   "name": "wttr error",
+   "provider": "wttr",
+   "fahrenheit": false,
+   "input": {
+    "data": {
+     "error": [
+      {
+       "msg": "Unable to find any matching weather location"
+      }
+     ]
+    }
+   },
+   "expect": null
+  }
+ ],
+ "metNoCode": [
+  [
+   "clearsky_day",
+   0
+  ],
+  [
+   "fair_night",
+   1
+  ],
+  [
+   "partlycloudy_day",
+   2
+  ],
+  [
+   "cloudy",
+   3
+  ],
+  [
+   "fog",
+   45
+  ],
+  [
+   "lightrain",
+   61
+  ],
+  [
+   "rain",
+   63
+  ],
+  [
+   "heavyrain",
+   65
+  ],
+  [
+   "lightrainshowers_day",
+   80
+  ],
+  [
+   "rainshowers_night",
+   81
+  ],
+  [
+   "heavyrainshowers_day",
+   82
+  ],
+  [
+   "lightsnow",
+   71
+  ],
+  [
+   "snow",
+   73
+  ],
+  [
+   "heavysnow",
+   75
+  ],
+  [
+   "snowshowers_day",
+   85
+  ],
+  [
+   "heavysnowshowers_night",
+   86
+  ],
+  [
+   "sleet",
+   66
+  ],
+  [
+   "rainandthunder",
+   95
+  ],
+  [
+   "unknownsymbol",
+   3
+  ]
+ ],
+ "wttrCode": [
+  [
+   113,
+   0
+  ],
+  [
+   116,
+   2
+  ],
+  [
+   119,
+   3
+  ],
+  [
+   122,
+   3
+  ],
+  [
+   143,
+   45
+  ],
+  [
+   266,
+   51
+  ],
+  [
+   296,
+   61
+  ],
+  [
+   302,
+   63
+  ],
+  [
+   308,
+   65
+  ],
+  [
+   284,
+   66
+  ],
+  [
+   326,
+   71
+  ],
+  [
+   332,
+   73
+  ],
+  [
+   338,
+   75
+  ],
+  [
+   389,
+   95
+  ],
+  [
+   999,
+   3
+  ]
+ ],
+ "locationUi": {
+  "texts": {
+   "title": "Weather location",
+   "summary": "The weather under the screensaver clock.",
+   "sheetSubtitle": "The screensaver shows the weather for this place.",
+   "automatic": "Automatic",
+   "automaticSub": "Found from your internet connection",
+   "searchLabel": "Search for a place",
+   "placeholder": "City name",
+   "typeMore": "Type at least 2 letters of a city.",
+   "searching": "Searching…",
+   "noResults": "No places found. Check the spelling or the internet connection.",
+   "minChars": 2,
+   "debounceMs": 400
+  },
+  "value": [
+   {
+    "name": "nothing saved",
+    "saved": null,
+    "expect": "Automatic"
+   },
+   {
+    "name": "a saved city",
+    "saved": {
+     "lat": 9.9312,
+     "lon": 76.2673,
+     "city": "Kochi, Kerala",
+     "country": "India",
+     "countryCode": "IN"
+    },
+    "expect": "Kochi, Kerala, India"
+   },
+   {
+    "name": "a country only",
+    "saved": {
+     "lat": 51.0,
+     "lon": 10.0,
+     "city": null,
+     "country": "Germany",
+     "countryCode": "DE"
+    },
+    "expect": "Germany"
+   }
+  ],
+  "status": [
+   {
+    "name": "empty",
+    "query": "",
+    "results": null,
+    "expect": "Type at least 2 letters of a city."
+   },
+   {
+    "name": "one letter",
+    "query": "k",
+    "results": null,
+    "expect": "Type at least 2 letters of a city."
+   },
+   {
+    "name": "spaces don't count",
+    "query": " k ",
+    "results": 3,
+    "expect": "Type at least 2 letters of a city."
+   },
+   {
+    "name": "waiting or searching",
+    "query": "ko",
+    "results": null,
+    "expect": "Searching…"
+   },
+   {
+    "name": "nothing found (or offline)",
+    "query": "xqzx",
+    "results": 0,
+    "expect": "No places found. Check the spelling or the internet connection."
+   },
+   {
+    "name": "results",
+    "query": "kochi",
+    "results": 3,
+    "expect": null
+   }
+  ],
+  "row": [
+   {
+    "name": "city over country",
+    "place": {
+     "lat": 9.9312,
+     "lon": 76.2673,
+     "city": "Kochi, Kerala",
+     "country": "India",
+     "countryCode": "IN"
+    },
+    "expect": [
+     "Kochi, Kerala",
+     "India"
+    ]
+   },
+   {
+    "name": "no country",
+    "place": {
+     "lat": 1.5,
+     "lon": 2.25,
+     "city": "Atlantis",
+     "country": null,
+     "countryCode": null
+    },
+    "expect": [
+     "Atlantis",
+     null
+    ]
+   },
+   {
+    "name": "country only",
+    "place": {
+     "lat": 51.0,
+     "lon": 10.0,
+     "city": null,
+     "country": "Germany",
+     "countryCode": "DE"
+    },
+    "expect": [
+     "Germany",
+     null
+    ]
+   },
+   {
+    "name": "coordinates only",
+    "place": {
+     "lat": 1.5,
+     "lon": -2.25,
+     "city": null,
+     "country": null,
+     "countryCode": null
+    },
+    "expect": [
+     "1.50, -2.25",
+     null
+    ]
+   }
+  ],
+  "same": [
+   {
+    "name": "same coordinates",
+    "a": {
+     "lat": 9.9312,
+     "lon": 76.2673,
+     "city": "Kochi, Kerala",
+     "country": "India",
+     "countryCode": "IN"
+    },
+    "b": {
+     "lat": 9.9312,
+     "lon": 76.2673,
+     "city": "Kochi",
+     "country": "India",
+     "countryCode": "IN"
+    },
+    "expect": true
+   },
+   {
+    "name": "within 1e-4",
+    "a": {
+     "lat": 9.9312,
+     "lon": 76.2673,
+     "city": "Kochi, Kerala",
+     "country": "India",
+     "countryCode": "IN"
+    },
+    "b": {
+     "lat": 9.93125,
+     "lon": 76.2673,
+     "city": "Kochi, Kerala",
+     "country": "India",
+     "countryCode": "IN"
+    },
+    "expect": true
+   },
+   {
+    "name": "another place",
+    "a": {
+     "lat": 9.9312,
+     "lon": 76.2673,
+     "city": "Kochi, Kerala",
+     "country": "India",
+     "countryCode": "IN"
+    },
+    "b": {
+     "lat": 10.5,
+     "lon": 76.2673,
+     "city": "Kochi, Kerala",
+     "country": "India",
+     "countryCode": "IN"
+    },
+    "expect": false
+   },
+   {
+    "name": "nothing saved",
+    "a": null,
+    "b": {
+     "lat": 9.9312,
+     "lon": 76.2673,
+     "city": "Kochi, Kerala",
+     "country": "India",
+     "countryCode": "IN"
+    },
+    "expect": false
+   }
+  ]
+ }
+}

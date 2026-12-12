@@ -32,7 +32,7 @@ import { configKey } from "../store";
 import type { Action } from "../platform";
 import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, topNav } from "../ui/chrome";
 import { clear, h, serverGlyph, revealArt } from "../ui/dom";
-import { titleOrLogo } from "../ui/titleLogo";
+import { prefetchLogos, titleOrLogo } from "../ui/titleLogo";
 import { openCardMenu, type CardMenu } from "../ui/cardMenu";
 import { hideDeleted } from "../mediaDelete";
 import { Focus } from "../ui/focus";
@@ -132,6 +132,8 @@ export function homeScreen(app: App): Screen {
     if (hit.item !== themeFocused && !(BROWSER_BUILD && isMobile())) { themeFocused = hit.item; app.topChanged(); }
     const r = views.indexOf(hit.view);
     const travel: [number, number] = prevRow < 0 ? [0, 1] : r !== prevRow ? [0, Math.sign(r - prevRow)] : hit.i !== prevIdx ? [Math.sign(hit.i - prevIdx), 0] : [0, 0];
+    // the logos of the next cards in the direction of travel load before focus gets there
+    prefetchLogos(hit.view.row.items, hit.i, travel[0] < 0 ? -1 : 1);
     prevRow = r; prevIdx = hit.i;
     backdrop.set(hit.item); // debounced: loads once focus settles
     // mobile mode: the page and rails scroll natively (src/mobile reveals keyboard focus)

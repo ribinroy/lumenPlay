@@ -226,6 +226,13 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .sheet-error.top { margin: 0 0 20px; }
 .sheet-error:empty { display: none; }
 .sheet-hint { margin-top: 28px; font-size: 21px; font-weight: 500; color: var(--muted2); }
+/* Settings → Weather location (ui/weatherSheet.ts; Android WeatherLocationSheet: SK.Body + Spinner) */
+.wl-status { display: flex; align-items: center; margin: 20px 0 0 4px; font-size: 23px; font-weight: 500; line-height: 30px; color: var(--muted); }
+.wl-status .spinner { margin-right: 16px; }
+.wl-auto .glass-row { min-height: 72px; }
+.wl-auto + .sheet-label { margin-top: 28px; }
+.wl-results:empty { display: none; }
+.wl-results { margin-top: 16px; } /* Android VSpace(8.dp) */
 
 /* Details text = Android's LumenType.Meta / Overview × 2 (design tokens), with a soft shadow over
    the ambient glow. */

@@ -21,6 +21,8 @@ object PhoneSettingsRules {
     val HIDDEN_ITEMS: Set<String> = setOf(
         // the screensaver runs on the TV's idle Home only; a phone sleeps / locks on its own
         Prefs.SCREENSAVER.key,
+        // …and so does its weather (Settings → Display → Weather location)
+        SettingsCatalog.ACTION_WEATHER_LOCATION,
         // the clock sits in the TV header; the phone top bar has none (the status bar shows the time)
         Prefs.SHOW_CLOCK.key,
         Prefs.CLOCK.key,

@@ -209,13 +209,13 @@ private fun Screensaver() {
         // prefetched too, so a caption rarely waits for its logo
         val logoOf = { index: Int ->
             val slide = slides[((index % slides.size) + slides.size) % slides.size]
-            slide.logo?.let { owner -> async { loadTitleLogo(ctx, resolver, owner, logoBox.width, logoBox.height, density.density) } }
+            slide.logo?.let { owner -> async { loadTitleLogo(ctx, resolver, owner, density.density) } }
         }
         var next = load(ctx, resolver, slides, i, logoOf)
         while (true) {
             val cur = next
             if (cur == null) { delay(5_000); next = load(ctx, resolver, slides, ++i, logoOf); continue }
-            val layer = Layer(cur.slide, cur.image, cur.logo, if (lightweight) KenBurnsMove.STILL else KenBurns.move(shownCount))
+            val layer = Layer(cur.slide, cur.image, cur.logo, if (lightweight) KenBurns.gentle(shownCount) else KenBurns.move(shownCount))
             // the outgoing slide's caption leaves first; the new one comes in after it (Caption)
             layers.forEach { old -> launch { old.captionOut.animateTo(0f, tween(CAPTION_OUT_MS, easing = Motion.EaseIn)) } }
             layers += layer
@@ -298,14 +298,15 @@ private fun CornerShade() {
 }
 
 /**
- * Title + line under it, bottom-left. When the next slide starts, this caption fades out first
- * ([out], CAPTION_OUT_MS); the new slide's caption then rises 14 dp and fades in (title first, the
- * line 140 ms later), so two titles never overlap. Draw-phase only, so the Ken Burns pan
+ * The title alone, bottom-left (no line under it). When the next slide starts, this caption fades
+ * out first ([out], CAPTION_OUT_MS); the new slide's caption rises 14 dp and fades in only once the
+ * backdrop has fully faded in and is zooming ([ScreensaverTiming.CAPTION_IN_MS]), so two
+ * titles never overlap. Draw-phase only, so the Ken Burns pan
  * underneath isn't disturbed. Lightweight mode: no rise, just the fades.
  *
  * A slide with a title logo ([logo]) shows the logo instead of the name, fitted into [logoBox]
  * (px) bottom-left, with the dark-logo glow of [TitleOrLogo]. Nothing of the caption shows until
- * the logo has loaded and decoded; then logo and line come in together. A logo that fails shows
+ * the logo has loaded and decoded. A logo that fails shows
  * the name instead.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -315,21 +316,17 @@ private fun BoxScope.Caption(slide: ScreensaverSlide, logo: Deferred<LoadedLogo?
     // already decoded (prefetched): known at once
     var ready by remember { mutableStateOf(logo == null || logo.isCompleted) }
     var image by remember { mutableStateOf(if (logo != null && logo.isCompleted) runCatching { logo.getCompleted() }.getOrNull() else null) }
-    val title = remember { Animatable(if (light && ready) 1f else 0f) }
-    val sub = remember { Animatable(if (light && ready) 1f else 0f) }
+    val title = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         val started = SystemClock.uptimeMillis()
         if (!ready && logo != null) {
             image = runCatching { logo.await() }.getOrNull()
             ready = true
         }
-        if (light) { title.snapTo(1f); sub.snapTo(1f); return@LaunchedEffect }
-        // after the previous caption has faded out (CAPTION_OUT_MS) — never two titles at once
-        delay((CAPTION_OUT_MS + 250L - (SystemClock.uptimeMillis() - started)).coerceAtLeast(0L))
-        launch { title.animateTo(1f, tween(800, easing = Motion.EaseOut)) }
-        // a logo comes in with its line (together); a name leads its line by 140 ms
-        if (image == null) delay(140)
-        sub.animateTo(1f, tween(800, easing = Motion.EaseOut))
+        // the backdrop first: fully faded in and zooming, then the title (the logo loaded meanwhile)
+        delay((ScreensaverTiming.CAPTION_IN_MS - (SystemClock.uptimeMillis() - started)).coerceAtLeast(0L))
+        if (light) { title.snapTo(1f); return@LaunchedEffect }
+        title.animateTo(1f, tween(800, easing = Motion.EaseOut))
     }
     if (!ready) return
     Column(Modifier.align(Alignment.BottomStart).padding(start = Grid.EdgeX, bottom = 44.dp).widthIn(max = 620.dp)) {
@@ -347,12 +344,6 @@ private fun BoxScope.Caption(slide: ScreensaverSlide, logo: Deferred<LoadedLogo?
             slide.title, LumenType.HeroTitle.copy(shadow = TextShadowSoft),
             Modifier.graphicsLayer { alpha = title.value * out.value; translationY = (1f - title.value) * 14.dp.toPx() },
         )
-        slide.subtitle?.let {
-            Txt(
-                it, LumenType.style(14.sp, FontWeight.SemiBold, LumenColors.Text2, shadow = TextShadowSoft),
-                Modifier.padding(top = 4.dp).graphicsLayer { alpha = sub.value * out.value; translationY = (1f - sub.value) * 14.dp.toPx() },
-            )
-        }
     }
 }
 

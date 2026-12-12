@@ -84,12 +84,23 @@ object Updater {
         _state.value = release.fold(
             onSuccess = { r ->
                 when {
-                    r != null && isNewerVersion(r.versionName, currentVersion) -> State.Available(r)
+                    r != null && isNewerVersion(r.versionName, currentVersion) && installable(context, r) -> State.Available(r)
                     else -> State.UpToDate
                 }
             },
             onFailure = { if (userInitiated) State.Failed("Couldn't check for updates") else State.Idle },
         )
+    }
+
+    /**
+     * Android installs only a higher versionCode: a release whose tag-derived code isn't above the
+     * installed one (a test build with a higher code) is never offered — it would download and then
+     * be refused. A tag of another shape can't be judged here; [verifyApk] still checks the APK.
+     */
+    private fun installable(context: Context, r: Release): Boolean {
+        val code = releaseVersionCode(r.versionName) ?: return true
+        val installed = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode }.getOrNull() ?: return true
+        return code > installed
     }
 
     /** GET /repos/{repo}/releases/latest → newest release with an .apk asset, or null. */

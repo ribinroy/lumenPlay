@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.core.prefs
 
+import com.ribin.lumenplay.core.weather.WeatherLocationCopy
+
 /**
  * What the Settings screen shows, section by section — data only (titles, help text, which
  * [Pref] each row edits and which Plex / Jellyfin setting it mirrors). The UI renders these
@@ -52,6 +54,8 @@ object SettingsCatalog {
     const val ACTION_OPENSUBTITLES_KEY = "action.opensubtitles_key"
     const val ACTION_OPENSUBTITLES_LOGIN = "action.opensubtitles_login"
     const val ACTION_OPENSUBTITLES_REMOVE = "action.opensubtitles_remove"
+    /** Settings → Display: where the screensaver's weather is for (stored by the app's WeatherSource, not a [Pref]). */
+    const val ACTION_WEATHER_LOCATION = "action.weather_location"
     private const val PROFILES_HEADER = "profiles"
 
     private fun h(id: String, title: String) = SettingItem.Header("h.$id", title)
@@ -178,6 +182,7 @@ object SettingsCatalog {
         s(Prefs.CLOCK, "Clock format", null, "Android system 12/24-hour", enabledWhen = { it.display.showClock }),
         s(Prefs.SCREENSAVER, "Screensaver", "Backdrops from your libraries with the clock when Home sits idle. Never during playback.",
             "Android TV ambient mode"),
+        SettingItem.Action(ACTION_WEATHER_LOCATION, WeatherLocationCopy.TITLE, WeatherLocationCopy.SUMMARY),
     )
 
     /** Shown under the Home-row editor. */

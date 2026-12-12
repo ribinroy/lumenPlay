@@ -14,6 +14,8 @@ COPY tv/web/package.json tv/web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY tv/web/ ./
 COPY tv/samsung-tizen/icon.png ../samsung-tizen/icon.png
+# the shared spec cases (repo spec/) the parity tests replay: `npm test` reads ../../spec
+COPY spec/ /src/spec/
 RUN npm test && VITE_TARGET=browser OPENSUBTITLES_API_KEY= npm run build
 
 # ── serve ──

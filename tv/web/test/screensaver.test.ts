@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { idleMs, IdleTimer } from "../src/idle";
 import type { Row } from "../src/library";
 import type { MediaItem } from "../src/model";
-import { buildPlaylist } from "../src/screens/screensaver";
+import { buildPlaylist, CAPTION_IN_MS, CROSSFADE_MS, GENTLE_MAX, gentleZoom } from "../src/screens/screensaver";
 import { condition, parseCurrent, parseLocation, placeLabel, sky } from "../src/weather";
 
 function item(id: string, extra: Partial<MediaItem> = {}): MediaItem {
@@ -44,8 +44,8 @@ describe("screensaver idle timer", () => {
     const p = buildPlaylist(rows);
     expect(p.map((s) => s.item.id)).toEqual(["e1", "m2", "m1", "m4"]);
     expect(p[0].title).toBe("Show A");
-    expect(p[0].subtitle).toBe("S1 · E2 · Pilot");
-    expect(p[2].subtitle).toBe("2020 · Thriller");
+    expect(p[2].title).toBe("m1"); // a movie: its name alone, no year / genre line
+    expect("subtitle" in p[0]).toBe(false);
     expect(buildPlaylist(rows, 2)).toHaveLength(2);
   });
 
@@ -77,5 +77,21 @@ describe("weather (ipapi.co + Open-Meteo)", () => {
     expect(sky(45)).toBe("clouds");
     expect(condition(96)).toBe("Thunderstorm, hail");
     expect(condition(1234)).toBe("Cloudy");
+  });
+});
+
+describe("screensaver backdrop zoom (core KenBurns.gentle)", () => {
+  it("zooms in on even slides and out on odd ones, between 1 and GENTLE_MAX", () => {
+    expect(gentleZoom(0)).toEqual({ from: 1, to: GENTLE_MAX });
+    expect(gentleZoom(1)).toEqual({ from: GENTLE_MAX, to: 1 });
+    expect(gentleZoom(2)).toEqual(gentleZoom(0));
+    expect(GENTLE_MAX).toBe(1.06);
+  });
+});
+
+describe("screensaver caption timing (core ScreensaverTiming.CAPTION_IN_MS)", () => {
+  it("the title rises only after the backdrop's cross-fade has finished", () => {
+    expect(CAPTION_IN_MS).toBe(2000);
+    expect(CAPTION_IN_MS).toBeGreaterThan(CROSSFADE_MS);
   });
 });

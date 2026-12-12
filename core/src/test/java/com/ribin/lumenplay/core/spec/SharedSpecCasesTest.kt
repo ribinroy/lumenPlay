@@ -61,6 +61,10 @@ import com.ribin.lumenplay.core.prefs.ResumeMode
 import com.ribin.lumenplay.core.prefs.SubtitleMode
 import com.ribin.lumenplay.core.prefs.SubtitleSettings
 import com.ribin.lumenplay.core.resume.ResumeBook
+import com.ribin.lumenplay.core.weather.Place
+import com.ribin.lumenplay.core.weather.WeatherNow
+import com.ribin.lumenplay.core.weather.WeatherLocationCopy
+import com.ribin.lumenplay.core.weather.WeatherParser
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -70,6 +74,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -191,6 +198,63 @@ class SharedSpecCasesTest {
     }
 
     private fun JsonObject.d(k: String) = (this[k] as? JsonPrimitive)?.content?.toDoubleOrNull()
+
+    @Test fun weather() = topic("weather") { c, fail ->
+        fun place(p: Place?): JsonElement = p?.let {
+            buildJsonObject {
+                put("lat", it.lat); put("lon", it.lon)
+                put("city", it.city); put("country", it.country); put("countryCode", it.countryCode)
+            }
+        } ?: JsonNull
+        fun now(w: WeatherNow?): JsonElement = w?.let {
+            buildJsonObject { put("sky", it.sky.name.lowercase()); put("temp", it.temp); put("isDay", it.isDay); put("condition", it.condition) }
+        } ?: JsonNull
+        // numbers compare by value (52.52 vs 52.52), not by their JSON spelling
+        fun same(a: JsonElement?, b: JsonElement): Boolean = when {
+            a is JsonObject && b is JsonObject -> a.keys == b.keys && a.keys.all { same(a[it], b.getValue(it)) }
+            a is JsonArray && b is JsonArray -> a.size == b.size && a.indices.all { same(a[it], b[it]) }
+            a is JsonPrimitive && b is JsonPrimitive && !a.isString && !b.isString && a.doubleOrNull != null && b.doubleOrNull != null -> a.double == b.double
+            else -> (a ?: JsonNull) == b
+        }
+        fun check(name: String, expected: JsonElement?, got: JsonElement) { if (!same(expected, got)) fail("$name: expected $expected, got $got") }
+        c.list("location").forEach { k ->
+            val input = k["input"].toString()
+            val got = when (k.s("provider")) { "ipapi" -> WeatherParser.location(input); "ipwho" -> WeatherParser.ipwho(input); else -> WeatherParser.geojs(input) }
+            check("location/${k.s("name")}", k["expect"], place(got))
+        }
+        c.list("places").forEach { k -> check("places/${k.s("name")}", k["expect"], JsonArray(WeatherParser.places(k["input"].toString()).map(::place))) }
+        c.list("current").forEach { k ->
+            val input = k["input"].toString()
+            val f = k.bool("fahrenheit")
+            val got = when (k.s("provider")) { "open-meteo" -> WeatherParser.current(input, f); "met-no" -> WeatherParser.metNo(input, f); else -> WeatherParser.wttr(input, f) }
+            check("current/${k.s("name")}", k["expect"], now(got))
+        }
+        c.a("metNoCode").forEach { e -> val (sym, code) = e.jsonArray; check("metNoCode/$sym", code, JsonPrimitive(WeatherParser.metNoCode(sym.jsonPrimitive.content))) }
+        c.a("wttrCode").forEach { e -> val (wwo, code) = e.jsonArray; check("wttrCode/$wwo", code, JsonPrimitive(WeatherParser.wttrCode(wwo.jsonPrimitive.int))) }
+        // Settings → Weather location (WeatherLocationCopy)
+        val ui = c.o("locationUi")
+        fun placeOf(e: JsonElement?): Place? = (e as? JsonObject)?.let { Place(it.d("lat")!!, it.d("lon")!!, it.s("city"), it.s("country"), it.s("countryCode")) }
+        val t = ui.o("texts")
+        val texts = mapOf(
+            "title" to WeatherLocationCopy.TITLE, "summary" to WeatherLocationCopy.SUMMARY, "sheetSubtitle" to WeatherLocationCopy.SHEET_SUBTITLE,
+            "automatic" to WeatherLocationCopy.AUTOMATIC, "automaticSub" to WeatherLocationCopy.AUTOMATIC_SUB,
+            "searchLabel" to WeatherLocationCopy.SEARCH_LABEL, "placeholder" to WeatherLocationCopy.PLACEHOLDER,
+            "typeMore" to WeatherLocationCopy.TYPE_MORE, "searching" to WeatherLocationCopy.SEARCHING, "noResults" to WeatherLocationCopy.NO_RESULTS,
+        )
+        texts.forEach { (k, v) -> check("locationUi/texts/$k", t[k], JsonPrimitive(v)) }
+        check("locationUi/texts/minChars", t["minChars"], JsonPrimitive(WeatherLocationCopy.MIN_CHARS))
+        check("locationUi/texts/debounceMs", t["debounceMs"], JsonPrimitive(WeatherLocationCopy.DEBOUNCE_MS))
+        ui.list("value").forEach { k -> check("locationUi/value/${k.s("name")}", k["expect"], JsonPrimitive(WeatherLocationCopy.value(placeOf(k["saved"])))) }
+        ui.list("status").forEach { k ->
+            val n = (k["results"] as? JsonPrimitive)?.intOrNull
+            check("locationUi/status/${k.s("name")}", k["expect"], JsonPrimitive(WeatherLocationCopy.status(k.s("query")!!, n)))
+        }
+        ui.list("row").forEach { k ->
+            val (title, sub) = WeatherLocationCopy.row(placeOf(k["place"])!!)
+            check("locationUi/row/${k.s("name")}", k["expect"], JsonArray(listOf(JsonPrimitive(title), JsonPrimitive(sub))))
+        }
+        ui.list("same").forEach { k -> check("locationUi/same/${k.s("name")}", k["expect"], JsonPrimitive(WeatherLocationCopy.same(placeOf(k["a"]), placeOf(k["b"])))) }
+    }
 
     @Test fun titleLogo() = topic("title-logo") { c, fail ->
         fun art(a: Artwork?): JsonElement = a?.let { buildJsonObject { put("path", it.path); it.tag?.let { t -> put("tag", t) } } } ?: JsonNull
@@ -688,7 +752,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "theme-music")
+        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "theme-music", "weather")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),

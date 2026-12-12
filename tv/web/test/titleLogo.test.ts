@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { JellyfinApi, parseItem } from "../src/api/jellyfin";
 import { parseMetadata } from "../src/api/plex";
 import type { MediaItem } from "../src/model";
-import { LOGO_GRACE_MS, titleOrLogo } from "../src/ui/titleLogo";
+import { LOGO_WAIT_MS, prefetchLogos, PREFETCH_AHEAD, titleOrLogo } from "../src/ui/titleLogo";
 import { isDarkLogo, luma, meanLuma } from "../src/titleLogo";
 import { h } from "../src/ui/dom";
 
@@ -100,7 +100,7 @@ describe("titleOrLogo", () => {
     expect(text.getAttribute("aria-hidden")).toBe("true");
   });
 
-  it("a logo ready within the grace shows at once (no fade); the name waits hidden meanwhile", async () => {
+  it("a title with a logo shows no name while the logo loads; the ready logo shows at once (no fade)", async () => {
     const { wrap } = setup([item({ logo: "http://plex:32400/logo-e.png" })]);
     expect(wrap.className).toContain("tl-wait");
     load(created[0])(); await tick();
@@ -108,9 +108,28 @@ describe("titleOrLogo", () => {
     expect(wrap.className).not.toContain("tl-wait");
   });
 
-  it("past the grace the name shows; a late logo then swaps in animated", async () => {
+  it("the name stays hidden for a slow logo (still waiting after 1 s)", async () => {
+    vi.useFakeTimers();
+    try {
+      const { wrap } = setup([item({ logo: "http://plex:32400/logo-s.png" })]);
+      vi.advanceTimersByTime(1000);
+      expect(wrap.className).toContain("tl-wait");
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("a logo that fails shows the name at once", async () => {
+    const { wrap } = setup([item({ logo: "http://plex:32400/logo-x.png" })]);
+    created[0].onerror!(new Event("error")); await tick(); // CORS retry
+    created[created.length - 1].onerror!(new Event("error")); await tick();
+    expect(wrap.className).not.toContain("tl-wait");
+    expect(wrap.querySelector("img")).toBeNull();
+  });
+
+  it("past the wait the name shows; a late logo then swaps in animated", async () => {
+    vi.useFakeTimers();
     const { wrap } = setup([item({ logo: "http://plex:32400/logo-f.png" })]);
-    await new Promise((r) => setTimeout(r, LOGO_GRACE_MS + 30));
+    vi.advanceTimersByTime(LOGO_WAIT_MS + 30);
+    vi.useRealTimers();
     expect(wrap.className).not.toContain("tl-wait");
     load(created[0])(); await tick();
     expect(wrap.querySelector("img")).not.toBeNull();
@@ -144,4 +163,19 @@ describe("titleOrLogo", () => {
     expect(again.wrap.className).toContain("tl-now");
     expect(created.length).toBe(0);
   });
+
+  it("Home preloads the next cards' logos in the direction of travel, each only once", async () => {
+    const row = [0, 1, 2, 3, 4, 5].map((n) => item({ key: `k${n}`, logo: `http://plex:32400/pre-${n}.png` }));
+    created.length = 0;
+    vi.stubGlobal("Image", function () { const i = document.createElement("img"); created.push(i); return i; });
+    prefetchLogos(row, 1, 1);
+    expect(created.map((c) => c.src)).toEqual(["http://plex:32400/pre-2.png", "http://plex:32400/pre-3.png", "http://plex:32400/pre-4.png"]);
+    expect(PREFETCH_AHEAD).toBe(3);
+    prefetchLogos(row, 2, 1); // 3 and 4 already loading: only 5 is new
+    expect(created.map((c) => c.src).slice(3)).toEqual(["http://plex:32400/pre-5.png"]);
+    created.length = 0;
+    prefetchLogos(row, 1, -1); // moving left: card 0
+    expect(created.map((c) => c.src)).toEqual(["http://plex:32400/pre-0.png"]);
+  });
 });
+

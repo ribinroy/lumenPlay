@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
@@ -76,6 +77,8 @@ import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.ui.details.HomeThemeMusicEffect
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.ui.components.AmbientGlow
+import com.ribin.lumenplay.ui.components.LocalArtwork
+import com.ribin.lumenplay.ui.components.LogoPrefetch
 import com.ribin.lumenplay.ui.components.CardColors
 import com.ribin.lumenplay.ui.components.CardMenu
 import com.ribin.lumenplay.ui.components.CARD_HEIGHT
@@ -355,6 +358,8 @@ fun HomeScreen(
             else -> false
         }
     }
+    val logoCtx = LocalContext.current
+    val artwork = LocalArtwork.current
     val rowFocusImpl by rememberUpdatedState { r: Int, row: HomeRow, i: Int, t: MergedTitle ->
         val now = SystemClock.uptimeMillis()
         // previous row from the live key (not the `activeRow` of the last composition, which
@@ -365,6 +370,8 @@ fun HomeScreen(
         focusGap = now - lastFocusAt
         lastFocusAt = now
         indexState(row.key).intValue = i
+        // the logos of the next cards in the direction of travel load before focus gets there
+        LogoPrefetch.ahead(logoCtx, artwork, density.density, row.items, i, if (prevRow == r && i < prevIdx) -1 else 1)
         activeRowKey = row.key
         vm.focusedRowKey = row.key
         vm.focusedItemByRow[row.key] = t.key

@@ -145,23 +145,21 @@ html.no-clock .hdr-clock { display: none; }
 .ss-slides, .ss-layer { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
 .ss-layer { opacity: 0; transition: opacity 1.8s linear; }
 .ss-layer.in { opacity: 1; }
-.ss-img { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; object-fit: cover; filter: saturate(.6) brightness(.82); }
+.ss-img { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; object-fit: cover; filter: saturate(.6) brightness(.82); will-change: transform; transform-origin: 50% 50%; }
 .ss-shade { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none;
   background: radial-gradient(1190px circle at 0 1080px, rgba(0, 0, 0, .55) 0, rgba(0, 0, 0, .25) 55%, rgba(0, 0, 0, 0) 100%),
               radial-gradient(653px circle at 1920px 0, rgba(0, 0, 0, .45) 0, rgba(0, 0, 0, .19) 50%, rgba(0, 0, 0, 0) 100%); }
 .ss-caption { position: absolute; left: 96px; bottom: 88px; max-width: 1240px; }
 .ss-caption.out { opacity: 0; transition: opacity .4s var(--ease-in); }
 .ss-title { font-size: 64px; font-weight: 800; letter-spacing: -.8px; line-height: 88px; color: #fff; text-shadow: 0 1px 10px rgba(0, 0, 0, .85); opacity: 0; transform: translate3d(0, 28px, 0); transition: opacity .8s var(--ease-out), transform .8s var(--ease-out); }
-.ss-sub { margin-top: 8px; font-size: 28px; font-weight: 600; line-height: 38px; color: var(--text2); text-shadow: 0 1px 10px rgba(0, 0, 0, .85); opacity: 0; transform: translate3d(0, 28px, 0); transition: opacity .8s var(--ease-out) .14s, transform .8s var(--ease-out) .14s; }
 /* a title logo in place of the name (fitted in JS, 900 × 176 box): drop shadow, a light glow when dark;
    it comes in together with its line (no .14 s stagger) */
 .ss-logo { display: block; max-width: 900px; max-height: 176px; object-fit: contain; object-position: 0 100%; pointer-events: none;
   filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .55)); opacity: 0; transform: translate3d(0, 28px, 0); transition: opacity .8s var(--ease-out), transform .8s var(--ease-out); }
 .ss-logo.dark { filter: drop-shadow(0 0 6px rgba(255, 255, 255, .5)) drop-shadow(0 0 2px rgba(255, 255, 255, .35)); }
-.ss-caption.with-logo .ss-sub { margin-top: 16px; transition-delay: 0s; }
 html.lite .ss-logo { filter: none; }
 html.lite .ss-logo.dark { filter: drop-shadow(0 0 4px rgba(255, 255, 255, .55)); }
-.ss-caption.in .ss-title, .ss-caption.in .ss-sub, .ss-caption.in .ss-logo { opacity: 1; transform: none; }
+.ss-caption.in .ss-title, .ss-caption.in .ss-logo { opacity: 1; transform: none; }
 .ss-clock { position: absolute; right: 72px; top: 44px; display: flex; flex-direction: column; align-items: flex-end; z-index: 1; }
 .ss-time { font-size: 68px; font-weight: 400; line-height: 92px; letter-spacing: -1px; color: rgba(255, 255, 255, .95); text-shadow: 0 1px 10px rgba(0, 0, 0, .85); white-space: nowrap; }
 .ss-wx { display: flex; align-items: center; margin-top: 4px; }

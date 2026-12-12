@@ -68,7 +68,7 @@ _Captured in the debug-only demo mode: every title, poster, server and user belo
 | | |
 |---|---|
 | ![Merged rows](docs/screenshots/home-merged.jpg) Merged rows — stacked Plex + Jellyfin marks | ![Shows](docs/screenshots/shows.jpg) Shows across both servers, filters and sort |
-| ![Details](docs/screenshots/details.jpg) Details with episodes and cast | ![Settings](docs/screenshots/settings.jpg) Settings — both servers, signed-in users |
+| ![Details](docs/screenshots/details.jpg) Details with episodes and cast | ![Settings](docs/screenshots/settings.jpg) Settings — Plex, Jellyfin and Emby, signed-in users |
 | ![Skeleton](docs/screenshots/skeleton.jpg) Skeleton loaders on first load | ![Screensaver](docs/screenshots/screensaver.jpg) Screensaver |
 
 ## Status / known gaps
