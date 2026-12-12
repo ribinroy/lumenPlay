@@ -20,6 +20,7 @@ import { applyLook, settingsScreen } from "./screens/settings";
 import { migrateHomeRows } from "./homeRows";
 import { welcomeScreen } from "./screens/onboarding";
 import { holdOk, isOkKey } from "./ui/hold";
+import { keyRepeat } from "./ui/keyRepeat";
 import { installPointer, pointerKey, setWebPointer } from "./ui/pointer";
 import { enableHighlightGate, highlightHidden, revealHighlight } from "./ui/focus";
 import { installScreensaver } from "./screens/screensaver";
@@ -74,22 +75,18 @@ installScreensaver(app, root);
 }
 applyLook(app.store.settings()); // Settings → Display: ambient, backdrops, clock
 
-let lastKey = 0;
-let lastCode = -1;
 document.addEventListener("keydown", (e) => {
   const typing = document.activeElement instanceof HTMLInputElement;
   const a = actionOf(e.keyCode, typing);
+  // TVs don't always set e.repeat: a keydown with no key-up since is a repeat (ui/keyRepeat.ts);
+  // quick separate presses are never repeats (the player seeks one step per press)
+  let repeat = keyRepeat.keyDown(e.keyCode, e.repeat);
   if (!a) return;
   e.preventDefault();
   if (!pointerKey(a)) return; // arrows hide the pointer; an Enter doubling a click is dropped
   // browser: the first arrow / OK only shows where the focus is (nothing moves, nothing opens)
   if (BROWSER_BUILD && !typing && (a === "left" || a === "right" || a === "up" || a === "down" || a === "ok") && highlightHidden() && revealHighlight()) return;
   if (a === "left" || a === "right" || a === "up" || a === "down") markUserMove();
-  // TVs don't always set e.repeat: a held key = the same code again within 250 ms
-  const now = Date.now();
-  let repeat = e.repeat || (e.keyCode === lastCode && now - lastKey < 250);
-  lastKey = now;
-  lastCode = e.keyCode;
   if (a === "ok") {
     // hold OK = long press (ui/hold.ts): a keydown with no key-up since is a repeat; after a
     // long press the held key is swallowed until it comes up
@@ -99,7 +96,11 @@ document.addEventListener("keydown", (e) => {
   }
   app.dispatch(a, repeat);
 });
-document.addEventListener("keyup", (e) => { if (isOkKey(e.keyCode)) holdOk.keyUp(); });
+document.addEventListener("keyup", (e) => {
+  keyRepeat.keyUp(e.keyCode);
+  if (isOkKey(e.keyCode)) holdOk.keyUp();
+});
+window.addEventListener("blur", () => keyRepeat.clear()); // its key-ups go elsewhere
 
 // webOS / Tizen: the app is suspended / resumed by the TV — the player pauses and reports on the
 // way out (and Samsung's AVPlay is suspended); Home refreshes when the app comes back

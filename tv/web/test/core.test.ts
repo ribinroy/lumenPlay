@@ -145,8 +145,8 @@ describe("platform", () => {
 });
 
 describe("player + misc", () => {
-  it("speeds up the seek step while the key is held (core SeekRamp; more in spec/cases/seek-ramp.json)", () => {
-    expect([0, 599, 600, 1850, 3100].map((held) => seekStepMs(10_000, held, 7_200_000))).toEqual([10_000, 10_000, 30_000, 60_000, 120_000]);
+  it("speeds up the seek step only after a 3 s hold (core SeekRamp; more in spec/cases/seek-ramp.json, test/seekHold.test.ts)", () => {
+    expect([0, 600, 2999, 3000, 4250, 5500].map((held) => seekStepMs(10_000, held, 7_200_000))).toEqual([10_000, 10_000, 10_000, 30_000, 60_000, 120_000]);
     expect(seekStepMs(10_000, 60_000, 7_200_000)).toBe(600_000); // capped at 1/12 of a 2 h film
   });
 

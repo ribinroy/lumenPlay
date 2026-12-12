@@ -3,7 +3,7 @@
  * decodes HEVC / HDR / Dolby audio natively. The session (playback.ts: direct play, the HLS
  * fallback, resume, progress reports to Jellyfin / Emby, the transcode's end) has no DOM; this
  * screen wires it to the OSD (playerOsd.ts), the picker panels (playerPanels.ts) and the remote:
- * seeks with acceleration while the key repeats, the sleep timer, subtitles drawn by the app.
+ * one seek step per press and acceleration only after a 3 s hold, the sleep timer, subtitles drawn by the app.
  *
  * The OSD is Android's (player/PlayerOsd.kt, PlayerOverlays.kt) at 2× the dp canvas. Skip intro /
  * credits / recap and the Up Next card with its countdown follow PlayerViewModel (tickSkip /
@@ -14,7 +14,7 @@ import type { MediaServerApi } from "../api/server";
 import { artUrl, demoNextEpisode } from "../demo";
 import { avplayApi, avplayEngine, cueLineFor, html5Engine, type Engine, type EngineEvents, type Track } from "../engine";
 import { formatClock, type MediaItem } from "../model";
-import { capProblems, needsBurn, seekStepMs, startDecision } from "../policies";
+import { capProblems, needsBurn, SeekHold, startDecision } from "../policies";
 import { isImageCodec, pickSubtitleTrack, type SubtitleMode } from "../trackPicker";
 import { platform, type Action } from "../platform";
 import { conversionCaps, cueCss, formatTime, getBool, getNum, getStr, isLanUrl, langName, normalizeLang, P, pickAudio, pickSubtitle, allowDirectStream, burnInPolicy, getLangs, preferHevc, resumeMode, showPlaybackStats, subtitlePosition, withCaps } from "../prefs";
@@ -47,9 +47,6 @@ const OSD_MS = 4000;
 
 /** playerScreen's start: apply Settings → Resume to the saved position (ResumePolicy.AUTO). */
 export const START_AUTO = -1;
-
-/** A seek key pressed again within this of the last one continues the hold (TV remotes repeat ~every 100–300 ms). */
-const HOLD_GAP_MS = 450;
 
 type Slot = "skip" | "upnext" | "scrub" | "audio" | "subs" | "sleep" | "back" | "play" | "fwd";
 const ROW: Slot[] = ["audio", "subs", "sleep", "back", "play", "fwd"];
@@ -86,10 +83,8 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   const api: MediaServerApi | undefined = app.demo ? undefined : app.apis().find((a) => a.kind === item.kind);
   let osdTimer: ReturnType<typeof setTimeout> | undefined;
   let repeats = 0;
-  let lastSeekKey = 0;
-  /** When the current hold of a seek key began, and its direction (SeekRamp: the step ramps with the hold). */
-  let holdStart = 0;
-  let holdSign = 0;
+  /** Press vs hold of the seek keys (core SeekHold: one step per press; a hold ramps after 3 s). */
+  const seekHold = new SeekHold();
   /** While seeking: the target (the video catches up when the key is released). */
   let pending: number | null = null;
   let commitTimer: ReturnType<typeof setTimeout> | undefined;
@@ -434,15 +429,13 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
 
   function seek(deltaSign: number, repeat: boolean): void {
     const now = Date.now();
-    const holding = (repeat || now - lastSeekKey < HOLD_GAP_MS) && deltaSign === holdSign;
-    if (!holding) holdStart = now;
-    holdSign = deltaSign;
-    repeats = holding ? repeats + 1 : 0;
-    lastSeekKey = now;
     const d = durationMs();
-    // core SeekRamp: the user's step on a tap, then 30 s doubling every 1.25 s of the hold (≤ 1/12 of the title)
+    // core SeekHold + SeekRamp: the user's step per press (quick presses add up); a held key
+    // repeats it steadily, then after 3 s of holding 30 s doubling every 1.25 s (≤ 1/12 of the title)
     const base = 1000 * (deltaSign > 0 ? SEEK_FWD_S : SEEK_BACK_S);
-    pending = Math.max(0, Math.min(d > 0 ? d - 1000 : Infinity, positionMs() + deltaSign * seekStepMs(base, now - holdStart, d)));
+    const step = seekHold.press(deltaSign, repeat, now, base, d);
+    repeats = seekHold.heldMs(now) > 0 ? repeats + 1 : 0;
+    pending = Math.max(0, Math.min(d > 0 ? d - 1000 : Infinity, positionMs() + deltaSign * step));
     setSlot("scrub");
     showOsd(true);
     if (commitTimer) clearTimeout(commitTimer);
