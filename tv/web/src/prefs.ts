@@ -120,7 +120,7 @@ export const P = {
   WATCHED_BADGES: bool("display.watched_badges", true),
   BLUR_UNWATCHED: bool("display.blur_unwatched", false),
   HIDE_SUMMARIES: bool("display.hide_unwatched_summaries", false),
-  THEME_MUSIC: bool("display.theme_music", false),
+  THEME_MUSIC: bool("display.theme_music", true),
   SHOW_CLOCK: bool("display.show_clock", true),
   CLOCK: choice("display.clock", "system", [["system", "Follow system"], ["12", "12-hour"], ["24", "24-hour"]]),
   SCREENSAVER: choice("display.screensaver", "5", [["off", "Off"], ["2", "After 2 minutes"], ["5", "After 5 minutes"], ["10", "After 10 minutes"]]),

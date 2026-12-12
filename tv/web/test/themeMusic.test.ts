@@ -267,9 +267,10 @@ describe("installThemeMusic (the app's screens)", () => {
   const screen = (extra: Partial<Screen> = {}): Screen => ({ el: document.createElement("div"), action: () => false, ...extra });
   const details = (item: MediaItem) => screen({ themeItem: () => item });
 
-  function appWith(on: boolean) {
+  /** [on]: the setting as the user left it (undefined: never touched, the default). */
+  function appWith(on?: boolean) {
     const app = new App(document.createElement("div"), "");
-    if (on) app.store.setSettings(withPref(app.store.settings(), P.THEME_MUSIC, true));
+    if (on !== undefined) app.store.setSettings(withPref(app.store.settings(), P.THEME_MUSIC, on));
     const s = setup();
     const m = installThemeMusic(app, "", s.deps);
     m.gesture();
@@ -277,7 +278,14 @@ describe("installThemeMusic (the app's screens)", () => {
     return { app, m, ...s };
   }
 
-  it("off (the default): Details plays nothing", async () => {
+  it("on by default: a never-touched setting plays Details' theme", async () => {
+    const { app, m } = appWith();
+    app.push(details(show));
+    await tick(SETTLE_MS + FADE_IN_MS + 100);
+    expect(m.state.playing).toBe(true);
+  });
+
+  it("switched off: Details plays nothing", async () => {
     const { app, resolve } = appWith(false);
     app.push(details(show));
     await tick(SETTLE_MS + 100);

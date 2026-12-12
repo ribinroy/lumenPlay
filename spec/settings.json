@@ -1189,7 +1189,7 @@
         {
             "id": "display.theme_music",
             "type": "bool",
-            "default": false,
+            "default": true,
             "label": "Theme music",
             "summary": "Play a title's theme on Home (focused card) and its Details page.",
             "section": "display",

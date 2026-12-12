@@ -1,5 +1,5 @@
 /**
- * Theme music (Settings → Display → Theme music, off by default) on Details and on Home's
+ * Theme music (Settings → Display → Theme music, on by default) on Details and on Home's
  * focused card — a port of Android's core ThemeController (core/playback/ThemeController.kt:
  * same constants, same tests) with ONE shared <audio> element as its output: quiet (35 %),
  * faded in and out, never looped.
