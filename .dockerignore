@@ -2,5 +2,6 @@
 !tv/web/**
 !tv/samsung-tizen/icon.png
 !tv/docker/**
+!spec/**
 tv/web/node_modules
 tv/web/dist
