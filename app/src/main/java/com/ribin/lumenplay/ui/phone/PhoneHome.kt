@@ -76,7 +76,11 @@ import com.ribin.lumenplay.ui.components.HeaderUser
 import com.ribin.lumenplay.ui.components.MenuPlace
 import com.ribin.lumenplay.ui.components.NavTab
 import com.ribin.lumenplay.ui.components.ProgressBar
+import com.ribin.lumenplay.ui.components.TitleOrLogo
 import com.ribin.lumenplay.ui.components.Txt
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.coerceAtMost
 import com.ribin.lumenplay.ui.components.dominantColor
 import com.ribin.lumenplay.ui.home.HomeViewModel
 import com.ribin.lumenplay.ui.settings.Avatar
@@ -186,7 +190,14 @@ private fun DetailsBlock(t: MergedTitle, dims: Dims, onTint: (Color) -> Unit) {
                 PhoneAlsoOn(other, Modifier.weight(1f, fill = false).padding(start = 4.dp))
             }
         }
-        Txt(Format.cardTitle(i), if (dims.tablet) PT.HeroTitle.copy(fontSize = PT.H1.fontSize * 1.25f) else PT.HeroTitle, Modifier.padding(top = 4.dp))
+        val heroStyle = if (dims.tablet) PT.HeroTitle.copy(fontSize = PT.H1.fontSize * 1.25f) else PT.HeroTitle
+        // the logo replaces the name once loaded (TV DetailsBlock); the name's box keeps the layout
+        TitleOrLogo(
+            versions = t.versions, name = Format.cardTitle(i),
+            maxWidth = (LocalConfiguration.current.screenWidthDp.dp - dims.gutter * 2).coerceAtMost(600.dp),
+            lineHeight = with(LocalDensity.current) { heroStyle.fontSize.toDp() } * 1.35f,
+            modifier = Modifier.padding(top = 4.dp),
+        ) { Txt(Format.cardTitle(i), heroStyle) }
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Txt(metaParts(i).joinToString("  ·  "), PT.HeroMeta, Modifier.weight(1f, fill = false))
             if (i.progress > 0f && !i.played) {

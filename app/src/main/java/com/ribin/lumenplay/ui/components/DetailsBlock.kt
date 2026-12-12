@@ -102,7 +102,8 @@ fun DetailsBlock(title: MergedTitle?, travel: Travel, modifier: Modifier = Modif
         label = "details",
     ) { s ->
         val p = s.prepared
-        if (p == null) placeholder() else DetailsContent(p)
+        // a leaving title (exit fade) doesn't swap to a logo that finishes loading meanwhile
+        if (p == null) placeholder() else DetailsContent(p, active = s === shown)
     }
 }
 
@@ -140,6 +141,7 @@ private class PreparedDetails(
     val chips: List<TextLayoutResult>,
     val alsoOn: Triple<ServerKind, TextLayoutResult, TextLayoutResult>?,
     val heroTitle: TextLayoutResult,
+    val heroName: String,
     val meta: List<TextLayoutResult>,
     val dot: TextLayoutResult?,
     val timeLeft: TextLayoutResult?,
@@ -184,6 +186,7 @@ private class PreparedDetails(
                 chips = Format.chips(item.versions.firstOrNull()).map { line(it, LumenType.Chip, block) },
                 alsoOn = other?.let { Triple(it.kind, line("also on", alsoStyle, block), line(it.kind.label(), alsoStyle, block)) },
                 heroTitle = line(Format.cardTitle(item), LumenType.HeroTitle, block),
+                heroName = Format.cardTitle(item),
                 meta = meta,
                 dot = dot,
                 timeLeft = timeLeft,
@@ -209,7 +212,7 @@ private fun Laid(r: TextLayoutResult, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun DetailsContent(p: PreparedDetails) {
+private fun DetailsContent(p: PreparedDetails, active: Boolean) {
     val item = p.title.primary
     Column {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -228,7 +231,12 @@ private fun DetailsContent(p: PreparedDetails) {
                 }
             }
         }
-        Laid(p.heroTitle, Modifier.padding(top = 5.dp))
+        // the title's logo replaces the name once it has loaded (the name's box keeps the layout)
+        TitleOrLogo(
+            versions = p.title.versions, name = p.heroName, maxWidth = BLOCK_W,
+            lineHeight = with(LocalDensity.current) { p.heroTitle.size.height.toDp() },
+            modifier = Modifier.padding(top = 5.dp), active = active,
+        ) { Laid(p.heroTitle) }
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             p.meta.forEachIndexed { i, r ->
                 if (i > 0) p.dot?.let { Laid(it, Modifier.padding(horizontal = DOT_PAD)) }
