@@ -52,7 +52,7 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .hdr-users { display: flex; align-items: center; }
 .hdr-users > * + * { margin-left: 8px; }
 .hdr-user { position: relative; width: 40px; height: 40px; }
-.hdr-user-face { width: 40px; height: 40px; border-radius: 50%; border: 3px solid var(--bg); display: flex; align-items: center; justify-content: center; font-size: 19px; font-weight: 800; color: #e8eef8; }
+.hdr-user-face { position: relative; overflow: hidden; width: 40px; height: 40px; border-radius: 50%; border: 3px solid var(--bg); display: flex; align-items: center; justify-content: center; font-size: 19px; font-weight: 800; color: #e8eef8; }
 .hdr-user-plex .hdr-user-face { background: linear-gradient(135deg, #3b4f7a, #1c2540); }
 .hdr-user-jf .hdr-user-face { background: linear-gradient(135deg, #4a3f6e, #262040); }
 .hdr-user-mark { position: absolute; right: -8px; bottom: -8px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--bg); background: #0b0e16; display: flex; align-items: center; justify-content: center; }
@@ -60,8 +60,9 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 /* a server found offline (serverOffline.ts): the chip dims and a slash crosses it (Android UserChip) */
 .hdr-user.offline { opacity: 0.45; }
 .hdr-user.offline::after { content: ""; position: absolute; left: 50%; top: -2px; width: 3px; height: 44px; margin-left: -1.5px; border-radius: 2px; background: #e8eef8; transform: rotate(45deg); }
-.hdr-sep { width: 2px; height: 24px; margin: 0 0 0 28px; background: rgba(255, 255, 255, .18); } /* 20 px from the user badge, which sticks out 8 px */
-.hdr-status > .hdr-sep + * { margin-left: 20px; } /* …and 20 px to the clock: centred */
+.hdr-user-img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+.hdr-sep { width: 2px; height: 24px; margin: 0 0 0 24px; background: rgba(255, 255, 255, .18); } /* Android: 10 dp spacing + 2 dp padding = 24 px each side */
+.hdr-status > .hdr-sep + * { margin-left: 24px; }
 .hdr-clock { font-size: var(--t-clock-size); font-weight: var(--t-clock-weight); color: var(--t-clock-color); text-shadow: var(--shadow-soft); white-space: nowrap; }
 .hdr-wifi { width: 30px; height: 30px; fill: #eaf1ff; }
 .hdr-wifi-x { stroke: #ff6b6b; stroke-width: 3.3; stroke-linecap: round; display: none; }
