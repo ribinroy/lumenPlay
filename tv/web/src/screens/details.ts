@@ -62,9 +62,12 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
   const rowsVeil = h("div", { class: "det-scrim-rows" });
   function veil(y: number): void { rowsVeil.style.opacity = String(Math.min(1, y / 600)); }
   const page = h("div", { class: "det-page" }, column);
+  // scrolled: the page's text fades out under the logo (never runs into it; Android's DstIn fade)
+  const view = h("div", { class: "det-view" }, page);
+  function scrolled(y: number): void { page.classList.toggle("scrolled", y > 0); view.classList.toggle("scrolled", y > 0); veil(y); }
   const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
   const el = h("div", { class: "screen details-screen" }, backdrop, h("div", { class: "det-scrim-left" }), h("div", { class: "det-scrim-bottom" }), rowsVeil,
-    page, headerLogo(), status.el);
+    view, headerLogo(), status.el);
   const focus = new Focus(el, (f) => onFocus(f));
   const handlers = new Map<HTMLElement, () => void>();
   /** Episode cards → their episode (hold OK opens the card menu on them). */
@@ -116,7 +119,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     if (top - y < 152) y = Math.max(0, top - 152);
     // back on the buttons: the page returns to its top (the title in full), as on Android
     if (f.getAttribute("data-row") === "actions") y = 0;
-    if (y !== scrollY) { scrollY = y; page.style.transform = `translate3d(0, ${-y}px, 0)`; page.classList.toggle("scrolled", y > 0); veil(y); }
+    if (y !== scrollY) { scrollY = y; page.style.transform = `translate3d(0, ${-y}px, 0)`; scrolled(y); }
     // a carousel row scrolls just enough to show its focused card
     const track = f.parentElement;
     if (track && track.classList.contains("det-track")) {
@@ -145,7 +148,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     const y = scrolledBy(scrollY, dy, column.offsetHeight - 1080);
     if (y === scrollY) return;
     scrollY = y;
-    page.classList.toggle("scrolled", y > 0); veil(y);
+    scrolled(y);
     wheelMove(page, `translate3d(0, ${-y}px, 0)`);
   }
   function offsetIn(p: HTMLElement | null): number {

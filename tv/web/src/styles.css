@@ -345,6 +345,9 @@ html.lite .amb-layer { will-change: auto; }
 .det-scrim-left { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: linear-gradient(90deg, rgba(var(--c-bg-rgb), .97) 0, rgba(var(--c-bg-rgb), .88) 32%, rgba(var(--c-bg-rgb), .4) 56%, rgba(var(--c-bg-rgb), 0) 74%); }
 .det-scrim-rows { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; opacity: 0; pointer-events: none; background: linear-gradient(180deg, rgba(var(--c-bg-rgb), .72) 0, rgba(var(--c-bg-rgb), .85) 35%, rgba(var(--c-bg-rgb), .95) 100%); }
 .det-scrim-bottom { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: linear-gradient(180deg, rgba(var(--c-bg-rgb), .55) 0, rgba(var(--c-bg-rgb), 0) 22%, rgba(var(--c-bg-rgb), 0) 50%, rgba(var(--c-bg-rgb), .92) 82%, var(--c-bg) 100%); }
+/* the page's window: scrolled, its top fades out (104 → 152 px) under the logo, as on Android */
+.det-view { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; }
+.det-view.scrolled { -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 104px, #000 152px); mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 104px, #000 152px); }
 .det-page { position: absolute; left: 0; top: 0; width: 1920px; transition: transform .3s var(--spring-row-e); animation: det-in .26s var(--ease-out) .04s backwards; }
 @keyframes det-in { from { opacity: .4; transform: translateY(32px); } } /* never invisible (Android: 0.4 + 0.6 × textIn) */
 .det-column { padding: 132px 0 48px; }
