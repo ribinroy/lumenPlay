@@ -468,8 +468,8 @@ private val SLIDE_FILTER: ColorFilter = run {
 }
 
 /** The box a slide's title logo is fitted into (web screensaver.ts SS_LOGO_W / SS_LOGO_H, ÷ 2). */
-private val LOGO_MAX_W = 560.dp
-private val LOGO_MAX_H = 96.dp
+private val LOGO_MAX_W = 450.dp
+private val LOGO_MAX_H = 88.dp
 
 /** How fast the outgoing slide's caption fades before the next one rises in. */
 private const val CAPTION_OUT_MS = 400

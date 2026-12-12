@@ -29,8 +29,8 @@ const CAPTION_OUT_MS = 400;
 export const MAX_SLIDES = 30;
 const TOP_UP_BELOW = 8;
 /** The box a slide's title logo is fitted into (px; Android Screensaver.kt LOGO_MAX_W / _H × 2). */
-export const SS_LOGO_W = 1120;
-export const SS_LOGO_H = 192;
+export const SS_LOGO_W = 900;
+export const SS_LOGO_H = 176;
 
 /**
  * One slide (core ScreensaverSlide). [logo] = the copy whose title logo replaces [title] in the
