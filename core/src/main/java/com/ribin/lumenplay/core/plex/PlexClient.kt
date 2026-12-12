@@ -148,6 +148,12 @@ class PlexClient(
         session.token,
     ) { PlexParser.items(it, session.server).items }
 
+    /** GET /library/metadata/{showId}/allLeaves → every episode of a show (the player's episode shelf). */
+    suspend fun allLeaves(session: PlexSession, showId: String): Result<List<MediaItem>> = get(
+        url(session, "library/metadata/$showId/allLeaves"),
+        session.token,
+    ) { PlexParser.items(it, session.server).items }
+
     /**
      * GET /myplex/account on the server → the signed-in Plex account. Only carries
      * `username` (often the e-mail) and no avatar — prefer `PlexAuth.account` (plex.tv

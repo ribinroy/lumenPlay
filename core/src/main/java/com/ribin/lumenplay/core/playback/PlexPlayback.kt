@@ -295,6 +295,12 @@ class PlexPlaybackApi(
     /** The episode after [ep] (GETs; never cached — the player wants the server's current state). */
     suspend fun nextEpisode(session: PlexSession, ep: MediaItem): Result<MediaItem?> = client.nextEpisode(session, ep)
 
+    /** Every episode of [ep]'s show (one GET: allLeaves); the episode shelf orders them ([EpisodeShelf]). */
+    suspend fun episodes(session: PlexSession, ep: MediaItem): Result<List<MediaItem>> {
+        val show = ep.seriesId ?: return Result.success(emptyList())
+        return client.allLeaves(session, show)
+    }
+
     private suspend fun <T> get(url: HttpUrl, session: PlexSession, extra: Map<String, String> = emptyMap(), parse: (String) -> T): Result<T> =
         runSuspendCatching {
             http.fetch(Request.Builder().url(url).get().plexHeaders(identity, session.token, extra).build(), parse = parse)
