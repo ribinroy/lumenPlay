@@ -55,6 +55,7 @@ import com.ribin.lumenplay.core.prefs.SettingsCatalog
 import com.ribin.lumenplay.core.prefs.SettingsSection
 import com.ribin.lumenplay.core.prefs.SoundVolume
 import com.ribin.lumenplay.core.prefs.labelOf
+import com.ribin.lumenplay.core.weather.WeatherLocationCopy
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.player.engine.DeviceCapsProbe
 import com.ribin.lumenplay.ui.theme.LumenColors
@@ -87,6 +88,9 @@ sealed interface SheetRequest {
         val submitLabel: String,
         val onSubmit: suspend (List<String>) -> String?,
     ) : SheetRequest
+
+    /** Settings → Display → Weather location (WeatherLocationSheet). */
+    data object WeatherLocation : SheetRequest
 }
 
 @Composable
@@ -103,6 +107,7 @@ fun BoxScope.SheetHost(req: SheetRequest, vm: SettingsViewModel, onClose: () -> 
         is SheetRequest.Address -> AddressSheet(req.title, req.hint, req.onSubmit, onClose)
         is SheetRequest.Info -> InfoSheet(req.title, req.subtitle, req.lines, onClose)
         is SheetRequest.Fields -> FieldsSheet(req.title, req.hint, req.fields, req.submitLabel, req.onSubmit, onClose)
+        SheetRequest.WeatherLocation -> WeatherLocationSheet(vm, onClose)
     }
 }
 
@@ -241,6 +246,7 @@ private fun ActionRow(item: SettingItem.Action, vm: SettingsViewModel, modifier:
     var armed by remember { mutableStateOf(false) }
     LaunchedEffect(note, armed) { if (note != null || armed) { delay(3000); note = null; armed = false } }
     val account by vm.subtitleAccount.collectAsState()
+    val weatherPlace by vm.weatherPlace.collectAsState()
     val confirm = item.id == SettingsCatalog.ACTION_RESET_SETTINGS || item.id == SettingsCatalog.ACTION_RESET_HOME_ROWS ||
         item.id == SettingsCatalog.ACTION_OPENSUBTITLES_REMOVE
     GlassRow(modifier, onFocus = { onFocus(it); if (!it) armed = false }, onClick = {
@@ -269,6 +275,7 @@ private fun ActionRow(item: SettingItem.Action, vm: SettingsViewModel, modifier:
                 else vm.saveSubtitleAccount(account.copy(username = v[0].trim().ifEmpty { null }, password = v[1].ifEmpty { null }))
             })
             SettingsCatalog.ACTION_OPENSUBTITLES_REMOVE -> { vm.removeSubtitleAccount(); note = "Removed" }
+            SettingsCatalog.ACTION_WEATHER_LOCATION -> openSheet(SheetRequest.WeatherLocation)
             SettingsCatalog.ACTION_DIAGNOSTICS -> scope.launch {
                 openSheet(SheetRequest.Info("Diagnostics", "This device and your servers, as LumenPlay sees them.", diagnostics(ctx, vm)))
             }
@@ -289,6 +296,7 @@ private fun ActionRow(item: SettingItem.Action, vm: SettingsViewModel, modifier:
                 dim = !account.configured && !vm.hasBuiltInSubtitleKey,
             )
             item.id == SettingsCatalog.ACTION_OPENSUBTITLES_LOGIN -> ValuePill(account.username?.takeIf { account.signsIn } ?: "Not signed in", dim = !account.signsIn)
+            item.id == SettingsCatalog.ACTION_WEATHER_LOCATION -> ValuePill(WeatherLocationCopy.value(weatherPlace))
             else -> ValuePill(if (item.id == SettingsCatalog.ACTION_DIAGNOSTICS) "Open" else "Run", chevron = item.id == SettingsCatalog.ACTION_DIAGNOSTICS)
         }
     }

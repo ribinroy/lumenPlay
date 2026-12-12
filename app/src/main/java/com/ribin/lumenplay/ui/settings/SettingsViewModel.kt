@@ -25,6 +25,7 @@ import com.ribin.lumenplay.core.prefs.SettingsCatalog
 import com.ribin.lumenplay.core.prefs.SettingsSection
 import com.ribin.lumenplay.core.store.StoredServers
 import com.ribin.lumenplay.core.subtitles.OpenSubtitlesAccount
+import com.ribin.lumenplay.core.weather.Place
 import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.data.demo.DemoMode
 import com.ribin.lumenplay.ui.settings.connect.EmbyConnect
@@ -93,6 +94,15 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     val hasBuiltInSubtitleKey: Boolean get() = graph.onlineSubtitles.hasBuiltInKey
 
     fun removeSubtitleAccount() { viewModelScope.launch { graph.subtitleAccounts.clear() } }
+
+    /** Settings → Display → Weather location: the saved place (null = Automatic, from the network). */
+    val weatherPlace: StateFlow<Place?> get() = graph.weather.savedPlace
+
+    /** Places named like [query] (empty when none are found or the search fails). */
+    suspend fun searchWeatherPlaces(query: String): List<Place> = graph.weather.search(query)
+
+    /** Use [place] for the screensaver's weather (null = Automatic). Outlives the sheet that picked it. */
+    fun setWeatherPlace(place: Place?) { viewModelScope.launch { graph.weather.setSavedPlace(place) } }
 
     val plexConnect = PlexConnect(graph, viewModelScope)
     val jellyfinConnect = JellyfinConnect(graph, viewModelScope)

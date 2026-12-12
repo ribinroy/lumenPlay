@@ -279,7 +279,8 @@ internal fun PhoneRequestSheet(req: SheetRequest?, onClose: () -> Unit) {
         is SheetRequest.Info -> r.title
         is SheetRequest.Fields -> r.title
         is SheetRequest.Address -> r.title
-        null -> ""
+        // the weather row is TV-only (PhoneSettingsRules.HIDDEN_ITEMS): never asked for here
+        SheetRequest.WeatherLocation, null -> ""
     }
     PhoneSheet(req != null, title, onClose) {
         when (r) {
@@ -306,7 +307,7 @@ internal fun PhoneRequestSheet(req: SheetRequest?, onClose: () -> Unit) {
                 SheetRequest.Fields(r.title, r.hint, listOf(SheetField("Address", "http://192.168.1.10:8096")), "Connect") { v -> r.onSubmit(v[0]) },
                 onClose,
             )
-            null -> Unit
+            SheetRequest.WeatherLocation, null -> Unit
         }
     }
 }
