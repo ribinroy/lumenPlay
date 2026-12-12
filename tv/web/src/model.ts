@@ -86,6 +86,10 @@ export interface MediaInfo {
 export interface ServerSubtitle {
   id: string; codec: string; language?: string;
   isForced?: boolean; isDefault?: boolean; isHearingImpaired?: boolean; isSelected?: boolean; external?: boolean;
+  /** The server's own name for it ("English (SDH)", "Commentary"), when it has one. */
+  title?: string;
+  /** Plex: the server path of an external subtitle file (`/library/streams/{id}`). */
+  path?: string;
 }
 export interface Person { name: string; role?: string; photo?: string }
 
