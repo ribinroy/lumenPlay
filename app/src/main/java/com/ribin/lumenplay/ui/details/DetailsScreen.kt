@@ -54,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -675,6 +676,7 @@ private fun WatchedOnLine(kinds: List<ServerKind>, modifier: Modifier) {
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun Actions(
     ui: DetailsUiState,
@@ -693,7 +695,13 @@ private fun Actions(
     if (!item.inLibrary) { ReadOnlyHint(Format.NOT_IN_LIBRARY, "On your Plex Watchlist", modifier); return }
     val target = ui.playTarget ?: return
     val resumable = target.resumePositionMs > 0L && !target.played
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    // Left / Right never leave the buttons (Right on the last one jumped to a version chip; web stays)
+    Row(
+        modifier
+            .focusProperties { exit = { d -> if (d == FocusDirection.Left || d == FocusDirection.Right) FocusRequester.Cancel else FocusRequester.Default } }
+            .focusGroup(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         val playLabel = when {
             resumable -> "Resume"
             item.type == MediaType.SERIES && target.type == MediaType.EPISODE -> "Play ${Format.episodeCode(target) ?: ""}".trim()

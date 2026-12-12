@@ -22,7 +22,7 @@ import { openCardMenu, openMatchMenu, type CardMenu } from "../ui/cardMenu";
 import { canMatchTitle, primeMatchCaps, reloadTitle } from "../identify";
 import { isGone, withoutDeleted } from "../deletePlan";
 import { canDeleteTitle, primeDeleteCaps, seasonItem } from "../mediaDelete";
-import { initialTab, seasonEpisodes, showTabs, tabsFromEpisodes, type SeasonTab } from "../seasonTabs";
+import { initialTab, playTarget as showPlayTarget, seasonEpisodes, showTabs, tabsFromEpisodes, type SeasonTab } from "../seasonTabs";
 import { Focus, showFocused } from "../ui/focus";
 import { holdOk } from "../ui/hold";
 import { scrolledBy } from "../ui/pointer";
@@ -85,6 +85,8 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
   /** A focused season tab switches the row after this pause (Android SEASON_SWITCH_DELAY_MS). */
   let tabTimer: ReturnType<typeof setTimeout> | null = null;
   let pageY = 0;
+  /** The episodes row has had focus (its own memory decides then; before, Down lands on the current episode). */
+  let epVisited = false;
   if (BROWSER_BUILD) el.addEventListener("scroll", () => { if (el.isConnected) pageY = el.scrollTop; }, { passive: true });
 
   function setBackdrop(it: MediaItem): void {
@@ -106,6 +108,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
   /** The page scrolls only as far as needed to show the focused element (never "pivots"). */
   function onFocus(f: HTMLElement): void {
     if (tabTimer) { clearTimeout(tabTimer); tabTimer = null; }
+    if (f.getAttribute("data-row") === "episodes") epVisited = true;
     if (f.getAttribute("data-row") === "seasons" && !(BROWSER_BUILD && isMobile())) {
       const i = Number(f.getAttribute("data-tab"));
       if (i !== tabIndex) tabTimer = setTimeout(() => { tabTimer = null; if (alive && focus.element === f) selectSeason(i); }, SEASON_SWITCH_MS);
@@ -332,6 +335,15 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
       epOf.set(c, e);
       track.appendChild(c);
     });
+    // open the row at the episode being looked at / played next (Android: initialFirstVisibleItemIndex),
+    // and Down from the buttons lands on it (Android: the row's focus `enter`)
+    const at = episodes.findIndex((e) => e.key === current.key);
+    if (at > 0 && !(BROWSER_BUILD && isMobile())) {
+      const nx = Math.max(0, Math.min(at * (w + 36), EDGE * 2 + episodes.length * w + 36 * (episodes.length - 1) - 1920));
+      track.setAttribute("data-x", String(nx));
+      track.style.transform = `translate3d(${-nx}px, 0, 0)`;
+    }
+    if (!epVisited && at >= 0) focus.remember("episodes", at);
     const season = current.type === "episode" && current.season != null ? `Season ${current.season}` : episodes[0] && episodes[0].season != null ? `Season ${episodes[0].season}` : null;
     const head: HTMLElement = showTabs(tabs) ? seasonTabsHead()
       : h("div", { class: "det-section", text: ["EPISODES", season ? season.toUpperCase() : null].filter(Boolean).join(" · ") });
@@ -449,14 +461,17 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
           const show = item.type === "show" ? item : { ...item, id: item.seriesId ?? item.id, type: "show" as const };
           const all = await api.episodes(show);
           allEps = all;
-          const season = item.type === "episode" ? item.season : (all.find((e) => !e.played) ?? all[0])?.season;
-          eps = all.filter((e) => e.season === season);
-          if (item.type === "show") playTarget = all.find((e) => !e.played) ?? all[0] ?? null;
+          // the season the page opens on (core SeasonTabs.initial: an episode's own; a show's first
+          // regular season with something left — Specials skipped), and Play's episode in it
+          const t = tabsFromEpisodes(all);
+          const at = initialTab(t, item);
+          eps = at >= 0 ? seasonEpisodes(all, t[at]) : item.type === "episode" ? all.filter((e) => e.season === item.season) : all;
+          if (item.type === "show") playTarget = showPlayTarget(eps);
         }
       }
     } catch { eps = []; }
     if (!alive) return;
-    if (app.demo && item.type === "show") playTarget = eps[0] ?? null;
+    if (app.demo && item.type === "show") playTarget = showPlayTarget(eps);
     if (app.demo) allEps = demoSeasons(item);
     // the seasons as tabs: opened on the season the row starts with (Play's / the episode's own)
     tabs = tabsFromEpisodes(allEps);
