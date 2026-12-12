@@ -1,0 +1,95 @@
+{
+  "topic": "season-tabs",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/library/SeasonTabs.kt (tabs, initial, show)",
+  "about": "Details' season tabs for a show / an episode. The show's children -> its seasons (non-seasons and duplicate ids dropped) in series order: numbered seasons ascending, then Specials (season 0), then unnumbered ones (their title, else 'Season'). A season is 'unwatched' when not played and its unwatched count > 0 (no count = not). The page opens on: an episode's own season (by season id, else by number, else the first tab); a show's first numbered, non-special season with something unwatched, else the first tab. Tabs show only for more than one season (`show`).",
+  "tabs": [
+    {
+      "name": "server order is kept for numbered seasons; specials go last",
+      "children": [
+        {"server": "plex:p", "ref": "s0", "type": "season", "season": 0, "title": "Specials", "unwatched": 2},
+        {"server": "plex:p", "ref": "s1", "type": "season", "season": 1, "title": "Season 1", "played": true},
+        {"server": "plex:p", "ref": "s2", "type": "season", "season": 2, "title": "Season 2", "unwatched": 4},
+        {"server": "plex:p", "ref": "s3", "type": "season", "season": 3, "title": "Season 3", "unwatched": 8}
+      ],
+      "item": {"server": "plex:p", "ref": "show", "type": "show"},
+      "expect": ["s1", "s2", "s3", "s0"],
+      "labels": ["Season 1", "Season 2", "Season 3", "Specials"],
+      "initial": 1,
+      "show": true
+    },
+    {
+      "name": "an episode opens on its own season (by id)",
+      "children": [
+        {"server": "jellyfin:j", "ref": "b", "type": "season", "season": 2, "unwatched": 3},
+        {"server": "jellyfin:j", "ref": "a", "type": "season", "season": 1, "unwatched": 3}
+      ],
+      "item": {"server": "jellyfin:j", "ref": "e7", "type": "episode", "season": 1, "episode": 7, "seasonRef": "b"},
+      "expect": ["a", "b"],
+      "labels": ["Season 1", "Season 2"],
+      "initial": 1,
+      "show": true
+    },
+    {
+      "name": "an episode without a season id: by number, else the first tab",
+      "children": [
+        {"server": "plex:p", "ref": "a", "type": "season", "season": 1},
+        {"server": "plex:p", "ref": "b", "type": "season", "season": 2}
+      ],
+      "item": {"server": "plex:p", "ref": "e2", "type": "episode", "season": 2, "episode": 1},
+      "expect": ["a", "b"],
+      "labels": ["Season 1", "Season 2"],
+      "initial": 1,
+      "show": true
+    },
+    {
+      "name": "everything watched (or no counts): the first tab",
+      "children": [
+        {"server": "plex:p", "ref": "a", "type": "season", "season": 1, "played": true},
+        {"server": "plex:p", "ref": "b", "type": "season", "season": 2}
+      ],
+      "item": {"server": "plex:p", "ref": "show", "type": "show"},
+      "expect": ["a", "b"],
+      "labels": ["Season 1", "Season 2"],
+      "initial": 0,
+      "show": true
+    },
+    {
+      "name": "only specials left: still opens on the first regular season",
+      "children": [
+        {"server": "plex:p", "ref": "s0", "type": "season", "season": 0, "unwatched": 1},
+        {"server": "plex:p", "ref": "a", "type": "season", "season": 1, "played": true}
+      ],
+      "item": {"server": "plex:p", "ref": "show", "type": "show"},
+      "expect": ["a", "s0"],
+      "labels": ["Season 1", "Specials"],
+      "initial": 0,
+      "show": true
+    },
+    {
+      "name": "one season (episodes and duplicates dropped): no tabs",
+      "children": [
+        {"server": "plex:p", "ref": "a", "type": "season", "season": 1, "unwatched": 2},
+        {"server": "plex:p", "ref": "a", "type": "season", "season": 1, "unwatched": 2},
+        {"server": "plex:p", "ref": "x", "type": "episode", "season": 1, "episode": 1}
+      ],
+      "item": {"server": "plex:p", "ref": "show", "type": "show"},
+      "expect": ["a"],
+      "labels": ["Season 1"],
+      "initial": 0,
+      "show": false
+    },
+    {
+      "name": "unnumbered seasons last, labelled by their title",
+      "children": [
+        {"server": "jellyfin:j", "ref": "x", "type": "season", "title": "Extras"},
+        {"server": "jellyfin:j", "ref": "y", "type": "season", "title": " "},
+        {"server": "jellyfin:j", "ref": "a", "type": "season", "season": 1, "unwatched": 1}
+      ],
+      "item": {"server": "jellyfin:j", "ref": "show", "type": "show"},
+      "expect": ["a", "x", "y"],
+      "labels": ["Season 1", "Extras", "Season"],
+      "initial": 0,
+      "show": true
+    }
+  ]
+}

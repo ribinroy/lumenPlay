@@ -20,6 +20,7 @@ import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import com.ribin.lumenplay.core.jellyfin.JellyfinParser
 import com.ribin.lumenplay.core.library.HomeRowsBuilder
 import com.ribin.lumenplay.core.library.MergedTitle
+import com.ribin.lumenplay.core.library.SeasonTabs
 import com.ribin.lumenplay.core.library.SimilarTitles
 import com.ribin.lumenplay.core.library.TitleIdentity
 import com.ribin.lumenplay.core.library.TitleLogo
@@ -221,6 +222,17 @@ class SharedSpecCasesTest {
             check(fail, "order/${k.s("name")}", k["expect"], JsonArray(cards.map { JsonPrimitive(it.id) }))
             check(fail, "playing/${k.s("name")}", k["playing"], JsonPrimitive(row.playing))
             check(fail, "labels/${k.s("name")}", k["labels"], JsonArray(EpisodeShelf.seasonLabels(cards).map { JsonPrimitive(it) }))
+        }
+    }
+
+    @Test fun seasonTabs() = topic("season-tabs") { c, fail ->
+        c.list("tabs").forEach { k ->
+            val tabs = SeasonTabs.tabs(items(k.a("children")))
+            val n = k.s("name")
+            check(fail, "tabs/$n", k["expect"], JsonArray(tabs.map { JsonPrimitive(it.id) }))
+            check(fail, "labels/$n", k["labels"], JsonArray(tabs.map { JsonPrimitive(it.label) }))
+            check(fail, "initial/$n", k["initial"], JsonPrimitive(SeasonTabs.initial(tabs, item(k.o("item")))))
+            check(fail, "show/$n", k["show"], JsonPrimitive(SeasonTabs.show(tabs)))
         }
     }
 
@@ -506,6 +518,7 @@ class SharedSpecCasesTest {
             durationMs = o.l("durationMs"),
             plexGuid = o.s("plexGuid"),
             sortTitle = o.s("sortTitle"),
+            unwatchedCount = o.l("unwatched")?.toInt(),
         )
     }
 
@@ -540,7 +553,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites")
+        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "season-tabs")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),
