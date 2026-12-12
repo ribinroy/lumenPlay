@@ -144,6 +144,22 @@ export class PlexApi implements MediaServerApi {
     return list.filter((i) => i.type === "movie" || i.type === "show");
   }
 
+  /**
+   * The title's trailer (its `primaryExtraKey` extra, as Android PlexParser.trailerId), playable
+   * like a movie (type "other"); null = none.
+   */
+  async trailer(item: MediaItem): Promise<MediaItem | null> {
+    const o = await this.get<Record<string, unknown>>(`/library/metadata/${item.id}`);
+    const m = (((o.MediaContainer ?? {}) as Record<string, unknown>).Metadata ?? []) as Record<string, unknown>[];
+    const key = m[0] && typeof m[0].primaryExtraKey === "string" ? m[0].primaryExtraKey : "";
+    const id = key.slice(key.lastIndexOf("/") + 1);
+    if (!id) return null;
+    const x = await this.get<Record<string, unknown>>(`/library/metadata/${id}`);
+    const t = (((x.MediaContainer ?? {}) as Record<string, unknown>).Metadata ?? []) as Record<string, unknown>[];
+    const it = t[0] ? parseMetadata({ ...t[0], type: "movie" }, this.cfg) : null;
+    return it ? { ...it, type: "other" } : null;
+  }
+
   /** A show (or season): its first unwatched episode (else the first one). */
   async firstEpisode(show: MediaItem): Promise<MediaItem | null> {
     const eps = await this.episodes(show);

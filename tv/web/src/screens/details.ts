@@ -54,6 +54,8 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
   let item: MediaItem = versions[selected];
   let episodes: MediaItem[] = [];
   let playTarget: MediaItem | null = item.type === "show" ? null : item;
+  /** The selected copy's trailer (loaded after the page; null = none / not yet). */
+  let trailer: MediaItem | null = null;
   let alive = true;
 
   const backdrop = h("div", { class: "det-backdrop" });
@@ -215,6 +217,13 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
       const fromStart = revealButton("Play from start", RESTART_ICON, "start");
       handlers.set(fromStart, () => play(target, 0));
       row.appendChild(fromStart);
+    }
+    // the selected copy's trailer, once its server has named one (Android DetailsScreen Actions)
+    const tr = trailer;
+    if (tr) {
+      const b = button("Trailer", TRAILER_ICON, null, "trailer");
+      handlers.set(b, () => play(tr, 0));
+      row.appendChild(b);
     }
     addFavorite(row);
     addMore(row);
@@ -442,11 +451,13 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     rememberVersion(choiceKey, serverChoiceKey(versions[i]), app.demo);
     const keep = playTarget;
     item = versions[i];
+    trailer = null;
     // the same episode / movie on the other server
     playTarget = item.type === "show" ? (keep && keep.type === "episode" ? keep : null) : item;
     setBackdrop(item);
     render(`v${i}`);
     if (item.type === "show") void loadEpisodes();
+    void loadTrailer();
     app.topChanged(); // theme music: another server's copy
   }
 
@@ -497,6 +508,19 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
       if (item.type !== "show") playTarget = { ...item };
       render(moved && focus.element ? focus.element.getAttribute("data-role") : null);
     } catch { /* the row's data is enough */ }
+  }
+
+  /** The selected copy's trailer from its server (GETs; none / a failure = no button). */
+  async function loadTrailer(): Promise<void> {
+    const it = item;
+    if (app.demo || !inLibrary(it) || (it.type !== "movie" && it.type !== "show")) return;
+    const api = app.apis().find((a) => a.kind === it.kind);
+    if (!api) return;
+    let found: MediaItem | null = null;
+    try { found = await api.trailer(it); } catch { found = null; }
+    if (!alive || item !== it || !found) return;
+    trailer = found;
+    render(focus.element ? focus.element.getAttribute("data-role") : null);
   }
 
   function play(target: MediaItem, positionMs: number): void {
@@ -551,7 +575,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
   setBackdrop(item);
   render();
   // "More like this" last, once the page's own data is in: it never slows the page down
-  void Promise.all([loadDetails(), loadEpisodes()]).then(() => { if (alive) return loadSimilarRow(); });
+  void Promise.all([loadDetails(), loadEpisodes()]).then(() => { if (alive) return loadTrailer(); }).then(() => { if (alive) return loadSimilarRow(); });
   // may this user change matches? (once per session) — the More button appears when a server says yes
   void primeMatchCaps(app).then(() => {
     if (alive && !column.querySelector('[data-role="more"]') && canMatchTitle(app, merged())) render(focus.element ? focus.element.getAttribute("data-role") : null);
@@ -600,6 +624,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
 
 const PLAY_ICON = '<path d="M7 4.5V19.5L20 12Z" fill="currentColor"/>';
 const RESTART_ICON = '<path d="M6.2 6.7A8.5 8.5 0 1 1 3.6 12.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M3.5 4V9H8.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>';
+const TRAILER_ICON = '<rect x="3" y="5" width="18" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M10 9.2V14.8L14.6 12Z" fill="currentColor"/>';
 const MORE_ICON = '<circle cx="5" cy="12" r="2.2" fill="currentColor"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><circle cx="19" cy="12" r="2.2" fill="currentColor"/>';
 const CHECK_ICON = '<path d="M4.5 12.5L9 17L19.5 6.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>';
 
