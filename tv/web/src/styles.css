@@ -386,6 +386,9 @@ html.lite .amb-layer { will-change: auto; }
 .det-track-wrap { width: 1920px; overflow: hidden; }
 .det-track { display: flex; padding: 24px 96px 20px; will-change: transform; transition: transform .3s var(--spring-row-e); }
 .det-track > * + * { margin-left: 24px; }
+/* the episodes row: roomier (Android Episodes: 20 dp under the label, 18 dp apart) — a focused card scales up */
+.det-episodes .det-track { padding-top: 40px; }
+.det-episodes .det-track > * + * { margin-left: 36px; }
 .det-cast-track { padding: 20px 96px 12px; }
 .det-cast-track > * + * { margin-left: 20px; }
 /* "More like this" (DetailsScreen.Similar: 14 dp above, 14 / 16 dp around the cards for the 1.1× zoom) */

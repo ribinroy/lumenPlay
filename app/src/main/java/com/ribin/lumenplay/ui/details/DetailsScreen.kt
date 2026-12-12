@@ -426,7 +426,7 @@ private fun EpisodesSkeleton(modifier: Modifier) {
     Column(modifier) {
         SkeletonLine(110.dp, 7.dp, 13.dp, Modifier.padding(start = Grid.EdgeX))
         val h = episodeH()
-        SkeletonCardRow(7, h * (16f / 9f), h, 12.dp, Modifier.padding(start = Grid.EdgeX, top = 12.dp, bottom = 10.dp))
+        SkeletonCardRow(7, h * (16f / 9f), h, 18.dp, Modifier.padding(start = Grid.EdgeX, top = 20.dp, bottom = 10.dp))
     }
 }
 
@@ -701,8 +701,9 @@ private fun Episodes(
                 .focusProperties { enter = { if (current != null && ui.episodes.any { it.key == current.key }) currentReq else FocusRequester.Default } }
                 .focusGroup(),
             state = listState,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(start = Grid.EdgeX, end = Grid.EdgeX, top = 12.dp, bottom = 10.dp),
+            // roomier than the other rows: a focused card scales up 1.1× and the 12 dp felt cramped
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            contentPadding = PaddingValues(start = Grid.EdgeX, end = Grid.EdgeX, top = 20.dp, bottom = 10.dp),
         ) {
             items(ui.episodes, key = { it.key }) { e ->
                 PosterCard(

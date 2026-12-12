@@ -546,15 +546,13 @@ private fun RoundIcon(g: Glyph, number: String?, big: Boolean, onClick: () -> Un
     }
 }
 
-/** "Playing from Plex · Direct Play · 4K HEVC · HDR10" (the TV's tech line). */
+/** "[server mark] Direct Play · 4K HEVC · HDR10" (the TV's tech line: the server only as its mark). */
 @Composable
 private fun Tech(t: TechLine, kind: ServerKind) {
     val muted = LumenType.style(TvScale.sp(9.5f), FontWeight.SemiBold, Color(0xE6AEB6C4))
     Row(verticalAlignment = Alignment.CenterVertically) {
         ServerMark(kind, size = 11.dp)
-        Txt("  Playing from ", muted)
-        Txt(t.server, muted.copy(color = LumenColors.Text2, fontWeight = FontWeight.Bold))
-        Txt("  ·  ", muted)
+        Txt("  ", muted)
         val methodColor = when (t.method) {
             PlayMethod.DIRECT_PLAY -> LumenColors.On
             PlayMethod.DIRECT_STREAM -> LumenColors.Accent

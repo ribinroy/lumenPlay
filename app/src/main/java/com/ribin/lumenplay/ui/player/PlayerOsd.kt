@@ -176,24 +176,25 @@ fun BoxScope.Osd(f: OsdFrame, shown: () -> Float, rise: () -> Float, slot: Slot?
     Times(f, bottom)
 
 
-    // controls row: chips | transport (always centred) | tech — equal side zones, so long
-    // chip labels shorten instead of running into the transport
+    // controls row: sleep + tech | transport (always centred) | audio + subtitles — equal side
+    // zones, so long chip labels shorten instead of running into the transport. The remote's
+    // Left / Right walk them in this order (PlayerScreen, DemoTvPlayer: the row list).
     Row(
         Modifier.offset(x = TRACK_X.dp, y = CONTROLS_Y.dp).width(TRACK_W.dp).height(44.dp).then(bottom),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            f.audioLabel?.let { Chip(PlayerGlyph.AUDIO, it.first, it.second, slot == Slot.AUDIO, pressed == Slot.AUDIO) }
-            Chip(PlayerGlyph.SUBTITLES, f.subtitleLabel.first, f.subtitleLabel.second, slot == Slot.SUBS, pressed == Slot.SUBS)
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Chip(PlayerGlyph.MOON, if (f.sleepOn) f.sleepLabel else "Sleep", null, slot == Slot.SLEEP, pressed == Slot.SLEEP, accent = f.sleepOn)
+            f.tech?.let { Tech(it, f.kind, Modifier.weight(1f, fill = false)) }
         }
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundIcon(PlayerGlyph.SKIP_BACK, f.seekBackSec.toString(), big = false, focused = slot == Slot.BACK, pressed = pressed == Slot.BACK)
             RoundIcon(if (f.playing) PlayerGlyph.PAUSE else PlayerGlyph.PLAY, null, big = true, focused = slot == Slot.PLAY, pressed = pressed == Slot.PLAY)
             RoundIcon(PlayerGlyph.SKIP_FWD, f.seekFwdSec.toString(), big = false, focused = slot == Slot.FWD, pressed = pressed == Slot.FWD)
         }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-            f.tech?.let { Tech(it, f.kind, Modifier) }
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+            f.audioLabel?.let { Chip(PlayerGlyph.AUDIO, it.first, it.second, slot == Slot.AUDIO, pressed == Slot.AUDIO) }
+            Chip(PlayerGlyph.SUBTITLES, f.subtitleLabel.first, f.subtitleLabel.second, slot == Slot.SUBS, pressed == Slot.SUBS)
         }
     }
 }
@@ -405,15 +406,13 @@ private fun RoundIcon(glyph: PlayerGlyph, number: String?, big: Boolean, focused
     }
 }
 
-/** "Playing from Plex · Direct Play · 4K HEVC · HDR10". */
+/** "[server mark] Direct Play · 4K HEVC · HDR10": the server only as its mark (the top bar names it). */
 @Composable
 private fun Tech(t: TechLine, kind: ServerKind?, modifier: Modifier) {
-    val muted = LumenType.style(10.5.sp, FontWeight.SemiBold, Color(0xE6AEB6C4))
+    val muted = LumenType.style(9.sp, FontWeight.SemiBold, Color(0xE6AEB6C4))
     Row(modifier.height(30.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (kind != null) { ServerMark(kind, size = 10.dp); Box(Modifier.width(7.dp)) }
-        Txt("Playing from ", muted)
-        Txt(t.server, muted.copy(color = TextMain, fontWeight = FontWeight.Bold))
-        Txt("  ·  ", muted)
+        if (kind != null) { ServerMark(kind, size = 9.dp); Box(Modifier.width(6.dp)) }
+        else { Txt(t.server, muted.copy(color = TextMain, fontWeight = FontWeight.Bold)); Txt("  ·  ", muted) }
         val methodColor = when (t.method) {
             PlayMethod.DIRECT_PLAY -> LumenColors.On
             PlayMethod.DIRECT_STREAM -> LumenColors.Accent

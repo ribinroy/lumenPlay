@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.nav
 
+import com.ribin.lumenplay.ui.components.SilentNavSound
 import com.ribin.lumenplay.ui.components.rememberFavoritesUi
 import com.ribin.lumenplay.ui.components.LocalFavorites
 import com.ribin.lumenplay.LumenPlayApp
@@ -345,14 +346,15 @@ private fun AppNav(
                 // Details → Player: everything fades to black 180 ms (easeIn); no zoom
                 enterTransition = { fadeIn(tween(Motion.T_DIM, easing = Motion.EaseIn)) },
             ) { entry ->
+              // the player is silent: no nav chime while moving between the controls over the film
+              CompositionLocalProvider(LocalNavSound provides SilentNavSound) {
                 // debug demo mode has no media: the OSD + episode shelf over the title's art
                 if (DemoMode.active) {
                     DemoTvPlayer(
                         entry.arguments?.getString(Routes.ARG_SERVER).orEmpty(), entry.arguments?.getString(Routes.ARG_ID).orEmpty(),
                         onExit = { if (nav.previousBackStackEntry == null) activity?.finish() else nav.popBackStack() },
                     )
-                    return@composable
-                }
+                } else {
                 // a deep-linked player is the only entry: leaving it returns to LumenTV
                 PlayerScreen(
                     viewModel(),
@@ -364,6 +366,8 @@ private fun AppNav(
                         }
                     },
                 )
+                }
+              }
             }
         }
         }
