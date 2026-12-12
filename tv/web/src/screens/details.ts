@@ -665,7 +665,8 @@ function demoSeasons(item: MediaItem): MediaItem[] {
   return out;
 }
 
-function demoUsers() {
+/** The demo's signed-in servers (the header's avatars on Details and the person page). */
+export function demoUsers() {
   return [
     { kind: "plex" as const, baseUrl: "", token: "", machineId: "", serverName: "Home Server", userName: "Alex" },
     { kind: "jellyfin" as const, baseUrl: "", token: "", userId: "", serverId: "", serverName: "Media Room", userName: "Alex" },

@@ -17,13 +17,13 @@ import { lifeLine, loadPersonPage, roleLabel, todayIso, type PersonPage, type Pe
 import type { Action } from "../platform";
 import { personRoute } from "../routes";
 import type { PersonRef } from "../search";
-import { Ambient, DEFAULT_AMBIENT, headerLogo } from "../ui/chrome";
+import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus } from "../ui/chrome";
 import { h, serverGlyph } from "../ui/dom";
 import { Focus } from "../ui/focus";
 import { holdOk } from "../ui/hold";
 import { scrolledBy, webPointer } from "../ui/pointer";
 import { horizontal, wheelMove } from "../ui/wheel";
-import { detailsScreen } from "./details";
+import { demoUsers, detailsScreen } from "./details";
 import { card, cardArt, dominantColor } from "./home";
 import { playItem } from "./playItem";
 
@@ -49,8 +49,10 @@ export function personScreen(app: App, start: PersonRef, scale = 1): Screen {
   const cardH = PORT_H * scale;
   const cardW = Math.round(cardH * (2 / 3) * 10) / 10;
   const shownH = Math.round((cardH - 4) * 10) / 10;
-  // Home's row geometry: heading, gap, the cards and room under them (railRowPitch, ×2 px)
+  // Home's row geometry: heading, gap, the cards and room under them (railRowPitch, ×2 px);
+  // rows sit [ROW_GAP] further apart (Android: each row is pitch + 12 dp tall)
   const pitch = Math.round(60 + cardH * 0.05 + cardH + 36);
+  const ROW_GAP = 24;
 
   const face = h("div", { class: "pp-face" }, h("span", { text: start.name.charAt(0).toUpperCase() }));
   const marks = h("span", { class: "pp-marks" });
@@ -67,7 +69,9 @@ export function personScreen(app: App, start: PersonRef, scale = 1): Screen {
   const rowsEl = h("div", { class: "pp-rows" }, msg);
   const area = h("div", { class: "pp-area" }, rowsEl);
   const page = h("div", { class: "pp-page" }, head, area);
-  const el = h("div", { class: "screen home person-screen" }, ambient.el, headerLogo(), page);
+  // the header's servers / clock / Wi-Fi, as on Android (and Details)
+  const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
+  const el = h("div", { class: "screen home person-screen" }, ambient.el, headerLogo(), status.el, page);
   const focus = new Focus(el, (f, fromPointer) => onFocus(f, fromPointer));
   let rows: RowView[] = [];
   let active = 0;
@@ -106,7 +110,7 @@ export function personScreen(app: App, start: PersonRef, scale = 1): Screen {
     const lists: Array<[string, string, MediaItem[]]> = [["movies", "Movies", p.movies], ["shows", "Shows", p.shows]];
     rows = lists.filter((x) => x[2].length).map(([key, title, titles], r) => {
       const track = h("div", { class: "track", style: `top:${(60 + cardH * 0.05).toFixed(1)}px;height:${shownH}px` });
-      const rowEl = h("div", { class: "row", style: `top:${r * pitch}px;height:${pitch}px` },
+      const rowEl = h("div", { class: "row", style: `top:${r * (pitch + ROW_GAP)}px;height:${pitch}px` },
         h("div", { class: "row-head" }, h("b", { text: title }), h("span", { text: String(titles.length) })), track);
       const cards = titles.map((t, i) => {
         const c = card(t, `person-${key}`, false, cardW, shownH, Math.min(i, 6) * 60);
@@ -117,7 +121,7 @@ export function personScreen(app: App, start: PersonRef, scale = 1): Screen {
       return { key, titles, el: rowEl, track, cards, index: -1, scrollX: 0 };
     });
     // the rails start under the block, however tall the biography made it (TV layout)
-    if (!(BROWSER_BUILD && isMobile()) && head.offsetHeight) area.style.top = `${Math.max(432, head.offsetTop + head.offsetHeight + 36)}px`;
+    if (!(BROWSER_BUILD && isMobile()) && head.offsetHeight) area.style.top = `${Math.max(432, head.offsetTop + head.offsetHeight + 28)}px`; // Android: 14 dp
     if (!rows.length) { msg.textContent = `No titles with ${start.name} on your servers`; return; }
     if (msg.parentNode) msg.parentNode.removeChild(msg);
     setActive(0);
@@ -203,6 +207,7 @@ export function personScreen(app: App, start: PersonRef, scale = 1): Screen {
       alive = false;
       holdOk.cancel();
       ambient.destroy();
+      status.destroy();
       if (colorTimer) clearTimeout(colorTimer);
     },
   };
