@@ -8,6 +8,7 @@
 import type { ServerKind } from "./model";
 import type { Settings } from "./store";
 import { BROWSER_BUILD } from "./buildTarget";
+import { WEATHER_LOCATION } from "./weather";
 import { initialSubtitleTrack, pickAudioTrack, restoreSubtitle, type SavedChoice, type SubtitleChoice, type SubtitleMode } from "./trackPicker";
 
 export interface Choice { id: string; label: string }
@@ -233,6 +234,8 @@ export const ACTION_DIAGNOSTICS = "action.diagnostics";
 export const ACTION_OPENSUBTITLES_KEY = "action.opensubtitles_key";
 export const ACTION_OPENSUBTITLES_LOGIN = "action.opensubtitles_login";
 export const ACTION_OPENSUBTITLES_REMOVE = "action.opensubtitles_remove";
+/** Settings → Display: where the screensaver's weather is for (stored by weather.ts, not a Pref). */
+export const ACTION_WEATHER_LOCATION = "action.weather_location";
 const PROFILES_HEADER = "profiles";
 /**
  * Shown only with more than one profile (SettingsCatalog.PROFILE_ITEMS): the feature is
@@ -309,6 +312,7 @@ export const CATALOG: Record<string, Item[]> = {
     st(P.SHOW_CLOCK, "Clock"),
     st(P.CLOCK, "Clock format", undefined, (s) => getBool(s, P.SHOW_CLOCK)),
     st(P.SCREENSAVER, "Screensaver", "Backdrops from your libraries with the clock when Home sits idle. Never during playback."),
+    { type: "action", id: ACTION_WEATHER_LOCATION, title: WEATHER_LOCATION.title, summary: WEATHER_LOCATION.summary },
   ],
   home: [
     hd("nextup", "Up Next"),

@@ -21,7 +21,7 @@ import { KIND_LABEL, type ServerKind } from "../model";
 import { platform, type Action } from "../platform";
 import {
   ACTION_DIAGNOSTICS, ACTION_OPENSUBTITLES_KEY, ACTION_OPENSUBTITLES_LOGIN, ACTION_OPENSUBTITLES_REMOVE,
-  ACTION_RESET_HOME_ROWS, ACTION_RESET_SETTINGS, CATALOG, LANGUAGES, P, PROFILE_ITEMS,
+  ACTION_RESET_HOME_ROWS, ACTION_RESET_SETTINGS, ACTION_WEATHER_LOCATION, CATALOG, LANGUAGES, P, PROFILE_ITEMS,
   cardLookOf, get, getBool, getStr, isLanUrl, labelOf, resetSettings, setCardLook, setClockFormat, withPref, type Item, type Pref,
 } from "../prefs";
 import { checkServer, type Health } from "../serverHealth";
@@ -36,6 +36,8 @@ import { holdOk } from "../ui/hold";
 import { focusableAt, scrolledBy } from "../ui/pointer";
 import { wheelMove } from "../ui/wheel";
 import { fieldsSheet, glassRow, optionSheet, pillButton, sideSheet, type Sheet } from "../ui/sheet";
+import { savedPlace, setSavedPlace, weatherLocationValue } from "../weather";
+import { weatherLocationSheet } from "../ui/weatherSheet";
 import { builtInKey, OpenSubtitlesClient, openSubtitlesKey, type OsAccount } from "../opensubtitles";
 import { welcomeScreen } from "./onboarding";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
@@ -317,6 +319,8 @@ export function settingsScreen(app: App, initial?: string): Screen {
         body.appendChild(r);
         continue;
       }
+      // the screensaver's weather: mobile mode has no screensaver (Android: PhoneSettingsRules)
+      if (it.type === "action" && it.id === ACTION_WEATHER_LOCATION && BROWSER_BUILD && isMobile()) continue;
       if (it.type === "action") { body.appendChild(actionRow(it)); continue; }
       // mobile mode sizes its cards itself (styles/mobile): Card size has nothing to change there
       if (BROWSER_BUILD && it.pref.key === P.CARD_SIZE.key && isMobile()) continue;
@@ -362,6 +366,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
     else if (isArmed) r.appendChild(badge("Confirm", "danger"));
     else if (it.id === ACTION_OPENSUBTITLES_KEY) r.appendChild(valuePill(hasOwn ? "Your key" : builtInKey() ? "Built in" : "Not set", true, true, !hasOwn && !builtInKey()));
     else if (it.id === ACTION_OPENSUBTITLES_LOGIN) r.appendChild(valuePill(signedIn ? os.username ?? "" : os.username ? "Sign in again" : "Not signed in", true, true, !signedIn));
+    else if (it.id === ACTION_WEATHER_LOCATION) r.appendChild(valuePill(weatherLocationValue(savedPlace())));
     else r.appendChild(valuePill(it.id === ACTION_DIAGNOSTICS ? "Open" : "Run", it.id === ACTION_DIAGNOSTICS));
     handlers.set(r, () => {
       if (confirm && armed !== id) { arm(id, () => render(0, focus.element ? focus.element.getAttribute("data-row") : id, true)); render(0, id, true); return; }
@@ -371,6 +376,9 @@ export function settingsScreen(app: App, initial?: string): Screen {
       else if (it.id === ACTION_DIAGNOSTICS) openDiagnostics(id);
       else if (it.id === ACTION_OPENSUBTITLES_REMOVE) { save({ ...settings(), osAccount: undefined }); note(id, "Removed"); }
       else if (it.id === ACTION_OPENSUBTITLES_KEY || it.id === ACTION_OPENSUBTITLES_LOGIN) openOsAccount(it.id, id);
+      else if (it.id === ACTION_WEATHER_LOCATION) {
+        sheet = weatherLocationSheet(el, { saved: savedPlace(), pick: (p) => { setSavedPlace(p); render(0, id, true); }, onClose: back(id) });
+      }
     });
     return r;
   }
