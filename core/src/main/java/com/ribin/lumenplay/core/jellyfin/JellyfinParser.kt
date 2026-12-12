@@ -16,6 +16,7 @@ import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.core.util.Js
 import com.ribin.lumenplay.core.util.arr
 import com.ribin.lumenplay.core.library.PersonRef
+import com.ribin.lumenplay.core.library.TitleLogo
 import com.ribin.lumenplay.core.util.bool
 import com.ribin.lumenplay.core.util.double
 import com.ribin.lumenplay.core.util.int
@@ -114,6 +115,7 @@ object JellyfinParser {
             poster = if (isEpisode) (seriesPrimary ?: ownPrimary) else ownPrimary,
             backdrop = backdrop,
             still = if (isEpisode) ownPrimary else null,
+            logo = TitleLogo.jellyfin(o),
             seriesTitle = if (isEpisode || type == MediaType.SEASON) o.str("SeriesName") else null,
             seriesId = if (isEpisode || type == MediaType.SEASON) o.str("SeriesId") else null,
             seasonNumber = when (type) {

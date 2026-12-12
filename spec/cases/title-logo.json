@@ -1,0 +1,44 @@
+{
+  "topic": "title-logo",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/library/TitleLogo.kt (jellyfin, plex, pick, fit)",
+  "about": "The logo shown in place of a title's name (Home details block, Details). jellyfin: a BaseItemDto -> {path, tag} of /Items/{id}/Images/Logo, or null. Movies / series / box sets use their own ImageTags.Logo; episodes and seasons show the series' name, so they use the series' logo (ParentLogoItemId + ParentLogoImageTag; SeriesId when ParentLogoItemId is missing), never their own. plex: a Metadata object -> {path} of the Image array's clearLogo entry, or null. pick: the copies of one merged title (primary first; hasLogo marks a copy with a logo) -> index of the copy whose logo is shown, or null. fit: an image's size fitted into a box keeping its aspect -> [w, h] ([0, 0] when a size is unknown).",
+  "jellyfin": [
+    {"name": "movie with its own logo", "input": {"Id": "m1", "Type": "Movie", "ImageTags": {"Primary": "p1", "Logo": "l1"}}, "expect": {"path": "/Items/m1/Images/Logo", "tag": "l1"}},
+    {"name": "series with its own logo", "input": {"Id": "s1", "Type": "Series", "ImageTags": {"Logo": "ls"}}, "expect": {"path": "/Items/s1/Images/Logo", "tag": "ls"}},
+    {"name": "box set with its own logo", "input": {"Id": "b1", "Type": "BoxSet", "ImageTags": {"Logo": "lb"}}, "expect": {"path": "/Items/b1/Images/Logo", "tag": "lb"}},
+    {"name": "movie without a logo", "input": {"Id": "m2", "Type": "Movie", "ImageTags": {"Primary": "p2"}}, "expect": null},
+    {"name": "movie with no ImageTags at all", "input": {"Id": "m3", "Type": "Movie"}, "expect": null},
+    {"name": "a movie ignores an inherited parent logo (that would be a folder's)", "input": {"Id": "m4", "Type": "Movie", "ParentLogoItemId": "lib", "ParentLogoImageTag": "lf"}, "expect": null},
+    {"name": "blank logo tag is no logo", "input": {"Id": "m5", "Type": "Movie", "ImageTags": {"Logo": ""}}, "expect": null},
+    {"name": "episode takes the series logo", "input": {"Id": "e1", "Type": "Episode", "SeriesId": "s1", "ParentLogoItemId": "s1", "ParentLogoImageTag": "ls"}, "expect": {"path": "/Items/s1/Images/Logo", "tag": "ls"}},
+    {"name": "episode: ParentLogoItemId wins over SeriesId", "input": {"Id": "e2", "Type": "Episode", "SeriesId": "s1", "ParentLogoItemId": "s9", "ParentLogoImageTag": "lx"}, "expect": {"path": "/Items/s9/Images/Logo", "tag": "lx"}},
+    {"name": "episode: SeriesId when ParentLogoItemId is missing", "input": {"Id": "e3", "Type": "Episode", "SeriesId": "s1", "ParentLogoImageTag": "ls"}, "expect": {"path": "/Items/s1/Images/Logo", "tag": "ls"}},
+    {"name": "episode never shows its own logo (the name shown is the series')", "input": {"Id": "e4", "Type": "Episode", "SeriesId": "s1", "ImageTags": {"Logo": "own"}}, "expect": null},
+    {"name": "episode without any logo tag", "input": {"Id": "e5", "Type": "Episode", "SeriesId": "s1", "ParentLogoItemId": "s1"}, "expect": null},
+    {"name": "season takes the series logo", "input": {"Id": "se1", "Type": "Season", "SeriesId": "s1", "ParentLogoItemId": "s1", "ParentLogoImageTag": "ls"}, "expect": {"path": "/Items/s1/Images/Logo", "tag": "ls"}},
+    {"name": "no Id, no logo", "input": {"Type": "Movie", "ImageTags": {"Logo": "l1"}}, "expect": null}
+  ],
+  "plex": [
+    {"name": "clearLogo from the Image array", "input": {"ratingKey": "10", "type": "movie", "Image": [{"type": "coverPoster", "url": "/library/metadata/10/thumb/1"}, {"type": "background", "url": "/library/metadata/10/art/1"}, {"type": "clearLogo", "url": "/library/metadata/10/clearLogo/1700000000"}]}, "expect": {"path": "/library/metadata/10/clearLogo/1700000000"}},
+    {"name": "no clearLogo entry", "input": {"ratingKey": "11", "type": "movie", "Image": [{"type": "coverPoster", "url": "/library/metadata/11/thumb/1"}]}, "expect": null},
+    {"name": "no Image array (older servers)", "input": {"ratingKey": "12", "type": "movie", "thumb": "/library/metadata/12/thumb/1"}, "expect": null},
+    {"name": "clearLogo without a url", "input": {"ratingKey": "13", "type": "movie", "Image": [{"type": "clearLogo"}]}, "expect": null},
+    {"name": "episode: the show's clearLogo it carries", "input": {"ratingKey": "101", "type": "episode", "grandparentRatingKey": "100", "Image": [{"type": "snapshot", "url": "/library/metadata/101/thumb/1"}, {"type": "clearLogo", "url": "/library/metadata/100/clearLogo/1700000001"}]}, "expect": {"path": "/library/metadata/100/clearLogo/1700000001"}},
+    {"name": "the first clearLogo wins", "input": {"ratingKey": "14", "type": "show", "Image": [{"type": "clearLogo", "url": "/a"}, {"type": "clearLogo", "url": "/b"}]}, "expect": {"path": "/a"}}
+  ],
+  "pick": [
+    {"name": "the primary's logo", "versions": [{"hasLogo": true}, {"hasLogo": true}], "expect": 0},
+    {"name": "the other copy's logo when the primary has none", "versions": [{"hasLogo": false}, {"hasLogo": true}], "expect": 1},
+    {"name": "first copy with a logo, in version order", "versions": [{"hasLogo": false}, {"hasLogo": false}, {"hasLogo": true}, {"hasLogo": true}], "expect": 2},
+    {"name": "no copy has a logo", "versions": [{"hasLogo": false}, {"hasLogo": false}], "expect": null},
+    {"name": "a single copy without one", "versions": [{"hasLogo": false}], "expect": null}
+  ],
+  "fit": [
+    {"name": "wide logo: width-limited", "image": [1000, 200], "box": [600, 70], "expect": [350, 70]},
+    {"name": "very wide logo: hits the width", "image": [2000, 100], "box": [600, 70], "expect": [600, 30]},
+    {"name": "tall logo: height-limited", "image": [300, 300], "box": [600, 70], "expect": [70, 70]},
+    {"name": "small logo grows to the box", "image": [100, 20], "box": [600, 70], "expect": [350, 70]},
+    {"name": "unknown size", "image": [0, 200], "box": [600, 70], "expect": [0, 0]},
+    {"name": "never collapses to zero", "image": [5000, 1], "box": [600, 70], "expect": [600, 1]}
+  ]
+}

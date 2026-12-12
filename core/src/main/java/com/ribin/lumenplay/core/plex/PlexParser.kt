@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.core.plex
 
+import com.ribin.lumenplay.core.library.TitleLogo
 import com.ribin.lumenplay.core.model.Artwork
 import com.ribin.lumenplay.core.model.ExternalIds
 import com.ribin.lumenplay.core.model.Library
@@ -123,6 +124,7 @@ object PlexParser {
                 else thumb,
             backdrop = (o.str("art") ?: o.str("grandparentArt"))?.let(::Artwork),
             still = if (isEpisode) thumb else null,
+            logo = TitleLogo.plex(o),
             seriesTitle = when (type) {
                 MediaType.EPISODE -> o.str("grandparentTitle")
                 MediaType.SEASON -> o.str("parentTitle")

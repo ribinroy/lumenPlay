@@ -22,8 +22,18 @@ object ArtworkUrls {
         is JellyfinSession -> jellyfin(session, art, width, height)
     }
 
-    /** Plex photo transcoder: a right-sized JPEG instead of the full-resolution original. */
-    fun plex(session: PlexSession, art: Artwork, width: Int, height: Int): ImageRequest? {
+    /**
+     * A title logo (transparent art): like [request], but Plex's transcoder is asked for a PNG
+     * (its default JPEG would flatten the transparency onto black). Jellyfin / Emby keep the
+     * logo's own alpha (PNG / WebP) already.
+     */
+    fun logo(session: ServerSession, art: Artwork, width: Int, height: Int): ImageRequest? = when (session) {
+        is PlexSession -> plex(session, art, width, height, png = true)
+        is JellyfinSession -> jellyfin(session, art, width, height)
+    }
+
+    /** Plex photo transcoder: a right-sized JPEG (or [png]) instead of the full-resolution original. */
+    fun plex(session: PlexSession, art: Artwork, width: Int, height: Int, png: Boolean = false): ImageRequest? {
         val server = session.baseUrl.trimUrl().toHttpUrlOrNull() ?: return null
         val original = server.resolve(art.path)?.let { stripTokens(it) } ?: return null
         if (original.host != server.host || original.port != server.port) return null
@@ -33,6 +43,7 @@ object ArtworkUrls {
             .addQueryParameter("height", height.toString())
             .addQueryParameter("minSize", "1")
             .addQueryParameter("upscale", "0")
+            .apply { if (png) addQueryParameter("format", "png") }
             .addQueryParameter("url", original.encodedPath + (original.encodedQuery?.let { "?$it" } ?: ""))
             .build()
         return ImageRequest(url.toString(), mapOf("X-Plex-Token" to session.token))
