@@ -41,7 +41,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -97,6 +100,12 @@ fun netStatus(ctx: Context): NetStatus {
 
 /** Who is signed in where, for the header chips. */
 data class HeaderUser(val server: Server, val user: SignedInUser?)
+
+/**
+ * Servers found unreachable ("kind:id", see ServerHealth): their header avatar dims with a
+ * crossed mark, so it's clear why their titles left the listings. Provided by the roots.
+ */
+val LocalOfflineServers = compositionLocalOf<Set<String>> { emptySet() }
 
 /**
  * "Who's watching?" from the header: provided by the root only when there is more than one
@@ -217,7 +226,20 @@ private fun UserChip(u: HeaderUser) {
         u.user?.avatarUrl?.let { resolver.public(ctx, it, px) }
             ?: u.user?.avatar?.let { resolver.coil(ctx, u.server, it, px, px) }
     }
-    Box(Modifier.size(20.dp)) {
+    // an unreachable server: the chip dims and a slash crosses it (its titles left the listings)
+    val offline = "${u.server.kind}:${u.server.id}" in LocalOfflineServers.current
+    Box(
+        Modifier.size(20.dp)
+            .semantics { if (offline) stateDescription = "offline" }
+            .drawWithContent {
+                drawContent()
+                if (offline) drawLine(
+                    Color(0xFFE8EEF8), start = Offset(size.width * 0.1f, size.height * 0.9f), end = Offset(size.width * 0.9f, size.height * 0.1f),
+                    strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round,
+                )
+            }
+            .graphicsLayer { alpha = if (offline) 0.45f else 1f },
+    ) {
         Box(
             Modifier.size(20.dp).border(1.5.dp, LumenColors.Bg, CircleShape).padding(0.5.dp).clip(CircleShape).background(bg),
             contentAlignment = Alignment.Center,

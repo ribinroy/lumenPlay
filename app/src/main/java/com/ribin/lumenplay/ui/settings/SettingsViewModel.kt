@@ -154,9 +154,11 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             }
             // every saved server, whatever its kind: its library source answers "reachable + how many"
             _health.value = s.configs.associate { it.kind to ServerHealth(checking = true) }
-            val checks = graph.sources(s).map { src ->
+            // (offline ones too: this is where the user checks them; an answer brings one back)
+            val checks = graph.allSources(s).map { src ->
                 async {
                     val libs = withTimeoutOrNull(8_000) { src.libraries().getOrNull() }
+                    if (libs != null) graph.serverHealth.reachable(src.server)
                     src.server.kind to ServerHealth(checking = false, reachable = libs != null, libraries = libs?.size)
                 }
             }

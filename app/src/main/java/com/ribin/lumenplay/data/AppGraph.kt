@@ -25,8 +25,12 @@ import com.ribin.lumenplay.data.demo.DemoMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import com.ribin.lumenplay.core.library.ServerHealth
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -42,7 +46,9 @@ class AppGraph(context: Context) {
     /** The active "Who's watching?" profile (scopes Home rows + resume memory); see [profiles]. */
     val profileId = MutableStateFlow(Profile.OWNER)
     val homeRowsStore = HomeRowsStore(app, profileId)
-    val homeRepository = HomeRepository()
+    /** Servers found unreachable: their titles leave every listing until they answer again. */
+    val serverHealth = ServerHealth()
+    val homeRepository = HomeRepository(health = serverHealth)
     val homeCache = HomeCache(app)
 
     /** All user preferences (one DataStore, optimistic writes); Settings edits it. */
@@ -57,6 +63,25 @@ class AppGraph(context: Context) {
     val profiles = ProfileManager(app, this, appScope)
 
     init {
+        // while a server is offline: ask it every [PROBE_MS] whether it is back (Home's own
+        // reloads find out too); back → its titles return to every listing
+        appScope.launch {
+            serverHealth.offline.collectLatest { off ->
+                if (off.isEmpty() || DemoMode.active) return@collectLatest
+                while (true) {
+                    delay(PROBE_MS)
+                    val servers = runCatching { serverStore.read() }.getOrNull() ?: continue
+                    serverHealth.retain(servers.sessions.map { it.server })
+                    runCatching { allSources(servers) }.getOrDefault(emptyList())
+                        .filter { serverHealth.isOffline(it.server) }
+                        .forEach { src ->
+                            val r = withTimeoutOrNull(PROBE_TIMEOUT_MS) { src.libraries() }
+                            if (r?.getOrNull() != null) serverHealth.reachable(src.server)
+                            else serverHealth.failed(src.server, r?.exceptionOrNull())
+                        }
+                }
+            }
+        }
         // Settings → the app-wide UI flags (lightweight mode, nav chime), applied live.
         appScope.launch {
             settingsStore.state.collect { s ->
@@ -131,8 +156,19 @@ class AppGraph(context: Context) {
         (PlexClient(id) to JellyfinClient(id)).also { clients = it }
     }
 
-    /** One read-only browse source per configured server. */
+    /**
+     * One read-only browse source per configured server that is reachable: an offline server
+     * (see [serverHealth]) is left out, as if it weren't connected. [allSources] keeps it (Home's
+     * load and the recovery probe, which find out when it is back; Settings' checks).
+     */
     suspend fun sources(servers: StoredServers): List<LibrarySource> {
+        val all = allSources(servers)
+        val offline = serverHealth.offline.value
+        return if (offline.isEmpty()) all else all.filter { ServerHealth.key(it.server) !in offline }
+    }
+
+    /** One read-only browse source per configured server, reachable or not. */
+    suspend fun allSources(servers: StoredServers): List<LibrarySource> {
         if (DemoMode.active) return DemoMode.sources(servers)
         val (plex, jf) = clients()
         val home = settingsStore.state.value.home
@@ -146,5 +182,11 @@ class AppGraph(context: Context) {
                 else -> librarySourceFor(c.toSession(), servers.capabilitiesOf(c), plex, jf, nextUp)
             }
         }
+    }
+
+    private companion object {
+        /** How often an offline server is asked whether it is back. */
+        const val PROBE_MS = 30_000L
+        const val PROBE_TIMEOUT_MS = 10_000L
     }
 }

@@ -15,6 +15,7 @@ import com.ribin.lumenplay.core.delete.DeleteEdit
 import com.ribin.lumenplay.data.MatchChange
 import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.core.library.MergedTitle
+import com.ribin.lumenplay.core.library.ServerHealth
 import com.ribin.lumenplay.core.library.SimilarRepository
 import com.ribin.lumenplay.core.library.SimilarTitles
 import com.ribin.lumenplay.core.library.TitleIdentity
@@ -122,7 +123,8 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
         val known = graph.snapshot.value?.find("$serverKey:$itemId") ?: TitleIndex.find("$serverKey:$itemId")
         known?.let { t ->
             val opened = t.versions.firstOrNull { "${it.server.kind}:${it.server.id}" == serverKey && it.id == itemId } ?: t.primary
-            val versions = listOf(opened) + t.versions.filter { v -> v.key != opened.key }
+            // (copies on an offline server aren't offered: as if it weren't connected)
+            val versions = listOf(opened) + ServerHealth.onlineVersions(t.versions.filter { v -> v.key != opened.key }, graph.serverHealth.offline.value)
             _state.update { it.copy(versions = versions, selected = defaultIndex(versions)) }
         }
         viewModelScope.launch { load() }
@@ -211,6 +213,7 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
         _state.update { it.copy(versions = listOf(primary) + it.versions.drop(1), writable = writable) }
 
         val all = graph.homeRepository.versionsOf(primary, merged, sources)
+            .let { v -> v.take(1) + ServerHealth.onlineVersions(v.drop(1), graph.serverHealth.offline.value) }
         // full metadata for the other versions too (resolution / size for the picker)
         val others = all.drop(1).map { v ->
             viewModelScope.async {

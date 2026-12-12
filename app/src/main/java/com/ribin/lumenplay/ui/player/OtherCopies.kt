@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.player
 
+import com.ribin.lumenplay.core.library.ServerHealth
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.ServerSession
 import com.ribin.lumenplay.core.playback.PlaybackItem
@@ -26,7 +27,8 @@ class OtherCopies(private val graph: AppGraph) {
         val cur = current ?: known?.versions?.firstOrNull { it.key == key } ?: return null
         val sources = graph.sources(graph.serverStore.read())
         val versions = withContext(Dispatchers.IO) { graph.homeRepository.versionsOf(cur, known, sources) }
-        return ServerFallback.pick(cur, versions, triedServers)
+        // never fall back to a copy on an offline server
+        return ServerFallback.pick(cur, ServerHealth.onlineVersions(versions, graph.serverHealth.offline.value), triedServers)
     }
 
     /**
@@ -42,6 +44,7 @@ class OtherCopies(private val graph: AppGraph) {
         val servers = graph.serverStore.read()
         val sources = graph.sources(servers)
         val versions = runCatching { withContext(Dispatchers.IO) { graph.homeRepository.versionsOf(cur, known, sources) } }.getOrNull().orEmpty()
+            .let { ServerHealth.onlineVersions(it, graph.serverHealth.offline.value) }
         for (v in versions) {
             if (v.server == s.server) continue
             val s2 = servers.sessions.firstOrNull { it.server == v.server } ?: continue

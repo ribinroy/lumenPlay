@@ -10,6 +10,7 @@ import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.library.HomeRowKeys
 import com.ribin.lumenplay.core.library.HomeRowsConfig
 import com.ribin.lumenplay.core.library.HomeSnapshot
+import com.ribin.lumenplay.core.library.ServerHealth
 import com.ribin.lumenplay.core.delete.DeleteEdit
 import com.ribin.lumenplay.core.library.WatchedEdit
 import com.ribin.lumenplay.core.model.MediaItem
@@ -118,7 +119,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             // (local resume memory may hold titles of a hidden server: they're filtered out too)
             // "Watched on any server counts as watched": then drop / mark what any copy has watched
-            combine(raw, graph.resume.book, shown, graph.watchedLookup.found, watchedAnywhere) { r, b, sh, found, anywhere ->
+            // (an offline server counts as not connected: its titles leave the rows, cached ones too)
+            val online = combine(shown, graph.serverHealth.offline) { sh, off -> sh?.let { ServerHealth.online(it, off) } }
+            combine(raw, graph.resume.book, online, graph.watchedLookup.found, watchedAnywhere) { r, b, sh, found, anywhere ->
                 // (copies deleted this session stay out, even while a server's listing lags behind)
                 r.snap?.let { HomeView.compose(graph.mediaDeletes.hide(it), b, config, anywhere, found, sh) } to r.pending
             }
@@ -162,6 +165,15 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
         // a match fixed (Identify / Refresh / Unmatch): the copies may merge or split now
         viewModelScope.launch { graph.matchFixes.changes.collect { load() } }
+        // an offline server is back (the probe or Settings found it): its rows load again
+        viewModelScope.launch {
+            var before = graph.serverHealth.offline.value
+            graph.serverHealth.offline.collect { now ->
+                val back = before.any { it !in now }
+                before = now
+                if (back) load()
+            }
+        }
         // copies deleted (Delete…): their cards go at once, then the rows reload (a row refills)
         viewModelScope.launch {
             graph.mediaDeletes.changes.collect { d ->
@@ -202,7 +214,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         loadJob = viewModelScope.launch {
             _state.update { it.copy(loading = true) }
             val t0 = SystemClock.elapsedRealtime()
-            val sources = graph.sources(s)
+            // every server, offline ones included: this load is how one is found offline / back
+            // (its titles are filtered out where Home composes them, see [shown])
+            val sources = graph.allSources(s)
             val resolver = ArtworkResolver(s.sessions.associateBy { ArtworkResolver.keyOf(it.server) })
             // what is on screen now (cache / last load) stays until each row's refresh lands
             // (rows of an interrupted load count; its placeholders don't)
