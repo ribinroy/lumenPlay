@@ -1,5 +1,9 @@
 package com.ribin.lumenplay.ui.search
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import com.ribin.lumenplay.ui.components.LocalFavorites
 import com.ribin.lumenplay.ui.delete.DeleteSheets
 import com.ribin.lumenplay.ui.delete.rememberDelete
@@ -115,10 +119,14 @@ import com.ribin.lumenplay.ui.components.refocusEachFrame
 import com.ribin.lumenplay.ui.theme.TextShadowTitle
 import kotlinx.coroutines.delay
 
-// Left panel (x = 48): query line · 6 × 6 keyboard · actions · recent searches.
+// Left panel (x = 48): query line · recent searches (chips) · 6 × 6 keyboard · actions.
 // Results (x ≥ 282): Home-style stack of left-anchored rows, anchored at y = 66.
 private val QUERY_Y = 58.dp
 private val KB_Y = 104.dp
+/** Recent-search chips sit where the keyboard starts without them; the keyboard moves down a row. */
+private val RECENT_Y = KB_Y
+private val RECENT_H = 24.dp
+private val KB_Y_RECENTS = KB_Y + RECENT_H + 12.dp
 private val RESULTS_X = 282.dp
 private val RESULTS_TOP = 52.dp
 private val ROW_ANCHOR = 14.dp
@@ -173,6 +181,10 @@ fun SearchScreen(
     fun kbReq(t: KbTarget) = kbReqs.getOrPut(t) { FocusRequester() }
     val fieldFocus = remember { FocusRequester() }
     var lastKb by remember { mutableStateOf<KbTarget>(restoreKb(vm.lastKey)) }
+    // Up from the keyboard's top row returns to the chip focused last; Down from a chip to the
+    // top-row key it was left from
+    var lastRecent by remember { mutableIntStateOf(0) }
+    var lastTopCol by remember { mutableIntStateOf(0) }
     var kbHasFocus by remember { mutableStateOf(false) }
     var resultsHaveFocus by remember { mutableStateOf(false) }
     var imeActive by remember { mutableStateOf(false) }
@@ -228,7 +240,11 @@ fun SearchScreen(
         ambientAt = SystemClock.uptimeMillis()
     }
 
-    fun focusKb(t: KbTarget = lastKb) { runCatching { kbReq(t).requestFocus() } }
+    fun focusKb(t: KbTarget = lastKb) {
+        // a recent that no longer exists (list shrank) → the first key
+        val ok = t !is KbTarget.Recent || t.index < ui.recent.take(MAX_RECENT).size
+        runCatching { kbReq(if (ok) t else KbTarget.Char(0)).requestFocus() }
+    }
     fun moveToRow(target: Int): Boolean {
         val row = rows.getOrNull(target) ?: return false
         sound.play()
@@ -239,11 +255,14 @@ fun SearchScreen(
         return moveToRow(activeRow.coerceIn(0, rows.lastIndex))
     }
 
-    // initial focus: back from Details → the card / key we left; otherwise the keyboard
+    // initial focus: back from Details → the card / key we left; nothing typed yet with recent
+    // searches → the first recent chip (one press re-runs it); otherwise the keyboard
     LaunchedEffect(Unit) {
+        val toRecent = !vm.hasFocused && ui.query.isEmpty() && ui.recent.isNotEmpty()
         refocusEachFrame(20, { kbHasFocus || resultsHaveFocus }) {
             if (vm.hasFocused && restoreKey != null && rows.isNotEmpty()) rowReq(rows[activeRow].key).requestFocus()
-            else kbReq(lastKb).requestFocus()
+            else if (toRecent) kbReq(KbTarget.Recent(0)).requestFocus()
+            else focusKb(lastKb)
         }
     }
     // the focused result disappeared (new query, empty person) -> back to the keyboard
@@ -269,7 +288,11 @@ fun SearchScreen(
                 val c = from.index % KB_COLS
                 val lastRow = (KB_CHARS.size - 1) / KB_COLS
                 when {
-                    up -> if (r == 0) { sound.play(); runCatching { navFocus.requestFocus() }; return true } else KbTarget.Char(from.index - KB_COLS)
+                    up -> when {
+                        r > 0 -> KbTarget.Char(from.index - KB_COLS)
+                        recent.isNotEmpty() -> { lastTopCol = c; KbTarget.Recent(lastRecent.coerceIn(0, recent.lastIndex)) }
+                        else -> { sound.play(); runCatching { navFocus.requestFocus() }; return true }
+                    }
                     down -> if (r < lastRow) KbTarget.Char(from.index + KB_COLS) else when (c) { 0, 1 -> KbTarget.Space; 2, 3 -> KbTarget.Delete; else -> KbTarget.Clear }
                     left -> if (c == 0) null else KbTarget.Char(from.index - 1)
                     else -> if (c == KB_COLS - 1) { toResults(); return true } else KbTarget.Char(from.index + 1)
@@ -278,18 +301,19 @@ fun SearchScreen(
             KbTarget.Space -> when { up -> KbTarget.Char(30); down -> bottomAction; left -> null; else -> KbTarget.Delete }
             KbTarget.Delete -> when { up -> KbTarget.Char(32); down -> KbTarget.Ime; left -> KbTarget.Space; else -> KbTarget.Clear }
             KbTarget.Clear -> when { up -> KbTarget.Char(34); down -> KbTarget.Ime; left -> KbTarget.Delete; else -> { toResults(); return true } }
-            KbTarget.Voice -> when { up -> KbTarget.Space; down -> recent.indices.firstOrNull()?.let { KbTarget.Recent(it) }; left -> null; else -> KbTarget.Ime }
+            KbTarget.Voice -> when { up -> KbTarget.Space; down -> null; left -> null; else -> KbTarget.Ime }
             KbTarget.Ime -> when {
                 up -> KbTarget.Clear
-                down -> recent.indices.firstOrNull()?.let { KbTarget.Recent(it) }
+                down -> null
                 left -> if (canVoice) KbTarget.Voice else null
                 else -> { toResults(); return true }
             }
+            // the chips row above the keyboard: Left / Right along it, Down into the keyboard
             is KbTarget.Recent -> when {
-                up -> if (from.index == 0) KbTarget.Ime else KbTarget.Recent(from.index - 1)
-                down -> if (from.index < recent.lastIndex) KbTarget.Recent(from.index + 1) else null
-                left -> null
-                else -> { toResults(); return true }
+                up -> { sound.play(); runCatching { navFocus.requestFocus() }; return true }
+                down -> KbTarget.Char(lastTopCol.coerceIn(0, KB_COLS - 1))
+                left -> if (from.index == 0) null else KbTarget.Recent(from.index - 1)
+                else -> if (from.index < recent.lastIndex) KbTarget.Recent(from.index + 1) else { toResults(); return true }
             }
         }
         if (target != null) { sound.play(); focusKb(target) }
@@ -405,7 +429,7 @@ fun SearchScreen(
             active = NavTab.SEARCH,
             firstFocus = navFocus,
             onSelect = { tab -> if (tab == NavTab.SEARCH) { sound.play(); focusKb() } else onOpenTab(tab) },
-            onDown = { sound.play(); focusKb() },
+            onDown = { sound.play(); if (recent.isNotEmpty()) focusKb(KbTarget.Recent(lastRecent.coerceIn(0, recent.lastIndex))) else focusKb() },
             onFocused = {},
         )
         }
@@ -423,9 +447,34 @@ fun SearchScreen(
         )
         Column(
             Modifier
-                .padding(start = Grid.EdgeX, top = KB_Y)
+                .padding(start = Grid.EdgeX, top = RECENT_Y)
                 .onFocusChanged { kbHasFocus = it.hasFocus },
         ) {
+            if (recent.isNotEmpty()) {
+                // recent searches, right under the query line: dimmed (still reachable) once
+                // something is typed, so the keyboard never jumps
+                val dim by animateFloatAsState(if (ui.query.isEmpty()) 1f else 0.45f, tween(Motion.T_FAST), label = "recentDim")
+                Row(
+                    Modifier.width(KB_WIDTH).height(RECENT_H).graphicsLayer { alpha = dim }
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    recent.forEachIndexed { i, q ->
+                        val t = KbTarget.Recent(i)
+                        key(q) {
+                            RecentChip(
+                                q,
+                                Modifier.focusRequester(kbReq(t)).onPreviewKeyEvent { e ->
+                                    val ev = e.nativeKeyEvent
+                                    ev.action == KeyEvent.ACTION_DOWN && ev.keyCode in DPAD_KEYS && moveKb(t, ev.keyCode)
+                                },
+                                onFocused = { lastKb = t; lastRecent = i; vm.lastKey = keyName(t) },
+                            ) { vm.setQuery(q) }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(KB_Y_RECENTS - RECENT_Y - RECENT_H))
+            }
             SearchKeyboard(
                 requester = ::kbReq,
                 canVoice = canVoice,
@@ -438,24 +487,6 @@ fun SearchScreen(
                 onVoice = { runCatching { voiceLauncher.launch(VoiceSearch.intent()) } },
                 onIme = { imeActive = true },
             )
-            if (recent.isNotEmpty()) {
-                Txt("RECENT", LumenType.Label, Modifier.padding(top = 14.dp, bottom = 6.dp, start = 2.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    recent.forEachIndexed { i, q ->
-                        val t = KbTarget.Recent(i)
-                        key(q) {
-                            RecentRow(
-                                q,
-                                Modifier.focusRequester(kbReq(t)).onPreviewKeyEvent { e ->
-                                    val ev = e.nativeKeyEvent
-                                    ev.action == KeyEvent.ACTION_DOWN && ev.keyCode in DPAD_KEYS && moveKb(t, ev.keyCode)
-                                },
-                                onFocused = { lastKb = t; vm.lastKey = keyName(t) },
-                            ) { vm.setQuery(q) }
-                        }
-                    }
-                }
-            }
         }
 
         // ---- results ------------------------------------------------------------------------

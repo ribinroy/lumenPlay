@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.search
 
+import androidx.compose.foundation.layout.widthIn
 import android.view.KeyEvent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -60,7 +61,7 @@ internal val KEY_H = 30.dp
 internal val KEY_GAP = 6.dp
 internal val KB_WIDTH = KEY_W * KB_COLS + KEY_GAP * (KB_COLS - 1)
 
-/** Focus targets on the left panel (keys by index, then the action keys, then recents). */
+/** Focus targets on the left panel (recent chips above, keys by index, then the action keys). */
 internal sealed interface KbTarget {
     data class Char(val index: Int) : KbTarget
     data object Space : KbTarget
@@ -210,28 +211,31 @@ internal fun SearchKeyboard(
 
 private val DPAD = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
 
-/** Recent searches under the keyboard: a clock glyph + the query, focus = white pill. */
+/**
+ * A recent search as a chip above the keyboard: glass at rest (like the keys), clock glyph +
+ * the query; focus → white pill with near-black text (110 ms; no zoom: the row clips).
+ */
 @Composable
-internal fun RecentRow(text: String, modifier: Modifier, onFocused: () -> Unit, onClick: () -> Unit) {
+internal fun RecentChip(text: String, modifier: Modifier, onFocused: () -> Unit, onClick: () -> Unit) {
     val sound = LocalNavSound.current
     var focused by remember { mutableStateOf(false) }
     val keys = remember { SelectKeyState() }
     val fill by animateFloatAsState(if (focused) 1f else 0f, tween(110), label = "recentFill")
-    val scale by animateFloatAsState(if (focused) 1.012f else 1f, Motion.springLift(), label = "recentScale")
-    val fg = lerp(Color(0xCCEEF1F6), LumenColors.OnLight, fill)
+    val fg = lerp(Color(0xDDEEF1F6), LumenColors.OnLight, fill)
+    val shape = RoundedCornerShape(12.dp)
     Row(
         modifier
-            .graphicsLayer { scaleX = scale; scaleY = scale }
             .onFocusChanged { val f = it.isFocused; if (f && !focused) { sound.play(); onFocused() }; focused = f }
             .onKeyEvent { keys.handle(it.nativeKeyEvent, onClick) }
             .focusable()
-            .width(KB_WIDTH)
             .height(24.dp)
-            .background(Color.White.copy(alpha = 0.94f * fill), RoundedCornerShape(7.dp))
-            .padding(horizontal = 8.dp),
+            .widthIn(max = 150.dp)
+            .background(lerp(LumenColors.Card, Color.White.copy(alpha = 0.95f), fill), shape)
+            .border(1.dp, lerp(LumenColors.Border, Color.Transparent, fill), shape)
+            .padding(start = 8.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Canvas(Modifier.size(11.dp)) { drawKeyIcon(KeyIcon.CLOCK, fg.copy(alpha = 0.8f)) }
-        Txt(text, LumenType.style(11.5.sp, FontWeight.SemiBold, fg), Modifier.padding(start = 8.dp))
+        Txt(text, LumenType.style(11.5.sp, FontWeight.SemiBold, fg), Modifier.padding(start = 6.dp))
     }
 }
