@@ -408,7 +408,7 @@ html.lite .lumen-btn.reveal .btn-label { transition-duration: .12s; }
 .det-similar { margin-top: 28px; }
 .det-similar-track { padding: 28px 96px 32px; }
 .person { flex: none; width: 160px; display: flex; flex-direction: column; align-items: center; }
-.face { position: relative; width: 128px; height: 128px; border-radius: var(--r-card); background: linear-gradient(135deg, #2a3348, #161b26) center / cover; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .10); display: flex; align-items: center; justify-content: center; transition: transform .26s var(--spring-focus-e); }
+.face { position: relative; width: 128px; height: 128px; border-radius: 50%; background: linear-gradient(135deg, #2a3348, #161b26) center / cover; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .10); display: flex; align-items: center; justify-content: center; transition: transform .26s var(--spring-focus-e); }
 .face span { font-size: 40px; font-weight: 800; color: rgba(255, 255, 255, .6); }
 .face.photo span { display: none; }
 .face::after { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: inherit; border: 3px solid rgba(255, 255, 255, .95); opacity: 0; transition: opacity var(--d-fast) linear; }

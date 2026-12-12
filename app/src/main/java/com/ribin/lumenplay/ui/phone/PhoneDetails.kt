@@ -357,12 +357,12 @@ private fun Cast(people: List<Person>, item: MediaItem, dims: Dims) {
                 Column(Modifier.width(84.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     val req = remember(p) { resolver.public(ctx, p.photoUrl, px) ?: p.photo?.let { resolver.coil(ctx, item.server, it, px, px) } }
                     Box(
-                        Modifier.size(72.dp).clip(RoundedCornerShape(LumenTokens.Radius.Card)).background(Brush.linearGradient(listOf(Color(0xFF2A3348), Color(0xFF161B26)))),
+                        Modifier.size(72.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF2A3348), Color(0xFF161B26)))),
                         contentAlignment = Alignment.Center,
                     ) {
                         Txt(p.name.take(1).uppercase(Locale.getDefault()), LumenType.style(20.sp, FontWeight.ExtraBold, Color(0x99FFFFFF)))
                         if (req != null) AsyncImage(req, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-                        Box(Modifier.matchParentSize().border(1.dp, LumenColors.Border, RoundedCornerShape(LumenTokens.Radius.Card)))
+                        Box(Modifier.matchParentSize().border(1.dp, LumenColors.Border, CircleShape))
                     }
                     Txt(p.name, PT.CardTitle.copy(fontSize = 13.sp, textAlign = TextAlign.Center), Modifier.padding(top = 7.dp))
                     p.role?.let { Txt(it, PT.Small.copy(fontSize = 11.5.sp, textAlign = TextAlign.Center)) }

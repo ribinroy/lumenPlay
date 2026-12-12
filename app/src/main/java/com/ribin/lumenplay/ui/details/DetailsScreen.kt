@@ -39,6 +39,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -105,6 +106,7 @@ import com.ribin.lumenplay.ui.components.ReadOnlyHint
 import com.ribin.lumenplay.ui.components.ServerMark
 import com.ribin.lumenplay.ui.components.WatchedBadge
 import com.ribin.lumenplay.ui.components.SkeletonBlock
+import com.ribin.lumenplay.ui.components.SkeletonCircle
 import com.ribin.lumenplay.ui.components.SkeletonCardRow
 
 import com.ribin.lumenplay.ui.components.SkeletonFade
@@ -450,7 +452,7 @@ private fun EpisodesSkeleton(modifier: Modifier) {
     }
 }
 
-/** Cast row: label + 64 dp rounded-square faces with name / role bars (PersonTile: 80 wide, 10 apart). */
+/** Cast row: label + 64 dp round faces with name / role bars (PersonTile: 80 wide, 10 apart). */
 @Composable
 private fun CastSkeleton(modifier: Modifier) {
     Column(modifier) {
@@ -458,7 +460,7 @@ private fun CastSkeleton(modifier: Modifier) {
         Row(Modifier.padding(start = Grid.EdgeX, top = 10.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             repeat(10) {
                 Column(Modifier.width(80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    SkeletonBlock(Modifier.size(FaceSize), radius = LumenTokens.Radius.Card)
+                    SkeletonCircle(FaceSize)
                     SkeletonLine(52.dp, 6.dp, 13.dp, Modifier.padding(top = 6.dp))
                     SkeletonLine(38.dp, 5.dp, 12.dp)
                 }
@@ -822,10 +824,10 @@ private fun Similar(
     }
 }
 
-/** A cast face: a rounded square with the cards' corners (web `.face`: 128 px). */
+/** A cast face: a circle (web `.face`: 128 px). */
 private val FaceSize = 64.dp
 
-/** Cast tile: 64 dp rounded-square face, name + role; focus zooms the face 1.1× with the white rim. */
+/** Cast tile: 64 dp round face, name + role; focus zooms the face 1.1× with the white rim. */
 @Composable
 private fun PersonTile(item: MediaItem, p: Person) {
     val ctx = LocalContext.current
@@ -837,7 +839,7 @@ private fun PersonTile(item: MediaItem, p: Person) {
     val request = remember(p) {
         resolver.public(ctx, p.photoUrl, 160) ?: p.photo?.let { resolver.coil(ctx, item.server, it, 160, 160) }
     }
-    val shape = RoundedCornerShape(LumenTokens.Radius.Card) // the cards' corners
+    val shape = CircleShape
     Column(
         Modifier.width(80.dp).onFocusChanged { val f = it.isFocused; if (f && !focused) sound.play(); focused = f }.focusable(),
         horizontalAlignment = Alignment.CenterHorizontally,
