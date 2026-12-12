@@ -1,7 +1,7 @@
 {
  "topic": "weather",
  "reference": "core/src/main/java/com/ribin/lumenplay/core/weather/Weather.kt (WeatherParser)",
- "about": "Screensaver weather: every provider's answer -> one shape. location: an IP-lookup answer (provider ipapi | ipwho | geojs) -> place {lat, lon, city, country, countryCode} (missing text = null) or null (an error / rate-limit answer). places: Open-Meteo geocoding -> places (city = 'name, region' unless the region is the name). current: a conditions answer (provider open-meteo | met-no | wttr; fahrenheit = the unit asked for) -> {sky (clear|clouds|rain|snow), temp (rounded), isDay, condition} or null. MET Norway is always in Celsius (converted for fahrenheit); wttr.in doesn't say day or night (day). metNoCode / wttrCode: a provider condition code -> WMO code. Services are tried in order: location ipapi -> ipwho -> geojs, current open-meteo -> met-no -> wttr.",
+ "about": "Screensaver weather: every provider's answer -> one shape. location: an IP-lookup answer (provider ipapi | ipwho | geojs) -> place {lat, lon, city, country, countryCode} (missing text = null) or null (an error / rate-limit answer). places: Open-Meteo geocoding -> places (city = 'name, region' unless the region is the name). current: a conditions answer (provider open-meteo | met-no | wttr; fahrenheit = the unit asked for) -> {sky (clear|clouds|rain|snow), temp (rounded), isDay, condition} or null. MET Norway is always in Celsius (converted for fahrenheit); wttr.in doesn't say day or night (day). metNoCode / wttrCode: a provider condition code -> WMO code. Services are tried in order: location ipapi -> ipwho -> geojs, current open-meteo -> met-no -> wttr. locationUi: Settings -> Display -> Weather location (core WeatherLocationCopy): texts = the row's and sheet's words and timings; value: saved place (or null) -> the row's value; status: query + results (how many the last search found, null = still searching) -> the line under the search field (null = none, the results show); row: a place -> [title, sub]; same: two places -> whether they're the same (the saved one is marked).",
  "location": [
   {
    "name": "ipapi",
@@ -420,5 +420,214 @@
    999,
    3
   ]
- ]
+ ],
+ "locationUi": {
+  "texts": {
+   "title": "Weather location",
+   "summary": "The weather under the screensaver clock.",
+   "sheetSubtitle": "The screensaver shows the weather for this place.",
+   "automatic": "Automatic",
+   "automaticSub": "Found from your internet connection",
+   "searchLabel": "Search for a place",
+   "placeholder": "City name",
+   "typeMore": "Type at least 2 letters of a city.",
+   "searching": "Searching…",
+   "noResults": "No places found. Check the spelling or the internet connection.",
+   "minChars": 2,
+   "debounceMs": 400
+  },
+  "value": [
+   {
+    "name": "nothing saved",
+    "saved": null,
+    "expect": "Automatic"
+   },
+   {
+    "name": "a saved city",
+    "saved": {
+     "lat": 9.9312,
+     "lon": 76.2673,
+     "city": "Kochi, Kerala",
+     "country": "India",
+     "countryCode": "IN"
+    },
+    "expect": "Kochi, Kerala, India"
+   },
+   {
+    "name": "a country only",
+    "saved": {
+     "lat": 51.0,
+     "lon": 10.0,
+     "city": null,
+     "country": "Germany",
+     "countryCode": "DE"
+    },
+    "expect": "Germany"
+   }
+  ],
+  "status": [
+   {
+    "name": "empty",
+    "query": "",
+    "results": null,
+    "expect": "Type at least 2 letters of a city."
+   },
+   {
+    "name": "one letter",
+    "query": "k",
+    "results": null,
+    "expect": "Type at least 2 letters of a city."
+   },
+   {
+    "name": "spaces don't count",
+    "query": " k ",
+    "results": 3,
+    "expect": "Type at least 2 letters of a city."
+   },
+   {
+    "name": "waiting or searching",
+    "query": "ko",
+    "results": null,
+    "expect": "Searching…"
+   },
+   {
+    "name": "nothing found (or offline)",
+    "query": "xqzx",
+    "results": 0,
+    "expect": "No places found. Check the spelling or the internet connection."
+   },
+   {
+    "name": "results",
+    "query": "kochi",
+    "results": 3,
+    "expect": null
+   }
+  ],
+  "row": [
+   {
+    "name": "city over country",
+    "place": {
+     "lat": 9.9312,
+     "lon": 76.2673,
+     "city": "Kochi, Kerala",
+     "country": "India",
+     "countryCode": "IN"
+    },
+    "expect": [
+     "Kochi, Kerala",
+     "India"
+    ]
+   },
+   {
+    "name": "no country",
+    "place": {
+     "lat": 1.5,
+     "lon": 2.25,
+     "city": "Atlantis",
+     "country": null,
+     "countryCode": null
+    },
+    "expect": [
+     "Atlantis",
+     null
+    ]
+   },
+   {
+    "name": "country only",
+    "place": {
+     "lat": 51.0,
+     "lon": 10.0,
+     "city": null,
+     "country": "Germany",
+     "countryCode": "DE"
+    },
+    "expect": [
+     "Germany",
+     null
+    ]
+   },
+   {
+    "name": "coordinates only",
+    "place": {
+     "lat": 1.5,
+     "lon": -2.25,
+     "city": null,
+     "country": null,
+     "countryCode": null
+    },
+    "expect": [
+     "1.50, -2.25",
+     null
+    ]
+   }
+  ],
+  "same": [
+   {
+    "name": "same coordinates",
+    "a": {
+     "lat": 9.9312,
+     "lon": 76.2673,
+     "city": "Kochi, Kerala",
+     "country": "India",
+     "countryCode": "IN"
+    },
+    "b": {
+     "lat": 9.9312,
+     "lon": 76.2673,
+     "city": "Kochi",
+     "country": "India",
+     "countryCode": "IN"
+    },
+    "expect": true
+   },
+   {
+    "name": "within 1e-4",
+    "a": {
+     "lat": 9.9312,
+     "lon": 76.2673,
+     "city": "Kochi, Kerala",
+     "country": "India",
+     "countryCode": "IN"
+    },
+    "b": {
+     "lat": 9.93125,
+     "lon": 76.2673,
+     "city": "Kochi, Kerala",
+     "country": "India",
+     "countryCode": "IN"
+    },
+    "expect": true
+   },
+   {
+    "name": "another place",
+    "a": {
+     "lat": 9.9312,
+     "lon": 76.2673,
+     "city": "Kochi, Kerala",
+     "country": "India",
+     "countryCode": "IN"
+    },
+    "b": {
+     "lat": 10.5,
+     "lon": 76.2673,
+     "city": "Kochi, Kerala",
+     "country": "India",
+     "countryCode": "IN"
+    },
+    "expect": false
+   },
+   {
+    "name": "nothing saved",
+    "a": null,
+    "b": {
+     "lat": 9.9312,
+     "lon": 76.2673,
+     "city": "Kochi, Kerala",
+     "country": "India",
+     "countryCode": "IN"
+    },
+    "expect": false
+   }
+  ]
+ }
 }

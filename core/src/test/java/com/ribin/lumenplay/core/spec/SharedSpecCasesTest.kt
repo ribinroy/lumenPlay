@@ -63,6 +63,7 @@ import com.ribin.lumenplay.core.prefs.SubtitleSettings
 import com.ribin.lumenplay.core.resume.ResumeBook
 import com.ribin.lumenplay.core.weather.Place
 import com.ribin.lumenplay.core.weather.WeatherNow
+import com.ribin.lumenplay.core.weather.WeatherLocationCopy
 import com.ribin.lumenplay.core.weather.WeatherParser
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -230,6 +231,29 @@ class SharedSpecCasesTest {
         }
         c.a("metNoCode").forEach { e -> val (sym, code) = e.jsonArray; check("metNoCode/$sym", code, JsonPrimitive(WeatherParser.metNoCode(sym.jsonPrimitive.content))) }
         c.a("wttrCode").forEach { e -> val (wwo, code) = e.jsonArray; check("wttrCode/$wwo", code, JsonPrimitive(WeatherParser.wttrCode(wwo.jsonPrimitive.int))) }
+        // Settings → Weather location (WeatherLocationCopy)
+        val ui = c.o("locationUi")
+        fun placeOf(e: JsonElement?): Place? = (e as? JsonObject)?.let { Place(it.d("lat")!!, it.d("lon")!!, it.s("city"), it.s("country"), it.s("countryCode")) }
+        val t = ui.o("texts")
+        val texts = mapOf(
+            "title" to WeatherLocationCopy.TITLE, "summary" to WeatherLocationCopy.SUMMARY, "sheetSubtitle" to WeatherLocationCopy.SHEET_SUBTITLE,
+            "automatic" to WeatherLocationCopy.AUTOMATIC, "automaticSub" to WeatherLocationCopy.AUTOMATIC_SUB,
+            "searchLabel" to WeatherLocationCopy.SEARCH_LABEL, "placeholder" to WeatherLocationCopy.PLACEHOLDER,
+            "typeMore" to WeatherLocationCopy.TYPE_MORE, "searching" to WeatherLocationCopy.SEARCHING, "noResults" to WeatherLocationCopy.NO_RESULTS,
+        )
+        texts.forEach { (k, v) -> check("locationUi/texts/$k", t[k], JsonPrimitive(v)) }
+        check("locationUi/texts/minChars", t["minChars"], JsonPrimitive(WeatherLocationCopy.MIN_CHARS))
+        check("locationUi/texts/debounceMs", t["debounceMs"], JsonPrimitive(WeatherLocationCopy.DEBOUNCE_MS))
+        ui.list("value").forEach { k -> check("locationUi/value/${k.s("name")}", k["expect"], JsonPrimitive(WeatherLocationCopy.value(placeOf(k["saved"])))) }
+        ui.list("status").forEach { k ->
+            val n = (k["results"] as? JsonPrimitive)?.intOrNull
+            check("locationUi/status/${k.s("name")}", k["expect"], JsonPrimitive(WeatherLocationCopy.status(k.s("query")!!, n)))
+        }
+        ui.list("row").forEach { k ->
+            val (title, sub) = WeatherLocationCopy.row(placeOf(k["place"])!!)
+            check("locationUi/row/${k.s("name")}", k["expect"], JsonArray(listOf(JsonPrimitive(title), JsonPrimitive(sub))))
+        }
+        ui.list("same").forEach { k -> check("locationUi/same/${k.s("name")}", k["expect"], JsonPrimitive(WeatherLocationCopy.same(placeOf(k["a"]), placeOf(k["b"])))) }
     }
 
     @Test fun titleLogo() = topic("title-logo") { c, fail ->

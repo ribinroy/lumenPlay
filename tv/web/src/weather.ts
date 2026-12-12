@@ -228,3 +228,53 @@ export async function currentWeather(): Promise<Reading | null> {
   last = { at: t, reading: { now, place } };
   return last.reading;
 }
+
+// ── Settings → Display → Weather location (core WeatherLocationCopy; spec weather.json locationUi) ──
+
+/** The row's and sheet's words and timings. */
+export const WEATHER_LOCATION = {
+  title: "Weather location",
+  summary: "The weather under the screensaver clock.",
+  sheetSubtitle: "The screensaver shows the weather for this place.",
+  automatic: "Automatic",
+  automaticSub: "Found from your internet connection",
+  searchLabel: "Search for a place",
+  placeholder: "City name",
+  typeMore: "Type at least 2 letters of a city.",
+  searching: "Searching…",
+  noResults: "No places found. Check the spelling or the internet connection.",
+  /** A search starts once this many letters are typed… */
+  minChars: 2,
+  /** …and this long after the last key (ms). */
+  debounceMs: 400,
+};
+
+/** The row's value: the saved place, or "Automatic". */
+export function weatherLocationValue(saved: Place | null): string {
+  return (saved && placeLabel(saved)) || WEATHER_LOCATION.automatic;
+}
+
+/** Whether [query] is long enough to search for. */
+export function searchable(query: string): boolean { return query.trim().length >= WEATHER_LOCATION.minChars; }
+
+/**
+ * The line under the search field: [results] = how many places the last search for [query]
+ * found, null while it's still waiting / searching. null = no line (the results show).
+ */
+export function weatherSearchStatus(query: string, results: number | null): string | null {
+  if (!searchable(query)) return WEATHER_LOCATION.typeMore;
+  if (results === null) return WEATHER_LOCATION.searching;
+  if (results === 0) return WEATHER_LOCATION.noResults;
+  return null;
+}
+
+/** A result row: the city ("Kochi, Kerala") over its country. */
+export function placeRow(p: Place): [string, string | null] {
+  if (p.city) return [p.city, p.country ?? null];
+  return [p.country || `${p.lat.toFixed(2)}, ${p.lon.toFixed(2)}`, null];
+}
+
+/** [a] and [b] are the same place (the saved one is marked in the results). */
+export function samePlace(a: Place | null, b: Place | null): boolean {
+  return !!a && !!b && Math.abs(a.lat - b.lat) < 1e-4 && Math.abs(a.lon - b.lon) < 1e-4;
+}

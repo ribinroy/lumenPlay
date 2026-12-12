@@ -7,7 +7,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { jellyfinSongId, plexThemePath, themeKey } from "../src/api/themeSongs";
-import { metNoCode, parseCurrent, parseGeojs, parseIpwho, parseLocation, parseMetNo, parsePlaces, parseWttr, wttrCode, type Place, type WeatherNow } from "../src/weather";
+import { metNoCode, parseCurrent, parseGeojs, parseIpwho, parseLocation, parseMetNo, parsePlaces, parseWttr, placeRow, samePlace, WEATHER_LOCATION, weatherLocationValue, weatherSearchStatus, wttrCode, type Place, type WeatherNow } from "../src/weather";
 import { CACHE_SIZE, END_FADE_MS, END_POLL_MS, FADE_IN_MS, FADE_OUT_MS, FADE_PLAYBACK_MS, HOME_DWELL_MS, HOME_VOLUME, LEAVE_GRACE_MS, SETTLE_MS, STEP_MS, TARGET_VOLUME, ThemeMusic } from "../src/themeMusic";
 import { LibraryPager, listStream } from "../src/browse";
 import { dedupe, mergeByRelease, mergeContinue, mergeInOrder, mergeRecent, mergeUpNext, ROW_LIMIT } from "../src/library";
@@ -178,6 +178,14 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     });
     for (const [sym, code] of c.metNoCode) it(`metNoCode ${sym}`, () => expect(metNoCode(sym)).toBe(code));
     for (const [wwo, code] of c.wttrCode) it(`wttrCode ${wwo}`, () => expect(wttrCode(wwo)).toBe(code));
+    // Settings → Weather location (core WeatherLocationCopy)
+    const ui = c.locationUi;
+    const placeOf = (o: J): Place | null => (o ? { lat: o.lat, lon: o.lon, city: o.city ?? undefined, country: o.country ?? undefined, countryCode: o.countryCode ?? undefined } : null);
+    it("locationUi: texts", () => expect(WEATHER_LOCATION).toEqual(ui.texts));
+    for (const k of ui.value) it(`locationUi value: ${k.name}`, () => expect(weatherLocationValue(placeOf(k.saved))).toBe(k.expect));
+    for (const k of ui.status) it(`locationUi status: ${k.name}`, () => expect(weatherSearchStatus(k.query, k.results)).toBe(k.expect));
+    for (const k of ui.row) it(`locationUi row: ${k.name}`, () => expect(placeRow(placeOf(k.place) as Place)).toEqual(k.expect));
+    for (const k of ui.same) it(`locationUi same: ${k.name}`, () => expect(samePlace(placeOf(k.a), placeOf(k.b))).toBe(k.expect));
   });
 
   describe("title-logo", () => {
