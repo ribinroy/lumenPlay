@@ -92,7 +92,7 @@ export async function loadHome(sources: HomeSource[], keys: string[], opts: Load
   async function fetch(key: string): Promise<Row | null> {
     switch (key) {
       case K.CONTINUE: { const w = await watching!; return row(key, "Continue Watching", (await naming).labels.join(" + ") || undefined, cwOf(w), true); }
-      case K.UP_NEXT: { const w = await watching!; return row(key, "Up Next", "Next episodes", mergeUpNext(w.map((x) => x.next), cwOf(w)), true); }
+      case K.UP_NEXT: { const w = await watching!; return row(key, "Up Next", "Next episodes", mergeUpNext(w.map((x) => x.next), w.map((x) => x.cw)), true); }
       case K.RECENT: return row(key, "Recently Added", undefined, mergeRecent(await Promise.all(sources.map((s) => s.recentlyAdded().catch(() => [])))));
       case K.MOVIES: case K.SHOWS: {
         const type = key === K.MOVIES ? "movies" : "shows";

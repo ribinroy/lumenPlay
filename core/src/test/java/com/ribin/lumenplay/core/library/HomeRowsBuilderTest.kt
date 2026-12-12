@@ -36,11 +36,11 @@ class HomeRowsBuilderTest {
         )
         val jfList = listOf(
             item(jf, "j-dune", imdb = "tt15239678", resume = 900, lastPlayed = 200), // same title, played later
-            item(jf, "j-sev", type = MediaType.EPISODE, imdb = "tt9999991", resume = 100, lastPlayed = 150),
+            item(jf, "j-sev", type = MediaType.EPISODE, imdb = "tt9999991", resume = 100, lastPlayed = 150), // an episode → Up Next
             item(jf, "j-done", resume = 100, played = true, lastPlayed = 300), // finished → dropped
         )
         val cw = HomeRowsBuilder.continueWatching(listOf(plexList, jfList))
-        assertEquals(listOf("j-dune", "j-sev", "p-old"), cw.map { it.primary.id })
+        assertEquals(listOf("j-dune", "p-old"), cw.map { it.primary.id })
         // Dune is shown once but remembers both versions, most recent first
         val dune = cw.first()
         assertEquals(listOf("j-dune", "p-dune"), dune.versions.map { it.id })
@@ -70,12 +70,13 @@ class HomeRowsBuilderTest {
         assertTrue(merged.all { it.versions.size == 1 })
     }
 
-    @Test fun upNextSkipsContinueWatchingAndRepeatsOfAShow() {
-        val cw = HomeRowsBuilder.continueWatching(listOf(listOf(
+    @Test fun upNextLeadsWithEpisodesInProgressOneCardPerShow() {
+        val inProgress = listOf(listOf(
             item(plex, "p-e5", MediaType.EPISODE, imdb = "tt5000005", resume = 10, lastPlayed = 5, series = "Severance", season = 2, episode = 5),
-        )))
+            item(plex, "p-movie", MediaType.MOVIE, resume = 10, lastPlayed = 9), // a movie: Continue Watching, not here
+        ))
         val plexNext = listOf(
-            item(plex, "p-e5", MediaType.EPISODE, series = "Severance", season = 2, episode = 5), // already in CW (same key)
+            item(plex, "p-e5", MediaType.EPISODE, series = "Severance", season = 2, episode = 5), // the one in progress (same key)
             item(plex, "p-andor", MediaType.EPISODE, series = "Andor", season = 2, episode = 1),
         )
         val jfNext = listOf(
@@ -84,8 +85,17 @@ class HomeRowsBuilderTest {
             item(jf, "j-silo", MediaType.EPISODE, series = "Silo", season = 2, episode = 2),
             item(jf, "j-watched", MediaType.EPISODE, series = "Done", played = true),
         )
-        val next = HomeRowsBuilder.upNext(listOf(plexNext, jfNext), cw)
-        assertEquals(listOf("p-andor", "j-silo"), next.map { it.primary.id })
+        val next = HomeRowsBuilder.upNext(listOf(plexNext, jfNext), inProgress)
+        assertEquals(listOf("p-e5", "p-andor", "j-silo"), next.map { it.primary.id })
+        assertEquals(setOf("p-e5", "j-e5"), next[0].versions.map { it.id }.toSet())
+    }
+
+    @Test fun continueWatchingHoldsMoviesNotEpisodes() {
+        val cw = HomeRowsBuilder.continueWatching(listOf(listOf(
+            item(plex, "ep", MediaType.EPISODE, resume = 10, lastPlayed = 9, series = "Severance", season = 2, episode = 5),
+            item(plex, "movie", MediaType.MOVIE, resume = 10, lastPlayed = 5),
+        )))
+        assertEquals(listOf("movie"), cw.map { it.primary.id })
     }
 
     @Test fun interleaveAlternatesServers() {

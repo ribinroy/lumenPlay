@@ -139,7 +139,7 @@ class HomeRepository(
 
             suspend fun fetch(key: String): Fetched = when (key) {
                 HomeRowKeys.CONTINUE_WATCHING -> watchingNow().let { (w, ok) -> Fetched(cwOf(w), ok) }
-                HomeRowKeys.UP_NEXT -> watchingNow().let { (w, ok) -> Fetched(HomeRowsBuilder.upNext(w.map { it?.upNext.orEmpty() }, cwOf(w)), ok) }
+                HomeRowKeys.UP_NEXT -> watchingNow().let { (w, ok) -> Fetched(HomeRowsBuilder.upNext(w.map { it?.upNext.orEmpty() }, w.map { it?.continueWatching.orEmpty() }), ok) }
                 HomeRowKeys.RECENTLY_ADDED -> perSource("recent") { s, f -> call(s, "recentlyAdded", f) { s.recentlyAdded() } }
                     .let { (r, ok) -> Fetched(HomeRowsBuilder.recentlyAdded(r.map { it.orEmpty() }), ok) }
                 HomeRowKeys.MOVIES, HomeRowKeys.SHOWS -> {

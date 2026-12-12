@@ -103,9 +103,14 @@ describe("merged library", () => {
     expect(cw.map((i) => i.key)).toEqual(["b", "a"]);
   });
 
-  it("keeps Up Next free of what is already in Continue Watching", () => {
-    const ep = (k: string, e: number) => item({ key: k, type: "episode", seriesTitle: "S", season: 1, episode: e, providerIds: { tvdb: String(100 + e) } });
-    expect(mergeUpNext([[ep("x", 2), ep("y", 3)]], [ep("z", 2)]).map((i) => i.key)).toEqual(["y"]);
+  it("leaves episodes to Up Next: Continue Watching holds movies only", () => {
+    const cw = mergeContinue([[item({ key: "m", positionMs: 5, lastPlayedAt: 1 }), item({ key: "e", type: "episode", seriesTitle: "S", positionMs: 5, lastPlayedAt: 3 })]]);
+    expect(cw.map((i) => i.key)).toEqual(["m"]);
+  });
+
+  it("Up Next leads with a show's episode in progress, the same episode elsewhere merged, the show once", () => {
+    const ep = (k: string, e: number, more: Partial<MediaItem> = {}) => item({ key: k, type: "episode", seriesTitle: "S", season: 1, episode: e, providerIds: { tvdb: String(100 + e) }, ...more });
+    expect(mergeUpNext([[ep("x", 2), ep("y", 3)]], [[ep("z", 2, { positionMs: 5 })]]).map((i) => i.key)).toEqual(["z"]);
   });
 });
 

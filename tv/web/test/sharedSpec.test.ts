@@ -104,8 +104,7 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     for (const k of c.normalize) it(`normalize ${JSON.stringify(k.input)}`, () => expect(normalizeTitle(k.input)).toBe(k.expect));
     for (const k of c.titleYearKey) it(`titleYearKey ${k.item.title}`, () => expect(titleYearKey(item(k.item))).toBe(k.expect));
     for (const k of c.upNext) it(`upNext: ${k.name}`, () => {
-      const cw = k.cwPerServer ? mergeContinue(perServer(k.cwPerServer)) : [];
-      expect(groups(mergeUpNext(perServer(k.perServer), cw, limitOf(k)))).toEqual(k.expect);
+      expect(groups(mergeUpNext(perServer(k.perServer), k.inProgressPerServer ? perServer(k.inProgressPerServer) : [], limitOf(k)))).toEqual(k.expect);
     });
   });
 
@@ -307,8 +306,7 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     const c = load("home-rows");
     for (const k of c.continueWatching) it(`continueWatching: ${k.name}`, () => expect(groups(mergeContinue(perServer(k.perServer), limitOf(k)))).toEqual(k.expect));
     for (const k of c.upNext) it(`upNext: ${k.name}`, () => {
-      const cw = k.cwPerServer ? mergeContinue(perServer(k.cwPerServer)) : [];
-      expect(groups(mergeUpNext(perServer(k.perServer), cw, limitOf(k)))).toEqual(k.expect);
+      expect(groups(mergeUpNext(perServer(k.perServer), k.inProgressPerServer ? perServer(k.inProgressPerServer) : [], limitOf(k)))).toEqual(k.expect);
     });
     for (const k of c.recentlyAdded) it(`recentlyAdded: ${k.name}`, () => expect(groups(mergeRecent(perServer(k.perServer), limitOf(k)))).toEqual(k.expect));
     for (const k of c.byRelease) it(`byRelease: ${k.name}`, () => expect(groups(mergeByRelease(perServer(k.perServer), limitOf(k)))).toEqual(k.expect));

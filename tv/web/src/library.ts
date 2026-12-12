@@ -48,9 +48,14 @@ const newestFirst = (x: number | undefined, y: number | undefined): number =>
 
 export { sameTitle, titleYearKey };
 
-/** Continue Watching: every server's in-progress titles, most recently played first, one per title. */
+const started = (i: MediaItem): boolean => (i.positionMs ?? 0) > 0 && !i.played;
+
+/**
+ * Continue Watching: every server's in-progress titles except episodes (shows live in Up Next),
+ * most recently played first, one per title.
+ */
 export function mergeContinue(lists: MediaItem[][], limit = ROW_LIMIT): MediaItem[] {
-  const all = ([] as MediaItem[]).concat(...lists).filter((i) => (i.positionMs ?? 0) > 0 && !i.played);
+  const all = ([] as MediaItem[]).concat(...lists).filter((i) => i.type !== "episode" && started(i));
   all.sort((a, b) => newestFirst(a.lastPlayedAt, b.lastPlayedAt));
   return dedupe(all).slice(0, limit);
 }
@@ -79,16 +84,16 @@ export function mergeInOrder(items: MediaItem[], limit = ROW_LIMIT): MediaItem[]
 const showKey = (i: MediaItem): string => normalizeTitle(i.seriesTitle) || i.key;
 
 /**
- * HomeRowsBuilder.upNext: the next unwatched episode per show. Per-server lists keep their own
- * order and are interleaved; anything already in Continue Watching is dropped, watched episodes
- * too, and a show appears once even if several servers propose an episode for it.
+ * HomeRowsBuilder.upNext: one card per show. Episodes in progress ([inProgress], the servers'
+ * Continue Watching lists) come first, most recently played first, then the servers' next
+ * unwatched episodes (per-server lists keep their own order and are interleaved). A show's
+ * episode in progress wins over its next one; watched episodes are dropped; the same episode on
+ * several servers is one card.
  */
-export function mergeUpNext(perServer: MediaItem[][], continueWatching: MediaItem[], limit = ROW_LIMIT): MediaItem[] {
-  const inCw: MediaItem[] = [];
-  for (const t of continueWatching) for (const v of t.versions ?? [t]) inCw.push(v);
-  const cwKeys = new Set<string>();
-  for (const v of inCw) cwKeys.add(v.key);
-  const candidates = interleave(perServer).filter((ep) => !cwKeys.has(ep.key) && !inCw.some((c) => sameTitle(c, ep)) && !ep.played);
+export function mergeUpNext(perServer: MediaItem[][], inProgress: MediaItem[][], limit = ROW_LIMIT): MediaItem[] {
+  const resumed = ([] as MediaItem[]).concat(...inProgress).filter((i) => i.type === "episode" && started(i));
+  resumed.sort((a, b) => newestFirst(a.lastPlayedAt, b.lastPlayedAt));
+  const candidates = resumed.concat(interleave(perServer)).filter((ep) => !ep.played);
   const seen = new Set<string>();
   return dedupe(candidates).filter((t) => { const k = showKey(t); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, limit);
 }

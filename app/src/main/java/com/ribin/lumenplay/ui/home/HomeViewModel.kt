@@ -146,7 +146,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 if (rr == null || !rr.complete) return@collectLatest
                 val r = rr.snap ?: return@collectLatest
                 delay(LOOKUP_DELAY_MS)
-                val withLocal = graph.resume.book.value.overlay(r, continueWatchingAt(r))
+                val withLocal = graph.resume.book.value.overlay(r, continueWatchingAt(r), HomeView.upNextAt(r, config))
                 val candidates = withLocal.rows
                     .filter { it.kind == HomeRowKind.CONTINUE_WATCHING || it.kind == HomeRowKind.UP_NEXT }
                     .flatMap { it.items }
