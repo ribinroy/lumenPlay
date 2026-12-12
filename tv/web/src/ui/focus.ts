@@ -194,4 +194,7 @@ export class Focus {
 
   /** Forget a row's memory (its items changed). */
   forget(row: string): void { delete this.memory[row]; }
+
+  /** Up / down into [row] lands on its [index]-th element (e.g. the shown season tab). */
+  remember(row: string, index: number): void { if (index >= 0) this.memory[row] = index; else delete this.memory[row]; }
 }

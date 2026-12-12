@@ -1,6 +1,10 @@
 package com.ribin.lumenplay.ui.phone
 
 import com.ribin.lumenplay.ui.components.LocalServerMarks
+import com.ribin.lumenplay.ui.components.SkeletonCardRow
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.runtime.key
 import com.ribin.lumenplay.ui.components.rememberNotice
 import com.ribin.lumenplay.ui.components.LocalFavorites
 import com.ribin.lumenplay.ui.components.MenuId
@@ -167,7 +171,7 @@ fun PhoneDetails(
                             }
                             item(key = "actions") { Actions(ui, item, dims, onPlay, more, favs.state(title)) { title?.let { t -> favs.toggle(t, favs.state(t) != true) { notice = it } } } }
                             if (ui.versions.size > 1) item(key = "versions") { Versions(ui, dims, vm::select) }
-                            if (ui.episodes.isNotEmpty()) item(key = "episodes") { Episodes(ui, item, dims, onPlay) { e -> menu.open(MergedTitle(e)) } }
+                            if (ui.episodes.isNotEmpty() || ui.seasonTabs) item(key = "episodes") { Episodes(ui, item, dims, onPlay, vm::selectSeason) { e -> menu.open(MergedTitle(e)) } }
                             if (item.people.isNotEmpty()) item(key = "cast") { Cast(item.people, item, dims, onOpenPerson) }
                             // loaded after the rest; nothing found → no row (no empty header)
                             if (ui.similar.isNotEmpty()) item(key = "similar") { Similar(ui.similar, dims, onOpen) { t -> similarMenu.open(t) } }
@@ -327,14 +331,34 @@ private fun Versions(ui: DetailsUiState, dims: Dims, onSelect: (Int) -> Unit) {
     }
 }
 
-/** The TV's episode row: landscape TV cards (episode title · S·E · runtime); tap plays. */
+/**
+ * The TV's episode row: landscape TV cards (episode title · S·E · runtime); tap plays. More than
+ * one season: "EPISODES" over a sideways row of season chips (the TV's tabs); a tap shows that season.
+ */
 @Composable
-private fun Episodes(ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (MediaItem, Long) -> Unit, onLongPress: (MediaItem) -> Unit) {
+private fun Episodes(ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (MediaItem, Long) -> Unit, onSeason: (Int) -> Unit, onLongPress: (MediaItem) -> Unit) {
     val current = ui.playTarget?.takeIf { it.type == MediaType.EPISODE } ?: item
-    val start = ui.episodes.indexOfFirst { it.key == current.key }.coerceAtLeast(0)
-    val state = rememberLazyListState(initialFirstVisibleItemIndex = start)
     Column(Modifier.padding(top = 18.dp)) {
-        Txt(listOfNotNull("Episodes", ui.seasonLabel).joinToString(" · ").uppercase(Locale.ROOT), PT.Label.copy(color = Color.White), Modifier.padding(start = dims.gutter))
+        if (ui.seasonTabs) {
+            Txt("EPISODES", PT.Label.copy(color = Color.White), Modifier.padding(start = dims.gutter))
+            Row(
+                Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()).padding(horizontal = dims.gutter),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ui.seasons.forEachIndexed { i, tab -> FilterPill(tab.label, selected = i == ui.seasonIndex) { onSeason(i) } }
+            }
+        } else {
+            Txt(listOfNotNull("Episodes", ui.seasonLabel).joinToString(" · ").uppercase(Locale.ROOT), PT.Label.copy(color = Color.White), Modifier.padding(start = dims.gutter))
+        }
+        if (ui.episodesLoading || ui.episodes.isEmpty()) {
+            SkeletonCardRow(4, dims.landW * 0.86f, dims.landH * 0.86f, 12.dp, Modifier.padding(start = dims.gutter, top = 10.dp, bottom = 10.dp))
+            return@Column
+        }
+        // a new season = a new row, from its start (or the episode being looked at)
+        key(ui.seasonIndex) {
+        val start = ui.episodes.indexOfFirst { it.key == current.key }.coerceAtLeast(0)
+        val state = rememberLazyListState(initialFirstVisibleItemIndex = start)
         LazyRow(state = state, contentPadding = PaddingValues(horizontal = dims.gutter, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(ui.episodes, key = { it.key }) { e ->
                 PhoneCard(
@@ -346,6 +370,7 @@ private fun Episodes(ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (M
                     onLongPress = { onLongPress(e) },
                 )
             }
+        }
         }
     }
 }

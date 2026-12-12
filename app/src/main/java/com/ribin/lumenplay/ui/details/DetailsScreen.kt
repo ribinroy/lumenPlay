@@ -48,6 +48,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -311,7 +312,7 @@ fun DetailsScreen(
                 .onFocusChanged { if (it.hasFocus && scroll.value > 0) pageScope.launch { scrollToTop(scroll) } }, more = if (moreEntries.isNotEmpty()) ({ moreOpen = true }) else null, moreFocus = moreFocus,
                 favorite = favs.state(title), onFavorite = { title?.let { t -> favs.toggle(t, favs.state(t) != true) { notice = it } } })
             if (ui.versions.size > 1) Versions(ui, vm, Modifier.padding(start = Grid.EdgeX, top = 20.dp))
-            if (ui.episodes.isNotEmpty()) Episodes(ui, play, onEpisodeLongPress, menuFromKey, menuReturn, Modifier.padding(top = 18.dp))
+            if (ui.episodes.isNotEmpty() || ui.seasonTabs) Episodes(ui, play, onEpisodeLongPress, menuFromKey, menuReturn, vm::selectSeason, Modifier.padding(top = 18.dp))
             else if (ui.loading && item.type.hasEpisodes()) EpisodesSkeleton(Modifier.padding(top = 18.dp))
             val cast = item.people.take(16)
             if (cast.isNotEmpty()) Cast(item, cast, castReturnKey, castReturn, onCastOpen, Modifier.padding(top = 16.dp))
@@ -746,16 +747,33 @@ private fun Episodes(
     /** The card the menu was opened on, and the requester that brings focus back to it. */
     menuFromKey: String?,
     menuReturn: FocusRequester,
+    /** A season tab picked (more than one season). */
+    onSeason: (Int) -> Unit,
     modifier: Modifier,
 ) {
     // open the row at the episode being looked at / played next
     val current = ui.playTarget?.takeIf { it.type == MediaType.EPISODE } ?: ui.item
-    val start = ui.episodes.indexOfFirst { it.key == current?.key }.coerceAtLeast(0)
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = start)
-    val currentReq = remember { FocusRequester() }
     val epH = episodeH()
     Column(modifier) {
-        SectionLabel(listOfNotNull("Episodes", ui.seasonLabel).joinToString(" · "))
+        if (ui.seasonTabs) {
+            // more than one season: "EPISODES" then the seasons as tabs (they switch the row)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionLabel("Episodes", Modifier.padding(bottom = 8.dp))
+                SeasonTabsRow(ui.seasons, ui.seasonIndex, onSeason, Modifier.padding(start = 8.dp))
+            }
+        } else {
+            SectionLabel(listOfNotNull("Episodes", ui.seasonLabel).joinToString(" · "))
+        }
+        if (ui.episodesLoading || ui.episodes.isEmpty()) {
+            // a season switched to, still loading
+            SkeletonCardRow(7, epH * (16f / 9f), epH, 18.dp, Modifier.padding(start = Grid.EdgeX, top = if (ui.seasonTabs) 12.dp else 20.dp, bottom = 10.dp))
+            return@Column
+        }
+        // a new season = a new row (scrolled to its own start / to the episode being looked at)
+        key(ui.seasonIndex) {
+        val start = ui.episodes.indexOfFirst { it.key == current?.key }.coerceAtLeast(0)
+        val listState = rememberLazyListState(initialFirstVisibleItemIndex = start)
+        val currentReq = remember { FocusRequester() }
         LazyRow(
             // entering the row (Down from the buttons) lands on the episode being looked at,
             // not on whichever card happens to sit under the Play button
@@ -766,7 +784,7 @@ private fun Episodes(
             state = listState,
             // roomier than the other rows: a focused card scales up 1.1× and the 12 dp felt cramped
             horizontalArrangement = Arrangement.spacedBy(18.dp),
-            contentPadding = PaddingValues(start = Grid.EdgeX, end = Grid.EdgeX, top = 20.dp, bottom = 10.dp),
+            contentPadding = PaddingValues(start = Grid.EdgeX, end = Grid.EdgeX, top = if (ui.seasonTabs) 12.dp else 20.dp, bottom = 10.dp),
         ) {
             items(ui.episodes, key = { it.key }) { e ->
                 PosterCard(
@@ -782,6 +800,7 @@ private fun Episodes(
                     onLongPress = { onLongPress(e) },
                 )
             }
+        }
         }
     }
 }
