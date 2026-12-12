@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
@@ -39,8 +41,9 @@ private val LabelStyle = LumenType.style(10.sp, FontWeight.Bold, LumenColors.Mut
 
 /**
  * The player's episode shelf on phones (inside the control panel, under the chips): the TV's
- * shelf ([com.ribin.lumenplay.ui.player.EpisodeShelfTv]) as a row the finger scrolls — the
- * playing episode first ("PLAYING"), season labels where a season starts. A tap plays.
+ * shelf ([com.ribin.lumenplay.ui.player.EpisodeShelfTv]) as a row the finger scrolls — all the
+ * show's episodes, opened on the playing one ("PLAYING", at the left edge; the earlier ones to
+ * its left), season labels where a season starts. A tap plays.
  */
 @Composable
 fun PhoneShelfRow(shelf: ShelfUi, playingMs: Long, onPick: (Int) -> Unit) {
@@ -52,18 +55,21 @@ fun PhoneShelfRow(shelf: ShelfUi, playingMs: Long, onPick: (Int) -> Unit) {
             shelf.cards.size <= 1 && shelf.failed -> Txt("Couldn't load the episodes", LumenType.style(12.sp, FontWeight.SemiBold, LumenColors.Muted), Modifier.padding(top = 40.dp))
             else -> {
                 // the playing card's bar shows where playback is (taken when the row appears)
-                val first = shelf.cards.first()
-                val playing = remember(first) { first.copy(resumePositionMs = playingMs.takeIf { it > 0L } ?: first.resumePositionMs) }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(end = 12.dp)) {
+                val cur = shelf.cards[shelf.playing.coerceIn(0, shelf.cards.lastIndex)]
+                val playing = remember(cur) { cur.copy(resumePositionMs = playingMs.takeIf { it > 0L } ?: cur.resumePositionMs) }
+                // opens on the playing card (and moves there once the full row loads)
+                val list = rememberLazyListState(initialFirstVisibleItemIndex = shelf.playing)
+                LaunchedEffect(shelf.playing, shelf.cards.size) { list.scrollToItem(shelf.playing) }
+                LazyRow(state = list, horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(end = 12.dp)) {
                     itemsIndexed(shelf.cards, key = { _, e -> e.key }) { i, e0 ->
-                        val e = if (i == 0) playing else e0
+                        val e = if (i == shelf.playing) playing else e0
                         Column {
                             Txt(shelf.labels.getOrNull(i)?.uppercase(Locale.ROOT) ?: "", LabelStyle, Modifier.height(18.dp))
                             PhoneCard(
                                 MergedTitle(e), CardStyle.LANDSCAPE, CardW, CardH, onClick = { onPick(i) },
                                 label = e.title.ifBlank { Format.episodeCode(e) ?: "" },
                                 subLabel = listOfNotNull(Format.episodeCode(e), Format.runtime(e.durationMs)).joinToString(" · "),
-                                tag = if (i == 0) "PLAYING" else null, showBadge = false,
+                                tag = if (i == shelf.playing) "PLAYING" else null, showBadge = false,
                             )
                         }
                     }

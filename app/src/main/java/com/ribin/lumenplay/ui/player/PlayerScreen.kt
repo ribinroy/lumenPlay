@@ -321,6 +321,13 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
         val sheetOpen = osd.panel != null || osd.sleepRow != null || osd.searchRow != null || osd.shelf != null
         if (osdOn && osdDrawn) Osd(frame, shownOf, riseOf, osd.slot.takeIf { osd.visible && !sheetOpen }, osd.pressed.takeIf { !sheetOpen }, vm.thumbnails)
         val shelf by vm.shelf.collectAsState()
+        // loaded while open: the focus follows the playing card to its place in the full row
+        var shelfPlaying by remember { mutableIntStateOf(0) }
+        LaunchedEffect(shelf?.playing) {
+            val p = shelf?.playing ?: 0
+            osd.shelf = ShelfKeys.follow(osd.shelf, shelfPlaying, shelf)
+            shelfPlaying = p
+        }
         shelf?.let { sh ->
             if (osdOn && osdDrawn) EpisodesHint(shownOf, riseOf, shelfOf)
             if (osdOn && osdDrawn && shelfDrawn) EpisodeShelfTv(sh, osd.shelf != null, osd.shelf ?: 0, vm::mediaPositionMs, shownOf, shelfOf)
@@ -404,7 +411,7 @@ class OsdState {
     var sleepRow by mutableStateOf<Int?>(null)
     /** Subtitle search sheet focused row (null = closed). */
     var searchRow by mutableStateOf<Int?>(null)
-    /** Episode shelf focused card (null = closed; 0 = the playing episode). */
+    /** Episode shelf focused card (null = closed; [ShelfUi.playing] = the playing episode). */
     var shelf by mutableStateOf<Int?>(null)
     var panelRow by mutableIntStateOf(0)
     var promptRow by mutableIntStateOf(0)
@@ -576,7 +583,7 @@ private class KeyHandler(
     private fun openShelf() {
         if (vm.shelf.value == null) return
         vm.loadShelf()
-        osd.shelf = 0
+        osd.shelf = ShelfKeys.start(vm.shelf.value)
         osd.touch()
         chime()
     }

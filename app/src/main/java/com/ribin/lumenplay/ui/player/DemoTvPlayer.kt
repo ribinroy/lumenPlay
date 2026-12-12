@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.player
 
+import androidx.compose.runtime.mutableIntStateOf
 import android.text.format.DateFormat
 import android.view.KeyEvent
 import androidx.compose.animation.core.Animatable
@@ -43,8 +44,14 @@ fun DemoTvPlayer(serverKey: String, id: String, onExit: () -> Unit) {
     val loader = remember { EpisodeShelfLoader(scope) }
     LaunchedEffect(m?.key) { loader.reset(m, prefetchMs = 600L) { m?.let(DemoCatalog::showEpisodes) } }
     val shelf by loader.state.collectAsState()
+    // loaded while open: the focus follows the playing card (as PlayerScreen)
+    var shelfPlaying by remember { mutableIntStateOf(0) }
     var slot by remember { mutableStateOf(Slot.PLAY) }
     var shelfAt by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(shelf?.playing) {
+        shelfAt = ShelfKeys.follow(shelfAt, shelfPlaying, shelf)
+        shelfPlaying = shelf?.playing ?: 0
+    }
     var visible by remember { mutableStateOf(true) }
     var playing by remember { mutableStateOf(true) }
     val sound = LocalNavSound.current
@@ -95,7 +102,7 @@ fun DemoTvPlayer(serverKey: String, id: String, onExit: () -> Unit) {
             KeyEvent.KEYCODE_DPAD_UP -> if (slot == Slot.SCRUB) visible = false else { slot = Slot.SCRUB; sound.play() }
             KeyEvent.KEYCODE_DPAD_DOWN -> when {
                 slot == Slot.SCRUB -> { slot = Slot.PLAY; sound.play() }
-                shelf != null -> { loader.ensure(); shelfAt = 0; sound.play() }
+                shelf != null -> { loader.ensure(); shelfAt = ShelfKeys.start(shelf); sound.play() }
             }
         }
     }
