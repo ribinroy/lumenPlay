@@ -42,6 +42,7 @@ import { hideDeleted } from "../mediaDelete";
 import { FAV_EMPTY, sortFavorites } from "../favorites";
 import { favoriteServers, favoritesActive, favoritesBook, loadFavorites, onFavorites } from "../favoritesStore";
 import { offlineKinds, onlineItems } from "../serverOffline";
+import { TitleBackdrop } from "../ui/titleBackdrop";
 
 const EDGE = 96;
 const INITIAL = 54;
@@ -119,6 +120,9 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
   const src = sourceFor(app);
 
   const ambient = new Ambient(DEFAULT_AMBIENT);
+  // Home's backdrop (ui/titleBackdrop.ts): the focused poster's fanart, top right behind the details
+  // block, sliding with the move; it leaves with the details (chips / nav focused)
+  const backdrop = new TitleBackdrop();
   const nav = topNav(K.tab, favoritesActive(app));
   const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
   const details = h("div", { class: "details" });
@@ -128,7 +132,7 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
   const skel = h("div", { class: "bskel-rows" });
   const empty = h("div", { class: "bempty" });
   const grid = h("div", { class: "bgrid" }, skel, inner, empty);
-  const el = h("div", { class: "screen browse" }, ambient.el, headerLogo(), nav.el, status.el, details, chips, count, grid);
+  const el = h("div", { class: "screen browse" }, ambient.el, backdrop.el, headerLogo(), nav.el, status.el, details, chips, count, grid);
 
   // ── state (BrowseUiState) ──────────────────────────────────────────────────────────────
   let libraries: Library[] = [];
@@ -177,7 +181,7 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
     if (i === undefined) {
       const c = chipActs.get(f);
       if (c) lastChip = c.key;
-      if (focusInGrid) { focusInGrid = false; showDetails(null, [0, -1]); }
+      if (focusInGrid) { focusInGrid = false; showDetails(null, [0, -1]); backdrop.set(null, [0, -1]); }
       return;
     }
     // mobile mode: a tap opens Details at once and the page scrolls itself (src/mobile reveals
@@ -202,6 +206,7 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
     if (!fromPointer || (!webPointer() && !fullyVisible(f))) scrollToRow(row);
     const item = cells.get(i)?.item;
     if (!item) return;
+    backdrop.set(item, travel); // debounced: loads once focus settles; slides with the move
     const now = Date.now();
     const gliding = now - lastFocusAt < 150;
     lastFocusAt = now;
@@ -759,6 +764,7 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
       if (BROWSER_BUILD) window.removeEventListener("resize", onResize);
       status.destroy();
       ambient.destroy();
+      backdrop.destroy();
       if (detailsTimer) clearTimeout(detailsTimer);
       if (colorTimer) clearTimeout(colorTimer);
       if (retryTimer) clearTimeout(retryTimer);

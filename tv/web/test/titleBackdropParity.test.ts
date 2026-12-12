@@ -2,15 +2,15 @@
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { BD_H, BD_W, DEBOUNCE_MS, STALE_MS } from "../src/screens/homeBackdrop";
+import { BD_H, BD_W, DEBOUNCE_MS, SHIFT, STALE_MS } from "../src/ui/titleBackdrop";
 
-// Android draws the same backdrop (home/HomeBackdrop.kt): the mask stops, opacity, box and timings
+// Android draws the same backdrop (components/TitleBackdrop.kt): the mask stops, opacity, box and timings
 // must stay in step. Skipped where the repo root isn't there (tv/docker copies only tv/web).
-const KT = fileURLToPath(new URL("../../../app/src/main/java/com/ribin/lumenplay/ui/home/HomeBackdrop.kt", import.meta.url));
-describe.skipIf(!existsSync(KT))("parity with Android's HomeBackdrop.kt", () => {
+const KT = fileURLToPath(new URL("../../../app/src/main/java/com/ribin/lumenplay/ui/components/TitleBackdrop.kt", import.meta.url));
+describe.skipIf(!existsSync(KT))("parity with Android's TitleBackdrop.kt", () => {
   const kt = existsSync(KT) ? readFileSync(KT, "utf8") : "";
   const css = readFileSync(fileURLToPath(new URL("../src/styles.css", import.meta.url)), "utf8");
-  const rule = css.slice(css.indexOf(".home-bd {"), css.indexOf("}", css.indexOf(".home-bd {")));
+  const rule = css.slice(css.indexOf(".title-bd {"), css.indexOf("}", css.indexOf(".title-bd {")));
   /** `listOf(0f to 0f, 0.18f to 0.06f, …)` → [[0, 0], [0.18, 0.06], …] */
   const ktStops = (name: string): number[][] => {
     const m = new RegExp(`${name} = listOf\\((.+)\\)\\n`).exec(kt);
@@ -40,5 +40,15 @@ describe.skipIf(!existsSync(KT))("parity with Android's HomeBackdrop.kt", () => 
     expect(num(/height: (\d+)px/, rule)).toBe(BD_H);
     expect(num(/DEBOUNCE_MS = (\d+)L/, kt)).toBe(DEBOUNCE_MS);
     expect(num(/STALE_MS = (\d+)L/, kt)).toBe(STALE_MS);
+  });
+  it("slide with the move: offset and durations (the details block's)", () => {
+    const num = (re: RegExp, s: string) => Number((re.exec(s) || [])[1]);
+    const layer = (sel: string) => { const i = css.indexOf(sel); return css.slice(i, css.indexOf("}", i)); };
+    expect(num(/BACKDROP_SHIFT = (\d+)\.dp/, kt) * 2).toBe(SHIFT);
+    expect(num(/SLIDE_IN_MS = (\d+)/, kt)).toBe(num(/transform \.(\d+)s/, layer(".title-bd-layer {")) * 10);
+    expect(num(/SLIDE_OUT_MS = (\d+)/, kt)).toBe(num(/transform \.(\d+)s/, layer(".title-bd-layer.out {")) * 10);
+    // the details block's own slide (DetailsBlock.kt: slideIn tween(230), slideOut tween(170), 12.dp)
+    expect(css).toMatch(/\.details-content \{[^}]*transform \.23s/);
+    expect(css).toMatch(/\.details-content\.out \{[^}]*transform \.17s/);
   });
 });
