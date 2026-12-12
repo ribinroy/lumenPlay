@@ -46,13 +46,11 @@ class ScreensaverTest {
         val slides = ScreensaverPlaylist.build(snap)
         assertEquals(1, slides.size)
         assertEquals("Vikings", slides[0].title)
-        assertEquals("S1 · E1 · Ep e1", slides[0].subtitle)
     }
 
-    @Test fun movieCaptionIsYearAndGenre() {
+    @Test fun movieCaptionIsTheTitleAlone() {
         val s = ScreensaverPlaylist.slideOf(MergedTitle(movie("m")))!!
         assertEquals("Movie m", s.title)
-        assertEquals("2020 · Drama", s.subtitle)
         assertEquals("/art/m", s.art.path)
     }
 
@@ -112,5 +110,14 @@ class ScreensaverTest {
 
     @Test fun defaultIsFiveMinutes() {
         assertEquals(ScreensaverDelay.MIN_5, AppSettings.DEFAULT.display.screensaver)
+    }
+
+    @Test fun gentleMoveOnlyZoomsAlternatingInAndOut() {
+        val a = KenBurns.gentle(0)
+        val b = KenBurns.gentle(1)
+        assertEquals(1f to KenBurns.GENTLE_MAX, a.fromScale to a.toScale)
+        assertEquals(KenBurns.GENTLE_MAX to 1f, b.fromScale to b.toScale)
+        for (m in listOf(a, b)) assertEquals(listOf(0f, 0f, 0f, 0f), listOf(m.fromX, m.fromY, m.toX, m.toY))
+        assertEquals(a, KenBurns.gentle(2))
     }
 }

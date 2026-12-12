@@ -6,17 +6,16 @@ import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.prefs.ScreensaverDelay
 
 /**
- * One screensaver picture: wide [art] owned by [item]'s server, with its caption. [logo] = the
- * copy whose title logo replaces [title] in the caption ([TitleLogo.pick]; null = the name shows).
- * The caption of a slide with a logo waits until the logo has loaded and decoded, then shows logo
- * and [subtitle] together; a logo that fails to load falls back to the name.
+ * One screensaver picture: wide [art] owned by [item]'s server, with its caption: only the title
+ * (a show's name for an episode), no line under it. [logo] = the copy whose title logo replaces
+ * [title] ([TitleLogo.pick]; null = the name shows). The caption of a slide with a logo waits
+ * until the logo has loaded and decoded; a logo that fails to load falls back to the name.
  */
 data class ScreensaverSlide(
     val key: String,
     val item: MediaItem,
     val art: Artwork,
     val title: String,
-    val subtitle: String?,
     val logo: MediaItem? = null,
 )
 
@@ -54,15 +53,7 @@ object ScreensaverPlaylist {
         val item = t.versions.firstOrNull { it.backdrop != null } ?: return null
         val art = item.backdrop ?: return null
         val title = if (item.type == MediaType.EPISODE) item.seriesTitle ?: item.title else item.title
-        return ScreensaverSlide(t.key, item, art, title, subtitleOf(item), TitleLogo.pick(t))
-    }
-
-    private fun subtitleOf(i: MediaItem): String? = when (i.type) {
-        MediaType.EPISODE -> listOfNotNull(
-            if (i.seasonNumber != null && i.episodeNumber != null) "S${i.seasonNumber} · E${i.episodeNumber}" else null,
-            i.title.takeIf { it.isNotBlank() && it != i.seriesTitle },
-        ).joinToString(" · ").ifBlank { null }
-        else -> listOfNotNull(i.year?.toString(), i.genres.firstOrNull()).joinToString(" · ").ifBlank { null }
+        return ScreensaverSlide(t.key, item, art, title, TitleLogo.pick(t))
     }
 
     /** Same show = one slide (by series id per server, else series title). */
@@ -88,7 +79,7 @@ data class KenBurnsMove(
     fun yAt(p: Float) = fromY + (toY - fromY) * p
 
     companion object {
-        /** Lightweight mode: no motion at all. */
+        /** No motion at all. */
         val STILL = KenBurnsMove(1f, 1f, 0f, 0f, 0f, 0f)
     }
 }
@@ -107,6 +98,20 @@ object KenBurns {
         val roomY = roomX * 0.5f
         val dir = if (i < 2) 1f else -1f
         return KenBurnsMove(s0, s1, -roomX * dir, roomY * dir, roomX * dir, -roomY * dir)
+    }
+
+    /** The light move (Lightweight mode, the TV web app): a slow zoom only, up to this scale. */
+    const val GENTLE_MAX = 1.06f
+
+    /**
+     * Lightweight mode (and the TV web app, screensaver.ts gentleZoom): no pan, only a slow zoom,
+     * in on even slides and out on odd ones, so the backdrop drifts behind the steady title and
+     * gives it a little depth. One scale per frame: cheap on any GPU.
+     */
+    fun gentle(index: Int): KenBurnsMove {
+        val zoomIn = ((index % 2) + 2) % 2 == 0
+        val (s0, s1) = if (zoomIn) 1f to GENTLE_MAX else GENTLE_MAX to 1f
+        return KenBurnsMove(s0, s1, 0f, 0f, 0f, 0f)
     }
 }
 
