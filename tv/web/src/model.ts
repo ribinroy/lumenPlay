@@ -84,7 +84,7 @@ export interface MediaInfo {
 }
 /** A subtitle stream as the server lists it ([id]: Jellyfin stream Index / Plex stream id). */
 export interface ServerSubtitle {
-  id: string; codec: string; language?: string;
+  id: string; codec: string; language?: string; title?: string;
   isForced?: boolean; isDefault?: boolean; isHearingImpaired?: boolean; isSelected?: boolean; external?: boolean;
 }
 export interface Person { name: string; role?: string; photo?: string }

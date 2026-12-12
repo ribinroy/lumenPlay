@@ -273,6 +273,8 @@ fun BoxScope.TrackPanel(
     pressed: Boolean,
     audioList: LazyListState,
     subtitleList: LazyListState,
+    /** The "Search online…" row's tag: who is asked first ("Jellyfin", "OpenSubtitles"). */
+    searchVia: String = "OpenSubtitles",
 ) {
     val p by animateFloatAsState(if (open) 1f else 0f, tween(if (open) 200 else 160, easing = if (open) Motion.EaseOut else Motion.EaseIn), label = "panel")
     if (p <= 0.001f) return
@@ -286,7 +288,7 @@ fun BoxScope.TrackPanel(
     ) {
         TrackColumn("Audio", audioRows, selectedAudio, if (column == 0) row else -1, pressed && column == 0, audioList, Modifier.weight(1f))
         Box(Modifier.width(1.dp).fillMaxHeight().background(LumenColors.Fill))
-        TrackColumn("Subtitles", subtitleRows, selectedSubtitle, if (column == 1) row else -1, pressed && column == 1, subtitleList, Modifier.weight(1f), footer = "Search online…")
+        TrackColumn("Subtitles", subtitleRows, selectedSubtitle, if (column == 1) row else -1, pressed && column == 1, subtitleList, Modifier.weight(1f), footer = "Search online…", footerTag = searchVia)
     }
 }
 
@@ -296,6 +298,7 @@ private fun TrackColumn(
     state: LazyListState, modifier: Modifier,
     /** An action row after the tracks (Subtitles → "Search online…"); focused as row [rows].size. */
     footer: String? = null,
+    footerTag: String? = null,
 ) {
     Column(modifier) {
         Txt(title.uppercase(), LumenType.Label, Modifier.padding(start = 8.dp, bottom = 10.dp))
@@ -308,7 +311,7 @@ private fun TrackColumn(
             }
             if (footer != null) item {
                 val i = rows.size
-                SheetRow(footer, "OpenSubtitles", focused = i == focusedRow, pressed = pressed && i == focusedRow, glyph = PlayerGlyph.SEARCH)
+                SheetRow(footer, footerTag, focused = i == focusedRow, pressed = pressed && i == focusedRow, glyph = PlayerGlyph.SEARCH)
             }
         }
     }
@@ -429,7 +432,7 @@ fun BoxScope.SubtitleSearchPanel(state: SubtitleSearchUi?, row: Int, pressed: Bo
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Txt("FIND SUBTITLES", LumenType.Label)
             Spacer(Modifier.weight(1f))
-            Txt("${s.languages} · OpenSubtitles", LumenType.style(10.5.sp, FontWeight.SemiBold, LumenColors.Muted2))
+            Txt(s.header, LumenType.style(10.5.sp, FontWeight.SemiBold, LumenColors.Muted2))
         }
         s.downloadError?.let {
             Txt(it, LumenType.style(11.sp, FontWeight.SemiBold, Color(0xFFE5866B)), Modifier.padding(start = 8.dp, bottom = 8.dp), maxLines = 2)
@@ -453,8 +456,8 @@ fun BoxScope.SubtitleSearchPanel(state: SubtitleSearchUi?, row: Int, pressed: Bo
                 SheetRow(if (s.needsKey) "Back" else "Search again", focused = true, pressed = pressed)
             }
             else -> LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(2.dp), userScrollEnabled = false) {
-                itemsIndexed(s.results, key = { _, r -> r.fileId }) { i, r ->
-                    ResultRow(r, focused = i == row, pressed = pressed && i == row, downloading = s.downloading == r.fileId)
+                itemsIndexed(s.results, key = { _, r -> r.key }) { i, r ->
+                    ResultRow(r, focused = i == row, pressed = pressed && i == row, downloading = s.downloading == r.key)
                 }
             }
         }
@@ -469,12 +472,14 @@ private fun ResultRow(r: OnlineSubtitle, focused: Boolean, pressed: Boolean, dow
     val shape = RoundedCornerShape(11.dp)
     val lang = r.language?.let { Languages.name(it) } ?: r.languageCode
     val tags = if (downloading) "Downloading…" else listOfNotNull(
+        r.provider,
+        "Matches this file".takeIf { r.hashMatch },
         "SDH".takeIf { r.hearingImpaired },
         "Foreign parts".takeIf { r.foreignPartsOnly },
         "AI translated".takeIf { r.machineTranslated },
         "Trusted".takeIf { r.trusted },
         r.fps?.let { "%.3f fps".format(Locale.US, it).replace(".000", "") },
-        "${compactCount(r.downloads)} downloads",
+        "${compactCount(r.downloads)} downloads".takeIf { r.serverId == null || r.downloads > 0 },
     ).joinToString(" · ")
     Column(
         Modifier.fillMaxWidth().height(46.dp).graphicsLayer { scaleX = scale; scaleY = scale }

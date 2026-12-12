@@ -68,7 +68,16 @@ export interface OnlineSubtitle {
   trusted: boolean;
   foreignPartsOnly: boolean;
   fps?: number;
+  /** A result of the title's server's own search (serverSubtitles.ts): its RemoteSubtitleInfo id. Absent = OpenSubtitles. */
+  serverId?: string;
+  /** The server's subtitle provider ("Open Subtitles"), for server results. */
+  provider?: string;
+  /** The server says it matches this exact file. */
+  hashMatch?: boolean;
 }
+
+/** Stable per result list (OpenSubtitles file id, or the server's id) — OnlineSubtitle.key. */
+export function resultKey(r: OnlineSubtitle): string { return r.serverId !== undefined ? `srv:${r.serverId}` : `os:${r.fileId}`; }
 
 export type OsErrorKind = "NO_KEY" | "BAD_KEY" | "BAD_LOGIN" | "QUOTA" | "NETWORK" | "OTHER";
 export class OpenSubtitlesError extends Error {
@@ -166,12 +175,14 @@ export function compactCount(n: number): string {
 /** A result's tag line: "SDH · Trusted · 24 fps · 6.1k downloads" (ResultRow). Pure. */
 export function resultTags(r: OnlineSubtitle): string {
   return [
+    r.provider ?? null,
+    r.hashMatch ? "Matches this file" : null,
     r.hearingImpaired ? "SDH" : null,
     r.foreignPartsOnly ? "Foreign parts" : null,
     r.machineTranslated ? "AI translated" : null,
     r.trusted ? "Trusted" : null,
     r.fps ? `${r.fps.toFixed(3).replace(/\.?0+$/, "")} fps` : null,
-    `${compactCount(r.downloads)} downloads`,
+    r.serverId === undefined || r.downloads > 0 ? `${compactCount(r.downloads)} downloads` : null,
   ].filter(Boolean).join(" · ");
 }
 

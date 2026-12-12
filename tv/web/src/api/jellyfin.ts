@@ -5,7 +5,7 @@
 import { languageName } from "../engine";
 import { jellyfinChapters, type Chapter } from "../chapters";
 import { embyTrickplay, jellyfinTrickplay, type ThumbSource, type TrickplayInfo } from "../trickplay";
-import { HttpError, json, qs, request } from "../http";
+import { cappedText, HttpError, json, qs, request } from "../http";
 import { embyMarkers, jellyfinNextEpisode, jellyfinSegments, type Marker } from "../skip";
 import type { MediaInfo, MediaItem, MediaType, ServerKind, ServerSubtitle } from "../model";
 import { idRecord, jellyfinProviderIds } from "../providerIds";
@@ -14,6 +14,8 @@ import type { BrowseSort, Library, Page } from "../browse";
 import type { PersonRef, SearchHits } from "../search";
 import type { JellyfinLikeConfig } from "../store";
 import type { MediaServerApi } from "./server";
+import type { OnlineSubtitle } from "../opensubtitles";
+import { parseRemoteSubtitles, rankRemoteSubtitles, remoteSearchLanguages, serverSubtitlesError, ServerSubtitlesError } from "../serverSubtitles";
 
 export const TICKS_PER_MS = 10_000;
 
@@ -323,6 +325,50 @@ export class JellyfinApi implements MediaServerApi {
     }).catch(() => undefined);
   }
 
+  // ── subtitles through the server (serverSubtitles.ts; Android core ServerSubtitles) ────────
+
+  /** The server's subtitle search in [languages] (RemoteSearch, best first). Throws [ServerSubtitlesError]. */
+  async remoteSubtitles(item: MediaItem, languages: string[]): Promise<OnlineSubtitle[]> {
+    const name = this.cfg.serverName || "The server";
+    let found: OnlineSubtitle[] = [];
+    let failure: ServerSubtitlesError | undefined;
+    for (const lang of remoteSearchLanguages(languages)) {
+      try {
+        const o = await this.get<unknown>(`Items/${item.id}/RemoteSearch/Subtitles/${encodeURIComponent(lang)}`, { IsPerfectMatch: false, MediaSourceId: item.mediaSourceId });
+        found = found.concat(parseRemoteSubtitles(o));
+      } catch (e) {
+        const err = serverSubtitlesError(e instanceof HttpError ? e.status : 0, name);
+        if (err.reason === "NO_PERMISSION") throw err; // the other languages would be refused too
+        failure = failure ?? err;
+      }
+    }
+    if (!found.length) throw failure ?? new ServerSubtitlesError(`${name} found no subtitles.`, "NO_PROVIDER");
+    const seen: Record<string, boolean> = {};
+    return rankRemoteSubtitles(found.filter((r) => (seen[r.serverId ?? ""] ? false : (seen[r.serverId ?? ""] = true))), languages);
+  }
+
+  /** Have the server download [subtitleId] for [item]: it becomes an external stream of the item. */
+  async downloadRemoteSubtitle(item: MediaItem, subtitleId: string): Promise<void> {
+    const res = await request(`${this.cfg.baseUrl}/Items/${item.id}/RemoteSearch/Subtitles/${encodeURIComponent(subtitleId)}${qs({ MediaSourceId: item.mediaSourceId })}`,
+      { method: "POST", headers: this.headers(), timeoutMs: 60_000 }).catch(() => null);
+    if (!res || !res.ok) throw serverSubtitlesError(res ? res.status : 0, this.cfg.serverName || "The server");
+  }
+
+  /** [item]'s subtitle streams as the server lists them now (fresh: after a download, on open). */
+  async subtitleStreams(item: MediaItem): Promise<ServerSubtitle[]> {
+    const o = await this.get<Record<string, unknown>>(`Users/${this.cfg.userId}/Items/${item.id}`, { Fields: "MediaSources" });
+    const sources = (o.MediaSources ?? []) as Record<string, unknown>[];
+    const src = sources.filter((s) => s.Id === item.mediaSourceId)[0] ?? sources[0];
+    return src && Array.isArray(src.MediaStreams) ? subtitleStreams(src.MediaStreams as Record<string, unknown>[]) ?? [] : [];
+  }
+
+  /** A text subtitle stream's file, as SRT. */
+  async subtitleText(item: MediaItem, sub: ServerSubtitle): Promise<string> {
+    const res = await request(`${this.cfg.baseUrl}/Videos/${item.id}/${item.mediaSourceId ?? item.id}/Subtitles/${encodeURIComponent(sub.id)}/0/Stream.srt`, { headers: this.headers() });
+    if (!res.ok) throw new HttpError(res.status, `HTTP ${res.status}`);
+    return cappedText(res, 4 * 1024 * 1024);
+  }
+
   /** Mark watched / unwatched (card menu): POST / DELETE /Users/{uid}/PlayedItems/{id}. */
   async setPlayed(itemId: string, played: boolean): Promise<void> {
     const res = await request(`${this.cfg.baseUrl}/Users/${this.cfg.userId}/PlayedItems/${itemId}`, { method: played ? "POST" : "DELETE", headers: this.headers() });
@@ -462,6 +508,7 @@ export function parseItem(o: Record<string, unknown>, cfg: Pick<JellyfinLikeConf
 function subtitleStreams(streams: Record<string, unknown>[]): ServerSubtitle[] | undefined {
   const out = streams.filter((x) => x.Type === "Subtitle" && x.Index != null).map((x) => ({
     id: String(x.Index), codec: String(x.Codec ?? "").toLowerCase(), language: (x.Language as string | undefined) || undefined,
+    title: (x.Title as string | undefined) || undefined,
     isForced: !!x.IsForced, isDefault: !!x.IsDefault, isHearingImpaired: !!x.IsHearingImpaired, external: !!x.IsExternal,
   }));
   return out.length ? out : undefined;

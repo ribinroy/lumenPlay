@@ -13,7 +13,7 @@ import { VERSION, type App, type PointerAt, type Screen } from "../app";
 import type { MediaServerApi } from "../api/server";
 import { artUrl, demoNextEpisode } from "../demo";
 import { avplayApi, avplayEngine, cueLineFor, html5Engine, type Engine, type EngineEvents, type Track } from "../engine";
-import { formatClock, type MediaItem } from "../model";
+import { formatClock, type MediaItem, type ServerSubtitle } from "../model";
 import { capProblems, needsBurn, seekStepMs, startDecision } from "../policies";
 import { isImageCodec, pickSubtitleTrack, type SubtitleMode } from "../trackPicker";
 import { platform, type Action } from "../platform";
@@ -25,6 +25,7 @@ import { activeSkip, buttonVisible, SKIP_LABEL, skippedNotice, skipPrefs, skipTa
 import { skipButton, upNextCard } from "./playerSkip";
 import { OpenSubtitlesClient, openSubtitlesKey, type OnlineSubtitle } from "../opensubtitles";
 import { saveSubtitle, savedFor } from "../savedSubtitles";
+import { awaitNewServerSubtitle, OPENSUBTITLES } from "../serverSubtitles";
 import { parseCues, srtToVtt, type Cue } from "../subtitleText";
 import { Thumbnails } from "../trickplay";
 import { navChime } from "../navSound";
@@ -57,8 +58,11 @@ const ROW: Slot[] = ["audio", "subs", "sleep", "back", "play", "fwd"];
 /** How long the preview stays at a committed seek (Android: ~1.2 s). */
 const PREVIEW_HOLD_MS = 1200;
 
-/** A subtitle downloaded from OpenSubtitles (or saved from an earlier download). */
-interface OnlineTrack { id: string; label: string; lang: string; cues: Cue[]; vtt: string; hi: boolean; engineId?: string }
+/**
+ * A subtitle the app loads itself: downloaded from OpenSubtitles (or saved from an earlier
+ * download), or a server's external text stream ([server]: its tag, "SRT" / "SDH" / "Forced").
+ */
+interface OnlineTrack { id: string; label: string; lang: string; cues: Cue[]; vtt: string; hi: boolean; engineId?: string; server?: string }
 
 /**
  * The player for [item], starting at [startMs]: an explicit position (Details' Resume / Play from
@@ -312,7 +316,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   function selectedTrack(kind: "audio" | "text"): Track | undefined { return (kind === "text" ? textTracks() : engine.tracks(kind)).filter((t) => t.selected)[0]; }
 
   // ── subtitle tracks: the pipeline's + downloaded ones ───────────────────────────────────
-  const onlineTag = (o: OnlineTrack) => (o.hi ? "SDH · Downloaded" : "Downloaded");
+  const onlineTag = (o: OnlineTrack) => o.server ?? (o.hi ? "SDH · Downloaded" : "Downloaded");
 
   function textTracks(): Track[] {
     const base = engine.tracks("text");
@@ -363,6 +367,58 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     notice.show(`Subtitles added — ${o.label}`);
   }
 
+  // ── the server's external subtitle streams (Jellyfin / Emby sidecars; serverSubtitles.ts) ──
+  /** The title's subtitle streams as the server last listed them. */
+  let serverSubs: ServerSubtitle[] = item.media?.subtitles ?? [];
+  const serverName = api && api.kind !== "plex" ? (api as { cfg: { serverName?: string } }).cfg.serverName || null : null;
+
+  /** A server stream as a track the app loads ([text]: its SRT file). */
+  function serverTrack(s: ServerSubtitle, text: string): OnlineTrack {
+    const lang = normalizeLang(s.language) ?? s.language ?? "";
+    const tag = s.isForced ? "Forced" : s.isHearingImpaired ? "SDH" : s.codec ? s.codec.toUpperCase() : "External";
+    return { id: `srv:${s.id}`, label: lang ? langName(lang) : s.title ?? "Subtitles", lang, cues: drawCues ? parseCues(text) : [], vtt: drawCues ? "" : srtToVtt(text), hi: !!s.isHearingImpaired, server: tag };
+  }
+
+  /** Fetch and add the server's external text streams [subs] (not selected). */
+  function addServerTracks(subs: ServerSubtitle[]): Promise<void> {
+    const a = api;
+    if (!a || !a.subtitleText) return Promise.resolve();
+    const load = subs.filter((s) => s.external && !isImageCodec(s.codec) && !online.some((o) => o.id === `srv:${s.id}`));
+    return Promise.all(load.map((s) => a.subtitleText!(item, s).then((text) => { if (!destroyed) addOnline(serverTrack(s, text)); }, () => undefined))).then(() => undefined);
+  }
+
+  /** On open: the server's current stream list (a subtitle downloaded since Home loaded shows too) and its sidecars. */
+  function loadServerSubtitles(): void {
+    const a = api;
+    if (app.demo || !a || !a.subtitleStreams) return;
+    a.subtitleStreams(item).then((subs) => {
+      if (destroyed) return;
+      serverSubs = subs;
+      return addServerTracks(subs).then(() => { if (!destroyed) paintChips(); });
+    }, () => undefined);
+  }
+
+  /** Subtitles → Search online → a server result: the server downloads it, the new stream is added and selected. */
+  function serverDownload(r: OnlineSubtitle): Promise<void> {
+    const a = api;
+    if (!a || !a.downloadRemoteSubtitle || !a.subtitleStreams || !a.subtitleText || r.serverId === undefined) return Promise.reject(new Error("This server can't download subtitles."));
+    const before = serverSubs;
+    return a.downloadRemoteSubtitle(item, r.serverId)
+      .then(() => awaitNewServerSubtitle(before, r.language ?? r.languageCode, () => a.subtitleStreams!(item)))
+      .then((found) => {
+        if (!found) throw new Error(`${serverName ?? "The server"} saved the subtitle but doesn't list it yet. Play the title again in a moment.`);
+        if (destroyed) return;
+        serverSubs = found.all;
+        return a.subtitleText!(item, found.added).then((text) => {
+          if (destroyed) return;
+          const o = addOnline(serverTrack(found.added, text));
+          selectText(trackIdOf(o));
+          paintChips();
+          notice.show(`Subtitles saved on ${serverName ?? "the server"} — ${o.label}`);
+        });
+      });
+  }
+
   function setSlot(s: Slot, quiet = false): void {
     if (s !== slot && !quiet) navChime();
     slots[slot].classList.remove("focused");
@@ -401,6 +457,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     if (destroyed) return;
     loadExtras();
     restoreSaved();
+    loadServerSubtitles();
     if (app.demo) { demoPos = at; demoPlaying = true; session.markStarted(); showOsd(); return; }
     session.open(at);
   }
@@ -614,6 +671,9 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     opened() { slots[slot].classList.remove("focused"); if (osdTimer) clearTimeout(osdTimer); },
     closed() { showOsd(); },
     downloaded,
+    serverSearch: api && api.remoteSubtitles ? (langs) => api.remoteSubtitles!(item, langs) : null,
+    serverLabel: api ? (api.kind === "emby" ? "Emby" : api.kind === "jellyfin" ? "Jellyfin" : "Plex") : OPENSUBTITLES,
+    serverDownload,
   });
 
   function slotAt(t: Element | null): Slot | null {

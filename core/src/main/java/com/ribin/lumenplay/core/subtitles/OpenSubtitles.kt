@@ -97,7 +97,16 @@ data class OnlineSubtitle(
     val foreignPartsOnly: Boolean = false,
     val fps: Double? = null,
     val uploader: String? = null,
-)
+    /** A result of the title's server's own search ([ServerSubtitles]): its RemoteSubtitleInfo id. Null = OpenSubtitles. */
+    val serverId: String? = null,
+    /** The server's subtitle provider ("Open Subtitles"), for server results. */
+    val provider: String? = null,
+    /** The server says it matches this exact file (hash match). */
+    val hashMatch: Boolean = false,
+) {
+    /** Stable per result list (OpenSubtitles file id, or the server's id). */
+    val key: String get() = serverId?.let { "srv:$it" } ?: "os:$fileId"
+}
 
 /** A downloaded subtitle, UTF-8 text. */
 data class DownloadedSubtitle(val text: String, val fileName: String?, val remaining: Int?)

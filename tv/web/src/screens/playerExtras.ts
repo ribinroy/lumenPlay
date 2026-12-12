@@ -7,7 +7,7 @@
 import { chapterLabel, segments, type Chapter } from "../chapters";
 import { formatClock } from "../model";
 import { langName } from "../prefs";
-import { resultTags, type OnlineSubtitle } from "../opensubtitles";
+import { resultKey, resultTags, type OnlineSubtitle } from "../opensubtitles";
 import { cuesAt, plainCue, type Cue } from "../subtitleText";
 import type { Frame, Thumbnails } from "../trickplay";
 import { h } from "../ui/dom";
@@ -145,22 +145,28 @@ export function cueOverlay(): { el: HTMLElement; set(cues: Cue[] | null): void; 
   };
 }
 
-// ── Find subtitles (OpenSubtitles) ──────────────────────────────────────────────────────────
+// ── Find subtitles (the title's server, or OpenSubtitles) ───────────────────────────────────
 export interface SearchState {
   /** "English · German" — the languages searched. */
   languages: string;
+  /** Where the results come from ("Jellyfin", "OpenSubtitles"); absent while searching. */
+  source?: string;
   loading: boolean;
   results: OnlineSubtitle[];
   error?: string;
   needsKey?: boolean;
   downloadError?: string;
-  downloading?: number;
+  /** The result being downloaded (resultKey). */
+  downloading?: string;
 }
+
+/** The sheet's header line: "English · Jellyfin" (SubtitleSearchUi.header). */
+export function searchHeader(s: SearchState): string { return s.source ? `${s.languages} · ${s.source}` : s.languages; }
 
 /** The sheet's body for [s]; returns the focusable rows (results, or the one action row). */
 export function renderSearch(box: HTMLElement, s: SearchState, sheetRow: (label: string) => HTMLElement): { rows: HTMLElement[]; list: HTMLElement | null } {
   while (box.firstChild) box.removeChild(box.firstChild);
-  box.appendChild(h("div", { class: "os-head" }, h("div", { class: "tp-label", text: "FIND SUBTITLES" }), h("div", { class: "os-langs", text: `${s.languages} · OpenSubtitles` })));
+  box.appendChild(h("div", { class: "os-head" }, h("div", { class: "tp-label", text: "FIND SUBTITLES" }), h("div", { class: "os-langs", text: searchHeader(s) })));
   if (s.downloadError) box.appendChild(h("div", { class: "os-error", text: s.downloadError }));
   if (s.loading) {
     box.appendChild(h("div", { class: "os-loading" }, h("i", { class: "os-spin" }), h("span", { text: "Searching…" })));
@@ -175,7 +181,7 @@ export function renderSearch(box: HTMLElement, s: SearchState, sheetRow: (label:
   const rows = s.results.map((r, i) => {
     const lang = r.language ? langName(r.language) : r.languageCode;
     return h("div", { class: "os-row", "data-row": `os${i}` },
-      h("div", { class: "os-l1" }, h("span", { class: "os-lang", text: lang }), h("span", { class: "os-tags", text: `  ${s.downloading === r.fileId ? "Downloading…" : resultTags(r)}` })),
+      h("div", { class: "os-l1" }, h("span", { class: "os-lang", text: lang }), h("span", { class: "os-tags", text: `  ${s.downloading === resultKey(r) ? "Downloading…" : resultTags(r)}` })),
       h("div", { class: "os-rel", text: r.release }));
   });
   const list = h("div", { class: "os-list" }, ...rows);

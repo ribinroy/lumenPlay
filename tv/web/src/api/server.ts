@@ -4,7 +4,8 @@
  * transcode, and progress reports (Jellyfin / Emby sessions, Plex timeline).
  */
 import type { Chapter } from "../chapters";
-import type { MediaItem, ServerKind } from "../model";
+import type { MediaItem, ServerKind, ServerSubtitle } from "../model";
+import type { OnlineSubtitle } from "../opensubtitles";
 import type { Marker } from "../skip";
 import type { ThumbSource, TrickplayInfo } from "../trickplay";
 
@@ -36,6 +37,15 @@ export interface MediaServerApi {
   /** [seasonId]: from [playbackExtras] where the server gives it (Plex). */
   nextEpisode(ep: MediaItem, seasonId?: string): Promise<MediaItem | null>;
   thumbSource(): ThumbSource;
+  // Subtitles through the server (Jellyfin / Emby; serverSubtitles.ts). Absent: the server has none (Plex).
+  /** The server's own subtitle search in [languages]; throws ServerSubtitlesError when it can't help. */
+  remoteSubtitles?(item: MediaItem, languages: string[]): Promise<OnlineSubtitle[]>;
+  /** The server downloads [subtitleId] for [item] (an external stream from then on); throws ServerSubtitlesError. */
+  downloadRemoteSubtitle?(item: MediaItem, subtitleId: string): Promise<void>;
+  /** [item]'s subtitle streams as the server lists them now. */
+  subtitleStreams?(item: MediaItem): Promise<ServerSubtitle[]>;
+  /** A text subtitle stream's file (SRT). */
+  subtitleText?(item: MediaItem, sub: ServerSubtitle): Promise<string>;
   /** Progress reports (Jellyfin / Emby sessions, Plex timeline + a scrobble at a finished stop). Never throws. */
   report?(event: ReportEvent, item: MediaItem, positionMs: number, paused: boolean, session: string, method: PlayMethod, keepalive?: boolean): Promise<void>;
 }

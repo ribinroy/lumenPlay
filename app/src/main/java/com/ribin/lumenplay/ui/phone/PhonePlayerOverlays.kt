@@ -398,7 +398,7 @@ fun PhoneSubtitleSearch(state: SubtitleSearchUi?, onRetry: () -> Unit, onPick: (
     val s = held[0]
     PhoneSheet(state != null, "Find subtitles", onClose) {
         if (s == null) return@PhoneSheet
-        Txt("${s.languages} · OpenSubtitles", PT.Small, Modifier.padding(bottom = 4.dp))
+        Txt(s.header, PT.Small, Modifier.padding(bottom = 4.dp))
         s.downloadError?.let { Txt(it, PT.Body.copy(color = LumenColors.Danger), Modifier.padding(top = 6.dp), maxLines = 2) }
         when {
             s.loading -> Row(Modifier.padding(vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -413,7 +413,7 @@ fun PhoneSubtitleSearch(state: SubtitleSearchUi?, onRetry: () -> Unit, onPick: (
                 PillBtn(if (s.needsKey) "Close" else "Search again", Modifier.padding(top = 16.dp).fillMaxWidth(), onClick = if (s.needsKey) onClose else onRetry)
             }
             else -> s.results.forEach { r ->
-                val busy = s.downloading == r.fileId
+                val busy = s.downloading == r.key
                 Row(
                     Modifier.padding(top = 8.dp).fillMaxWidth().press(0.98f, enabled = s.downloading == null) { onPick(r) }
                         .glass(12.dp, base = LumenColors.Glass).padding(horizontal = 16.dp, vertical = 10.dp),
@@ -432,12 +432,14 @@ fun PhoneSubtitleSearch(state: SubtitleSearchUi?, onRetry: () -> Unit, onPick: (
 }
 
 private fun resultTags(r: OnlineSubtitle): String = listOfNotNull(
+    r.provider,
+    "Matches this file".takeIf { r.hashMatch },
     "SDH".takeIf { r.hearingImpaired },
     "Foreign parts".takeIf { r.foreignPartsOnly },
     "AI translated".takeIf { r.machineTranslated },
     "Trusted".takeIf { r.trusted },
     r.fps?.let { "%.3f fps".format(Locale.US, it).replace(".000", "") },
-    "${compact(r.downloads)} downloads",
+    "${compact(r.downloads)} downloads".takeIf { r.serverId == null || r.downloads > 0 },
 ).joinToString(" · ")
 
 private fun compact(n: Int): String = when {
