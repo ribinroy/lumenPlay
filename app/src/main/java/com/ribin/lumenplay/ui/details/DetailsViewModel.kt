@@ -15,6 +15,8 @@ import com.ribin.lumenplay.core.delete.DeleteEdit
 import com.ribin.lumenplay.data.MatchChange
 import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.core.library.MergedTitle
+import com.ribin.lumenplay.core.library.SimilarRepository
+import com.ribin.lumenplay.core.library.SimilarTitles
 import com.ribin.lumenplay.core.library.TitleIdentity
 import com.ribin.lumenplay.core.library.LibrarySource
 import com.ribin.lumenplay.core.model.MediaItem
@@ -59,6 +61,11 @@ data class DetailsUiState(
     val episodeWatchedOn: Map<String, List<ServerKind>> = emptyMap(),
     /** Every copy of the title was deleted (Details closes once the result is read). */
     val gone: Boolean = false,
+    /**
+     * "More like this" (movies / shows): every server's similar titles, merged across servers;
+     * loaded after the rest of the page. Empty = no row (also while it loads).
+     */
+    val similar: List<MergedTitle> = emptyList(),
 ) {
     val item: MediaItem? get() = versions.getOrNull(selected) ?: versions.firstOrNull()
 
@@ -88,6 +95,7 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
     private var userPickedKey: String? = null
     /** The last match fix of this title: Home's merge predates it, so its copies come from here. */
     private var fixed: MatchChange? = null
+    private val similarRepo = SimilarRepository()
 
     init {
         val known = graph.snapshot.value?.find("$serverKey:$itemId") ?: TitleIndex.find("$serverKey:$itemId")
@@ -101,7 +109,13 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
         graph.mediaDeletes.prime()
         // copies deleted here or from a card menu: they leave the page at once
         viewModelScope.launch {
-            graph.mediaDeletes.changes.collect { d -> _state.update { DetailsDeletes.apply(it, d) } }
+            graph.mediaDeletes.changes.collect { d ->
+                _state.update { s ->
+                    val n = DetailsDeletes.apply(s, d)
+                    val sim = DeleteEdit.applyAll(d, n.similar)
+                    if (sim === n.similar) n else n.copy(similar = sim)
+                }
+            }
         }
         // a match fixed here or from a card menu: re-read the title and find its copies afresh
         viewModelScope.launch {
@@ -118,6 +132,7 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
                     s.copy(
                         episodes = s.episodes.map { WatchedEdit.apply(c, it) },
                         versions = s.versions.map { WatchedEdit.apply(c, it) },
+                        similar = WatchedEdit.applyAll(c, s.similar),
                     )
                 }
             }
@@ -188,6 +203,17 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
         loadEpisodes(src, primary)
         loadTrailer()
         _state.update { it.copy(loading = false) }
+        // last, once the page is complete: it never slows the rest down
+        loadSimilar()
+    }
+
+    /** "More like this": asked of every server that has the title (GETs); nothing back → no row. */
+    private suspend fun loadSimilar() {
+        val versions = _state.value.versions
+        if (versions.isEmpty() || !SimilarTitles.supports(versions.first().type)) return
+        val found = similarRepo.similar(versions, sources)
+        _state.update { it.copy(similar = DeleteEdit.applyAll(graph.mediaDeletes.gone.value, found)) }
+        if (BuildConfig.DEV_LOGS) Log.i("LumenDetails", "similar=${found.size}")
     }
 
     private suspend fun loadEpisodes(src: LibrarySource, item: MediaItem) {

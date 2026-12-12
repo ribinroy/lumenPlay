@@ -40,6 +40,7 @@ import androidx.navigation.navArgument
 import com.ribin.lumenplay.DevFlags
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.library.label
+import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.playback.Chapter
@@ -218,7 +219,11 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
             Routes.DETAILS,
             arguments = listOf(navArgument(Routes.ARG_SERVER) { type = NavType.StringType }, navArgument(Routes.ARG_ID) { type = NavType.StringType }),
         ) {
-            PhoneDetails(viewModel(), onBack = { nav.popBackStack() }, onPlay = play)
+            // "More like this": a new Details on top (no launchSingleTop: it would reuse this entry)
+            PhoneDetails(viewModel(), onBack = { nav.popBackStack() }, onPlay = play, onOpen = { t ->
+                TitleIndex.put(t)
+                nav.navigate(Routes.details(t.primary))
+            })
         }
         composable(
             Routes.COLLECTION,
