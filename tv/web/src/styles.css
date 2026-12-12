@@ -333,6 +333,7 @@ html.lite .amb-layer { will-change: auto; }
 .det-bd { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background-size: cover; background-position: center; opacity: 0; transform: scale(1.04); transition: opacity .23s var(--ease-out), transform .38s var(--ease-out); }
 .det-bd.in { opacity: 1; transform: none; }
 .det-scrim-left { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: linear-gradient(90deg, rgba(var(--c-bg-rgb), .97) 0, rgba(var(--c-bg-rgb), .88) 32%, rgba(var(--c-bg-rgb), .4) 56%, rgba(var(--c-bg-rgb), 0) 74%); }
+.det-scrim-rows { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; opacity: 0; pointer-events: none; background: linear-gradient(180deg, rgba(var(--c-bg-rgb), .72) 0, rgba(var(--c-bg-rgb), .85) 35%, rgba(var(--c-bg-rgb), .95) 100%); }
 .det-scrim-bottom { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: linear-gradient(180deg, rgba(var(--c-bg-rgb), .55) 0, rgba(var(--c-bg-rgb), 0) 22%, rgba(var(--c-bg-rgb), 0) 50%, rgba(var(--c-bg-rgb), .92) 82%, var(--c-bg) 100%); }
 .det-page { position: absolute; left: 0; top: 0; width: 1920px; transition: transform .3s var(--spring-row-e); animation: det-in .26s var(--ease-out) .04s backwards; }
 @keyframes det-in { from { opacity: 0; transform: translateY(32px); } }
@@ -406,15 +407,15 @@ html.lite .lumen-btn.reveal .btn-label { transition-duration: .12s; }
 /* "More like this" (DetailsScreen.Similar: 14 dp above, 14 / 16 dp around the cards for the 1.1× zoom) */
 .det-similar { margin-top: 28px; }
 .det-similar-track { padding: 28px 96px 32px; }
-.person { flex: none; width: 156px; display: flex; flex-direction: column; align-items: center; }
-.face { position: relative; width: 92px; height: 92px; border-radius: 50%; background: linear-gradient(135deg, #2a3348, #161b26) center / cover; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .10); display: flex; align-items: center; justify-content: center; transition: transform .26s var(--spring-focus-e); }
-.face span { font-size: 32px; font-weight: 800; color: rgba(255, 255, 255, .6); }
+.person { flex: none; width: 160px; display: flex; flex-direction: column; align-items: center; }
+.face { position: relative; width: 128px; height: 128px; border-radius: var(--r-card); background: linear-gradient(135deg, #2a3348, #161b26) center / cover; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .10); display: flex; align-items: center; justify-content: center; transition: transform .26s var(--spring-focus-e); }
+.face span { font-size: 40px; font-weight: 800; color: rgba(255, 255, 255, .6); }
 .face.photo span { display: none; }
-.face::after { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 50%; border: 3px solid rgba(255, 255, 255, .95); opacity: 0; transition: opacity var(--d-fast) linear; }
+.face::after { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: inherit; border: 3px solid rgba(255, 255, 255, .95); opacity: 0; transition: opacity var(--d-fast) linear; }
 .person.focused .face { transform: scale(1.1); }
 .person.focused .face::after { opacity: 1; }
-.person b { margin-top: 12px; max-width: 156px; font-size: 19px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.person small { max-width: 156px; font-size: 17px; font-weight: 500; color: var(--muted2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.person b { margin-top: 12px; max-width: 160px; font-size: 19px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.person small { max-width: 160px; font-size: 17px; font-weight: 500; color: var(--muted2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ════ Player (player/PlayerOsd.kt, PlayerOverlays.kt) ════ */
 .player { background: #000 center / cover no-repeat; }

@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.details
 
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.MutatePriority
 import kotlinx.coroutines.launch
@@ -38,7 +39,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -105,7 +106,7 @@ import com.ribin.lumenplay.ui.components.ServerMark
 import com.ribin.lumenplay.ui.components.WatchedBadge
 import com.ribin.lumenplay.ui.components.SkeletonBlock
 import com.ribin.lumenplay.ui.components.SkeletonCardRow
-import com.ribin.lumenplay.ui.components.SkeletonCircle
+
 import com.ribin.lumenplay.ui.components.SkeletonFade
 import com.ribin.lumenplay.ui.components.SkeletonLine
 import com.ribin.lumenplay.ui.components.cardScale
@@ -130,6 +131,7 @@ import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
+import com.ribin.lumenplay.ui.theme.LumenTokens
 import com.ribin.lumenplay.ui.theme.Motion
 import com.ribin.lumenplay.ui.components.requestWhenAttached
 import kotlinx.coroutines.delay
@@ -220,6 +222,14 @@ fun DetailsScreen(
             Box(Modifier.fillMaxSize().background(ScrimBottom))
         }
 
+        val scroll = rememberScrollState()
+        // Scrolled down to the rows (episodes, cast, more like this): a dark veil fades in over
+        // the backdrop (under the logo) with the scroll, so the art stops fighting the rows' text. Drawn outside
+        // the cached stage and only once scrolled (read in the draw phase: no recomposition).
+        Box(Modifier.fillMaxSize().drawBehind {
+            val a = (scroll.value / VeilRamp.toPx()).coerceIn(0f, 1f)
+            if (a > 0f) drawRect(RowsVeil, alpha = a)
+        })
         HeaderLogo()
 
         // nothing known yet (opened by link, not from a card): the page's skeleton, fading
@@ -230,7 +240,6 @@ fun DetailsScreen(
             return@Box
         }
 
-        val scroll = rememberScrollState()
         val pageScope = rememberCoroutineScope()
         // The page scrolls only when the focused element would be cut off (Compose's TV
         // default pivots every focus move to 30 % of the height, which scrolled the title
@@ -441,15 +450,15 @@ private fun EpisodesSkeleton(modifier: Modifier) {
     }
 }
 
-/** Cast row: label + 46 dp faces with name / role bars (PersonTile: 78 wide, 10 apart). */
+/** Cast row: label + 64 dp rounded-square faces with name / role bars (PersonTile: 80 wide, 10 apart). */
 @Composable
 private fun CastSkeleton(modifier: Modifier) {
     Column(modifier) {
         SkeletonLine(90.dp, 7.dp, 13.dp, Modifier.padding(start = Grid.EdgeX))
         Row(Modifier.padding(start = Grid.EdgeX, top = 10.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             repeat(10) {
-                Column(Modifier.width(78.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    SkeletonCircle(46.dp)
+                Column(Modifier.width(80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    SkeletonBlock(Modifier.size(FaceSize), radius = LumenTokens.Radius.Card)
                     SkeletonLine(52.dp, 6.dp, 13.dp, Modifier.padding(top = 6.dp))
                     SkeletonLine(38.dp, 5.dp, 12.dp)
                 }
@@ -491,6 +500,11 @@ private fun onlyIfNeeded(top: Float, bottom: Float) = object : BringIntoViewSpec
 
 private val ScrimLeft = Brush.horizontalGradient(
     0f to Color(0xF705070D), 0.32f to Color(0xE005070D), 0.56f to Color(0x6605070D), 0.74f to Color(0x0005070D),
+)
+/** Rows veil (web `.det-scrim-rows`): fully in after 300 dp of scroll. */
+private val VeilRamp = 300.dp
+private val RowsVeil = Brush.verticalGradient(
+    0f to Color(0xB805070D), 0.35f to Color(0xD905070D), 1f to Color(0xF205070D),
 )
 private val ScrimBottom = Brush.verticalGradient(
     0f to Color(0x8C05070D), 0.22f to Color(0x0005070D), 0.5f to Color(0x0005070D), 0.82f to Color(0xEB05070D), 1f to LumenColors.Bg,
@@ -808,7 +822,10 @@ private fun Similar(
     }
 }
 
-/** Mock `.p`: 46 dp face, name + role; focus zooms the face 1.1× with the white rim. */
+/** A cast face: a rounded square with the cards' corners (web `.face`: 128 px). */
+private val FaceSize = 64.dp
+
+/** Cast tile: 64 dp rounded-square face, name + role; focus zooms the face 1.1× with the white rim. */
 @Composable
 private fun PersonTile(item: MediaItem, p: Person) {
     val ctx = LocalContext.current
@@ -818,21 +835,22 @@ private fun PersonTile(item: MediaItem, p: Person) {
     val zoom by animateFloatAsState(if (focused) 1.1f else 1f, Motion.springFocus(), label = "face")
     val rim by animateFloatAsState(if (focused) 1f else 0f, tween(Motion.T_FAST), label = "faceRim")
     val request = remember(p) {
-        resolver.public(ctx, p.photoUrl, 120) ?: p.photo?.let { resolver.coil(ctx, item.server, it, 120, 120) }
+        resolver.public(ctx, p.photoUrl, 160) ?: p.photo?.let { resolver.coil(ctx, item.server, it, 160, 160) }
     }
+    val shape = RoundedCornerShape(LumenTokens.Radius.Card) // the cards' corners
     Column(
-        Modifier.width(78.dp).onFocusChanged { val f = it.isFocused; if (f && !focused) sound.play(); focused = f }.focusable(),
+        Modifier.width(80.dp).onFocusChanged { val f = it.isFocused; if (f && !focused) sound.play(); focused = f }.focusable(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            Modifier.size(46.dp).graphicsLayer { scaleX = zoom; scaleY = zoom }.clip(CircleShape)
+            Modifier.size(FaceSize).graphicsLayer { scaleX = zoom; scaleY = zoom }.clip(shape)
                 .background(Brush.linearGradient(listOf(Color(0xFF2A3348), Color(0xFF161B26)))),
             contentAlignment = Alignment.Center,
         ) {
-            Txt(p.name.take(1).uppercase(Locale.getDefault()), LumenType.style(16.sp, FontWeight.ExtraBold, Color(0x99FFFFFF)))
+            Txt(p.name.take(1).uppercase(Locale.getDefault()), LumenType.style(20.sp, FontWeight.ExtraBold, Color(0x99FFFFFF)))
             if (request != null) AsyncImage(request, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
-            Box(Modifier.matchParentSize().border(1.dp, LumenColors.Border, CircleShape))
-            if (rim > 0.001f) Box(Modifier.matchParentSize().graphicsLayer { alpha = rim }.border(1.5.dp, LumenColors.Rim, CircleShape))
+            Box(Modifier.matchParentSize().border(1.dp, LumenColors.Border, shape))
+            if (rim > 0.001f) Box(Modifier.matchParentSize().graphicsLayer { alpha = rim }.border(1.5.dp, LumenColors.Rim, shape))
         }
         Txt(p.name, LumenType.style(9.5.sp, FontWeight.Bold, Color.White, ).copy(textAlign = TextAlign.Center), Modifier.padding(top = 6.dp).fillMaxWidth())
         p.role?.let { Txt(it, LumenType.style(8.5.sp, FontWeight.Medium, LumenColors.Muted2).copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth()) }

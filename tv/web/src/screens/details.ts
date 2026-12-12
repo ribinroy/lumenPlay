@@ -51,9 +51,12 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
 
   const backdrop = h("div", { class: "det-backdrop" });
   const column = h("div", { class: "det-column" });
+  // scrolled down to the rows: a dark veil fades in with the scroll (Android's RowsVeil)
+  const rowsVeil = h("div", { class: "det-scrim-rows" });
+  function veil(y: number): void { rowsVeil.style.opacity = String(Math.min(1, y / 600)); }
   const page = h("div", { class: "det-page" }, column);
   const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
-  const el = h("div", { class: "screen details-screen" }, backdrop, h("div", { class: "det-scrim-left" }), h("div", { class: "det-scrim-bottom" }),
+  const el = h("div", { class: "screen details-screen" }, backdrop, h("div", { class: "det-scrim-left" }), h("div", { class: "det-scrim-bottom" }), rowsVeil,
     page, headerLogo(), status.el);
   const focus = new Focus(el, (f) => onFocus(f));
   const handlers = new Map<HTMLElement, () => void>();
@@ -98,7 +101,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
     if (top - y < 152) y = Math.max(0, top - 152);
     // back on the buttons: the page returns to its top (the title in full), as on Android
     if (f.getAttribute("data-row") === "actions") y = 0;
-    if (y !== scrollY) { scrollY = y; page.style.transform = `translate3d(0, ${-y}px, 0)`; page.classList.toggle("scrolled", y > 0); }
+    if (y !== scrollY) { scrollY = y; page.style.transform = `translate3d(0, ${-y}px, 0)`; page.classList.toggle("scrolled", y > 0); veil(y); }
     // a carousel row scrolls just enough to show its focused card
     const track = f.parentElement;
     if (track && track.classList.contains("det-track")) {
@@ -127,7 +130,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
     const y = scrolledBy(scrollY, dy, column.offsetHeight - 1080);
     if (y === scrollY) return;
     scrollY = y;
-    page.classList.toggle("scrolled", y > 0);
+    page.classList.toggle("scrolled", y > 0); veil(y);
     wheelMove(page, `translate3d(0, ${-y}px, 0)`);
   }
   function offsetIn(p: HTMLElement | null): number {
