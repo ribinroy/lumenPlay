@@ -84,9 +84,11 @@ describe("Search, browser build: full-width field", () => {
     await tick(10);
     type("ma");
     await tick(600);
-    app.click(root.querySelector(".ptile")); // a person → their titles
+    app.click(root.querySelector(".ptile")); // a person → their page
     await tick(50);
-    expect(root.querySelector(".srow .row-head span")?.textContent).toBe("with Mara Ellison");
+    expect(root.querySelector(".person-screen .pp-name")?.textContent).toBe("Mara Ellison");
+    app.dispatch("back", false); // Back: the search again
+    expect(root.querySelector(".person-screen")).toBeNull();
     // empty the field with the ×: the recent search comes back as a chip
     app.click(root.querySelector(".sclear"));
     expect(input.value).toBe("");

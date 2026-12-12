@@ -73,6 +73,8 @@ import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Person
+import com.ribin.lumenplay.core.library.PersonPageBuilder
+import com.ribin.lumenplay.core.library.PersonRef
 import com.ribin.lumenplay.ui.components.ButtonIcon
 import com.ribin.lumenplay.ui.components.Format
 import com.ribin.lumenplay.ui.components.LocalArtwork
@@ -108,6 +110,8 @@ fun PhoneDetails(
     onPlay: (MediaItem, Long) -> Unit,
     /** A "More like this" card: that title's Details on top of this one. */
     onOpen: (MergedTitle) -> Unit = {},
+    /** A cast / crew face: that person's page. */
+    onOpenPerson: (PersonRef) -> Unit = {},
 ) {
     val ui by vm.state.collectAsState()
     // Settings → Theme music: the title's (or its show's) theme while the page is up (as on the TV)
@@ -163,7 +167,7 @@ fun PhoneDetails(
                             item(key = "actions") { Actions(ui, item, dims, onPlay, more, favs.state(title)) { title?.let { t -> favs.toggle(t, favs.state(t) != true) { notice = it } } } }
                             if (ui.versions.size > 1) item(key = "versions") { Versions(ui, dims, vm::select) }
                             if (ui.episodes.isNotEmpty()) item(key = "episodes") { Episodes(ui, item, dims, onPlay) { e -> menu.open(MergedTitle(e)) } }
-                            if (item.people.isNotEmpty()) item(key = "cast") { Cast(item.people, item, dims) }
+                            if (item.people.isNotEmpty()) item(key = "cast") { Cast(item.people, item, dims, onOpenPerson) }
                             // loaded after the rest; nothing found → no row (no empty header)
                             if (ui.similar.isNotEmpty()) item(key = "similar") { Similar(ui.similar, dims, onOpen) { t -> similarMenu.open(t) } }
                             item(key = "bottom") { Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) }
@@ -346,7 +350,7 @@ private fun Episodes(ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (M
 
 /** TV cast row: 46 dp faces (×1.25 here), name + role. */
 @Composable
-private fun Cast(people: List<Person>, item: MediaItem, dims: Dims) {
+private fun Cast(people: List<Person>, item: MediaItem, dims: Dims, onOpenPerson: (PersonRef) -> Unit) {
     val ctx = LocalContext.current
     val resolver = LocalArtwork.current
     val px = with(LocalDensity.current) { 144.dp.roundToPx() }
@@ -354,7 +358,9 @@ private fun Cast(people: List<Person>, item: MediaItem, dims: Dims) {
         Txt("CAST & CREW", PT.Label.copy(color = Color.White), Modifier.padding(start = dims.gutter))
         LazyRow(contentPadding = PaddingValues(horizontal = dims.gutter, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(people.take(24), key = { "${it.name}|${it.role}|${it.kind}" }) { p ->
-                Column(Modifier.width(84.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                // a person the server gave an id: a tap opens their page
+                val ref = remember(p) { PersonPageBuilder.ref(p, item.server) }
+                Column(Modifier.width(84.dp).press(0.95f, enabled = ref != null) { ref?.let(onOpenPerson) }, horizontalAlignment = Alignment.CenterHorizontally) {
                     val req = remember(p) { resolver.public(ctx, p.photoUrl, px) ?: p.photo?.let { resolver.coil(ctx, item.server, it, px, px) } }
                     Box(
                         Modifier.size(72.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF2A3348), Color(0xFF161B26)))),

@@ -77,14 +77,17 @@ const CHARACTERS = ["Wren", "Captain Hale", "Dr. Ivo Marsh", "Juniper", "Sheriff
   "Mika", "The Keeper", "Rosalind", "Tobias", "Agent Sorrel", "Nell", "August", "Vera"];
 const slugOf = (n: string) => n.toLowerCase().replace(/[^a-z0-9 ]/g, "").replace(/ /g, "-");
 
-function people(i: number): Person[] {
+function people(i: number, kind: "plex" | "jellyfin"): Person[] {
   const out: Person[] = [];
+  // ids as the servers give them: a person id per server (the person page opens from them)
+  const who = (name: string, role: string, job: "actor" | "director"): Person =>
+    ({ name, role, photo: `demo:person/${slugOf(name)}`, id: slugOf(name), kind, serverId: `demo-${kind}`, job });
   for (let k = 0; k < 6; k++) {
     const p = PEOPLE[(i * 5 + k * 3) % PEOPLE.length];
-    out.push({ name: p, role: CHARACTERS[(i + k * 7) % CHARACTERS.length], photo: `demo:person/${slugOf(p)}` });
+    out.push(who(p, CHARACTERS[(i + k * 7) % CHARACTERS.length], "actor"));
   }
   const d = PEOPLE[(i * 7 + 11) % PEOPLE.length];
-  out.push({ name: d, role: "Director", photo: `demo:person/${slugOf(d)}` });
+  out.push(who(d, "Director", "director"));
   return out;
 }
 
@@ -174,7 +177,7 @@ function build(kind: "plex" | "jellyfin", now: number) {
       plexGuid: kind === "plex" ? `plex://movie/demo${t.slug.replace(/-/g, "")}` : undefined,
       releaseDate: `${t.year}-${pad(1 + (i % 12))}-${pad(3 + (i % 25))}`,
       addedAt: now - (i * 2 + (kind === "plex" ? 1 : 3)) * DAY,
-      media: mediaFor(kind, i), chips: chipsOf(mediaFor(kind, i)), people: people(i),
+      media: mediaFor(kind, i), chips: chipsOf(mediaFor(kind, i)), people: people(i, kind),
     });
   });
   const shows: MediaItem[] = [];
@@ -188,7 +191,7 @@ function build(kind: "plex" | "jellyfin", now: number) {
       plexGuid: kind === "plex" ? `plex://show/demo${t.slug.replace(/-/g, "")}` : undefined,
       releaseDate: `${t.year}-${pad(1 + (i % 12))}-${pad(5 + (i % 20))}`,
       addedAt: now - (i * 3 + (kind === "plex" ? 2 : 4)) * DAY,
-      unwatched: seasons.reduce((a, b) => a + b, 0) - 3, people: people(i + 20),
+      unwatched: seasons.reduce((a, b) => a + b, 0) - 3, people: people(i + 20, kind),
     };
     shows.push(sh);
     seasons.forEach((n, si) => {

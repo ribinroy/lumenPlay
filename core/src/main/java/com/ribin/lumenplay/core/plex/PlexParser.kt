@@ -149,7 +149,7 @@ object PlexParser {
             lastPlayedAtMs = o.long("lastViewedAt")?.takeIf { it > 0 }?.times(1000),
             libraryId = o.str("librarySectionID"),
             versions = o.arr("Media")?.objects()?.map(::version).orEmpty(),
-            people = people(o),
+            people = people(o, server),
             trailerId = o.str("primaryExtraKey")?.substringAfterLast('/')?.takeIf { it.isNotBlank() },
             unwatchedCount = when (type) {
                 MediaType.SERIES, MediaType.SEASON -> o.int("leafCount")?.let { it - (o.int("viewedLeafCount") ?: 0) }?.coerceAtLeast(0)
@@ -253,7 +253,7 @@ object PlexParser {
         else -> "${channels}ch"
     }
 
-    private fun people(o: JsonObject): List<Person> {
+    private fun people(o: JsonObject, server: Server): List<Person> {
         fun list(key: String, kind: PersonKind) = o.arr(key)?.objects()?.mapNotNull { r ->
             val name = r.str("tag") ?: return@mapNotNull null
             Person(
@@ -262,6 +262,9 @@ object PlexParser {
                 kind = kind,
                 // agent-hosted people images are public https URLs (no token needed)
                 photoUrl = r.str("thumb")?.takeIf { it.startsWith("https://") },
+                // the library tag id (`actor=<id>` filter); some PMS versions send none
+                id = r.str("id")?.takeIf { id -> id.isNotEmpty() && id.all { it.isDigit() } },
+                server = server,
             )
         }.orEmpty()
         return list("Role", PersonKind.ACTOR) + list("Director", PersonKind.DIRECTOR) + list("Writer", PersonKind.WRITER)

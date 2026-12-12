@@ -91,6 +91,10 @@ import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Person
+import com.ribin.lumenplay.core.library.PersonPageBuilder
+import com.ribin.lumenplay.core.library.PersonRef
+import com.ribin.lumenplay.ui.components.SelectKeyState
+import androidx.compose.ui.input.key.onKeyEvent
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.ui.components.ButtonIcon
 import com.ribin.lumenplay.ui.components.Dot
@@ -156,6 +160,8 @@ fun DetailsScreen(
     onPlay: (MediaItem, Long) -> Unit,
     /** A "More like this" card: that title's Details, on top of this page (Back returns here). */
     onOpen: (MergedTitle) -> Unit = {},
+    /** A cast / crew tile: that person's page (Back returns here, on the tile). */
+    onOpenPerson: (PersonRef) -> Unit = {},
 ) {
     val ui by vm.state.collectAsState()
     val item = ui.item
@@ -182,6 +188,10 @@ fun DetailsScreen(
     // Identify… / Delete… picked on a similar card: focus returns to that card, not to "More"
     var sheetFromCard by remember { mutableStateOf(false) }
     val onSimilarOpen: (MergedTitle) -> Unit = remember(onOpen) { { t -> similarReturnKey = t.key; onOpen(t) } }
+    // a cast tile opens the person's page; back here, focus returns to that tile
+    var castReturnKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val castReturn = remember { FocusRequester() }
+    val onCastOpen: (Person, PersonRef) -> Unit = remember(onOpenPerson) { { p, ref -> castReturnKey = castKey(p); onOpenPerson(ref) } }
     val onSimilarLongPress = remember { { t: MergedTitle -> menuFromKey = t.key; similarMenu = t } }
     // "⋯ More" → Identify… · Refresh metadata · Unmatch (on every server that has the title)
     val fix = rememberFixMatch()
@@ -303,7 +313,7 @@ fun DetailsScreen(
             if (ui.episodes.isNotEmpty()) Episodes(ui, play, onEpisodeLongPress, menuFromKey, menuReturn, Modifier.padding(top = 18.dp))
             else if (ui.loading && item.type.hasEpisodes()) EpisodesSkeleton(Modifier.padding(top = 18.dp))
             val cast = item.people.take(16)
-            if (cast.isNotEmpty()) Cast(item, cast, Modifier.padding(top = 16.dp))
+            if (cast.isNotEmpty()) Cast(item, cast, castReturnKey, castReturn, onCastOpen, Modifier.padding(top = 16.dp))
             else if (ui.loading) CastSkeleton(Modifier.padding(top = 16.dp))
             // loaded after the rest of the page; nothing found → no row at all (no empty header)
             if (ui.similar.isNotEmpty()) Similar(ui.similar, similarReturnKey, similarReturn, menuFromKey, menuReturn, onSimilarOpen, onSimilarLongPress, Modifier.padding(top = 14.dp))
@@ -399,6 +409,9 @@ fun DetailsScreen(
         // back from a "More like this" title: its card again (the page and row kept their scroll)
         val back = similarReturnKey
         if (back != null && ui.similar.any { it.key == back } && similarReturn.requestWhenAttached(frames = 20)) return@LaunchedEffect
+        // back from a person's page: their tile again
+        val castBack = castReturnKey
+        if (castBack != null && item.people.any { castKey(it) == castBack } && castReturn.requestWhenAttached(frames = 20)) return@LaunchedEffect
         // the user already moved on this page: leave their focus alone
         if (NavInput.lastUserMoveAt > openedAt) return@LaunchedEffect
         primaryFocus.requestWhenAttached(until = { pageHasFocus })
@@ -769,7 +782,15 @@ private fun Episodes(
 }
 
 @Composable
-private fun Cast(item: MediaItem, people: List<Person>, modifier: Modifier) {
+private fun Cast(
+    item: MediaItem,
+    people: List<Person>,
+    /** The tile opened last (back on this page: focus returns to it) and its requester. */
+    returnKey: String?,
+    returnReq: FocusRequester,
+    onOpen: (Person, PersonRef) -> Unit,
+    modifier: Modifier,
+) {
     Column(modifier) {
         SectionLabel("Cast & Crew")
         LazyRow(
@@ -777,7 +798,15 @@ private fun Cast(item: MediaItem, people: List<Person>, modifier: Modifier) {
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(start = Grid.EdgeX, end = Grid.EdgeX, top = 10.dp, bottom = 6.dp),
         ) {
-            items(people, key = { "${it.name}|${it.role}|${it.kind}" }) { p -> PersonTile(item, p) }
+            items(people, key = ::castKey) { p ->
+                // a person the server gave an id: OK opens their page
+                val ref = remember(p) { PersonPageBuilder.ref(p, item.server) }
+                PersonTile(
+                    item, p,
+                    if (castKey(p) == returnKey) Modifier.focusRequester(returnReq) else Modifier,
+                    onOpen = ref?.let { r -> { onOpen(p, r) } },
+                )
+            }
         }
     }
 }
@@ -829,7 +858,8 @@ private val FaceSize = 64.dp
 
 /** Cast tile: 64 dp round face, name + role; focus zooms the face 1.1× with the white rim. */
 @Composable
-private fun PersonTile(item: MediaItem, p: Person) {
+private fun PersonTile(item: MediaItem, p: Person, modifier: Modifier = Modifier, onOpen: (() -> Unit)? = null) {
+    val keys = remember { SelectKeyState() }
     val ctx = LocalContext.current
     val resolver = LocalArtwork.current
     val sound = LocalNavSound.current
@@ -841,7 +871,9 @@ private fun PersonTile(item: MediaItem, p: Person) {
     }
     val shape = CircleShape
     Column(
-        Modifier.width(80.dp).onFocusChanged { val f = it.isFocused; if (f && !focused) sound.play(); focused = f }.focusable(),
+        modifier.width(80.dp).onFocusChanged { val f = it.isFocused; if (f && !focused) sound.play(); focused = f }
+            .then(if (onOpen != null) Modifier.onKeyEvent { keys.handle(it.nativeKeyEvent, onOpen) } else Modifier)
+            .focusable(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
@@ -859,3 +891,6 @@ private fun PersonTile(item: MediaItem, p: Person) {
     }
     Spacer(Modifier.height(0.dp))
 }
+
+/** A cast / crew entry's key in the row (and for focus return). */
+private fun castKey(p: Person): String = "${p.name}|${p.role}|${p.kind}"

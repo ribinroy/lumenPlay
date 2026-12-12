@@ -81,6 +81,12 @@ interface LibrarySource {
     /** Movies + shows featuring [person] (a [PersonRef] from this server's [search]). */
     suspend fun personTitles(person: PersonRef): Result<List<MediaItem>> = Result.success(emptyList())
 
+    /** People on this server named like [name] (the person page's cross-server match). */
+    suspend fun findPeople(name: String): Result<List<PersonRef>> = search(name).map { it.people }
+
+    /** What this server knows about [person] (bio, dates, photo); null = nothing to add. */
+    suspend fun personDetails(person: PersonRef): Result<PersonDetails?> = Result.success(null)
+
     // ---- Collections / Watchlist / Favourites rows (all reads) -------------------------
 
     /** Collections (Plex) / box sets (Jellyfin) of this server; [libraries] are this server's. */
@@ -304,11 +310,22 @@ class PlexLibrarySource(
 
     override suspend fun search(query: String, limit: Int): Result<SearchHits> = client.search(session, query, limit)
 
-    override suspend fun personTitles(person: PersonRef): Result<List<MediaItem>> {
-        val section = person.sectionId ?: return Result.success(emptyList())
-        val role = person.role?.takeIf { it == "actor" || it == "director" } ?: "actor"
-        return client.libraryItems(session, section, 0, PERSON_LIMIT, sort = "originallyAvailableAt:desc", filters = mapOf(role to person.id))
-            .map { it.items }
+    /**
+     * `actor=` / `director=` / `writer=` <tag id> on [PersonRef.sectionId], or (no section: a
+     * Details cast entry / the person page) on every movie + show section — tag ids are
+     * library-wide. One section failing doesn't hide the others; all failing is a failure.
+     */
+    override suspend fun personTitles(person: PersonRef): Result<List<MediaItem>> = runSuspendCatching {
+        val role = person.role?.takeIf { it == "actor" || it == "director" || it == "writer" } ?: "actor"
+        val sections = person.sectionId?.let(::listOf)
+            ?: libraries().getOrThrow().filter { it.kind == LibraryKind.MOVIES || it.kind == LibraryKind.SHOWS }.map { it.id }
+        coroutineScope {
+            val results = sections.map { section ->
+                async { client.libraryItems(session, section, 0, PERSON_LIMIT, sort = "originallyAvailableAt:desc", filters = mapOf(role to person.id)) }
+            }.awaitAll()
+            if (results.isNotEmpty() && results.all { it.isFailure }) results.first().getOrThrow()
+            results.flatMap { r -> r.getOrNull()?.items.orEmpty() }
+        }
     }
 
     override suspend fun collections(libraries: List<Library>): Result<List<MediaItem>> = runSuspendCatching {
@@ -497,6 +514,10 @@ class JellyfinLibrarySource(
 
     override suspend fun personTitles(person: PersonRef): Result<List<MediaItem>> = client.personItems(session, person.id)
 
+    override suspend fun findPeople(name: String): Result<List<PersonRef>> = client.persons(session, name, PEOPLE_MATCH_LIMIT)
+
+    override suspend fun personDetails(person: PersonRef): Result<PersonDetails?> = client.person(session, person.id)
+
     /**
      * Box sets from the user's root; some servers only list them under the "Collections"
      * view itself, so with none at the root each mixed view of this server is asked too.
@@ -538,6 +559,7 @@ class JellyfinLibrarySource(
 
     private companion object {
         const val ID_CHUNK = 25
+        const val PEOPLE_MATCH_LIMIT = 10
     }
 }
 

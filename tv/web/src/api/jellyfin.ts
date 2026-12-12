@@ -8,12 +8,13 @@ import { jellyfinChapters, type Chapter } from "../chapters";
 import { embyTrickplay, jellyfinTrickplay, type ThumbSource, type TrickplayInfo } from "../trickplay";
 import { HttpError, json, qs, request } from "../http";
 import { embyMarkers, jellyfinNextEpisode, jellyfinSegments, type Marker } from "../skip";
-import type { MediaInfo, MediaItem, MediaType, ServerKind, ServerSubtitle } from "../model";
+import type { MediaInfo, MediaItem, MediaType, Person, ServerKind, ServerSubtitle } from "../model";
 import { idRecord, jellyfinProviderIds } from "../providerIds";
 import { jellyfinLogo, LOGO_MAX_H, LOGO_MAX_W } from "../titleLogo";
 import type { ReportStreams, StreamOptions } from "./server";
 import type { BrowseSort, Library, Page } from "../browse";
 import type { PersonRef, SearchHits } from "../search";
+import type { PersonDetails } from "../person";
 import type { JellyfinLikeConfig } from "../store";
 import type { MediaServerApi } from "./server";
 import type { OnlineSubtitle } from "../opensubtitles";
@@ -244,6 +245,18 @@ export class JellyfinApi implements MediaServerApi {
     return { items: this.items(titles).concat(this.items(episodes)), people: parsePersons(persons, this.cfg) };
   }
 
+  /** People named like [name] (GET /Persons; the person page's cross-server match). */
+  async findPeople(name: string): Promise<PersonRef[]> {
+    return parsePersons(await this.get("Persons", { searchTerm: name, userId: this.cfg.userId, limit: 10 }), this.cfg);
+  }
+
+  /** GET /Users/{uid}/Items/{personId} → the person page header (bio, born, died, birthplace, photo, IMDb / TMDb). */
+  async personDetails(ref: PersonRef): Promise<PersonDetails | null> {
+    return parsePersonDetails(await this.get(`Users/${this.cfg.userId}/Items/${encodeURIComponent(ref.id)}`, {
+      Fields: "Overview,ProductionLocations,ProviderIds,PremiereDate,EndDate",
+    }), this.cfg);
+  }
+
   /** Movies + series featuring a person, newest first. */
   async personTitles(ref: PersonRef): Promise<MediaItem[]> {
     return this.items(await this.get(`Users/${this.cfg.userId}/Items`, {
@@ -450,6 +463,29 @@ export function parseViews(o: unknown, cfg: Pick<JellyfinLikeConfig, "kind" | "s
   });
 }
 
+/**
+ * A `Person` BaseItemDto → details: `PremiereDate` = born, `EndDate` = died,
+ * `ProductionLocations[0]` = birthplace, `Overview` = biography. Pure: unit-tested.
+ */
+export function parsePersonDetails(o: unknown, cfg: Pick<JellyfinLikeConfig, "kind" | "baseUrl" | "serverId">): PersonDetails | null {
+  const p = (o ?? {}) as Record<string, unknown>;
+  if (!p.Id || !p.Name) return null;
+  const date = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) && v.indexOf("0001-") !== 0 ? v.slice(0, 10) : undefined);
+  const tag = ((p.ImageTags ?? {}) as Record<string, string>).Primary;
+  const ids = (p.ProviderIds ?? {}) as Record<string, unknown>;
+  const id = (name: string) => { for (const k in ids) if (k.toLowerCase() === name) return String(ids[k] ?? "").trim() || undefined; return undefined; };
+  const places = Array.isArray(p.ProductionLocations) ? (p.ProductionLocations as unknown[]).filter((x) => typeof x === "string" && x.trim()) as string[] : [];
+  const imdb = (id("imdb") || "").toLowerCase();
+  const tmdb = id("tmdb") || "";
+  return {
+    kind: cfg.kind, serverId: cfg.serverId, id: String(p.Id), name: String(p.Name),
+    overview: typeof p.Overview === "string" && p.Overview.trim() ? p.Overview.trim() : undefined,
+    birthDate: date(p.PremiereDate), deathDate: date(p.EndDate), birthPlace: places[0],
+    photo: tag ? `${cfg.baseUrl}/Items/${p.Id}/Images/Primary${qs({ maxHeight: 480, tag, quality: 90 })}` : undefined,
+    imdb: /^nm\d{5,}$/.test(imdb) ? imdb : undefined, tmdb: /^\d+$/.test(tmdb) ? tmdb : undefined,
+  };
+}
+
 /** /Persons → people. Pure: unit-tested. */
 export function parsePersons(o: unknown, cfg: Pick<JellyfinLikeConfig, "kind" | "baseUrl" | "serverId">): PersonRef[] {
   return (((o as Record<string, unknown>)?.Items ?? []) as Record<string, unknown>[]).filter((p) => p.Id && p.Name).map((p) => {
@@ -524,10 +560,12 @@ export function parseItem(o: Record<string, unknown>, cfg: Pick<JellyfinLikeConf
     favorite: user.IsFavorite === true ? true : undefined,
     mediaSourceId: (sources[0]?.Id as string | undefined) ?? undefined,
     media: sources[0] ? jfMedia(sources[0]) : undefined,
-    people: Array.isArray(o.People) ? (o.People as Record<string, unknown>[]).slice(0, 16).map((pp) => ({
+    people: Array.isArray(o.People) ? (o.People as Record<string, unknown>[]).slice(0, 16).map((pp): Person => ({
       name: String(pp.Name ?? ""),
       role: (pp.Type === "Director" ? "Director" : (pp.Role as string | undefined)) || undefined,
       photo: img(pp.Id as string | undefined, "Primary", pp.PrimaryImageTag as string | undefined, 240),
+      id: pp.Id != null && pp.Id !== "" ? String(pp.Id) : undefined, kind: cfg.kind, serverId: cfg.serverId,
+      job: pp.Type === "Director" ? "director" : pp.Type === "Writer" ? "writer" : "actor",
     })).filter((pp) => pp.name) : undefined,
   };
 }

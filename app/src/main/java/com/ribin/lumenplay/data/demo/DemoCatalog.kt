@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.data.demo
 
+import com.ribin.lumenplay.core.library.PersonDetails
 import com.ribin.lumenplay.core.model.Artwork
 import com.ribin.lumenplay.core.model.ExternalIds
 import com.ribin.lumenplay.core.model.Library
@@ -221,13 +222,37 @@ internal object DemoCatalog {
             else MediaVersion("v1", "4K", "Dolby Vision", "7.1", "hevc", "mkv", 41_200_000_000L),
         )
 
-    private fun people(i: Int): List<Person> = buildList {
+    /** Cast with ids as the servers give them (a person id per server: the person page opens from them). */
+    private fun people(i: Int, kind: ServerKind): List<Person> = buildList {
         for (k in 0 until 6) {
             val p = PEOPLE[(i * 5 + k * 3) % PEOPLE.size]
-            add(Person(p, CHARACTERS[(i + k * 7) % CHARACTERS.size], PersonKind.ACTOR, photo = art("person", slugOf(p))))
+            add(Person(p, CHARACTERS[(i + k * 7) % CHARACTERS.size], PersonKind.ACTOR, photo = art("person", slugOf(p)), id = slugOf(p), server = server(kind)))
         }
         val d = PEOPLE[(i * 7 + 11) % PEOPLE.size]
-        add(Person(d, "Director", PersonKind.DIRECTOR, photo = art("person", slugOf(d))))
+        add(Person(d, "Director", PersonKind.DIRECTOR, photo = art("person", slugOf(d)), id = slugOf(d), server = server(kind)))
+    }
+
+    private val PLACES = listOf(
+        "Lyon, France", "Cork, Ireland", "Lagos, Nigeria", "Portland, Oregon, USA", "Gothenburg, Sweden", "Pune, India",
+        "Melbourne, Australia", "Hamburg, Germany",
+    )
+
+    /** The demo person's Jellyfin details (Plex servers have none, as for real): invented people, invented lives. */
+    fun personDetails(server: Server, name: String): PersonDetails? {
+        val i = PEOPLE.indexOf(name).takeIf { it >= 0 } ?: return null
+        val place = PLACES[i % PLACES.size]
+        val first = name.substringBefore(' ')
+        return PersonDetails(
+            server = server, id = slugOf(name), name = name,
+            overview = "$name grew up in ${place.substringBefore(',')} and started out on the stage before moving to film. " +
+                "$first is known for quiet, precise performances in character-driven dramas and for a long run of ensemble work " +
+                "with the same small circle of directors, often playing people who say less than they mean.",
+            birthDate = "%d-%02d-%02d".format(1958 + (i * 7) % 36, 1 + i % 12, 2 + (i * 3) % 26),
+            deathDate = if (i == 13) "2021-03-14" else null,
+            birthPlace = place,
+            photo = art("person", slugOf(name)),
+            ids = ExternalIds(imdb = "nm${9000000 + i * 137}", tmdb = "${5000000 + i}"),
+        )
     }
 
     private fun slugOf(s: String) = s.lowercase().filter { it.isLetterOrDigit() || it == ' ' }.replace(' ', '-')
@@ -250,7 +275,7 @@ internal object DemoCatalog {
         addedAtMs = now - (i * 2 + (if (kind == ServerKind.PLEX) 1 else 3)) * DAY,
         libraryId = libraries.getValue(kind)[0].id,
         versions = versionsFor(kind, i),
-        people = people(i),
+        people = people(i, kind),
         rating = t.rating,
     )
 
@@ -270,7 +295,7 @@ internal object DemoCatalog {
         releaseDate = "%d-%02d-%02d".format(t.year, 1 + i % 12, 5 + i % 20),
         addedAtMs = now - (i * 3 + (if (kind == ServerKind.PLEX) 2 else 4)) * DAY,
         libraryId = libraries.getValue(kind)[1].id,
-        people = people(i + 20),
+        people = people(i + 20, kind),
         rating = t.rating,
         unwatchedCount = t.seasons.sum() - 3,
         childCount = t.seasons.size,

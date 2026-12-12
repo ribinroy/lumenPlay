@@ -131,6 +131,13 @@ data class Person(
     val kind: PersonKind = PersonKind.ACTOR,
     val photoUrl: String? = null,
     val photo: Artwork? = null,
+    /**
+     * The person's id on [server], as the API returns it: Jellyfin / Emby `People[].Id`,
+     * Plex the `Role` / `Director` / `Writer` tag `id` (a library-wide tag id, usable as an
+     * `actor=` / `director=` / `writer=` filter). Null if the server sent none.
+     */
+    val id: String? = null,
+    val server: Server? = null,
 ) : Serializable
 
 data class MediaItem(

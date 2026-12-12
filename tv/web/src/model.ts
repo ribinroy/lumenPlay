@@ -97,7 +97,17 @@ export interface ServerSubtitle {
   /** Plex: the server path of an external subtitle file (`/library/streams/{id}`). */
   path?: string;
 }
-export interface Person { name: string; role?: string; photo?: string }
+/**
+ * Cast / crew. [id] is the person's id on the item's server as the API returns it (Jellyfin /
+ * Emby `People[].Id`, Plex the `Role` / `Director` tag `id`, usable as an `actor=` / `director=`
+ * filter); undefined when the server sent none. [kind] + [serverId] name that server.
+ */
+export interface Person {
+  name: string; role?: string; photo?: string;
+  id?: string; kind?: ServerKind; serverId?: string;
+  /** "actor" · "director" (Plex filter key; Jellyfin People[].Type lower-cased). */
+  job?: "actor" | "director" | "writer";
+}
 
 /** "4K", "HDR10", "ATMOS" chips for a version (Format.chips). */
 export function chipsOf(m?: MediaInfo): string[] {

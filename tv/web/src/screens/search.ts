@@ -21,7 +21,7 @@ import { isMobile } from "../mobile/kit";
 import type { MediaItem, ServerKind } from "../model";
 import type { Action } from "../platform";
 import {
-  addRecent, emptyGroups, filmographyAll, isEmpty, MAX_LEN, MIN_LEN, searchAll, serverLabel,
+  addRecent, emptyGroups, isEmpty, MAX_LEN, MIN_LEN, searchAll, serverLabel,
   type PersonRef, type PersonResult, type SearchGroups, type SearchSource,
 } from "../search";
 import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, topNav } from "../ui/chrome";
@@ -33,6 +33,7 @@ import { scrolledBy, webPointer } from "../ui/pointer";
 import { horizontal, wheelMove } from "../ui/wheel";
 import { detailsScreen } from "./details";
 import { card, cardArt, cardScale, demoReady, demoUsers, dominantColor } from "./home";
+import { personScreen } from "./person";
 import { playItem } from "./playItem";
 import { openTab } from "./tabs";
 import { onLibraryChanged } from "../libraryEvents";
@@ -400,20 +401,10 @@ export function searchScreen(app: App): Screen {
     if (f) focus.set(f);
   }
 
+  /** A person in the People row: their page (who they are + their titles on every server). */
   function openPerson(p: PersonResult): void {
     commitRecent();
-    person = p;
-    personGroups = null;
-    if (BROWSER_BUILD && isMobile()) el.scrollTop = 0; // the back bar at the top
-    const mine = ++personSeq;
-    refresh();
-    void filmographyAll(sources, p).then((g) => {
-      if (!alive || mine !== personSeq || !person || person.key !== p.key) return;
-      personGroups = g;
-      refresh();
-      // the person's titles arrived: their first row takes focus
-      if (views.length && views[0].row.key.indexOf("p:") === 0) focusRow(0, true);
-    });
+    app.push(personScreen(app, p.refs[0], scale));
   }
 
   function closePerson(): void {

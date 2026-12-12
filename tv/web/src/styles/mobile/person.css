@@ -1,0 +1,33 @@
+/* ════ Mobile mode — the person page (browser build only, see base.css), as the Android phone's
+   PhonePerson: the face beside ROLE + marks and the name, then born / died, the biography (tap: all
+   of it), IMDb · TMDb links, then the Movies and Shows as poster grids filling the page. The TV's
+   page slide (screens/person.ts) is skipped in mobile mode. ════ */
+
+html.m .person-screen .pp-page { position: relative; left: auto; top: auto; width: auto; height: auto; transform: none !important; }
+html.m .pp-head { position: relative; left: auto; top: auto; display: grid; grid-template-columns: 112px 1fr; grid-template-areas: "face source" "face name" "life life" "bio bio" "links links";
+  align-items: end; padding: calc(var(--m-top) + 12px) var(--m-gutter) 4px; opacity: 1 !important; }
+html.m .pp-face { grid-area: face; width: 112px; height: 112px; border-radius: 14px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .10); }
+html.m .pp-face span { font-size: 38px; }
+html.m .pp-text { display: contents; }
+html.m .pp-source { grid-area: source; margin-left: 16px; height: 18px; font-size: 11px; letter-spacing: 1.6px; }
+html.m .pp-marks .col-mark { margin-left: 6px; }
+html.m .pp-name { grid-area: name; margin: 6px 0 0 16px; font-size: 26px; letter-spacing: -.4px; line-height: 32px; white-space: normal; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+html.m .pp-life { grid-area: life; margin-top: 12px; min-height: 0; font-size: 14px; line-height: 20px; white-space: normal; }
+html.m .pp-bio { grid-area: bio; margin-top: 10px; max-width: 720px; font-size: 14px; line-height: 20px; -webkit-line-clamp: 4; cursor: pointer; }
+html.m .pp-bio.open { -webkit-line-clamp: 60; }
+html.m .pp-links { grid-area: links; margin-top: 10px; font-size: 13px; }
+html.m .pp-links a { color: var(--accent); }
+html.m .pp-dot { padding: 0 10px; }
+
+/* the titles: one poster grid per row, the page scrolls (Home's vertical page) */
+html.m .pp-area { position: relative; left: auto; top: auto; width: auto; height: auto; overflow: visible; -webkit-mask-image: none; mask-image: none;
+  padding-bottom: calc(var(--m-safe-b) + 28px); }
+html.m .person-screen .row { position: relative; top: auto !important; height: auto !important; width: auto; margin-top: 14px; }
+html.m .person-screen .row-head { position: relative; left: auto; padding: 0 var(--m-gutter); }
+html.m .person-screen .row:not(.active) .track { opacity: 1; }
+html.m .pp-msg { position: relative; left: auto; top: auto; padding: 16px var(--m-gutter); font-size: 15px; }
+html.m .person-screen .track { position: relative; top: auto !important; left: auto; height: auto !important; transform: none !important; display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(calc(var(--m-pw) * .9), 1fr)); grid-gap: calc(var(--m-card-gap) + 4px) var(--m-card-gap); padding: 10px var(--m-gutter) 8px; }
+html.m .person-screen .track > * + * { margin-left: 0; }
+html.m .person-screen .track .pcard { width: auto !important; height: auto !important; padding-top: 150%; }
