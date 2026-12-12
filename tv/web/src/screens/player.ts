@@ -292,7 +292,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     const show = (c: Cue[]) => { if (srvSel === id && !destroyed) { cues.set(c); cues.paint(realPos()); paintChips(); } };
     if (srvCues[id]) { show(srvCues[id]); return; }
     paintChips();
-    loadCues(url).then((c) => { srvCues[id] = c; show(c); }, () => {
+    loadCues(url, undefined, api && api.subtitleHeaders ? api.subtitleHeaders() : undefined).then((c) => { srvCues[id] = c; show(c); }, () => {
       if (srvSel !== id || destroyed) return;
       srvSel = null;
       cues.set(null);

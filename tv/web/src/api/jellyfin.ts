@@ -302,12 +302,16 @@ export class JellyfinApi implements MediaServerApi {
   /**
    * A text subtitle (inside the file or next to it) converted by the server to WebVTT
    * (Android JellyfinStreams.subtitle; the same route on Emby). Picture formats: null (burned in).
+   * No token in the URL: it's fetched by the app with [subtitleHeaders] (never logged in a URL).
    */
   subtitleUrl(item: MediaItem, sub: ServerSubtitle): string | null {
     if (isImageCodec(sub.codec) || !/^\d+$/.test(sub.id)) return null;
     const source = encodeURIComponent(item.mediaSourceId ?? item.id);
-    return `${this.cfg.baseUrl}/Videos/${encodeURIComponent(item.id)}/${source}/Subtitles/${sub.id}/0/Stream.vtt${qs({ api_key: this.cfg.token })}`;
+    return `${this.cfg.baseUrl}/Videos/${encodeURIComponent(item.id)}/${source}/Subtitles/${sub.id}/0/Stream.vtt`;
   }
+
+  /** The headers [subtitleUrl]'s fetch sends: the token as X-Emby-Token. */
+  subtitleHeaders(): Record<string, string> { return { "X-Emby-Token": this.cfg.token }; }
 
   /** Fallback when the TV can't open the file (container / codec): the server's HLS transcode. */
   hlsUrl(item: MediaItem, playSessionId: string, opts: StreamOptions = {}): string {

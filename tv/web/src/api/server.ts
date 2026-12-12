@@ -38,9 +38,11 @@ export interface MediaServerApi {
   /**
    * A server subtitle as a text file the app can draw itself (null: the server can't hand it
    * out as text — a picture format, or Plex's subtitles inside the file: burned in instead).
-   * Token in the query: a plain GET, no CORS preflight.
+   * Plex: the token in the query; Jellyfin / Emby: none — fetched with [subtitleHeaders].
    */
   subtitleUrl?(item: MediaItem, sub: ServerSubtitle): string | null;
+  /** Headers for fetching a [subtitleUrl] (Jellyfin / Emby: X-Emby-Token, so the token stays out of URLs). */
+  subtitleHeaders?(): Record<string, string>;
   /** The title with its file's details (subtitle streams), when the item came from a listing. */
   item?(id: string): Promise<MediaItem | null>;
   /** The server's HLS transcode for play session [session]. */
