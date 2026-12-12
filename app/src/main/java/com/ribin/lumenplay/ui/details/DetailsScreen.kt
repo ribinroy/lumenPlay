@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.ui.details
 
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.MutatePriority
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import com.ribin.lumenplay.ui.components.LocalFavorites
@@ -11,6 +13,7 @@ import com.ribin.lumenplay.ui.identify.FixMatchSheets
 import com.ribin.lumenplay.ui.identify.rememberFixMatch
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -283,7 +286,7 @@ fun DetailsScreen(
             if (ui.playTarget == null && ui.loading) ButtonsSkeleton(Modifier.padding(start = Grid.EdgeX, top = 19.dp))
             // back on the buttons: the page returns to its top (the title in full), not just "far enough"
             else Actions(ui, primaryFocus, play, Modifier.padding(start = Grid.EdgeX, top = 19.dp)
-                .onFocusChanged { if (it.hasFocus && scroll.value > 0) pageScope.launch { scroll.animateScrollTo(0) } }, more = if (moreEntries.isNotEmpty()) ({ moreOpen = true }) else null, moreFocus = moreFocus,
+                .onFocusChanged { if (it.hasFocus && scroll.value > 0) pageScope.launch { scrollToTop(scroll) } }, more = if (moreEntries.isNotEmpty()) ({ moreOpen = true }) else null, moreFocus = moreFocus,
                 favorite = favs.state(title), onFavorite = { title?.let { t -> favs.toggle(t, favs.state(t) != true) { notice = it } } })
             if (ui.versions.size > 1) Versions(ui, vm, Modifier.padding(start = Grid.EdgeX, top = 20.dp))
             if (ui.episodes.isNotEmpty()) Episodes(ui, play, onEpisodeLongPress, menuFromKey, menuReturn, Modifier.padding(top = 18.dp))
@@ -452,6 +455,18 @@ private fun CastSkeleton(modifier: Modifier) {
                 }
             }
         }
+    }
+}
+
+/**
+ * Back to the page's top, at a priority the focus's own bring-into-view (which lands right after,
+ * and would stop a plain animateScrollTo short — the title left half under the header) can't
+ * interrupt.
+ */
+private suspend fun scrollToTop(scroll: ScrollState) {
+    scroll.scroll(MutatePriority.PreventUserInput) {
+        var last = scroll.value.toFloat()
+        animate(last, 0f, animationSpec = tween(320, easing = Motion.EaseOut)) { v, _ -> scrollBy(v - last); last = v }
     }
 }
 
