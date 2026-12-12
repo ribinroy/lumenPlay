@@ -27,6 +27,7 @@ import { playerScreen } from "./screens/player";
 import { demoPlayable } from "./demo";
 import { markUserMove } from "./navSound";
 import { introWanted, launchIntro } from "./launchIntro";
+import { installThemeMusic } from "./themeMusic";
 
 const stage = document.getElementById("stage") as HTMLElement;
 const root = document.getElementById("app") as HTMLElement;
@@ -51,6 +52,8 @@ registerMediaKeys();
 // browser: no focus highlight until the user navigates with the keyboard (ui/focus.ts)
 if (BROWSER_BUILD) enableHighlightGate();
 const app = new App(root);
+// Settings → Display → Theme music: a Details page's theme, quietly (src/themeMusic.ts)
+installThemeMusic(app);
 if (BROWSER_BUILD) { installMobile(app, stage, root, fit); fit(); }
 // the header logo (top left) is a Home button for the mouse / Magic Remote, as a website's
 // logo would be; capture phase so it runs before the pointer's click = OK handling

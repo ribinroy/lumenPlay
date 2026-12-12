@@ -323,6 +323,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
     setBackdrop(item);
     render(`v${i}`);
     if (item.type === "show") void loadEpisodes();
+    app.topChanged(); // theme music: another server's copy
   }
 
   async function loadEpisodes(): Promise<void> {
@@ -410,6 +411,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
       if (!focus.element) render();
     },
     longPress: (c: HTMLElement) => openMenu(c),
+    themeItem: () => item, // Settings → Theme music (src/themeMusic.ts)
     action(a: Action, repeat: boolean) {
       if (BROWSER_BUILD && sheet) return sheet.action(a);
       if (menu) return menu.action(a, repeat);
