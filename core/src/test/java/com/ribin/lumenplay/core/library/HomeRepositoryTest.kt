@@ -130,10 +130,13 @@ class HomeRepositoryTest {
         val p = FakeSource(plex, libs = listOf(films), items = mapOf("1" to listOf(item(plex, "f1"))))
         val cfg = HomeRowsConfig(listOf(RowSetting(HomeRowKeys.library(films), true)) +
             HomeRowKeys.BUILT_IN.map { RowSetting(it, false) })
-        val row = HomeRepository().load(listOf(p), cfg).rows.single()
+        // two servers connected: the row names its server
+        val row = HomeRepository().load(listOf(p, FakeSource(jf)), cfg).rows.single()
         assertEquals("Films", row.title)
         assertEquals("Plex", row.subtitle)
         assertEquals(HomeRowKind.LIBRARY, row.kind)
+        // only that server connected: no subtitle (ServerMarks — every title is evidently from it)
+        assertEquals(null, HomeRepository().load(listOf(p), cfg).rows.single().subtitle)
     }
 
     @Test fun versionsOfAddsMatchesFromOtherServers() = runTest {

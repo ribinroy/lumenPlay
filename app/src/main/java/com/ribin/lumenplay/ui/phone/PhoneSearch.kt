@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.ui.components.LocalServerMarks
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.runtime.LaunchedEffect
@@ -106,6 +107,7 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
                 LaunchedEffect(list) {
                     list.interactionSource.interactions.collect { if (it is DragInteraction.Start) { keyboard?.hide(); focus.clearFocus() } }
                 }
+                val named = LocalServerMarks.current // one server connected: the rails' subtitles don't name it
                 // a fresh Search opens with the keyboard up, ready to type
                 val fieldFocus = remember { FocusRequester() }
                 LaunchedEffect(Unit) { if (ui.query.isEmpty() && ui.person == null) runCatching { fieldFocus.requestFocus() } }
@@ -160,7 +162,7 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
                         }
                     }
                     if (groups != null) {
-                        val servers = (groups.movies + groups.shows + groups.episodes).flatMap { t -> t.versions.map { it.server.kind } }.distinct().sorted().joinToString(" + ") { it.label() }.ifEmpty { null }
+                        val servers = (groups.movies + groups.shows + groups.episodes).flatMap { t -> t.versions.map { it.server.kind } }.distinct().sorted().joinToString(" + ") { it.label() }.ifEmpty { null }?.takeIf { named }
                         if (groups.movies.isNotEmpty()) item(key = "movies") { ResultRail("Movies", servers, groups.movies, CardStyle.PORTRAIT, dims, open, openMenu) }
                         if (groups.shows.isNotEmpty()) item(key = "shows") { ResultRail("Shows", servers, groups.shows, CardStyle.PORTRAIT, dims, open, openMenu) }
                         if (groups.episodes.isNotEmpty()) item(key = "episodes") { ResultRail("Episodes", servers, groups.episodes, CardStyle.LANDSCAPE, dims, open, openMenu) }

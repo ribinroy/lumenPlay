@@ -130,7 +130,7 @@ private fun Head(ui: CollectionUiState, onTint: (Color) -> Unit) {
             if (LocalServerMarks.current) c.versions.map { it.server.kind }.distinct().forEach { ServerMark(it, size = 12.dp) }
         }
         Txt(i.title, PT.H1, Modifier.padding(top = 6.dp), maxLines = 3)
-        collectionSubtitle(ui)?.let { Txt(it, PT.HeroMeta, Modifier.padding(top = 4.dp)) }
+        collectionSubtitle(ui, LocalServerMarks.current)?.let { Txt(it, PT.HeroMeta, Modifier.padding(top = 4.dp)) }
         i.overview?.takeIf { it.isNotBlank() }?.let {
             Txt(it.replace('\n', ' '), PT.Overview, Modifier.padding(top = 10.dp), maxLines = 4)
         }

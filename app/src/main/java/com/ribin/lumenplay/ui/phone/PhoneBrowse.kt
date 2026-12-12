@@ -171,11 +171,12 @@ private fun Head(ui: BrowseUiState) {
             val noun = if (ui.titles.size == 1 && ui.exhausted) ui.kind.noun.removeSuffix("s") else ui.kind.noun
             listOfNotNull(n, ui.genre, noun).joinToString(" ")
         }
+        val named = LocalServerMarks.current // one server connected: just the count
         val hint = when {
             ui.offline -> "Can't reach your servers — retrying…"
             // Favorites: the servers the favorites are on
-            ui.kind.isList -> listOfNotNull(count, ui.titles.flatMap { t -> t.versions.map { it.server.kind } }.distinct().sorted().joinToString(" + ") { it.label() }.ifEmpty { null }).joinToString("  ·  ")
-            else -> listOfNotNull(count, ui.libraries.map { it.server.kind.label() }.distinct().joinToString(" + ").ifEmpty { null }).joinToString("  ·  ")
+            ui.kind.isList -> listOfNotNull(count, ui.titles.flatMap { t -> t.versions.map { it.server.kind } }.distinct().sorted().joinToString(" + ") { it.label() }.ifEmpty { null }?.takeIf { named }).joinToString("  ·  ")
+            else -> listOfNotNull(count, ui.libraries.map { it.server.kind.label() }.distinct().joinToString(" + ").ifEmpty { null }?.takeIf { named }).joinToString("  ·  ")
         }
         Txt(hint, PT.HeroMeta, Modifier.padding(top = 4.dp))
     }

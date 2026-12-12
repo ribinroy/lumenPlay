@@ -197,6 +197,20 @@ function fake(kind: ServerKind, data: Partial<{ watching: Watching; recent: Medi
 describe("loading Home (HomeRepository.loadProgressively)", () => {
   const opts = { nextUp: { maxDays: 30, rewatching: true }, watchedAnywhere: false };
 
+  it("one server connected: no row subtitle names it (ServerMarks; the other subtitles stay)", async () => {
+    const plex = fake("plex", {
+      watching: { cw: [it_("cw", { positionMs: 5, lastPlayedAt: 1 })], next: [ep("n", "Harbor", 1, 2)] },
+      libs: [lib("plex", "1", "Movies", "movies")],
+      items: { "1": [it_("m1", { addedAt: 2 })] },
+      cols: [it_("c", { type: "collection", title: "Night Owls" })],
+      favs: [it_("f")],
+    });
+    const rows = await loadHome([plex], ["continue_watching", "collections", "favourites", "lib:plex:p:1", "up_next"], opts);
+    expect(rows.map((r) => `${r.id}|${r.subtitle ?? ""}`)).toEqual([
+      "continue_watching|", "collections|", "favourites|", "lib:plex:p:1|", "up_next|Next episodes",
+    ]);
+  });
+
   it("builds the enabled rows in order, publishing each as soon as the rows above it are in", async () => {
     const calls: string[] = [];
     const plex = fake("plex", {
