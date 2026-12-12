@@ -13,6 +13,8 @@ import com.ribin.lumenplay.DevFlags
 import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.ui.collection.CollectionScreen
+import com.ribin.lumenplay.ui.person.PersonScreen
+import com.ribin.lumenplay.ui.person.PersonViewModel
 import com.ribin.lumenplay.ui.collection.CollectionViewModel
 import com.ribin.lumenplay.ui.components.HeaderStatus
 import androidx.compose.ui.graphics.graphicsLayer
@@ -296,7 +298,8 @@ private fun AppNav(
                 popEnterTransition = { fadeIn(tween(184)) },
             ) {
                 val vm: SearchViewModel = viewModel()
-                SearchScreen(vm, onOpenDetails = { openDetails(it.primary) }, onOpenTab = openTab, onPlay = play)
+                SearchScreen(vm, onOpenDetails = { openDetails(it.primary) }, onOpenTab = openTab, onPlay = play,
+                    onOpenPersonPage = { ref -> nav.navigate(Routes.person(ref)) })
             }
             composable(
                 Routes.DETAILS,
@@ -315,7 +318,22 @@ private fun AppNav(
                 DetailsScreen(vm, onPlay = play, onOpen = { t ->
                     TitleIndex.put(t)
                     nav.navigate(Routes.details(t.primary))
-                })
+                }, onOpenPerson = { ref -> nav.navigate(Routes.person(ref)) })
+            }
+            composable(
+                Routes.PERSON,
+                arguments = listOf(
+                    navArgument(Routes.ARG_SERVER) { type = NavType.StringType },
+                    navArgument(Routes.ARG_ID) { type = NavType.StringType },
+                    navArgument(Routes.ARG_NAME) { type = NavType.StringType; defaultValue = "" },
+                    navArgument(Routes.ARG_ROLE) { type = NavType.StringType; defaultValue = "" },
+                ),
+                enterTransition = { fadeIn(tween(Motion.T_DIM)) },
+                exitTransition = { fadeOut(tween(150)) },
+                popEnterTransition = { fadeIn(tween(184)) },
+            ) {
+                val vm: PersonViewModel = viewModel()
+                PersonScreen(vm, onOpenDetails = { openDetails(it.primary) })
             }
             composable(
                 Routes.COLLECTION,
@@ -387,5 +405,5 @@ private fun AppNav(
 
 /** Screens that show the app-wide status header (not Settings, not the player). */
 private val HEADER_ROUTES = setOf(
-    Routes.HOME, Routes.MOVIES, Routes.SHOWS, Routes.FAVORITES, Routes.SEARCH, Routes.DETAILS, Routes.COLLECTION, Routes.ONBOARDING,
+    Routes.HOME, Routes.MOVIES, Routes.SHOWS, Routes.FAVORITES, Routes.SEARCH, Routes.DETAILS, Routes.COLLECTION, Routes.PERSON, Routes.ONBOARDING,
 )

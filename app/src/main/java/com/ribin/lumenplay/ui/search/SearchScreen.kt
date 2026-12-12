@@ -73,6 +73,7 @@ import com.ribin.lumenplay.core.library.CardStyle
 import com.ribin.lumenplay.core.library.HomeRow
 import com.ribin.lumenplay.core.library.HomeRowKind
 import com.ribin.lumenplay.core.library.MergedTitle
+import com.ribin.lumenplay.core.library.PersonRef
 import com.ribin.lumenplay.core.library.PersonResult
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.prefs.CardArt
@@ -155,6 +156,8 @@ fun SearchScreen(
     onOpenDetails: (MergedTitle) -> Unit,
     onOpenTab: (NavTab) -> Unit,
     onPlay: (MediaItem, Long) -> Unit = { _, _ -> },
+    /** A person in the People row: their page (who they are + their titles on every server). */
+    onOpenPersonPage: (PersonRef) -> Unit = {},
 ) {
     val ui by vm.state.collectAsState()
     val sound = LocalNavSound.current
@@ -338,7 +341,8 @@ fun SearchScreen(
     val onFocusIndex = remember { { row: ResultRow, i: Int, key: String -> focusIndexImpl(row, i, key) } }
     val onColor = remember { { k: String, c: Color -> if (k == focusedKey) ambientWanted = c; Unit } }
     val onOpenTitle = remember { { t: MergedTitle -> vm.commitRecent(); TitleIndex.put(t); openNow(t) } }
-    val onOpenPerson = remember { { p: PersonResult -> vm.commitRecent(); vm.openPerson(p) } }
+    val openPersonNow by rememberUpdatedState(onOpenPersonPage)
+    val onOpenPerson = remember { { p: PersonResult -> vm.commitRecent(); openPersonNow(p.primary) } }
     val onLongPress = remember { { t: MergedTitle -> menuFor = t } }
     BackHandler(enabled = menuFor != null) { menuFor = null }
     // the menu closed: focus goes back to the card it was opened on

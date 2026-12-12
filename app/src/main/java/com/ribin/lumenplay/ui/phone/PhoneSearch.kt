@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.ribin.lumenplay.core.library.CardStyle
 import com.ribin.lumenplay.core.library.MergedTitle
+import com.ribin.lumenplay.core.library.PersonRef
 import com.ribin.lumenplay.core.library.PersonResult
 import com.ribin.lumenplay.core.library.SearchGroups
 import com.ribin.lumenplay.core.library.label
@@ -82,7 +83,7 @@ import java.util.Locale
  * A person opens their titles; Back returns to the results.
  */
 @Composable
-fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem, Long) -> Unit) {
+fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem, Long) -> Unit, onOpenPerson: (PersonRef) -> Unit = {}) {
     val ui by vm.state.collectAsState()
     val dims = rememberDims()
     val focus = LocalFocusManager.current
@@ -150,7 +151,7 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
                         if (groups.movies.isNotEmpty()) item(key = "movies") { ResultRail("Movies", servers, groups.movies, CardStyle.PORTRAIT, dims, open, openMenu) }
                         if (groups.shows.isNotEmpty()) item(key = "shows") { ResultRail("Shows", servers, groups.shows, CardStyle.PORTRAIT, dims, open, openMenu) }
                         if (groups.episodes.isNotEmpty()) item(key = "episodes") { ResultRail("Episodes", servers, groups.episodes, CardStyle.LANDSCAPE, dims, open, openMenu) }
-                        if (person == null && groups.people.isNotEmpty()) item(key = "people") { People(groups.people, dims) { vm.commitRecent(); vm.openPerson(it) } }
+                        if (person == null && groups.people.isNotEmpty()) item(key = "people") { People(groups.people, dims) { focus.clearFocus(); vm.commitRecent(); onOpenPerson(it.primary) } }
                         if (groups.isEmpty && !ui.searching) item(key = "none") {
                             Txt(if (person != null) "No titles found for ${person.name}" else "Nothing matches “${ui.query.trim()}”", PT.Body, Modifier.padding(start = dims.gutter, top = 28.dp), maxLines = 2)
                         }

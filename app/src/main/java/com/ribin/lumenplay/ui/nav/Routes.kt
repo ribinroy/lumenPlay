@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.ui.nav
 
 import android.net.Uri
+import com.ribin.lumenplay.core.library.PersonRef
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.Server
 
@@ -16,6 +17,8 @@ object Routes {
     /** A Plex collection / Jellyfin box set: its titles (merged across servers). */
     const val COLLECTION = "collection/{server}/{id}"
     const val PLAYER = "player/{server}/{id}?pos={pos}"
+    /** A cast / crew member: who they are + their titles on every server ([person]). */
+    const val PERSON = "person/{server}/{id}?name={name}&role={role}"
     /** Top-nav tabs. Movies and Shows are separate destinations (saved / restored independently). */
     const val MOVIES = "movies"
     const val SHOWS = "shows"
@@ -27,10 +30,18 @@ object Routes {
     const val ARG_ID = "id"
     const val ARG_POS = "pos"
     const val ARG_KIND = "kind"
+    const val ARG_NAME = "name"
+    const val ARG_ROLE = "role"
 
     fun serverKey(server: Server) = "${server.kind}:${server.id}"
 
     fun details(item: MediaItem) = "details/${Uri.encode(serverKey(item.server))}/${Uri.encode(item.id)}"
+
+    /** [ref]'s page; the ref itself is handed over in [PersonHandoff] (its face isn't in the route). */
+    fun person(ref: PersonRef): String {
+        PersonHandoff.put(ref)
+        return "person/${Uri.encode(serverKey(ref.server))}/${Uri.encode(ref.id)}?name=${Uri.encode(ref.name)}&role=${Uri.encode(ref.role.orEmpty())}"
+    }
 
     fun collection(item: MediaItem) = "collection/${Uri.encode(serverKey(item.server))}/${Uri.encode(item.id)}"
 
@@ -48,4 +59,15 @@ object Routes {
 
     /** "Use the saved position and the Resume preference" (see core ResumePolicy.AUTO). */
     const val POS_AUTO = -1L
+}
+
+/** The [PersonRef] a person route was opened with (its face isn't in the route). In memory only. */
+object PersonHandoff {
+    private val refs = java.util.concurrent.ConcurrentHashMap<String, PersonRef>()
+
+    fun put(ref: PersonRef) { refs[key(Routes.serverKey(ref.server), ref.id)] = ref }
+
+    fun get(serverKey: String, id: String): PersonRef? = refs[key(serverKey, id)]
+
+    private fun key(serverKey: String, id: String) = "$serverKey|$id"
 }
