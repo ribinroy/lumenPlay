@@ -61,6 +61,25 @@ export function pickLogo<T extends { logo?: string }>(versions: T[]): T | null {
 }
 
 /** The logo's drawn size: fitted into maxW × maxH keeping its aspect ([0, 0] when a size is unknown). */
+/** Mean luminance below this = a dark logo: a light glow, not a drop shadow (core TitleLogo.DARK_LUMA). */
+export const DARK_LUMA = 0.3;
+
+/** Relative luminance (0..1), Rec. 709 weights (core TitleLogo.luma). */
+export function luma(r: number, g: number, b: number): number { return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255; }
+
+/** Mean luminance of the visible pixels (alpha ≥ 128) of RGBA [data]; null when none are visible. */
+export function meanLuma(data: ArrayLike<number>): number | null {
+  let sum = 0;
+  let n = 0;
+  for (let i = 0; i + 3 < data.length; i += 4) {
+    if (data[i + 3] >= 128) { sum += luma(data[i], data[i + 1], data[i + 2]); n++; }
+  }
+  return n === 0 ? null : sum / n;
+}
+
+/** Core TitleLogo.isDark. */
+export function isDarkLogo(mean: number | null): boolean { return mean !== null && mean < DARK_LUMA; }
+
 export function fitLogo(imageW: number, imageH: number, maxW: number, maxH: number): [number, number] {
   if (imageW <= 0 || imageH <= 0 || maxW <= 0 || maxH <= 0) return [0, 0];
   const scale = Math.min(maxW / imageW, maxH / imageH);

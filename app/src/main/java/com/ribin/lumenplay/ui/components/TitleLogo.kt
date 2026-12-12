@@ -1,5 +1,9 @@
 package com.ribin.lumenplay.ui.components
 
+import com.ribin.lumenplay.ui.theme.Motion
+import kotlinx.coroutines.delay
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.TransformOrigin
 import android.graphics.Bitmap
 import android.graphics.BlurMaskFilter
 import android.graphics.Paint
@@ -87,26 +91,43 @@ fun TitleOrLogo(
     var logo by remember(cacheKey) { mutableStateOf(cached) }
     // 1 = logo shown (already cached: no fade)
     val fade = remember(cacheKey) { Animatable(if (cached != null) 1f else 0f) }
+    // A short grace first: the name waits [LOGO_GRACE_MS] for the logo, so a logo that's there
+    // in time shows at once (no name flash, no fade); only a late one swaps in, animated.
+    var waiting by remember(cacheKey) { mutableStateOf(cached == null && request != null) }
     val activeNow by rememberUpdatedState(active)
+    LaunchedEffect(cacheKey) { if (waiting) { delay(LOGO_GRACE_MS); waiting = false } }
     LaunchedEffect(cacheKey) {
         if (request == null || cacheKey == null || logo != null) return@LaunchedEffect
-        val loaded = runCatching { ctx.imageLoader.execute(request) }.getOrNull() as? SuccessResult ?: return@LaunchedEffect
-        val bmp = (loaded.drawable as? BitmapDrawable)?.bitmap ?: return@LaunchedEffect
-        val ready = withContext(Dispatchers.Default) { LoadedLogo.of(bmp, density.density) } ?: return@LaunchedEffect
+        val loaded = runCatching { ctx.imageLoader.execute(request) }.getOrNull() as? SuccessResult
+        val bmp = (loaded?.drawable as? BitmapDrawable)?.bitmap
+        val ready = bmp?.let { withContext(Dispatchers.Default) { LoadedLogo.of(it, density.density) } }
+        if (ready == null) { waiting = false; return@LaunchedEffect }
         LogoCache.put(cacheKey, ready)
         if (!activeNow) return@LaunchedEffect // stale: this title is leaving
         logo = ready
-        fade.animateTo(1f, tween(if (light) 150 else 250))
+        if (waiting) { waiting = false; fade.snapTo(1f); return@LaunchedEffect }
+        // late: the name fades out first, then the logo fades in rising into place (never both at once)
+        fade.animateTo(1f, tween(if (light) 200 else 460, easing = Motion.EaseOut))
     }
     Box(modifier) {
-        Box(Modifier.graphicsLayer { alpha = 1f - fade.value }) { text() }
+        // name: gone in the first third of the swap; hidden while waiting out the grace
+        Box(Modifier.graphicsLayer { alpha = if (waiting) 0f else 1f - (fade.value / 0.3f).coerceIn(0f, 1f) }) { text() }
         val l = logo
         if (l != null) {
             Spacer(
                 Modifier
                     .matchParentSize()
                     .semantics { contentDescription = name; role = Role.Image }
-                    .graphicsLayer { alpha = fade.value }
+                    .graphicsLayer {
+                        val t = ((fade.value - 0.25f) / 0.75f).coerceIn(0f, 1f) // after the name has gone
+                        alpha = t
+                        if (t < 1f) {
+                            val s = 0.97f + 0.03f * t
+                            scaleX = s; scaleY = s
+                            transformOrigin = TransformOrigin(0f, if (topAligned) 0f else 0.5f)
+                            translationY = (1f - t) * 8.dp.toPx()
+                        }
+                    }
                     .drawBehind {
                         // a name set on two lines doesn't make the logo twice as tall
                         val maxH = minOf((size.height * heightFactor).roundToInt(), boxH)
@@ -115,12 +136,13 @@ fun TitleOrLogo(
                         val top = if (topAligned) 0 else ((size.height - h) / 2f).roundToInt()
                         val scale = w.toFloat() / l.image.width
                         l.shadow?.let { s ->
-                            drawImage(
-                                s,
-                                dstOffset = IntOffset((l.shadowOffset.x * scale).roundToInt(), top + (l.shadowOffset.y * scale).roundToInt() + (SHADOW_DY * density.density).roundToInt()),
-                                dstSize = IntSize((s.width * scale).roundToInt(), (s.height * scale).roundToInt()),
-                                colorFilter = ShadowTint,
-                            )
+                            // a dark logo would vanish on the dark glass: a soft light glow behind it
+                            // instead of the drop shadow (light logos keep the shadow)
+                            val dy = if (l.dark) 0 else (SHADOW_DY * density.density).roundToInt()
+                            val ss = IntSize((s.width * scale).roundToInt(), (s.height * scale).roundToInt())
+                            val so = IntOffset((l.shadowOffset.x * scale).roundToInt(), top + (l.shadowOffset.y * scale).roundToInt() + dy)
+                            drawImage(s, dstOffset = so, dstSize = ss, colorFilter = if (l.dark) GlowTint else ShadowTint)
+                            if (l.dark) drawImage(s, dstOffset = so, dstSize = ss, colorFilter = GlowTint)
                         }
                         drawImage(l.image, dstOffset = IntOffset(0, top), dstSize = IntSize(w, h))
                     },
@@ -133,7 +155,7 @@ fun TitleOrLogo(
 }
 
 /** A decoded logo + its blurred alpha (the drop shadow), both ready to draw. */
-private class LoadedLogo(val image: ImageBitmap, val shadow: ImageBitmap?, val shadowOffset: IntOffset) {
+private class LoadedLogo(val image: ImageBitmap, val shadow: ImageBitmap?, val shadowOffset: IntOffset, val dark: Boolean) {
     companion object {
         fun of(src: Bitmap, density: Float): LoadedLogo? {
             if (src.width <= 0 || src.height <= 0) return null
@@ -145,7 +167,7 @@ private class LoadedLogo(val image: ImageBitmap, val shadow: ImageBitmap?, val s
             }.getOrNull()
             // upload once here (off the main thread), not at the first draw
             val image = bmp.asImageBitmap().also { it.prepareToDraw() }
-            return LoadedLogo(image, shadow?.asImageBitmap()?.also { it.prepareToDraw() }, IntOffset(offset[0], offset[1]))
+            return LoadedLogo(image, shadow?.asImageBitmap()?.also { it.prepareToDraw() }, IntOffset(offset[0], offset[1]), TitleLogo.isDark(meanLuma(bmp)))
         }
     }
 }
@@ -157,6 +179,34 @@ private object LogoCache {
     fun put(key: String, value: LoadedLogo) { cache.put(key, value) }
 }
 
+/**
+ * Mean luminance (0..1) of the logo's visible pixels (alpha ≥ 50 %), on a ≤ 48 × 48 sample grid;
+ * null when nothing is visible.
+ */
+private fun meanLuma(bmp: Bitmap): Float? {
+    val stepX = maxOf(1, bmp.width / 48)
+    val stepY = maxOf(1, bmp.height / 48)
+    var sum = 0.0
+    var n = 0
+    var y = 0
+    while (y < bmp.height) {
+        var x = 0
+        while (x < bmp.width) {
+            val c = bmp.getPixel(x, y)
+            if ((c ushr 24) >= 128) {
+                sum += TitleLogo.luma((c shr 16) and 0xFF, (c shr 8) and 0xFF, c and 0xFF)
+                n++
+            }
+            x += stepX
+        }
+        y += stepY
+    }
+    return if (n == 0) null else (sum / n).toFloat()
+}
+
+/** How long the name waits for its logo before showing (web titleLogo.ts LOGO_GRACE_MS). */
+private const val LOGO_GRACE_MS = 200L
+private val GlowTint = ColorFilter.tint(Color(0x80FFFFFF))
 private const val SHADOW_BLUR = 6f
 private const val SHADOW_DY = 2f
 private val ShadowTint = ColorFilter.tint(Color(0x8C000000))

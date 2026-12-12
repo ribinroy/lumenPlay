@@ -8,7 +8,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { JellyfinApi, parseItem } from "../src/api/jellyfin";
 import { parseMetadata } from "../src/api/plex";
 import type { MediaItem } from "../src/model";
-import { titleOrLogo } from "../src/ui/titleLogo";
+import { LOGO_GRACE_MS, titleOrLogo } from "../src/ui/titleLogo";
+import { isDarkLogo, luma, meanLuma } from "../src/titleLogo";
 import { h } from "../src/ui/dom";
 
 const jf = { kind: "jellyfin" as const, baseUrl: "http://jf:8096", serverId: "s1", serverName: "Den" };
@@ -58,6 +59,15 @@ function load(img: HTMLImageElement): () => void {
   return done;
 }
 
+describe("dark-logo check (core TitleLogo.isDark)", () => {
+  it("averages the visible pixels' luminance; dark below .3", () => {
+    expect(luma(255, 255, 255)).toBeCloseTo(1);
+    expect(isDarkLogo(meanLuma([30, 40, 60, 255, 0, 0, 0, 0]))).toBe(true); // navy (+ a transparent pixel)
+    expect(isDarkLogo(meanLuma([230, 200, 120, 255]))).toBe(false);         // gold
+    expect(isDarkLogo(meanLuma([0, 0, 0, 0]))).toBe(false);                  // nothing visible
+  });
+});
+
 describe("titleOrLogo", () => {
   const tick = () => new Promise((r) => setTimeout(r, 0));
   function setup(versions: MediaItem[], parent: Element = document.body) {
@@ -88,6 +98,24 @@ describe("titleOrLogo", () => {
     expect(wrap.className).toContain("tl-on");
     expect(text.textContent).toBe("The Film");
     expect(text.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("a logo ready within the grace shows at once (no fade); the name waits hidden meanwhile", async () => {
+    const { wrap } = setup([item({ logo: "http://plex:32400/logo-e.png" })]);
+    expect(wrap.className).toContain("tl-wait");
+    load(created[0])(); await tick();
+    expect(wrap.className).toContain("tl-now");
+    expect(wrap.className).not.toContain("tl-wait");
+  });
+
+  it("past the grace the name shows; a late logo then swaps in animated", async () => {
+    const { wrap } = setup([item({ logo: "http://plex:32400/logo-f.png" })]);
+    await new Promise((r) => setTimeout(r, LOGO_GRACE_MS + 30));
+    expect(wrap.className).not.toContain("tl-wait");
+    load(created[0])(); await tick();
+    expect(wrap.querySelector("img")).not.toBeNull();
+    expect(wrap.className).toContain("tl-on");
+    expect(wrap.className).not.toContain("tl-now");
   });
 
   it("takes another copy's logo when the primary has none", async () => {

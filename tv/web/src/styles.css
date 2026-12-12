@@ -246,22 +246,29 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .details-content.empty .hero-title { margin-top: 36px; }
 /* title logo in place of the name (ui/titleLogo.ts): laid over the name's box, which keeps the layout */
 .tl-wrap { position: relative; }
-.tl-wrap > :first-child { transition: opacity .25s linear; }
+.tl-wrap > :first-child { transition: opacity .15s linear; }
+.tl-wrap.tl-wait > :first-child { opacity: 0; transition: none; }
 .tl-wrap.tl-on > :first-child { opacity: 0; }
 .tl-wrap.tl-now > :first-child, .tl-wrap.tl-now > .title-logo { transition: none; }
 .title-logo { position: absolute; left: 0; top: 50%; width: 100%; height: 160%; transform: translateY(-50%); object-fit: contain; object-position: 0 50%; pointer-events: none;
-  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .55)); transition: opacity .25s linear; }
-.title-logo.pre { opacity: 0; transition: none; }
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .55)); transform-origin: 0 50%;
+  transition: opacity .3s var(--ease-out) .12s, transform .38s var(--ease-out) .12s; }
+/* a late logo: after the name has faded out it fades in, rising 8 px and settling from 97 % */
+/* a dark logo (mean luminance < .3, TitleLogo.DARK_LUMA) would vanish on the dark glass: a soft light glow behind it */
+.title-logo.dark { filter: drop-shadow(0 0 6px rgba(255, 255, 255, .5)) drop-shadow(0 0 2px rgba(255, 255, 255, .35)); }
+.title-logo.pre { opacity: 0; transform: translateY(-50%) translateY(8px) scale(.97); transition: none; }
 /* Home (TitleLogo.HOME_HEIGHT_FACTOR 0.86): the logo replaces the source line + name, top-aligned in
    their joint box with space left below; the server shows as a mark on the logo's corner */
-.tl-wrap.tl-home > .title-logo { top: 0; height: 86%; transform: none; object-position: 0 0; }
+.tl-wrap.tl-home > .title-logo { top: 0; height: 86%; transform: none; object-position: 0 0; transform-origin: 0 0; }
+.tl-wrap.tl-home > .title-logo.pre { transform: translateY(8px) scale(.97); }
 .tl-wrap > .logo-badge { position: absolute; left: -12px; top: -12px; display: flex; align-items: center; padding: 8px 10px;
-  border-radius: 14px; background: rgba(16, 18, 24, .7); border: 2px solid rgba(255, 255, 255, .18); opacity: 0; transition: opacity .25s linear; }
+  border-radius: 14px; background: rgba(16, 18, 24, .7); border: 2px solid rgba(255, 255, 255, .18); opacity: 0; transition: opacity .3s linear .12s; }
 .tl-wrap.tl-on > .logo-badge { opacity: 1; }
 .tl-wrap.tl-now > .logo-badge { transition: none; }
 .logo-badge-mark { width: 22px; height: 22px; }
 .logo-badge-mark + .logo-badge-mark { margin-left: 10px; }
 html.lite .title-logo { filter: none; }
+html.lite .title-logo.dark { filter: drop-shadow(0 0 4px rgba(255, 255, 255, .55)); }
 .details-content.empty .hero-meta { margin-top: 16px; }
 
 /* Home backdrop (home/HomeBackdrop.kt, screens/homeBackdrop.ts): the focused title's fanart, top
