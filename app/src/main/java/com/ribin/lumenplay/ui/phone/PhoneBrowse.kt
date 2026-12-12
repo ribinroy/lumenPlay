@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.ui.components.LocalServerMarks
 import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -170,11 +171,12 @@ private fun Head(ui: BrowseUiState) {
             val noun = if (ui.titles.size == 1 && ui.exhausted) ui.kind.noun.removeSuffix("s") else ui.kind.noun
             listOfNotNull(n, ui.genre, noun).joinToString(" ")
         }
+        val named = LocalServerMarks.current // one server connected: just the count
         val hint = when {
             ui.offline -> "Can't reach your servers — retrying…"
             // Favorites: the servers the favorites are on
-            ui.kind.isList -> listOfNotNull(count, ui.titles.flatMap { t -> t.versions.map { it.server.kind } }.distinct().sorted().joinToString(" + ") { it.label() }.ifEmpty { null }).joinToString("  ·  ")
-            else -> listOfNotNull(count, ui.libraries.map { it.server.kind.label() }.distinct().joinToString(" + ").ifEmpty { null }).joinToString("  ·  ")
+            ui.kind.isList -> listOfNotNull(count, ui.titles.flatMap { t -> t.versions.map { it.server.kind } }.distinct().sorted().joinToString(" + ") { it.label() }.ifEmpty { null }?.takeIf { named }).joinToString("  ·  ")
+            else -> listOfNotNull(count, ui.libraries.map { it.server.kind.label() }.distinct().joinToString(" + ").ifEmpty { null }?.takeIf { named }).joinToString("  ·  ")
         }
         Txt(hint, PT.HeroMeta, Modifier.padding(top = 4.dp))
     }
@@ -229,7 +231,7 @@ fun FilterPill(label: String, selected: Boolean = false, mark: ServerKind? = nul
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        if (mark != null) ServerMark(mark, size = 12.dp)
+        if (mark != null && LocalServerMarks.current) ServerMark(mark, size = 12.dp)
         val fg = if (selected) Color.White else Color(0xC7EEF1F6)
         val base = LumenType.style(TvScale.sp(10.5f), FontWeight.SemiBold, fg, letterSpacing = TvScale.sp(0.1f))
         if (value == null) Txt(label, base)

@@ -5,6 +5,7 @@
  * rail of the collection's titles, in release order and merged across servers (every server's
  * version of the collection is asked; GETs only). OK opens a title's Details; Play plays it.
  */
+import { serverMarks } from "../serverMarks";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { titleRoute } from "../routes";
@@ -34,7 +35,7 @@ export function collectionScreen(app: App, collection: MediaItem, scale = 1): Sc
   const kinds = versions.map((v) => v.kind).filter((k, i, a) => a.indexOf(k) === i);
   const sub = h("span");
   const head = h("div", { class: "row-head" }, h("b", { text: collection.title }), sub,
-    ...kinds.map((k) => serverGlyph(k, "col-mark")));
+    ...(serverMarks() ? kinds : []).map((k) => serverGlyph(k, "col-mark")));
   const cardH = PORT_H * scale;
   const cardW = Math.round(cardH * (2 / 3) * 10) / 10;
   const shownH = Math.round((cardH - 4) * 10) / 10;
@@ -56,7 +57,8 @@ export function collectionScreen(app: App, collection: MediaItem, scale = 1): Sc
   /** "4 titles · Plex + Jellyfin". */
   function setSubtitle(n: number | undefined): void {
     const count = n ? (n === 1 ? "1 title" : `${n} titles`) : null;
-    sub.textContent = [count, kinds.map((k) => KIND_LABEL[k]).join(" + ") || null].filter(Boolean).join(" · ");
+    // one server connected: just "4 titles"
+    sub.textContent = [count, serverMarks() ? kinds.map((k) => KIND_LABEL[k]).join(" + ") || null : null].filter(Boolean).join(" · ");
   }
 
   function showDetails(item: MediaItem, dx: number): void {

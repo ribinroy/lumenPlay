@@ -65,6 +65,7 @@ html.m .hdr-status { position: fixed; right: var(--m-gutter); top: calc(var(--m-
 html.m .hdr-status > * + * { margin-left: 12px; }
 html.m .hdr-users > * + * { margin-left: 4px; }
 html.m .hdr-user, html.m .hdr-user-face { width: 30px; height: 30px; }
+html.m .hdr-user.offline::after { height: 34px; }
 html.m .hdr-user-face { border-width: 2px; font-size: 13px; }
 html.m .hdr-user-mark { right: -5px; bottom: -5px; width: 16px; height: 16px; }
 html.m .hdr-user-mark .glyph { width: 10px; height: 10px; }

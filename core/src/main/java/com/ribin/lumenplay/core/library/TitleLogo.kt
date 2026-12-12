@@ -26,6 +26,15 @@ object TitleLogo {
     /** How much taller than the title's line the logo may be (it may overflow the line box, centred). */
     const val HEIGHT_FACTOR = 1.6f
 
+    /** Mean luminance below this = a dark logo (it gets a light glow, not a drop shadow). */
+    const val DARK_LUMA = 0.3f
+
+    /** Relative luminance (0..1) of an sRGB colour, Rec. 709 weights (no gamma: a cheap estimate). */
+    fun luma(r: Int, g: Int, b: Int): Double = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0
+
+    /** A logo whose visible pixels average [meanLuma] reads poorly on the dark glass. */
+    fun isDark(meanLuma: Float?): Boolean = meanLuma != null && meanLuma < DARK_LUMA
+
     /** Home's details block: the logo replaces the source line AND the name (the server shows as
      *  a mark on the logo's corner), top-aligned in their joint box at most this tall, so some
      *  space stays free above the meta line (web `.tl-home`). */

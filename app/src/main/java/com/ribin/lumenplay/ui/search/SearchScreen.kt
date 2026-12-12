@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.search
 
+import com.ribin.lumenplay.ui.components.LocalServerMarks
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.rememberScrollState
@@ -176,7 +177,7 @@ fun SearchScreen(
     // ---- rows -----------------------------------------------------------------------
     val cardArt = LocalAppSettings.current.display.cardArt
     val titleStyle = if (cardArt == CardArt.LANDSCAPE) CardStyle.LANDSCAPE else CardStyle.PORTRAIT
-    val rows: List<ResultRow> = remember(ui.results, ui.person, ui.personResults, titleStyle) { buildRows(ui, titleStyle) }
+    val rows: List<ResultRow> = LocalServerMarks.current.let { named -> remember(ui.results, ui.person, ui.personResults, titleStyle, named) { buildRows(ui, titleStyle, named) } }
 
     // ---- focus plumbing -----------------------------------------------------------------
     val navFocus = remember { FocusRequester() }
@@ -712,8 +713,9 @@ private fun ResultsHint(ui: SearchUiState) {
     }
 }
 
-/** [titleStyle]: Settings → Display "Card artwork" for the movie / show rows. */
-private fun buildRows(ui: SearchUiState, titleStyle: CardStyle): List<ResultRow> {
+/** [titleStyle]: Settings → Display "Card artwork" for the movie / show rows. [named] false (one
+ *  server connected): the rows' subtitles don't name it. */
+private fun buildRows(ui: SearchUiState, titleStyle: CardStyle, named: Boolean = true): List<ResultRow> {
     val person = ui.person
     // until the person's titles arrive the current results stay (focus stays on the person)
     if (person != null && ui.personResults != null) {
@@ -725,13 +727,13 @@ private fun buildRows(ui: SearchUiState, titleStyle: CardStyle): List<ResultRow>
     }
     val g = ui.results
     if (g.query.isEmpty()) return emptyList()
-    fun servers(items: List<MergedTitle>) = items.flatMap { t -> t.versions.map { it.server.kind } }.distinct().joinToString(" + ") { it.label() }
+    fun servers(items: List<MergedTitle>) = if (!named) null else items.flatMap { t -> t.versions.map { it.server.kind } }.distinct().joinToString(" + ") { it.label() }
     val q = g.query.lowercase()
     return listOfNotNull(
         g.movies.takeIf { it.isNotEmpty() }?.let { TitlesRow(HomeRow("q:$q:movies", HomeRowKind.LIBRARY, "Movies", servers(it), titleStyle, it)) },
         g.shows.takeIf { it.isNotEmpty() }?.let { TitlesRow(HomeRow("q:$q:shows", HomeRowKind.LIBRARY, "Shows", servers(it), titleStyle, it)) },
         g.episodes.takeIf { it.isNotEmpty() }?.let { TitlesRow(HomeRow("q:$q:episodes", HomeRowKind.LIBRARY, "Episodes", servers(it), CardStyle.LANDSCAPE, it)) },
-        g.people.takeIf { it.isNotEmpty() }?.let { PeopleRow("q:$q:people", "People", it.flatMap { p -> p.refs.map { r -> r.server.kind } }.distinct().joinToString(" + ") { k -> k.label() }, it) },
+        g.people.takeIf { it.isNotEmpty() }?.let { PeopleRow("q:$q:people", "People", if (!named) null else it.flatMap { p -> p.refs.map { r -> r.server.kind } }.distinct().joinToString(" + ") { k -> k.label() }, it) },
     )
 }
 

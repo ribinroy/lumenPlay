@@ -7,6 +7,7 @@ import type { Identity } from "./api/jellyfin";
 import { authorization } from "./api/jellyfin";
 import { plexHeaders } from "./api/plex";
 import { json } from "./http";
+import { failed, reachable } from "./serverOffline";
 import type { ServerConfig } from "./store";
 
 export interface Health { checking: boolean; reachable: boolean; libraries?: number }
@@ -25,15 +26,19 @@ export function countJellyfinLibraries(o: unknown): number {
   return Array.isArray(items) ? items.filter((d) => { const t = (d as Record<string, unknown>).CollectionType; return t == null || VIDEO.indexOf(String(t)) >= 0; }).length : 0;
 }
 
+/** (Also tells serverOffline: an answer brings an offline server back, a network error marks it.) */
 export async function checkServer(cfg: ServerConfig, id: Identity): Promise<Health> {
   try {
     if (cfg.kind === "plex") {
       const o = await json(`${cfg.baseUrl}/library/sections`, { headers: plexHeaders(id, cfg.token), timeoutMs: 8000 });
+      reachable(cfg.kind);
       return { checking: false, reachable: true, libraries: countPlexLibraries(o) };
     }
     const o = await json(`${cfg.baseUrl}/Users/${cfg.userId}/Views`, { headers: { "X-Emby-Authorization": authorization(id, cfg.token), "X-Emby-Token": cfg.token }, timeoutMs: 8000 });
+    reachable(cfg.kind);
     return { checking: false, reachable: true, libraries: countJellyfinLibraries(o) };
-  } catch {
+  } catch (e) {
+    failed(cfg.kind, e);
     return { checking: false, reachable: false };
   }
 }

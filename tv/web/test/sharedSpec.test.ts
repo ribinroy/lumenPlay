@@ -19,7 +19,10 @@ import { parseMatchQuery, prefillQuery, type MatchCandidate } from "../src/api/m
 import { parsePlexMatches } from "../src/api/plexMatch";
 import { parseRemoteSearch } from "../src/api/jellyfinMatch";
 import { matchLead, matchSummary, matchTargets, pickCandidate, planMatch, type PlanStep } from "../src/matchPlan";
+import { serverMarksVisible } from "../src/serverMarks";
+import { onlineItems } from "../src/serverOffline";
 import { shelfOrder, shelfSeasonLabels, SHELF_MAX_CARDS } from "../src/episodeShelf";
+import { initialTab, seasonTabs, showTabs } from "../src/seasonTabs";
 import { buildSimilar, SIMILAR_LIMIT } from "../src/similar";
 import { FavoritesBook, failureMessage, plexRatingKey, targets } from "../src/favorites";
 import { copyLabel, deleteAccess, deleteMessage, deleteName, deleteReason, deleteSummary, deleteTotal, jellyfinDeleteAccess, mayOfferDelete, planDelete, plexAllowsDeletion, withoutDeleted, type DeleteAccess, type DeleteCopy } from "../src/deletePlan";
@@ -29,7 +32,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["delete", "episode-shelf", "favorites", "home-rows", "progress-sync", "provider-ids", "resume", "seek-ramp", "similar", "title-identity", "title-logo", "title-normalisation", "tracks", "version-ranking"];
+const TOPICS = ["delete", "episode-shelf", "favorites", "home-rows", "progress-sync", "provider-ids", "resume", "season-tabs", "seek-ramp", "server-marks", "server-offline", "similar", "title-identity", "title-logo", "title-normalisation", "tracks", "version-ranking"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -61,6 +64,7 @@ function item(o: J): MediaItem {
   if (o.version != null) it.media = { ...o.version };
   if (o.plexGuid != null) it.plexGuid = o.plexGuid;
   if (o.sortTitle != null) it.sortTitle = o.sortTitle;
+  if (o.unwatched != null) it.unwatched = o.unwatched;
   return it;
 }
 const items = (a: J[]): MediaItem[] => a.map(item);
@@ -173,9 +177,39 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     });
   });
 
+  describe("season-tabs", () => {
+    const c = load("season-tabs");
+    for (const k of c.tabs) it(`tabs: ${k.name}`, () => {
+      const tabs = seasonTabs(items(k.children));
+      expect(tabs.map((t) => t.id)).toEqual(k.expect);
+      expect(tabs.map((t) => t.label)).toEqual(k.labels);
+      expect(initialTab(tabs, item(k.item))).toBe(k.initial);
+      expect(showTabs(tabs)).toBe(k.show);
+    });
+  });
+
   describe("seek-ramp", () => {
     const c = load("seek-ramp");
     for (const k of c.step) it(`step ${k.baseMs} held ${k.heldMs} of ${k.durationMs}`, () => expect(seekStepMs(k.baseMs, k.heldMs, k.durationMs)).toBe(k.expect));
+  });
+
+  describe("server-marks", () => {
+    const c = load("server-marks");
+    for (const k of c.visible) it(`visible ${k.name}`, () => expect(serverMarksVisible(k.servers)).toBe(k.expect));
+  });
+
+  describe("server-offline", () => {
+    const c = load("server-offline");
+    // one server per kind on the web: "plex:p" → plex
+    const kinds = (list: string[]) => list.map((s) => s.split(":")[0] as ServerKind);
+    for (const k of c.online) it(`online: ${k.name}`, () => {
+      const titles = (k.titles as J[][]).map((t) => { const v = items(t); return { ...v[0], versions: v.length > 1 ? v : undefined }; });
+      expect(groups(onlineItems(titles, kinds(k.offline)))).toEqual(k.expect);
+    });
+    for (const k of c.marks) it(`marks: ${k.name}`, () => {
+      const off = kinds(k.offline);
+      expect(serverMarksVisible(kinds(k.servers).filter((s) => off.indexOf(s) < 0))).toBe(k.expect);
+    });
   });
 
   describe("similar", () => {

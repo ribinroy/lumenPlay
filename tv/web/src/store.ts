@@ -2,6 +2,7 @@
  * Settings + sign-ins in the TV's web storage. Note: TVs have no Keystore for web apps — tokens
  * sit in localStorage of the app's own origin (the packaged app; nothing else can read it).
  */
+import { invalidateServerMarks } from "./serverMarks";
 import type { ServerKind } from "./model";
 
 export interface PlexConfig {
@@ -61,10 +62,12 @@ export class Store {
   save(config: ServerConfig): void {
     const rest = this.servers().filter((s) => s.kind !== config.kind);
     this.kv.setItem(KEY_SERVERS, JSON.stringify([...rest, config]));
+    invalidateServerMarks();
   }
 
   remove(kind: ServerKind): void {
     this.kv.setItem(KEY_SERVERS, JSON.stringify(this.servers().filter((s) => s.kind !== kind)));
+    invalidateServerMarks();
     // its "Use favorites" switch goes with the sign-in (a new sign-in starts on)
     const s = this.settings();
     if ((s.favoritesOff ?? []).indexOf(kind) >= 0) this.setSettings(withFavorites(s, kind, true));
@@ -84,7 +87,7 @@ export class Store {
     return s;
   }
 
-  setSettings(s: Settings): void { this.kv.setItem(KEY_SETTINGS, JSON.stringify(s)); }
+  setSettings(s: Settings): void { this.kv.setItem(KEY_SETTINGS, JSON.stringify(s)); invalidateServerMarks(); }
 
   /** A stable random id for this TV (servers list it under their devices). */
   deviceId(): string {

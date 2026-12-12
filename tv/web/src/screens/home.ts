@@ -11,6 +11,7 @@
  * A collection card opens the collection; a Watchlist title in no library opens Details
  * (nothing to play).
  */
+import { serverMarks } from "../serverMarks";
 import { favoritesActive, loadFavorites } from "../favoritesStore";
 import { favoriteBadge } from "../ui/favoriteUi";
 import { blurHashPixels, colorsPixels } from "../ambientHints";
@@ -18,7 +19,8 @@ import { PlexApi } from "../api/plex";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { artUrl } from "../demo";
-import { loadHome, loadOptions, sourcesFor, trackFailures } from "../homeLoad";
+import { loadHome, loadOptions, onlineRows, sourcesFor, trackFailures } from "../homeLoad";
+import { offlineKinds, onOfflineChange } from "../serverOffline";
 import { isMobile, whenNear } from "../mobile/kit";
 import { HOME_DWELL_MS } from "../themeMusic";
 import { applyHomeRows, BUILT_IN, enabledKeys, K, type RowSetting } from "../homeRows";
@@ -87,6 +89,10 @@ export function homeScreen(app: App): Screen {
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let first = true;
   let alive = true;
+  // a server found offline (its titles leave, the row subtitles recount) or back (its rows return):
+  // load again, keeping the focus (Android HomeViewModel reloads on a server's return)
+  // (found offline by this very load: its end filters already, no second load)
+  const unwatchOffline = onOfflineChange((_, back) => { if (alive && (back || !loading)) void load(true); });
 
   const focus = new Focus(el, (f, fromPointer) => onFocus(f, fromPointer));
 
@@ -342,7 +348,9 @@ export function homeScreen(app: App): Screen {
     const settings = app.store.settings();
     const override = app.demo ? demoRowsParam() : null;
     const s = override ? { ...settings, homeRows: override } : settings;
-    const tracked = trackFailures(sourcesFor(app));
+    // every shown server, offline ones too: this load is how one is found offline / back (its
+    // titles are filtered out below, onlineRows)
+    const tracked = trackFailures(sourcesFor(app, true));
     const sources = tracked.sources;
     const keys = enabledKeys(s.homeRows, { kinds: sources.map((x) => x.kind) });
     // first load: rows appear as they land; a refresh (back from the player) keeps the rows on
@@ -354,7 +362,7 @@ export function homeScreen(app: App): Screen {
       if (app.demo) await demoReady();
       next = await loadHome(sources, keys, loadOptions(s), (step, done) => {
         if (!progressive || done || !alive) return;
-        const shown = visibleRows(applyHomeRows(step, s));
+        const shown = visibleRows(applyHomeRows(onlineRows(step), s));
         // only a grown list is appended; anything else waits for the full render at the end
         if (shown.length <= rows.length || rows.some((r, i) => r !== shown[i])) return;
         const had = rows.length;
@@ -370,9 +378,10 @@ export function homeScreen(app: App): Screen {
     offline = tracked.allFailed();
     if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
     if (offline) retryTimer = setTimeout(() => { retryTimer = null; if (alive) void load(true); }, RETRY_MS);
-    const final = visibleRows(applyHomeRows(next, s));
+    const final = visibleRows(applyHomeRows(onlineRows(next), s));
     if (!final.length && !rows.length) { shownKey = "\u0000"; showDetails(null, [0, 0]); } // the empty hint, now that loading is over
-    if (offline && rows.length) return;
+    // (servers found offline: their titles leave the rows on screen too)
+    if (offline && rows.length && !offlineKinds().length) return;
     if (progressive && sameRows(final, rows)) return;
     // a refresh (back from Movies / Details / the player) that found nothing new leaves the rows
     // on screen as they are: no rebuild, so no artwork flashing back in
@@ -542,6 +551,7 @@ export function homeScreen(app: App): Screen {
     destroy() {
       alive = false;
       if (BROWSER_BUILD) unobserve.forEach((u) => u());
+      unwatchOffline();
       holdOk.cancel();
       status.destroy();
       ambient.destroy();
@@ -621,6 +631,7 @@ export function hydrateArt(c: HTMLElement): void {
 
 /** Source marks, alphabetical (Emby, Jellyfin, Plex), fanned like a stack when there are several. */
 function sourceBadges(primary: ServerKind, others: ServerKind[]): HTMLElement {
+  if (!serverMarks()) return h("div", { class: "pc-badges" }); // one server: no mark
   const kinds = others.concat(primary).filter((k, i, a) => a.indexOf(k) === i).sort();
   if (kinds.length === 1) return h("div", { class: "pc-badges" }, h("span", { class: "pc-badge single" }, serverGlyph(primary)));
   const wrap = h("div", { class: "pc-badges", style: `width:${(26 + 18.72 * (kinds.length - 1)).toFixed(1)}px` });
@@ -693,7 +704,8 @@ function metaParts(item: MediaItem): string[] {
 }
 
 export function detailsContent(item: MediaItem): HTMLElement {
-  const src = h("div", { class: "hero-source" }, h("span", { class: "src", text: KIND_LABEL[item.kind].toUpperCase() }));
+  // one server: no "JELLYFIN" source label (the line keeps its height: chips only)
+  const src = h("div", { class: "hero-source" }, serverMarks() ? h("span", { class: "src", text: KIND_LABEL[item.kind].toUpperCase() }) : null);
   for (const chip of item.chips ?? []) src.appendChild(h("span", { class: "chip-t", text: chip }));
   const other = (item.alsoOn ?? [])[0];
   if (other) src.appendChild(h("span", { class: "also" }, "also on", serverGlyph(other, "also-mark"), KIND_LABEL[other]));
@@ -714,7 +726,7 @@ export function detailsContent(item: MediaItem): HTMLElement {
     // the title's logo replaces the name once loaded (ui/titleLogo.ts); the name's box keeps the layout
     homeLogo(titleOrLogo(item.versions || [item], cardTitle(item),
       h("div", { class: "hero-head" }, src, h("div", { class: "hero-title", text: cardTitle(item) })),
-      undefined, logoBadge(item))), meta,
+      undefined, serverMarks() ? logoBadge(item) : undefined)), meta,
     overview ? h("div", { class: "hero-text", text: overview }) : null);
 }
 

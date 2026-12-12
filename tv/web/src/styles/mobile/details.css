@@ -96,6 +96,17 @@ html.m .det-episodes { margin-top: 26px; }
 html.m .det-ep-head { display: flex; align-items: center; justify-content: space-between; padding-right: var(--m-gutter); }
 html.m .det-ep-head .fchip { height: 40px; padding: 0 14px; font-size: 14px; }
 html.m .det-ep-head .fchip > .fchip-caret { width: 12px; height: 12px; margin-left: 8px; }
+/* season tabs on a phone: a sideways row of chips under "EPISODES" (PhoneDetails FilterPill); a tap shows the season */
+html.m .det-episodes.tabbed .det-ep-head { display: block; padding: 0; }
+html.m .season-tabs { margin: 10px 0 0; padding: 0 var(--m-gutter) 2px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+html.m .season-tabs::-webkit-scrollbar { display: none; }
+html.m .season-tab { height: 32px; padding: 0 14px; border-radius: 16px; font-size: 14px; color: rgba(var(--c-text2-rgb), .78); background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .10); }
+html.m .season-tab.selected { background: rgba(var(--c-accent-rgb), .15); box-shadow: inset 0 0 0 1px rgba(var(--c-accent-rgb), .55); color: #fff; }
+html.m:not(.m-kbd) .season-tab.focused { transform: none; background: rgba(255, 255, 255, .06); color: rgba(var(--c-text2-rgb), .78); }
+html.m:not(.m-kbd) .season-tab.selected.focused { background: rgba(var(--c-accent-rgb), .15); color: #fff; }
+html.m .season-tab + .season-tab { margin-left: 8px; }
+html.m .season-dot { display: none !important; }
+html.m .det-episodes.tabbed .det-track { padding-top: 10px; }
 html.m .det-track { padding: 10px 0 8px var(--m-gutter); }
 html.m .det-track > * + * { margin-left: var(--m-card-gap); }
 html.m .det-track .pcard { width: var(--m-lw) !important; height: var(--m-lh) !important; scroll-snap-align: start; }

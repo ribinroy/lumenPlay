@@ -15,13 +15,16 @@ import com.ribin.lumenplay.core.delete.DeleteEdit
 import com.ribin.lumenplay.data.MatchChange
 import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.core.library.MergedTitle
+import com.ribin.lumenplay.core.library.ServerHealth
 import com.ribin.lumenplay.core.library.SimilarRepository
 import com.ribin.lumenplay.core.library.SimilarTitles
 import com.ribin.lumenplay.core.library.TitleIdentity
 import com.ribin.lumenplay.core.library.LibrarySource
+import com.ribin.lumenplay.core.library.SeasonTabs
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.ui.nav.Routes
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,9 +44,18 @@ data class DetailsUiState(
     /** Every version of the title (other servers), the opened one first. */
     val versions: List<MediaItem> = emptyList(),
     val selected: Int = 0,
-    /** Episodes row (shows / episodes): the relevant season's episodes. */
+    /** Episodes row (shows / episodes): the shown season's episodes. */
     val episodes: List<MediaItem> = emptyList(),
     val seasonLabel: String? = null,
+    /** The show's seasons (core [SeasonTabs]): tabs over the row when more than one. */
+    val seasons: List<SeasonTabs.Tab> = emptyList(),
+    /** The shown tab in [seasons] (-1 = none). */
+    val seasonIndex: Int = -1,
+    /** The tab the page opened on: Play's season (its episodes stay in [playEpisodes]). */
+    val playSeasonIndex: Int = -1,
+    val playEpisodes: List<MediaItem> = emptyList(),
+    /** A season switched to is loading (the row shows its skeleton). */
+    val episodesLoading: Boolean = false,
     /** Trailer item id on the selected version's server, if any. */
     val trailerId: String? = null,
     val writable: Set<String> = emptySet(),
@@ -74,9 +86,14 @@ data class DetailsUiState(
         get() {
             val it = item ?: return null
             if (it.type != MediaType.SERIES) return it
-            return episodes.firstOrNull { e -> e.resumePositionMs > 0L && !e.played }
-                ?: episodes.firstOrNull { e -> !e.played } ?: episodes.firstOrNull()
+            // another season's tab is shown: Play still plays on from the season it opened on
+            val eps = if (seasonIndex == playSeasonIndex) episodes else playEpisodes
+            return eps.firstOrNull { e -> e.resumePositionMs > 0L && !e.played }
+                ?: eps.firstOrNull { e -> !e.played } ?: eps.firstOrNull()
         }
+
+    /** Season tabs show for more than one season. */
+    val seasonTabs: Boolean get() = SeasonTabs.show(seasons)
 }
 
 /**
@@ -96,12 +113,18 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
     /** The last match fix of this title: Home's merge predates it, so its copies come from here. */
     private var fixed: MatchChange? = null
     private val similarRepo = SimilarRepository()
+    /** Where the row's seasons come from (the opened copy's server) and the item they belong to. */
+    private var episodesFrom: Pair<LibrarySource, MediaItem>? = null
+    /** Seasons already loaded (by season id): switching back to one is instant. */
+    private val seasonCache = HashMap<String, List<MediaItem>>()
+    private var seasonJob: Job? = null
 
     init {
         val known = graph.snapshot.value?.find("$serverKey:$itemId") ?: TitleIndex.find("$serverKey:$itemId")
         known?.let { t ->
             val opened = t.versions.firstOrNull { "${it.server.kind}:${it.server.id}" == serverKey && it.id == itemId } ?: t.primary
-            val versions = listOf(opened) + t.versions.filter { v -> v.key != opened.key }
+            // (copies on an offline server aren't offered: as if it weren't connected)
+            val versions = listOf(opened) + ServerHealth.onlineVersions(t.versions.filter { v -> v.key != opened.key }, graph.serverHealth.offline.value)
             _state.update { it.copy(versions = versions, selected = defaultIndex(versions)) }
         }
         viewModelScope.launch { load() }
@@ -131,10 +154,12 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
                 _state.update { s ->
                     s.copy(
                         episodes = s.episodes.map { WatchedEdit.apply(c, it) },
+                        playEpisodes = s.playEpisodes.map { WatchedEdit.apply(c, it) },
                         versions = s.versions.map { WatchedEdit.apply(c, it) },
                         similar = WatchedEdit.applyAll(c, s.similar),
                     )
                 }
+                synchronized(seasonCache) { seasonCache.replaceAll { _, eps -> eps.map { WatchedEdit.apply(c, it) } } }
             }
         }
     }
@@ -156,6 +181,7 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
         // "Watched on any server counts as watched": one watched copy = watched, no resume offered
         val versions = if (anywhere && watchedOn.isNotEmpty()) WatchedAnywhere.markWatched(aligned) else aligned
         var episodes = if (b.isEmpty) s.episodes else s.episodes.map(b::apply)
+        val playEpisodes = if (b.isEmpty) s.playEpisodes else s.playEpisodes.map(b::apply)
         // where each episode is watched: this server, and the same episode on the others
         val elsewhere = s.episodesElsewhere.filter { WatchedAnywhere.watched(it, b) }.groupBy({ it.episodeNumber }, { it.server.kind })
         val epWatchedOn = episodes.associate { e ->
@@ -165,7 +191,7 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
         if (anywhere && elsewhere.isNotEmpty()) episodes = episodes.map { e ->
             if (elsewhere.containsKey(e.episodeNumber) && !(e.played && e.resumePositionMs == 0L)) e.copy(played = true, resumePositionMs = 0L) else e
         }
-        return s.copy(versions = versions, episodes = episodes, watchedOn = watchedOn, episodeWatchedOn = epWatchedOn)
+        return s.copy(versions = versions, episodes = episodes, playEpisodes = playEpisodes, watchedOn = watchedOn, episodeWatchedOn = epWatchedOn)
     }
 
     private suspend fun load() {
@@ -187,6 +213,7 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
         _state.update { it.copy(versions = listOf(primary) + it.versions.drop(1), writable = writable) }
 
         val all = graph.homeRepository.versionsOf(primary, merged, sources)
+            .let { v -> v.take(1) + ServerHealth.onlineVersions(v.drop(1), graph.serverHealth.offline.value) }
         // full metadata for the other versions too (resolution / size for the picker)
         val others = all.drop(1).map { v ->
             viewModelScope.async {
@@ -217,29 +244,71 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
     }
 
     private suspend fun loadEpisodes(src: LibrarySource, item: MediaItem) {
-        val (seasonId, label) = when (item.type) {
-            MediaType.EPISODE -> item.seasonId to item.seasonNumber?.let { "Season $it" }
-            MediaType.SERIES -> {
-                val seasons = src.children(item.id).getOrNull().orEmpty().filter { it.type == MediaType.SEASON }
-                val pick = seasons.firstOrNull { (it.unwatchedCount ?: 0) > 0 && !it.played } ?: seasons.firstOrNull()
-                pick?.id to pick?.let { s -> s.seasonNumber?.let { "Season $it" } ?: s.title }
-            }
+        episodesFrom = src to item
+        // the show's seasons (one GET): tabs when there is more than one
+        val showId = when (item.type) {
+            MediaType.SERIES -> item.id
+            MediaType.EPISODE -> item.seriesId
+            else -> null
+        }
+        val tabs = showId?.let { src.children(it).getOrNull() }?.let(SeasonTabs::tabs).orEmpty()
+        val start = SeasonTabs.initial(tabs, item)
+        val (seasonId, label) = when {
+            start >= 0 -> tabs[start].id to tabs[start].label
+            item.type == MediaType.EPISODE -> item.seasonId to item.seasonNumber?.let { "Season $it" }
             else -> null to null
         }
         if (seasonId == null) return
-        val eps = src.children(seasonId).getOrNull().orEmpty()
-            .filter { it.type == MediaType.EPISODE }
-            .sortedBy { it.episodeNumber ?: Int.MAX_VALUE }
-            .map { e -> e.copy(poster = item.poster ?: e.poster, seriesTitle = e.seriesTitle ?: item.seriesTitle ?: item.title.takeIf { item.type == MediaType.SERIES }) }
-        _state.update { it.copy(episodes = eps.filterNot { e -> DeleteEdit.gone(graph.mediaDeletes.gone.value, e) }, seasonLabel = label) }
+        val eps = seasonEpisodes(src, item, seasonId) ?: emptyList()
+        _state.update {
+            it.copy(episodes = eps, seasonLabel = label, seasons = tabs, seasonIndex = start, playSeasonIndex = start, playEpisodes = eps)
+        }
         if (graph.settingsStore.state.value.home.watchedAnywhere) {
             val season = eps.firstOrNull()?.seasonNumber ?: item.seasonNumber
             if (season != null) loadEpisodesElsewhere(item, season)
         }
     }
 
+    /** A season's episodes (cached; GET once), in order, without deleted ones; null = the server failed. */
+    private suspend fun seasonEpisodes(src: LibrarySource, item: MediaItem, seasonId: String): List<MediaItem>? {
+        val eps = synchronized(seasonCache) { seasonCache[seasonId] } ?: src.children(seasonId).getOrNull()
+            ?.filter { it.type == MediaType.EPISODE }
+            ?.sortedBy { it.episodeNumber ?: Int.MAX_VALUE }
+            ?.map { e -> e.copy(poster = item.poster ?: e.poster, seriesTitle = e.seriesTitle ?: item.seriesTitle ?: item.title.takeIf { item.type == MediaType.SERIES }) }
+            ?.also { synchronized(seasonCache) { seasonCache[seasonId] = it } }
+            ?: return null
+        return eps.filterNot { e -> DeleteEdit.gone(graph.mediaDeletes.gone.value, e) }
+    }
+
+    /**
+     * A season tab picked (the screen debounces focus moves): the row shows that season — at once
+     * from the cache, else its skeleton until the GET lands. A later pick wins over a slower one.
+     */
+    fun selectSeason(index: Int) {
+        val s = _state.value
+        if (index == s.seasonIndex || index !in s.seasons.indices) return
+        val (src, item) = episodesFrom ?: return
+        val tab = s.seasons[index]
+        seasonJob?.cancel()
+        val cached = synchronized(seasonCache) { seasonCache[tab.id] }?.filterNot { e -> DeleteEdit.gone(graph.mediaDeletes.gone.value, e) }
+        _state.update {
+            it.copy(
+                seasonIndex = index, seasonLabel = tab.label,
+                episodes = cached ?: emptyList(),
+                episodesLoading = cached == null, episodesElsewhere = emptyList(),
+            )
+        }
+        seasonJob = viewModelScope.launch {
+            val eps = cached ?: (seasonEpisodes(src, item, tab.id) ?: emptyList()).also { loaded ->
+                _state.update { if (it.seasonIndex == index) it.copy(episodes = loaded, episodesLoading = false) else it }
+            }
+            val season = eps.firstOrNull()?.seasonNumber ?: tab.number
+            if (season != null && graph.settingsStore.state.value.home.watchedAnywhere) loadEpisodesElsewhere(item, season, index)
+        }
+    }
+
     /** The same season on the other servers' copies (GETs), so episodes watched there count here. */
-    private suspend fun loadEpisodesElsewhere(item: MediaItem, season: Int) {
+    private suspend fun loadEpisodesElsewhere(item: MediaItem, season: Int, tab: Int = _state.value.seasonIndex) {
         val others = _state.value.versions.filter { it.server != item.server }.distinctBy { it.server }
         val found = others.map { v ->
             viewModelScope.async {
@@ -253,7 +322,8 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
                 src.children(seasonId).getOrNull().orEmpty().filter { it.type == MediaType.EPISODE }
             }
         }.awaitAll().flatten()
-        if (found.isNotEmpty()) _state.update { it.copy(episodesElsewhere = found) }
+        // (only for the season still shown: episode numbers repeat across seasons)
+        if (found.isNotEmpty()) _state.update { if (it.seasonIndex == tab) it.copy(episodesElsewhere = found) else it }
     }
 
     private suspend fun loadTrailer() {

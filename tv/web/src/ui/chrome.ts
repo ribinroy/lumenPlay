@@ -4,6 +4,7 @@
  * the ambient colour glow behind the pages. Sizes are the Android dp values ×2.
  */
 import { clockNow } from "../prefs";
+import { isOffline } from "../serverOffline";
 import type { ServerConfig } from "../store";
 import { h, logoMark, serverGlyph } from "./dom";
 
@@ -54,8 +55,9 @@ export function headerStatus(users: ServerConfig[]): HeaderStatus {
   const clock = h("div", { class: "hdr-clock" });
   const net = wifi();
   const el = h("div", { class: "hdr-status" });
+  const chips = users.map(userChip);
   if (users.length) {
-    el.appendChild(h("div", { class: "hdr-users" }, ...users.map(userChip)));
+    el.appendChild(h("div", { class: "hdr-users" }, ...chips));
     el.appendChild(h("div", { class: "hdr-sep" }));
   }
   el.appendChild(clock);
@@ -63,6 +65,8 @@ export function headerStatus(users: ServerConfig[]): HeaderStatus {
   const tick = () => {
     clock.textContent = clockNow(); // Settings → Display → Clock format
     net.classList.toggle("off", typeof navigator.onLine === "boolean" && !navigator.onLine);
+    // a server found unreachable: its avatar dims, crossed (its titles left the listings)
+    chips.forEach((c, i) => c.classList.toggle("offline", isOffline(users[i].kind)));
   };
   tick();
   const timer = setInterval(tick, 1000);

@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.ui.components.LocalServerMarks
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -199,11 +200,11 @@ private fun DetailsBlock(t: MergedTitle, dims: Dims, onTint: (Color) -> Unit) {
             versions = t.versions, name = Format.cardTitle(i),
             maxWidth = (LocalConfiguration.current.screenWidthDp.dp - dims.gutter * 2).coerceAtMost(600.dp),
             lineHeight = headH, heightFactor = TitleLogo.HOME_HEIGHT_FACTOR, topAligned = true,
-            badge = { LogoServerBadge(i.server.kind, t.alsoOnKinds.firstOrNull()) },
+            badge = if (LocalServerMarks.current) ({ LogoServerBadge(i.server.kind, t.alsoOnKinds.firstOrNull()) }) else null,
         ) {
             Column {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Txt(i.server.kind.label().uppercase(), PT.Source)
+                    if (LocalServerMarks.current) Txt(i.server.kind.label().uppercase(), PT.Source)
                     Format.chips(i.versions.firstOrNull()).forEach { PhoneChip(it) }
                     t.alsoOnKinds.firstOrNull()?.let { other ->
                         // narrow phones: "also on" is dropped first, then the server too; source + chips stay whole

@@ -9,6 +9,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Logos through the real listing parsers + the URL they load from (the rules: spec/cases/title-logo.json). */
@@ -54,5 +55,14 @@ class TitleLogoTest {
         assertEquals("/Items/s1/Images/Logo", u.encodedPath)
         assertEquals("ls", u.queryParameter("tag"))
         assertEquals("112", u.queryParameter("maxHeight"))
+    }
+
+    @Test
+    fun darkLogosAreThoseWithLowMeanLuminance() {
+        assertEquals(1.0, TitleLogo.luma(255, 255, 255), 1e-9)
+        assertEquals(0.0, TitleLogo.luma(0, 0, 0), 1e-9)
+        assertTrue(TitleLogo.isDark(TitleLogo.luma(30, 40, 60).toFloat()))   // navy logo
+        assertFalse(TitleLogo.isDark(TitleLogo.luma(230, 200, 120).toFloat())) // gold logo
+        assertFalse(TitleLogo.isDark(null)) // nothing visible: keep the default shadow
     }
 }

@@ -9,6 +9,8 @@
  * [HomeSource] is one server, shaped for Home (GETs only): adapters for
  * the Plex and Jellyfin / Emby APIs here, the demo servers in demoHome.ts.
  */
+import { serverMarksVisible } from "./serverMarks";
+import { failed, isOffline, offlineKinds, onlineItems, reachable } from "./serverOffline";
 import { JellyfinApi, type NextUpOptions } from "./api/jellyfin";
 import type { PlexApi } from "./api/plex";
 import type { App } from "./app";
@@ -67,7 +69,11 @@ export async function loadHome(sources: HomeSource[], keys: string[], opts: Load
   const watching = wantWatching ? Promise.all(sources.map((s) => s.watching(opts.nextUp).catch(() => ({ cw: [], next: [] } as Watching)))) : null;
   const needLibs = keys.some((k) => k !== K.CONTINUE && k !== K.UP_NEXT && k !== K.RECENT && k !== K.FAVOURITES && k !== K.WATCHLIST);
   const libs = needLibs ? librariesOf(sources) : Promise.resolve({ live: sources, libraries: [] as Library[] });
-  const labels = sources.map((s) => KIND_LABEL[s.kind]).filter((l, i, a) => a.indexOf(l) === i);
+  // one server connected: no "Jellyfin" row subtitles (every title is evidently from it; ServerMarks)
+  // (a server found offline doesn't count: its titles are filtered out of the rows, serverOffline.ts)
+  const counted = sources.filter((s) => !isOffline(s.kind));
+  const named = serverMarksVisible(counted.map((s) => s.kind));
+  const labels = named ? counted.map((s) => KIND_LABEL[s.kind]).filter((l, i, a) => a.indexOf(l) === i) : [];
 
   const cwOf = (w: Watching[]) => mergeContinue(w.map((x) => x.cw));
   async function perLive<T>(f: (s: HomeSource, libraries: Library[]) => Promise<T[]>): Promise<T[][]> {
@@ -93,14 +99,14 @@ export async function loadHome(sources: HomeSource[], keys: string[], opts: Load
         const kinds: ServerKind[] = [];
         for (const t of items) for (const v of t.versions ?? [t]) if (kinds.indexOf(v.kind) < 0) kinds.push(v.kind);
         // only the servers that actually have collections
-        return row(key, "Collections", kinds.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).map((k) => KIND_LABEL[k]).join(" + ") || undefined, items);
+        return row(key, "Collections", named ? kinds.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).map((k) => KIND_LABEL[k]).join(" + ") || undefined : undefined, items);
       }
       case K.FAVOURITES: {
         const items = mergeInOrder(interleave(await Promise.all(sources.map((s) => s.favourites().catch(() => [])))));
         const kinds: ServerKind[] = [];
         for (const t of items) for (const v of t.versions ?? [t]) if (kinds.indexOf(v.kind) < 0) kinds.push(v.kind);
         // the servers the favorites come from
-        return row(key, "Favorites", kinds.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).map((k) => KIND_LABEL[k]).join(" + ") || undefined, items);
+        return row(key, "Favorites", named ? kinds.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).map((k) => KIND_LABEL[k]).join(" + ") || undefined : undefined, items);
       }
       case K.WATCHLIST: {
         const entries: WatchlistEntry[] = [];
@@ -110,7 +116,7 @@ export async function loadHome(sources: HomeSource[], keys: string[], opts: Load
         if (!entries.length) return null;
         const head = entries.slice(0, ROW_LIMIT);
         const matched = await Promise.all(sources.map((s) => s.matchWatchlist(head).catch(() => [])));
-        return row(key, "Watchlist", "Plex", mergeWatchlist(head, matched));
+        return row(key, "Watchlist", named ? "Plex" : undefined, mergeWatchlist(head, matched));
       }
     }
     if (isGenreKey(key)) {
@@ -125,7 +131,7 @@ export async function loadHome(sources: HomeSource[], keys: string[], opts: Load
       const lib = libraries.filter((l) => libraryKey(l) === key)[0];
       const src = lib ? live.filter((s) => ownsLib(s, lib))[0] : undefined;
       if (!lib || !src) return null;
-      return row(key, lib.title, KIND_LABEL[lib.kind], mergeInOrder(await src.libraryItems(lib, "added", ROW_LIMIT).catch(() => [])));
+      return row(key, lib.title, named ? KIND_LABEL[lib.kind] : undefined, mergeInOrder(await src.libraryItems(lib, "added", ROW_LIMIT).catch(() => [])));
     }
     return null;
   }
@@ -196,6 +202,23 @@ export async function loadCollection(sources: HomeSource[], collection: MediaIte
   return res.every((r) => r === null) ? null : collectionTitles(res.map((r) => r ?? []));
 }
 
+/**
+ * [rows] without the titles of servers found offline (Android HomeView.compose's `shown`): rows
+ * left empty go; unchanged rows stay the same objects (Home compares them by identity).
+ */
+export function onlineRows(rows: Row[], off: readonly ServerKind[] = offlineKinds()): Row[] {
+  if (!off.length) return rows;
+  const out: Row[] = [];
+  let changed = false;
+  for (const r of rows) {
+    const items = onlineItems(r.items, off);
+    if (items === r.items) { out.push(r); continue; }
+    changed = true;
+    if (items.length) out.push({ ...r, items });
+  }
+  return changed ? out : rows;
+}
+
 const TRACKED: Array<keyof HomeSource> = ["libraries", "watching", "recentlyAdded", "libraryItems", "genres", "genreItems", "collections", "favourites"];
 
 /**
@@ -209,19 +232,25 @@ export function trackFailures(sources: HomeSource[]): { sources: HomeSource[]; a
     const w = Object.create(s) as Record<string, unknown>;
     for (const m of TRACKED) {
       const f = (s as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)[m];
+      // the libraries call tells whether the server can be reached (serverOffline.ts; Android
+      // HomeRepository reports the same call): a network error / timeout = offline, an answer = back
       w[m] = (...args: unknown[]) => f.apply(s, args).then(
-        (v) => { stats[i].ok++; return v; },
-        (e) => { stats[i].failed++; throw e; });
+        (v) => { stats[i].ok++; if (m === "libraries") reachable(s.kind); return v; },
+        (e) => { stats[i].failed++; if (m === "libraries") failed(s.kind, e); throw e; });
     }
     return w as unknown as HomeSource;
   });
   return { sources: wrapped, allFailed: () => stats.length > 0 && stats.every((x) => x.failed > 0 && x.ok === 0) };
 }
 
-/** The app's sources: the demo servers in `?demo`, else the shown servers. */
-export function sourcesFor(app: App): HomeSource[] {
+/**
+ * The app's sources: the demo servers in `?demo`, else the shown servers — without those found
+ * offline, unless [withOffline] (Home's load: how one is found offline / back; it filters their
+ * titles itself).
+ */
+export function sourcesFor(app: App, withOffline = false): HomeSource[] {
   const s = app.store.settings();
-  const list = app.demo ? demoSources() : app.apis().map(sourceOf);
+  const list = app.demo ? demoSources() : (withOffline ? app.allApis() : app.apis()).map(sourceOf);
   // Settings → Servers "Use favorites" off: that server's favorites aren't read
   return list.map((src) => (favoritesOn(s, src.kind) ? src : withoutFavorites(src)));
 }

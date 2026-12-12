@@ -1,0 +1,24 @@
+{
+  "topic": "server-offline",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/library/ServerHealth.kt (ServerHealth.onlineTitles, ServerHealth.online + ServerMarks.visible)",
+  "about": "A server found unreachable (a network error or a timeout; an HTTP error such as 401 means it is up) counts as not connected until its next success: its copies leave every listing. A merged title keeps its online copies (the first online copy becomes the card when the card's own copy is offline); a title only on offline servers goes. Per-title server marks count only online servers. Settings → Servers still lists the server. Each title is a list of its copies, the card's copy first; `offline` names servers; `expect` is the copies' refs per remaining title.",
+  "online": [
+    {"name": "nothing offline: unchanged", "offline": [],
+     "titles": [[{"server": "plex:p", "ref": "p1", "title": "Dune"}, {"server": "jellyfin:j", "ref": "j1", "title": "Dune"}], [{"server": "plex:p", "ref": "p2", "title": "Arrival"}]],
+     "expect": [["p1", "j1"], ["p2"]]},
+    {"name": "plex offline: its only-title goes, the merged one keeps the jellyfin copy", "offline": ["plex:p"],
+     "titles": [[{"server": "plex:p", "ref": "p1", "title": "Dune"}, {"server": "jellyfin:j", "ref": "j1", "title": "Dune"}], [{"server": "plex:p", "ref": "p2", "title": "Arrival"}], [{"server": "jellyfin:j", "ref": "j3", "title": "Heat"}]],
+     "expect": [["j1"], ["j3"]]},
+    {"name": "jellyfin offline: the plex card stays as it was, minus the copy", "offline": ["jellyfin:j"],
+     "titles": [[{"server": "plex:p", "ref": "p1", "title": "Dune"}, {"server": "jellyfin:j", "ref": "j1", "title": "Dune"}, {"server": "emby:e", "ref": "e1", "title": "Dune"}]],
+     "expect": [["p1", "e1"]]},
+    {"name": "every server offline: nothing listed", "offline": ["plex:p", "jellyfin:j"],
+     "titles": [[{"server": "plex:p", "ref": "p1", "title": "Dune"}, {"server": "jellyfin:j", "ref": "j1", "title": "Dune"}]],
+     "expect": []}
+  ],
+  "marks": [
+    {"name": "both online", "servers": ["plex:p", "jellyfin:j"], "offline": [], "expect": true},
+    {"name": "one of two offline: no marks", "servers": ["plex:p", "jellyfin:j"], "offline": ["plex:p"], "expect": false},
+    {"name": "two of three online: marks", "servers": ["plex:p", "jellyfin:j", "emby:e"], "offline": ["emby:e"], "expect": true}
+  ]
+}

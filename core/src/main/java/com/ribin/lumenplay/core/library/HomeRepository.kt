@@ -41,6 +41,8 @@ data class HomeProgress(
 class HomeRepository(
     private val clock: () -> Long = System::currentTimeMillis,
     private val perCallTimeoutMs: Long = 20_000L,
+    /** Told whether each server could list its libraries (offline servers leave every listing). */
+    private val health: ServerHealth? = null,
 ) {
     /** The whole Home in one go (the last step of [loadProgressively]). */
     suspend fun load(sources: List<LibrarySource>, config: HomeRowsConfig): HomeSnapshot =
@@ -69,9 +71,13 @@ class HomeRepository(
         val failed = Collections.synchronizedSet(LinkedHashSet<Server>())
 
         /** A call to [src]; null when it failed (the server joins [failed], and [rowFailed]). */
-        suspend fun <T> call(src: LibrarySource, what: String, rowFailed: MutableSet<Server>? = null, block: suspend () -> Result<T>): T? {
+        suspend fun <T> call(src: LibrarySource, what: String, rowFailed: MutableSet<Server>? = null, reportHealth: Boolean = false, block: suspend () -> Result<T>): T? {
             val r = withTimeoutOrNull(perCallTimeoutMs) { block() }
             val value = r?.getOrNull()
+            // "can it list its libraries?" is the reachability signal (a slow row call is not)
+            if (reportHealth && health != null) {
+                if (value != null) health.reachable(src.server) else health.failed(src.server, r?.exceptionOrNull())
+            }
             if (value == null) {
                 failed += src.server
                 rowFailed?.add(src.server)
@@ -96,7 +102,7 @@ class HomeRepository(
                 async { if (wantWatching) call(s, "watching", watchingFailed) { s.watching() } else null }
             }
 
-            val libResults = sources.map { s -> async { s to call(s, "libraries") { s.libraries() } } }.awaitAll()
+            val libResults = sources.map { s -> async { s to call(s, "libraries", reportHealth = true) { s.libraries() } } }.awaitAll()
             // a server that can't even list its libraries is down: no row calls to it (each would
             // wait for its own timeout, one row after another)
             val live = libResults.filter { it.second != null }.map { it.first }
@@ -108,7 +114,9 @@ class HomeRepository(
                 return@coroutineScope
             }
             val keys = config.enabledKeys(libraries)
-            val serverNames = sources.map { it.server.kind.label() }.distinct()
+            // one server connected: no "Jellyfin" row subtitles (every title is evidently from it)
+            val named = ServerMarks.visible(sources.map { it.server.kind })
+            val serverNames = if (named) sources.map { it.server.kind.label() }.distinct() else emptyList()
 
             /** A row's items; ok = false when every server asked failed (keep the old row then). */
             class Fetched(val items: List<MergedTitle>, val ok: Boolean)
@@ -182,16 +190,16 @@ class HomeRepository(
                 HomeRowKeys.COLLECTIONS -> HomeRow(key, HomeRowKind.COLLECTIONS, "Collections",
                     // only the servers that actually have collections
                     items.flatMap { t -> t.versions.map { it.server.kind } }.distinct().sorted()
-                        .joinToString(" + ") { it.label() }.ifEmpty { null }, CardStyle.PORTRAIT, items)
-                HomeRowKeys.WATCHLIST -> HomeRow(key, HomeRowKind.WATCHLIST, "Watchlist", "Plex", CardStyle.PORTRAIT, items)
+                        .joinToString(" + ") { it.label() }.ifEmpty { null }?.takeIf { named }, CardStyle.PORTRAIT, items)
+                HomeRowKeys.WATCHLIST -> HomeRow(key, HomeRowKind.WATCHLIST, "Watchlist", "Plex".takeIf { named }, CardStyle.PORTRAIT, items)
                 HomeRowKeys.FAVOURITES -> HomeRow(key, HomeRowKind.FAVOURITES, "Favorites",
                     // the servers the favorites come from
                     items.flatMap { t -> t.versions.map { it.server.kind } }.distinct().sorted()
-                        .joinToString(" + ") { it.label() }.ifEmpty { null }, CardStyle.PORTRAIT, items)
+                        .joinToString(" + ") { it.label() }.ifEmpty { null }?.takeIf { named }, CardStyle.PORTRAIT, items)
                 else -> if (HomeRowKeys.isGenre(key)) {
                     HomeRow(key, HomeRowKind.GENRE, HomeRowKeys.genreName(key).orEmpty(), "Genre", CardStyle.PORTRAIT, items)
                 } else libraries.firstOrNull { HomeRowKeys.library(it) == key }?.let { lib ->
-                    HomeRow(key, HomeRowKind.LIBRARY, lib.title, lib.server.kind.label(), CardStyle.PORTRAIT, items)
+                    HomeRow(key, HomeRowKind.LIBRARY, lib.title, lib.server.kind.label().takeIf { named }, CardStyle.PORTRAIT, items)
                 }
             }
 

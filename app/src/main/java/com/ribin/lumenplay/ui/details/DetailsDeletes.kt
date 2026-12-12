@@ -44,13 +44,15 @@ object DetailsDeletes {
     fun apply(s: DetailsUiState, deleted: List<MediaItem>): DetailsUiState {
         val versions = s.versions.filterNot { DeleteEdit.gone(deleted, it) }
         val episodes = s.episodes.filterNot { DeleteEdit.gone(deleted, it) }
-        if (versions.size == s.versions.size && episodes.size == s.episodes.size) return s
-        if (versions.isEmpty()) return s.copy(episodes = episodes, gone = true)
+        val playEpisodes = s.playEpisodes.filterNot { DeleteEdit.gone(deleted, it) }
+        if (versions.size == s.versions.size && episodes.size == s.episodes.size && playEpisodes.size == s.playEpisodes.size) return s
+        if (versions.isEmpty()) return s.copy(episodes = episodes, playEpisodes = playEpisodes, gone = true)
         val key = s.item?.key
         return s.copy(
             versions = versions,
             selected = versions.indexOfFirst { it.key == key }.coerceAtLeast(0),
             episodes = episodes,
+            playEpisodes = playEpisodes,
             episodesElsewhere = s.episodesElsewhere.filterNot { DeleteEdit.gone(deleted, it) },
         )
     }

@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.browse
 
+import com.ribin.lumenplay.ui.components.LocalServerMarks
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
@@ -110,7 +111,7 @@ fun FilterChip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        if (mark != null) ServerMark(mark, size = 9.dp)
+        if (mark != null && LocalServerMarks.current) ServerMark(mark, size = 9.dp)
         val base = LumenType.style(10.5.sp, FontWeight.SemiBold, fg, letterSpacing = 0.1.sp)
         if (value == null) Txt(label, base)
         else {

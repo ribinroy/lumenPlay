@@ -20,6 +20,9 @@ import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import com.ribin.lumenplay.core.jellyfin.JellyfinParser
 import com.ribin.lumenplay.core.library.HomeRowsBuilder
 import com.ribin.lumenplay.core.library.MergedTitle
+import com.ribin.lumenplay.core.library.ServerHealth
+import com.ribin.lumenplay.core.library.ServerMarks
+import com.ribin.lumenplay.core.library.SeasonTabs
 import com.ribin.lumenplay.core.library.SimilarTitles
 import com.ribin.lumenplay.core.library.TitleIdentity
 import com.ribin.lumenplay.core.library.TitleLogo
@@ -214,6 +217,13 @@ class SharedSpecCasesTest {
         }
     }
 
+    @Test fun serverMarks() = topic("server-marks") { c, fail ->
+        c.list("visible").forEach { k ->
+            val got = ServerMarks.visible(k.strings("servers").map { ServerKind.valueOf(it.uppercase()) })
+            check(fail, "visible/${k.s("name")}", k["expect"], JsonPrimitive(got))
+        }
+    }
+
     @Test fun episodeShelf() = topic("episode-shelf") { c, fail ->
         c.list("order").forEach { k ->
             val row = EpisodeShelf.order(items(k.a("episodes")), item(k.o("current")), k.l("limit")?.toInt() ?: EpisodeShelf.MAX_CARDS)
@@ -221,6 +231,29 @@ class SharedSpecCasesTest {
             check(fail, "order/${k.s("name")}", k["expect"], JsonArray(cards.map { JsonPrimitive(it.id) }))
             check(fail, "playing/${k.s("name")}", k["playing"], JsonPrimitive(row.playing))
             check(fail, "labels/${k.s("name")}", k["labels"], JsonArray(EpisodeShelf.seasonLabels(cards).map { JsonPrimitive(it) }))
+        }
+    }
+
+    @Test fun seasonTabs() = topic("season-tabs") { c, fail ->
+        c.list("tabs").forEach { k ->
+            val tabs = SeasonTabs.tabs(items(k.a("children")))
+            val n = k.s("name")
+            check(fail, "tabs/$n", k["expect"], JsonArray(tabs.map { JsonPrimitive(it.id) }))
+            check(fail, "labels/$n", k["labels"], JsonArray(tabs.map { JsonPrimitive(it.label) }))
+            check(fail, "initial/$n", k["initial"], JsonPrimitive(SeasonTabs.initial(tabs, item(k.o("item")))))
+            check(fail, "show/$n", k["show"], JsonPrimitive(SeasonTabs.show(tabs)))
+        }
+    }
+
+    @Test fun serverOffline() = topic("server-offline") { c, fail ->
+        val off = { k: JsonObject -> k.strings("offline").map { ServerHealth.key(SERVERS.getValue(it)) }.toSet() }
+        c.list("online").forEach { k ->
+            val titles = k.a("titles").map { t -> items(t.jsonArray).let { v -> MergedTitle(v.first(), v) } }
+            check(fail, "online/${k.s("name")}", k["expect"], groups(ServerHealth.onlineTitles(titles, off(k))))
+        }
+        c.list("marks").forEach { k ->
+            val online = ServerHealth.online(k.strings("servers").map { SERVERS.getValue(it) }, off(k))
+            check(fail, "marks/${k.s("name")}", k["expect"], JsonPrimitive(ServerMarks.visible(online.map { it.kind })))
         }
     }
 
@@ -506,6 +539,7 @@ class SharedSpecCasesTest {
             durationMs = o.l("durationMs"),
             plexGuid = o.s("plexGuid"),
             sortTitle = o.s("sortTitle"),
+            unwatchedCount = o.l("unwatched")?.toInt(),
         )
     }
 
@@ -540,7 +574,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites")
+        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),

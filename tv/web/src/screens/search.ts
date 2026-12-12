@@ -10,6 +10,7 @@
  * <input>) right under the top nav, recent searches as chips under it while it's empty, and the
  * results across the whole width below. The webOS / Tizen packages keep the keyboard layout.
  */
+import { serverMarks } from "../serverMarks";
 import { favoritesActive } from "../favoritesStore";
 import { PlexApi } from "../api/plex";
 import type { App, Screen } from "../app";
@@ -431,13 +432,15 @@ export function searchScreen(app: App): Screen {
     }
     const g = groups;
     if (!g.query) return [];
-    const servers = (items: MediaItem[]) => serverLabel(([] as ServerKind[]).concat(...items.map((t) => (t.versions ?? [t]).map((v) => v.kind))));
+    // one server connected: the rows' subtitles don't name it
+    const named = serverMarks();
+    const servers = (items: MediaItem[]) => named ? serverLabel(([] as ServerKind[]).concat(...items.map((t) => (t.versions ?? [t]).map((v) => v.kind)))) : "";
     const k = g.query.toLowerCase();
     const out: Array<ResultRow | null> = [
       g.movies.length ? { key: `q:${k}:movies`, title: "Movies", subtitle: servers(g.movies), items: g.movies } : null,
       g.shows.length ? { key: `q:${k}:shows`, title: "Shows", subtitle: servers(g.shows), items: g.shows } : null,
       g.episodes.length ? { key: `q:${k}:episodes`, title: "Episodes", subtitle: servers(g.episodes), items: g.episodes, land: true } : null,
-      g.people.length ? { key: `q:${k}:people`, title: "People", subtitle: serverLabel(([] as ServerKind[]).concat(...g.people.map((p) => p.refs.map((r) => r.kind)))), people: g.people } : null,
+      g.people.length ? { key: `q:${k}:people`, title: "People", subtitle: named ? serverLabel(([] as ServerKind[]).concat(...g.people.map((p) => p.refs.map((r) => r.kind)))) : "", people: g.people } : null,
     ];
     return visible(out.filter((x): x is ResultRow => !!x));
   }
@@ -570,7 +573,7 @@ export function searchScreen(app: App): Screen {
     face.appendChild(h("i", { class: "pface-ring" }));
     const role = p.refs.map((r) => r.role).filter(Boolean)[0];
     return h("div", { class: "ptile pc-enter", "data-row": `res-${rowKey}`, style: `animation-delay:${Math.min(i, 6) * 30}ms` },
-      h("div", { class: "pface-wrap" }, face, h("span", { class: "pc-badge single ptile-badge" }, serverGlyph(ref.kind))),
+      h("div", { class: "pface-wrap" }, face, serverMarks() ? h("span", { class: "pc-badge single ptile-badge" }, serverGlyph(ref.kind)) : null),
       h("div", { class: "ptile-name", text: p.name }),
       h("div", { class: "ptile-role", text: role ? role.charAt(0).toUpperCase() + role.slice(1) : "Person" }));
   }
