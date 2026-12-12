@@ -3,7 +3,7 @@
  * library/Screensaver.kt): after Settings → Display → Screensaver of no input on Home (a screen
  * that sets `screensaver: true`; never during playback) it fades in over 1.2 s — backdrops from
  * the signed-in servers' Home rows (demo art in `?demo`), one at a time, cross-fading every
- * 12 s, muted a little; the title + year · genre bottom-left; the clock and the weather top-right.
+ * 12 s, muted a little; the title (or its logo, once loaded — see [Slide]) + year · genre bottom-left; the clock and the weather top-right.
  * Any key (swallowed: it only wakes), wheel or real pointer move dismisses it (fade out 260 ms).
  *
  * Light on the TV: Android's Lightweight look — no Ken Burns drift, only opacity cross-fades of
@@ -19,6 +19,8 @@ import type { Row } from "../library";
 import type { MediaItem } from "../model";
 import { formatTime, getBool, getStr, P } from "../prefs";
 import { h } from "../ui/dom";
+import { loadLogo, type LoadedLogo } from "../ui/titleLogo";
+import { fitLogo, pickLogo } from "../titleLogo";
 import { currentWeather, placeLabel, type Reading, type Sky } from "../weather";
 
 export const SLIDE_MS = 12_000;
@@ -26,8 +28,17 @@ export const CROSSFADE_MS = 1_800;
 const CAPTION_OUT_MS = 400;
 export const MAX_SLIDES = 30;
 const TOP_UP_BELOW = 8;
+/** The box a slide's title logo is fitted into (px; Android Screensaver.kt LOGO_MAX_W / _H × 2). */
+export const SS_LOGO_W = 1120;
+export const SS_LOGO_H = 192;
 
-export interface Slide { key: string; item: MediaItem; art: string; title: string; subtitle: string | null }
+/**
+ * One slide (core ScreensaverSlide). [logo] = the copy whose title logo replaces [title] in the
+ * caption (`pickLogo` over the versions; null = the name shows). The caption of a slide with a logo
+ * waits until the logo has loaded and decoded, then shows logo and [subtitle] together; a logo that
+ * fails falls back to the name.
+ */
+export interface Slide { key: string; item: MediaItem; art: string; title: string; subtitle: string | null; logo: MediaItem | null }
 
 /**
  * What the screensaver shows (ScreensaverPlaylist.build): backdrops of Continue Watching and
@@ -54,14 +65,15 @@ export function buildPlaylist(rows: Row[], max = MAX_SLIDES): Slide[] {
 }
 
 function slideOf(it: MediaItem): Slide | null {
-  const v = (it.versions ?? [it]).filter((x) => !!x.backdrop)[0];
+  const versions = it.versions ?? [it];
+  const v = versions.filter((x) => !!x.backdrop)[0];
   if (!v || !v.backdrop) return null;
   const title = v.type === "episode" ? v.seriesTitle ?? v.title : v.title;
   let sub: string | null;
   if (v.type === "episode") {
     sub = [v.season != null && v.episode != null ? `S${v.season} · E${v.episode}` : null, v.title && v.title !== v.seriesTitle ? v.title : null].filter(Boolean).join(" · ") || null;
   } else sub = [v.year != null ? String(v.year) : null, (v.genres ?? [])[0] ?? null].filter(Boolean).join(" · ") || null;
-  return { key: v.key, item: v, art: v.backdrop, title, subtitle: sub };
+  return { key: v.key, item: v, art: v.backdrop, title, subtitle: sub, logo: pickLogo(versions) };
 }
 
 function identity(i: MediaItem): string {
@@ -139,17 +151,39 @@ function showScreensaver(app: App, host: HTMLElement, rowsCache: () => Promise<R
     });
   }
 
-  function present(slide: Slide, img: HTMLImageElement): void {
+  function present(slide: Slide, img: HTMLImageElement, logo: Promise<LoadedLogo | null> | null): void {
     // the outgoing caption leaves first; the new one rises in after it (never two titles at once)
     layers.forEach((l) => l.caption.classList.add("out"));
-    const title = h("div", { class: "ss-title", text: slide.title });
-    const sub = slide.subtitle ? h("div", { class: "ss-sub", text: slide.subtitle }) : null;
-    const caption = h("div", { class: "ss-caption" }, title, sub);
+    const caption = h("div", { class: "ss-caption" });
     const layer = h("div", { class: "ss-layer" }, img, h("div", { class: "ss-shade" }), caption);
     slides.appendChild(layer);
     void layer.offsetWidth;
     layer.classList.add("in");
-    later(() => caption.classList.add("in"), CAPTION_OUT_MS + 250);
+    // a slide with a logo: nothing of the caption until the logo has loaded and decoded, then
+    // logo + line together (a failed logo shows the name)
+    let fill: Promise<void> = Promise.resolve();
+    const fillWith = (l: LoadedLogo | null): void => {
+      let title: HTMLElement;
+      if (l) {
+        l.img.className = "ss-logo" + (l.dark ? " dark" : "");
+        l.img.alt = slide.title;
+        l.img.setAttribute("draggable", "false");
+        const [w, hh] = fitLogo(l.img.naturalWidth, l.img.naturalHeight, SS_LOGO_W, SS_LOGO_H);
+        if (w) { l.img.style.width = `${w}px`; l.img.style.height = `${hh}px`; }
+        title = l.img;
+        caption.classList.add("with-logo");
+      } else title = h("div", { class: "ss-title", text: slide.title });
+      caption.appendChild(title);
+      if (slide.subtitle) caption.appendChild(h("div", { class: "ss-sub", text: slide.subtitle }));
+    };
+    if (logo) fill = logo.then(fillWith, () => fillWith(null));
+    else fillWith(null);
+    const shownAt = Date.now();
+    void fill.then(() => {
+      if (!alive) return;
+      void caption.offsetWidth;
+      later(() => caption.classList.add("in"), Math.max(0, CAPTION_OUT_MS + 250 - (Date.now() - shownAt)));
+    });
     layers.push({ el: layer, caption });
     // the previous slide is covered once the cross-fade ends: drop it (and its image)
     later(() => { while (layers.length > 1) { const old = layers.shift(); if (old && old.el.parentNode) old.el.parentNode.removeChild(old.el); } }, CROSSFADE_MS + 50);
@@ -159,22 +193,34 @@ function showScreensaver(app: App, host: HTMLElement, rowsCache: () => Promise<R
     const list = buildPlaylist(rows);
     if (!alive || !list.length) return;
     let i = Math.floor(Date.now() / 1000) % list.length; // start somewhere different each time
-    const next = async (): Promise<[Slide, HTMLImageElement] | null> => {
+    // a slide's logo loads alongside its backdrop (one slide ahead), and the one after that is
+    // prefetched too (kept decoded by the browser), so a caption rarely waits for its logo
+    const logoOf = (sl: Slide): Promise<LoadedLogo | null> | null => {
+      const url = sl.logo ? artUrl(sl.logo.logo, SS_LOGO_W, SS_LOGO_H) : undefined;
+      return url ? loadLogo(url) : null;
+    };
+    type Ready = [Slide, HTMLImageElement, Promise<LoadedLogo | null> | null];
+    const next = async (): Promise<Ready | null> => {
       for (let tries = 0; tries < list.length; tries++) {
         const sl = list[i % list.length];
         i++;
+        const logo = logoOf(sl); // in parallel with the backdrop
         const src = artUrl(sl.art, 1920, 1080);
         const img = src ? await load(src) : null;
-        if (img) return [sl, img];
+        if (img) {
+          if (list.length > 2) { const after = list[i % list.length]; if (after.logo) void logoOf(after); } // prefetch
+          return [sl, img, logo];
+        }
       }
       return null;
     };
     let upcoming = await next();
     const step = async () => {
       if (!alive || !upcoming) return;
-      present(upcoming[0], upcoming[1]);
+      present(upcoming[0], upcoming[1], upcoming[2]);
       const started = Date.now();
-      upcoming = list.length > 1 ? await next() : upcoming && [upcoming[0], upcoming[1].cloneNode() as HTMLImageElement];
+      const again = (u: Ready): Ready => [u[0], u[1].cloneNode() as HTMLImageElement, logoOf(u[0])];
+      upcoming = list.length > 1 ? await next() : upcoming && again(upcoming);
       later(() => void step(), Math.max(0, SLIDE_MS - (Date.now() - started)));
     };
     void step();
