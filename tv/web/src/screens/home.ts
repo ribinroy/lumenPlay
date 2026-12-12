@@ -25,6 +25,7 @@ import { KIND_LABEL, progress, type MediaItem, type ServerKind } from "../model"
 import type { Action } from "../platform";
 import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, topNav } from "../ui/chrome";
 import { clear, h, serverGlyph, revealArt } from "../ui/dom";
+import { titleOrLogo } from "../ui/titleLogo";
 import { openCardMenu, type CardMenu } from "../ui/cardMenu";
 import { hideDeleted } from "../mediaDelete";
 import { Focus } from "../ui/focus";
@@ -695,7 +696,8 @@ export function detailsContent(item: MediaItem): HTMLElement {
   // Display → Hide unwatched episode summaries (Format.summaryHidden)
   const overview = summaryHidden(item) ? "" : (item.overview ?? "").replace(/\n/g, " ").trim();
   return h("div", { class: "details-content" }, src,
-    h("div", { class: "hero-title", text: cardTitle(item) }), meta,
+    // the title's logo replaces the name once loaded (ui/titleLogo.ts); the name's box keeps the layout
+    titleOrLogo(item.versions || [item], cardTitle(item), h("div", { class: "hero-title", text: cardTitle(item) })), meta,
     overview ? h("div", { class: "hero-text", text: overview }) : null);
 }
 

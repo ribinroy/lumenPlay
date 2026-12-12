@@ -113,11 +113,21 @@ export function demoEpisodes(item: MediaItem): MediaItem[] {
   return (EPISODES[`${show}|${item.type === "episode" ? item.season : 1}`] ?? []).map(demoWatched);
 }
 
+/**
+ * Demo clear logos (Android DemoCatalog, same lists): most titles have one; NO_LOGO titles show
+ * their name, and JELLYFIN_ONLY_LOGO titles have one on Jellyfin only (the merged card takes it).
+ */
+const NO_LOGO = ["northbound", "harbor-line", "small-hours", "kite-season", "ridgeline", "salt-and-cedar"];
+const JELLYFIN_ONLY_LOGO = ["quiet-meridian"];
+function demoLogo(kind: "plex" | "jellyfin", slug: string): string | undefined {
+  return NO_LOGO.indexOf(slug) >= 0 || (JELLYFIN_ONLY_LOGO.indexOf(slug) >= 0 && kind !== "jellyfin") ? undefined : `demo:logo/${slug}`;
+}
+
 function base(kind: "plex" | "jellyfin", t: Title, id: string): MediaItem {
   return {
     key: `${kind}:demo-${kind}:${id}`, kind, serverId: `demo-${kind}`, serverName: SERVER[kind], id, type: "movie",
     title: t.name, year: t.year, overview: t.overview, rating: t.cert, genres: t.genres, durationMs: t.minutes * 60_000,
-    poster: `demo:poster/${t.slug}`, backdrop: `demo:backdrop/${t.slug}`, providerIds: {},
+    poster: `demo:poster/${t.slug}`, backdrop: `demo:backdrop/${t.slug}`, logo: demoLogo(kind, t.slug), providerIds: {},
   };
 }
 

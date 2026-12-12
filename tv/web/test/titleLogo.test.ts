@@ -1,0 +1,119 @@
+/**
+ * Title logos: the parsers' logo URLs (Jellyfin own / series logo, Plex clearLogo as a PNG), the
+ * Resume listing asking for Logo images (fetch fake), and the name → logo swap (only once the
+ * image has loaded and decoded, never for a title that left). The pure rules are replayed from
+ * spec/cases/title-logo.json (sharedSpec.test.ts).
+ */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { JellyfinApi, parseItem } from "../src/api/jellyfin";
+import { parseMetadata } from "../src/api/plex";
+import type { MediaItem } from "../src/model";
+import { titleOrLogo } from "../src/ui/titleLogo";
+import { h } from "../src/ui/dom";
+
+const jf = { kind: "jellyfin" as const, baseUrl: "http://jf:8096", serverId: "s1", serverName: "Den" };
+const plex = { baseUrl: "http://plex:32400", token: "ptok", machineId: "m1", serverName: "Home Server" };
+const item = (o: Partial<MediaItem>): MediaItem => ({ key: "k", kind: "plex", serverId: "m1", serverName: "S", id: "1", type: "movie", title: "T", providerIds: {}, ...o });
+
+afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ""; });
+
+describe("parsers", () => {
+  it("Jellyfin: a movie's own logo, an episode's series logo, none", () => {
+    const m = parseItem({ Id: "m1", Type: "Movie", Name: "Film", ImageTags: { Primary: "p", Logo: "lm" } }, jf)!;
+    const u = new URL(m.logo!);
+    expect(u.pathname).toBe("/Items/m1/Images/Logo");
+    expect(u.searchParams.get("tag")).toBe("lm");
+    const e = parseItem({ Id: "e1", Type: "Episode", Name: "Ep", SeriesId: "s9", ParentLogoItemId: "s9", ParentLogoImageTag: "ls" }, jf)!;
+    expect(new URL(e.logo!).pathname).toBe("/Items/s9/Images/Logo");
+    expect(parseItem({ Id: "m2", Type: "Movie", Name: "Plain" }, jf)!.logo).toBeUndefined();
+  });
+
+  it("Plex: the Image clearLogo through the transcoder as a PNG; none without it", () => {
+    const m = parseMetadata({ ratingKey: "10", type: "movie", title: "Film", Image: [{ type: "clearLogo", url: "/library/metadata/10/clearLogo/17" }] }, plex)!;
+    const u = new URL(m.logo!);
+    expect(u.pathname).toBe("/photo/:/transcode");
+    expect(u.searchParams.get("format")).toBe("png");
+    expect(u.searchParams.get("url")).toBe("/library/metadata/10/clearLogo/17");
+    expect(parseMetadata({ ratingKey: "11", type: "movie", title: "Plain" }, plex)!.logo).toBeUndefined();
+  });
+
+  it("Jellyfin Resume asks for Logo images too (EnableImageTypes)", async () => {
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", (url: string) => { urls.push(url); return Promise.resolve(new Response(JSON.stringify({ Items: [] }), { status: 200 })); });
+    const api = new JellyfinApi({ ...jf, token: "t", userId: "u1", userName: "u" } as never, { product: "LumenPlay", version: "0", deviceName: "t", deviceId: "d" });
+    await api.resume(5);
+    expect(new URL(urls[0]).searchParams.get("EnableImageTypes")!.split(",")).toContain("Logo");
+  });
+});
+
+/** Images the component created (jsdom never loads them: each test decides when one "loads"). */
+let created: HTMLImageElement[] = [];
+/** Loads [img] (natural size 400×100); its decode() resolves when the returned function is called. */
+function load(img: HTMLImageElement): () => void {
+  let done!: () => void;
+  const decoded = new Promise<void>((r) => { done = r; });
+  Object.defineProperty(img, "naturalWidth", { value: 400 });
+  img.decode = () => decoded;
+  (img.onload as () => void)();
+  return done;
+}
+
+describe("titleOrLogo", () => {
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  function setup(versions: MediaItem[], parent: Element = document.body) {
+    created = [];
+    vi.stubGlobal("Image", function () { const i = document.createElement("img"); created.push(i); return i; });
+    const text = h("div", { class: "hero-title", text: "The Film" });
+    const wrap = titleOrLogo(versions, "The Film", text);
+    parent.appendChild(wrap);
+    return { wrap, text };
+  }
+
+  it("no logo: just the name", () => {
+    const { wrap } = setup([item({})]);
+    expect(wrap.querySelector("img")).toBeNull();
+    expect(created.length).toBe(0);
+  });
+
+  it("shows the name until the logo has loaded AND decoded, then fades to it (name kept, alt set)", async () => {
+    const { wrap, text } = setup([item({ logo: "http://plex:32400/logo-a.png" })]);
+    expect(wrap.querySelector("img")).toBeNull();
+    const decode = load(created[0]);
+    await tick();
+    expect(wrap.querySelector("img")).toBeNull(); // loaded but not decoded yet
+    decode();
+    await tick();
+    const img = wrap.querySelector("img")!;
+    expect(img.alt).toBe("The Film");
+    expect(wrap.className).toContain("tl-on");
+    expect(text.textContent).toBe("The Film");
+    expect(text.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("takes another copy's logo when the primary has none", async () => {
+    setup([item({}), item({ key: "j", kind: "jellyfin", logo: "http://jf:8096/Items/x/Images/Logo?tag=t" })]);
+    expect(created[0].src).toBe("http://jf:8096/Items/x/Images/Logo?tag=t");
+  });
+
+  it("a stale load (the title left, or is leaving) never swaps", async () => {
+    const a = setup([item({ logo: "http://plex:32400/logo-b.png" })]);
+    a.wrap.parentNode!.removeChild(a.wrap);
+    load(created[0])(); await tick();
+    expect(a.wrap.querySelector("img")).toBeNull();
+    const out = h("div", { class: "details-content out" });
+    document.body.appendChild(out);
+    const b = setup([item({ logo: "http://plex:32400/logo-c.png" })], out);
+    load(created[0])(); await tick();
+    expect(b.wrap.querySelector("img")).toBeNull();
+  });
+
+  it("a logo decoded before shows at once, without the fade", async () => {
+    const first = setup([item({ logo: "http://plex:32400/logo-d.png" })]);
+    load(created[0])(); await tick();
+    expect(first.wrap.querySelector("img")).not.toBeNull();
+    const again = setup([item({ logo: "http://plex:32400/logo-d.png" })]);
+    expect(again.wrap.querySelector("img")).not.toBeNull();
+    expect(again.wrap.className).toContain("tl-now");
+    expect(created.length).toBe(0);
+  });
+});

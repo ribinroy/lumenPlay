@@ -24,6 +24,9 @@ html.m .det-also-mark { width: 13px; height: 13px; margin: 0 5px; }
 html.m .det-title { margin-top: 6px; }
 html.m .det-title-main { font-size: 32px !important; letter-spacing: .5px !important; line-height: 1.12; overflow-wrap: anywhere; -webkit-line-clamp: 3; }
 html.m-tablet .det-title-main { font-size: 46px !important; letter-spacing: 1.5px !important; }
+/* the title logo: 1.6 lines of the phone's name at most (ui/titleLogo.ts; TV sizes come inline) */
+html.m .det-title .title-logo { max-height: 51px !important; }
+html.m-tablet .det-title .title-logo { max-height: 74px !important; }
 html.m .det-title-sub { margin: 6px 0 0 2px; font-size: 14px; letter-spacing: 2px !important; white-space: normal; line-height: 1.35; }
 html.m .det-meta { margin-top: 10px; flex-wrap: wrap; font-size: 14px; line-height: 24px; white-space: normal; }
 html.m .det-meta .dot { padding: 0 7px; }

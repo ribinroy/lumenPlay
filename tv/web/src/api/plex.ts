@@ -14,6 +14,7 @@ import type { PersonRef, SearchHits } from "../search";
 import type { Identity } from "./jellyfin";
 import type { MediaServerApi } from "./server";
 import { idRecord, plexGuidIds } from "../providerIds";
+import { LOGO_MAX_H, LOGO_MAX_W, plexLogo } from "../titleLogo";
 import { WATCHLIST_SERVER, type WatchlistEntry } from "../library";
 import { plexChapters, type Chapter } from "../chapters";
 import { plexTrickplay, type ThumbSource, type TrickplayInfo } from "../trickplay";
@@ -416,6 +417,7 @@ export function parseMetadata(m: Record<string, unknown>, cfg: Pick<PlexConfig, 
   const isEp = type === "episode";
   const isSeason = type === "season";
   const posterPath = (isEp ? m.grandparentThumb ?? m.thumb : m.thumb) as string | undefined;
+  const logoRef = plexLogo(m);
   return {
     key: `plex:${cfg.machineId}:${id}`,
     kind: "plex",
@@ -443,6 +445,8 @@ export function parseMetadata(m: Record<string, unknown>, cfg: Pick<PlexConfig, 
     ultraBlur: ultraBlurList(m.UltraBlurColors),
     thumb: photo(m.thumb, 480, 270),
     backdrop: photo(m.art ?? (isEp ? m.grandparentArt : undefined), 1920, 1080),
+    // PNG: the transcoder's default JPEG would flatten the logo's transparency onto black
+    logo: logoRef ? `${cfg.baseUrl}/photo/:/transcode${qs({ width: LOGO_MAX_W, height: LOGO_MAX_H, upscale: 1, format: "png", url: logoRef.path, "X-Plex-Token": cfg.token })}` : undefined,
     providerIds: providers,
     releaseDate: typeof m.originallyAvailableAt === "string" ? m.originallyAvailableAt.slice(0, 10) : undefined,
     unwatched: (type === "show" || isSeason) && m.leafCount != null ? Math.max(0, Number(m.leafCount) - Number(m.viewedLeafCount ?? 0)) : undefined,
@@ -499,7 +503,7 @@ export function parseWatchlist(o: unknown): WatchlistEntry[] {
     if (!it || (it.type !== "movie" && it.type !== "show")) continue;
     const https = (v: unknown) => (typeof v === "string" && v.indexOf("https://") === 0 ? v : undefined);
     const guid = typeof m.guid === "string" && m.guid.indexOf("plex://") === 0 ? m.guid : undefined;
-    out.push({ item: { ...it, poster: https(m.thumb), thumb: undefined, backdrop: https(m.art), partKey: undefined, media: undefined, unwatched: undefined, people: undefined }, guid });
+    out.push({ item: { ...it, poster: https(m.thumb), thumb: undefined, backdrop: https(m.art), logo: https((plexLogo(m) || { path: undefined }).path), partKey: undefined, media: undefined, unwatched: undefined, people: undefined }, guid });
   }
   return out;
 }

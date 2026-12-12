@@ -14,6 +14,7 @@ import { chipsOf, formatSize, KIND_LABEL, progress, versionTitle, type MediaItem
 import type { Action } from "../platform";
 import { headerLogo, headerStatus } from "../ui/chrome";
 import { clear, h, serverGlyph, revealArt } from "../ui/dom";
+import { titleOrLogo } from "../ui/titleLogo";
 import { openCardMenu, openMatchMenu, type CardMenu } from "../ui/cardMenu";
 import { canMatchTitle, primeMatchCaps, reloadTitle } from "../identify";
 import { isGone } from "../deletePlan";
@@ -134,7 +135,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
     const src = h("div", { class: "det-source" }, h("span", { class: "src", text: KIND_LABEL[item.kind].toUpperCase() }));
     if (other) src.appendChild(h("span", { class: "det-also" }, "also on", serverGlyph(other, "det-also-mark"), KIND_LABEL[other]));
     text.appendChild(src);
-    text.appendChild(titleBlock(item));
+    text.appendChild(titleBlock(item, [item].concat(versions.filter((v) => v !== item))));
     text.appendChild(meta(item));
     const ov = summaryHidden(item) ? "" : (item.overview ?? "").trim(); // Display → Hide unwatched episode summaries
     if (ov) {
@@ -462,14 +463,16 @@ function episodeCode(item: MediaItem): string {
 }
 
 /** The title set like the mock's "DUNE / PART TWO": large, letter-spaced, the rest under it. */
-function titleBlock(item: MediaItem): HTMLElement {
+function titleBlock(item: MediaItem, copies: MediaItem[]): HTMLElement {
   let main = item.title, sub: string | null = null;
   if (item.type === "episode") { main = item.seriesTitle ?? item.title; sub = [episodeCode(item) || null, item.title].filter(Boolean).join("  ·  "); }
   else { const i = item.title.indexOf(": "); if (i > 0) { main = item.title.slice(0, i); sub = item.title.slice(i + 2); } }
   const upper = main.toUpperCase();
   const [size, spacing] = upper.length <= 6 ? [100, 26] : upper.length <= 10 ? [84, 12] : upper.length <= 16 ? [68, 4] : [56, 0];
-  const wrap = h("div", { class: "det-title" },
-    h("div", { class: "det-title-main", text: upper, style: `font-size:${size}px;letter-spacing:${spacing}px` }));
+  // the title's logo (the shown copy's, else another copy's) replaces the name once loaded; the
+  // name's box keeps the layout; at most 1.6 lines of the name tall (lines are 0.95 em on Android)
+  const wrap = h("div", { class: "det-title" }, titleOrLogo(copies, main,
+    h("div", { class: "det-title-main", text: upper, style: `font-size:${size}px;letter-spacing:${spacing}px` }), size * 1.52));
   if (sub) {
     const track = sub.length <= 12 ? 18 : sub.length <= 24 ? 8 : 3;
     wrap.appendChild(h("div", { class: "det-title-sub", text: sub.toUpperCase(), style: `letter-spacing:${track}px` }));

@@ -43,6 +43,8 @@ export interface MediaItem {
   artPath?: string;
   /** Episode still (landscape cards of episodes). */
   still?: string;
+  /** Clear logo / title art (episodes: the series'), shown in place of the name once loaded (titleLogo.ts). */
+  logo?: string;
   /** "2024-03-15" — Movies / Shows rows sort by it. */
   releaseDate?: string;
   /** Tech chips of the default version ("4K", "HDR10", "ATMOS"). */

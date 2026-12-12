@@ -70,9 +70,10 @@ export const demoTitles: Record<string, [string, number | undefined]> = {};
 const cache: Record<string, string> = {};
 
 /** A data URL for `/demo/<kind>/<slug>` at the requested box (the art keeps its own aspect). */
-export function demoArt(kind: "poster" | "backdrop" | "still" | "person", slug: string, reqW: number, reqH: number): string {
+export function demoArt(kind: "poster" | "backdrop" | "still" | "person" | "logo", slug: string, reqW: number, reqH: number): string {
   const key = `${kind}/${slug}/${reqW}x${reqH}`;
   if (cache[key]) return cache[key];
+  if (kind === "logo") return (cache[key] = demoLogo(slug, reqW, reqH));
   const [aw, ah] = kind === "poster" ? [2, 3] : kind === "person" ? [1, 1] : [16, 9];
   const box = Math.min(reqW / aw, reqH / ah);
   const w = Math.max(32, Math.min(1920, Math.floor(aw * box)));
@@ -254,6 +255,46 @@ function typeset(c: CanvasRenderingContext2D, w: number, h: number, p: Pal, slug
     c.fillStyle = withAlpha(p.light, 0.8);
     drawTracked(c, String(year), w / 2, bottom + h * 0.075, w * 0.045 * 0.35);
   }
+}
+
+/** Demo titles whose logo is dark (deep palette colour) instead of light (Android DemoArt.DARK_LOGOS). */
+const DARK_LOGOS = ["cobalt-summer"];
+
+/**
+ * A clear logo (Android DemoArt.logo): the title on a TRANSPARENT canvas cropped to the type, so
+ * its aspect is the logo's own, fitted inside reqW × reqH. Serif titles in the palette's light
+ * colour; sans titles upper case, tracked, with an accent rule under them.
+ */
+function demoLogo(slug: string, reqW: number, reqH: number): string {
+  const seed = khash(slug);
+  const pal = PALETTES[seed % PALETTES.length];
+  const t = demoTitles[slug];
+  const title = t ? t[0] : slug.replace(/-/g, " ");
+  const serif = seed % 2 === 0;
+  const text = serif ? title : title.toUpperCase();
+  const boxW = Math.max(32, Math.min(1920, reqW)), boxH = Math.max(16, Math.min(1080, reqH));
+  const canvas = document.createElement("canvas");
+  const c = canvas.getContext("2d");
+  if (!c) return "";
+  const font = (s: number) => (serif ? `bold ${s}px "Noto Serif", Georgia, "Times New Roman", serif` : `800 ${s}px Manrope, sans-serif`);
+  const lineK = serif ? 1.25 : 1.45;
+  let size = boxH / lineK;
+  const track = (s: number) => (serif ? 0 : s * 0.12);
+  c.font = font(size);
+  const natural = trackedWidth(c, text, track(size)) + track(size);
+  if (natural > boxW) size *= boxW / natural;
+  c.font = font(size);
+  const w = Math.max(8, Math.floor(trackedWidth(c, text, track(size)) + track(size)));
+  const h = Math.max(8, Math.floor(size * lineK));
+  canvas.width = w; canvas.height = h;
+  c.font = font(size); c.textBaseline = "alphabetic";
+  c.fillStyle = DARK_LOGOS.indexOf(slug) >= 0 ? pal.deep : pal.light;
+  drawTracked(c, text, (w - track(size)) / 2, size, track(size));
+  if (!serif) {
+    c.strokeStyle = pal.accent; c.lineWidth = Math.max(1, size * 0.08);
+    c.beginPath(); c.moveTo(w * 0.02, size * 1.25); c.lineTo(w * 0.34, size * 1.25); c.stroke();
+  }
+  return canvas.toDataURL("image/png");
 }
 
 function portrait(c: CanvasRenderingContext2D, w: number, h: number, p: Pal, rnd: KRandom): void {
