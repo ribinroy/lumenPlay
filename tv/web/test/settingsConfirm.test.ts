@@ -31,4 +31,16 @@ describe("Settings confirmations", () => {
     expect(row().classList.contains("focused")).toBe(true); // focus stays on the row
     root.remove();
   });
+
+  it("entering About focuses the version row, not Check for updates (Android defaultFocusKey)", async () => {
+    vi.useFakeTimers();
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    const app = new App(root, "?demo");
+    app.reset(settingsScreen(app, "about"));
+    await vi.advanceTimersByTimeAsync(50);
+    app.dispatch("right", false);
+    expect((root.querySelector(".focused") as HTMLElement).getAttribute("data-row")).toBe("about:version");
+    root.remove();
+  });
 });

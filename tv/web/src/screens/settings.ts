@@ -184,6 +184,8 @@ export function settingsScreen(app: App, initial?: string): Screen {
       section = s;
       if (BROWSER_OR_TEST && me) me.route = routeNow();
       moving = null; original = null;
+      // the servers are checked again each time their pane is shown (Android ServersSection: on active)
+      if (s === "servers") for (const k of KINDS) delete health[k];
       render(dir);
     }
     const k = f.getAttribute("data-tab") as ServerKind | null;
@@ -850,7 +852,10 @@ export function settingsScreen(app: App, initial?: string): Screen {
     if (!page) return;
     const want = lastRow[section];
     const t = (want ? page.el.querySelector(`[data-row="${want}"]`) : null) as HTMLElement | null;
-    const first = (section === "servers" ? page.el.querySelector(`[data-tab="${tab}"]`) : page.el.querySelector("[data-row]")) as HTMLElement | null;
+    // Android SettingsViewModel.defaultFocusKey: Servers → the shown tab, About → the version row
+    // (not "Check for updates": an action a stray OK would run), else the first row
+    const first = (section === "servers" ? page.el.querySelector(`[data-tab="${tab}"]`)
+      : (section === "about" && page.el.querySelector('[data-row="about:version"]')) || page.el.querySelector("[data-row]")) as HTMLElement | null;
     if (t || first) focus.set((t || first) as HTMLElement);
   }
 
