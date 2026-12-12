@@ -17,3 +17,14 @@ internal fun isNewerVersion(candidate: String, current: String): Boolean {
     }
     return false
 }
+
+/**
+ * The versionCode release CI gives tag "vMAJ.MIN.PAT": MAJ * 10000 + MIN * 100 + PAT
+ * (.github/workflows/release.yml), or null for any other shape. Lets the check skip a release
+ * Android would refuse as a downgrade (an installed test build with a higher code).
+ */
+internal fun releaseVersionCode(versionName: String): Long? {
+    val m = Regex("""^[vV]?(\d+)\.(\d+)\.(\d+)$""").matchEntire(versionName.trim()) ?: return null
+    val (maj, min, pat) = m.destructured
+    return maj.toLong() * 10_000 + min.toLong() * 100 + pat.toLong()
+}
