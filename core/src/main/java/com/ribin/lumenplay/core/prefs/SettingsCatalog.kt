@@ -161,7 +161,7 @@ object SettingsCatalog {
         h("art", "Artwork"),
         s(Prefs.AMBIENT, "Ambient background", "Tint the background with the focused title's colours.",
             "LumenTV ambient glow"),
-        s(Prefs.BACKDROPS, "Backdrops", "Show background art on Details.", "Jellyfin “Backdrops”"),
+        s(Prefs.BACKDROPS, "Backdrops", "Show background art on Home and Details.", "Jellyfin “Backdrops”"),
         s(Prefs.CARD_ART, "Card artwork", null, "Plex / Jellyfin poster vs. thumb image type"),
         s(Prefs.CARD_SIZE, "Card size", "Rows and grids. Bigger cards show fewer per row.",
             "Plex / Jellyfin client card size"),

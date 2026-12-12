@@ -245,6 +245,21 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .details-content.empty .hero-title { margin-top: 36px; }
 .details-content.empty .hero-meta { margin-top: 16px; }
 
+/* Home backdrop (home/HomeBackdrop.kt, screens/homeBackdrop.ts): the focused title's fanart, top
+   right, at 50 %, faded out towards the details text (left) and the rows (bottom) by two masks
+   (the same stops as Android's). Opacity + gradients only: no blur on the TVs' GPUs. */
+.home-bd { position: absolute; right: 0; top: 0; width: 1280px; height: 720px; z-index: 1; pointer-events: none; opacity: .5;
+  -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, .06) 18%, rgba(0, 0, 0, .32) 38%, rgba(0, 0, 0, .75) 58%, #000 75%),
+    linear-gradient(180deg, rgba(0, 0, 0, .7) 0, #000 14%, #000 42%, rgba(0, 0, 0, .62) 62%, rgba(0, 0, 0, .22) 80%, rgba(0, 0, 0, 0) 100%);
+  -webkit-mask-composite: source-in; }
+.home-bd-layer { position: absolute; left: 0; top: 0; width: 100%; height: 100%; opacity: 0; will-change: opacity; transition: opacity .36s var(--ease-out); }
+.home-bd-layer.in { opacity: 1; }
+.home-bd-layer.out { opacity: 0; transition: opacity .3s var(--ease-out); }
+.home-bd-img { display: block; width: 100%; height: 100%; object-fit: cover; }
+html.no-backdrops .home-bd { display: none; }
+html.lite .home-bd-layer { transition-duration: .18s; }
+html.lite .home-bd-layer.out { transition-duration: .16s; }
+
 .rows-area { position: absolute; left: 0; top: 336px; width: 1920px; height: 744px; overflow: hidden; z-index: 3;
   -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0, #000 40px, #000 664px, rgba(0, 0, 0, .3) 744px), linear-gradient(90deg, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 28px, rgba(0, 0, 0, .35) 52px, #000 72px);
   -webkit-mask-composite: source-in; }
