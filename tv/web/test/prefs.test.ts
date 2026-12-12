@@ -115,3 +115,23 @@ describe("clock (Follow system)", () => {
     expect(out === "02:56" || out === "2:56 AM").toBe(true);
   });
 });
+
+import { getStr as subStr, migratePrefs, P as SP, PREFS_SCHEMA } from "../src/prefs";
+describe("prefs migration (core SettingsCodec v1 → v2)", () => {
+  const mode = (m: unknown, schema?: number): [unknown, string] => {
+    const s = migratePrefs({ syncProgress: true, prefs: m === undefined ? {} : { "subs.mode": m }, prefsSchema: schema });
+    return [(s.prefs ?? {})["subs.mode"], subStr(s, SP.SUB_MODE)];
+  };
+  it("an old Subtitles \"Always\" becomes Preferred language; other choices and the default stay", () => {
+    expect(mode("always")).toEqual([undefined, "preferred"]);
+    expect(mode("smart")).toEqual(["smart", "smart"]);
+    expect(mode("off")).toEqual(["off", "off"]);
+    expect(mode(undefined)).toEqual([undefined, "preferred"]);
+  });
+  it("runs once: stamped, and a later \"Always\" stays", () => {
+    const s = migratePrefs({ syncProgress: true });
+    expect(s.prefsSchema).toBe(PREFS_SCHEMA);
+    expect(migratePrefs(s)).toBe(s);
+    expect(mode("always", PREFS_SCHEMA)).toEqual(["always", "always"]);
+  });
+});

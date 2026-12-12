@@ -3,6 +3,7 @@ package com.ribin.lumenplay.core.prefs
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 
 /**
  * Registry of every preference (one DataStore, one key per setting) and the codec between a
@@ -110,7 +111,7 @@ object Prefs {
 
 /** Snapshot ⇄ [AppSettings], plus the schema migration. Pure (JVM-testable). */
 object SettingsCodec {
-    const val SCHEMA_VERSION = 1
+    const val SCHEMA_VERSION = 2
     val SCHEMA_KEY = intPreferencesKey("schema_version")
 
     fun decode(p: Preferences): AppSettings = with(Prefs) {
@@ -212,12 +213,25 @@ object SettingsCodec {
      * Bring a snapshot up to [SCHEMA_VERSION]. Steps run in order and are idempotent.
      * v0 → v1: drop stored values that can't be read back (wrong type, unknown option id,
      * out-of-range number) so the file only holds valid data; stamp the version.
+     * v1 → v2 (v0.3.16): Subtitles → "Show subtitles automatically". Until v0.3.13 "Always" meant
+     * "a full track in a preferred language, else a forced one" — what "Preferred language" does
+     * now; v0.3.14 made "Always" stronger (else the file's default track, else the first). A
+     * stored "always" becomes "preferred" (the default, so stored as absent), keeping what those
+     * users had. Absent (never changed) stays absent: the default moved from Smart to Preferred
+     * language on purpose in v0.3.14 and has shipped. Runs once per install (the stamp), so a
+     * later pick of "Always" stays; one picked on v0.3.14 / v0.3.15 can't be told apart and goes
+     * back to Preferred language once. Web: prefs.ts migrateSubtitleMode (same rule).
      */
     fun migrate(p: MutablePreferences) {
         val from = (p.asMap()[SCHEMA_KEY] as? Int) ?: 0
         if (from < 1) {
             Prefs.ALL.forEach { if (it.isInvalid(p)) it.remove(p) }
         }
+        if (from < 2) {
+            if (p.asMap()[SUB_MODE_KEY] == SubtitleMode.ALWAYS.id) p.remove(SUB_MODE_KEY)
+        }
         p[SCHEMA_KEY] = SCHEMA_VERSION
     }
+
+    private val SUB_MODE_KEY = stringPreferencesKey(Prefs.SUB_MODE.key)
 }

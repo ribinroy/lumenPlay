@@ -20,6 +20,8 @@ export interface Settings {
   cardSize?: string;
   /** Settings → every other preference, by its Android key (prefs.ts). */
   prefs?: Record<string, unknown>;
+  /** The [prefs] schema (absent = 1; prefs.ts migratePrefs brings it up to PREFS_SCHEMA once). */
+  prefsSchema?: number;
   /** Servers whose "Show in LumenPlay" is off: still signed in, nothing is loaded or shown. */
   hidden?: ServerKind[];
   /** Servers whose Settings → Servers "Use favorites" is off (default on): favorites aren't read from or written to them. */

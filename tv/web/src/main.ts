@@ -21,6 +21,7 @@ import { homeScreen } from "./screens/home";
 import { openTab } from "./screens/tabs";
 import { applyLook, settingsScreen } from "./screens/settings";
 import { migrateHomeRows } from "./homeRows";
+import { migratePrefs } from "./prefs";
 import { welcomeScreen } from "./screens/onboarding";
 import { holdOk, isOkKey } from "./ui/hold";
 import { keyRepeat } from "./ui/keyRepeat";
@@ -76,7 +77,8 @@ if (BROWSER_BUILD) setWebPointer();
 installPointer(app);
 installScreensaver(app, root);
 { // saved Home rows from before the keys matched Android's (homeRows.ts): renamed once
-  const s = app.store.settings(), m = migrateHomeRows(s);
+  // + the prefs schema (prefs.ts migratePrefs: an old Subtitles "Always" → Preferred language)
+  const s = app.store.settings(), m = migratePrefs(migrateHomeRows(s));
   if (m !== s) app.store.setSettings(m);
 }
 applyLook(app.store.settings()); // Settings → Display: ambient, backdrops, clock
