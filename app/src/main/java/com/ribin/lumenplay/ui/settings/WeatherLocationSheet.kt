@@ -1,6 +1,8 @@
 package com.ribin.lumenplay.ui.settings
 
+import android.view.KeyEvent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -29,6 +31,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -61,6 +65,8 @@ fun BoxScope.WeatherLocationSheet(vm: SettingsViewModel, onClose: () -> Unit) {
     var now by remember { mutableIntStateOf(0) }
     var jump by remember { mutableStateOf(false) }
     val field = remember { FocusRequester() }
+    val auto = remember { FocusRequester() }
+    var fieldFocused by remember { mutableStateOf(false) }
     val firstResult = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) { runCatching { field.requestFocus() } }
@@ -79,7 +85,7 @@ fun BoxScope.WeatherLocationSheet(vm: SettingsViewModel, onClose: () -> Unit) {
     val pick: (Place?) -> Unit = { p -> vm.setWeatherPlace(p); onClose() }
 
     SideSheet(Copy.TITLE, Copy.SHEET_SUBTITLE, onClose, width = 380.dp) {
-        GlassRow(selected = saved == null, minHeight = 36.dp, onClick = { pick(null) }) {
+        GlassRow(Modifier.focusRequester(auto), selected = saved == null, minHeight = 36.dp, onClick = { pick(null) }) {
             RowText(Copy.AUTOMATIC, Copy.AUTOMATIC_SUB)
             if (saved == null) CheckDot()
         }
@@ -98,9 +104,27 @@ fun BoxScope.WeatherLocationSheet(vm: SettingsViewModel, onClose: () -> Unit) {
             ),
             modifier = Modifier
                 .focusRequester(field)
+                .onFocusChanged { fieldFocused = it.isFocused }
+                // a single-line field keeps Up / Down for its cursor: here they leave it, to
+                // Automatic above and the results below (as on the web: wireFields)
+                .onPreviewKeyEvent { e ->
+                    val ev = e.nativeKeyEvent
+                    if (ev.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
+                    when (ev.keyCode) {
+                        KeyEvent.KEYCODE_DPAD_UP -> { keyboard?.hide(); runCatching { auto.requestFocus() }; true }
+                        KeyEvent.KEYCODE_DPAD_DOWN -> {
+                            keyboard?.hide()
+                            if (Copy.searchable(query) && !results.isNullOrEmpty()) runCatching { firstResult.requestFocus() }
+                            true
+                        }
+                        else -> false
+                    }
+                }
                 .fillMaxWidth()
                 .height(40.dp)
                 .background(Color(0x14FFFFFF), shape)
+                // the focused field's ring (web .sheet-field.focused)
+                .border(1.5.dp, if (fieldFocused) LumenColors.Accent.copy(alpha = 0.55f) else Color.Transparent, shape)
                 .padding(horizontal = 12.dp, vertical = 11.dp),
             decorationBox = { inner ->
                 Box {
