@@ -75,6 +75,25 @@ internal class DemoSource(
 
     override suspend fun trailer(item: MediaItem): Result<String?> = Result.success(null)
 
+    /**
+     * "More like this" in demo mode: this server's titles of the same kind sharing a genre, most
+     * shared genres first, then catalogue order (tv/web/src/demo.ts demoSimilar: the same rule).
+     */
+    override suspend fun similar(item: MediaItem, limit: Int) = answer {
+        val pool = when (item.type) {
+            MediaType.MOVIE -> data.movies
+            MediaType.SERIES -> data.shows
+            else -> emptyList()
+        }
+        val genres = (data.byId[item.id] ?: item).genres
+        pool.filter { it.id != item.id }
+            .map { it to it.genres.count { g -> g in genres } }
+            .filter { it.second > 0 }
+            .sortedByDescending { it.second }
+            .take(limit)
+            .map { w(it.first) }
+    }
+
     override suspend fun genres(library: Library) = answer { itemsOf(library).flatMap { it.genres }.distinct().sorted() }
 
     override suspend fun genreItems(library: Library, genre: String, limit: Int) = answer {

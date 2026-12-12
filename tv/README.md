@@ -100,7 +100,10 @@ generated artwork, so web and Android screenshots compare one to one.
   and **genre rows** (every movie + show library). Rows load lazily: the first rows paint while later
   ones load, and rows far below the focused one get their artwork when focus nears.
 - Details: backdrop, set title, meta + chips, Resume / Play from start, "⋯ More" (Identify…,
-  Refresh metadata, Unmatch — see below), version picker (every copy Home knows), episodes row, cast & crew. OK on a card opens it; the
+  Refresh metadata, Unmatch — see below), version picker (every copy Home knows), episodes row, cast & crew, then **More like this**
+  (movies / shows: Plex `/library/metadata/{id}/similar` + Jellyfin / Emby `/Items/{id}/Similar`
+  from every server that has the title, merged across servers, loaded after the page, hidden when
+  empty; `src/similar.ts`). OK on a card opens it (Back returns to that card); the
   remote's Play key plays at once.
 - Player: the TV's own pipeline — `<video>` on LG, AVPlay on Samsung (the Tizen package loads
   `$WEBAPIS/webapis/webapis.js`; the page turns transparent over AVPlay's video plane) — HEVC /

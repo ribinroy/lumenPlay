@@ -144,6 +144,15 @@ export class JellyfinApi implements MediaServerApi {
     return parseItem(await this.get<Record<string, unknown>>(`Users/${this.cfg.userId}/Items/${itemId}`, { Fields: FIELDS + ",People,MediaStreams" }), this.cfg);
   }
 
+  /**
+   * GET /Items/{id}/Similar → the server's "more like this" (Jellyfin and Emby share the path and
+   * take the user as `UserId`, so played state comes back); movies / shows only.
+   */
+  async similar(item: MediaItem, limit = 24): Promise<MediaItem[]> {
+    const list = this.items(await this.get(`Items/${item.id}/Similar`, { UserId: this.cfg.userId, Limit: Math.max(1, Math.min(100, limit)), Fields: FIELDS }));
+    return list.filter((i) => i.type === "movie" || i.type === "show");
+  }
+
   /** A show: its first unwatched episode (else the first one). */
   async firstEpisode(show: MediaItem): Promise<MediaItem | null> {
     const eps = await this.episodes(show);

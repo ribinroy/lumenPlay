@@ -4,6 +4,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.focus.FocusRequester
 import com.ribin.lumenplay.DevFlags
+import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.ui.collection.CollectionScreen
 import com.ribin.lumenplay.ui.collection.CollectionViewModel
@@ -297,7 +298,12 @@ private fun AppNav(
                 popExitTransition = { fadeOut(tween(184)) },
             ) {
                 val vm: DetailsViewModel = viewModel()
-                DetailsScreen(vm, onPlay = play)
+                // "More like this": a new Details on top (not launchSingleTop — that would reuse
+                // this entry with the new arguments), so Back returns to this title
+                DetailsScreen(vm, onPlay = play, onOpen = { t ->
+                    TitleIndex.put(t)
+                    nav.navigate(Routes.details(t.primary))
+                })
             }
             composable(
                 Routes.COLLECTION,

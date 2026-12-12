@@ -5,6 +5,7 @@ import com.ribin.lumenplay.ui.components.MenuPlace
 import com.ribin.lumenplay.ui.components.WatchedBadge
 import com.ribin.lumenplay.ui.details.ThemeMusicEffect
 import com.ribin.lumenplay.ui.theme.LocalAppSettings
+import com.ribin.lumenplay.core.prefs.CardArt
 import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.model.ServerKind
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -99,7 +100,13 @@ import java.util.Locale
  * version chips, the episodes as TV cards and the cast faces. Logic: the TV's DetailsViewModel.
  */
 @Composable
-fun PhoneDetails(vm: DetailsViewModel, onBack: () -> Unit, onPlay: (MediaItem, Long) -> Unit) {
+fun PhoneDetails(
+    vm: DetailsViewModel,
+    onBack: () -> Unit,
+    onPlay: (MediaItem, Long) -> Unit,
+    /** A "More like this" card: that title's Details on top of this one. */
+    onOpen: (MergedTitle) -> Unit = {},
+) {
     val ui by vm.state.collectAsState()
     // Settings → Theme music: the title's (or its show's) theme while the page is up (as on the TV)
     ThemeMusicEffect(ui.item)
@@ -109,6 +116,8 @@ fun PhoneDetails(vm: DetailsViewModel, onBack: () -> Unit, onPlay: (MediaItem, L
     val display = LocalAppSettings.current.display
     // long-press on an episode card: the TV card menu (Resume / Play from start / watched / Delete)
     val menu = rememberPhoneCardMenu()
+    // … and on a "More like this" card: the grids' menu (movies play, every title opens)
+    val similarMenu = rememberPhoneCardMenu()
     val dims = rememberDims()
     val item = ui.item
     val page = rememberBackdrop()
@@ -151,6 +160,8 @@ fun PhoneDetails(vm: DetailsViewModel, onBack: () -> Unit, onPlay: (MediaItem, L
                             if (ui.versions.size > 1) item(key = "versions") { Versions(ui, dims, vm::select) }
                             if (ui.episodes.isNotEmpty()) item(key = "episodes") { Episodes(ui, item, dims, onPlay) { e -> menu.open(MergedTitle(e)) } }
                             if (item.people.isNotEmpty()) item(key = "cast") { Cast(item.people, item, dims) }
+                            // loaded after the rest; nothing found → no row (no empty header)
+                            if (ui.similar.isNotEmpty()) item(key = "similar") { Similar(ui.similar, dims, onOpen) { t -> similarMenu.open(t) } }
                             item(key = "bottom") { Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) }
                         }
                     }
@@ -170,6 +181,7 @@ fun PhoneDetails(vm: DetailsViewModel, onBack: () -> Unit, onPlay: (MediaItem, L
             PhoneFixMatch(fix)
             PhoneDelete(del)
             PhoneCardMenu(menu, MenuPlace.EPISODES, onPlay = onPlay, onOpen = {})
+            PhoneCardMenu(similarMenu, MenuPlace.GRID, onPlay = onPlay, onOpen = onOpen)
         }
     }
 }
@@ -344,6 +356,28 @@ private fun Cast(people: List<Person>, item: MediaItem, dims: Dims) {
                     Txt(p.name, PT.CardTitle.copy(fontSize = 13.sp, textAlign = TextAlign.Center), Modifier.padding(top = 7.dp))
                     p.role?.let { Txt(it, PT.Small.copy(fontSize = 11.5.sp, textAlign = TextAlign.Center)) }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * The TV's "More like this" row: Home's phone poster cards (landscape with Display → Card
+ * artwork), merged across servers; tap opens the title, long-press the card menu.
+ */
+@Composable
+private fun Similar(titles: List<MergedTitle>, dims: Dims, onOpen: (MergedTitle) -> Unit, onLongPress: (MergedTitle) -> Unit) {
+    val land = LocalAppSettings.current.display.cardArt == CardArt.LANDSCAPE
+    val style = if (land) CardStyle.LANDSCAPE else CardStyle.PORTRAIT
+    Column(Modifier.padding(top = 16.dp)) {
+        Txt("MORE LIKE THIS", PT.Label.copy(color = Color.White), Modifier.padding(start = dims.gutter))
+        LazyRow(contentPadding = PaddingValues(horizontal = dims.gutter, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(dims.cardGap)) {
+            items(titles, key = { it.key }) { t ->
+                PhoneCard(
+                    t, style, if (land) dims.landW else dims.posterW, if (land) dims.landH else dims.posterH,
+                    onClick = { onOpen(t) },
+                    onLongPress = { onLongPress(t) },
+                )
             }
         }
     }

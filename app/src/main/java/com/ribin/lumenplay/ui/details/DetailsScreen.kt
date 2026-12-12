@@ -41,7 +41,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import com.ribin.lumenplay.core.prefs.CardArt
+import com.ribin.lumenplay.ui.components.cardHeight
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -138,7 +141,12 @@ import java.util.Locale
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
+fun DetailsScreen(
+    vm: DetailsViewModel,
+    onPlay: (MediaItem, Long) -> Unit,
+    /** A "More like this" card: that title's Details, on top of this page (Back returns here). */
+    onOpen: (MergedTitle) -> Unit = {},
+) {
     val ui by vm.state.collectAsState()
     val item = ui.item
     // Settings → Theme music: the title's (or its show's) theme, quietly, while this page is up
@@ -155,6 +163,15 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
     val menuReturn = remember { FocusRequester() }
     var notice by rememberNotice()
     val onEpisodeLongPress = remember { { e: MediaItem -> menuFromKey = e.key; menuFor = e } }
+    // "More like this": a card opens that title's Details; back here, focus returns to that card
+    // (saved with the page, like its scroll position); hold OK → the grids' card menu
+    var similarReturnKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val similarReturn = remember { FocusRequester() }
+    var similarMenu by remember { mutableStateOf<MergedTitle?>(null) }
+    // Identify… / Delete… picked on a similar card: focus returns to that card, not to "More"
+    var sheetFromCard by remember { mutableStateOf(false) }
+    val onSimilarOpen: (MergedTitle) -> Unit = remember(onOpen) { { t -> similarReturnKey = t.key; onOpen(t) } }
+    val onSimilarLongPress = remember { { t: MergedTitle -> menuFromKey = t.key; similarMenu = t } }
     // "⋯ More" → Identify… · Refresh metadata · Unmatch (on every server that has the title)
     val fix = rememberFixMatch()
     var moreOpen by remember { mutableStateOf(false) }
@@ -263,6 +280,8 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
             val cast = item.people.take(16)
             if (cast.isNotEmpty()) Cast(item, cast, Modifier.padding(top = 16.dp))
             else if (ui.loading) CastSkeleton(Modifier.padding(top = 16.dp))
+            // loaded after the rest of the page; nothing found → no row at all (no empty header)
+            if (ui.similar.isNotEmpty()) Similar(ui.similar, similarReturnKey, similarReturn, menuFromKey, menuReturn, onSimilarOpen, onSimilarLongPress, Modifier.padding(top = 14.dp))
         } } }
         }
 
@@ -285,6 +304,25 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
             CardMenu(remember(e) { MergedTitle(e) }, options, onDismiss = { menuFor = null })
         }
 
+        // long press on a "More like this" card: the grids' card menu (movies play, shows open)
+        similarMenu?.let { t ->
+            val s = t.primary
+            val canWrite = Routes.serverKey(s.server) in ui.writable
+            val options = menuOptions(CardMenuRules.entries(s, MenuPlace.GRID, canWrite, canFix = fix.canFix(t), canDelete = del.canDelete(t))) { id ->
+                similarMenu = null
+                when (id) {
+                    MenuId.RESUME -> play(s, s.resumePositionMs)
+                    MenuId.PLAY, MenuId.START -> play(s, 0L)
+                    MenuId.DETAILS, MenuId.OPEN -> onSimilarOpen(t)
+                    MenuId.WATCHED, MenuId.UNWATCHED ->
+                        vm.setWatched(s, id == MenuId.WATCHED) { notice = CardMenuRules.WRITE_FAILED }
+                    MenuId.IDENTIFY, MenuId.REFRESH, MenuId.UNMATCH -> id.matchAction?.let { sheetFromCard = true; fix.start(it, t) }
+                    MenuId.DELETE, MenuId.DELETE_SEASON -> { sheetFromCard = true; del.start(t) }
+                }
+            }
+            CardMenu(t, options, onDismiss = { similarMenu = null })
+        }
+
         if (moreOpen && title != null) {
             val options = menuOptions(moreEntries) { id ->
                 moreOpen = false
@@ -301,6 +339,7 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
     }
     BackHandler(enabled = menuFor != null) { menuFor = null }
     BackHandler(enabled = moreOpen) { moreOpen = false }
+    BackHandler(enabled = similarMenu != null) { similarMenu = null }
     // the More menu / Fix Match sheets closed: focus goes back to the More button
     val fixOpen = moreOpen || fix.step != null || del.step != null
     // every copy of this title was deleted: once the result sheet is closed, leave the page
@@ -311,12 +350,15 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
         if (fixOpen) { fixWasOpen = true; return@LaunchedEffect }
         if (!fixWasOpen) return@LaunchedEffect
         fixWasOpen = false
+        // (opened from a similar card's menu: back to that card, if it is still in the row)
+        if (sheetFromCard) { sheetFromCard = false; if (menuReturn.requestWhenAttached()) return@LaunchedEffect }
         moreFocus.requestWhenAttached()
     }
-    // the menu closed: focus goes back to the episode card it was opened on
+    // the menu closed: focus goes back to the episode / similar card it was opened on
     var menuWasOpen by remember { mutableStateOf(false) }
-    LaunchedEffect(menuFor) {
-        if (menuFor != null) { menuWasOpen = true; return@LaunchedEffect }
+    val cardMenuOpen = menuFor != null || similarMenu != null
+    LaunchedEffect(cardMenuOpen) {
+        if (cardMenuOpen) { menuWasOpen = true; return@LaunchedEffect }
         if (!menuWasOpen) return@LaunchedEffect
         menuWasOpen = false
         menuReturn.requestWhenAttached()
@@ -327,6 +369,9 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
     val openedAt = remember { SystemClock.uptimeMillis() }
     LaunchedEffect(item != null, ui.playTarget != null) {
         if (item == null || ui.playTarget == null) return@LaunchedEffect
+        // back from a "More like this" title: its card again (the page and row kept their scroll)
+        val back = similarReturnKey
+        if (back != null && ui.similar.any { it.key == back } && similarReturn.requestWhenAttached(frames = 20)) return@LaunchedEffect
         // the user already moved on this page: leave their focus alone
         if (NavInput.lastUserMoveAt > openedAt) return@LaunchedEffect
         primaryFocus.requestWhenAttached(until = { pageHasFocus })
@@ -675,6 +720,48 @@ private fun Cast(item: MediaItem, people: List<Person>, modifier: Modifier) {
             contentPadding = PaddingValues(start = Grid.EdgeX, end = Grid.EdgeX, top = 10.dp, bottom = 6.dp),
         ) {
             items(people, key = { "${it.name}|${it.role}|${it.kind}" }) { p -> PersonTile(item, p) }
+        }
+    }
+}
+
+/**
+ * "More like this": the servers' similar titles as Home's poster cards (portrait, or landscape
+ * with Settings → Display → Card artwork), merged across servers (stacked source marks). OK
+ * opens the title's Details; hold OK opens the card menu.
+ */
+@Composable
+private fun Similar(
+    titles: List<MergedTitle>,
+    /** The card opened last (back on this page: focus returns to it) and its requester. */
+    returnKey: String?,
+    returnReq: FocusRequester,
+    /** The card the menu was opened on, and the requester that brings focus back to it. */
+    menuFromKey: String?,
+    menuReturn: FocusRequester,
+    onOpen: (MergedTitle) -> Unit,
+    onLongPress: (MergedTitle) -> Unit,
+    modifier: Modifier,
+) {
+    val style = if (LocalAppSettings.current.display.cardArt == CardArt.LANDSCAPE) CardStyle.LANDSCAPE else CardStyle.PORTRAIT
+    val h = cardHeight(style, cardScale())
+    Column(modifier) {
+        SectionLabel("More like this")
+        LazyRow(
+            Modifier.fillMaxWidth().focusGroup(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            // room above / below for the focused card's 1.1× zoom
+            contentPadding = PaddingValues(start = Grid.EdgeX, end = Grid.EdgeX, top = 14.dp, bottom = 16.dp),
+        ) {
+            items(titles, key = { it.key }) { t ->
+                PosterCard(
+                    item = t.primary, style = style, height = h,
+                    alsoOn = t.alsoOnKinds, watchedOn = t.watchedOn,
+                    modifier = (if (t.key == returnKey) Modifier.focusRequester(returnReq) else Modifier)
+                        .then(if (t.key == menuFromKey) Modifier.focusRequester(menuReturn) else Modifier),
+                    onClick = { onOpen(t) },
+                    onLongPress = { onLongPress(t) },
+                )
+            }
         }
     }
 }

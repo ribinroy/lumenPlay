@@ -245,6 +245,19 @@ class JellyfinClient(
     ) { JellyfinParser.items(it, session.server).items }
 
     /**
+     * GET /Items/{id}/Similar → the server's "more like this" for a movie / show. Jellyfin and
+     * Emby share the path and take the user as `UserId` (so played state comes back). Read-only.
+     */
+    suspend fun similar(session: JellyfinSession, itemId: String, limit: Int = 24): Result<List<MediaItem>> = get(
+        url(session, "Items/$itemId/Similar") {
+            addQueryParameter("UserId", session.userId)
+            addQueryParameter("Limit", limit.coerceIn(1, 100).toString())
+            addQueryParameter("Fields", FIELDS)
+        },
+        session.token,
+    ) { JellyfinParser.items(it, session.server).items }
+
+    /**
      * Movies / series carrying any of the provider ids of [idSets] — one request for a whole
      * Watchlist (callers match the results back per title).
      */
