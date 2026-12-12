@@ -1,6 +1,6 @@
 /**
  * Home's backdrop, as on Android (home/HomeBackdrop.kt): the focused title's landscape fanart in
- * the top right of Home, behind the details block, at 50 % and faded to nothing towards the text
+ * the top right of Home, behind the details block, at 30 % and faded to nothing towards the text
  * (left) and the rows (bottom) by two CSS gradient masks (styles.css `.home-bd`; no blur — the
  * LG's Chrome 79 GPU pays for every filter).
  *

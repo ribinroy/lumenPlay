@@ -265,9 +265,9 @@ html.lite .title-logo { filter: none; }
 .details-content.empty .hero-meta { margin-top: 16px; }
 
 /* Home backdrop (home/HomeBackdrop.kt, screens/homeBackdrop.ts): the focused title's fanart, top
-   right, at 50 %, faded out towards the details text (left) and the rows (bottom) by two masks
+   right, at 30 %, faded out towards the details text (left) and the rows (bottom) by two masks
    (the same stops as Android's). Opacity + gradients only: no blur on the TVs' GPUs. */
-.home-bd { position: absolute; right: 0; top: 0; width: 1280px; height: 720px; z-index: 1; pointer-events: none; opacity: .5;
+.home-bd { position: absolute; right: 0; top: 0; width: 1280px; height: 720px; z-index: 1; pointer-events: none; opacity: .3;
   -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, .06) 18%, rgba(0, 0, 0, .32) 38%, rgba(0, 0, 0, .75) 58%, #000 75%),
     linear-gradient(180deg, rgba(0, 0, 0, .7) 0, #000 14%, #000 42%, rgba(0, 0, 0, .62) 62%, rgba(0, 0, 0, .22) 80%, rgba(0, 0, 0, 0) 100%);
   -webkit-mask-composite: source-in; }

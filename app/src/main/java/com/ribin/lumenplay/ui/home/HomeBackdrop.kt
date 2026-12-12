@@ -46,7 +46,7 @@ import kotlin.math.roundToInt
 
 /*
  * Home's backdrop: the focused title's landscape fanart in the top-right of Home, behind the
- * details block, at ~50 % and faded to nothing towards the text (left) and the rows (bottom).
+ * details block, at ~30 % and faded to nothing towards the text (left) and the rows (bottom).
  * The web app draws the same (tv/web/src/screens/homeBackdrop.ts): same box, stops, timings.
  *
  *  - Settles first: a focus move waits [DEBOUNCE_MS] before loading; a newer move cancels the
@@ -72,7 +72,7 @@ private const val REQ_W = 1280
 private const val REQ_H = 720
 
 /** Overall opacity of the art (the masks fade it further towards the text and the rows). */
-internal const val BACKDROP_ALPHA = 0.5f
+internal const val BACKDROP_ALPHA = 0.3f
 internal const val DEBOUNCE_MS = 200L
 internal const val STALE_MS = 600L
 private const val FADE_IN_MS = 360
