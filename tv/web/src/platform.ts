@@ -25,7 +25,9 @@ export const platform: Platform = detectPlatform();
 
 export type Action =
   | "left" | "right" | "up" | "down" | "ok" | "back"
-  | "play" | "pause" | "playpause" | "stop" | "ff" | "rw" | "next";
+  | "play" | "pause" | "playpause" | "stop" | "ff" | "rw" | "next"
+  /** Computer keyboard in the browser player only (see [playerKeyAction]). */
+  | "mute" | "fullscreen";
 
 /** Key codes: arrows / OK are standard; Back and media keys differ per TV. */
 export const KEY = {
@@ -56,6 +58,39 @@ export function actionOf(keyCode: number, typing = false): Action | null {
     default: return null;
   }
 }
+
+/** Letter keys of a computer keyboard (key codes). */
+export const KB = { SPACE: 32, J: 74, K: 75, L: 76, M: 77, F: 70, N: 78 } as const;
+
+/**
+ * The browser player's keyboard shortcuts (a computer keyboard, YouTube-style), or null when the
+ * key is not one. Only while a video plays, never in a text field or with Ctrl / Cmd / Alt (the
+ * browser's own shortcuts):
+ *   Space / K  play / pause       J / L      back / forward one seek step (hold: glide)
+ *   M          mute               F          full screen
+ *   Shift+N    next episode
+ * ← / → keep their remote meaning; on a computer they seek too (player.ts, [desktopKeys]).
+ */
+export function playerKeyAction(keyCode: number, mods: { shift?: boolean; ctrl?: boolean; meta?: boolean; alt?: boolean } = {}): Action | null {
+  if (mods.ctrl || mods.meta || mods.alt) return null;
+  switch (keyCode) {
+    case KB.SPACE: case KB.K: return "playpause";
+    case KB.J: return "rw";
+    case KB.L: return "ff";
+    case KB.M: return "mute";
+    case KB.F: return "fullscreen";
+    case KB.N: return mods.shift ? "next" : null;
+    default: return null;
+  }
+}
+
+/**
+ * A computer with a keyboard (the browser build on a desktop, not a phone or a TV): in the player
+ * ← / → seek even with the controls up, until ↑ / ↓ move into the controls. Off on TVs, where the
+ * arrows walk the controls as on Android.
+ */
+export let desktopKeys = false;
+export function setDesktopKeys(on: boolean): void { desktopKeys = on; }
 
 /** Tizen only delivers media keys the app registered (arrows / Enter / Back come for free). */
 export function registerMediaKeys(): void {

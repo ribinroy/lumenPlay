@@ -194,7 +194,11 @@ release notes: RELEASING.md → "Browser version"). Open it, connect your own se
 
 - **What works:** everything above — first run (Plex PIN, Jellyfin Quick Connect, Emby
   password), Home, Movies / Shows, Search, Details, Settings, the screensaver and the player.
-  Keyboard (arrows, Enter, Esc / Backspace) and mouse both drive it. Files the browser can't
+  Keyboard (arrows, Enter, Esc / Backspace) and mouse both drive it. In the player, YouTube-style
+  keys too (`platform.ts` `playerKeyAction`): Space / K play / pause, ← / → or J / L seek (hold
+  to glide; ← / → seek even with the controls up until ↑ / ↓ move into them), M mute, F full
+  screen, Shift+N next episode. Ignored with Ctrl / Cmd / Alt (the browser's own shortcuts).
+  Android takes Space / K, J / L and Shift+N from a hardware keyboard as well. Files the browser can't
   open fall back to the server's HLS transcode; browsers without built-in HLS (Firefox, older
   Chrome) play it through **hls.js**, loaded only then. Safari and newer Chrome play HLS
   natively; codecs follow the browser (Jellyfin is asked for HEVC / Dolby audio only where MSE

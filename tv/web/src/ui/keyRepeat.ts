@@ -29,3 +29,12 @@ export class KeyRepeat {
 }
 
 export const keyRepeat = new KeyRepeat();
+
+/**
+ * Keys whose hold matters (seek glide, scrolling, long-press OK): for these a keydown with no
+ * key-up since counts as a repeat. Every other key (Back above all) is a repeat only when the
+ * TV says so (`e.repeat`): webOS sends no key-up for Back, so two quick Backs looked like one
+ * held Back and the second never left the player.
+ */
+const HOLDABLE = ["left", "right", "up", "down", "ok", "ff", "rw"];
+export function holdable(action: string): boolean { return HOLDABLE.indexOf(action) >= 0; }
