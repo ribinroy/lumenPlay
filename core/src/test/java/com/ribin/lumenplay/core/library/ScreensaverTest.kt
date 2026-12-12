@@ -120,4 +120,9 @@ class ScreensaverTest {
         for (m in listOf(a, b)) assertEquals(listOf(0f, 0f, 0f, 0f), listOf(m.fromX, m.fromY, m.toX, m.toY))
         assertEquals(a, KenBurns.gentle(2))
     }
+
+    @Test fun captionRisesOnlyAfterTheBackdropHasFadedIn() {
+        assertEquals(2_000L, ScreensaverTiming.CAPTION_IN_MS)
+        assertTrue(ScreensaverTiming.CAPTION_IN_MS > ScreensaverTiming.CROSSFADE_MS)
+    }
 }

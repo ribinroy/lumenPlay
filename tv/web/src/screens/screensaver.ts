@@ -26,7 +26,8 @@ import { currentWeather, placeLabel, type Reading, type Sky } from "../weather";
 
 export const SLIDE_MS = 12_000;
 export const CROSSFADE_MS = 1_800;
-const CAPTION_OUT_MS = 400;
+/** A slide's title / logo rises in this long after the slide starts: its backdrop fully faded in and zooming (core ScreensaverTiming.CAPTION_IN_MS). */
+export const CAPTION_IN_MS = CROSSFADE_MS + 200;
 export const MAX_SLIDES = 30;
 const TOP_UP_BELOW = 8;
 /** [gentleZoom]'s largest scale (core KenBurns.GENTLE_MAX). */
@@ -172,8 +173,8 @@ function showScreensaver(app: App, host: HTMLElement, rowsCache: () => Promise<R
     // the zoom runs for the slide's whole time on screen, cross-fades included
     img.style.transition = `transform ${SLIDE_MS + 2 * CROSSFADE_MS}ms linear`;
     img.style.transform = `scale(${zoom.to})`;
-    // a slide with a logo: nothing of the caption until the logo has loaded and decoded, then
-    // logo + line together (a failed logo shows the name)
+    // the logo loads alongside the backdrop; nothing of the caption shows until it has loaded and
+    // decoded (a failed logo shows the name) AND the backdrop has fully faded in and is zooming
     let fill: Promise<void> = Promise.resolve();
     const fillWith = (l: LoadedLogo | null): void => {
       let title: HTMLElement;
@@ -194,7 +195,7 @@ function showScreensaver(app: App, host: HTMLElement, rowsCache: () => Promise<R
     void fill.then(() => {
       if (!alive) return;
       void caption.offsetWidth;
-      later(() => caption.classList.add("in"), Math.max(0, CAPTION_OUT_MS + 250 - (Date.now() - shownAt)));
+      later(() => caption.classList.add("in"), Math.max(0, CAPTION_IN_MS - (Date.now() - shownAt)));
     });
     layers.push({ el: layer, caption });
     // the previous slide is covered once the cross-fade ends: drop it (and its image)

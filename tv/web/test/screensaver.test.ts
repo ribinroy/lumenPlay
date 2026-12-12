@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { idleMs, IdleTimer } from "../src/idle";
 import type { Row } from "../src/library";
 import type { MediaItem } from "../src/model";
-import { buildPlaylist, GENTLE_MAX, gentleZoom } from "../src/screens/screensaver";
+import { buildPlaylist, CAPTION_IN_MS, CROSSFADE_MS, GENTLE_MAX, gentleZoom } from "../src/screens/screensaver";
 import { condition, parseCurrent, parseLocation, placeLabel, sky } from "../src/weather";
 
 function item(id: string, extra: Partial<MediaItem> = {}): MediaItem {
@@ -86,5 +86,12 @@ describe("screensaver backdrop zoom (core KenBurns.gentle)", () => {
     expect(gentleZoom(1)).toEqual({ from: GENTLE_MAX, to: 1 });
     expect(gentleZoom(2)).toEqual(gentleZoom(0));
     expect(GENTLE_MAX).toBe(1.06);
+  });
+});
+
+describe("screensaver caption timing (core ScreensaverTiming.CAPTION_IN_MS)", () => {
+  it("the title rises only after the backdrop's cross-fade has finished", () => {
+    expect(CAPTION_IN_MS).toBe(2000);
+    expect(CAPTION_IN_MS).toBeGreaterThan(CROSSFADE_MS);
   });
 });

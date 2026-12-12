@@ -299,7 +299,8 @@ private fun CornerShade() {
 
 /**
  * The title alone, bottom-left (no line under it). When the next slide starts, this caption fades
- * out first ([out], CAPTION_OUT_MS); the new slide's caption then rises 14 dp and fades in, so two
+ * out first ([out], CAPTION_OUT_MS); the new slide's caption rises 14 dp and fades in only once the
+ * backdrop has fully faded in and is zooming ([ScreensaverTiming.CAPTION_IN_MS]), so two
  * titles never overlap. Draw-phase only, so the Ken Burns pan
  * underneath isn't disturbed. Lightweight mode: no rise, just the fades.
  *
@@ -315,16 +316,16 @@ private fun BoxScope.Caption(slide: ScreensaverSlide, logo: Deferred<LoadedLogo?
     // already decoded (prefetched): known at once
     var ready by remember { mutableStateOf(logo == null || logo.isCompleted) }
     var image by remember { mutableStateOf(if (logo != null && logo.isCompleted) runCatching { logo.getCompleted() }.getOrNull() else null) }
-    val title = remember { Animatable(if (light && ready) 1f else 0f) }
+    val title = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         val started = SystemClock.uptimeMillis()
         if (!ready && logo != null) {
             image = runCatching { logo.await() }.getOrNull()
             ready = true
         }
+        // the backdrop first: fully faded in and zooming, then the title (the logo loaded meanwhile)
+        delay((ScreensaverTiming.CAPTION_IN_MS - (SystemClock.uptimeMillis() - started)).coerceAtLeast(0L))
         if (light) { title.snapTo(1f); return@LaunchedEffect }
-        // after the previous caption has faded out (CAPTION_OUT_MS) — never two titles at once
-        delay((CAPTION_OUT_MS + 250L - (SystemClock.uptimeMillis() - started)).coerceAtLeast(0L))
         title.animateTo(1f, tween(800, easing = Motion.EaseOut))
     }
     if (!ready) return

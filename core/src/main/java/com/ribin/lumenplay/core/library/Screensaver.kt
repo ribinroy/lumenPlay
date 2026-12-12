@@ -120,6 +120,11 @@ object ScreensaverTiming {
     /** Each slide is on screen this long (the cross-fade overlaps the next one). */
     const val SLIDE_MS = 12_000L
     const val CROSSFADE_MS = 1_800L
+    /**
+     * A slide's title / logo rises in this long after the slide starts: once its backdrop has
+     * fully faded in and is zooming (the logo loads meanwhile; a slow logo comes in when ready).
+     */
+    const val CAPTION_IN_MS = CROSSFADE_MS + 200L
 
     /**
      * Idle time before the screensaver, or null when it is off. [debugSeconds] > 0 (a
