@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.ui.nav
 
+import com.ribin.lumenplay.core.library.ServerMarks
+import com.ribin.lumenplay.ui.components.LocalServerMarks
 import com.ribin.lumenplay.ui.components.SilentNavSound
 import com.ribin.lumenplay.ui.components.rememberFavoritesUi
 import com.ribin.lumenplay.ui.components.LocalFavorites
@@ -141,7 +143,10 @@ fun LumenPlayRoot(graph: AppGraph) {
         switchFocus.requestWhenAttached(frames = 6)
     }
 
+    // per-title server marks only with 2+ servers connected (one: every title is evidently from it)
+    val serverMarks = ServerMarks.visible(servers?.configs?.map { it.kind }.orEmpty())
     CompositionLocalProvider(
+        LocalServerMarks provides serverMarks,
         LocalArtwork provides resolver,
         LocalNavSound provides sound,
         LocalLightweight provides lightweight,

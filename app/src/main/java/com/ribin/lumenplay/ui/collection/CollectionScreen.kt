@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.collection
 
+import com.ribin.lumenplay.ui.components.LocalServerMarks
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -111,7 +112,7 @@ fun CollectionScreen(vm: CollectionViewModel, onOpenDetails: (MergedTitle) -> Un
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RowHeading(collection?.primary?.title.orEmpty(), collectionSubtitle(ui), active = true)
-                collection?.versions?.map { it.server.kind }?.distinct()?.forEach {
+                if (LocalServerMarks.current) collection?.versions?.map { it.server.kind }?.distinct()?.forEach {
                     ServerMark(it, Modifier.padding(start = 6.dp), size = 9.dp)
                 }
             }

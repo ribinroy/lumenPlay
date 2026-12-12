@@ -22,8 +22,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.ribin.lumenplay.core.library.ServerMarks
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
@@ -84,9 +86,18 @@ fun ServerMark(kind: ServerKind, modifier: Modifier = Modifier, size: Dp = 10.dp
     )
 }
 
+/**
+ * Whether per-title server marks / names show at all ([ServerMarks.visible]: two or more servers
+ * connected). With one server every title is evidently from it, so cards, details, the player
+ * and "Watched on …" show none. Provided by the roots from the server store; not for pickers,
+ * sign-in, settings or the header's account avatars (those always name the server).
+ */
+val LocalServerMarks = staticCompositionLocalOf { true }
+
 /** Tiny source badge (13 dp, dark glass tile with the server mark) — top-right of a card. */
 @Composable
 fun SourceBadge(kind: ServerKind, modifier: Modifier = Modifier, size: Dp = 13.dp) {
+    if (!LocalServerMarks.current) return
     val shape = RoundedCornerShape(size * 0.3f)
     Box(
         modifier.size(size).background(Color(0xB8080A10), shape).border(0.5.dp, Color(0x2EFFFFFF), shape),
@@ -102,6 +113,7 @@ fun SourceBadge(kind: ServerKind, modifier: Modifier = Modifier, size: Dp = 13.d
  */
 @Composable
 fun SourceBadges(primary: ServerKind, others: List<ServerKind>, modifier: Modifier = Modifier, size: Dp = 13.dp) {
+    if (!LocalServerMarks.current) return
     val kinds = (others + primary).distinct().sortedBy { it.name }
     if (kinds.size == 1) { SourceBadge(primary, modifier, size); return }
     val step = size * 0.72f
@@ -145,7 +157,8 @@ fun WatchedBadge(
         return
     }
     if (!watched) return
-    val kinds = watchedOn.distinct().sortedBy { it.name }
+    // one server: just the tick (where it was watched is evident)
+    val kinds = if (LocalServerMarks.current) watchedOn.distinct().sortedBy { it.name } else emptyList()
     val mark = size * 0.5f
     val gap = size * 0.12f
     val width = if (kinds.size <= 1) size else maxOf(size, mark * kinds.size + gap * (kinds.size - 1) + size * 0.4f)

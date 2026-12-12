@@ -9,6 +9,7 @@
  * so the remote and the Magic Remote both work. [menuOptions] — which entries a card gets — is
  * pure and unit-tested.
  */
+import { serverMarks } from "../serverMarks";
 import type { App } from "../app";
 import { onAServer } from "../library";
 import { asWatched, type MediaItem } from "../model";
@@ -105,7 +106,7 @@ export function cardMenu(host: HTMLElement, item: MediaItem, options: MenuOption
   const rows: HTMLElement[] = [];
   const ids = new Map<HTMLElement, MenuId>();
   const head = h("div", { class: "cmenu-head" },
-    h("span", { class: "cmenu-badge" }, serverGlyph(item.kind, "cmenu-glyph")),
+    serverMarks() ? h("span", { class: "cmenu-badge" }, serverGlyph(item.kind, "cmenu-glyph")) : null,
     h("div", { class: "cmenu-titles" },
       h("b", { text: cardTitle(item) }),
       sub(item, true) ? h("span", { text: sub(item, true) }) : null));

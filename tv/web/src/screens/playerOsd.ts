@@ -4,6 +4,7 @@
  * scrubber, times, audio / subtitle / sleep chips, transport (−10 · play / pause · +30) and the
  * tech line (server mark · method · video). Only builds and paints: the player screen decides what it shows.
  */
+import { serverMarks } from "../serverMarks";
 import type { Chapter } from "../chapters";
 import type { PlayMethod } from "../api/server";
 import { formatClock, type MediaItem } from "../model";
@@ -109,7 +110,8 @@ export function playerOsd(item: MediaItem, seekBackS: number, seekFwdS: number) 
       techFor = key;
       while (tech.firstChild) tech.removeChild(tech.firstChild);
       const m = item.media;
-      tech.append(serverGlyph(item.kind, "osd-tech-mark"),
+      if (serverMarks()) tech.append(serverGlyph(item.kind, "osd-tech-mark")); // one server: no mark
+      tech.append(
         h("b", { class: method === "DirectPlay" ? "m-direct" : "m-transcode", text: method === "DirectPlay" ? "Direct Play" : "Transcode" }),
         ...[[m?.resolution, m?.videoCodec].filter(Boolean).join(" ") || null, m?.hdr ?? null].filter((x): x is string => !!x).map((x) => h("span", { text: ` · ${x}` })));
       // Settings → Playback info overlay

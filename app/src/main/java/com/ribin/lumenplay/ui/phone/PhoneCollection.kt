@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.ui.components.LocalServerMarks
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -126,7 +127,7 @@ private fun Head(ui: CollectionUiState, onTint: (Color) -> Unit) {
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Txt("COLLECTION", PT.Source)
-            c.versions.map { it.server.kind }.distinct().forEach { ServerMark(it, size = 12.dp) }
+            if (LocalServerMarks.current) c.versions.map { it.server.kind }.distinct().forEach { ServerMark(it, size = 12.dp) }
         }
         Txt(i.title, PT.H1, Modifier.padding(top = 6.dp), maxLines = 3)
         collectionSubtitle(ui)?.let { Txt(it, PT.HeroMeta, Modifier.padding(top = 4.dp)) }

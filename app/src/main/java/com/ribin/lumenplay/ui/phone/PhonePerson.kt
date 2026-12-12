@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.ui.components.LocalServerMarks
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -166,7 +167,7 @@ private fun Head(ui: PersonUiState) {
             Column(Modifier.padding(start = 16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Txt(roleLabel(ref), PT.Source)
-                    (page?.servers ?: listOfNotNull(ref?.server)).map { it.kind }.distinct().forEach { ServerMark(it, size = 12.dp) }
+                    if (LocalServerMarks.current) (page?.servers ?: listOfNotNull(ref?.server)).map { it.kind }.distinct().forEach { ServerMark(it, size = 12.dp) }
                 }
                 Txt(ui.name, PT.H2, Modifier.padding(top = 6.dp), maxLines = 3)
             }

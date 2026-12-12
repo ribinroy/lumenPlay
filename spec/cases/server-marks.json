@@ -1,0 +1,13 @@
+{
+  "topic": "server-marks",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/library/ServerMarks.kt (ServerMarks.visible)",
+  "about": "Per-title server marks and names (card corner marks, the details meta marks, the logo badge and source line, the player tech-line mark, \"Watched on …\", person / collection marks, library filter chip marks) show only when two or more servers are connected for the profile. With one, every title is evidently from it. Server pickers, version chips, sign-in, settings, delete / identify sheets and the header's account avatars are not affected.",
+  "visible": [
+    {"name": "none", "servers": [], "expect": false},
+    {"name": "jellyfin only", "servers": ["jellyfin"], "expect": false},
+    {"name": "plex only", "servers": ["plex"], "expect": false},
+    {"name": "plex + jellyfin", "servers": ["plex", "jellyfin"], "expect": true},
+    {"name": "all three", "servers": ["plex", "jellyfin", "emby"], "expect": true},
+    {"name": "duplicate kind counts once", "servers": ["jellyfin", "jellyfin"], "expect": false}
+  ]
+}

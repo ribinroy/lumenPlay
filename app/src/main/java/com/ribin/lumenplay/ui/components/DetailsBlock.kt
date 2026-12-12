@@ -241,11 +241,13 @@ private fun DetailsContent(p: PreparedDetails, active: Boolean) {
         TitleOrLogo(
             versions = p.title.versions, name = p.heroName, maxWidth = BLOCK_W, lineHeight = headH,
             active = active, heightFactor = TitleLogo.HOME_HEIGHT_FACTOR, topAligned = true,
-            badge = { LogoServerBadge(item.server.kind, p.alsoOn?.first) },
+            badge = if (LocalServerMarks.current) ({ LogoServerBadge(item.server.kind, p.alsoOn?.first) }) else null,
         ) {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Laid(p.source)
+                    // one server: no "JELLYFIN" source label (the line keeps its height)
+                    if (LocalServerMarks.current) Laid(p.source)
+                    else if (p.chips.isEmpty()) Spacer(Modifier.height(with(LocalDensity.current) { p.source.size.height.toDp() }))
                     p.chips.forEach { c ->
                         Box(
                             Modifier.height(16.dp).border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp),

@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.person
 
+import com.ribin.lumenplay.ui.components.LocalServerMarks
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -162,7 +163,7 @@ private fun PersonBlock(ui: PersonUiState, modifier: Modifier) {
         Column(Modifier.padding(start = 22.dp).width(600.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Txt(roleLabel(ref), LumenType.Source)
-                (page?.servers ?: listOfNotNull(ref?.server)).map { it.kind }.distinct().forEach {
+                if (LocalServerMarks.current) (page?.servers ?: listOfNotNull(ref?.server)).map { it.kind }.distinct().forEach {
                     ServerMark(it, Modifier.padding(start = 6.dp), size = 9.dp)
                 }
             }

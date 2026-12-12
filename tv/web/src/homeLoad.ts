@@ -9,6 +9,7 @@
  * [HomeSource] is one server, shaped for Home (GETs only): adapters for
  * the Plex and Jellyfin / Emby APIs here, the demo servers in demoHome.ts.
  */
+import { serverMarksVisible } from "./serverMarks";
 import { JellyfinApi, type NextUpOptions } from "./api/jellyfin";
 import type { PlexApi } from "./api/plex";
 import type { App } from "./app";
@@ -67,7 +68,9 @@ export async function loadHome(sources: HomeSource[], keys: string[], opts: Load
   const watching = wantWatching ? Promise.all(sources.map((s) => s.watching(opts.nextUp).catch(() => ({ cw: [], next: [] } as Watching)))) : null;
   const needLibs = keys.some((k) => k !== K.CONTINUE && k !== K.UP_NEXT && k !== K.RECENT && k !== K.FAVOURITES && k !== K.WATCHLIST);
   const libs = needLibs ? librariesOf(sources) : Promise.resolve({ live: sources, libraries: [] as Library[] });
-  const labels = sources.map((s) => KIND_LABEL[s.kind]).filter((l, i, a) => a.indexOf(l) === i);
+  // one server connected: no "Jellyfin" row subtitles (every title is evidently from it; ServerMarks)
+  const named = serverMarksVisible(sources.map((s) => s.kind));
+  const labels = named ? sources.map((s) => KIND_LABEL[s.kind]).filter((l, i, a) => a.indexOf(l) === i) : [];
 
   const cwOf = (w: Watching[]) => mergeContinue(w.map((x) => x.cw));
   async function perLive<T>(f: (s: HomeSource, libraries: Library[]) => Promise<T[]>): Promise<T[][]> {
@@ -93,14 +96,14 @@ export async function loadHome(sources: HomeSource[], keys: string[], opts: Load
         const kinds: ServerKind[] = [];
         for (const t of items) for (const v of t.versions ?? [t]) if (kinds.indexOf(v.kind) < 0) kinds.push(v.kind);
         // only the servers that actually have collections
-        return row(key, "Collections", kinds.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).map((k) => KIND_LABEL[k]).join(" + ") || undefined, items);
+        return row(key, "Collections", named ? kinds.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).map((k) => KIND_LABEL[k]).join(" + ") || undefined : undefined, items);
       }
       case K.FAVOURITES: {
         const items = mergeInOrder(interleave(await Promise.all(sources.map((s) => s.favourites().catch(() => [])))));
         const kinds: ServerKind[] = [];
         for (const t of items) for (const v of t.versions ?? [t]) if (kinds.indexOf(v.kind) < 0) kinds.push(v.kind);
         // the servers the favorites come from
-        return row(key, "Favorites", kinds.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).map((k) => KIND_LABEL[k]).join(" + ") || undefined, items);
+        return row(key, "Favorites", named ? kinds.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).map((k) => KIND_LABEL[k]).join(" + ") || undefined : undefined, items);
       }
       case K.WATCHLIST: {
         const entries: WatchlistEntry[] = [];

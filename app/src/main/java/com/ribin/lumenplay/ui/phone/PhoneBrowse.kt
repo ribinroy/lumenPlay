@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.ui.components.LocalServerMarks
 import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -229,7 +230,7 @@ fun FilterPill(label: String, selected: Boolean = false, mark: ServerKind? = nul
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        if (mark != null) ServerMark(mark, size = 12.dp)
+        if (mark != null && LocalServerMarks.current) ServerMark(mark, size = 12.dp)
         val fg = if (selected) Color.White else Color(0xC7EEF1F6)
         val base = LumenType.style(TvScale.sp(10.5f), FontWeight.SemiBold, fg, letterSpacing = TvScale.sp(0.1f))
         if (value == null) Txt(label, base)

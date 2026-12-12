@@ -10,6 +10,7 @@
  * every participating server's favorites merged, the Sort chip only (sorted here, default A–Z),
  * following the book as titles are added / removed.
  */
+import { serverMarks } from "../serverMarks";
 import { PlexApi } from "../api/plex";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
@@ -291,7 +292,7 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
   // ── chips (FilterChip): library filter · Sort · Genre ─────────────────────────────────
   function chip(label: string, key: string, run: () => void, o: { selected?: boolean; mark?: ServerKind; value?: string } = {}): HTMLElement {
     const c = h("div", { class: `fchip${o.selected ? " selected" : ""}`, "data-row": "chips" });
-    if (o.mark) c.appendChild(serverGlyph(o.mark, "fchip-mark"));
+    if (o.mark && serverMarks()) c.appendChild(serverGlyph(o.mark, "fchip-mark"));
     if (o.value == null) c.appendChild(h("span", { text: label }));
     else {
       c.appendChild(h("span", { class: "fchip-label", text: label }));
