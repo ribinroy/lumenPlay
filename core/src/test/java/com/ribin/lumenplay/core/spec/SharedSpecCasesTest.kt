@@ -216,8 +216,10 @@ class SharedSpecCasesTest {
 
     @Test fun episodeShelf() = topic("episode-shelf") { c, fail ->
         c.list("order").forEach { k ->
-            val cards = EpisodeShelf.order(items(k.a("episodes")), item(k.o("current")), k.l("limit")?.toInt() ?: EpisodeShelf.MAX_CARDS)
+            val row = EpisodeShelf.order(items(k.a("episodes")), item(k.o("current")), k.l("limit")?.toInt() ?: EpisodeShelf.MAX_CARDS)
+            val cards = row.cards
             check(fail, "order/${k.s("name")}", k["expect"], JsonArray(cards.map { JsonPrimitive(it.id) }))
+            check(fail, "playing/${k.s("name")}", k["playing"], JsonPrimitive(row.playing))
             check(fail, "labels/${k.s("name")}", k["labels"], JsonArray(EpisodeShelf.seasonLabels(cards).map { JsonPrimitive(it) }))
         }
     }

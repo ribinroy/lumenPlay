@@ -8,24 +8,31 @@ import com.ribin.lumenplay.core.model.MediaType
  * shows and where its season labels go. Pure; the web app's `src/episodeShelf.ts` is its port,
  * and both replay `spec/cases/episode-shelf.json`.
  *
- * The row starts at the playing episode and continues with the ones after it in series order
- * (season, then episode number), across season ends. Specials (season 0) stay out — Up Next
- * never reaches them either — unless a special is what's playing: then the specials after it
- * come first, then season 1 on.
+ * The row is the show's episodes in series order (season, then episode number), across seasons,
+ * with the playing one where it falls ([Cards.playing]: highlighted, focused on open). Specials
+ * (season 0) stay out — Up Next never reaches them either — unless a special is what's playing:
+ * then they're in too (season 0 sorts first). A long show keeps a window around the playing one:
+ * up to [MAX_BEFORE] before it, the rest after, [MAX_CARDS] in all.
  */
 object EpisodeShelf {
     /** At most this many cards (the playing one included): a long-running show stays light. */
     const val MAX_CARDS = 50
 
+    /** At most this many cards before the playing one (the rest of the window comes after it). */
+    const val MAX_BEFORE = 15
+
     const val SPECIALS = 0
 
+    /** The row: [cards] in series order, [playing] = the playing episode's index in it. */
+    data class Cards(val cards: List<MediaItem>, val playing: Int)
+
     /**
-     * [current] (as given: the player's own item, e.g. with its live position) followed by the
-     * episodes after it from [episodes] (any order, any server listing: seasons and duplicates
-     * are dropped). Found by id, else by its season + episode number; not found at all, the
-     * episodes numbered after it follow.
+     * The show's episodes from [episodes] (any order, any server listing: seasons and duplicates
+     * are dropped) with [current] (as given: the player's own item, e.g. with its live position)
+     * in its place. Found by id, else by its season + episode number; not found, it goes in where
+     * its numbers put it (without numbers: alone). At most [limit] cards around it.
      */
-    fun order(episodes: List<MediaItem>, current: MediaItem, limit: Int = MAX_CARDS): List<MediaItem> {
+    fun order(episodes: List<MediaItem>, current: MediaItem, limit: Int = MAX_CARDS): Cards {
         val withSpecials = current.seasonNumber == SPECIALS
         val seen = HashSet<String>()
         val eps = episodes
@@ -35,8 +42,24 @@ object EpisodeShelf {
         if (at < 0 && current.seasonNumber != null && current.episodeNumber != null) {
             at = eps.indexOfFirst { it.seasonNumber == current.seasonNumber && it.episodeNumber == current.episodeNumber }
         }
-        val following = if (at >= 0) eps.drop(at + 1) else eps.filter { after(it, current) }
-        return (listOf(current) + following).take(limit.coerceAtLeast(1))
+        val all: List<MediaItem>
+        val playing: Int
+        when {
+            at >= 0 -> { all = eps.toMutableList().also { it[at] = current }; playing = at }
+            current.seasonNumber == null || current.episodeNumber == null -> { all = listOf(current); playing = 0 }
+            else -> {
+                val ins = eps.indexOfFirst { after(it, current) }.let { if (it < 0) eps.size else it }
+                all = eps.subList(0, ins) + current + eps.subList(ins, eps.size)
+                playing = ins
+            }
+        }
+        // the window: up to MAX_BEFORE before the playing one, the rest after; near the end of
+        // the show the window slides back so it stays full
+        val n = limit.coerceAtLeast(1)
+        var from = (playing - minOf(MAX_BEFORE, n - 1)).coerceAtLeast(0)
+        val end = minOf(all.size, from + n)
+        from = (end - n).coerceIn(0, from)
+        return Cards(all.subList(from, end), playing - from)
     }
 
     /** Per card: its season's name where a season starts in the row (the first card too), else null. */

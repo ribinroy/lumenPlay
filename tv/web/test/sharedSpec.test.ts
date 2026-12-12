@@ -165,8 +165,10 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
   describe("episode-shelf", () => {
     const c = load("episode-shelf");
     for (const k of c.order) it(`order: ${k.name}`, () => {
-      const cards = shelfOrder(items(k.episodes), item(k.current), k.limit ?? SHELF_MAX_CARDS);
+      const row = shelfOrder(items(k.episodes), item(k.current), k.limit ?? SHELF_MAX_CARDS);
+      const cards = row.cards;
       expect(cards.map((x) => x.id)).toEqual(k.expect);
+      expect(row.playing).toBe(k.playing);
       expect(shelfSeasonLabels(cards)).toEqual(k.labels);
     });
   });

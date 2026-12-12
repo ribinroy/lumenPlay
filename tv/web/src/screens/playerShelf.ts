@@ -1,9 +1,10 @@
 /**
  * The player's episode shelf (Android ui/player/EpisodeShelf.kt at 2× the 960×540 dp canvas;
  * styles/shelf.css). While an episode plays and the OSD shows, Down from the controls row opens
- * it: the control panel rises 192 px and a row of episode cards slides up under it — the playing
- * one first ("PLAYING", focused), then the following ones in order, across seasons (a season
- * label where one starts; ordering in src/episodeShelf.ts, shared with core). ←/→ move, OK plays
+ * it: the control panel rises 192 px and a row of episode cards slides up under it — the show's
+ * episodes in order, across seasons (a season label where one starts; ordering in
+ * src/episodeShelf.ts, shared with core), opened on the playing one ("PLAYING", focused, at the
+ * row's left edge; the earlier ones to its left). ←/→ move, OK plays
  * that episode (the player reports and saves the current one first, as Up Next does), ↑ / Back
  * return to the controls. A hint under the transport says it is there; in mobile mode an
  * "Episodes" chip in the chip row is the handle and a swipe up on the controls opens it.
@@ -96,6 +97,8 @@ export function episodeShelf(host: ShelfHost): EpisodeShelf | null {
   let cards: MediaItem[] | null = null;
   let cells: HTMLElement[] = [];
   let labels: Array<string | null> = [];
+  /** The playing episode's card. */
+  let playing = 0;
   let index = 0;
   let loading: Promise<void> | null = null;
   let failed = false;
@@ -125,16 +128,18 @@ export function episodeShelf(host: ShelfHost): EpisodeShelf | null {
 
   function build(eps: MediaItem[]): void {
     const keep = cards && cards[index] ? cards[index].key : null;
-    cards = shelfOrder(eps, live(), SHELF_MAX_CARDS);
+    const row = shelfOrder(eps, live(), SHELF_MAX_CARDS);
+    cards = row.cards;
+    playing = row.playing;
     labels = shelfSeasonLabels(cards);
     while (track.firstChild) track.removeChild(track.firstChild);
     cells = cards.map((e, i) => {
-      const c = card(e, i === 0);
+      const c = card(e, i === playing);
       const cell = h("div", { class: "es-cell", "data-shelf": String(i) }, h("div", { class: "es-label", text: labels[i] ? (labels[i] as string).toUpperCase() : "" }), c);
       track.appendChild(cell);
       return cell;
     });
-    index = 0;
+    index = playing;
     if (keep) for (let i = 0; i < cards.length; i++) if (cards[i].key === keep) { index = i; break; }
     paintMsg();
     place(true);
@@ -201,11 +206,11 @@ export function episodeShelf(host: ShelfHost): EpisodeShelf | null {
 
   /** The playing card again: its progress bar has moved on since it was built. */
   function refreshPlaying(): void {
-    if (!cards || !cells[0]) return;
-    cards[0] = live();
-    const old = cells[0].lastChild as HTMLElement;
-    const c = card(cards[0], true);
-    cells[0].replaceChild(c, old);
+    if (!cards || !cells[playing]) return;
+    cards[playing] = live();
+    const old = cells[playing].lastChild as HTMLElement;
+    const c = card(cards[playing], true);
+    cells[playing].replaceChild(c, old);
   }
 
   function doOpen(): boolean {
@@ -215,8 +220,9 @@ export function episodeShelf(host: ShelfHost): EpisodeShelf | null {
     else if (cache && cache.show === showKey) build(cache.eps); // the last player's list, refreshed below
     paintMsg();
     void load();
-    index = 0;
-    if (BROWSER_BUILD && isMobile()) track.scrollLeft = 0;
+    index = playing;
+    // mobile mode: the row scrolls natively; it opens on the playing card too
+    if (BROWSER_BUILD && isMobile()) track.scrollLeft = cells[playing] && cells[0] ? cells[playing].offsetLeft - cells[0].offsetLeft : 0;
     place(true);
     host.changed(true);
     // the class after the player's own update (it keeps the OSD up), so CSS lifts the panel
@@ -235,7 +241,7 @@ export function episodeShelf(host: ShelfHost): EpisodeShelf | null {
 
   function choose(i: number): void {
     if (!cards || !cards[i]) return;
-    if (i === 0) { doClose(); return; } // the playing one: back to it
+    if (i === playing) { doClose(); return; } // the playing one: back to it
     const e = cards[i];
     doClose();
     host.play(e);

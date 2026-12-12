@@ -21,7 +21,7 @@ describe("Player episode shelf (demo)", () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); document.body.innerHTML = ""; });
 
-  it("Down from the controls opens it at the playing episode; ←/→ move across seasons; Up / Back return", async () => {
+  it("Down from the controls opens it at the playing episode among them all; ←/→ move across seasons; Up / Back return", async () => {
     const { app, root } = mount("northern-static:s1e7");
     await flush();
     const player = root.querySelector(".player") as HTMLElement;
@@ -30,16 +30,27 @@ describe("Player episode shelf (demo)", () => {
     app.dispatch("down", false); // play / pause is the bottom row → the shelf
     await flush();
     expect(player.classList.contains("shelf-on")).toBe(true);
-    // the playing one first, focused, tagged; the controls lose their focus look
+    // every episode, the playing one where it falls: focused, tagged; the controls lose their focus look
+    const cards = root.querySelectorAll(".eshelf .pcard");
+    expect(cardText(cards[0])).toBe("S1 · E1 · 52m");
+    const at = Array.prototype.indexOf.call(cards, focusedCard(root));
+    expect(at).toBe(6);
     expect(cardText(focusedCard(root))).toBe("S1 · E7 · 52m");
     expect(focusedCard(root)!.querySelector(".es-playing")!.textContent).toBe("PLAYING");
+    expect(root.querySelectorAll(".eshelf .es-playing").length).toBe(1);
     expect(root.querySelector(".osd .focused:not(.pcard)")).toBeNull();
     const labels = Array.prototype.map.call(root.querySelectorAll(".es-cell .es-label:not(.es-sticky)"), (l: Element) => l.textContent);
-    expect(labels.slice(0, 3)).toEqual(["SEASON 1", "", "SEASON 2"]);
+    expect(labels[0]).toBe("SEASON 1");
+    expect(labels.slice(at, at + 3)).toEqual(["", "", "SEASON 2"]);
+    // the playing card's season started off to the left: its label is pinned
+    expect(root.querySelector(".es-sticky")!.textContent).toBe("SEASON 1");
     // demo marks: S1 E8 is watched (before the Continue Watching episode S2 E4, which has progress)
-    const cards = root.querySelectorAll(".eshelf .pcard");
-    expect(cards[1].querySelector(".pc-watched")).not.toBeNull();
-    expect(cards[5].querySelector(".pc-bar")).not.toBeNull();
+    expect(cards[at + 1].querySelector(".pc-watched")).not.toBeNull();
+    expect(cards[at + 5].querySelector(".pc-bar")).not.toBeNull();
+    // Left reaches the earlier episodes
+    app.dispatch("left", false);
+    expect(cardText(focusedCard(root))).toBe("S1 · E6 · 52m");
+    app.dispatch("right", false);
     app.dispatch("right", false);
     app.dispatch("right", false);
     expect(cardText(focusedCard(root))).toBe("S2 · E1 · 52m");

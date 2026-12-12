@@ -53,18 +53,21 @@ import kotlinx.coroutines.launch
 
 /**
  * The player's episode shelf (YouTube-on-TV style): Down from the controls slides a row of the
- * show's episodes up under them — the playing one first ("PLAYING", focused), then the ones
- * after it across seasons (a season label where one starts). ←/→ move, OK plays (the current
+ * show's episodes up under them — all of them across seasons (a season label where one starts),
+ * opened on the playing one ("PLAYING", focused, at the row's left edge; the earlier ones to its
+ * left). ←/→ move, OK plays (the current
  * episode is reported and saved first, as Up Next), Up / Back return to the controls. The
  * order and labels come from core [EpisodeShelf] (the web port replays the same spec cases).
  * Same geometry as the web shelf (tv/web/src/styles/shelf.css, px = 2 × dp).
  */
 @Immutable
 data class ShelfUi(
-    /** Playing episode first, then the following ones ([EpisodeShelf.order]). */
+    /** The show's episodes in series order ([EpisodeShelf.order]). */
     val cards: List<MediaItem> = emptyList(),
     /** Season label per card ([EpisodeShelf.seasonLabels]). */
     val labels: List<String?> = emptyList(),
+    /** The playing episode's card in [cards] (highlighted, focused on open). */
+    val playing: Int = 0,
     val loading: Boolean = false,
     val failed: Boolean = false,
 )
@@ -101,8 +104,8 @@ class EpisodeShelfLoader(private val scope: CoroutineScope) {
             if (item?.key != m.key) return@launch
             _state.value = if (eps == null) ShelfUi(listOf(m), EpisodeShelf.seasonLabels(listOf(m)), failed = true)
             else {
-                val cards = EpisodeShelf.order(eps, m)
-                ShelfUi(cards, EpisodeShelf.seasonLabels(cards))
+                val row = EpisodeShelf.order(eps, m)
+                ShelfUi(row.cards, EpisodeShelf.seasonLabels(row.cards), playing = row.playing)
             }
         }
     }
@@ -126,7 +129,20 @@ object ShelfKeys {
     }
 
     /** OK on [index]: the episode to play, or null = just close (the playing one, nothing loaded). */
-    fun choose(shelf: ShelfUi?, index: Int): MediaItem? = if (index <= 0) null else shelf?.cards?.getOrNull(index)
+    fun choose(shelf: ShelfUi?, index: Int): MediaItem? =
+        if (shelf == null || index == shelf.playing) null else shelf.cards.getOrNull(index)
+
+    /** Where the shelf opens: the playing card. */
+    fun start(shelf: ShelfUi?): Int = shelf?.playing ?: 0
+
+    /**
+     * The list changed under an open shelf (it loaded while open: the playing card moved from 0 to
+     * its place): the focus [at] follows by the playing card's move, kept in the row.
+     */
+    fun follow(at: Int?, oldPlaying: Int, shelf: ShelfUi?): Int? {
+        if (at == null || shelf == null) return at
+        return (at + shelf.playing - oldPlaying).coerceIn(0, (shelf.cards.size - 1).coerceAtLeast(0))
+    }
 }
 
 /** Shelf geometry (960 × 540 canvas dp; the web uses 2 × these in px). */
@@ -174,11 +190,11 @@ private fun ShelfRow(shelf: ShelfUi, open: Boolean, index: Int, playingMs: () ->
     // left-anchored: the focused card sits where the playing one starts (snap on open, glide after)
     LaunchedEffect(index, open) {
         if (!open) return@LaunchedEffect
-        if (index == 0 || list.layoutInfo.visibleItemsInfo.isEmpty()) list.scrollToItem(index) else list.animateScrollToItem(index)
+        if (index == shelf.playing || list.layoutInfo.visibleItemsInfo.isEmpty()) list.scrollToItem(index) else list.animateScrollToItem(index)
     }
     // the playing card's bar shows where playback is now (taken when the shelf opens)
-    val playing = remember(shelf.cards.firstOrNull(), open) {
-        shelf.cards.firstOrNull()?.let { it.copy(resumePositionMs = playingMs().takeIf { p -> p > 0L } ?: it.resumePositionMs) }
+    val playing = remember(shelf.cards.getOrNull(shelf.playing), open) {
+        shelf.cards.getOrNull(shelf.playing)?.let { it.copy(resumePositionMs = playingMs().takeIf { p -> p > 0L } ?: it.resumePositionMs) }
     }
     LazyRow(
         Modifier.offset(y = 6.dp).width(912.dp).height(106.dp),
@@ -188,7 +204,7 @@ private fun ShelfRow(shelf: ShelfUi, open: Boolean, index: Int, playingMs: () ->
         horizontalArrangement = Arrangement.spacedBy(ShelfDims.GAP.dp),
     ) {
         itemsIndexed(shelf.cards, key = { _, e -> e.key }) { i, e0 ->
-            val e = if (i == 0 && playing != null) playing else e0
+            val e = if (i == shelf.playing && playing != null) playing else e0
             Column {
                 Txt(shelf.labels.getOrNull(i)?.uppercase(Locale.ROOT) ?: "", LabelStyle, Modifier.height(ShelfDims.LABEL_H.dp))
                 PosterCard(
@@ -196,7 +212,7 @@ private fun ShelfRow(shelf: ShelfUi, open: Boolean, index: Int, playingMs: () ->
                     label = e.title.ifBlank { Format.episodeCode(e) ?: "" },
                     subLabel = listOfNotNull(Format.episodeCode(e), Format.runtime(e.durationMs)).joinToString(" · "),
                     previewFocused = open && i == index,
-                    tag = if (i == 0) "PLAYING" else null,
+                    tag = if (i == shelf.playing) "PLAYING" else null,
                 )
             }
         }

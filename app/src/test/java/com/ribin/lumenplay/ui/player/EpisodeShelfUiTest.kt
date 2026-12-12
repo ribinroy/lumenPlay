@@ -34,9 +34,23 @@ class EpisodeShelfUiTest {
         assertNull(ShelfKeys.choose(shelf, 0))
         assertEquals("e1-3", ShelfKeys.choose(shelf, 1)!!.id)
         assertNull(ShelfKeys.choose(null, 1))
+        // the playing card mid-row: OK there closes, the earlier ones play
+        val mid = ShelfUi(listOf(ep(1, 1), ep(1, 2), ep(1, 3)), listOf("Season 1", null, null), playing = 1)
+        assertNull(ShelfKeys.choose(mid, 1))
+        assertEquals("e1-1", ShelfKeys.choose(mid, 0)!!.id)
+        assertEquals("e1-3", ShelfKeys.choose(mid, 2)!!.id)
     }
 
-    @Test fun `loader - no shelf for a movie, lazy load orders from the playing episode, failure retries`() {
+    @Test fun `opens on the playing card, loaded while open the focus follows it`() {
+        val loaded = ShelfUi(listOf(ep(1, 1), ep(1, 2), ep(1, 3)), listOf("Season 1", null, null), playing = 1)
+        assertEquals(1, ShelfKeys.start(loaded))
+        assertEquals(0, ShelfKeys.start(ShelfUi(listOf(ep(1, 2)))))
+        assertEquals(1, ShelfKeys.follow(0, 0, loaded)) // was on the lone playing card
+        assertEquals(2, ShelfKeys.follow(1, 0, loaded)) // kept relative to it, in the row
+        assertNull(ShelfKeys.follow(null, 0, loaded))   // closed stays closed
+    }
+
+    @Test fun `loader - no shelf for a movie, lazy load lists the whole show around the playing episode, failure retries`() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             val l = EpisodeShelfLoader(scope)
@@ -54,8 +68,9 @@ class EpisodeShelfUiTest {
             l.ensure()
             val s = l.state.value!!
             assertFalse(s.failed)
-            assertEquals(listOf("e1-2", "e1-3", "e2-1"), s.cards.map { it.id })
-            assertEquals(listOf("Season 1", null, "Season 2"), s.labels)
+            assertEquals(listOf("e1-1", "e1-2", "e1-3", "e2-1"), s.cards.map { it.id })
+            assertEquals(1, s.playing)
+            assertEquals(listOf("Season 1", null, null, "Season 2"), s.labels)
             l.ensure() // loaded: no second request
             assertEquals(2, calls)
         } finally { scope.cancel() }
