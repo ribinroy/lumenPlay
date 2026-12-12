@@ -55,7 +55,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ribin.lumenplay.ui.theme.LumenTokens
-import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import com.ribin.lumenplay.core.model.ServerKind
@@ -145,13 +144,9 @@ fun BoxScope.Osd(f: OsdFrame, shown: () -> Float, rise: () -> Float, slot: Slot?
     Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(170.dp).graphicsLayer { alpha = shown() }
         .background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color(0x8C000000))))
 
-    // title block (48, 28)
+    // title block (48, 28): no server label — the controls' tech line carries the server mark
     Column(Modifier.offset(x = 48.dp, y = 28.dp).width(560.dp).graphicsLayer { alpha = shown() }) {
-        if (f.kind != null) Row(verticalAlignment = Alignment.CenterVertically) {
-            ServerMark(f.kind, size = 9.dp)
-            Txt(f.kind.label().uppercase(Locale.ROOT), LumenType.Source, Modifier.padding(start = 6.dp))
-        }
-        Txt(f.title, LumenType.style(22.sp, FontWeight.ExtraBold, Color.White, letterSpacing = (-0.2).sp, shadow = TitleShadow), Modifier.padding(top = 5.dp))
+        Txt(f.title, LumenType.style(22.sp, FontWeight.ExtraBold, Color.White, letterSpacing = (-0.2).sp, shadow = TitleShadow))
         f.subtitle?.let { Txt(it, LumenType.style(12.sp, FontWeight.SemiBold, Color(0xC7EEF1F6), shadow = TextShadowSoft), Modifier.padding(top = 3.dp)) }
         f.stats?.let { Txt(it, LumenType.style(9.5.sp, FontWeight.Medium, LumenTokens.Colors.Label, shadow = TextShadowSoft), Modifier.padding(top = 8.dp), maxLines = 2) }
     }

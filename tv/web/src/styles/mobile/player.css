@@ -33,8 +33,6 @@ html.m .mp-fs svg { width: 22px; height: 22px; stroke-width: 2.2; }
 html.m .mp-fs-out, html.m.m-fs .mp-fs-in { display: none; }
 html.m.m-fs .mp-fs-out { display: block; }
 html.m .osd-title { left: calc(var(--m-gutter) + 52px); right: calc(var(--m-gutter) + 52px); top: calc(var(--m-safe-t) + 9px); width: auto; }
-html.m .osd-src { font-size: 10px; letter-spacing: 1.6px; }
-html.m .osd-src-mark { width: 10px; height: 10px; margin-right: 6px; }
 html.m .osd-name { margin-top: 2px; font-size: 18px; line-height: 23px; letter-spacing: -.2px; }
 html.m .osd-sub { margin-top: 0; font-size: 13px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html.m .osd-time { right: calc(var(--m-gutter) + 52px); top: calc(var(--m-safe-t) + 8px); height: 44px; }

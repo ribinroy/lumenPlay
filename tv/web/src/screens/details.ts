@@ -187,7 +187,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
     handlers.set(primary, () => play(target, resumable ? target.positionMs ?? 0 : 0));
     row.appendChild(primary);
     if (resumable) {
-      const fromStart = button("Play from start", RESTART_ICON, null, "start");
+      const fromStart = revealButton("Play from start", RESTART_ICON, "start");
       handlers.set(fromStart, () => play(target, 0));
       row.appendChild(fromStart);
     }
@@ -201,7 +201,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
     const t = merged();
     if (!canFavorite(app, t)) return;
     const on = isFavorite(t);
-    const b = iconButton(on ? "Remove from favorites" : "Add to favorites", heartSvg(on), "favorite");
+    const b = revealButton(favLabel(on), heartSvg(on), "favorite");
     b.classList.add("det-fav");
     if (on) b.classList.add("on");
     handlers.set(b, () => { void toggleFromUi(app, t, el); });
@@ -216,7 +216,9 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
     b.classList.toggle("on", on);
     const icon = b.querySelector(".btn-icon");
     if (icon) icon.innerHTML = heartSvg(on);
-    b.setAttribute("aria-label", on ? "Remove from favorites" : "Add to favorites");
+    b.setAttribute("aria-label", favLabel(on));
+    const label = b.querySelector(".btn-label");
+    if (label) label.textContent = favLabel(on);
   });
 
   // ── "⋯ More": Identify… · Refresh metadata · Unmatch (movies and shows the user may change) ──
@@ -237,7 +239,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
   }
   function addMore(row: HTMLElement): void {
     if (!canMatchTitle(app, merged()) && !deletes().length) return;
-    const more = iconButton("More", MORE_ICON, "more");
+    const more = revealButton("More", MORE_ICON, "more");
     more.classList.add("det-more");
     handlers.set(more, () => openMore());
     row.appendChild(more);
@@ -555,10 +557,16 @@ function button(text: string, icon: string, sub: string | null, role: string): H
     sub ? h("span", { class: "btn-sub", text: `· ${sub}` }) : null);
 }
 
-/** A square icon-only action (♡, ⋯): [label] is its accessible name (Android LumenButton iconOnly). */
-function iconButton(label: string, icon: string, role: string): HTMLElement {
-  return h("div", { class: "lumen-btn icon-only", "data-row": "actions", "data-role": role, role: "button", "aria-label": label }, svg(icon, "btn-icon"));
+/**
+ * Icon only (a 76 px square) until focused / hovered, then [label] slides out to the icon's right
+ * (Play from start · ♡ · ⋯; Android LumenButton reveal = true). [label] is also its accessible name.
+ */
+function revealButton(label: string, icon: string, role: string): HTMLElement {
+  return h("div", { class: "lumen-btn reveal", "data-row": "actions", "data-role": role, role: "button", "aria-label": label },
+    svg(icon, "btn-icon"), h("span", { class: "btn-label", text: label }));
 }
+
+const favLabel = (on: boolean): string => on ? "Favorited" : "Favorite";
 
 function episodeCode(item: MediaItem): string {
   if (item.season != null && item.episode != null) return `S${item.season} · E${item.episode}`;

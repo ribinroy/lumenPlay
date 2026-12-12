@@ -6,7 +6,7 @@
  */
 import type { Chapter } from "../chapters";
 import type { PlayMethod } from "../api/server";
-import { formatClock, KIND_LABEL, type MediaItem } from "../model";
+import { formatClock, type MediaItem } from "../model";
 import { h, icon, serverGlyph } from "../ui/dom";
 import { BROWSER_BUILD } from "../buildTarget";
 import { isMobile } from "../mobile/kit";
@@ -58,7 +58,7 @@ export function playerOsd(item: MediaItem, seekBackS: number, seekFwdS: number) 
   const osd = h("div", { class: "osd" },
     h("div", { class: "osd-grad-top" }), h("div", { class: "osd-grad-bottom" }),
     h("div", { class: "osd-title" },
-      h("div", { class: "osd-src" }, serverGlyph(item.kind, "osd-src-mark"), h("span", { text: KIND_LABEL[item.kind].toUpperCase() })),
+      // no server label: the controls' tech line carries the server mark (Android PlayerOsd)
       h("div", { class: "osd-name", text: item.type === "episode" ? item.seriesTitle ?? item.title : item.title }),
       subtitleLine ? h("div", { class: "osd-sub", text: subtitleLine }) : null),
     h("div", { class: "osd-time" }, clock, ends),

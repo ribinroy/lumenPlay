@@ -640,7 +640,7 @@ private fun Actions(
         // the focused primary is scaled 1.06 about its left edge: leave it room
         Spacer(Modifier.width(22.dp))
         if (resumable) {
-            LumenButton("Play from start", ButtonIcon.RESTART) { onPlay(target, 0L) }
+            LumenButton("Play from start", ButtonIcon.RESTART, reveal = true) { onPlay(target, 0L) }
             Spacer(Modifier.width(10.dp))
         }
         ui.trailerId?.let { tid ->
@@ -648,10 +648,10 @@ private fun Actions(
             Spacer(Modifier.width(10.dp))
         }
         if (favorite != null) {
-            LumenButton(if (favorite) "Remove from favorites" else "Add to favorites", if (favorite) ButtonIcon.HEART_ON else ButtonIcon.HEART, iconOnly = true, onClick = onFavorite)
+            LumenButton(if (favorite) "Favorited" else "Favorite", if (favorite) ButtonIcon.HEART_ON else ButtonIcon.HEART, reveal = true, onClick = onFavorite)
             Spacer(Modifier.width(10.dp))
         }
-        if (more != null) LumenButton("More", ButtonIcon.MORE, Modifier.focusRequester(moreFocus), iconOnly = true, onClick = more)
+        if (more != null) LumenButton("More", ButtonIcon.MORE, Modifier.focusRequester(moreFocus), reveal = true, onClick = more)
     }
 }
 

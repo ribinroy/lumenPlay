@@ -415,14 +415,10 @@ fun PlayerChrome(
             Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(Color(0xB8000000), Color.Transparent))))
             Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(190.dp).background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color(0x8C000000))))
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                // title block (TV: source mark + label, 22 sp ExtraBold title, 12 sp subtitle) with Back
+                // title block (TV: 22 sp ExtraBold title, 12 sp subtitle; the server only in the tech line) with Back
                 Row(Modifier.padding(start = 16.dp, top = 12.dp), verticalAlignment = Alignment.Top) {
                     Column(Modifier.padding(top = 2.dp).widthIn(max = 560.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            ServerMark(s.kind, size = 11.dp)
-                            Txt(s.kind.label().uppercase(), PT.Source, Modifier.padding(start = 6.dp))
-                        }
-                        Txt(s.title, LumenType.style(TvScale.sp(19f), FontWeight.ExtraBold, Color.White, letterSpacing = (-0.2).sp, shadow = TitleShadow), Modifier.padding(top = 3.dp))
+                        Txt(s.title, LumenType.style(TvScale.sp(19f), FontWeight.ExtraBold, Color.White, letterSpacing = (-0.2).sp, shadow = TitleShadow))
                         s.sub?.let { Txt(it, LumenType.style(TvScale.sp(10.5f), FontWeight.SemiBold, Color(0xC7EEF1F6), shadow = TextShadowSoft), Modifier.padding(top = 2.dp)) }
                         s.stats?.let { Txt(it, LumenType.style(TvScale.sp(9.5f), FontWeight.Medium, LumenTokens.Colors.Label, shadow = TextShadowSoft), Modifier.padding(top = 8.dp), maxLines = 2) }
                     }

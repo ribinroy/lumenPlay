@@ -1,5 +1,10 @@
 package com.ribin.lumenplay.ui.components
 
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.width
@@ -65,8 +70,11 @@ fun LumenButton(
     icon: ButtonIcon?,
     modifier: Modifier = Modifier,
     sub: String? = null,
-    /** Square button showing only [icon] ([text] stays its accessible label): Details' ♡ and ⋯. */
-    iconOnly: Boolean = false,
+    /**
+     * Icon only (a 38 dp square) until focused, then [text] slides out to the icon's right
+     * (Details' Play from start · ♡ · ⋯). [text] is the accessible label either way.
+     */
+    reveal: Boolean = false,
     onFocused: () -> Unit = {},
     onClick: () -> Unit,
 ) {
@@ -91,15 +99,23 @@ fun LumenButton(
             .onKeyEvent { keys.handle(it.nativeKeyEvent, onClick) { p -> pressed = p } }
             .focusable()
             .height(38.dp)
-            .then(if (iconOnly) Modifier.width(38.dp).semantics { contentDescription = text } else Modifier)
+            .then(if (reveal) Modifier.semantics { contentDescription = text } else Modifier)
             .background(androidx.compose.ui.graphics.lerp(LumenColors.Fill, Color.White, fill), shape)
             .border(1.dp, androidx.compose.ui.graphics.lerp(LumenColors.Border, Color.White, fill), shape)
-            .padding(horizontal = if (iconOnly) 0.dp else 18.dp),
+            // reveal: (38 − 15) / 2 each side, so the collapsed button is exactly square
+            .padding(horizontal = if (reveal) 11.5.dp else 18.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = if (iconOnly) Arrangement.Center else Arrangement.spacedBy(8.dp),
+        horizontalArrangement = if (reveal) Arrangement.Start else Arrangement.spacedBy(8.dp),
     ) {
-        if (icon != null) Canvas(Modifier.size(if (iconOnly) 15.dp else 13.dp)) { drawIcon(icon, fg) }
-        if (!iconOnly) Txt(text, LumenType.Button.copy(color = fg))
+        if (icon != null) Canvas(Modifier.size(if (reveal) 15.dp else 13.dp)) { drawIcon(icon, fg) }
+        if (!reveal) Txt(text, LumenType.Button.copy(color = fg))
+        else AnimatedVisibility(
+            visible = focused,
+            enter = expandHorizontally(tween(220, easing = Motion.EaseOut), expandFrom = Alignment.Start) + fadeIn(tween(160, delayMillis = 60)),
+            exit = shrinkHorizontally(tween(180, easing = Motion.EaseOut), shrinkTowards = Alignment.Start) + fadeOut(tween(90)),
+        ) {
+            Txt(text, LumenType.Button.copy(color = fg), Modifier.padding(start = 8.dp, end = 6.5.dp))
+        }
         if (sub != null) Txt("· $sub", LumenType.Button.copy(color = fg.copy(alpha = 0.6f), fontWeight = FontWeight.SemiBold))
     }
 }
