@@ -334,6 +334,8 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
         UpNextCard(
             next = ui.upNext.takeIf { ui.phase == PlayerPhase.PLAYING && osd.shelf == null },
             focused = (!osd.visible && !skipShown) || (osd.visible && osd.slot == Slot.UPNEXT),
+            osdVisible = osd.visible,
+            skipShown = skipShown,
         )
         NoticeToast(ui.notice, ui.noticeId)
         ReconnectingPill(ui.reconnecting && ui.phase == PlayerPhase.PLAYING)

@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -150,16 +152,24 @@ fun BoxScope.SkipButton(label: String?, armed: Boolean, osdVisible: Boolean) {
     }
 }
 
+/** The Skip pill's height (36 dp) + a 10 dp gap. */
+private const val UP_NEXT_ABOVE_SKIP = 46f
+
 private class LabelHolder(var value: String)
 private fun mutableLabel() = LabelHolder("")
 
-/** Up Next card (mock `.next`): still, "UP NEXT", episode, countdown + thin progress line. */
+/**
+ * Up Next card (mock `.next`): still, "UP NEXT", episode, countdown + thin progress line.
+ * Bottom right, in the Skip pill's corner: its bottom on the pill's (502 dp), lifted above the
+ * pill when that shows too (Up from Skip reaches it) and above the panel with the OSD up.
+ */
 @Composable
-fun BoxScope.UpNextCard(next: UpNextUi?, focused: Boolean) {
+fun BoxScope.UpNextCard(next: UpNextUi?, focused: Boolean, osdVisible: Boolean, skipShown: Boolean) {
     val slidePx = with(LocalDensity.current) { 16.dp.roundToPx() }
+    val lift by animateFloatAsState((if (osdVisible) 466f - (PANEL_TOP - 48f) else 0f) + (if (skipShown) UP_NEXT_ABOVE_SKIP else 0f), Motion.springRow(), label = "nextY")
     AnimatedVisibility(
         visible = next != null,
-        modifier = Modifier.align(Alignment.TopEnd).padding(top = 74.dp, end = 48.dp),
+        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = 38.dp).offset { IntOffset(0, -(lift * density).roundToInt()) },
         enter = fadeIn(tween(220)) + slideInHorizontally(tween(260, easing = Motion.EaseOut)) { slidePx },
         exit = fadeOut(tween(Motion.T_DIM)) + slideOutHorizontally(tween(Motion.T_UI, easing = Motion.EaseIn)) { slidePx },
     ) {
@@ -171,7 +181,7 @@ fun BoxScope.UpNextCard(next: UpNextUi?, focused: Boolean) {
         val shape = RoundedCornerShape(12.dp)
         Column(
             Modifier.width(220.dp)
-                .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(1f, 0f) }
+                .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(1f, 1f) }
                 .background(Color(0x8C0A0C12), shape)
                 .border((1f + 0.5f * rim).dp, lerp(LumenColors.Border, LumenColors.Rim, rim), shape)
                 .clip(shape),

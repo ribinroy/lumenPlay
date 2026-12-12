@@ -350,8 +350,9 @@ internal class KeyHandler(
             osd.sleepRow != null -> { osd.sleepRow = null; osd.touch() }
             osd.shelf != null -> closeShelf()
             osd.scrubMs != null -> { stopMotor(); osd.commitJob?.cancel(); osd.scrubMs = null; osd.clearPreview(); osd.touch() }
-            osd.visible && ui.phase == PlayerPhase.PLAYING -> { osd.clearPreview(); osd.visible = false }
+            // Back cancels Up Next first (even with the controls up): no auto-play into the next episode
             ui.upNext != null -> vm.dismissUpNext()
+            osd.visible && ui.phase == PlayerPhase.PLAYING -> { osd.clearPreview(); osd.visible = false }
             else -> exit()
         }
     }

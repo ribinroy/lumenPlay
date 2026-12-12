@@ -816,9 +816,10 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
           return true;
         case "back":
           if (pending !== null) { stopMotor(); pending = null; repeats = 0; if (commitTimer) clearTimeout(commitTimer); showOsd(paused()); return true; }
+          // Back cancels Up Next first, even with the OSD up: no auto-play into the next episode (Android)
+          if (upNextVisible()) { dismissUpNext(); return true; }
           // the OSD shown (playing or paused, Android): it hides; the next Back leaves
           if (shown) { dropOsd(); return true; }
-          if (upNextVisible()) { dismissUpNext(); return true; } // Back cancels Up Next before it leaves
           return false;
         default: return false;
       }
