@@ -41,7 +41,8 @@ export function optionalFor(kinds: ServerKind[]): string[] {
   const out: string[] = [];
   if (kinds.length) out.push(K.COLLECTIONS);
   if (kinds.indexOf("plex") >= 0) out.push(K.WATCHLIST);
-  if (kinds.some((k) => k !== "plex")) out.push(K.FAVOURITES);
+  // every server: Jellyfin / Emby favorites, Plex's Watchlist titles in the library
+  if (kinds.length) out.push(K.FAVOURITES);
   return out;
 }
 
@@ -152,11 +153,7 @@ export function rowInfo(key: string, kinds: ServerKind[], libraries: Library[] =
     case K.SHOWS: return info("Shows", kinds.length > 1 ? "Merged" : "All show libraries", kinds);
     case K.COLLECTIONS: return info("Collections", kinds.length > 1 ? "Collections · box sets" : "Collections", kinds);
     case K.WATCHLIST: return info("Watchlist", "Plex Watchlist", ["plex"]);
-    case K.FAVOURITES: {
-      const fav = kinds.filter((k) => k !== "plex");
-      const list: ServerKind[] = fav.length ? fav : ["jellyfin"];
-      return info("Favourites", list.map((k) => KIND_LABEL[k]).join(" + ") + " favourites", list);
-    }
+    case K.FAVOURITES: return info("Favorites", kinds.length ? kinds.map((k) => KIND_LABEL[k]).join(" + ") + " favorites" : "Your servers", kinds);
   }
   const g = genreName(key);
   if (g) return info(g, "Genre", []);

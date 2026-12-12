@@ -65,6 +65,10 @@ export interface MediaItem {
   people?: Person[];
   /** imdb / tmdb / tvdb ids (lower-case keys) — de-duplicates the same title across servers. */
   providerIds: Record<string, string>;
+  /** Plex: the agent GUID `plex://movie/…` / `plex://show/…` (maps a title to the plex.tv Watchlist). */
+  plexGuid?: string;
+  /** Jellyfin / Emby `UserData.IsFavorite` as the server sent it (favorites live in favorites.ts). */
+  favorite?: boolean;
   /** Plex: Media/Part key for direct play. */
   partKey?: string;
   /** Jellyfin / Emby: the media source to play. */

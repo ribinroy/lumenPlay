@@ -104,6 +104,35 @@ export function demoWatched(item: MediaItem): MediaItem {
   return v === undefined ? item : asWatched(item, v);
 }
 
+/**
+ * Demo favorites (the same seed as Android's demo): "glass-orchard" on both servers,
+ * "paper-lanterns" on Plex, "northern-static" (a show) and "kite-season" on Jellyfin. The ♡
+ * toggle changes this memory only.
+ */
+const FAV_SEED: Record<"plex" | "jellyfin", string[]> = {
+  plex: ["glass-orchard", "paper-lanterns"],
+  jellyfin: ["glass-orchard", "northern-static", "kite-season"],
+};
+const FAV: Partial<Record<ServerKind, MediaItem[]>> = {};
+
+/** A demo server's favorites (movies + shows), newest first. */
+export function demoFavorites(kind: ServerKind): MediaItem[] {
+  if (kind !== "plex" && kind !== "jellyfin") return [];
+  let list = FAV[kind];
+  if (!list) {
+    const d = build(kind, DEMO_NOW);
+    const all = d.movies.concat(d.shows);
+    list = FAV[kind] = FAV_SEED[kind].map((slug) => all.filter((t) => t.poster === `demo:poster/${slug}`)[0]).filter((x): x is MediaItem => !!x);
+  }
+  return list.map(demoWatched);
+}
+
+/** The ♡ toggle in demo mode: [item] (one server's copy) added to / removed from its server's favorites. */
+export function demoSetFavorite(item: MediaItem, on: boolean): void {
+  const rest = demoFavorites(item.kind).filter((x) => x.key !== item.key);
+  FAV[item.kind] = on ? [item].concat(rest) : rest;
+}
+
 /** Episodes per show and season ("<item key of the show>|<season>"), for Details. */
 const EPISODES: Record<string, MediaItem[]> = {};
 
@@ -129,6 +158,7 @@ function build(kind: "plex" | "jellyfin", now: number) {
     movies.push({
       ...base(kind, t, `${c}m${i}`),
       providerIds: { imdb: `tt9${String(i + 100).padStart(6, "0")}`, tmdb: String(990_000 + i) },
+      plexGuid: kind === "plex" ? `plex://movie/demo-${t.slug}` : undefined,
       releaseDate: `${t.year}-${pad(1 + (i % 12))}-${pad(3 + (i % 25))}`,
       addedAt: now - (i * 2 + (kind === "plex" ? 1 : 3)) * DAY,
       media: mediaFor(kind, i), chips: chipsOf(mediaFor(kind, i)), people: people(i),
@@ -142,6 +172,7 @@ function build(kind: "plex" | "jellyfin", now: number) {
     const sh: MediaItem = {
       ...base(kind, t, `${c}s${i}`), type: "show", durationMs: undefined,
       providerIds: { imdb: `tt9${String(i + 500).padStart(6, "0")}`, tmdb: String(990_000 + i + 500) },
+      plexGuid: kind === "plex" ? `plex://show/demo-${t.slug}` : undefined,
       releaseDate: `${t.year}-${pad(1 + (i % 12))}-${pad(5 + (i % 20))}`,
       addedAt: now - (i * 3 + (kind === "plex" ? 2 : 4)) * DAY,
       unwatched: seasons.reduce((a, b) => a + b, 0) - 3, people: people(i + 20),

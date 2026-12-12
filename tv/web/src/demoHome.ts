@@ -9,7 +9,7 @@
  */
 import type { NextUpOptions } from "./api/jellyfin";
 import type { Library } from "./browse";
-import { demoLibrary, demoWatched } from "./demo";
+import { demoFavorites, demoLibrary, demoWatched } from "./demo";
 import { demoTitles } from "./demoArt";
 import { demoGenres, demoLibraries } from "./demoBrowse";
 import type { HomeSource } from "./homeLoad";
@@ -32,8 +32,6 @@ const COLLECTIONS: Record<Kind, Array<[string, string, string[]]>> = {
   ],
 };
 
-/** Jellyfin favourites (DemoSource: the best-rated titles on the Jellyfin server). */
-const FAVOURITES = ["quiet-meridian", "northern-static", "lanternfall", "glass-orchard", "midnight-atlas", "ninth-signal", "coldharbour", "paper-lanterns"];
 
 /** The Plex Watchlist: titles on either server, and two in no library (slug, name, year, show?). */
 const WATCHLIST: Array<[string, string?, number?, boolean?]> = [
@@ -95,7 +93,7 @@ function source(kind: Kind): HomeSource {
       const def = COLLECTIONS[kind].filter(([slug]) => c.id === `col-${slug}`)[0];
       return def ? def[2].map(bySlug).filter((x): x is MediaItem => !!x) : [];
     }),
-    favourites: () => wait(70, () => (kind === "jellyfin" ? FAVOURITES.map(bySlug).filter((x): x is MediaItem => !!x) : [])),
+    favourites: () => wait(70, () => demoFavorites(kind)),
     watchlist: () => wait(110, () => (kind === "plex" ? WATCHLIST.map(watchlistEntry) : [])),
     matchWatchlist: (entries: WatchlistEntry[]) => wait(50, () => {
       const all = titles();
