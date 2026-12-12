@@ -28,9 +28,10 @@
 .es-skel { width: 256px; height: 144px; border-radius: var(--r-card); background: rgba(255, 255, 255, .06); }
 
 /* the hint under the transport: "⌄ EPISODES" (fades out while the shelf is open) */
-.es-hint { position: absolute; left: 860px; top: 1032px; width: 200px; height: 36px; display: flex; align-items: center; justify-content: center;
-  font-size: 17px; font-weight: 700; letter-spacing: 2.4px; color: rgba(var(--c-muted-rgb), .7); transition: opacity .2s linear; }
-.es-hint-glyph { width: 22px; height: 22px; margin-right: 8px; }
+/* small at the left edge under the controls, in line with Sleep (Android EpisodesHint: x 48 dp, 7.5 sp) */
+.es-hint { position: absolute; left: 96px; top: 1032px; height: 36px; display: flex; align-items: center;
+  font-size: 15px; font-weight: 700; letter-spacing: 2px; color: rgba(var(--c-muted-rgb), .7); transition: opacity .2s linear; }
+.es-hint-glyph { width: 18px; height: 18px; margin-right: 6px; }
 .player.shelf-on .es-hint { opacity: 0; }
 /* the mobile handle (a chip): only in mobile mode (styles/mobile/player.css) */
 .es-chip { display: none; }

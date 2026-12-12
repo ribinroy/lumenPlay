@@ -141,7 +141,7 @@ object ShelfDims {
 }
 
 private val LabelStyle = LumenType.style(10.sp, FontWeight.Bold, LumenColors.Muted.copy(alpha = 0.7f), letterSpacing = 1.2.sp)
-private val HintStyle = LumenType.style(8.5.sp, FontWeight.Bold, LumenColors.Muted.copy(alpha = 0.7f), letterSpacing = 1.2.sp)
+private val HintStyle = LumenType.style(7.5.sp, FontWeight.Bold, LumenColors.Muted.copy(alpha = 0.7f), letterSpacing = 1.sp)
 
 /**
  * The TV shelf, drawn over the OSD's bottom: the glass continuing the risen panel, the season
@@ -210,18 +210,20 @@ private fun ShelfRow(shelf: ShelfUi, open: Boolean, index: Int, playingMs: () ->
     if (pin != null) Txt(pin.uppercase(Locale.ROOT), LabelStyle, Modifier.offset(x = 24.dp, y = 6.dp).height(ShelfDims.LABEL_H.dp))
 }
 
-/** "⌄ EPISODES" under the transport (the OSD's bottom layer: rises and fades with it; hidden while open). */
+/**
+ * "⌄ EPISODES" small at the left edge under the controls, in line with Sleep (where the shelf's
+ * season label opens): the OSD's bottom layer, rises and fades with it; hidden while open.
+ */
 @Composable
 fun BoxScope.EpisodesHint(shown: () -> Float, rise: () -> Float, progress: () -> Float) {
     Row(
-        Modifier.offset(x = 430.dp, y = 516.dp).size(100.dp, 18.dp).graphicsLayer {
+        Modifier.offset(x = 48.dp, y = 516.dp).height(18.dp).graphicsLayer {
             alpha = shown() * (1f - progress())
             translationY = rise() * density
         },
-        horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Canvas(Modifier.padding(end = 4.dp).size(11.dp)) {
+        Canvas(Modifier.padding(end = 3.dp).size(9.dp)) {
             val u = size.width / 24f
             val p = Path().apply { moveTo(6f * u, 9.5f * u); lineTo(12f * u, 15.5f * u); lineTo(18f * u, 9.5f * u) }
             drawPath(p, LumenColors.Muted.copy(alpha = 0.7f), style = Stroke(2.4f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
