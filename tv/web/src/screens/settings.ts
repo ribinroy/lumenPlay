@@ -116,6 +116,9 @@ let updateState: UpdateState = { kind: "idle" };
 
 interface Page { el: HTMLElement; viewport: HTMLElement; scroller: HTMLElement; scroll: number }
 
+/** How long a "press OK again" confirmation stays armed (Android SettingsSections / ServersSection: 3 s). */
+export const ARM_MS = 3000;
+
 export function settingsScreen(app: App, initial?: string): Screen {
   let section: Section = (SECTIONS.filter((s) => s[0] === initial)[0] ?? SECTIONS[0])[0];
   let tab: ServerKind = (app.demo ? "plex" : app.store.servers()[0]?.kind) ?? siteConfig().kinds[0];
@@ -132,7 +135,19 @@ export function settingsScreen(app: App, initial?: string): Screen {
   let homeSig = "";
   // "Press OK again" confirmations and short notes ("Cleared"), per row id
   let armed: string | null = null;
+  let armTimer: ReturnType<typeof setTimeout> | null = null;
   const notes: Record<string, string> = {};
+  /** Arm [id]'s "press OK again"; it disarms by itself after [ARM_MS] (Android: 3 s), [repaint] showing it. */
+  function arm(id: string, repaint: () => void): void {
+    armed = id;
+    if (armTimer) clearTimeout(armTimer);
+    armTimer = setTimeout(() => {
+      armTimer = null;
+      if (armed !== id) return;
+      armed = null;
+      if (document.body.contains(el)) repaint();
+    }, ARM_MS);
+  }
 
   const bar = h("i", { class: "set-bar" });
   const nav = h("div", { class: "set-nav" });
@@ -324,7 +339,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
     else if (it.id === ACTION_OPENSUBTITLES_LOGIN) r.appendChild(valuePill(signedIn ? os.username ?? "" : os.username ? "Sign in again" : "Not signed in", true, true, !signedIn));
     else r.appendChild(valuePill(it.id === ACTION_DIAGNOSTICS ? "Open" : "Run", it.id === ACTION_DIAGNOSTICS));
     handlers.set(r, () => {
-      if (confirm && armed !== id) { armed = id; render(0, id, true); return; }
+      if (confirm && armed !== id) { arm(id, () => render(0, focus.element ? focus.element.getAttribute("data-row") : id, true)); render(0, id, true); return; }
       armed = null;
       if (it.id === ACTION_RESET_HOME_ROWS) { save({ ...settings(), homeRows: undefined }); note(id, "Home rows reset"); }
       else if (it.id === ACTION_RESET_SETTINGS) { save(resetSettings(settings())); note(id, "All settings reset"); }
@@ -554,7 +569,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
     out.setAttribute("data-key", outId);
     handlers.set(change, () => { if (!app.demo) app.push(welcomeScreen(app, true)); });
     handlers.set(out, () => {
-      if (armed !== outId) { armed = outId; out.textContent = "Press again to sign out"; return; }
+      if (armed !== outId) { arm(outId, () => { out.textContent = "Sign out"; }); out.textContent = "Press again to sign out"; return; }
       armed = null;
       if (app.demo) { out.textContent = "Sign out"; return; }
       app.store.remove(k);
