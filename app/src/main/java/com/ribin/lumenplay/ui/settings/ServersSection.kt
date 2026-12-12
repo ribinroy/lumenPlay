@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.settings
 
+import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -271,6 +272,7 @@ private fun ColumnScope.EmbyCard(config: EmbyConfig?, health: ServerHealth?, rep
                 note = if (reportProgress) "Playback progress and watched state sync back to Emby as you watch."
                 else "Progress sync is off — Emby keeps its own resume points.",
                 visibility = vm.visibility(ServerKind.EMBY),
+                    favorites = vm.favoritesSwitch(ServerKind.EMBY),
                 entryMod = entry, onFocus = onFocus,
                 onChange = connect,
                 onSignOut = { vm.signOut(ServerKind.EMBY) },
@@ -386,6 +388,7 @@ private fun ColumnScope.PlexCard(
                     note = if (reportProgress) "Playback progress and watched state sync back to Plex as you watch."
                     else "Progress sync is off — Plex keeps its own resume points.",
                     visibility = vm.visibility(ServerKind.PLEX),
+                    favorites = vm.favoritesSwitch(ServerKind.PLEX),
                     entryMod = entryMod, onFocus = onFocus,
                     onChange = { vm.plexConnect.changeServer() },
                     onSignOut = { vm.signOut(ServerKind.PLEX) },
@@ -479,6 +482,7 @@ private fun ColumnScope.JellyfinCard(
                     note = if (reportProgress) "Playback progress and watched state sync back to Jellyfin as you watch."
                     else "Progress sync is off — Jellyfin keeps its own resume points. Turn it on below.",
                     visibility = vm.visibility(ServerKind.JELLYFIN),
+                    favorites = vm.favoritesSwitch(ServerKind.JELLYFIN),
                     entryMod = entryMod, onFocus = onFocus,
                     onChange = onChange,
                     onSignOut = { vm.signOut(ServerKind.JELLYFIN) },
@@ -577,6 +581,7 @@ private fun ColumnScope.ConnectedBody(
     access: @Composable () -> Unit,
     note: String,
     visibility: ServerVisibility,
+    favorites: ServerFavoritesSwitch,
     entryMod: Modifier,
     onFocus: (Boolean) -> Unit,
     onChange: () -> Unit,
@@ -586,6 +591,7 @@ private fun ColumnScope.ConnectedBody(
     // straight to this card's toggle, then its buttons (never across to the other card)
     val buttons = remember { FocusRequester() }
     val show = remember { FocusRequester() }
+    val fav = remember { FocusRequester() }
     GlassRow(entryMod.focusProperties { down = show }, radius = 12.dp, minHeight = 50.dp, onFocus = onFocus, onClick = {}) {
         Avatar(server, kind, user, 32.dp)
         Column(Modifier.padding(start = 11.dp).weight(1f)) {
@@ -609,7 +615,7 @@ private fun ColumnScope.ConnectedBody(
     // "Show in LumenPlay": hidden = still signed in, but nothing is loaded from it or shown
     val canToggle = !visibility.shown || visibility.canHide
     GlassRow(
-        Modifier.focusRequester(show).focusProperties { down = buttons },
+        Modifier.focusRequester(show).focusProperties { down = fav },
         enabled = canToggle, radius = 12.dp, onFocus = onFocus,
         onClick = { visibility.set(!visibility.shown) },
     ) {
@@ -624,6 +630,17 @@ private fun ColumnScope.ConnectedBody(
         )
         HSpace(14.dp)
         Toggle(visibility.shown, canToggle)
+    }
+    VSpace(8.dp)
+    // "Use favorites": this server's favorites (Plex: its Watchlist) are read + written by the ♡
+    GlassRow(
+        Modifier.focusRequester(fav).focusProperties { up = show; down = buttons },
+        radius = 12.dp, onFocus = onFocus,
+        onClick = { favorites.set(!favorites.on) },
+    ) {
+        RowText("Use favorites", FavoritesPlan.switchSummary(kind, favorites.on))
+        HSpace(14.dp)
+        Toggle(favorites.on, true)
     }
     VSpace(10.dp)
     Txt(note, SK.Summary.copy(lineHeight = 14.sp), maxLines = 3)
@@ -694,6 +711,16 @@ private fun ColumnScope.LoadingBody(entryMod: Modifier, onFocus: (Boolean) -> Un
     WaitingLine(null, text = "Contacting plex.tv…")
     Spacer(Modifier.weight(1f))
     PillButton("Cancel", entryMod, onFocus = onFocus, onClick = cancel)
+}
+
+/** A signed-in server's "Use favorites" switch for its card. */
+class ServerFavoritesSwitch(val on: Boolean, val set: (Boolean) -> Unit)
+
+/** [kind]'s "Use favorites" (default on). */
+@Composable
+internal fun SettingsViewModel.favoritesSwitch(kind: ServerKind): ServerFavoritesSwitch {
+    val on = servers.collectAsState().value?.usesFavorites(kind) != false
+    return remember(on) { ServerFavoritesSwitch(on) { setServerFavorites(kind, it) } }
 }
 
 /** A signed-in server's "Show in LumenPlay" state for its card. */
