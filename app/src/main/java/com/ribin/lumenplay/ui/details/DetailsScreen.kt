@@ -267,7 +267,10 @@ fun DetailsScreen(
                 .fillMaxSize()
                 .onFocusChanged { pageHasFocus = it.hasFocus }
                 .graphicsLayer {
-                    alpha = textIn.value
+                    // never invisible: the text / skeletons are there from the first frame (a slow
+                    // first frame on the stick otherwise showed a bare backdrop, or an empty page
+                    // for a title with no art), then settle to full over the entry
+                    alpha = 0.4f + 0.6f * textIn.value
                     translationY = (1f - textIn.value) * 16.dp.toPx()
                     // scrolled: the text slides under a fade below the logo (never into it)
                     compositingStrategy = if (scroll.value > 0) CompositingStrategy.Offscreen else CompositingStrategy.Auto

@@ -336,7 +336,7 @@ html.lite .amb-layer { will-change: auto; }
 .det-scrim-rows { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; opacity: 0; pointer-events: none; background: linear-gradient(180deg, rgba(var(--c-bg-rgb), .72) 0, rgba(var(--c-bg-rgb), .85) 35%, rgba(var(--c-bg-rgb), .95) 100%); }
 .det-scrim-bottom { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: linear-gradient(180deg, rgba(var(--c-bg-rgb), .55) 0, rgba(var(--c-bg-rgb), 0) 22%, rgba(var(--c-bg-rgb), 0) 50%, rgba(var(--c-bg-rgb), .92) 82%, var(--c-bg) 100%); }
 .det-page { position: absolute; left: 0; top: 0; width: 1920px; transition: transform .3s var(--spring-row-e); animation: det-in .26s var(--ease-out) .04s backwards; }
-@keyframes det-in { from { opacity: 0; transform: translateY(32px); } }
+@keyframes det-in { from { opacity: .4; transform: translateY(32px); } } /* never invisible (Android: 0.4 + 0.6 × textIn) */
 .det-column { padding: 132px 0 48px; }
 .det-text { margin-left: 96px; max-width: 960px; }
 /* the servers with the title, after the genre (Android DetailsScreen Meta: 11 dp marks, 5 dp apart) */
