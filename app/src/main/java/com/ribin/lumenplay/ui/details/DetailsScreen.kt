@@ -312,7 +312,7 @@ fun DetailsScreen(
         similarMenu?.let { t ->
             val s = t.primary
             val canWrite = Routes.serverKey(s.server) in ui.writable
-            val options = menuOptions(CardMenuRules.entries(s, MenuPlace.GRID, canWrite, canFix = fix.canFix(t), canDelete = del.canDelete(t))) { id ->
+            val options = menuOptions(CardMenuRules.entries(s, MenuPlace.GRID, canWrite, canFix = fix.canFix(t), canDelete = del.canDelete(t), favorite = favs.state(t))) { id ->
                 similarMenu = null
                 when (id) {
                     MenuId.RESUME -> play(s, s.resumePositionMs)
@@ -321,6 +321,7 @@ fun DetailsScreen(
                     MenuId.WATCHED, MenuId.UNWATCHED ->
                         vm.setWatched(s, id == MenuId.WATCHED) { notice = CardMenuRules.WRITE_FAILED }
                     MenuId.IDENTIFY, MenuId.REFRESH, MenuId.UNMATCH -> id.matchAction?.let { sheetFromCard = true; fix.start(it, t) }
+                    MenuId.FAVORITE, MenuId.UNFAVORITE -> favs.toggle(t, id == MenuId.FAVORITE) { notice = it }
                     MenuId.DELETE, MenuId.DELETE_SEASON -> { sheetFromCard = true; del.start(t) }
                 }
             }
