@@ -18,6 +18,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import com.ribin.lumenplay.core.library.PersonDetails
 import com.ribin.lumenplay.core.library.PersonRef
 import com.ribin.lumenplay.core.model.ExternalIds
 import com.ribin.lumenplay.core.profiles.ProfileJson
@@ -130,6 +131,12 @@ class JellyfinClient(
         },
         session.token,
     ) { JellyfinParser.items(it, session.server).items }
+
+    /** GET /Users/{uid}/Items/{personId} → the person page header (bio, dates, birthplace, photo). */
+    suspend fun person(session: JellyfinSession, personId: String): Result<PersonDetails?> = get(
+        url(session, "Users/${session.userId}/Items/$personId") { addQueryParameter("Fields", PERSON_FIELDS) },
+        session.token,
+    ) { JellyfinParser.personDetails(it, session.server) }
 
     /** GET /Users/{uid}/Items/Resume → Continue Watching. */
     suspend fun resume(session: JellyfinSession, limit: Int = 24): Result<List<MediaItem>> = get(
@@ -331,6 +338,7 @@ class JellyfinClient(
         const val TAG = "JellyfinClient"
         const val FIELDS = "ProviderIds,Overview,ProductionYear,ParentBackdropItemId,ParentBackdropImageTags," +
             "Genres,OfficialRating,PremiereDate,DateCreated,SortName"
+        const val PERSON_FIELDS = "Overview,ProductionLocations,ProviderIds,PremiereDate,EndDate"
         const val DETAIL_FIELDS = "$FIELDS,MediaSources,People,LocalTrailerCount"
     }
 }

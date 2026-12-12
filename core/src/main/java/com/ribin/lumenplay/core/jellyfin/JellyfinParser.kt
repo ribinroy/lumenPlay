@@ -15,6 +15,7 @@ import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.core.util.Js
 import com.ribin.lumenplay.core.util.arr
+import com.ribin.lumenplay.core.library.PersonDetails
 import com.ribin.lumenplay.core.library.PersonRef
 import com.ribin.lumenplay.core.library.TitleLogo
 import com.ribin.lumenplay.core.util.bool
@@ -133,7 +134,7 @@ object JellyfinParser {
             libraryId = null,
             versions = o.arr("MediaSources")?.objects()?.map(::version)
                 ?: listOfNotNull(listVersion(o)),
-            people = o.arr("People")?.objects()?.mapNotNull(::person).orEmpty(),
+            people = o.arr("People")?.objects()?.mapNotNull { person(it, server) }.orEmpty(),
             hasLocalTrailer = (o.int("LocalTrailerCount") ?: 0) > 0,
             unwatchedCount = if (type == MediaType.SERIES || type == MediaType.SEASON) user?.int("UnplayedItemCount") else null,
             sortTitle = o.str("SortName"),
@@ -151,6 +152,43 @@ object JellyfinParser {
             val tag = p.obj("ImageTags")?.str("Primary") ?: p.str("PrimaryImageTag")
             PersonRef(server = server, id = id, name = name, photo = tag?.let { Artwork(imagePath(id, "Primary"), it) })
         }
+
+    /**
+     * `/Users/{uid}/Items/{personId}` (a `Person` BaseItemDto) → details: `PremiereDate` =
+     * born, `EndDate` = died, `ProductionLocations[0]` = birthplace, `Overview` = biography.
+     */
+    fun personDetails(json: String, server: Server): PersonDetails? {
+        val o = Js.parseObject(json)
+        val id = o.str("Id") ?: return null
+        val name = o.str("Name") ?: return null
+        val tag = o.obj("ImageTags")?.str("Primary")
+        return PersonDetails(
+            server = server,
+            id = id,
+            name = name,
+            overview = o.str("Overview"),
+            birthDate = isoDate(o.str("PremiereDate")),
+            deathDate = isoDate(o.str("EndDate")),
+            birthPlace = o.arr("ProductionLocations")?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) }?.firstOrNull(),
+            photo = tag?.let { Artwork(imagePath(id, "Primary"), it) },
+            ids = personIds(o),
+        )
+    }
+
+    /** A person's `ProviderIds`: IMDb `nm…` (not a title's `tt…`), TMDb numeric. */
+    private fun personIds(o: JsonObject): ExternalIds {
+        val p = o.obj("ProviderIds") ?: return ExternalIds()
+        fun get(name: String) = p.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }
+            ?.value?.let { (it as? JsonPrimitive)?.contentOrNull?.trim() }
+        return ExternalIds(
+            imdb = get("Imdb")?.lowercase()?.takeIf { Regex("^nm\\d{5,}$").matches(it) },
+            tmdb = get("Tmdb")?.takeIf { it.isNotEmpty() && it.all(Char::isDigit) },
+        )
+    }
+
+    /** "1956-07-09T00:00:00.0000000Z" → "1956-07-09"; Jellyfin's "0001-…" = unknown. */
+    private fun isoDate(v: String?): String? =
+        v?.takeIf { it.length >= 10 && !it.startsWith("0001-") }?.substring(0, 10)?.takeIf { Regex("\\d{4}-\\d{2}-\\d{2}").matches(it) }
 
     /** Listing items carry Width/Height but no MediaSources: resolution only. */
     private fun listVersion(o: JsonObject): MediaVersion? {
@@ -200,7 +238,7 @@ object JellyfinParser {
         }
     }
 
-    private fun person(p: JsonObject): Person? {
+    private fun person(p: JsonObject, server: Server): Person? {
         val name = p.str("Name") ?: return null
         val kind = when (p.str("Type")) {
             "Actor", "GuestStar" -> PersonKind.ACTOR
@@ -215,6 +253,8 @@ object JellyfinParser {
             role = p.str("Role") ?: if (kind == PersonKind.DIRECTOR) "Director" else null,
             kind = kind,
             photo = if (id != null) p.str("PrimaryImageTag")?.let { Artwork(imagePath(id, "Primary"), it) } else null,
+            id = id,
+            server = server,
         )
     }
 

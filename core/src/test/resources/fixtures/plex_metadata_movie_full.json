@@ -10,5 +10,5 @@
       {"streamType":1,"codec":"hevc","colorTrc":"smpte2084"},
       {"streamType":2,"codec":"truehd","channels":8,"displayTitle":"English (TrueHD 7.1 Atmos)","selected":true}]}]},
    {"id":9003,"videoResolution":"1080","audioChannels":6,"container":"mp4","Part":[{"id":9004,"size":12000000000}]}],
-  "Role":[{"tag":"Actor One","role":"Hero","thumb":"https://metadata-static.plex.tv/a.jpg"},{"tag":"Actor Two","role":"Villain","thumb":"/library/people/2"}],
-  "Director":[{"tag":"Some Director"}]}]}}
+  "Role":[{"id":30561,"tag":"Actor One","role":"Hero","thumb":"https://metadata-static.plex.tv/a.jpg"},{"tag":"Actor Two","role":"Villain","thumb":"/library/people/2"}],
+  "Director":[{"id":"4242","tag":"Some Director"}]}]}}
