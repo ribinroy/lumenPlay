@@ -156,8 +156,8 @@ private data class PeopleRow(override val key: String, override val title: Strin
 /**
  * Unified search (Plex + Jellyfin): LumenTV-style on-screen keyboard on the left (physical
  * keys, `adb input text`, the system IME and voice also type), results on the right grouped
- * Movies / Shows / Episodes / People as Home-style rails. Picking a person shows their titles
- * (Back returns). Typing is debounced; focus never jumps while results update.
+ * Movies / Shows / Episodes / People as Home-style rails. Picking a person opens their page.
+ * Typing is debounced; focus never jumps while results update.
  */
 @Composable
 fun SearchScreen(
@@ -177,7 +177,7 @@ fun SearchScreen(
     // ---- rows -----------------------------------------------------------------------
     val cardArt = LocalAppSettings.current.display.cardArt
     val titleStyle = if (cardArt == CardArt.LANDSCAPE) CardStyle.LANDSCAPE else CardStyle.PORTRAIT
-    val rows: List<ResultRow> = LocalServerMarks.current.let { named -> remember(ui.results, ui.person, ui.personResults, titleStyle, named) { buildRows(ui, titleStyle, named) } }
+    val rows: List<ResultRow> = LocalServerMarks.current.let { named -> remember(ui.results, titleStyle, named) { buildRows(ui, titleStyle, named) } }
 
     // ---- focus plumbing -----------------------------------------------------------------
     val navFocus = remember { FocusRequester() }
@@ -269,12 +269,12 @@ fun SearchScreen(
             else focusKb(lastKb)
         }
     }
-    // the focused result disappeared (new query, empty person) -> back to the keyboard
+    // the focused result disappeared (new query) -> back to the keyboard
     var navHasFocus by remember { mutableStateOf(false) }
     LaunchedEffect(rows) {
         withFrameNanos { }
         // (not while the card menu is up: a watched change re-builds the rows under it)
-        if (!kbHasFocus && !resultsHaveFocus && !navHasFocus && !imeActive && ui.person == null && !menuOpen) focusKb()
+        if (!kbHasFocus && !resultsHaveFocus && !navHasFocus && !imeActive && !menuOpen) focusKb()
     }
 
     // keyboard D-pad routing (by hand: deterministic, never escapes into results / nav)
@@ -377,27 +377,6 @@ fun SearchScreen(
         if (!menuWasOpen) return@LaunchedEffect
         menuWasOpen = false
         refocusEachFrame(20, { resultsHaveFocus }) { rows.getOrNull(activeRow)?.let { rowReq(it.key).requestFocus() } }
-    }
-
-    // person mode: Back returns to the results, on the person who was picked
-    var backToPeople by remember { mutableStateOf(false) }
-    BackHandler(enabled = ui.person != null) {
-        backToPeople = resultsHaveFocus
-        vm.closePerson()
-    }
-    val firstRowKey = rows.firstOrNull()?.key
-    LaunchedEffect(ui.person?.key, firstRowKey) {
-        val firstRow = rows.firstOrNull() ?: return@LaunchedEffect
-        val target = when {
-            // the person's titles arrived: their first row takes focus
-            ui.person != null && firstRow.key.startsWith("p:") -> firstRow
-            ui.person == null && backToPeople -> rows.firstOrNull { it is PeopleRow }
-            else -> null
-        } ?: return@LaunchedEffect
-        backToPeople = false
-        activeRowKey = target.key
-        scrollY.snapTo(with(density) { tops[rows.indexOf(target)].dp.toPx() })
-        rowReq(target.key).requestWhenAttached()
     }
 
     // IME mode: the query line becomes a real text field (system keyboard / its mic)
@@ -671,9 +650,8 @@ private fun Caret(blink: Boolean, modifier: Modifier) {
     )
 }
 
-/** A query (or a person's titles) is on its way. */
+/** A query is on its way. */
 private fun searchPending(ui: SearchUiState): Boolean {
-    if (ui.person != null) return ui.personResults == null
     val q = ui.query.trim()
     return q.length >= SearchViewModel.MIN_LEN && (ui.searching || ui.results.query != q)
 }
@@ -702,7 +680,6 @@ private fun ResultsSkeleton(style: CardStyle) {
 private fun ResultsHint(ui: SearchUiState) {
     val q = ui.query.trim()
     val (title, sub) = when {
-        ui.person != null -> ui.person.name to "No titles on your servers"
         q.length < SearchViewModel.MIN_LEN -> "Search your libraries" to "Movies · Shows · Episodes · People — on every server"
         ui.results.failedServers.isNotEmpty() && ui.results.isEmpty -> "Can't reach your servers" to "Try again in a moment"
         else -> "No results" to "Nothing matches “$q”"
@@ -716,15 +693,6 @@ private fun ResultsHint(ui: SearchUiState) {
 /** [titleStyle]: Settings → Display "Card artwork" for the movie / show rows. [named] false (one
  *  server connected): the rows' subtitles don't name it. */
 private fun buildRows(ui: SearchUiState, titleStyle: CardStyle, named: Boolean = true): List<ResultRow> {
-    val person = ui.person
-    // until the person's titles arrive the current results stay (focus stays on the person)
-    if (person != null && ui.personResults != null) {
-        val g = ui.personResults
-        return listOfNotNull(
-            g.movies.takeIf { it.isNotEmpty() }?.let { TitlesRow(HomeRow("p:${person.key}:movies", HomeRowKind.LIBRARY, "Movies", "with ${person.name}", titleStyle, it)) },
-            g.shows.takeIf { it.isNotEmpty() }?.let { TitlesRow(HomeRow("p:${person.key}:shows", HomeRowKind.LIBRARY, "Shows", "with ${person.name}", titleStyle, it)) },
-        )
-    }
     val g = ui.results
     if (g.query.isEmpty()) return emptyList()
     fun servers(items: List<MergedTitle>) = if (!named) null else items.flatMap { t -> t.versions.map { it.server.kind } }.distinct().joinToString(" + ") { it.label() }

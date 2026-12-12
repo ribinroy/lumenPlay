@@ -7,7 +7,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -82,14 +81,13 @@ import java.util.Locale
  * Search on phones: the TV's SearchViewModel (debounced, every server at once, merged) behind
  * the phone's own keyboard — a glass search field under the header (web phone mode), then the
  * TV's result rows (Movies, Shows as posters, Episodes as landscape cards, People as faces).
- * A person opens their titles; Back returns to the results.
+ * A person opens their page.
  */
 @Composable
 fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem, Long) -> Unit, onOpenPerson: (PersonRef) -> Unit = {}) {
     val ui by vm.state.collectAsState()
     val dims = rememberDims()
     val focus = LocalFocusManager.current
-    BackHandler(enabled = ui.person != null) { vm.closePerson() }
     val open: (MediaItem) -> Unit = { focus.clearFocus(); vm.commitRecent(); onOpen(it) }
     // long-press on a result: the TV card menu as a sheet (the keyboard goes away first)
     val menu = rememberPhoneCardMenu()
@@ -110,7 +108,7 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
                 val named = LocalServerMarks.current // one server connected: the rails' subtitles don't name it
                 // a fresh Search opens with the keyboard up, ready to type
                 val fieldFocus = remember { FocusRequester() }
-                LaunchedEffect(Unit) { if (ui.query.isEmpty() && ui.person == null) runCatching { fieldFocus.requestFocus() } }
+                LaunchedEffect(Unit) { if (ui.query.isEmpty()) runCatching { fieldFocus.requestFocus() } }
                 LazyColumn(
                     state = list,
                     modifier = Modifier.fillMaxSize().imePadding(),
@@ -121,7 +119,7 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
                             SearchField(ui.query, vm::setQuery, Modifier.focusRequester(fieldFocus), onDone = { focus.clearFocus() })
                         }
                         // recent searches right under the field (as on TV, above the keyboard): one tap re-runs one
-                        if (ui.query.isEmpty() && ui.person == null && ui.recent.isNotEmpty()) {
+                        if (ui.query.isEmpty() && ui.recent.isNotEmpty()) {
                             LazyRow(
                                 Modifier.padding(top = 12.dp),
                                 contentPadding = PaddingValues(horizontal = dims.gutter),
@@ -142,23 +140,11 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
                             }
                         }
                     }
-                    val person = ui.person
-                    val groups: SearchGroups? = if (person != null) ui.personResults else ui.results.takeIf { ui.query.trim().length >= 2 }
-                    when {
-                        person != null -> {
-                            item(key = "person") {
-                                Column(Modifier.padding(start = dims.gutter, end = dims.gutter, top = 22.dp)) {
-                                    Txt("TITLES WITH", PT.Label)
-                                    Txt(person.name, PT.H2, Modifier.padding(top = 4.dp))
-                                }
-                            }
-                            if (groups == null) item(key = "pload") { Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) { Spinner(size = 22.dp) } }
-                        }
-                        groups == null -> item(key = "intro") {
-                            Column(Modifier.padding(start = dims.gutter, end = dims.gutter, top = 30.dp)) {
-                                Txt("Search your libraries", LumenType.style(TvScale.sp(15f), FontWeight.ExtraBold, Color.White))
-                                Txt("Movies · Shows · Episodes · People — on every server", PT.HeroMeta, Modifier.padding(top = 6.dp), maxLines = 2)
-                            }
+                    val groups: SearchGroups? = ui.results.takeIf { ui.query.trim().length >= 2 }
+                    if (groups == null) item(key = "intro") {
+                        Column(Modifier.padding(start = dims.gutter, end = dims.gutter, top = 30.dp)) {
+                            Txt("Search your libraries", LumenType.style(TvScale.sp(15f), FontWeight.ExtraBold, Color.White))
+                            Txt("Movies · Shows · Episodes · People — on every server", PT.HeroMeta, Modifier.padding(top = 6.dp), maxLines = 2)
                         }
                     }
                     if (groups != null) {
@@ -166,12 +152,12 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
                         if (groups.movies.isNotEmpty()) item(key = "movies") { ResultRail("Movies", servers, groups.movies, CardStyle.PORTRAIT, dims, open, openMenu) }
                         if (groups.shows.isNotEmpty()) item(key = "shows") { ResultRail("Shows", servers, groups.shows, CardStyle.PORTRAIT, dims, open, openMenu) }
                         if (groups.episodes.isNotEmpty()) item(key = "episodes") { ResultRail("Episodes", servers, groups.episodes, CardStyle.LANDSCAPE, dims, open, openMenu) }
-                        if (person == null && groups.people.isNotEmpty()) item(key = "people") { People(groups.people, dims) { focus.clearFocus(); vm.commitRecent(); onOpenPerson(it.primary) } }
+                        if (groups.people.isNotEmpty()) item(key = "people") { People(groups.people, dims) { focus.clearFocus(); vm.commitRecent(); onOpenPerson(it.primary) } }
                         if (groups.isEmpty && !ui.searching) item(key = "none") {
-                            Txt(if (person != null) "No titles found for ${person.name}" else "Nothing matches “${ui.query.trim()}”", PT.Body, Modifier.padding(start = dims.gutter, top = 28.dp), maxLines = 2)
+                            Txt("Nothing matches “${ui.query.trim()}”", PT.Body, Modifier.padding(start = dims.gutter, top = 28.dp), maxLines = 2)
                         }
                     }
-                    if (ui.searching && person == null) item(key = "searching") {
+                    if (ui.searching) item(key = "searching") {
                         Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) { Spinner(size = 20.dp) }
                     }
                 }

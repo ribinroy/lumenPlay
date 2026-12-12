@@ -3,7 +3,7 @@
  * on the same 960×540 dp layout ×2: the query line and LumenTV's 6 × 6 on-screen keyboard on the
  * left (+ space · ⌫ · clear, the TV's own keyboard, recent searches), results on the right as
  * Home-style rows — Movies / Shows / Episodes / People across every server, merged. Typing is
- * debounced; focus never jumps while results update. A person shows their titles (Back returns).
+ * debounced; focus never jumps while results update. A person opens their page (screens/person.ts).
  * The remote's number keys and a computer keyboard type too.
  *
  * Browser build (desktop + phones): no on-screen keyboard — a full-width search field (a real
@@ -142,15 +142,12 @@ export function searchScreen(app: App): Screen {
   const results = h("div", { class: "sresults" }, skel, resInner, hint);
   const el = h("div", { class: full ? "screen search sfull" : "screen search" }, ambient.el, headerLogo(), nav.el, status.el, query, kb, results);
   // mobile mode (browser build): the field is a real search input (the phone's keyboard); the
-  // on-screen keyboard is hidden (styles/mobile/browse.css), a person's titles get a back bar
-  const personBar = BROWSER_BUILD ? h("div", { class: "m-person" }) : null;
+  // on-screen keyboard is hidden (styles/mobile/browse.css)
   let pageY = 0;
   if (BROWSER_BUILD) {
     input.setAttribute("enterkeyhint", "search");
     input.setAttribute("placeholder", isMobile() ? "Movies, shows, people" : "Search movies, shows, people");
     if (isMobile()) input.type = "search";
-    if (personBar) results.insertBefore(personBar, skel);
-    personBar?.addEventListener("click", () => { if (person) closePerson(); });
     input.addEventListener("focus", () => {
       imeActive = true;
       el.classList.add("ime");
@@ -168,14 +165,11 @@ export function searchScreen(app: App): Screen {
   let q = saved ? saved.query : "";
   let groups: SearchGroups = saved ? saved.results : emptyGroups();
   let searching = false;
-  let person: PersonResult | null = null;
-  let personGroups: SearchGroups | null = null;
   let recent = readRecent(app);
   let imeActive = false;
   let alive = true;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let seq = 0;
-  let personSeq = 0;
   let leavingForTab = false;
 
   // result rows
@@ -374,7 +368,6 @@ export function searchScreen(app: App): Screen {
     const nq = raw.slice(0, MAX_LEN);
     if (nq === q) return;
     q = nq;
-    person = null; personGroups = null; personSeq++;
     renderQuery();
     const norm = q.trim();
     if (timer) clearTimeout(timer);
@@ -409,28 +402,8 @@ export function searchScreen(app: App): Screen {
     app.push(personScreen(app, p.refs[0], scale));
   }
 
-  function closePerson(): void {
-    const backToPeople = resultsHaveFocus();
-    personSeq++;
-    person = null;
-    personGroups = null;
-    refresh();
-    if (backToPeople) {
-      const r = views.findIndex((v) => !!v.row.people);
-      if (r >= 0) focusRow(r, true);
-    }
-  }
-
   // ── rows (buildRows) ──────────────────────────────────────────────────────────────────
   function buildRows(): ResultRow[] {
-    if (person && personGroups) {
-      const g = personGroups, p = person;
-      const out: Array<ResultRow | null> = [
-        g.movies.length ? { key: `p:${p.key}:movies`, title: "Movies", subtitle: `with ${p.name}`, items: g.movies } : null,
-        g.shows.length ? { key: `p:${p.key}:shows`, title: "Shows", subtitle: `with ${p.name}`, items: g.shows } : null,
-      ];
-      return visible(out.filter((x): x is ResultRow => !!x));
-    }
     const g = groups;
     if (!g.query) return [];
     // one server connected: the rows' subtitles don't name it
@@ -453,7 +426,6 @@ export function searchScreen(app: App): Screen {
   }
 
   function pending(): boolean {
-    if (person) return personGroups === null;
     const t = q.trim();
     return t.length >= MIN_LEN && (searching || groups.query !== t);
   }
@@ -465,8 +437,6 @@ export function searchScreen(app: App): Screen {
   /** Re-draw the results for the current state (only when the rows really changed). */
   function refresh(): void {
     const next = buildRows();
-    // until the person's titles arrive the current results stay (focus stays on the person)
-    if (person && !personGroups) { renderHint(); return; }
     if (!rowsSame(rows, next)) {
       const hadFocus = resultsHaveFocus();
       rows = next;
@@ -474,7 +444,7 @@ export function searchScreen(app: App): Screen {
       if (!rows.some((r) => r.key === activeKey) && !hadFocus) { activeKey = rows.length ? rows[0].key : null; scrollRows(false); }
       if (hadFocus && !resultsHaveFocus()) {
         // the focused result disappeared (new query): back to the keyboard
-        if (!imeActive && !person) focusKb();
+        if (!imeActive) focusKb();
       }
     }
     renderHint();
@@ -581,19 +551,7 @@ export function searchScreen(app: App): Screen {
       h("div", { class: "ptile-role", text: role ? role.charAt(0).toUpperCase() + role.slice(1) : "Person" }));
   }
 
-  function backIcon(): SVGSVGElement {
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("class", "m-person-icon");
-    svg.innerHTML = '<path d="M14.5 5.5L8 12l6.5 6.5"/>';
-    return svg;
-  }
-
   function renderHint(): void {
-    if (BROWSER_BUILD && personBar) {
-      clear(personBar);
-      if (person) personBar.appendChild(h("span", { class: "m-person-in" }, backIcon(), h("b", { text: person.name }), h("span", { text: personGroups ? "Titles on your servers" : "Loading titles…" })));
-    }
     const isPending = pending();
     clear(skel);
     skel.classList.toggle("on", isPending && !rows.length);
@@ -609,8 +567,7 @@ export function searchScreen(app: App): Screen {
     clear(hint);
     if (rows.length || isPending) return;
     const t = q.trim();
-    const [title, sub] = person ? [person.name, "No titles on your servers"]
-      : t.length < MIN_LEN ? ["Search your libraries", "Movies · Shows · Episodes · People — on every server"]
+    const [title, sub] = t.length < MIN_LEN ? ["Search your libraries", "Movies · Shows · Episodes · People — on every server"]
       : groups.failed && isEmpty(groups) ? ["Can't reach your servers", "Try again in a moment"]
       : ["No results", `Nothing matches “${t}”`];
     hint.appendChild(h("div", { class: "shint-title", text: title }));
@@ -813,13 +770,12 @@ export function searchScreen(app: App): Screen {
         if (a === "left" || a === "right") { focus.move(a); return true; }
         if (a === "up") return true;
         if (a === "ok") { const tab = nav.pills.get(f); if (tab === "search") { if (full) focusField(true); else focusKb(); } else if (tab) { leavingForTab = tab === "movies" || tab === "shows" || tab === "favorites"; openTab(app, tab); } return true; }
-        return a !== "back" ? true : person ? (closePerson(), true) : false;
+        return a !== "back";
       }
       const k = keyOf.get(f);
       if (k) {
         if (a === "left" || a === "right" || a === "up" || a === "down") { moveKb(k, a); return true; }
         if (a === "ok") { pressKey(k, repeat); return true; }
-        if (a === "back" && person) { closePerson(); return true; }
         // desktop browser: Esc on the × / a chip → the field; on the field it leaves Search
         if (a === "back" && desk() && k !== "field") { focusKb("field"); return true; }
         return a !== "back";
@@ -839,7 +795,6 @@ export function searchScreen(app: App): Screen {
           else if (p) openPerson(p);
           return true;
         }
-        if (a === "back" && person) { closePerson(); return true; }
         // desktop browser: Back / Esc from the results → the field
         if (a === "back" && desk()) { focusKb("field"); return true; }
         return a !== "back";
