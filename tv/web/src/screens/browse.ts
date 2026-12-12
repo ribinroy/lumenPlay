@@ -679,7 +679,7 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
       if (hasFocused && titles.length) focusCell(focusedIndex);
     },
     wheel(dx: number, dy: number) {
-      if (sheet || menu || (BROWSER_BUILD && mg)) return false; // a sheet / the menu steps; mobile scrolls natively
+      if (sheet || menu || (BROWSER_BUILD && mg)) return false; // a sheet scrolls natively, the menu not at all; mobile scrolls natively
       if (!horizontal(dx, dy)) wheelGrid(dy); // anywhere on the page, as a web page scrolls
       return true;
     },

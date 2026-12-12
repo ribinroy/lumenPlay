@@ -482,7 +482,7 @@ export function homeScreen(app: App): Screen {
       return true;
     },
     wheel(dx: number, dy: number, target: Element | null) {
-      if (menu || (BROWSER_BUILD && isMobile())) return false; // the menu steps; mobile scrolls natively
+      if (menu || (BROWSER_BUILD && isMobile())) return false; // nothing scrolls under the menu; mobile scrolls natively
       if (horizontal(dx, dy)) {
         const rowEl = target ? target.closest(".row") : null;
         const v = views.filter((x) => x.el === rowEl)[0];

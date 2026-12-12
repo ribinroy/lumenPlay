@@ -768,7 +768,7 @@ export function searchScreen(app: App): Screen {
       return true;
     },
     wheel(dx: number, dy: number, target: Element | null) {
-      if (menu || (BROWSER_BUILD && isMobile())) return false; // the menu steps; mobile scrolls natively
+      if (menu || (BROWSER_BUILD && isMobile())) return false; // nothing scrolls under the menu; mobile scrolls natively
       if (target && results.contains(target)) wheelResults(dx, dy, target);
       return true;
     },

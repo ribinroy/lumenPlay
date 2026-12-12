@@ -522,7 +522,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
       return false;
     },
     wheel(dx: number, dy: number, target: Element | null) {
-      if (sheet || menu || (BROWSER_BUILD && isMobile())) return false; // a sheet / menu steps; mobile scrolls natively
+      if (sheet || menu || (BROWSER_BUILD && isMobile())) return false; // a sheet scrolls natively, a menu not at all; mobile scrolls natively
       wheel(dx, dy, target);
       return true;
     },
