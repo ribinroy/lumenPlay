@@ -622,7 +622,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
     loadHomeExtras();
     const before = flipFirst(scroller);
     rows.forEach((r, i) => {
-      const def = rowInfo(r.key, kinds, libs);
+      const def = rowInfo(r.key, kinds, libs, settings().favoritesOff ?? []);
       const isMoving = moving === r.key;
       const line = glass(`hr:${r.key}`, `home-row${isMoving ? " selected moving" : ""}${moving && !isMoving ? " dimmed" : ""}${r.enabled ? "" : " disabled"}`);
       line.setAttribute("data-key", r.key);
@@ -647,7 +647,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
     handlers.set(add, () => {
       const now = rowsNow();
       const c = rowCtx();
-      const off = now.filter((r) => !r.enabled).map((r) => { const d = rowInfo(r.key, c.kinds, c.libraries ?? []); return { id: r.key, label: d.title, sub: d.source }; });
+      const off = now.filter((r) => !r.enabled).map((r) => { const d = rowInfo(r.key, c.kinds, c.libraries ?? [], settings().favoritesOff ?? []); return { id: r.key, label: d.title, sub: d.source }; });
       const genreOpts = (genres ?? []).map((g) => ({ id: genreKey(g), label: g, sub: "Genre · movies and shows" })).filter((o) => !now.some((r) => r.key === o.id));
       const all = off.concat(genreOpts);
       if (!all.length) {
@@ -666,7 +666,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
     const shown = rows.filter((r) => r.enabled).slice(0, 4);
     const preview = h("div", { class: "hp-box" }, h("i", { class: "hp-bar1" }), h("i", { class: "hp-bar2" }));
     for (const r of shown) {
-      const d = rowInfo(r.key, kinds, libs);
+      const d = rowInfo(r.key, kinds, libs, settings().favoritesOff ?? []);
       const accent = r.key === moving;
       preview.append(h("div", { class: `hp-title${accent ? " accent" : ""}`, text: d.title }), tiles(d.landscape, accent));
     }
@@ -676,7 +676,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
         : h("div", { class: "hp-hint" }, "Press OK to show or hide a row. Hold OK to pick it up, then move it with ", h("span", { class: "tri", text: "▲ ▼" }), " and press OK to place it."));
     const m = rows.filter((r) => r.key === moving)[0];
     if (m) {
-      const d = rowInfo(m.key, kinds, libs);
+      const d = rowInfo(m.key, kinds, libs, settings().favoritesOff ?? []);
       side.append(h("div", { class: "hp-moving", text: `Moving “${d.title}”` }),
         h("div", { class: "hp-keys" }, keycap("▲▼"), h("span", { text: "move" }), keycap("OK"), h("span", { text: "place" }), keycap("BACK"), h("span", { text: "cancel" })));
     }

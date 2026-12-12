@@ -142,7 +142,11 @@ export function addRow(rows: RowSetting[], key: string): RowSetting[] {
 /** How Settings lists a row (SettingsViewModel.publishRows): title, source line, its servers' marks, card shape. */
 export interface RowInfo { title: string; source: string; marks: ServerKind[]; landscape: boolean }
 
-export function rowInfo(key: string, kinds: ServerKind[], libraries: Library[] = []): RowInfo {
+/**
+ * [favoritesOff]: servers whose "Use favorites" is off (Settings → Servers): the Favorites row lists
+ * only the servers it reads (all of them when none has it on), as Android's SettingsViewModel.
+ */
+export function rowInfo(key: string, kinds: ServerKind[], libraries: Library[] = [], favoritesOff: ServerKind[] = []): RowInfo {
   const both = kinds.length > 2 ? "All servers" : kinds.length === 2 ? "Both servers" : kinds.length ? KIND_LABEL[kinds[0]] : "Your servers";
   const info = (title: string, source: string, marks: ServerKind[], landscape = false): RowInfo => ({ title, source, marks, landscape });
   switch (key) {
@@ -153,7 +157,12 @@ export function rowInfo(key: string, kinds: ServerKind[], libraries: Library[] =
     case K.SHOWS: return info("Shows", kinds.length > 1 ? "Merged" : "All show libraries", kinds);
     case K.COLLECTIONS: return info("Collections", kinds.length > 1 ? "Collections · box sets" : "Collections", kinds);
     case K.WATCHLIST: return info("Watchlist", "Plex Watchlist", ["plex"]);
-    case K.FAVOURITES: return info("Favorites", kinds.length ? kinds.map((k) => KIND_LABEL[k]).join(" + ") + " favorites" : "Your servers", kinds);
+    case K.FAVOURITES: {
+      // the servers whose "Use favorites" is on (Plex: its Watchlist)
+      const on = kinds.filter((k) => favoritesOff.indexOf(k) < 0);
+      const fav = on.length ? on : kinds;
+      return info("Favorites", fav.length ? fav.map((k) => KIND_LABEL[k]).join(" + ") + " favorites" : "Your servers", fav);
+    }
   }
   const g = genreName(key);
   if (g) return info(g, "Genre", []);

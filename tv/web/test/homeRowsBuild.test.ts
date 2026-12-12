@@ -64,6 +64,9 @@ describe("Home row config: optional, library and genre rows (HomeRowsConfig.reso
     expect(rowInfo("watchlist", kinds)).toMatchObject({ title: "Watchlist", source: "Plex Watchlist", marks: ["plex"] });
     expect(rowInfo("favourites", kinds)).toMatchObject({ title: "Favorites", source: "Plex + Jellyfin favorites", marks: kinds });
     expect(rowInfo("favourites", ["plex", "jellyfin", "emby"]).source).toBe("Plex + Jellyfin + Emby favorites");
+    // only the servers with "Use favorites" on (Android SettingsViewModel); none on: every server
+    expect(rowInfo("favourites", kinds, [], ["plex"])).toMatchObject({ source: "Jellyfin favorites", marks: ["jellyfin"] });
+    expect(rowInfo("favourites", kinds, [], ["plex", "jellyfin"]).source).toBe("Plex + Jellyfin favorites");
     expect(rowInfo("genre:Drama", kinds)).toMatchObject({ title: "Drama", source: "Genre", marks: [] });
     expect(rowInfo(libraryKey(libs[1]), kinds, libs)).toMatchObject({ title: "Films", source: "Jellyfin library", marks: ["jellyfin"] });
     expect(rowInfo("lib:plex:p:7", kinds, libs)).toMatchObject({ title: "7", source: "Library" });
