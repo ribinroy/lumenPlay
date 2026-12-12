@@ -22,6 +22,7 @@ import { openTab } from "./screens/tabs";
 import { applyLook, settingsScreen } from "./screens/settings";
 import { migrateHomeRows } from "./homeRows";
 import { migratePrefs } from "./prefs";
+import { pressDown, pressUp } from "./ui/pressDip";
 import { welcomeScreen } from "./screens/onboarding";
 import { holdOk, isOkKey } from "./ui/hold";
 import { keyRepeat } from "./ui/keyRepeat";
@@ -101,12 +102,13 @@ document.addEventListener("keydown", (e) => {
     const d = holdOk.keyDown();
     if (d === "drop") return;
     if (d === "repeat") repeat = true;
+    else if (!typing) pressDown(app.top ? app.top.el : null); // the 0.96 press dip (ui/pressDip.ts)
   }
   app.dispatch(a, repeat);
 });
 document.addEventListener("keyup", (e) => {
   keyRepeat.keyUp(e.keyCode);
-  if (isOkKey(e.keyCode)) holdOk.keyUp();
+  if (isOkKey(e.keyCode)) { holdOk.keyUp(); pressUp(); }
 });
 window.addEventListener("blur", () => keyRepeat.clear()); // its key-ups go elsewhere
 
