@@ -137,6 +137,7 @@ object JellyfinParser {
             sortTitle = o.str("SortName"),
             rating = o.double("CommunityRating")?.takeIf { it > 0.0 },
             childCount = if (type == MediaType.COLLECTION) o.int("ChildCount") else null,
+            favorite = user?.bool("IsFavorite") == true,
         )
     }
 

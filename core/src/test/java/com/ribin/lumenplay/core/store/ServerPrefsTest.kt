@@ -113,4 +113,24 @@ class ServerPrefsTest {
         assertEquals(jf, jf.overridden(PlexOverride("x", "y", SignedInUser("z"))))
         assertEquals(stored, stored.withOverlay(o.copy(profileId = Profile.OWNER)))
     }
+
+    @Test fun useFavoritesIsOnUntilSwitchedOffPerServer() {
+        val p = storedByOldRelease()
+        assertTrue(ServerPrefs.decode(p, decrypt).favoritesOff.isEmpty())
+        p[ServerPrefs.favoritesOffKey(ServerKind.PLEX)] = true
+        assertEquals(booleanPreferencesKey("plex_favorites_off"), ServerPrefs.favoritesOffKey(ServerKind.PLEX))
+        assertEquals(booleanPreferencesKey("emby_favorites_off"), ServerPrefs.favoritesOffKey(ServerKind.EMBY))
+        val s = ServerPrefs.decode(p, decrypt)
+        assertEquals(setOf(ServerKind.PLEX), s.favoritesOff)
+        assertFalse(s.usesFavorites(ServerKind.PLEX))
+        assertTrue(s.usesFavorites(ServerKind.JELLYFIN))
+        assertFalse(s.capabilitiesOf(s.plex!!).favorites)
+        assertTrue(s.capabilitiesOf(s.plex!!).canWrite)
+        assertEquals(listOf(ServerKind.JELLYFIN, ServerKind.EMBY), s.favoriteServers.map { it.kind })
+        // kept through the visibility filter and a profile overlay; cleared with the sign-in
+        assertEquals(setOf(ServerKind.PLEX), s.visibleOnly().favoritesOff)
+        assertEquals(setOf(ServerKind.PLEX), s.withOverlay(ProfileOverlay("p:kid", hidePlex = false, hideJellyfin = true)).favoritesOff)
+        ServerPrefs.clear(p, ServerKind.PLEX)
+        assertTrue(ServerPrefs.decode(p, decrypt).favoritesOff.isEmpty())
+    }
 }

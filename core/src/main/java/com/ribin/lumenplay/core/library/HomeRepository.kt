@@ -184,7 +184,10 @@ class HomeRepository(
                     items.flatMap { t -> t.versions.map { it.server.kind } }.distinct().sorted()
                         .joinToString(" + ") { it.label() }.ifEmpty { null }, CardStyle.PORTRAIT, items)
                 HomeRowKeys.WATCHLIST -> HomeRow(key, HomeRowKind.WATCHLIST, "Watchlist", "Plex", CardStyle.PORTRAIT, items)
-                HomeRowKeys.FAVOURITES -> HomeRow(key, HomeRowKind.FAVOURITES, "Favourites", "Jellyfin", CardStyle.PORTRAIT, items)
+                HomeRowKeys.FAVOURITES -> HomeRow(key, HomeRowKind.FAVOURITES, "Favorites",
+                    // the servers the favorites come from
+                    items.flatMap { t -> t.versions.map { it.server.kind } }.distinct().sorted()
+                        .joinToString(" + ") { it.label() }.ifEmpty { null }, CardStyle.PORTRAIT, items)
                 else -> if (HomeRowKeys.isGenre(key)) {
                     HomeRow(key, HomeRowKind.GENRE, HomeRowKeys.genreName(key).orEmpty(), "Genre", CardStyle.PORTRAIT, items)
                 } else libraries.firstOrNull { HomeRowKeys.library(it) == key }?.let { lib ->

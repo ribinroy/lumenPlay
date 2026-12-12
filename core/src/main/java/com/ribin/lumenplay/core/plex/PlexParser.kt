@@ -156,6 +156,7 @@ object PlexParser {
             sortTitle = o.str("titleSort"),
             rating = (o.double("audienceRating") ?: o.double("rating"))?.takeIf { it > 0.0 },
             childCount = if (type == MediaType.COLLECTION) o.int("childCount") else null,
+            plexGuid = o.str("guid")?.takeIf { it.startsWith("plex://") },
         )
     }
 

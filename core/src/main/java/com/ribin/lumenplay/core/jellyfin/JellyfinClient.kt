@@ -230,7 +230,7 @@ class JellyfinClient(
         session.token,
     ) { JellyfinParser.items(it, session.server).items }
 
-    /** The user's favourite movies + shows (Jellyfin's stand-in for a watchlist), newest added first. */
+    /** The user's favorite movies + shows (`IsFavorite` = `UserData.IsFavorite`), newest added first. */
     suspend fun favourites(session: JellyfinSession, limit: Int = 60): Result<List<MediaItem>> = get(
         url(session, "Users/${session.userId}/Items") {
             addQueryParameter("Recursive", "true")
@@ -289,6 +289,22 @@ class JellyfinClient(
                 .build()
             http.fetch(req) { }
         }.onFailure { CoreLog.w(TAG, "$method ${url.encodedPath} failed", it) }
+    }
+
+    /**
+     * `POST` (add) / `DELETE` (remove) `/Users/{uid}/FavoriteItems/{id}` — the ♡ toggle, only
+     * while the server's Settings → Servers "Use favorites" is on. Emby shares this API.
+     */
+    suspend fun setFavorite(session: JellyfinSession, itemId: String, favorite: Boolean): Result<Unit> {
+        val url = url(session, "Users/${session.userId}/FavoriteItems/$itemId")
+        val method = if (favorite) "POST" else "DELETE"
+        return runSuspendCatching {
+            val req = Request.Builder().url(url)
+                .method(method, if (favorite) ByteArray(0).toRequestBody(null) else null)
+                .jellyfinHeaders(identity, session.token)
+                .build()
+            http.fetch(req) { }
+        }.onFailure { CoreLog.w(TAG, "$method favorite failed", it) }
     }
 
     private fun url(session: JellyfinSession, path: String, extra: HttpUrl.Builder.() -> Unit = {}): HttpUrl =

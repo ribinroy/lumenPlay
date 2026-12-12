@@ -142,8 +142,8 @@ class HomeRowsConfigTest {
 
     @Test fun defaultsBuiltInsOnLibrariesOff() {
         val resolved = HomeRowsConfig().resolve(listOf(lib))
-        // optional rows (collections, watchlist for a Plex server) are listed but off
-        assertEquals(HomeRowKeys.BUILT_IN + HomeRowKeys.COLLECTIONS + HomeRowKeys.WATCHLIST + HomeRowKeys.library(lib), resolved.map { it.key })
+        // optional rows (collections, watchlist for a Plex server, favorites) are listed but off
+        assertEquals(HomeRowKeys.BUILT_IN + HomeRowKeys.COLLECTIONS + HomeRowKeys.WATCHLIST + HomeRowKeys.FAVOURITES + HomeRowKeys.library(lib), resolved.map { it.key })
         assertFalse(resolved.last().enabled)
         assertEquals(HomeRowKeys.BUILT_IN, HomeRowsConfig().enabledKeys(listOf(lib)))
     }

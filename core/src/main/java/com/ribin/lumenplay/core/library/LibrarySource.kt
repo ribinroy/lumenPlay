@@ -23,6 +23,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import com.ribin.lumenplay.core.model.WriteDisabledException
 import com.ribin.lumenplay.core.plex.PlexDiscover
+import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import java.util.concurrent.ConcurrentHashMap
 
 /** In-progress items and the next episodes to watch, from one server. */
@@ -85,7 +86,11 @@ interface LibrarySource {
     /** The account's Watchlist (Plex only — plex.tv, read-only). */
     suspend fun watchlist(): Result<List<WatchlistEntry>> = Result.success(emptyList())
 
-    /** Favourite movies + shows (Jellyfin's equivalent of a watchlist). */
+    /**
+     * This server's favorite movies + shows (Jellyfin / Emby favorites; Plex: the plex.tv
+     * Watchlist titles that are in its libraries). Empty while its "Use favorites" is off
+     * ([ServerCapabilities.favorites]).
+     */
     suspend fun favourites(): Result<List<MediaItem>> = Result.success(emptyList())
 
     /** This server's titles that match any of [entries] (GUID / provider ids); any order. */
@@ -100,8 +105,19 @@ interface LibrarySource {
     suspend fun setPlayed(item: MediaItem, played: Boolean): Result<Unit> =
         Result.failure(WriteDisabledException("${server.kind}: watched sync is off"))
 
+    /**
+     * The ♡ toggle: [item] (this server's copy of a movie / show) added to / removed from this
+     * server's favorites (Plex: the plex.tv Watchlist, by the item's `plex://` GUID). Refused
+     * locally while the server's "Use favorites" is off.
+     */
+    suspend fun setFavorite(item: MediaItem, favorite: Boolean): Result<Unit> =
+        Result.failure(WriteDisabledException("${server.kind}: favorites are off"))
+
     companion object {
         const val SEARCH_LIMIT = 20
+
+        /** Favorites read per server for the Favorites screen (one request). */
+        const val FAVORITES_LIMIT = 200
 
         /** Continue Watching / Up Next candidates asked of a server (Home shows ≤ a row's worth). */
         internal const val WATCHING_FETCH = 30
@@ -302,6 +318,28 @@ class PlexLibrarySource(
         return d.watchlist(token)
     }
 
+    /** The Watchlist titles this server has (by `plex://` GUID), Watchlist order. */
+    override suspend fun favourites(): Result<List<MediaItem>> = runSuspendCatching {
+        if (!capabilities.favorites) return@runSuspendCatching emptyList()
+        val d = discover ?: return@runSuspendCatching emptyList()
+        val token = accountToken?.takeIf { it.isNotBlank() } ?: return@runSuspendCatching emptyList()
+        val entries = d.watchlist(token, size = LibrarySource.FAVORITES_LIMIT).getOrThrow()
+        val local = matchWatchlist(entries).getOrThrow()
+            .filter { it.type == MediaType.MOVIE || it.type == MediaType.SERIES }
+        val byGuid = local.filter { it.plexGuid != null }.associateBy { it.plexGuid }
+        entries.mapNotNull { e -> e.plexGuid?.let { byGuid[it] } }.distinctBy { it.key }
+    }
+
+    override suspend fun setFavorite(item: MediaItem, favorite: Boolean): Result<Unit> {
+        if (!capabilities.favorites) return super.setFavorite(item, favorite)
+        if (item.server != server) return Result.failure(IllegalArgumentException("not this server's item"))
+        val d = discover ?: return Result.failure(IllegalStateException("no plex.tv client"))
+        val token = accountToken?.takeIf { it.isNotBlank() } ?: return Result.failure(IllegalStateException("no plex.tv token"))
+        val key = FavoritesPlan.plexRatingKey(item.plexGuid)
+            ?: return Result.failure(IllegalArgumentException("no plex:// guid: not on plex.tv"))
+        return d.setWatchlisted(token, key, favorite)
+    }
+
     /** One GET per [GUID_CHUNK] GUIDs (PMS ORs a comma-separated `guid` filter). */
     override suspend fun matchWatchlist(entries: List<WatchlistEntry>): Result<List<MediaItem>> = runSuspendCatching {
         coroutineScope {
@@ -462,7 +500,15 @@ class JellyfinLibrarySource(
         direct.ifEmpty { titles(client.boxSetItems(session, collection.id, recursive = true).getOrDefault(emptyList())) }
     }
 
-    override suspend fun favourites(): Result<List<MediaItem>> = client.favourites(session)
+    override suspend fun favourites(): Result<List<MediaItem>> =
+        if (!capabilities.favorites) Result.success(emptyList())
+        else client.favourites(session, limit = LibrarySource.FAVORITES_LIMIT)
+
+    override suspend fun setFavorite(item: MediaItem, favorite: Boolean): Result<Unit> {
+        if (!capabilities.favorites) return super.setFavorite(item, favorite)
+        if (item.server != server) return Result.failure(IllegalArgumentException("not this server's item"))
+        return client.setFavorite(session, item.id, favorite)
+    }
 
     override suspend fun matchWatchlist(entries: List<WatchlistEntry>): Result<List<MediaItem>> = runSuspendCatching {
         coroutineScope {
