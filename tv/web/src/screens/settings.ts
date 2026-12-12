@@ -13,7 +13,10 @@
  */
 import { VERSION, type App, type Screen } from "../app";
 import { addRow, genreKey, moveRow, resolveRows, rowInfo, toggleRow, type RowContext, type RowSetting } from "../homeRows";
-import { fetchGenres, fetchLibraries, knownLibraries, sourcesFor, type HomeSource } from "../homeLoad";
+import { fetchGenres, fetchLibraries, homeRows, knownLibraries, sourcesFor, type HomeSource } from "../homeLoad";
+import { demoRows } from "../demo";
+import type { Row } from "../library";
+import { cardSizeStage, stageCards } from "./cardSizePreview";
 import { KIND_LABEL, type ServerKind } from "../model";
 import { platform, type Action } from "../platform";
 import {
@@ -134,6 +137,12 @@ export function settingsScreen(app: App, initial?: string): Screen {
   let homeLoads = false;
   let homeSig = "";
   // "Press OK again" confirmations and short notes ("Cleared"), per row id
+  // Display → Card size preview: its element, the size highlighted in the open picker, Home's rows
+  let csEl: HTMLElement | null = null;
+  let csHighlight: string | null = null;
+  let csRows: Row[] | null = null;
+  let csLoading = false;
+  let csSig = "";
   let armed: string | null = null;
   let armTimer: ReturnType<typeof setTimeout> | null = null;
   const notes: Record<string, string> = {};
@@ -193,6 +202,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
     if (armed && f.getAttribute("data-row") !== armed) { armed = null; render(0, f.getAttribute("data-row"), true); return; }
     if (!navItems.has(f)) { lastRow[section] = f.getAttribute("data-row") ?? undefined; reveal(f, fromPointer); }
     paintNav();
+    paintPreview();
   });
 
   const settings = () => app.store.settings();
@@ -312,6 +322,19 @@ export function settingsScreen(app: App, initial?: string): Screen {
       if (BROWSER_BUILD && it.pref.key === P.CARD_SIZE.key && isMobile()) continue;
       const enabled = it.enabledWhen ? it.enabledWhen(s) : true;
       const r = glass(`r:${it.pref.key}`);
+      if (it.pref.key === P.CARD_SIZE.key) {
+        // a live mini-Home preview opens under the row while it (or its picker) has focus
+        const holder = h("div", { class: "cs-wrap" }, r);
+        csEl = h("div", { class: "cs-preview" });
+        holder.appendChild(csEl);
+        csSig = "";
+        r.append(rowText(it.title, it.summary, enabled), valuePill(labelOf(s, it.pref), true, enabled));
+        const item = it;
+        handlers.set(r, () => { if (enabled) openPicker(item, r.getAttribute("data-row") ?? ""); });
+        body.appendChild(holder);
+        paintPreview();
+        continue;
+      }
       if (it.pref.kind === "bool") {
         const on = get(s, it.pref) as boolean;
         r.append(rowText(it.title, it.summary, enabled), toggle(on, enabled));
@@ -420,11 +443,37 @@ export function settingsScreen(app: App, initial?: string): Screen {
     if (p.kind === "langs") { openLanguages(it.title, p, row); return; }
     const opts = p.kind === "choice" ? p.values.map((v) => ({ id: v.id, label: v.label })) : p.kind === "int" ? p.choices.map((n) => ({ id: String(n), label: p.format(n) })) : [];
     const cur = String(get(s, p));
+    const preview = p.key === P.CARD_SIZE.key ? (id: string | null) => { csHighlight = id; paintPreview(); } : undefined;
     sheet = optionSheet(el, it.title, it.summary ?? null, opts, [cur], (id) => {
       save(withPref(settings(), p, p.kind === "int" ? Number(id) : id));
       if (p.key === P.NAV_VOLUME.key) previewChime(id); // hear the chosen volume, as Android
       render(0, row, true);
-    }, back(row));
+    }, back(row), preview);
+  }
+
+  // ── Display → Card size preview (cardSizePreview.ts, Android CardSizePreview) ─────────────
+  function paintPreview(): void {
+    const box = csEl;
+    if (!box || !box.isConnected) return;
+    const f = focus.element;
+    const active = csHighlight !== null || (!!f && f.getAttribute("data-row") === `r:${P.CARD_SIZE.key}`);
+    box.classList.toggle("on", active);
+    if (!active) return;
+    if (csRows === null && !csLoading) {
+      csLoading = true;
+      const load = app.demo ? Promise.resolve(demoRows()) : homeRows(app.apis());
+      void load.then((r) => r, () => [] as Row[]).then((r) => { csRows = r; csLoading = false; csSig = ""; paintPreview(); });
+    }
+    const s = settings();
+    const size = csHighlight ?? String(get(s, P.CARD_SIZE));
+    const opt = P.CARD_SIZE.kind === "choice" ? P.CARD_SIZE.values.filter((v) => v.id === size)[0] : undefined;
+    const landscapeArt = getStr(s, P.CARD_ART) === "landscape";
+    const sig = [size, landscapeArt, getBool(s, P.HIDE_WATCHED), csRows ? csRows.length : -1].join("|");
+    if (sig === csSig) return;
+    csSig = sig;
+    const stage = cardSizeStage(stageCards(csRows, landscapeArt, getBool(s, P.HIDE_WATCHED)), size, opt ? opt.label : size, landscapeArt);
+    while (box.firstChild) box.removeChild(box.firstChild);
+    box.appendChild(stage);
   }
 
   /** Multi-select language list: OK adds / removes; the order picked is the priority. */

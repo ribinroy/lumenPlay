@@ -14,6 +14,18 @@
 .set-scroller.instant { transition: none; }
 .set-scroller > * + * { margin-top: 12px; }
 
+/* Display → Card size preview (CardSizePreview.kt): opens under the row while it or its picker has focus */
+.cs-preview { max-height: 0; opacity: 0; overflow: hidden; transition: max-height .24s var(--ease-out), opacity .18s linear; }
+.cs-preview.on { max-height: 720px; opacity: 1; }
+html.lite .cs-preview { transition: none; }
+.cs-stage { margin: 16px 4px 0; border-radius: 28px; background: rgba(255, 255, 255, .05); overflow: hidden; transition: width .3s var(--ease-out), height .3s var(--ease-out); }
+html.lite .cs-stage { transition: none; }
+.cs-head { display: flex; align-items: flex-end; height: 52px; padding-left: 32px; white-space: nowrap; }
+.cs-head b { font-size: 25px; font-weight: 700; letter-spacing: .4px; color: #fff; }
+.cs-head span { margin-left: 16px; padding-bottom: 1px; font-size: 22px; font-weight: 600; color: rgba(var(--c-muted-rgb), .8); }
+.cs-cards { display: flex; align-items: flex-start; padding-left: 32px; transform-origin: 0 0; }
+.cs-ph { flex: none; border-radius: var(--r-card); background: rgba(255, 255, 255, .06); }
+
 /* SettingsKit */
 .slab { padding: 24px 0 12px 4px; font-size: 21px; font-weight: 700; color: var(--accent); letter-spacing: 2.2px; }
 .set-row2 { min-height: 80px; }
