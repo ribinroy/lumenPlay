@@ -113,7 +113,7 @@ export function personScreen(app: App, start: PersonRef, scale = 1): Screen {
       const rowEl = h("div", { class: "row", style: `top:${r * (pitch + ROW_GAP)}px;height:${pitch}px` },
         h("div", { class: "row-head" }, h("b", { text: title }), h("span", { text: String(titles.length) })), track);
       const cards = titles.map((t, i) => {
-        const c = card(t, `person-${key}`, false, cardW, shownH, Math.min(i, 6) * 60);
+        const c = card(t, `person-${key}`, false, cardW, shownH, Math.min(i, 6) * 30);
         track.appendChild(c);
         return c;
       });
