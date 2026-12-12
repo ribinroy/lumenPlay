@@ -326,10 +326,11 @@ private fun AppNav(
             ) {
                 val vm: DetailsViewModel = viewModel()
                 // "More like this": a new Details on top (not launchSingleTop — that would reuse
-                // this entry with the new arguments), so Back returns to this title
+                // this entry with the new arguments), so Back returns to this title; a title
+                // already in the stack is popped back to instead (openSimilarDetails)
                 DetailsScreen(vm, onPlay = play, onOpen = { t ->
                     TitleIndex.put(t)
-                    nav.navigate(Routes.details(t.primary))
+                    nav.openSimilarDetails(t)
                 }, onOpenPerson = { ref -> nav.navigate(Routes.person(ref)) })
             }
             composable(

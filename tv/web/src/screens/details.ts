@@ -392,9 +392,21 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     return h("div", { class: "det-similar" }, h("div", { class: "det-section", text: "MORE LIKE THIS" }), h("div", { class: "det-track-wrap" }, track));
   }
 
-  /** A similar title's Details on top of this page; Back returns here with focus on its card. */
+  /**
+   * A similar title's Details on top of this page; Back returns here with focus on its card. A
+   * title already open further down (A → B → A) is popped back to instead, so the stack can't grow
+   * without limit (Android Routes.kt openSimilarDetails).
+   */
   function openSimilar(t: MediaItem): void {
-    app.push(detailsScreen(app, t, cardScale));
+    const keys = [t.key].concat((t.versions || []).map((v) => v.key));
+    const stack = app.stackView();
+    let at = -1;
+    for (let i = stack.length - 1; i >= 0; i--) {
+      const tk = stack[i].titleKeys;
+      if (tk && tk.some((k) => keys.indexOf(k) >= 0)) { at = i; break; }
+    }
+    if (at < 0) { app.push(detailsScreen(app, t, cardScale)); return; }
+    for (let n = stack.length - 1 - at; n > 0; n--) app.pop();
   }
 
   /** Every server that has this title, asked once the rest of the page is in (GETs; failures = none). */
@@ -539,6 +551,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     },
     longPress: (c: HTMLElement) => openMenu(c),
     themeItem: () => item, // Settings → Theme music (src/themeMusic.ts)
+    titleKeys: versions.map((v) => v.key),
     action(a: Action, repeat: boolean) {
       if (menu) return menu.action(a, repeat);
       if (a === "left" || a === "right" || a === "up" || a === "down") { moved = true; focus.move(a); return true; }

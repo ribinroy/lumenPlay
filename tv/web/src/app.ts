@@ -60,6 +60,8 @@ export interface Screen {
   themeDelayMs?: number;
   /** The player: theme music stays silent while this screen is on top (src/themeMusic.ts). */
   playsVideo?: boolean;
+  /** Details: the keys of the title's copies ("More like this" pops back to an open page of the same title). */
+  titleKeys?: string[];
 }
 
 /** What [App.watch] hears: the stack / the top screen changed, the app went to / came back from the background. */
