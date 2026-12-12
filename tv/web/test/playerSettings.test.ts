@@ -9,7 +9,6 @@ import { parseMetadata, PlexApi } from "../src/api/plex";
 import type { MediaServerApi } from "../src/api/server";
 import { App } from "../src/app";
 import { demoPlayable } from "../src/demo";
-import { cueLineFor } from "../src/engine";
 import type { MediaItem } from "../src/model";
 import { PlaybackSession, type SessionOptions } from "../src/playback";
 import { capProblems, needsBurn, type BurnInPolicy } from "../src/policies";
@@ -103,8 +102,7 @@ describe("subtitle position + playback info (demo player)", () => {
     return { app, root };
   }
 
-  it("Subtitles → Position moves the cues (raised 80 %, top 6 %)", () => {
-    expect([cueLineFor("bottom"), cueLineFor("raised"), cueLineFor("top")]).toEqual([null, 80, 6]);
+  it("Subtitles → Position moves the cues (the app's cue layer: raised / top classes)", () => {
     const { app, root } = mount((b) => withPref(b, P.SUB_POSITION, "top"));
     expect(root.querySelector(".player")!.classList.contains("sub-top")).toBe(true);
     app.pop();

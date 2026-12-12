@@ -106,7 +106,7 @@ function sheet(app: App, root: HTMLElement): HTMLElement[] {
 describe("player: the subtitle picked for a title comes back", () => {
   it("with nothing saved, Settings decide (Preferred language, the TV's English: English)", async () => {
     const { app, tracks, reports } = await open();
-    expect(tracks.map((t) => t.mode)).toEqual(["showing", "disabled"]);
+    expect(tracks.map((t) => t.mode)).toEqual(["hidden", "disabled"]);
     expect(reports[0].SubtitleStreamIndex).toBe(2);
     app.pop();
   });
@@ -118,7 +118,7 @@ describe("player: the subtitle picked for a title comes back", () => {
     // the sheet opens on the track shown (English, picked by Settings): one down is Deutsch
     p.app.dispatch("down", false);
     p.app.dispatch("ok", false); // Deutsch
-    expect(p.tracks.map((t) => t.mode)).toEqual(["disabled", "showing"]);
+    expect(p.tracks.map((t) => t.mode)).toEqual(["disabled", "hidden"]);
     const saved = savedChoice(item.key, "src-1");
     expect(saved?.choice).toMatchObject({ id: "1", language: "ger", title: "Deutsch" });
     await wait(5);
@@ -126,7 +126,7 @@ describe("player: the subtitle picked for a title comes back", () => {
     expect(p.reports[p.reports.length - 1].SubtitleStreamIndex).toBe(3);
     p.app.pop();
     p = await open(); // the title again (the app restarted: only storage carries over)
-    expect(p.tracks.map((t) => t.mode)).toEqual(["disabled", "showing"]);
+    expect(p.tracks.map((t) => t.mode)).toEqual(["disabled", "hidden"]);
     expect(p.reports[0].SubtitleStreamIndex).toBe(3); // the start report says so too
     p.app.pop();
   });
@@ -142,7 +142,7 @@ describe("player: the subtitle picked for a title comes back", () => {
   it("restores by language when the stream moved (indexes shifted)", async () => {
     rememberChoice(item.key, "src-1", { id: "0", language: "ger", title: "Deutsch", at: 1 }); // was first, now second
     const p = await open();
-    expect(p.tracks.map((t) => t.mode)).toEqual(["disabled", "showing"]);
+    expect(p.tracks.map((t) => t.mode)).toEqual(["disabled", "hidden"]);
     p.app.pop();
   });
 });
