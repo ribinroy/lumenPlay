@@ -58,6 +58,9 @@ class ThemeMusic(context: Context, private val graph: AppGraph) {
             get() = player?.volume ?: 0f
             set(v) { player?.volume = v }
 
+        override val remainingMs: Long?
+            get() = player?.takeIf { it.duration != C.TIME_UNSET && it.duration > 0 }?.let { (it.duration - it.currentPosition).coerceAtLeast(0) }
+
         override fun release() {
             player?.let { p ->
                 if (BuildConfig.DEV_LOGS) Log.i(TAG, "theme stop")

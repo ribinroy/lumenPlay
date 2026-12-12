@@ -1,8 +1,8 @@
 {
   "topic": "theme-music",
   "reference": "core/src/main/java/com/ribin/lumenplay/core/playback/ThemeController.kt, ThemeSongs.kt (key, plexThemePath, jellyfinSongId)",
-  "about": "Theme music on Details and Home's focused card. constants: the timing / volume constants both apps use. key: the continuity key of an item (a show and its seasons / episodes share one: the series id) -> '<kind>:<serverId>:<id>' (kind lower case). plexThemePath: /library/metadata/{id} JSON -> the theme path (own, else the show's, else the season's; only /library/metadata/ paths) or null. jellyfinSongId: /Items/{id}/ThemeSongs JSON -> the first song id or null. scenarios: a controller with a fake output and virtual time; items by name (all on plex:p); themes = item ref -> URL (null / missing = no theme). Steps run in order: want (with delayMs, default SETTLE_MS), leave, stopForPlayback (block), unblock, wait (ms of virtual time), expect (started = every URL started so far in order; playing = a theme is playing; lookups = theme lookups made; volume = the output's volume (1e-3), volumeBelow / volumeAbove = bounds; volume checks only while playing). The web runner presses a key first (its autoplay rule).",
-  "constants": {"TARGET_VOLUME": 0.35, "SETTLE_MS": 900, "HOME_DWELL_MS": 1000, "FADE_IN_MS": 1500, "FADE_OUT_MS": 900, "FADE_PLAYBACK_MS": 250, "LEAVE_GRACE_MS": 450, "STEP_MS": 40, "CACHE_SIZE": 200},
+  "about": "Theme music on Details and Home's focused card. constants: the timing / volume constants both apps use. key: the continuity key of an item (a show and its seasons / episodes share one: the series id) -> '<kind>:<serverId>:<id>' (kind lower case). plexThemePath: /library/metadata/{id} JSON -> the theme path (own, else the show's, else the season's; only /library/metadata/ paths) or null. jellyfinSongId: /Items/{id}/ThemeSongs JSON -> the first song id or null. scenarios: a controller with a fake output and virtual time (lengthMs: the song's length, else unknown); the song's natural end fades out over its last END_FADE_MS (checked every END_POLL_MS); items by name (all on plex:p); themes = item ref -> URL (null / missing = no theme). Steps run in order: want (with delayMs, default SETTLE_MS), leave, stopForPlayback (block), unblock, wait (ms of virtual time), expect (started = every URL started so far in order; playing = a theme is playing; lookups = theme lookups made; volume = the output's volume (1e-3), volumeBelow / volumeAbove = bounds; volume checks only while playing). The web runner presses a key first (its autoplay rule).",
+  "constants": {"TARGET_VOLUME": 0.35, "SETTLE_MS": 900, "HOME_DWELL_MS": 1000, "FADE_IN_MS": 1500, "FADE_OUT_MS": 900, "FADE_PLAYBACK_MS": 250, "END_FADE_MS": 3000, "END_POLL_MS": 200, "LEAVE_GRACE_MS": 450, "STEP_MS": 40, "CACHE_SIZE": 200},
   "key": [
     {"name": "movie", "item": {"server": "plex:p", "ref": "20", "type": "movie"}, "expect": "plex:p:20"},
     {"name": "show", "item": {"server": "plex:p", "ref": "10", "type": "show"}, "expect": "plex:p:10"},
@@ -97,6 +97,24 @@
         {"want": "movie", "delayMs": 1000}, {"wait": 500},
         {"want": "show", "delayMs": 1000}, {"wait": 500}, {"expect": {"lookups": 0, "started": []}},
         {"wait": 600}, {"expect": {"lookups": 1, "started": ["u/show"]}}
+      ]
+    },
+    {
+      "name": "the song's own end fades out, never a hard cut",
+      "items": {"movie": {"ref": "20", "type": "movie"}}, "themes": {"20": "u/movie"}, "lengthMs": 8000,
+      "steps": [
+        {"want": "movie"}, {"wait": 910}, {"expect": {"started": ["u/movie"], "playing": true}},
+        {"wait": 3000}, {"expect": {"playing": true, "volume": 0.35}},
+        {"wait": 3000}, {"expect": {"playing": true, "volumeBelow": 0.34, "volumeAbove": 0.15}},
+        {"wait": 1900}, {"expect": {"playing": true, "volumeBelow": 0.03}}
+      ]
+    },
+    {
+      "name": "a song shorter than its fades: in, then out by its end",
+      "items": {"movie": {"ref": "20", "type": "movie"}}, "themes": {"20": "u/movie"}, "lengthMs": 3500,
+      "steps": [
+        {"want": "movie"}, {"wait": 910}, {"expect": {"playing": true}},
+        {"wait": 3400}, {"expect": {"playing": true, "volumeBelow": 0.03}}
       ]
     }
   ]

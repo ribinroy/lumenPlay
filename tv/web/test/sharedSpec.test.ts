@@ -7,7 +7,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { jellyfinSongId, plexThemePath, themeKey } from "../src/api/themeSongs";
-import { CACHE_SIZE, FADE_IN_MS, FADE_OUT_MS, FADE_PLAYBACK_MS, HOME_DWELL_MS, LEAVE_GRACE_MS, SETTLE_MS, STEP_MS, TARGET_VOLUME, ThemeMusic } from "../src/themeMusic";
+import { CACHE_SIZE, END_FADE_MS, END_POLL_MS, FADE_IN_MS, FADE_OUT_MS, FADE_PLAYBACK_MS, HOME_DWELL_MS, LEAVE_GRACE_MS, SETTLE_MS, STEP_MS, TARGET_VOLUME, ThemeMusic } from "../src/themeMusic";
 import { LibraryPager, listStream } from "../src/browse";
 import { dedupe, mergeByRelease, mergeContinue, mergeInOrder, mergeRecent, mergeUpNext, ROW_LIMIT } from "../src/library";
 import { rowSubtitle, type MediaInfo, type MediaItem, type MediaType, type ServerKind } from "../src/model";
@@ -111,7 +111,7 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
 
   describe("theme-music", () => {
     const c = load("theme-music");
-    it("constants", () => expect({ TARGET_VOLUME, SETTLE_MS, HOME_DWELL_MS, FADE_IN_MS, FADE_OUT_MS, FADE_PLAYBACK_MS, LEAVE_GRACE_MS, STEP_MS, CACHE_SIZE }).toEqual(c.constants));
+    it("constants", () => expect({ TARGET_VOLUME, SETTLE_MS, HOME_DWELL_MS, FADE_IN_MS, FADE_OUT_MS, FADE_PLAYBACK_MS, END_FADE_MS, END_POLL_MS, LEAVE_GRACE_MS, STEP_MS, CACHE_SIZE }).toEqual(c.constants));
     for (const k of c.key) it(`key: ${k.name}`, () => expect(themeKey(item(k.item))).toBe(k.expect));
     for (const k of c.plexThemePath) it(`plexThemePath: ${k.name}`, () => expect(plexThemePath(k.input)).toBe(k.expect));
     for (const k of c.jellyfinSongId) it(`jellyfinSongId: ${k.name}`, () => expect(jellyfinSongId(k.input)).toBe(k.expect));
@@ -119,12 +119,16 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
       vi.useFakeTimers();
       try {
         const started: string[] = [];
+        let startedAt = 0;
         const audio = {
           volume: 1, loop: true, preload: "", attrs: {} as Record<string, string>,
+          // the song's length (sc.lengthMs, else unknown) and position, on the fake clock
+          get duration(): number { return sc.lengthMs != null ? sc.lengthMs / 1000 : NaN; },
+          get currentTime(): number { return (Date.now() - startedAt) / 1000; },
           set src(v: string) { this.attrs.src = v; }, get src(): string { return this.attrs.src ?? ""; },
           getAttribute(k: string): string | null { return k in this.attrs ? this.attrs[k] : null; },
           removeAttribute(k: string): void { delete this.attrs[k]; },
-          play(): Promise<void> { started.push(this.attrs.src); return Promise.resolve(); },
+          play(): Promise<void> { started.push(this.attrs.src); startedAt = Date.now(); return Promise.resolve(); },
           pause(): void { /* */ }, load(): void { /* */ }, addEventListener(): void { /* */ },
         };
         let lookups = 0;
