@@ -1,0 +1,44 @@
+/*
+ * The player's episode shelf (src/screens/playerShelf.ts; Android ui/player/EpisodeShelf.kt at 2×
+ * the 960×540 dp canvas). Open: the control panel rises 192 px (96 dp) and the shelf — 224 px at
+ * the bottom: season labels, 256 × 144 cards — rises with it, on the same timing, so the glass
+ * reads as one sheet. Motion: transform / opacity only (TV browsers).
+ */
+.player.shelf-on.osd-on .osd-bottom { transform: translateY(-192px); }
+.eshelf { position: absolute; left: 48px; top: 856px; width: 1824px; height: 224px; opacity: 0; pointer-events: none; transform: translateY(192px);
+  transition: transform .25s var(--ease-out), opacity .2s linear; }
+.player.shelf-on .eshelf { opacity: 1; transform: none; }
+.pointer-on .player.shelf-on.osd-on .eshelf { pointer-events: auto; }
+/* the panel's glass, continued from where the raised panel ends (its bottom colour, no rim) */
+.es-glass { position: absolute; left: 0; top: 80px; width: 1824px; height: 168px; background: rgba(6, 8, 13, .92); }
+.es-clip { position: absolute; left: 0; top: 0; width: 1824px; height: 224px; overflow: hidden; }
+.es-track { position: absolute; left: 48px; top: 12px; display: flex; will-change: transform; transition: transform var(--spring-row-d) var(--spring-row-e); }
+.es-track.instant { transition: none; }
+.es-cell { flex: none; width: 256px; margin-right: 24px; }
+/* season label over the card where a season starts (LumenType.Label) */
+.es-label { height: 36px; font-size: 20px; font-weight: 700; color: rgba(var(--c-muted-rgb), .7); letter-spacing: 2.4px; white-space: nowrap; }
+.es-cell .pcard { transform-origin: 50% 50%; }
+/* the focused card's season, pinned left while its first card is scrolled off */
+.es-sticky { position: absolute; left: 48px; top: 12px; }
+/* the playing card's tag: the NEW tag's look */
+.es-playing { z-index: 1; }
+.es-msg { position: absolute; left: 96px; top: 96px; font-size: 24px; font-weight: 600; color: var(--muted); }
+.es-msg:empty { display: none; }
+/* loading (first open, nothing cached): skeleton cards */
+.es-skel { width: 256px; height: 144px; border-radius: var(--r-card); background: rgba(255, 255, 255, .06); }
+
+/* the hint under the transport: "⌄ EPISODES" (fades out while the shelf is open) */
+.es-hint { position: absolute; left: 860px; top: 1032px; width: 200px; height: 36px; display: flex; align-items: center; justify-content: center;
+  font-size: 17px; font-weight: 700; letter-spacing: 2.4px; color: rgba(var(--c-muted-rgb), .7); transition: opacity .2s linear; }
+.es-hint-glyph { width: 22px; height: 22px; margin-right: 8px; }
+.player.shelf-on .es-hint { opacity: 0; }
+/* the mobile handle (a chip): only in mobile mode (styles/mobile/player.css) */
+.es-chip { display: none; }
+
+/* the Skip pill and the Up Next card step aside while the shelf is open */
+.player.shelf-on .skip-pos, .player.shelf-on .un-pos { opacity: 0; pointer-events: none; }
+/* bottom subtitles clear the raised panel */
+.player.shelf-on.osd-on .sub-cues { transform: translateY(-388px); }
+.player.sub-raised.shelf-on.osd-on .sub-cues { transform: translateY(-256px); }
+.player.sub-top.shelf-on.osd-on .sub-cues { transform: none; }
+

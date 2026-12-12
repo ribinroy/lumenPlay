@@ -35,6 +35,8 @@ import { mobileCueCss, playerTouch } from "../mobile/player"; // browser build o
 import { PlaybackSession } from "../playback";
 import { playerOsd } from "./playerOsd";
 import { playerPanels, type SleepOption } from "./playerPanels";
+import { episodeShelf } from "./playerShelf";
+import { demoShowEpisodes } from "../demo";
 
 /** The stage's on-screen rectangle in real pixels (AVPlay draws on the video plane, unscaled). */
 function screenRect(): [number, number, number, number] {
@@ -375,7 +377,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
 
   function showOsd(stay = false): void {
     el.classList.add("osd-on");
-    const open = panels.isOpen();
+    const open = panels.isOpen() || shelfOpen();
     if (!open) slots[slot].classList.add("focused");
     paint();
     paintChips();
@@ -383,7 +385,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     if (!stay && !open) osdTimer = setTimeout(hideOsd, OSD_MS);
     paintSkip();
   }
-  function hideOsd(): void { if (!paused() && !panels.isOpen() && pending === null) { el.classList.remove("osd-on"); setSlot("play"); } }
+  function hideOsd(): void { if (!paused() && !panels.isOpen() && !shelfOpen() && pending === null) { el.classList.remove("osd-on"); setSlot("play"); } }
 
   /** Settings → Resume on the saved position (core ResumePolicy), then the media opens. */
   function open(): void {
@@ -401,6 +403,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     if (destroyed) return;
     loadExtras();
     restoreSaved();
+    if (shelf) shelf.prefetch();
     if (app.demo) { demoPos = at; demoPlaying = true; session.markStarted(); showOsd(); return; }
     session.open(at);
   }
@@ -559,9 +562,11 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
    * Up Next: report the finished episode stopped where it is, release this player (AVPlay is
    * one per app), then open the next one at its resume point or the start.
    */
-  function playNext(): void {
-    const n = nextEp;
-    if (!n || destroyed) return;
+  function playNext(): void { if (nextEp) playEpisode(nextEp); }
+
+  /** Up Next and the episode shelf: [n] at its resume point (or the start), this one reported and saved first. */
+  function playEpisode(n: MediaItem): void {
+    if (destroyed) return;
     leaving = true;
     session.stop();
     screen.destroy!();
@@ -616,6 +621,23 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     downloaded,
   });
 
+  // episodes: Down from the controls opens the shelf (playerShelf.ts); movies have none
+  const shelf = episodeShelf({
+    item, osd,
+    load() {
+      if (app.demo) return Promise.resolve(demoShowEpisodes(item));
+      const a = app.apis().filter((x) => x.kind === item.kind)[0];
+      return a && item.seriesId ? a.episodes({ ...item, id: item.seriesId, type: "show" }) : Promise.resolve([]);
+    },
+    positionMs: () => realPos(),
+    durationMs: () => durationMs(),
+    play: (e) => playEpisode(e),
+    changed(on) {
+      if (on) { slots[slot].classList.remove("focused"); showOsd(true); } else showOsd(paused());
+    },
+  });
+  function shelfOpen(): boolean { return !!shelf && shelf.isOpen(); }
+
   function slotAt(t: Element | null): Slot | null {
     const e = t ? t.closest("[data-slot]") : null;
     const s = e ? (e.getAttribute("data-slot") as Slot) : null;
@@ -640,6 +662,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     el,
     action(a: Action, repeat: boolean) {
       if (panels.isOpen()) { panels.action(a); return true; }
+      if (shelf && shelf.action(a, repeat)) return true; // the episode shelf has focus
       const shown = el.classList.contains("osd-on");
       hoverOver = null;
       switch (a) {
@@ -680,6 +703,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
             if (slot === "upnext") setSlot(skipVisible() ? "skip" : "scrub");
             else if (slot === "skip") setSlot("scrub");
             else if (slot === "scrub") setSlot("play");
+            else if (shelf && shelf.open()) return true; // the controls row → the episode shelf
           }
           showOsd(paused());
           return true;
@@ -696,6 +720,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     pointerMove(t: Element | null, at?: PointerAt) {
       if (BROWSER_BUILD && mp && mp.touchRecent()) return; // a touch's emulated hover (taps are clicks)
       if (panels.isOpen()) { panels.pointerMove(t); return; }
+      if (shelf && shelf.pointerMove(t)) return;
       const s = slotAt(t);
       // resting on the Skip pill / Up Next card with the OSD hidden: arm it without raising the
       // OSD (which would lift the pill away from under the pointer)
@@ -709,6 +734,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     },
     pointerClick(t: Element, at?: PointerAt) {
       if (panels.isOpen()) { panels.pointerClick(t); return true; }
+      if (shelf && osdShown() && shelf.pointerClick(t)) return true;
       // mobile mode: Back / fullscreen buttons; the scrubber is dragged (pointer events); a tap on
       // the picture toggles the controls (the TV / desktop: a click there plays / pauses)
       if (BROWSER_BUILD && mp && isMobile()) {
@@ -757,6 +783,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       if (destroyed) return; // (Up Next releases the player before the stack swaps it out)
       destroyed = true;
       panels.destroy();
+      if (shelf) shelf.destroy();
       clearInterval(skipTimer);
       if (osdTimer) clearTimeout(osdTimer);
       if (commitTimer) clearTimeout(commitTimer);

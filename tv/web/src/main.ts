@@ -6,6 +6,7 @@ import "./styles/longpress.css";
 import "./styles/player-extras.css";
 import "./styles/intro.css";
 import "./styles/skip.css";
+import "./styles/shelf.css";
 import "./styles/homerows.css";
 import "./styles/identify.css";
 import "./styles/delete.css";
