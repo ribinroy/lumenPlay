@@ -358,6 +358,9 @@ html.lite .amb-layer { will-change: auto; }
 .det-actions > [data-role="start"] + .ro { margin-left: 20px; }
 .det-skel-btn { width: 236px; height: 76px; border-radius: 20px; background: rgba(255, 255, 255, .06); }
 .lumen-btn.with-icon .btn-icon { width: 26px; height: 26px; margin-right: 16px; }
+/* Details' ♡ and ⋯: square, icon only (Android LumenButton iconOnly, 38 dp) */
+.lumen-btn.icon-only { width: 76px; padding: 0; justify-content: center; }
+.lumen-btn.icon-only .btn-icon { width: 30px; height: 30px; }
 .btn-sub { margin-left: 16px; opacity: .6; font-weight: 600; }
 .ro { display: flex; align-items: center; padding-left: 8px; }
 .ro-dot { width: 76px; height: 76px; border-radius: 50%; background: rgba(255, 255, 255, .03); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .08); display: flex; align-items: center; justify-content: center; }

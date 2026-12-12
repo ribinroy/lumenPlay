@@ -201,7 +201,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
     const t = merged();
     if (!canFavorite(app, t)) return;
     const on = isFavorite(t);
-    const b = button("Favorite", heartSvg(on), null, "favorite");
+    const b = iconButton(on ? "Remove from favorites" : "Add to favorites", heartSvg(on), "favorite");
     b.classList.add("det-fav");
     if (on) b.classList.add("on");
     handlers.set(b, () => { void toggleFromUi(app, t, el); });
@@ -216,6 +216,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
     b.classList.toggle("on", on);
     const icon = b.querySelector(".btn-icon");
     if (icon) icon.innerHTML = heartSvg(on);
+    b.setAttribute("aria-label", on ? "Remove from favorites" : "Add to favorites");
   });
 
   // ── "⋯ More": Identify… · Refresh metadata · Unmatch (movies and shows the user may change) ──
@@ -236,7 +237,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
   }
   function addMore(row: HTMLElement): void {
     if (!canMatchTitle(app, merged()) && !deletes().length) return;
-    const more = button("More", MORE_ICON, null, "more");
+    const more = iconButton("More", MORE_ICON, "more");
     more.classList.add("det-more");
     handlers.set(more, () => openMore());
     row.appendChild(more);
@@ -552,6 +553,11 @@ function svg(inner: string, cls: string): SVGSVGElement {
 function button(text: string, icon: string, sub: string | null, role: string): HTMLElement {
   return h("div", { class: "lumen-btn with-icon", "data-row": "actions", "data-role": role }, svg(icon, "btn-icon"), h("span", { text }),
     sub ? h("span", { class: "btn-sub", text: `· ${sub}` }) : null);
+}
+
+/** A square icon-only action (♡, ⋯): [label] is its accessible name (Android LumenButton iconOnly). */
+function iconButton(label: string, icon: string, role: string): HTMLElement {
+  return h("div", { class: "lumen-btn icon-only", "data-row": "actions", "data-role": role, role: "button", "aria-label": label }, svg(icon, "btn-icon"));
 }
 
 function episodeCode(item: MediaItem): string {

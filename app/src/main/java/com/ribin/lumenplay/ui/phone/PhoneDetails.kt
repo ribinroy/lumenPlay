@@ -285,9 +285,9 @@ private fun Actions(
             }
         }
         if (favorite != null) {
-            PillBtn("Favorite", leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(if (favorite) ButtonIcon.HEART_ON else ButtonIcon.HEART, LumenTokens.Colors.Button) } }, onClick = onFavorite)
+            PillBtn(if (favorite) "Remove from favorites" else "Add to favorites", iconOnly = true, leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(if (favorite) ButtonIcon.HEART_ON else ButtonIcon.HEART, LumenTokens.Colors.Button) } }, onClick = onFavorite)
         }
-        if (more != null) PillBtn("More", leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(ButtonIcon.MORE, LumenTokens.Colors.Button) } }, onClick = more)
+        if (more != null) PillBtn("More", iconOnly = true, leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(ButtonIcon.MORE, LumenTokens.Colors.Button) } }, onClick = more)
     }
 }
 

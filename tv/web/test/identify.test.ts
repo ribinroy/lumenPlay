@@ -40,7 +40,7 @@ describe("Details: ⋯ More → Identify (demo)", () => {
     await tick(10);
     const more = root.querySelector('[data-role="more"]') as HTMLElement;
     expect(more).not.toBeNull();
-    expect(more.textContent).toContain("More");
+    expect(more.getAttribute("aria-label")).toBe("More");
     // focus the More button with the remote: it sits on the actions row
     while (focused(root) !== more) app.dispatch("right", false);
     app.dispatch("ok", false);

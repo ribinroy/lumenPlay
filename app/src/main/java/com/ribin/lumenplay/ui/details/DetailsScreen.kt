@@ -648,10 +648,10 @@ private fun Actions(
             Spacer(Modifier.width(10.dp))
         }
         if (favorite != null) {
-            LumenButton("Favorite", if (favorite) ButtonIcon.HEART_ON else ButtonIcon.HEART, onClick = onFavorite)
+            LumenButton(if (favorite) "Remove from favorites" else "Add to favorites", if (favorite) ButtonIcon.HEART_ON else ButtonIcon.HEART, iconOnly = true, onClick = onFavorite)
             Spacer(Modifier.width(10.dp))
         }
-        if (more != null) LumenButton("More", ButtonIcon.MORE, Modifier.focusRequester(moreFocus), onClick = more)
+        if (more != null) LumenButton("More", ButtonIcon.MORE, Modifier.focusRequester(moreFocus), iconOnly = true, onClick = more)
     }
 }
 

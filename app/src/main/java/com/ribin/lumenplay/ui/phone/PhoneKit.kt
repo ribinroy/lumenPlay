@@ -1,5 +1,8 @@
 package com.ribin.lumenplay.ui.phone
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.width
 import android.app.Activity
 import android.content.pm.ActivityInfo
 import android.view.WindowManager
@@ -191,6 +194,8 @@ fun PillBtn(
     enabled: Boolean = true,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
+    /** Square, [leading] only ([text] stays its accessible label): Details' ♡ and ⋯. */
+    iconOnly: Boolean = false,
     onClick: () -> Unit,
 ) {
     val h = TvScale.dp(38f)
@@ -206,10 +211,11 @@ fun PillBtn(
             .graphicsLayer { alpha = if (enabled) 1f else 0.5f }
             // tighter than the TV's 18 dp: on a phone the TV padding left "Resume · time left" and
             // "From start" mostly padding
-            .padding(horizontal = TvScale.dp(12f)),
+            .then(if (iconOnly) Modifier.width(h).semantics { contentDescription = text } else Modifier.padding(horizontal = TvScale.dp(12f))),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
+        if (iconOnly) { leading?.invoke(); return@Row }
         leading?.let { it(); Spacer(Modifier.size(TvScale.dp(6f))) }
         Txt(text, PT.Button.copy(color = when { primary -> LumenColors.OnLight; accent -> LumenColors.Accent; else -> LumenTokens.Colors.Button }))
         trailing?.let { Spacer(Modifier.size(TvScale.dp(5f))); it() }

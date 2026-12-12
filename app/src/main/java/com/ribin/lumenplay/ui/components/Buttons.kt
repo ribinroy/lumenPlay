@@ -1,5 +1,8 @@
 package com.ribin.lumenplay.ui.components
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.width
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -62,6 +65,8 @@ fun LumenButton(
     icon: ButtonIcon?,
     modifier: Modifier = Modifier,
     sub: String? = null,
+    /** Square button showing only [icon] ([text] stays its accessible label): Details' ♡ and ⋯. */
+    iconOnly: Boolean = false,
     onFocused: () -> Unit = {},
     onClick: () -> Unit,
 ) {
@@ -86,14 +91,15 @@ fun LumenButton(
             .onKeyEvent { keys.handle(it.nativeKeyEvent, onClick) { p -> pressed = p } }
             .focusable()
             .height(38.dp)
+            .then(if (iconOnly) Modifier.width(38.dp).semantics { contentDescription = text } else Modifier)
             .background(androidx.compose.ui.graphics.lerp(LumenColors.Fill, Color.White, fill), shape)
             .border(1.dp, androidx.compose.ui.graphics.lerp(LumenColors.Border, Color.White, fill), shape)
-            .padding(horizontal = 18.dp),
+            .padding(horizontal = if (iconOnly) 0.dp else 18.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = if (iconOnly) Arrangement.Center else Arrangement.spacedBy(8.dp),
     ) {
-        if (icon != null) Canvas(Modifier.size(13.dp)) { drawIcon(icon, fg) }
-        Txt(text, LumenType.Button.copy(color = fg))
+        if (icon != null) Canvas(Modifier.size(if (iconOnly) 15.dp else 13.dp)) { drawIcon(icon, fg) }
+        if (!iconOnly) Txt(text, LumenType.Button.copy(color = fg))
         if (sub != null) Txt("· $sub", LumenType.Button.copy(color = fg.copy(alpha = 0.6f), fontWeight = FontWeight.SemiBold))
     }
 }
