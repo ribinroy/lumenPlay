@@ -54,6 +54,8 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
   let item: MediaItem = versions[selected];
   let episodes: MediaItem[] = [];
   let playTarget: MediaItem | null = item.type === "show" ? null : item;
+  /** The page's own data (details, episodes) is still loading: skeleton rows. */
+  let loading = true;
   /** The selected copy's trailer (loaded after the page; null = none / not yet). */
   let trailer: MediaItem | null = null;
   let alive = true;
@@ -192,8 +194,11 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     column.appendChild(text);
     column.appendChild(actions());
     if (versions.length > 1) column.appendChild(versionPicker());
+    // still loading: skeletons hold the rows' places (Android EpisodesSkeleton / CastSkeleton)
     if (episodes.length) column.appendChild(episodeRow());
+    else if (loading && (item.type === "show" || item.type === "episode") && inLibrary(item)) column.appendChild(episodesSkeleton());
     if (item.people && item.people.length) column.appendChild(castRow(item.people.slice(0, 16)));
+    else if (loading && !app.demo && inLibrary(item)) column.appendChild(castSkeleton());
     // nothing found (or not loaded yet) → no row at all, no empty header
     if (similar.length) column.appendChild(similarRow());
     focus.remember("seasons", tabIndex); // down from the buttons / up from the episodes: the shown season
@@ -388,6 +393,18 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     if (strip && on && BROWSER_BUILD && isMobile()) strip.scrollLeft = Math.max(0, on.offsetLeft - 16);
   }
 
+  function episodesSkeleton(): HTMLElement {
+    const hh = Math.round(EPISODE_H * cardScale), w = Math.round(hh * 16 / 9);
+    const track = h("div", { class: "det-track det-skel-track" });
+    for (let i = 0; i < 7; i++) track.appendChild(h("i", { class: "det-skel-card", style: `width:${w}px;height:${hh}px` }));
+    return h("div", { class: "det-episodes det-skel" }, h("i", { class: "det-skel-line", style: "width:220px" }), h("div", { class: "det-track-wrap" }, track));
+  }
+  function castSkeleton(): HTMLElement {
+    const track = h("div", { class: "det-track det-cast-track det-skel-track" });
+    for (let i = 0; i < 10; i++) track.appendChild(h("div", { class: "person" }, h("i", { class: "det-skel-face" }), h("i", { class: "det-skel-line", style: "width:104px;margin:12px auto 0" }), h("i", { class: "det-skel-line", style: "width:76px;margin:8px auto 0;height:10px" })));
+    return h("div", { class: "det-cast det-skel" }, h("i", { class: "det-skel-line", style: "width:180px" }), h("div", { class: "det-track-wrap" }, track));
+  }
+
   function castRow(people: Person[]): HTMLElement {
     const track = h("div", { class: "det-track det-cast-track", "data-x": "0" });
     people.forEach((p, i) => {
@@ -579,7 +596,11 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
   setBackdrop(item);
   render();
   // "More like this" last, once the page's own data is in: it never slows the page down
-  void Promise.all([loadDetails(), loadEpisodes()]).then(() => { if (alive) return loadTrailer(); }).then(() => { if (alive) return loadSimilarRow(); });
+  void Promise.all([loadDetails(), loadEpisodes()]).then(() => {
+    if (!alive) return;
+    if (loading) { loading = false; if (column.querySelector(".det-skel")) render(focus.element ? focus.element.getAttribute("data-role") : null); }
+    return loadTrailer();
+  }).then(() => { if (alive) return loadSimilarRow(); });
   // may this user change matches? (once per session) — the More button appears when a server says yes
   void primeMatchCaps(app).then(() => {
     if (alive && !column.querySelector('[data-role="more"]') && canMatchTitle(app, merged())) render(focus.element ? focus.element.getAttribute("data-role") : null);

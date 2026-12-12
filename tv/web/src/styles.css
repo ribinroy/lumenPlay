@@ -380,6 +380,11 @@ html.lite .amb-layer { will-change: auto; }
 .det-actions > * + * { margin-left: 28px; }
 .det-actions > [data-role="play"].focused, .det-actions > [data-role="trailer"].focused { transform: scale(1.024); }
 .det-actions > .lumen-btn.reveal.focused { transform: none; }
+/* loading: the episodes / cast rows' skeletons (Android SkeletonCardRow / CastSkeleton) */
+.det-skel .det-skel-line { display: block; height: 14px; margin-left: 96px; border-radius: 7px; background: rgba(255, 255, 255, .08); }
+.det-skel-track .det-skel-line { margin-left: 0; }
+.det-skel-card { flex: none; display: block; border-radius: var(--r-card); background: rgba(255, 255, 255, .06); }
+.det-skel-face { display: block; width: 128px; height: 128px; margin: 0 auto; border-radius: 50%; background: rgba(255, 255, 255, .06); }
 .det-skel-btn { width: 236px; height: 76px; border-radius: 20px; background: rgba(255, 255, 255, .06); }
 .lumen-btn.with-icon .btn-icon { width: 26px; height: 26px; margin-right: 16px; }
 /* Details' ♡ and ⋯: square, icon only (Android LumenButton iconOnly, 38 dp) */
