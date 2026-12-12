@@ -86,12 +86,8 @@ object PersonHandoff {
  * without limit on the 2 GB stick (web: screens/details.ts openSimilar).
  */
 fun NavController.openSimilarDetails(title: MergedTitle) {
-    val keys = title.versions.map { Routes.serverKey(it.server) to it.id }.toSet()
-    val stack = currentBackStack.value
-    val at = stack.indexOfLast { e ->
-        e.destination.route == Routes.DETAILS &&
-            (e.arguments?.getString(Routes.ARG_SERVER).orEmpty() to e.arguments?.getString(Routes.ARG_ID).orEmpty()) in keys
-    }
-    if (at < 0) { navigate(Routes.details(title.primary)); return }
-    repeat(stack.size - 1 - at) { popBackStack() }
+    // popBackStack(route) matches routes with their arguments filled in and takes the topmost
+    // match; it's false (and pops nothing) when that title's Details isn't in the stack.
+    if (title.versions.any { popBackStack(Routes.details(it), inclusive = false) }) return
+    navigate(Routes.details(title.primary))
 }
