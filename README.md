@@ -120,6 +120,9 @@ LumenPlay is young; this is where it stands, honestly:
 - **Samsung**: build and sideload from [`tv/`](tv/README.md#package-and-install) (needs a Samsung
   certificate for your TV); step-by-step there.
 - **Browser**: just open [ribinroy.github.io/lumenPlay](https://ribinroy.github.io/lumenPlay/).
+  Keyboard in the player: **Space** / **K** play / pause, **← / →** or **J / L** back / forward
+  (hold to glide), **M** mute, **F** full screen, **Shift+N** next episode, **Esc** back.
+  ↑ / ↓ move into the controls; there ← / → walk them.
 - **Home server**: `docker run -d -p 8095:80 ghcr.io/ribinroy/lumenplay-web:latest` (or the
   compose file in Portainer) → open `http://<server-ip>:8095`; works with `http://` servers on
   your network. Settings and help text: [Docker](#docker).

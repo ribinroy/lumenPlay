@@ -48,7 +48,9 @@ internal class KeyHandler(
     private val upNextVisible get() = ui.phase == PlayerPhase.PLAYING && ui.upNext != null
 
     fun handle(e: KeyEvent): Boolean {
-        val code = e.keyCode
+        val code = keyboardAlias(e) ?: e.keyCode
+        // a held Space / K plays or pauses once (J / L do glide, as a held ⏪ / ⏩)
+        if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && e.keyCode != code && e.repeatCount > 0) return true
         if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
             if (e.action == KeyEvent.ACTION_UP) back()
             return true
@@ -339,6 +341,22 @@ internal class KeyHandler(
                 osd.scrubMs = to
                 scheduleCommit()
             }
+        }
+    }
+
+    /**
+     * A hardware keyboard's player shortcuts, as the web app's (tv/web platform.ts playerKeyAction):
+     * Space / K play / pause, J / L back / forward a step (hold: glide), Shift+N the next episode.
+     * Not while typing in the subtitle search, nor with Ctrl / Meta / Alt.
+     */
+    private fun keyboardAlias(e: KeyEvent): Int? {
+        if (osd.searchRow != null || e.isCtrlPressed || e.isMetaPressed || e.isAltPressed) return null
+        return when (e.keyCode) {
+            KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_K -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+            KeyEvent.KEYCODE_J -> KeyEvent.KEYCODE_MEDIA_REWIND
+            KeyEvent.KEYCODE_L -> KeyEvent.KEYCODE_MEDIA_FAST_FORWARD
+            KeyEvent.KEYCODE_N -> if (e.isShiftPressed) KeyEvent.KEYCODE_MEDIA_NEXT else null
+            else -> null
         }
     }
 
