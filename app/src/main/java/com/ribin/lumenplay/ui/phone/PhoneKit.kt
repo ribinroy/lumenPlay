@@ -231,7 +231,7 @@ fun CircleBtn(modifier: Modifier = Modifier, size: Dp = 44.dp, onClick: () -> Un
 }
 
 /** Line glyphs drawn like the web's SVG icons (2 px strokes, round caps). */
-enum class Glyph { BACK, CHEVRON, CHEVRON_DOWN, EXTERNAL, PLAY, PAUSE, REPLAY, BACK10, FWD30, KEY, CHECK, CLOSE, AUDIO, SUBS, MOON, ZOOM }
+enum class Glyph { BACK, CHEVRON, CHEVRON_DOWN, EXTERNAL, PLAY, PAUSE, REPLAY, BACK10, FWD30, KEY, CHECK, CLOSE, AUDIO, SUBS, MOON, ZOOM, STACK }
 
 @Composable
 fun GlyphIcon(g: Glyph, color: Color, modifier: Modifier = Modifier, size: Dp = 20.dp, stroke: Dp = 2.2.dp) {
@@ -283,6 +283,10 @@ fun GlyphIcon(g: Glyph, color: Color, modifier: Modifier = Modifier, size: Dp = 
                 drawPath(p, color, style = st)
             }
             Glyph.ZOOM -> { line(4f, 9f, 4f, 4f, 9f, 4f); line(15f, 4f, 20f, 4f, 20f, 9f); line(20f, 15f, 20f, 20f, 15f, 20f); line(9f, 20f, 4f, 20f, 4f, 15f) }
+            Glyph.STACK -> {
+                drawRoundRect(color, Offset(3f * u, 8f * u), Size(14f * u, 11f * u), CornerRadius(2.2f * u), style = st)
+                line(7f, 5f, 19.5f, 5f, 21f, 6.5f, 21f, 15f)
+            }
             Glyph.AUDIO -> { line(6f, 9f, 6f, 15f); line(10f, 5f, 10f, 19f); line(14f, 8f, 14f, 16f); line(18f, 10.5f, 18f, 13.5f) }
             Glyph.SUBS -> {
                 drawRoundRect(color, Offset(3.5f * u, 5.5f * u), Size(17f * u, 13f * u), CornerRadius(3f * u), style = st)

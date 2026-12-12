@@ -66,6 +66,8 @@ import java.util.Date
  *    else exit.
  *  - OSD shown: scrubber (←/→ scrub, OK commit / play-pause), ↓ to chips + transport, ↑ to
  *    Skip / Up Next; Back = cancel the scrub, else hide the OSD.
+ *  - Episodes: ↓ from the chips / transport opens the episode shelf ([EpisodeShelfTv]):
+ *    ←/→ cards, OK play, ↑ / Back return to the controls; the OSD stays up meanwhile.
  *  - Track sheet: ↑/↓ rows, ←/→ Audio ↔ Subtitles, OK select, Back close.
  * Media keys: play/pause, ff/rew, next, stop.
  */
@@ -192,8 +194,8 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
     // (scrubbing is read as a derived flag: the motor moves scrubMs every frame and must not
     // recompose the whole screen — only the scrubber / times / preview read the live value)
     val scrubbing by remember { derivedStateOf { osd.scrubMs != null } }
-    LaunchedEffect(osd.visible, osd.touchedAt, playing, osd.panel, osd.sleepRow, osd.searchRow, scrubbing, ui.phase) {
-        if (!osd.visible || !playing || osd.panel != null || osd.sleepRow != null || osd.searchRow != null || scrubbing || ui.phase != PlayerPhase.PLAYING) return@LaunchedEffect
+    LaunchedEffect(osd.visible, osd.touchedAt, playing, osd.panel, osd.sleepRow, osd.searchRow, osd.shelf, scrubbing, ui.phase) {
+        if (!osd.visible || !playing || osd.panel != null || osd.sleepRow != null || osd.searchRow != null || osd.shelf != null || scrubbing || ui.phase != PlayerPhase.PLAYING) return@LaunchedEffect
         delay(4000)
         osd.visible = false
     }
@@ -212,6 +214,8 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
     LaunchedEffect(ui.subSearch == null) {
         if (ui.subSearch == null && osd.searchRow != null) { osd.searchRow = null; osd.touch() }
     }
+    // another title (the episode ran out into the next one): the shelf closes
+    LaunchedEffect(ui.item?.key) { osd.shelf = null }
     // a skip button / up-next card that disappears can't keep focus
     LaunchedEffect(ui.skip, ui.upNext != null) {
         if (osd.slot == Slot.SKIP && ui.skip == null) osd.slot = Slot.SCRUB
@@ -231,8 +235,13 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
     // the fade values are read only inside the OSD's graphicsLayer blocks (draw phase); the
     // screen reads just whether the OSD is drawn at all, which flips twice per fade
     val shownOf = remember { { shownA.value } }
-    val riseOf = remember { { riseA.value } }
+    // the episode shelf: the panel rises by its height while it is open
+    val shelfA = remember { Animatable(0f) }
+    LaunchedEffect(osd.shelf != null) { shelfA.animateTo(if (osd.shelf != null) 1f else 0f, Motion.springRow()) }
+    val shelfOf = remember { { shelfA.value } }
+    val riseOf = remember { { riseA.value - shelfA.value * ShelfDims.LIFT } }
     val osdDrawn by remember { derivedStateOf { shownA.value > 0.001f } }
+    val shelfDrawn by remember { derivedStateOf { shelfA.value > 0.001f } }
 
     val audioList = rememberLazyListState()
     val subList = rememberLazyListState()
@@ -306,19 +315,24 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
         }
         val osdOn = ui.phase == PlayerPhase.PLAYING || ui.phase == PlayerPhase.LOADING
         // bottom subtitles rise above the control panel while it shows
-        val lift = if (osdOn && osd.visible) SUBTITLE_LIFT else 0f
+        val lift = if (osdOn && osd.visible) SUBTITLE_LIFT + (if (osd.shelf != null) ShelfDims.LIFT / 540f else 0f) else 0f
         LaunchedEffect(host, lift) { host?.subtitleLift = lift }
-        val sheetOpen = osd.panel != null || osd.sleepRow != null || osd.searchRow != null
+        val sheetOpen = osd.panel != null || osd.sleepRow != null || osd.searchRow != null || osd.shelf != null
         if (osdOn && osdDrawn) Osd(frame, shownOf, riseOf, osd.slot.takeIf { osd.visible && !sheetOpen }, osd.pressed.takeIf { !sheetOpen }, vm.thumbnails)
+        val shelf by vm.shelf.collectAsState()
+        shelf?.let { sh ->
+            if (osdOn && osdDrawn) EpisodesHint(shownOf, riseOf, shelfOf)
+            if (osdOn && osdDrawn && shelfDrawn) EpisodeShelfTv(sh, osd.shelf != null, osd.shelf ?: 0, vm::mediaPositionMs, shownOf, shelfOf)
+        }
 
-        val skipShown = ui.phase == PlayerPhase.PLAYING && ui.skip != null && (ui.skipInWindow || osd.visible)
+        val skipShown = ui.phase == PlayerPhase.PLAYING && ui.skip != null && (ui.skipInWindow || osd.visible) && osd.shelf == null
         SkipButton(
             label = if (skipShown) ui.skip?.kind?.skipLabel else null,
             armed = skipShown && ((!osd.visible && ui.upNext == null) || (osd.visible && osd.slot == Slot.SKIP)),
             osdVisible = osd.visible,
         )
         UpNextCard(
-            next = ui.upNext.takeIf { ui.phase == PlayerPhase.PLAYING },
+            next = ui.upNext.takeIf { ui.phase == PlayerPhase.PLAYING && osd.shelf == null },
             focused = (!osd.visible && !skipShown) || (osd.visible && osd.slot == Slot.UPNEXT),
         )
         NoticeToast(ui.notice, ui.noticeId)
@@ -388,6 +402,8 @@ class OsdState {
     var sleepRow by mutableStateOf<Int?>(null)
     /** Subtitle search sheet focused row (null = closed). */
     var searchRow by mutableStateOf<Int?>(null)
+    /** Episode shelf focused card (null = closed; 0 = the playing episode). */
+    var shelf by mutableStateOf<Int?>(null)
     var panelRow by mutableIntStateOf(0)
     var promptRow by mutableIntStateOf(0)
     var pulse by mutableIntStateOf(0)
@@ -510,6 +526,7 @@ private class KeyHandler(
             }
             return true
         }
+        osd.shelf?.let { i -> shelfKey(code, i); return true }
         if (!osd.visible) {
             when (code) {
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
@@ -547,10 +564,35 @@ private class KeyHandler(
                     KeyEvent.KEYCODE_DPAD_LEFT -> if (i > 0) move(row[i - 1])
                     KeyEvent.KEYCODE_DPAD_RIGHT -> if (i < row.lastIndex) move(row[i + 1])
                     KeyEvent.KEYCODE_DPAD_UP -> move(Slot.SCRUB)
+                    KeyEvent.KEYCODE_DPAD_DOWN -> openShelf()
                 }
             }
         }
         return true
+    }
+
+    // ── episode shelf (episodes only: a movie's Down does nothing, as before) ────────────
+
+    private fun openShelf() {
+        if (vm.shelf.value == null) return
+        vm.loadShelf()
+        osd.shelf = 0
+        osd.touch()
+        chime()
+    }
+
+    private fun closeShelf() {
+        osd.shelf = null
+        osd.touch()
+    }
+
+    private fun shelfKey(code: Int, i: Int) {
+        osd.touch()
+        when (val to = ShelfKeys.move(code, i, vm.shelf.value?.cards?.size ?: 1)) {
+            null -> Unit
+            ShelfKeys.CLOSE -> { closeShelf(); chime() }
+            else -> { osd.shelf = to; chime() }
+        }
     }
 
     /**
@@ -698,6 +740,12 @@ private class KeyHandler(
             scope.launch { delay(320); osd.sleepRow = null; osd.touch() }
             return
         }
+        osd.shelf?.let { i ->
+            val e = ShelfKeys.choose(vm.shelf.value, i)
+            closeShelf()
+            if (e != null) vm.playEpisode(e)
+            return
+        }
         if (!osd.visible) {
             when {
                 skipVisible && ui.upNext == null -> vm.skipMarker()
@@ -732,6 +780,7 @@ private class KeyHandler(
             osd.searchRow != null -> closeSearch()
             osd.panel != null -> { osd.panel = null; osd.touch() }
             osd.sleepRow != null -> { osd.sleepRow = null; osd.touch() }
+            osd.shelf != null -> closeShelf()
             osd.scrubMs != null -> { stopMotor(); osd.commitJob?.cancel(); osd.scrubMs = null; osd.clearPreview(); osd.touch() }
             osd.visible && ui.phase == PlayerPhase.PLAYING -> { osd.clearPreview(); osd.visible = false }
             ui.upNext != null -> vm.dismissUpNext()
