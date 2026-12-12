@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, type Screen } from "../src/app";
 import type { MediaItem } from "../src/model";
 import { P, withPref } from "../src/prefs";
-import { FADE_IN_MS, FADE_OUT_MS, FADE_PLAYBACK_MS, HOME_DWELL_MS, installThemeMusic, LEAVE_GRACE_MS, SETTLE_MS, TARGET_VOLUME, ThemeMusic, type ThemeDeps } from "../src/themeMusic";
+import { FADE_IN_MS, FADE_OUT_MS, FADE_PLAYBACK_MS, HOME_DWELL_MS, HOME_VOLUME, installThemeMusic, LEAVE_GRACE_MS, SETTLE_MS, TARGET_VOLUME, ThemeMusic, type ThemeDeps } from "../src/themeMusic";
 
 class FakeAudio {
   volume = 1; loop = true; preload = "";
@@ -267,9 +267,10 @@ describe("installThemeMusic (the app's screens)", () => {
   const screen = (extra: Partial<Screen> = {}): Screen => ({ el: document.createElement("div"), action: () => false, ...extra });
   const details = (item: MediaItem) => screen({ themeItem: () => item });
 
-  function appWith(on: boolean) {
+  /** [on]: the setting as the user left it (undefined: never touched, the default). */
+  function appWith(on?: boolean) {
     const app = new App(document.createElement("div"), "");
-    if (on) app.store.setSettings(withPref(app.store.settings(), P.THEME_MUSIC, true));
+    if (on !== undefined) app.store.setSettings(withPref(app.store.settings(), P.THEME_MUSIC, on));
     const s = setup();
     const m = installThemeMusic(app, "", s.deps);
     m.gesture();
@@ -277,7 +278,24 @@ describe("installThemeMusic (the app's screens)", () => {
     return { app, m, ...s };
   }
 
-  it("off (the default): Details plays nothing", async () => {
+  it("on by default: a never-touched setting plays Details' theme", async () => {
+    const { app, m } = appWith();
+    app.push(details(show));
+    await tick(SETTLE_MS + FADE_IN_MS + 100);
+    expect(m.state.playing).toBe(true);
+  });
+
+  it("Home's focused card plays at Home's volume; its Details raises it to Details' volume", async () => {
+    const { app, m } = appWith();
+    app.reset(screen({ themeItem: () => show, themeDelayMs: HOME_DWELL_MS, themeVolume: HOME_VOLUME }));
+    await tick(HOME_DWELL_MS + FADE_IN_MS + 100);
+    expect(m.state.volume).toBeCloseTo(HOME_VOLUME, 3);
+    app.push(details(show));
+    await tick(FADE_IN_MS);
+    expect(m.state.volume).toBeCloseTo(TARGET_VOLUME, 3);
+  });
+
+  it("switched off: Details plays nothing", async () => {
     const { app, resolve } = appWith(false);
     app.push(details(show));
     await tick(SETTLE_MS + 100);

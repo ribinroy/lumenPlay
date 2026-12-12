@@ -57,6 +57,8 @@ export interface Screen {
   themeItem?(): MediaItem | null;
   /** How long [themeItem] must stay before its theme starts (Home's focused card: 1 s); unset = Details' settle delay. */
   themeDelayMs?: number;
+  /** [themeItem]'s theme volume (Home's focused card: quieter); unset = Details' volume. */
+  themeVolume?: number;
   /** The player: theme music stays silent while this screen is on top (src/themeMusic.ts). */
   playsVideo?: boolean;
   /** Details: the keys of the title's copies ("More like this" pops back to an open page of the same title). */

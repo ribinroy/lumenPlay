@@ -281,7 +281,7 @@ data class DisplaySettings(
     val watchedBadges: Boolean = true,
     val blurUnwatchedThumbs: Boolean = false,
     val hideUnwatchedSummaries: Boolean = false,
-    val themeMusic: Boolean = false,
+    val themeMusic: Boolean = true,
     val showClock: Boolean = true,
     val clock: ClockFormat = ClockFormat.SYSTEM,
     /**

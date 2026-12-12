@@ -79,12 +79,12 @@ class ThemeMusic(context: Context, private val graph: AppGraph) {
 
     /**
      * A page shows [item] — Details (after [ThemeController.SETTLE_MS]) or Home's focused card
-     * (after [ThemeController.HOME_DWELL_MS]): play (or keep playing) its theme.
+     * (after [ThemeController.HOME_DWELL_MS]): play (or keep playing) its theme at [volume].
      */
     @MainThread
-    fun want(item: MediaItem, delayMs: Long = ThemeController.SETTLE_MS) {
+    fun want(item: MediaItem, delayMs: Long = ThemeController.SETTLE_MS, volume: Float = ThemeController.TARGET_VOLUME) {
         if (DemoMode.active) return
-        controller.want(item, delayMs)
+        controller.want(item, delayMs, volume)
     }
 
     /** The page showing [item] stopped being the resumed one: fade out after a short grace (the next page may be the same show). */
