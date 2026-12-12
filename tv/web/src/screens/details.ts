@@ -20,11 +20,11 @@ import { openCardMenu, openMatchMenu, type CardMenu } from "../ui/cardMenu";
 import { canMatchTitle, primeMatchCaps, reloadTitle } from "../identify";
 import { isGone, withoutDeleted } from "../deletePlan";
 import { canDeleteTitle, primeDeleteCaps, seasonItem } from "../mediaDelete";
+import { initialTab, seasonEpisodes, showTabs, tabsFromEpisodes, type SeasonTab } from "../seasonTabs";
 import { Focus, showFocused } from "../ui/focus";
 import { holdOk } from "../ui/hold";
 import { scrolledBy } from "../ui/pointer";
 import { contentWidth, horizontal, wheelMove } from "../ui/wheel";
-import { optionSheet, type OptionSheet } from "../ui/optionSheet";
 import { card, runtime, timeLeft, watchedBadge } from "./home";
 import { cardLook, spoilerArt, summaryHidden } from "../prefs";
 import { inLibrary, NOT_IN_LIBRARY } from "../library";
@@ -38,6 +38,7 @@ import { personScreen } from "./person";
 
 const EDGE = 96;
 const EPISODE_H = 160; // 80 dp at card size L
+const SEASON_SWITCH_MS = 200;
 const PORT_H = 250;    // "More like this": Home's poster card (125 dp) …
 const LAND_H = 228;    // … or its landscape card (114 dp) with Display → Card artwork
 
@@ -70,9 +71,12 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
   const simOf = new Map<HTMLElement, MediaItem>();
   let scrollY = 0;
   let moved = false;
-  // mobile mode (browser build): the page scrolls natively; a show's seasons get a picker
+  // a show's every episode (loaded at once) and its seasons: tabs over the row when more than one
   let allEps: MediaItem[] = [];
-  let sheet: OptionSheet | null = null;
+  let tabs: SeasonTab[] = [];
+  let tabIndex = -1;
+  /** A focused season tab switches the row after this pause (Android SEASON_SWITCH_DELAY_MS). */
+  let tabTimer: ReturnType<typeof setTimeout> | null = null;
   let pageY = 0;
   if (BROWSER_BUILD) el.addEventListener("scroll", () => { if (el.isConnected) pageY = el.scrollTop; }, { passive: true });
 
@@ -94,6 +98,11 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
 
   /** The page scrolls only as far as needed to show the focused element (never "pivots"). */
   function onFocus(f: HTMLElement): void {
+    if (tabTimer) { clearTimeout(tabTimer); tabTimer = null; }
+    if (f.getAttribute("data-row") === "seasons" && !(BROWSER_BUILD && isMobile())) {
+      const i = Number(f.getAttribute("data-tab"));
+      if (i !== tabIndex) tabTimer = setTimeout(() => { tabTimer = null; if (alive && focus.element === f) selectSeason(i); }, SEASON_SWITCH_MS);
+    }
     if (BROWSER_BUILD && isMobile()) return; // native scrolling; src/mobile reveals keyboard focus
     const top = f.offsetTop + offsetIn(f.offsetParent as HTMLElement | null);
     const bottom = top + f.offsetHeight;
@@ -172,6 +181,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
     if (item.people && item.people.length) column.appendChild(castRow(item.people.slice(0, 16)));
     // nothing found (or not loaded yet) → no row at all, no empty header
     if (similar.length) column.appendChild(similarRow());
+    focus.remember("seasons", tabIndex); // down from the buttons / up from the episodes: the shown season
     const again = keepRole ? (column.querySelector(`[data-role="${keepRole}"]`) as HTMLElement | null) : null;
     focus.set(again ?? (column.querySelector(".det-actions [data-row]") as HTMLElement | null) ?? (column.querySelector("[data-row]") as HTMLElement | null));
   }
@@ -271,6 +281,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
     if (!left.length) { app.pop(); return; }
     if (left.length < versions.length) { app.replaceTop(detailsScreen(app, { ...left[0], versions: left.length > 1 ? left : undefined }, cardScale)); return; }
     episodes = episodes.filter((e) => !isGone(gone, e));
+    allEps = allEps.filter((e) => !isGone(gone, e));
     if (playTarget && isGone(gone, playTarget)) playTarget = episodes[0] ?? null;
     render(null);
   }
@@ -315,34 +326,34 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
       track.appendChild(c);
     });
     const season = current.type === "episode" && current.season != null ? `Season ${current.season}` : episodes[0] && episodes[0].season != null ? `Season ${episodes[0].season}` : null;
-    let head: HTMLElement = h("div", { class: "det-section", text: ["EPISODES", season ? season.toUpperCase() : null].filter(Boolean).join(" · ") });
-    if (BROWSER_BUILD && isMobile()) head = seasonHead(head);
-    return h("div", { class: "det-episodes" }, head, h("div", { class: "det-track-wrap" }, track));
+    const head: HTMLElement = showTabs(tabs) ? seasonTabsHead()
+      : h("div", { class: "det-section", text: ["EPISODES", season ? season.toUpperCase() : null].filter(Boolean).join(" · ") });
+    return h("div", { class: `det-episodes${showTabs(tabs) ? " tabbed" : ""}` }, head, h("div", { class: "det-track-wrap" }, track));
   }
 
-  // ── mobile mode: season picker (the TV shows the next-up season only) ─────────────────
-  function seasonList(): number[] {
-    return allEps.map((e) => e.season).filter((x, i, a): x is number => x != null && a.indexOf(x) === i).sort((a, b) => a - b);
-  }
-  function seasonHead(head: HTMLElement): HTMLElement {
-    const seasons = seasonList();
-    const now = episodes[0] ? episodes[0].season : null;
-    if (seasons.length < 2 || now == null) return head;
-    head.textContent = "EPISODES";
-    const caret = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    caret.setAttribute("viewBox", "0 0 14 14");
-    caret.setAttribute("class", "fchip-caret");
-    caret.innerHTML = '<path d="M1.68 4.76L7 10.08L12.32 4.76"/>';
-    const chip = h("div", { class: "fchip det-season", "data-row": "season", "data-role": "season" }, h("b", { text: `Season ${now}` }), caret);
-    handlers.set(chip, () => {
-      if (sheet) return;
-      sheet = optionSheet(el, "Season", seasons.map((n) => `Season ${n}`), seasons.indexOf(now), (i) => {
-        sheet = null;
-        episodes = allEps.filter((e) => e.season === seasons[i]);
-        render("season");
-      }, () => { sheet = null; focus.set(chip); });
+  // ── season tabs (more than one season; Android SeasonTabsRow): the top nav's pills ──────
+  function seasonTabsHead(): HTMLElement {
+    const row = h("div", { class: "season-tabs" });
+    tabs.forEach((t, i) => {
+      const tab = h("div", { class: `season-tab${i === tabIndex ? " selected" : ""}`, "data-row": "seasons", "data-role": `season${i}`, "data-tab": String(i) },
+        h("span", { text: t.label }), h("i", { class: "season-dot" }));
+      handlers.set(tab, () => selectSeason(i));
+      row.appendChild(tab);
     });
-    return h("div", { class: "det-ep-head" }, head, chip);
+    return h("div", { class: "det-ep-head" }, h("div", { class: "det-section", text: "EPISODES" }), row);
+  }
+  /** A season tab picked: the row shows its episodes (all loaded already); focus stays on the tab. */
+  function selectSeason(i: number): void {
+    if (i === tabIndex || !tabs[i]) return;
+    tabIndex = i;
+    episodes = seasonEpisodes(allEps, tabs[i]);
+    // down into the row: the episode being looked at when it is in this season, else the first
+    const current = playTarget && playTarget.type === "episode" ? playTarget : item;
+    focus.remember("episodes", Math.max(0, episodes.findIndex((e) => e.key === current.key)));
+    render(`season${i}`);
+    const strip = column.querySelector(".season-tabs") as HTMLElement | null;
+    const on = column.querySelector(`[data-role="season${i}"]`) as HTMLElement | null;
+    if (strip && on && BROWSER_BUILD && isMobile()) strip.scrollLeft = Math.max(0, on.offsetLeft - 16);
   }
 
   function castRow(people: Person[]): HTMLElement {
@@ -418,7 +429,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
         if (api) {
           const show = item.type === "show" ? item : { ...item, id: item.seriesId ?? item.id, type: "show" as const };
           const all = await api.episodes(show);
-          if (BROWSER_BUILD) allEps = all;
+          allEps = all;
           const season = item.type === "episode" ? item.season : (all.find((e) => !e.played) ?? all[0])?.season;
           eps = all.filter((e) => e.season === season);
           if (item.type === "show") playTarget = all.find((e) => !e.played) ?? all[0] ?? null;
@@ -427,7 +438,12 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
     } catch { eps = []; }
     if (!alive) return;
     if (app.demo && item.type === "show") playTarget = eps[0] ?? null;
-    if (BROWSER_BUILD && app.demo) allEps = demoSeasons(item);
+    if (app.demo) allEps = demoSeasons(item);
+    // the seasons as tabs: opened on the season the row starts with (Play's / the episode's own)
+    tabs = tabsFromEpisodes(allEps);
+    const anchor = eps[0] && eps[0].season != null ? eps[0] : item;
+    tabIndex = tabs.findIndex((t) => t.number === anchor.season);
+    if (tabIndex < 0) tabIndex = initialTab(tabs, item);
     episodes = eps;
     // the primary button appears once a show's episodes are known: it takes focus unless the
     // user has already moved on this page
@@ -466,6 +482,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
       changed: (updated) => {
         if (!alive) return;
         episodes = episodes.map((x) => (x.key === updated.key ? updated : x));
+        allEps = allEps.map((x) => (x.key === updated.key ? updated : x));
         if (playTarget && playTarget.key === updated.key) playTarget = updated;
         render(c.getAttribute("data-role"));
       },
@@ -519,7 +536,6 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
     longPress: (c: HTMLElement) => openMenu(c),
     themeItem: () => item, // Settings → Theme music (src/themeMusic.ts)
     action(a: Action, repeat: boolean) {
-      if (BROWSER_BUILD && sheet) return sheet.action(a);
       if (menu) return menu.action(a, repeat);
       if (a === "left" || a === "right" || a === "up" || a === "down") { moved = true; focus.move(a); return true; }
       if (a === "ok" || a === "play") {
@@ -534,11 +550,11 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
       return false;
     },
     wheel(dx: number, dy: number, target: Element | null) {
-      if (sheet || menu || (BROWSER_BUILD && isMobile())) return false; // a sheet scrolls natively, a menu not at all; mobile scrolls natively
+      if (menu || (BROWSER_BUILD && isMobile())) return false; // a menu doesn't scroll; mobile scrolls natively
       wheel(dx, dy, target);
       return true;
     },
-    destroy() { alive = false;
+    destroy() { alive = false; if (tabTimer) clearTimeout(tabTimer);
       offFav(); holdOk.cancel(); status.destroy(); },
   };
   if (BROWSER_OR_TEST) routed.route = titleRoute(title) ?? undefined;
@@ -620,7 +636,7 @@ function meta(item: MediaItem, kinds: MediaItem["kind"][]): HTMLElement {
   return row;
 }
 
-/** Demo: every season's episodes of a show (or of an episode's show) — the mobile season picker. */
+/** Demo: every season's episodes of a show (or of an episode's show) — the season tabs. */
 function demoSeasons(item: MediaItem): MediaItem[] {
   const seriesId = item.type === "show" ? item.id : item.seriesId;
   let out: MediaItem[] = [];
