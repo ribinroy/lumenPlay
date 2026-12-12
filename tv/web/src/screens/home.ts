@@ -596,7 +596,7 @@ export function card(item: MediaItem, row: string, land: boolean, w: number, hh:
  * Watched tick / unwatched count, top-left (Marks.WatchedBadge, 13 dp; styles/browse.css). Every
  * card() gets it unless Display → Watched badges is off. Null when there is nothing to badge.
  */
-export function watchedBadge(item: MediaItem): HTMLElement | null {
+export function watchedBadge(item: MediaItem, on?: ServerKind[]): HTMLElement | null {
   if (!item.played && (item.unwatched ?? 0) > 0) {
     const n = item.unwatched as number;
     return h("div", { class: "pc-count", text: n > 99 ? "99+" : String(n) });
@@ -604,7 +604,25 @@ export function watchedBadge(item: MediaItem): HTMLElement | null {
   if (!item.played) return null;
   const b = h("div", { class: "pc-watched" });
   b.innerHTML = '<svg viewBox="0 0 26 26"><path d="M7 13.5L11.4 17.7L19.2 8.8"/></svg>';
+  // under the tick: the marks of the servers it was watched on (Android WatchedBadge; one server: none)
+  const kinds = serverMarks() ? (on && on.length ? on : watchedKinds(item)) : [];
+  if (kinds.length) {
+    b.classList.add("marks");
+    if (kinds.length > 1) b.style.width = `${Math.max(26, 13 * kinds.length + 3 * (kinds.length - 1) + 10.4)}px`;
+    b.appendChild(h("i", { class: "pc-wline" }));
+    const row = h("span", { class: "pc-wmarks" });
+    kinds.forEach((k) => row.appendChild(serverGlyph(k, "pc-wmark")));
+    b.appendChild(row);
+  }
   return b;
+}
+
+/** Where [item] is watched: its played copies' servers (alphabetical; Android WatchedAnywhere.watchedOn). */
+export function watchedKinds(item: MediaItem): ServerKind[] {
+  const copies = item.versions && item.versions.length ? item.versions : [item];
+  const kinds = copies.filter((v) => v.played).map((v) => v.kind);
+  if (item.played && kinds.indexOf(item.kind) < 0) kinds.push(item.kind);
+  return kinds.filter((k, i) => kinds.indexOf(k) === i).sort();
 }
 
 /** Home with nothing to show (HomeScreen.EmptyDetails): every server failed, or simply empty. */

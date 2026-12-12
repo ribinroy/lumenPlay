@@ -27,7 +27,7 @@ import { Focus, showFocused } from "../ui/focus";
 import { holdOk } from "../ui/hold";
 import { scrolledBy } from "../ui/pointer";
 import { contentWidth, horizontal, wheelMove } from "../ui/wheel";
-import { card, runtime, timeLeft, watchedBadge } from "./home";
+import { card, runtime, timeLeft, watchedBadge, watchedKinds } from "./home";
 import { cardLook, spoilerArt, summaryHidden } from "../prefs";
 import { inLibrary, NOT_IN_LIBRARY } from "../library";
 import { playerScreen, START_AUTO } from "./player";
@@ -173,6 +173,9 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     const kinds = [item.kind].concat(versions.map((v) => v.kind)).filter((k, i, all) => all.indexOf(k) === i);
     text.appendChild(titleBlock(item, [item].concat(versions.filter((v) => v !== item))));
     text.appendChild(meta(item, kinds));
+    // "✓ Watched on Plex · Jellyfin" (one server: "✓ Watched"; Android WatchedOnLine)
+    const on = watchedKinds({ ...item, versions: versions.length > 1 ? versions : undefined });
+    if (on.length) text.appendChild(watchedOnLine(on));
     const ov = summaryHidden(item) ? "" : (item.overview ?? "").trim(); // Display → Hide unwatched episode summaries
     if (ov) {
       const o = h("div", { class: "det-overview", text: ov });
@@ -694,6 +697,20 @@ function meta(item: MediaItem, kinds: MediaItem["kind"][]): HTMLElement {
     chips.forEach((t) => c.appendChild(h("span", { class: "chip-t", text: t })));
     row.appendChild(c);
   }
+  return row;
+}
+
+function watchedOnLine(kinds: MediaItem["kind"][]): HTMLElement {
+  const tick = h("span", { class: "det-wtick" });
+  tick.innerHTML = '<svg viewBox="0 0 26 26"><path d="M7 13.5L11.4 17.7L19.2 8.8"/></svg>';
+  const row = h("div", { class: "det-watched" }, tick);
+  if (!serverMarks()) { row.appendChild(h("span", { text: "Watched" })); return row; }
+  row.appendChild(h("span", { text: "Watched on" }));
+  kinds.forEach((k, i) => {
+    if (i > 0) row.appendChild(h("span", { class: "det-wdot", text: "·" }));
+    row.appendChild(serverGlyph(k, "det-wmark"));
+    row.appendChild(h("span", { text: KIND_LABEL[k] }));
+  });
   return row;
 }
 
