@@ -7,13 +7,16 @@
  * the nav; Back on the nav leaves Settings. Panes scroll like Android TV lists (the focused row
  * rests 30 % down the pane). Sheets (pickers, info) trap focus and close with Back.
  *
- * Sections the TV app has: Servers, Home screen (choose + reorder rows), Playback, Audio,
- * Subtitles, Display, Advanced and About — each with the preferences the TV app can honour
- * (prefs.ts). Android's Sound section (navigation chime) has nothing to act on here.
+ * Sections, as on Android: Servers, Home screen (choose + reorder rows), Playback, Audio,
+ * Subtitles, Display, Sound (the navigation chime, navSound.ts), Advanced and About — each with
+ * the preferences the web app can honour (prefs.ts; the rows it omits: settingsParity.test.ts).
  */
 import { VERSION, type App, type Screen } from "../app";
 import { addRow, genreKey, moveRow, resolveRows, rowInfo, toggleRow, type RowContext, type RowSetting } from "../homeRows";
-import { fetchGenres, fetchLibraries, knownLibraries, sourcesFor, type HomeSource } from "../homeLoad";
+import { fetchGenres, fetchLibraries, homeRows, knownLibraries, sourcesFor, type HomeSource } from "../homeLoad";
+import { demoRows } from "../demo";
+import type { Row } from "../library";
+import { cardSizeStage, stageCards } from "./cardSizePreview";
 import { KIND_LABEL, type ServerKind } from "../model";
 import { platform, type Action } from "../platform";
 import {
@@ -116,6 +119,9 @@ let updateState: UpdateState = { kind: "idle" };
 
 interface Page { el: HTMLElement; viewport: HTMLElement; scroller: HTMLElement; scroll: number }
 
+/** How long a "press OK again" confirmation stays armed (Android SettingsSections / ServersSection: 3 s). */
+export const ARM_MS = 3000;
+
 export function settingsScreen(app: App, initial?: string): Screen {
   let section: Section = (SECTIONS.filter((s) => s[0] === initial)[0] ?? SECTIONS[0])[0];
   let tab: ServerKind = (app.demo ? "plex" : app.store.servers()[0]?.kind) ?? siteConfig().kinds[0];
@@ -131,8 +137,26 @@ export function settingsScreen(app: App, initial?: string): Screen {
   let homeLoads = false;
   let homeSig = "";
   // "Press OK again" confirmations and short notes ("Cleared"), per row id
+  // Display → Card size preview: its element, the size highlighted in the open picker, Home's rows
+  let csEl: HTMLElement | null = null;
+  let csHighlight: string | null = null;
+  let csRows: Row[] | null = null;
+  let csLoading = false;
+  let csSig = "";
   let armed: string | null = null;
+  let armTimer: ReturnType<typeof setTimeout> | null = null;
   const notes: Record<string, string> = {};
+  /** Arm [id]'s "press OK again"; it disarms by itself after [ARM_MS] (Android: 3 s), [repaint] showing it. */
+  function arm(id: string, repaint: () => void): void {
+    armed = id;
+    if (armTimer) clearTimeout(armTimer);
+    armTimer = setTimeout(() => {
+      armTimer = null;
+      if (armed !== id) return;
+      armed = null;
+      if (document.body.contains(el)) repaint();
+    }, ARM_MS);
+  }
 
   const bar = h("i", { class: "set-bar" });
   const nav = h("div", { class: "set-nav" });
@@ -169,6 +193,8 @@ export function settingsScreen(app: App, initial?: string): Screen {
       section = s;
       if (BROWSER_OR_TEST && me) me.route = routeNow();
       moving = null; original = null;
+      // the servers are checked again each time their pane is shown (Android ServersSection: on active)
+      if (s === "servers") for (const k of KINDS) delete health[k];
       render(dir);
     }
     const k = f.getAttribute("data-tab") as ServerKind | null;
@@ -176,6 +202,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
     if (armed && f.getAttribute("data-row") !== armed) { armed = null; render(0, f.getAttribute("data-row"), true); return; }
     if (!navItems.has(f)) { lastRow[section] = f.getAttribute("data-row") ?? undefined; reveal(f, fromPointer); }
     paintNav();
+    paintPreview();
   });
 
   const settings = () => app.store.settings();
@@ -295,6 +322,19 @@ export function settingsScreen(app: App, initial?: string): Screen {
       if (BROWSER_BUILD && it.pref.key === P.CARD_SIZE.key && isMobile()) continue;
       const enabled = it.enabledWhen ? it.enabledWhen(s) : true;
       const r = glass(`r:${it.pref.key}`);
+      if (it.pref.key === P.CARD_SIZE.key) {
+        // a live mini-Home preview opens under the row while it (or its picker) has focus
+        const holder = h("div", { class: "cs-wrap" }, r);
+        csEl = h("div", { class: "cs-preview" });
+        holder.appendChild(csEl);
+        csSig = "";
+        r.append(rowText(it.title, it.summary, enabled), valuePill(labelOf(s, it.pref), true, enabled));
+        const item = it;
+        handlers.set(r, () => { if (enabled) openPicker(item, r.getAttribute("data-row") ?? ""); });
+        body.appendChild(holder);
+        paintPreview();
+        continue;
+      }
       if (it.pref.kind === "bool") {
         const on = get(s, it.pref) as boolean;
         r.append(rowText(it.title, it.summary, enabled), toggle(on, enabled));
@@ -324,7 +364,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
     else if (it.id === ACTION_OPENSUBTITLES_LOGIN) r.appendChild(valuePill(signedIn ? os.username ?? "" : os.username ? "Sign in again" : "Not signed in", true, true, !signedIn));
     else r.appendChild(valuePill(it.id === ACTION_DIAGNOSTICS ? "Open" : "Run", it.id === ACTION_DIAGNOSTICS));
     handlers.set(r, () => {
-      if (confirm && armed !== id) { armed = id; render(0, id, true); return; }
+      if (confirm && armed !== id) { arm(id, () => render(0, focus.element ? focus.element.getAttribute("data-row") : id, true)); render(0, id, true); return; }
       armed = null;
       if (it.id === ACTION_RESET_HOME_ROWS) { save({ ...settings(), homeRows: undefined }); note(id, "Home rows reset"); }
       else if (it.id === ACTION_RESET_SETTINGS) { save(resetSettings(settings())); note(id, "All settings reset"); }
@@ -403,11 +443,37 @@ export function settingsScreen(app: App, initial?: string): Screen {
     if (p.kind === "langs") { openLanguages(it.title, p, row); return; }
     const opts = p.kind === "choice" ? p.values.map((v) => ({ id: v.id, label: v.label })) : p.kind === "int" ? p.choices.map((n) => ({ id: String(n), label: p.format(n) })) : [];
     const cur = String(get(s, p));
+    const preview = p.key === P.CARD_SIZE.key ? (id: string | null) => { csHighlight = id; paintPreview(); } : undefined;
     sheet = optionSheet(el, it.title, it.summary ?? null, opts, [cur], (id) => {
       save(withPref(settings(), p, p.kind === "int" ? Number(id) : id));
       if (p.key === P.NAV_VOLUME.key) previewChime(id); // hear the chosen volume, as Android
       render(0, row, true);
-    }, back(row));
+    }, back(row), preview);
+  }
+
+  // ── Display → Card size preview (cardSizePreview.ts, Android CardSizePreview) ─────────────
+  function paintPreview(): void {
+    const box = csEl;
+    if (!box || !box.isConnected) return;
+    const f = focus.element;
+    const active = csHighlight !== null || (!!f && f.getAttribute("data-row") === `r:${P.CARD_SIZE.key}`);
+    box.classList.toggle("on", active);
+    if (!active) return;
+    if (csRows === null && !csLoading) {
+      csLoading = true;
+      const load = app.demo ? Promise.resolve(demoRows()) : homeRows(app.apis());
+      void load.then((r) => r, () => [] as Row[]).then((r) => { csRows = r; csLoading = false; csSig = ""; paintPreview(); });
+    }
+    const s = settings();
+    const size = csHighlight ?? String(get(s, P.CARD_SIZE));
+    const opt = P.CARD_SIZE.kind === "choice" ? P.CARD_SIZE.values.filter((v) => v.id === size)[0] : undefined;
+    const landscapeArt = getStr(s, P.CARD_ART) === "landscape";
+    const sig = [size, landscapeArt, getBool(s, P.HIDE_WATCHED), csRows ? csRows.length : -1].join("|");
+    if (sig === csSig) return;
+    csSig = sig;
+    const stage = cardSizeStage(stageCards(csRows, landscapeArt, getBool(s, P.HIDE_WATCHED)), size, opt ? opt.label : size, landscapeArt);
+    while (box.firstChild) box.removeChild(box.firstChild);
+    box.appendChild(stage);
   }
 
   /** Multi-select language list: OK adds / removes; the order picked is the priority. */
@@ -554,7 +620,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
     out.setAttribute("data-key", outId);
     handlers.set(change, () => { if (!app.demo) app.push(welcomeScreen(app, true)); });
     handlers.set(out, () => {
-      if (armed !== outId) { armed = outId; out.textContent = "Press again to sign out"; return; }
+      if (armed !== outId) { arm(outId, () => { out.textContent = "Sign out"; }); out.textContent = "Press again to sign out"; return; }
       armed = null;
       if (app.demo) { out.textContent = "Sign out"; return; }
       app.store.remove(k);
@@ -835,7 +901,10 @@ export function settingsScreen(app: App, initial?: string): Screen {
     if (!page) return;
     const want = lastRow[section];
     const t = (want ? page.el.querySelector(`[data-row="${want}"]`) : null) as HTMLElement | null;
-    const first = (section === "servers" ? page.el.querySelector(`[data-tab="${tab}"]`) : page.el.querySelector("[data-row]")) as HTMLElement | null;
+    // Android SettingsViewModel.defaultFocusKey: Servers → the shown tab, About → the version row
+    // (not "Check for updates": an action a stray OK would run), else the first row
+    const first = (section === "servers" ? page.el.querySelector(`[data-tab="${tab}"]`)
+      : (section === "about" && page.el.querySelector('[data-row="about:version"]')) || page.el.querySelector("[data-row]")) as HTMLElement | null;
     if (t || first) focus.set((t || first) as HTMLElement);
   }
 

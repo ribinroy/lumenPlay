@@ -1,0 +1,103 @@
+{
+  "topic": "theme-music",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/playback/ThemeController.kt, ThemeSongs.kt (key, plexThemePath, jellyfinSongId)",
+  "about": "Theme music on Details and Home's focused card. constants: the timing / volume constants both apps use. key: the continuity key of an item (a show and its seasons / episodes share one: the series id) -> '<kind>:<serverId>:<id>' (kind lower case). plexThemePath: /library/metadata/{id} JSON -> the theme path (own, else the show's, else the season's; only /library/metadata/ paths) or null. jellyfinSongId: /Items/{id}/ThemeSongs JSON -> the first song id or null. scenarios: a controller with a fake output and virtual time; items by name (all on plex:p); themes = item ref -> URL (null / missing = no theme). Steps run in order: want (with delayMs, default SETTLE_MS), leave, stopForPlayback (block), unblock, wait (ms of virtual time), expect (started = every URL started so far in order; playing = a theme is playing; lookups = theme lookups made; volume = the output's volume (1e-3), volumeBelow / volumeAbove = bounds; volume checks only while playing). The web runner presses a key first (its autoplay rule).",
+  "constants": {"TARGET_VOLUME": 0.35, "SETTLE_MS": 900, "HOME_DWELL_MS": 1000, "FADE_IN_MS": 1500, "FADE_OUT_MS": 900, "FADE_PLAYBACK_MS": 250, "LEAVE_GRACE_MS": 450, "STEP_MS": 40, "CACHE_SIZE": 200},
+  "key": [
+    {"name": "movie", "item": {"server": "plex:p", "ref": "20", "type": "movie"}, "expect": "plex:p:20"},
+    {"name": "show", "item": {"server": "plex:p", "ref": "10", "type": "show"}, "expect": "plex:p:10"},
+    {"name": "episode takes its series", "item": {"server": "plex:p", "ref": "12", "type": "episode", "seriesRef": "10"}, "expect": "plex:p:10"},
+    {"name": "season takes its series", "item": {"server": "jellyfin:j", "ref": "s1", "type": "season", "seriesRef": "sh"}, "expect": "jellyfin:j:sh"},
+    {"name": "episode without a series id keeps its own", "item": {"server": "emby:e", "ref": "e9", "type": "episode"}, "expect": "emby:e:e9"}
+  ],
+  "plexThemePath": [
+    {"name": "own theme", "input": {"MediaContainer": {"Metadata": [{"theme": "/library/metadata/10/theme/1", "grandparentTheme": "/library/metadata/1/theme/2"}]}}, "expect": "/library/metadata/10/theme/1"},
+    {"name": "episode: the show's", "input": {"MediaContainer": {"Metadata": [{"grandparentTheme": "/library/metadata/1/theme/2", "parentTheme": "/library/metadata/5/theme/3"}]}}, "expect": "/library/metadata/1/theme/2"},
+    {"name": "season only", "input": {"MediaContainer": {"Metadata": [{"parentTheme": "/library/metadata/5/theme/3"}]}}, "expect": "/library/metadata/5/theme/3"},
+    {"name": "foreign path ignored", "input": {"MediaContainer": {"Metadata": [{"theme": "http://evil/x.mp3"}]}}, "expect": null},
+    {"name": "none", "input": {"MediaContainer": {"Metadata": [{"title": "x"}]}}, "expect": null},
+    {"name": "empty", "input": {}, "expect": null}
+  ],
+  "jellyfinSongId": [
+    {"name": "first song", "input": {"Items": [{"Id": "a1"}, {"Id": "a2"}]}, "expect": "a1"},
+    {"name": "blank id skipped", "input": {"Items": [{"Id": ""}, {"Id": "a2"}]}, "expect": "a2"},
+    {"name": "none", "input": {"Items": []}, "expect": null},
+    {"name": "empty", "input": {}, "expect": null}
+  ],
+  "scenarios": [
+    {
+      "name": "starts after the settle delay, quietly, faded in",
+      "items": {"movie": {"ref": "20", "type": "movie"}},
+      "themes": {"20": "u/movie"},
+      "steps": [
+        {"want": "movie"},
+        {"wait": 890}, {"expect": {"started": [], "playing": false, "lookups": 0}},
+        {"wait": 20}, {"expect": {"started": ["u/movie"], "playing": true, "volumeBelow": 0.1}},
+        {"wait": 800}, {"expect": {"volumeAbove": 0.1, "volumeBelow": 0.35}},
+        {"wait": 900}, {"expect": {"playing": true, "volume": 0.35}}
+      ]
+    },
+    {
+      "name": "the same show keeps playing across its show / episode pages",
+      "items": {"show": {"ref": "10", "type": "show"}, "episode": {"ref": "12", "type": "episode", "seriesRef": "10"}},
+      "themes": {"10": "u/show"},
+      "steps": [
+        {"want": "show"}, {"wait": 2500},
+        {"leave": "show"}, {"want": "episode"}, {"wait": 2000},
+        {"expect": {"started": ["u/show"], "playing": true, "lookups": 1, "volume": 0.35}}
+      ]
+    },
+    {
+      "name": "another title: the current theme fades out, the new one starts after its delay",
+      "items": {"movie": {"ref": "20", "type": "movie"}, "show": {"ref": "10", "type": "show"}},
+      "themes": {"20": "u/movie", "10": "u/show"},
+      "steps": [
+        {"want": "movie"}, {"wait": 2500},
+        {"want": "show"}, {"wait": 400}, {"expect": {"started": ["u/movie"], "playing": true, "volumeBelow": 0.35}},
+        {"wait": 600}, {"expect": {"started": ["u/movie", "u/show"], "playing": true}},
+        {"wait": 1600}, {"expect": {"volume": 0.35}}
+      ]
+    },
+    {
+      "name": "leaving fades out after a short grace",
+      "items": {"movie": {"ref": "20", "type": "movie"}},
+      "themes": {"20": "u/movie"},
+      "steps": [
+        {"want": "movie"}, {"wait": 2500},
+        {"leave": "movie"}, {"wait": 440}, {"expect": {"playing": true, "volume": 0.35}},
+        {"wait": 1000}, {"expect": {"playing": false}}
+      ]
+    },
+    {
+      "name": "no theme is remembered (one lookup)",
+      "items": {"quiet": {"ref": "30", "type": "movie"}},
+      "themes": {},
+      "steps": [
+        {"want": "quiet"}, {"wait": 2000}, {"expect": {"started": [], "playing": false, "lookups": 1}},
+        {"leave": "quiet"}, {"wait": 1500},
+        {"want": "quiet"}, {"wait": 2000}, {"expect": {"started": [], "lookups": 1}}
+      ]
+    },
+    {
+      "name": "the player: a quick fade, silent while it is up, the last wanted title after",
+      "items": {"movie": {"ref": "20", "type": "movie"}, "show": {"ref": "10", "type": "show"}},
+      "themes": {"20": "u/movie", "10": "u/show"},
+      "steps": [
+        {"want": "movie"}, {"wait": 2500},
+        {"stopForPlayback": true}, {"wait": 330}, {"expect": {"playing": false}},
+        {"want": "show"}, {"wait": 2000}, {"expect": {"started": ["u/movie"], "playing": false}},
+        {"unblock": true}, {"wait": 1000}, {"expect": {"started": ["u/movie", "u/show"], "playing": true}}
+      ]
+    },
+    {
+      "name": "Home: focus must rest HOME_DWELL_MS; each move restarts the wait",
+      "items": {"movie": {"ref": "20", "type": "movie"}, "show": {"ref": "10", "type": "show"}},
+      "themes": {"20": "u/movie", "10": "u/show"},
+      "steps": [
+        {"want": "movie", "delayMs": 1000}, {"wait": 500},
+        {"want": "show", "delayMs": 1000}, {"wait": 500}, {"expect": {"lookups": 0, "started": []}},
+        {"wait": 600}, {"expect": {"lookups": 1, "started": ["u/show"]}}
+      ]
+    }
+  ]
+}

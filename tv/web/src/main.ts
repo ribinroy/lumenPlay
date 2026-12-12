@@ -22,6 +22,8 @@ import { homeScreen } from "./screens/home";
 import { openTab } from "./screens/tabs";
 import { applyLook, settingsScreen } from "./screens/settings";
 import { migrateHomeRows } from "./homeRows";
+import { migratePrefs } from "./prefs";
+import { pressDown, pressUp } from "./ui/pressDip";
 import { welcomeScreen } from "./screens/onboarding";
 import { holdOk, isOkKey } from "./ui/hold";
 import { keyRepeat } from "./ui/keyRepeat";
@@ -77,7 +79,8 @@ if (BROWSER_BUILD) setWebPointer();
 installPointer(app);
 installScreensaver(app, root);
 { // saved Home rows from before the keys matched Android's (homeRows.ts): renamed once
-  const s = app.store.settings(), m = migrateHomeRows(s);
+  // + the prefs schema (prefs.ts migratePrefs: an old Subtitles "Always" → Preferred language)
+  const s = app.store.settings(), m = migratePrefs(migrateHomeRows(s));
   if (m !== s) app.store.setSettings(m);
 }
 applyLook(app.store.settings()); // Settings → Display: ambient, backdrops, clock
@@ -100,12 +103,13 @@ document.addEventListener("keydown", (e) => {
     const d = holdOk.keyDown();
     if (d === "drop") return;
     if (d === "repeat") repeat = true;
+    else if (!typing) pressDown(app.top ? app.top.el : null); // the 0.96 press dip (ui/pressDip.ts)
   }
   app.dispatch(a, repeat);
 });
 document.addEventListener("keyup", (e) => {
   keyRepeat.keyUp(e.keyCode);
-  if (isOkKey(e.keyCode)) holdOk.keyUp();
+  if (isOkKey(e.keyCode)) { holdOk.keyUp(); pressUp(); }
   const a = actionOf(e.keyCode, document.activeElement instanceof HTMLInputElement);
   if (a) app.dispatchUp(a);
 });

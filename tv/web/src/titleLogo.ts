@@ -12,8 +12,6 @@
 
 /** How much taller than the title's line the logo may be (it may overflow the line box, centred). */
 export const LOGO_HEIGHT_FACTOR = 1.6;
-/** Home's details block (Android TitleLogo.HOME_HEIGHT_FACTOR): only a little past the name's box. */
-export const LOGO_HOME_HEIGHT_FACTOR = 1.2;
 
 /** The size logos are asked for (px; the 1920×1080 canvas): Home's 1200 px text column, Details' tallest title × 1.6. */
 export const LOGO_MAX_W = 1200;
@@ -60,7 +58,6 @@ export function pickLogo<T extends { logo?: string }>(versions: T[]): T | null {
   return null;
 }
 
-/** The logo's drawn size: fitted into maxW × maxH keeping its aspect ([0, 0] when a size is unknown). */
 /** Mean luminance below this = a dark logo: a light glow, not a drop shadow (core TitleLogo.DARK_LUMA). */
 export const DARK_LUMA = 0.3;
 
@@ -80,6 +77,7 @@ export function meanLuma(data: ArrayLike<number>): number | null {
 /** Core TitleLogo.isDark. */
 export function isDarkLogo(mean: number | null): boolean { return mean !== null && mean < DARK_LUMA; }
 
+/** The logo's drawn size: fitted into maxW × maxH keeping its aspect ([0, 0] when a size is unknown). */
 export function fitLogo(imageW: number, imageH: number, maxW: number, maxH: number): [number, number] {
   if (imageW <= 0 || imageH <= 0 || maxW <= 0 || maxH <= 0) return [0, 0];
   const scale = Math.min(maxW / imageW, maxH / imageH);

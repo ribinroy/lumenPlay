@@ -220,7 +220,7 @@ fun ServersSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
         item(key = "note") {
             Row(Modifier.padding(start = 2.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 LockIcon(LumenColors.Muted2, Modifier.size(9.dp))
-                Txt("Sign-in tokens are encrypted on this device and never leave your network.", SK.Summary, Modifier.padding(start = 8.dp))
+                Txt("Sign-in tokens are encrypted on this device and only sent to your own servers and plex.tv.", SK.Summary, Modifier.padding(start = 8.dp))
             }
         }
         catalogItems(SettingsSection.SERVERS, SettingsCatalog.SERVERS, settings, vm, openSheet)

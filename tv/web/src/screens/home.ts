@@ -51,9 +51,9 @@ import { primeMatchCaps } from "../identify";
 const EDGE = 96;            // Grid.EdgeX: content left edge / carousel anchor
 const ANCHOR = 40;          // the focused row's heading rests here, inside the rows area
 const GAP = 24;             // card spacing
-const LAND_H = 228;         // CARD_HEIGHT 114 dp
-const PORT_H = 250;         // POSTER_CARD_HEIGHT 125 dp
-const CARD_SCALE: Record<string, number> = { s: 0.82, m: 0.91, l: 1, xl: 1.1, xxl: 1.2 };
+export const LAND_H = 228;         // CARD_HEIGHT 114 dp
+export const PORT_H = 250;         // POSTER_CARD_HEIGHT 125 dp
+export const CARD_SCALE: Record<string, number> = { s: 0.82, m: 0.91, l: 1, xl: 1.1, xxl: 1.2 };
 
 /** Where a row's cards start (heading 17 dp + 13 dp gap + the 5 % the zoom grows upwards). */
 const cardTop = (cardH: number) => 60 + cardH * 0.05;
@@ -766,7 +766,7 @@ function sourceBadges(primary: ServerKind, others: ServerKind[]): HTMLElement {
   return wrap;
 }
 
-function isNew(item: MediaItem, now = Date.now()): boolean {
+export function isNew(item: MediaItem, now = Date.now()): boolean {
   if (!item.addedAt || item.played || (item.positionMs ?? 0) > 0) return false;
   const age = now - item.addedAt;
   return age >= 0 && age <= NEW_WINDOW_MS;
@@ -857,8 +857,6 @@ export function detailsContent(item: MediaItem): HTMLElement {
     overview ? h("div", { class: "hero-text", text: overview }) : null);
 }
 
-/** Home: the logo replaces the source line AND the name, top-aligned in their joint box with
- *  space left below it (styles.css `.tl-home`, Android TitleLogo.HOME_HEIGHT_FACTOR). */
 /** The server mark(s) over the logo's top-left corner (Android LogoServerBadge). */
 function logoBadge(item: MediaItem): HTMLElement {
   const b = h("div", { class: "logo-badge" }, serverGlyph(item.kind, "logo-badge-mark"));
@@ -866,6 +864,9 @@ function logoBadge(item: MediaItem): HTMLElement {
   if (other) b.appendChild(serverGlyph(other, "logo-badge-mark"));
   return b;
 }
+
+/** Home: the logo replaces the source line AND the name, top-aligned in their joint box with
+ *  space left below it (styles.css `.tl-home`, Android TitleLogo.HOME_HEIGHT_FACTOR). */
 function homeLogo(wrap: HTMLElement): HTMLElement { wrap.classList.add("tl-home"); return wrap; }
 
 // ── ambient colour (LumenTV's pick: vibrant → light vibrant → muted → dominant) ─────────

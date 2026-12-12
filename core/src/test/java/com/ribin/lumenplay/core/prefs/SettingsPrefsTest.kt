@@ -176,6 +176,25 @@ class SettingsPrefsTest {
         assertTrue(s.display.ambientBackground)
     }
 
+    @Test fun migrationV2SubtitleModeKeepsWhatExistingUsersHad() {
+        fun migrated(mode: String?, schema: Int?): Pair<String?, SubtitleMode> {
+            val p = mutablePreferencesOf()
+            mode?.let { p[stringPreferencesKey("subs.mode")] = it }
+            schema?.let { p[SettingsCodec.SCHEMA_KEY] = it }
+            if (SettingsCodec.needsMigration(p)) SettingsCodec.migrate(p)
+            return p[stringPreferencesKey("subs.mode")] to SettingsCodec.decode(p).subtitles.mode
+        }
+        // an old "Always" → Preferred language (what it did before v0.3.14), stored as absent
+        assertEquals(null to SubtitleMode.PREFERRED, migrated("always", 1))
+        // other choices and the never-changed default stay as they are
+        assertEquals("smart" to SubtitleMode.SMART, migrated("smart", 1))
+        assertEquals("off" to SubtitleMode.OFF, migrated("off", 1))
+        assertEquals(null to SubtitleMode.PREFERRED, migrated(null, 1))
+        // once only: "Always" picked after the migration stays
+        assertEquals("always" to SubtitleMode.ALWAYS, migrated("always", 2))
+        assertEquals(null to SubtitleMode.PREFERRED, migrated(null, null))
+    }
+
     @Test fun migrationV0DropsInvalidKeepsValidAndStampsVersion() {
         val p = mutablePreferencesOf(
             stringPreferencesKey("playback.quality_local") to "nope",
@@ -191,7 +210,8 @@ class SettingsPrefsTest {
         assertFalse(map.containsKey(stringPreferencesKey("playback.quality_local")))
         assertFalse(map.containsKey(stringPreferencesKey("display.ambient")))
         assertFalse(map.containsKey(intPreferencesKey("playback.seek_back")))
-        assertEquals("always", p[stringPreferencesKey("subs.mode")])
+        // v1 → v2: an old "Always" (= today's Preferred language, the default) → absent
+        assertFalse(p.asMap().containsKey(stringPreferencesKey("subs.mode")))
         assertEquals(true, p[booleanPreferencesKey("display.lightweight")])
         assertEquals("kept", p[stringPreferencesKey("unrelated.future_key")])
         assertEquals(SettingsCodec.SCHEMA_VERSION, p[SettingsCodec.SCHEMA_KEY])

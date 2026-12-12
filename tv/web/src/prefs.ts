@@ -144,6 +144,25 @@ export const P = {
 
 type Value = boolean | string | number | string[];
 
+/** The prefs schema this build writes (core SettingsCodec.SCHEMA_VERSION). */
+export const PREFS_SCHEMA = 2;
+
+/**
+ * One-time prefs migration (core SettingsCodec.migrate v1 → v2, the same rule): until v0.3.13
+ * Subtitles "Always" meant "a full track in a preferred language, else a forced one" — what
+ * "Preferred language" does now; v0.3.14 made "Always" stronger. A stored "always" becomes
+ * "preferred" (the default: the key is dropped), keeping what those users had; never-changed
+ * (absent) stays absent — the Smart → Preferred language default change was deliberate and has
+ * shipped. Stamped ([Settings.prefsSchema]), so it runs once: a later pick of "Always" stays.
+ * Returns [s] itself when nothing changes; main.ts saves it at start-up.
+ */
+export function migratePrefs(s: Settings): Settings {
+  if ((s.prefsSchema || 1) >= PREFS_SCHEMA) return s;
+  const prefs: Record<string, unknown> = {};
+  if (s.prefs) for (const k in s.prefs) if (!(k === P.SUB_MODE.key && s.prefs[k] === "always")) prefs[k] = s.prefs[k];
+  return { ...s, prefs, prefsSchema: PREFS_SCHEMA };
+}
+
 /** The stored value of [p] in [s], validated (else the default). */
 export function get(s: Settings, p: Pref): Value {
   // three prefs predate the catalogue and keep their own Settings fields

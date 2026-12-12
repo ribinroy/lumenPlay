@@ -45,7 +45,15 @@ import com.ribin.lumenplay.core.playback.StartDecision
 import com.ribin.lumenplay.core.playback.SavedSubtitle
 import com.ribin.lumenplay.core.playback.SubtitleChoice
 import com.ribin.lumenplay.core.playback.SubtitleTrack
+import com.ribin.lumenplay.core.playback.ThemeController
+import com.ribin.lumenplay.core.playback.ThemeOutput
+import com.ribin.lumenplay.core.playback.ThemeSongs
 import com.ribin.lumenplay.core.playback.TrackPicker
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import com.ribin.lumenplay.core.playback.VersionRanking
 import com.ribin.lumenplay.core.plex.PlexParser
 import com.ribin.lumenplay.core.prefs.AudioSettings
@@ -123,6 +131,62 @@ class SharedSpecCasesTest {
             check(fail, "jellyfin/${k.s("name")}", k["expect"], ids(JellyfinParser.externalIds(o)))
         }
     }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun themeMusic() = topic("theme-music") { c, fail ->
+        val k = c.o("constants")
+        fun konst(name: String, v: Number) { if (kotlin.math.abs((k[name]?.jsonPrimitive?.content?.toDouble() ?: Double.NaN) - v.toDouble()) > 1e-6) fail("constants/$name: expected ${k[name]}, got $v") }
+        konst("TARGET_VOLUME", ThemeController.TARGET_VOLUME); konst("SETTLE_MS", ThemeController.SETTLE_MS)
+        konst("HOME_DWELL_MS", ThemeController.HOME_DWELL_MS); konst("FADE_IN_MS", ThemeController.FADE_IN_MS)
+        konst("FADE_OUT_MS", ThemeController.FADE_OUT_MS); konst("FADE_PLAYBACK_MS", ThemeController.FADE_PLAYBACK_MS)
+        konst("LEAVE_GRACE_MS", ThemeController.LEAVE_GRACE_MS); konst("STEP_MS", ThemeController.STEP_MS)
+        konst("CACHE_SIZE", ThemeController.CACHE_SIZE)
+        c.list("key").forEach { e ->
+            val i = item(e.o("item"))
+            val got = ThemeSongs.key(i).replaceFirst(i.server.kind.name, i.server.kind.name.lowercase())
+            check(fail, "key/${e.s("name")}", e["expect"], JsonPrimitive(got))
+        }
+        c.list("plexThemePath").forEach { e -> check(fail, "plexThemePath/${e.s("name")}", e["expect"], ThemeSongs.plexThemePath(e["input"].toString())?.let { JsonPrimitive(it) } ?: JsonNull) }
+        c.list("jellyfinSongId").forEach { e -> check(fail, "jellyfinSongId/${e.s("name")}", e["expect"], ThemeSongs.jellyfinSongId(e["input"].toString())?.let { JsonPrimitive(it) } ?: JsonNull) }
+        c.list("scenarios").forEach { sc -> runTest { themeScenario(sc, fail) } }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun TestScope.themeScenario(sc: JsonObject, fail: (String) -> Unit) {
+        val name = "scenarios/${sc.s("name")}"
+        val items = sc.o("items").mapValues { (_, v) -> item(JsonObject(v.jsonObject + ("server" to JsonPrimitive("plex:p")))) }
+        val themes = sc.o("themes")
+        val started = mutableListOf<String>()
+        var playing = false
+        var lookups = 0
+        val out = object : ThemeOutput {
+            override var volume = 0f
+            override suspend fun start(item: MediaItem, url: String): Boolean { started += url; playing = true; volume = 0f; return true }
+            override fun release() { playing = false }
+        }
+        val ctl = ThemeController(backgroundScope, { i -> lookups++; themes.s(i.id) }, out)
+        sc.list("steps").forEachIndexed { n, st ->
+            st.s("want")?.let { ctl.want(items.getValue(it), st.l("delayMs") ?: ThemeController.SETTLE_MS) }
+            st.s("leave")?.let { ctl.leave(items.getValue(it)) }
+            if (st.containsKey("stopForPlayback")) ctl.stopForPlayback(st.bool("stopForPlayback"))
+            if (st.bool("unblock")) ctl.unblock()
+            st.l("wait")?.let { advanceTimeBy(it); runCurrent() }
+            (st["expect"] as? JsonObject)?.let { e ->
+                val at = "$name step $n"
+                (e["started"] as? JsonArray)?.let { want -> if (want.map { it.jsonPrimitive.content } != started) fail("$at: started $want, got $started") }
+                (e["playing"] as? JsonPrimitive)?.booleanOrNull?.let { if (it != playing) fail("$at: playing $it, got $playing") }
+                e.l("lookups")?.let { if (it.toInt() != lookups) fail("$at: lookups $it, got $lookups") }
+                if (playing) {
+                    val v = out.volume.toDouble()
+                    e.d("volume")?.let { if (kotlin.math.abs(it - v) > 1e-3) fail("$at: volume $it, got $v") }
+                    e.d("volumeBelow")?.let { if (v >= it) fail("$at: volume below $it, got $v") }
+                    e.d("volumeAbove")?.let { if (v <= it) fail("$at: volume above $it, got $v") }
+                }
+            }
+        }
+    }
+
+    private fun JsonObject.d(k: String) = (this[k] as? JsonPrimitive)?.content?.toDoubleOrNull()
 
     @Test fun titleLogo() = topic("title-logo") { c, fail ->
         fun art(a: Artwork?): JsonElement = a?.let { buildJsonObject { put("path", it.path); it.tag?.let { t -> put("tag", t) } } } ?: JsonNull
@@ -620,7 +684,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer")
+        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "theme-music")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),

@@ -57,6 +57,28 @@ class Favorites(private val graph: AppGraph) {
 
     private var loadJob: Job? = null
 
+    /**
+     * One ♡ toggle's changes to the book, in order (optimistic flip, copies found, roll-backs).
+     * A refresh re-applies them over what it read, so a read that started before (or raced) the
+     * toggle can't flip the heart back. Kept until the next refresh *starts* after its writes
+     * ended (that read sees the servers' new state). Web favoritesStore.ts does the same.
+     */
+    private class Pending {
+        private val sets = mutableListOf<Pair<MediaItem, Boolean>>()
+        @Volatile var done = false
+        fun applyTo(b: FavoritesBook): FavoritesBook = synchronized(sets) { sets.fold(b) { acc, (i, on) -> acc.set(i, on) } }
+        fun record(item: MediaItem, on: Boolean) { synchronized(sets) { sets += item to on } }
+    }
+    private val pending = mutableListOf<Pending>()
+
+    private fun reapplyPending(b: FavoritesBook): FavoritesBook = synchronized(pending) { pending.fold(b) { acc, p -> p.applyTo(acc) } }
+
+    /** [item] set to [on] in the book, and recorded in [p] (re-applied over a racing refresh). */
+    private fun setRecorded(p: Pending, item: MediaItem, on: Boolean) {
+        p.record(item, on)
+        _book.update { it.set(item, on) }
+    }
+
     init {
         // servers / switches / profile changed: drop servers that left, read the book again
         scope.launch {
@@ -75,6 +97,8 @@ class Favorites(private val graph: AppGraph) {
         loadJob?.cancel()
         loadJob = scope.launch {
             _loading.value = true
+            // toggles whose writes have ended are on the servers now: this read sees them
+            synchronized(pending) { pending.removeAll { it.done } }
             val servers = graph.serverStore.servers.first()
             val keys = participating(servers)
             val sources = graph.sources(servers).filter { FavoritesPlan.serverKey(it.server) in keys }
@@ -82,7 +106,8 @@ class Favorites(private val graph: AppGraph) {
                 sources.map { s -> async { s to withTimeoutOrNull(20_000) { s.favourites() }?.getOrNull() } }.awaitAll()
             }
             _book.update { b ->
-                results.fold(b.only(keys)) { acc, (s, items) -> if (items == null) acc else acc.withServer(s.server, items) }
+                // toggles made meanwhile win over what this (possibly older) read says
+                reapplyPending(results.fold(b.only(keys)) { acc, (s, items) -> if (items == null) acc else acc.withServer(s.server, items) }).only(keys)
             }
             if (BuildConfig.DEV_LOGS) Log.i(TAG, "favorites read: ${_book.value}")
             _loading.value = false
@@ -102,17 +127,22 @@ class Favorites(private val graph: AppGraph) {
         // optimistic: the card's own copies flip now (the lookup below may add more)
         val known = title.versions.filter { FavoritesPlan.serverKey(it.server) in _participating.value }
         val before = _book.value
-        _book.update { b -> known.fold(b) { acc, c -> acc.set(c, on) }.let { if (on) it else clearTitle(it, item) } }
+        val p = Pending()
+        synchronized(pending) { pending += p }
+        known.forEach { c -> setRecorded(p, c, on) }
+        if (!on) _book.value.entriesFor(item).forEach { e -> setRecorded(p, e, false) }
         scope.launch {
-            val failed = runCatching { write(title, on, before) }.getOrElse { listOf(item.server.kind) }
+            val failed = try {
+                runCatching { write(title, on, before, p) }.getOrElse { listOf(item.server.kind) }
+            } finally {
+                p.done = true
+            }
             FavoritesPlan.failureMessage(failed)?.let { msg -> withContext(Dispatchers.Main) { onFailed(msg) } }
         }
     }
 
-    private fun clearTitle(b: FavoritesBook, item: MediaItem) = b.entriesFor(item).fold(b) { acc, e -> acc.set(e, false) }
-
     /** The writes; returns the kinds of the servers that refused (their state rolled back). */
-    private suspend fun write(title: MergedTitle, on: Boolean, before: FavoritesBook): List<ServerKind> {
+    private suspend fun write(title: MergedTitle, on: Boolean, before: FavoritesBook, p: Pending): List<ServerKind> {
         val item = title.primary
         val servers = graph.serverStore.servers.first()
         val keys = participating(servers)
@@ -126,7 +156,7 @@ class Favorites(private val graph: AppGraph) {
         val all = (title.versions + copies + if (on) emptyList() else before.entriesFor(item)).filter { it.type == item.type }
         val targets = FavoritesPlan.targets(all, keys).filter { it.writes }
         // the copies the lookup found: into the book now too
-        _book.update { b -> targets.fold(b) { acc, t -> acc.set(t.item, on) } }
+        targets.forEach { t -> setRecorded(p, t.item, on) }
         val failed = coroutineScope {
             targets.map { t ->
                 async {
@@ -136,7 +166,7 @@ class Favorites(private val graph: AppGraph) {
                     if (!ok) {
                         // roll back this server only: its previous state for the title
                         val was = before.has(t.item)
-                        _book.update { it.set(t.item, was) }
+                        setRecorded(p, t.item, was)
                         t.item.server.kind
                     } else null
                 }

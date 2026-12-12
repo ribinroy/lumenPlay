@@ -53,6 +53,8 @@ const MAX_RECENT = 4;
 const DEBOUNCE_MS = 300;
 const RECENT_KEY = "lumenplay.search.recent.v1";
 const TYPABLE = /^[a-z0-9 '\-:&.!?]$/i;
+/** A physical key's character that types into the query: ASCII letters / digits / a little punctuation, or any non-ASCII character (é, ß, ñ, ü, 日本…). */
+export const typable = (ch: string): boolean => ch.length === 1 && (TYPABLE.test(ch) || ch.charCodeAt(0) >= 0xa0);
 /** Key ids: "c<n>" characters, "r<n>" recent searches, else space / del / clear / ime. */
 const isChar = (id: string) => /^c\d+$/.test(id);
 const isRecent = (id: string) => /^r\d+$/.test(id);
@@ -688,7 +690,7 @@ export function searchScreen(app: App): Screen {
     if (!self || app.top !== self || imeActive || menu || document.activeElement === input) return;
     if (e.keyCode === 8) { e.preventDefault(); e.stopPropagation(); setQuery(q.slice(0, -1)); return; }
     const ch = e.key && e.key.length === 1 ? e.key : e.keyCode >= 48 && e.keyCode <= 57 ? String(e.keyCode - 48) : "";
-    if (!ch || !TYPABLE.test(ch) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!ch || !typable(ch) || e.ctrlKey || e.metaKey || e.altKey) return;
     e.preventDefault();
     e.stopPropagation();
     // desktop browser: typing anywhere goes into the field (caret in the input)
@@ -775,7 +777,8 @@ export function searchScreen(app: App): Screen {
       const k = keyOf.get(f);
       if (k) {
         if (a === "left" || a === "right" || a === "up" || a === "down") { moveKb(k, a); return true; }
-        if (a === "ok") { pressKey(k, repeat); return true; }
+        // OK fires on key-up, as Android's keys (SelectKeyState); held ≥ 450 ms: ⌫ clears, other keys type once
+        if (a === "ok") { holdOk.press(() => pressKey(k, false), () => pressKey(k, k === "del"), repeat); return true; }
         // desktop browser: Esc on the × / a chip → the field; on the field it leaves Search
         if (a === "back" && desk() && k !== "field") { focusKb("field"); return true; }
         return a !== "back";

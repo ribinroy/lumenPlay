@@ -5,13 +5,19 @@ import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.prefs.ScreensaverDelay
 
-/** One screensaver picture: wide [art] owned by [item]'s server, with its caption. */
+/**
+ * One screensaver picture: wide [art] owned by [item]'s server, with its caption. [logo] = the
+ * copy whose title logo replaces [title] in the caption ([TitleLogo.pick]; null = the name shows).
+ * The caption of a slide with a logo waits until the logo has loaded and decoded, then shows logo
+ * and [subtitle] together; a logo that fails to load falls back to the name.
+ */
 data class ScreensaverSlide(
     val key: String,
     val item: MediaItem,
     val art: Artwork,
     val title: String,
     val subtitle: String?,
+    val logo: MediaItem? = null,
 )
 
 /**
@@ -43,12 +49,12 @@ object ScreensaverPlaylist {
         return out.values.toList()
     }
 
-    /** The first version with a backdrop carries the slide. */
+    /** The first version with a backdrop carries the slide; the logo comes from any version (primary first). */
     fun slideOf(t: MergedTitle): ScreensaverSlide? {
         val item = t.versions.firstOrNull { it.backdrop != null } ?: return null
         val art = item.backdrop ?: return null
         val title = if (item.type == MediaType.EPISODE) item.seriesTitle ?: item.title else item.title
-        return ScreensaverSlide(t.key, item, art, title, subtitleOf(item))
+        return ScreensaverSlide(t.key, item, art, title, subtitleOf(item), TitleLogo.pick(t))
     }
 
     private fun subtitleOf(i: MediaItem): String? = when (i.type) {

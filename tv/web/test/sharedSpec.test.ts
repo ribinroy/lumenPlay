@@ -5,7 +5,9 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { jellyfinSongId, plexThemePath, themeKey } from "../src/api/themeSongs";
+import { CACHE_SIZE, FADE_IN_MS, FADE_OUT_MS, FADE_PLAYBACK_MS, HOME_DWELL_MS, LEAVE_GRACE_MS, SETTLE_MS, STEP_MS, TARGET_VOLUME, ThemeMusic } from "../src/themeMusic";
 import { LibraryPager, listStream } from "../src/browse";
 import { dedupe, mergeByRelease, mergeContinue, mergeInOrder, mergeRecent, mergeUpNext, ROW_LIMIT } from "../src/library";
 import { rowSubtitle, type MediaInfo, type MediaItem, type MediaType, type ServerKind } from "../src/model";
@@ -33,7 +35,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["delete", "episode-shelf", "favorites", "home-rows", "progress-sync", "provider-ids", "resume", "season-tabs", "seek-ramp", "server-marks", "server-offline", "similar", "sleep-timer", "title-identity", "title-logo", "title-normalisation", "tracks", "version-ranking"];
+const TOPICS = ["delete", "episode-shelf", "favorites", "home-rows", "progress-sync", "provider-ids", "resume", "season-tabs", "seek-ramp", "server-marks", "server-offline", "similar", "sleep-timer", "theme-music", "title-identity", "title-logo", "title-normalisation", "tracks", "version-ranking"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -104,6 +106,55 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     for (const k of c.upNext) it(`upNext: ${k.name}`, () => {
       const cw = k.cwPerServer ? mergeContinue(perServer(k.cwPerServer)) : [];
       expect(groups(mergeUpNext(perServer(k.perServer), cw, limitOf(k)))).toEqual(k.expect);
+    });
+  });
+
+  describe("theme-music", () => {
+    const c = load("theme-music");
+    it("constants", () => expect({ TARGET_VOLUME, SETTLE_MS, HOME_DWELL_MS, FADE_IN_MS, FADE_OUT_MS, FADE_PLAYBACK_MS, LEAVE_GRACE_MS, STEP_MS, CACHE_SIZE }).toEqual(c.constants));
+    for (const k of c.key) it(`key: ${k.name}`, () => expect(themeKey(item(k.item))).toBe(k.expect));
+    for (const k of c.plexThemePath) it(`plexThemePath: ${k.name}`, () => expect(plexThemePath(k.input)).toBe(k.expect));
+    for (const k of c.jellyfinSongId) it(`jellyfinSongId: ${k.name}`, () => expect(jellyfinSongId(k.input)).toBe(k.expect));
+    for (const sc of c.scenarios) it(`scenario: ${sc.name}`, async () => {
+      vi.useFakeTimers();
+      try {
+        const started: string[] = [];
+        const audio = {
+          volume: 1, loop: true, preload: "", attrs: {} as Record<string, string>,
+          set src(v: string) { this.attrs.src = v; }, get src(): string { return this.attrs.src ?? ""; },
+          getAttribute(k: string): string | null { return k in this.attrs ? this.attrs[k] : null; },
+          removeAttribute(k: string): void { delete this.attrs[k]; },
+          play(): Promise<void> { started.push(this.attrs.src); return Promise.resolve(); },
+          pause(): void { /* */ }, load(): void { /* */ }, addEventListener(): void { /* */ },
+        };
+        let lookups = 0;
+        const m = new ThemeMusic({
+          resolve: (i: MediaItem) => { lookups++; return Promise.resolve(sc.themes[i.id] ?? null); },
+          audio: () => audio as unknown as HTMLAudioElement,
+        });
+        m.gesture(); // the browser's autoplay rule: a key came first (as on a TV)
+        const items: Record<string, MediaItem> = {};
+        for (const n of Object.keys(sc.items)) items[n] = item({ ...sc.items[n], server: "plex:p" });
+        for (const [n, st] of (sc.steps as J[]).entries()) {
+          if (st.want) m.want(items[st.want], st.delayMs ?? SETTLE_MS);
+          if (st.leave) m.leave(items[st.leave]);
+          if ("stopForPlayback" in st) m.stopForPlayback(!!st.stopForPlayback);
+          if (st.unblock) m.unblock();
+          if (st.wait) await vi.advanceTimersByTimeAsync(st.wait);
+          const e = st.expect;
+          if (!e) continue;
+          const at = `step ${n}`;
+          const s = m.state;
+          if (e.started) expect(started, at).toEqual(e.started);
+          if (e.playing != null) expect(s.playing, at).toBe(e.playing);
+          if (e.lookups != null) expect(lookups, at).toBe(e.lookups);
+          if (s.playing) {
+            if (e.volume != null) expect(Math.abs(s.volume - e.volume), at).toBeLessThan(1e-3);
+            if (e.volumeBelow != null) expect(s.volume, at).toBeLessThan(e.volumeBelow);
+            if (e.volumeAbove != null) expect(s.volume, at).toBeGreaterThan(e.volumeAbove);
+          }
+        }
+      } finally { vi.useRealTimers(); }
     });
   });
 

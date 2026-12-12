@@ -23,6 +23,8 @@ interface SheetOpts {
   /** Panel width in px (Android dp ×2). */
   width?: number;
   onClose?: () => void;
+  /** Focus moved to [f] inside the sheet. */
+  onFocus?: (f: HTMLElement) => void;
 }
 
 /** The panel + scrim; [build] fills the body. Returns the sheet with its own focus engine. */
@@ -37,7 +39,7 @@ export function sideSheet(host: HTMLElement, o: SheetOpts, build: (body: HTMLEle
     body);
   const el = h("div", { class: "sheet-layer" }, h("div", { class: "sheet-scrim" }), panel);
   // long lists scroll inside the sheet: the focused row is kept in view
-  const focus = new Focus(panel, (f) => keepInView(body, f));
+  const focus = new Focus(panel, (f) => { keepInView(body, f); if (o.onFocus) o.onFocus(f); });
   let closed = false;
   const close = () => {
     if (closed) return;
@@ -144,11 +146,17 @@ export function wireFields(el: HTMLElement, inputs: HTMLInputElement[], focus: F
 export interface SheetOption { id: string; label: string; sub?: string }
 
 /** Single-select option list: OK picks and closes. */
+/**
+ * A list of options, one picked. [onHighlight]: the option focused now (null once the sheet has
+ * closed) — e.g. Settings' Card size preview follows it (Android SheetRequest.Options.onHighlight).
+ */
 export function optionSheet(host: HTMLElement, title: string, subtitle: string | null, options: SheetOption[], selected: string[],
-  onPick: (id: string) => void, onClose?: () => void): Sheet {
-  return sideSheet(host, { title, subtitle, width: 660, onClose }, (body, focus, close) => {
+  onPick: (id: string) => void, onClose?: () => void, onHighlight?: (id: string | null) => void): Sheet {
+  const ids = new Map<HTMLElement, string>();
+  const closed = (): void => { if (onHighlight) onHighlight(null); if (onClose) onClose(); };
+  const focused = onHighlight ? (f: HTMLElement) => { const id = ids.get(f); if (id !== undefined) onHighlight(id); } : undefined;
+  return sideSheet(host, { title, subtitle, width: 660, onClose: closed, onFocus: focused }, (body, focus, close) => {
     const list = h("div", { class: "sheet-list" });
-    const ids = new Map<HTMLElement, string>();
     let start: HTMLElement | null = null;
     options.forEach((o, i) => {
       // one focus row per option: Up / Down step through the list

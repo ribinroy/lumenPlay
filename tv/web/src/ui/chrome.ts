@@ -35,11 +35,50 @@ function wifi(): SVGSVGElement {
   return svg;
 }
 
-/** One avatar chip: the user's initial on a gradient + the server mark at its corner. */
+/**
+ * The signed-in user's picture (Android UserChip): Plex — the account's plex.tv avatar, read from
+ * the server's `/myplex/account`; Jellyfin / Emby — the user's own image (`/Users/{id}/Images/
+ * Primary`). Asked once per sign-in this session (failures too: no picture = the initial stays).
+ */
+const avatars: Record<string, Promise<string | null>> = {};
+
+export function avatarUrl(s: ServerConfig): Promise<string | null> {
+  if (!s.baseUrl || !s.token) return Promise.resolve(null);
+  const key = `${s.kind}:${s.baseUrl}:${s.kind === "plex" ? s.token : s.userId}`;
+  const known = avatars[key];
+  if (known) return known;
+  const base = s.baseUrl.replace(/\/+$/, "");
+  let p: Promise<string | null>;
+  if (s.kind === "plex") {
+    p = typeof fetch !== "function" ? Promise.resolve(null)
+      : fetch(`${base}/myplex/account`, { headers: { Accept: "application/json", "X-Plex-Token": s.token } })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j: unknown) => {
+          const o = (j && typeof j === "object" ? ((j as Record<string, unknown>).MyPlex ?? j) : null) as Record<string, unknown> | null;
+          const t = o ? o.thumb : null;
+          return typeof t === "string" && t.indexOf("https://") === 0 ? t : null; // plex.tv's public avatar
+        }, () => null);
+  } else {
+    p = Promise.resolve(`${base}/Users/${encodeURIComponent(s.userId)}/Images/Primary?maxHeight=96&quality=90&api_key=${encodeURIComponent(s.token)}`);
+  }
+  avatars[key] = p;
+  return p;
+}
+
+/** One avatar chip: the user's picture (once loaded; else the initial on a gradient) + the server mark at its corner. */
 function userChip(s: ServerConfig): HTMLElement {
   const initial = (s.userName || s.serverName || "?").charAt(0).toUpperCase();
+  const face = h("div", { class: "hdr-user-face", text: initial });
+  void avatarUrl(s).then((url) => {
+    if (!url) return;
+    const img = new Image();
+    img.className = "hdr-user-img";
+    img.alt = "";
+    img.onload = () => { if (img.naturalWidth) face.appendChild(img); }; // none (404) = the initial stays
+    img.src = url;
+  });
   return h("div", { class: `hdr-user hdr-user-${s.kind === "plex" ? "plex" : "jf"}` },
-    h("div", { class: "hdr-user-face", text: initial }),
+    face,
     h("div", { class: "hdr-user-mark" }, serverGlyph(s.kind)));
 }
 
