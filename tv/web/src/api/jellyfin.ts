@@ -3,6 +3,7 @@
  * playback URLs and progress reports. Mirrors the Android :core JellyfinClient / EmbyAuth.
  */
 import { languageName } from "../engine";
+import { isImageCodec } from "../trackPicker";
 import { jellyfinChapters, type Chapter } from "../chapters";
 import { embyTrickplay, jellyfinTrickplay, type ThumbSource, type TrickplayInfo } from "../trickplay";
 import { HttpError, json, qs, request } from "../http";
@@ -273,6 +274,16 @@ export class JellyfinApi implements MediaServerApi {
     return `${this.cfg.baseUrl}/Videos/${item.id}/stream${qs({ static: true, MediaSourceId: item.mediaSourceId ?? item.id, api_key: this.cfg.token })}`;
   }
 
+  /**
+   * A text subtitle (inside the file or next to it) converted by the server to WebVTT
+   * (Android JellyfinStreams.subtitle; the same route on Emby). Picture formats: null (burned in).
+   */
+  subtitleUrl(item: MediaItem, sub: ServerSubtitle): string | null {
+    if (isImageCodec(sub.codec) || !/^\d+$/.test(sub.id)) return null;
+    const source = encodeURIComponent(item.mediaSourceId ?? item.id);
+    return `${this.cfg.baseUrl}/Videos/${encodeURIComponent(item.id)}/${source}/Subtitles/${sub.id}/0/Stream.vtt${qs({ api_key: this.cfg.token })}`;
+  }
+
   /** Fallback when the TV can't open the file (container / codec): the server's HLS transcode. */
   hlsUrl(item: MediaItem, playSessionId: string, opts: StreamOptions = {}): string {
     return `${this.cfg.baseUrl}/Videos/${item.id}/master.m3u8${qs({
@@ -463,6 +474,7 @@ function subtitleStreams(streams: Record<string, unknown>[]): ServerSubtitle[] |
   const out = streams.filter((x) => x.Type === "Subtitle" && x.Index != null).map((x) => ({
     id: String(x.Index), codec: String(x.Codec ?? "").toLowerCase(), language: (x.Language as string | undefined) || undefined,
     isForced: !!x.IsForced, isDefault: !!x.IsDefault, isHearingImpaired: !!x.IsHearingImpaired, external: !!x.IsExternal,
+    title: (x.Title as string | undefined) || undefined,
   }));
   return out.length ? out : undefined;
 }

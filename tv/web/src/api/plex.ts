@@ -279,6 +279,16 @@ export class PlexApi implements MediaServerApi {
     return `${this.cfg.baseUrl}${item.partKey}${qs({ "X-Plex-Token": this.cfg.token })}`;
   }
 
+  /**
+   * An external text subtitle file (`/library/streams/{id}`, as Android PlexStreams.externalSubtitle).
+   * Subtitles inside the file have no such route Plex reliably serves: null, so they are burned in
+   * (Android does the same for Plex conversions).
+   */
+  subtitleUrl(_item: MediaItem, sub: ServerSubtitle): string | null {
+    if (!sub.external || !sub.path || !isPlexTextSubtitle(sub.codec)) return null;
+    return `${this.cfg.baseUrl}${sub.path}${qs({ "X-Plex-Token": this.cfg.token })}`;
+  }
+
   /** Fallback: Plex's HLS transcode (a GET; nothing is written to the library). */
   hlsUrl(item: MediaItem, session: string, opts: StreamOptions = {}): string {
     return `${this.cfg.baseUrl}/video/:/transcode/universal/start.m3u8${qs({
@@ -463,6 +473,11 @@ export function parseMetadata(m: Record<string, unknown>, cfg: Pick<PlexConfig, 
   };
 }
 
+/** External subtitle formats the app reads as text (subtitleText.ts: SRT, WebVTT, ASS / SSA). */
+export function isPlexTextSubtitle(codec: string | null | undefined): boolean {
+  return ["srt", "subrip", "vtt", "webvtt", "ass", "ssa"].indexOf((codec ?? "").toLowerCase()) >= 0;
+}
+
 /** A Part's subtitle streams + the playing audio's language (detail answers list Stream; listings don't). */
 function plexStreams(part: Record<string, unknown> | undefined): { subtitles?: ServerSubtitle[]; audioLanguage?: string } {
   const streams = ((part?.Stream ?? []) as Record<string, unknown>[]);
@@ -471,6 +486,8 @@ function plexStreams(part: Record<string, unknown> | undefined): { subtitles?: S
   const subs = streams.filter((s) => s.streamType === 3 && s.id != null).map((s) => ({
     id: String(s.id), codec: String(s.codec ?? "").toLowerCase(), language: (s.languageCode as string | undefined) || undefined,
     isForced: !!s.forced, isDefault: !!s.default, isSelected: !!s.selected, isHearingImpaired: !!s.hearingImpaired, external: !!s.key,
+    title: (s.title as string | undefined) || undefined,
+    path: typeof s.key === "string" && s.key.charAt(0) === "/" && s.key.charAt(1) !== "/" ? s.key : undefined,
   }));
   return { subtitles: subs.length ? subs : undefined, audioLanguage: audio && audio.languageCode ? String(audio.languageCode) : undefined };
 }

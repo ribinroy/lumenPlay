@@ -4,7 +4,7 @@
  * transcode, and progress reports (Jellyfin / Emby sessions, Plex timeline).
  */
 import type { Chapter } from "../chapters";
-import type { MediaItem, ServerKind } from "../model";
+import type { MediaItem, ServerKind, ServerSubtitle } from "../model";
 import type { Marker } from "../skip";
 import type { ThumbSource, TrickplayInfo } from "../trickplay";
 
@@ -28,6 +28,14 @@ export interface MediaServerApi {
   readonly cfg: { baseUrl: string };
   /** The file itself (null: nothing to direct-play, e.g. no part). */
   directUrl(item: MediaItem): string | null;
+  /**
+   * A server subtitle as a text file the app can draw itself (null: the server can't hand it
+   * out as text — a picture format, or Plex's subtitles inside the file: burned in instead).
+   * Token in the query: a plain GET, no CORS preflight.
+   */
+  subtitleUrl?(item: MediaItem, sub: ServerSubtitle): string | null;
+  /** The title with its file's details (subtitle streams), when the item came from a listing. */
+  item?(id: string): Promise<MediaItem | null>;
   /** The server's HLS transcode for play session [session]. */
   hlsUrl(item: MediaItem, session: string, opts?: StreamOptions): string;
   /** End the transcode [hlsUrl] started for [session] (never throws). */

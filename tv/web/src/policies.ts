@@ -113,17 +113,19 @@ export type BurnInPolicy = "auto" | "image" | "complex" | "always";
 
 /**
  * Whether the server must burn [s] into the picture: by Settings → Burn in subtitles (always /
- * image formats + styled ASS / SSA / image formats only), else when this TV can't draw it — the
- * web app draws only text, so picture formats (PGS, VobSub, DVB) are always burned (Android's
- * ExoPlayer can draw PGS from an MKV itself; a TV browser can't).
+ * image formats + styled ASS / SSA / image formats only), else when this TV can't draw it
+ * (PlaybackDecider.canRenderLocally) — the web app draws only text it can fetch from the server
+ * ([drawable]: serverSubtitles.textUrl), so picture formats (PGS, VobSub, DVB) and Plex's text
+ * streams inside the file are burned (Android's ExoPlayer reads those from the file itself;
+ * a TV browser's <video> exposes none of them).
  */
-export function needsBurn(s: ServerSubtitle | null | undefined, policy: BurnInPolicy): boolean {
+export function needsBurn(s: ServerSubtitle | null | undefined, policy: BurnInPolicy, drawable: boolean = !!s && !isImageCodec(s.codec)): boolean {
   if (!s) return false;
   const image = isImageCodec(s.codec);
   const styled = /^(ass|ssa)$/i.test(s.codec);
   if (policy === "always") return true;
   if (policy === "complex" && (image || styled)) return true;
-  return image;
+  return image || !drawable;
 }
 
 // ── versions ────────────────────────────────────────────────────────────────────────────

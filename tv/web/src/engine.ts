@@ -53,7 +53,12 @@ export interface Engine {
   destroy(): void;
 }
 
-export interface Track { id: string; label: string; tag?: string; selected: boolean; /** Language tag, when the pipeline gives one (Settings language preferences). */ lang?: string }
+export interface Track {
+  id: string; label: string; tag?: string; selected: boolean;
+  /** Language tag, when the pipeline gives one (Settings language preferences). */ lang?: string;
+  /** Subtitle flags, when known (the server's stream list): the initial pick reads them. */
+  isDefault?: boolean; isForced?: boolean; isHearingImpaired?: boolean; isImage?: boolean;
+}
 
 type VideoWithTracks = HTMLVideoElement & { audioTracks?: { length: number; [i: number]: { id: string; label: string; language: string; enabled: boolean } } };
 

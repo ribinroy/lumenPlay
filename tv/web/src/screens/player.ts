@@ -13,7 +13,7 @@ import { VERSION, type App, type PointerAt, type Screen } from "../app";
 import type { MediaServerApi } from "../api/server";
 import { artUrl, demoNextEpisode } from "../demo";
 import { avplayApi, avplayEngine, cueLineFor, html5Engine, type Engine, type EngineEvents, type Track } from "../engine";
-import { formatClock, type MediaItem } from "../model";
+import { formatClock, type MediaItem, type ServerSubtitle } from "../model";
 import { capProblems, needsBurn, seekStepMs, startDecision } from "../policies";
 import { isImageCodec, pickSubtitleTrack, type SubtitleMode } from "../trackPicker";
 import { platform, type Action } from "../platform";
@@ -26,6 +26,7 @@ import { skipButton, upNextCard } from "./playerSkip";
 import { OpenSubtitlesClient, openSubtitlesKey, type OnlineSubtitle } from "../opensubtitles";
 import { saveSubtitle, savedFor } from "../savedSubtitles";
 import { parseCues, srtToVtt, type Cue } from "../subtitleText";
+import { loadCues, SERVER_TRACK_PREFIX, serverTrackLabel, textUrl } from "../serverSubtitles";
 import { Thumbnails } from "../trickplay";
 import { navChime } from "../navSound";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
@@ -145,7 +146,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     onEnded() { ended(); },
     onError(beforeStart) { session.error(beforeStart); },
     // browser build: the <video> track's cues are drawn in the app's own layer (moves above the controls)
-    onCues() { if (!extSel && engine.activeCueText) cues.text(engine.activeCueText()); },
+    onCues() { if (!extSel && !srvSel && engine.activeCueText) cues.text(engine.activeCueText()); },
   };
   const poster = artUrl(item.backdrop ?? item.thumb, 1920, 1080);
   // Samsung: AVPlay (native player); LG / browsers: <video>. The backdrop shows while it opens.
@@ -161,7 +162,6 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     stream: { directStream: allowDirectStream(prefs), preferHevc: preferHevc(prefs) },
     // the quality caps apply to direct play too (PlaybackDecider.capProblems): over a cap, the server converts
     capReasons: api ? capProblems(item.media, conversionCaps(prefs, isLanUrl(api.cfg.baseUrl))) : [],
-    burnSubtitle: burnTarget(),
     position: () => positionMs(),
     paused: () => paused(),
     say: (text) => { msg.textContent = text; },
@@ -200,16 +200,100 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   }
   if ((av || app.demo) && poster) el.style.backgroundImage = `url("${poster}")`;
 
+  // ── the server's subtitle streams (serverSubtitles.ts) ────────────────────────────────
+  /**
+   * <video> never exposes the subtitles inside the file (webOS, browsers): the server's stream
+   * list stands in — text the server hands out is fetched and drawn by the app, the rest is
+   * burned in. Samsung AVPlay lists the file's own tracks (unchanged there); the demo has none.
+   */
+  const useServerSubs = !app.demo && !!api && engine.name === "html5";
+  /** The server's subtitle streams of the playing file (a GET first when the item came from a listing). */
+  let serverSubs: ServerSubtitle[] = (item.media && item.media.subtitles) || [];
+  let audioLanguage = item.media?.audioLanguage;
+  /** The server subtitle the app draws (its id), or null. */
+  let srvSel: string | null = null;
+  const srvCues: Record<string, Cue[]> = {};
+
+  /** Whether the app can draw [s] itself (the server hands it out as text). */
+  const drawable = (s: ServerSubtitle) => !!textUrl(api, item, s);
+
   /**
    * The subtitle the server must draw (PlaybackDecider.needsBurn): the initial pick from the
    * server's own stream list (TrackPicker), when Settings → Burn in or the format asks for it.
    */
   function burnTarget(): string | undefined {
-    const subs = item.media?.subtitles;
-    if (!subs || !subs.length) return undefined;
-    const pick = pickSubtitleTrack(subs.map((s) => ({ ...s, isImage: isImageCodec(s.codec) })), item.media?.audioLanguage,
+    const subs = serverSubs;
+    if (!subs.length) return undefined;
+    const pick = pickSubtitleTrack(subs.map((s) => ({ ...s, isImage: isImageCodec(s.codec) })), audioLanguage,
       getStr(prefs, P.SUB_MODE) as SubtitleMode, getLangs(prefs, P.SUB_LANGUAGES), navigator.language);
-    return pick && needsBurn(pick, burnInPolicy(prefs)) ? pick.id : undefined;
+    return pick && needsBurn(pick, burnInPolicy(prefs), useServerSubs ? drawable(pick) : !isImageCodec(pick.codec)) ? pick.id : undefined;
+  }
+
+  /** The server's subtitle streams as picker rows ("srv:<id>"). */
+  function serverTracks(): Track[] {
+    if (!useServerSubs) return [];
+    const burned = session.burnedSubtitle;
+    return serverSubs.map((s) => {
+      const { label, tag } = serverTrackLabel(s);
+      const canDraw = drawable(s);
+      // drawn by the server: said on the row ("Burned in"; conversion off: it can't be shown)
+      const how = canDraw ? null : getBool(prefs, P.TRANSCODE) ? "Burned in" : "Needs conversion";
+      return {
+        id: SERVER_TRACK_PREFIX + s.id, label, tag: [tag, how].filter(Boolean).join(" · "), lang: s.language,
+        selected: canDraw ? srvSel === s.id : burned === s.id,
+        isDefault: !!s.isDefault, isForced: !!s.isForced, isHearingImpaired: !!s.isHearingImpaired, isImage: isImageCodec(s.codec),
+      };
+    });
+  }
+
+  /** Show server subtitle [id]: fetched and drawn by the app, or burned in by a new conversion. */
+  function selectServer(id: string, auto: boolean): void {
+    const s = serverSubs.filter((x) => x.id === id)[0];
+    if (!s) return;
+    const url = textUrl(api, item, s);
+    if (!url) {
+      if (session.burnedSubtitle === id || auto) return; // already in the picture / never convert unasked
+      if (!getBool(prefs, P.TRANSCODE)) { notice.show("This subtitle needs the server's conversion — it's off in Settings → Playback"); return; }
+      clearOwnSubs();
+      session.reopen(realPos(), id);
+      paintChips();
+      return;
+    }
+    clearOwnSubs();
+    if (session.burnedSubtitle !== undefined && !auto) session.reopen(realPos(), undefined); // the file again, without the burned one
+    srvSel = id;
+    const show = (c: Cue[]) => { if (srvSel === id && !destroyed) { cues.set(c); cues.paint(realPos()); paintChips(); } };
+    if (srvCues[id]) { show(srvCues[id]); return; }
+    paintChips();
+    loadCues(url).then((c) => { srvCues[id] = c; show(c); }, () => {
+      if (srvSel !== id || destroyed) return;
+      srvSel = null;
+      cues.set(null);
+      paintChips();
+      notice.show("Couldn't load these subtitles from the server");
+    });
+  }
+
+  /** No subtitle of the app's own (pipeline tracks off, drawn cues gone). */
+  function clearOwnSubs(): void {
+    srvSel = null;
+    extSel = null;
+    cues.set(null);
+    engine.selectTrack("text", null);
+  }
+
+  /** A listing's item has no stream list (Plex): one GET for it, at most a few seconds. */
+  function loadServerSubs(): Promise<void> {
+    if (!useServerSubs || !api || !api.item || (item.media && item.media.subtitles !== undefined)) return Promise.resolve();
+    const get = api.item(item.id).then((full) => {
+      const m = full && full.media;
+      if (!full || !m) return;
+      // the same file: Jellyfin / Emby list per media source (Plex: the item's first part)
+      if (item.mediaSourceId && full.mediaSourceId && full.mediaSourceId !== item.mediaSourceId) return;
+      serverSubs = m.subtitles || [];
+      if (m.audioLanguage) audioLanguage = m.audioLanguage;
+    }, () => undefined);
+    return Promise.race([get, new Promise<void>((r) => setTimeout(r, 4000))]);
   }
 
   const durationMs = () => (app.demo ? item.durationMs ?? 0 : engine.durationMs() || item.durationMs || 0);
@@ -219,7 +303,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
 
   function tick(): void {
     if (el.classList.contains("osd-on")) paint();
-    if (extSel) cues.paint(realPos());
+    if (extSel || srvSel) cues.paint(realPos());
     session.tick();
     checkSleep();
   }
@@ -316,14 +400,26 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
 
   function textTracks(): Track[] {
     const base = engine.tracks("text");
+    // the server's streams first (the file's own), then the pipeline's / downloaded ones
+    const own = serverTracks();
+    const serverShown = own.some((t) => t.selected);
     if (!drawCues) {
-      return base.map((t) => { const o = online.filter((x) => x.engineId === t.id)[0]; return o ? { ...t, label: o.label, tag: onlineTag(o), lang: o.lang } : t; });
+      return own.concat(base.map((t) => {
+        const o = online.filter((x) => x.engineId === t.id)[0];
+        const u = o ? { ...t, label: o.label, tag: onlineTag(o), lang: o.lang } : t;
+        return serverShown ? { ...u, selected: false } : u;
+      }));
     }
-    return base.map((t) => (extSel ? { ...t, selected: false } : t))
+    return own.concat(base.map((t) => (extSel || serverShown ? { ...t, selected: false } : t)))
       .concat(online.map((o) => ({ id: o.id, label: o.label, tag: onlineTag(o), lang: o.lang, selected: extSel === o.id })));
   }
 
-  function selectText(id: string | null): void {
+  /** [auto]: the initial pick (Settings), which never starts a new conversion. */
+  function selectText(id: string | null, auto = false): void {
+    if (id !== null && id.indexOf(SERVER_TRACK_PREFIX) === 0) { selectServer(id.slice(SERVER_TRACK_PREFIX.length), auto); return; }
+    if (srvSel !== null) { srvSel = null; cues.set(null); }
+    // leaving a burned-in subtitle: the file again (without it), where it is
+    if (session.burnedSubtitle !== undefined && !auto) session.reopen(realPos(), undefined);
     if (drawCues) {
       const o = id ? online.filter((x) => x.id === id)[0] : undefined;
       extSel = o ? o.id : null;
@@ -402,7 +498,12 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     loadExtras();
     restoreSaved();
     if (app.demo) { demoPos = at; demoPlaying = true; session.markStarted(); showOsd(); return; }
-    session.open(at);
+    // the server's subtitle list first (Plex listings have none): whether one must be burned in
+    void loadServerSubs().then(() => {
+      if (destroyed) return;
+      session.setBurnSubtitle(burnTarget());
+      session.open(at);
+    });
   }
 
   /** First frames: the audio / subtitle tracks Settings ask for (core TrackPicker). */
@@ -411,8 +512,9 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     const a = pickAudio(engine.tracks("audio"), prefs, tv);
     if (a && !a.selected) engine.selectTrack("audio", a.id);
     const sub = pickSubtitle(textTracks(), a ? a.lang ?? null : null, prefs, tv);
-    if (sub === null || session.burned) { if (textTracks().some((t) => t.selected)) selectText(null); } // burned in: already in the picture
-    else if (!sub.selected) selectText(sub.id);
+    if (session.burned) { if (engine.tracks("text").some((t) => t.selected)) engine.selectTrack("text", null); } // burned in: already in the picture
+    else if (sub === null) { if (textTracks().some((t) => t.selected)) selectText(null, true); }
+    else if (!sub.selected) selectText(sub.id, true);
     paintChips();
   }
 
