@@ -1,5 +1,6 @@
 # LumenPlay web app (the TV app's browser build), served by nginx — for a home server.
 #   docker compose up -d --build        (from tv/docker)
+#   docker run --rm <image> help        what it does, its settings (tv/docker/help.txt)
 # Static files only, served under /lumenplay/: the browser talks to your Plex / Jellyfin / Emby directly; sign-ins stay in
 # each browser's storage. No OpenSubtitles key is built in (enter your own in Settings → Subtitles).
 
@@ -22,5 +23,10 @@ COPY --from=build /src/tv/web/dist /usr/share/nginx/html
 # site settings from the environment (LUMENPLAY_SERVERS, JELLYFIN_URL), written at start-up
 COPY tv/docker/40-lumenplay-config.sh /docker-entrypoint.d/40-lumenplay-config.sh
 RUN chmod 755 /docker-entrypoint.d/40-lumenplay-config.sh
+# help text: `docker run --rm <image> help` (the nginx entrypoint runs any command other than
+# nginx as given, so `help` is on the PATH)
+COPY tv/docker/help.txt /usr/local/share/lumenplay/help.txt
+COPY tv/docker/lumenplay-help.sh /usr/local/bin/help
+RUN chmod 755 /usr/local/bin/help
 EXPOSE 80
 HEALTHCHECK --interval=60s --timeout=3s CMD wget -qO- http://127.0.0.1/ >/dev/null || exit 1

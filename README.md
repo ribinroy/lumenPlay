@@ -27,7 +27,7 @@ Or click through it yourself: **[live demo in the browser](https://ribinroy.gith
 | **LG webOS** (2020 TVs on) | The TV web app, packaged as an `.ipk`; uses the TV's own video pipeline | `lumenplay-<version>-lg-webos.ipk` from [Releases](https://github.com/ribinroy/lumenPlay/releases/latest), installed in Developer Mode — see [Install](#lg--samsung-tvs-browser-home-server) |
 | **Samsung Tizen** (2019 TVs on) | The same web app as a `.wgt`; plays through Samsung's AVPlay | Sideload with a Samsung certificate — [tv/README.md](tv/README.md#package-and-install) |
 | **Browser** | The same web app on GitHub Pages | [ribinroy.github.io/lumenPlay](https://ribinroy.github.io/lumenPlay/) (servers need https) |
-| **Home server** (Docker / Portainer) | The browser version as a small nginx image, served over http on your network | [tv/README.md → Home server](tv/README.md#home-server-docker--portainer) |
+| **Home server** (Docker / Portainer) | The browser version as a small nginx image, served over http on your network | [Docker](#docker) |
 
 LG, Samsung, the browser and the Docker image are one TypeScript web app in [`tv/web`](tv/web)
 (~60 KB, no framework); the Android app is native. See [tv/README.md](tv/README.md) for what the
@@ -120,10 +120,96 @@ LumenPlay is young; this is where it stands, honestly:
 - **Samsung**: build and sideload from [`tv/`](tv/README.md#package-and-install) (needs a Samsung
   certificate for your TV); step-by-step there.
 - **Browser**: just open [ribinroy.github.io/lumenPlay](https://ribinroy.github.io/lumenPlay/).
-- **Home server**: Portainer → Stacks → paste [`tv/docker/docker-compose.yml`](tv/docker/docker-compose.yml)
-  → open `http://<server-ip>:8095` (works with `http://` servers on your network).
+- **Home server**: `docker run -d -p 8095:80 ghcr.io/ribinroy/lumenplay-web:latest` (or the
+  compose file in Portainer) → open `http://<server-ip>:8095`; works with `http://` servers on
+  your network. Settings and help text: [Docker](#docker).
 
 Requires Android TV 9+ (API 28). Developed and tuned on a 2 GB waipu.tv stick.
+
+## Docker
+
+The browser version as a small nginx image, for a home server: every device on your network
+opens it in a browser. Published with every release as `ghcr.io/ribinroy/lumenplay-web`
+(`:latest` and `:X.Y.Z`, amd64 + arm64).
+
+**Run it**
+
+```sh
+docker run -d --name lumenplay-web -p 8095:80 --restart unless-stopped \
+  ghcr.io/ribinroy/lumenplay-web:latest
+```
+
+Then open `http://<server-ip>:8095`.
+
+**Compose / Portainer:** use [`tv/docker/docker-compose.yml`](tv/docker/docker-compose.yml):
+`docker compose up -d` next to it, or in Portainer: Stacks → Add stack → paste it → Deploy.
+
+**Settings** (environment variables, read at every start; no rebuild):
+
+| Variable | What it does |
+|---|---|
+| `LUMENPLAY_SERVERS` | Which sign-ins to offer: any of `plex,jellyfin,emby`, comma separated. Empty = all three. |
+| `JELLYFIN_URL` | One fixed Jellyfin server, e.g. `http://192.168.0.20:8096`: no server picker and no typed address. With `LUMENPLAY_SERVERS=jellyfin` the app opens straight on the Quick Connect code. |
+
+```sh
+docker run -d --name lumenplay-web -p 8095:80 --restart unless-stopped \
+  -e LUMENPLAY_SERVERS=jellyfin -e JELLYFIN_URL=http://192.168.0.20:8096 \
+  ghcr.io/ribinroy/lumenplay-web:latest
+```
+
+**Update:** `docker pull ghcr.io/ribinroy/lumenplay-web:latest`, then recreate the container
+(compose: `docker compose pull && docker compose up -d`; Portainer: open the stack → **Pull and
+redeploy**).
+
+**Build it yourself:** from a checkout, `docker build -f tv/docker/Dockerfile -t lumenplay-web .`
+(or swap `image:` for the `build:` line in the compose file and run `docker compose build`).
+
+**Help text:** the image explains itself. `docker run --rm ghcr.io/ribinroy/lumenplay-web help`
+prints:
+
+```text
+LumenPlay web — the LumenPlay TV app's browser version, served by nginx on your home network.
+
+Run
+  docker run -d --name lumenplay-web -p 8095:80 --restart unless-stopped \
+    ghcr.io/ribinroy/lumenplay-web:latest
+  then open http://<server-ip>:8095 (it redirects to /lumenplay/).
+
+  Compose / Portainer: use tv/docker/docker-compose.yml from the repo
+  (Portainer: Stacks → Add stack → paste it → Deploy).
+
+Settings (environment variables, read at every start; no rebuild)
+  LUMENPLAY_SERVERS  which sign-ins to offer: any of plex,jellyfin,emby
+                     (comma separated; empty = all three)
+  JELLYFIN_URL       one fixed Jellyfin server, e.g. http://192.168.0.20:8096: no server picker
+                     and no typed address. With LUMENPLAY_SERVERS=jellyfin the app opens straight
+                     on the Quick Connect code (empty = people choose a server)
+  example: docker run -d -p 8095:80 -e LUMENPLAY_SERVERS=jellyfin \
+             -e JELLYFIN_URL=http://192.168.0.20:8096 ghcr.io/ribinroy/lumenplay-web:latest
+
+Ports
+  80 inside the container. Map any free port on the host, e.g. -p 8095:80.
+
+Good to know
+  - Static files only: each browser talks to your Plex / Jellyfin / Emby directly, and sign-ins
+    stay in that browser's storage. Nothing is stored in the container (no volume needed).
+  - Served over plain http on your own network, it can reach http:// servers (an https site
+    can't, because browsers block mixed content).
+  - No OpenSubtitles key is built in: enter your own in Settings → Subtitles.
+  - Update: docker pull ghcr.io/ribinroy/lumenplay-web:latest, then recreate the container
+    (compose: docker compose pull && docker compose up -d; Portainer: Pull and redeploy).
+  - Tags: :latest and :X.Y.Z for every release (amd64 + arm64).
+
+Commands
+  docker run --rm ghcr.io/ribinroy/lumenplay-web help    this text
+  docker logs lumenplay-web                              the settings in effect at start
+
+More: https://github.com/ribinroy/lumenPlay#docker
+```
+
+At every start the container also logs the settings in effect and where to open it
+(`docker logs lumenplay-web`). Sharing a domain with Jellyfin behind a Cloudflare tunnel or a
+reverse proxy: see [tv/README.md → Same domain as Jellyfin](tv/README.md#same-domain-as-jellyfin-cloudflare-tunnel).
 
 ## Privacy & security
 

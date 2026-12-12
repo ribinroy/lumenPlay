@@ -1,0 +1,37 @@
+LumenPlay web — the LumenPlay TV app's browser version, served by nginx on your home network.
+
+Run
+  docker run -d --name lumenplay-web -p 8095:80 --restart unless-stopped \
+    ghcr.io/ribinroy/lumenplay-web:latest
+  then open http://<server-ip>:8095 (it redirects to /lumenplay/).
+
+  Compose / Portainer: use tv/docker/docker-compose.yml from the repo
+  (Portainer: Stacks → Add stack → paste it → Deploy).
+
+Settings (environment variables, read at every start; no rebuild)
+  LUMENPLAY_SERVERS  which sign-ins to offer: any of plex,jellyfin,emby
+                     (comma separated; empty = all three)
+  JELLYFIN_URL       one fixed Jellyfin server, e.g. http://192.168.0.20:8096: no server picker
+                     and no typed address. With LUMENPLAY_SERVERS=jellyfin the app opens straight
+                     on the Quick Connect code (empty = people choose a server)
+  example: docker run -d -p 8095:80 -e LUMENPLAY_SERVERS=jellyfin \
+             -e JELLYFIN_URL=http://192.168.0.20:8096 ghcr.io/ribinroy/lumenplay-web:latest
+
+Ports
+  80 inside the container. Map any free port on the host, e.g. -p 8095:80.
+
+Good to know
+  - Static files only: each browser talks to your Plex / Jellyfin / Emby directly, and sign-ins
+    stay in that browser's storage. Nothing is stored in the container (no volume needed).
+  - Served over plain http on your own network, it can reach http:// servers (an https site
+    can't, because browsers block mixed content).
+  - No OpenSubtitles key is built in: enter your own in Settings → Subtitles.
+  - Update: docker pull ghcr.io/ribinroy/lumenplay-web:latest, then recreate the container
+    (compose: docker compose pull && docker compose up -d; Portainer: Pull and redeploy).
+  - Tags: :latest and :X.Y.Z for every release (amd64 + arm64).
+
+Commands
+  docker run --rm ghcr.io/ribinroy/lumenplay-web help    this text
+  docker logs lumenplay-web                              the settings in effect at start
+
+More: https://github.com/ribinroy/lumenPlay#docker
