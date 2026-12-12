@@ -10,6 +10,7 @@
  * every participating server's favorites merged, the Sort chip only (sorted here, default A–Z),
  * following the book as titles are added / removed.
  */
+import { prefetchLogos } from "../ui/titleLogo";
 import { serverMarks } from "../serverMarks";
 import { PlexApi } from "../api/plex";
 import type { App, Screen } from "../app";
@@ -197,6 +198,10 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
     const travel: [number, number] = !focusInGrid ? [0, 1]
       : Math.floor(i / cols) !== Math.floor(prev / cols) ? [0, Math.sign(Math.floor(i / cols) - Math.floor(prev / cols))]
       : i !== prev ? [Math.sign(i - prev), 0] : [0, 0];
+    // the logos of the next titles in the direction of travel load before focus gets there
+    prefetchLogos(titles, i, !focusInGrid || prev < 0 ? 1
+      : Math.floor(i / cols) !== Math.floor(prev / cols) ? (i > prev ? cols : -cols)
+      : i < prev ? -1 : 1);
     focusInGrid = true;
     focusedIndex = i;
     hasFocused = true;

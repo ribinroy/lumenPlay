@@ -176,6 +176,10 @@ describe("titleOrLogo", () => {
     created.length = 0;
     prefetchLogos(row, 1, -1); // moving left: card 0
     expect(created.map((c) => c.src)).toEqual(["http://plex:32400/pre-0.png"]);
+    created.length = 0;
+    const grid = [...Array(12).keys()].map((n) => item({ key: `g${n}`, logo: `http://plex:32400/grid-${n}.png` }));
+    prefetchLogos(grid, 1, 3); // a 3-column grid, moving down: the cards below in that column
+    expect(created.map((c) => c.src)).toEqual(["http://plex:32400/grid-4.png", "http://plex:32400/grid-7.png", "http://plex:32400/grid-10.png"]);
   });
 });
 

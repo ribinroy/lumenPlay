@@ -1,5 +1,8 @@
 package com.ribin.lumenplay.ui.browse
 
+import androidx.compose.ui.platform.LocalContext
+import com.ribin.lumenplay.ui.components.LogoPrefetch
+import com.ribin.lumenplay.ui.components.LocalArtwork
 import com.ribin.lumenplay.ui.components.LocalServerMarks
 import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import com.ribin.lumenplay.ui.components.LocalFavorites
@@ -299,10 +302,19 @@ fun BrowseScreen(
     }
 
     // stable callbacks for the cells (updated-state holders → cards skip recomposition)
+    val logoCtx = LocalContext.current
+    val artwork = LocalArtwork.current
     val onCellFocusImpl by rememberUpdatedState { i: Int, t: MergedTitle ->
         val now = SystemClock.uptimeMillis()
         val prev = focusedIndex
         pendingTravel = Travel.grid(prev, i, g.cols, fromOutside = !focusInGrid)
+        // the logos of the next titles in the direction of travel load before focus gets there
+        val step = when {
+            !focusInGrid || prev < 0 -> 1
+            i / g.cols != prev / g.cols -> if (i > prev) g.cols else -g.cols
+            else -> if (i < prev) -1 else 1
+        }
+        LogoPrefetch.ahead(logoCtx, artwork, density.density, titles, i, step)
         focusInGrid = true
         focusGap = now - lastFocusAt
         lastFocusAt = now

@@ -83,12 +83,13 @@ export function loadLogo(url: string): Promise<LoadedLogo | null> {
 const inflight: Record<string, Promise<LoadedLogo | null>> = {};
 
 /**
- * Home: loads the logos of the cards focus is heading to — the next [PREFETCH_AHEAD] in the
- * direction of travel ([dir] +1 right, -1 left) from card [index] of [titles] — so a card's logo
- * is usually decoded when focus reaches it (Android LogoPrefetch.ahead).
+ * Home and the library grids: load the logos of the cards focus is heading to — the next
+ * [PREFETCH_AHEAD] from card [index] of [titles] in steps of [step] (+1 right, -1 left; on a grid
+ * ± its columns for down / up) — so a card's logo is usually decoded when focus reaches it
+ * (Android LogoPrefetch.ahead).
  */
-export function prefetchLogos(titles: MediaItem[], index: number, dir: number): void {
-  const step = dir < 0 ? -1 : 1;
+export function prefetchLogos(titles: MediaItem[], index: number, step: number): void {
+  if (!step) return;
   for (let n = 1; n <= PREFETCH_AHEAD; n++) {
     const t = titles[index + step * n];
     if (!t) break;
