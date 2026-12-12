@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/app";
 import { demoPlayable } from "../src/demo";
-import { actionOf } from "../src/platform";
+import { actionOf, KB, playerKeyAction, setDesktopKeys } from "../src/platform";
 import { playerScreen } from "../src/screens/player";
 import { PlaybackSession } from "../src/playback";
 import type { MediaItem } from "../src/model";
@@ -186,5 +186,71 @@ describe("Direct Stream (Android PlayMethod.DIRECT_STREAM)", () => {
     expect(session({ videoCodec: "H.264" }).method).toBe("DirectStream");
     expect(session({ videoCodec: "HEVC" }, { directStream: false }).method).toBe("Transcode");
     expect(session({ videoCodec: "VC1" }).method).toBe("Transcode");
+  });
+});
+
+describe("computer keyboard in the browser player (platform.ts playerKeyAction)", () => {
+  afterEach(() => { setDesktopKeys(false); vi.useRealTimers(); document.body.innerHTML = ""; });
+
+  it("maps Space / K, J / L, M, F and Shift+N; nothing with Ctrl / Cmd / Alt", () => {
+    expect(playerKeyAction(KB.SPACE)).toBe("playpause");
+    expect(playerKeyAction(KB.K)).toBe("playpause");
+    expect(playerKeyAction(KB.J)).toBe("rw");
+    expect(playerKeyAction(KB.L)).toBe("ff");
+    expect(playerKeyAction(KB.M)).toBe("mute");
+    expect(playerKeyAction(KB.F)).toBe("fullscreen");
+    expect(playerKeyAction(KB.N)).toBeNull();
+    expect(playerKeyAction(KB.N, { shift: true })).toBe("next");
+    expect(playerKeyAction(KB.SPACE, { ctrl: true })).toBeNull();
+    expect(playerKeyAction(KB.L, { meta: true })).toBeNull();
+    expect(playerKeyAction(KB.K, { alt: true })).toBeNull();
+    expect(playerKeyAction(65)).toBeNull(); // A: not a shortcut
+  });
+
+  it("Space plays / pauses; J / L seek a step back / forward", () => {
+    const t = mount();
+    const p0 = t.pos();
+    t.app.dispatch(playerKeyAction(KB.SPACE)!, false);
+    expect(t.paused()).toBe(true);
+    t.app.dispatch(playerKeyAction(KB.SPACE)!, false);
+    expect(t.paused()).toBe(false);
+    t.app.dispatch(playerKeyAction(KB.L)!, false);
+    t.app.dispatchUp(playerKeyAction(KB.L)!);
+    vi.advanceTimersByTime(800);
+    expect(t.pos()).toBeGreaterThanOrEqual(p0 + 10_000);
+    const p1 = t.pos();
+    t.app.dispatch(playerKeyAction(KB.J)!, false);
+    t.app.dispatchUp(playerKeyAction(KB.J)!);
+    vi.advanceTimersByTime(800);
+    expect(t.pos()).toBeLessThan(p1);
+    t.app.pop();
+  });
+
+  it("a computer: ← / → seek with the controls up, until ↓ / ↑ move into them (a TV walks them)", () => {
+    setDesktopKeys(true);
+    const t = mount();
+    t.app.dispatch("back", false); // the OSD hides
+    t.app.dispatch("ok", false); // pause: the controls come up, focus on Play, no ↑ / ↓ yet
+    expect(t.osd()).toBe(true);
+    t.app.dispatch("right", false); // seeks instead of moving the focus
+    expect(t.focused()).toBe("scrub");
+    t.app.dispatchUp("right");
+    vi.advanceTimersByTime(800);
+    t.app.dispatch("down", false); // into the controls row
+    const at = t.focused();
+    t.app.dispatch("right", false); // now ← / → walk the controls
+    expect(t.focused()).not.toBe("scrub");
+    expect(t.focused()).not.toBe(at);
+    t.app.pop();
+  });
+
+  it("M mutes and unmutes with a notice", () => {
+    const t = mount();
+    t.app.dispatch("mute", false);
+    expect(t.root.querySelector(".player")!.textContent).toContain("Muted");
+    vi.advanceTimersByTime(3000);
+    t.app.dispatch("mute", false);
+    expect(t.root.querySelector(".player")!.textContent).toContain("Sound on");
+    t.app.pop();
   });
 });

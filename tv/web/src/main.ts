@@ -17,7 +17,7 @@ import { installMobile, mobileFit } from "./mobile/index"; // browser build only
 import { installRouter } from "./router"; // browser build only (stubbed out of the TV builds)
 import { BROWSER_BUILD } from "./buildTarget";
 import { App } from "./app";
-import { actionOf, platform, registerMediaKeys } from "./platform";
+import { actionOf, platform, playerKeyAction, registerMediaKeys, setDesktopKeys } from "./platform";
 import { homeScreen } from "./screens/home";
 import { openTab } from "./screens/tabs";
 import { applyLook, settingsScreen } from "./screens/settings";
@@ -85,9 +85,24 @@ installScreensaver(app, root);
 }
 applyLook(app.store.settings()); // Settings → Display: ambient, backdrops, clock
 
+// browser: a computer keyboard — in the player ← / → seek even with the controls up (platform.ts)
+if (BROWSER_BUILD) setDesktopKeys(true);
+
+/** A video is on screen (the player): the browser's keyboard shortcuts apply (platform.ts). */
+const inPlayer = () => !!(app.top && app.top.playsVideo);
+
+/** The action of a key event: the remote's, or in the browser player a keyboard shortcut. */
+function keyAction(e: KeyboardEvent, typing: boolean) {
+  if (BROWSER_BUILD && !typing && inPlayer()) {
+    const k = playerKeyAction(e.keyCode, { shift: e.shiftKey, ctrl: e.ctrlKey, meta: e.metaKey, alt: e.altKey });
+    if (k) return k;
+  }
+  return actionOf(e.keyCode, typing);
+}
+
 document.addEventListener("keydown", (e) => {
   const typing = document.activeElement instanceof HTMLInputElement;
-  const a = actionOf(e.keyCode, typing);
+  const a = keyAction(e, typing);
   // TVs don't always set e.repeat: a keydown with no key-up since is a repeat (ui/keyRepeat.ts);
   // quick separate presses are never repeats (the player seeks one step per press)
   let repeat = keyRepeat.keyDown(e.keyCode, e.repeat);
@@ -96,7 +111,8 @@ document.addEventListener("keydown", (e) => {
   e.preventDefault();
   if (!pointerKey(a)) return; // arrows hide the pointer; an Enter doubling a click is dropped
   // browser: the first arrow / OK only shows where the focus is (nothing moves, nothing opens)
-  if (BROWSER_BUILD && !typing && (a === "left" || a === "right" || a === "up" || a === "down" || a === "ok") && highlightHidden() && revealHighlight()) return;
+  // (not in the player: there the arrows seek / show the controls at once)
+  if (BROWSER_BUILD && !typing && !inPlayer() && (a === "left" || a === "right" || a === "up" || a === "down" || a === "ok") && highlightHidden() && revealHighlight()) return;
   if (a === "left" || a === "right" || a === "up" || a === "down") markUserMove();
   if (a === "ok") {
     // hold OK = long press (ui/hold.ts): a keydown with no key-up since is a repeat; after a
@@ -111,7 +127,7 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("keyup", (e) => {
   keyRepeat.keyUp(e.keyCode);
   if (isOkKey(e.keyCode)) { holdOk.keyUp(); pressUp(); }
-  const a = actionOf(e.keyCode, document.activeElement instanceof HTMLInputElement);
+  const a = keyAction(e, document.activeElement instanceof HTMLInputElement);
   if (a) app.dispatchUp(a);
 });
 window.addEventListener("blur", () => keyRepeat.clear()); // its key-ups go elsewhere

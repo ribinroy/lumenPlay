@@ -16,7 +16,7 @@ import { artUrl, demoNextEpisode } from "../demo";
 import { avplayApi, avplayEngine, html5Engine, type Engine, type EngineEvents, type Track } from "../engine";
 import { formatClock, type MediaItem } from "../model";
 import { capProblems, SeekHold, seekSpeed, sleepExpired, sleepVolume, startDecision } from "../policies";
-import { platform, type Action } from "../platform";
+import { desktopKeys, platform, type Action } from "../platform";
 import { conversionCaps, cueCss, formatTime, getBool, getNum, getStr, isLanUrl, P, pickAudio, allowDirectStream, preferHevc, resumeMode, showPlaybackStats, subtitlePosition, withCaps } from "../prefs";
 import { h } from "../ui/dom";
 import type { Chapter } from "../chapters";
@@ -92,6 +92,10 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   const el = h("div", { class: "screen player" }, cues.el, osd, skipBtn.el, card.el, msg, notice.el, overlay);
   const slots: Record<Slot, HTMLElement> = { skip: skipBtn.el, upnext: card.el, scrub, audio: audioChip.el, subs: subsChip.el, sleep: sleepChip.el, back, play: playBtn, fwd };
   let slot: Slot = "play";
+  /** A computer keyboard (browser): ↑ / ↓ moved into the controls since the OSD came up, so
+   *  ← / → walk them again (as on a TV) instead of seeking. */
+  let kbNav = false;
+  let muted = false; // M (browser)
 
   // ── playback state ────────────────────────────────────────────────────────────────────
   const api: MediaServerApi | undefined = app.demo ? undefined : app.apis().find((a) => a.kind === item.kind);
@@ -362,11 +366,19 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   /** Up with nothing above / Back (Android hide()): the OSD fades now, paused or not; a pending scrub still lands. */
   function dropOsd(): void {
     committed = null;
+    kbNav = false;
     if (osdTimer) clearTimeout(osdTimer);
     el.classList.remove("osd-on");
     setSlot("play", true);
   }
-  function hideOsd(): void { if (!paused() && !panels.isOpen() && !shelfOpen() && pending === null) { el.classList.remove("osd-on"); setSlot("play"); } }
+  function hideOsd(): void { if (!paused() && !panels.isOpen() && !shelfOpen() && pending === null) { el.classList.remove("osd-on"); setSlot("play"); kbNav = false; } }
+
+  // ── a computer keyboard (browser): ← / → seek until ↑ / ↓ move into the controls; M mutes ──
+  function toggleMute(): void {
+    muted = !muted;
+    if (engine.el instanceof HTMLVideoElement) engine.el.muted = muted;
+    notice.show(muted ? "Muted" : "Sound on");
+  }
 
   // ── buffering: the spinner after 350 ms (CSS), "Reconnecting…" when it lasts (Android PlayerOverlays) ──
   let stallTimer: ReturnType<typeof setTimeout> | undefined;
@@ -772,6 +784,9 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
         case "rw": seek(-1, repeat); return true;
         case "ff": seek(1, repeat); return true;
         case "next": if (!repeat) playNext(); return true; // the remote's Next key: the next episode (Android MEDIA_NEXT)
+        // computer keyboard (browser, platform.ts playerKeyAction): M / F
+        case "mute": if (!repeat) toggleMute(); return true;
+        case "fullscreen": if (!repeat && BROWSER_BUILD && mp) mp.toggleFullscreen(); return true;
         case "stop": app.pop(); return true;
         case "ok":
           if (!shown) {
@@ -788,8 +803,9 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
           if (!destroyed && !leaving && osdShown()) showOsd(paused() || pending !== null);
           return true;
         case "left": case "right": {
-          // hidden OSD or the scrubber focused: seek; else move along the controls (not from Skip / Up Next)
-          if (!shown || slot === "scrub") { seek(a === "left" ? -1 : 1, repeat); return true; }
+          // hidden OSD or the scrubber focused: seek; else move along the controls (not from Skip / Up Next).
+          // A computer keyboard seeks with the controls up too, until ↑ / ↓ moved into them.
+          if (!shown || slot === "scrub" || (desktopKeys && !kbNav)) { seek(a === "left" ? -1 : 1, repeat); return true; }
           const r = row();
           const i = Math.max(0, r.indexOf(slot));
           if (slot !== "skip" && slot !== "upnext") setSlot(r[Math.max(0, Math.min(r.length - 1, i + (a === "left" ? -1 : 1)))]);
@@ -798,6 +814,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
         }
         case "up":
           if (!shown) { showOsd(paused()); return true; }
+          kbNav = true;
           // scrubber → Skip → Up Next (Android's column above the panel); nothing further up: the OSD hides
           if (slot === "scrub") { if (skipVisible()) setSlot("skip"); else if (upNextVisible()) setSlot("upnext"); else { dropOsd(); return true; } }
           else if (slot === "skip") { if (upNextVisible()) setSlot("upnext"); else { dropOsd(); return true; } }
@@ -807,6 +824,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
           return true;
         case "down":
           if (shown) {
+            kbNav = true;
             if (slot === "upnext") setSlot(skipVisible() ? "skip" : "scrub");
             else if (slot === "skip") setSlot("scrub");
             else if (slot === "scrub") setSlot("play");
