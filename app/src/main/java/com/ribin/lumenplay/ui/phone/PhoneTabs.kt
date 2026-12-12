@@ -1,5 +1,10 @@
 package com.ribin.lumenplay.ui.phone
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.draw.drawBehind
+import com.ribin.lumenplay.ui.components.LocalNavTabs
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -93,7 +98,8 @@ fun TabBar(active: NavTab?, backdrop: Backdrop?, onTab: (NavTab) -> Unit, modifi
     val light = LocalAppSettings.current.display.lightweightMode
     val haptic = LocalHapticFeedback.current
     // the selection glides between tabs (read in the layer phase only: no recomposition per frame)
-    val index = NavTab.entries.indexOf(active).coerceAtLeast(0)
+    val tabs = LocalNavTabs.current
+    val index = tabs.indexOf(active).coerceAtLeast(0)
     val pos = remember { Animatable(index.toFloat()) }
     LaunchedEffect(index) {
         if (light) pos.snapTo(index.toFloat())
@@ -107,22 +113,40 @@ fun TabBar(active: NavTab?, backdrop: Backdrop?, onTab: (NavTab) -> Unit, modifi
             .border(1.dp, Brush.verticalGradient(0f to LumenColors.Edge, 0.3f to Color.Transparent), RectangleShape),
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth().height(TAB_BAR_H).padding(horizontal = 6.dp)) {
-            val slot = maxWidth / NavTab.entries.size
+            // with Favorites (six tabs) the icon tabs narrow so every label fits; five tabs: equal slots
+            val weights = tabWeights(tabs)
+            val unit = maxWidth / weights.sum()
+            val starts = weights.runningFold(0f) { a, w -> a + w }
             // the frosted capsule behind the active tab (TV focus pill, on glass): it slides
-            Box(
-                Modifier
-                    .graphicsLayer {
-                        translationX = (slot * pos.value).toPx() + 4.dp.toPx()
-                        alpha = pillA
-                    }
-                    .padding(vertical = 8.dp)
-                    .size(slot - 8.dp, TAB_BAR_H - 16.dp)
-                    .background(Brush.verticalGradient(listOf(Color(0x2EFFFFFF), LumenColors.Fill)), RoundedCornerShape(99.dp))
-                    .border(1.dp, Brush.verticalGradient(listOf(Color(0x47FFFFFF), LumenColors.Card)), RoundedCornerShape(99.dp)),
+            // (drawn from the animated position in the draw phase: no recomposition per frame)
+            val fillTop = Color(0x2EFFFFFF)
+            val fillBottom = LumenColors.Fill
+            val edgeTop = Color(0x47FFFFFF)
+            val edgeBottom = LumenColors.Card
+            Spacer(
+                Modifier.fillMaxSize().drawBehind {
+                    if (pillA <= 0f) return@drawBehind
+                    val p = pos.value.coerceIn(0f, (weights.size - 1).toFloat())
+                    val i = p.toInt().coerceAtMost(weights.size - 1)
+                    val f = p - i
+                    val j = (i + 1).coerceAtMost(weights.size - 1)
+                    val u = unit.toPx()
+                    val x = (starts[i] + (starts[j] - starts[i]) * f) * u + 4.dp.toPx()
+                    val w = (weights[i] + (weights[j] - weights[i]) * f) * u - 8.dp.toPx()
+                    val top = 8.dp.toPx()
+                    val h = size.height - 16.dp.toPx()
+                    val r = CornerRadius(h / 2f)
+                    drawRoundRect(Brush.verticalGradient(listOf(fillTop, fillBottom), top, top + h), Offset(x, top), Size(w, h), r, alpha = pillA)
+                    val e = 1.dp.toPx()
+                    drawRoundRect(
+                        Brush.verticalGradient(listOf(edgeTop, edgeBottom), top, top + h),
+                        Offset(x + e / 2, top + e / 2), Size(w - e, h - e), CornerRadius(h / 2f - e / 2), style = Stroke(e), alpha = pillA,
+                    )
+                },
             )
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                NavTab.entries.forEach { tab ->
-                    TabItem(tab, tab == active, light, Modifier.weight(1f)) {
+                tabs.forEachIndexed { k, tab ->
+                    TabItem(tab, tab == active, light, Modifier.weight(weights[k])) {
                         if (tab != active) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onTab(tab)
                     }
@@ -132,6 +156,10 @@ fun TabBar(active: NavTab?, backdrop: Backdrop?, onTab: (NavTab) -> Unit, modifi
         Box(Modifier.windowInsetsPadding(WindowInsets.navigationBars))
     }
 }
+
+/** Slot widths: equal, except that with six tabs (Favorites shown) the icon tabs give room to the labels. */
+internal fun tabWeights(tabs: List<NavTab>): List<Float> =
+    tabs.map { if (tabs.size > 5 && it.label == null) 0.62f else 1f }
 
 @Composable
 private fun TabItem(tab: NavTab, active: Boolean, light: Boolean, modifier: Modifier, onClick: () -> Unit) {

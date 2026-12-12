@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.browse
 
+import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import android.app.Application
 import android.os.SystemClock
 import android.util.Log
@@ -45,7 +46,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Which grid a Browse screen shows. */
 enum class BrowseKind(val route: String, val title: String, val libraryKind: LibraryKind, val tab: NavTab, val noun: String) {
     MOVIES(Routes.MOVIES, "Movies", LibraryKind.MOVIES, NavTab.MOVIES, "films"),
-    SHOWS(Routes.SHOWS, "Shows", LibraryKind.SHOWS, NavTab.SHOWS, "shows");
+    SHOWS(Routes.SHOWS, "Shows", LibraryKind.SHOWS, NavTab.SHOWS, "shows"),
+    /** Every participating server's favorites, merged (no libraries / genres: the list is the book). */
+    FAVORITES(Routes.FAVORITES, "Favorites", LibraryKind.MIXED, NavTab.FAVORITES, "titles");
+
+    /** A fixed list sorted on the device (Favorites), not a server-paged library. */
+    val isList: Boolean get() = this == FAVORITES
 
     companion object {
         fun of(route: String?) = entries.firstOrNull { it.route == route } ?: MOVIES
@@ -84,7 +90,7 @@ data class BrowseUiState(
 class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewModel(app) {
     private val graph = (app as LumenPlayApp).graph
     val kind = BrowseKind.of(handle[Routes.ARG_KIND])
-    private val _state = MutableStateFlow(BrowseUiState(kind = kind, sort = BrowseCache.lastSort[kind] ?: BrowseSort.ADDED))
+    private val _state = MutableStateFlow(BrowseUiState(kind = kind, sort = BrowseCache.lastSort[kind] ?: if (kind.isList) BrowseSort.TITLE else BrowseSort.ADDED))
     // re-map only when the titles or the book change: the grid keys its rows on the list instance
     private var mappedFrom: Pair<List<MergedTitle>, ResumeBook>? = null
     private var mapped: List<MergedTitle> = emptyList()
@@ -123,6 +129,45 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     private val genreCache = HashMap<String, List<String>>()
 
     init {
+        if (kind.isList) initFavorites() else initLibraries()
+        // a match fixed (Identify / Refresh / Unmatch): titles and merges change → reload the grid
+        viewModelScope.launch {
+            graph.matchFixes.changes.collect {
+                if (kind.isList) { graph.favorites.refresh(); return@collect }
+                BrowseCache.clear()
+                if (pager != null) apply(reset = false)
+            }
+        }
+    }
+
+    /**
+     * Favorites: the favorites book (every participating server, merged), sorted on the device.
+     * Opening the screen reads the servers again; a ♡ toggled anywhere shows here at once.
+     */
+    private fun initFavorites() {
+        graph.favorites.refresh()
+        viewModelScope.launch {
+            val servers = graph.serverStore.servers.first()
+            _state.update { it.copy(users = users(servers), writable = writable(servers)) }
+        }
+        viewModelScope.launch {
+            combine(graph.favorites.book, graph.favorites.loading, _state.map { it.sort }.distinctUntilChanged()) { b, loading, sort ->
+                Triple(b, loading, sort)
+            }.collect { (b, loading, sort) ->
+                val titles = shown(FavoritesPlan.sorted(b.titles(), sort))
+                _state.update {
+                    it.copy(titles = titles, loading = loading && titles.isEmpty(), exhausted = true, offline = false)
+                }
+            }
+        }
+        // watched from a card menu / deleted: the favorites' cards come from the servers again
+        viewModelScope.launch { graph.watched.changes.collect { graph.favorites.refresh() } }
+        viewModelScope.launch {
+            graph.mediaDeletes.changes.collect { d -> _state.update { it.copy(titles = DeleteEdit.applyAll(d, it.titles)) } }
+        }
+    }
+
+    private fun initLibraries() {
         viewModelScope.launch {
             val servers = graph.serverStore.servers.first()
             serversTag = servers.sessions.joinToString(",") { "${it.server.kind}:${it.server.id}" }
@@ -133,13 +178,6 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             if (libs.isEmpty()) { _state.update { it.copy(loading = false, exhausted = true) }; return@launch }
             apply(reset = false)
             loadGenres()
-        }
-        // a match fixed (Identify / Refresh / Unmatch): titles and merges change → reload the grid
-        viewModelScope.launch {
-            graph.matchFixes.changes.collect {
-                BrowseCache.clear()
-                if (pager != null) apply(reset = false)
-            }
         }
         // copies deleted (Delete…): they leave the grid at once (and every later page, see [shown])
         viewModelScope.launch {
@@ -155,6 +193,9 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             }
         }
     }
+
+    /** ♡ on / off (every participating server that has the title); [onFailed] gets the notice. */
+    fun setFavorite(title: MergedTitle, on: Boolean, onFailed: (String) -> Unit) = graph.favorites.toggle(title, on, onFailed)
 
     /** Card menu "Mark as watched / unwatched" (every server that has the title); [onFailed] = the server refused it. */
     fun setWatched(item: MediaItem, played: Boolean, onFailed: () -> Unit) =
@@ -181,7 +222,8 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     fun setSort(sort: BrowseSort) {
         if (sort == _state.value.sort) return
         BrowseCache.lastSort[kind] = sort
-        _state.update { it.copy(sort = sort) }
+        _state.update { it.copy(sort = sort, generation = if (kind.isList) it.generation + 1 else it.generation) }
+        if (kind.isList) { focusedIndex = 0; return }
         apply(reset = true)
     }
 
@@ -201,6 +243,7 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     /** Pull-to-refresh (phones): drop the cached pages of this grid and load it again. */
     fun refresh() {
+        if (kind.isList) { graph.favorites.refresh(); return }
         if (_state.value.libraries.isEmpty()) return
         pager?.let(BrowseCache::drop)
         apply(reset = false)
@@ -208,6 +251,7 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     /** Back on screen after a failure: try again. */
     fun retryIfFailed() {
+        if (kind.isList) return
         val s = _state.value
         if (s.titles.isEmpty() && !s.loading && s.libraries.isNotEmpty()) {
             pager?.let { p -> if (p.failedStreams.isNotEmpty()) BrowseCache.drop(p) }

@@ -34,7 +34,7 @@ describe("Home rows on screen (demo)", () => {
     expect(heads(root)[0]).toBe("Continue Watching");
     expect(root.querySelector(".home .pcard.focused")).not.toBeNull();
     await tick(500);
-    expect(heads(root)).toEqual(["Continue Watching", "Collections", "Favourites", "Watchlist", "Series", "Comedy"]);
+    expect(heads(root)).toEqual(["Continue Watching", "Collections", "Favorites", "Watchlist", "Series", "Comedy"]);
     // down to Collections, OK → the collection screen with its titles
     app.dispatch("down", false);
     expect(root.querySelector(".home .pcard.focused")?.getAttribute("data-row")).toBe("collections");
@@ -66,9 +66,9 @@ describe("Settings → Home screen (demo)", () => {
     app.reset(settingsScreen(app, "home"));
     await tick(100);
     const titles = Array.prototype.map.call(root.querySelectorAll(".home-row .hr-title"), (t: HTMLElement) => t.textContent) as string[];
-    expect(titles).toEqual(["Continue Watching", "Up Next", "Recently Added", "Movies", "Shows", "Collections", "Watchlist", "Favourites", "Movies", "TV Shows", "Films", "Series"]);
+    expect(titles).toEqual(["Continue Watching", "Up Next", "Recently Added", "Movies", "Shows", "Collections", "Watchlist", "Favorites", "Movies", "TV Shows", "Films", "Series"]);
     const sources = Array.prototype.map.call(root.querySelectorAll(".home-row .hr-source"), (t: HTMLElement) => t.textContent) as string[];
-    expect(sources.slice(5)).toEqual(["Collections · box sets", "Plex Watchlist", "Jellyfin favourites", "Plex library", "Plex library", "Jellyfin library", "Jellyfin library"]);
+    expect(sources.slice(5)).toEqual(["Collections · box sets", "Plex Watchlist", "Plex + Jellyfin favorites", "Plex library", "Plex library", "Jellyfin library", "Jellyfin library"]);
     expect(root.querySelector(".add-row .hr-add-sub")?.textContent).toBe("Library · Genre");
     // Up Next options under the editor
     expect(root.textContent).toContain("Up Next look-back");

@@ -3,17 +3,22 @@
  * playback URLs and progress reports. Mirrors the Android :core JellyfinClient / EmbyAuth.
  */
 import { languageName } from "../engine";
+import { isImageCodec } from "../trackPicker";
 import { jellyfinChapters, type Chapter } from "../chapters";
 import { embyTrickplay, jellyfinTrickplay, type ThumbSource, type TrickplayInfo } from "../trickplay";
 import { HttpError, json, qs, request } from "../http";
 import { embyMarkers, jellyfinNextEpisode, jellyfinSegments, type Marker } from "../skip";
-import type { MediaInfo, MediaItem, MediaType, ServerKind, ServerSubtitle } from "../model";
+import type { MediaInfo, MediaItem, MediaType, Person, ServerKind, ServerSubtitle } from "../model";
 import { idRecord, jellyfinProviderIds } from "../providerIds";
-import type { StreamOptions } from "./server";
+import { jellyfinLogo, LOGO_MAX_H, LOGO_MAX_W } from "../titleLogo";
+import type { ReportStreams, StreamOptions } from "./server";
 import type { BrowseSort, Library, Page } from "../browse";
 import type { PersonRef, SearchHits } from "../search";
+import type { PersonDetails } from "../person";
 import type { JellyfinLikeConfig } from "../store";
 import type { MediaServerApi } from "./server";
+import type { OnlineSubtitle } from "../opensubtitles";
+import { parseRemoteSubtitles, rankRemoteSubtitles, remoteSearchLanguages, serverSubtitlesError, ServerSubtitlesError } from "../serverSubtitles";
 
 export const TICKS_PER_MS = 10_000;
 
@@ -117,7 +122,7 @@ export class JellyfinApi implements MediaServerApi {
   }
 
   async resume(limit = 24): Promise<MediaItem[]> {
-    return this.items(await this.get(`Users/${this.cfg.userId}/Items/Resume`, { Limit: limit, Fields: FIELDS, MediaTypes: "Video", EnableImageTypes: "Primary,Backdrop,Thumb" }));
+    return this.items(await this.get(`Users/${this.cfg.userId}/Items/Resume`, { Limit: limit, Fields: FIELDS, MediaTypes: "Video", EnableImageTypes: "Primary,Backdrop,Thumb,Logo" }));
   }
 
   /**
@@ -138,6 +143,15 @@ export class JellyfinApi implements MediaServerApi {
 
   async item(itemId: string): Promise<MediaItem | null> {
     return parseItem(await this.get<Record<string, unknown>>(`Users/${this.cfg.userId}/Items/${itemId}`, { Fields: FIELDS + ",People,MediaStreams" }), this.cfg);
+  }
+
+  /**
+   * GET /Items/{id}/Similar → the server's "more like this" (Jellyfin and Emby share the path and
+   * take the user as `UserId`, so played state comes back); movies / shows only.
+   */
+  async similar(item: MediaItem, limit = 24): Promise<MediaItem[]> {
+    const list = this.items(await this.get(`Items/${item.id}/Similar`, { UserId: this.cfg.userId, Limit: Math.max(1, Math.min(100, limit)), Fields: FIELDS }));
+    return list.filter((i) => i.type === "movie" || i.type === "show");
   }
 
   /** A show: its first unwatched episode (else the first one). */
@@ -197,7 +211,7 @@ export class JellyfinApi implements MediaServerApi {
     })).filter((i) => i.type === "movie" || i.type === "show");
   }
 
-  /** Favourite movies + shows (IsFavorite), newest added first. */
+  /** Favorite movies + shows (`IsFavorite` = `UserData.IsFavorite`), newest added first. */
   async favourites(limit = 60): Promise<MediaItem[]> {
     return this.items(await this.get(`Users/${this.cfg.userId}/Items`, {
       Recursive: true, IsFavorite: true, IncludeItemTypes: "Movie,Series", Fields: FIELDS,
@@ -229,6 +243,18 @@ export class JellyfinApi implements MediaServerApi {
       this.get("Persons", { searchTerm: term, userId: this.cfg.userId, limit: Math.max(1, Math.min(100, limit)) }).catch(() => ({})),
     ]);
     return { items: this.items(titles).concat(this.items(episodes)), people: parsePersons(persons, this.cfg) };
+  }
+
+  /** People named like [name] (GET /Persons; the person page's cross-server match). */
+  async findPeople(name: string): Promise<PersonRef[]> {
+    return parsePersons(await this.get("Persons", { searchTerm: name, userId: this.cfg.userId, limit: 10 }), this.cfg);
+  }
+
+  /** GET /Users/{uid}/Items/{personId} → the person page header (bio, born, died, birthplace, photo, IMDb / TMDb). */
+  async personDetails(ref: PersonRef): Promise<PersonDetails | null> {
+    return parsePersonDetails(await this.get(`Users/${this.cfg.userId}/Items/${encodeURIComponent(ref.id)}`, {
+      Fields: "Overview,ProductionLocations,ProviderIds,PremiereDate,EndDate",
+    }), this.cfg);
   }
 
   /** Movies + series featuring a person, newest first. */
@@ -273,6 +299,16 @@ export class JellyfinApi implements MediaServerApi {
     return `${this.cfg.baseUrl}/Videos/${item.id}/stream${qs({ static: true, MediaSourceId: item.mediaSourceId ?? item.id, api_key: this.cfg.token })}`;
   }
 
+  /**
+   * A text subtitle (inside the file or next to it) converted by the server to WebVTT
+   * (Android JellyfinStreams.subtitle; the same route on Emby). Picture formats: null (burned in).
+   */
+  subtitleUrl(item: MediaItem, sub: ServerSubtitle): string | null {
+    if (isImageCodec(sub.codec) || !/^\d+$/.test(sub.id)) return null;
+    const source = encodeURIComponent(item.mediaSourceId ?? item.id);
+    return `${this.cfg.baseUrl}/Videos/${encodeURIComponent(item.id)}/${source}/Subtitles/${sub.id}/0/Stream.vtt${qs({ api_key: this.cfg.token })}`;
+  }
+
   /** Fallback when the TV can't open the file (container / codec): the server's HLS transcode. */
   hlsUrl(item: MediaItem, playSessionId: string, opts: StreamOptions = {}): string {
     return `${this.cfg.baseUrl}/Videos/${item.id}/master.m3u8${qs({
@@ -305,7 +341,7 @@ export class JellyfinApi implements MediaServerApi {
   }
 
   /** Progress reports (only when Settings → Sync progress is on). */
-  async report(event: "start" | "progress" | "stop", item: MediaItem, positionMs: number, paused: boolean, playSessionId: string, method: "DirectPlay" | "Transcode", keepalive = false): Promise<void> {
+  async report(event: "start" | "progress" | "stop", item: MediaItem, positionMs: number, paused: boolean, playSessionId: string, method: "DirectPlay" | "Transcode", keepalive = false, streams: ReportStreams = {}): Promise<void> {
     const path = event === "start" ? "Sessions/Playing" : event === "progress" ? "Sessions/Playing/Progress" : "Sessions/Playing/Stopped";
     await request(`${this.cfg.baseUrl}/${path}`, {
       method: "POST",
@@ -319,13 +355,61 @@ export class JellyfinApi implements MediaServerApi {
         IsPaused: paused,
         PlayMethod: method,
         CanSeek: true,
+        // the subtitle shown (-1 = none), as the official clients send it
+        ...(streams.subtitleIndex !== undefined ? { SubtitleStreamIndex: streams.subtitleIndex } : {}),
       }),
     }).catch(() => undefined);
+  }
+
+  // ── subtitles through the server (serverSubtitles.ts; Android core ServerSubtitles) ────────
+
+  /** The server's subtitle search in [languages] (RemoteSearch, best first). Throws [ServerSubtitlesError]. */
+  async remoteSubtitles(item: MediaItem, languages: string[]): Promise<OnlineSubtitle[]> {
+    const name = this.cfg.serverName || "The server";
+    let found: OnlineSubtitle[] = [];
+    let failure: ServerSubtitlesError | undefined;
+    for (const lang of remoteSearchLanguages(languages)) {
+      try {
+        const o = await this.get<unknown>(`Items/${item.id}/RemoteSearch/Subtitles/${encodeURIComponent(lang)}`, { IsPerfectMatch: false, MediaSourceId: item.mediaSourceId });
+        found = found.concat(parseRemoteSubtitles(o));
+      } catch (e) {
+        const err = serverSubtitlesError(e instanceof HttpError ? e.status : 0, name);
+        if (err.reason === "NO_PERMISSION") throw err; // the other languages would be refused too
+        failure = failure ?? err;
+      }
+    }
+    if (!found.length) throw failure ?? new ServerSubtitlesError(`${name} found no subtitles.`, "NO_PROVIDER");
+    const seen: Record<string, boolean> = {};
+    return rankRemoteSubtitles(found.filter((r) => (seen[r.serverId ?? ""] ? false : (seen[r.serverId ?? ""] = true))), languages);
+  }
+
+  /** Have the server download [subtitleId] for [item]: it becomes an external stream of the item. */
+  async downloadRemoteSubtitle(item: MediaItem, subtitleId: string): Promise<void> {
+    const res = await request(`${this.cfg.baseUrl}/Items/${item.id}/RemoteSearch/Subtitles/${encodeURIComponent(subtitleId)}${qs({ MediaSourceId: item.mediaSourceId })}`,
+      { method: "POST", headers: this.headers(), timeoutMs: 60_000 }).catch(() => null);
+    if (!res || !res.ok) throw serverSubtitlesError(res ? res.status : 0, this.cfg.serverName || "The server");
+  }
+
+  /** [item]'s subtitle streams as the server lists them now (fresh: after a download, on open). */
+  async subtitleStreams(item: MediaItem): Promise<ServerSubtitle[]> {
+    const o = await this.get<Record<string, unknown>>(`Users/${this.cfg.userId}/Items/${item.id}`, { Fields: "MediaSources" });
+    const sources = (o.MediaSources ?? []) as Record<string, unknown>[];
+    const src = sources.filter((s) => s.Id === item.mediaSourceId)[0] ?? sources[0];
+    return src && Array.isArray(src.MediaStreams) ? subtitleStreams(src.MediaStreams as Record<string, unknown>[]) ?? [] : [];
   }
 
   /** Mark watched / unwatched (card menu): POST / DELETE /Users/{uid}/PlayedItems/{id}. */
   async setPlayed(itemId: string, played: boolean): Promise<void> {
     const res = await request(`${this.cfg.baseUrl}/Users/${this.cfg.userId}/PlayedItems/${itemId}`, { method: played ? "POST" : "DELETE", headers: this.headers() });
+    if (!res.ok) throw new HttpError(res.status, `HTTP ${res.status}`);
+  }
+
+  /**
+   * The ♡ toggle: POST (add) / DELETE (remove) /Users/{uid}/FavoriteItems/{id} — only while the
+   * server's Settings → Servers "Use favorites" is on (favoritesStore.ts decides). Emby shares it.
+   */
+  async setFavorite(itemId: string, favorite: boolean): Promise<void> {
+    const res = await request(`${this.cfg.baseUrl}/Users/${this.cfg.userId}/FavoriteItems/${itemId}`, { method: favorite ? "POST" : "DELETE", headers: this.headers() });
     if (!res.ok) throw new HttpError(res.status, `HTTP ${res.status}`);
   }
 
@@ -379,6 +463,29 @@ export function parseViews(o: unknown, cfg: Pick<JellyfinLikeConfig, "kind" | "s
   });
 }
 
+/**
+ * A `Person` BaseItemDto → details: `PremiereDate` = born, `EndDate` = died,
+ * `ProductionLocations[0]` = birthplace, `Overview` = biography. Pure: unit-tested.
+ */
+export function parsePersonDetails(o: unknown, cfg: Pick<JellyfinLikeConfig, "kind" | "baseUrl" | "serverId">): PersonDetails | null {
+  const p = (o ?? {}) as Record<string, unknown>;
+  if (!p.Id || !p.Name) return null;
+  const date = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) && v.indexOf("0001-") !== 0 ? v.slice(0, 10) : undefined);
+  const tag = ((p.ImageTags ?? {}) as Record<string, string>).Primary;
+  const ids = (p.ProviderIds ?? {}) as Record<string, unknown>;
+  const id = (name: string) => { for (const k in ids) if (k.toLowerCase() === name) return String(ids[k] ?? "").trim() || undefined; return undefined; };
+  const places = Array.isArray(p.ProductionLocations) ? (p.ProductionLocations as unknown[]).filter((x) => typeof x === "string" && x.trim()) as string[] : [];
+  const imdb = (id("imdb") || "").toLowerCase();
+  const tmdb = id("tmdb") || "";
+  return {
+    kind: cfg.kind, serverId: cfg.serverId, id: String(p.Id), name: String(p.Name),
+    overview: typeof p.Overview === "string" && p.Overview.trim() ? p.Overview.trim() : undefined,
+    birthDate: date(p.PremiereDate), deathDate: date(p.EndDate), birthPlace: places[0],
+    photo: tag ? `${cfg.baseUrl}/Items/${p.Id}/Images/Primary${qs({ maxHeight: 480, tag, quality: 90 })}` : undefined,
+    imdb: /^nm\d{5,}$/.test(imdb) ? imdb : undefined, tmdb: /^\d+$/.test(tmdb) ? tmdb : undefined,
+  };
+}
+
 /** /Persons → people. Pure: unit-tested. */
 export function parsePersons(o: unknown, cfg: Pick<JellyfinLikeConfig, "kind" | "baseUrl" | "serverId">): PersonRef[] {
   return (((o as Record<string, unknown>)?.Items ?? []) as Record<string, unknown>[]).filter((p) => p.Id && p.Name).map((p) => {
@@ -405,6 +512,7 @@ export function parseItem(o: Record<string, unknown>, cfg: Pick<JellyfinLikeConf
   const img = (itemId: string | undefined, kind: string, tag: string | undefined, h: number) =>
     itemId && tag ? `${cfg.baseUrl}/Items/${itemId}/Images/${kind}${qs({ maxHeight: h, tag, quality: 90 })}` : undefined;
   const seriesId = o.SeriesId as string | undefined;
+  const logoRef = jellyfinLogo(o);
   // the poster's BlurHash (keyed by image tag), for the ambient colour when pixels can't be read
   const hashes = ((o.ImageBlurHashes ?? {}) as Record<string, Record<string, string>>).Primary ?? {};
   const posterTag = type === "episode" ? (o.SeriesPrimaryImageTag as string | undefined) ?? tags.Primary : tags.Primary;
@@ -441,6 +549,7 @@ export function parseItem(o: Record<string, unknown>, cfg: Pick<JellyfinLikeConf
       : img(id, "Primary", tags.Primary, 420),
     thumb: img(id, "Primary", tags.Primary, 360) ?? img(id, "Thumb", tags.Thumb, 360),
     backdrop: img(id, "Backdrop", backdrops[0], 1080) ?? img(o.ParentBackdropItemId as string | undefined ?? seriesId, "Backdrop", parentBackdrops[0], 1080),
+    logo: logoRef ? `${cfg.baseUrl}${logoRef.path}${qs({ maxWidth: LOGO_MAX_W, maxHeight: LOGO_MAX_H, tag: logoRef.tag, quality: 90 })}` : undefined,
     providerIds: providers,
     blurHash,
     releaseDate: typeof o.PremiereDate === "string" && o.PremiereDate.length >= 10 ? o.PremiereDate.slice(0, 10) : undefined,
@@ -448,12 +557,15 @@ export function parseItem(o: Record<string, unknown>, cfg: Pick<JellyfinLikeConf
     childCount: type === "collection" && o.ChildCount != null ? Number(o.ChildCount) : undefined,
     score: Number(o.CommunityRating ?? 0) > 0 ? Number(o.CommunityRating) : undefined,
     sortTitle: (o.SortName as string | undefined) || undefined,
+    favorite: user.IsFavorite === true ? true : undefined,
     mediaSourceId: (sources[0]?.Id as string | undefined) ?? undefined,
     media: sources[0] ? jfMedia(sources[0]) : undefined,
-    people: Array.isArray(o.People) ? (o.People as Record<string, unknown>[]).slice(0, 16).map((pp) => ({
+    people: Array.isArray(o.People) ? (o.People as Record<string, unknown>[]).slice(0, 16).map((pp): Person => ({
       name: String(pp.Name ?? ""),
       role: (pp.Type === "Director" ? "Director" : (pp.Role as string | undefined)) || undefined,
       photo: img(pp.Id as string | undefined, "Primary", pp.PrimaryImageTag as string | undefined, 240),
+      id: pp.Id != null && pp.Id !== "" ? String(pp.Id) : undefined, kind: cfg.kind, serverId: cfg.serverId,
+      job: pp.Type === "Director" ? "director" : pp.Type === "Writer" ? "writer" : "actor",
     })).filter((pp) => pp.name) : undefined,
   };
 }
@@ -462,6 +574,7 @@ export function parseItem(o: Record<string, unknown>, cfg: Pick<JellyfinLikeConf
 function subtitleStreams(streams: Record<string, unknown>[]): ServerSubtitle[] | undefined {
   const out = streams.filter((x) => x.Type === "Subtitle" && x.Index != null).map((x) => ({
     id: String(x.Index), codec: String(x.Codec ?? "").toLowerCase(), language: (x.Language as string | undefined) || undefined,
+    title: (x.Title as string | undefined) || undefined,
     isForced: !!x.IsForced, isDefault: !!x.IsDefault, isHearingImpaired: !!x.IsHearingImpaired, external: !!x.IsExternal,
   }));
   return out.length ? out : undefined;

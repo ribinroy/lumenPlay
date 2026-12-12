@@ -8,7 +8,7 @@ import { browseScreen } from "../src/screens/browse";
 import { homeScreen } from "../src/screens/home";
 import { settingsScreen } from "../src/screens/settings";
 import { mirrorFocused } from "../src/ui/hoverCss";
-import { installPointer, scrolledBy, setWebPointer, wheelDelta } from "../src/ui/pointer";
+import { installPointer, nativeScroller, scrolledBy, setWebPointer, wheelDelta } from "../src/ui/pointer";
 
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 
@@ -228,5 +228,137 @@ describe("web pointer: helpers", () => {
       .toBe("@media (min-width: 1px) {\n.a.focused .b, .c, .a.hover .b { x: y } }");
     expect(mirrorFocused(".a:not(.focused) { x: y } .b.focused-ish { x: y }")).toBe(".a:not(.focused) { x: y } .b.focused-ish { x: y }");
     expect(mirrorFocused("/* .x.focused { */ .x.focused::after { o: 1 }")).toBe(" .x.focused::after, .x.hover::after { o: 1 }");
+  });
+});
+
+describe("web pointer: the wheel never moves focus (browser build); the TV steps as before", () => {
+  const sheetFocused = () => root.querySelector(".sheet-layer .focused")?.textContent ?? null;
+  /** Settings → Playback, its "Home network quality" picker open (a right-side sheet). */
+  async function openPicker(): Promise<HTMLElement> {
+    app.reset(settingsScreen(app, "playback"));
+    await tick(20);
+    const row = root.querySelector('[data-row="r:playback.quality_local"]') as HTMLElement;
+    expect(row).not.toBeNull();
+    click(row);
+    await tick(20);
+    const body = root.querySelector(".sheet-layer .sheet-body") as HTMLElement;
+    expect(body).not.toBeNull();
+    expect(body.querySelectorAll("[data-row]").length).toBeGreaterThan(2);
+    return body;
+  }
+  /** Make [el] a native scroll box with [extra] px to scroll (jsdom lays nothing out). */
+  function scrollable(el: HTMLElement, extra = 400): void {
+    el.style.overflowY = "auto";
+    Object.defineProperty(el, "clientHeight", { configurable: true, get: () => 300 });
+    Object.defineProperty(el, "scrollHeight", { configurable: true, get: () => 300 + extra });
+  }
+  function wheelEvent(el: Element, deltaX: number, deltaY: number): WheelEvent {
+    const e = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaX, deltaY });
+    el.dispatchEvent(e);
+    return e;
+  }
+  const focusedRow = () => root.querySelector(".focused")?.getAttribute("data-row") ?? null;
+
+  it("Settings: the wheel over the section page scrolls it; over the nav nothing happens; the focus stays", async () => {
+    setWebPointer(true);
+    app.reset(settingsScreen(app, "playback"));
+    await tick(20);
+    const before = focusedRow();
+    expect(before).not.toBeNull();
+    const scroller = root.querySelector(".set-scroller") as HTMLElement;
+    Object.defineProperty(scroller, "offsetHeight", { configurable: true, get: () => 3000 });
+    const row = root.querySelector('[data-row="r:playback.quality_local"]') as HTMLElement;
+    for (let i = 0; i < 5; i++) expect(wheelEvent(row, 0, 100).defaultPrevented).toBe(true); // a translated page, not native
+    expect(scroller.style.transform).toBe("translate3d(0, -500px, 0)");
+    for (let i = 0; i < 4; i++) { wheelEvent(navItem("Audio"), 0, 100); await tick(130); }
+    wheelEvent(navItem("Audio"), 120, 0);
+    expect(section()).toBe("Playback"); // no step to the next section
+    expect(focusedRow()).toBe(before);
+    // keyboard arrows still move the focus
+    app.dispatch("down", false);
+    expect(focusedRow()).not.toBe(before);
+  });
+
+  it("Settings: with a picker open, the wheel scrolls its list natively (no preventDefault) and never steps its focus", async () => {
+    setWebPointer(true);
+    const body = await openPicker();
+    const before = sheetFocused();
+    expect(before).not.toBeNull();
+    scrollable(body); // styles/browser.css: overflow-y auto
+    const rows = body.querySelectorAll("[data-row]");
+    expect(wheelEvent(rows[0], 0, 120).defaultPrevented).toBe(false); // the browser scrolls the list
+    await tick(130);
+    wheelEvent(rows[1], 0, -120);
+    expect(sheetFocused()).toBe(before);
+    // over the sheet's title (nothing scrolls there): still no step
+    const title = root.querySelector(".sheet-layer .sheet-title") as HTMLElement;
+    for (let i = 0; i < 4; i++) { wheelEvent(title, 0, 120); await tick(130); }
+    expect(sheetFocused()).toBe(before);
+    // keyboard arrows still move the focus
+    app.dispatch("down", false);
+    expect(sheetFocused()).not.toBe(before);
+  });
+
+  it("Home: with a card menu open the wheel doesn't step the menu", async () => {
+    setWebPointer(true);
+    app.reset(homeScreen(app));
+    await tick(150);
+    const card = root.querySelector(".home .pcard.focused") as HTMLElement;
+    expect(app.longPress(card)).toBe(true);
+    await tick(20);
+    const menuFocused = () => root.querySelector(".cmenu-row.focused")?.textContent ?? null;
+    const before = menuFocused();
+    expect(before).not.toBeNull();
+    for (let i = 0; i < 3; i++) { wheelEvent(root.querySelector(".cmenu") as HTMLElement, 0, 120); await tick(130); }
+    expect(menuFocused()).toBe(before);
+    app.dispatch("down", false);
+    expect(menuFocused()).not.toBe(before);
+  });
+
+  it("Home: right after a wheel gesture a hover doesn't focus a title card; later it does", async () => {
+    setWebPointer(true);
+    app.reset(homeScreen(app));
+    await tick(150);
+    const before = focusedTitle();
+    const target = homeRows()[0].querySelectorAll(".pcard")[2] as HTMLElement;
+    wheelEvent(target, 0, 40);
+    hover(target); // the pointer jiggles mid-scroll
+    expect(focusedTitle()).toBe(before);
+    await tick(400);
+    hover(target);
+    expect(target.classList.contains("focused")).toBe(true);
+  });
+
+  it("TV (Magic Remote): with a picker open the wheel still steps its focus, with preventDefault", async () => {
+    const body = await openPicker();
+    const before = sheetFocused();
+    expect(before).not.toBeNull();
+    await tick(130);
+    const e = wheelEvent(body.querySelectorAll("[data-row]")[0], 0, 120);
+    expect(e.defaultPrevented).toBe(true);
+    expect(sheetFocused()).not.toBe(before);
+  });
+
+  it("TV (Magic Remote): in Settings the wheel still steps the focus", async () => {
+    app.reset(settingsScreen(app, "playback"));
+    await tick(150);
+    const before = focusedRow();
+    wheelEvent(navItem("Playback"), 0, 120);
+    expect(focusedRow()).not.toBe(before);
+  });
+
+  it("nativeScroller: the nearest box that scrolls along the wheel's axis", () => {
+    const outer = document.createElement("div");
+    const inner = document.createElement("div");
+    const leaf = document.createElement("span");
+    outer.appendChild(inner); inner.appendChild(leaf); document.body.appendChild(outer);
+    expect(nativeScroller(leaf, 0, 100)).toBeNull();
+    scrollable(outer);
+    expect(nativeScroller(leaf, 0, 100)).toBe(outer);
+    expect(nativeScroller(leaf, 100, 0)).toBeNull(); // sideways: outer only scrolls vertically
+    expect(nativeScroller(leaf, 0, 100, inner)).toBeNull(); // stops at [stop]
+    inner.style.overflowY = "hidden";
+    expect(nativeScroller(leaf, 0, 100)).toBe(outer); // overflow hidden isn't a native scroller
+    outer.remove();
   });
 });

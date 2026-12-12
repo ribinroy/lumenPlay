@@ -21,6 +21,8 @@ export interface Settings {
   prefs?: Record<string, unknown>;
   /** Servers whose "Show in LumenPlay" is off: still signed in, nothing is loaded or shown. */
   hidden?: ServerKind[];
+  /** Servers whose Settings → Servers "Use favorites" is off (default on): favorites aren't read from or written to them. */
+  favoritesOff?: ServerKind[];
   /** Settings → Home screen: the rows in order, each on or off (homeRows.ts). */
   homeRows?: Array<{ key: string; enabled: boolean }>;
   /** Settings → Subtitles → Online subtitles: the user's own OpenSubtitles key / sign-in (opensubtitles.ts). */
@@ -63,6 +65,9 @@ export class Store {
 
   remove(kind: ServerKind): void {
     this.kv.setItem(KEY_SERVERS, JSON.stringify(this.servers().filter((s) => s.kind !== kind)));
+    // its "Use favorites" switch goes with the sign-in (a new sign-in starts on)
+    const s = this.settings();
+    if ((s.favoritesOff ?? []).indexOf(kind) >= 0) this.setSettings(withFavorites(s, kind, true));
   }
 
   settings(): Settings {
@@ -97,4 +102,16 @@ function isConfig(x: unknown): x is ServerConfig {
   if (!o || typeof o.baseUrl !== "string" || typeof o.token !== "string") return false;
   if (o.kind === "plex") return typeof o.machineId === "string";
   return (o.kind === "jellyfin" || o.kind === "emby") && typeof o.userId === "string";
+}
+
+/** Settings → Servers "Use favorites" for [kind] (default on). */
+export function favoritesOn(s: Settings, kind: ServerKind): boolean { return (s.favoritesOff ?? []).indexOf(kind) < 0; }
+
+/** [s] with [kind]'s "Use favorites" set to [on] (stored only while off). */
+export function withFavorites(s: Settings, kind: ServerKind, on: boolean): Settings {
+  const cur = (s.favoritesOff ?? []).filter((k) => k !== kind);
+  const next = on ? cur : cur.concat(kind);
+  const out: Settings = { ...s, favoritesOff: next };
+  if (!next.length) delete out.favoritesOff;
+  return out;
 }

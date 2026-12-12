@@ -18,139 +18,82 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.ribin.lumenplay.BuildConfig
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.playback.StreamHttp
-import com.ribin.lumenplay.core.net.runSuspendCatching
+import com.ribin.lumenplay.core.playback.ThemeController
+import com.ribin.lumenplay.core.playback.ThemeOutput
 import com.ribin.lumenplay.core.playback.ThemeSongs
 import com.ribin.lumenplay.data.demo.DemoMode
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import androidx.media3.common.MediaItem as ExoItem
 import okhttp3.OkHttpClient
 
 /**
- * Theme music on Details (Settings → Display → Theme music): one small audio-only Media3
- * player, created when a theme starts and released when it stops. Details [want]s a title's
- * theme while it is RESUMED and [leave]s when it isn't (navigated away, player opened, app
- * backgrounded). The theme of a show keeps playing — no restart — when the next Details is
- * the same show (episode / season pages share the show's key, see [ThemeSongs.key]).
- * Never plays while the video player is up ([stopForPlayback] / [unblock]).
+ * Theme music (Settings → Display → Theme music) on Details and on Home's focused card: one
+ * small audio-only Media3 player, created when a theme starts and released when it stops. When
+ * it starts, fades, keeps playing across one show's pages and stops is [ThemeController]'s
+ * (core, unit-tested; the web app ports it); this class is its Android output. A page [want]s
+ * a title's theme while it is RESUMED and [leave]s when it isn't (navigated away, player
+ * opened, app backgrounded). Never plays while the video player is up ([stopForPlayback] /
+ * [unblock]).
  */
 @OptIn(UnstableApi::class)
 class ThemeMusic(context: Context, private val graph: AppGraph) {
     private val app = context.applicationContext
     private val scope = MainScope()
-
     private var player: ExoPlayer? = null
-    private var key: String? = null
-    private var startJob: Job? = null
-    private var fadeJob: Job? = null
-    private var leaveJob: Job? = null
-    private var blocked = false
-    /** A Details that wanted its theme while the player was still up (retried on [unblock]). */
-    private var pending: MediaItem? = null
 
-    /** Details for [item] is showing and settled: play (or keep playing) its theme. */
-    @MainThread
-    fun want(item: MediaItem) {
-        if (DemoMode.active) return
-        if (blocked) { pending = item; return }
-        pending = null
-        val k = ThemeSongs.key(item)
-        leaveJob?.cancel()
-        if (k == key) {
-            // same show: keep going (fade back up if a leave had started fading it)
-            player?.let { fadeTo(TARGET_VOLUME, FADE_IN_MS / 2) }
-            return
-        }
-        stopNow()
-        key = k
-        startJob = scope.launch {
-            delay(SETTLE_MS) // let the page's entry animation and loads settle first
-            val session = graph.serverStore.read().sessions.firstOrNull { it.server == item.server } ?: return@launch
-            val client = StreamHttp.client(session, graph.identity())
-            val url = runSuspendCatching { ThemeSongs.resolve(client, session, item) }.getOrNull()
-            if (url == null || !isActive || key != k || blocked) {
-                if (BuildConfig.DEV_LOGS) Log.i(TAG, "no theme for ${item.type} ${item.id}")
-                return@launch
-            }
-            val p = build(client)
+    private val output = object : ThemeOutput {
+        override suspend fun start(item: MediaItem, url: String): Boolean {
+            val session = graph.serverStore.read().sessions.firstOrNull { it.server == item.server } ?: return false
+            val p = build(StreamHttp.client(session, graph.identity()))
             p.setMediaItem(ExoItem.fromUri(url))
             p.volume = 0f
             p.prepare()
             p.play()
             player = p
             if (BuildConfig.DEV_LOGS) Log.i(TAG, "theme start ${item.server.kind} ${item.type} ${item.id}")
-            fadeTo(TARGET_VOLUME, FADE_IN_MS)
+            return true
+        }
+
+        override var volume: Float
+            get() = player?.volume ?: 0f
+            set(v) { player?.volume = v }
+
+        override fun release() {
+            player?.let { p ->
+                if (BuildConfig.DEV_LOGS) Log.i(TAG, "theme stop")
+                p.release()
+            }
+            player = null
         }
     }
 
-    /** Details for [item] stopped being the resumed page: fade out after a short grace (the next page may be the same show). */
-    @MainThread
-    fun leave(item: MediaItem) {
-        if (pending?.let(ThemeSongs::key) == ThemeSongs.key(item)) pending = null
-        if (ThemeSongs.key(item) != key) return
-        leaveJob?.cancel()
-        leaveJob = scope.launch {
-            delay(LEAVE_GRACE_MS)
-            startJob?.cancel()
-            fadeTo(0f, FADE_OUT_MS)?.join()
-            stopNow()
-        }
-    }
+    private val controller = ThemeController(scope, { item ->
+        val session = graph.serverStore.read().sessions.firstOrNull { it.server == item.server }
+        val url = session?.let { ThemeSongs.resolve(StreamHttp.client(it, graph.identity()), it, item) }
+        if (url == null && BuildConfig.DEV_LOGS) Log.i(TAG, "no theme for ${item.type} ${item.id}")
+        url
+    }, output)
 
     /**
-     * Playback is starting: fade out quickly. With [block] (the player screen is up) stay
-     * silent until [unblock].
+     * A page shows [item] — Details (after [ThemeController.SETTLE_MS]) or Home's focused card
+     * (after [ThemeController.HOME_DWELL_MS]): play (or keep playing) its theme.
      */
     @MainThread
-    fun stopForPlayback(block: Boolean) {
-        if (block) blocked = true
-        pending = null
-        leaveJob?.cancel()
-        startJob?.cancel()
-        if (player == null) { stopNow(); return }
-        leaveJob = scope.launch {
-            fadeTo(0f, FADE_PLAYBACK_MS)?.join()
-            stopNow()
-        }
+    fun want(item: MediaItem, delayMs: Long = ThemeController.SETTLE_MS) {
+        if (DemoMode.active) return
+        controller.want(item, delayMs)
     }
+
+    /** The page showing [item] stopped being the resumed one: fade out after a short grace (the next page may be the same show). */
+    @MainThread
+    fun leave(item: MediaItem) = controller.leave(item)
+
+    /** Playback is starting: fade out quickly. With [block] (the player screen is up) stay silent until [unblock]. */
+    @MainThread
+    fun stopForPlayback(block: Boolean) = controller.stopForPlayback(block)
 
     @MainThread
-    fun unblock() {
-        blocked = false
-        pending?.let { pending = null; want(it) }
-    }
-
-    @MainThread
-    private fun stopNow() {
-        startJob?.cancel(); startJob = null
-        fadeJob?.cancel(); fadeJob = null
-        player?.let { p ->
-            if (BuildConfig.DEV_LOGS) Log.i(TAG, "theme stop")
-            p.release()
-        }
-        player = null
-        key = null
-    }
-
-    private fun fadeTo(target: Float, ms: Long): Job? {
-        val p = player ?: return null
-        fadeJob?.cancel()
-        return scope.launch {
-            val from = p.volume
-            val steps = (ms / 40L).coerceAtLeast(1L)
-            for (i in 1..steps) {
-                val t = i.toFloat() / steps
-                // ease-in-out so the start and end of the fade are soft
-                val e = t * t * (3f - 2f * t)
-                p.volume = from + (target - from) * e
-                delay(40)
-            }
-            p.volume = target
-        }.also { fadeJob = it }
-    }
+    fun unblock() = controller.unblock()
 
     private fun build(client: OkHttpClient): ExoPlayer {
         // audio-only: no video decoder / text / metadata renderers on the 2 GB stick
@@ -168,11 +111,11 @@ class ThemeMusic(context: Context, private val graph: AppGraph) {
                 repeatMode = Player.REPEAT_MODE_OFF
                 addListener(object : Player.Listener {
                     override fun onPlaybackStateChanged(state: Int) {
-                        if (state == Player.STATE_ENDED && player === this@apply) { player = null; release() }
+                        if (state == Player.STATE_ENDED && player === this@apply) controller.ended()
                     }
                     override fun onPlayerError(error: PlaybackException) {
                         if (BuildConfig.DEV_LOGS) Log.w(TAG, "theme error ${error.errorCodeName}")
-                        if (player === this@apply) { player = null; release() }
+                        if (player === this@apply) controller.ended()
                     }
                 })
             }
@@ -180,11 +123,5 @@ class ThemeMusic(context: Context, private val graph: AppGraph) {
 
     private companion object {
         const val TAG = "LumenTheme"
-        const val TARGET_VOLUME = 0.35f
-        const val SETTLE_MS = 900L
-        const val FADE_IN_MS = 1500L
-        const val FADE_OUT_MS = 900L
-        const val FADE_PLAYBACK_MS = 250L
-        const val LEAVE_GRACE_MS = 450L
     }
 }

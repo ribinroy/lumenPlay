@@ -11,6 +11,8 @@
  * A collection card opens the collection; a Watchlist title in no library opens Details
  * (nothing to play).
  */
+import { favoritesActive, loadFavorites } from "../favoritesStore";
+import { favoriteBadge } from "../ui/favoriteUi";
 import { blurHashPixels, colorsPixels } from "../ambientHints";
 import { PlexApi } from "../api/plex";
 import type { App, Screen } from "../app";
@@ -18,6 +20,7 @@ import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { artUrl } from "../demo";
 import { loadHome, loadOptions, sourcesFor, trackFailures } from "../homeLoad";
 import { isMobile, whenNear } from "../mobile/kit";
+import { HOME_DWELL_MS } from "../themeMusic";
 import { applyHomeRows, BUILT_IN, enabledKeys, K, type RowSetting } from "../homeRows";
 import { cardLook, spoilerArt, summaryHidden } from "../prefs";
 import { inLibrary, NOT_IN_LIBRARY, onAServer, sameTitle, type Row } from "../library";
@@ -25,6 +28,7 @@ import { KIND_LABEL, progress, type MediaItem, type ServerKind } from "../model"
 import type { Action } from "../platform";
 import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, topNav } from "../ui/chrome";
 import { clear, h, serverGlyph, revealArt } from "../ui/dom";
+import { titleOrLogo } from "../ui/titleLogo";
 import { openCardMenu, type CardMenu } from "../ui/cardMenu";
 import { hideDeleted } from "../mediaDelete";
 import { Focus } from "../ui/focus";
@@ -33,6 +37,7 @@ import { scrolledBy, webPointer } from "../ui/pointer";
 import { horizontal, wheelMove } from "../ui/wheel";
 import { collectionScreen } from "./collection";
 import { detailsScreen } from "./details";
+import { HomeBackdrop } from "./homeBackdrop";
 import { playItem } from "./playItem";
 import { settingsScreen } from "./settings";
 import { openTab } from "./tabs";
@@ -58,13 +63,15 @@ const RETRY_MS = 30_000;
 export function homeScreen(app: App): Screen {
   const scale = cardScale(app);
   const ambient = new Ambient(DEFAULT_AMBIENT);
-  const nav = topNav("home");
+  // the focused title's fanart, top right behind the details block (homeBackdrop.ts)
+  const backdrop = new HomeBackdrop();
+  const nav = topNav("home", favoritesActive(app));
   const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
   const details = h("div", { class: "details" });
   const rowsInner = h("div", { class: "rows-inner" });
   const rowsArea = h("div", { class: "rows-area" }, rowsInner);
   const notice = h("div", { class: "home-notice" });
-  const el = h("div", { class: "screen home" }, ambient.el, headerLogo(), nav.el, status.el, details, rowsArea, notice);
+  const el = h("div", { class: "screen home" }, ambient.el, backdrop.el, headerLogo(), nav.el, status.el, details, rowsArea, notice);
 
   interface RowView { row: Row; el: HTMLElement; track: HTMLElement; cards: HTMLElement[]; widths: number[]; top: number; cardH: number; index: number; scrollX: number; hydrated: boolean; shownH: number }
   let rows: Row[] = [];
@@ -90,13 +97,17 @@ export function homeScreen(app: App): Screen {
   let colorTimer: ReturnType<typeof setTimeout> | undefined;
   let prevRow = -1;
   let prevIdx = -1;
+  let themeFocused: MediaItem | null = null;
 
   function onFocus(f: HTMLElement, fromPointer = false): void {
     const hit = items.get(f);
     if (!hit) return; // the top nav: rows and details stay as they are
+    // Settings → Theme music: the focused card's theme once focus rests on it (src/themeMusic.ts; not in touch mode)
+    if (hit.item !== themeFocused && !(BROWSER_BUILD && isMobile())) { themeFocused = hit.item; app.topChanged(); }
     const r = views.indexOf(hit.view);
     const travel: [number, number] = prevRow < 0 ? [0, 1] : r !== prevRow ? [0, Math.sign(r - prevRow)] : hit.i !== prevIdx ? [Math.sign(hit.i - prevIdx), 0] : [0, 0];
     prevRow = r; prevIdx = hit.i;
+    backdrop.set(hit.item); // debounced: loads once focus settles
     // mobile mode: the page and rails scroll natively (src/mobile reveals keyboard focus)
     if (BROWSER_BUILD && isMobile()) { active = r; hit.view.index = hit.i; }
     else if (fromPointer) pointerScroll(hit.view, hit.i, f);
@@ -453,9 +464,12 @@ export function homeScreen(app: App): Screen {
   const routed: Screen = {
     el,
     screensaver: true,
+    themeItem: () => themeFocused,
+    themeDelayMs: HOME_DWELL_MS,
     enter() {
       // first show: load; back from the player / settings: refresh resume points, keep focus
       void load(!first || rows.length > 0);
+      void loadFavorites(app); // the ♡ badges, the Details button (once per set of servers)
       void primeMatchCaps(app); // may this user Identify titles (card menu)? asked once per session
     },
     longPress: (c: HTMLElement) => openMenu(c),
@@ -468,7 +482,7 @@ export function homeScreen(app: App): Screen {
       return true;
     },
     wheel(dx: number, dy: number, target: Element | null) {
-      if (menu || (BROWSER_BUILD && isMobile())) return false; // the menu steps; mobile scrolls natively
+      if (menu || (BROWSER_BUILD && isMobile())) return false; // nothing scrolls under the menu; mobile scrolls natively
       if (horizontal(dx, dy)) {
         const rowEl = target ? target.closest(".row") : null;
         const v = views.filter((x) => x.el === rowEl)[0];
@@ -531,6 +545,7 @@ export function homeScreen(app: App): Screen {
       holdOk.cancel();
       status.destroy();
       ambient.destroy();
+      backdrop.destroy();
       if (detailsTimer) clearTimeout(detailsTimer);
       if (colorTimer) clearTimeout(colorTimer);
       if (noticeTimer) clearTimeout(noticeTimer);
@@ -561,6 +576,7 @@ export function card(item: MediaItem, row: string, land: boolean, w: number, hh:
   else if (cardLook().watchedBadges) { const b = watchedBadge(item); if (b) c.appendChild(b); }
   c.appendChild(h("div", { class: "pc-text" }, h("b", { text: cardTitle(item) }), sub(item, land) ? h("span", { text: sub(item, land) }) : null));
   c.appendChild(sourceBadges(item.kind, item.alsoOn ?? []));
+  favoriteBadge(c, item); // ♡ top-left, after the NEW tag / watched badge
   const p = progress(item);
   if (p > 0) c.appendChild(h("div", { class: "pc-clip" }, h("div", { class: "pc-bar" }, h("i", { style: `width:${(p * 100).toFixed(2)}%` }))));
   return c;
@@ -694,10 +710,24 @@ export function detailsContent(item: MediaItem): HTMLElement {
   }
   // Display → Hide unwatched episode summaries (Format.summaryHidden)
   const overview = summaryHidden(item) ? "" : (item.overview ?? "").replace(/\n/g, " ").trim();
-  return h("div", { class: "details-content" }, src,
-    h("div", { class: "hero-title", text: cardTitle(item) }), meta,
+  return h("div", { class: "details-content" },
+    // the title's logo replaces the name once loaded (ui/titleLogo.ts); the name's box keeps the layout
+    homeLogo(titleOrLogo(item.versions || [item], cardTitle(item),
+      h("div", { class: "hero-head" }, src, h("div", { class: "hero-title", text: cardTitle(item) })),
+      undefined, logoBadge(item))), meta,
     overview ? h("div", { class: "hero-text", text: overview }) : null);
 }
+
+/** Home: the logo replaces the source line AND the name, top-aligned in their joint box with
+ *  space left below it (styles.css `.tl-home`, Android TitleLogo.HOME_HEIGHT_FACTOR). */
+/** The server mark(s) over the logo's top-left corner (Android LogoServerBadge). */
+function logoBadge(item: MediaItem): HTMLElement {
+  const b = h("div", { class: "logo-badge" }, serverGlyph(item.kind, "logo-badge-mark"));
+  const other = (item.alsoOn ?? [])[0];
+  if (other) b.appendChild(serverGlyph(other, "logo-badge-mark"));
+  return b;
+}
+function homeLogo(wrap: HTMLElement): HTMLElement { wrap.classList.add("tl-home"); return wrap; }
 
 // ── ambient colour (LumenTV's pick: vibrant → light vibrant → muted → dominant) ─────────
 

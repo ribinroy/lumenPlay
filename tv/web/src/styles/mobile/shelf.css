@@ -1,0 +1,25 @@
+/* ── mobile mode (browser build): the row scrolls natively, the chip is the handle ── */
+html.m .es-hint { display: none; }
+html.m .es-chip { display: flex; }
+html.m .player.shelf-on.osd-on .osd-bottom { transform: translateY(-132px); }
+html.m .eshelf { left: 0; top: auto; bottom: 0; width: 100%; height: calc(var(--m-safe-b) + 132px); transform: translateY(132px); }
+html.m .es-glass { left: 0; top: 0; width: 100%; height: 100%; background: linear-gradient(180deg, rgba(6, 8, 13, .55), rgba(6, 8, 13, .9)); border-radius: 18px 18px 0 0; }
+html.m .es-clip { width: 100%; height: 100%; }
+html.m .es-track { left: 0; top: 8px; right: 0; padding: 0 var(--m-gutter); overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; scrollbar-width: none; transform: none !important; }
+html.m .es-track::-webkit-scrollbar { display: none; }
+html.m .es-cell { width: 160px; margin-right: 10px; }
+html.m .es-cell .pcard { width: 160px !important; height: 90px !important; }
+html.m .es-label { height: 22px; font-size: 11px; letter-spacing: 1.6px; }
+html.m .es-cell .pc-text b { font-size: 12px; }
+html.m .es-cell .pc-text span { font-size: 10px; margin-top: 1px; }
+html.m .es-cell .pc-text { left: 8px; right: 8px; bottom: 7px; }
+html.m .es-cell .pc-new { left: 6px; top: 6px; height: 18px; padding: 0 6px; font-size: 9px; }
+html.m .es-cell .pc-watched, html.m .es-cell .pc-count { left: 6px; top: 6px; }
+html.m:not(.m-kbd) .es-cell .pcard.focused { transform: none; }
+html.m:not(.m-kbd) .es-cell .pcard.focused::after { opacity: 0; }
+html.m .es-cell .pcard:active { transform: scale(.96); }
+html.m .es-msg { left: var(--m-gutter); top: 40px; font-size: 14px; }
+html.m .es-skel { width: 160px; height: 90px; }
+html.m .player.shelf-on.osd-on .eshelf { pointer-events: auto; }
+html.m .player.shelf-on.osd-on .sub-cues { transform: translateY(-236px); }
+html.m .player.shelf-on .osd-transport { opacity: 0; pointer-events: none; }

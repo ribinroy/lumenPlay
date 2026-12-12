@@ -13,10 +13,12 @@ enum class PlayerPhase { LOADING, ASK_RESUME, PLAYING, ERROR, ENDED }
 
 data class UpNextUi(val item: MediaItem, val totalMs: Long, val remainingMs: Long, val counting: Boolean)
 
-/** Subtitles → "Search online…" sheet (OpenSubtitles). */
+/** Subtitles → "Search online…" sheet: the title's server (Jellyfin / Emby) or OpenSubtitles. */
 data class SubtitleSearchUi(
     /** "English · German" — the languages searched. */
     val languages: String,
+    /** Where the results come from ("Jellyfin", "OpenSubtitles"); "" while searching. */
+    val source: String = "",
     val loading: Boolean = true,
     val results: List<OnlineSubtitle> = emptyList(),
     /** Search failed / nothing to search with (results stay empty). */
@@ -25,9 +27,12 @@ data class SubtitleSearchUi(
     val needsKey: Boolean = false,
     /** A download that failed (the results stay up). */
     val downloadError: String? = null,
-    /** File being downloaded (its row shows progress; other picks wait). */
-    val downloading: Long? = null,
-)
+    /** Result being downloaded ([OnlineSubtitle.key]; its row shows progress, other picks wait). */
+    val downloading: String? = null,
+) {
+    /** The sheet's header line: "English · Jellyfin". */
+    val header: String get() = if (source.isEmpty()) languages else "$languages · $source"
+}
 
 data class PlayerUi(
     val phase: PlayerPhase = PlayerPhase.LOADING,
@@ -64,4 +69,6 @@ data class PlayerUi(
     val sleepExpired: Boolean = false,
     /** Open "Search online" subtitle sheet (null = closed). */
     val subSearch: SubtitleSearchUi? = null,
+    /** Who "Search online…" asks first: the server ("Jellyfin" / "Emby") or "OpenSubtitles" (Plex). */
+    val subSearchVia: String = "OpenSubtitles",
 )

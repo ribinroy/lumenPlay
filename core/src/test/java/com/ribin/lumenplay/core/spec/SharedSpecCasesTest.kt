@@ -15,10 +15,15 @@ import com.ribin.lumenplay.core.identify.MatchQueryParser
 import com.ribin.lumenplay.core.identify.PlanStep
 import com.ribin.lumenplay.core.identify.PlexMatchParser
 import com.ribin.lumenplay.core.identify.ServerResult
+import com.ribin.lumenplay.core.favorites.FavoritesBook
+import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import com.ribin.lumenplay.core.jellyfin.JellyfinParser
 import com.ribin.lumenplay.core.library.HomeRowsBuilder
 import com.ribin.lumenplay.core.library.MergedTitle
+import com.ribin.lumenplay.core.library.SimilarTitles
 import com.ribin.lumenplay.core.library.TitleIdentity
+import com.ribin.lumenplay.core.library.TitleLogo
+import com.ribin.lumenplay.core.model.Artwork
 import com.ribin.lumenplay.core.model.ExternalIds
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
@@ -26,11 +31,14 @@ import com.ribin.lumenplay.core.model.MediaVersion
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.playback.AudioTrack
+import com.ribin.lumenplay.core.playback.EpisodeShelf
 import com.ribin.lumenplay.core.playback.ProgressSync
 import com.ribin.lumenplay.core.playback.ReportEvent
 import com.ribin.lumenplay.core.playback.ResumePolicy
 import com.ribin.lumenplay.core.playback.SeekRamp
 import com.ribin.lumenplay.core.playback.StartDecision
+import com.ribin.lumenplay.core.playback.SavedSubtitle
+import com.ribin.lumenplay.core.playback.SubtitleChoice
 import com.ribin.lumenplay.core.playback.SubtitleTrack
 import com.ribin.lumenplay.core.playback.TrackPicker
 import com.ribin.lumenplay.core.playback.VersionRanking
@@ -111,6 +119,24 @@ class SharedSpecCasesTest {
         }
     }
 
+    @Test fun titleLogo() = topic("title-logo") { c, fail ->
+        fun art(a: Artwork?): JsonElement = a?.let { buildJsonObject { put("path", it.path); it.tag?.let { t -> put("tag", t) } } } ?: JsonNull
+        c.list("jellyfin").forEach { k -> check(fail, "jellyfin/${k.s("name")}", k["expect"], art(TitleLogo.jellyfin(k.o("input")))) }
+        c.list("plex").forEach { k -> check(fail, "plex/${k.s("name")}", k["expect"], art(TitleLogo.plex(k.o("input")))) }
+        c.list("pick").forEach { k ->
+            val versions = k.list("versions").mapIndexed { i, v ->
+                MediaItem(SERVERS.getValue("plex:p"), "v$i", MediaType.MOVIE, "T", logo = if (v.bool("hasLogo")) Artwork("/logo/$i") else null)
+            }
+            check(fail, "pick/${k.s("name")}", k["expect"], index(versions, TitleLogo.pick(versions)))
+        }
+        c.list("fit").forEach { k ->
+            val (iw, ih) = k.a("image").map { it.jsonPrimitive.content.toInt() }
+            val (bw, bh) = k.a("box").map { it.jsonPrimitive.content.toInt() }
+            val (w, h) = TitleLogo.fit(iw, ih, bw, bh)
+            check(fail, "fit/${k.s("name")}", k["expect"], JsonArray(listOf(JsonPrimitive(w), JsonPrimitive(h))))
+        }
+    }
+
     @Test fun resume() = topic("resume") { c, fail ->
         c.list("resumable").forEach { k ->
             val got = ResumePolicy.resumable(k.l("savedMs")!!, k.l("durationMs"))
@@ -146,6 +172,25 @@ class SharedSpecCasesTest {
             val got = TrackPicker.subtitle(tracks, audio, SubtitleSettings(mode = mode, languages = p.strings("languages")), k.s("deviceLanguage"))
             check(fail, "subtitle/${k.s("name")}", k["expect"], index(tracks, got))
         }
+        // the subtitle a title opens with: the saved per-title choice > the mode > none
+        c.list("initial").forEach { k ->
+            val tracks = k.a("tracks").mapIndexed { i, t -> subtitle(t.jsonObject, i) }
+            val p = k.o("prefs")
+            val mode = SubtitleMode.entries.first { it.id == p.s("mode") }
+            val audio = k.s("audioLanguage")?.let { AudioTrack("a", 0, "aac", language = it) }
+            val saved = (k["saved"] as? JsonObject)?.let { sv ->
+                val ch = sv.o("choice")
+                SavedSubtitle(
+                    SubtitleChoice(
+                        off = ch.bool("off"), id = ch.s("id"), language = ch.s("language"), codec = ch.s("codec"), title = ch.s("title"),
+                        forced = ch.bool("forced"), hearingImpaired = ch.bool("hearingImpaired"),
+                    ),
+                    sameSource = sv.bool("sameSource"),
+                )
+            }
+            val got = TrackPicker.initialSubtitle(tracks, audio, SubtitleSettings(mode = mode, languages = p.strings("languages")), k.s("deviceLanguage"), saved)
+            check(fail, "initial/${k.s("name")}", k["expect"], index(tracks, got))
+        }
     }
 
     @Test fun versionRanking() = topic("version-ranking") { c, fail ->
@@ -166,6 +211,23 @@ class SharedSpecCasesTest {
         c.list("step").forEach { k ->
             val got = SeekRamp.stepMs(k.l("baseMs")!!, k.l("heldMs")!!, k.l("durationMs")!!)
             check(fail, "step/${k.l("baseMs")}/${k.l("heldMs")}/${k.l("durationMs")}", k["expect"], JsonPrimitive(got))
+        }
+    }
+
+    @Test fun episodeShelf() = topic("episode-shelf") { c, fail ->
+        c.list("order").forEach { k ->
+            val row = EpisodeShelf.order(items(k.a("episodes")), item(k.o("current")), k.l("limit")?.toInt() ?: EpisodeShelf.MAX_CARDS)
+            val cards = row.cards
+            check(fail, "order/${k.s("name")}", k["expect"], JsonArray(cards.map { JsonPrimitive(it.id) }))
+            check(fail, "playing/${k.s("name")}", k["playing"], JsonPrimitive(row.playing))
+            check(fail, "labels/${k.s("name")}", k["labels"], JsonArray(EpisodeShelf.seasonLabels(cards).map { JsonPrimitive(it) }))
+        }
+    }
+
+    @Test fun similar() = topic("similar") { c, fail ->
+        c.list("build").forEach { k ->
+            val got = SimilarTitles.build(items(k.a("versions")), perServer(k.a("perServer")), k.l("limit")?.toInt() ?: SimilarTitles.LIMIT)
+            check(fail, "build/${k.s("name")}", k["expect"], groups(got))
         }
     }
 
@@ -314,6 +376,38 @@ class SharedSpecCasesTest {
         }
     }
 
+    @Test fun favorites() = topic("favorites") { c, fail ->
+        fun book(a: JsonArray) = items(a).fold(FavoritesBook.EMPTY) { b, i -> b.withServer(i.server, b.items.filter { it.server == i.server } + i) }
+        c.list("ratingKey").forEach { k ->
+            check(fail, "ratingKey/${k.s("guid")}", k["expect"], FavoritesPlan.plexRatingKey(k.s("guid"))?.let { JsonPrimitive(it) } ?: JsonNull)
+        }
+        c.list("targets").forEach { k ->
+            val participating = k.strings("participating").map { FavoritesPlan.serverKey(SERVERS.getValue(it)) }.toSet()
+            val got = FavoritesPlan.targets(items(k.a("copies")), participating).map { t ->
+                buildJsonObject {
+                    put("ref", t.item.id)
+                    put("server", serverKey(t.item.server))
+                    t.skip?.let { put("skip", it.wire) }
+                }
+            }
+            check(fail, "targets/${k.s("name")}", k["expect"], JsonArray(got))
+        }
+        c.list("favorite").forEach { k ->
+            check(fail, "favorite/${k.s("name")}", k["expect"], JsonPrimitive(book(k.a("book")).isFavorite(item(k.o("item")))))
+        }
+        c.list("toggle").forEach { k ->
+            val b = k.list("steps").fold(book(k.a("book"))) { b, st -> b.set(item(st.o("item")), st.bool("on")) }
+            check(fail, "toggle/${k.s("name")}", k["expect"], JsonArray(b.items.map { "${serverKey(it.server)}/${it.id}" }.sorted().map { JsonPrimitive(it) }))
+        }
+        c.list("titles").forEach { k ->
+            check(fail, "titles/${k.s("name")}", k["expect"], groups(book(k.a("book")).titles()))
+        }
+        c.list("message").forEach { k ->
+            val kinds = k.strings("failed").map { ServerKind.valueOf(it.uppercase()) }
+            check(fail, "message/${k.strings("failed")}", k["expect"], FavoritesPlan.failureMessage(kinds)?.let { JsonPrimitive(it) } ?: JsonNull)
+        }
+    }
+
     private fun reasonOf(wire: String) = DeleteReason.entries.first { it.wire == wire }
 
     private fun accessOf(o: JsonObject): DeleteAccess = when (o.s("access")) {
@@ -410,6 +504,8 @@ class SharedSpecCasesTest {
             seasonNumber = o.l("season")?.toInt(),
             episodeNumber = o.l("episode")?.toInt(),
             durationMs = o.l("durationMs"),
+            plexGuid = o.s("plexGuid"),
+            sortTitle = o.s("sortTitle"),
         )
     }
 
@@ -423,7 +519,7 @@ class SharedSpecCasesTest {
     )
 
     private fun subtitle(o: JsonObject, i: Int) = SubtitleTrack(
-        id = "$i", ordinal = i, codec = o.s("codec") ?: "srt", language = o.s("language"),
+        id = "$i", ordinal = i, codec = o.s("codec") ?: "srt", language = o.s("language"), title = o.s("title"),
         isDefault = o.bool("isDefault"), isForced = o.bool("isForced"), isHearingImpaired = o.bool("isHearingImpaired"), isSelected = o.bool("isSelected"),
     )
 
@@ -444,7 +540,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete")
+        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),

@@ -170,6 +170,8 @@ data class StoredServers(
     val profileId: String = Profile.OWNER,
     /** Signed-in servers the user switched off ("Show in LumenPlay"; see [visibleOnly]). */
     val hidden: Set<ServerKind> = emptySet(),
+    /** Servers whose Settings → Servers "Use favorites" is off (default on: absent). */
+    val favoritesOff: Set<ServerKind> = emptySet(),
 ) {
     /** Convenience for the Plex + Jellyfin pair (tests, demo, profile overlays). */
     constructor(
@@ -177,7 +179,7 @@ data class StoredServers(
         jellyfin: JellyfinConfig? = null,
         profileId: String = Profile.OWNER,
         hidden: Set<ServerKind> = emptySet(),
-    ) : this(listOfNotNull(plex, jellyfin), profileId, hidden)
+    ) : this(listOfNotNull(plex, jellyfin), profileId, hidden, emptySet())
 
     init {
         require(configs.map { it.kind }.distinct().size == configs.size) { "one saved server per kind" }
@@ -205,6 +207,15 @@ data class StoredServers(
     val writable: List<Server> get() = configs.filter { it.capabilities.canWrite }.map { it.toSession().server }
 
     fun isVisible(kind: ServerKind) = kind !in hidden
+
+    /** Settings → Servers "Use favorites" for [kind] (default on). */
+    fun usesFavorites(kind: ServerKind) = kind !in favoritesOff
+
+    /** [config]'s capabilities with its "Use favorites" switch applied (what its library source gets). */
+    fun capabilitiesOf(config: ServerConfig) = config.capabilities.copy(favorites = usesFavorites(config.kind))
+
+    /** Servers that take part in favorites (signed in, shown here, "Use favorites" on). */
+    val favoriteServers: List<Server> get() = configs.filter { usesFavorites(it.kind) }.map { it.toSession().server }
 
     /** [kind] may be hidden only while another signed-in server stays visible. */
     fun canHide(kind: ServerKind): Boolean = configs.any { it.kind != kind && isVisible(it.kind) }
@@ -235,7 +246,7 @@ data class StoredServers(
         }
         // never leave a profile with no server at all (that would look like "signed out")
         if (out.isEmpty()) return this
-        return StoredServers(out, o.profileId, hidden)
+        return StoredServers(out, o.profileId, hidden, favoritesOff)
     }
 }
 
@@ -354,6 +365,15 @@ class ServerStore(context: Context) {
         return ok
     }
 
+    /** Settings → Servers "Use favorites" for a signed-in server (stored only while off). */
+    suspend fun setFavorites(kind: ServerKind, on: Boolean) {
+        if (inMemory { s -> s.copy(favoritesOff = if (on) s.favoritesOff - kind else s.favoritesOff + kind) }) return
+        store.edit { p ->
+            val key = ServerPrefs.favoritesOffKey(kind)
+            if (on) p.remove(key) else p[key] = true
+        }
+    }
+
     /** Switch whose sign-ins [servers] shows (null = the owner's). In memory only. */
     fun setOverlay(o: ProfileOverlay?) { overlay.value = o }
 
@@ -389,7 +409,7 @@ class ServerStore(context: Context) {
 
     /** Sign out of [kind]. Every server becomes visible again (never "signed in to nothing shown"). */
     suspend fun clear(kind: ServerKind) {
-        if (inMemory { it.without(kind).copy(hidden = emptySet()) }) return
+        if (inMemory { it.without(kind).copy(hidden = emptySet(), favoritesOff = it.favoritesOff - kind) }) return
         store.edit { p -> ServerPrefs.clear(p, kind) }
     }
 
@@ -415,6 +435,9 @@ internal object ServerPrefs {
      * One kind's keys + write / read. [hidden] is "Show in LumenPlay" off (absent = shown).
      */
     abstract class Codec(val kind: ServerKind, val hidden: Preferences.Key<Boolean>, val keys: List<Preferences.Key<*>>) {
+        /** "Use favorites" off (absent = on); cleared with the sign-in. */
+        val favoritesOff: Preferences.Key<Boolean> = booleanPreferencesKey("${hidden.name.removeSuffix("_hidden")}_favorites_off")
+
         abstract fun write(p: MutablePreferences, c: ServerConfig, encryptedToken: String)
         abstract fun read(p: Preferences, decrypt: (String) -> String): ServerConfig?
     }
@@ -518,10 +541,13 @@ internal object ServerPrefs {
 
     fun hiddenKey(kind: ServerKind): Preferences.Key<Boolean> = codec(kind).hidden
 
+    fun favoritesOffKey(kind: ServerKind): Preferences.Key<Boolean> = codec(kind).favoritesOff
+
     fun decode(p: Preferences, decrypt: (String) -> String): StoredServers {
         val configs = CODECS.mapNotNull { it.read(p, decrypt) }
         val hidden = configs.filter { p[codec(it.kind).hidden] == true }.map { it.kind }.toSet()
-        return StoredServers(configs, hidden = hidden)
+        val favoritesOff = configs.filter { p[codec(it.kind).favoritesOff] == true }.map { it.kind }.toSet()
+        return StoredServers(configs, hidden = hidden, favoritesOff = favoritesOff)
     }
 
     fun write(p: MutablePreferences, config: ServerConfig, encryptedToken: String) = codec(config.kind).write(p, config, encryptedToken)
@@ -534,6 +560,7 @@ internal object ServerPrefs {
     /** Removes [kind]'s sign-in and every server's "hidden" flag (all visible again). */
     fun clear(p: MutablePreferences, kind: ServerKind) {
         codec(kind).keys.forEach { p.remove(it) }
+        p.remove(codec(kind).favoritesOff)
         CODECS.forEach { p.remove(it.hidden) }
     }
 }

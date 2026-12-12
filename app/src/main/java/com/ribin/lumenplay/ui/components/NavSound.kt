@@ -19,6 +19,9 @@ fun interface NavSound {
 
 val LocalNavSound = staticCompositionLocalOf { NavSound { } }
 
+/** No chime: provided over the player (moving between the controls stays quiet over the film). */
+val SilentNavSound = NavSound { }
+
 /**
  * LumenTV's 1.0 s "beam" chime on a 4-stream SoundPool (quick moves overlap their tails
  * instead of cutting off). Plays only if the user pressed a direction within 400 ms (never

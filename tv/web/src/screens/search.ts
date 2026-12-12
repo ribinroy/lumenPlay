@@ -10,6 +10,7 @@
  * <input>) right under the top nav, recent searches as chips under it while it's empty, and the
  * results across the whole width below. The webOS / Tizen packages keep the keyboard layout.
  */
+import { favoritesActive } from "../favoritesStore";
 import { PlexApi } from "../api/plex";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
@@ -20,7 +21,7 @@ import { isMobile } from "../mobile/kit";
 import type { MediaItem, ServerKind } from "../model";
 import type { Action } from "../platform";
 import {
-  addRecent, emptyGroups, filmographyAll, isEmpty, MAX_LEN, MIN_LEN, searchAll, serverLabel,
+  addRecent, emptyGroups, isEmpty, MAX_LEN, MIN_LEN, searchAll, serverLabel,
   type PersonRef, type PersonResult, type SearchGroups, type SearchSource,
 } from "../search";
 import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, topNav } from "../ui/chrome";
@@ -32,6 +33,7 @@ import { scrolledBy, webPointer } from "../ui/pointer";
 import { horizontal, wheelMove } from "../ui/wheel";
 import { detailsScreen } from "./details";
 import { card, cardArt, cardScale, demoReady, demoUsers, dominantColor } from "./home";
+import { personScreen } from "./person";
 import { playItem } from "./playItem";
 import { openTab } from "./tabs";
 import { onLibraryChanged } from "../libraryEvents";
@@ -73,13 +75,13 @@ function cachePut(q: string, g: SearchGroups): void {
   while (resultCache.length > 24) resultCache.shift();
 }
 
+/** Demo mode keeps its recent searches for the tab's session only (never the real list). */
+function recentStorage(app: App): Storage { return app.demo ? sessionStorage : localStorage; }
 function readRecent(app: App): string[] {
-  if (app.demo) return [];
-  try { const v = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string").slice(0, 8) : []; } catch { return []; }
+  try { const v = JSON.parse(recentStorage(app).getItem(RECENT_KEY) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string").slice(0, 8) : []; } catch { return []; }
 }
 function writeRecent(app: App, list: string[]): void {
-  if (app.demo) return;
-  try { localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch { /* storage off */ }
+  try { recentStorage(app).setItem(RECENT_KEY, JSON.stringify(list)); } catch { /* storage off */ }
 }
 
 /** The signed-in servers (or the demo ones) as search sources. */
@@ -118,7 +120,7 @@ export function searchScreen(app: App): Screen {
   const scale = cardScale(app);
   const sources = sourcesFor(app);
   const ambient = new Ambient(DEFAULT_AMBIENT);
-  const nav = topNav("search");
+  const nav = topNav("search", favoritesActive(app));
   const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
 
   // ── left panel: query line, keyboard, recents ─────────────────────────────────────────
@@ -214,7 +216,12 @@ export function searchScreen(app: App): Screen {
     // no speech recogniser in the TVs' web runtimes: the TV's own keyboard (with its mic) instead of "voice"
     kb.appendChild(h("div", { class: "skb-row" }, key("ime", "kb", 492, "system keyboard", "keyboard", true)));
   }
-  kb.appendChild(recentBox);
+  // TV: the recent searches are a chip row right under the query line, above the keys (Android
+  // SearchScreen's RecentChip row); the browser build keeps them under its full-width field
+  if (full) kb.appendChild(recentBox); else kb.insertBefore(recentBox, kb.firstChild);
+  /** Up from the keys' top row returns to the chip focused last; Down from a chip to that column. */
+  let lastRecent = 0;
+  let lastTopCol = 0;
 
   function renderRecent(): void {
     for (const id of Array.from(keys.keys())) if (isRecent(id)) { const k = keys.get(id); if (k) keyOf.delete(k); keys.delete(id); }
@@ -222,10 +229,10 @@ export function searchScreen(app: App): Screen {
     if (full) el.classList.toggle("srecent-on", recent.length > 0);
     const list = recent.slice(0, MAX_RECENT);
     if (!list.length) return;
-    recentBox.appendChild(h("div", { class: "srecent-label", text: "RECENT" }));
+    if (full) recentBox.appendChild(h("div", { class: "srecent-label", text: "RECENT" }));
     list.forEach((text, i) => {
-      // browser build: chips in one line (one focus row, left / right between them)
-      const r = h("div", { class: "srecent-row", "data-row": desk() ? "rc" : `r${i}` }, keyIcon("clock", "srecent-icon"), h("span", { text }));
+      // chips in one line (one focus row, left / right between them); phones: a list
+      const r = h("div", { class: "srecent-row", "data-row": "rc" }, keyIcon("clock", "srecent-icon"), h("span", { text }));
       keys.set(`r${i}`, r);
       keyOf.set(r, `r${i}`);
       recentBox.appendChild(r);
@@ -242,6 +249,13 @@ export function searchScreen(app: App): Screen {
     if (full && ((id === "clear" && !q) || (isRecent(id) && q))) id = "field";
     const k = keys.get(id) ?? keys.get(full ? "field" : "c0");
     if (k) focus.set(k);
+    if (k && !full && isRecent(id)) {
+      lastRecent = Number(id.slice(1));
+      // the chip row scrolls sideways (overflow hidden) to keep the focused chip whole
+      const l = k.offsetLeft, r = l + k.offsetWidth, w = recentBox.clientWidth;
+      if (l < recentBox.scrollLeft) recentBox.scrollLeft = l;
+      else if (r > recentBox.scrollLeft + w) recentBox.scrollLeft = r - w;
+    }
   }
 
   /** Desktop browser: Down from the field — the recent chips (empty query) or the results. */
@@ -272,7 +286,11 @@ export function searchScreen(app: App): Screen {
     let target: string | null = null;
     if (isChar(from)) {
       const i = Number(from.slice(1)), r = Math.floor(i / KB_COLS), c = i % KB_COLS, lastRow = Math.floor((KB_CHARS.length - 1) / KB_COLS);
-      if (up) { if (r === 0) { focusNav(); return; } target = `c${i - KB_COLS}`; }
+      if (up) {
+        if (r > 0) target = `c${i - KB_COLS}`;
+        else if (nRecent && !(BROWSER_BUILD && isMobile())) { lastTopCol = c; target = `r${Math.min(lastRecent, nRecent - 1)}`; }
+        else { focusNav(); return; }
+      }
       else if (down) target = r < lastRow ? `c${i + KB_COLS}` : c <= 1 ? "space" : c <= 3 ? "del" : "clear";
       else if (left) target = c === 0 ? null : `c${i - 1}`;
       else { if (c === KB_COLS - 1) { toResults(); return; } target = `c${i + 1}`; }
@@ -281,12 +299,15 @@ export function searchScreen(app: App): Screen {
     else if (from === "clear") { if (!up && !down && !left) { toResults(); return; } target = up ? "c34" : down ? "ime" : "del"; }
     else if (from === "ime") {
       if (!up && !down && !left) { toResults(); return; }
-      target = up ? "clear" : down ? (nRecent ? "r0" : null) : null;
+      target = up ? "clear" : null;
     } else if (isRecent(from)) {
       const i = Number(from.slice(1));
-      if (!up && !down && !left) { toResults(); return; }
-      target = up ? (i === 0 ? "ime" : `r${i - 1}`) : down ? (i < nRecent - 1 ? `r${i + 1}` : null) : null;
-      if (BROWSER_BUILD && isMobile() && target === "ime") { focusNav(); return; }
+      // the chip row above the keys — Left / Right along it, Down into the keys (phones: their
+      // keys are hidden → the results)
+      if (up) { focusNav(); return; }
+      if (down) { if (BROWSER_BUILD && isMobile()) { toResults(); return; } target = `c${lastTopCol}`; }
+      else if (left) target = i > 0 ? `r${i - 1}` : null;
+      else { if (i < nRecent - 1) target = `r${i + 1}`; else { toResults(); return; } }
     }
     if (target) focusKb(target);
   }
@@ -342,6 +363,8 @@ export function searchScreen(app: App): Screen {
     qText.classList.toggle("empty", !q);
     if ((imeActive || full) && input.value !== q) input.value = q; // browser: the field is always shown
     if (BROWSER_BUILD) el.classList.toggle("m-hasq", !!q);
+    // TV: the chips stay (still reachable, the keys never jump) but dim once something is typed
+    recentBox.classList.toggle("dim", !!q);
     if (full) clearBtn.classList.toggle("on", !!q);
   }
 
@@ -378,20 +401,10 @@ export function searchScreen(app: App): Screen {
     if (f) focus.set(f);
   }
 
+  /** A person in the People row: their page (who they are + their titles on every server). */
   function openPerson(p: PersonResult): void {
     commitRecent();
-    person = p;
-    personGroups = null;
-    if (BROWSER_BUILD && isMobile()) el.scrollTop = 0; // the back bar at the top
-    const mine = ++personSeq;
-    refresh();
-    void filmographyAll(sources, p).then((g) => {
-      if (!alive || mine !== personSeq || !person || person.key !== p.key) return;
-      personGroups = g;
-      refresh();
-      // the person's titles arrived: their first row takes focus
-      if (views.length && views[0].row.key.indexOf("p:") === 0) focusRow(0, true);
-    });
+    app.push(personScreen(app, p.refs[0], scale));
   }
 
   function closePerson(): void {
@@ -740,7 +753,8 @@ export function searchScreen(app: App): Screen {
     // desktop browser: a normal search box — the caret is in the field on open
     // (browser: enter() already put the cursor in the field; only if nothing has focus now)
     if (full) { if (!focus.element && document.activeElement !== input) focusField(); }
-    else focusKb("c0");
+    // TV: nothing typed yet with recent searches → the first chip (one OK re-runs it)
+    else focusKb(!q && recent.length ? "r0" : "c0");
   }
 
   let entered = false;
@@ -767,7 +781,7 @@ export function searchScreen(app: App): Screen {
       return true;
     },
     wheel(dx: number, dy: number, target: Element | null) {
-      if (menu || (BROWSER_BUILD && isMobile())) return false; // the menu steps; mobile scrolls natively
+      if (menu || (BROWSER_BUILD && isMobile())) return false; // nothing scrolls under the menu; mobile scrolls natively
       if (target && results.contains(target)) wheelResults(dx, dy, target);
       return true;
     },
@@ -792,7 +806,7 @@ export function searchScreen(app: App): Screen {
         if (a === "down") { focusKb(full ? "field" : lastKb); return true; }
         if (a === "left" || a === "right") { focus.move(a); return true; }
         if (a === "up") return true;
-        if (a === "ok") { const tab = nav.pills.get(f); if (tab === "search") { if (full) focusField(true); else focusKb(); } else if (tab) { leavingForTab = tab === "movies" || tab === "shows"; openTab(app, tab); } return true; }
+        if (a === "ok") { const tab = nav.pills.get(f); if (tab === "search") { if (full) focusField(true); else focusKb(); } else if (tab) { leavingForTab = tab === "movies" || tab === "shows" || tab === "favorites"; openTab(app, tab); } return true; }
         return a !== "back" ? true : person ? (closePerson(), true) : false;
       }
       const k = keyOf.get(f);

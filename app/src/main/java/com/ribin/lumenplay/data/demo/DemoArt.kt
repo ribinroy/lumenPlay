@@ -84,6 +84,7 @@ internal object DemoArt {
     }
 
     fun render(ctx: Context, kind: String, slug: String, reqW: Int, reqH: Int): Bitmap {
+        if (kind == "logo") return logo(ctx, slug, reqW, reqH)
         val (aw, ah) = when (kind) {
             "poster" -> 2f to 3f
             "person" -> 1f to 1f
@@ -276,6 +277,47 @@ internal object DemoArt {
             c.drawText(year, w / 2f, bottom + h * 0.075f, yp)
         }
     }
+
+    /**
+     * A clear logo: the title set on a TRANSPARENT bitmap cropped to the type (so its aspect is
+     * the logo's own), fitted inside [reqW]×[reqH]. Serif titles in the palette's light colour;
+     * sans titles upper case, tracked, with an accent rule under them; [DARK_LOGOS] in the deep
+     * colour (dark logos exist: the drop shadow must keep them readable). Web: demoArt.ts demoLogo.
+     */
+    private fun logo(ctx: Context, slug: String, reqW: Int, reqH: Int): Bitmap {
+        val seed = hash(slug)
+        val pal = PALETTES[seed % PALETTES.size]
+        val title = titleOf(slug).first
+        val serif = seed % 2 == 0
+        val text = if (serif) title else title.uppercase()
+        val boxW = reqW.coerceIn(32, 1920).toFloat()
+        val boxH = reqH.coerceIn(16, 1080).toFloat()
+        val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = if (serif) Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            else ResourcesCompat.getFont(ctx, R.font.manrope_extrabold) ?: Typeface.DEFAULT_BOLD
+            letterSpacing = if (serif) 0f else 0.12f
+            color = if (slug in DARK_LOGOS) pal.deep else pal.light
+        }
+        // type height: the glyphs fill ~80 % of the box (the rule takes the rest under sans titles)
+        val lineK = if (serif) 1.25f else 1.45f
+        var size = boxH / lineK
+        tp.textSize = size
+        val natural = tp.measureText(text)
+        if (natural > boxW) { size *= boxW / natural; tp.textSize = size }
+        val w = tp.measureText(text).toInt().coerceAtLeast(8)
+        val h = (size * lineK).toInt().coerceAtLeast(8)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawText(text, 0f, size * 1.0f, tp)
+        if (!serif) {
+            val rule = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pal.accent; strokeWidth = max(1f, size * 0.08f) }
+            c.drawLine(w * 0.02f, size * 1.25f, w * 0.34f, size * 1.25f, rule)
+        }
+        return bmp
+    }
+
+    /** Demo titles whose logo is dark (deep palette colour) instead of light. */
+    private val DARK_LOGOS = setOf("cobalt-summer")
 
     /** True if the layout split a word across lines (shrink the type instead). */
     private fun brokenWord(l: StaticLayout, text: String): Boolean =

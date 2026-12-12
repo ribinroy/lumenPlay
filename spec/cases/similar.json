@@ -1,0 +1,48 @@
+{
+  "topic": "similar",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/library/Similar.kt",
+  "about": "Details' 'More like this' row (SimilarTitles.build). versions = the open title's copies; perServer = each server's similar answer in its own order. Interleave the servers (round-robin), keep only items of the title's own type (movies for a movie, shows for a show; nothing for an episode), drop every copy of the title (same key, or the same title by TitleIdentity — also on a server where the title wasn't known yet), merge by TitleIdentity and take at most 'limit' (default 20) cards. expect = cards as [primary, other versions…] by ref.",
+  "build": [
+    {"name": "both servers interleaved, the same title once with both versions",
+     "versions": [{"ref": "p-dune", "server": "plex:p", "title": "Dune", "ids": {"imdb": "tt1160419"}}, {"ref": "j-dune", "server": "jellyfin:j", "title": "Dune", "ids": {"imdb": "tt1160419"}}],
+     "perServer": [
+       [{"ref": "p-a", "server": "plex:p", "title": "Arrival", "ids": {"imdb": "tt2543164"}},
+        {"ref": "p-b", "server": "plex:p", "title": "Blade Runner", "ids": {"imdb": "tt0083658"}},
+        {"ref": "p-c", "server": "plex:p", "title": "Contact", "ids": {"imdb": "tt0118884"}}],
+       [{"ref": "j-b", "server": "jellyfin:j", "title": "Blade Runner", "ids": {"tmdb": "78", "imdb": "tt0083658"}},
+        {"ref": "j-d", "server": "jellyfin:j", "title": "Dark City", "ids": {"imdb": "tt0118929"}}]],
+     "expect": [["p-a"], ["j-b", "p-b"], ["j-d"], ["p-c"]]},
+    {"name": "the title itself is dropped on every server, by id and by title + year",
+     "versions": [{"ref": "p-dune", "server": "plex:p", "title": "Dune", "year": 2021, "ids": {"imdb": "tt1160419"}}],
+     "perServer": [
+       [{"ref": "p-dune", "server": "plex:p", "title": "Dune", "year": 2021, "ids": {"imdb": "tt1160419"}},
+        {"ref": "p-a", "server": "plex:p", "title": "Arrival", "ids": {"imdb": "tt2543164"}}],
+       [{"ref": "j-dune", "server": "jellyfin:j", "title": "Dune", "year": 2021, "ids": {"imdb": "tt1160419"}},
+        {"ref": "j-x", "server": "jellyfin:j", "title": "DUNE", "year": 2021},
+        {"ref": "j-old", "server": "jellyfin:j", "title": "Dune", "year": 1984, "ids": {"imdb": "tt0087182"}}]],
+     "expect": [["p-a"], ["j-old"]]},
+    {"name": "a movie gets movies only, capped at the limit", "limit": 2,
+     "versions": [{"ref": "m", "server": "plex:p", "title": "Movie", "ids": {"imdb": "tt0000010"}}],
+     "perServer": [
+       [{"ref": "s", "server": "plex:p", "type": "show", "title": "A Show", "ids": {"imdb": "tt0000011"}},
+        {"ref": "e", "server": "plex:p", "type": "episode", "title": "An Episode"},
+        {"ref": "m1", "server": "plex:p", "title": "One", "ids": {"imdb": "tt0000012"}},
+        {"ref": "m2", "server": "plex:p", "title": "Two", "ids": {"imdb": "tt0000013"}},
+        {"ref": "m3", "server": "plex:p", "title": "Three", "ids": {"imdb": "tt0000014"}}]],
+     "expect": [["m1"], ["m2"]]},
+    {"name": "a show gets shows only",
+     "versions": [{"ref": "sh", "server": "jellyfin:j", "type": "show", "title": "Show", "ids": {"tvdb": "1001"}}],
+     "perServer": [
+       [{"ref": "m1", "server": "jellyfin:j", "title": "One", "ids": {"imdb": "tt0000012"}},
+        {"ref": "s1", "server": "jellyfin:j", "type": "show", "title": "Other Show", "ids": {"tvdb": "1002"}}]],
+     "expect": [["s1"]]},
+    {"name": "an episode has no row",
+     "versions": [{"ref": "ep", "server": "plex:p", "type": "episode", "title": "Pilot"}],
+     "perServer": [[{"ref": "e2", "server": "plex:p", "type": "episode", "title": "Second"}, {"ref": "m1", "server": "plex:p", "title": "One"}]],
+     "expect": []},
+    {"name": "nothing back from any server: no row",
+     "versions": [{"ref": "m", "server": "plex:p", "title": "Movie"}, {"ref": "jm", "server": "jellyfin:j", "title": "Movie"}],
+     "perServer": [[], []],
+     "expect": []}
+  ]
+}

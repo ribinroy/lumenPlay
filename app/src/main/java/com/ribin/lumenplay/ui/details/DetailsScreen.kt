@@ -1,5 +1,11 @@
 package com.ribin.lumenplay.ui.details
 
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.MutatePriority
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import com.ribin.lumenplay.ui.components.LocalFavorites
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import com.ribin.lumenplay.ui.delete.DeleteSheets
 import com.ribin.lumenplay.ui.delete.DeleteState
@@ -8,6 +14,7 @@ import com.ribin.lumenplay.ui.identify.FixMatchSheets
 import com.ribin.lumenplay.ui.identify.rememberFixMatch
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -33,6 +40,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,7 +49,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import com.ribin.lumenplay.core.prefs.CardArt
+import com.ribin.lumenplay.ui.components.cardHeight
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -80,6 +91,10 @@ import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Person
+import com.ribin.lumenplay.core.library.PersonPageBuilder
+import com.ribin.lumenplay.core.library.PersonRef
+import com.ribin.lumenplay.ui.components.SelectKeyState
+import androidx.compose.ui.input.key.onKeyEvent
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.ui.components.ButtonIcon
 import com.ribin.lumenplay.ui.components.Dot
@@ -95,14 +110,17 @@ import com.ribin.lumenplay.ui.components.ReadOnlyHint
 import com.ribin.lumenplay.ui.components.ServerMark
 import com.ribin.lumenplay.ui.components.WatchedBadge
 import com.ribin.lumenplay.ui.components.SkeletonBlock
-import com.ribin.lumenplay.ui.components.SkeletonCardRow
 import com.ribin.lumenplay.ui.components.SkeletonCircle
+import com.ribin.lumenplay.ui.components.SkeletonCardRow
+
 import com.ribin.lumenplay.ui.components.SkeletonFade
 import com.ribin.lumenplay.ui.components.SkeletonLine
 import com.ribin.lumenplay.ui.components.cardScale
 import com.ribin.lumenplay.ui.components.skeletonVisible
 import com.ribin.lumenplay.ui.components.TechChip
+import com.ribin.lumenplay.ui.components.TitleOrLogo
 import com.ribin.lumenplay.ui.components.Txt
+import androidx.compose.ui.platform.LocalDensity
 import com.ribin.lumenplay.ui.components.VersionChip
 import com.ribin.lumenplay.ui.nav.Routes
 import com.ribin.lumenplay.ui.components.CardMenu
@@ -119,6 +137,7 @@ import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
+import com.ribin.lumenplay.ui.theme.LumenTokens
 import com.ribin.lumenplay.ui.theme.Motion
 import com.ribin.lumenplay.ui.components.requestWhenAttached
 import kotlinx.coroutines.delay
@@ -136,7 +155,14 @@ import java.util.Locale
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
+fun DetailsScreen(
+    vm: DetailsViewModel,
+    onPlay: (MediaItem, Long) -> Unit,
+    /** A "More like this" card: that title's Details, on top of this page (Back returns here). */
+    onOpen: (MergedTitle) -> Unit = {},
+    /** A cast / crew tile: that person's page (Back returns here, on the tile). */
+    onOpenPerson: (PersonRef) -> Unit = {},
+) {
     val ui by vm.state.collectAsState()
     val item = ui.item
     // Settings → Theme music: the title's (or its show's) theme, quietly, while this page is up
@@ -152,7 +178,21 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
     var menuFromKey by remember { mutableStateOf<String?>(null) }
     val menuReturn = remember { FocusRequester() }
     var notice by rememberNotice()
+    val favs = LocalFavorites.current
     val onEpisodeLongPress = remember { { e: MediaItem -> menuFromKey = e.key; menuFor = e } }
+    // "More like this": a card opens that title's Details; back here, focus returns to that card
+    // (saved with the page, like its scroll position); hold OK → the grids' card menu
+    var similarReturnKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val similarReturn = remember { FocusRequester() }
+    var similarMenu by remember { mutableStateOf<MergedTitle?>(null) }
+    // Identify… / Delete… picked on a similar card: focus returns to that card, not to "More"
+    var sheetFromCard by remember { mutableStateOf(false) }
+    val onSimilarOpen: (MergedTitle) -> Unit = remember(onOpen) { { t -> similarReturnKey = t.key; onOpen(t) } }
+    // a cast tile opens the person's page; back here, focus returns to that tile
+    var castReturnKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val castReturn = remember { FocusRequester() }
+    val onCastOpen: (Person, PersonRef) -> Unit = remember(onOpenPerson) { { p, ref -> castReturnKey = castKey(p); onOpenPerson(ref) } }
+    val onSimilarLongPress = remember { { t: MergedTitle -> menuFromKey = t.key; similarMenu = t } }
     // "⋯ More" → Identify… · Refresh metadata · Unmatch (on every server that has the title)
     val fix = rememberFixMatch()
     var moreOpen by remember { mutableStateOf(false) }
@@ -194,6 +234,14 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
             Box(Modifier.fillMaxSize().background(ScrimBottom))
         }
 
+        val scroll = rememberScrollState()
+        // Scrolled down to the rows (episodes, cast, more like this): a dark veil fades in over
+        // the backdrop (under the logo) with the scroll, so the art stops fighting the rows' text. Drawn outside
+        // the cached stage and only once scrolled (read in the draw phase: no recomposition).
+        Box(Modifier.fillMaxSize().drawBehind {
+            val a = (scroll.value / VeilRamp.toPx()).coerceIn(0f, 1f)
+            if (a > 0f) drawRect(RowsVeil, alpha = a)
+        })
         HeaderLogo()
 
         // nothing known yet (opened by link, not from a card): the page's skeleton, fading
@@ -204,12 +252,14 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
             return@Box
         }
 
-        val scroll = rememberScrollState()
+        val pageScope = rememberCoroutineScope()
         // The page scrolls only when the focused element would be cut off (Compose's TV
         // default pivots every focus move to 30 % of the height, which scrolled the title
         // under the header on open). Rows inside keep the platform default.
         val rowsSpec = LocalBringIntoViewSpec.current
-        CompositionLocalProvider(LocalBringIntoViewSpec provides OnlyIfNeeded) {
+        val density = LocalDensity.current
+        val onlyIfNeeded = remember(density) { with(density) { onlyIfNeeded(top = 76.dp.toPx(), bottom = 24.dp.toPx()) } }
+        CompositionLocalProvider(LocalBringIntoViewSpec provides onlyIfNeeded) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -232,9 +282,10 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
                 .padding(top = 66.dp, bottom = 24.dp),
         ) { CompositionLocalProvider(LocalBringIntoViewSpec provides rowsSpec) { ProvideSwitch(ui.switchSeq, ui.switchDir) {
             Column(Modifier.padding(start = Grid.EdgeX).widthIn(max = 480.dp)) {
-                SourceLine(ui)
-                TitleBlock(item, Modifier.padding(top = 10.dp))
-                Meta(item, Modifier.padding(top = 12.dp))
+                // no server line above the title (the title / logo gets the room): the servers are
+                // marks at the end of the meta line
+                TitleBlock(item, ui.versions)
+                Meta(item, serverKinds(ui), Modifier.padding(top = 12.dp))
                 if (ui.watchedOn.isNotEmpty()) WatchedOnLine(ui.watchedOn, Modifier.padding(top = 7.dp))
                 item.overview?.trim()?.takeIf { it.isNotEmpty() && !Format.summaryHidden(item, display) }?.let { ov ->
                     Swap(ov, line = 3, Modifier.padding(top = 8.dp)) {
@@ -254,13 +305,18 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
             }
             // a show's buttons wait for its episodes: skeleton pills hold their place
             if (ui.playTarget == null && ui.loading) ButtonsSkeleton(Modifier.padding(start = Grid.EdgeX, top = 19.dp))
-            else Actions(ui, primaryFocus, play, Modifier.padding(start = Grid.EdgeX, top = 19.dp), more = if (moreEntries.isNotEmpty()) ({ moreOpen = true }) else null, moreFocus = moreFocus)
+            // back on the buttons: the page returns to its top (the title in full), not just "far enough"
+            else Actions(ui, primaryFocus, play, Modifier.padding(start = Grid.EdgeX, top = 19.dp)
+                .onFocusChanged { if (it.hasFocus && scroll.value > 0) pageScope.launch { scrollToTop(scroll) } }, more = if (moreEntries.isNotEmpty()) ({ moreOpen = true }) else null, moreFocus = moreFocus,
+                favorite = favs.state(title), onFavorite = { title?.let { t -> favs.toggle(t, favs.state(t) != true) { notice = it } } })
             if (ui.versions.size > 1) Versions(ui, vm, Modifier.padding(start = Grid.EdgeX, top = 20.dp))
             if (ui.episodes.isNotEmpty()) Episodes(ui, play, onEpisodeLongPress, menuFromKey, menuReturn, Modifier.padding(top = 18.dp))
             else if (ui.loading && item.type.hasEpisodes()) EpisodesSkeleton(Modifier.padding(top = 18.dp))
             val cast = item.people.take(16)
-            if (cast.isNotEmpty()) Cast(item, cast, Modifier.padding(top = 16.dp))
+            if (cast.isNotEmpty()) Cast(item, cast, castReturnKey, castReturn, onCastOpen, Modifier.padding(top = 16.dp))
             else if (ui.loading) CastSkeleton(Modifier.padding(top = 16.dp))
+            // loaded after the rest of the page; nothing found → no row at all (no empty header)
+            if (ui.similar.isNotEmpty()) Similar(ui.similar, similarReturnKey, similarReturn, menuFromKey, menuReturn, onSimilarOpen, onSimilarLongPress, Modifier.padding(top = 14.dp))
         } } }
         }
 
@@ -277,10 +333,31 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
                     MenuId.WATCHED, MenuId.UNWATCHED ->
                         vm.setWatched(e, id == MenuId.WATCHED) { notice = CardMenuRules.WRITE_FAILED }
                     MenuId.DELETE -> del.start(e)
-                    MenuId.DETAILS, MenuId.OPEN, MenuId.IDENTIFY, MenuId.REFRESH, MenuId.UNMATCH, MenuId.DELETE_SEASON -> Unit
+                    MenuId.DETAILS, MenuId.OPEN, MenuId.IDENTIFY, MenuId.REFRESH, MenuId.UNMATCH, MenuId.DELETE_SEASON,
+                    MenuId.FAVORITE, MenuId.UNFAVORITE -> Unit
                 }
             }
             CardMenu(remember(e) { MergedTitle(e) }, options, onDismiss = { menuFor = null })
+        }
+
+        // long press on a "More like this" card: the grids' card menu (movies play, shows open)
+        similarMenu?.let { t ->
+            val s = t.primary
+            val canWrite = Routes.serverKey(s.server) in ui.writable
+            val options = menuOptions(CardMenuRules.entries(s, MenuPlace.GRID, canWrite, canFix = fix.canFix(t), canDelete = del.canDelete(t), favorite = favs.state(t))) { id ->
+                similarMenu = null
+                when (id) {
+                    MenuId.RESUME -> play(s, s.resumePositionMs)
+                    MenuId.PLAY, MenuId.START -> play(s, 0L)
+                    MenuId.DETAILS, MenuId.OPEN -> onSimilarOpen(t)
+                    MenuId.WATCHED, MenuId.UNWATCHED ->
+                        vm.setWatched(s, id == MenuId.WATCHED) { notice = CardMenuRules.WRITE_FAILED }
+                    MenuId.IDENTIFY, MenuId.REFRESH, MenuId.UNMATCH -> id.matchAction?.let { sheetFromCard = true; fix.start(it, t) }
+                    MenuId.FAVORITE, MenuId.UNFAVORITE -> favs.toggle(t, id == MenuId.FAVORITE) { notice = it }
+                    MenuId.DELETE, MenuId.DELETE_SEASON -> { sheetFromCard = true; del.start(t) }
+                }
+            }
+            CardMenu(t, options, onDismiss = { similarMenu = null })
         }
 
         if (moreOpen && title != null) {
@@ -299,6 +376,7 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
     }
     BackHandler(enabled = menuFor != null) { menuFor = null }
     BackHandler(enabled = moreOpen) { moreOpen = false }
+    BackHandler(enabled = similarMenu != null) { similarMenu = null }
     // the More menu / Fix Match sheets closed: focus goes back to the More button
     val fixOpen = moreOpen || fix.step != null || del.step != null
     // every copy of this title was deleted: once the result sheet is closed, leave the page
@@ -309,12 +387,15 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
         if (fixOpen) { fixWasOpen = true; return@LaunchedEffect }
         if (!fixWasOpen) return@LaunchedEffect
         fixWasOpen = false
+        // (opened from a similar card's menu: back to that card, if it is still in the row)
+        if (sheetFromCard) { sheetFromCard = false; if (menuReturn.requestWhenAttached()) return@LaunchedEffect }
         moreFocus.requestWhenAttached()
     }
-    // the menu closed: focus goes back to the episode card it was opened on
+    // the menu closed: focus goes back to the episode / similar card it was opened on
     var menuWasOpen by remember { mutableStateOf(false) }
-    LaunchedEffect(menuFor) {
-        if (menuFor != null) { menuWasOpen = true; return@LaunchedEffect }
+    val cardMenuOpen = menuFor != null || similarMenu != null
+    LaunchedEffect(cardMenuOpen) {
+        if (cardMenuOpen) { menuWasOpen = true; return@LaunchedEffect }
         if (!menuWasOpen) return@LaunchedEffect
         menuWasOpen = false
         menuReturn.requestWhenAttached()
@@ -325,6 +406,12 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
     val openedAt = remember { SystemClock.uptimeMillis() }
     LaunchedEffect(item != null, ui.playTarget != null) {
         if (item == null || ui.playTarget == null) return@LaunchedEffect
+        // back from a "More like this" title: its card again (the page and row kept their scroll)
+        val back = similarReturnKey
+        if (back != null && ui.similar.any { it.key == back } && similarReturn.requestWhenAttached(frames = 20)) return@LaunchedEffect
+        // back from a person's page: their tile again
+        val castBack = castReturnKey
+        if (castBack != null && item.people.any { castKey(it) == castBack } && castReturn.requestWhenAttached(frames = 20)) return@LaunchedEffect
         // the user already moved on this page: leave their focus alone
         if (NavInput.lastUserMoveAt > openedAt) return@LaunchedEffect
         primaryFocus.requestWhenAttached(until = { pageHasFocus })
@@ -374,19 +461,19 @@ private fun EpisodesSkeleton(modifier: Modifier) {
     Column(modifier) {
         SkeletonLine(110.dp, 7.dp, 13.dp, Modifier.padding(start = Grid.EdgeX))
         val h = episodeH()
-        SkeletonCardRow(7, h * (16f / 9f), h, 12.dp, Modifier.padding(start = Grid.EdgeX, top = 12.dp, bottom = 10.dp))
+        SkeletonCardRow(7, h * (16f / 9f), h, 18.dp, Modifier.padding(start = Grid.EdgeX, top = 20.dp, bottom = 10.dp))
     }
 }
 
-/** Cast row: label + 46 dp faces with name / role bars (PersonTile: 78 wide, 10 apart). */
+/** Cast row: label + 64 dp round faces with name / role bars (PersonTile: 80 wide, 10 apart). */
 @Composable
 private fun CastSkeleton(modifier: Modifier) {
     Column(modifier) {
         SkeletonLine(90.dp, 7.dp, 13.dp, Modifier.padding(start = Grid.EdgeX))
         Row(Modifier.padding(start = Grid.EdgeX, top = 10.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             repeat(10) {
-                Column(Modifier.width(78.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    SkeletonCircle(46.dp)
+                Column(Modifier.width(80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    SkeletonCircle(FaceSize)
                     SkeletonLine(52.dp, 6.dp, 13.dp, Modifier.padding(top = 6.dp))
                     SkeletonLine(38.dp, 5.dp, 12.dp)
                 }
@@ -395,21 +482,44 @@ private fun CastSkeleton(modifier: Modifier) {
     }
 }
 
-/** Scroll only as far as needed to show the focused element (never "pivot"). */
+/**
+ * Back to the page's top, at a priority the focus's own bring-into-view (which lands right after,
+ * and would stop a plain animateScrollTo short — the title left half under the header) can't
+ * interrupt.
+ */
+private suspend fun scrollToTop(scroll: ScrollState) {
+    scroll.scroll(MutatePriority.PreventUserInput) {
+        var last = scroll.value.toFloat()
+        animate(last, 0f, animationSpec = tween(320, easing = Motion.EaseOut)) { v, _ -> scrollBy(v - last); last = v }
+    }
+}
+
+/**
+ * Scroll only as far as needed to show the focused element (never "pivot"), keeping it [top] below
+ * the page's top (under the header fade) and [bottom] above the screen's edge — scrolled flush, the
+ * last row's text (Cast's roles) sat on the edge and was cut (web details.ts: 152 / 48 px).
+ */
 @OptIn(ExperimentalFoundationApi::class)
-private val OnlyIfNeeded = object : BringIntoViewSpec {
+private fun onlyIfNeeded(top: Float, bottom: Float) = object : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         val end = offset + size
+        val lo = top.coerceAtMost(containerSize / 3f)
+        val hi = containerSize - bottom
         return when {
-            offset >= 0f && end <= containerSize -> 0f
-            offset < 0f || size > containerSize -> offset
-            else -> end - containerSize
+            offset >= lo && end <= hi -> 0f
+            offset < lo || size > hi - lo -> offset - lo
+            else -> end - hi
         }
     }
 }
 
 private val ScrimLeft = Brush.horizontalGradient(
     0f to Color(0xF705070D), 0.32f to Color(0xE005070D), 0.56f to Color(0x6605070D), 0.74f to Color(0x0005070D),
+)
+/** Rows veil (web `.det-scrim-rows`): fully in after 300 dp of scroll. */
+private val VeilRamp = 300.dp
+private val RowsVeil = Brush.verticalGradient(
+    0f to Color(0xB805070D), 0.35f to Color(0xD905070D), 1f to Color(0xF205070D),
 )
 private val ScrimBottom = Brush.verticalGradient(
     0f to Color(0x8C05070D), 0.22f to Color(0x0005070D), 0.5f to Color(0x0005070D), 0.82f to Color(0xEB05070D), 1f to LumenColors.Bg,
@@ -465,21 +575,10 @@ private fun Backdrop(item: MediaItem?, crossfading: MutableState<Boolean>, modif
     }
 }
 
-@Composable
-private fun SourceLine(ui: DetailsUiState) {
-    val item = ui.item ?: return
-    val other = ui.versions.map { it.server }.distinct().firstOrNull { it != item.server }
-    Swap(item.server.kind to other?.kind, line = 0) { (kind, otherKind) -> Row(verticalAlignment = Alignment.CenterVertically) {
-        Txt(kind.label().uppercase(Locale.ROOT), LumenType.Source)
-        otherKind?.let { o ->
-            Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                val st = LumenType.style(10.sp, FontWeight.SemiBold, LumenColors.Muted, letterSpacing = 0.3.sp)
-                Txt("also on", st)
-                ServerMark(o, Modifier.padding(start = 5.dp, end = 5.dp), size = 9.dp)
-                Txt(o.label(), st)
-            }
-        }
-    } }
+/** The servers with this title, the shown copy's first (Details' meta line ends with their marks). */
+private fun serverKinds(ui: DetailsUiState): List<ServerKind> {
+    val item = ui.item ?: return emptyList()
+    return (listOf(item.server.kind) + ui.versions.map { it.server.kind }).distinct()
 }
 
 /**
@@ -488,7 +587,7 @@ private fun SourceLine(ui: DetailsUiState) {
  * size so they never overflow the 480 dp column.
  */
 @Composable
-private fun TitleBlock(item: MediaItem, modifier: Modifier) {
+private fun TitleBlock(item: MediaItem, versions: List<MediaItem>, modifier: Modifier = Modifier) {
     val (main, sub) = when (item.type) {
         MediaType.EPISODE -> (item.seriesTitle ?: item.title) to listOfNotNull(Format.episodeCode(item), item.title).joinToString("  ·  ")
         else -> {
@@ -506,7 +605,14 @@ private fun TitleBlock(item: MediaItem, modifier: Modifier) {
     val shadow = Shadow(Color(0x73000000), Offset(0f, 4f), 30f)
     Column(modifier) {
         // a copy whose server names the title differently swaps it like the other fields
-        Swap(upper, line = 1) { Txt(it, LumenType.style(size, FontWeight.ExtraBold, Color.White, letterSpacing = spacing, shadow = shadow, lineHeight = size * 0.95f), maxLines = 2) }
+        // the title's logo (the shown copy's, else another copy's) replaces the name once loaded;
+        // the name's box keeps the layout (Home's details block does the same)
+        TitleOrLogo(
+            versions = remember(item, versions) { listOf(item) + versions.filter { it !== item } },
+            name = main, maxWidth = 480.dp, lineHeight = with(LocalDensity.current) { size.toDp() },
+        ) {
+            Swap(upper, line = 1) { Txt(it, LumenType.style(size, FontWeight.ExtraBold, Color.White, letterSpacing = spacing, shadow = shadow, lineHeight = size * 0.95f), maxLines = 2) }
+        }
         if (!sub.isNullOrBlank()) {
             // the mock's wide 9 sp tracking suits short subtitles ("PART TWO"); longer ones tighten
             val track = when { sub.length <= 12 -> 9.sp; sub.length <= 24 -> 4.sp; else -> 1.5.sp }
@@ -518,7 +624,7 @@ private fun TitleBlock(item: MediaItem, modifier: Modifier) {
 }
 
 @Composable
-private fun Meta(item: MediaItem, modifier: Modifier) {
+private fun Meta(item: MediaItem, kinds: List<ServerKind>, modifier: Modifier) {
     val parts = buildList {
         item.year?.let { add(it.toString()) }
         Format.runtime(item.durationMs)?.let(::add)
@@ -528,6 +634,13 @@ private fun Meta(item: MediaItem, modifier: Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         // each field animates on its own when a version switch changes it (unchanged ones stay still)
         parts.forEachIndexed { i, p -> if (i > 0) Dot(); Swap(p, line = 2) { Txt(it, LumenType.Meta) } }
+        // · the servers' marks (after the genre: the title keeps the top line's room)
+        if (kinds.isNotEmpty()) Swap(kinds, line = 2) { ks ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (parts.isNotEmpty()) Dot()
+                ks.forEachIndexed { i, k -> ServerMark(k, Modifier.padding(start = if (i > 0) 5.dp else 0.dp), size = 11.dp) }
+            }
+        }
         val chips = Format.chips(item.versions.firstOrNull()).ifEmpty { listOfNotNull(item.versions.firstOrNull()?.resolution) }
         Spacer(Modifier.width(4.dp))
         SwapChips(chips) { c -> TechChip(c, Modifier.padding(start = 6.dp)) }
@@ -560,6 +673,9 @@ private fun Actions(
     /** Opens the Fix Match menu; null = no server lets the user change this title's match. */
     more: (() -> Unit)?,
     moreFocus: FocusRequester,
+    /** The title's ♡ (null = no button: favorites off / not a movie or show). */
+    favorite: Boolean? = null,
+    onFavorite: () -> Unit = {},
 ) {
     val item = ui.item ?: return
     // a Watchlist title none of the user's servers has: nothing to play
@@ -572,22 +688,30 @@ private fun Actions(
             item.type == MediaType.SERIES && target.type == MediaType.EPISODE -> "Play ${Format.episodeCode(target) ?: ""}".trim()
             else -> "Play"
         }
-        LumenButton(playLabel, ButtonIcon.PLAY, Modifier.focusRequester(primaryFocus), sub = if (resumable) Format.timeLeft(target) else null) {
+        // one gap between every button: the primary's focus zoom grows at most 4 dp into it, the
+        // reveal buttons don't zoom (their label slides out and moves the rest along)
+        LumenButton(playLabel, ButtonIcon.PLAY, Modifier.focusRequester(primaryFocus), sub = if (resumable) Format.timeLeft(target) else null, maxGrow = 4.dp) {
             onPlay(target, if (resumable) target.resumePositionMs else 0L)
         }
-        // the focused primary is scaled 1.06 about its left edge: leave it room
-        Spacer(Modifier.width(22.dp))
+        Spacer(Modifier.width(ActionGap))
         if (resumable) {
-            LumenButton("Play from start", ButtonIcon.RESTART) { onPlay(target, 0L) }
-            Spacer(Modifier.width(10.dp))
+            LumenButton("Play from start", ButtonIcon.RESTART, reveal = true) { onPlay(target, 0L) }
+            Spacer(Modifier.width(ActionGap))
         }
         ui.trailerId?.let { tid ->
-            LumenButton("Trailer", ButtonIcon.TRAILER) { onPlay(item.copy(id = tid, type = MediaType.OTHER), 0L) }
-            Spacer(Modifier.width(10.dp))
+            LumenButton("Trailer", ButtonIcon.TRAILER, maxGrow = 4.dp) { onPlay(item.copy(id = tid, type = MediaType.OTHER), 0L) }
+            Spacer(Modifier.width(ActionGap))
         }
-        if (more != null) LumenButton("More", ButtonIcon.MORE, Modifier.focusRequester(moreFocus), onClick = more)
+        if (favorite != null) {
+            LumenButton(if (favorite) "Favorited" else "Favorite", if (favorite) ButtonIcon.HEART_ON else ButtonIcon.HEART, reveal = true, onClick = onFavorite)
+            Spacer(Modifier.width(ActionGap))
+        }
+        if (more != null) LumenButton("More", ButtonIcon.MORE, Modifier.focusRequester(moreFocus), reveal = true, onClick = more)
     }
 }
+
+/** The gap between Details' action buttons (web `.det-actions`: 28 px). */
+private val ActionGap = 14.dp
 
 @Composable
 private fun Versions(ui: DetailsUiState, vm: DetailsViewModel, modifier: Modifier) {
@@ -635,8 +759,9 @@ private fun Episodes(
                 .focusProperties { enter = { if (current != null && ui.episodes.any { it.key == current.key }) currentReq else FocusRequester.Default } }
                 .focusGroup(),
             state = listState,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(start = Grid.EdgeX, end = Grid.EdgeX, top = 12.dp, bottom = 10.dp),
+            // roomier than the other rows: a focused card scales up 1.1× and the 12 dp felt cramped
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            contentPadding = PaddingValues(start = Grid.EdgeX, end = Grid.EdgeX, top = 20.dp, bottom = 10.dp),
         ) {
             items(ui.episodes, key = { it.key }) { e ->
                 PosterCard(
@@ -657,7 +782,15 @@ private fun Episodes(
 }
 
 @Composable
-private fun Cast(item: MediaItem, people: List<Person>, modifier: Modifier) {
+private fun Cast(
+    item: MediaItem,
+    people: List<Person>,
+    /** The tile opened last (back on this page: focus returns to it) and its requester. */
+    returnKey: String?,
+    returnReq: FocusRequester,
+    onOpen: (Person, PersonRef) -> Unit,
+    modifier: Modifier,
+) {
     Column(modifier) {
         SectionLabel("Cast & Crew")
         LazyRow(
@@ -665,14 +798,68 @@ private fun Cast(item: MediaItem, people: List<Person>, modifier: Modifier) {
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(start = Grid.EdgeX, end = Grid.EdgeX, top = 10.dp, bottom = 6.dp),
         ) {
-            items(people, key = { "${it.name}|${it.role}|${it.kind}" }) { p -> PersonTile(item, p) }
+            items(people, key = ::castKey) { p ->
+                // a person the server gave an id: OK opens their page
+                val ref = remember(p) { PersonPageBuilder.ref(p, item.server) }
+                PersonTile(
+                    item, p,
+                    if (castKey(p) == returnKey) Modifier.focusRequester(returnReq) else Modifier,
+                    onOpen = ref?.let { r -> { onOpen(p, r) } },
+                )
+            }
         }
     }
 }
 
-/** Mock `.p`: 46 dp face, name + role; focus zooms the face 1.1× with the white rim. */
+/**
+ * "More like this": the servers' similar titles as Home's poster cards (portrait, or landscape
+ * with Settings → Display → Card artwork), merged across servers (stacked source marks). OK
+ * opens the title's Details; hold OK opens the card menu.
+ */
 @Composable
-private fun PersonTile(item: MediaItem, p: Person) {
+private fun Similar(
+    titles: List<MergedTitle>,
+    /** The card opened last (back on this page: focus returns to it) and its requester. */
+    returnKey: String?,
+    returnReq: FocusRequester,
+    /** The card the menu was opened on, and the requester that brings focus back to it. */
+    menuFromKey: String?,
+    menuReturn: FocusRequester,
+    onOpen: (MergedTitle) -> Unit,
+    onLongPress: (MergedTitle) -> Unit,
+    modifier: Modifier,
+) {
+    val style = if (LocalAppSettings.current.display.cardArt == CardArt.LANDSCAPE) CardStyle.LANDSCAPE else CardStyle.PORTRAIT
+    val h = cardHeight(style, cardScale())
+    Column(modifier) {
+        SectionLabel("More like this")
+        LazyRow(
+            Modifier.fillMaxWidth().focusGroup(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            // room above / below for the focused card's 1.1× zoom
+            contentPadding = PaddingValues(start = Grid.EdgeX, end = Grid.EdgeX, top = 14.dp, bottom = 16.dp),
+        ) {
+            items(titles, key = { it.key }) { t ->
+                PosterCard(
+                    item = t.primary, style = style, height = h,
+                    alsoOn = t.alsoOnKinds, watchedOn = t.watchedOn,
+                    modifier = (if (t.key == returnKey) Modifier.focusRequester(returnReq) else Modifier)
+                        .then(if (t.key == menuFromKey) Modifier.focusRequester(menuReturn) else Modifier),
+                    onClick = { onOpen(t) },
+                    onLongPress = { onLongPress(t) },
+                )
+            }
+        }
+    }
+}
+
+/** A cast face: a circle (web `.face`: 128 px). */
+private val FaceSize = 64.dp
+
+/** Cast tile: 64 dp round face, name + role; focus zooms the face 1.1× with the white rim. */
+@Composable
+private fun PersonTile(item: MediaItem, p: Person, modifier: Modifier = Modifier, onOpen: (() -> Unit)? = null) {
+    val keys = remember { SelectKeyState() }
     val ctx = LocalContext.current
     val resolver = LocalArtwork.current
     val sound = LocalNavSound.current
@@ -680,24 +867,30 @@ private fun PersonTile(item: MediaItem, p: Person) {
     val zoom by animateFloatAsState(if (focused) 1.1f else 1f, Motion.springFocus(), label = "face")
     val rim by animateFloatAsState(if (focused) 1f else 0f, tween(Motion.T_FAST), label = "faceRim")
     val request = remember(p) {
-        resolver.public(ctx, p.photoUrl, 120) ?: p.photo?.let { resolver.coil(ctx, item.server, it, 120, 120) }
+        resolver.public(ctx, p.photoUrl, 160) ?: p.photo?.let { resolver.coil(ctx, item.server, it, 160, 160) }
     }
+    val shape = CircleShape
     Column(
-        Modifier.width(78.dp).onFocusChanged { val f = it.isFocused; if (f && !focused) sound.play(); focused = f }.focusable(),
+        modifier.width(80.dp).onFocusChanged { val f = it.isFocused; if (f && !focused) sound.play(); focused = f }
+            .then(if (onOpen != null) Modifier.onKeyEvent { keys.handle(it.nativeKeyEvent, onOpen) } else Modifier)
+            .focusable(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            Modifier.size(46.dp).graphicsLayer { scaleX = zoom; scaleY = zoom }.clip(CircleShape)
+            Modifier.size(FaceSize).graphicsLayer { scaleX = zoom; scaleY = zoom }.clip(shape)
                 .background(Brush.linearGradient(listOf(Color(0xFF2A3348), Color(0xFF161B26)))),
             contentAlignment = Alignment.Center,
         ) {
-            Txt(p.name.take(1).uppercase(Locale.getDefault()), LumenType.style(16.sp, FontWeight.ExtraBold, Color(0x99FFFFFF)))
+            Txt(p.name.take(1).uppercase(Locale.getDefault()), LumenType.style(20.sp, FontWeight.ExtraBold, Color(0x99FFFFFF)))
             if (request != null) AsyncImage(request, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
-            Box(Modifier.matchParentSize().border(1.dp, LumenColors.Border, CircleShape))
-            if (rim > 0.001f) Box(Modifier.matchParentSize().graphicsLayer { alpha = rim }.border(1.5.dp, LumenColors.Rim, CircleShape))
+            Box(Modifier.matchParentSize().border(1.dp, LumenColors.Border, shape))
+            if (rim > 0.001f) Box(Modifier.matchParentSize().graphicsLayer { alpha = rim }.border(1.5.dp, LumenColors.Rim, shape))
         }
         Txt(p.name, LumenType.style(9.5.sp, FontWeight.Bold, Color.White, ).copy(textAlign = TextAlign.Center), Modifier.padding(top = 6.dp).fillMaxWidth())
         p.role?.let { Txt(it, LumenType.style(8.5.sp, FontWeight.Medium, LumenColors.Muted2).copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth()) }
     }
     Spacer(Modifier.height(0.dp))
 }
+
+/** A cast / crew entry's key in the row (and for focus return). */
+private fun castKey(p: Person): String = "${p.name}|${p.role}|${p.kind}"

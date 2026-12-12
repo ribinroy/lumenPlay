@@ -41,7 +41,8 @@ export function optionalFor(kinds: ServerKind[]): string[] {
   const out: string[] = [];
   if (kinds.length) out.push(K.COLLECTIONS);
   if (kinds.indexOf("plex") >= 0) out.push(K.WATCHLIST);
-  if (kinds.some((k) => k !== "plex")) out.push(K.FAVOURITES);
+  // every server: Jellyfin / Emby favorites, Plex's Watchlist titles in the library
+  if (kinds.length) out.push(K.FAVOURITES);
   return out;
 }
 
@@ -141,7 +142,11 @@ export function addRow(rows: RowSetting[], key: string): RowSetting[] {
 /** How Settings lists a row (SettingsViewModel.publishRows): title, source line, its servers' marks, card shape. */
 export interface RowInfo { title: string; source: string; marks: ServerKind[]; landscape: boolean }
 
-export function rowInfo(key: string, kinds: ServerKind[], libraries: Library[] = []): RowInfo {
+/**
+ * [favoritesOff]: servers whose "Use favorites" is off (Settings → Servers): the Favorites row lists
+ * only the servers it reads (all of them when none has it on), as Android's SettingsViewModel.
+ */
+export function rowInfo(key: string, kinds: ServerKind[], libraries: Library[] = [], favoritesOff: ServerKind[] = []): RowInfo {
   const both = kinds.length > 2 ? "All servers" : kinds.length === 2 ? "Both servers" : kinds.length ? KIND_LABEL[kinds[0]] : "Your servers";
   const info = (title: string, source: string, marks: ServerKind[], landscape = false): RowInfo => ({ title, source, marks, landscape });
   switch (key) {
@@ -153,9 +158,10 @@ export function rowInfo(key: string, kinds: ServerKind[], libraries: Library[] =
     case K.COLLECTIONS: return info("Collections", kinds.length > 1 ? "Collections · box sets" : "Collections", kinds);
     case K.WATCHLIST: return info("Watchlist", "Plex Watchlist", ["plex"]);
     case K.FAVOURITES: {
-      const fav = kinds.filter((k) => k !== "plex");
-      const list: ServerKind[] = fav.length ? fav : ["jellyfin"];
-      return info("Favourites", list.map((k) => KIND_LABEL[k]).join(" + ") + " favourites", list);
+      // the servers whose "Use favorites" is on (Plex: its Watchlist)
+      const on = kinds.filter((k) => favoritesOff.indexOf(k) < 0);
+      const fav = on.length ? on : kinds;
+      return info("Favorites", fav.length ? fav.map((k) => KIND_LABEL[k]).join(" + ") + " favorites" : "Your servers", fav);
     }
   }
   const g = genreName(key);

@@ -16,7 +16,7 @@ export interface EngineEvents {
   onEnded(): void;
   /** [beforeStart] = the stream never played (the player then tries the HLS fallback). */
   onError(beforeStart: boolean): void;
-  /** Browser build: the shown subtitle text changed (cues drawn by the app, see activeCueText). */
+  /** The shown subtitle text changed (HTML5: the app draws the cues, see activeCueText). */
   onCues?(): void;
 }
 
@@ -42,9 +42,10 @@ export interface Engine {
    */
   addSubtitle?(vtt: string, label: string, lang: string): string | null;
   /**
-   * Browser build: the selected subtitle track's current text. The browser doesn't draw it
-   * (track mode "hidden"); the player draws it in its own cue layer, which moves above the
-   * controls while they're up (as on Android). Undefined elsewhere: the TV draws ::cue itself.
+   * HTML5 <video> (browser, LG / Tizen web engine): the selected subtitle track's current text.
+   * The browser doesn't draw it (track mode "hidden"); the player draws it in its own cue layer,
+   * styled like Android's and moved above the controls while they're up. Undefined for AVPlay
+   * (the player draws those cues from the text it loads itself).
    */
   activeCueText?(): string;
   /** The app went to the background: give the TV's decoder back (Samsung AVPlay); [restore] takes it again. */
@@ -53,7 +54,12 @@ export interface Engine {
   destroy(): void;
 }
 
-export interface Track { id: string; label: string; tag?: string; selected: boolean; /** Language tag, when the pipeline gives one (Settings language preferences). */ lang?: string }
+export interface Track {
+  id: string; label: string; tag?: string; selected: boolean;
+  /** Language tag, when the pipeline gives one (Settings language preferences). */ lang?: string;
+  /** Subtitle flags, when known (the server's stream list): the initial pick reads them. */
+  isDefault?: boolean; isForced?: boolean; isHearingImpaired?: boolean; isImage?: boolean;
+}
 
 type VideoWithTracks = HTMLVideoElement & { audioTracks?: { length: number; [i: number]: { id: string; label: string; language: string; enabled: boolean } } };
 
@@ -83,22 +89,7 @@ function guarded(ev: EngineEvents): { ev: EngineEvents; kill(): void; dead(): bo
   return { ev: g, kill: () => { dead = true; }, dead: () => dead };
 }
 
-/** Subtitles → Position as a WebVTT cue line (% from the top): bottom = the cue's own; raised / top as on Android. */
-export function cueLineFor(position: string): number | null {
-  return position === "raised" ? 80 : position === "top" ? 6 : null;
-}
-
-/** Moves the TV-drawn cues of [t] to [line] % (snapToLines off); null leaves them where the file put them. */
-function placeCues(t: TextTrack, line: number | null): void {
-  if (line === null || !t.activeCues) return;
-  for (let i = 0; i < t.activeCues.length; i++) {
-    const c = t.activeCues[i] as TextTrackCue & { snapToLines?: boolean; line?: number | string };
-    if (c.line === line) continue;
-    try { c.snapToLines = false; c.line = line; } catch { /* not a VTTCue */ }
-  }
-}
-
-export function html5Engine(events: EngineEvents, poster?: string, cueLine: number | null = null): Engine {
+export function html5Engine(events: EngineEvents, poster?: string): Engine {
   const { ev, kill } = guarded(events);
   const v = document.createElement("video");
   v.className = "video";
@@ -143,7 +134,7 @@ export function html5Engine(events: EngineEvents, poster?: string, cueLine: numb
       } else {
         for (let i = 0; i < v.textTracks.length; i++) {
           const t = v.textTracks[i];
-          if (t.kind === "subtitles" || t.kind === "captions") out.push({ id: String(i), label: t.label || languageName(t.language), selected: t.mode === "showing" || (BROWSER_BUILD && t.mode === "hidden"), lang: t.language || undefined });
+          if (t.kind === "subtitles" || t.kind === "captions") out.push({ id: String(i), label: t.label || languageName(t.language), selected: t.mode === "showing" || t.mode === "hidden", lang: t.language || undefined });
         }
       }
       return out;
@@ -154,14 +145,14 @@ export function html5Engine(events: EngineEvents, poster?: string, cueLine: numb
         if (at) for (let i = 0; i < at.length; i++) at[i].enabled = String(i) === id;
       } else for (let i = 0; i < v.textTracks.length; i++) {
         const t = v.textTracks[i];
-        // browser: "hidden" = cues load and fire cuechange, but the app draws them (activeCueText)
-        t.mode = String(i) === id ? (BROWSER_BUILD ? "hidden" : "showing") : "disabled";
-        if (BROWSER_BUILD) t.oncuechange = String(i) === id ? () => ev.onCues?.() : null;
-        else if (cueLine !== null) t.oncuechange = String(i) === id ? () => placeCues(t, cueLine) : null;
+        // "hidden" = cues load and fire cuechange, but the app draws them (activeCueText): the
+        // same look as Android on every build, and they rise above the controls (a TV-drawn ::cue can't)
+        t.mode = String(i) === id ? "hidden" : "disabled";
+        t.oncuechange = String(i) === id ? () => ev.onCues?.() : null;
       }
-      if (BROWSER_BUILD) ev.onCues?.();
+      ev.onCues?.();
     },
-    activeCueText: BROWSER_BUILD ? () => {
+    activeCueText() {
       for (let i = 0; i < v.textTracks.length; i++) {
         const t = v.textTracks[i];
         if (t.mode !== "hidden" || !t.activeCues) continue;
@@ -173,7 +164,7 @@ export function html5Engine(events: EngineEvents, poster?: string, cueLine: numb
         return out.join("\n");
       }
       return "";
-    } : undefined,
+    },
     addSubtitle(vtt, label, lang) {
       try {
         const t = document.createElement("track");

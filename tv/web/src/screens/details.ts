@@ -8,30 +8,38 @@
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { titleRoute } from "../routes";
-import { artUrl, demoEpisodes } from "../demo";
+import { artUrl, demoEpisodes, demoSimilar } from "../demo";
+import { loadSimilar, similarSupported, type SimilarSource } from "../similar";
 import { isMobile } from "../mobile/kit";
 import { chipsOf, formatSize, KIND_LABEL, progress, versionTitle, type MediaItem, type Person } from "../model";
 import type { Action } from "../platform";
 import { headerLogo, headerStatus } from "../ui/chrome";
 import { clear, h, serverGlyph, revealArt } from "../ui/dom";
+import { titleOrLogo } from "../ui/titleLogo";
 import { openCardMenu, openMatchMenu, type CardMenu } from "../ui/cardMenu";
 import { canMatchTitle, primeMatchCaps, reloadTitle } from "../identify";
-import { isGone } from "../deletePlan";
+import { isGone, withoutDeleted } from "../deletePlan";
 import { canDeleteTitle, primeDeleteCaps, seasonItem } from "../mediaDelete";
 import { Focus, showFocused } from "../ui/focus";
 import { holdOk } from "../ui/hold";
 import { scrolledBy } from "../ui/pointer";
 import { contentWidth, horizontal, wheelMove } from "../ui/wheel";
 import { optionSheet, type OptionSheet } from "../ui/optionSheet";
-import { runtime, timeLeft, watchedBadge } from "./home";
+import { card, runtime, timeLeft, watchedBadge } from "./home";
 import { cardLook, spoilerArt, summaryHidden } from "../prefs";
 import { inLibrary, NOT_IN_LIBRARY } from "../library";
 import { playerScreen } from "./player";
 import { pickVersion, serverChoiceKey, versionTitleKey } from "../policies";
 import { rememberedVersion, rememberVersion } from "../versionChoices";
+import { canFavorite, isFavorite, onFavorites } from "../favoritesStore";
+import { heartSvg, toggleFromUi } from "../ui/favoriteUi";
+import { personRef } from "../person";
+import { personScreen } from "./person";
 
 const EDGE = 96;
 const EPISODE_H = 160; // 80 dp at card size L
+const PORT_H = 250;    // "More like this": Home's poster card (125 dp) …
+const LAND_H = 228;    // … or its landscape card (114 dp) with Display → Card artwork
 
 export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen {
   const versions = title.versions && title.versions.length > 1 ? title.versions : [title];
@@ -45,14 +53,21 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
 
   const backdrop = h("div", { class: "det-backdrop" });
   const column = h("div", { class: "det-column" });
+  // scrolled down to the rows: a dark veil fades in with the scroll (Android's RowsVeil)
+  const rowsVeil = h("div", { class: "det-scrim-rows" });
+  function veil(y: number): void { rowsVeil.style.opacity = String(Math.min(1, y / 600)); }
   const page = h("div", { class: "det-page" }, column);
   const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
-  const el = h("div", { class: "screen details-screen" }, backdrop, h("div", { class: "det-scrim-left" }), h("div", { class: "det-scrim-bottom" }),
+  const el = h("div", { class: "screen details-screen" }, backdrop, h("div", { class: "det-scrim-left" }), h("div", { class: "det-scrim-bottom" }), rowsVeil,
     page, headerLogo(), status.el);
   const focus = new Focus(el, (f) => onFocus(f));
   const handlers = new Map<HTMLElement, () => void>();
   /** Episode cards → their episode (hold OK opens the card menu on them). */
   const epOf = new Map<HTMLElement, MediaItem>();
+  /** "More like this" (movies / shows): every server's similar titles, merged; loaded after the page. */
+  let similar: MediaItem[] = [];
+  /** Similar cards → their title (OK opens its Details, hold OK the card menu). */
+  const simOf = new Map<HTMLElement, MediaItem>();
   let scrollY = 0;
   let moved = false;
   // mobile mode (browser build): the page scrolls natively; a show's seasons get a picker
@@ -86,7 +101,9 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
     let y = scrollY;
     if (bottom - y > view) y = bottom - view;
     if (top - y < 152) y = Math.max(0, top - 152);
-    if (y !== scrollY) { scrollY = y; page.style.transform = `translate3d(0, ${-y}px, 0)`; page.classList.toggle("scrolled", y > 0); }
+    // back on the buttons: the page returns to its top (the title in full), as on Android
+    if (f.getAttribute("data-row") === "actions") y = 0;
+    if (y !== scrollY) { scrollY = y; page.style.transform = `translate3d(0, ${-y}px, 0)`; page.classList.toggle("scrolled", y > 0); veil(y); }
     // a carousel row scrolls just enough to show its focused card
     const track = f.parentElement;
     if (track && track.classList.contains("det-track")) {
@@ -115,7 +132,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
     const y = scrolledBy(scrollY, dy, column.offsetHeight - 1080);
     if (y === scrollY) return;
     scrollY = y;
-    page.classList.toggle("scrolled", y > 0);
+    page.classList.toggle("scrolled", y > 0); veil(y);
     wheelMove(page, `translate3d(0, ${-y}px, 0)`);
   }
   function offsetIn(p: HTMLElement | null): number {
@@ -127,15 +144,14 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
   function render(keepRole?: string | null): void {
     handlers.clear();
     epOf.clear();
+    simOf.clear();
     clear(column);
     const text = h("div", { class: "det-text" });
-    // source line
-    const other = versions.map((v) => v.kind).filter((k) => k !== item.kind)[0];
-    const src = h("div", { class: "det-source" }, h("span", { class: "src", text: KIND_LABEL[item.kind].toUpperCase() }));
-    if (other) src.appendChild(h("span", { class: "det-also" }, "also on", serverGlyph(other, "det-also-mark"), KIND_LABEL[other]));
-    text.appendChild(src);
-    text.appendChild(titleBlock(item));
-    text.appendChild(meta(item));
+    // no server line above the title (the title / logo gets the room): the meta line ends with the
+    // marks of the servers that have it, the shown copy's first (Android DetailsScreen Meta)
+    const kinds = [item.kind].concat(versions.map((v) => v.kind)).filter((k, i, all) => all.indexOf(k) === i);
+    text.appendChild(titleBlock(item, [item].concat(versions.filter((v) => v !== item))));
+    text.appendChild(meta(item, kinds));
     const ov = summaryHidden(item) ? "" : (item.overview ?? "").trim(); // Display → Hide unwatched episode summaries
     if (ov) {
       const o = h("div", { class: "det-overview", text: ov });
@@ -154,6 +170,8 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
     if (versions.length > 1) column.appendChild(versionPicker());
     if (episodes.length) column.appendChild(episodeRow());
     if (item.people && item.people.length) column.appendChild(castRow(item.people.slice(0, 16)));
+    // nothing found (or not loaded yet) → no row at all, no empty header
+    if (similar.length) column.appendChild(similarRow());
     const again = keepRole ? (column.querySelector(`[data-role="${keepRole}"]`) as HTMLElement | null) : null;
     focus.set(again ?? (column.querySelector(".det-actions [data-row]") as HTMLElement | null) ?? (column.querySelector("[data-row]") as HTMLElement | null));
   }
@@ -167,20 +185,46 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
       return row;
     }
     const target = playTarget;
-    if (!target) { row.appendChild(h("div", { class: "det-skel-btn" })); addMore(row); return row; }
+    if (!target) { row.appendChild(h("div", { class: "det-skel-btn" })); addFavorite(row); addMore(row); return row; }
     const resumable = (target.positionMs ?? 0) > 0 && !target.played;
     const label = resumable ? "Resume" : item.type === "show" && target.type === "episode" ? `Play ${episodeCode(target)}`.trim() : "Play";
     const primary = button(label, PLAY_ICON, resumable ? timeLeft(target) : null, "play");
     handlers.set(primary, () => play(target, resumable ? target.positionMs ?? 0 : 0));
     row.appendChild(primary);
     if (resumable) {
-      const fromStart = button("Play from start", RESTART_ICON, null, "start");
+      const fromStart = revealButton("Play from start", RESTART_ICON, "start");
       handlers.set(fromStart, () => play(target, 0));
       row.appendChild(fromStart);
     }
+    addFavorite(row);
     addMore(row);
     return row;
   }
+
+  // ── ♡ Favorite: movies / shows in the library while favorites are on (favoritesStore.ts) ──
+  function addFavorite(row: HTMLElement): void {
+    const t = merged();
+    if (!canFavorite(app, t)) return;
+    const on = isFavorite(t);
+    const b = revealButton(favLabel(on), heartSvg(on), "favorite");
+    b.classList.add("det-fav");
+    if (on) b.classList.add("on");
+    handlers.set(b, () => { void toggleFromUi(app, t, el); });
+    row.appendChild(b);
+  }
+  // the book changed (this button, a menu, a load): the button follows
+  const offFav = onFavorites(() => {
+    if (!alive) return;
+    const b = column.querySelector('[data-role="favorite"]') as HTMLElement | null;
+    const on = isFavorite(merged());
+    if (!b || b.classList.contains("on") === on) return;
+    b.classList.toggle("on", on);
+    const icon = b.querySelector(".btn-icon");
+    if (icon) icon.innerHTML = heartSvg(on);
+    b.setAttribute("aria-label", favLabel(on));
+    const label = b.querySelector(".btn-label");
+    if (label) label.textContent = favLabel(on);
+  });
 
   // ── "⋯ More": Identify… · Refresh metadata · Unmatch (movies and shows the user may change) ──
   /** The title with every copy: the match actions run on each server that has it. */
@@ -200,7 +244,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
   }
   function addMore(row: HTMLElement): void {
     if (!canMatchTitle(app, merged()) && !deletes().length) return;
-    const more = button("More", MORE_ICON, null, "more");
+    const more = revealButton("More", MORE_ICON, "more");
     more.classList.add("det-more");
     handlers.set(more, () => openMore());
     row.appendChild(more);
@@ -303,13 +347,51 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
 
   function castRow(people: Person[]): HTMLElement {
     const track = h("div", { class: "det-track det-cast-track", "data-x": "0" });
-    people.forEach((p) => {
+    people.forEach((p, i) => {
       const face = h("div", { class: "face" }, h("span", { text: p.name.charAt(0).toUpperCase() }));
       const src = artUrl(p.photo, 240, 240);
       if (src) { const img = new Image(); img.onload = () => { face.style.backgroundImage = `url("${src}")`; face.classList.add("photo"); }; img.src = src; }
-      track.appendChild(h("div", { class: "person", "data-row": "cast" }, face, h("b", { text: p.name }), p.role ? h("small", { text: p.role }) : null));
+      const tile = h("div", { class: "person", "data-row": "cast", "data-role": `cast${i}` }, face, h("b", { text: p.name }), p.role ? h("small", { text: p.role }) : null);
+      // a person the server gave an id: OK opens their page (Back returns to this tile)
+      const ref = personRef(p, item);
+      if (ref) handlers.set(tile, () => app.push(personScreen(app, ref, cardScale)));
+      track.appendChild(tile);
     });
     return h("div", { class: "det-cast" }, h("div", { class: "det-section", text: "CAST & CREW" }), h("div", { class: "det-track-wrap" }, track));
+  }
+
+  // ── "More like this" (DetailsScreen.Similar): Home's poster cards, merged across servers ──
+  function similarRow(): HTMLElement {
+    const land = cardLook().landscape;
+    const cardH = (land ? LAND_H : PORT_H) * cardScale;
+    const w = Math.round(cardH * (land ? 16 / 9 : 2 / 3) * 10) / 10;
+    const shown = Math.round((cardH - 4) * 10) / 10;
+    const track = h("div", { class: `det-track det-similar-track${land ? " land" : ""}`, "data-x": "0" });
+    similar.forEach((t) => {
+      const c = card(t, "similar", land, w, shown, -1);
+      c.setAttribute("data-role", `sim:${t.key}`);
+      handlers.set(c, () => openSimilar(t));
+      simOf.set(c, t);
+      track.appendChild(c);
+    });
+    return h("div", { class: "det-similar" }, h("div", { class: "det-section", text: "MORE LIKE THIS" }), h("div", { class: "det-track-wrap" }, track));
+  }
+
+  /** A similar title's Details on top of this page; Back returns here with focus on its card. */
+  function openSimilar(t: MediaItem): void {
+    app.push(detailsScreen(app, t, cardScale));
+  }
+
+  /** Every server that has this title, asked once the rest of the page is in (GETs; failures = none). */
+  async function loadSimilarRow(): Promise<void> {
+    if (!similarSupported(item.type) || !inLibrary(item)) return;
+    const sources: SimilarSource[] = app.demo
+      ? (["plex", "jellyfin"] as const).map((kind) => ({ kind, similar: (it: MediaItem, n: number) => Promise.resolve(demoSimilar(it, n)) }))
+      : app.apis();
+    const found = await loadSimilar(versions, sources);
+    if (!alive || !found.length) return;
+    similar = found;
+    render(moved && focus.element ? focus.element.getAttribute("data-role") : null);
   }
 
   function select(i: number): void {
@@ -323,6 +405,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
     setBackdrop(item);
     render(`v${i}`);
     if (item.type === "show") void loadEpisodes();
+    app.topChanged(); // theme music: another server's copy
   }
 
   async function loadEpisodes(): Promise<void> {
@@ -373,6 +456,8 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
   // ── card long-press menu on the episode cards (hold OK >= 450 ms / Magic Remote long click) ──
   let menu: CardMenu | null = null;
   function openMenu(c: HTMLElement): boolean {
+    const s = simOf.get(c);
+    if (s) return openSimilarMenu(c, s);
     const e = epOf.get(c);
     if (!e || menu) return false;
     menu = openCardMenu({
@@ -389,11 +474,33 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
     });
     return true;
   }
+  /** A "More like this" card: the grids' menu (movies play, every title opens its Details). */
+  function openSimilarMenu(c: HTMLElement, t: MediaItem): boolean {
+    if (menu) return false;
+    menu = openCardMenu({
+      app, host: el, item: t, place: "grid", card: c,
+      play: (target, startMs) => play(target, startMs),
+      details: () => openSimilar(t),
+      changed: (updated) => {
+        if (!alive) return;
+        similar = similar.map((x) => (x.key === updated.key ? { ...updated, versions: x.versions, alsoOn: x.alsoOn } : x));
+        render(c.getAttribute("data-role"));
+      },
+      matched: () => { if (alive) void loadSimilarRow(); },
+      deleted: (gone) => {
+        if (!alive) return;
+        similar = withoutDeleted(gone, similar);
+        render(similar.length ? c.getAttribute("data-role") : null);
+      },
+      closed: () => { menu = null; },
+    });
+    return true;
+  }
 
   setBackdrop(item);
   render();
-  void loadDetails();
-  void loadEpisodes();
+  // "More like this" last, once the page's own data is in: it never slows the page down
+  void Promise.all([loadDetails(), loadEpisodes()]).then(() => { if (alive) return loadSimilarRow(); });
   // may this user change matches? (once per session) — the More button appears when a server says yes
   void primeMatchCaps(app).then(() => {
     if (alive && !column.querySelector('[data-role="more"]') && canMatchTitle(app, merged())) render(focus.element ? focus.element.getAttribute("data-role") : null);
@@ -410,6 +517,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
       if (!focus.element) render();
     },
     longPress: (c: HTMLElement) => openMenu(c),
+    themeItem: () => item, // Settings → Theme music (src/themeMusic.ts)
     action(a: Action, repeat: boolean) {
       if (BROWSER_BUILD && sheet) return sheet.action(a);
       if (menu) return menu.action(a, repeat);
@@ -418,18 +526,20 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
         const f = focus.element;
         if (!f) return true;
         // an episode card: OK plays on key-up, held >= 450 ms opens the card menu
-        if (a === "ok" && epOf.has(f)) { holdOk.press(() => { if (focus.element === f && !menu) handlers.get(f)?.(); }, () => { openMenu(f); }, repeat); return true; }
+        // (a "More like this" card: OK opens its Details, held opens the card menu)
+        if (a === "ok" && (epOf.has(f) || simOf.has(f))) { holdOk.press(() => { if (focus.element === f && !menu) handlers.get(f)?.(); }, () => { openMenu(f); }, repeat); return true; }
         handlers.get(f)?.();
         return true;
       }
       return false;
     },
     wheel(dx: number, dy: number, target: Element | null) {
-      if (sheet || menu || (BROWSER_BUILD && isMobile())) return false; // a sheet / menu steps; mobile scrolls natively
+      if (sheet || menu || (BROWSER_BUILD && isMobile())) return false; // a sheet scrolls natively, a menu not at all; mobile scrolls natively
       wheel(dx, dy, target);
       return true;
     },
-    destroy() { alive = false; holdOk.cancel(); status.destroy(); },
+    destroy() { alive = false;
+      offFav(); holdOk.cancel(); status.destroy(); },
   };
   if (BROWSER_OR_TEST) routed.route = titleRoute(title) ?? undefined;
   return routed;
@@ -456,20 +566,33 @@ function button(text: string, icon: string, sub: string | null, role: string): H
     sub ? h("span", { class: "btn-sub", text: `· ${sub}` }) : null);
 }
 
+/**
+ * Icon only (a 76 px square) until focused / hovered, then [label] slides out to the icon's right
+ * (Play from start · ♡ · ⋯; Android LumenButton reveal = true). [label] is also its accessible name.
+ */
+function revealButton(label: string, icon: string, role: string): HTMLElement {
+  return h("div", { class: "lumen-btn reveal", "data-row": "actions", "data-role": role, role: "button", "aria-label": label },
+    svg(icon, "btn-icon"), h("span", { class: "btn-label", text: label }));
+}
+
+const favLabel = (on: boolean): string => on ? "Favorited" : "Favorite";
+
 function episodeCode(item: MediaItem): string {
   if (item.season != null && item.episode != null) return `S${item.season} · E${item.episode}`;
   return item.episode != null ? `E${item.episode}` : "";
 }
 
 /** The title set like the mock's "DUNE / PART TWO": large, letter-spaced, the rest under it. */
-function titleBlock(item: MediaItem): HTMLElement {
+function titleBlock(item: MediaItem, copies: MediaItem[]): HTMLElement {
   let main = item.title, sub: string | null = null;
   if (item.type === "episode") { main = item.seriesTitle ?? item.title; sub = [episodeCode(item) || null, item.title].filter(Boolean).join("  ·  "); }
   else { const i = item.title.indexOf(": "); if (i > 0) { main = item.title.slice(0, i); sub = item.title.slice(i + 2); } }
   const upper = main.toUpperCase();
   const [size, spacing] = upper.length <= 6 ? [100, 26] : upper.length <= 10 ? [84, 12] : upper.length <= 16 ? [68, 4] : [56, 0];
-  const wrap = h("div", { class: "det-title" },
-    h("div", { class: "det-title-main", text: upper, style: `font-size:${size}px;letter-spacing:${spacing}px` }));
+  // the title's logo (the shown copy's, else another copy's) replaces the name once loaded; the
+  // name's box keeps the layout; at most 1.6 lines of the name tall (lines are 0.95 em on Android)
+  const wrap = h("div", { class: "det-title" }, titleOrLogo(copies, main,
+    h("div", { class: "det-title-main", text: upper, style: `font-size:${size}px;letter-spacing:${spacing}px` }), size * 1.52));
   if (sub) {
     const track = sub.length <= 12 ? 18 : sub.length <= 24 ? 8 : 3;
     wrap.appendChild(h("div", { class: "det-title-sub", text: sub.toUpperCase(), style: `letter-spacing:${track}px` }));
@@ -477,11 +600,17 @@ function titleBlock(item: MediaItem): HTMLElement {
   return wrap;
 }
 
-function meta(item: MediaItem): HTMLElement {
+function meta(item: MediaItem, kinds: MediaItem["kind"][]): HTMLElement {
   const parts = [item.year ? String(item.year) : null, runtime(item.durationMs), item.rating ?? null, item.genres && item.genres.length ? item.genres.slice(0, 2).join(", ") : null]
     .filter((x): x is string => !!x);
   const row = h("div", { class: "det-meta" });
   parts.forEach((p, i) => { if (i > 0) row.appendChild(h("span", { class: "dot", text: "·" })); row.appendChild(h("span", { text: p })); });
+  if (kinds.length) {
+    if (parts.length) row.appendChild(h("span", { class: "dot", text: "·" }));
+    const marks = h("span", { class: "det-servers" });
+    kinds.forEach((k) => { const m = serverGlyph(k, "det-server-mark"); m.setAttribute("aria-label", KIND_LABEL[k]); marks.appendChild(m); });
+    row.appendChild(marks);
+  }
   const chips = chipsOf(item.media).length ? chipsOf(item.media) : item.chips && item.chips.length ? item.chips : item.media && item.media.resolution ? [item.media.resolution] : [];
   if (chips.length) {
     const c = h("span", { class: "det-chips" });

@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.components
 
+import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import com.ribin.lumenplay.core.delete.DeletePlanner
 import com.ribin.lumenplay.core.identify.MatchAction
 import com.ribin.lumenplay.core.identify.MatchPlanner
@@ -17,7 +18,7 @@ import com.ribin.lumenplay.core.model.MediaType
 enum class MenuPlace { HOME, GRID, EPISODES }
 
 /** What a card-menu entry does (the screen maps it to its action). */
-enum class MenuId { RESUME, PLAY, START, DETAILS, OPEN, WATCHED, UNWATCHED, IDENTIFY, REFRESH, UNMATCH, DELETE, DELETE_SEASON;
+enum class MenuId { RESUME, PLAY, START, DETAILS, OPEN, WATCHED, UNWATCHED, FAVORITE, UNFAVORITE, IDENTIFY, REFRESH, UNMATCH, DELETE, DELETE_SEASON;
     /** The Fix Match action behind this entry, if it is one. */
     val matchAction: MatchAction?
         get() = when (this) {
@@ -38,6 +39,9 @@ data class MenuEntry(val id: MenuId, val label: String, val hint: String? = null
  * - Mark as watched, or Mark as unwatched when the item is played / a show with no unwatched
  *   episodes left (movies, episodes and shows; Plex, Jellyfin and Emby) — written to every
  *   server that has the title ([com.ribin.lumenplay.data.WatchedWrites]).
+ * - Add to / Remove from favorites for movies and shows on a server, when favorites are on
+ *   ([favorite] = the title's ♡ state, null = no entry; see `FavoritesUi.state`) — written to
+ *   every participating server that has the title ([com.ribin.lumenplay.data.Favorites]).
  * - Identify… · Refresh metadata · Unmatch for movies and shows, when [canFix] (a server that
  *   has the title lets the user change matches) — not on Details' own episode cards (Details
  *   has them under "More").
@@ -50,7 +54,10 @@ data class MenuEntry(val id: MenuId, val label: String, val hint: String? = null
  * mark: they get "Open" only. [canWrite] = the item's server takes writes (`StoredServers.writable`).
  */
 object CardMenuRules {
-    fun entries(item: MediaItem, place: MenuPlace, canWrite: Boolean, canFix: Boolean = false, canDelete: Boolean = false): List<MenuEntry> {
+    fun entries(
+        item: MediaItem, place: MenuPlace, canWrite: Boolean, canFix: Boolean = false, canDelete: Boolean = false,
+        favorite: Boolean? = null,
+    ): List<MenuEntry> {
         if (place == MenuPlace.HOME && !onAServer(item)) return listOf(MenuEntry(MenuId.OPEN, "Open"))
         val resumable = item.resumePositionMs > 0L && !item.played
         val playable = place == MenuPlace.HOME || item.type == MediaType.MOVIE || item.type == MediaType.EPISODE
@@ -65,6 +72,9 @@ object CardMenuRules {
                     if (WatchedEdit.isWatched(item)) MenuEntry(MenuId.UNWATCHED, "Mark as unwatched")
                     else MenuEntry(MenuId.WATCHED, "Mark as watched"),
                 )
+            }
+            if (favorite != null && FavoritesPlan.favoritable(item.type)) {
+                add(if (favorite) MenuEntry(MenuId.UNFAVORITE, FavoritesPlan.REMOVE) else MenuEntry(MenuId.FAVORITE, FavoritesPlan.ADD))
             }
             if (canFix && place != MenuPlace.EPISODES && MatchPlanner.identifiable(item.type)) addAll(FIX_MATCH)
             if (canDelete && DeletePlanner.deletable(item.type)) add(DELETE)

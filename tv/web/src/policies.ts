@@ -71,16 +71,21 @@ export function finished(positionMs: number, durationMs: number | null | undefin
 
 // ── held seek ───────────────────────────────────────────────────────────────────────────
 
-export const RAMP_AFTER_MS = 600;
+/** SeekRamp.RAMP_AFTER_MS: how long a seek key must be held continuously before the seek speeds up. */
+export const RAMP_AFTER_MS = 3_000;
+/** SeekRamp.HOLD_STEP_MS: before [RAMP_AFTER_MS], a held key repeats the user's step this often. */
+export const HOLD_STEP_MS = 250;
+/** SeekRamp.STEP_INTERVAL_MS: once ramping, at most one step this often. */
+export const STEP_INTERVAL_MS = 150;
 const DOUBLING_MS = 1_250;
 const RAMP_START_MS = 30_000;
 const MIN_CAP_MS = 5 * 60_000;
 const NO_DURATION_CAP_MS = 10 * 60_000;
 
 /**
- * SeekRamp.stepMs: held seek keys step by the user's setting for the first [RAMP_AFTER_MS], then
- * from 30 s doubling every 1.25 s, capped at a twelfth of the title (≥ 5 min; 10 min without a
- * runtime). Steps of 30 s and more are whole 10 s.
+ * SeekRamp.stepMs: held seek keys step by the user's setting for the first [RAMP_AFTER_MS] of a
+ * continuous hold, then from 30 s doubling every 1.25 s, capped at a twelfth of the title (≥ 5 min;
+ * 10 min without a runtime). Steps of 30 s and more are whole 10 s.
  */
 export function seekStepMs(baseMs: number, heldMs: number, durationMs: number): number {
   if (heldMs < RAMP_AFTER_MS) return baseMs;
@@ -88,6 +93,49 @@ export function seekStepMs(baseMs: number, heldMs: number, durationMs: number): 
   const cap = Math.max(durationMs > 0 ? Math.max(MIN_CAP_MS, Math.floor(durationMs / 12)) : NO_DURATION_CAP_MS, baseMs);
   const step = Math.min(Math.max(ramp, baseMs), cap);
   return step >= 30_000 ? Math.floor(step / 10_000) * 10_000 : step;
+}
+
+/**
+ * core SeekHold: a held seek key vs separate presses, from key-repeat information only — never the
+ * time between presses. A key-down that is not a repeat is a fresh press (exactly one step of the
+ * user's setting; the hold clock restarts), so quick double / triple presses add up linearly.
+ * Repeats of the same direction continue the hold; a release ([keyUp]) or the other direction
+ * starts over. The repeat flag comes from ui/keyRepeat.ts (`e.repeat`, or no key-up since).
+ */
+export class SeekHold {
+  private dir = 0;
+  private startAt = 0;
+  private lastStepAt = 0;
+
+  /** A seek key-down in direction [dir] (−1 / +1): true when it continues a hold, false for a fresh press. */
+  keyDown(dir: number, repeat: boolean, now: number): boolean {
+    if (repeat && dir === this.dir) return true;
+    // a fresh press, or a repeat of the other direction / with no press seen: start over
+    this.dir = dir;
+    this.startAt = now;
+    this.lastStepAt = now;
+    return false;
+  }
+
+  /** The key came up: the hold and its acceleration end. */
+  keyUp(): void { this.dir = 0; }
+
+  /** How long the current seek key has been held down continuously (0 when released). */
+  heldMs(now: number): number { return this.dir !== 0 ? now - this.startAt : 0; }
+
+  /**
+   * How far this key-down moves: a fresh press = [baseMs]; a repeat = [baseMs] at most every
+   * [HOLD_STEP_MS] until [RAMP_AFTER_MS], then [seekStepMs] at most every [STEP_INTERVAL_MS];
+   * 0 = too soon after the last step (key-repeat rates differ between remotes and keyboards).
+   */
+  press(dir: number, repeat: boolean, now: number, baseMs: number, durationMs: number): number {
+    if (!this.keyDown(dir, repeat, now)) return baseMs;
+    const held = this.heldMs(now);
+    const every = held < RAMP_AFTER_MS ? HOLD_STEP_MS : STEP_INTERVAL_MS;
+    if (now - this.lastStepAt < every) return 0;
+    this.lastStepAt = now;
+    return seekStepMs(baseMs, held, durationMs);
+  }
 }
 
 // ── quality caps (PlaybackDecider.capProblems) ───────────────────────────────────────────
@@ -113,17 +161,19 @@ export type BurnInPolicy = "auto" | "image" | "complex" | "always";
 
 /**
  * Whether the server must burn [s] into the picture: by Settings → Burn in subtitles (always /
- * image formats + styled ASS / SSA / image formats only), else when this TV can't draw it — the
- * web app draws only text, so picture formats (PGS, VobSub, DVB) are always burned (Android's
- * ExoPlayer can draw PGS from an MKV itself; a TV browser can't).
+ * image formats + styled ASS / SSA / image formats only), else when this TV can't draw it
+ * (PlaybackDecider.canRenderLocally) — the web app draws only text it can fetch from the server
+ * ([drawable]: serverSubtitles.textUrl), so picture formats (PGS, VobSub, DVB) and Plex's text
+ * streams inside the file are burned (Android's ExoPlayer reads those from the file itself;
+ * a TV browser's <video> exposes none of them).
  */
-export function needsBurn(s: ServerSubtitle | null | undefined, policy: BurnInPolicy): boolean {
+export function needsBurn(s: ServerSubtitle | null | undefined, policy: BurnInPolicy, drawable: boolean = !!s && !isImageCodec(s.codec)): boolean {
   if (!s) return false;
   const image = isImageCodec(s.codec);
   const styled = /^(ass|ssa)$/i.test(s.codec);
   if (policy === "always") return true;
   if (policy === "complex" && (image || styled)) return true;
-  return image;
+  return image || !drawable;
 }
 
 // ── versions ────────────────────────────────────────────────────────────────────────────

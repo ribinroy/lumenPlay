@@ -53,4 +53,5 @@ class SubtitleAccountStore(context: Context) {
     }
 }
 
-private val Context.subtitleAccountDataStore by preferencesDataStore(name = "lumenplay_subtitles")
+/** Device-wide subtitle data: the OpenSubtitles account and the per-title choices ([SubtitleChoiceStore]). */
+internal val Context.subtitleAccountDataStore by preferencesDataStore(name = "lumenplay_subtitles")

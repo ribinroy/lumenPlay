@@ -22,7 +22,9 @@ import {
   cardLookOf, get, getBool, getStr, isLanUrl, labelOf, resetSettings, setCardLook, setClockFormat, withPref, type Item, type Pref,
 } from "../prefs";
 import { checkServer, type Health } from "../serverHealth";
-import type { ServerConfig, Settings } from "../store";
+import { favoritesOn, withFavorites, type ServerConfig, type Settings } from "../store";
+import { switchSummary } from "../favorites";
+import { favoritesChanged } from "../favoritesStore";
 import { checkForUpdate, describe, type UpdateState } from "../update";
 import { headerLogo } from "../ui/chrome";
 import { append, h, logoMark, markTile, serverGlyph } from "../ui/dom";
@@ -530,9 +532,20 @@ export function settingsScreen(app: App, initial?: string): Screen {
       if (!canToggle) return;
       const cur = settings().hidden ?? [];
       save({ ...settings(), hidden: shown ? cur.concat(k) : cur.filter((x) => x !== k) });
+      favoritesChanged(app);
       render(0, "show", true);
     });
     card.appendChild(show);
+    // "Use favorites" (default on): off = favorites are neither read from nor written to this server
+    const favOn = favoritesOn(settings(), k);
+    const favs = glass("favs", "srv-show srv-favs");
+    favs.append(rowText("Use favorites", switchSummary(k, favOn), true), toggle(favOn, true));
+    handlers.set(favs, () => {
+      save(withFavorites(settings(), k, !favOn));
+      favoritesChanged(app);
+      render(0, "favs", true);
+    });
+    card.appendChild(favs);
     card.appendChild(h("div", { class: "srv-note2", text: sync ? `Playback progress and watched state sync back to ${KIND_LABEL[k]} as you watch.` : `Progress sync is off — ${KIND_LABEL[k]} keeps its own resume points.` }));
     card.appendChild(h("div", { class: "grow" }));
     const change = pillButton("Change server", "actions");
@@ -545,6 +558,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
       armed = null;
       if (app.demo) { out.textContent = "Sign out"; return; }
       app.store.remove(k);
+      favoritesChanged(app);
       delete health[k];
       if (!app.store.servers().length) { app.reset(welcomeScreen(app)); return; }
       render(0, "tabs");
@@ -608,7 +622,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
     loadHomeExtras();
     const before = flipFirst(scroller);
     rows.forEach((r, i) => {
-      const def = rowInfo(r.key, kinds, libs);
+      const def = rowInfo(r.key, kinds, libs, settings().favoritesOff ?? []);
       const isMoving = moving === r.key;
       const line = glass(`hr:${r.key}`, `home-row${isMoving ? " selected moving" : ""}${moving && !isMoving ? " dimmed" : ""}${r.enabled ? "" : " disabled"}`);
       line.setAttribute("data-key", r.key);
@@ -633,7 +647,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
     handlers.set(add, () => {
       const now = rowsNow();
       const c = rowCtx();
-      const off = now.filter((r) => !r.enabled).map((r) => { const d = rowInfo(r.key, c.kinds, c.libraries ?? []); return { id: r.key, label: d.title, sub: d.source }; });
+      const off = now.filter((r) => !r.enabled).map((r) => { const d = rowInfo(r.key, c.kinds, c.libraries ?? [], settings().favoritesOff ?? []); return { id: r.key, label: d.title, sub: d.source }; });
       const genreOpts = (genres ?? []).map((g) => ({ id: genreKey(g), label: g, sub: "Genre · movies and shows" })).filter((o) => !now.some((r) => r.key === o.id));
       const all = off.concat(genreOpts);
       if (!all.length) {
@@ -652,7 +666,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
     const shown = rows.filter((r) => r.enabled).slice(0, 4);
     const preview = h("div", { class: "hp-box" }, h("i", { class: "hp-bar1" }), h("i", { class: "hp-bar2" }));
     for (const r of shown) {
-      const d = rowInfo(r.key, kinds, libs);
+      const d = rowInfo(r.key, kinds, libs, settings().favoritesOff ?? []);
       const accent = r.key === moving;
       preview.append(h("div", { class: `hp-title${accent ? " accent" : ""}`, text: d.title }), tiles(d.landscape, accent));
     }
@@ -662,7 +676,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
         : h("div", { class: "hp-hint" }, "Press OK to show or hide a row. Hold OK to pick it up, then move it with ", h("span", { class: "tri", text: "▲ ▼" }), " and press OK to place it."));
     const m = rows.filter((r) => r.key === moving)[0];
     if (m) {
-      const d = rowInfo(m.key, kinds, libs);
+      const d = rowInfo(m.key, kinds, libs, settings().favoritesOff ?? []);
       side.append(h("div", { class: "hp-moving", text: `Moving “${d.title}”` }),
         h("div", { class: "hp-keys" }, keycap("▲▼"), h("span", { text: "move" }), keycap("OK"), h("span", { text: "place" }), keycap("BACK"), h("span", { text: "cancel" })));
     }
@@ -865,7 +879,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
     destroy() { holdOk.cancel(); },
     // browser, wheel / trackpad: the section's page scrolls (nothing else does); focus stays
     wheel(_dx: number, dy: number, target: Element | null) {
-      if (sheet || (BROWSER_BUILD && isMobile())) return false; // a picker steps; mobile scrolls natively
+      if (sheet || (BROWSER_BUILD && isMobile())) return false; // a sheet scrolls natively; mobile too
       if (!page || !target || !page.viewport.contains(target)) return true;
       const max = page.scroller.offsetHeight - page.viewport.clientHeight;
       const y = scrolledBy(page.scroll, dy, max);

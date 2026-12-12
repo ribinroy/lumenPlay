@@ -18,6 +18,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -76,8 +78,16 @@ import com.ribin.lumenplay.ui.components.HeaderUser
 import com.ribin.lumenplay.ui.components.MenuPlace
 import com.ribin.lumenplay.ui.components.NavTab
 import com.ribin.lumenplay.ui.components.ProgressBar
+import com.ribin.lumenplay.ui.components.TitleOrLogo
+import com.ribin.lumenplay.core.library.TitleLogo
+import com.ribin.lumenplay.ui.components.LogoServerBadge
 import com.ribin.lumenplay.ui.components.Txt
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.coerceAtMost
 import com.ribin.lumenplay.ui.components.dominantColor
+import com.ribin.lumenplay.ui.home.BACKDROP_W
+import com.ribin.lumenplay.ui.home.HomeBackdrop
 import com.ribin.lumenplay.ui.home.HomeViewModel
 import com.ribin.lumenplay.ui.settings.Avatar
 import com.ribin.lumenplay.ui.theme.LumenColors
@@ -103,6 +113,7 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
     val selected: MergedTitle? = all.firstOrNull { it.key == selRow }?.items?.firstOrNull { it.key == selKey }
         ?: all.firstOrNull()?.items?.firstOrNull()
     var tint by remember { mutableStateOf(LumenColors.DefaultAmbient) }
+    val selectedNow by rememberUpdatedState(selected)
     // long-press on a card: the TV card menu as a sheet
     val menu = rememberPhoneCardMenu()
     val follow: (String, String) -> Unit = { r, k -> selRow = r; selKey = k }
@@ -114,6 +125,8 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
         CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
             Box(Modifier.fillMaxSize().backdropSource(page)) {
                 PhoneAmbient(tint, Modifier.backdropSource(amb))
+                // the selected title's fanart behind the header + details block (TV HomeBackdrop)
+                HomeBackdrop({ selectedNow }, Modifier.align(Alignment.TopEnd).widthIn(max = BACKDROP_W).fillMaxWidth().aspectRatio(16f / 9f))
                 Column(Modifier.fillMaxSize()) {
                     Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(TOP_BAR_H))
                     // the details block (TV DetailsBlock): fixed height, follows the selection
@@ -178,15 +191,28 @@ private fun DetailsBlock(t: MergedTitle, dims: Dims, onTint: (Color) -> Unit) {
                 val c = dominantColor(bmp); CardColors.put(i.key, c); onTint(c)
             }
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Txt(i.server.kind.label().uppercase(), PT.Source)
-            Format.chips(i.versions.firstOrNull()).forEach { PhoneChip(it) }
-            t.alsoOnKinds.firstOrNull()?.let { other ->
-                // narrow phones: "also on" is dropped first, then the server too; source + chips stay whole
-                PhoneAlsoOn(other, Modifier.weight(1f, fill = false).padding(start = 4.dp))
+        val heroStyle = if (dims.tablet) PT.HeroTitle.copy(fontSize = PT.H1.fontSize * 1.25f) else PT.HeroTitle
+        // the logo replaces the source line AND the name once loaded (TV DetailsBlock); their joint
+        // box keeps the layout and the server shows as a mark on the logo's corner
+        val headH = with(LocalDensity.current) { PT.Source.fontSize.toDp() * 1.6f + heroStyle.fontSize.toDp() * 1.35f + 4.dp }
+        TitleOrLogo(
+            versions = t.versions, name = Format.cardTitle(i),
+            maxWidth = (LocalConfiguration.current.screenWidthDp.dp - dims.gutter * 2).coerceAtMost(600.dp),
+            lineHeight = headH, heightFactor = TitleLogo.HOME_HEIGHT_FACTOR, topAligned = true,
+            badge = { LogoServerBadge(i.server.kind, t.alsoOnKinds.firstOrNull()) },
+        ) {
+            Column {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Txt(i.server.kind.label().uppercase(), PT.Source)
+                    Format.chips(i.versions.firstOrNull()).forEach { PhoneChip(it) }
+                    t.alsoOnKinds.firstOrNull()?.let { other ->
+                        // narrow phones: "also on" is dropped first, then the server too; source + chips stay whole
+                        PhoneAlsoOn(other, Modifier.weight(1f, fill = false).padding(start = 4.dp))
+                    }
+                }
+                Txt(Format.cardTitle(i), heroStyle, Modifier.padding(top = 4.dp))
             }
         }
-        Txt(Format.cardTitle(i), if (dims.tablet) PT.HeroTitle.copy(fontSize = PT.H1.fontSize * 1.25f) else PT.HeroTitle, Modifier.padding(top = 4.dp))
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Txt(metaParts(i).joinToString("  ·  "), PT.HeroMeta, Modifier.weight(1f, fill = false))
             if (i.progress > 0f && !i.played) {

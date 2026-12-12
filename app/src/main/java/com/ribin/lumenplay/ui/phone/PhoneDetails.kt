@@ -1,10 +1,13 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.ui.components.rememberNotice
+import com.ribin.lumenplay.ui.components.LocalFavorites
 import com.ribin.lumenplay.ui.components.MenuId
 import com.ribin.lumenplay.ui.components.MenuPlace
 import com.ribin.lumenplay.ui.components.WatchedBadge
 import com.ribin.lumenplay.ui.details.ThemeMusicEffect
 import com.ribin.lumenplay.ui.theme.LocalAppSettings
+import com.ribin.lumenplay.core.prefs.CardArt
 import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.model.ServerKind
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -70,13 +73,18 @@ import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Person
+import com.ribin.lumenplay.core.library.PersonPageBuilder
+import com.ribin.lumenplay.core.library.PersonRef
 import com.ribin.lumenplay.ui.components.ButtonIcon
 import com.ribin.lumenplay.ui.components.Format
 import com.ribin.lumenplay.ui.components.LocalArtwork
 import com.ribin.lumenplay.ui.components.ProgressBar
 import com.ribin.lumenplay.ui.components.ReadOnlyHint
 import com.ribin.lumenplay.ui.components.ServerMark
+import com.ribin.lumenplay.ui.components.TitleOrLogo
 import com.ribin.lumenplay.ui.components.Txt
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.coerceAtMost
 import com.ribin.lumenplay.ui.components.drawIcon
 import com.ribin.lumenplay.ui.details.DetailsUiState
 import com.ribin.lumenplay.ui.details.DetailsViewModel
@@ -96,7 +104,15 @@ import java.util.Locale
  * version chips, the episodes as TV cards and the cast faces. Logic: the TV's DetailsViewModel.
  */
 @Composable
-fun PhoneDetails(vm: DetailsViewModel, onBack: () -> Unit, onPlay: (MediaItem, Long) -> Unit) {
+fun PhoneDetails(
+    vm: DetailsViewModel,
+    onBack: () -> Unit,
+    onPlay: (MediaItem, Long) -> Unit,
+    /** A "More like this" card: that title's Details on top of this one. */
+    onOpen: (MergedTitle) -> Unit = {},
+    /** A cast / crew face: that person's page. */
+    onOpenPerson: (PersonRef) -> Unit = {},
+) {
     val ui by vm.state.collectAsState()
     // Settings → Theme music: the title's (or its show's) theme while the page is up (as on the TV)
     ThemeMusicEffect(ui.item)
@@ -106,6 +122,10 @@ fun PhoneDetails(vm: DetailsViewModel, onBack: () -> Unit, onPlay: (MediaItem, L
     val display = LocalAppSettings.current.display
     // long-press on an episode card: the TV card menu (Resume / Play from start / watched / Delete)
     val menu = rememberPhoneCardMenu()
+    // … and on a "More like this" card: the grids' menu (movies play, every title opens)
+    val similarMenu = rememberPhoneCardMenu()
+    val favs = LocalFavorites.current
+    var notice by rememberNotice()
     val dims = rememberDims()
     val item = ui.item
     val page = rememberBackdrop()
@@ -144,10 +164,12 @@ fun PhoneDetails(vm: DetailsViewModel, onBack: () -> Unit, onPlay: (MediaItem, L
                                     Box(Modifier.padding(top = dims.backdropH * 0.62f)) { Head(ui, item, dims) }
                                 }
                             }
-                            item(key = "actions") { Actions(ui, item, dims, onPlay, more) }
+                            item(key = "actions") { Actions(ui, item, dims, onPlay, more, favs.state(title)) { title?.let { t -> favs.toggle(t, favs.state(t) != true) { notice = it } } } }
                             if (ui.versions.size > 1) item(key = "versions") { Versions(ui, dims, vm::select) }
                             if (ui.episodes.isNotEmpty()) item(key = "episodes") { Episodes(ui, item, dims, onPlay) { e -> menu.open(MergedTitle(e)) } }
-                            if (item.people.isNotEmpty()) item(key = "cast") { Cast(item.people, item, dims) }
+                            if (item.people.isNotEmpty()) item(key = "cast") { Cast(item.people, item, dims, onOpenPerson) }
+                            // loaded after the rest; nothing found → no row (no empty header)
+                            if (ui.similar.isNotEmpty()) item(key = "similar") { Similar(ui.similar, dims, onOpen) { t -> similarMenu.open(t) } }
                             item(key = "bottom") { Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) }
                         }
                     }
@@ -166,7 +188,9 @@ fun PhoneDetails(vm: DetailsViewModel, onBack: () -> Unit, onPlay: (MediaItem, L
             }
             PhoneFixMatch(fix)
             PhoneDelete(del)
+            PhoneNotice(notice)
             PhoneCardMenu(menu, MenuPlace.EPISODES, onPlay = onPlay, onOpen = {})
+            PhoneCardMenu(similarMenu, MenuPlace.GRID, onPlay = onPlay, onOpen = onOpen)
         }
     }
 }
@@ -178,12 +202,7 @@ private val TitleShadow = Shadow(Color(0x73000000), Offset(0f, 4f), 30f)
 private fun Head(ui: DetailsUiState, item: MediaItem, dims: Dims) {
     val kinds = ui.versions.map { it.server.kind }.distinct()
     Column(Modifier.padding(horizontal = dims.gutter).widthIn(max = 560.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Txt(item.server.kind.label().uppercase(), PT.Source)
-            kinds.firstOrNull { it != item.server.kind }?.let { other ->
-                PhoneAlsoOn(other, Modifier.weight(1f, fill = false).padding(start = 10.dp), nameGap = 4.dp)
-            }
-        }
+        // no server line above the title (TV DetailsScreen): the servers are marks after the meta line
         val (main, sub) = when (item.type) {
             MediaType.EPISODE -> (item.seriesTitle ?: item.title) to listOfNotNull(Format.episodeCode(item), item.title).joinToString("  ·  ")
             else -> item.title.indexOf(": ").let { i -> if (i > 0) item.title.substring(0, i) to item.title.substring(i + 2) else item.title to null }
@@ -196,7 +215,14 @@ private fun Head(ui: DetailsUiState, item: MediaItem, dims: Dims) {
             upper.length <= 16 -> (if (dims.landscape) 34.sp else 30.sp) to 2.sp
             else -> (if (dims.landscape) 28.sp else 28.sp) to 0.sp
         }
-        Txt(upper, LumenType.style(size, FontWeight.ExtraBold, Color.White, letterSpacing = spacing, shadow = TitleShadow, lineHeight = size * 0.98f), Modifier.padding(top = 8.dp), maxLines = 3)
+        // the title's logo replaces the name once loaded (TV TitleBlock); the name's box keeps the layout
+        TitleOrLogo(
+            versions = remember(item, ui.versions) { listOf(item) + ui.versions.filter { it !== item } },
+            name = main, maxWidth = (LocalConfiguration.current.screenWidthDp.dp - dims.gutter * 2).coerceAtMost(560.dp),
+            lineHeight = with(LocalDensity.current) { size.toDp() },
+        ) {
+            Txt(upper, LumenType.style(size, FontWeight.ExtraBold, Color.White, letterSpacing = spacing, shadow = TitleShadow, lineHeight = size * 0.98f), maxLines = 3)
+        }
         if (!sub.isNullOrBlank()) Txt(sub.uppercase(Locale.getDefault()), LumenType.style(14.sp, FontWeight.Bold, Color(0xFFF3E3CC), letterSpacing = 2.sp, shadow = TitleShadow), Modifier.padding(top = 8.dp))
         // meta · chips (TV Meta)
         val parts = buildList {
@@ -205,7 +231,11 @@ private fun Head(ui: DetailsUiState, item: MediaItem, dims: Dims) {
             item.contentRating?.let(::add)
             item.genres.take(2).takeIf { it.isNotEmpty() }?.let { add(it.joinToString(", ")) }
         }
-        Txt(parts.joinToString("  ·  "), PT.HeroMeta, Modifier.padding(top = 10.dp), maxLines = 2)
+        val servers = (listOf(item.server.kind) + kinds).distinct()
+        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Txt(parts.joinToString("  ·  ") + if (parts.isNotEmpty()) "  ·  " else "", PT.HeroMeta, Modifier.weight(1f, fill = false), maxLines = 2)
+            servers.forEachIndexed { i, k -> ServerMark(k, Modifier.padding(start = if (i > 0) 5.dp else 0.dp), size = 12.dp) }
+        }
         if (ui.watchedOn.isNotEmpty()) WatchedOn(ui.watchedOn)
         val chips = Format.chips(item.versions.firstOrNull()).ifEmpty { listOfNotNull(item.versions.firstOrNull()?.resolution) }
         if (chips.isNotEmpty()) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { chips.forEach { PhoneChip(it) } }
@@ -225,7 +255,11 @@ private fun Head(ui: DetailsUiState, item: MediaItem, dims: Dims) {
 /** TV Actions: Play / Resume (· time left), Play from start, and "More" (Fix Match) when [more] is set. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Actions(ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (MediaItem, Long) -> Unit, more: (() -> Unit)?) {
+private fun Actions(
+    ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (MediaItem, Long) -> Unit, more: (() -> Unit)?,
+    /** The title's ♡ (null = no button), and its toggle. */
+    favorite: Boolean? = null, onFavorite: () -> Unit = {},
+) {
     // wraps onto a second line on a narrow phone instead of running off the edge
     FlowRow(
         Modifier.padding(horizontal = dims.gutter).padding(top = 18.dp),
@@ -253,7 +287,10 @@ private fun Actions(ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (Me
                 onPlay(item.copy(id = tid, type = MediaType.OTHER), 0L)
             }
         }
-        if (more != null) PillBtn("More", leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(ButtonIcon.MORE, LumenTokens.Colors.Button) } }, onClick = more)
+        if (favorite != null) {
+            PillBtn(if (favorite) "Remove from favorites" else "Add to favorites", iconOnly = true, leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(if (favorite) ButtonIcon.HEART_ON else ButtonIcon.HEART, LumenTokens.Colors.Button) } }, onClick = onFavorite)
+        }
+        if (more != null) PillBtn("More", iconOnly = true, leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(ButtonIcon.MORE, LumenTokens.Colors.Button) } }, onClick = more)
     }
 }
 
@@ -313,18 +350,20 @@ private fun Episodes(ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (M
 
 /** TV cast row: 46 dp faces (×1.25 here), name + role. */
 @Composable
-private fun Cast(people: List<Person>, item: MediaItem, dims: Dims) {
+private fun Cast(people: List<Person>, item: MediaItem, dims: Dims, onOpenPerson: (PersonRef) -> Unit) {
     val ctx = LocalContext.current
     val resolver = LocalArtwork.current
-    val px = with(LocalDensity.current) { 120.dp.roundToPx() }
+    val px = with(LocalDensity.current) { 144.dp.roundToPx() }
     Column(Modifier.padding(top = 16.dp)) {
         Txt("CAST & CREW", PT.Label.copy(color = Color.White), Modifier.padding(start = dims.gutter))
         LazyRow(contentPadding = PaddingValues(horizontal = dims.gutter, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(people.take(24), key = { "${it.name}|${it.role}|${it.kind}" }) { p ->
-                Column(Modifier.width(84.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                // a person the server gave an id: a tap opens their page
+                val ref = remember(p) { PersonPageBuilder.ref(p, item.server) }
+                Column(Modifier.width(84.dp).press(0.95f, enabled = ref != null) { ref?.let(onOpenPerson) }, horizontalAlignment = Alignment.CenterHorizontally) {
                     val req = remember(p) { resolver.public(ctx, p.photoUrl, px) ?: p.photo?.let { resolver.coil(ctx, item.server, it, px, px) } }
                     Box(
-                        Modifier.size(58.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF2A3348), Color(0xFF161B26)))),
+                        Modifier.size(72.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF2A3348), Color(0xFF161B26)))),
                         contentAlignment = Alignment.Center,
                     ) {
                         Txt(p.name.take(1).uppercase(Locale.getDefault()), LumenType.style(20.sp, FontWeight.ExtraBold, Color(0x99FFFFFF)))
@@ -334,6 +373,28 @@ private fun Cast(people: List<Person>, item: MediaItem, dims: Dims) {
                     Txt(p.name, PT.CardTitle.copy(fontSize = 13.sp, textAlign = TextAlign.Center), Modifier.padding(top = 7.dp))
                     p.role?.let { Txt(it, PT.Small.copy(fontSize = 11.5.sp, textAlign = TextAlign.Center)) }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * The TV's "More like this" row: Home's phone poster cards (landscape with Display → Card
+ * artwork), merged across servers; tap opens the title, long-press the card menu.
+ */
+@Composable
+private fun Similar(titles: List<MergedTitle>, dims: Dims, onOpen: (MergedTitle) -> Unit, onLongPress: (MergedTitle) -> Unit) {
+    val land = LocalAppSettings.current.display.cardArt == CardArt.LANDSCAPE
+    val style = if (land) CardStyle.LANDSCAPE else CardStyle.PORTRAIT
+    Column(Modifier.padding(top = 16.dp)) {
+        Txt("MORE LIKE THIS", PT.Label.copy(color = Color.White), Modifier.padding(start = dims.gutter))
+        LazyRow(contentPadding = PaddingValues(horizontal = dims.gutter, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(dims.cardGap)) {
+            items(titles, key = { it.key }) { t ->
+                PhoneCard(
+                    t, style, if (land) dims.landW else dims.posterW, if (land) dims.landH else dims.posterH,
+                    onClick = { onOpen(t) },
+                    onLongPress = { onLongPress(t) },
+                )
             }
         }
     }

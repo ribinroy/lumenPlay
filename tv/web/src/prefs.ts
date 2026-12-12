@@ -8,7 +8,7 @@
 import type { ServerKind } from "./model";
 import type { Settings } from "./store";
 import { BROWSER_BUILD } from "./buildTarget";
-import { pickAudioTrack, pickSubtitleTrack, type SubtitleMode } from "./trackPicker";
+import { initialSubtitleTrack, pickAudioTrack, restoreSubtitle, type SavedChoice, type SubtitleChoice, type SubtitleMode } from "./trackPicker";
 
 export interface Choice { id: string; label: string }
 
@@ -90,7 +90,7 @@ export const P = {
   RESUME: choice("playback.resume", "ask", [["ask", "Ask"], ["resume", "Always resume"], ["start", "Always start over"]]),
   PLAYBACK_STATS: bool("playback.stats_overlay", false),
   SEEK_BACK: { kind: "int", key: "playback.seek_back", def: 10, choices: [5, 10, 15, 30, 60], format: sec } as Pref,
-  SEEK_FORWARD: { kind: "int", key: "playback.seek_forward", def: 30, choices: [10, 15, 30, 60, 90], format: sec } as Pref,
+  SEEK_FORWARD: { kind: "int", key: "playback.seek_forward", def: 10, choices: [10, 15, 30, 60, 90], format: sec } as Pref,
   AUTO_PLAY_NEXT: bool("playback.autoplay_next", true),
   AUTO_PLAY_COUNTDOWN: { kind: "int", key: "playback.autoplay_countdown", def: 10, choices: [5, 10, 15, 20, 30], format: sec } as Pref,
   SKIP_INTRO: choice("playback.skip_intro", "button", SKIP_MODES),
@@ -100,7 +100,7 @@ export const P = {
   AUDIO_LANGUAGES: { kind: "langs", key: "audio.languages" } as Pref,
   PLAY_DEFAULT_TRACK: bool("audio.play_default_track", true),
 
-  SUB_MODE: choice("subs.mode", "smart", [["smart", "Smart"], ["default", "As the file says"], ["forced", "Forced only"], ["always", "Always"], ["off", "Off"]]),
+  SUB_MODE: choice("subs.mode", "preferred", [["preferred", "Preferred language"], ["always", "Always"], ["smart", "Smart"], ["default", "As the file says"], ["forced", "Forced only"], ["off", "Off"]]),
   SUB_LANGUAGES: { kind: "langs", key: "subs.languages" } as Pref,
   SUB_SIZE: choice("subs.size", "normal", [["tiny", "Tiny"], ["small", "Small"], ["normal", "Normal"], ["large", "Large"], ["huge", "Huge"]]),
   SUB_COLOR: choice("subs.color", "white", [["white", "White"], ["yellow", "Yellow"], ["cyan", "Cyan"], ["green", "Green"], ["grey", "Grey"]]),
@@ -251,7 +251,7 @@ export const CATALOG: Record<string, Item[]> = {
   ],
   subtitles: [
     hd("when", "When to show"),
-    st(P.SUB_MODE, "Subtitles", "Smart turns them on when the audio isn't in your language."),
+    st(P.SUB_MODE, "Show subtitles automatically", "Preferred language: whenever there are subtitles in your language. A subtitle you pick for a title is remembered."),
     st(P.SUB_LANGUAGES, "Preferred subtitle language", "In order of preference. Empty = this TV's language.", (s) => getStr(s, P.SUB_MODE) !== "off"),
     hd("look", "Appearance"),
     st(P.SUB_SIZE, "Size"),
@@ -278,7 +278,7 @@ export const CATALOG: Record<string, Item[]> = {
     ...(BROWSER_BUILD ? [st(P.BLUR, "Background blur", "Frosted glass behind panels, sheets and see-through buttons. Turn it off on slower computers or phones.")] : []),
     hd("art", "Artwork"),
     st(P.AMBIENT, "Ambient background", "Tint the background with the focused title's colours."),
-    st(P.BACKDROPS, "Backdrops", "Show background art on Details."),
+    st(P.BACKDROPS, "Backdrops", "Show background art on Home and Details."),
     st(P.CARD_ART, "Card artwork"),
     st(P.CARD_SIZE, "Card size", "Rows and grids. Bigger cards show fewer per row."),
     st(P.WATCHED_BADGES, "Watched badges", "Checkmarks and unwatched counts on cards."),
@@ -286,7 +286,7 @@ export const CATALOG: Record<string, Item[]> = {
     st(P.BLUR_UNWATCHED, "Blur unwatched episode images"),
     st(P.HIDE_SUMMARIES, "Hide unwatched episode summaries"),
     hd("extras", "Extras"),
-    st(P.THEME_MUSIC, "Theme music", "Play a show's theme on its Details page."),
+    st(P.THEME_MUSIC, "Theme music", "Play a title's theme on Home (focused card) and its Details page."),
     st(P.SHOW_CLOCK, "Clock"),
     st(P.CLOCK, "Clock format", undefined, (s) => getBool(s, P.SHOW_CLOCK)),
     st(P.SCREENSAVER, "Screensaver", "Backdrops from your libraries with the clock when Home sits idle. Never during playback."),
@@ -341,7 +341,7 @@ export const allowDirectStream = (s: Settings): boolean => getBool(s, P.DIRECT_S
 export const preferHevc = (s: Settings): boolean => getBool(s, P.TRANSCODE) && getBool(s, P.PREFER_HEVC);
 /** Playback → Playback info overlay. */
 export const showPlaybackStats = (s: Settings): boolean => getBool(s, P.PLAYBACK_STATS);
-/** Display → Theme music (Details; needs the servers' theme-song endpoints in src/api). */
+/** Display → Theme music (Details + Home's focused card: src/themeMusic.ts, src/api/themeSongs.ts). */
 export const themeMusic = (s: Settings): boolean => getBool(s, P.THEME_MUSIC);
 
 export type ConnectionPolicy = "local" | "remote" | "relay";
@@ -410,11 +410,15 @@ export function withCaps(url: string, kind: "plex" | "jellyfin" | "emby", caps: 
  * A track as the player sees it ([lang] = its language tag when the TV's pipeline gives one;
  * the flags when the server / pipeline knows them — else read from the label).
  */
-export interface PickTrack { id: string; label: string; lang?: string; selected: boolean; tag?: string; isDefault?: boolean; channels?: number }
+export interface PickTrack {
+  id: string; label: string; lang?: string; selected: boolean; tag?: string; isDefault?: boolean; channels?: number;
+  /** Subtitle flags the server knows (its stream list); else read from the label / tag. */
+  isForced?: boolean; isHearingImpaired?: boolean; isImage?: boolean;
+}
 
-const isForced = (t: PickTrack) => /forced/i.test(t.label) || /forced/i.test(t.tag ?? "");
-const isSdh = (t: PickTrack) => /\b(sdh|cc)\b|hearing/i.test(`${t.label} ${t.tag ?? ""}`);
-const isImage = (t: PickTrack) => /\b(pgs|vobsub|dvb|sup)\b/i.test(t.tag ?? "");
+const isForced = (t: PickTrack) => (t.isForced !== undefined ? t.isForced : /forced/i.test(t.label) || /forced/i.test(t.tag ?? ""));
+const isSdh = (t: PickTrack) => (t.isHearingImpaired !== undefined ? t.isHearingImpaired : /\b(sdh|cc)\b|hearing/i.test(`${t.label} ${t.tag ?? ""}`));
+const isImage = (t: PickTrack) => (t.isImage !== undefined ? t.isImage : /\b(pgs|vobsub|dvb|sup)\b/i.test(t.tag ?? ""));
 const trackLang = (t: PickTrack) => normalizeLang(t.lang) ?? normalizeLangName(t.label);
 function channelsOf(t: PickTrack): number | undefined {
   if (t.channels) return t.channels;
@@ -435,30 +439,67 @@ export function pickAudio(tracks: PickTrack[], s: Settings, tvLanguage: string |
 }
 
 /**
- * The initial subtitle track per Subtitles mode (core TrackPicker.subtitle, trackPicker.ts).
- * [audioLang] = the playing audio's language (null = unknown). Null = subtitles off.
+ * The initial subtitle track (core TrackPicker.initialSubtitle, trackPicker.ts): the choice
+ * [saved] for this title (off included), else the Subtitles mode. [audioLang] = the playing
+ * audio's language (null = unknown). Null = subtitles off.
  */
-export function pickSubtitle(tracks: PickTrack[], audioLang: string | null, s: Settings, tvLanguage: string | null | undefined): PickTrack | null {
-  const c = tracks.map((t) => ({ t, language: trackLang(t), isForced: isForced(t), isHearingImpaired: isSdh(t), isImage: isImage(t), isDefault: !!t.isDefault, isSelected: t.selected }));
-  const r = pickSubtitleTrack(c, audioLang, getStr(s, P.SUB_MODE) as SubtitleMode, getLangs(s, P.SUB_LANGUAGES), tvLanguage);
+export function pickSubtitle(tracks: PickTrack[], audioLang: string | null, s: Settings, tvLanguage: string | null | undefined, saved?: SavedChoice | null): PickTrack | null {
+  const r = initialSubtitleTrack(tracks.map(subtitleCandidate), audioLang, getStr(s, P.SUB_MODE) as SubtitleMode, getLangs(s, P.SUB_LANGUAGES), tvLanguage, saved);
   return r ? r.t : null;
 }
 
-/** `::cue` CSS for the subtitle look (HTML5 <video> text tracks; the TV draws them). */
+/** [saved] on [tracks] alone (no Settings fallback): `{ off }`, `{ track }`, or null (not found / nothing saved). */
+export function restoreSubtitleOn(tracks: PickTrack[], saved: SavedChoice | null | undefined): { off: true } | { track: PickTrack } | null {
+  const r = restoreSubtitle(saved, tracks.map(subtitleCandidate));
+  return r ? ("off" in r ? r : { track: r.track.t }) : null;
+}
+
+/** What to remember when the user picks [t] (null = subtitles off) — SubtitleChoice.of. */
+export function choiceOf(t: PickTrack | null, at: number): SubtitleChoice {
+  if (!t) return { off: true, at };
+  const c = subtitleCandidate(t);
+  return { id: t.id, language: c.language, title: t.label, forced: c.isForced, hearingImpaired: c.isHearingImpaired, at };
+}
+
+const subtitleCandidate = (t: PickTrack) => ({
+  t, id: t.id, title: t.label, language: trackLang(t), isForced: isForced(t), isHearingImpaired: isSdh(t), isImage: isImage(t), isDefault: !!t.isDefault, isSelected: t.selected,
+});
+
+/**
+ * Subtitle text at "Normal" on the 1080 px canvas: Android draws cues at Media3's default
+ * 0.0533 of the video height × 0.85 (VideoHost BASE_TEXT_FRACTION) = 48.9 px.
+ */
+export const CUE_BASE_PX = 49;
+
+/** A dark ring of [o] em around the glyphs (Android strokes the text under its fill), alpha [a]. */
+function cueRing(o: number, a: number): string {
+  const c = `rgba(0,0,0,${a})`;
+  return [[-o, -o], [o, -o], [-o, o], [o, o], [0, o], [0, -o], [o, 0], [-o, 0]].map(([x, y]) => `${x}em ${y}em 0 ${c}`).join(",");
+}
+
+/**
+ * The subtitle look as `::cue` CSS, the same as Android's LumenCueView (VideoHost.kt): Manrope
+ * SemiBold (ExtraBold when bold), size × the setting, a soft drop shadow (blur .22 em, .07 em down)
+ * under a thin dark stroke (Outline .10 em, Drop shadow .06 em), Raised / Depressed as a small
+ * offset shadow. The player turns it into its cue layer's CSS (`.cue-line`); the background is
+ * drawn per line there (styles/player-extras.css).
+ */
 export function cueCss(s: Settings, selector: string): string {
   const size: Record<string, number> = { tiny: 0.7, small: 0.85, normal: 1, large: 1.2, huge: 1.45 };
   const color: Record<string, string> = { white: "#ffffff", yellow: "#ffe14d", cyan: "#7fe8ff", green: "#8cf29b", grey: "#bdbdbd" };
   const bg = Number(getStr(s, P.SUB_BACKGROUND)) / 100;
+  // Android: shadow radius .22 ts → CSS blur ≈ 1.15 × radius (Skia's radius → sigma; CSS blur = 2 σ)
+  const soft = "0 .07em .25em rgba(0,0,0,.92)";
   const edge: Record<string, string> = {
     none: "none",
-    outline: "-2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000",
-    shadow: "3px 3px 6px rgba(0,0,0,.9)",
-    raised: "-1px -1px 0 #fff, 2px 2px 0 #000",
-    depressed: "1px 1px 0 #fff, -2px -2px 0 #000",
+    outline: `${cueRing(0.05, 0.9)},${soft}`,
+    shadow: `${cueRing(0.03, 0.59)},${soft}`,
+    raised: "-.04em -.04em .05em rgba(0,0,0,.9)",
+    depressed: ".04em .04em .05em rgba(0,0,0,.9)",
   };
-  return `${selector}::cue{font-family:Manrope,sans-serif;font-size:${(46 * (size[getStr(s, P.SUB_SIZE)] ?? 1)).toFixed(1)}px;` +
+  return `${selector}::cue{font-family:Manrope,sans-serif;font-size:${(CUE_BASE_PX * (size[getStr(s, P.SUB_SIZE)] ?? 1)).toFixed(1)}px;` +
     `color:${color[getStr(s, P.SUB_COLOR)] ?? "#fff"};background-color:rgba(0,0,0,${bg});` +
-    `text-shadow:${edge[getStr(s, P.SUB_EDGE)] ?? "none"};font-weight:${getBool(s, P.SUB_BOLD) ? 700 : 500}}`;
+    `text-shadow:${edge[getStr(s, P.SUB_EDGE)] ?? "none"};font-weight:${getBool(s, P.SUB_BOLD) ? 800 : 600}}`;
 }
 
 /** Time of day per Settings → Display → Clock format. */

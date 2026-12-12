@@ -77,14 +77,17 @@ const CHARACTERS = ["Wren", "Captain Hale", "Dr. Ivo Marsh", "Juniper", "Sheriff
   "Mika", "The Keeper", "Rosalind", "Tobias", "Agent Sorrel", "Nell", "August", "Vera"];
 const slugOf = (n: string) => n.toLowerCase().replace(/[^a-z0-9 ]/g, "").replace(/ /g, "-");
 
-function people(i: number): Person[] {
+function people(i: number, kind: "plex" | "jellyfin"): Person[] {
   const out: Person[] = [];
+  // ids as the servers give them: a person id per server (the person page opens from them)
+  const who = (name: string, role: string, job: "actor" | "director"): Person =>
+    ({ name, role, photo: `demo:person/${slugOf(name)}`, id: slugOf(name), kind, serverId: `demo-${kind}`, job });
   for (let k = 0; k < 6; k++) {
     const p = PEOPLE[(i * 5 + k * 3) % PEOPLE.length];
-    out.push({ name: p, role: CHARACTERS[(i + k * 7) % CHARACTERS.length], photo: `demo:person/${slugOf(p)}` });
+    out.push(who(p, CHARACTERS[(i + k * 7) % CHARACTERS.length], "actor"));
   }
   const d = PEOPLE[(i * 7 + 11) % PEOPLE.length];
-  out.push({ name: d, role: "Director", photo: `demo:person/${slugOf(d)}` });
+  out.push(who(d, "Director", "director"));
   return out;
 }
 
@@ -104,6 +107,38 @@ export function demoWatched(item: MediaItem): MediaItem {
   return v === undefined ? item : asWatched(item, v);
 }
 
+/**
+ * Demo favorites (the same seed as Android's demo): "glass-orchard" on both servers,
+ * "paper-lanterns" on Plex, "northern-static" (a show) and "kite-season" on Jellyfin. The ♡
+ * toggle changes this memory only.
+ */
+const FAV_SEED: Record<"plex" | "jellyfin", string[]> = {
+  plex: ["glass-orchard", "paper-lanterns"],
+  jellyfin: ["glass-orchard", "northern-static", "kite-season"],
+};
+const FAV: Partial<Record<ServerKind, MediaItem[]>> = {};
+
+/** A demo server's favorites (movies + shows), newest first. */
+export function demoFavorites(kind: ServerKind): MediaItem[] {
+  if (kind !== "plex" && kind !== "jellyfin") return [];
+  let list = FAV[kind];
+  if (!list) {
+    const d = build(kind, DEMO_NOW);
+    const all = d.movies.concat(d.shows);
+    list = FAV[kind] = FAV_SEED[kind].map((slug) => all.filter((t) => t.poster === `demo:poster/${slug}`)[0]).filter((x): x is MediaItem => !!x);
+  }
+  return list.map(demoWatched);
+}
+
+/** `?demo&nofav`: no demo favorites (the empty Favorites grid). */
+export function demoClearFavorites(): void { FAV.plex = []; FAV.jellyfin = []; }
+
+/** The ♡ toggle in demo mode: [item] (one server's copy) added to / removed from its server's favorites. */
+export function demoSetFavorite(item: MediaItem, on: boolean): void {
+  const rest = demoFavorites(item.kind).filter((x) => x.key !== item.key);
+  FAV[item.kind] = on ? [item].concat(rest) : rest;
+}
+
 /** Episodes per show and season ("<item key of the show>|<season>"), for Details. */
 const EPISODES: Record<string, MediaItem[]> = {};
 
@@ -113,11 +148,21 @@ export function demoEpisodes(item: MediaItem): MediaItem[] {
   return (EPISODES[`${show}|${item.type === "episode" ? item.season : 1}`] ?? []).map(demoWatched);
 }
 
+/**
+ * Demo clear logos (Android DemoCatalog, same lists): most titles have one; NO_LOGO titles show
+ * their name, and JELLYFIN_ONLY_LOGO titles have one on Jellyfin only (the merged card takes it).
+ */
+const NO_LOGO = ["northbound", "harbor-line", "small-hours", "kite-season", "ridgeline", "salt-and-cedar"];
+const JELLYFIN_ONLY_LOGO = ["quiet-meridian"];
+function demoLogo(kind: "plex" | "jellyfin", slug: string): string | undefined {
+  return NO_LOGO.indexOf(slug) >= 0 || (JELLYFIN_ONLY_LOGO.indexOf(slug) >= 0 && kind !== "jellyfin") ? undefined : `demo:logo/${slug}`;
+}
+
 function base(kind: "plex" | "jellyfin", t: Title, id: string): MediaItem {
   return {
     key: `${kind}:demo-${kind}:${id}`, kind, serverId: `demo-${kind}`, serverName: SERVER[kind], id, type: "movie",
     title: t.name, year: t.year, overview: t.overview, rating: t.cert, genres: t.genres, durationMs: t.minutes * 60_000,
-    poster: `demo:poster/${t.slug}`, backdrop: `demo:backdrop/${t.slug}`, providerIds: {},
+    poster: `demo:poster/${t.slug}`, backdrop: `demo:backdrop/${t.slug}`, logo: demoLogo(kind, t.slug), providerIds: {},
   };
 }
 
@@ -129,9 +174,10 @@ function build(kind: "plex" | "jellyfin", now: number) {
     movies.push({
       ...base(kind, t, `${c}m${i}`),
       providerIds: { imdb: `tt9${String(i + 100).padStart(6, "0")}`, tmdb: String(990_000 + i) },
+      plexGuid: kind === "plex" ? `plex://movie/demo${t.slug.replace(/-/g, "")}` : undefined,
       releaseDate: `${t.year}-${pad(1 + (i % 12))}-${pad(3 + (i % 25))}`,
       addedAt: now - (i * 2 + (kind === "plex" ? 1 : 3)) * DAY,
-      media: mediaFor(kind, i), chips: chipsOf(mediaFor(kind, i)), people: people(i),
+      media: mediaFor(kind, i), chips: chipsOf(mediaFor(kind, i)), people: people(i, kind),
     });
   });
   const shows: MediaItem[] = [];
@@ -142,9 +188,10 @@ function build(kind: "plex" | "jellyfin", now: number) {
     const sh: MediaItem = {
       ...base(kind, t, `${c}s${i}`), type: "show", durationMs: undefined,
       providerIds: { imdb: `tt9${String(i + 500).padStart(6, "0")}`, tmdb: String(990_000 + i + 500) },
+      plexGuid: kind === "plex" ? `plex://show/demo${t.slug.replace(/-/g, "")}` : undefined,
       releaseDate: `${t.year}-${pad(1 + (i % 12))}-${pad(5 + (i % 20))}`,
       addedAt: now - (i * 3 + (kind === "plex" ? 2 : 4)) * DAY,
-      unwatched: seasons.reduce((a, b) => a + b, 0) - 3, people: people(i + 20),
+      unwatched: seasons.reduce((a, b) => a + b, 0) - 3, people: people(i + 20, kind),
     };
     shows.push(sh);
     seasons.forEach((n, si) => {
@@ -240,12 +287,47 @@ export function demoPlayable(slug: string): MediaItem | undefined {
   return at(cw ?? (EPISODES[`${show.key}|1`] ?? [])[0]);
 }
 
+/**
+ * Every episode of [item]'s show in demo mode (the player's episode shelf): the ones before the
+ * show's Continue Watching episode count as watched, that one carries its resume point (Android's
+ * DemoEpisodes does the same, so the screenshots compare).
+ */
+export function demoShowEpisodes(item: MediaItem): MediaItem[] {
+  const show = `${item.kind}:demo-${item.kind}:${item.seriesId}`;
+  const all: MediaItem[] = [];
+  for (let s = 1; EPISODES[`${show}|${s}`]; s++) all.push(...EPISODES[`${show}|${s}`]);
+  const cw = demoRows()[0].items.filter((m) => m.type === "episode" && m.kind === item.kind && m.seriesId === item.seriesId)[0];
+  return all.map((e) => {
+    if (!cw || cw.season == null || cw.episode == null || e.season == null || e.episode == null) return demoWatched(e);
+    if (e.season < cw.season || (e.season === cw.season && e.episode < cw.episode)) return demoWatched({ ...e, played: true });
+    return demoWatched(e.key === cw.key ? { ...e, positionMs: cw.positionMs } : e);
+  });
+}
+
 /** The episode after [item] in demo mode: the next in its season, else the next season's first. */
 export function demoNextEpisode(item: MediaItem): MediaItem | null {
   if (item.type !== "episode" || item.season == null || item.episode == null) return null;
   const show = `${item.kind}:demo-${item.kind}:${item.seriesId}`;
   const next = (EPISODES[`${show}|${item.season}`] ?? [])[item.episode] ?? (EPISODES[`${show}|${item.season + 1}`] ?? [])[0];
   return next ? demoWatched(next) : null;
+}
+
+/**
+ * "More like this" in demo mode (Android DemoSource.similar, the same rule): the item's server's
+ * titles of the same kind sharing a genre, most shared genres first, then catalogue order.
+ */
+export function demoSimilar(item: MediaItem, limit: number): MediaItem[] {
+  if (item.kind !== "plex" && item.kind !== "jellyfin") return [];
+  const d = marked(build(item.kind, DEMO_NOW));
+  const pool = item.type === "movie" ? d.movies : item.type === "show" ? d.shows : [];
+  const own = pool.filter((m) => m.id === item.id)[0] ?? item;
+  const genres = own.genres ?? [];
+  return pool.filter((m) => m.id !== item.id)
+    .map((m, i) => ({ m, i, n: (m.genres ?? []).filter((g) => genres.indexOf(g) >= 0).length }))
+    .filter((x) => x.n > 0)
+    .sort((a, b) => b.n - a.n || a.i - b.i)
+    .slice(0, limit)
+    .map((x) => x.m);
 }
 
 /** An image URL for the card / screen: demo art is drawn on demand at the asked size. */

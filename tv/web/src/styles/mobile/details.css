@@ -17,13 +17,14 @@ html.m .det-scrim-bottom { width: 100%; height: calc(var(--det-bd-h) + 2px);
 html.m .det-page { position: relative; width: auto; transform: none !important; transition: none; }
 html.m .det-column { padding: calc(var(--det-bd-h) - 72px) 0 calc(var(--m-safe-b) + 32px); }
 html.m .det-text { margin: 0 var(--m-gutter); max-width: 720px; }
-html.m .det-source { flex-wrap: wrap; }
-html.m .det-source .src { font-size: 11px; letter-spacing: 1.6px; }
-html.m .det-also { margin-left: 10px; font-size: 13px; letter-spacing: .3px; }
-html.m .det-also-mark { width: 13px; height: 13px; margin: 0 5px; }
+html.m .det-server-mark { width: 14px; height: 14px; }
+html.m .det-servers > * + * { margin-left: 6px; }
 html.m .det-title { margin-top: 6px; }
 html.m .det-title-main { font-size: 32px !important; letter-spacing: .5px !important; line-height: 1.12; overflow-wrap: anywhere; -webkit-line-clamp: 3; }
 html.m-tablet .det-title-main { font-size: 46px !important; letter-spacing: 1.5px !important; }
+/* the title logo: 1.6 lines of the phone's name at most (ui/titleLogo.ts; TV sizes come inline) */
+html.m .det-title .title-logo { max-height: 51px !important; }
+html.m-tablet .det-title .title-logo { max-height: 74px !important; }
 html.m .det-title-sub { margin: 6px 0 0 2px; font-size: 14px; letter-spacing: 2px !important; white-space: normal; line-height: 1.35; }
 html.m .det-meta { margin-top: 10px; flex-wrap: wrap; font-size: 14px; line-height: 24px; white-space: normal; }
 html.m .det-meta .dot { padding: 0 7px; }
@@ -42,6 +43,12 @@ html.m .det-actions > * + * { margin-left: 12px; }
 html.m .det-actions .lumen-btn { height: 52px; padding: 0 22px; justify-content: center; font-size: 16px; border-radius: 14px; transform-origin: 50% 50%; }
 html.m .det-actions .lumen-btn[data-role="play"] { background: #fff; color: var(--on-light); box-shadow: none; }
 html.m .lumen-btn.with-icon .btn-icon { width: 20px; height: 20px; margin-right: 10px; }
+/* touch has no focus to reveal on: ♡ and ⋯ stay icons, "From start" keeps its label (Android PhoneDetails) */
+html.m .lumen-btn.reveal { padding: 0 9px; }
+html.m .lumen-btn.reveal .btn-icon { width: 22px; height: 22px; margin-right: 0; }
+html.m .lumen-btn.reveal .btn-label, html.m .lumen-btn.reveal.focused .btn-label { max-width: 0; margin: 0; opacity: 0; transition: none; }
+html.m .lumen-btn.reveal[data-role="start"] { padding: 0 22px 0 18px; }
+html.m .lumen-btn.reveal[data-role="start"] .btn-label { max-width: none; margin-left: 10px; opacity: 1; }
 html.m .btn-sub { margin-left: 8px; font-size: 14px; }
 html.m .det-skel-btn { width: 100%; height: 52px; border-radius: 14px; }
 html.m .ro { padding-left: 0; align-items: center; }
@@ -98,7 +105,13 @@ html.m .det-cast { margin-top: 22px; }
 html.m .det-cast-track { padding: 12px 0 4px var(--m-gutter); }
 html.m .det-cast-track > * + * { margin-left: 6px; }
 html.m .person { width: 84px; scroll-snap-align: start; }
-html.m .face { width: 64px; height: 64px; }
+
+/* "More like this" (PhoneDetails.Similar): Home's phone posters, landscape with Card artwork */
+html.m .det-similar { margin-top: 22px; }
+html.m .det-similar-track { padding: 10px 0 10px var(--m-gutter); }
+html.m .det-similar-track .pcard { width: var(--m-pw) !important; height: var(--m-ph) !important; }
+html.m .det-similar-track.land .pcard { width: var(--m-lw) !important; height: var(--m-lh) !important; }
+html.m .face { width: 72px; height: 72px; }
 html.m .face::after { border-width: 2px; }
 html.m .face span { font-size: 22px; }
 html.m .person b { margin-top: 6px; max-width: 84px; font-size: 13px; }

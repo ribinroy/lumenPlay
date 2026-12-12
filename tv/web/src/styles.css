@@ -44,7 +44,7 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .mark.tiny { width: 30px; height: 30px; border-radius: 8px; background: rgba(10, 12, 18, .82); }
 
 /* ════ shared chrome (components/Header.kt, AmbientGlow.kt) — Android dp × 2 ════ */
-.hdr-logo { position: absolute; left: var(--s-header-side); top: var(--s-header-top); width: 52px; height: 52px; z-index: 6; }
+.hdr-logo { position: absolute; left: var(--s-edge-x); top: var(--s-header-top); width: 52px; height: 52px; z-index: 6; }
 .hdr-logo-svg { display: block; width: 52px; height: 52px; }
 .hdr-status { position: absolute; right: var(--s-header-side); top: var(--s-header-top); height: 52px; display: flex; align-items: center; z-index: 25; transition: opacity var(--d-dim) linear; }
 .hdr-status > * + * { margin-left: 20px; }
@@ -69,6 +69,7 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .topnav > * + * { margin-left: 8px; }
 .nav-pill { position: relative; height: 48px; padding: 0 22px; border-radius: 24px; display: flex; align-items: center; justify-content: center; color: rgba(var(--c-text2-rgb), .48); font-size: 25px; font-weight: 600; letter-spacing: .2px; background: rgba(255, 255, 255, 0); transition: background-color .11s linear, color .11s linear, transform .26s var(--spring-press-e); }
 .nav-pill.active { color: #fff; }
+.nav-pill.nav-off { display: none; }
 .nav-pill.focused { background: rgba(255, 255, 255, .94); color: var(--on-light); transform: scale(1.06); }
 .nav-icon { width: 24px; height: 24px; }
 .nav-dot { position: absolute; left: 50%; bottom: -16px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--accent); transition: opacity .11s linear; }
@@ -243,7 +244,40 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .hero-meta .left { margin-left: 18px; font-size: 22px; font-weight: 600; }
 .hero-text { margin-top: 14px; max-width: 1040px; font-size: var(--t-overview-size); font-weight: var(--t-overview-weight); color: var(--t-overview-color); text-shadow: 0 1px 3px rgba(0, 0, 0, .45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .details-content.empty .hero-title { margin-top: 36px; }
+/* title logo in place of the name (ui/titleLogo.ts): laid over the name's box, which keeps the layout */
+.tl-wrap { position: relative; }
+.tl-wrap > :first-child { transition: opacity .25s linear; }
+.tl-wrap.tl-on > :first-child { opacity: 0; }
+.tl-wrap.tl-now > :first-child, .tl-wrap.tl-now > .title-logo { transition: none; }
+.title-logo { position: absolute; left: 0; top: 50%; width: 100%; height: 160%; transform: translateY(-50%); object-fit: contain; object-position: 0 50%; pointer-events: none;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .55)); transition: opacity .25s linear; }
+.title-logo.pre { opacity: 0; transition: none; }
+/* Home (TitleLogo.HOME_HEIGHT_FACTOR 0.86): the logo replaces the source line + name, top-aligned in
+   their joint box with space left below; the server shows as a mark on the logo's corner */
+.tl-wrap.tl-home > .title-logo { top: 0; height: 86%; transform: none; object-position: 0 0; }
+.tl-wrap > .logo-badge { position: absolute; left: -12px; top: -12px; display: flex; align-items: center; padding: 8px 10px;
+  border-radius: 14px; background: rgba(16, 18, 24, .7); border: 2px solid rgba(255, 255, 255, .18); opacity: 0; transition: opacity .25s linear; }
+.tl-wrap.tl-on > .logo-badge { opacity: 1; }
+.tl-wrap.tl-now > .logo-badge { transition: none; }
+.logo-badge-mark { width: 22px; height: 22px; }
+.logo-badge-mark + .logo-badge-mark { margin-left: 10px; }
+html.lite .title-logo { filter: none; }
 .details-content.empty .hero-meta { margin-top: 16px; }
+
+/* Home backdrop (home/HomeBackdrop.kt, screens/homeBackdrop.ts): the focused title's fanart, top
+   right, at 30 %, faded out towards the details text (left) and the rows (bottom) by two masks
+   (the same stops as Android's). Opacity + gradients only: no blur on the TVs' GPUs. */
+.home-bd { position: absolute; right: 0; top: 0; width: 1280px; height: 720px; z-index: 1; pointer-events: none; opacity: .3;
+  -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, .06) 18%, rgba(0, 0, 0, .32) 38%, rgba(0, 0, 0, .75) 58%, #000 75%),
+    linear-gradient(180deg, rgba(0, 0, 0, .7) 0, #000 14%, #000 42%, rgba(0, 0, 0, .62) 62%, rgba(0, 0, 0, .22) 80%, rgba(0, 0, 0, 0) 100%);
+  -webkit-mask-composite: source-in; }
+.home-bd-layer { position: absolute; left: 0; top: 0; width: 100%; height: 100%; opacity: 0; will-change: opacity; transition: opacity .36s var(--ease-out); }
+.home-bd-layer.in { opacity: 1; }
+.home-bd-layer.out { opacity: 0; transition: opacity .3s var(--ease-out); }
+.home-bd-img { display: block; width: 100%; height: 100%; object-fit: cover; }
+html.no-backdrops .home-bd { display: none; }
+html.lite .home-bd-layer { transition-duration: .18s; }
+html.lite .home-bd-layer.out { transition-duration: .16s; }
 
 .rows-area { position: absolute; left: 0; top: 336px; width: 1920px; height: 744px; overflow: hidden; z-index: 3;
   -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0, #000 40px, #000 664px, rgba(0, 0, 0, .3) 744px), linear-gradient(90deg, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 28px, rgba(0, 0, 0, .35) 52px, #000 72px);
@@ -299,15 +333,17 @@ html.lite .amb-layer { will-change: auto; }
 .det-bd { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background-size: cover; background-position: center; opacity: 0; transform: scale(1.04); transition: opacity .23s var(--ease-out), transform .38s var(--ease-out); }
 .det-bd.in { opacity: 1; transform: none; }
 .det-scrim-left { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: linear-gradient(90deg, rgba(var(--c-bg-rgb), .97) 0, rgba(var(--c-bg-rgb), .88) 32%, rgba(var(--c-bg-rgb), .4) 56%, rgba(var(--c-bg-rgb), 0) 74%); }
+.det-scrim-rows { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; opacity: 0; pointer-events: none; background: linear-gradient(180deg, rgba(var(--c-bg-rgb), .72) 0, rgba(var(--c-bg-rgb), .85) 35%, rgba(var(--c-bg-rgb), .95) 100%); }
 .det-scrim-bottom { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: linear-gradient(180deg, rgba(var(--c-bg-rgb), .55) 0, rgba(var(--c-bg-rgb), 0) 22%, rgba(var(--c-bg-rgb), 0) 50%, rgba(var(--c-bg-rgb), .92) 82%, var(--c-bg) 100%); }
 .det-page { position: absolute; left: 0; top: 0; width: 1920px; transition: transform .3s var(--spring-row-e); animation: det-in .26s var(--ease-out) .04s backwards; }
 @keyframes det-in { from { opacity: 0; transform: translateY(32px); } }
 .det-column { padding: 132px 0 48px; }
 .det-text { margin-left: 96px; max-width: 960px; }
-.det-source { display: flex; align-items: center; }
-.det-also { display: flex; align-items: center; margin-left: 16px; font-size: 20px; font-weight: 600; color: var(--muted); letter-spacing: .6px; }
-.det-also-mark { width: 18px; height: 18px; margin: 0 10px; }
-.det-title { margin-top: 20px; }
+/* the servers with the title, after the genre (Android DetailsScreen Meta: 11 dp marks, 5 dp apart) */
+.det-servers { display: flex; align-items: center; }
+.det-server-mark { width: 22px; height: 22px; flex: none; }
+.det-servers > * + * { margin-left: 10px; }
+.det-title { margin-top: 0; }
 .det-title-main { font-weight: 800; color: #fff; text-shadow: 0 4px 30px rgba(0, 0, 0, .45); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .det-title-sub { margin: 16px 0 0 6px; font-size: 24px; font-weight: 700; color: #f3e3cc; text-shadow: 0 4px 30px rgba(0, 0, 0, .45); white-space: nowrap; }
 .det-meta { margin-top: 24px; display: flex; align-items: center; font-size: var(--t-meta-size); font-weight: var(--t-meta-weight); color: var(--t-meta-color); white-space: nowrap; text-shadow: 0 1px 3px rgba(0, 0, 0, .45); }
@@ -320,10 +356,24 @@ html.lite .amb-layer { will-change: auto; }
 .det-progress .prog i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: linear-gradient(90deg, var(--c-accent-soft), var(--c-accent-deep)); }
 .det-pos { margin-left: 20px; font-size: 22px; font-weight: 600; color: var(--muted); }
 .det-actions { margin: 35px 0 0 96px; display: flex; align-items: center; height: 76px; }
-.det-actions > * + * { margin-left: 44px; }
-.det-actions > [data-role="start"] + .ro { margin-left: 20px; }
+/* one gap between every button (Android DetailsScreen ActionGap 14 dp): the primary's focus zoom
+   grows at most ~8 px into it, the reveal buttons don't zoom (their label slides out instead) */
+.det-actions > * + * { margin-left: 28px; }
+.det-actions > [data-role="play"].focused, .det-actions > [data-role="trailer"].focused { transform: scale(1.024); }
+.det-actions > .lumen-btn.reveal.focused { transform: none; }
 .det-skel-btn { width: 236px; height: 76px; border-radius: 20px; background: rgba(255, 255, 255, .06); }
 .lumen-btn.with-icon .btn-icon { width: 26px; height: 26px; margin-right: 16px; }
+/* Details' ♡ and ⋯: square, icon only (Android LumenButton iconOnly, 38 dp) */
+/* Details' Play from start · ♡ · ⋯ (Android LumenButton reveal): a 76 px square — (76 − 30) / 2 each
+   side — until focused, then the label slides out (max-width + opacity: no layout work per frame
+   beyond the row's own; Chrome 79 has no width: auto transitions) */
+.lumen-btn.reveal { padding: 0 23px; }
+.lumen-btn.reveal .btn-icon { width: 30px; height: 30px; flex: none; }
+.lumen-btn.reveal .btn-label { display: block; max-width: 0; margin-left: 0; opacity: 0; overflow: hidden;
+  transition: max-width .22s var(--ease-out), margin-left .22s var(--ease-out), opacity .12s linear; }
+.lumen-btn.reveal.focused .btn-label { max-width: 320px; margin-left: 16px; margin-right: 13px; opacity: 1;
+  transition: max-width .22s var(--ease-out), margin-left .22s var(--ease-out), opacity .16s linear .06s; }
+html.lite .lumen-btn.reveal .btn-label { transition-duration: .12s; }
 .btn-sub { margin-left: 16px; opacity: .6; font-weight: 600; }
 .ro { display: flex; align-items: center; padding-left: 8px; }
 .ro-dot { width: 76px; height: 76px; border-radius: 50%; background: rgba(255, 255, 255, .03); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .08); display: flex; align-items: center; justify-content: center; }
@@ -349,17 +399,23 @@ html.lite .amb-layer { will-change: auto; }
 .det-track-wrap { width: 1920px; overflow: hidden; }
 .det-track { display: flex; padding: 24px 96px 20px; will-change: transform; transition: transform .3s var(--spring-row-e); }
 .det-track > * + * { margin-left: 24px; }
+/* the episodes row: roomier (Android Episodes: 20 dp under the label, 18 dp apart) — a focused card scales up */
+.det-episodes .det-track { padding-top: 40px; }
+.det-episodes .det-track > * + * { margin-left: 36px; }
 .det-cast-track { padding: 20px 96px 12px; }
 .det-cast-track > * + * { margin-left: 20px; }
-.person { flex: none; width: 156px; display: flex; flex-direction: column; align-items: center; }
-.face { position: relative; width: 92px; height: 92px; border-radius: 50%; background: linear-gradient(135deg, #2a3348, #161b26) center / cover; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .10); display: flex; align-items: center; justify-content: center; transition: transform .26s var(--spring-focus-e); }
-.face span { font-size: 32px; font-weight: 800; color: rgba(255, 255, 255, .6); }
+/* "More like this" (DetailsScreen.Similar: 14 dp above, 14 / 16 dp around the cards for the 1.1× zoom) */
+.det-similar { margin-top: 28px; }
+.det-similar-track { padding: 28px 96px 32px; }
+.person { flex: none; width: 160px; display: flex; flex-direction: column; align-items: center; }
+.face { position: relative; width: 128px; height: 128px; border-radius: 50%; background: linear-gradient(135deg, #2a3348, #161b26) center / cover; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .10); display: flex; align-items: center; justify-content: center; transition: transform .26s var(--spring-focus-e); }
+.face span { font-size: 40px; font-weight: 800; color: rgba(255, 255, 255, .6); }
 .face.photo span { display: none; }
-.face::after { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 50%; border: 3px solid rgba(255, 255, 255, .95); opacity: 0; transition: opacity var(--d-fast) linear; }
+.face::after { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: inherit; border: 3px solid rgba(255, 255, 255, .95); opacity: 0; transition: opacity var(--d-fast) linear; }
 .person.focused .face { transform: scale(1.1); }
 .person.focused .face::after { opacity: 1; }
-.person b { margin-top: 12px; max-width: 156px; font-size: 19px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.person small { max-width: 156px; font-size: 17px; font-weight: 500; color: var(--muted2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.person b { margin-top: 12px; max-width: 160px; font-size: 19px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.person small { max-width: 160px; font-size: 17px; font-weight: 500; color: var(--muted2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ════ Player (player/PlayerOsd.kt, PlayerOverlays.kt) ════ */
 .player { background: #000 center / cover no-repeat; }
@@ -373,9 +429,7 @@ html.lite .amb-layer { will-change: auto; }
 .osd-grad-top { position: absolute; left: 0; top: 0; width: 1920px; height: 300px; background: linear-gradient(180deg, rgba(0, 0, 0, .72), rgba(0, 0, 0, 0)); }
 .osd-grad-bottom { position: absolute; left: 0; bottom: 0; width: 1920px; height: 340px; background: linear-gradient(180deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, .55)); }
 .osd-title { position: absolute; left: 96px; top: 56px; width: 1120px; }
-.osd-src { display: flex; align-items: center; font-size: 20px; font-weight: 700; color: var(--accent); letter-spacing: 2.4px; }
-.osd-src-mark { width: 18px; height: 18px; margin-right: 12px; }
-.osd-name { margin-top: 10px; font-size: 44px; font-weight: 800; letter-spacing: -.4px; color: var(--c-text); text-shadow: 0 2px 14px rgba(0, 0, 0, .6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.osd-name { font-size: 44px; font-weight: 800; letter-spacing: -.4px; color: var(--c-text); text-shadow: 0 2px 14px rgba(0, 0, 0, .6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .osd-sub { margin-top: 6px; font-size: 24px; font-weight: 600; color: rgba(var(--c-text2-rgb), .78); text-shadow: var(--shadow-soft); }
 .osd-time { position: absolute; right: 72px; top: 44px; height: 52px; display: flex; align-items: center; white-space: pre; }
 .osd-clock { font-size: 30px; font-weight: 500; color: var(--text2); text-shadow: var(--shadow-soft); }
@@ -399,6 +453,10 @@ html.lite .amb-layer { will-change: auto; }
 .osd-controls { position: absolute; left: 96px; top: 936px; width: 1728px; height: 88px; display: flex; align-items: center; }
 .osd-chips { flex: 1; min-width: 0; display: flex; align-items: center; }
 .osd-chips > * + * { margin-left: 16px; }
+/* TV: Sleep + the tech line on the left, Audio + Subtitles on the right (Android PlayerOsd) */
+.osd-left { flex: 1; min-width: 0; display: flex; align-items: center; }
+.osd-left > .osd-tech { min-width: 0; margin-left: 24px; overflow: hidden; }
+.osd-chips-r { justify-content: flex-end; }
 .osd-transport { display: flex; align-items: center; padding: 0 32px; }
 .osd-transport > * + * { margin-left: 36px; }
 .osd-right { flex: 1; min-width: 0; display: flex; justify-content: flex-end; }
@@ -418,14 +476,19 @@ html.lite .amb-layer { will-change: auto; }
 .ib.paused .ib-pause { opacity: 0; transform: rotate(90deg); }
 .ib-num { position: absolute; left: 0; right: 0; top: 50%; margin-top: -6px; text-align: center; font-size: 12px; font-weight: 800; line-height: 15px; }
 .ib.focused { background: var(--c-text); box-shadow: inset 0 0 0 2px var(--c-text); color: var(--on-light); transform: scale(1.06); }
-.osd-tech { display: flex; align-items: center; height: 60px; font-size: 21px; font-weight: 600; color: rgba(var(--c-muted-rgb), .9); white-space: pre; }
-.osd-tech-mark { width: 20px; height: 20px; margin-right: 14px; }
+.osd-tech { display: flex; align-items: center; height: 60px; font-size: 18px; font-weight: 600; color: rgba(var(--c-muted-rgb), .9); white-space: pre; }
+.osd-tech-mark { width: 18px; height: 18px; margin-right: 12px; }
 .osd-tech b { color: var(--c-button); font-weight: 700; }
 .osd-tech b.m-direct { color: var(--on); }
 .osd-tech b.m-transcode { color: #e5b45c; }
 .pp-layer { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; z-index: 10; }
-.pp-scrim { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: rgba(0, 0, 0, .6); opacity: 0; transition: opacity var(--d-ui) linear; }
-.track-panel, .sleep-panel, .resume-panel { position: absolute; border-radius: 36px; background: linear-gradient(180deg, #1a2130, #11161f); box-shadow: inset 0 0 0 2px var(--c-edge); padding: 32px 28px; opacity: 0; transform: translateY(48px); transition: opacity var(--d-ui) var(--ease-out), transform var(--d-ui) var(--ease-out); }
+.pp-scrim { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: rgba(0, 0, 0, .35); opacity: 0; transition: opacity var(--d-ui) linear; }
+/* every sheet over the video wears the control panel's glass (.osd-panel; Android OsdGlass): the same
+   tint, a lit top rim fading down the sides (never quite gone on a floating sheet), 40 px corners */
+.track-panel, .sleep-panel, .resume-panel, .os-panel { background: linear-gradient(180deg, rgba(11, 14, 21, .76), rgba(6, 8, 13, .92)); border-radius: 40px; box-shadow: none; }
+.track-panel::before, .sleep-panel::before, .resume-panel::before, .os-panel::before { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 40px;
+  border: 2px solid rgba(var(--c-text-rgb), .18); pointer-events: none; -webkit-mask-image: linear-gradient(180deg, #000 0, rgba(0, 0, 0, .22) 45%, rgba(0, 0, 0, .33) 100%); }
+.track-panel, .sleep-panel, .resume-panel { position: absolute; padding: 32px 28px; opacity: 0; transform: translateY(48px); transition: opacity var(--d-ui) var(--ease-out), transform var(--d-ui) var(--ease-out); }
 .track-panel { left: 320px; bottom: 112px; width: 1280px; height: 600px; display: flex; }
 .sleep-panel { left: 96px; bottom: 168px; width: 520px; }
 /* resume prompt (Android ResumePrompt): centred, 320 dp wide, scales in */
@@ -439,15 +502,16 @@ html.lite .amb-layer { will-change: auto; }
 .tp-divider { width: 2px; margin: 0 28px; background: var(--c-fill); }
 .tp-label { padding-left: 16px; margin-bottom: 20px; font-size: var(--t-label-size); font-weight: var(--t-label-weight); color: var(--t-label-color); letter-spacing: var(--t-label-ls); }
 .tp-none { padding-left: 16px; font-size: 24px; font-weight: 500; color: var(--muted2); }
-.sheet-row { display: flex; align-items: center; height: 76px; padding: 0 24px; border-radius: 22px; color: var(--c-button); white-space: nowrap; transition: background-color var(--d-quick) linear, color var(--d-quick) linear; }
+.sheet-row { display: flex; align-items: center; height: 72px; padding: 0 24px; border-radius: 30px; color: var(--c-button); white-space: nowrap; transition: background-color var(--d-quick) linear, color var(--d-quick) linear; }
 .sheet-row + .sheet-row { margin-top: 4px; }
-.sheet-row.focused { background: rgba(var(--c-text-rgb), .92); color: var(--on-light); }
+.sheet-row.focused { background: var(--c-text); color: var(--on-light); }
 .sr-check { flex: none; width: 32px; height: 32px; margin-right: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; visibility: hidden; background: var(--accent); color: var(--on-light); }
 .sr-check.on { visibility: visible; }
 .sheet-row.focused .sr-check { background: var(--on-light); color: var(--c-text); }
 .sr-check-glyph { width: 18px; height: 18px; }
-.sr-label { font-size: 25px; font-weight: 600; }
-.sr-tag { font-size: 22px; font-weight: 500; opacity: .62; white-space: pre; min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* never past the panel edge */
+.sr-label { font-size: 24px; font-weight: 700; }
+.sr-tag { font-size: 22px; font-weight: 600; color: rgba(174, 182, 196, .95); white-space: pre; min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* never past the panel edge */
+.sheet-row.focused .sr-tag { color: rgba(10, 14, 22, .7); }
 .sr-label, .sr-glyph { flex-shrink: 0; }
 
 /* ════ Settings (settings/SettingsScreen.kt, ServersSection.kt, SettingsKit.kt) ════ */

@@ -1,11 +1,20 @@
 package com.ribin.lumenplay.ui.nav
 
+import com.ribin.lumenplay.ui.components.SilentNavSound
+import com.ribin.lumenplay.ui.components.rememberFavoritesUi
+import com.ribin.lumenplay.ui.components.LocalFavorites
+import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.ui.components.navTabs
+import com.ribin.lumenplay.ui.components.LocalNavTabs
 import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.focus.FocusRequester
 import com.ribin.lumenplay.DevFlags
+import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.ui.collection.CollectionScreen
+import com.ribin.lumenplay.ui.person.PersonScreen
+import com.ribin.lumenplay.ui.person.PersonViewModel
 import com.ribin.lumenplay.ui.collection.CollectionViewModel
 import com.ribin.lumenplay.ui.components.HeaderStatus
 import androidx.compose.ui.graphics.graphicsLayer
@@ -67,6 +76,8 @@ import com.ribin.lumenplay.ui.details.DetailsViewModel
 import com.ribin.lumenplay.ui.home.HomeScreen
 import com.ribin.lumenplay.ui.home.HomeViewModel
 import com.ribin.lumenplay.ui.onboarding.OnboardingScreen
+import com.ribin.lumenplay.data.demo.DemoMode
+import com.ribin.lumenplay.ui.player.DemoTvPlayer
 import com.ribin.lumenplay.ui.player.LocalVideoHost
 import com.ribin.lumenplay.ui.player.PlayerScreen
 import com.ribin.lumenplay.ui.player.VideoHostState
@@ -216,6 +227,7 @@ private fun AppNav(
             NavTab.HOME -> nav.popBackStack(Routes.HOME, inclusive = false)
             NavTab.MOVIES -> tabRoute(Routes.MOVIES)
             NavTab.SHOWS -> tabRoute(Routes.SHOWS)
+            NavTab.FAVORITES -> tabRoute(Routes.FAVORITES)
             NavTab.SEARCH -> tabRoute(Routes.SEARCH)
             NavTab.SETTINGS -> nav.navigate(Routes.SETTINGS) { launchSingleTop = true }
         }
@@ -228,9 +240,14 @@ private fun AppNav(
     LaunchedEffect(Unit) { VoiceSearch.openRequests.collect { openTab(NavTab.SEARCH) } }
 
     // ambient screensaver: only on the browsing screens, never with video up
-    val screensaverOk = !videoActive && (route == Routes.HOME || route == Routes.MOVIES || route == Routes.SHOWS)
+    val screensaverOk = !videoActive && (route == Routes.HOME || route == Routes.MOVIES || route == Routes.SHOWS || route == Routes.FAVORITES)
+    // the Favorites nav item shows while some server takes part in favorites
+    val favorites = (LocalContext.current.applicationContext as LumenPlayApp).graph.favorites
+    val favoritesActive by favorites.active.collectAsState()
+    val favoritesUi = rememberFavoritesUi(favorites)
     var covered by remember { mutableStateOf(false) }
 
+    CompositionLocalProvider(LocalNavTabs provides navTabs(favoritesActive), LocalFavorites provides favoritesUi) {
     Box(Modifier.fillMaxSize()) {
         // fully hidden under the screensaver: skip drawing the screens underneath
         Box(Modifier.fillMaxSize().drawWithContent { if (!covered) drawContent() }) {
@@ -261,7 +278,7 @@ private fun AppNav(
                     onOpenTab = openTab,
                 )
             }
-            listOf(Routes.MOVIES, Routes.SHOWS).forEach { route ->
+            listOf(Routes.MOVIES, Routes.SHOWS, Routes.FAVORITES).forEach { route ->
                 composable(
                     route,
                     arguments = listOf(navArgument(Routes.ARG_KIND) { type = NavType.StringType; defaultValue = route }),
@@ -281,7 +298,8 @@ private fun AppNav(
                 popEnterTransition = { fadeIn(tween(184)) },
             ) {
                 val vm: SearchViewModel = viewModel()
-                SearchScreen(vm, onOpenDetails = { openDetails(it.primary) }, onOpenTab = openTab, onPlay = play)
+                SearchScreen(vm, onOpenDetails = { openDetails(it.primary) }, onOpenTab = openTab, onPlay = play,
+                    onOpenPersonPage = { ref -> nav.navigate(Routes.person(ref)) })
             }
             composable(
                 Routes.DETAILS,
@@ -295,7 +313,27 @@ private fun AppNav(
                 popExitTransition = { fadeOut(tween(184)) },
             ) {
                 val vm: DetailsViewModel = viewModel()
-                DetailsScreen(vm, onPlay = play)
+                // "More like this": a new Details on top (not launchSingleTop — that would reuse
+                // this entry with the new arguments), so Back returns to this title
+                DetailsScreen(vm, onPlay = play, onOpen = { t ->
+                    TitleIndex.put(t)
+                    nav.navigate(Routes.details(t.primary))
+                }, onOpenPerson = { ref -> nav.navigate(Routes.person(ref)) })
+            }
+            composable(
+                Routes.PERSON,
+                arguments = listOf(
+                    navArgument(Routes.ARG_SERVER) { type = NavType.StringType },
+                    navArgument(Routes.ARG_ID) { type = NavType.StringType },
+                    navArgument(Routes.ARG_NAME) { type = NavType.StringType; defaultValue = "" },
+                    navArgument(Routes.ARG_ROLE) { type = NavType.StringType; defaultValue = "" },
+                ),
+                enterTransition = { fadeIn(tween(Motion.T_DIM)) },
+                exitTransition = { fadeOut(tween(150)) },
+                popEnterTransition = { fadeIn(tween(184)) },
+            ) {
+                val vm: PersonViewModel = viewModel()
+                PersonScreen(vm, onOpenDetails = { openDetails(it.primary) })
             }
             composable(
                 Routes.COLLECTION,
@@ -325,7 +363,16 @@ private fun AppNav(
                 ),
                 // Details → Player: everything fades to black 180 ms (easeIn); no zoom
                 enterTransition = { fadeIn(tween(Motion.T_DIM, easing = Motion.EaseIn)) },
-            ) {
+            ) { entry ->
+              // the player is silent: no nav chime while moving between the controls over the film
+              CompositionLocalProvider(LocalNavSound provides SilentNavSound) {
+                // debug demo mode has no media: the OSD + episode shelf over the title's art
+                if (DemoMode.active) {
+                    DemoTvPlayer(
+                        entry.arguments?.getString(Routes.ARG_SERVER).orEmpty(), entry.arguments?.getString(Routes.ARG_ID).orEmpty(),
+                        onExit = { if (nav.previousBackStackEntry == null) activity?.finish() else nav.popBackStack() },
+                    )
+                } else {
                 // a deep-linked player is the only entry: leaving it returns to LumenTV
                 PlayerScreen(
                     viewModel(),
@@ -337,6 +384,8 @@ private fun AppNav(
                         }
                     },
                 )
+                }
+              }
             }
         }
         }
@@ -351,9 +400,10 @@ private fun AppNav(
         }
         ScreensaverHost(enabled = screensaverOk, onCovered = { covered = it })
     }
+    }
 }
 
 /** Screens that show the app-wide status header (not Settings, not the player). */
 private val HEADER_ROUTES = setOf(
-    Routes.HOME, Routes.MOVIES, Routes.SHOWS, Routes.SEARCH, Routes.DETAILS, Routes.COLLECTION, Routes.ONBOARDING,
+    Routes.HOME, Routes.MOVIES, Routes.SHOWS, Routes.FAVORITES, Routes.SEARCH, Routes.DETAILS, Routes.COLLECTION, Routes.PERSON, Routes.ONBOARDING,
 )

@@ -6,7 +6,9 @@ import "./styles/longpress.css";
 import "./styles/player-extras.css";
 import "./styles/intro.css";
 import "./styles/skip.css";
+import "./styles/shelf.css";
 import "./styles/homerows.css";
+import "./styles/person.css";
 import "./styles/identify.css";
 import "./styles/delete.css";
 import "./styles/browser.css"; // browser build only (stubbed out of the TV builds)
@@ -16,17 +18,20 @@ import { BROWSER_BUILD } from "./buildTarget";
 import { App } from "./app";
 import { actionOf, platform, registerMediaKeys } from "./platform";
 import { homeScreen } from "./screens/home";
+import { openTab } from "./screens/tabs";
 import { applyLook, settingsScreen } from "./screens/settings";
 import { migrateHomeRows } from "./homeRows";
 import { welcomeScreen } from "./screens/onboarding";
 import { holdOk, isOkKey } from "./ui/hold";
+import { keyRepeat } from "./ui/keyRepeat";
 import { installPointer, pointerKey, setWebPointer } from "./ui/pointer";
 import { enableHighlightGate, highlightHidden, revealHighlight } from "./ui/focus";
 import { installScreensaver } from "./screens/screensaver";
 import { playerScreen } from "./screens/player";
-import { demoPlayable } from "./demo";
+import { demoClearFavorites, demoPlayable } from "./demo";
 import { markUserMove } from "./navSound";
 import { introWanted, launchIntro } from "./launchIntro";
+import { installThemeMusic } from "./themeMusic";
 
 const stage = document.getElementById("stage") as HTMLElement;
 const root = document.getElementById("app") as HTMLElement;
@@ -51,6 +56,8 @@ registerMediaKeys();
 // browser: no focus highlight until the user navigates with the keyboard (ui/focus.ts)
 if (BROWSER_BUILD) enableHighlightGate();
 const app = new App(root);
+// Settings → Display → Theme music: a Details page's theme, quietly (src/themeMusic.ts)
+installThemeMusic(app);
 if (BROWSER_BUILD) { installMobile(app, stage, root, fit); fit(); }
 // the header logo (top left) is a Home button for the mouse / Magic Remote, as a website's
 // logo would be; capture phase so it runs before the pointer's click = OK handling
@@ -74,22 +81,18 @@ installScreensaver(app, root);
 }
 applyLook(app.store.settings()); // Settings → Display: ambient, backdrops, clock
 
-let lastKey = 0;
-let lastCode = -1;
 document.addEventListener("keydown", (e) => {
   const typing = document.activeElement instanceof HTMLInputElement;
   const a = actionOf(e.keyCode, typing);
+  // TVs don't always set e.repeat: a keydown with no key-up since is a repeat (ui/keyRepeat.ts);
+  // quick separate presses are never repeats (the player seeks one step per press)
+  let repeat = keyRepeat.keyDown(e.keyCode, e.repeat);
   if (!a) return;
   e.preventDefault();
   if (!pointerKey(a)) return; // arrows hide the pointer; an Enter doubling a click is dropped
   // browser: the first arrow / OK only shows where the focus is (nothing moves, nothing opens)
   if (BROWSER_BUILD && !typing && (a === "left" || a === "right" || a === "up" || a === "down" || a === "ok") && highlightHidden() && revealHighlight()) return;
   if (a === "left" || a === "right" || a === "up" || a === "down") markUserMove();
-  // TVs don't always set e.repeat: a held key = the same code again within 250 ms
-  const now = Date.now();
-  let repeat = e.repeat || (e.keyCode === lastCode && now - lastKey < 250);
-  lastKey = now;
-  lastCode = e.keyCode;
   if (a === "ok") {
     // hold OK = long press (ui/hold.ts): a keydown with no key-up since is a repeat; after a
     // long press the held key is swallowed until it comes up
@@ -99,7 +102,11 @@ document.addEventListener("keydown", (e) => {
   }
   app.dispatch(a, repeat);
 });
-document.addEventListener("keyup", (e) => { if (isOkKey(e.keyCode)) holdOk.keyUp(); });
+document.addEventListener("keyup", (e) => {
+  keyRepeat.keyUp(e.keyCode);
+  if (isOkKey(e.keyCode)) holdOk.keyUp();
+});
+window.addEventListener("blur", () => keyRepeat.clear()); // its key-ups go elsewhere
 
 // webOS / Tizen: the app is suspended / resumed by the TV — the player pauses and reports on the
 // way out (and Samsung's AVPlay is suspended); Home refreshes when the app comes back
@@ -114,6 +121,9 @@ if (params.has("still")) document.documentElement.classList.add("still");
 app.reset(app.configured && params.get("screen") !== "welcome" ? homeScreen(app) : welcomeScreen(app));
 // demo previews: `?demo&screen=settings&section=home` opens Settings at a section
 if (app.demo && params.get("screen") === "settings") app.push(settingsScreen(app, params.get("section") ?? undefined));
+// `?demo&screen=favorites` opens the Favorites grid (the demo favorites; `&nofav`: none, the empty grid)
+if (app.demo && params.has("nofav")) demoClearFavorites();
+if (app.demo && params.get("screen") === "favorites") openTab(app, "favorites");
 // `?demo&screen=player&title=paper-lanterns` opens the player on a demo title (fictional media)
 if (app.demo && params.get("screen") === "player") {
   const item = demoPlayable(params.get("title") ?? "paper-lanterns");
@@ -128,5 +138,12 @@ if (BROWSER_BUILD) installRouter(app, undefined, { deepLink: !params.has("screen
 if (app.demo && params.get("keys")) {
   const keys = (params.get("keys") ?? "").split(",").filter(Boolean) as Parameters<App["dispatch"]>[0][];
   // replayed keys count as keyboard use: the focus highlight shows (browser build, ui/focus.ts)
-  keys.forEach((k, i) => setTimeout(() => { if (BROWSER_BUILD) revealHighlight(); app.dispatch(k, false); }, 400 + i * 250));
+  // "hold" = OK held past the long press (the card menu)
+  keys.forEach((k, i) => setTimeout(() => {
+    if (BROWSER_BUILD) revealHighlight();
+    if ((k as string) !== "hold") { app.dispatch(k, false); return; }
+    holdOk.keyDown();
+    app.dispatch("ok", false);
+    setTimeout(() => holdOk.keyUp(), 600);
+  }, 400 + i * 250));
 }

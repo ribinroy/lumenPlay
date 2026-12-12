@@ -142,9 +142,30 @@ class PlexClient(
         session.token,
     ) { PlexParser.metadata(it, session.server) ?: error("metadata: not found") }
 
+    /**
+     * GET /library/metadata/{id}/similar → PMS's "more like this": titles of the user's own
+     * libraries that share genres / tags, with Guids (`includeGuids=1`) for cross-server
+     * merging. Some PMS versions answer 404 or an empty container: callers treat a failure as
+     * "none". Read-only.
+     */
+    suspend fun similar(session: PlexSession, ratingKey: String, size: Int = 24): Result<List<MediaItem>> = get(
+        url(session, "library/metadata/$ratingKey/similar") {
+            addQueryParameter("includeGuids", "1")
+            addQueryParameter("count", size.coerceIn(1, 100).toString())
+        },
+        session.token,
+        extraHeaders = mapOf("X-Plex-Container-Start" to "0", "X-Plex-Container-Size" to size.coerceIn(1, 100).toString()),
+    ) { PlexParser.items(it, session.server).items }
+
     /** GET /library/metadata/{id}/children → seasons of a show / episodes of a season. */
     suspend fun children(session: PlexSession, ratingKey: String): Result<List<MediaItem>> = get(
         url(session, "library/metadata/$ratingKey/children") { addQueryParameter("includeGuids", "1") },
+        session.token,
+    ) { PlexParser.items(it, session.server).items }
+
+    /** GET /library/metadata/{showId}/allLeaves → every episode of a show (the player's episode shelf). */
+    suspend fun allLeaves(session: PlexSession, showId: String): Result<List<MediaItem>> = get(
+        url(session, "library/metadata/$showId/allLeaves"),
         session.token,
     ) { PlexParser.items(it, session.server).items }
 

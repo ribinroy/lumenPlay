@@ -82,12 +82,17 @@
 .skey-icon + span { margin-left: 12px; }
 
 /* recent searches (RecentRow) */
+/* recent searches (TV): a chip row under the query line, above the keys (Android RecentChip:
+   glass at rest, white pill on focus, no zoom: the row clips); scrolls sideways via scrollLeft */
+.srecent { display: flex; width: 492px; height: 48px; margin-bottom: 24px; overflow: hidden; white-space: nowrap; transition: opacity .16s linear; }
+.srecent:empty { display: none; }
+.srecent.dim { opacity: .45; }
 .srecent-label { margin: 28px 0 12px 4px; font-size: 20px; font-weight: 700; letter-spacing: 2.4px; color: rgba(var(--c-muted-rgb), .7); }
-.srecent-row { display: flex; align-items: center; width: 492px; height: 48px; padding: 0 16px; border-radius: 14px; color: rgba(var(--c-text2-rgb), .8); transition: background-color .11s linear, color .11s linear, transform .3s var(--spring-lift-e); }
-.srecent-row + .srecent-row { margin-top: 6px; }
-.srecent-row.focused { background: rgba(255, 255, 255, .94); color: var(--on-light); transform: scale(1.012); }
+.srecent-row { flex: none; display: flex; align-items: center; max-width: 300px; height: 48px; padding: 0 20px 0 16px; border-radius: 24px; color: rgba(var(--c-text2-rgb), .87); background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .10); transition: background-color .11s linear, color .11s linear, box-shadow .11s linear; }
+.srecent-row + .srecent-row { margin-left: 12px; }
+.srecent-row.focused { background: rgba(255, 255, 255, .95); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0); color: var(--on-light); }
 .srecent-icon { flex: none; width: 22px; height: 22px; opacity: .8; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.srecent-row span { margin-left: 16px; font-size: 23px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srecent-row span { margin-left: 12px; font-size: 23px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* results: Home-style rows, masked left (under the keyboard), top and bottom */
 .sresults { position: absolute; left: 564px; top: 104px; width: 1356px; height: 976px; overflow: hidden; z-index: 3;
@@ -121,3 +126,11 @@
 .ptile.focused .ptile-badge { opacity: 0; }
 .ptile-name { margin-top: 18px; width: 176px; text-align: center; font-size: 20px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ptile-role { width: 176px; text-align: center; font-size: 17px; font-weight: 500; color: var(--muted2); }
+
+/* ── ♡ favorite badge (ui/favoriteUi.ts): top-left, after the NEW tag / watched badge; the same
+   13 dp dark square as the watched badge, the heart filled in --c-favorite at ~60 % ─────────── */
+.pc-tl { position: absolute; left: var(--card-inset); top: var(--card-inset); display: flex; align-items: center; }
+.pc-tl > .pc-new, .pc-tl > .pc-watched, .pc-tl > .pc-count { position: relative; left: auto; top: auto; }
+.pc-tl > * + * { margin-left: 6px; }
+.pc-fav { position: relative; flex: none; width: 26px; height: 26px; border-radius: 7.8px; background: #0a0c12; border: 1.5px solid #05060a; }
+.pc-fav svg { position: absolute; left: 3.5px; top: 4px; width: 16px; height: 16px; }

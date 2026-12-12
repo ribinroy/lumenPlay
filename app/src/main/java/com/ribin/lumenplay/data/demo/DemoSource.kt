@@ -26,10 +26,12 @@ import kotlinx.coroutines.delay
  */
 internal class DemoSource(
     override val session: ServerSession,
+    /** Settings → Servers "Use favorites" for this fake server. */
+    private val favoritesOn: Boolean = true,
     private val latencyMs: () -> Long,
 ) : LibrarySource {
     override val server: Server get() = session.server
-    override val capabilities = ServerCapabilities.READ_ONLY
+    override val capabilities = ServerCapabilities.READ_ONLY.copy(favorites = favoritesOn)
     private val data = DemoCatalog.data.getValue(server.kind)
 
     private suspend fun <T> answer(v: () -> T): Result<T> {
@@ -75,6 +77,25 @@ internal class DemoSource(
 
     override suspend fun trailer(item: MediaItem): Result<String?> = Result.success(null)
 
+    /**
+     * "More like this" in demo mode: this server's titles of the same kind sharing a genre, most
+     * shared genres first, then catalogue order (tv/web/src/demo.ts demoSimilar: the same rule).
+     */
+    override suspend fun similar(item: MediaItem, limit: Int) = answer {
+        val pool = when (item.type) {
+            MediaType.MOVIE -> data.movies
+            MediaType.SERIES -> data.shows
+            else -> emptyList()
+        }
+        val genres = (data.byId[item.id] ?: item).genres
+        pool.filter { it.id != item.id }
+            .map { it to it.genres.count { g -> g in genres } }
+            .filter { it.second > 0 }
+            .sortedByDescending { it.second }
+            .take(limit)
+            .map { w(it.first) }
+    }
+
     override suspend fun genres(library: Library) = answer { itemsOf(library).flatMap { it.genres }.distinct().sorted() }
 
     override suspend fun genreItems(library: Library, genre: String, limit: Int) = answer {
@@ -102,6 +123,16 @@ internal class DemoSource(
         data.all.filter { t -> t.people.any { it.name == person.name } }.map(::w)
     }
 
+    override suspend fun findPeople(name: String) = answer {
+        DemoCatalog.peopleNames.filter { it.equals(name.trim(), ignoreCase = true) }.map {
+            PersonRef(server, it.lowercase().replace(' ', '-'), it, photo = Artwork("/demo/person/" + it.lowercase().replace(' ', '-'), "1"), role = "actor")
+        }
+    }
+
+    override suspend fun personDetails(person: PersonRef) = answer {
+        if (server.kind == ServerKind.PLEX) null else DemoCatalog.personDetails(server, person.name)
+    }
+
     /** Demo "Mark as watched / unwatched": only the in-memory marks change ([DemoWatched]). */
     override suspend fun setPlayed(item: MediaItem, played: Boolean): Result<Unit> {
         delay(120L)
@@ -109,14 +140,52 @@ internal class DemoSource(
         return Result.success(Unit)
     }
 
-    private fun w(item: MediaItem): MediaItem = DemoWatched.apply(item)
+    /** Demo items carry their watched marks; Plex movies / shows a made-up `plex://` GUID (Watchlist key). */
+    private fun w(item: MediaItem): MediaItem = DemoWatched.apply(item).let { i ->
+        if (i.server.kind != ServerKind.PLEX || i.plexGuid != null) i
+        else when (i.type) {
+            MediaType.MOVIE -> i.copy(plexGuid = "plex://movie/demo${DemoFavorites.slug(i).replace("-", "")}")
+            MediaType.SERIES -> i.copy(plexGuid = "plex://show/demo${DemoFavorites.slug(i).replace("-", "")}")
+            else -> i
+        }
+    }
 
     override suspend fun collections(libraries: List<Library>) = answer { emptyList<MediaItem>() }
 
+    /** Demo favorites ([DemoFavorites]: in memory; Plex's stand for its Watchlist). */
     override suspend fun favourites() = answer {
-        if (server.kind == ServerKind.JELLYFIN) data.all.filter { it.rating ?: 0.0 >= 7.8 }.map(::w) else emptyList()
+        if (!favoritesOn) emptyList() else data.all.filter { DemoFavorites.isOn(it) }.map(::w)
     }
 
+    override suspend fun setFavorite(item: MediaItem, favorite: Boolean): Result<Unit> {
+        if (!favoritesOn) return super.setFavorite(item, favorite)
+        delay(120L)
+        DemoFavorites.set(item, favorite)
+        return Result.success(Unit)
+    }
+
+}
+
+/**
+ * Demo mode's favorites, seeded with a few titles (the web demo seeds the same ones):
+ * The Glass Orchard on both servers, Paper Lanterns on Plex, Northern Static and Kite Season
+ * on Jellyfin. In memory only.
+ */
+internal object DemoFavorites {
+    private val on = ConcurrentHashMap<String, Boolean>()
+    private val SEED = setOf(
+        "PLEX:glass-orchard", "JELLYFIN:glass-orchard", "PLEX:paper-lanterns",
+        "JELLYFIN:northern-static", "JELLYFIN:kite-season",
+    )
+
+    /** The catalogue slug (the poster path ends with it). */
+    fun slug(item: MediaItem): String = item.poster?.path?.substringAfterLast('/') ?: item.id
+
+    private fun key(item: MediaItem) = "${item.server.kind}:${slug(item)}"
+
+    fun isOn(item: MediaItem): Boolean = on[key(item)] ?: (key(item) in SEED)
+
+    fun set(item: MediaItem, favorite: Boolean) { on[key(item)] = favorite }
 }
 
 /**

@@ -19,6 +19,7 @@ export function openTab(app: App, tab: NavTab): void {
   // browser: Movies / Shows opened from the nav keep the nav focused on the new tab, and a
   // highlight the user could see (keyboard, mouse) stays visible there. TV: unchanged.
   const keep = BROWSER_OR_TEST && tab !== "search" && !highlightHidden();
+  // Movies / Shows / Favorites share the browse grid
   const s = tab === "search" ? searchScreen(app) : browseScreen(app, tab, BROWSER_OR_TEST);
   tabScreens.add(s);
   const top = app.top;

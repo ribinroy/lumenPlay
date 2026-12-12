@@ -1,0 +1,155 @@
+{
+  "topic": "favorites",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/favorites/Favorites.kt (FavoritesPlan, FavoritesBook)",
+  "about": "Favorites across servers (Jellyfin / Emby favorites, the Plex Watchlist). 'ratingKey': FavoritesPlan.plexRatingKey(guid) -> Discover ratingKey|null. 'targets': FavoritesPlan.targets(copies, participating server keys) -> [{ref, server, skip?: off|type|no-plex-guid}]. 'favorite': FavoritesBook built from 'book' (items; each added to its server's list, in order) -> isFavorite(item). 'toggle': FavoritesBook from 'book', then set(item, on) per step -> the book's entries as 'server/ref', sorted. 'titles': FavoritesBook.titles() -> groups [[refs]] (A-Z by the browse sort key: sortTitle else title, leading The/A/An dropped, case folded; then year). 'message': FavoritesPlan.failureMessage(kinds). Items: ref = item id, server = '<kind>:<serverId>', type movie|show|episode (default movie), plexGuid, sortTitle.",
+  "ratingKey": [
+    {"guid": "plex://movie/5d776b59ad5437001f79c6f8", "expect": "5d776b59ad5437001f79c6f8"},
+    {"guid": "plex://show/5d9c086c46115600200aa2fe", "expect": "5d9c086c46115600200aa2fe"},
+    {"guid": "com.plexapp.agents.imdb://tt0113277?lang=en", "expect": null},
+    {"guid": "local://1234", "expect": null},
+    {"guid": "plex://movie/", "expect": null},
+    {"guid": null, "expect": null}
+  ],
+  "targets": [
+    {
+      "name": "every participating server that has the title",
+      "copies": [
+        {"ref": "p1", "server": "plex:p", "title": "Heat", "plexGuid": "plex://movie/abc123"},
+        {"ref": "j1", "server": "jellyfin:j", "title": "Heat"},
+        {"ref": "e1", "server": "emby:e", "title": "Heat"}
+      ],
+      "participating": ["plex:p", "jellyfin:j", "emby:e"],
+      "expect": [{"ref": "p1", "server": "plex:p"}, {"ref": "j1", "server": "jellyfin:j"}, {"ref": "e1", "server": "emby:e"}]
+    },
+    {
+      "name": "a server with Use favorites off is skipped",
+      "copies": [
+        {"ref": "p1", "server": "plex:p", "title": "Heat", "plexGuid": "plex://movie/abc123"},
+        {"ref": "j1", "server": "jellyfin:j", "title": "Heat"}
+      ],
+      "participating": ["jellyfin:j"],
+      "expect": [{"ref": "p1", "server": "plex:p", "skip": "off"}, {"ref": "j1", "server": "jellyfin:j"}]
+    },
+    {
+      "name": "a Plex title of a legacy agent has no Watchlist key",
+      "copies": [
+        {"ref": "p1", "server": "plex:p", "title": "Heat"},
+        {"ref": "j1", "server": "jellyfin:j", "title": "Heat"}
+      ],
+      "participating": ["plex:p", "jellyfin:j"],
+      "expect": [{"ref": "p1", "server": "plex:p", "skip": "no-plex-guid"}, {"ref": "j1", "server": "jellyfin:j"}]
+    },
+    {
+      "name": "episodes aren't favorites",
+      "copies": [{"ref": "j9", "server": "jellyfin:j", "type": "episode", "title": "Pilot"}],
+      "participating": ["jellyfin:j"],
+      "expect": [{"ref": "j9", "server": "jellyfin:j", "skip": "type"}]
+    },
+    {
+      "name": "one copy per server: the first wins",
+      "copies": [
+        {"ref": "j1", "server": "jellyfin:j", "title": "Heat"},
+        {"ref": "j2", "server": "jellyfin:j", "title": "Heat"}
+      ],
+      "participating": ["jellyfin:j"],
+      "expect": [{"ref": "j1", "server": "jellyfin:j"}]
+    }
+  ],
+  "favorite": [
+    {
+      "name": "the copy itself",
+      "book": [{"ref": "j1", "server": "jellyfin:j", "title": "Heat", "year": 1995}],
+      "item": {"ref": "j1", "server": "jellyfin:j", "title": "Heat", "year": 1995},
+      "expect": true
+    },
+    {
+      "name": "another server's copy of the same title (shared imdb id)",
+      "book": [{"ref": "j1", "server": "jellyfin:j", "title": "Heat", "ids": {"imdb": "tt0113277"}}],
+      "item": {"ref": "p1", "server": "plex:p", "title": "Heat", "ids": {"imdb": "tt0113277"}},
+      "expect": true
+    },
+    {
+      "name": "title + year across servers when ids don't help",
+      "book": [{"ref": "j1", "server": "jellyfin:j", "title": "Paper Lanterns", "year": 2024}],
+      "item": {"ref": "p1", "server": "plex:p", "title": "Paper Lanterns", "year": 2024},
+      "expect": true
+    },
+    {
+      "name": "a remake with conflicting ids is not",
+      "book": [{"ref": "j1", "server": "jellyfin:j", "title": "Suspiria", "year": 2018, "ids": {"tmdb": "361292"}}],
+      "item": {"ref": "p1", "server": "plex:p", "title": "Suspiria", "year": 2018, "ids": {"tmdb": "11906"}},
+      "expect": false
+    },
+    {
+      "name": "a show favorite doesn't make its episodes favorites",
+      "book": [{"ref": "j1", "server": "jellyfin:j", "type": "show", "title": "Northern Static", "year": 2023}],
+      "item": {"ref": "j5", "server": "jellyfin:j", "type": "episode", "title": "Northern Static", "year": 2023},
+      "expect": false
+    },
+    {
+      "name": "an empty book",
+      "book": [],
+      "item": {"ref": "j1", "server": "jellyfin:j", "title": "Heat"},
+      "expect": false
+    }
+  ],
+  "toggle": [
+    {
+      "name": "add then remove",
+      "book": [],
+      "steps": [
+        {"item": {"ref": "j1", "server": "jellyfin:j", "title": "Heat"}, "on": true},
+        {"item": {"ref": "p1", "server": "plex:p", "title": "Heat", "plexGuid": "plex://movie/abc"}, "on": true},
+        {"item": {"ref": "j1", "server": "jellyfin:j", "title": "Heat"}, "on": false}
+      ],
+      "expect": ["plex:p/p1"]
+    },
+    {
+      "name": "adding twice keeps one entry",
+      "book": [{"ref": "j1", "server": "jellyfin:j", "title": "Heat"}],
+      "steps": [{"item": {"ref": "j1", "server": "jellyfin:j", "title": "Heat"}, "on": true}],
+      "expect": ["jellyfin:j/j1"]
+    },
+    {
+      "name": "removing drops that server's entries of the title (another id, same provider id)",
+      "book": [
+        {"ref": "j1", "server": "jellyfin:j", "title": "Heat", "ids": {"imdb": "tt0113277"}},
+        {"ref": "j2", "server": "jellyfin:j", "title": "Heat (4K)", "ids": {"imdb": "tt0113277"}},
+        {"ref": "e1", "server": "emby:e", "title": "Heat", "ids": {"imdb": "tt0113277"}}
+      ],
+      "steps": [{"item": {"ref": "j1", "server": "jellyfin:j", "title": "Heat", "ids": {"imdb": "tt0113277"}}, "on": false}],
+      "expect": ["emby:e/e1"]
+    },
+    {
+      "name": "episodes are ignored",
+      "book": [],
+      "steps": [{"item": {"ref": "j9", "server": "jellyfin:j", "type": "episode", "title": "Pilot"}, "on": true}],
+      "expect": []
+    }
+  ],
+  "titles": [
+    {
+      "name": "merged across servers, A-Z by sort title",
+      "book": [
+        {"ref": "j1", "server": "jellyfin:j", "title": "The Odyssey", "sortTitle": "Odyssey", "year": 2026},
+        {"ref": "j2", "server": "jellyfin:j", "type": "show", "title": "Northern Static", "year": 2023},
+        {"ref": "p1", "server": "plex:p", "title": "The Amber Coast", "year": 2021},
+        {"ref": "p2", "server": "plex:p", "title": "The Odyssey", "sortTitle": "Odyssey", "year": 2026}
+      ],
+      "expect": [["p1"], ["j2"], ["p2", "j1"]]
+    },
+    {
+      "name": "same title, different years: year breaks the tie",
+      "book": [
+        {"ref": "j1", "server": "jellyfin:j", "title": "Suspiria", "year": 2018},
+        {"ref": "j2", "server": "jellyfin:j", "title": "Suspiria", "year": 1977}
+      ],
+      "expect": [["j2"], ["j1"]]
+    }
+  ],
+  "message": [
+    {"failed": [], "expect": null},
+    {"failed": ["jellyfin"], "expect": "Couldn't update Jellyfin. Try again."},
+    {"failed": ["emby", "plex"], "expect": "Couldn't update your Plex Watchlist and Emby. Try again."}
+  ]
+}

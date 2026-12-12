@@ -36,6 +36,47 @@ export function parseCues(text: string): Cue[] {
   return out.sort((x, y) => x.startMs - y.startMs);
 }
 
+/**
+ * Cues of an ASS / SSA file: its `[Events]` Dialogue lines (the `Format:` line says where Start,
+ * End and Text are; Text is the rest of the line, commas and all). `\N` / `\n` break lines,
+ * `\h` is a space, override blocks `{...}` go (cleanCue). Drawing commands (`{\p1}`) are skipped.
+ */
+export function parseAss(text: string): Cue[] {
+  const out: Cue[] = [];
+  let fields = ["layer", "start", "end", "style", "name", "marginl", "marginr", "marginv", "effect", "text"];
+  for (const raw of text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").split("\n")) {
+    const line = raw.trim();
+    const f = /^format\s*:(.*)$/i.exec(line);
+    if (f) { fields = f[1].split(",").map((x) => x.trim().toLowerCase()); continue; }
+    const d = /^dialogue\s*:(.*)$/i.exec(line);
+    if (!d) continue;
+    const ti = fields.indexOf("text"), si = fields.indexOf("start"), ei = fields.indexOf("end");
+    if (ti < 0 || si < 0 || ei < 0) continue;
+    const parts = d[1].split(",");
+    if (parts.length < fields.length) continue;
+    const body = parts.slice(ti).join(",");
+    if (/\{[^}]*\\p[1-9]/.test(body)) continue; // a vector drawing, not text
+    const s = assMs(parts[si]), e = assMs(parts[ei]);
+    const t = body.replace(/\{[^}]*\}/g, "").replace(/\\[Nn]/g, "\n").replace(/\\h/g, " ").trim();
+    if (s === null || e === null || e <= s || !t) continue;
+    out.push({ startMs: s, endMs: e, text: t });
+  }
+  return out.sort((x, y) => x.startMs - y.startMs);
+}
+
+/** "0:01:02.50" (ASS: centiseconds) → ms. */
+function assMs(t: string): number | null {
+  const m = /^\s*(\d+):(\d{1,2}):(\d{1,2})(?:[.,](\d{1,3}))?\s*$/.exec(t);
+  if (!m) return null;
+  const frac = m[4] ? Number((m[4] + "00").slice(0, 3)) : 0;
+  return ((Number(m[1]) * 60 + Number(m[2])) * 60 + Number(m[3])) * 1000 + frac;
+}
+
+/** Cues of a subtitle file whatever its text format (ASS / SSA by its Dialogue lines, else SRT / WebVTT). */
+export function parseSubtitleText(text: string): Cue[] {
+  return /^\s*dialogue\s*:/im.test(text) && /^\s*\[(events|script info)\]/im.test(text) ? parseAss(text) : parseCues(text);
+}
+
 /** SRT (or VTT) text → a WebVTT file. Formatting tags `<i> <b> <u>` stay; `{\an8}` and font tags go. */
 export function srtToVtt(text: string): string {
   const cues = parseCues(text);

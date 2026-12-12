@@ -319,6 +319,9 @@ class DetailsParsingTest {
         assertEquals("https://metadata-static.plex.tv/a.jpg", m.people[0].photoUrl)
         assertNull(m.people[1].photoUrl) // server-relative people paths are never used as public URLs
         assertEquals(PersonKind.DIRECTOR, m.people[2].kind)
+        // person ids: the tag id (number or string in the JSON), none when PMS sent none
+        assertEquals(listOf("30561", null, "4242"), m.people.map { it.id })
+        assertTrue(m.people.all { it.server == Fixtures.PLEX })
     }
 
     @Test fun jellyfinDetailsVersionsPeopleAndDates() {
@@ -335,6 +338,8 @@ class DetailsParsingTest {
         assertEquals(14_600_000_000L, v.sizeBytes)
         assertEquals("/Items/p1/Images/Primary", m.people[0].photo?.path)
         assertEquals("Director", m.people[1].role)
+        assertEquals(listOf("p1", "p2"), m.people.map { it.id })
+        assertTrue(m.people.all { it.server == Fixtures.JELLYFIN })
     }
 
     @Test fun jellyfinIsoEdgeCases() {

@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.components
 
+import com.ribin.lumenplay.core.library.TitleLogo
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
@@ -16,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -102,7 +105,8 @@ fun DetailsBlock(title: MergedTitle?, travel: Travel, modifier: Modifier = Modif
         label = "details",
     ) { s ->
         val p = s.prepared
-        if (p == null) placeholder() else DetailsContent(p)
+        // a leaving title (exit fade) doesn't swap to a logo that finishes loading meanwhile
+        if (p == null) placeholder() else DetailsContent(p, active = s === shown)
     }
 }
 
@@ -140,6 +144,7 @@ private class PreparedDetails(
     val chips: List<TextLayoutResult>,
     val alsoOn: Triple<ServerKind, TextLayoutResult, TextLayoutResult>?,
     val heroTitle: TextLayoutResult,
+    val heroName: String,
     val meta: List<TextLayoutResult>,
     val dot: TextLayoutResult?,
     val timeLeft: TextLayoutResult?,
@@ -184,6 +189,7 @@ private class PreparedDetails(
                 chips = Format.chips(item.versions.firstOrNull()).map { line(it, LumenType.Chip, block) },
                 alsoOn = other?.let { Triple(it.kind, line("also on", alsoStyle, block), line(it.kind.label(), alsoStyle, block)) },
                 heroTitle = line(Format.cardTitle(item), LumenType.HeroTitle, block),
+                heroName = Format.cardTitle(item),
                 meta = meta,
                 dot = dot,
                 timeLeft = timeLeft,
@@ -194,6 +200,22 @@ private class PreparedDetails(
 }
 
 private val TimeLeftStyle = LumenType.style(11.sp, FontWeight.SemiBold, LumenType.Meta.color)
+
+/** The server mark(s) over the logo's top-left corner (Home): the copy shown, then "also on". */
+@Composable
+internal fun LogoServerBadge(kind: ServerKind, also: ServerKind?) {
+    Row(
+        Modifier.offset(x = (-6).dp, y = (-6).dp)
+            .background(Color(0xB3101218), RoundedCornerShape(7.dp))
+            .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(7.dp))
+            .padding(horizontal = 5.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        ServerMark(kind, size = 11.dp)
+        also?.let { ServerMark(it, size = 11.dp) }
+    }
+}
 
 /** A pre-measured line: takes exactly its layout's size and draws it (as BasicText would). */
 @Composable
@@ -209,26 +231,38 @@ private fun Laid(r: TextLayoutResult, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun DetailsContent(p: PreparedDetails) {
+private fun DetailsContent(p: PreparedDetails, active: Boolean) {
     val item = p.title.primary
     Column {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Laid(p.source)
-            p.chips.forEach { c ->
-                Box(
-                    Modifier.height(16.dp).border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Laid(c) }
-            }
-            p.alsoOn?.let { (kind, label, name) ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Laid(label)
-                    ServerMark(kind, Modifier.padding(start = 5.dp, end = 3.dp), size = 9.dp)
-                    Laid(name)
+        // the title's logo replaces the source line AND the name once it has loaded (their joint
+        // box keeps the layout); the server then shows as a mark on the logo's top-left corner
+        val density = LocalDensity.current
+        val headH = with(density) { maxOf(p.source.size.height.toDp(), 16.dp) + 5.dp + p.heroTitle.size.height.toDp() }
+        TitleOrLogo(
+            versions = p.title.versions, name = p.heroName, maxWidth = BLOCK_W, lineHeight = headH,
+            active = active, heightFactor = TitleLogo.HOME_HEIGHT_FACTOR, topAligned = true,
+            badge = { LogoServerBadge(item.server.kind, p.alsoOn?.first) },
+        ) {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Laid(p.source)
+                    p.chips.forEach { c ->
+                        Box(
+                            Modifier.height(16.dp).border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { Laid(c) }
+                    }
+                    p.alsoOn?.let { (kind, label, name) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Laid(label)
+                            ServerMark(kind, Modifier.padding(start = 5.dp, end = 3.dp), size = 9.dp)
+                            Laid(name)
+                        }
+                    }
                 }
+                Laid(p.heroTitle, Modifier.padding(top = 5.dp))
             }
         }
-        Laid(p.heroTitle, Modifier.padding(top = 5.dp))
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             p.meta.forEachIndexed { i, r ->
                 if (i > 0) p.dot?.let { Laid(it, Modifier.padding(horizontal = DOT_PAD)) }

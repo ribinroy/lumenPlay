@@ -17,10 +17,13 @@ import com.ribin.lumenplay.core.util.str
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
- * The signed-in account's Plex Watchlist (discover.provider.plex.tv) — READ-ONLY: one GET,
- * the account token in the `X-Plex-Token` header. Nothing is ever added or removed.
+ * The signed-in account's Plex Watchlist (discover.provider.plex.tv), the account token in the
+ * `X-Plex-Token` header. Read for the Watchlist / Favorites rows; written only by the ♡ toggle
+ * (Plex has no server-side favorite: the Watchlist stands in — see core `favorites`), and only
+ * while the Plex server's Settings → Servers "Use favorites" is on.
  */
 class PlexDiscover(
     private val identity: ClientIdentity,
@@ -36,6 +39,19 @@ class PlexDiscover(
         val paging = mapOf("X-Plex-Container-Start" to "0", "X-Plex-Container-Size" to size.coerceIn(1, 200).toString())
         http.fetch(Request.Builder().url(url).get().plexHeaders(identity, accountToken, paging).build(), parse = ::parse)
     }.onFailure { CoreLog.w(TAG, "watchlist failed", it) }
+
+    /**
+     * PUT /actions/addToWatchlist?ratingKey=… (or removeFromWatchlist): [ratingKey] is the last
+     * segment of the title's `plex://` GUID (FavoritesPlan.plexRatingKey). Empty body.
+     */
+    suspend fun setWatchlisted(accountToken: String, ratingKey: String, on: Boolean): Result<Unit> = runSuspendCatching {
+        val url = base.toHttpUrl().newBuilder()
+            .addPathSegments(if (on) "actions/addToWatchlist" else "actions/removeFromWatchlist")
+            .addQueryParameter("ratingKey", ratingKey)
+            .build()
+        val req = Request.Builder().url(url).put(ByteArray(0).toRequestBody(null)).plexHeaders(identity, accountToken).build()
+        http.fetch(req) { }
+    }.onFailure { CoreLog.w(TAG, "watchlist ${if (on) "add" else "remove"} failed", it) }
 
     companion object {
         private const val TAG = "PlexDiscover"

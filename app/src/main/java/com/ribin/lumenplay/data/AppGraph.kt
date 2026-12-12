@@ -19,6 +19,8 @@ import com.ribin.lumenplay.core.store.PlexConfig
 import com.ribin.lumenplay.core.store.ServerStore
 import com.ribin.lumenplay.core.store.StoredServers
 import com.ribin.lumenplay.core.store.SubtitleAccountStore
+import com.ribin.lumenplay.core.store.SubtitleChoiceStore
+import com.ribin.lumenplay.core.playback.SubtitleChoice
 import com.ribin.lumenplay.data.demo.DemoMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -79,6 +81,13 @@ class AppGraph(context: Context) {
 
     /** OpenSubtitles.com key + optional sign-in (encrypted) and the player's on-demand search. */
     val subtitleAccounts = SubtitleAccountStore(app)
+    /** The subtitle picked for each title (restored when it opens again). */
+    val subtitleChoices = SubtitleChoiceStore(app)
+
+    /** Save a subtitle pick for [itemKey]'s [sourceId] (outlives the player screen). */
+    fun rememberSubtitle(itemKey: String, sourceId: String?, choice: SubtitleChoice) {
+        appScope.launch { runCatching { subtitleChoices.remember(itemKey, sourceId, choice) } }
+    }
     val onlineSubtitles: OnlineSubtitles by lazy { OnlineSubtitles(app, subtitleAccounts) }
 
     /** Same store (the player reads playback / audio / subtitle prefs through this name). */
@@ -91,6 +100,9 @@ class AppGraph(context: Context) {
 
     /** Card menu "Mark as watched / unwatched" (every server that has the title) + the change feed screens patch from. */
     val watched = WatchedWrites(this)
+
+    /** Favorites (♡) across the participating servers: the book every screen reads + the toggle. */
+    val favorites: Favorites by lazy { Favorites(this) }
 
     /** Identify / Refresh / Unmatch on the servers + the change feed Home / Details reload from. */
     val matchFixes = MatchFixes(this)
@@ -128,10 +140,10 @@ class AppGraph(context: Context) {
         val discover = discover ?: PlexDiscover(identity()).also { discover = it }
         return servers.configs.map { c ->
             when (c) {
-                // Watchlist (plex.tv, read-only) uses the account token
+                // Watchlist (plex.tv: the Watchlist row + Plex favorites) uses the account token
                 is PlexConfig ->
-                    librarySourceFor(c.toSession(), c.capabilities, plex, jf, plexDiscover = discover, plexAccountToken = c.plexTvToken)
-                else -> librarySourceFor(c.toSession(), c.capabilities, plex, jf, nextUp)
+                    librarySourceFor(c.toSession(), servers.capabilitiesOf(c), plex, jf, plexDiscover = discover, plexAccountToken = c.plexTvToken)
+                else -> librarySourceFor(c.toSession(), servers.capabilitiesOf(c), plex, jf, nextUp)
             }
         }
     }

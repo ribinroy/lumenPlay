@@ -18,6 +18,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import com.ribin.lumenplay.core.library.PersonDetails
 import com.ribin.lumenplay.core.library.PersonRef
 import com.ribin.lumenplay.core.model.ExternalIds
 import com.ribin.lumenplay.core.profiles.ProfileJson
@@ -131,6 +132,12 @@ class JellyfinClient(
         session.token,
     ) { JellyfinParser.items(it, session.server).items }
 
+    /** GET /Users/{uid}/Items/{personId} → the person page header (bio, dates, birthplace, photo). */
+    suspend fun person(session: JellyfinSession, personId: String): Result<PersonDetails?> = get(
+        url(session, "Users/${session.userId}/Items/$personId") { addQueryParameter("Fields", PERSON_FIELDS) },
+        session.token,
+    ) { JellyfinParser.personDetails(it, session.server) }
+
     /** GET /Users/{uid}/Items/Resume → Continue Watching. */
     suspend fun resume(session: JellyfinSession, limit: Int = 24): Result<List<MediaItem>> = get(
         url(session, "Users/${session.userId}/Items/Resume") {
@@ -230,7 +237,7 @@ class JellyfinClient(
         session.token,
     ) { JellyfinParser.items(it, session.server).items }
 
-    /** The user's favourite movies + shows (Jellyfin's stand-in for a watchlist), newest added first. */
+    /** The user's favorite movies + shows (`IsFavorite` = `UserData.IsFavorite`), newest added first. */
     suspend fun favourites(session: JellyfinSession, limit: Int = 60): Result<List<MediaItem>> = get(
         url(session, "Users/${session.userId}/Items") {
             addQueryParameter("Recursive", "true")
@@ -240,6 +247,19 @@ class JellyfinClient(
             addQueryParameter("SortBy", "DateCreated,SortName")
             addQueryParameter("SortOrder", "Descending")
             addQueryParameter("Limit", limit.coerceIn(1, 200).toString())
+        },
+        session.token,
+    ) { JellyfinParser.items(it, session.server).items }
+
+    /**
+     * GET /Items/{id}/Similar → the server's "more like this" for a movie / show. Jellyfin and
+     * Emby share the path and take the user as `UserId` (so played state comes back). Read-only.
+     */
+    suspend fun similar(session: JellyfinSession, itemId: String, limit: Int = 24): Result<List<MediaItem>> = get(
+        url(session, "Items/$itemId/Similar") {
+            addQueryParameter("UserId", session.userId)
+            addQueryParameter("Limit", limit.coerceIn(1, 100).toString())
+            addQueryParameter("Fields", FIELDS)
         },
         session.token,
     ) { JellyfinParser.items(it, session.server).items }
@@ -291,6 +311,22 @@ class JellyfinClient(
         }.onFailure { CoreLog.w(TAG, "$method ${url.encodedPath} failed", it) }
     }
 
+    /**
+     * `POST` (add) / `DELETE` (remove) `/Users/{uid}/FavoriteItems/{id}` — the ♡ toggle, only
+     * while the server's Settings → Servers "Use favorites" is on. Emby shares this API.
+     */
+    suspend fun setFavorite(session: JellyfinSession, itemId: String, favorite: Boolean): Result<Unit> {
+        val url = url(session, "Users/${session.userId}/FavoriteItems/$itemId")
+        val method = if (favorite) "POST" else "DELETE"
+        return runSuspendCatching {
+            val req = Request.Builder().url(url)
+                .method(method, if (favorite) ByteArray(0).toRequestBody(null) else null)
+                .jellyfinHeaders(identity, session.token)
+                .build()
+            http.fetch(req) { }
+        }.onFailure { CoreLog.w(TAG, "$method favorite failed", it) }
+    }
+
     private fun url(session: JellyfinSession, path: String, extra: HttpUrl.Builder.() -> Unit = {}): HttpUrl =
         session.baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments(path).apply(extra).build()
 
@@ -302,6 +338,7 @@ class JellyfinClient(
         const val TAG = "JellyfinClient"
         const val FIELDS = "ProviderIds,Overview,ProductionYear,ParentBackdropItemId,ParentBackdropImageTags," +
             "Genres,OfficialRating,PremiereDate,DateCreated,SortName"
+        const val PERSON_FIELDS = "Overview,ProductionLocations,ProviderIds,PremiereDate,EndDate"
         const val DETAIL_FIELDS = "$FIELDS,MediaSources,People,LocalTrailerCount"
     }
 }

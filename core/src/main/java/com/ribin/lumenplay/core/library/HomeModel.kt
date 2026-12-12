@@ -118,7 +118,7 @@ object HomeRowKeys {
     const val COLLECTIONS = "collections"
     /** Plex Watchlist (plex.tv, read-only; opt-in). */
     const val WATCHLIST = "watchlist"
-    /** Jellyfin favourites — Jellyfin's stand-in for a watchlist (opt-in). */
+    /** Favorites of every server with "Use favorites" on (Plex: its Watchlist titles in the library; opt-in). */
     const val FAVOURITES = "favourites"
     private const val LIBRARY_PREFIX = "lib:"
     private const val GENRE_PREFIX = "genre:"
@@ -134,7 +134,7 @@ object HomeRowKeys {
         return buildList {
             if (libraries.isNotEmpty()) add(COLLECTIONS)
             if (ServerKind.PLEX in kinds) add(WATCHLIST)
-            if (kinds.any { it.jellyfinApi }) add(FAVOURITES)
+            if (libraries.isNotEmpty()) add(FAVOURITES)
         }
     }
 

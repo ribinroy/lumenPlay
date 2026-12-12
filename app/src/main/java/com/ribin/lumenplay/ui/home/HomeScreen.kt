@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.home
 
+import com.ribin.lumenplay.ui.components.LocalFavorites
 import com.ribin.lumenplay.ui.delete.DeleteSheets
 import com.ribin.lumenplay.ui.delete.rememberDelete
 import com.ribin.lumenplay.ui.identify.FixMatchSheets
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
@@ -71,6 +73,7 @@ import com.ribin.lumenplay.core.library.HomeRowKind
 import com.ribin.lumenplay.core.prefs.CardArt
 import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.core.library.MergedTitle
+import com.ribin.lumenplay.ui.details.HomeThemeMusicEffect
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.ui.components.AmbientGlow
 import com.ribin.lumenplay.ui.components.CardColors
@@ -208,6 +211,9 @@ fun HomeScreen(
         val k = shownTitle?.key ?: return@LaunchedEffect
         rows.firstNotNullOfOrNull { r -> r.items.firstOrNull { it.key == k } }?.let { shownTitle = it; focusedTitle = it }
     }
+    // Settings → Theme music: the focused card's theme once focus rests ~1 s on it
+    val themeTitle = remember { { focusedTitle?.primary } }
+    HomeThemeMusicEffect(themeTitle)
     var ambientWanted by remember { mutableStateOf(vm.focusedRowKey?.let { rk -> vm.focusedItemByRow[rk] }?.let { CardColors.get(it) } ?: LumenColors.DefaultAmbient) }
     var ambient by remember { mutableStateOf(ambientWanted) }
     var ambientAt by remember { mutableLongStateOf(0L) }
@@ -261,6 +267,7 @@ fun HomeScreen(
     val del = rememberDelete()
     val menuOpen = menuFor != null || fix.step != null || del.step != null
     var notice by rememberNotice()
+    val favs = LocalFavorites.current
 
     suspend fun focusActiveRow(): Boolean {
         val key = rows.getOrNull(activeRow)?.key ?: return false
@@ -412,6 +419,9 @@ fun HomeScreen(
             .focusGroup(),
     ) {
         Deferred { AmbientGlow(ambient, Modifier.fillMaxSize()) }
+        // the focused title's fanart, top right behind the details block (HomeBackdrop.kt);
+        // reads the focus inside its own flow: a focus move doesn't recompose Home
+        HomeBackdrop({ focusedTitle }, Modifier.align(Alignment.TopEnd).size(BACKDROP_W, BACKDROP_H))
 
         HeaderLogo()
         Box(Modifier.fillMaxWidth().onFocusChanged { headerHasFocus = it.hasFocus }) {
@@ -540,7 +550,7 @@ fun HomeScreen(
         menuFor?.let { t ->
             val item = t.primary
             val canWrite = HomeViewModel.key(item.server) in ui.writable
-            val entries = CardMenuRules.entries(item, MenuPlace.HOME, canWrite, canFix = fix.canFix(t), canDelete = del.canDelete(t))
+            val entries = CardMenuRules.entries(item, MenuPlace.HOME, canWrite, canFix = fix.canFix(t), canDelete = del.canDelete(t), favorite = favs.state(t))
             val options = menuOptions(entries) { id ->
                 menuFor = null
                 when (id) {
@@ -550,6 +560,7 @@ fun HomeScreen(
                     MenuId.WATCHED, MenuId.UNWATCHED ->
                         vm.setWatched(item, id == MenuId.WATCHED) { notice = CardMenuRules.WRITE_FAILED }
                     MenuId.IDENTIFY, MenuId.REFRESH, MenuId.UNMATCH -> id.matchAction?.let { fix.start(it, t) }
+                    MenuId.FAVORITE, MenuId.UNFAVORITE -> favs.toggle(t, id == MenuId.FAVORITE) { notice = it }
                     MenuId.DELETE, MenuId.DELETE_SEASON -> del.start(t)
                 }
             }

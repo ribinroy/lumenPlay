@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.phone
 
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.focus.FocusRequester
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.ribin.lumenplay.core.library.CardStyle
 import com.ribin.lumenplay.core.library.MergedTitle
+import com.ribin.lumenplay.core.library.PersonRef
 import com.ribin.lumenplay.core.library.PersonResult
 import com.ribin.lumenplay.core.library.SearchGroups
 import com.ribin.lumenplay.core.library.label
@@ -82,7 +84,7 @@ import java.util.Locale
  * A person opens their titles; Back returns to the results.
  */
 @Composable
-fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem, Long) -> Unit) {
+fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem, Long) -> Unit, onOpenPerson: (PersonRef) -> Unit = {}) {
     val ui by vm.state.collectAsState()
     val dims = rememberDims()
     val focus = LocalFocusManager.current
@@ -116,6 +118,27 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
                         Column(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = TOP_BAR_H, start = dims.gutter, end = dims.gutter)) {
                             SearchField(ui.query, vm::setQuery, Modifier.focusRequester(fieldFocus), onDone = { focus.clearFocus() })
                         }
+                        // recent searches right under the field (as on TV, above the keyboard): one tap re-runs one
+                        if (ui.query.isEmpty() && ui.person == null && ui.recent.isNotEmpty()) {
+                            LazyRow(
+                                Modifier.padding(top = 12.dp),
+                                contentPadding = PaddingValues(horizontal = dims.gutter),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                items(ui.recent.take(8), key = { it }) { q ->
+                                    Row(
+                                        Modifier.press(0.96f) { vm.setQuery(q) }
+                                            .background(LumenColors.Card, RoundedCornerShape(18.dp))
+                                            .border(1.dp, LumenColors.Border, RoundedCornerShape(18.dp))
+                                            .padding(start = 12.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        GlyphIcon(Glyph.REPLAY, LumenColors.Muted, size = 14.dp)
+                                        Txt(q, PT.Button.copy(color = LumenColors.Text2, fontWeight = FontWeight.SemiBold), Modifier.padding(start = 8.dp).widthIn(max = 200.dp))
+                                    }
+                                }
+                            }
+                        }
                     }
                     val person = ui.person
                     val groups: SearchGroups? = if (person != null) ui.personResults else ui.results.takeIf { ui.query.trim().length >= 2 }
@@ -133,15 +156,6 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
                             Column(Modifier.padding(start = dims.gutter, end = dims.gutter, top = 30.dp)) {
                                 Txt("Search your libraries", LumenType.style(TvScale.sp(15f), FontWeight.ExtraBold, Color.White))
                                 Txt("Movies · Shows · Episodes · People — on every server", PT.HeroMeta, Modifier.padding(top = 6.dp), maxLines = 2)
-                                if (ui.recent.isNotEmpty()) {
-                                    Txt("RECENT", PT.Label, Modifier.padding(top = 26.dp, bottom = 4.dp))
-                                    ui.recent.take(8).forEach { q ->
-                                        Row(Modifier.fillMaxWidth().press(0.98f) { vm.setQuery(q) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            GlyphIcon(Glyph.REPLAY, LumenColors.Muted, size = 16.dp)
-                                            Txt(q, PT.Button.copy(color = LumenColors.Text2, fontWeight = FontWeight.SemiBold), Modifier.padding(start = 12.dp))
-                                        }
-                                    }
-                                }
                             }
                         }
                     }
@@ -150,7 +164,7 @@ fun PhoneSearch(vm: SearchViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
                         if (groups.movies.isNotEmpty()) item(key = "movies") { ResultRail("Movies", servers, groups.movies, CardStyle.PORTRAIT, dims, open, openMenu) }
                         if (groups.shows.isNotEmpty()) item(key = "shows") { ResultRail("Shows", servers, groups.shows, CardStyle.PORTRAIT, dims, open, openMenu) }
                         if (groups.episodes.isNotEmpty()) item(key = "episodes") { ResultRail("Episodes", servers, groups.episodes, CardStyle.LANDSCAPE, dims, open, openMenu) }
-                        if (person == null && groups.people.isNotEmpty()) item(key = "people") { People(groups.people, dims) { vm.commitRecent(); vm.openPerson(it) } }
+                        if (person == null && groups.people.isNotEmpty()) item(key = "people") { People(groups.people, dims) { focus.clearFocus(); vm.commitRecent(); onOpenPerson(it.primary) } }
                         if (groups.isEmpty && !ui.searching) item(key = "none") {
                             Txt(if (person != null) "No titles found for ${person.name}" else "Nothing matches “${ui.query.trim()}”", PT.Body, Modifier.padding(start = dims.gutter, top = 28.dp), maxLines = 2)
                         }

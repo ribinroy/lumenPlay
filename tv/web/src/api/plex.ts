@@ -11,9 +11,11 @@ import type { PlayMethod, ReportEvent, StreamOptions } from "./server";
 import { finished, plexState } from "../policies";
 import type { BrowseSort, Library, Page } from "../browse";
 import type { PersonRef, SearchHits } from "../search";
+import type { PersonDetails } from "../person";
 import type { Identity } from "./jellyfin";
 import type { MediaServerApi } from "./server";
 import { idRecord, plexGuidIds } from "../providerIds";
+import { LOGO_MAX_H, LOGO_MAX_W, plexLogo } from "../titleLogo";
 import { WATCHLIST_SERVER, type WatchlistEntry } from "../library";
 import { plexChapters, type Chapter } from "../chapters";
 import { plexTrickplay, type ThumbSource, type TrickplayInfo } from "../trickplay";
@@ -131,6 +133,17 @@ export class PlexApi implements MediaServerApi {
     return this.items(await this.get(`/library/metadata/${ratingKey}`, { includeGuids: 1 }))[0] ?? null;
   }
 
+  /**
+   * GET /library/metadata/{id}/similar → PMS's "more like this" (titles of the user's own
+   * libraries, with Guids for cross-server merging); movies / shows only. Some PMS versions
+   * answer 404 or nothing: the caller treats a failure as "none" (similar.ts).
+   */
+  async similar(item: MediaItem, limit = 24): Promise<MediaItem[]> {
+    const n = Math.max(1, Math.min(100, limit));
+    const list = this.items(await this.get(`/library/metadata/${item.id}/similar`, { includeGuids: 1, count: n, "X-Plex-Container-Start": 0, "X-Plex-Container-Size": n }));
+    return list.filter((i) => i.type === "movie" || i.type === "show");
+  }
+
   /** A show (or season): its first unwatched episode (else the first one). */
   async firstEpisode(show: MediaItem): Promise<MediaItem | null> {
     const eps = await this.episodes(show);
@@ -190,12 +203,28 @@ export class PlexApi implements MediaServerApi {
     }), this.cfg);
   }
 
-  /** A person's titles in their section (actor / director filter), newest first. */
+  /**
+   * A person's titles, newest first: `actor=` / `director=` / `writer=` <tag id> on their
+   * section, or (none: a Details cast entry / the person page) on every movie + show section —
+   * tag ids are library-wide. One section failing doesn't hide the others; all failing throws.
+   */
   async personTitles(ref: PersonRef): Promise<MediaItem[]> {
-    if (!ref.sectionId) return [];
-    const role = ref.role === "director" ? "director" : "actor";
-    return (await this.libraryItems(ref.sectionId, 0, 100, "originallyAvailableAt:desc", { [role]: ref.id })).items;
+    const role = ref.role === "director" || ref.role === "writer" ? ref.role : "actor";
+    const sections = ref.sectionId ? [ref.sectionId]
+      : (await this.libraries()).filter((l) => l.type === "movies" || l.type === "shows").map((l) => l.id);
+    const got = await Promise.all(sections.map((s) =>
+      this.libraryItems(s, 0, 100, "originallyAvailableAt:desc", { [role]: ref.id }).then((p) => p.items, () => null)));
+    if (got.length && got.every((g) => g === null)) throw new Error("personTitles: every section failed");
+    return ([] as MediaItem[]).concat(...got.map((g) => g ?? []));
   }
+
+  /** People named like [name] (the person page's cross-server match): /hubs/search's people. */
+  async findPeople(name: string): Promise<PersonRef[]> {
+    return (await this.search(name, 10)).people;
+  }
+
+  /** Plex servers have no person endpoint (bio, dates): the other servers fill the page. */
+  personDetails(): Promise<PersonDetails | null> { return Promise.resolve(null); }
 
   // ── Home rows: collections, Watchlist matching, Up Next follow-ups (GETs) ──
 
@@ -230,7 +259,10 @@ export class PlexApi implements MediaServerApi {
   /** The plex.tv account token (Watchlist): the sign-in's account token, else the server token. */
   get accountToken(): string { return this.cfg.accountToken || this.cfg.token; }
 
-  /** The signed-in account's Plex Watchlist (discover.provider.plex.tv, one GET; nothing is ever added or removed). */
+  /**
+   * The signed-in account's Plex Watchlist (discover.provider.plex.tv, one GET). Written only by
+   * the ♡ toggle ([setWatchlisted]): Plex has no server-side favorite, the Watchlist stands in.
+   */
   async watchlist(size = 60): Promise<WatchlistEntry[]> {
     const url = `${DISCOVER}/library/sections/watchlist/all${qs({ includeGuids: 1, "X-Plex-Container-Start": 0, "X-Plex-Container-Size": Math.max(1, Math.min(200, size)) })}`;
     return parseWatchlist(await json(url, { headers: plexHeaders(this.id, this.accountToken) }));
@@ -277,6 +309,16 @@ export class PlexApi implements MediaServerApi {
   directUrl(item: MediaItem): string | null {
     if (!item.partKey) return null;
     return `${this.cfg.baseUrl}${item.partKey}${qs({ "X-Plex-Token": this.cfg.token })}`;
+  }
+
+  /**
+   * An external text subtitle file (`/library/streams/{id}`, as Android PlexStreams.externalSubtitle).
+   * Subtitles inside the file have no such route Plex reliably serves: null, so they are burned in
+   * (Android does the same for Plex conversions).
+   */
+  subtitleUrl(_item: MediaItem, sub: ServerSubtitle): string | null {
+    if (!sub.external || !sub.path || !isPlexTextSubtitle(sub.codec)) return null;
+    return `${this.cfg.baseUrl}${sub.path}${qs({ "X-Plex-Token": this.cfg.token })}`;
   }
 
   /** Fallback: Plex's HLS transcode (a GET; nothing is written to the library). */
@@ -328,6 +370,31 @@ export class PlexApi implements MediaServerApi {
       this.scrobbled[item.id] = true;
       await this.setPlayed(item.id, true, keepalive).catch((e) => { delete this.scrobbled[item.id]; warn("scrobble", e); });
     }
+  }
+
+  /**
+   * The ♡ toggle on Plex: PUT {discover}/actions/addToWatchlist (removeFromWatchlist)?ratingKey=…
+   * with the plex.tv account token in the header; [ratingKey] = the last segment of the title's
+   * `plex://` GUID (favorites.ts plexRatingKey). Only while "Use favorites" is on.
+   */
+  async setWatchlisted(ratingKey: string, on: boolean): Promise<void> {
+    const res = await request(`${DISCOVER}/actions/${on ? "addToWatchlist" : "removeFromWatchlist"}${qs({ ratingKey })}`,
+      { method: "PUT", headers: plexHeaders(this.id, this.accountToken) });
+    if (!res.ok) throw new HttpError(res.status, `HTTP ${res.status}`);
+  }
+
+  /** The Watchlist titles this server has (by `plex://` GUID), Watchlist order: Plex's favorites. */
+  async favorites(size = 200): Promise<MediaItem[]> {
+    const entries = await this.watchlist(size);
+    const guids = entries.map((e) => e.guid).filter((g, i, a): g is string => !!g && a.indexOf(g) === i);
+    const local: MediaItem[] = [];
+    for (let i = 0; i < guids.length; i += 20) local.push(...await this.byGuids(guids.slice(i, i + 20)));
+    const out: MediaItem[] = [];
+    for (const g of guids) {
+      const hit = local.filter((m) => m.plexGuid === g && (m.type === "movie" || m.type === "show"))[0];
+      if (hit && !out.some((o) => o.key === hit.key)) out.push(hit);
+    }
+    return out;
   }
 
   /** Mark watched / unwatched (card menu, a finished stop): GET /:/scrobble or /:/unscrobble (a show covers its episodes). */
@@ -416,6 +483,7 @@ export function parseMetadata(m: Record<string, unknown>, cfg: Pick<PlexConfig, 
   const isEp = type === "episode";
   const isSeason = type === "season";
   const posterPath = (isEp ? m.grandparentThumb ?? m.thumb : m.thumb) as string | undefined;
+  const logoRef = plexLogo(m);
   return {
     key: `plex:${cfg.machineId}:${id}`,
     kind: "plex",
@@ -443,12 +511,15 @@ export function parseMetadata(m: Record<string, unknown>, cfg: Pick<PlexConfig, 
     ultraBlur: ultraBlurList(m.UltraBlurColors),
     thumb: photo(m.thumb, 480, 270),
     backdrop: photo(m.art ?? (isEp ? m.grandparentArt : undefined), 1920, 1080),
+    // PNG: the transcoder's default JPEG would flatten the logo's transparency onto black
+    logo: logoRef ? `${cfg.baseUrl}/photo/:/transcode${qs({ width: LOGO_MAX_W, height: LOGO_MAX_H, upscale: 1, format: "png", url: logoRef.path, "X-Plex-Token": cfg.token })}` : undefined,
     providerIds: providers,
     releaseDate: typeof m.originallyAvailableAt === "string" ? m.originallyAvailableAt.slice(0, 10) : undefined,
     unwatched: (type === "show" || isSeason) && m.leafCount != null ? Math.max(0, Number(m.leafCount) - Number(m.viewedLeafCount ?? 0)) : undefined,
     childCount: type === "collection" && m.childCount != null ? Number(m.childCount) : undefined,
     score: Number(m.audienceRating ?? m.rating ?? 0) > 0 ? Number(m.audienceRating ?? m.rating) : undefined,
     sortTitle: (m.titleSort as string | undefined) || undefined,
+    plexGuid: !isSeason && typeof m.guid === "string" && m.guid.indexOf("plex://") === 0 ? m.guid : undefined,
     partKey: (part?.key as string | undefined) ?? undefined,
     media: media ? {
       resolution: media.videoResolution ? (/^4k$/i.test(String(media.videoResolution)) ? "4K" : /^\d+$/.test(String(media.videoResolution)) ? `${media.videoResolution}p` : String(media.videoResolution).toUpperCase()) : undefined,
@@ -463,6 +534,11 @@ export function parseMetadata(m: Record<string, unknown>, cfg: Pick<PlexConfig, 
   };
 }
 
+/** External subtitle formats the app reads as text (subtitleText.ts: SRT, WebVTT, ASS / SSA). */
+export function isPlexTextSubtitle(codec: string | null | undefined): boolean {
+  return ["srt", "subrip", "vtt", "webvtt", "ass", "ssa"].indexOf((codec ?? "").toLowerCase()) >= 0;
+}
+
 /** A Part's subtitle streams + the playing audio's language (detail answers list Stream; listings don't). */
 function plexStreams(part: Record<string, unknown> | undefined): { subtitles?: ServerSubtitle[]; audioLanguage?: string } {
   const streams = ((part?.Stream ?? []) as Record<string, unknown>[]);
@@ -471,18 +547,26 @@ function plexStreams(part: Record<string, unknown> | undefined): { subtitles?: S
   const subs = streams.filter((s) => s.streamType === 3 && s.id != null).map((s) => ({
     id: String(s.id), codec: String(s.codec ?? "").toLowerCase(), language: (s.languageCode as string | undefined) || undefined,
     isForced: !!s.forced, isDefault: !!s.default, isSelected: !!s.selected, isHearingImpaired: !!s.hearingImpaired, external: !!s.key,
+    title: (s.title as string | undefined) || undefined,
+    path: typeof s.key === "string" && s.key.charAt(0) === "/" && s.key.charAt(1) !== "/" ? s.key : undefined,
   }));
   return { subtitles: subs.length ? subs : undefined, audioLanguage: audio && audio.languageCode ? String(audio.languageCode) : undefined };
 }
 
 /** Role (cast) + Director tags of a metadata detail answer. */
-function plexPeople(m: Record<string, unknown>, cfg: Pick<PlexConfig, "baseUrl" | "token">): Person[] | undefined {
+function plexPeople(m: Record<string, unknown>, cfg: Pick<PlexConfig, "baseUrl" | "token" | "machineId">): Person[] | undefined {
   const roles = (m.Role ?? []) as Record<string, unknown>[];
   const dirs = (m.Director ?? []) as Record<string, unknown>[];
   if (!roles.length && !dirs.length) return undefined;
   const photo = (t: unknown) => (typeof t !== "string" || !t ? undefined : /^https?:/.test(t) ? t : `${cfg.baseUrl}${t}${t.indexOf("?") >= 0 ? "&" : "?"}X-Plex-Token=${cfg.token}`);
-  return roles.slice(0, 15).map((r) => ({ name: String(r.tag ?? ""), role: (r.role as string | undefined) || undefined, photo: photo(r.thumb) }))
-    .concat(dirs.slice(0, 1).map((d) => ({ name: String(d.tag ?? ""), role: "Director", photo: photo(d.thumb) })))
+  // the library tag id (`actor=<id>` filter); some PMS versions send none
+  const tagId = (t: Record<string, unknown>) => (t.id != null && /^\d+$/.test(String(t.id)) ? String(t.id) : undefined);
+  const who = (t: Record<string, unknown>, job: "actor" | "director"): Person => ({
+    name: String(t.tag ?? ""), role: job === "director" ? "Director" : (t.role as string | undefined) || undefined, photo: photo(t.thumb),
+    id: tagId(t), kind: "plex", serverId: cfg.machineId, job,
+  });
+  return roles.slice(0, 15).map((r) => who(r, "actor"))
+    .concat(dirs.slice(0, 1).map((d) => who(d, "director")))
     .filter((p) => p.name);
 }
 
@@ -499,7 +583,7 @@ export function parseWatchlist(o: unknown): WatchlistEntry[] {
     if (!it || (it.type !== "movie" && it.type !== "show")) continue;
     const https = (v: unknown) => (typeof v === "string" && v.indexOf("https://") === 0 ? v : undefined);
     const guid = typeof m.guid === "string" && m.guid.indexOf("plex://") === 0 ? m.guid : undefined;
-    out.push({ item: { ...it, poster: https(m.thumb), thumb: undefined, backdrop: https(m.art), partKey: undefined, media: undefined, unwatched: undefined, people: undefined }, guid });
+    out.push({ item: { ...it, poster: https(m.thumb), thumb: undefined, backdrop: https(m.art), logo: https((plexLogo(m) || { path: undefined }).path), partKey: undefined, media: undefined, unwatched: undefined, people: undefined }, guid });
   }
   return out;
 }

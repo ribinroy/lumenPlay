@@ -108,27 +108,33 @@ object UpNextPolicy {
 }
 
 /**
- * Held seek keys accelerate exponentially: the first [RAMP_AFTER_MS] steps by the user's
- * setting, then the step doubles every [DOUBLING_MS] from 30 s, capped at a twelfth of the
- * title (≥ 5 min), so a 2 h film can be crossed in about ten seconds while short holds stay
- * precise. Steps of 30 s and more are whole 10 s. Pure (JVM-tested).
+ * Held seek keys: for the first [RAMP_AFTER_MS] of a continuous hold the key repeats the user's
+ * step at a steady [HOLD_STEP_MS] cadence (about as fast as quick tapping, no acceleration);
+ * only then the step doubles every [DOUBLING_MS] from 30 s, capped at a twelfth of the title
+ * (≥ 5 min), so a 2 h film can still be crossed in seconds while presses and short holds stay
+ * precise. Steps of 30 s and more are whole 10 s. Separate presses never ramp ([SeekHold]).
+ * Pure (JVM-tested; shared cases in spec/cases/seek-ramp.json).
  */
 object SeekRamp {
-    const val RAMP_AFTER_MS = 600L
+    /** How long a seek key must be held continuously before the seek speeds up. */
+    const val RAMP_AFTER_MS = 3_000L
     const val DOUBLING_MS = 1_250.0
+    /** Before [RAMP_AFTER_MS], a held key repeats the user's step this often. */
+    const val HOLD_STEP_MS = 250L
     private const val RAMP_START_MS = 30_000.0
     private const val MIN_CAP_MS = 5 * 60_000L
     private const val NO_DURATION_CAP_MS = 10 * 60_000L
 
-    /** Steps per second the discrete curve was tuned for (one step per 150 ms). */
+    /** Once ramping, the step rate the discrete curve was tuned for (one step per 150 ms). */
     const val STEP_INTERVAL_MS = 150.0
 
     /**
-     * Continuous scrub speed for a held key, in media ms per real ms: the [stepMs] curve
-     * spread over its step interval (no 10 s rounding), so holding glides instead of jumping.
-     * Never slower than the user's step per interval; capped like [stepMs].
+     * Continuous scrub speed for a held key, in media ms per real ms: the user's step per
+     * [HOLD_STEP_MS] until [RAMP_AFTER_MS], then the [stepMs] curve spread over its step interval
+     * (no 10 s rounding), so holding glides instead of jumping. Capped like [stepMs].
      */
     fun speed(baseMs: Long, heldMs: Long, durationMs: Long): Double {
+        if (heldMs < RAMP_AFTER_MS) return baseMs.toDouble() / HOLD_STEP_MS
         val ramp = RAMP_START_MS * Math.pow(2.0, (heldMs - RAMP_AFTER_MS) / DOUBLING_MS)
         val cap = maxOf(if (durationMs > 0) maxOf(MIN_CAP_MS, durationMs / 12) else NO_DURATION_CAP_MS, baseMs).toDouble()
         return ramp.coerceIn(baseMs.toDouble(), cap) / STEP_INTERVAL_MS
@@ -140,5 +146,54 @@ object SeekRamp {
         val cap = maxOf(if (durationMs > 0) maxOf(MIN_CAP_MS, durationMs / 12) else NO_DURATION_CAP_MS, baseMs)
         val step = ramp.toLong().coerceIn(baseMs, cap)
         return if (step >= 30_000L) step / 10_000L * 10_000L else step
+    }
+}
+
+/**
+ * Tells a held seek key from separate presses using key-repeat information only — never the
+ * time between presses. A key-down that is not a repeat is a fresh press: exactly one step of the
+ * user's setting, and the hold clock restarts, so quick double / triple presses add up linearly.
+ * Repeats in the same direction continue the hold ([heldMs] grows; [SeekRamp] speeds up only
+ * after [SeekRamp.RAMP_AFTER_MS]). A release ([keyUp]) ends it; a key-down of the other
+ * direction starts over. Android feeds `KeyEvent.repeatCount > 0`; tv/web (port in
+ * tv/web/src/policies.ts) feeds `KeyboardEvent.repeat` or "no key-up since the last key-down".
+ */
+class SeekHold {
+    private var dir = 0
+    private var startAt = 0L
+    private var lastStepAt = 0L
+
+    /**
+     * A seek key-down in direction [dir] (−1 / +1). True when it continues a hold; false for a
+     * fresh press (the caller moves once by the user's step).
+     */
+    fun keyDown(dir: Int, repeat: Boolean, now: Long): Boolean {
+        if (repeat && dir == this.dir) return true
+        // a fresh press, or a repeat of the other direction / with no press seen: start over
+        this.dir = dir
+        startAt = now
+        lastStepAt = now
+        return false
+    }
+
+    /** The key came up: the hold and its acceleration end. */
+    fun keyUp() { dir = 0 }
+
+    /** How long the current seek key has been held down continuously (0 when released). */
+    fun heldMs(now: Long): Long = if (dir != 0) now - startAt else 0L
+
+    /**
+     * Discrete stepping (tv/web): how far this key-down moves. A fresh press = [baseMs]; a repeat
+     * = [baseMs] at most every [SeekRamp.HOLD_STEP_MS] until [SeekRamp.RAMP_AFTER_MS], then
+     * [SeekRamp.stepMs] at most every [SeekRamp.STEP_INTERVAL_MS]; 0 = too soon after the last
+     * step (key-repeat rates differ between remotes and keyboards).
+     */
+    fun press(dir: Int, repeat: Boolean, now: Long, baseMs: Long, durationMs: Long): Long {
+        if (!keyDown(dir, repeat, now)) return baseMs
+        val held = heldMs(now)
+        val every = if (held < SeekRamp.RAMP_AFTER_MS) SeekRamp.HOLD_STEP_MS else SeekRamp.STEP_INTERVAL_MS.toLong()
+        if (now - lastStepAt < every) return 0L
+        lastStepAt = now
+        return SeekRamp.stepMs(baseMs, held, durationMs)
     }
 }

@@ -643,7 +643,7 @@
         {
             "id": "playback.seek_forward",
             "type": "int",
-            "default": 30,
+            "default": 10,
             "label": "Skip forward",
             "summary": null,
             "section": "playback",
@@ -841,13 +841,21 @@
         {
             "id": "subs.mode",
             "type": "choice",
-            "default": "smart",
-            "label": "Subtitles",
-            "summary": "Smart turns them on when the audio isn't in your language.",
+            "default": "preferred",
+            "label": "Show subtitles automatically",
+            "summary": "Preferred language: whenever there are subtitles in your language. A subtitle you pick for a title is remembered.",
             "section": "subtitles",
             "group": "When to show",
             "order": 0,
             "values": [
+                {
+                    "id": "preferred",
+                    "label": "Preferred language"
+                },
+                {
+                    "id": "always",
+                    "label": "Always"
+                },
                 {
                     "id": "smart",
                     "label": "Smart"
@@ -859,10 +867,6 @@
                 {
                     "id": "forced",
                     "label": "Forced only"
-                },
-                {
-                    "id": "always",
-                    "label": "Always"
                 },
                 {
                     "id": "off",
@@ -1095,7 +1099,7 @@
             "type": "bool",
             "default": true,
             "label": "Backdrops",
-            "summary": "Show background art on Details.",
+            "summary": "Show background art on Home and Details.",
             "section": "display",
             "group": "Artwork",
             "order": 2
@@ -1187,7 +1191,7 @@
             "type": "bool",
             "default": false,
             "label": "Theme music",
-            "summary": "Play a show's theme on its Details page.",
+            "summary": "Play a title's theme on Home (focused card) and its Details page.",
             "section": "display",
             "group": "Extras",
             "order": 8

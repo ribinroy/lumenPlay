@@ -20,17 +20,20 @@ html.m .squery-input, html.m .search.ime .squery-input { display: block; positio
 html.m .squery-input::placeholder { color: rgba(var(--c-text2-rgb), .38); font-weight: 500; }
 html.m .squery-input::-webkit-search-decoration { -webkit-appearance: none; }
 
-/* ── on-screen keyboard off; recent searches as a list (while the field is empty) ── */
+/* ── on-screen keyboard off; recent searches as a chip row under the field (while it's empty;
+   Android PhoneSearch) — swipes sideways ── */
 html.m .skb { position: relative; left: auto; top: auto; width: auto; margin: 0 var(--m-gutter); }
 html.m .skb-row { display: none; }
 html.m .search.m-hasq .srecent { display: none; }
-html.m .srecent-label { margin: 8px 0 6px 4px; font-size: 12px; letter-spacing: 1.6px; }
-html.m .srecent-row { width: auto; height: 48px; padding: 0 12px; border-radius: 12px; }
-html.m .srecent-row + .srecent-row { margin-top: 2px; }
-html.m .srecent-icon { width: 18px; height: 18px; }
-html.m .srecent-row span { margin-left: 12px; font-size: 16px; }
-html.m:not(.m-kbd) .srecent-row.focused { background: transparent; color: rgba(var(--c-text2-rgb), .8); transform: none; }
-html.m .srecent-row:active { background: rgba(255, 255, 255, .1); }
+html.m .srecent { width: auto; height: auto; margin: 4px calc(-1 * var(--m-gutter)) 0; padding: 0 var(--m-gutter); overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+html.m .srecent::-webkit-scrollbar { display: none; }
+html.m .srecent-label { display: none; }
+html.m .srecent-row { max-width: 220px; height: 36px; padding: 0 14px 0 12px; border-radius: 18px; }
+html.m .srecent-row + .srecent-row { margin-left: 8px; }
+html.m .srecent-icon { width: 14px; height: 14px; }
+html.m .srecent-row span { margin-left: 8px; font-size: 15px; }
+html.m:not(.m-kbd) .srecent-row.focused { background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .10); color: rgba(var(--c-text2-rgb), .87); }
+html.m .srecent-row:active { background: rgba(255, 255, 255, .14); }
 
 /* ── results: rows in the page flow, each a native rail ── */
 html.m .sresults { position: relative; left: auto; top: auto; width: auto; height: auto; overflow: visible; -webkit-mask-image: none; mask-image: none;

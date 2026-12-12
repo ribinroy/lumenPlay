@@ -55,7 +55,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ribin.lumenplay.ui.theme.LumenTokens
-import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import com.ribin.lumenplay.core.model.ServerKind
@@ -87,6 +86,25 @@ private const val TRACK_Y = PANEL_TOP + 26f
 private const val TIMES_Y = TRACK_Y + 10f
 private const val CONTROLS_Y = TIMES_Y + 18f
 private val TextMain = LumenTokens.Colors.Button
+
+/**
+ * The player's dark glass: the control panel and every sheet over the video (tracks, sleep,
+ * subtitle search, resume, errors) share it, so they read as one set of controls. The video is
+ * a hardware layer (no real blur): a deep tint + a lit top rim. The web app mirrors these
+ * values (styles.css `--osd-glass`, `.osd-panel`, `.ptrack`).
+ */
+object OsdGlass {
+    val Fill = Brush.verticalGradient(listOf(Color(0xC20B0E15), Color(0xEB06080D)))
+    /** The control panel's rim: lit at the top, gone towards the bottom edge of the screen. */
+    val EdgeRim = Brush.verticalGradient(0f to Color(0x2EFFFFFF), 0.45f to LumenColors.Glass, 0.8f to Color.Transparent)
+    /** A floating sheet's rim: lit at the top, faint (not gone) along the bottom. */
+    val Rim = Brush.verticalGradient(0f to Color(0x2EFFFFFF), 0.45f to LumenColors.Glass, 1f to Color(0x0FFFFFFF))
+    val Shape = RoundedCornerShape(20.dp)
+    /** Behind a sheet: a light dim, so the film stays visible as under the controls. */
+    val Scrim = Color(0x59000000)
+    /** A chip's / a sheet row's pill (Chip: 15 dp). */
+    val PillShape = RoundedCornerShape(15.dp)
+}
 private val TitleShadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 14f)
 
 /**
@@ -145,13 +163,9 @@ fun BoxScope.Osd(f: OsdFrame, shown: () -> Float, rise: () -> Float, slot: Slot?
     Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(170.dp).graphicsLayer { alpha = shown() }
         .background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color(0x8C000000))))
 
-    // title block (48, 28)
+    // title block (48, 28): no server label — the controls' tech line carries the server mark
     Column(Modifier.offset(x = 48.dp, y = 28.dp).width(560.dp).graphicsLayer { alpha = shown() }) {
-        if (f.kind != null) Row(verticalAlignment = Alignment.CenterVertically) {
-            ServerMark(f.kind, size = 9.dp)
-            Txt(f.kind.label().uppercase(Locale.ROOT), LumenType.Source, Modifier.padding(start = 6.dp))
-        }
-        Txt(f.title, LumenType.style(22.sp, FontWeight.ExtraBold, Color.White, letterSpacing = (-0.2).sp, shadow = TitleShadow), Modifier.padding(top = 5.dp))
+        Txt(f.title, LumenType.style(22.sp, FontWeight.ExtraBold, Color.White, letterSpacing = (-0.2).sp, shadow = TitleShadow))
         f.subtitle?.let { Txt(it, LumenType.style(12.sp, FontWeight.SemiBold, Color(0xC7EEF1F6), shadow = TextShadowSoft), Modifier.padding(top = 3.dp)) }
         f.stats?.let { Txt(it, LumenType.style(9.5.sp, FontWeight.Medium, LumenTokens.Colors.Label, shadow = TextShadowSoft), Modifier.padding(top = 8.dp), maxLines = 2) }
     }
@@ -168,32 +182,33 @@ fun BoxScope.Osd(f: OsdFrame, shown: () -> Float, rise: () -> Float, slot: Slot?
     val glass = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 0.dp, bottomEnd = 0.dp)
     Box(
         Modifier.offset(x = PANEL_X.dp, y = PANEL_TOP.dp).size(PANEL_W.dp, (540f - PANEL_TOP + 24f).dp).then(bottom)
-            .background(Brush.verticalGradient(listOf(Color(0xC20B0E15), Color(0xEB06080D))), glass)
-            .border(1.dp, Brush.verticalGradient(0f to Color(0x2EFFFFFF), 0.45f to LumenColors.Glass, 0.8f to Color.Transparent), glass),
+            .background(OsdGlass.Fill, glass)
+            .border(1.dp, OsdGlass.EdgeRim, glass),
     )
     Scrubber(f, scrubFocused, bottom)
     Thumbnail(f, scrubFocused, thumbnails, bottom)
     Times(f, bottom)
 
 
-    // controls row: chips | transport (always centred) | tech — equal side zones, so long
-    // chip labels shorten instead of running into the transport
+    // controls row: sleep + tech | transport (always centred) | audio + subtitles — equal side
+    // zones, so long chip labels shorten instead of running into the transport. The remote's
+    // Left / Right walk them in this order (PlayerScreen, DemoTvPlayer: the row list).
     Row(
         Modifier.offset(x = TRACK_X.dp, y = CONTROLS_Y.dp).width(TRACK_W.dp).height(44.dp).then(bottom),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            f.audioLabel?.let { Chip(PlayerGlyph.AUDIO, it.first, it.second, slot == Slot.AUDIO, pressed == Slot.AUDIO) }
-            Chip(PlayerGlyph.SUBTITLES, f.subtitleLabel.first, f.subtitleLabel.second, slot == Slot.SUBS, pressed == Slot.SUBS)
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Chip(PlayerGlyph.MOON, if (f.sleepOn) f.sleepLabel else "Sleep", null, slot == Slot.SLEEP, pressed == Slot.SLEEP, accent = f.sleepOn)
+            f.tech?.let { Tech(it, f.kind, Modifier.weight(1f, fill = false)) }
         }
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundIcon(PlayerGlyph.SKIP_BACK, f.seekBackSec.toString(), big = false, focused = slot == Slot.BACK, pressed = pressed == Slot.BACK)
             RoundIcon(if (f.playing) PlayerGlyph.PAUSE else PlayerGlyph.PLAY, null, big = true, focused = slot == Slot.PLAY, pressed = pressed == Slot.PLAY)
             RoundIcon(PlayerGlyph.SKIP_FWD, f.seekFwdSec.toString(), big = false, focused = slot == Slot.FWD, pressed = pressed == Slot.FWD)
         }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-            f.tech?.let { Tech(it, f.kind, Modifier) }
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+            f.audioLabel?.let { Chip(PlayerGlyph.AUDIO, it.first, it.second, slot == Slot.AUDIO, pressed == Slot.AUDIO) }
+            Chip(PlayerGlyph.SUBTITLES, f.subtitleLabel.first, f.subtitleLabel.second, slot == Slot.SUBS, pressed == Slot.SUBS)
         }
     }
 }
@@ -405,15 +420,13 @@ private fun RoundIcon(glyph: PlayerGlyph, number: String?, big: Boolean, focused
     }
 }
 
-/** "Playing from Plex · Direct Play · 4K HEVC · HDR10". */
+/** "[server mark] Direct Play · 4K HEVC · HDR10": the server only as its mark (the top bar names it). */
 @Composable
 private fun Tech(t: TechLine, kind: ServerKind?, modifier: Modifier) {
-    val muted = LumenType.style(10.5.sp, FontWeight.SemiBold, Color(0xE6AEB6C4))
+    val muted = LumenType.style(9.sp, FontWeight.SemiBold, Color(0xE6AEB6C4))
     Row(modifier.height(30.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (kind != null) { ServerMark(kind, size = 10.dp); Box(Modifier.width(7.dp)) }
-        Txt("Playing from ", muted)
-        Txt(t.server, muted.copy(color = TextMain, fontWeight = FontWeight.Bold))
-        Txt("  ·  ", muted)
+        if (kind != null) { ServerMark(kind, size = 9.dp); Box(Modifier.width(6.dp)) }
+        else { Txt(t.server, muted.copy(color = TextMain, fontWeight = FontWeight.Bold)); Txt("  ·  ", muted) }
         val methodColor = when (t.method) {
             PlayMethod.DIRECT_PLAY -> LumenColors.On
             PlayMethod.DIRECT_STREAM -> LumenColors.Accent

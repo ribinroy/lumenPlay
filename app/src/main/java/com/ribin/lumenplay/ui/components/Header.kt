@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.components
 
+import androidx.compose.runtime.compositionLocalOf
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -105,12 +106,12 @@ class ProfileSwitch(val focus: FocusRequester, val open: () -> Unit)
 
 val LocalProfileSwitch = staticCompositionLocalOf<ProfileSwitch?> { null }
 
-/** Logo top-left (36, 22, 26 dp): LumenPlay's own "Spectrum" mark (the R mark is the maker credit in About). */
+/** Logo top-left (48 = the content edge, 22, 26 dp): LumenPlay's own "Spectrum" mark (the R mark is the maker credit in About). */
 @Composable
 fun BoxScope.HeaderLogo() {
     Image(
         painterResource(R.drawable.logo_mark), contentDescription = "LumenPlay",
-        modifier = Modifier.align(Alignment.TopStart).padding(start = Grid.HeaderSide, top = Grid.HeaderTop).size(26.dp),
+        modifier = Modifier.align(Alignment.TopStart).padding(start = Grid.EdgeX, top = Grid.HeaderTop).size(26.dp),
     )
 }
 
@@ -250,7 +251,16 @@ fun WifiIcon(status: NetStatus, modifier: Modifier = Modifier) {
     }
 }
 
-enum class NavTab(val label: String?) { HOME("Home"), MOVIES("Movies"), SHOWS("Shows"), SEARCH(null), SETTINGS(null) }
+enum class NavTab(val label: String?) { HOME("Home"), MOVIES("Movies"), SHOWS("Shows"), FAVORITES("Favorites"), SEARCH(null), SETTINGS(null) }
+
+/**
+ * The nav items shown (TV top nav, phone tab bar): Favorites only while a server takes part
+ * in favorites (Settings → Servers "Use favorites"), like the web nav.
+ */
+val LocalNavTabs = compositionLocalOf { NavTab.entries.filter { it != NavTab.FAVORITES } }
+
+/** [LocalNavTabs] for whether favorites are [active]. */
+fun navTabs(active: Boolean): List<NavTab> = if (active) NavTab.entries.toList() else NavTab.entries.filter { it != NavTab.FAVORITES }
 
 /**
  * Top nav (mock `.nav`): Home · Movies · Shows · search · settings, centred at y = 22.
@@ -271,7 +281,7 @@ fun BoxScope.TopNav(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        NavTab.entries.forEach { tab ->
+        LocalNavTabs.current.forEach { tab ->
             NavPill(
                 tab = tab,
                 active = tab == active,

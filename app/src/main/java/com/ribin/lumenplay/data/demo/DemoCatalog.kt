@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.data.demo
 
+import com.ribin.lumenplay.core.library.PersonDetails
 import com.ribin.lumenplay.core.model.Artwork
 import com.ribin.lumenplay.core.model.ExternalIds
 import com.ribin.lumenplay.core.model.Library
@@ -202,6 +203,16 @@ internal object DemoCatalog {
 
     private fun art(kind: String, slug: String) = Artwork("/demo/$kind/$slug", "1")
 
+    /**
+     * Demo clear logos: most titles have one; [NO_LOGO] titles show their name, and
+     * [JELLYFIN_ONLY_LOGO] titles have one on Jellyfin only (the merged card takes the other
+     * copy's). Web: demo.ts (same lists).
+     */
+    private val NO_LOGO = setOf("northbound", "harbor-line", "small-hours", "kite-season", "ridgeline", "salt-and-cedar")
+    private val JELLYFIN_ONLY_LOGO = setOf("quiet-meridian")
+    private fun logo(kind: ServerKind, slug: String) =
+        if (slug in NO_LOGO || (slug in JELLYFIN_ONLY_LOGO && kind != ServerKind.JELLYFIN)) null else art("logo", slug)
+
     private fun versionsFor(kind: ServerKind, i: Int): List<MediaVersion> =
         if (kind == ServerKind.PLEX) listOf(
             if (i % 3 == 0) MediaVersion("v1", "4K", "HDR10", "Atmos", "hevc", "mkv", 38_400_000_000L)
@@ -211,13 +222,37 @@ internal object DemoCatalog {
             else MediaVersion("v1", "4K", "Dolby Vision", "7.1", "hevc", "mkv", 41_200_000_000L),
         )
 
-    private fun people(i: Int): List<Person> = buildList {
+    /** Cast with ids as the servers give them (a person id per server: the person page opens from them). */
+    private fun people(i: Int, kind: ServerKind): List<Person> = buildList {
         for (k in 0 until 6) {
             val p = PEOPLE[(i * 5 + k * 3) % PEOPLE.size]
-            add(Person(p, CHARACTERS[(i + k * 7) % CHARACTERS.size], PersonKind.ACTOR, photo = art("person", slugOf(p))))
+            add(Person(p, CHARACTERS[(i + k * 7) % CHARACTERS.size], PersonKind.ACTOR, photo = art("person", slugOf(p)), id = slugOf(p), server = server(kind)))
         }
         val d = PEOPLE[(i * 7 + 11) % PEOPLE.size]
-        add(Person(d, "Director", PersonKind.DIRECTOR, photo = art("person", slugOf(d))))
+        add(Person(d, "Director", PersonKind.DIRECTOR, photo = art("person", slugOf(d)), id = slugOf(d), server = server(kind)))
+    }
+
+    private val PLACES = listOf(
+        "Lyon, France", "Cork, Ireland", "Lagos, Nigeria", "Portland, Oregon, USA", "Gothenburg, Sweden", "Pune, India",
+        "Melbourne, Australia", "Hamburg, Germany",
+    )
+
+    /** The demo person's Jellyfin details (Plex servers have none, as for real): invented people, invented lives. */
+    fun personDetails(server: Server, name: String): PersonDetails? {
+        val i = PEOPLE.indexOf(name).takeIf { it >= 0 } ?: return null
+        val place = PLACES[i % PLACES.size]
+        val first = name.substringBefore(' ')
+        return PersonDetails(
+            server = server, id = slugOf(name), name = name,
+            overview = "$name grew up in ${place.substringBefore(',')} and started out on the stage before moving to film. " +
+                "$first is known for quiet, precise performances in character-driven dramas and for a long run of ensemble work " +
+                "with the same small circle of directors, often playing people who say less than they mean.",
+            birthDate = "%d-%02d-%02d".format(1958 + (i * 7) % 36, 1 + i % 12, 2 + (i * 3) % 26),
+            deathDate = if (i == 13) "2021-03-14" else null,
+            birthPlace = place,
+            photo = art("person", slugOf(name)),
+            ids = ExternalIds(imdb = "nm${9000000 + i * 137}", tmdb = "${5000000 + i}"),
+        )
     }
 
     private fun slugOf(s: String) = s.lowercase().filter { it.isLetterOrDigit() || it == ' ' }.replace(' ', '-')
@@ -233,13 +268,14 @@ internal object DemoCatalog {
         durationMs = t.minutes * 60_000L,
         poster = art("poster", t.slug),
         backdrop = art("backdrop", t.slug),
+        logo = logo(kind, t.slug),
         genres = t.genres,
         contentRating = t.cert,
         releaseDate = "%d-%02d-%02d".format(t.year, 1 + i % 12, 3 + i % 25),
         addedAtMs = now - (i * 2 + (if (kind == ServerKind.PLEX) 1 else 3)) * DAY,
         libraryId = libraries.getValue(kind)[0].id,
         versions = versionsFor(kind, i),
-        people = people(i),
+        people = people(i, kind),
         rating = t.rating,
     )
 
@@ -253,12 +289,13 @@ internal object DemoCatalog {
         ids = ids(i, show = true),
         poster = art("poster", t.slug),
         backdrop = art("backdrop", t.slug),
+        logo = logo(kind, t.slug),
         genres = t.genres,
         contentRating = t.cert,
         releaseDate = "%d-%02d-%02d".format(t.year, 1 + i % 12, 5 + i % 20),
         addedAtMs = now - (i * 3 + (if (kind == ServerKind.PLEX) 2 else 4)) * DAY,
         libraryId = libraries.getValue(kind)[1].id,
-        people = people(i + 20),
+        people = people(i + 20, kind),
         rating = t.rating,
         unwatchedCount = t.seasons.sum() - 3,
         childCount = t.seasons.size,
@@ -286,6 +323,7 @@ internal object DemoCatalog {
         durationMs = t.minutes * 60_000L,
         poster = series.poster,
         backdrop = series.backdrop,
+        logo = series.logo,
         still = art("still", "${t.slug}-$s-$e"),
         seriesTitle = t.name,
         seriesId = series.id,
@@ -369,6 +407,39 @@ internal object DemoCatalog {
             next = listOfNotNull(ep("ninth-signal", 1, 2), ep("driftwood-county", 2, 1), ep("northern-static", 2, 5))
         }
         return ServerData(movies, shows, seasons, episodes, cw, next)
+    }
+
+    /** A title by the player route's server key ("PLEX:demo-plex") and id, as the demo shows it. */
+    fun playable(serverKey: String, id: String): MediaItem? {
+        val d = data.entries.firstOrNull { (k, _) -> "$k:${server(k).id}" == serverKey }?.value ?: return null
+        val item = d.continueWatching.firstOrNull { it.id == id } ?: d.byId[id] ?: return null
+        return DemoWatched.apply(item)
+    }
+
+    /**
+     * Every episode of [item]'s show, as the player's episode shelf gets them from a server
+     * (the web demo's `demoShowEpisodes`): episodes before the show's Continue Watching one
+     * are watched, that one is part-way.
+     */
+    fun showEpisodes(item: MediaItem): List<MediaItem> {
+        val d = data[item.server.kind] ?: return emptyList()
+        val show = item.seriesId ?: return emptyList()
+        val all = d.seasons[show].orEmpty().flatMap { d.episodes[it.id].orEmpty() }
+        val cw = d.continueWatching.firstOrNull { it.seriesId == show }
+        fun before(e: MediaItem, c: MediaItem): Boolean {
+            val es = e.seasonNumber ?: 0
+            val cs = c.seasonNumber ?: 0
+            return es < cs || (es == cs && (e.episodeNumber ?: 0) < (c.episodeNumber ?: 0))
+        }
+        return all.map { e ->
+            val marked = when {
+                cw == null -> e
+                e.id == cw.id -> e.copy(resumePositionMs = cw.resumePositionMs, lastPlayedAtMs = cw.lastPlayedAtMs)
+                before(e, cw) -> e.copy(played = true)
+                else -> e
+            }
+            DemoWatched.apply(marked)
+        }
     }
 
     /** Fictional person refs for Search. */

@@ -131,6 +131,13 @@ data class Person(
     val kind: PersonKind = PersonKind.ACTOR,
     val photoUrl: String? = null,
     val photo: Artwork? = null,
+    /**
+     * The person's id on [server], as the API returns it: Jellyfin / Emby `People[].Id`,
+     * Plex the `Role` / `Director` / `Writer` tag `id` (a library-wide tag id, usable as an
+     * `actor=` / `director=` / `writer=` filter). Null if the server sent none.
+     */
+    val id: String? = null,
+    val server: Server? = null,
 ) : Serializable
 
 data class MediaItem(
@@ -152,6 +159,8 @@ data class MediaItem(
     val backdrop: Artwork? = null,
     /** Episode still / own thumbnail (episodes only). */
     val still: Artwork? = null,
+    /** Clear logo / title art (episodes and seasons: the series'), shown in place of the name. */
+    val logo: Artwork? = null,
     val seriesTitle: String? = null,
     val seriesId: String? = null,
     val seasonNumber: Int? = null,
@@ -185,6 +194,10 @@ data class MediaItem(
     val rating: Double? = null,
     /** Collections: how many titles they hold, if known. */
     val childCount: Int? = null,
+    /** Plex only: the agent GUID `plex://movie/…` / `plex://show/…` (maps a title to the plex.tv Watchlist). */
+    val plexGuid: String? = null,
+    /** Jellyfin / Emby `UserData.IsFavorite` as the server sent it (favorites live in `core/favorites`). */
+    val favorite: Boolean = false,
 ) : Serializable {
     /** Watched fraction 0..1 (0 when unknown). */
     val progress: Float
@@ -227,6 +240,11 @@ data class SignedInUser(
  */
 data class ServerCapabilities(
     val canWrite: Boolean = false,
+    /**
+     * Settings → Servers "Use favorites" for this server (default on): off = favorites are
+     * neither read from nor written to it (Plex: the plex.tv Watchlist).
+     */
+    val favorites: Boolean = true,
 ) {
     companion object {
         val READ_ONLY = ServerCapabilities(canWrite = false)

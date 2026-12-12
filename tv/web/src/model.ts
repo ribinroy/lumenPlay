@@ -43,6 +43,8 @@ export interface MediaItem {
   artPath?: string;
   /** Episode still (landscape cards of episodes). */
   still?: string;
+  /** Clear logo / title art (episodes: the series'), shown in place of the name once loaded (titleLogo.ts). */
+  logo?: string;
   /** "2024-03-15" — Movies / Shows rows sort by it. */
   releaseDate?: string;
   /** Tech chips of the default version ("4K", "HDR10", "ATMOS"). */
@@ -65,6 +67,10 @@ export interface MediaItem {
   people?: Person[];
   /** imdb / tmdb / tvdb ids (lower-case keys) — de-duplicates the same title across servers. */
   providerIds: Record<string, string>;
+  /** Plex: the agent GUID `plex://movie/…` / `plex://show/…` (maps a title to the plex.tv Watchlist). */
+  plexGuid?: string;
+  /** Jellyfin / Emby `UserData.IsFavorite` as the server sent it (favorites live in favorites.ts). */
+  favorite?: boolean;
   /** Plex: Media/Part key for direct play. */
   partKey?: string;
   /** Jellyfin / Emby: the media source to play. */
@@ -86,8 +92,22 @@ export interface MediaInfo {
 export interface ServerSubtitle {
   id: string; codec: string; language?: string;
   isForced?: boolean; isDefault?: boolean; isHearingImpaired?: boolean; isSelected?: boolean; external?: boolean;
+  /** The server's own name for it ("English (SDH)", "Commentary"), when it has one. */
+  title?: string;
+  /** Plex: the server path of an external subtitle file (`/library/streams/{id}`). */
+  path?: string;
 }
-export interface Person { name: string; role?: string; photo?: string }
+/**
+ * Cast / crew. [id] is the person's id on the item's server as the API returns it (Jellyfin /
+ * Emby `People[].Id`, Plex the `Role` / `Director` tag `id`, usable as an `actor=` / `director=`
+ * filter); undefined when the server sent none. [kind] + [serverId] name that server.
+ */
+export interface Person {
+  name: string; role?: string; photo?: string;
+  id?: string; kind?: ServerKind; serverId?: string;
+  /** "actor" · "director" (Plex filter key; Jellyfin People[].Type lower-cased). */
+  job?: "actor" | "director" | "writer";
+}
 
 /** "4K", "HDR10", "ATMOS" chips for a version (Format.chips). */
 export function chipsOf(m?: MediaInfo): string[] {

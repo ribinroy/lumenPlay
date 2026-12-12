@@ -7,6 +7,7 @@ import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The card menu's entries per place / item type / server (same rules as the TV web app). */
@@ -109,5 +110,24 @@ class CardMenuRulesTest {
     @Test fun noDeleteWithoutPermissionOrForCollections() {
         assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS) + fix, delIds(item(plex, MediaType.MOVIE), MenuPlace.HOME, canDelete = false))
         assertEquals(listOf(MenuId.OPEN), delIds(item(jf, MediaType.COLLECTION), MenuPlace.HOME))
+    }
+
+    private fun favIds(i: MediaItem, place: MenuPlace, favorite: Boolean?) =
+        CardMenuRules.entries(i, place, canWrite = true, canFix = true, favorite = favorite).map { it.id }
+
+    @Test fun favoritesComeAfterWatchedAndBeforeFixMatch() {
+        assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS, MenuId.WATCHED, MenuId.FAVORITE) + fix, favIds(item(plex, MediaType.MOVIE), MenuPlace.HOME, false))
+        assertEquals(listOf(MenuId.DETAILS, MenuId.WATCHED, MenuId.UNFAVORITE) + fix, favIds(item(jf, MediaType.SERIES, unwatched = 3), MenuPlace.GRID, true))
+        val labels = CardMenuRules.entries(item(emby, MediaType.MOVIE), MenuPlace.GRID, true, favorite = true).map { it.label }
+        assertTrue("Remove from favorites" in labels)
+        assertTrue("Add to favorites" in CardMenuRules.entries(item(emby, MediaType.MOVIE), MenuPlace.GRID, true, favorite = false).map { it.label })
+    }
+
+    @Test fun noFavoriteEntryWhenOffOrForEpisodesSeasonsAndWatchlistOnlyTitles() {
+        assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS, MenuId.WATCHED) + fix, favIds(item(plex, MediaType.MOVIE), MenuPlace.HOME, null))
+        assertEquals(listOf(MenuId.PLAY, MenuId.DETAILS, MenuId.WATCHED), favIds(item(jf, MediaType.EPISODE), MenuPlace.GRID, false))
+        assertEquals(listOf(MenuId.DETAILS), favIds(item(jf, MediaType.SEASON), MenuPlace.GRID, false))
+        val wl = MediaItem(Watchlist.SERVER, "w", MediaType.MOVIE, "W")
+        assertEquals(listOf(MenuId.OPEN), favIds(wl, MenuPlace.HOME, false))
     }
 }

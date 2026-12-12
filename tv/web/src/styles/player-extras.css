@@ -30,8 +30,9 @@
 .sr-glyph svg { width: 32px; height: 32px; }
 
 /* ── Find subtitles sheet: the track sheet's glass, same place and size ──────────────────────── */
-.os-panel { position: absolute; left: 320px; bottom: 112px; width: 1280px; height: 600px; border-radius: 36px; background: linear-gradient(180deg, #1a2130, #11161f);
-  box-shadow: inset 0 0 0 2px var(--c-edge); padding: 32px 28px; opacity: 0; transform: translateY(48px); overflow: hidden;
+/* glass: styles.css (shared with the track / sleep / resume sheets) */
+.os-panel { position: absolute; left: 320px; bottom: 112px; width: 1280px; height: 600px;
+  padding: 32px 28px; opacity: 0; transform: translateY(48px); overflow: hidden;
   transition: opacity var(--d-ui) var(--ease-out), transform var(--d-ui) var(--ease-out); }
 .pp-layer.in .os-panel { opacity: 1; transform: none; }
 .os-head { display: flex; align-items: center; justify-content: space-between; padding: 0 16px; margin-bottom: 20px; }
@@ -60,10 +61,13 @@
 .p-notice span { display: inline-block; padding: 14px 28px; border-radius: 28px; background: rgba(10, 12, 18, .7); box-shadow: inset 0 0 0 2px var(--c-card-focus);
   font-size: 22px; font-weight: 600; color: var(--text2); white-space: nowrap; }
 
-/* ── app-drawn subtitle cues (AVPlay / demo); lifted above the control panel while it shows ── */
-.sub-cues { position: absolute; left: 160px; bottom: 84px; width: 1600px; text-align: center; pointer-events: none; transition: transform .25s var(--ease-out); }
+/* ── subtitle cues, all drawn by the app (Android LumenCueView): 82 % of the width, centred, 8 % of the
+   height from the bottom; lifted above the control panel while it shows (Android: 280 px, 220 ms decelerate) ── */
+.sub-cues { position: absolute; left: 173px; bottom: 84px; width: 1574px; text-align: center; pointer-events: none; transition: transform .22s cubic-bezier(0, 0, .2, 1); }
 .osd-on .sub-cues { transform: translateY(-196px); }
-.sub-cues .cue-line { display: inline-block; white-space: pre-line; line-height: 1.25; padding: 0 8px; }
+/* line spacing ×1.05 of Manrope's own; the background (Subtitles → Background) per line, .25 em wide, .15 em round */
+.sub-cues .cue-line { display: inline; white-space: pre-line; line-height: 1.43; padding: 0 .25em; border-radius: .15em;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 /* Subtitles → Position (Android VideoHost: raised = 20 % of the height from the bottom; top = 6 % from the top) */
 .player.sub-raised .sub-cues { bottom: 216px; }
 .player.sub-raised.osd-on .sub-cues { transform: translateY(-64px); }

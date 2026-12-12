@@ -55,7 +55,7 @@ object DemoMode {
 
     /** The fake servers' sources (only while [active]). */
     fun sources(servers: StoredServers): List<LibrarySource> =
-        servers.sessions.map { DemoSource(it) { (slowUntil - SystemClock.elapsedRealtime()).coerceAtLeast(0L) } }
+        servers.configs.map { c -> DemoSource(c.toSession(), servers.usesFavorites(c.kind)) { (slowUntil - SystemClock.elapsedRealtime()).coerceAtLeast(0L) } }
 
     /** Settings → Servers status for the fake servers: connected, with their library counts. */
     fun libraryCount(kind: ServerKind): Int = DemoCatalog.libraries.getValue(kind).size

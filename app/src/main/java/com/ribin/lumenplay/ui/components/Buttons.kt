@@ -1,5 +1,14 @@
 package com.ribin.lumenplay.ui.components
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.width
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -47,7 +56,9 @@ import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
 import com.ribin.lumenplay.ui.theme.TextShadowSoft
 
-enum class ButtonIcon { PLAY, RESTART, TRAILER, CHECK, MORE }
+enum class ButtonIcon { PLAY, RESTART, TRAILER, CHECK, MORE,
+    /** ♡ outline (not a favorite) / filled in the favorite colour. */
+    HEART, HEART_ON }
 
 /**
  * `.btn` (§8): 38 dp glass pill. Focus → scale 1.06 (springPress, pivot left like the
@@ -60,6 +71,17 @@ fun LumenButton(
     icon: ButtonIcon?,
     modifier: Modifier = Modifier,
     sub: String? = null,
+    /**
+     * Icon only (a 38 dp square) until focused, then [text] slides out to the icon's right
+     * (Details' Play from start · ♡ · ⋯). [text] is the accessible label either way.
+     */
+    reveal: Boolean = false,
+    /**
+     * Caps the focus zoom's growth (the 1.06 grows a wide button ~10 dp into its neighbour's gap):
+     * Details' primary uses 4 dp so the row's gaps stay even. A reveal button never zooms — its
+     * label slides out instead, which moves its neighbours along.
+     */
+    maxGrow: Dp? = null,
     onFocused: () -> Unit = {},
     onClick: () -> Unit,
 ) {
@@ -69,7 +91,7 @@ fun LumenButton(
     val keys = remember { SelectKeyState() }
     val scale = remember { Animatable(1f) }
     LaunchedEffect(focused, pressed) {
-        if (pressed) scale.animateTo(0.96f, tween(Motion.T_PRESS)) else scale.animateTo(if (focused) 1.06f else 1f, Motion.springPress())
+        if (pressed) scale.animateTo(0.96f, tween(Motion.T_PRESS)) else scale.animateTo(if (focused && !reveal) 1.06f else 1f, Motion.springPress())
     }
     val fill by animateFloatAsState(if (focused) 1f else 0f, tween(110), label = "btnFill")
     val fg by animateColorAsState(if (focused) LumenColors.OnLight else Color(0xFFE6EAF2), tween(110), label = "btnFg")
@@ -77,21 +99,33 @@ fun LumenButton(
     Row(
         modifier
             .graphicsLayer {
-                scaleX = scale.value; scaleY = scale.value
+                // the zoom's growth, capped by [maxGrow] (press shrink scales the same way)
+                val k = if (maxGrow != null && size.width > 0f) minOf(1f, maxGrow.toPx() / (0.06f * size.width)) else 1f
+                val sc = 1f + (scale.value - 1f) * k
+                scaleX = sc; scaleY = sc
                 transformOrigin = TransformOrigin(0f, 0.5f)
             }
             .onFocusChanged { val f = it.isFocused; if (f && !focused) { sound.play(); onFocused() }; focused = f; if (!f) pressed = false }
             .onKeyEvent { keys.handle(it.nativeKeyEvent, onClick) { p -> pressed = p } }
             .focusable()
             .height(38.dp)
+            .then(if (reveal) Modifier.semantics { contentDescription = text } else Modifier)
             .background(androidx.compose.ui.graphics.lerp(LumenColors.Fill, Color.White, fill), shape)
             .border(1.dp, androidx.compose.ui.graphics.lerp(LumenColors.Border, Color.White, fill), shape)
-            .padding(horizontal = 18.dp),
+            // reveal: (38 − 15) / 2 each side, so the collapsed button is exactly square
+            .padding(horizontal = if (reveal) 11.5.dp else 18.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = if (reveal) Arrangement.Start else Arrangement.spacedBy(8.dp),
     ) {
-        if (icon != null) Canvas(Modifier.size(13.dp)) { drawIcon(icon, fg) }
-        Txt(text, LumenType.Button.copy(color = fg))
+        if (icon != null) Canvas(Modifier.size(if (reveal) 15.dp else 13.dp)) { drawIcon(icon, fg) }
+        if (!reveal) Txt(text, LumenType.Button.copy(color = fg))
+        else AnimatedVisibility(
+            visible = focused,
+            enter = expandHorizontally(tween(220, easing = Motion.EaseOut), expandFrom = Alignment.Start) + fadeIn(tween(160, delayMillis = 60)),
+            exit = shrinkHorizontally(tween(180, easing = Motion.EaseOut), shrinkTowards = Alignment.Start) + fadeOut(tween(90)),
+        ) {
+            Txt(text, LumenType.Button.copy(color = fg), Modifier.padding(start = 8.dp, end = 6.5.dp))
+        }
         if (sub != null) Txt("· $sub", LumenType.Button.copy(color = fg.copy(alpha = 0.6f), fontWeight = FontWeight.SemiBold))
     }
 }
@@ -110,6 +144,8 @@ fun DrawScope.drawIcon(icon: ButtonIcon, c: Color) {
             drawPath(Path().apply { moveTo(10f * s, 9.2f * s); lineTo(10f * s, 14.8f * s); lineTo(14.6f * s, 12f * s); close() }, c)
         }
         ButtonIcon.MORE -> for (x in listOf(5f, 12f, 19f)) drawCircle(c, 2.1f * s, Offset(x * s, 12f * s))
+        ButtonIcon.HEART -> drawHeart(false, c)
+        ButtonIcon.HEART_ON -> drawHeart(true, c)
         ButtonIcon.CHECK -> drawPath(
             Path().apply { moveTo(4.5f * s, 12.5f * s); lineTo(9f * s, 17f * s); lineTo(19.5f * s, 6.5f * s) }, c,
             style = Stroke(2.6f * s, cap = StrokeCap.Round, join = StrokeJoin.Round),

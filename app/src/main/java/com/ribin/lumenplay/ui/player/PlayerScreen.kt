@@ -40,6 +40,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.core.playback.SeekHold
 import com.ribin.lumenplay.core.playback.SeekRamp
 import com.ribin.lumenplay.core.playback.SleepOption
 import com.ribin.lumenplay.core.playback.SleepTimer
@@ -62,10 +63,12 @@ import java.util.Date
  *
  * D-pad (one deterministic key handler, no focus search):
  *  - OSD hidden: OK = play/pause (pulse glyph; pausing shows the OSD), or the visible Skip /
- *    Up Next action; ←/→ = seek (hold accelerates); ↑/↓ = show the OSD; Back = cancel Up Next,
+ *    Up Next action; ←/→ = seek (a 3 s hold accelerates); ↑/↓ = show the OSD; Back = cancel Up Next,
  *    else exit.
  *  - OSD shown: scrubber (←/→ scrub, OK commit / play-pause), ↓ to chips + transport, ↑ to
  *    Skip / Up Next; Back = cancel the scrub, else hide the OSD.
+ *  - Episodes: ↓ from the chips / transport opens the episode shelf ([EpisodeShelfTv]):
+ *    ←/→ cards, OK play, ↑ / Back return to the controls; the OSD stays up meanwhile.
  *  - Track sheet: ↑/↓ rows, ←/→ Audio ↔ Subtitles, OK select, Back close.
  * Media keys: play/pause, ff/rew, next, stop.
  */
@@ -192,8 +195,8 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
     // (scrubbing is read as a derived flag: the motor moves scrubMs every frame and must not
     // recompose the whole screen — only the scrubber / times / preview read the live value)
     val scrubbing by remember { derivedStateOf { osd.scrubMs != null } }
-    LaunchedEffect(osd.visible, osd.touchedAt, playing, osd.panel, osd.sleepRow, osd.searchRow, scrubbing, ui.phase) {
-        if (!osd.visible || !playing || osd.panel != null || osd.sleepRow != null || osd.searchRow != null || scrubbing || ui.phase != PlayerPhase.PLAYING) return@LaunchedEffect
+    LaunchedEffect(osd.visible, osd.touchedAt, playing, osd.panel, osd.sleepRow, osd.searchRow, osd.shelf, scrubbing, ui.phase) {
+        if (!osd.visible || !playing || osd.panel != null || osd.sleepRow != null || osd.searchRow != null || osd.shelf != null || scrubbing || ui.phase != PlayerPhase.PLAYING) return@LaunchedEffect
         delay(4000)
         osd.visible = false
     }
@@ -212,6 +215,8 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
     LaunchedEffect(ui.subSearch == null) {
         if (ui.subSearch == null && osd.searchRow != null) { osd.searchRow = null; osd.touch() }
     }
+    // another title (the episode ran out into the next one): the shelf closes
+    LaunchedEffect(ui.item?.key) { osd.shelf = null }
     // a skip button / up-next card that disappears can't keep focus
     LaunchedEffect(ui.skip, ui.upNext != null) {
         if (osd.slot == Slot.SKIP && ui.skip == null) osd.slot = Slot.SCRUB
@@ -231,8 +236,13 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
     // the fade values are read only inside the OSD's graphicsLayer blocks (draw phase); the
     // screen reads just whether the OSD is drawn at all, which flips twice per fade
     val shownOf = remember { { shownA.value } }
-    val riseOf = remember { { riseA.value } }
+    // the episode shelf: the panel rises by its height while it is open
+    val shelfA = remember { Animatable(0f) }
+    LaunchedEffect(osd.shelf != null) { shelfA.animateTo(if (osd.shelf != null) 1f else 0f, Motion.springRow()) }
+    val shelfOf = remember { { shelfA.value } }
+    val riseOf = remember { { riseA.value - shelfA.value * ShelfDims.LIFT } }
     val osdDrawn by remember { derivedStateOf { shownA.value > 0.001f } }
+    val shelfDrawn by remember { derivedStateOf { shelfA.value > 0.001f } }
 
     val audioList = rememberLazyListState()
     val subList = rememberLazyListState()
@@ -306,19 +316,31 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
         }
         val osdOn = ui.phase == PlayerPhase.PLAYING || ui.phase == PlayerPhase.LOADING
         // bottom subtitles rise above the control panel while it shows
-        val lift = if (osdOn && osd.visible) SUBTITLE_LIFT else 0f
+        val lift = if (osdOn && osd.visible) SUBTITLE_LIFT + (if (osd.shelf != null) ShelfDims.LIFT / 540f else 0f) else 0f
         LaunchedEffect(host, lift) { host?.subtitleLift = lift }
-        val sheetOpen = osd.panel != null || osd.sleepRow != null || osd.searchRow != null
+        val sheetOpen = osd.panel != null || osd.sleepRow != null || osd.searchRow != null || osd.shelf != null
         if (osdOn && osdDrawn) Osd(frame, shownOf, riseOf, osd.slot.takeIf { osd.visible && !sheetOpen }, osd.pressed.takeIf { !sheetOpen }, vm.thumbnails)
+        val shelf by vm.shelf.collectAsState()
+        // loaded while open: the focus follows the playing card to its place in the full row
+        var shelfPlaying by remember { mutableIntStateOf(0) }
+        LaunchedEffect(shelf?.playing) {
+            val p = shelf?.playing ?: 0
+            osd.shelf = ShelfKeys.follow(osd.shelf, shelfPlaying, shelf)
+            shelfPlaying = p
+        }
+        shelf?.let { sh ->
+            if (osdOn && osdDrawn) EpisodesHint(shownOf, riseOf, shelfOf)
+            if (osdOn && osdDrawn && shelfDrawn) EpisodeShelfTv(sh, osd.shelf != null, osd.shelf ?: 0, vm::mediaPositionMs, shownOf, shelfOf)
+        }
 
-        val skipShown = ui.phase == PlayerPhase.PLAYING && ui.skip != null && (ui.skipInWindow || osd.visible)
+        val skipShown = ui.phase == PlayerPhase.PLAYING && ui.skip != null && (ui.skipInWindow || osd.visible) && osd.shelf == null
         SkipButton(
             label = if (skipShown) ui.skip?.kind?.skipLabel else null,
             armed = skipShown && ((!osd.visible && ui.upNext == null) || (osd.visible && osd.slot == Slot.SKIP)),
             osdVisible = osd.visible,
         )
         UpNextCard(
-            next = ui.upNext.takeIf { ui.phase == PlayerPhase.PLAYING },
+            next = ui.upNext.takeIf { ui.phase == PlayerPhase.PLAYING && osd.shelf == null },
             focused = (!osd.visible && !skipShown) || (osd.visible && osd.slot == Slot.UPNEXT),
         )
         NoticeToast(ui.notice, ui.noticeId)
@@ -335,6 +357,7 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
             pressed = osd.pressed != null && osd.panel != null,
             audioList = audioList,
             subtitleList = subList,
+            searchVia = ui.subSearchVia,
         )
         SubtitleSearchPanel(
             state = ui.subSearch.takeIf { osd.searchRow != null },
@@ -388,25 +411,24 @@ class OsdState {
     var sleepRow by mutableStateOf<Int?>(null)
     /** Subtitle search sheet focused row (null = closed). */
     var searchRow by mutableStateOf<Int?>(null)
+    /** Episode shelf focused card (null = closed; [ShelfUi.playing] = the playing episode). */
+    var shelf by mutableStateOf<Int?>(null)
     var panelRow by mutableIntStateOf(0)
     var promptRow by mutableIntStateOf(0)
     var pulse by mutableIntStateOf(0)
     var pressed by mutableStateOf<Slot?>(null)
 
-    var holdStartedAt = 0L
-    var lastStepAt = 0L
-    /** Last seek-key release and its key: HDMI-CEC remotes send a hold as press/release pairs. */
+    /** Press vs hold of the seek keys (core [SeekHold]: key repeats only, never press timing). */
+    val seekHold = SeekHold()
+    /** Last seek-key release (the motor stops on it). */
     var lastSeekUpAt = 0L
-    var lastSeekKey = 0
     var commitJob: Job? = null
     var previewJob: Job? = null
-    /** Held seek key: the per-frame scrub motor, its direction and how the hold arrives. */
+    /** Held seek key: the per-frame scrub motor. */
     var motorJob: Job? = null
     /** True while the motor glides (the bar and preview follow it directly, no spring). */
     var scrubLive by mutableStateOf(false)
     var lastSeekDownAt = 0L
-    /** The hold sends real key repeats (IR / BT remote) — release stops it at once. */
-    var repeatHold = false
 
     fun clearPreview() {
         previewJob?.cancel()
@@ -425,17 +447,17 @@ class OsdState {
 /** Screen fraction bottom subtitles clear while the OSD panel shows (panel top + a gap). */
 private const val SUBTITLE_LIFT = (540f - PANEL_TOP + 14f) / 540f
 
-/** A press of the same seek key within this long after its release continues the hold. */
-private const val HOLD_GAP_MS = 700L
+/**
+ * After a seek-key press is released, the video seeks this late (another press meanwhile adds
+ * its step to the same scrub target and waits again: quick presses land as one seek).
+ */
+private const val TAP_COMMIT_MS = 700L
 
 /** After a real (key-repeat) hold is released, the video seeks this soon. */
 private const val RELEASE_COMMIT_MS = 120L
 
 /** While gliding, time labels and the preview picture refresh at most this often (the knob every frame). */
 private const val LABEL_EVERY_MS = 50L
-
-/** HDMI-CEC holds arrive as press/release pairs: keep gliding this long after each release. */
-private const val CEC_COAST_MS = 280L
 
 /** The single key handler (see [PlayerScreen] for the map). Returns true when consumed. */
 private class KeyHandler(
@@ -474,8 +496,9 @@ private class KeyHandler(
             if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT ||
                 code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD || code == KeyEvent.KEYCODE_MEDIA_REWIND) {
                 osd.lastSeekUpAt = SystemClock.uptimeMillis()
+                osd.seekHold.keyUp() // the acceleration ends with the release
                 // a real hold ends with this release: stop gliding and land quickly
-                scheduleCommit(if (osd.repeatHold) RELEASE_COMMIT_MS else HOLD_GAP_MS)
+                scheduleCommit(if (osd.motorJob?.isActive == true) RELEASE_COMMIT_MS else TAP_COMMIT_MS)
             }
             return code in NavInput.NAV_KEYS
         }
@@ -510,6 +533,7 @@ private class KeyHandler(
             }
             return true
         }
+        osd.shelf?.let { i -> shelfKey(code, i); return true }
         if (!osd.visible) {
             when (code) {
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
@@ -541,16 +565,41 @@ private class KeyHandler(
                 KeyEvent.KEYCODE_DPAD_UP -> hide()
             }
             else -> {
-                val row = listOfNotNull(Slot.AUDIO.takeIf { ui.audioTracks.isNotEmpty() }, Slot.SUBS, Slot.SLEEP, Slot.BACK, Slot.PLAY, Slot.FWD)
+                val row = listOfNotNull(Slot.SLEEP, Slot.BACK, Slot.PLAY, Slot.FWD, Slot.AUDIO.takeIf { ui.audioTracks.isNotEmpty() }, Slot.SUBS)
                 val i = row.indexOf(osd.slot).coerceAtLeast(0)
                 when (code) {
                     KeyEvent.KEYCODE_DPAD_LEFT -> if (i > 0) move(row[i - 1])
                     KeyEvent.KEYCODE_DPAD_RIGHT -> if (i < row.lastIndex) move(row[i + 1])
                     KeyEvent.KEYCODE_DPAD_UP -> move(Slot.SCRUB)
+                    KeyEvent.KEYCODE_DPAD_DOWN -> openShelf()
                 }
             }
         }
         return true
+    }
+
+    // ── episode shelf (episodes only: a movie's Down does nothing, as before) ────────────
+
+    private fun openShelf() {
+        if (vm.shelf.value == null) return
+        vm.loadShelf()
+        osd.shelf = ShelfKeys.start(vm.shelf.value)
+        osd.touch()
+        chime()
+    }
+
+    private fun closeShelf() {
+        osd.shelf = null
+        osd.touch()
+    }
+
+    private fun shelfKey(code: Int, i: Int) {
+        osd.touch()
+        when (val to = ShelfKeys.move(code, i, vm.shelf.value?.cards?.size ?: 1)) {
+            null -> Unit
+            ShelfKeys.CLOSE -> { closeShelf(); chime() }
+            else -> { osd.shelf = to; chime() }
+        }
     }
 
     /**
@@ -576,24 +625,20 @@ private class KeyHandler(
     }
 
     /**
-     * Seek keys. A tap moves the scrub target by the user's step (the bar glides there). A hold
-     * — real key repeats, or (TV remotes over HDMI-CEC) a fresh press of the same key within
-     * HOLD_GAP_MS of its release, as those remotes send a held key as press/release pairs —
-     * runs a per-frame motor whose speed ramps up exponentially ([SeekRamp.speed]), so the bar,
-     * times and preview move continuously instead of jumping. The video seeks on release.
+     * Seek keys. Every press (repeatCount 0) moves the scrub target by exactly the user's step
+     * (the bar glides there), however quickly presses follow each other. A hold (key repeats,
+     * [SeekHold]) runs a per-frame motor ([SeekRamp.speed]): steady for the first
+     * [SeekRamp.RAMP_AFTER_MS], then ramping up; the bar, times and preview move continuously.
+     * The video seeks on release.
      */
     private fun step(dir: Int, e: KeyEvent) {
         val now = SystemClock.uptimeMillis()
-        val holding = e.repeatCount > 0 || (e.keyCode == osd.lastSeekKey && now - osd.lastSeekUpAt < HOLD_GAP_MS)
-        if (holding && osd.lastSeekKey != e.keyCode) osd.holdStartedAt = now
-        osd.lastSeekKey = e.keyCode
+        val holding = osd.seekHold.keyDown(dir, e.repeatCount > 0, now)
         osd.lastSeekDownAt = now
         osd.commitJob?.cancel() // still scrubbing: the commit waits for the real release
         osd.clearPreview()
         osd.touch()
         if (!holding) {
-            osd.holdStartedAt = now
-            osd.repeatHold = false
             stopMotor()
             val base = baseStep(dir)
             val dur = vm.durationMs()
@@ -601,7 +646,6 @@ private class KeyHandler(
             osd.scrubMs = clampScrub(from + dir * base, dur)
             return
         }
-        if (e.repeatCount > 0) osd.repeatHold = true
         if (osd.motorJob?.isActive != true) startMotor(dir)
     }
 
@@ -621,11 +665,9 @@ private class KeyHandler(
                 val dt = ((frame - last) / 1_000_000.0).coerceIn(0.0, 50.0) // a dropped frame never leaps
                 last = frame
                 val now = SystemClock.uptimeMillis()
-                val released = osd.lastSeekUpAt > osd.lastSeekDownAt
-                // real hold: stop on release; HDMI-CEC pairs: coast through the gap between them
-                if (released && (osd.repeatHold || now - osd.lastSeekUpAt > CEC_COAST_MS)) break
+                if (osd.lastSeekUpAt > osd.lastSeekDownAt) break // released: stop at once
                 val dur = vm.durationMs()
-                val v = SeekRamp.speed(base, now - osd.holdStartedAt, dur)
+                val v = SeekRamp.speed(base, osd.seekHold.heldMs(now), dur)
                 pos += dir * v * dt
                 val clamped = clampScrub(pos.toLong(), dur)
                 pos = clamped.toDouble()
@@ -646,16 +688,16 @@ private class KeyHandler(
     }
 
     /**
-     * The video seeks only once scrubbing has stopped: HOLD_GAP_MS after the last release
-     * (longer than the widest gap an HDMI-CEC remote leaves between the press/release pairs of
-     * a held key, so a hold never commits half-way).
+     * The video seeks only once scrubbing has stopped: [TAP_COMMIT_MS] after the last press's
+     * release (quick presses add their steps to one target, then seek once), or
+     * [RELEASE_COMMIT_MS] after a hold's.
      */
-    private fun scheduleCommit(delayMs: Long = HOLD_GAP_MS) {
+    private fun scheduleCommit(delayMs: Long = TAP_COMMIT_MS) {
         if (osd.scrubMs == null) return
         osd.commitJob?.cancel()
         osd.commitJob = scope.launch {
             delay(delayMs)
-            osd.motorJob?.join() // an HDMI-CEC hold may still be coasting: land where it stops
+            osd.motorJob?.join() // the motor stops on its next frame: land where it stops
             osd.scrubMs?.let { commit(it) }
         }
     }
@@ -698,6 +740,12 @@ private class KeyHandler(
             scope.launch { delay(320); osd.sleepRow = null; osd.touch() }
             return
         }
+        osd.shelf?.let { i ->
+            val e = ShelfKeys.choose(vm.shelf.value, i)
+            closeShelf()
+            if (e != null) vm.playEpisode(e)
+            return
+        }
         if (!osd.visible) {
             when {
                 skipVisible && ui.upNext == null -> vm.skipMarker()
@@ -732,6 +780,7 @@ private class KeyHandler(
             osd.searchRow != null -> closeSearch()
             osd.panel != null -> { osd.panel = null; osd.touch() }
             osd.sleepRow != null -> { osd.sleepRow = null; osd.touch() }
+            osd.shelf != null -> closeShelf()
             osd.scrubMs != null -> { stopMotor(); osd.commitJob?.cancel(); osd.scrubMs = null; osd.clearPreview(); osd.touch() }
             osd.visible && ui.phase == PlayerPhase.PLAYING -> { osd.clearPreview(); osd.visible = false }
             ui.upNext != null -> vm.dismissUpNext()

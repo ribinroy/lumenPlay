@@ -7,6 +7,8 @@ export interface Req {
   method?: string; headers?: Record<string, string>; body?: string; timeoutMs?: number;
   /** Outlives the page (a report / session stop sent while the app closes; Chrome 66+). */
   keepalive?: boolean;
+  /** Cancels the request (where the TV has AbortController): it then fails like a network error. */
+  signal?: AbortSignal;
 }
 
 /** The most JSON a response may carry (Android core Http.MAX_JSON_BYTES): bigger = an error. */
@@ -20,6 +22,10 @@ async function timed<T>(url: string, req: Req, run: (res: Response) => Promise<T
   const late = new Promise<never>((_, reject) => {
     timer = setTimeout(() => { ctrl?.abort(); reject(new HttpError(0, "timeout")); }, timeout);
   });
+  if (req.signal && ctrl) {
+    if (req.signal.aborted) ctrl.abort();
+    else req.signal.addEventListener("abort", () => ctrl.abort());
+  }
   try {
     const res = await Promise.race([
       fetch(url, { method: req.method ?? "GET", headers: req.headers, body: req.body, signal: ctrl?.signal, ...(req.keepalive ? { keepalive: true } : {}) }),

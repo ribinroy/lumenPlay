@@ -51,6 +51,9 @@ plays an episode with recap / intro / credits markers and a next episode:
 `title=northern-static:s1e2@3022` (from 50:22, the credits: Up Next),
 `?demo&rows=continue,collections,watchlist,favourites,lib:jellyfin:demo-jellyfin:jm,genre:Mystery` (a Home row
 set, the built-in rows not listed off; nothing is stored).
+Theme music (Settings → Display, off by default; demo titles have none, as on Android):
+`?demo&theme=<audio url>` turns it on and gives every demo title that theme (Home's focused card
+after 1 s, Details after 0.9 s; it waits for a first key / click, as browsers require).
 
 OpenSubtitles key: the build bakes in `OPENSUBTITLES_API_KEY` from the environment (release CI:
 the repository secret; locally e.g. `OPENSUBTITLES_API_KEY=$(grep ^OPENSUBTITLES_API_KEY= ../../local.properties | cut -d= -f2-) npm run build`).
@@ -97,14 +100,22 @@ generated artwork, so web and Android screenshots compare one to one.
   and **genre rows** (every movie + show library). Rows load lazily: the first rows paint while later
   ones load, and rows far below the focused one get their artwork when focus nears.
 - Details: backdrop, set title, meta + chips, Resume / Play from start, "⋯ More" (Identify…,
-  Refresh metadata, Unmatch — see below), version picker (every copy Home knows), episodes row, cast & crew. OK on a card opens it; the
+  Refresh metadata, Unmatch — see below), version picker (every copy Home knows), episodes row, cast & crew, then **More like this**
+  (movies / shows: Plex `/library/metadata/{id}/similar` + Jellyfin / Emby `/Items/{id}/Similar`
+  from every server that has the title, merged across servers, loaded after the page, hidden when
+  empty; `src/similar.ts`). OK on a card opens it (Back returns to that card); the
   remote's Play key plays at once.
 - Player: the TV's own pipeline — `<video>` on LG, AVPlay on Samsung (the Tizen package loads
   `$WEBAPIS/webapis/webapis.js`; the page turns transparent over AVPlay's video plane) — HEVC /
   HDR / Dolby audio decoded by the TV. Direct play first; if the TV can't open the file, the
   server's HLS transcode. Android's control panel: scrubber, times, audio / subtitle / sleep chips,
-  −10 · play / pause · +30, "Playing from …"; Audio | Subtitles picker (tracks the TV's pipeline
-  exposes) and the sleep timer.
+  −10 · play / pause · +30, "Playing from …"; Audio | Subtitles picker and the sleep timer. `<video>`
+  never exposes the subtitles inside an MKV / MP4, so on LG and in browsers the picker lists the
+  server's subtitle streams (src/serverSubtitles.ts): text ones are fetched (Jellyfin / Emby:
+  `/Videos/{id}/{source}/Subtitles/{index}/0/Stream.vtt`, any text stream; Plex: external files via
+  `/library/streams/{id}`) and drawn by the app; picture formats (PGS / VobSub) and Plex's text
+  streams inside the file are burned in by a server conversion (picked mid-film: it reopens there).
+  Samsung AVPlay keeps the file's own tracks.
 - Player extras (as on Android): the scrubber split into chapters (Plex chapters, Jellyfin / Emby
   `Chapters` — Emby's non-"Chapter" markers skipped); a trick-play preview above the knob while
   seeking (or under the Magic Remote pointer) with the time and "Chapter 2 · Name" — Jellyfin

@@ -33,8 +33,6 @@ html.m .mp-fs svg { width: 22px; height: 22px; stroke-width: 2.2; }
 html.m .mp-fs-out, html.m.m-fs .mp-fs-in { display: none; }
 html.m.m-fs .mp-fs-out { display: block; }
 html.m .osd-title { left: calc(var(--m-gutter) + 52px); right: calc(var(--m-gutter) + 52px); top: calc(var(--m-safe-t) + 9px); width: auto; }
-html.m .osd-src { font-size: 10px; letter-spacing: 1.6px; }
-html.m .osd-src-mark { width: 10px; height: 10px; margin-right: 6px; }
 html.m .osd-name { margin-top: 2px; font-size: 18px; line-height: 23px; letter-spacing: -.2px; }
 html.m .osd-sub { margin-top: 0; font-size: 13px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html.m .osd-time { right: calc(var(--m-gutter) + 52px); top: calc(var(--m-safe-t) + 8px); height: 44px; }
@@ -136,6 +134,8 @@ html.m .player .track-panel, html.m .player .sleep-panel, html.m .player .os-pan
   transform: translateY(100%); transition: opacity var(--d-ui) var(--ease-out), transform .26s var(--ease-out); }
 html.m .player .pp-layer.in .track-panel, html.m .player .pp-layer.in .sleep-panel, html.m .player .pp-layer.in .os-panel { transform: none; }
 html.m .player .resume-panel { left: 16px; right: 16px; width: auto; max-width: 400px; margin: 0 auto; padding: 16px 10px; border-radius: 22px; }
+/* the sheets keep their own corners + inset rim: no TV glass rim (it would scroll with a long list) */
+html.m .player .track-panel::before, html.m .player .sleep-panel::before, html.m .player .os-panel::before, html.m .player .resume-panel::before { display: none; }
 html.m .player .rp-title { font-size: 17px; padding-left: 8px; }
 html.m .player .rp-sub { font-size: 13px; padding-left: 8px; margin-bottom: 12px; }
 html.m .player .sleep-panel { max-width: 480px; overflow-y: auto; overscroll-behavior: contain; }

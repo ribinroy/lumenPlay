@@ -1,5 +1,9 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.ui.components.rememberFavoritesUi
+import com.ribin.lumenplay.ui.components.LocalFavorites
+import com.ribin.lumenplay.ui.components.navTabs
+import com.ribin.lumenplay.ui.components.LocalNavTabs
 import android.app.Activity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -22,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +45,7 @@ import androidx.navigation.navArgument
 import com.ribin.lumenplay.DevFlags
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.library.label
+import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.playback.Chapter
@@ -48,6 +54,7 @@ import com.ribin.lumenplay.core.playback.TechLine
 import com.ribin.lumenplay.core.prefs.SettingsSection
 import com.ribin.lumenplay.data.AppGraph
 import com.ribin.lumenplay.data.DevSeed
+import com.ribin.lumenplay.data.demo.DemoCatalog
 import com.ribin.lumenplay.data.demo.DemoMode
 import com.ribin.lumenplay.ui.components.ArtworkResolver
 import com.ribin.lumenplay.ui.components.Format
@@ -63,6 +70,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.graphicsLayer
+import com.ribin.lumenplay.ui.player.EpisodeShelfLoader
 import com.ribin.lumenplay.ui.player.LocalVideoHost
 import com.ribin.lumenplay.ui.player.UpNextUi
 import com.ribin.lumenplay.ui.player.VideoHostState
@@ -151,6 +159,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
             NavTab.HOME -> nav.popBackStack(Routes.HOME, inclusive = false)
             NavTab.MOVIES -> tabRoute(Routes.MOVIES)
             NavTab.SHOWS -> tabRoute(Routes.SHOWS)
+            NavTab.FAVORITES -> tabRoute(Routes.FAVORITES)
             NavTab.SEARCH -> tabRoute(Routes.SEARCH)
             NavTab.SETTINGS -> tabRoute(Routes.SETTINGS)
         }
@@ -160,6 +169,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
         Routes.HOME -> NavTab.HOME
         Routes.MOVIES -> NavTab.MOVIES
         Routes.SHOWS -> NavTab.SHOWS
+        Routes.FAVORITES -> NavTab.FAVORITES
         Routes.SEARCH -> NavTab.SEARCH
         Routes.SETTINGS, SETTINGS_SECTION -> NavTab.SETTINGS
         else -> null
@@ -177,7 +187,11 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
     )
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Box(Modifier.fillMaxSize()) {
+    val favoritesActive by graph.favorites.active.collectAsState()
+    val favoritesUi = rememberFavoritesUi(graph.favorites)
     CompositionLocalProvider(
+        LocalNavTabs provides navTabs(favoritesActive),
+        LocalFavorites provides favoritesUi,
         LocalTabBarSpace provides if (tab != null) TAB_BAR_H + navInset else 0.dp,
         LocalTabReselect provides reselect,
         LocalOpenSheets provides openSheets,
@@ -196,7 +210,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
         composable(Routes.HOME, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
             PhoneHome(viewModel(), onOpen = openDetails, onPlay = play)
         }
-        listOf(Routes.MOVIES, Routes.SHOWS).forEach { r ->
+        listOf(Routes.MOVIES, Routes.SHOWS, Routes.FAVORITES).forEach { r ->
             composable(
                 r,
                 arguments = listOf(navArgument(Routes.ARG_KIND) { type = NavType.StringType; defaultValue = r }),
@@ -204,7 +218,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
             ) { PhoneBrowse(viewModel(), onOpen = openDetails, onPlay = play) }
         }
         composable(Routes.SEARCH, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
-            PhoneSearch(viewModel(), onOpen = openDetails, onPlay = play)
+            PhoneSearch(viewModel(), onOpen = openDetails, onPlay = play, onOpenPerson = { nav.navigate(Routes.person(it)) })
         }
         composable(Routes.SETTINGS, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
             PhoneSettingsList(onSection = { s -> nav.navigate("psettings/${s.id}") { launchSingleTop = true } })
@@ -218,7 +232,22 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
             Routes.DETAILS,
             arguments = listOf(navArgument(Routes.ARG_SERVER) { type = NavType.StringType }, navArgument(Routes.ARG_ID) { type = NavType.StringType }),
         ) {
-            PhoneDetails(viewModel(), onBack = { nav.popBackStack() }, onPlay = play)
+            // "More like this": a new Details on top (no launchSingleTop: it would reuse this entry)
+            PhoneDetails(viewModel(), onBack = { nav.popBackStack() }, onPlay = play, onOpen = { t ->
+                TitleIndex.put(t)
+                nav.navigate(Routes.details(t.primary))
+            }, onOpenPerson = { nav.navigate(Routes.person(it)) })
+        }
+        composable(
+            Routes.PERSON,
+            arguments = listOf(
+                navArgument(Routes.ARG_SERVER) { type = NavType.StringType },
+                navArgument(Routes.ARG_ID) { type = NavType.StringType },
+                navArgument(Routes.ARG_NAME) { type = NavType.StringType; defaultValue = "" },
+                navArgument(Routes.ARG_ROLE) { type = NavType.StringType; defaultValue = "" },
+            ),
+        ) {
+            PhonePerson(viewModel(), onOpen = openDetails, onPlay = play)
         }
         composable(
             Routes.COLLECTION,
@@ -239,7 +268,10 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
             if (DemoMode.active) {
                 // demo mode has no media: the chrome over the title's art (screenshots)
                 val key = "${entry.arguments?.getString(Routes.ARG_SERVER)}:${entry.arguments?.getString(Routes.ARG_ID)}"
-                val title = remember(key) { graph.snapshot.value?.find(key)?.primary }
+                val title = remember(key) {
+                    graph.snapshot.value?.find(key)?.primary
+                        ?: DemoCatalog.playable(entry.arguments?.getString(Routes.ARG_SERVER).orEmpty(), entry.arguments?.getString(Routes.ARG_ID).orEmpty())
+                }
                 DemoPlayer(title, exit)
             } else PhonePlayer(viewModel(), onExit = exit)
         }
@@ -250,11 +282,13 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
         tab != null, Modifier.align(Alignment.BottomCenter),
         enter = fadeIn(tween(Motion.T_FADE)), exit = fadeOut(tween(Motion.T_FAST)),
     ) {
-        TabBar(
-            tab, root,
-            onTab = { t -> if (t == tab) { barScroll.hidden = false; reselect.tryEmit(t) } else openTab(t) },
-            modifier = Modifier.graphicsLayer { translationY = size.height * hide },
-        )
+        CompositionLocalProvider(LocalNavTabs provides navTabs(favoritesActive)) {
+            TabBar(
+                tab, root,
+                onTab = { t -> if (t == tab) { barScroll.hidden = false; reselect.tryEmit(t) } else openTab(t) },
+                modifier = Modifier.graphicsLayer { translationY = size.height * hide },
+            )
+        }
     }
     }
 }
@@ -264,8 +298,15 @@ private const val SETTINGS_SECTION = "psettings/{section}"
 
 /** Debug demo mode only: the player chrome over the title's backdrop (nothing plays). */
 @Composable
-private fun DemoPlayer(item: MediaItem?, onExit: () -> Unit) {
+private fun DemoPlayer(start: MediaItem?, onExit: () -> Unit) {
     val dims = rememberDims()
+    // the episode shelf from the demo catalogue (a pick switches the shown title)
+    var current by remember(start) { mutableStateOf(start) }
+    val item = current
+    val scope = rememberCoroutineScope()
+    val shelfLoader = remember { EpisodeShelfLoader(scope) }
+    LaunchedEffect(item?.key) { val m = item; shelfLoader.reset(m, prefetchMs = 600L) { m?.let(DemoCatalog::showEpisodes) } }
+    val shelf by shelfLoader.state.collectAsState()
     // `--ez demo_bright true`: a bright, near-white frame instead of the art (readability check)
     val bright = (LocalContext.current as? Activity)?.intent?.getBooleanExtra("demo_bright", false) == true
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -296,6 +337,7 @@ private fun DemoPlayer(item: MediaItem?, onExit: () -> Unit) {
             ),
             onBack = onExit, onToggle = { playing = !playing }, onSeek = {}, onAudio = {}, onSubtitles = {}, onSleep = {},
             onZoom = { zoom = it }, pinned = true,
+            shelf = shelf, onShelfOpen = shelfLoader::ensure, onEpisode = { current = it },
         ) { _, lift ->
             // `--es demo_overlay skip|next`: the Skip / Up Next overlays (screenshots)
             when (overlay) {

@@ -21,7 +21,7 @@ import {
 } from "./library";
 import { KIND_LABEL, type MediaItem, type ServerKind } from "./model";
 import { getBool, getNum, P } from "./prefs";
-import type { Settings } from "./store";
+import { favoritesOn, type Settings } from "./store";
 
 /** In-progress items and the next episodes to watch, from one server. */
 export interface Watching { cw: MediaItem[]; next: MediaItem[] }
@@ -96,9 +96,11 @@ export async function loadHome(sources: HomeSource[], keys: string[], opts: Load
         return row(key, "Collections", kinds.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).map((k) => KIND_LABEL[k]).join(" + ") || undefined, items);
       }
       case K.FAVOURITES: {
-        const lists = await Promise.all(sources.map((s) => s.favourites().catch(() => [])));
-        const fav = sources.filter((s) => s.kind !== "plex").map((s) => KIND_LABEL[s.kind]).filter((l, i, a) => a.indexOf(l) === i);
-        return row(key, "Favourites", fav.join(" + ") || "Jellyfin", mergeInOrder(interleave(lists)));
+        const items = mergeInOrder(interleave(await Promise.all(sources.map((s) => s.favourites().catch(() => [])))));
+        const kinds: ServerKind[] = [];
+        for (const t of items) for (const v of t.versions ?? [t]) if (kinds.indexOf(v.kind) < 0) kinds.push(v.kind);
+        // the servers the favorites come from
+        return row(key, "Favorites", kinds.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).map((k) => KIND_LABEL[k]).join(" + ") || undefined, items);
       }
       case K.WATCHLIST: {
         const entries: WatchlistEntry[] = [];
@@ -218,7 +220,16 @@ export function trackFailures(sources: HomeSource[]): { sources: HomeSource[]; a
 
 /** The app's sources: the demo servers in `?demo`, else the shown servers. */
 export function sourcesFor(app: App): HomeSource[] {
-  return app.demo ? demoSources() : app.apis().map(sourceOf);
+  const s = app.store.settings();
+  const list = app.demo ? demoSources() : app.apis().map(sourceOf);
+  // Settings → Servers "Use favorites" off: that server's favorites aren't read
+  return list.map((src) => (favoritesOn(s, src.kind) ? src : withoutFavorites(src)));
+}
+
+function withoutFavorites(src: HomeSource): HomeSource {
+  const w = Object.create(src) as HomeSource & { favourites(): Promise<MediaItem[]> };
+  w.favourites = () => Promise.resolve([]);
+  return w;
 }
 
 /** Home rows of the default set (the screensaver's backdrops). */
@@ -285,7 +296,8 @@ function plexSource(api: PlexApi): HomeSource {
       return ([] as MediaItem[]).concat(...res.map((r) => r ?? []));
     },
     collectionItems: (c) => api.collectionItems(c.id),
-    favourites: () => Promise.resolve([]),
+    /** Plex has no server-side favorite: the Watchlist titles in this server's libraries. */
+    favourites: () => api.favorites(),
     watchlist: () => api.watchlist(),
     async matchWatchlist(entries) {
       const guids = entries.map((e) => e.guid).filter((g, i, a): g is string => !!g && a.indexOf(g) === i);
@@ -321,7 +333,7 @@ function jellyfinSource(api: JellyfinApi): HomeSource {
       const direct = await api.boxSetItems(c.id);
       return direct.length ? direct : api.boxSetItems(c.id, true).catch(() => [] as MediaItem[]);
     },
-    favourites: () => api.favourites(),
+    favourites: () => api.favourites(200),
     watchlist: () => Promise.resolve([]),
     async matchWatchlist(entries) {
       const ids = entries.map((e) => e.item.providerIds).filter((p) => !!(p.imdb || p.tmdb || p.tvdb));

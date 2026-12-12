@@ -13,11 +13,15 @@ import { finished, pickVersion, plexState, resumable, seekStepMs, startDecision,
 import type { ResumeMode } from "../src/prefs";
 import { externalIds, jellyfinProviderIds, plexGuidIds } from "../src/providerIds";
 import { mergeTitles, normalizeTitle, sameTitle, titleYearKey } from "../src/titleIdentity";
-import { isImageCodec, pickAudioTrack, pickSubtitleTrack, type SubtitleMode } from "../src/trackPicker";
+import { fitLogo, jellyfinLogo, pickLogo, plexLogo } from "../src/titleLogo";
+import { initialSubtitleTrack, isImageCodec, pickAudioTrack, pickSubtitleTrack, type SubtitleMode } from "../src/trackPicker";
 import { parseMatchQuery, prefillQuery, type MatchCandidate } from "../src/api/match";
 import { parsePlexMatches } from "../src/api/plexMatch";
 import { parseRemoteSearch } from "../src/api/jellyfinMatch";
 import { matchLead, matchSummary, matchTargets, pickCandidate, planMatch, type PlanStep } from "../src/matchPlan";
+import { shelfOrder, shelfSeasonLabels, SHELF_MAX_CARDS } from "../src/episodeShelf";
+import { buildSimilar, SIMILAR_LIMIT } from "../src/similar";
+import { FavoritesBook, failureMessage, plexRatingKey, targets } from "../src/favorites";
 import { copyLabel, deleteAccess, deleteMessage, deleteName, deleteReason, deleteSummary, deleteTotal, jellyfinDeleteAccess, mayOfferDelete, planDelete, plexAllowsDeletion, withoutDeleted, type DeleteAccess, type DeleteCopy } from "../src/deletePlan";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -25,7 +29,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["delete", "home-rows", "progress-sync", "provider-ids", "resume", "seek-ramp", "title-identity", "title-normalisation", "tracks", "version-ranking"];
+const TOPICS = ["delete", "episode-shelf", "favorites", "home-rows", "progress-sync", "provider-ids", "resume", "seek-ramp", "similar", "title-identity", "title-logo", "title-normalisation", "tracks", "version-ranking"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -55,6 +59,8 @@ function item(o: J): MediaItem {
   if (o.seriesRef != null) it.seriesId = o.seriesRef;
   if (o.seasonRef != null) it.seasonId = o.seasonRef;
   if (o.version != null) it.media = { ...o.version };
+  if (o.plexGuid != null) it.plexGuid = o.plexGuid;
+  if (o.sortTitle != null) it.sortTitle = o.sortTitle;
   return it;
 }
 const items = (a: J[]): MediaItem[] => a.map(item);
@@ -96,6 +102,18 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     });
   });
 
+  describe("title-logo", () => {
+    const c = load("title-logo");
+    for (const k of c.jellyfin) it(`jellyfin: ${k.name}`, () => expect(jellyfinLogo(k.input)).toEqual(k.expect));
+    for (const k of c.plex) it(`plex: ${k.name}`, () => expect(plexLogo(k.input)).toEqual(k.expect));
+    for (const k of c.pick) it(`pick: ${k.name}`, () => {
+      const versions = (k.versions as J[]).map((v, i) => ({ logo: v.hasLogo ? `/logo/${i}` : undefined }));
+      const picked = pickLogo(versions);
+      expect(picked === null ? null : versions.indexOf(picked)).toBe(k.expect);
+    });
+    for (const k of c.fit) it(`fit: ${k.name}`, () => expect(fitLogo(k.image[0], k.image[1], k.box[0], k.box[1])).toEqual(k.expect));
+  });
+
   describe("provider-ids", () => {
     const c = load("provider-ids");
     for (const k of c.of) it(`of: ${k.name}`, () => expect(externalIds(k.input.imdb, k.input.tmdb, k.input.tvdb)).toEqual(k.expect));
@@ -127,6 +145,12 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
       const picked = pickSubtitleTrack(tracks, k.audioLanguage, k.prefs.mode as SubtitleMode, k.prefs.languages, k.deviceLanguage);
       expect(picked === null ? null : tracks.indexOf(picked)).toBe(k.expect);
     });
+    // the subtitle a title opens with: the saved per-title choice > the mode > none
+    for (const k of c.initial) it(`initial: ${k.name}`, () => {
+      const tracks = (k.tracks as J[]).map((t, i) => ({ ...t, id: String(i), isImage: isImageCodec(t.codec) }));
+      const picked = initialSubtitleTrack(tracks, k.audioLanguage, k.prefs.mode as SubtitleMode, k.prefs.languages, k.deviceLanguage, k.saved);
+      expect(picked === null ? null : tracks.indexOf(picked)).toBe(k.expect);
+    });
   });
 
   describe("version-ranking", () => {
@@ -138,9 +162,25 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     });
   });
 
+  describe("episode-shelf", () => {
+    const c = load("episode-shelf");
+    for (const k of c.order) it(`order: ${k.name}`, () => {
+      const row = shelfOrder(items(k.episodes), item(k.current), k.limit ?? SHELF_MAX_CARDS);
+      const cards = row.cards;
+      expect(cards.map((x) => x.id)).toEqual(k.expect);
+      expect(row.playing).toBe(k.playing);
+      expect(shelfSeasonLabels(cards)).toEqual(k.labels);
+    });
+  });
+
   describe("seek-ramp", () => {
     const c = load("seek-ramp");
     for (const k of c.step) it(`step ${k.baseMs} held ${k.heldMs} of ${k.durationMs}`, () => expect(seekStepMs(k.baseMs, k.heldMs, k.durationMs)).toBe(k.expect));
+  });
+
+  describe("similar", () => {
+    const c = load("similar");
+    for (const k of c.build) it(`build: ${k.name}`, () => expect(groups(buildSimilar(items(k.versions), perServer(k.perServer), k.limit ?? SIMILAR_LIMIT))).toEqual(k.expect));
   });
 
   describe("home-rows", () => {
@@ -156,6 +196,22 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
   });
 
   // Identify / Fix Match (MatchQueryParser, PlexMatchParser, JellyfinMatchParser, MatchPlanner)
+  describe("favorites", () => {
+    const c = load("favorites");
+    const book = (a: J[]): FavoritesBook => items(a).reduce((b, i) => b.withServer(`${i.kind}:${i.serverId}`, b.items.filter((x) => x.kind === i.kind && x.serverId === i.serverId).concat(i)), FavoritesBook.EMPTY);
+    for (const k of c.ratingKey) it(`ratingKey ${k.guid}`, () => expect(plexRatingKey(k.guid)).toBe(k.expect));
+    for (const k of c.targets) it(`targets: ${k.name}`, () => {
+      expect(targets(items(k.copies), k.participating).map((t) => (t.skip ? { ref: t.item.id, server: `${t.item.kind}:${t.item.serverId}`, skip: t.skip } : { ref: t.item.id, server: `${t.item.kind}:${t.item.serverId}` }))).toEqual(k.expect);
+    });
+    for (const k of c.favorite) it(`favorite: ${k.name}`, () => expect(book(k.book).isFavorite(item(k.item))).toBe(k.expect));
+    for (const k of c.toggle) it(`toggle: ${k.name}`, () => {
+      const b = (k.steps as J[]).reduce((x: FavoritesBook, st: J) => x.set(item(st.item), st.on), book(k.book));
+      expect(b.items.map((i) => `${i.kind}:${i.serverId}/${i.id}`).sort()).toEqual(k.expect);
+    });
+    for (const k of c.titles) it(`titles: ${k.name}`, () => expect(groups(book(k.book).titles())).toEqual(k.expect));
+    for (const k of c.message) it(`message ${k.failed}`, () => expect(failureMessage(k.failed)).toBe(k.expect));
+  });
+
   describe("delete", () => {
     const c: J = load("delete");
     const acc = (a: J): DeleteAccess => (a.access === "folders" ? { access: "folders", folders: a.folders } : a.access === "denied" ? { access: "denied", reason: a.reason } : { access: "everywhere" });

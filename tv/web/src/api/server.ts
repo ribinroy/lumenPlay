@@ -4,12 +4,19 @@
  * transcode, and progress reports (Jellyfin / Emby sessions, Plex timeline).
  */
 import type { Chapter } from "../chapters";
-import type { MediaItem, ServerKind } from "../model";
+import type { MediaItem, ServerKind, ServerSubtitle } from "../model";
+import type { OnlineSubtitle } from "../opensubtitles";
 import type { Marker } from "../skip";
 import type { ThumbSource, TrickplayInfo } from "../trickplay";
 
 export type PlayMethod = "DirectPlay" | "Transcode";
 export type ReportEvent = "start" | "progress" | "stop";
+
+/** The streams playing, for the server's "now playing" (Jellyfin / Emby; Plex ignores them). */
+export interface ReportStreams {
+  /** The server's index of the subtitle stream shown; -1 = none (off, or a file of this TV); absent = unknown. */
+  subtitleIndex?: number;
+}
 
 /** How the server may convert (Settings → Playback). */
 export interface StreamOptions {
@@ -28,6 +35,14 @@ export interface MediaServerApi {
   readonly cfg: { baseUrl: string };
   /** The file itself (null: nothing to direct-play, e.g. no part). */
   directUrl(item: MediaItem): string | null;
+  /**
+   * A server subtitle as a text file the app can draw itself (null: the server can't hand it
+   * out as text — a picture format, or Plex's subtitles inside the file: burned in instead).
+   * Token in the query: a plain GET, no CORS preflight.
+   */
+  subtitleUrl?(item: MediaItem, sub: ServerSubtitle): string | null;
+  /** The title with its file's details (subtitle streams), when the item came from a listing. */
+  item?(id: string): Promise<MediaItem | null>;
   /** The server's HLS transcode for play session [session]. */
   hlsUrl(item: MediaItem, session: string, opts?: StreamOptions): string;
   /** End the transcode [hlsUrl] started for [session] (never throws). */
@@ -36,6 +51,13 @@ export interface MediaServerApi {
   /** [seasonId]: from [playbackExtras] where the server gives it (Plex). */
   nextEpisode(ep: MediaItem, seasonId?: string): Promise<MediaItem | null>;
   thumbSource(): ThumbSource;
+  // Subtitles through the server (Jellyfin / Emby; serverSubtitles.ts). Absent: the server has none (Plex).
+  /** The server's own subtitle search in [languages]; throws ServerSubtitlesError when it can't help. */
+  remoteSubtitles?(item: MediaItem, languages: string[]): Promise<OnlineSubtitle[]>;
+  /** The server downloads [subtitleId] for [item] (an external stream from then on); throws ServerSubtitlesError. */
+  downloadRemoteSubtitle?(item: MediaItem, subtitleId: string): Promise<void>;
+  /** [item]'s subtitle streams as the server lists them now. */
+  subtitleStreams?(item: MediaItem): Promise<ServerSubtitle[]>;
   /** Progress reports (Jellyfin / Emby sessions, Plex timeline + a scrobble at a finished stop). Never throws. */
-  report?(event: ReportEvent, item: MediaItem, positionMs: number, paused: boolean, session: string, method: PlayMethod, keepalive?: boolean): Promise<void>;
+  report?(event: ReportEvent, item: MediaItem, positionMs: number, paused: boolean, session: string, method: PlayMethod, keepalive?: boolean, streams?: ReportStreams): Promise<void>;
 }

@@ -7,6 +7,7 @@ import { Store } from "./store";
 import { clear } from "./ui/dom";
 import { Focus, hideHighlight } from "./ui/focus";
 import { focusableAt } from "./ui/pointer";
+import type { MediaItem } from "./model";
 
 /** tv/web/package.json's "version", injected by vite.config.ts (the release workflow sets it from the tag). */
 declare const __LP_VERSION__: string;
@@ -34,7 +35,8 @@ export interface Screen {
   /**
    * Browser build, mouse / trackpad (ui/pointer.ts webPointer): scroll what is under [target] by
    * [dx] / [dy] stage pixels, as a web page would — focus does not move. True = handled; false
-   * = the wheel steps the focus as on the TV (pickers, menus, the player).
+   * = nothing here scrolls (a menu is open): the wheel does nothing. Sheets' lists scroll
+   * natively and never get here (ui/pointer.ts nativeScroller).
    */
   wheel?(dx: number, dy: number, target: Element | null): boolean;
   /** A long press on [el] (hold OK / Magic Remote long click): true = handled (its click is dropped). */
@@ -46,7 +48,16 @@ export interface Screen {
    * screen below (sign-in panes). Screens may change it while shown (Settings' section).
    */
   route?: string;
+  /** Details / Home (the focused card): the title whose theme music plays while this screen is on top (src/themeMusic.ts). */
+  themeItem?(): MediaItem | null;
+  /** How long [themeItem] must stay before its theme starts (Home's focused card: 1 s); unset = Details' settle delay. */
+  themeDelayMs?: number;
+  /** The player: theme music stays silent while this screen is on top (src/themeMusic.ts). */
+  playsVideo?: boolean;
 }
+
+/** What [App.watch] hears: the stack / the top screen changed, the app went to / came back from the background. */
+export type AppEvent = "stack" | "hidden" | "shown";
 
 /** Where the pointer is (the mouse event's client position). */
 export interface PointerAt { clientX: number; clientY: number }
@@ -112,10 +123,18 @@ export class App {
     if (BROWSER_OR_TEST) hideHighlight(); // browser: a new screen shows no focus until a key is pressed
     s.enter?.();
     if (BROWSER_OR_TEST && this.changed) this.changed(this.stack);
+    this.notify("stack");
   }
 
+  private watchers: Array<(e: AppEvent) => void> = [];
+  /** Hear stack changes and background / foreground switches (src/themeMusic.ts). */
+  watch(fn: (e: AppEvent) => void): void { this.watchers.push(fn); }
+  private notify(e: AppEvent): void { for (const w of this.watchers) w(e); }
+  /** The top screen changed what it shows (Details: another version of the title). */
+  topChanged(): void { this.notify("stack"); }
+
   /** The app went to the background / is closing (main.ts: visibilitychange, pagehide). */
-  backgrounded(): void { if (this.away) return; this.away = true; this.top?.hidden?.(); }
+  backgrounded(): void { if (this.away) return; this.away = true; this.top?.hidden?.(); this.notify("hidden"); }
 
   /** Back in front: the top screen takes its resources back, then refreshes (enter). */
   foregrounded(): void {
@@ -123,6 +142,7 @@ export class App {
     this.away = false;
     if (was) this.top?.shown?.();
     this.top?.enter?.();
+    if (was) this.notify("shown");
   }
 
   private away = false;

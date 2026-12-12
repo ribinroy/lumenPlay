@@ -132,7 +132,7 @@ object SettingsCatalog {
 
     val SUBTITLES: List<SettingItem> = listOf(
         h("when", "When to show"),
-        s(Prefs.SUB_MODE, "Subtitles", "Smart turns them on when the audio isn't in your language.",
+        s(Prefs.SUB_MODE, "Show subtitles automatically", "Preferred language: whenever there are subtitles in your language. A subtitle you pick for a title is remembered.",
             "Plex “Subtitle mode” · Jellyfin “Subtitle mode”"),
         s(Prefs.SUB_LANGUAGES, "Preferred subtitle language", "In order of preference. Empty = this TV's language.",
             "Plex “Preferred subtitle language” · Jellyfin “Preferred subtitle language”",
@@ -161,7 +161,7 @@ object SettingsCatalog {
         h("art", "Artwork"),
         s(Prefs.AMBIENT, "Ambient background", "Tint the background with the focused title's colours.",
             "LumenTV ambient glow"),
-        s(Prefs.BACKDROPS, "Backdrops", "Show background art on Details.", "Jellyfin “Backdrops”"),
+        s(Prefs.BACKDROPS, "Backdrops", "Show background art on Home and Details.", "Jellyfin “Backdrops”"),
         s(Prefs.CARD_ART, "Card artwork", null, "Plex / Jellyfin poster vs. thumb image type"),
         s(Prefs.CARD_SIZE, "Card size", "Rows and grids. Bigger cards show fewer per row.",
             "Plex / Jellyfin client card size"),
@@ -172,7 +172,7 @@ object SettingsCatalog {
             "Plex “Hide spoilers: thumbnails” · Jellyfin “Blur unplayed episode images”"),
         s(Prefs.HIDE_SUMMARIES, "Hide unwatched episode summaries", null, "Plex “Hide spoilers: summaries”"),
         h("extras", "Extras"),
-        s(Prefs.THEME_MUSIC, "Theme music", "Play a show's theme on its Details page.",
+        s(Prefs.THEME_MUSIC, "Theme music", "Play a title's theme on Home (focused card) and its Details page.",
             "Plex “Play theme music” · Jellyfin “Theme songs”"),
         s(Prefs.SHOW_CLOCK, "Clock", null, "LumenTV clock"),
         s(Prefs.CLOCK, "Clock format", null, "Android system 12/24-hour", enabledWhen = { it.display.showClock }),

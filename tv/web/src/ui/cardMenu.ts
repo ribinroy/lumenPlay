@@ -24,12 +24,15 @@ import { canDeleteTitle, primeDeleteCaps } from "../mediaDelete";
 import { deleteSheet } from "./deleteSheet";
 import type { Sheet } from "./sheet";
 import { h, serverGlyph } from "./dom";
+import { canFavorite, isFavorite } from "../favoritesStore";
+import { FAV_ADD, FAV_REMOVE, favoritable } from "../favorites";
+import { toggleFromUi } from "./favoriteUi";
 import { Focus, showFocused } from "./focus";
 
 /** One option of the menu (MenuOption). Disabled options are shown greyed and skipped by focus. */
 export interface MenuOption { id: MenuId; label: string; hint?: string; enabled: boolean }
 
-export type MenuId = "resume" | "play" | "start" | "details" | "open" | "watched" | "unwatched" | MatchAction | "delete" | "delete-season";
+export type MenuId = "resume" | "play" | "start" | "details" | "open" | "watched" | "unwatched" | "fav-add" | "fav-remove" | MatchAction | "delete" | "delete-season";
 
 /**
  * Where the card is: "home" (Home rails: everything plays, a show its next episode), "grid"
@@ -44,6 +47,8 @@ export type MenuPlace = "home" | "grid" | "episodes";
  * - Details;
  * - Mark as watched / Mark as unwatched (Plex scrobble / unscrobble, Jellyfin / Emby PlayedItems),
  *   written to every server that has the title (watched.ts).
+ * - [fav] (movies and shows on a server while favorites are on; true = already a favorite): Add to
+ *   favorites / Remove from favorites, right after Mark as watched (favoritesStore.ts);
  * - [match] (movies and shows the user may change on a server — Jellyfin / Emby admin, Plex
  *   owner; an episode card acts on its show): Identify…, Refresh metadata, Unmatch (TODO item 8;
  *   not on Details' episode cards).
@@ -52,7 +57,7 @@ export type MenuPlace = "home" | "grid" | "episodes";
  * On Home, collections and Watchlist titles that aren't on a server have nothing to play or
  * mark: they get "Open" only.
  */
-export function menuOptions(item: MediaItem, place: MenuPlace, match = false, del = false): MenuOption[] {
+export function menuOptions(item: MediaItem, place: MenuPlace, match = false, del = false, fav: boolean | null = null): MenuOption[] {
   if (place === "home" && !onAServer(item)) return [{ id: "open", label: "Open", enabled: true }];
   const resumable = (item.positionMs ?? 0) > 0 && !item.played;
   const playable = place === "home" || item.type === "movie" || item.type === "episode";
@@ -65,6 +70,7 @@ export function menuOptions(item: MediaItem, place: MenuPlace, match = false, de
   if (item.type === "movie" || item.type === "episode" || item.type === "show") {
     out.push(isWatched(item) ? { id: "unwatched", label: "Mark as unwatched", enabled: true } : { id: "watched", label: "Mark as watched", enabled: true });
   }
+  if (fav !== null && place !== "episodes" && favoritable(item.type)) out.push(fav ? { id: "fav-remove", label: FAV_REMOVE, enabled: true } : { id: "fav-add", label: FAV_ADD, enabled: true });
   if (match && place !== "episodes" && matchTargets([item]).length > 0) out.push(...MATCH_OPTIONS);
   if (del && deletable(item.type)) out.push(DELETE_OPTION);
   return out;
@@ -174,7 +180,8 @@ export function openCardMenu(o: CardMenuOpts): CardMenu {
   void primeDeleteCaps(o.app);
   const restore = () => { if (o.card && o.card.isConnected) showFocused(o.card); o.closed(); };
   let sheet: Sheet | null = null;
-  const menu = cardMenu(o.host, item, menuOptions(item, o.place, canMatchTitle(o.app, item), canDeleteTitle(item)), (id) => {
+  const fav = o.place !== "episodes" && canFavorite(o.app, item) ? isFavorite(item) : null;
+  const menu = cardMenu(o.host, item, menuOptions(item, o.place, canMatchTitle(o.app, item), canDeleteTitle(item), fav), (id) => {
     if (id === "delete") {
       sheet = deleteSheet(o.app, o.host, item, (gone) => {
         sheet = null;
@@ -196,6 +203,7 @@ export function openCardMenu(o: CardMenuOpts): CardMenu {
     if (id === "resume") o.play(item, item.positionMs ?? 0);
     else if (id === "play" || id === "start") o.play({ ...item, positionMs: 0 }, 0);
     else if (id === "details" || id === "open") { if (o.details) o.details(); }
+    else if (id === "fav-add" || id === "fav-remove") void toggleFromUi(o.app, item, o.host); // the badges follow the book
     else if (id === "watched" || id === "unwatched") {
       const played = id === "watched";
       void setWatched(o.app, item, played).then((ok) => {

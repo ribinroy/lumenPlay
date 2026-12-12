@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -349,6 +350,19 @@ private fun Servers(vm: SettingsViewModel, onAddServer: () -> Unit) {
                         Txt("On Home, in Movies, Shows and Search.", PT.Small.copy(color = LumenColors.Muted))
                     }
                     BigToggle(visible, !visible || canHide)
+                }
+                // "Use favorites": this server's favorites (Plex: its Watchlist) for the ♡
+                val favOn = stored?.usesFavorites(kind) != false
+                Row(
+                    Modifier.padding(top = 10.dp).fillMaxWidth().press(0.98f) { toggleTick(); vm.setServerFavorites(kind, !favOn) }
+                        .glass(12.dp, base = LumenColors.Glass).padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Txt("Use favorites", PT.Button.copy(color = LumenColors.Text, fontWeight = FontWeight.SemiBold))
+                        Txt(FavoritesPlan.switchSummary(kind, favOn), PT.Small.copy(color = LumenColors.Muted))
+                    }
+                    BigToggle(favOn, true)
                 }
                 Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PillBtn("Sign out", accent = true, onClick = { vm.signOut(kind) })

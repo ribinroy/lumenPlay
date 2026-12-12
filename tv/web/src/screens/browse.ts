@@ -5,6 +5,10 @@
  * poster grid over every library of the kind on every server (or one chosen library), merged
  * and de-duplicated, paged server-side. The focused row slides to one anchor line (rows above
  * slide under the chips and fade); only the rows around it are in the DOM. OK opens Details.
+ *
+ * Favorites (nav tab, `#/favorites`) is the same grid over the favorites book (favoritesStore.ts):
+ * every participating server's favorites merged, the Sort chip only (sorted here, default A–Z),
+ * following the book as titles are added / removed.
  */
 import { PlexApi } from "../api/plex";
 import type { App, Screen } from "../app";
@@ -33,20 +37,26 @@ import { playItem } from "./playItem";
 import { openTab } from "./tabs";
 import { onLibraryChanged } from "../libraryEvents";
 import { hideDeleted } from "../mediaDelete";
+import { FAV_EMPTY, sortFavorites } from "../favorites";
+import { favoriteServers, favoritesActive, favoritesBook, loadFavorites, onFavorites } from "../favoritesStore";
 
 const EDGE = 96;
 const INITIAL = 54;
 const PAGE = 54;
 const PREFETCH_AHEAD = 36;
 
-const KIND: Record<BrowseKind, { title: string; noun: string; tab: "movies" | "shows" }> = {
+/** What a grid shows: a library kind, or the favorites. */
+export type GridKind = BrowseKind | "favorites";
+
+const KIND: Record<GridKind, { title: string; noun: string; tab: "movies" | "shows" | "favorites" }> = {
   movies: { title: "Movies", noun: "films", tab: "movies" },
   shows: { title: "Shows", noun: "shows", tab: "shows" },
+  favorites: { title: "Favorites", noun: "titles", tab: "favorites" },
 };
 
 // ── process-wide caches (BrowseCache): re-opening a tab or switching back is instant ─────
 
-const lastSort: Partial<Record<BrowseKind, BrowseSort>> = {};
+const lastSort: Partial<Record<GridKind, BrowseSort>> = {};
 const pagerCache: Array<{ key: string; pager: LibraryPager; at: number }> = [];
 const PAGER_MAX = 8;
 const PAGER_TTL = 10 * 60_000;
@@ -92,15 +102,16 @@ function sourceFor(app: App): Source {
 }
 
 /** [stayOnNav] (browser, opened from the top nav): the nav pill keeps focus when titles arrive. */
-export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Screen {
+export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Screen {
   const K = KIND[kind];
+  const fav = kind === "favorites";
   const scale = cardScale(app);
   const g: GridSpec = gridSpec(scale);
   const cellW = g.cellW * 2, cellH = g.cellH * 2, gapX = g.gapX * 2, pitch = g.pitch * 2, anchor = g.anchor * 2;
   const src = sourceFor(app);
 
   const ambient = new Ambient(DEFAULT_AMBIENT);
-  const nav = topNav(K.tab);
+  const nav = topNav(K.tab, favoritesActive(app));
   const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
   const details = h("div", { class: "details" });
   const chips = h("div", { class: "bchips" });
@@ -114,7 +125,7 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
   // ── state (BrowseUiState) ──────────────────────────────────────────────────────────────
   let libraries: Library[] = [];
   let filter: string | null = null;
-  let sort: BrowseSort = lastSort[kind] ?? "added";
+  let sort: BrowseSort = lastSort[kind] ?? (fav ? "title" : "added");
   let genre: string | null = null;
   let genres: string[] = [];
   let titles: MediaItem[] = [];
@@ -255,11 +266,25 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
         h("i", { style: "width:92px;height:14px;margin-top:7px" }), h("i", { style: "width:600px;height:44px;margin-top:39px" }),
         h("i", { style: "width:420px;height:18px;margin-top:39px" }), h("i", { style: "width:860px;height:16px;margin-top:32px" }));
     }
+    if (fav) {
+      // "3 titles · Plex + Jellyfin": the servers the favorites come from
+      const kinds: ServerKind[] = [];
+      for (const t of titles) for (const v of t.versions ?? [t]) if (kinds.indexOf(v.kind) < 0) kinds.push(v.kind);
+      const from = (["plex", "jellyfin", "emby"] as ServerKind[]).filter((k) => kinds.indexOf(k) >= 0).map((k) => KIND_LABEL[k]).join(" + ");
+      const n = titles.length;
+      return h("div", { class: "details-content empty" }, h("div", { class: "hero-title", text: K.title }),
+        h("div", { class: "hero-meta bsum-meta", text: n ? [`${n} ${n === 1 ? "title" : "titles"}`, from || null].filter(Boolean).join("  ·  ") : participating() }));
+    }
     const servers = libraries.map((l) => KIND_LABEL[l.kind]).filter((x, i, a) => a.indexOf(x) === i).join(" + ");
     const hint = offline ? "Can't reach your servers — retrying…"
       : !libraries.length && !loading ? `No ${K.noun} libraries yet`
       : [countLabel(titles.length, exhausted, genre, K.noun), servers || null].filter(Boolean).join("  ·  ");
     return h("div", { class: "details-content empty" }, h("div", { class: "hero-title", text: K.title }), h("div", { class: "hero-meta bsum-meta", text: hint }));
+  }
+  /** No favorites yet: the servers they would come from ("Plex + Jellyfin"; the grid says the rest). */
+  function participating(): string {
+    const kinds = favoriteServers(app).map((k) => k.split(":")[0] as ServerKind);
+    return (["plex", "jellyfin", "emby"] as ServerKind[]).filter((k) => kinds.indexOf(k) >= 0).map((k) => KIND_LABEL[k]).join(" + ");
   }
   const refreshSummary = () => { if (!focusInGrid) { shownKey = null; showDetails(null, [0, 0]); } };
 
@@ -366,6 +391,19 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
   }
 
   function apply(reset: boolean): void {
+    if (fav) {
+      // the book, merged across servers and sorted here (no paging)
+      pager = null;
+      if (reset) { focusedIndex = 0; generation++; if (BROWSER_BUILD && mg) el.scrollTop = 0; }
+      titles = hideDeleted(sortFavorites(favoritesBook().titles(), sort));
+      focusedIndex = Math.min(focusedIndex, Math.max(0, titles.length - 1));
+      exhausted = true;
+      offline = false;
+      renderChips();
+      renderGrid();
+      refreshSummary();
+      return;
+    }
     const libs = selected();
     const key = [app.demo ? "demo" : app.store.servers().map((s) => s.kind + ":" + s.baseUrl).join(","), kind, filter ?? "*", sort, genre ? genre.toLowerCase() : "*"].join("|");
     const p = cachedPager(key, () => new LibraryPager(libs.map((lib): Stream => ({
@@ -430,6 +468,7 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
   }
 
   function emptyText(): string {
+    if (fav) return FAV_EMPTY;
     if (offline) return "Can't reach your servers right now";
     if (!libraries.length) return `No ${K.noun} libraries on your servers`;
     if (genre) return `No ${genre} ${K.noun} here`;
@@ -553,6 +592,22 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
     navAuto = !stayOnNav;
     focusNavActive();
     if (app.demo) await demoReady();
+    if (fav) {
+      await loadFavorites(app, true);
+      if (!alive) return;
+      loading = false;
+      apply(false);
+      if (titles.length && navAuto) focusCell(focusedIndex);
+      // a title added / removed (here, on Details, a card menu): the grid follows, the focus stays near
+      offFav = onFavorites(() => {
+        if (!alive) return;
+        const had = gridHasFocus();
+        apply(false);
+        if (had && titles.length) focusCell(focusedIndex);
+        else if (had) focusNavActive();
+      });
+      return;
+    }
     const all = await src.libraries().catch(() => [] as Library[]);
     if (!alive) return;
     libraries = all.filter((l) => l.type === kind);
@@ -611,6 +666,7 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
     return true;
   }
 
+  let offFav: (() => void) | null = null;
   let entered = false;
   const routed: Screen = {
     el,
@@ -623,7 +679,7 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
       if (hasFocused && titles.length) focusCell(focusedIndex);
     },
     wheel(dx: number, dy: number) {
-      if (sheet || menu || (BROWSER_BUILD && mg)) return false; // a sheet / the menu steps; mobile scrolls natively
+      if (sheet || menu || (BROWSER_BUILD && mg)) return false; // a sheet scrolls natively, the menu not at all; mobile scrolls natively
       if (!horizontal(dx, dy)) wheelGrid(dy); // anywhere on the page, as a web page scrolls
       return true;
     },
@@ -673,6 +729,7 @@ export function browseScreen(app: App, kind: BrowseKind, stayOnNav = false): Scr
     },
     destroy() {
       alive = false;
+      if (offFav) offFav();
       holdOk.cancel();
       if (BROWSER_BUILD) window.removeEventListener("resize", onResize);
       status.destroy();
