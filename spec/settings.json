@@ -643,7 +643,7 @@
         {
             "id": "playback.seek_forward",
             "type": "int",
-            "default": 30,
+            "default": 10,
             "label": "Skip forward",
             "summary": null,
             "section": "playback",

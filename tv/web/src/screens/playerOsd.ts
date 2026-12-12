@@ -2,12 +2,14 @@
  * The player's OSD (Android player/PlayerOsd.kt at 2× the dp canvas): top + bottom gradients,
  * title block, clock · "ends at", and the dark-glass control panel rising from the bottom edge —
  * scrubber, times, audio / subtitle / sleep chips, transport (−10 · play / pause · +30) and the
- * "Playing from …" tech line. Only builds and paints: the player screen decides what it shows.
+ * tech line (server mark · method · video). Only builds and paints: the player screen decides what it shows.
  */
 import type { Chapter } from "../chapters";
 import type { PlayMethod } from "../api/server";
 import { formatClock, KIND_LABEL, type MediaItem } from "../model";
 import { h, icon, serverGlyph } from "../ui/dom";
+import { BROWSER_BUILD } from "../buildTarget";
+import { isMobile } from "../mobile/kit";
 import { cueOverlay, noticeToast, previewBox, segmentedTrack } from "./playerExtras";
 
 // glyphs (PlayerIcons.kt, 24-unit paths)
@@ -65,10 +67,18 @@ export function playerOsd(item: MediaItem, seekBackS: number, seekFwdS: number) 
       scrub,
       preview.el,
       h("div", { class: "osd-times" }, tPos, tLeft),
-      h("div", { class: "osd-controls" },
-        h("div", { class: "osd-chips" }, audioChip.el, subsChip.el, sleepChip.el),
-        h("div", { class: "osd-transport" }, back, playBtn, fwd),
-        h("div", { class: "osd-right" }, tech))));
+      // TV: Sleep + tech | transport | Audio + Subtitles (Android PlayerOsd); the remote's
+      // Left / Right walk them in that order (player.ts ROW). Phones keep one chip row at the
+      // bottom (Android PhonePlayer) with the tech line on the right (tablets).
+      BROWSER_BUILD && isMobile()
+        ? h("div", { class: "osd-controls" },
+          h("div", { class: "osd-chips" }, audioChip.el, subsChip.el, sleepChip.el),
+          h("div", { class: "osd-transport" }, back, playBtn, fwd),
+          h("div", { class: "osd-right" }, tech))
+        : h("div", { class: "osd-controls" },
+          h("div", { class: "osd-left" }, sleepChip.el, tech),
+          h("div", { class: "osd-transport" }, back, playBtn, fwd),
+          h("div", { class: "osd-chips osd-chips-r" }, audioChip.el, subsChip.el))));
 
   let techFor: string | null = null;
 
@@ -92,14 +102,14 @@ export function playerOsd(item: MediaItem, seekBackS: number, seekFwdS: number) 
       ends.textContent = endsAt !== null ? `  · ends ${endsAt}` : "";
     },
 
-    /** "Playing from Jellyfin · Direct Play · 720p H.264" (the title's media is fixed: rebuilt when the method changes). */
+    /** "[server mark] Direct Play · 720p H.264": the server only as its mark, the top names it (rebuilt when the method changes). */
     paintTech(method: PlayMethod, stats: string | null = null): void {
       const key = `${method}|${stats ?? ""}`;
       if (techFor === key) return;
       techFor = key;
       while (tech.firstChild) tech.removeChild(tech.firstChild);
       const m = item.media;
-      tech.append(serverGlyph(item.kind, "osd-tech-mark"), h("span", { text: "Playing from " }), h("b", { text: KIND_LABEL[item.kind] }), h("span", { text: "  ·  " }),
+      tech.append(serverGlyph(item.kind, "osd-tech-mark"),
         h("b", { class: method === "DirectPlay" ? "m-direct" : "m-transcode", text: method === "DirectPlay" ? "Direct Play" : "Transcode" }),
         ...[[m?.resolution, m?.videoCodec].filter(Boolean).join(" ") || null, m?.hdr ?? null].filter((x): x is string => !!x).map((x) => h("span", { text: ` · ${x}` })));
       // Settings → Playback info overlay

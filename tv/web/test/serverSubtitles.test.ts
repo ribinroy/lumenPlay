@@ -223,7 +223,7 @@ describe("the player on the TV (<video>): the file's subtitles from the server",
     expect(t.root.querySelector(".pchip[data-slot=subs] .pc-label")!.textContent).toBe("English");
     // the sheet: Off, both streams of the file (the picture one burned in), then the online search
     t.app.dispatch("ok", false);
-    for (let i = 0; i < 3; i++) t.app.dispatch("left", false);
+    for (let i = 0; i < 3; i++) t.app.dispatch("right", false); // Play → ⏩ → Audio → Subtitles
     t.app.dispatch("ok", false);
     expect(subRows(t.root).slice(0, 3)).toEqual(["Off", "English  SRT", "German  PGS · Burned in"]);
     t.app.pop();
@@ -238,7 +238,7 @@ describe("the player on the TV (<video>): the file's subtitles from the server",
     expect(t.video.getAttribute("src")).toBe("http://jf:8096/direct");
     t.at(600);
     t.app.dispatch("ok", false);
-    for (let i = 0; i < 3; i++) t.app.dispatch("left", false);
+    for (let i = 0; i < 3; i++) t.app.dispatch("right", false); // Play → ⏩ → Audio → Subtitles
     t.app.dispatch("ok", false); // the sheet, on "Off"
     t.app.dispatch("down", false);
     t.app.dispatch("ok", false); // German (PGS)
@@ -260,7 +260,7 @@ describe("the player on the TV (<video>): the file's subtitles from the server",
     expect(log).toEqual(["item", "hls burn=56"]);
     t.video.dispatchEvent(new Event("playing"));
     t.app.dispatch("ok", false);
-    for (let i = 0; i < 3; i++) t.app.dispatch("left", false);
+    for (let i = 0; i < 3; i++) t.app.dispatch("right", false); // Play → ⏩ → Audio → Subtitles
     t.app.dispatch("ok", false);
     expect(subRows(t.root)[1]).toBe("English  Forced · SRT · Burned in");
     expect(t.root.querySelectorAll(".track-panel .tp-col:last-child .sheet-row")[1].querySelector(".sr-check.on")).not.toBeNull();
@@ -335,7 +335,7 @@ describe("the player on the TV (<video>): the file's subtitles from the server",
       await wait(10);
       expect(t.fetched).toEqual(["http://jf:8096/Videos/m1/src1/Subtitles/5/0/Stream.vtt?api_key=tok"]);
       t.app.dispatch("ok", false);
-      for (let i = 0; i < 3; i++) t.app.dispatch("left", false);
+      for (let i = 0; i < 3; i++) t.app.dispatch("right", false); // Play → ⏩ → Audio → Subtitles
       t.app.dispatch("ok", false);
       expect(subRows(t.root).filter((r) => r.indexOf("French") === 0)).toEqual(["French  SRT · External"]);
       t.app.pop();

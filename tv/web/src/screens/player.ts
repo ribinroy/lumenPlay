@@ -28,7 +28,7 @@ import { rememberChoice, saveSubtitle, savedChoice, savedFor } from "../savedSub
 import { awaitNewServerSubtitle, loadCues, OPENSUBTITLES, SERVER_TRACK_PREFIX, serverTrackLabel, textUrl } from "../serverSubtitles";
 import { parseCues, srtToVtt, type Cue } from "../subtitleText";
 import { Thumbnails } from "../trickplay";
-import { navChime } from "../navSound";
+import { navChime, setNavChimeQuiet } from "../navSound";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { playRoute } from "../routes";
 import { isMobile } from "../mobile/kit";
@@ -52,7 +52,8 @@ const OSD_MS = 4000;
 export const START_AUTO = -1;
 
 type Slot = "skip" | "upnext" | "scrub" | "audio" | "subs" | "sleep" | "back" | "play" | "fwd";
-const ROW: Slot[] = ["audio", "subs", "sleep", "back", "play", "fwd"];
+/** Left / Right order on the TV controls row (playerOsd: Sleep · ⏪ ▶ ⏩ · Audio · Subtitles, Android PlayerScreen). */
+const ROW: Slot[] = ["sleep", "back", "play", "fwd", "audio", "subs"];
 
 /** How long the preview stays at a committed seek (Android: ~1.2 s). */
 const PREVIEW_HOLD_MS = 1200;
@@ -102,6 +103,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   let hoverMs: number | null = null;
   let previewTimer: ReturnType<typeof setTimeout> | undefined;
   let destroyed = false;
+  setNavChimeQuiet(true); // moving between the controls stays quiet over the film (until destroy)
   // skip markers + Up Next (Settings → Playback → Episodes; loaded with the extras)
   const sp = skipPrefs(prefs);
   let markers: Marker[] = [];
@@ -1015,6 +1017,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     destroy() {
       if (destroyed) return; // (Up Next releases the player before the stack swaps it out)
       destroyed = true;
+      setNavChimeQuiet(false);
       panels.destroy();
       if (shelf) shelf.destroy();
       clearInterval(skipTimer);

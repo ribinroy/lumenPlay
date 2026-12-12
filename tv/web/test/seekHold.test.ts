@@ -148,7 +148,7 @@ describe("Player seek keys (demo)", () => {
     app.dispatch("right", false);
     const first = time();
     for (let i = 0; i < 9; i++) { vi.advanceTimersByTime(400); app.dispatch("right", false); }
-    const step = 30_000; // Settings → Playback default forward step
+    const step = 10_000; // Settings → Playback default forward step
     expect(time() - first).toBe(9 * step);
     app.pop();
   });

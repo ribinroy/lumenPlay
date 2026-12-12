@@ -442,6 +442,10 @@ html.lite .amb-layer { will-change: auto; }
 .osd-controls { position: absolute; left: 96px; top: 936px; width: 1728px; height: 88px; display: flex; align-items: center; }
 .osd-chips { flex: 1; min-width: 0; display: flex; align-items: center; }
 .osd-chips > * + * { margin-left: 16px; }
+/* TV: Sleep + the tech line on the left, Audio + Subtitles on the right (Android PlayerOsd) */
+.osd-left { flex: 1; min-width: 0; display: flex; align-items: center; }
+.osd-left > .osd-tech { min-width: 0; margin-left: 24px; overflow: hidden; }
+.osd-chips-r { justify-content: flex-end; }
 .osd-transport { display: flex; align-items: center; padding: 0 32px; }
 .osd-transport > * + * { margin-left: 36px; }
 .osd-right { flex: 1; min-width: 0; display: flex; justify-content: flex-end; }
@@ -461,8 +465,8 @@ html.lite .amb-layer { will-change: auto; }
 .ib.paused .ib-pause { opacity: 0; transform: rotate(90deg); }
 .ib-num { position: absolute; left: 0; right: 0; top: 50%; margin-top: -6px; text-align: center; font-size: 12px; font-weight: 800; line-height: 15px; }
 .ib.focused { background: var(--c-text); box-shadow: inset 0 0 0 2px var(--c-text); color: var(--on-light); transform: scale(1.06); }
-.osd-tech { display: flex; align-items: center; height: 60px; font-size: 21px; font-weight: 600; color: rgba(var(--c-muted-rgb), .9); white-space: pre; }
-.osd-tech-mark { width: 20px; height: 20px; margin-right: 14px; }
+.osd-tech { display: flex; align-items: center; height: 60px; font-size: 18px; font-weight: 600; color: rgba(var(--c-muted-rgb), .9); white-space: pre; }
+.osd-tech-mark { width: 18px; height: 18px; margin-right: 12px; }
 .osd-tech b { color: var(--c-button); font-weight: 700; }
 .osd-tech b.m-direct { color: var(--on); }
 .osd-tech b.m-transcode { color: #e5b45c; }

@@ -31,7 +31,7 @@ describe("Player extras (demo)", () => {
     expect(pv.querySelector(".sp-time")!.textContent).toMatch(/^2\d:\d\d$/);
     // Subtitles chip → the sheet → "Search online…" → results → download
     app.dispatch("down", false);
-    for (let i = 0; i < 3; i++) app.dispatch("left", false);
+    for (let i = 0; i < 3; i++) app.dispatch("right", false); // Play → ⏩ → Audio → Subtitles
     app.dispatch("ok", false);
     const sheetRows = root.querySelectorAll(".track-panel .tp-col:last-child .sheet-row");
     expect(sheetRows[sheetRows.length - 1].textContent).toContain("Search online…");
@@ -56,7 +56,7 @@ describe("Player extras (demo)", () => {
     const { app, root } = mount("?nodemo"); // no servers, no built-in key in tests
     await wait(10);
     app.dispatch("ok", false); // shows the OSD
-    for (let i = 0; i < 3; i++) app.dispatch("left", false);
+    for (let i = 0; i < 3; i++) app.dispatch("right", false); // Play → ⏩ → Audio → Subtitles
     app.dispatch("ok", false);
     const rows = root.querySelectorAll(".track-panel .tp-col:last-child .sheet-row");
     const last = rows[rows.length - 1] as HTMLElement;

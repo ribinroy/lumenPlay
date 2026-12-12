@@ -90,7 +90,7 @@ export const P = {
   RESUME: choice("playback.resume", "ask", [["ask", "Ask"], ["resume", "Always resume"], ["start", "Always start over"]]),
   PLAYBACK_STATS: bool("playback.stats_overlay", false),
   SEEK_BACK: { kind: "int", key: "playback.seek_back", def: 10, choices: [5, 10, 15, 30, 60], format: sec } as Pref,
-  SEEK_FORWARD: { kind: "int", key: "playback.seek_forward", def: 30, choices: [10, 15, 30, 60, 90], format: sec } as Pref,
+  SEEK_FORWARD: { kind: "int", key: "playback.seek_forward", def: 10, choices: [10, 15, 30, 60, 90], format: sec } as Pref,
   AUTO_PLAY_NEXT: bool("playback.autoplay_next", true),
   AUTO_PLAY_COUNTDOWN: { kind: "int", key: "playback.autoplay_countdown", def: 10, choices: [5, 10, 15, 20, 30], format: sec } as Pref,
   SKIP_INTRO: choice("playback.skip_intro", "button", SKIP_MODES),

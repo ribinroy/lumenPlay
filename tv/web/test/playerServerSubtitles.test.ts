@@ -38,7 +38,7 @@ function mount(): { app: App; root: HTMLElement } {
 /** OSD → Subtitles chip → the sheet's last row ("Search online…"). */
 function openSearchRow(app: App, root: HTMLElement): HTMLElement {
   app.dispatch("ok", false);
-  for (let i = 0; i < 3; i++) app.dispatch("left", false);
+  for (let i = 0; i < 3; i++) app.dispatch("right", false); // Play → ⏩ → Audio → Subtitles
   app.dispatch("ok", false);
   const rows = root.querySelectorAll(".track-panel .tp-col:last-child .sheet-row");
   return rows[rows.length - 1] as HTMLElement;

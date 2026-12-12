@@ -105,7 +105,7 @@ data class PlaybackSettings(
     val skipRecap: SkipMode = SkipMode.BUTTON,
     val resume: ResumeMode = ResumeMode.ASK,
     val seekBackSec: Int = 10,
-    val seekForwardSec: Int = 30,
+    val seekForwardSec: Int = 10,
     val showPlaybackStats: Boolean = false,
 )
 

@@ -75,8 +75,13 @@ export function markUserMove(): void {
   ensure();
 }
 
+/** The player is open: no chime over the film (Android provides a silent NavSound to the player). */
+let quiet = false;
+export function setNavChimeQuiet(on: boolean): void { quiet = on; }
+
 /** Focus moved (ui/focus.ts, the player's slots): chime if it was the user's doing. */
 export function navChime(): void {
+  if (quiet) return;
   const now = Date.now();
   if (!shouldChime(enabled, now, lastMoveAt, lastPlayAt)) return;
   lastPlayAt = now;

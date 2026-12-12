@@ -98,7 +98,7 @@ async function open(): Promise<{ app: App; root: HTMLElement; tracks: FakeTrack[
 /** OSD → Subtitles chip → the sheet; returns its rows ("Off", tracks…, "Search online…"). */
 function sheet(app: App, root: HTMLElement): HTMLElement[] {
   app.dispatch("ok", false);
-  for (let i = 0; i < 3; i++) app.dispatch("left", false);
+  for (let i = 0; i < 3; i++) app.dispatch("right", false); // Play → ⏩ → Audio → Subtitles
   app.dispatch("ok", false);
   return Array.prototype.slice.call(root.querySelectorAll(".track-panel .tp-col:last-child .sheet-row"));
 }
