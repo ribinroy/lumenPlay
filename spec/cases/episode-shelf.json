@@ -1,7 +1,7 @@
 {
   "topic": "episode-shelf",
-  "reference": "core/src/main/java/com/ribin/lumenplay/core/playback/EpisodeShelf.kt (order, seasonLabels)",
-  "about": "The player's episode shelf: the playing episode first, then the episodes after it in series order (season, episode number; unnumbered last), across season ends. Seasons / non-episodes and duplicate ids are dropped; specials (season 0) only when a special is playing. The playing one is found by id, else by season + episode number; not found, the episodes numbered after it follow. At most `limit` cards (default 50). Labels: the season's name ('Season 2', 'Specials') on the first card and wherever the season changes.",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/playback/EpisodeShelf.kt (order -> Cards(cards, playing), seasonLabels)",
+  "about": "The player's episode shelf: the show's episodes in series order (season, episode number; unnumbered last), across seasons, with the playing one where it falls (`playing` = its index: highlighted, focused on open). Seasons / non-episodes and duplicate ids are dropped; specials (season 0) only when a special is playing. The playing one is found by id (the caller's item takes its place), else by season + episode number; not found, it goes in where its numbers put it (without numbers: alone). At most `limit` cards (default 50): up to 15 before the playing one (at most limit - 1), the rest after; near the end the window slides back so it stays full. Labels: the season's name ('Season 2', 'Specials') on the first card and wherever the season changes.",
   "order": [
     {
       "name": "mid-season, crossing into the next season",
@@ -14,8 +14,9 @@
         {"server": "plex:p", "ref": "b2", "type": "episode", "season": 2, "episode": 2}
       ],
       "current": {"server": "plex:p", "ref": "a3", "type": "episode", "season": 1, "episode": 3},
-      "expect": ["a3", "a4", "b1", "b2"],
-      "labels": ["Season 1", null, "Season 2", null]
+      "expect": ["a1", "a2", "a3", "a4", "b1", "b2"],
+      "playing": 2,
+      "labels": ["Season 1", null, null, null, "Season 2", null]
     },
     {
       "name": "the server's listing order doesn't matter",
@@ -28,6 +29,7 @@
       ],
       "current": {"server": "jellyfin:j", "ref": "a1", "type": "episode", "season": 1, "episode": 1},
       "expect": ["a1", "a2", "a10", "b1", "b2"],
+      "playing": 0,
       "labels": ["Season 1", null, null, "Season 2", null]
     },
     {
@@ -41,10 +43,11 @@
       ],
       "current": {"server": "plex:p", "ref": "a1", "type": "episode", "season": 1, "episode": 1},
       "expect": ["a1", "a2", "b1"],
+      "playing": 0,
       "labels": ["Season 1", null, "Season 2"]
     },
     {
-      "name": "a special playing: the specials after it, then season 1",
+      "name": "a special playing: the specials are in (season 0 first), then season 1",
       "episodes": [
         {"server": "plex:p", "ref": "s1", "type": "episode", "season": 0, "episode": 1},
         {"server": "plex:p", "ref": "s2", "type": "episode", "season": 0, "episode": 2},
@@ -52,18 +55,20 @@
         {"server": "plex:p", "ref": "a1", "type": "episode", "season": 1, "episode": 1}
       ],
       "current": {"server": "plex:p", "ref": "s2", "type": "episode", "season": 0, "episode": 2},
-      "expect": ["s2", "s3", "a1"],
-      "labels": ["Specials", null, "Season 1"]
+      "expect": ["s1", "s2", "s3", "a1"],
+      "playing": 1,
+      "labels": ["Specials", null, null, "Season 1"]
     },
     {
-      "name": "the last episode: just the playing one",
+      "name": "the last episode: the earlier ones before it",
       "episodes": [
         {"server": "emby:e", "ref": "a1", "type": "episode", "season": 1, "episode": 1},
         {"server": "emby:e", "ref": "a2", "type": "episode", "season": 1, "episode": 2}
       ],
       "current": {"server": "emby:e", "ref": "a2", "type": "episode", "season": 1, "episode": 2},
-      "expect": ["a2"],
-      "labels": ["Season 1"]
+      "expect": ["a1", "a2"],
+      "playing": 1,
+      "labels": ["Season 1", null]
     },
     {
       "name": "seasons, other items and duplicate ids are dropped",
@@ -77,6 +82,7 @@
       ],
       "current": {"server": "plex:p", "ref": "a1", "type": "episode", "season": 1, "episode": 1},
       "expect": ["a1", "a2", "a3"],
+      "playing": 0,
       "labels": ["Season 1", null, null]
     },
     {
@@ -87,19 +93,21 @@
         {"server": "plex:p", "ref": "a3", "type": "episode", "season": 1, "episode": 3}
       ],
       "current": {"server": "plex:p", "ref": "other", "type": "episode", "season": 1, "episode": 2},
-      "expect": ["other", "a3"],
-      "labels": ["Season 1", null]
+      "expect": ["a1", "other", "a3"],
+      "playing": 1,
+      "labels": ["Season 1", null, null]
     },
     {
-      "name": "the playing one not in the listing: the episodes numbered after it",
+      "name": "the playing one not in the listing: in where its numbers put it",
       "episodes": [
         {"server": "plex:p", "ref": "a1", "type": "episode", "season": 1, "episode": 1},
         {"server": "plex:p", "ref": "a3", "type": "episode", "season": 1, "episode": 3},
         {"server": "plex:p", "ref": "b1", "type": "episode", "season": 2, "episode": 1}
       ],
       "current": {"server": "plex:p", "ref": "x", "type": "episode", "season": 1, "episode": 2},
-      "expect": ["x", "a3", "b1"],
-      "labels": ["Season 1", null, "Season 2"]
+      "expect": ["a1", "x", "a3", "b1"],
+      "playing": 1,
+      "labels": ["Season 1", null, null, "Season 2"]
     },
     {
       "name": "the playing one without numbers and not listed: alone",
@@ -108,6 +116,7 @@
       ],
       "current": {"server": "plex:p", "ref": "x", "type": "episode"},
       "expect": ["x"],
+      "playing": 0,
       "labels": [null]
     },
     {
@@ -120,6 +129,7 @@
       ],
       "current": {"server": "jellyfin:j", "ref": "a1", "type": "episode", "season": 1, "episode": 1},
       "expect": ["a1", "a2", "u", "b1"],
+      "playing": 0,
       "labels": ["Season 1", null, null, "Season 2"]
     },
     {
@@ -133,7 +143,40 @@
       "current": {"server": "plex:p", "ref": "a1", "type": "episode", "season": 1, "episode": 1},
       "limit": 3,
       "expect": ["a1", "a2", "a3"],
+      "playing": 0,
       "labels": ["Season 1", null, null]
+    },
+    {
+      "name": "`limit`: a window around the playing one (at most limit - 1 before it)",
+      "episodes": [
+        {"server": "plex:p", "ref": "a1", "type": "episode", "season": 1, "episode": 1},
+        {"server": "plex:p", "ref": "a2", "type": "episode", "season": 1, "episode": 2},
+        {"server": "plex:p", "ref": "a3", "type": "episode", "season": 1, "episode": 3},
+        {"server": "plex:p", "ref": "a4", "type": "episode", "season": 1, "episode": 4},
+        {"server": "plex:p", "ref": "a5", "type": "episode", "season": 1, "episode": 5},
+        {"server": "plex:p", "ref": "a6", "type": "episode", "season": 1, "episode": 6}
+      ],
+      "current": {"server": "plex:p", "ref": "a4", "type": "episode", "season": 1, "episode": 4},
+      "limit": 3,
+      "expect": ["a2", "a3", "a4"],
+      "playing": 2,
+      "labels": ["Season 1", null, null]
+    },
+    {
+      "name": "`limit` near the end: the window slides back so it stays full",
+      "episodes": [
+        {"server": "plex:p", "ref": "a1", "type": "episode", "season": 1, "episode": 1},
+        {"server": "plex:p", "ref": "a2", "type": "episode", "season": 1, "episode": 2},
+        {"server": "plex:p", "ref": "a3", "type": "episode", "season": 1, "episode": 3},
+        {"server": "plex:p", "ref": "a4", "type": "episode", "season": 1, "episode": 4},
+        {"server": "plex:p", "ref": "a5", "type": "episode", "season": 1, "episode": 5},
+        {"server": "plex:p", "ref": "a6", "type": "episode", "season": 1, "episode": 6}
+      ],
+      "current": {"server": "plex:p", "ref": "a6", "type": "episode", "season": 1, "episode": 6},
+      "limit": 4,
+      "expect": ["a3", "a4", "a5", "a6"],
+      "playing": 3,
+      "labels": ["Season 1", null, null, null]
     }
   ]
 }

@@ -333,15 +333,13 @@ class JellyfinPlaybackApi(
     }.onFailure { CoreLog.w(TAG, "nextEpisode failed", it) }
 
     /**
-     * [ep] and the episodes after it in its show (GET Shows/{seriesId}/Episodes from [ep]) — the
-     * episode shelf orders them ([EpisodeShelf]); capped like the shelf (+ room for specials).
+     * Every episode of [ep]'s show (GET Shows/{seriesId}/Episodes, like Plex allLeaves): the
+     * episode shelf orders them and keeps a window around the playing one ([EpisodeShelf]).
      */
     suspend fun episodes(session: JellyfinSession, ep: MediaItem): Result<List<MediaItem>> = runSuspendCatching {
         val seriesId = ep.seriesId ?: return@runSuspendCatching emptyList()
         val json = get(url(session, "Shows/$seriesId/Episodes") {
             addQueryParameter("UserId", session.userId)
-            addQueryParameter("StartItemId", ep.id)
-            addQueryParameter("Limit", (EpisodeShelf.MAX_CARDS * 2).toString())
             addQueryParameter("Fields", "PrimaryImageAspectRatio")
         }, session)
         JellyfinParser.items(json, session.server).items

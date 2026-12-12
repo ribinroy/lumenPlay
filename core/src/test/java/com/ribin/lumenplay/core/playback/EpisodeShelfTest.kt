@@ -31,22 +31,41 @@ class EpisodeShelfTest {
     @Test fun thePlayingOneIsTheCallersItem() {
         // the player passes its own item (e.g. with the live position for the progress bar)
         val live = ep("a2", 1, 2).copy(resumePositionMs = 61_000L, durationMs = 600_000L)
-        val cards = EpisodeShelf.order(listOf(ep("a1", 1, 1), ep("a2", 1, 2), ep("a3", 1, 3, played = true)), live)
-        assertSame(live, cards[0])
-        assertEquals(listOf("a2", "a3"), cards.map { it.id })
-        assertTrue(cards[1].played)
+        val row = EpisodeShelf.order(listOf(ep("a1", 1, 1), ep("a2", 1, 2), ep("a3", 1, 3, played = true)), live)
+        assertEquals(1, row.playing)
+        assertSame(live, row.cards[1])
+        assertEquals(listOf("a1", "a2", "a3"), row.cards.map { it.id })
+        assertTrue(row.cards[2].played)
     }
 
     @Test fun limitNeverDropsThePlayingOne() {
-        assertEquals(listOf("a1"), EpisodeShelf.order(listOf(ep("a1", 1, 1), ep("a2", 1, 2)), ep("a1", 1, 1), limit = 0).map { it.id })
+        val row = EpisodeShelf.order(listOf(ep("a1", 1, 1), ep("a2", 1, 2)), ep("a2", 1, 2), limit = 0)
+        assertEquals(listOf("a2"), row.cards.map { it.id })
+        assertEquals(0, row.playing)
     }
 
-    @Test fun longShowsAreCapped() {
+    @Test fun longShowsKeepAWindowAroundThePlayingOne() {
         val all = (1..120).map { ep("e$it", 1 + (it - 1) / 24, 1 + (it - 1) % 24) }
-        val cards = EpisodeShelf.order(all, all[10])
-        assertEquals(EpisodeShelf.MAX_CARDS, cards.size)
-        assertEquals("e11", cards.first().id)
-        assertEquals("e60", cards.last().id)
+        // early: everything before it, the rest of the 50 after
+        EpisodeShelf.order(all, all[10]).let { row ->
+            assertEquals(EpisodeShelf.MAX_CARDS, row.cards.size)
+            assertEquals("e1", row.cards.first().id)
+            assertEquals(10, row.playing)
+            assertEquals("e50", row.cards.last().id)
+        }
+        // mid-show: 15 before, 34 after
+        EpisodeShelf.order(all, all[59]).let { row ->
+            assertEquals(EpisodeShelf.MAX_CARDS, row.cards.size)
+            assertEquals("e45", row.cards.first().id)
+            assertEquals(EpisodeShelf.MAX_BEFORE, row.playing)
+            assertEquals("e94", row.cards.last().id)
+        }
+        // the end: the window slides back so it stays full
+        EpisodeShelf.order(all, all[119]).let { row ->
+            assertEquals(EpisodeShelf.MAX_CARDS, row.cards.size)
+            assertEquals("e71", row.cards.first().id)
+            assertEquals(49, row.playing)
+        }
     }
 
     @Test fun plexEpisodesAreTheShowsLeavesOneGet() = runTest {
@@ -60,7 +79,7 @@ class EpisodeShelfTest {
         val repo = PlaybackRepository(Fixtures.IDENTITY, PlexClient(Fixtures.IDENTITY))
         val playing = MediaItem(Fixtures.PLEX, "11", MediaType.EPISODE, "One", seriesId = "7", seasonNumber = 1, episodeNumber = 1)
         val got = repo.episodes(Fixtures.plexSession(base), playing).getOrThrow()
-        val cards = EpisodeShelf.order(got, playing)
+        val cards = EpisodeShelf.order(got, playing).cards
         assertEquals(listOf("11", "12", "21"), cards.map { it.id })
         assertEquals(120_000L, cards[1].resumePositionMs)
         assertEquals(listOf("Season 1", null, "Season 2"), EpisodeShelf.seasonLabels(cards))
@@ -71,22 +90,24 @@ class EpisodeShelfTest {
         assertEquals(TOKEN, r.getHeader("X-Plex-Token"))
     }
 
-    @Test fun jellyfinEpisodesStartAtThePlayingOne() = runTest {
+    @Test fun jellyfinEpisodesAreTheWholeShow() = runTest {
         server.enqueue(MockResponse().setBody(
             """{"Items":[
+              {"Id":"e1","Type":"Episode","Name":"One","SeriesId":"s","SeriesName":"Show","ParentIndexNumber":1,"IndexNumber":1},
               {"Id":"e2","Type":"Episode","Name":"Two","SeriesId":"s","SeriesName":"Show","ParentIndexNumber":1,"IndexNumber":2},
               {"Id":"e3","Type":"Episode","Name":"Three","SeriesId":"s","SeriesName":"Show","ParentIndexNumber":1,"IndexNumber":3,"UserData":{"Played":true}}
-            ],"TotalRecordCount":2}""",
+            ],"TotalRecordCount":3}""",
         ))
         val repo = PlaybackRepository(Fixtures.IDENTITY, PlexClient(Fixtures.IDENTITY))
         val playing = MediaItem(Fixtures.JELLYFIN, "e2", MediaType.EPISODE, "Two", seriesId = "s", seasonNumber = 1, episodeNumber = 2)
-        val cards = EpisodeShelf.order(repo.episodes(Fixtures.jellyfinSession(base), playing).getOrThrow(), playing)
-        assertEquals(listOf("e2", "e3"), cards.map { it.id })
-        assertTrue(cards[1].played)
+        val row = EpisodeShelf.order(repo.episodes(Fixtures.jellyfinSession(base), playing).getOrThrow(), playing)
+        assertEquals(listOf("e1", "e2", "e3"), row.cards.map { it.id })
+        assertEquals(1, row.playing)
+        assertTrue(row.cards[2].played)
         val r = server.takeRequest()
         assertEquals("GET", r.method)
         assertEquals("/Shows/s/Episodes", r.requestUrl!!.encodedPath)
-        assertEquals("e2", r.requestUrl!!.queryParameter("StartItemId"))
+        assertEquals(null, r.requestUrl!!.queryParameter("StartItemId")) // the whole show, not from the playing one
         assertEquals("user-1", r.requestUrl!!.queryParameter("UserId"))
         assertFalse(r.path!!.contains(TOKEN))
     }

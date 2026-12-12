@@ -3,26 +3,33 @@
  * shows and where its season labels go. Port of core playback/EpisodeShelf.kt; both replay
  * `spec/cases/episode-shelf.json` (test/sharedSpec.test.ts).
  *
- * The row starts at the playing episode and continues with the ones after it in series order
- * (season, then episode number), across season ends. Specials (season 0) stay out — Up Next
- * never reaches them either — unless a special is what's playing: then the specials after it
- * come first, then season 1 on.
+ * The row is the show's episodes in series order (season, then episode number), across seasons,
+ * with the playing one where it falls (`playing`: highlighted, focused on open). Specials
+ * (season 0) stay out — Up Next never reaches them either — unless a special is what's playing:
+ * then they're in too (season 0 sorts first). A long show keeps a window around the playing one:
+ * up to SHELF_MAX_BEFORE before it, the rest after, SHELF_MAX_CARDS in all.
  */
 import type { MediaItem } from "./model";
 
 /** At most this many cards (the playing one included): a long-running show stays light. */
 export const SHELF_MAX_CARDS = 50;
 
+/** At most this many cards before the playing one (the rest of the window comes after it). */
+export const SHELF_MAX_BEFORE = 15;
+
+/** The row: [cards] in series order, [playing] = the playing episode's index in it. */
+export interface ShelfCards { cards: MediaItem[]; playing: number }
+
 const SPECIALS = 0;
 const LAST = Number.MAX_VALUE;
 
 /**
- * [current] (as given: the player's own item, e.g. with its live position) followed by the
- * episodes after it from [episodes] (any order: seasons, other items and duplicate ids are
- * dropped). Found by id, else by its season + episode number; not found at all, the episodes
- * numbered after it follow.
+ * The show's episodes from [episodes] (any order: seasons, other items and duplicate ids are
+ * dropped) with [current] (as given: the player's own item, e.g. with its live position) in its
+ * place. Found by id, else by its season + episode number; not found, it goes in where its
+ * numbers put it (without numbers: alone). At most [limit] cards around it.
  */
-export function shelfOrder(episodes: MediaItem[], current: MediaItem, limit = SHELF_MAX_CARDS): MediaItem[] {
+export function shelfOrder(episodes: MediaItem[], current: MediaItem, limit = SHELF_MAX_CARDS): ShelfCards {
   const withSpecials = current.season === SPECIALS;
   const seen: Record<string, true> = {};
   const eps = episodes
@@ -40,8 +47,28 @@ export function shelfOrder(episodes: MediaItem[], current: MediaItem, limit = SH
   if (at < 0 && current.season != null && current.episode != null) {
     for (let i = 0; i < eps.length; i++) if (eps[i].season === current.season && eps[i].episode === current.episode) { at = i; break; }
   }
-  const following = at >= 0 ? eps.slice(at + 1) : eps.filter((e) => after(e, current));
-  return [current].concat(following).slice(0, Math.max(1, limit));
+  let all: MediaItem[];
+  let playing: number;
+  if (at >= 0) {
+    all = eps.slice();
+    all[at] = current;
+    playing = at;
+  } else if (current.season == null || current.episode == null) {
+    all = [current];
+    playing = 0;
+  } else {
+    let ins = eps.length;
+    for (let i = 0; i < eps.length; i++) if (after(eps[i], current)) { ins = i; break; }
+    all = eps.slice(0, ins).concat([current], eps.slice(ins));
+    playing = ins;
+  }
+  // the window: up to SHELF_MAX_BEFORE before the playing one, the rest after; near the end of
+  // the show the window slides back so it stays full
+  const n = Math.max(1, limit);
+  let from = Math.max(0, playing - Math.min(SHELF_MAX_BEFORE, n - 1));
+  const end = Math.min(all.length, from + n);
+  from = Math.min(from, Math.max(0, end - n));
+  return { cards: all.slice(from, end), playing: playing - from };
 }
 
 /** Per card: its season's name where a season starts in the row (the first card too), else null. */
