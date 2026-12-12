@@ -113,7 +113,7 @@ export async function loadHome(sources: HomeSource[], keys: string[], opts: Load
         if (!entries.length) return null;
         const head = entries.slice(0, ROW_LIMIT);
         const matched = await Promise.all(sources.map((s) => s.matchWatchlist(head).catch(() => [])));
-        return row(key, "Watchlist", "Plex", mergeWatchlist(head, matched));
+        return row(key, "Watchlist", named ? "Plex" : undefined, mergeWatchlist(head, matched));
       }
     }
     if (isGenreKey(key)) {
@@ -128,7 +128,7 @@ export async function loadHome(sources: HomeSource[], keys: string[], opts: Load
       const lib = libraries.filter((l) => libraryKey(l) === key)[0];
       const src = lib ? live.filter((s) => ownsLib(s, lib))[0] : undefined;
       if (!lib || !src) return null;
-      return row(key, lib.title, KIND_LABEL[lib.kind], mergeInOrder(await src.libraryItems(lib, "added", ROW_LIMIT).catch(() => [])));
+      return row(key, lib.title, named ? KIND_LABEL[lib.kind] : undefined, mergeInOrder(await src.libraryItems(lib, "added", ROW_LIMIT).catch(() => [])));
     }
     return null;
   }

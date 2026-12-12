@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.browse
 
+import com.ribin.lumenplay.ui.components.LocalServerMarks
 import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import com.ribin.lumenplay.ui.components.LocalFavorites
 import com.ribin.lumenplay.ui.delete.DeleteSheets
@@ -608,7 +609,9 @@ private fun EmptyGrid(ui: BrowseUiState) {
 @Composable
 private fun Summary(ui: BrowseUiState) {
     if (ui.loading && ui.titles.isEmpty()) { DetailsSkeleton(); return }
-    val favKinds = LocalFavorites.current.servers
+    // one server connected: the summary doesn't name it (just the count)
+    val named = LocalServerMarks.current
+    val favKinds = LocalFavorites.current.servers.takeIf { named }.orEmpty()
     Column {
         Txt(ui.kind.title, LumenType.HeroTitle.copy(fontSize = 32.sp), Modifier.padding(top = 18.dp))
         val hint = when {
@@ -618,12 +621,12 @@ private fun Summary(ui: BrowseUiState) {
             ui.kind.isList -> listOfNotNull(
                 countLabel(ui),
                 // the servers the favorites are on
-                ui.titles.flatMap { t -> t.versions.map { it.server.kind } }.distinct().sorted().joinToString(" + ") { it.label() }.ifEmpty { null },
+                ui.titles.flatMap { t -> t.versions.map { it.server.kind } }.distinct().sorted().joinToString(" + ") { it.label() }.ifEmpty { null }?.takeIf { named },
             ).joinToString("  ·  ")
             ui.libraries.isEmpty() && !ui.loading -> "No ${ui.kind.noun} libraries yet"
             else -> listOfNotNull(
                 countLabel(ui),
-                ui.libraries.map { it.server.kind.label() }.distinct().joinToString(" + ").ifEmpty { null },
+                ui.libraries.map { it.server.kind.label() }.distinct().joinToString(" + ").ifEmpty { null }?.takeIf { named },
             ).joinToString("  ·  ").ifEmpty { "" }
         }
         Txt(hint, LumenType.Meta, Modifier.padding(top = 8.dp))

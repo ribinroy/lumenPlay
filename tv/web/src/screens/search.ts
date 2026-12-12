@@ -432,13 +432,15 @@ export function searchScreen(app: App): Screen {
     }
     const g = groups;
     if (!g.query) return [];
-    const servers = (items: MediaItem[]) => serverLabel(([] as ServerKind[]).concat(...items.map((t) => (t.versions ?? [t]).map((v) => v.kind))));
+    // one server connected: the rows' subtitles don't name it
+    const named = serverMarks();
+    const servers = (items: MediaItem[]) => named ? serverLabel(([] as ServerKind[]).concat(...items.map((t) => (t.versions ?? [t]).map((v) => v.kind)))) : "";
     const k = g.query.toLowerCase();
     const out: Array<ResultRow | null> = [
       g.movies.length ? { key: `q:${k}:movies`, title: "Movies", subtitle: servers(g.movies), items: g.movies } : null,
       g.shows.length ? { key: `q:${k}:shows`, title: "Shows", subtitle: servers(g.shows), items: g.shows } : null,
       g.episodes.length ? { key: `q:${k}:episodes`, title: "Episodes", subtitle: servers(g.episodes), items: g.episodes, land: true } : null,
-      g.people.length ? { key: `q:${k}:people`, title: "People", subtitle: serverLabel(([] as ServerKind[]).concat(...g.people.map((p) => p.refs.map((r) => r.kind)))), people: g.people } : null,
+      g.people.length ? { key: `q:${k}:people`, title: "People", subtitle: named ? serverLabel(([] as ServerKind[]).concat(...g.people.map((p) => p.refs.map((r) => r.kind)))) : "", people: g.people } : null,
     ];
     return visible(out.filter((x): x is ResultRow => !!x));
   }

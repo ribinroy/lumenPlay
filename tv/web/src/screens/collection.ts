@@ -57,7 +57,8 @@ export function collectionScreen(app: App, collection: MediaItem, scale = 1): Sc
   /** "4 titles · Plex + Jellyfin". */
   function setSubtitle(n: number | undefined): void {
     const count = n ? (n === 1 ? "1 title" : `${n} titles`) : null;
-    sub.textContent = [count, kinds.map((k) => KIND_LABEL[k]).join(" + ") || null].filter(Boolean).join(" · ");
+    // one server connected: just "4 titles"
+    sub.textContent = [count, serverMarks() ? kinds.map((k) => KIND_LABEL[k]).join(" + ") || null : null].filter(Boolean).join(" · ");
   }
 
   function showDetails(item: MediaItem, dx: number): void {

@@ -271,12 +271,13 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
       // "3 titles · Plex + Jellyfin": the servers the favorites come from
       const kinds: ServerKind[] = [];
       for (const t of titles) for (const v of t.versions ?? [t]) if (kinds.indexOf(v.kind) < 0) kinds.push(v.kind);
-      const from = (["plex", "jellyfin", "emby"] as ServerKind[]).filter((k) => kinds.indexOf(k) >= 0).map((k) => KIND_LABEL[k]).join(" + ");
+      // one server connected: just the count
+      const from = serverMarks() ? (["plex", "jellyfin", "emby"] as ServerKind[]).filter((k) => kinds.indexOf(k) >= 0).map((k) => KIND_LABEL[k]).join(" + ") : "";
       const n = titles.length;
       return h("div", { class: "details-content empty" }, h("div", { class: "hero-title", text: K.title }),
         h("div", { class: "hero-meta bsum-meta", text: n ? [`${n} ${n === 1 ? "title" : "titles"}`, from || null].filter(Boolean).join("  ·  ") : participating() }));
     }
-    const servers = libraries.map((l) => KIND_LABEL[l.kind]).filter((x, i, a) => a.indexOf(x) === i).join(" + ");
+    const servers = serverMarks() ? libraries.map((l) => KIND_LABEL[l.kind]).filter((x, i, a) => a.indexOf(x) === i).join(" + ") : "";
     const hint = offline ? "Can't reach your servers — retrying…"
       : !libraries.length && !loading ? `No ${K.noun} libraries yet`
       : [countLabel(titles.length, exhausted, genre, K.noun), servers || null].filter(Boolean).join("  ·  ");
@@ -284,6 +285,7 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
   }
   /** No favorites yet: the servers they would come from ("Plex + Jellyfin"; the grid says the rest). */
   function participating(): string {
+    if (!serverMarks()) return ""; // one server connected: nothing to name
     const kinds = favoriteServers(app).map((k) => k.split(":")[0] as ServerKind);
     return (["plex", "jellyfin", "emby"] as ServerKind[]).filter((k) => kinds.indexOf(k) >= 0).map((k) => KIND_LABEL[k]).join(" + ");
   }

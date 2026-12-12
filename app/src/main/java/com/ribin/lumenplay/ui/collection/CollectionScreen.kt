@@ -111,7 +111,7 @@ fun CollectionScreen(vm: CollectionViewModel, onOpenDetails: (MergedTitle) -> Un
                 },
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                RowHeading(collection?.primary?.title.orEmpty(), collectionSubtitle(ui), active = true)
+                RowHeading(collection?.primary?.title.orEmpty(), collectionSubtitle(ui, LocalServerMarks.current), active = true)
                 if (LocalServerMarks.current) collection?.versions?.map { it.server.kind }?.distinct()?.forEach {
                     ServerMark(it, Modifier.padding(start = 6.dp), size = 9.dp)
                 }
@@ -148,11 +148,11 @@ fun CollectionScreen(vm: CollectionViewModel, onOpenDetails: (MergedTitle) -> Un
     }
 }
 
-/** "4 titles · Plex + Jellyfin". */
-internal fun collectionSubtitle(ui: CollectionUiState): String? {
+/** "4 titles · Plex + Jellyfin" ([named] false — one server connected: just "4 titles"). */
+internal fun collectionSubtitle(ui: CollectionUiState, named: Boolean = true): String? {
     val c = ui.collection ?: return null
     val n = ui.titles.size.takeIf { it > 0 } ?: c.primary.childCount
     val count = n?.let { if (it == 1) "1 title" else "$it titles" }
-    val servers = c.versions.map { it.server.kind.label() }.distinct().joinToString(" + ").ifEmpty { null }
+    val servers = c.versions.map { it.server.kind.label() }.distinct().joinToString(" + ").ifEmpty { null }?.takeIf { named }
     return listOfNotNull(count, servers).joinToString(" · ").ifEmpty { null }
 }
