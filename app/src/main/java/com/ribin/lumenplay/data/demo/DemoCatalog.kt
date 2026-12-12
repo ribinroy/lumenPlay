@@ -202,6 +202,16 @@ internal object DemoCatalog {
 
     private fun art(kind: String, slug: String) = Artwork("/demo/$kind/$slug", "1")
 
+    /**
+     * Demo clear logos: most titles have one; [NO_LOGO] titles show their name, and
+     * [JELLYFIN_ONLY_LOGO] titles have one on Jellyfin only (the merged card takes the other
+     * copy's). Web: demo.ts (same lists).
+     */
+    private val NO_LOGO = setOf("northbound", "harbor-line", "small-hours", "kite-season", "ridgeline", "salt-and-cedar")
+    private val JELLYFIN_ONLY_LOGO = setOf("quiet-meridian")
+    private fun logo(kind: ServerKind, slug: String) =
+        if (slug in NO_LOGO || (slug in JELLYFIN_ONLY_LOGO && kind != ServerKind.JELLYFIN)) null else art("logo", slug)
+
     private fun versionsFor(kind: ServerKind, i: Int): List<MediaVersion> =
         if (kind == ServerKind.PLEX) listOf(
             if (i % 3 == 0) MediaVersion("v1", "4K", "HDR10", "Atmos", "hevc", "mkv", 38_400_000_000L)
@@ -233,6 +243,7 @@ internal object DemoCatalog {
         durationMs = t.minutes * 60_000L,
         poster = art("poster", t.slug),
         backdrop = art("backdrop", t.slug),
+        logo = logo(kind, t.slug),
         genres = t.genres,
         contentRating = t.cert,
         releaseDate = "%d-%02d-%02d".format(t.year, 1 + i % 12, 3 + i % 25),
@@ -253,6 +264,7 @@ internal object DemoCatalog {
         ids = ids(i, show = true),
         poster = art("poster", t.slug),
         backdrop = art("backdrop", t.slug),
+        logo = logo(kind, t.slug),
         genres = t.genres,
         contentRating = t.cert,
         releaseDate = "%d-%02d-%02d".format(t.year, 1 + i % 12, 5 + i % 20),
@@ -286,6 +298,7 @@ internal object DemoCatalog {
         durationMs = t.minutes * 60_000L,
         poster = series.poster,
         backdrop = series.backdrop,
+        logo = series.logo,
         still = art("still", "${t.slug}-$s-$e"),
         seriesTitle = t.name,
         seriesId = series.id,

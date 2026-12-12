@@ -6,10 +6,13 @@ import com.ribin.lumenplay.core.ArtworkUrls
 import com.ribin.lumenplay.core.library.CardStyle
 import com.ribin.lumenplay.core.library.Watchlist
 import com.ribin.lumenplay.core.model.Artwork
+import com.ribin.lumenplay.core.model.ImageRequest
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerSession
+import coil.request.CachePolicy
+import coil.size.Scale
 import coil.request.ImageRequest as CoilRequest
 
 /**
@@ -37,6 +40,31 @@ class ArtworkResolver(private val sessions: Map<String, ServerSession>) {
             // hardware bitmaps: uploaded to the GPU on the decoder thread, not on the
             // RenderThread at first draw (Palette copies the focused card's art down itself)
             .allowHardware(true)
+            .crossfade(false)
+            .build()
+    }
+
+    /**
+     * A title logo ([ArtworkUrls.logo]: a PNG from Plex's transcoder, so its transparency
+     * survives), decoded to a SOFTWARE bitmap fitted inside [widthPx]×[heightPx] (TitleOrLogo
+     * reads its alpha for the drop shadow and keeps it in its own small cache).
+     */
+    fun logo(ctx: Context, server: Server, art: Artwork, widthPx: Int, heightPx: Int): CoilRequest? {
+        // Watchlist titles in no library: plex.tv's public https art only (no token), as [coil]
+        val req = if (server.id == Watchlist.SERVER.id) {
+            if (!art.path.startsWith("https://")) return null
+            ImageRequest(art.path, emptyMap())
+        } else {
+            val s = session(server) ?: return null
+            ArtworkUrls.logo(s, art, widthPx, heightPx) ?: return null
+        }
+        return CoilRequest.Builder(ctx)
+            .data(req.url)
+            .apply { req.headers.forEach { (k, v) -> addHeader(k, v) } }
+            .size(widthPx, heightPx)
+            .scale(Scale.FIT)
+            .allowHardware(false)
+            .memoryCachePolicy(CachePolicy.DISABLED)
             .crossfade(false)
             .build()
     }

@@ -1,0 +1,152 @@
+package com.ribin.lumenplay.ui.components
+
+import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
+import android.graphics.Paint
+import android.graphics.drawable.BitmapDrawable
+import android.util.LruCache
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import coil.imageLoader
+import coil.request.SuccessResult
+import com.ribin.lumenplay.core.library.TitleLogo
+import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.ui.theme.LocalLightweight
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
+
+/**
+ * A title's name that turns into its logo (clear logo / title art) once the logo has loaded
+ * AND decoded — never a half-loaded image: until then (and when there is none) [text] shows.
+ * The swap is a short cross-fade. [text] alone sets the size, so nothing around it moves;
+ * the logo is drawn over that box: left-aligned, vertically centred on it, at most
+ * [TitleLogo.HEIGHT_FACTOR] × its height tall and [maxWidth] wide, keeping its aspect, with a
+ * soft drop shadow so a light (or dark) logo reads on the dark glass. A logo already decoded
+ * once (this session) shows at once, without the fade. [name] stays the accessible label.
+ *
+ * [lineHeight] = one line of the name: the logo is at most [TitleLogo.HEIGHT_FACTOR] × that
+ * (and × the real box, when that is smaller) tall. [versions] = the title's copies, primary first: the logo comes from the first that has one
+ * (`TitleLogo.pick`). [active] = false while this content is leaving (Home's details swap): a
+ * logo that finishes loading then is kept for later but not faded in.
+ */
+@Composable
+fun TitleOrLogo(
+    versions: List<MediaItem>,
+    name: String,
+    maxWidth: Dp,
+    lineHeight: Dp,
+    modifier: Modifier = Modifier,
+    active: Boolean = true,
+    text: @Composable () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val density = LocalDensity.current
+    val resolver = LocalArtwork.current
+    val light = LocalLightweight.current
+    val boxW = with(density) { maxWidth.roundToPx() }
+    val boxH = with(density) { (lineHeight * TitleLogo.HEIGHT_FACTOR).roundToPx() }
+    val owner = remember(versions) { TitleLogo.pick(versions) }
+    val request = remember(owner, boxW, boxH) {
+        owner?.logo?.let { resolver.logo(ctx, owner.server, it, boxW, boxH) }
+    }
+    val cacheKey = request?.data as? String
+    val cached = remember(cacheKey) { cacheKey?.let { LogoCache[it] } }
+    var logo by remember(cacheKey) { mutableStateOf(cached) }
+    // 1 = logo shown (already cached: no fade)
+    val fade = remember(cacheKey) { Animatable(if (cached != null) 1f else 0f) }
+    val activeNow by rememberUpdatedState(active)
+    LaunchedEffect(cacheKey) {
+        if (request == null || cacheKey == null || logo != null) return@LaunchedEffect
+        val loaded = runCatching { ctx.imageLoader.execute(request) }.getOrNull() as? SuccessResult ?: return@LaunchedEffect
+        val bmp = (loaded.drawable as? BitmapDrawable)?.bitmap ?: return@LaunchedEffect
+        val ready = withContext(Dispatchers.Default) { LoadedLogo.of(bmp, density.density) } ?: return@LaunchedEffect
+        LogoCache.put(cacheKey, ready)
+        if (!activeNow) return@LaunchedEffect // stale: this title is leaving
+        logo = ready
+        fade.animateTo(1f, tween(if (light) 150 else 250))
+    }
+    Box(modifier) {
+        Box(Modifier.graphicsLayer { alpha = 1f - fade.value }) { text() }
+        val l = logo
+        if (l != null) {
+            Spacer(
+                Modifier
+                    .matchParentSize()
+                    .semantics { contentDescription = name; role = Role.Image }
+                    .graphicsLayer { alpha = fade.value }
+                    .drawBehind {
+                        // a name set on two lines doesn't make the logo twice as tall
+                        val maxH = minOf((size.height * TitleLogo.HEIGHT_FACTOR).roundToInt(), boxH)
+                        val (w, h) = TitleLogo.fit(l.image.width, l.image.height, boxW, maxH)
+                        if (w == 0) return@drawBehind
+                        val top = ((size.height - h) / 2f).roundToInt()
+                        val scale = w.toFloat() / l.image.width
+                        l.shadow?.let { s ->
+                            drawImage(
+                                s,
+                                dstOffset = IntOffset((l.shadowOffset.x * scale).roundToInt(), top + (l.shadowOffset.y * scale).roundToInt() + (SHADOW_DY * density.density).roundToInt()),
+                                dstSize = IntSize((s.width * scale).roundToInt(), (s.height * scale).roundToInt()),
+                                colorFilter = ShadowTint,
+                            )
+                        }
+                        drawImage(l.image, dstOffset = IntOffset(0, top), dstSize = IntSize(w, h))
+                    },
+            )
+        }
+    }
+}
+
+/** A decoded logo + its blurred alpha (the drop shadow), both ready to draw. */
+private class LoadedLogo(val image: ImageBitmap, val shadow: ImageBitmap?, val shadowOffset: IntOffset) {
+    companion object {
+        fun of(src: Bitmap, density: Float): LoadedLogo? {
+            if (src.width <= 0 || src.height <= 0) return null
+            // software copy (the request asks for one already): extractAlpha reads pixels
+            val bmp = if (src.config == Bitmap.Config.HARDWARE) src.copy(Bitmap.Config.ARGB_8888, false) ?: return null else src
+            val offset = IntArray(2)
+            val shadow = runCatching {
+                bmp.extractAlpha(Paint().apply { maskFilter = BlurMaskFilter(SHADOW_BLUR * density, BlurMaskFilter.Blur.NORMAL) }, offset)
+            }.getOrNull()
+            // upload once here (off the main thread), not at the first draw
+            val image = bmp.asImageBitmap().also { it.prepareToDraw() }
+            return LoadedLogo(image, shadow?.asImageBitmap()?.also { it.prepareToDraw() }, IntOffset(offset[0], offset[1]))
+        }
+    }
+}
+
+/** Logos decoded this session (by URL): a title seen again shows its logo at once. */
+private object LogoCache {
+    private val cache = LruCache<String, LoadedLogo>(24)
+    operator fun get(key: String): LoadedLogo? = cache.get(key)
+    fun put(key: String, value: LoadedLogo) { cache.put(key, value) }
+}
+
+private const val SHADOW_BLUR = 6f
+private const val SHADOW_DY = 2f
+private val ShadowTint = ColorFilter.tint(Color(0x8C000000))

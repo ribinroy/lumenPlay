@@ -19,6 +19,8 @@ import com.ribin.lumenplay.core.jellyfin.JellyfinParser
 import com.ribin.lumenplay.core.library.HomeRowsBuilder
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.TitleIdentity
+import com.ribin.lumenplay.core.library.TitleLogo
+import com.ribin.lumenplay.core.model.Artwork
 import com.ribin.lumenplay.core.model.ExternalIds
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
@@ -111,6 +113,24 @@ class SharedSpecCasesTest {
         c.list("jellyfin").forEach { k ->
             val o = JsonObject(mapOf("ProviderIds" to k.o("input")))
             check(fail, "jellyfin/${k.s("name")}", k["expect"], ids(JellyfinParser.externalIds(o)))
+        }
+    }
+
+    @Test fun titleLogo() = topic("title-logo") { c, fail ->
+        fun art(a: Artwork?): JsonElement = a?.let { buildJsonObject { put("path", it.path); it.tag?.let { t -> put("tag", t) } } } ?: JsonNull
+        c.list("jellyfin").forEach { k -> check(fail, "jellyfin/${k.s("name")}", k["expect"], art(TitleLogo.jellyfin(k.o("input")))) }
+        c.list("plex").forEach { k -> check(fail, "plex/${k.s("name")}", k["expect"], art(TitleLogo.plex(k.o("input")))) }
+        c.list("pick").forEach { k ->
+            val versions = k.list("versions").mapIndexed { i, v ->
+                MediaItem(SERVERS.getValue("plex:p"), "v$i", MediaType.MOVIE, "T", logo = if (v.bool("hasLogo")) Artwork("/logo/$i") else null)
+            }
+            check(fail, "pick/${k.s("name")}", k["expect"], index(versions, TitleLogo.pick(versions)))
+        }
+        c.list("fit").forEach { k ->
+            val (iw, ih) = k.a("image").map { it.jsonPrimitive.content.toInt() }
+            val (bw, bh) = k.a("box").map { it.jsonPrimitive.content.toInt() }
+            val (w, h) = TitleLogo.fit(iw, ih, bw, bh)
+            check(fail, "fit/${k.s("name")}", k["expect"], JsonArray(listOf(JsonPrimitive(w), JsonPrimitive(h))))
         }
     }
 
@@ -474,7 +494,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf")
+        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),

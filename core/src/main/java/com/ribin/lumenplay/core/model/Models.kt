@@ -152,6 +152,8 @@ data class MediaItem(
     val backdrop: Artwork? = null,
     /** Episode still / own thumbnail (episodes only). */
     val still: Artwork? = null,
+    /** Clear logo / title art (episodes and seasons: the series'), shown in place of the name. */
+    val logo: Artwork? = null,
     val seriesTitle: String? = null,
     val seriesId: String? = null,
     val seasonNumber: Int? = null,

@@ -102,7 +102,9 @@ import com.ribin.lumenplay.ui.components.SkeletonLine
 import com.ribin.lumenplay.ui.components.cardScale
 import com.ribin.lumenplay.ui.components.skeletonVisible
 import com.ribin.lumenplay.ui.components.TechChip
+import com.ribin.lumenplay.ui.components.TitleOrLogo
 import com.ribin.lumenplay.ui.components.Txt
+import androidx.compose.ui.platform.LocalDensity
 import com.ribin.lumenplay.ui.components.VersionChip
 import com.ribin.lumenplay.ui.nav.Routes
 import com.ribin.lumenplay.ui.components.CardMenu
@@ -233,7 +235,7 @@ fun DetailsScreen(vm: DetailsViewModel, onPlay: (MediaItem, Long) -> Unit) {
         ) { CompositionLocalProvider(LocalBringIntoViewSpec provides rowsSpec) { ProvideSwitch(ui.switchSeq, ui.switchDir) {
             Column(Modifier.padding(start = Grid.EdgeX).widthIn(max = 480.dp)) {
                 SourceLine(ui)
-                TitleBlock(item, Modifier.padding(top = 10.dp))
+                TitleBlock(item, ui.versions, Modifier.padding(top = 10.dp))
                 Meta(item, Modifier.padding(top = 12.dp))
                 if (ui.watchedOn.isNotEmpty()) WatchedOnLine(ui.watchedOn, Modifier.padding(top = 7.dp))
                 item.overview?.trim()?.takeIf { it.isNotEmpty() && !Format.summaryHidden(item, display) }?.let { ov ->
@@ -488,7 +490,7 @@ private fun SourceLine(ui: DetailsUiState) {
  * size so they never overflow the 480 dp column.
  */
 @Composable
-private fun TitleBlock(item: MediaItem, modifier: Modifier) {
+private fun TitleBlock(item: MediaItem, versions: List<MediaItem>, modifier: Modifier) {
     val (main, sub) = when (item.type) {
         MediaType.EPISODE -> (item.seriesTitle ?: item.title) to listOfNotNull(Format.episodeCode(item), item.title).joinToString("  ·  ")
         else -> {
@@ -506,7 +508,14 @@ private fun TitleBlock(item: MediaItem, modifier: Modifier) {
     val shadow = Shadow(Color(0x73000000), Offset(0f, 4f), 30f)
     Column(modifier) {
         // a copy whose server names the title differently swaps it like the other fields
-        Swap(upper, line = 1) { Txt(it, LumenType.style(size, FontWeight.ExtraBold, Color.White, letterSpacing = spacing, shadow = shadow, lineHeight = size * 0.95f), maxLines = 2) }
+        // the title's logo (the shown copy's, else another copy's) replaces the name once loaded;
+        // the name's box keeps the layout (Home's details block does the same)
+        TitleOrLogo(
+            versions = remember(item, versions) { listOf(item) + versions.filter { it !== item } },
+            name = main, maxWidth = 480.dp, lineHeight = with(LocalDensity.current) { size.toDp() },
+        ) {
+            Swap(upper, line = 1) { Txt(it, LumenType.style(size, FontWeight.ExtraBold, Color.White, letterSpacing = spacing, shadow = shadow, lineHeight = size * 0.95f), maxLines = 2) }
+        }
         if (!sub.isNullOrBlank()) {
             // the mock's wide 9 sp tracking suits short subtitles ("PART TWO"); longer ones tighten
             val track = when { sub.length <= 12 -> 9.sp; sub.length <= 24 -> 4.sp; else -> 1.5.sp }

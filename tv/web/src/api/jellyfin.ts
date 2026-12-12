@@ -10,6 +10,7 @@ import { HttpError, json, qs, request } from "../http";
 import { embyMarkers, jellyfinNextEpisode, jellyfinSegments, type Marker } from "../skip";
 import type { MediaInfo, MediaItem, MediaType, ServerKind, ServerSubtitle } from "../model";
 import { idRecord, jellyfinProviderIds } from "../providerIds";
+import { jellyfinLogo, LOGO_MAX_H, LOGO_MAX_W } from "../titleLogo";
 import type { ReportStreams, StreamOptions } from "./server";
 import type { BrowseSort, Library, Page } from "../browse";
 import type { PersonRef, SearchHits } from "../search";
@@ -120,7 +121,7 @@ export class JellyfinApi implements MediaServerApi {
   }
 
   async resume(limit = 24): Promise<MediaItem[]> {
-    return this.items(await this.get(`Users/${this.cfg.userId}/Items/Resume`, { Limit: limit, Fields: FIELDS, MediaTypes: "Video", EnableImageTypes: "Primary,Backdrop,Thumb" }));
+    return this.items(await this.get(`Users/${this.cfg.userId}/Items/Resume`, { Limit: limit, Fields: FIELDS, MediaTypes: "Video", EnableImageTypes: "Primary,Backdrop,Thumb,Logo" }));
   }
 
   /**
@@ -457,6 +458,7 @@ export function parseItem(o: Record<string, unknown>, cfg: Pick<JellyfinLikeConf
   const img = (itemId: string | undefined, kind: string, tag: string | undefined, h: number) =>
     itemId && tag ? `${cfg.baseUrl}/Items/${itemId}/Images/${kind}${qs({ maxHeight: h, tag, quality: 90 })}` : undefined;
   const seriesId = o.SeriesId as string | undefined;
+  const logoRef = jellyfinLogo(o);
   // the poster's BlurHash (keyed by image tag), for the ambient colour when pixels can't be read
   const hashes = ((o.ImageBlurHashes ?? {}) as Record<string, Record<string, string>>).Primary ?? {};
   const posterTag = type === "episode" ? (o.SeriesPrimaryImageTag as string | undefined) ?? tags.Primary : tags.Primary;
@@ -493,6 +495,7 @@ export function parseItem(o: Record<string, unknown>, cfg: Pick<JellyfinLikeConf
       : img(id, "Primary", tags.Primary, 420),
     thumb: img(id, "Primary", tags.Primary, 360) ?? img(id, "Thumb", tags.Thumb, 360),
     backdrop: img(id, "Backdrop", backdrops[0], 1080) ?? img(o.ParentBackdropItemId as string | undefined ?? seriesId, "Backdrop", parentBackdrops[0], 1080),
+    logo: logoRef ? `${cfg.baseUrl}${logoRef.path}${qs({ maxWidth: LOGO_MAX_W, maxHeight: LOGO_MAX_H, tag: logoRef.tag, quality: 90 })}` : undefined,
     providerIds: providers,
     blurHash,
     releaseDate: typeof o.PremiereDate === "string" && o.PremiereDate.length >= 10 ? o.PremiereDate.slice(0, 10) : undefined,

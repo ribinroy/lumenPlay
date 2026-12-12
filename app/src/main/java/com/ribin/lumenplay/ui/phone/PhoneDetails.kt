@@ -76,7 +76,10 @@ import com.ribin.lumenplay.ui.components.LocalArtwork
 import com.ribin.lumenplay.ui.components.ProgressBar
 import com.ribin.lumenplay.ui.components.ReadOnlyHint
 import com.ribin.lumenplay.ui.components.ServerMark
+import com.ribin.lumenplay.ui.components.TitleOrLogo
 import com.ribin.lumenplay.ui.components.Txt
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.coerceAtMost
 import com.ribin.lumenplay.ui.components.drawIcon
 import com.ribin.lumenplay.ui.details.DetailsUiState
 import com.ribin.lumenplay.ui.details.DetailsViewModel
@@ -196,7 +199,14 @@ private fun Head(ui: DetailsUiState, item: MediaItem, dims: Dims) {
             upper.length <= 16 -> (if (dims.landscape) 34.sp else 30.sp) to 2.sp
             else -> (if (dims.landscape) 28.sp else 28.sp) to 0.sp
         }
-        Txt(upper, LumenType.style(size, FontWeight.ExtraBold, Color.White, letterSpacing = spacing, shadow = TitleShadow, lineHeight = size * 0.98f), Modifier.padding(top = 8.dp), maxLines = 3)
+        // the title's logo replaces the name once loaded (TV TitleBlock); the name's box keeps the layout
+        TitleOrLogo(
+            versions = remember(item, ui.versions) { listOf(item) + ui.versions.filter { it !== item } },
+            name = main, maxWidth = (LocalConfiguration.current.screenWidthDp.dp - dims.gutter * 2).coerceAtMost(560.dp),
+            lineHeight = with(LocalDensity.current) { size.toDp() }, modifier = Modifier.padding(top = 8.dp),
+        ) {
+            Txt(upper, LumenType.style(size, FontWeight.ExtraBold, Color.White, letterSpacing = spacing, shadow = TitleShadow, lineHeight = size * 0.98f), maxLines = 3)
+        }
         if (!sub.isNullOrBlank()) Txt(sub.uppercase(Locale.getDefault()), LumenType.style(14.sp, FontWeight.Bold, Color(0xFFF3E3CC), letterSpacing = 2.sp, shadow = TitleShadow), Modifier.padding(top = 8.dp))
         // meta · chips (TV Meta)
         val parts = buildList {

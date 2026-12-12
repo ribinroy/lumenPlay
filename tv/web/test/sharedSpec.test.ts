@@ -13,6 +13,7 @@ import { finished, pickVersion, plexState, resumable, seekStepMs, startDecision,
 import type { ResumeMode } from "../src/prefs";
 import { externalIds, jellyfinProviderIds, plexGuidIds } from "../src/providerIds";
 import { mergeTitles, normalizeTitle, sameTitle, titleYearKey } from "../src/titleIdentity";
+import { fitLogo, jellyfinLogo, pickLogo, plexLogo } from "../src/titleLogo";
 import { initialSubtitleTrack, isImageCodec, pickAudioTrack, pickSubtitleTrack, type SubtitleMode } from "../src/trackPicker";
 import { parseMatchQuery, prefillQuery, type MatchCandidate } from "../src/api/match";
 import { parsePlexMatches } from "../src/api/plexMatch";
@@ -26,7 +27,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["delete", "episode-shelf", "home-rows", "progress-sync", "provider-ids", "resume", "seek-ramp", "title-identity", "title-normalisation", "tracks", "version-ranking"];
+const TOPICS = ["delete", "episode-shelf", "home-rows", "progress-sync", "provider-ids", "resume", "seek-ramp", "title-identity", "title-logo", "title-normalisation", "tracks", "version-ranking"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -95,6 +96,18 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
       const cw = k.cwPerServer ? mergeContinue(perServer(k.cwPerServer)) : [];
       expect(groups(mergeUpNext(perServer(k.perServer), cw, limitOf(k)))).toEqual(k.expect);
     });
+  });
+
+  describe("title-logo", () => {
+    const c = load("title-logo");
+    for (const k of c.jellyfin) it(`jellyfin: ${k.name}`, () => expect(jellyfinLogo(k.input)).toEqual(k.expect));
+    for (const k of c.plex) it(`plex: ${k.name}`, () => expect(plexLogo(k.input)).toEqual(k.expect));
+    for (const k of c.pick) it(`pick: ${k.name}`, () => {
+      const versions = (k.versions as J[]).map((v, i) => ({ logo: v.hasLogo ? `/logo/${i}` : undefined }));
+      const picked = pickLogo(versions);
+      expect(picked === null ? null : versions.indexOf(picked)).toBe(k.expect);
+    });
+    for (const k of c.fit) it(`fit: ${k.name}`, () => expect(fitLogo(k.image[0], k.image[1], k.box[0], k.box[1])).toEqual(k.expect));
   });
 
   describe("provider-ids", () => {
