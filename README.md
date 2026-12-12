@@ -44,7 +44,8 @@ web app does and its known gaps.
 - Hold OK on any card for a menu: play from start, details, **mark as watched / unwatched** (Jellyfin / Emby).
 
 **Home**
-- Separate rows for **Continue Watching**, **Up Next**, Recently Added, Movies, Shows, per-library and genre rows,
+- Separate rows for **Continue Watching** (movies in progress), **Up Next** (one card per show: the episode in
+  progress, else the next one), Recently Added, Movies, Shows, per-library and genre rows,
   plus opt-in **Collections**, Plex **Watchlist** and Jellyfin **Favourites** — choose and order them in Settings.
 - A details block that follows focus, ambient colour from the focused poster, 1.1× focus zoom, skeleton loaders while content arrives.
 - **Screensaver** with slow Ken-Burns backdrops from your library.

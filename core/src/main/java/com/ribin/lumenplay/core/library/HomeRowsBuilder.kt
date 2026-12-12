@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.core.library
 
 import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.MediaType
 
 /**
  * Pure row building: merge per-server lists, de-duplicate titles that exist on several
@@ -11,28 +12,35 @@ object HomeRowsBuilder {
     const val ROW_LIMIT = 30
 
     /**
-     * Continue Watching: every in-progress item from every server, most recently played
-     * first; the same title in progress on two servers shows once (primary = most recent).
+     * Continue Watching: every item in progress ([isInProgress]) from every server except
+     * episodes (shows live in [upNext]), most recently played first; the same title in progress
+     * on two servers shows once (primary = most recent).
      */
     fun continueWatching(perServer: List<List<MediaItem>>, limit: Int = ROW_LIMIT): List<MergedTitle> {
-        val inProgress = perServer.flatten().filter { it.resumePositionMs > 0L && !it.played }
+        val inProgress = perServer.flatten().filter { it.type != MediaType.EPISODE && isInProgress(it) }
         return merge(inProgress.sortedWith(RECENTLY_PLAYED)).take(limit)
     }
 
     /**
-     * Up Next: next unwatched episode per show. Per-server lists keep their own relevance
-     * order and are interleaved; anything already in [continueWatching] is dropped, and a show
-     * appears once even if both servers propose an episode for it.
+     * Up Next: one card per show. Episodes in progress (from [inProgress], the servers' Continue
+     * Watching lists) come first, most recently played first, then the servers' next unwatched
+     * episodes ([perServer]: each list keeps its own order, the lists are interleaved). A show's
+     * episode in progress wins over its next one; played episodes are dropped; the same episode
+     * on two servers is one card.
      */
-    fun upNext(perServer: List<List<MediaItem>>, continueWatching: List<MergedTitle>, limit: Int = ROW_LIMIT): List<MergedTitle> {
-        val inCw = continueWatching.flatMap { it.versions }
-        val cwKeys = inCw.mapTo(HashSet()) { it.key }
-        val seenShows = HashSet<String>()
-        val candidates = interleave(perServer).filter { ep ->
-            ep.key !in cwKeys && inCw.none { TitleIdentity.same(it, ep) } && !ep.played
-        }
-        val merged = merge(candidates)
-        return merged.filter { t -> seenShows.add(showKey(t.primary)) }.take(limit)
+    fun upNext(perServer: List<List<MediaItem>>, inProgress: List<List<MediaItem>>, limit: Int = ROW_LIMIT): List<MergedTitle> {
+        val episodesInProgress = inProgress.flatten().filter { it.type == MediaType.EPISODE && isInProgress(it) }
+        val candidates = (episodesInProgress.sortedWith(RECENTLY_PLAYED) + interleave(perServer)).filter { !it.played }
+        return onePerShow(merge(candidates)).take(limit)
+    }
+
+    /** Started (a resume position) and not finished: what Continue Watching holds and Up Next leads with. */
+    fun isInProgress(item: MediaItem): Boolean = item.resumePositionMs > 0L && !item.played
+
+    /** The first of [titles] for each show ([showKey]); order is kept. */
+    fun onePerShow(titles: List<MergedTitle>): List<MergedTitle> {
+        val seen = HashSet<String>()
+        return titles.filter { seen.add(showKey(it.primary)) }
     }
 
     /** Recently Added: newest first across all servers. */
@@ -64,7 +72,7 @@ object HomeRowsBuilder {
     }
 
     /** Show identity across servers for Up Next (normalised series title, else the item key). */
-    private fun showKey(item: MediaItem): String =
+    fun showKey(item: MediaItem): String =
         TitleIdentity.normalize(item.seriesTitle).ifEmpty { item.key }
 
     /** Round-robin across servers so neither server's list buries the other's. */

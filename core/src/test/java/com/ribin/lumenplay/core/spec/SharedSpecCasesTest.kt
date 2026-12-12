@@ -574,8 +574,8 @@ class SharedSpecCasesTest {
     // ── helpers ─────────────────────────────────────────────────────────────────────────
 
     private fun upNext(k: JsonObject, fail: (String) -> Unit) {
-        val cw = (k["cwPerServer"] as? JsonArray)?.let { HomeRowsBuilder.continueWatching(perServer(it)) }.orEmpty()
-        check(fail, "upNext/${k.s("name")}", k["expect"], groups(HomeRowsBuilder.upNext(perServer(k.a("perServer")), cw, limit(k))))
+        val inProgress = (k["inProgressPerServer"] as? JsonArray)?.let { perServer(it) }.orEmpty()
+        check(fail, "upNext/${k.s("name")}", k["expect"], groups(HomeRowsBuilder.upNext(perServer(k.a("perServer")), inProgress, limit(k))))
     }
 
     private fun limit(k: JsonObject) = k.l("limit")?.toInt() ?: HomeRowsBuilder.ROW_LIMIT

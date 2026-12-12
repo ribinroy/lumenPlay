@@ -20,14 +20,27 @@ object HomeView {
         watchedAnywhere: Boolean,
         elsewhere: Map<String, List<MediaItem>>,
         shown: Collection<Server>?,
-    ): HomeSnapshot = book.overlay(raw, continueWatchingAt(raw, config))
+    ): HomeSnapshot = withLocalResume(raw, book, config)
         .let { if (watchedAnywhere) WatchedAnywhere.overlay(it, elsewhere, book) else it }
         .let { if (shown == null) it else it.onlyFrom(shown) }
 
-    /** Where Continue Watching goes among [snap]'s rows (configured order), or null if it is off. */
-    fun continueWatchingAt(snap: HomeSnapshot, config: HomeRowsConfig): Int? {
-        val keys = config.enabledKeys(snap.libraries)
-        val at = keys.indexOf(HomeRowKeys.CONTINUE_WATCHING).takeIf { it >= 0 } ?: return null
+    /**
+     * [raw] with [book]'s local resume memory applied ([ResumeBook.overlay]); a Continue
+     * Watching / Up Next row the servers had no cards for is created at its configured place.
+     */
+    fun withLocalResume(raw: HomeSnapshot, book: ResumeBook, config: HomeRowsConfig): HomeSnapshot {
+        val keys = config.enabledKeys(raw.libraries)
+        return book.overlay(
+            raw,
+            continueWatchingAt = rowAt(raw, keys, HomeRowKeys.CONTINUE_WATCHING),
+            upNextAt = rowAt(raw, keys, HomeRowKeys.UP_NEXT),
+            upNextFirst = keys.indexOf(HomeRowKeys.UP_NEXT) < keys.indexOf(HomeRowKeys.CONTINUE_WATCHING),
+        )
+    }
+
+    /** Where the row [key] goes among [snap]'s rows (configured order [keys]), or null if it is off. */
+    private fun rowAt(snap: HomeSnapshot, keys: List<String>, key: String): Int? {
+        val at = keys.indexOf(key).takeIf { it >= 0 } ?: return null
         return snap.rows.count { r -> keys.indexOf(r.key).let { it in 0 until at } }
     }
 }

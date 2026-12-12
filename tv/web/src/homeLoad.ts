@@ -81,7 +81,8 @@ export async function loadHome(sources: HomeSource[], keys: string[], opts: Load
     return { named, labels: named ? live.map((s) => KIND_LABEL[s.kind]).filter((l, i, a) => a.indexOf(l) === i) : [] };
   });
 
-  const cwOf = (w: Watching[]) => mergeContinue(w.map((x) => x.cw));
+  /** Each server's titles in progress (feeds Continue Watching and leads Up Next). */
+  const inProgressOf = (w: Watching[]) => w.map((x) => x.cw);
   async function perLive<T>(f: (s: HomeSource, libraries: Library[]) => Promise<T[]>): Promise<T[][]> {
     const { live, libraries } = await libs;
     return Promise.all(live.map((s) => f(s, libraries.filter((l) => ownsLib(s, l))).catch(() => [] as T[])));
@@ -91,8 +92,8 @@ export async function loadHome(sources: HomeSource[], keys: string[], opts: Load
 
   async function fetch(key: string): Promise<Row | null> {
     switch (key) {
-      case K.CONTINUE: { const w = await watching!; return row(key, "Continue Watching", (await naming).labels.join(" + ") || undefined, cwOf(w), true); }
-      case K.UP_NEXT: { const w = await watching!; return row(key, "Up Next", "Next episodes", mergeUpNext(w.map((x) => x.next), cwOf(w)), true); }
+      case K.CONTINUE: { const w = await watching!; return row(key, "Continue Watching", (await naming).labels.join(" + ") || undefined, mergeContinue(inProgressOf(w)), true); }
+      case K.UP_NEXT: { const w = await watching!; return row(key, "Up Next", "Next episodes", mergeUpNext(w.map((x) => x.next), inProgressOf(w)), true); }
       case K.RECENT: return row(key, "Recently Added", undefined, mergeRecent(await Promise.all(sources.map((s) => s.recentlyAdded().catch(() => [])))));
       case K.MOVIES: case K.SHOWS: {
         const type = key === K.MOVIES ? "movies" : "shows";

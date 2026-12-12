@@ -192,7 +192,7 @@ describe("web pointer: one click opens a card", () => {
     expect(track.style.transform).toBe(at); // the card stays under the pointer
     click(card);
     await tick(20);
-    expect(root.querySelector(".details-screen")?.textContent).toContain(title);
+    expect(root.querySelector(".details-screen")?.textContent?.toLowerCase()).toContain(title.toLowerCase()); // (a logo's alt text may be upper case)
   });
 
   it("TV (Magic Remote): hovering an edge card still slides it into view, as before", async () => {

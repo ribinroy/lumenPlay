@@ -120,34 +120,50 @@ class ResumeBookTest {
         assertEquals(listOf(HomeRowKind.MOVIES), b.overlay(snap, continueWatchingAt = null).rows.map { it.kind })
     }
 
-    @Test fun upNextDropsWhatIsNowInProgressAndCwKeepsOneEpisodePerShow() {
+    @Test fun episodesStartedHereLeadUpNextNotContinueWatching() {
         val e1 = episode("e1", "s", 1, resume = 10 * 60_000L, lastPlayed = 1_000)
         val e2 = episode("e2", "s", 2)
         val other = episode("x1", "t", 1)
         val snap = HomeSnapshot(listOf(
-            row(HomeRowKind.CONTINUE_WATCHING, HomeRowKeys.CONTINUE_WATCHING, e1),
-            row(HomeRowKind.UP_NEXT, HomeRowKeys.UP_NEXT, e2, other),
+            row(HomeRowKind.CONTINUE_WATCHING, HomeRowKeys.CONTINUE_WATCHING, movie("m", resume = 60_000L, lastPlayed = 500)),
+            row(HomeRowKind.UP_NEXT, HomeRowKeys.UP_NEXT, e1, other),
         ))
         // finished e1 here, then started e2 here
         val b = ResumeBook.EMPTY
             .record(e1, 0, hour, nowMs = 2_000, ended = true)
             .record(e2, 20 * 60_000L, hour, nowMs = 3_000)
-        val out = b.overlay(snap, continueWatchingAt = 0)
-        assertEquals(listOf("e2"), out.rows.first { it.kind == HomeRowKind.CONTINUE_WATCHING }.items.map { it.primary.id })
-        assertEquals(listOf("x1"), out.rows.first { it.kind == HomeRowKind.UP_NEXT }.items.map { it.primary.id })
+        val out = b.overlay(snap, continueWatchingAt = 0, upNextAt = 1)
+        assertEquals(listOf("m"), out.rows.first { it.kind == HomeRowKind.CONTINUE_WATCHING }.items.map { it.primary.id })
+        assertEquals(listOf("e2", "x1"), out.rows.first { it.kind == HomeRowKind.UP_NEXT }.items.map { it.primary.id })
     }
 
-    @Test fun upNextKeepsTheEpisodeAfterTheOneInProgress() {
+    @Test fun anEpisodeInProgressIsItsShowsOneUpNextCard() {
         val e5 = episode("e5", "m", 5, resume = 10 * 60_000L, lastPlayed = 1_000)
         val e6 = episode("e6", "m", 6)
-        val snap = HomeSnapshot(listOf(
-            row(HomeRowKind.CONTINUE_WATCHING, HomeRowKeys.CONTINUE_WATCHING, e5),
-            row(HomeRowKind.UP_NEXT, HomeRowKeys.UP_NEXT, e6),
-        ))
-        // progress on e5 here: e5 stays in CW, e6 stays in Up Next
-        val out = ResumeBook.EMPTY.record(e5, 20 * 60_000L, hour, nowMs = 2_000).overlay(snap, 0)
-        assertEquals(listOf("e5"), out.rows.first { it.kind == HomeRowKind.CONTINUE_WATCHING }.items.map { it.primary.id })
-        assertEquals(listOf("e6"), out.rows.first { it.kind == HomeRowKind.UP_NEXT }.items.map { it.primary.id })
+        val snap = HomeSnapshot(listOf(row(HomeRowKind.UP_NEXT, HomeRowKeys.UP_NEXT, e5, e6)))
+        // progress on e5 here: e5 is the show's card (resume), e6 waits; no Continue Watching row
+        val out = ResumeBook.EMPTY.record(e5, 20 * 60_000L, hour, nowMs = 2_000).overlay(snap, 0, 1)
+        assertEquals(listOf(HomeRowKind.UP_NEXT), out.rows.map { it.kind })
+        assertEquals(listOf("e5"), out.rows.single().items.map { it.primary.id })
+        assertEquals(20 * 60_000L, out.rows.single().items.single().primary.resumePositionMs)
+    }
+
+    @Test fun bothRowsAreCreatedInConfiguredOrder() {
+        val snap = HomeSnapshot(listOf(row(HomeRowKind.MOVIES, HomeRowKeys.MOVIES, movie("3"))))
+        val b = ResumeBook.EMPTY
+            .record(movie("9"), 30 * 60_000L, 2 * hour, nowMs = 6_000)
+            .record(episode("e1", "s", 1), 10 * 60_000L, hour, nowMs = 7_000)
+        // configured: Continue Watching, Up Next, Movies
+        val out = b.overlay(snap, continueWatchingAt = 0, upNextAt = 0)
+        assertEquals(listOf(HomeRowKind.CONTINUE_WATCHING, HomeRowKind.UP_NEXT, HomeRowKind.MOVIES), out.rows.map { it.kind })
+        assertEquals(listOf("9"), out.rows[0].items.map { it.primary.id })
+        assertEquals(listOf("e1"), out.rows[1].items.map { it.primary.id })
+        // configured: Up Next, Movies, Continue Watching
+        val apart = b.overlay(snap, continueWatchingAt = 1, upNextAt = 0)
+        assertEquals(listOf(HomeRowKind.UP_NEXT, HomeRowKind.MOVIES, HomeRowKind.CONTINUE_WATCHING), apart.rows.map { it.kind })
+        // configured: Up Next, Continue Watching, Movies (both land on index 0: the configured order wins)
+        val upFirst = b.overlay(snap, continueWatchingAt = 0, upNextAt = 0, upNextFirst = true)
+        assertEquals(listOf(HomeRowKind.UP_NEXT, HomeRowKind.CONTINUE_WATCHING, HomeRowKind.MOVIES), upFirst.rows.map { it.kind })
     }
 
     @Test fun emptyBookLeavesHomeUntouched() {

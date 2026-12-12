@@ -47,7 +47,7 @@ Preview options (demo only): `?demo&screen=welcome` (first run), `?demo&keys=dow
 `?introt=0.8` freezes it at 0.8 s), `?demo&screen=player&title=paper-lanterns`
 (the player on a demo title: chapters, previews and a fictional OpenSubtitles search). A show
 plays an episode with recap / intro / credits markers and a next episode:
-`title=northern-static` (its Continue Watching episode), `title=northern-static:s1e2` (that one),
+`title=northern-static` (its episode in progress, on Up Next), `title=northern-static:s1e2` (that one),
 `title=northern-static:s1e2@3022` (from 50:22, the credits: Up Next),
 `?demo&rows=continue,collections,watchlist,favourites,lib:jellyfin:demo-jellyfin:jm,genre:Mystery` (a Home row
 set, the built-in rows not listed off; nothing is stored).
@@ -92,7 +92,8 @@ generated artwork, so web and Android screenshots compare one to one.
   server found on the network (server chip → found servers or a typed address); Emby: address +
   user + password sheet (password never stored).
 - Home: header (logo · top nav · status), details block following the focused card, left-anchored
-  carousels (Continue Watching from all servers, Up Next, Recently Added, Movies, Shows), per-row focus
+  carousels (Continue Watching: movies in progress from all servers; Up Next: one card per show, its
+  episode in progress else the next one; Recently Added, Movies, Shows), per-row focus
   memory, 1.1× card zoom with a white rim, source-mark stacks, NEW tags, ambient colour.
   Android's optional rows too: **Collections** (Plex collections + Jellyfin / Emby box sets, same
   name = one card; OK opens the collection), **Watchlist** (plex.tv, read-only; titles in no library
