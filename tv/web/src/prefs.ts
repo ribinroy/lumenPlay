@@ -278,7 +278,7 @@ export const CATALOG: Record<string, Item[]> = {
     ...(BROWSER_BUILD ? [st(P.BLUR, "Background blur", "Frosted glass behind panels, sheets and see-through buttons. Turn it off on slower computers or phones.")] : []),
     hd("art", "Artwork"),
     st(P.AMBIENT, "Ambient background", "Tint the background with the focused title's colours."),
-    st(P.BACKDROPS, "Backdrops", "Show background art on Details."),
+    st(P.BACKDROPS, "Backdrops", "Show background art on Home and Details."),
     st(P.CARD_ART, "Card artwork"),
     st(P.CARD_SIZE, "Card size", "Rows and grids. Bigger cards show fewer per row."),
     st(P.WATCHED_BADGES, "Watched badges", "Checkmarks and unwatched counts on cards."),

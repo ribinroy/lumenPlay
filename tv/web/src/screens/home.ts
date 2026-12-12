@@ -33,6 +33,7 @@ import { scrolledBy, webPointer } from "../ui/pointer";
 import { horizontal, wheelMove } from "../ui/wheel";
 import { collectionScreen } from "./collection";
 import { detailsScreen } from "./details";
+import { HomeBackdrop } from "./homeBackdrop";
 import { playItem } from "./playItem";
 import { settingsScreen } from "./settings";
 import { openTab } from "./tabs";
@@ -58,13 +59,15 @@ const RETRY_MS = 30_000;
 export function homeScreen(app: App): Screen {
   const scale = cardScale(app);
   const ambient = new Ambient(DEFAULT_AMBIENT);
+  // the focused title's fanart, top right behind the details block (homeBackdrop.ts)
+  const backdrop = new HomeBackdrop();
   const nav = topNav("home");
   const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
   const details = h("div", { class: "details" });
   const rowsInner = h("div", { class: "rows-inner" });
   const rowsArea = h("div", { class: "rows-area" }, rowsInner);
   const notice = h("div", { class: "home-notice" });
-  const el = h("div", { class: "screen home" }, ambient.el, headerLogo(), nav.el, status.el, details, rowsArea, notice);
+  const el = h("div", { class: "screen home" }, ambient.el, backdrop.el, headerLogo(), nav.el, status.el, details, rowsArea, notice);
 
   interface RowView { row: Row; el: HTMLElement; track: HTMLElement; cards: HTMLElement[]; widths: number[]; top: number; cardH: number; index: number; scrollX: number; hydrated: boolean; shownH: number }
   let rows: Row[] = [];
@@ -97,6 +100,7 @@ export function homeScreen(app: App): Screen {
     const r = views.indexOf(hit.view);
     const travel: [number, number] = prevRow < 0 ? [0, 1] : r !== prevRow ? [0, Math.sign(r - prevRow)] : hit.i !== prevIdx ? [Math.sign(hit.i - prevIdx), 0] : [0, 0];
     prevRow = r; prevIdx = hit.i;
+    backdrop.set(hit.item); // debounced: loads once focus settles
     // mobile mode: the page and rails scroll natively (src/mobile reveals keyboard focus)
     if (BROWSER_BUILD && isMobile()) { active = r; hit.view.index = hit.i; }
     else if (fromPointer) pointerScroll(hit.view, hit.i, f);
@@ -531,6 +535,7 @@ export function homeScreen(app: App): Screen {
       holdOk.cancel();
       status.destroy();
       ambient.destroy();
+      backdrop.destroy();
       if (detailsTimer) clearTimeout(detailsTimer);
       if (colorTimer) clearTimeout(colorTimer);
       if (noticeTimer) clearTimeout(noticeTimer);

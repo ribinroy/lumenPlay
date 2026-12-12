@@ -9,6 +9,8 @@ html.m .home { overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling:
 /* ── hero (details block): in the flow under the header, fixed height (the cross-fade stacks two) ── */
 html.m .home .details { position: relative; left: auto; top: auto; width: auto; height: 136px; margin: calc(var(--m-top) + 4px) var(--m-gutter) 0; z-index: 4; }
 html.m-tablet .home .details { height: 168px; }
+/* the backdrop (styles.css .home-bd): behind the header + hero, full width up to 640 px, 16:9 */
+html.m .home-bd { width: 100%; max-width: 640px; height: 56.25vw; max-height: 360px; }
 html.m .details-content { width: 100%; box-sizing: border-box; min-width: 0; }
 html.m .hero-source { height: 22px; }
 html.m .hero-source > * + * { margin-left: 8px; }
