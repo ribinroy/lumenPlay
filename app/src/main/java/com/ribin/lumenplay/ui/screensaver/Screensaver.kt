@@ -209,7 +209,7 @@ private fun Screensaver() {
         // prefetched too, so a caption rarely waits for its logo
         val logoOf = { index: Int ->
             val slide = slides[((index % slides.size) + slides.size) % slides.size]
-            slide.logo?.let { owner -> async { loadTitleLogo(ctx, resolver, owner, logoBox.width, logoBox.height, density.density) } }
+            slide.logo?.let { owner -> async { loadTitleLogo(ctx, resolver, owner, density.density) } }
         }
         var next = load(ctx, resolver, slides, i, logoOf)
         while (true) {

@@ -26,6 +26,14 @@ object TitleLogo {
     /** How much taller than the title's line the logo may be (it may overflow the line box, centred). */
     const val HEIGHT_FACTOR = 1.6f
 
+    /**
+     * The one size every logo is asked for (dp; × density = px — 1200 × 200 on a 1080p TV, as the
+     * web's LOGO_MAX_W × LOGO_MAX_H), whatever box it's drawn in: Home, Details and the screensaver
+     * share one download and one decoded copy, each fitting it into its own box.
+     */
+    const val REQUEST_W_DP = 600
+    const val REQUEST_H_DP = 100
+
     /** Mean luminance below this = a dark logo (it gets a light glow, not a drop shadow). */
     const val DARK_LUMA = 0.3f
 

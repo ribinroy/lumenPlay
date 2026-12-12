@@ -85,8 +85,6 @@ fun TitleOrLogo(
     topAligned: Boolean = false,
     /** Drawn over the logo's top-left corner while the logo shows (Home: the server mark). */
     badge: (@Composable () -> Unit)? = null,
-    /** Home's details block: its box size is what [LogoPrefetch] loads the cards ahead for. */
-    prefetchBox: Boolean = false,
     text: @Composable () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -95,10 +93,9 @@ fun TitleOrLogo(
     val light = LocalLightweight.current
     val boxW = with(density) { maxWidth.roundToPx() }
     val boxH = with(density) { (lineHeight * heightFactor).roundToPx() }
-    if (prefetchBox) LogoPrefetch.homeBox = IntSize(boxW, boxH)
     val owner = remember(versions) { TitleLogo.pick(versions) }
-    val request = remember(owner, boxW, boxH) {
-        owner?.logo?.let { resolver.logo(ctx, owner.server, it, boxW, boxH) }
+    val request = remember(owner) {
+        owner?.logo?.let { resolver.logo(ctx, owner.server, it) }
     }
     val cacheKey = request?.data as? String
     val cached = remember(cacheKey) { cacheKey?.let { LogoCache[it] } }
@@ -198,23 +195,20 @@ private suspend fun decodeLogo(ctx: Context, request: ImageRequest, cacheKey: St
 
 /**
  * Home: loads the logos of the cards focus is heading to — the next [AHEAD] in the direction of
- * travel along a row — so a card's logo is usually ready (cached) when focus reaches it. Sized
- * for Home's details block ([homeBox], recorded by its [TitleOrLogo]); nothing before that is known.
+ * travel along a row — so a card's logo is usually ready (cached) when focus reaches it.
  * Web twin: tv/web/src/ui/titleLogo.ts prefetchLogos.
  */
 internal object LogoPrefetch {
     const val AHEAD = 3
-    @Volatile var homeBox: IntSize? = null
 
     /** [titles] = the row, [index] = the focused card, [dir] = +1 moving right, -1 left. */
     fun ahead(ctx: Context, resolver: ArtworkResolver, density: Float, titles: List<MergedTitle>, index: Int, dir: Int) {
-        val box = homeBox ?: return
         val step = if (dir < 0) -1 else 1
         for (n in 1..AHEAD) {
             val t = titles.getOrNull(index + step * n) ?: break
             val owner = TitleLogo.pick(t.versions) ?: continue
             val art = owner.logo ?: continue
-            val request = resolver.logo(ctx, owner.server, art, box.width, box.height) ?: continue
+            val request = resolver.logo(ctx, owner.server, art) ?: continue
             val key = request.data as? String ?: continue
             if (LogoCache[key] != null || LogoCache.inflight.containsKey(key)) continue
             LogoCache.scope.launch { decodeLogo(ctx, request, key, density) }
@@ -223,13 +217,13 @@ internal object LogoPrefetch {
 }
 
 /**
- * [owner]'s logo loaded and decoded for a [boxW] × [boxH] px box (from this session's cache when
+ * [owner]'s logo loaded and decoded (the one request size, from this session's cache when
  * seen before); null when it has none or it fails. The screensaver waits for it, and prefetches
  * upcoming slides' logos through it.
  */
-internal suspend fun loadTitleLogo(ctx: Context, resolver: ArtworkResolver, owner: MediaItem, boxW: Int, boxH: Int, density: Float): LoadedLogo? {
+internal suspend fun loadTitleLogo(ctx: Context, resolver: ArtworkResolver, owner: MediaItem, density: Float): LoadedLogo? {
     val art = owner.logo ?: return null
-    val request = resolver.logo(ctx, owner.server, art, boxW, boxH) ?: return null
+    val request = resolver.logo(ctx, owner.server, art) ?: return null
     val key = request.data as? String ?: return null
     return decodeLogo(ctx, request, key, density)
 }

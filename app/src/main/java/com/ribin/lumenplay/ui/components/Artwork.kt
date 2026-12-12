@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.ui.components
 
+import kotlin.math.roundToInt
+import com.ribin.lumenplay.core.library.TitleLogo
 import android.content.Context
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.ribin.lumenplay.core.ArtworkUrls
@@ -46,10 +48,14 @@ class ArtworkResolver(private val sessions: Map<String, ServerSession>) {
 
     /**
      * A title logo ([ArtworkUrls.logo]: a PNG from Plex's transcoder, so its transparency
-     * survives), decoded to a SOFTWARE bitmap fitted inside [widthPx]×[heightPx] (TitleOrLogo
-     * reads its alpha for the drop shadow and keeps it in its own small cache).
+     * survives), decoded to a SOFTWARE bitmap fitted inside [TitleLogo.REQUEST_W_DP] ×
+     * [TitleLogo.REQUEST_H_DP] (TitleOrLogo reads its alpha for the drop shadow and keeps it in its
+     * own small cache). One size for every screen: the same file and decoded copy serve them all.
      */
-    fun logo(ctx: Context, server: Server, art: Artwork, widthPx: Int, heightPx: Int): CoilRequest? {
+    fun logo(ctx: Context, server: Server, art: Artwork): CoilRequest? {
+        val d = ctx.resources.displayMetrics.density
+        val widthPx = (TitleLogo.REQUEST_W_DP * d).roundToInt()
+        val heightPx = (TitleLogo.REQUEST_H_DP * d).roundToInt()
         // Watchlist titles in no library: plex.tv's public https art only (no token), as [coil]
         val req = if (server.id == Watchlist.SERVER.id) {
             if (!art.path.startsWith("https://")) return null

@@ -240,7 +240,7 @@ private fun DetailsContent(p: PreparedDetails, active: Boolean) {
         val headH = with(density) { maxOf(p.source.size.height.toDp(), 16.dp) + 5.dp + p.heroTitle.size.height.toDp() }
         TitleOrLogo(
             versions = p.title.versions, name = p.heroName, maxWidth = BLOCK_W, lineHeight = headH,
-            active = active, heightFactor = TitleLogo.HOME_HEIGHT_FACTOR, topAligned = true, prefetchBox = true,
+            active = active, heightFactor = TitleLogo.HOME_HEIGHT_FACTOR, topAligned = true,
             badge = if (LocalServerMarks.current) ({ LogoServerBadge(item.server.kind, p.alsoOn?.first) }) else null,
         ) {
             Column {
