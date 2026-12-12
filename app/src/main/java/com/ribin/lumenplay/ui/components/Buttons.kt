@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.components
 
+import androidx.compose.ui.unit.Dp
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.shrinkHorizontally
@@ -75,6 +76,12 @@ fun LumenButton(
      * (Details' Play from start · ♡ · ⋯). [text] is the accessible label either way.
      */
     reveal: Boolean = false,
+    /**
+     * Caps the focus zoom's growth (the 1.06 grows a wide button ~10 dp into its neighbour's gap):
+     * Details' primary uses 4 dp so the row's gaps stay even. A reveal button never zooms — its
+     * label slides out instead, which moves its neighbours along.
+     */
+    maxGrow: Dp? = null,
     onFocused: () -> Unit = {},
     onClick: () -> Unit,
 ) {
@@ -84,7 +91,7 @@ fun LumenButton(
     val keys = remember { SelectKeyState() }
     val scale = remember { Animatable(1f) }
     LaunchedEffect(focused, pressed) {
-        if (pressed) scale.animateTo(0.96f, tween(Motion.T_PRESS)) else scale.animateTo(if (focused) 1.06f else 1f, Motion.springPress())
+        if (pressed) scale.animateTo(0.96f, tween(Motion.T_PRESS)) else scale.animateTo(if (focused && !reveal) 1.06f else 1f, Motion.springPress())
     }
     val fill by animateFloatAsState(if (focused) 1f else 0f, tween(110), label = "btnFill")
     val fg by animateColorAsState(if (focused) LumenColors.OnLight else Color(0xFFE6EAF2), tween(110), label = "btnFg")
@@ -92,7 +99,10 @@ fun LumenButton(
     Row(
         modifier
             .graphicsLayer {
-                scaleX = scale.value; scaleY = scale.value
+                // the zoom's growth, capped by [maxGrow] (press shrink scales the same way)
+                val k = if (maxGrow != null && size.width > 0f) minOf(1f, maxGrow.toPx() / (0.06f * size.width)) else 1f
+                val sc = 1f + (scale.value - 1f) * k
+                scaleX = sc; scaleY = sc
                 transformOrigin = TransformOrigin(0f, 0.5f)
             }
             .onFocusChanged { val f = it.isFocused; if (f && !focused) { sound.play(); onFocused() }; focused = f; if (!f) pressed = false }
