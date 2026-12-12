@@ -99,7 +99,8 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     const img = new Image();
     img.onload = () => {
       if (!alive) return;
-      const layer = h("div", { class: "det-bd", style: `background-image:url("${src}")` });
+      // the entry settles in 230 ms; a version switch cross-fades in 380 ms (Android Backdrop)
+      const layer = h("div", { class: backdrop.children.length ? "det-bd sw" : "det-bd", style: `background-image:url("${src}")` });
       backdrop.appendChild(layer);
       void layer.offsetWidth;
       layer.classList.add("in");

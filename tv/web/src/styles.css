@@ -340,7 +340,8 @@ html.lite .amb-layer { will-change: auto; }
 /* ════ Details (details/DetailsScreen.kt) ════ */
 .details-screen { background: var(--bg); }
 .det-backdrop { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
-.det-bd { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background-size: cover; background-position: center; opacity: 0; transform: scale(1.04); transition: opacity .23s var(--ease-out), transform .38s var(--ease-out); }
+.det-bd { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background-size: cover; background-position: center; opacity: 0; transform: scale(1.04); transition: opacity .23s var(--ease-out), transform .23s var(--ease-out); } /* Android: one 230 ms entry */
+.det-bd.sw { transition-duration: .38s; }
 .det-bd.in { opacity: 1; transform: none; }
 .det-scrim-left { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: linear-gradient(90deg, rgba(var(--c-bg-rgb), .97) 0, rgba(var(--c-bg-rgb), .88) 32%, rgba(var(--c-bg-rgb), .4) 56%, rgba(var(--c-bg-rgb), 0) 74%); }
 .det-scrim-rows { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; opacity: 0; pointer-events: none; background: linear-gradient(180deg, rgba(var(--c-bg-rgb), .72) 0, rgba(var(--c-bg-rgb), .85) 35%, rgba(var(--c-bg-rgb), .95) 100%); }
@@ -369,12 +370,12 @@ html.lite .amb-layer { will-change: auto; }
 .det-wtick svg { position: absolute; left: 0; top: 0; width: 26px; height: 26px; fill: none; stroke: var(--accent); stroke-width: 3.1; stroke-linecap: round; stroke-linejoin: round; }
 .det-wdot { margin-left: 12px; }
 .det-wmark { flex: none; width: 20px; height: 20px; margin: 0 8px 0 12px; }
-.det-overview { margin-top: 16px; max-width: 900px; font-size: 24px; font-weight: 500; line-height: 37.2px; color: rgba(220, 225, 234, .95); text-shadow: 0 1px 3px rgba(0, 0, 0, .45); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.det-overview { margin-top: 16px; max-width: 900px; font-size: 24px; font-weight: 500; line-height: 37.2px; color: rgba(214, 220, 230, .86); text-shadow: 0 1px 3px rgba(0, 0, 0, .45); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .det-progress { margin-top: 20px; display: flex; align-items: center; }
 .det-progress .prog { position: relative; width: 360px; height: 8px; border-radius: 4px; overflow: hidden; background: rgba(255, 255, 255, .16); }
 .det-progress .prog i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: linear-gradient(90deg, var(--c-accent-soft), var(--c-accent-deep)); }
 .det-pos { margin-left: 20px; font-size: 22px; font-weight: 600; color: var(--muted); }
-.det-actions { margin: 35px 0 0 96px; display: flex; align-items: center; height: 76px; }
+.det-actions { margin: 38px 0 0 96px; display: flex; align-items: center; height: 76px; }
 /* one gap between every button (Android DetailsScreen ActionGap 14 dp): the primary's focus zoom
    grows at most ~8 px into it, the reveal buttons don't zoom (their label slides out instead) */
 .det-actions > * + * { margin-left: 28px; }
