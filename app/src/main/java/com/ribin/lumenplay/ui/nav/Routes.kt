@@ -1,6 +1,8 @@
 package com.ribin.lumenplay.ui.nav
 
 import android.net.Uri
+import androidx.navigation.NavController
+import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.PersonRef
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.Server
@@ -61,13 +63,35 @@ object Routes {
     const val POS_AUTO = -1L
 }
 
-/** The [PersonRef] a person route was opened with (its face isn't in the route). In memory only. */
+/**
+ * The [PersonRef] a person route was opened with (its face isn't in the route). In memory only,
+ * and only the last [MAX] people (a small LRU: a long browsing session doesn't keep every ref).
+ */
 object PersonHandoff {
-    private val refs = java.util.concurrent.ConcurrentHashMap<String, PersonRef>()
+    private const val MAX = 16
+    private val refs = object : LinkedHashMap<String, PersonRef>(MAX, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, PersonRef>?) = size > MAX
+    }
 
-    fun put(ref: PersonRef) { refs[key(Routes.serverKey(ref.server), ref.id)] = ref }
+    fun put(ref: PersonRef) { synchronized(refs) { refs[key(Routes.serverKey(ref.server), ref.id)] = ref } }
 
-    fun get(serverKey: String, id: String): PersonRef? = refs[key(serverKey, id)]
+    fun get(serverKey: String, id: String): PersonRef? = synchronized(refs) { refs[key(serverKey, id)] }
 
     private fun key(serverKey: String, id: String) = "$serverKey|$id"
+}
+
+/**
+ * "More like this" on Details: [title]'s Details. Already in the back stack (A → B → A): back to
+ * that page instead of stacking another copy, so Details → More like this → Details can't grow
+ * without limit on the 2 GB stick (web: screens/details.ts openSimilar).
+ */
+fun NavController.openSimilarDetails(title: MergedTitle) {
+    val keys = title.versions.map { Routes.serverKey(it.server) to it.id }.toSet()
+    val stack = currentBackStack.value
+    val at = stack.indexOfLast { e ->
+        e.destination.route == Routes.DETAILS &&
+            (e.arguments?.getString(Routes.ARG_SERVER).orEmpty() to e.arguments?.getString(Routes.ARG_ID).orEmpty()) in keys
+    }
+    if (at < 0) { navigate(Routes.details(title.primary)); return }
+    repeat(stack.size - 1 - at) { popBackStack() }
 }

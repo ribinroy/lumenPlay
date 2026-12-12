@@ -87,7 +87,8 @@ html:not(.m) .sclear.on { display: flex; }
 html:not(.m) .sfull .skb { left: var(--s-edge-x); right: var(--s-edge-x); width: auto; top: 240px; }
 html:not(.m) .sfull.m-hasq .skb { display: none; }
 html:not(.m) .sfull .srecent { display: flex; align-items: center; white-space: nowrap; width: auto; height: auto; margin: 0; overflow: visible; }
-html:not(.m) .sfull .srecent-label { margin: 0 20px 0 4px; }
+/* the RECENT label exists only in this layout (TV: chips alone; phones: hidden) */
+html:not(.m) .sfull .srecent-label { margin: 0 20px 0 4px; font-size: 20px; font-weight: 700; letter-spacing: 2.4px; color: rgba(var(--c-muted-rgb), .7); }
 html:not(.m) .sfull .srecent-row { width: auto; max-width: 520px; height: 56px; padding: 0 26px 0 20px; border-radius: 28px; background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .10);
   transition: background-color .11s linear, color .11s linear, box-shadow .11s linear, transform .26s var(--spring-press-e); }
 html:not(.m) .sfull .srecent-row + .srecent-row { margin: 0 0 0 12px; }

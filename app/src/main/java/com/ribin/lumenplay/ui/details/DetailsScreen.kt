@@ -1,27 +1,21 @@
 package com.ribin.lumenplay.ui.details
 
-import com.ribin.lumenplay.ui.components.LocalServerMarks
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.MutatePriority
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
-import com.ribin.lumenplay.ui.components.LocalFavorites
-import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
-import com.ribin.lumenplay.ui.delete.DeleteSheets
-import com.ribin.lumenplay.ui.delete.DeleteState
-import com.ribin.lumenplay.ui.delete.rememberDelete
-import com.ribin.lumenplay.ui.identify.FixMatchSheets
-import com.ribin.lumenplay.ui.identify.rememberFixMatch
 import android.os.SystemClock
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.MutatePriority
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,8 +24,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,9 +35,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
@@ -51,22 +45,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import com.ribin.lumenplay.core.prefs.CardArt
-import com.ribin.lumenplay.ui.components.cardHeight
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
-import androidx.compose.foundation.gestures.BringIntoViewSpec
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.foundation.focusGroup
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -77,8 +67,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -88,62 +80,67 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.library.CardStyle
+import com.ribin.lumenplay.core.library.MergedTitle
+import com.ribin.lumenplay.core.library.PersonPageBuilder
+import com.ribin.lumenplay.core.library.PersonRef
 import com.ribin.lumenplay.core.library.inLibrary
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Person
-import com.ribin.lumenplay.core.library.PersonPageBuilder
-import com.ribin.lumenplay.core.library.PersonRef
-import com.ribin.lumenplay.ui.components.SelectKeyState
-import androidx.compose.ui.input.key.onKeyEvent
 import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.prefs.CardArt
 import com.ribin.lumenplay.ui.components.ButtonIcon
+import com.ribin.lumenplay.ui.components.CardMenu
+import com.ribin.lumenplay.ui.components.CardMenuRules
 import com.ribin.lumenplay.ui.components.Dot
 import com.ribin.lumenplay.ui.components.Format
 import com.ribin.lumenplay.ui.components.HeaderLogo
 import com.ribin.lumenplay.ui.components.LocalArtwork
+import com.ribin.lumenplay.ui.components.LocalFavorites
 import com.ribin.lumenplay.ui.components.LocalNavSound
+import com.ribin.lumenplay.ui.components.LocalServerMarks
 import com.ribin.lumenplay.ui.components.LumenButton
+import com.ribin.lumenplay.ui.components.MenuId
+import com.ribin.lumenplay.ui.components.MenuPlace
 import com.ribin.lumenplay.ui.components.NavInput
+import com.ribin.lumenplay.ui.components.Notice
 import com.ribin.lumenplay.ui.components.PosterCard
 import com.ribin.lumenplay.ui.components.ProgressBar
 import com.ribin.lumenplay.ui.components.ReadOnlyHint
+import com.ribin.lumenplay.ui.components.SelectKeyState
 import com.ribin.lumenplay.ui.components.ServerMark
-import com.ribin.lumenplay.ui.components.WatchedBadge
 import com.ribin.lumenplay.ui.components.SkeletonBlock
-import com.ribin.lumenplay.ui.components.SkeletonCircle
 import com.ribin.lumenplay.ui.components.SkeletonCardRow
-
+import com.ribin.lumenplay.ui.components.SkeletonCircle
 import com.ribin.lumenplay.ui.components.SkeletonFade
 import com.ribin.lumenplay.ui.components.SkeletonLine
-import com.ribin.lumenplay.ui.components.cardScale
-import com.ribin.lumenplay.ui.components.skeletonVisible
 import com.ribin.lumenplay.ui.components.TechChip
 import com.ribin.lumenplay.ui.components.TitleOrLogo
 import com.ribin.lumenplay.ui.components.Txt
-import androidx.compose.ui.platform.LocalDensity
 import com.ribin.lumenplay.ui.components.VersionChip
-import com.ribin.lumenplay.ui.nav.Routes
-import com.ribin.lumenplay.ui.components.CardMenu
-import com.ribin.lumenplay.ui.components.CardMenuRules
-import com.ribin.lumenplay.ui.components.MenuId
-import com.ribin.lumenplay.ui.components.MenuPlace
-import com.ribin.lumenplay.ui.components.Notice
+import com.ribin.lumenplay.ui.components.WatchedBadge
+import com.ribin.lumenplay.ui.components.cardHeight
+import com.ribin.lumenplay.ui.components.cardScale
 import com.ribin.lumenplay.ui.components.menuOptions
 import com.ribin.lumenplay.ui.components.rememberNotice
-import com.ribin.lumenplay.core.library.MergedTitle
-import androidx.activity.compose.BackHandler
+import com.ribin.lumenplay.ui.components.requestWhenAttached
+import com.ribin.lumenplay.ui.components.skeletonVisible
+import com.ribin.lumenplay.ui.delete.DeleteSheets
+import com.ribin.lumenplay.ui.delete.rememberDelete
+import com.ribin.lumenplay.ui.identify.FixMatchSheets
+import com.ribin.lumenplay.ui.identify.rememberFixMatch
+import com.ribin.lumenplay.ui.nav.Routes
 import com.ribin.lumenplay.ui.theme.Grid
 import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
-import com.ribin.lumenplay.ui.theme.LumenTokens
 import com.ribin.lumenplay.ui.theme.Motion
-import com.ribin.lumenplay.ui.components.requestWhenAttached
-import kotlinx.coroutines.delay
 import java.util.Locale
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Details (mock/details.png): full-bleed backdrop with left + bottom scrims, source line
@@ -255,6 +252,7 @@ fun DetailsScreen(
         }
 
         val pageScope = rememberCoroutineScope()
+        var topJob by remember { mutableStateOf<Job?>(null) }
         // The page scrolls only when the focused element would be cut off (Compose's TV
         // default pivots every focus move to 30 % of the height, which scrolled the title
         // under the header on open). Rows inside keep the platform default.
@@ -312,7 +310,12 @@ fun DetailsScreen(
             if (ui.playTarget == null && ui.loading) ButtonsSkeleton(Modifier.padding(start = Grid.EdgeX, top = 19.dp))
             // back on the buttons: the page returns to its top (the title in full), not just "far enough"
             else Actions(ui, primaryFocus, play, Modifier.padding(start = Grid.EdgeX, top = 19.dp)
-                .onFocusChanged { if (it.hasFocus && scroll.value > 0) pageScope.launch { scrollToTop(scroll) } }, more = if (moreEntries.isNotEmpty()) ({ moreOpen = true }) else null, moreFocus = moreFocus,
+                .onFocusChanged {
+                    // (focus left the buttons — Down right after reaching them: stop, so the next
+                    // focus's own bring-into-view isn't held off by this scroll's priority)
+                    if (!it.hasFocus) { topJob?.cancel(); topJob = null }
+                    else if (scroll.value > 0 && topJob?.isActive != true) topJob = pageScope.launch { scrollToTop(scroll) }
+                }, more = if (moreEntries.isNotEmpty()) ({ moreOpen = true }) else null, moreFocus = moreFocus,
                 favorite = favs.state(title), onFavorite = { title?.let { t -> favs.toggle(t, favs.state(t) != true) { notice = it } } })
             if (ui.versions.size > 1) Versions(ui, vm, Modifier.padding(start = Grid.EdgeX, top = 20.dp))
             if (ui.episodes.isNotEmpty() || ui.seasonTabs) Episodes(ui, play, onEpisodeLongPress, menuFromKey, menuReturn, vm::selectSeason, Modifier.padding(top = 18.dp))
@@ -490,7 +493,7 @@ private fun CastSkeleton(modifier: Modifier) {
 /**
  * Back to the page's top, at a priority the focus's own bring-into-view (which lands right after,
  * and would stop a plain animateScrollTo short — the title left half under the header) can't
- * interrupt.
+ * interrupt. The caller cancels it once focus leaves the buttons.
  */
 private suspend fun scrollToTop(scroll: ScrollState) {
     scroll.scroll(MutatePriority.PreventUserInput) {
@@ -594,7 +597,7 @@ private fun serverKinds(ui: DetailsUiState): List<ServerKind> {
 @Composable
 private fun TitleBlock(item: MediaItem, versions: List<MediaItem>, modifier: Modifier = Modifier) {
     val (main, sub) = when (item.type) {
-        MediaType.EPISODE -> (item.seriesTitle ?: item.title) to listOfNotNull(Format.episodeCode(item), item.title).joinToString("  ·  ")
+        MediaType.EPISODE -> (item.seriesTitle ?: item.title) to listOfNotNull(Format.episodeCode(item), item.title).joinToString(" · ") // evenly spaced: "S2 · E4 · TITLE" (web)
         else -> {
             val i = item.title.indexOf(": ")
             if (i > 0) item.title.substring(0, i) to item.title.substring(i + 2) else item.title to null
@@ -673,6 +676,7 @@ private fun WatchedOnLine(kinds: List<ServerKind>, modifier: Modifier) {
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun Actions(
     ui: DetailsUiState,
@@ -691,7 +695,13 @@ private fun Actions(
     if (!item.inLibrary) { ReadOnlyHint(Format.NOT_IN_LIBRARY, "On your Plex Watchlist", modifier); return }
     val target = ui.playTarget ?: return
     val resumable = target.resumePositionMs > 0L && !target.played
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    // Left / Right never leave the buttons (Right on the last one jumped to a version chip; web stays)
+    Row(
+        modifier
+            .focusProperties { exit = { d -> if (d == FocusDirection.Left || d == FocusDirection.Right) FocusRequester.Cancel else FocusRequester.Default } }
+            .focusGroup(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         val playLabel = when {
             resumable -> "Resume"
             item.type == MediaType.SERIES && target.type == MediaType.EPISODE -> "Play ${Format.episodeCode(target) ?: ""}".trim()

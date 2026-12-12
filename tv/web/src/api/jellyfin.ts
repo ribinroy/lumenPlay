@@ -154,6 +154,17 @@ export class JellyfinApi implements MediaServerApi {
     return list.filter((i) => i.type === "movie" || i.type === "show");
   }
 
+  /**
+   * The title's first local trailer (GET /Users/{uid}/Items/{id}/LocalTrailers, as Android
+   * JellyfinClient.localTrailers), playable like a movie (type "other"); null = none.
+   */
+  async trailer(item: MediaItem): Promise<MediaItem | null> {
+    const o = await this.get<unknown>(`Users/${this.cfg.userId}/Items/${item.id}/LocalTrailers`, { Fields: FIELDS });
+    const list = (Array.isArray(o) ? o : ((o as Record<string, unknown>).Items ?? [])) as Record<string, unknown>[];
+    const it = list[0] ? parseItem({ ...list[0], Type: "Movie" }, this.cfg) : null;
+    return it ? { ...it, type: "other" } : null;
+  }
+
   /** A show: its first unwatched episode (else the first one). */
   async firstEpisode(show: MediaItem): Promise<MediaItem | null> {
     const eps = await this.episodes(show);

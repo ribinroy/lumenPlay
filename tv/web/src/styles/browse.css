@@ -33,7 +33,13 @@
 /* card corner badges (Marks.WatchedBadge): unwatched count / watched tick, 13 dp */
 .pc-count { position: absolute; left: 12px; top: 12px; height: 26px; padding: 0 7px; border-radius: 7.8px; background: rgba(8, 10, 16, .72); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); display: flex; align-items: center; font-size: 15px; font-weight: 700; color: #fff; }
 .pc-watched { position: absolute; left: 12px; top: 12px; width: 26px; height: 26px; border-radius: 7.8px; background: #0a0c12; border: 1.5px solid #05060a; }
-.pc-watched svg { position: absolute; left: -1.5px; top: -1.5px; width: 26px; height: 26px; fill: none; stroke: var(--accent); stroke-width: 3.1; stroke-linecap: round; stroke-linejoin: round; }
+/* watched on several servers / one of several: the servers' marks under the tick (Android WatchedBadge) */
+.pc-watched.marks { height: 46.8px; }
+.pc-wline { position: absolute; left: 50%; top: 23.5px; width: calc(100% - 9.4px); height: 1px; transform: translateX(-50%); background: rgba(255, 255, 255, .12); }
+.pc-wmarks { position: absolute; left: 0; right: 0; bottom: 2.9px; display: flex; justify-content: center; }
+.pc-wmarks > * + * { margin-left: 3px; }
+.pc-wmark { flex: none; width: 13px; height: 13px; }
+.pc-watched > svg { position: absolute; left: -1.5px; top: -1.5px; width: 26px; height: 26px; fill: none; stroke: var(--accent); stroke-width: 3.1; stroke-linecap: round; stroke-linejoin: round; }
 
 /* picker sheet (OptionSheet) */
 .osheet-layer { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; z-index: 20; }
@@ -81,13 +87,11 @@
 .skey-icon .dot, .srecent-icon .dot { fill: currentColor; stroke: none; }
 .skey-icon + span { margin-left: 12px; }
 
-/* recent searches (RecentRow) */
 /* recent searches (TV): a chip row under the query line, above the keys (Android RecentChip:
    glass at rest, white pill on focus, no zoom: the row clips); scrolls sideways via scrollLeft */
 .srecent { display: flex; width: 492px; height: 48px; margin-bottom: 24px; overflow: hidden; white-space: nowrap; transition: opacity .16s linear; }
 .srecent:empty { display: none; }
 .srecent.dim { opacity: .45; }
-.srecent-label { margin: 28px 0 12px 4px; font-size: 20px; font-weight: 700; letter-spacing: 2.4px; color: rgba(var(--c-muted-rgb), .7); }
 .srecent-row { flex: none; display: flex; align-items: center; max-width: 300px; height: 48px; padding: 0 20px 0 16px; border-radius: 24px; color: rgba(var(--c-text2-rgb), .87); background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .10); transition: background-color .11s linear, color .11s linear, box-shadow .11s linear; }
 .srecent-row + .srecent-row { margin-left: 12px; }
 .srecent-row.focused { background: rgba(255, 255, 255, .95); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0); color: var(--on-light); }
@@ -98,7 +102,7 @@
 .sresults { position: absolute; left: 564px; top: 104px; width: 1356px; height: 976px; overflow: hidden; z-index: 3;
   -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0, #000 28px, #000 896px, rgba(0, 0, 0, .3) 976px), linear-gradient(90deg, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 28px, rgba(0, 0, 0, .35) 52px, #000 72px);
   -webkit-mask-composite: source-in; }
-.sres-inner { position: absolute; left: 0; top: 0; width: 1356px; will-change: transform; transition: transform .42s var(--spring-size-e); }
+.sres-inner { position: absolute; left: 0; top: 0; width: 1356px; will-change: transform; transition: transform var(--spring-row-d) var(--spring-row-e); } /* Android RowStack: springRow */
 .row.srow { width: 1356px; }
 .sskel { position: absolute; left: 0; top: 0; width: 1356px; opacity: 0; transition: opacity .3s linear; }
 .sskel.on { opacity: 1; }

@@ -67,6 +67,7 @@ import com.ribin.lumenplay.ui.components.LocalProfileSwitch
 import com.ribin.lumenplay.ui.components.ProfileSwitch
 import com.ribin.lumenplay.ui.nav.ConsumeDeepLinks
 import com.ribin.lumenplay.ui.nav.Routes
+import com.ribin.lumenplay.ui.nav.openSimilarDetails
 import com.ribin.lumenplay.ui.components.NavTab
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.compose.foundation.layout.navigationBars
@@ -244,10 +245,11 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
             Routes.DETAILS,
             arguments = listOf(navArgument(Routes.ARG_SERVER) { type = NavType.StringType }, navArgument(Routes.ARG_ID) { type = NavType.StringType }),
         ) {
-            // "More like this": a new Details on top (no launchSingleTop: it would reuse this entry)
+            // "More like this": a new Details on top (no launchSingleTop: it would reuse this entry);
+            // a title already in the stack is popped back to instead
             PhoneDetails(viewModel(), onBack = { nav.popBackStack() }, onPlay = play, onOpen = { t ->
                 TitleIndex.put(t)
-                nav.navigate(Routes.details(t.primary))
+                nav.openSimilarDetails(t)
             }, onOpenPerson = { nav.navigate(Routes.person(it)) })
         }
         composable(

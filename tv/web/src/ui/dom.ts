@@ -91,7 +91,7 @@ export function serverMark(kind: "plex" | "jellyfin" | "emby", cls = "mark"): HT
  * main thread first, and the decoded <img> element itself is what gets shown.
  */
 const revealedArt: Record<string, true> = {};
-export function revealArt(box: HTMLElement, src: string): void {
+export function revealArt(box: HTMLElement, src: string, done?: (img: HTMLImageElement | null) => void): void {
   // shown before (this session): it is in the browser's cache, so show it without a second fade
   const again = !!revealedArt[src];
   const img = new Image();
@@ -104,10 +104,13 @@ export function revealArt(box: HTMLElement, src: string): void {
     shown = true;
     revealedArt[src] = true;
     box.appendChild(img);
+    if (done) done(img);
     if (again) { box.classList.add("instant", "in"); return; }
     // two frames: the image is laid out at opacity 0 before the fade starts
     requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add("in")));
   };
   img.onload = () => { if (typeof img.decode === "function") img.decode().then(show, show); else show(); };
+  // [done](null): the art failed (cards: the gradient fallback)
+  if (done) img.onerror = () => { if (!shown) { shown = true; done(null); } };
   img.src = src;
 }

@@ -22,15 +22,15 @@ import { openCardMenu, openMatchMenu, type CardMenu } from "../ui/cardMenu";
 import { canMatchTitle, primeMatchCaps, reloadTitle } from "../identify";
 import { isGone, withoutDeleted } from "../deletePlan";
 import { canDeleteTitle, primeDeleteCaps, seasonItem } from "../mediaDelete";
-import { initialTab, seasonEpisodes, showTabs, tabsFromEpisodes, type SeasonTab } from "../seasonTabs";
+import { initialTab, playTarget as showPlayTarget, seasonEpisodes, showTabs, tabsFromEpisodes, type SeasonTab } from "../seasonTabs";
 import { Focus, showFocused } from "../ui/focus";
 import { holdOk } from "../ui/hold";
 import { scrolledBy } from "../ui/pointer";
 import { contentWidth, horizontal, wheelMove } from "../ui/wheel";
-import { card, runtime, timeLeft, watchedBadge } from "./home";
+import { card, runtime, timeLeft, watchedBadge, watchedKinds } from "./home";
 import { cardLook, spoilerArt, summaryHidden } from "../prefs";
 import { inLibrary, NOT_IN_LIBRARY } from "../library";
-import { playerScreen } from "./player";
+import { playerScreen, START_AUTO } from "./player";
 import { pickVersion, serverChoiceKey, versionTitleKey } from "../policies";
 import { rememberedVersion, rememberVersion } from "../versionChoices";
 import { canFavorite, isFavorite, onFavorites } from "../favoritesStore";
@@ -54,6 +54,10 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
   let item: MediaItem = versions[selected];
   let episodes: MediaItem[] = [];
   let playTarget: MediaItem | null = item.type === "show" ? null : item;
+  /** The page's own data (details, episodes) is still loading: skeleton rows. */
+  let loading = true;
+  /** The selected copy's trailer (loaded after the page; null = none / not yet). */
+  let trailer: MediaItem | null = null;
   let alive = true;
 
   const backdrop = h("div", { class: "det-backdrop" });
@@ -62,9 +66,12 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
   const rowsVeil = h("div", { class: "det-scrim-rows" });
   function veil(y: number): void { rowsVeil.style.opacity = String(Math.min(1, y / 600)); }
   const page = h("div", { class: "det-page" }, column);
+  // scrolled: the page's text fades out under the logo (never runs into it; Android's DstIn fade)
+  const view = h("div", { class: "det-view" }, page);
+  function scrolled(y: number): void { page.classList.toggle("scrolled", y > 0); view.classList.toggle("scrolled", y > 0); veil(y); }
   const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
   const el = h("div", { class: "screen details-screen" }, backdrop, h("div", { class: "det-scrim-left" }), h("div", { class: "det-scrim-bottom" }), rowsVeil,
-    page, headerLogo(), status.el);
+    view, headerLogo(), status.el);
   const focus = new Focus(el, (f) => onFocus(f));
   const handlers = new Map<HTMLElement, () => void>();
   /** Episode cards → their episode (hold OK opens the card menu on them). */
@@ -82,6 +89,8 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
   /** A focused season tab switches the row after this pause (Android SEASON_SWITCH_DELAY_MS). */
   let tabTimer: ReturnType<typeof setTimeout> | null = null;
   let pageY = 0;
+  /** The episodes row has had focus (its own memory decides then; before, Down lands on the current episode). */
+  let epVisited = false;
   if (BROWSER_BUILD) el.addEventListener("scroll", () => { if (el.isConnected) pageY = el.scrollTop; }, { passive: true });
 
   function setBackdrop(it: MediaItem): void {
@@ -90,7 +99,8 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     const img = new Image();
     img.onload = () => {
       if (!alive) return;
-      const layer = h("div", { class: "det-bd", style: `background-image:url("${src}")` });
+      // the entry settles in 230 ms; a version switch cross-fades in 380 ms (Android Backdrop)
+      const layer = h("div", { class: backdrop.children.length ? "det-bd sw" : "det-bd", style: `background-image:url("${src}")` });
       backdrop.appendChild(layer);
       void layer.offsetWidth;
       layer.classList.add("in");
@@ -103,6 +113,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
   /** The page scrolls only as far as needed to show the focused element (never "pivots"). */
   function onFocus(f: HTMLElement): void {
     if (tabTimer) { clearTimeout(tabTimer); tabTimer = null; }
+    if (f.getAttribute("data-row") === "episodes") epVisited = true;
     if (f.getAttribute("data-row") === "seasons" && !(BROWSER_BUILD && isMobile())) {
       const i = Number(f.getAttribute("data-tab"));
       if (i !== tabIndex) tabTimer = setTimeout(() => { tabTimer = null; if (alive && focus.element === f) selectSeason(i); }, SEASON_SWITCH_MS);
@@ -116,7 +127,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     if (top - y < 152) y = Math.max(0, top - 152);
     // back on the buttons: the page returns to its top (the title in full), as on Android
     if (f.getAttribute("data-row") === "actions") y = 0;
-    if (y !== scrollY) { scrollY = y; page.style.transform = `translate3d(0, ${-y}px, 0)`; page.classList.toggle("scrolled", y > 0); veil(y); }
+    if (y !== scrollY) { scrollY = y; page.style.transform = `translate3d(0, ${-y}px, 0)`; scrolled(y); }
     // a carousel row scrolls just enough to show its focused card
     const track = f.parentElement;
     if (track && track.classList.contains("det-track")) {
@@ -145,7 +156,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     const y = scrolledBy(scrollY, dy, column.offsetHeight - 1080);
     if (y === scrollY) return;
     scrollY = y;
-    page.classList.toggle("scrolled", y > 0); veil(y);
+    scrolled(y);
     wheelMove(page, `translate3d(0, ${-y}px, 0)`);
   }
   function offsetIn(p: HTMLElement | null): number {
@@ -165,6 +176,9 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     const kinds = [item.kind].concat(versions.map((v) => v.kind)).filter((k, i, all) => all.indexOf(k) === i);
     text.appendChild(titleBlock(item, [item].concat(versions.filter((v) => v !== item))));
     text.appendChild(meta(item, kinds));
+    // "✓ Watched on Plex · Jellyfin" (one server: "✓ Watched"; Android WatchedOnLine)
+    const on = watchedKinds({ ...item, versions: versions.length > 1 ? versions : undefined });
+    if (on.length) text.appendChild(watchedOnLine(on));
     const ov = summaryHidden(item) ? "" : (item.overview ?? "").trim(); // Display → Hide unwatched episode summaries
     if (ov) {
       const o = h("div", { class: "det-overview", text: ov });
@@ -181,8 +195,11 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     column.appendChild(text);
     column.appendChild(actions());
     if (versions.length > 1) column.appendChild(versionPicker());
+    // still loading: skeletons hold the rows' places (Android EpisodesSkeleton / CastSkeleton)
     if (episodes.length) column.appendChild(episodeRow());
+    else if (loading && (item.type === "show" || item.type === "episode") && inLibrary(item)) column.appendChild(episodesSkeleton());
     if (item.people && item.people.length) column.appendChild(castRow(item.people.slice(0, 16)));
+    else if (loading && !app.demo && inLibrary(item)) column.appendChild(castSkeleton());
     // nothing found (or not loaded yet) → no row at all, no empty header
     if (similar.length) column.appendChild(similarRow());
     focus.remember("seasons", tabIndex); // down from the buttons / up from the episodes: the shown season
@@ -209,6 +226,13 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
       const fromStart = revealButton("Play from start", RESTART_ICON, "start");
       handlers.set(fromStart, () => play(target, 0));
       row.appendChild(fromStart);
+    }
+    // the selected copy's trailer, once its server has named one (Android DetailsScreen Actions)
+    const tr = trailer;
+    if (tr) {
+      const b = button("Trailer", TRAILER_ICON, null, "trailer");
+      handlers.set(b, () => play(tr, 0));
+      row.appendChild(b);
     }
     addFavorite(row);
     addMore(row);
@@ -325,10 +349,20 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
       if (spoilerArt(e, true)) c.classList.add("pc-spoiler"); // Display → Blur unwatched episode images (styles.css)
       const src = artUrl(e.still ?? e.thumb ?? e.backdrop, w * 1.1, hh * 1.1);
       if (src) revealArt(art, src);
-      handlers.set(c, () => play(e, (e.positionMs ?? 0) > 0 && !e.played ? e.positionMs ?? 0 : 0));
+      // an episode tile is an implicit "play": Settings → Resume decides (may ask; Android POS_AUTO)
+      handlers.set(c, () => play(e, (e.positionMs ?? 0) > 0 && !e.played ? START_AUTO : 0));
       epOf.set(c, e);
       track.appendChild(c);
     });
+    // open the row at the episode being looked at / played next (Android: initialFirstVisibleItemIndex),
+    // and Down from the buttons lands on it (Android: the row's focus `enter`)
+    const at = episodes.findIndex((e) => e.key === current.key);
+    if (at > 0 && !(BROWSER_BUILD && isMobile())) {
+      const nx = Math.max(0, Math.min(at * (w + 36), EDGE * 2 + episodes.length * w + 36 * (episodes.length - 1) - 1920));
+      track.setAttribute("data-x", String(nx));
+      track.style.transform = `translate3d(${-nx}px, 0, 0)`;
+    }
+    if (!epVisited && at >= 0) focus.remember("episodes", at);
     const season = current.type === "episode" && current.season != null ? `Season ${current.season}` : episodes[0] && episodes[0].season != null ? `Season ${episodes[0].season}` : null;
     const head: HTMLElement = showTabs(tabs) ? seasonTabsHead()
       : h("div", { class: "det-section", text: ["EPISODES", season ? season.toUpperCase() : null].filter(Boolean).join(" · ") });
@@ -358,6 +392,18 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     const strip = column.querySelector(".season-tabs") as HTMLElement | null;
     const on = column.querySelector(`[data-role="season${i}"]`) as HTMLElement | null;
     if (strip && on && BROWSER_BUILD && isMobile()) strip.scrollLeft = Math.max(0, on.offsetLeft - 16);
+  }
+
+  function episodesSkeleton(): HTMLElement {
+    const hh = Math.round(EPISODE_H * cardScale), w = Math.round(hh * 16 / 9);
+    const track = h("div", { class: "det-track det-skel-track" });
+    for (let i = 0; i < 7; i++) track.appendChild(h("i", { class: "det-skel-card", style: `width:${w}px;height:${hh}px` }));
+    return h("div", { class: "det-episodes det-skel" }, h("i", { class: "det-skel-line", style: "width:220px" }), h("div", { class: "det-track-wrap" }, track));
+  }
+  function castSkeleton(): HTMLElement {
+    const track = h("div", { class: "det-track det-cast-track det-skel-track" });
+    for (let i = 0; i < 10; i++) track.appendChild(h("div", { class: "person" }, h("i", { class: "det-skel-face" }), h("i", { class: "det-skel-line", style: "width:104px;margin:12px auto 0" }), h("i", { class: "det-skel-line", style: "width:76px;margin:8px auto 0;height:10px" })));
+    return h("div", { class: "det-cast det-skel" }, h("i", { class: "det-skel-line", style: "width:180px" }), h("div", { class: "det-track-wrap" }, track));
   }
 
   function castRow(people: Person[]): HTMLElement {
@@ -392,9 +438,21 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     return h("div", { class: "det-similar" }, h("div", { class: "det-section", text: "MORE LIKE THIS" }), h("div", { class: "det-track-wrap" }, track));
   }
 
-  /** A similar title's Details on top of this page; Back returns here with focus on its card. */
+  /**
+   * A similar title's Details on top of this page; Back returns here with focus on its card. A
+   * title already open further down (A → B → A) is popped back to instead, so the stack can't grow
+   * without limit (Android Routes.kt openSimilarDetails).
+   */
   function openSimilar(t: MediaItem): void {
-    app.push(detailsScreen(app, t, cardScale));
+    const keys = [t.key].concat((t.versions || []).map((v) => v.key));
+    const stack = app.stackView();
+    let at = -1;
+    for (let i = stack.length - 1; i >= 0; i--) {
+      const tk = stack[i].titleKeys;
+      if (tk && tk.some((k) => keys.indexOf(k) >= 0)) { at = i; break; }
+    }
+    if (at < 0) { app.push(detailsScreen(app, t, cardScale)); return; }
+    for (let n = stack.length - 1 - at; n > 0; n--) app.pop();
   }
 
   /** Every server that has this title, asked once the rest of the page is in (GETs; failures = none). */
@@ -415,11 +473,13 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     rememberVersion(choiceKey, serverChoiceKey(versions[i]), app.demo);
     const keep = playTarget;
     item = versions[i];
+    trailer = null;
     // the same episode / movie on the other server
     playTarget = item.type === "show" ? (keep && keep.type === "episode" ? keep : null) : item;
     setBackdrop(item);
     render(`v${i}`);
     if (item.type === "show") void loadEpisodes();
+    void loadTrailer();
     app.topChanged(); // theme music: another server's copy
   }
 
@@ -434,14 +494,17 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
           const show = item.type === "show" ? item : { ...item, id: item.seriesId ?? item.id, type: "show" as const };
           const all = await api.episodes(show);
           allEps = all;
-          const season = item.type === "episode" ? item.season : (all.find((e) => !e.played) ?? all[0])?.season;
-          eps = all.filter((e) => e.season === season);
-          if (item.type === "show") playTarget = all.find((e) => !e.played) ?? all[0] ?? null;
+          // the season the page opens on (core SeasonTabs.initial: an episode's own; a show's first
+          // regular season with something left — Specials skipped), and Play's episode in it
+          const t = tabsFromEpisodes(all);
+          const at = initialTab(t, item);
+          eps = at >= 0 ? seasonEpisodes(all, t[at]) : item.type === "episode" ? all.filter((e) => e.season === item.season) : all;
+          if (item.type === "show") playTarget = showPlayTarget(eps);
         }
       }
     } catch { eps = []; }
     if (!alive) return;
-    if (app.demo && item.type === "show") playTarget = eps[0] ?? null;
+    if (app.demo && item.type === "show") playTarget = showPlayTarget(eps);
     if (app.demo) allEps = demoSeasons(item);
     // the seasons as tabs: opened on the season the row starts with (Play's / the episode's own)
     tabs = tabsFromEpisodes(allEps);
@@ -467,6 +530,19 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
       if (item.type !== "show") playTarget = { ...item };
       render(moved && focus.element ? focus.element.getAttribute("data-role") : null);
     } catch { /* the row's data is enough */ }
+  }
+
+  /** The selected copy's trailer from its server (GETs; none / a failure = no button). */
+  async function loadTrailer(): Promise<void> {
+    const it = item;
+    if (app.demo || !inLibrary(it) || (it.type !== "movie" && it.type !== "show")) return;
+    const api = app.apis().find((a) => a.kind === it.kind);
+    if (!api) return;
+    let found: MediaItem | null = null;
+    try { found = await api.trailer(it); } catch { found = null; }
+    if (!alive || item !== it || !found) return;
+    trailer = found;
+    render(focus.element ? focus.element.getAttribute("data-role") : null);
   }
 
   function play(target: MediaItem, positionMs: number): void {
@@ -521,7 +597,11 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
   setBackdrop(item);
   render();
   // "More like this" last, once the page's own data is in: it never slows the page down
-  void Promise.all([loadDetails(), loadEpisodes()]).then(() => { if (alive) return loadSimilarRow(); });
+  void Promise.all([loadDetails(), loadEpisodes()]).then(() => {
+    if (!alive) return;
+    if (loading) { loading = false; if (column.querySelector(".det-skel")) render(focus.element ? focus.element.getAttribute("data-role") : null); }
+    return loadTrailer();
+  }).then(() => { if (alive) return loadSimilarRow(); });
   // may this user change matches? (once per session) — the More button appears when a server says yes
   void primeMatchCaps(app).then(() => {
     if (alive && !column.querySelector('[data-role="more"]') && canMatchTitle(app, merged())) render(focus.element ? focus.element.getAttribute("data-role") : null);
@@ -539,6 +619,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     },
     longPress: (c: HTMLElement) => openMenu(c),
     themeItem: () => item, // Settings → Theme music (src/themeMusic.ts)
+    titleKeys: versions.map((v) => v.key),
     action(a: Action, repeat: boolean) {
       if (menu) return menu.action(a, repeat);
       if (a === "left" || a === "right" || a === "up" || a === "down") { moved = true; focus.move(a); return true; }
@@ -569,6 +650,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
 
 const PLAY_ICON = '<path d="M7 4.5V19.5L20 12Z" fill="currentColor"/>';
 const RESTART_ICON = '<path d="M6.2 6.7A8.5 8.5 0 1 1 3.6 12.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M3.5 4V9H8.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>';
+const TRAILER_ICON = '<rect x="3" y="5" width="18" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M10 9.2V14.8L14.6 12Z" fill="currentColor"/>';
 const MORE_ICON = '<circle cx="5" cy="12" r="2.2" fill="currentColor"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><circle cx="19" cy="12" r="2.2" fill="currentColor"/>';
 const CHECK_ICON = '<path d="M4.5 12.5L9 17L19.5 6.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>';
 
@@ -605,7 +687,7 @@ function episodeCode(item: MediaItem): string {
 /** The title set like the mock's "DUNE / PART TWO": large, letter-spaced, the rest under it. */
 function titleBlock(item: MediaItem, copies: MediaItem[]): HTMLElement {
   let main = item.title, sub: string | null = null;
-  if (item.type === "episode") { main = item.seriesTitle ?? item.title; sub = [episodeCode(item) || null, item.title].filter(Boolean).join("  ·  "); }
+  if (item.type === "episode") { main = item.seriesTitle ?? item.title; sub = [episodeCode(item) || null, item.title].filter(Boolean).join(" · "); }
   else { const i = item.title.indexOf(": "); if (i > 0) { main = item.title.slice(0, i); sub = item.title.slice(i + 2); } }
   const upper = main.toUpperCase();
   const [size, spacing] = upper.length <= 6 ? [100, 26] : upper.length <= 10 ? [84, 12] : upper.length <= 16 ? [68, 4] : [56, 0];
@@ -640,6 +722,20 @@ function meta(item: MediaItem, kinds: MediaItem["kind"][]): HTMLElement {
   return row;
 }
 
+function watchedOnLine(kinds: MediaItem["kind"][]): HTMLElement {
+  const tick = h("span", { class: "det-wtick" });
+  tick.innerHTML = '<svg viewBox="0 0 26 26"><path d="M7 13.5L11.4 17.7L19.2 8.8"/></svg>';
+  const row = h("div", { class: "det-watched" }, tick);
+  if (!serverMarks()) { row.appendChild(h("span", { text: "Watched" })); return row; }
+  row.appendChild(h("span", { text: "Watched on" }));
+  kinds.forEach((k, i) => {
+    if (i > 0) row.appendChild(h("span", { class: "det-wdot", text: "·" }));
+    row.appendChild(serverGlyph(k, "det-wmark"));
+    row.appendChild(h("span", { text: KIND_LABEL[k] }));
+  });
+  return row;
+}
+
 /** Demo: every season's episodes of a show (or of an episode's show) — the season tabs. */
 function demoSeasons(item: MediaItem): MediaItem[] {
   const seriesId = item.type === "show" ? item.id : item.seriesId;
@@ -652,7 +748,8 @@ function demoSeasons(item: MediaItem): MediaItem[] {
   return out;
 }
 
-function demoUsers() {
+/** The demo's signed-in servers (the header's avatars on Details and the person page). */
+export function demoUsers() {
   return [
     { kind: "plex" as const, baseUrl: "", token: "", machineId: "", serverName: "Home Server", userName: "Alex" },
     { kind: "jellyfin" as const, baseUrl: "", token: "", userId: "", serverId: "", serverName: "Media Room", userName: "Alex" },

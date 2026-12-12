@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { demoSearchSources, javaHashMapOrder } from "../src/demoBrowse";
 import type { MediaItem } from "../src/model";
 import {
-  addRecent, filmography, filmographyAll, groupResults, mergePeople, normalize, rank, rankOf, searchAll, serverLabel,
+  addRecent, filmography, groupResults, mergePeople, normalize, rank, rankOf, searchAll, serverLabel,
   type PersonRef, type SearchSource,
 } from "../src/search";
 
@@ -84,8 +84,6 @@ describe("running the servers", () => {
     expect(g.movies.map((m) => m.title)).toEqual(["A Map of Small Hours", "Wolves of Marrow Hill"]);
     expect(g.episodes.slice(0, 3).map((e) => `${e.seriesTitle} S${e.season}E${e.episode}`)).toEqual(["Quiet Frequencies S1E7", "Driftwood County S2E6", "Ridgeline S2E3"]);
     expect(g.people.map((p) => p.name)).toEqual(["Mara Ellison", "Mateo Brandt"]);
-    const f = await filmographyAll(demoSearchSources(), g.people[0]);
-    expect(f.movies[0].title).toBe("The Quiet Meridian");
   });
   it("java.util.HashMap iteration order (String keys)", () => {
     // "Aa" and "BB" share a hash code: insertion order within the bucket

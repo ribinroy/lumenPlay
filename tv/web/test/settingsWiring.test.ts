@@ -3,7 +3,7 @@ import type { MediaItem } from "../src/model";
 import {
   cardLookOf, connectionAllows, connectionPolicy, get, P, preferHevc, resumeMode, setCardLook, spoilerArt, summaryHidden, withPref,
 } from "../src/prefs";
-import { card, detailsContent, rowLandscape, watchedBadge } from "../src/screens/home";
+import { card, detailsContent, rowLandscape, watchedBadge, watchedKinds } from "../src/screens/home";
 import { applyLook } from "../src/screens/settings";
 import type { Settings } from "../src/store";
 
@@ -24,7 +24,11 @@ describe("Display settings on cards and Details", () => {
   });
 
   it("Watched badges: a tick when watched, a count for a show, nothing otherwise; off hides them", () => {
-    expect(watchedBadge(item({ played: true }))!.className).toBe("pc-watched");
+    expect(watchedBadge(item({ played: true }))!.classList.contains("pc-watched")).toBe(true);
+    // with marks shown: the servers it was watched on under the tick (Android WatchedBadge), alphabetical
+    const both = item({ played: true, versions: [item({ played: true }), item({ key: "jellyfin:j:1", kind: "jellyfin", played: true })] });
+    expect(Array.from(watchedBadge(both)!.querySelectorAll(".pc-wmark")).length).toBe(2);
+    expect(watchedKinds(both)).toEqual(["jellyfin", "plex"]);
     expect(watchedBadge(item({ type: "show", unwatched: 120 }))!.textContent).toBe("99+");
     expect(watchedBadge(item())).toBeNull();
     applyLook(base);

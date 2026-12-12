@@ -23,7 +23,7 @@ import { serverMarksVisible } from "../src/serverMarks";
 import { CHECK_TIMEOUT_MS, failed, HOME_CALL_TIMEOUT_MS, isServerOffline, onlineItems, PROBE_EVERY_MS, PROBE_TIMEOUT_MS, reachable, resetOffline } from "../src/serverOffline";
 import { HttpError, NetworkError } from "../src/http";
 import { shelfOrder, shelfSeasonLabels, SHELF_MAX_CARDS } from "../src/episodeShelf";
-import { initialTab, seasonTabs, showTabs } from "../src/seasonTabs";
+import { initialTab, playTarget, seasonTabs, showTabs } from "../src/seasonTabs";
 import { buildSimilar, SIMILAR_LIMIT } from "../src/similar";
 import { FavoritesBook, failureMessage, plexRatingKey, targets } from "../src/favorites";
 import { copyLabel, deleteAccess, deleteMessage, deleteName, deleteReason, deleteSummary, deleteTotal, jellyfinDeleteAccess, mayOfferDelete, planDelete, plexAllowsDeletion, withoutDeleted, type DeleteAccess, type DeleteCopy } from "../src/deletePlan";
@@ -186,6 +186,10 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
       expect(tabs.map((t) => t.label)).toEqual(k.labels);
       expect(initialTab(tabs, item(k.item))).toBe(k.initial);
       expect(showTabs(tabs)).toBe(k.show);
+    });
+    for (const k of c.playTarget) it(`playTarget: ${k.name}`, () => {
+      const t = playTarget(items(k.episodes));
+      expect(t ? t.id : null).toBe(k.expect);
     });
   });
 

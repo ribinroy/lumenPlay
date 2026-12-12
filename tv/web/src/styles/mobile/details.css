@@ -14,6 +14,7 @@ html.m .det-scrim-bottom { width: 100%; height: calc(var(--det-bd-h) + 2px);
   background: linear-gradient(180deg, rgba(var(--c-bg-rgb), .7) 0, rgba(var(--c-bg-rgb), 0) calc(var(--m-top) + 24px), rgba(var(--c-bg-rgb), 0) 45%, rgba(var(--c-bg-rgb), .78) 80%, var(--c-bg) 100%); }
 
 /* ── the column ── */
+html.m .det-view { position: relative; width: auto; height: auto; overflow: visible; -webkit-mask-image: none; mask-image: none; }
 html.m .det-page { position: relative; width: auto; transform: none !important; transition: none; }
 html.m .det-column { padding: calc(var(--det-bd-h) - 72px) 0 calc(var(--m-safe-b) + 32px); }
 html.m .det-text { margin: 0 var(--m-gutter); max-width: 720px; }

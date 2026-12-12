@@ -248,12 +248,15 @@ export function gridSub(i: MediaItem, sort: BrowseSort, now = Date.now()): strin
 
 export interface GridSpec { cols: number; cellW: number; cellH: number; gapX: number; gapY: number; pitch: number; anchor: number }
 
-/** Posters 101 × 152 dp at card size L, as many columns as fit with ≥ 20 dp gutters. */
-export function gridSpec(scale: number): GridSpec {
-  const w = 101 * scale, hh = 152 * scale;
+/**
+ * Posters 101 × 152 dp at card size L (Display → Card artwork = Landscape: thumbs 190 × 107, 18 dp
+ * row gap), as many columns as fit with ≥ 20 dp gutters.
+ */
+export function gridSpec(scale: number, landscape = false): GridSpec {
+  const w = (landscape ? 190 : 101) * scale, hh = (landscape ? 107 : 152) * scale;
   const avail = 960 - 48 * 2;
   const cols = Math.max(2, Math.floor((avail + 20) / (w + 20)));
-  const gapY = Math.max(16, 16 - 9 + hh * 0.05);
+  const gapY = Math.max(landscape ? 18 : 16, 16 - 9 + hh * 0.05);
   return { cols, cellW: w, cellH: hh, gapX: (avail - w * cols) / (cols - 1), gapY, pitch: hh + gapY, anchor: 16 + hh * 0.05 };
 }
 

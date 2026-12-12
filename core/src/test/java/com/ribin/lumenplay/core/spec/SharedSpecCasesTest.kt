@@ -247,6 +247,9 @@ class SharedSpecCasesTest {
             check(fail, "initial/$n", k["initial"], JsonPrimitive(SeasonTabs.initial(tabs, item(k.o("item")))))
             check(fail, "show/$n", k["show"], JsonPrimitive(SeasonTabs.show(tabs)))
         }
+        c.list("playTarget").forEach { k ->
+            check(fail, "playTarget/${k.s("name")}", k["expect"], SeasonTabs.playTarget(items(k.a("episodes")))?.let { JsonPrimitive(it.id) } ?: JsonNull)
+        }
     }
 
     @Test fun serverOffline() = topic("server-offline") { c, fail ->

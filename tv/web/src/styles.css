@@ -292,7 +292,7 @@ html.lite .home-bd-layer.out { transition-duration: .16s; }
 .rows-area { position: absolute; left: 0; top: 336px; width: 1920px; height: 744px; overflow: hidden; z-index: 3;
   -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0, #000 40px, #000 664px, rgba(0, 0, 0, .3) 744px), linear-gradient(90deg, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 28px, rgba(0, 0, 0, .35) 52px, #000 72px);
   -webkit-mask-composite: source-in; }
-.rows-inner { position: absolute; left: 0; top: 0; width: 1920px; will-change: transform; transition: transform .42s var(--spring-size-e); }
+.rows-inner { position: absolute; left: 0; top: 0; width: 1920px; will-change: transform; transition: transform var(--spring-row-d) var(--spring-row-e); } /* Android RowStack: springRow */
 .row { position: absolute; left: 0; width: 1920px; }
 .row-head { position: absolute; left: var(--s-edge-x); top: 0; display: flex; align-items: flex-end; white-space: nowrap; }
 .row-head b { font-size: 25px; font-weight: 700; letter-spacing: .4px; color: rgba(var(--c-text2-rgb), .5); transition: color var(--d-dim) linear; }
@@ -313,6 +313,15 @@ html.lite .home-bd-layer.out { transition-duration: .16s; }
 @keyframes card-in { from { opacity: 0; transform: translateY(var(--card-enter-rise)); } }
 .pc-art { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: var(--r-card); background-size: cover; background-position: center; opacity: 0; transform: scale(1.08); transition: opacity var(--d-reveal) var(--ease-out), transform var(--d-reveal) var(--ease-out); }
 .pc-art.in { opacity: 1; transform: none; }
+/* the art is on its way: a soft shimmer over the card's base (Android SkeletonBlock); none / failed:
+   a gradient (Android FallbackArt); a row card adopting its art's real shape settles with the size spring */
+.pcard { transition: transform .26s var(--spring-focus-e), width var(--spring-size-d) var(--spring-size-e); }
+.pcard.pc-loading::before { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: var(--r-card);
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, .06) 50%, rgba(255, 255, 255, 0) 70%) var(--c-card-base);
+  background-size: 300% 100%; animation: pc-shimmer 1.4s linear infinite; }
+@keyframes pc-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.pcard.pc-fallback .pc-art { opacity: 1; transform: none; background: linear-gradient(135deg, var(--c-card-placeholder), rgba(var(--c-card-placeholder-rgb), .45), var(--c-card-base)); }
+html.lite .pcard.pc-loading::before { animation: none; }
 .pc-scrim { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: var(--r-card); background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 52%, var(--c-scrim-end) 100%); }
 .pc-new { position: absolute; left: var(--card-inset); top: var(--card-inset); height: 26px; padding: 0 8px; border-radius: var(--r-badge); background: var(--accent); color: var(--on-light); font-size: 13px; font-weight: 800; letter-spacing: 1px; display: flex; align-items: center; }
 /* Settings → Display → Blur unwatched episode images: the still of an unseen episode, blurred past recognition */
@@ -340,11 +349,15 @@ html.lite .amb-layer { will-change: auto; }
 /* ════ Details (details/DetailsScreen.kt) ════ */
 .details-screen { background: var(--bg); }
 .det-backdrop { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
-.det-bd { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background-size: cover; background-position: center; opacity: 0; transform: scale(1.04); transition: opacity .23s var(--ease-out), transform .38s var(--ease-out); }
+.det-bd { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background-size: cover; background-position: center; opacity: 0; transform: scale(1.04); transition: opacity .23s var(--ease-out), transform .23s var(--ease-out); } /* Android: one 230 ms entry */
+.det-bd.sw { transition-duration: .38s; }
 .det-bd.in { opacity: 1; transform: none; }
 .det-scrim-left { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: linear-gradient(90deg, rgba(var(--c-bg-rgb), .97) 0, rgba(var(--c-bg-rgb), .88) 32%, rgba(var(--c-bg-rgb), .4) 56%, rgba(var(--c-bg-rgb), 0) 74%); }
 .det-scrim-rows { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; opacity: 0; pointer-events: none; background: linear-gradient(180deg, rgba(var(--c-bg-rgb), .72) 0, rgba(var(--c-bg-rgb), .85) 35%, rgba(var(--c-bg-rgb), .95) 100%); }
 .det-scrim-bottom { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: linear-gradient(180deg, rgba(var(--c-bg-rgb), .55) 0, rgba(var(--c-bg-rgb), 0) 22%, rgba(var(--c-bg-rgb), 0) 50%, rgba(var(--c-bg-rgb), .92) 82%, var(--c-bg) 100%); }
+/* the page's window: scrolled, its top fades out (104 → 152 px) under the logo, as on Android */
+.det-view { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; }
+.det-view.scrolled { -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 104px, #000 152px); mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 104px, #000 152px); }
 .det-page { position: absolute; left: 0; top: 0; width: 1920px; transition: transform .3s var(--spring-row-e); animation: det-in .26s var(--ease-out) .04s backwards; }
 @keyframes det-in { from { opacity: .4; transform: translateY(32px); } } /* never invisible (Android: 0.4 + 0.6 × textIn) */
 .det-column { padding: 132px 0 48px; }
@@ -360,17 +373,28 @@ html.lite .amb-layer { will-change: auto; }
 .det-meta .dot { padding: 0 12px; color: rgba(198, 205, 216, .6); }
 .det-chips { display: flex; margin-left: 8px; }
 .det-chips > * { margin-left: 12px; }
-.det-overview { margin-top: 16px; max-width: 900px; font-size: 24px; font-weight: 500; line-height: 37.2px; color: rgba(220, 225, 234, .95); text-shadow: 0 1px 3px rgba(0, 0, 0, .45); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+/* "✓ Watched on Plex · Jellyfin" under the meta line (Android WatchedOnLine: 11 sp, 7 dp under) */
+.det-watched { margin-top: 14px; display: flex; align-items: center; height: 28px; font-size: 22px; font-weight: 600; letter-spacing: .4px; color: var(--muted); white-space: nowrap; text-shadow: 0 1px 3px rgba(0, 0, 0, .45); }
+.det-wtick { flex: none; position: relative; width: 26px; height: 26px; margin-right: 14px; border-radius: 7.8px; background: #0a0c12; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); }
+.det-wtick svg { position: absolute; left: 0; top: 0; width: 26px; height: 26px; fill: none; stroke: var(--accent); stroke-width: 3.1; stroke-linecap: round; stroke-linejoin: round; }
+.det-wdot { margin-left: 12px; }
+.det-wmark { flex: none; width: 20px; height: 20px; margin: 0 8px 0 12px; }
+.det-overview { margin-top: 16px; max-width: 900px; font-size: 24px; font-weight: 500; line-height: 37.2px; color: rgba(214, 220, 230, .86); text-shadow: 0 1px 3px rgba(0, 0, 0, .45); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .det-progress { margin-top: 20px; display: flex; align-items: center; }
 .det-progress .prog { position: relative; width: 360px; height: 8px; border-radius: 4px; overflow: hidden; background: rgba(255, 255, 255, .16); }
 .det-progress .prog i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: linear-gradient(90deg, var(--c-accent-soft), var(--c-accent-deep)); }
 .det-pos { margin-left: 20px; font-size: 22px; font-weight: 600; color: var(--muted); }
-.det-actions { margin: 35px 0 0 96px; display: flex; align-items: center; height: 76px; }
+.det-actions { margin: 38px 0 0 96px; display: flex; align-items: center; height: 76px; }
 /* one gap between every button (Android DetailsScreen ActionGap 14 dp): the primary's focus zoom
    grows at most ~8 px into it, the reveal buttons don't zoom (their label slides out instead) */
 .det-actions > * + * { margin-left: 28px; }
 .det-actions > [data-role="play"].focused, .det-actions > [data-role="trailer"].focused { transform: scale(1.024); }
 .det-actions > .lumen-btn.reveal.focused { transform: none; }
+/* loading: the episodes / cast rows' skeletons (Android SkeletonCardRow / CastSkeleton) */
+.det-skel .det-skel-line { display: block; height: 14px; margin-left: 96px; border-radius: 7px; background: rgba(255, 255, 255, .08); }
+.det-skel-track .det-skel-line { margin-left: 0; }
+.det-skel-card { flex: none; display: block; border-radius: var(--r-card); background: rgba(255, 255, 255, .06); }
+.det-skel-face { display: block; width: 128px; height: 128px; margin: 0 auto; border-radius: 50%; background: rgba(255, 255, 255, .06); }
 .det-skel-btn { width: 236px; height: 76px; border-radius: 20px; background: rgba(255, 255, 255, .06); }
 .lumen-btn.with-icon .btn-icon { width: 26px; height: 26px; margin-right: 16px; }
 /* Details' ♡ and ⋯: square, icon only (Android LumenButton iconOnly, 38 dp) */

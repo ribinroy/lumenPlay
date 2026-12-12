@@ -99,6 +99,8 @@ describe("LibraryPager (k-way merge of server-sorted pages)", () => {
 describe("grid (BrowseScreen)", () => {
   it("columns per card size, as on Android", () => {
     expect(gridSpec(1).cols).toBe(7);
+    expect(gridSpec(1, true).cols).toBe(4); // Display → Card artwork = Landscape: 190 × 107 thumbs (Android)
+    expect(gridSpec(1, true).cellH).toBe(107);
     expect(gridSpec(1.2).cols).toBe(6);
     expect(gridSpec(1.2).gapX).toBeCloseTo(27.36, 2);
     expect(gridSpec(1.2).anchor).toBeCloseTo(25.12, 2);
