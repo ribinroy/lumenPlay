@@ -1095,7 +1095,7 @@
             "type": "bool",
             "default": true,
             "label": "Backdrops",
-            "summary": "Show background art on Details.",
+            "summary": "Show background art on Home and Details.",
             "section": "display",
             "group": "Artwork",
             "order": 2

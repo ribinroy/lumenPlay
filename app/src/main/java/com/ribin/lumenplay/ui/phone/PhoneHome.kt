@@ -18,6 +18,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -78,6 +80,8 @@ import com.ribin.lumenplay.ui.components.NavTab
 import com.ribin.lumenplay.ui.components.ProgressBar
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.components.dominantColor
+import com.ribin.lumenplay.ui.home.BACKDROP_W
+import com.ribin.lumenplay.ui.home.HomeBackdrop
 import com.ribin.lumenplay.ui.home.HomeViewModel
 import com.ribin.lumenplay.ui.settings.Avatar
 import com.ribin.lumenplay.ui.theme.LumenColors
@@ -103,6 +107,7 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
     val selected: MergedTitle? = all.firstOrNull { it.key == selRow }?.items?.firstOrNull { it.key == selKey }
         ?: all.firstOrNull()?.items?.firstOrNull()
     var tint by remember { mutableStateOf(LumenColors.DefaultAmbient) }
+    val selectedNow by rememberUpdatedState(selected)
     // long-press on a card: the TV card menu as a sheet
     val menu = rememberPhoneCardMenu()
     val follow: (String, String) -> Unit = { r, k -> selRow = r; selKey = k }
@@ -114,6 +119,8 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
         CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
             Box(Modifier.fillMaxSize().backdropSource(page)) {
                 PhoneAmbient(tint, Modifier.backdropSource(amb))
+                // the selected title's fanart behind the header + details block (TV HomeBackdrop)
+                HomeBackdrop({ selectedNow }, Modifier.align(Alignment.TopEnd).widthIn(max = BACKDROP_W).fillMaxWidth().aspectRatio(16f / 9f))
                 Column(Modifier.fillMaxSize()) {
                     Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(TOP_BAR_H))
                     // the details block (TV DetailsBlock): fixed height, follows the selection

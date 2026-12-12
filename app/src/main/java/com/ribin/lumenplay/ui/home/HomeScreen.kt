@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
@@ -412,6 +413,9 @@ fun HomeScreen(
             .focusGroup(),
     ) {
         Deferred { AmbientGlow(ambient, Modifier.fillMaxSize()) }
+        // the focused title's fanart, top right behind the details block (HomeBackdrop.kt);
+        // reads the focus inside its own flow: a focus move doesn't recompose Home
+        HomeBackdrop({ focusedTitle }, Modifier.align(Alignment.TopEnd).size(BACKDROP_W, BACKDROP_H))
 
         HeaderLogo()
         Box(Modifier.fillMaxWidth().onFocusChanged { headerHasFocus = it.hasFocus }) {
