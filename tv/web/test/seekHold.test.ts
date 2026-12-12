@@ -3,7 +3,7 @@ import { App } from "../src/app";
 import { demoPlayable } from "../src/demo";
 import { HOLD_STEP_MS, RAMP_AFTER_MS, SeekHold } from "../src/policies";
 import { playerScreen } from "../src/screens/player";
-import { KeyRepeat } from "../src/ui/keyRepeat";
+import { KeyRepeat, holdable } from "../src/ui/keyRepeat";
 
 // core SeekHold / SeekRamp (SeekRampTest.kt SeekHoldTest): one step per press, a hold ramps after 3 s
 const film = 2 * 3_600_000;
@@ -151,5 +151,22 @@ describe("Player seek keys (demo)", () => {
     const step = 10_000; // Settings → Playback default forward step
     expect(time() - first).toBe(9 * step);
     app.pop();
+  });
+});
+
+describe("which keys may be inferred as held (webOS sends no key-up for Back)", () => {
+  it("arrows, OK, ⏪ / ⏩ hold; Back and the others never do without the TV's own repeat flag", () => {
+    for (const a of ["left", "right", "up", "down", "ok", "ff", "rw"]) expect(holdable(a)).toBe(true);
+    for (const a of ["back", "playpause", "play", "pause", "stop", "next"]) expect(holdable(a)).toBe(false);
+  });
+
+  it("two quick Backs with no key-up between: the raw guess says held, Back ignores it", () => {
+    let t = 0;
+    const r = new KeyRepeat(() => t);
+    expect(r.keyDown(461, false)).toBe(false); // Back #1: hides the OSD
+    t = 400;
+    const guessed = r.keyDown(461, false); // Back #2, no key-up from webOS in between
+    expect(guessed).toBe(true); // the raw guess…
+    expect(holdable("back") ? guessed : false).toBe(false); // …which main.ts drops for Back: it leaves
   });
 });

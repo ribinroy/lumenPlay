@@ -26,7 +26,7 @@ import { migratePrefs } from "./prefs";
 import { pressDown, pressUp } from "./ui/pressDip";
 import { welcomeScreen } from "./screens/onboarding";
 import { holdOk, isOkKey } from "./ui/hold";
-import { keyRepeat } from "./ui/keyRepeat";
+import { holdable, keyRepeat } from "./ui/keyRepeat";
 import { installPointer, pointerKey, setWebPointer } from "./ui/pointer";
 import { enableHighlightGate, highlightHidden, revealHighlight } from "./ui/focus";
 import { installScreensaver } from "./screens/screensaver";
@@ -92,6 +92,7 @@ document.addEventListener("keydown", (e) => {
   // quick separate presses are never repeats (the player seeks one step per press)
   let repeat = keyRepeat.keyDown(e.keyCode, e.repeat);
   if (!a) return;
+  if (!holdable(a)) repeat = e.repeat; // Back & co.: only the TV's own repeat flag (no key-up on webOS)
   e.preventDefault();
   if (!pointerKey(a)) return; // arrows hide the pointer; an Enter doubling a click is dropped
   // browser: the first arrow / OK only shows where the focus is (nothing moves, nothing opens)
