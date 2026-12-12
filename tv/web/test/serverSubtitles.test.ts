@@ -20,7 +20,7 @@ import {
   awaitNewServerSubtitle, codecLabel, loadCues, newServerSubtitle, parseRemoteSubtitles, rankRemoteSubtitles, searchSubtitles,
   serverTrackLabel, ServerSubtitlesError, textUrl,
 } from "../src/serverSubtitles";
-import { rememberChoice } from "../src/savedSubtitles";
+import { rememberChoice, savedChoice } from "../src/savedSubtitles";
 import { parseAss, parseSubtitleText } from "../src/subtitleText";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -250,6 +250,25 @@ describe("the player on the TV (<video>): the file's subtitles from the server",
     expect(t.video.getAttribute("src")).toBe("http://jf:8096/direct");
     expect(log).toEqual(["hls burn=3"]);
     t.app.pop();
+  });
+
+  it("a picture subtitle with conversion off: a notice, nothing applied, nothing remembered (B6)", async () => {
+    localStorage.clear();
+    const subs: ServerSubtitle[] = [{ id: "3", codec: "pgssub", language: "ger" }];
+    const { api, log } = fakeServer("jellyfin", null, jf);
+    const t = mount({ ...jfMovie, media: { subtitles: subs } }, api, (s) => withPref(withPref(s, P.SUB_MODE, "off"), P.TRANSCODE, false) as never);
+    await wait(10);
+    t.video.dispatchEvent(new Event("playing"));
+    t.app.dispatch("ok", false);
+    for (let i = 0; i < 3; i++) t.app.dispatch("right", false); // Play → ⏩ → Audio → Subtitles
+    t.app.dispatch("ok", false); // the sheet, on "Off"
+    t.app.dispatch("down", false);
+    t.app.dispatch("ok", false); // German (PGS): needs the conversion, which is off
+    expect(log).toEqual([]);
+    expect(t.root.querySelector(".p-notice")!.textContent).toContain("off in Settings");
+    expect(savedChoice(jfMovie.key, "src1")).toBeNull();
+    t.app.pop();
+    localStorage.clear(); // (conversion back on for the next tests)
   });
 
   it("Plex from a listing: the stream list is fetched first; a forced subtitle inside the file is burned in", async () => {

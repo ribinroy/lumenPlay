@@ -273,24 +273,29 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     });
   }
 
-  /** Show server subtitle [id]: fetched and drawn by the app, or burned in by a new conversion. */
-  function selectServer(id: string, auto: boolean): void {
+  /**
+   * Show server subtitle [id]: fetched and drawn by the app, or burned in by a new conversion.
+   * False when it couldn't be applied (unknown, or burn-in with conversion off / [auto]): the
+   * caller then mustn't remember it as the user's pick.
+   */
+  function selectServer(id: string, auto: boolean): boolean {
     const s = serverSubs.filter((x) => x.id === id)[0];
-    if (!s) return;
+    if (!s) return false;
     const url = textUrl(api, item, s);
     if (!url) {
-      if (session.burnedSubtitle === id || auto) return; // already in the picture / never convert unasked
-      if (!getBool(prefs, P.TRANSCODE)) { notice.show("This subtitle needs the server's conversion — it's off in Settings → Playback"); return; }
+      if (session.burnedSubtitle === id) return true; // already in the picture
+      if (auto) return false; // never convert unasked
+      if (!getBool(prefs, P.TRANSCODE)) { notice.show("This subtitle needs the server's conversion — it's off in Settings → Playback"); return false; }
       clearOwnSubs();
       session.reopen(realPos(), id);
       paintChips();
-      return;
+      return true;
     }
     clearOwnSubs();
     if (session.burnedSubtitle !== undefined && !auto) session.reopen(realPos(), undefined); // the file again, without the burned one
     srvSel = id;
     const show = (c: Cue[]) => { if (srvSel === id && !destroyed) { cues.set(c); cues.paint(realPos()); paintChips(); } };
-    if (srvCues[id]) { show(srvCues[id]); return; }
+    if (srvCues[id]) { show(srvCues[id]); return true; }
     paintChips();
     loadCues(url, undefined, api && api.subtitleHeaders ? api.subtitleHeaders() : undefined).then((c) => { srvCues[id] = c; show(c); }, () => {
       if (srvSel !== id || destroyed) return;
@@ -299,6 +304,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       paintChips();
       notice.show("Couldn't load these subtitles from the server");
     });
+    return true;
   }
 
   /** No subtitle of the app's own (pipeline tracks off, drawn cues gone). */
@@ -445,9 +451,9 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       .concat(online.map((o) => ({ id: o.id, label: o.label, tag: onlineTag(o), lang: o.lang, selected: extSel === o.id })));
   }
 
-  /** [auto]: the initial pick (Settings), which never starts a new conversion. */
-  function selectText(id: string | null, auto = false): void {
-    if (id !== null && id.indexOf(SERVER_TRACK_PREFIX) === 0) { selectServer(id.slice(SERVER_TRACK_PREFIX.length), auto); return; }
+  /** [auto]: the initial pick (Settings), which never starts a new conversion. False: [id] couldn't be shown. */
+  function selectText(id: string | null, auto = false): boolean {
+    if (id !== null && id.indexOf(SERVER_TRACK_PREFIX) === 0) return selectServer(id.slice(SERVER_TRACK_PREFIX.length), auto);
     if (srvSel !== null) { srvSel = null; cues.set(null); }
     // leaving a burned-in subtitle: the file again (without it), where it is
     if (session.burnedSubtitle !== undefined && !auto) session.reopen(realPos(), undefined);
@@ -455,9 +461,10 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       const o = id ? online.filter((x) => x.id === id)[0] : undefined;
       extSel = o ? o.id : null;
       cues.set(o ? o.cues : null);
-      if (o) { engine.selectTrack("text", null); cues.paint(realPos()); return; }
+      if (o) { engine.selectTrack("text", null); cues.paint(realPos()); return true; }
     }
     engine.selectTrack("text", id);
+    return true;
   }
 
   /**
@@ -476,7 +483,8 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
    * title (restored when it opens again) and reported to the server.
    */
   function choose(id: string | null): void {
-    selectText(id);
+    // not applied (a subtitle that needs the conversion, which is off): nothing changed, nothing remembered
+    if (!selectText(id)) { paintChips(); return; }
     userPicked = true;
     restorePending = false;
     const ids = textTracks().map((t) => t.id);
