@@ -117,8 +117,10 @@ Live reference: `motion-demo.html` (open in Chrome, it loops on its own).
   top title fades in 180 ms. **Hide**: after 4 s idle, fade out 300 ms (`easeIn`), no slide.
 - Scrubber focused: track height 4 → 6 dp, knob 0 → 16 dp (`springPress`); trick-play
   thumbnail fades in 120 ms and **follows the knob with `springRow`** (never clamped jumps).
-- Seek with Left/Right: 10 s per tap; hold = accelerating seek (10 s → 30 s → 60 s steps
-  every 600 ms). The knob moves with `springRow`; the video seeks only on release / 400 ms idle.
+- Seek with Left/Right: one step per press (quick double/triple presses add up, never
+  accelerate); a held key repeats the step 4×/s, and only after **3 s of holding** accelerates
+  (30 s doubling every 1.25 s; core `SeekRamp` / `SeekHold`). Release or the other direction
+  resets it. The knob moves with `springRow`; the video seeks only on release / 400 ms idle.
 - Play/Pause: icon morphs via cross-fade + rotate 90° over 160 ms. A centred translucent
   glyph pulses once (scale 0.9 → 1.15, alpha 0.8 → 0, 450 ms) when toggled with OSD hidden.
 - Track picker sheet (audio / subtitles): slides up 24 dp + fades in 200 ms over a 60 %
