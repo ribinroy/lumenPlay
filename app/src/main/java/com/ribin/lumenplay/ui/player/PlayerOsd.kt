@@ -86,6 +86,25 @@ private const val TRACK_Y = PANEL_TOP + 26f
 private const val TIMES_Y = TRACK_Y + 10f
 private const val CONTROLS_Y = TIMES_Y + 18f
 private val TextMain = LumenTokens.Colors.Button
+
+/**
+ * The player's dark glass: the control panel and every sheet over the video (tracks, sleep,
+ * subtitle search, resume, errors) share it, so they read as one set of controls. The video is
+ * a hardware layer (no real blur): a deep tint + a lit top rim. The web app mirrors these
+ * values (styles.css `--osd-glass`, `.osd-panel`, `.ptrack`).
+ */
+object OsdGlass {
+    val Fill = Brush.verticalGradient(listOf(Color(0xC20B0E15), Color(0xEB06080D)))
+    /** The control panel's rim: lit at the top, gone towards the bottom edge of the screen. */
+    val EdgeRim = Brush.verticalGradient(0f to Color(0x2EFFFFFF), 0.45f to LumenColors.Glass, 0.8f to Color.Transparent)
+    /** A floating sheet's rim: lit at the top, faint (not gone) along the bottom. */
+    val Rim = Brush.verticalGradient(0f to Color(0x2EFFFFFF), 0.45f to LumenColors.Glass, 1f to Color(0x0FFFFFFF))
+    val Shape = RoundedCornerShape(20.dp)
+    /** Behind a sheet: a light dim, so the film stays visible as under the controls. */
+    val Scrim = Color(0x59000000)
+    /** A chip's / a sheet row's pill (Chip: 15 dp). */
+    val PillShape = RoundedCornerShape(15.dp)
+}
 private val TitleShadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 14f)
 
 /**
@@ -163,8 +182,8 @@ fun BoxScope.Osd(f: OsdFrame, shown: () -> Float, rise: () -> Float, slot: Slot?
     val glass = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 0.dp, bottomEnd = 0.dp)
     Box(
         Modifier.offset(x = PANEL_X.dp, y = PANEL_TOP.dp).size(PANEL_W.dp, (540f - PANEL_TOP + 24f).dp).then(bottom)
-            .background(Brush.verticalGradient(listOf(Color(0xC20B0E15), Color(0xEB06080D))), glass)
-            .border(1.dp, Brush.verticalGradient(0f to Color(0x2EFFFFFF), 0.45f to LumenColors.Glass, 0.8f to Color.Transparent), glass),
+            .background(OsdGlass.Fill, glass)
+            .border(1.dp, OsdGlass.EdgeRim, glass),
     )
     Scrubber(f, scrubFocused, bottom)
     Thumbnail(f, scrubFocused, thumbnails, bottom)

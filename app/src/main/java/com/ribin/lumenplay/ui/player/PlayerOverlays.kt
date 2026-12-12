@@ -71,9 +71,9 @@ import com.ribin.lumenplay.ui.theme.Motion
 import java.util.Locale
 import kotlinx.coroutines.delay
 
-/** Shared dark-glass sheet look (LumenTV CardMenu). */
-private val SheetBrush = Brush.verticalGradient(listOf(Color(0xFF1A2130), Color(0xFF11161F)))
-private val SheetShape = RoundedCornerShape(18.dp)
+/** Every sheet over the video wears the control panel's glass ([OsdGlass]). */
+private val SheetBrush = OsdGlass.Fill
+private val SheetShape = OsdGlass.Shape
 
 /** Backdrop + black, shown until the first video frame renders, then faded out (§7 Details → Player). */
 @Composable
@@ -221,7 +221,7 @@ fun BoxScope.NoticeToast(text: String?, id: Int) {
     ) { Txt(text, LumenType.style(11.sp, FontWeight.SemiBold, LumenColors.Text2)) }
 }
 
-/** A row in a sheet (LumenTV MenuRow look): focused → white .92 + near-black text. */
+/** A row in a sheet, styled like the controls' chips: focused → the white pill + near-black bold text. */
 @Composable
 fun SheetRow(
     label: String,
@@ -235,10 +235,10 @@ fun SheetRow(
     val bg by animateFloatAsState(if (focused) 1f else 0f, tween(Motion.T_QUICK), label = "rowBg")
     val scale by animateFloatAsState(if (pressed) 0.97f else 1f, if (pressed) tween(Motion.T_PRESS) else Motion.springPress(), label = "rowP")
     val fg by animateColorAsState(if (focused) LumenColors.OnLight else LumenTokens.Colors.Button, tween(Motion.T_QUICK), label = "rowFg")
-    val shape = RoundedCornerShape(11.dp)
+    val shape = OsdGlass.PillShape
     Row(
-        modifier.fillMaxWidth().height(38.dp).graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(shape).background(Color.White.copy(alpha = 0.92f * bg), shape).padding(horizontal = 12.dp),
+        modifier.fillMaxWidth().height(36.dp).graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(shape).background(Color.White.copy(alpha = bg), shape).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (selected != null) {
@@ -255,8 +255,9 @@ fun SheetRow(
             Canvas(Modifier.size(16.dp)) { drawGlyph(glyph, fg) }
             Spacer(Modifier.width(10.dp))
         }
-        Txt(label, LumenType.style(12.5.sp, FontWeight.SemiBold, fg))
-        if (tag != null) Txt("  $tag", LumenType.style(11.sp, FontWeight.Medium, fg.copy(alpha = fg.alpha * 0.62f)))
+        Txt(label, LumenType.style(12.sp, FontWeight.Bold, fg))
+        // the tag in the chips' muted grey (dark on the white pill)
+        if (tag != null) Txt("  $tag", LumenType.style(11.sp, FontWeight.SemiBold, lerp(Color(0xF2AEB6C4), Color(0xB30A0E16), bg)))
     }
 }
 
@@ -278,11 +279,11 @@ fun BoxScope.TrackPanel(
 ) {
     val p by animateFloatAsState(if (open) 1f else 0f, tween(if (open) 200 else 160, easing = if (open) Motion.EaseOut else Motion.EaseIn), label = "panel")
     if (p <= 0.001f) return
-    Box(Modifier.matchParentSize().graphicsLayer { alpha = p }.background(Color(0x99000000)))
+    Box(Modifier.matchParentSize().graphicsLayer { alpha = p }.background(OsdGlass.Scrim))
     Row(
         Modifier.align(Alignment.BottomCenter).padding(bottom = 56.dp).width(640.dp).height(300.dp)
             .graphicsLayer { alpha = p; translationY = (1f - p) * 24.dp.toPx() }
-            .background(SheetBrush, SheetShape).border(1.dp, LumenColors.Edge, SheetShape)
+            .background(SheetBrush, SheetShape).border(1.dp, OsdGlass.Rim, SheetShape)
             .padding(horizontal = 14.dp, vertical = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -327,7 +328,7 @@ fun BoxScope.ResumePrompt(title: String, resumeMs: Long?, row: Int, pressed: Boo
     Column(
         Modifier.align(Alignment.Center).width(320.dp)
             .graphicsLayer { alpha = p; val s = 0.96f + 0.04f * p; scaleX = s; scaleY = s }
-            .background(SheetBrush, SheetShape).border(1.dp, LumenColors.Edge, SheetShape)
+            .background(SheetBrush, SheetShape).border(1.dp, OsdGlass.Rim, SheetShape)
             .padding(horizontal = 14.dp, vertical = 16.dp),
     ) {
         Txt(title, LumenType.style(15.sp, FontWeight.ExtraBold, Color.White), Modifier.padding(start = 8.dp, bottom = 2.dp))
@@ -347,7 +348,7 @@ fun BoxScope.ErrorCard(message: String?, pressed: Boolean) {
     Column(
         Modifier.align(Alignment.Center).width(360.dp)
             .graphicsLayer { alpha = p; val s = 0.96f + 0.04f * p; scaleX = s; scaleY = s }
-            .background(SheetBrush, SheetShape).border(1.dp, LumenColors.Edge, SheetShape)
+            .background(SheetBrush, SheetShape).border(1.dp, OsdGlass.Rim, SheetShape)
             .padding(horizontal = 14.dp, vertical = 16.dp),
     ) {
         Txt("Can't play this", LumenType.style(15.sp, FontWeight.ExtraBold, Color.White), Modifier.padding(start = 8.dp, bottom = 4.dp))
@@ -395,11 +396,11 @@ fun BoxScope.ReconnectingPill(show: Boolean) {
 fun BoxScope.SleepPanel(open: Boolean, rows: List<String>, selected: Int, row: Int, pressed: Boolean) {
     val p by animateFloatAsState(if (open) 1f else 0f, tween(if (open) 200 else 160, easing = if (open) Motion.EaseOut else Motion.EaseIn), label = "sleepPanel")
     if (p <= 0.001f) return
-    Box(Modifier.matchParentSize().graphicsLayer { alpha = p }.background(Color(0x99000000)))
+    Box(Modifier.matchParentSize().graphicsLayer { alpha = p }.background(OsdGlass.Scrim))
     Column(
         Modifier.align(Alignment.BottomStart).padding(start = 48.dp, bottom = 84.dp).width(260.dp)
             .graphicsLayer { alpha = p; translationY = (1f - p) * 24.dp.toPx() }
-            .background(SheetBrush, SheetShape).border(1.dp, LumenColors.Edge, SheetShape)
+            .background(SheetBrush, SheetShape).border(1.dp, OsdGlass.Rim, SheetShape)
             .padding(horizontal = 14.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -422,11 +423,11 @@ fun BoxScope.SubtitleSearchPanel(state: SubtitleSearchUi?, row: Int, pressed: Bo
     val held = remember { arrayOfNulls<SubtitleSearchUi>(1) }
     if (state != null) held[0] = state
     val s = held[0] ?: return
-    Box(Modifier.matchParentSize().graphicsLayer { alpha = p }.background(Color(0x99000000)))
+    Box(Modifier.matchParentSize().graphicsLayer { alpha = p }.background(OsdGlass.Scrim))
     Column(
         Modifier.align(Alignment.BottomCenter).padding(bottom = 56.dp).width(640.dp).height(300.dp)
             .graphicsLayer { alpha = p; translationY = (1f - p) * 24.dp.toPx() }
-            .background(SheetBrush, SheetShape).border(1.dp, LumenColors.Edge, SheetShape)
+            .background(SheetBrush, SheetShape).border(1.dp, OsdGlass.Rim, SheetShape)
             .padding(horizontal = 14.dp, vertical = 16.dp),
     ) {
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
