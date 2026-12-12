@@ -1,4 +1,5 @@
 /** App shell: shared context + a screen stack (Back pops; Back on the root exits the app). */
+import { setServerMarksSource } from "./serverMarks";
 import type { Identity } from "./api/jellyfin";
 import { BROWSER_OR_TEST } from "./buildTarget";
 import { apiFor, type Api } from "./library";
@@ -7,7 +8,7 @@ import { Store } from "./store";
 import { clear } from "./ui/dom";
 import { Focus, hideHighlight } from "./ui/focus";
 import { focusableAt } from "./ui/pointer";
-import type { MediaItem } from "./model";
+import type { MediaItem, ServerKind } from "./model";
 
 /** tv/web/package.json's "version", injected by vite.config.ts (the release workflow sets it from the tag). */
 declare const __LP_VERSION__: string;
@@ -74,7 +75,13 @@ export class App {
   constructor(private root: HTMLElement, search: string = location.search) {
     this.demo = /[?&]demo\b/.test(search);
     this.identity = { product: "LumenPlay", version: VERSION, deviceName: deviceName(), deviceId: this.store.deviceId() };
+    // per-title server marks only with 2+ servers connected (demo: Plex + Jellyfin; `&servers=jellyfin` previews one)
+    const demoKinds = (new URLSearchParams(search).get("servers") || "plex,jellyfin").split(",") as ServerKind[];
+    setServerMarksSource(() => this.demo ? demoKinds : this.connectedKinds());
   }
+
+  /** The kinds signed in and shown (Settings → Servers → Show in LumenPlay). */
+  connectedKinds(): ServerKind[] { const hidden = this.store.settings().hidden ?? []; return this.store.servers().map((c) => c.kind).filter((k) => hidden.indexOf(k) < 0); }
 
   /** The servers to load from: signed in and shown (Settings → Servers → Show in LumenPlay). */
   apis(): Api[] { const hidden = this.store.settings().hidden ?? []; return this.store.servers().filter((c) => hidden.indexOf(c.kind) < 0).map((c) => apiFor(c, this.identity)); }

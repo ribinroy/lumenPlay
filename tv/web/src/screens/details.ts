@@ -5,6 +5,7 @@
  * "⋯ More": Identify…, Refresh metadata, Unmatch on every server that has it), the version picker when the title is on several servers, the
  * episodes row of a show, and cast & crew. Play opens the player with the chosen version.
  */
+import { serverMarks } from "../serverMarks";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { titleRoute } from "../routes";
@@ -605,7 +606,7 @@ function meta(item: MediaItem, kinds: MediaItem["kind"][]): HTMLElement {
     .filter((x): x is string => !!x);
   const row = h("div", { class: "det-meta" });
   parts.forEach((p, i) => { if (i > 0) row.appendChild(h("span", { class: "dot", text: "·" })); row.appendChild(h("span", { text: p })); });
-  if (kinds.length) {
+  if (kinds.length && serverMarks()) {
     if (parts.length) row.appendChild(h("span", { class: "dot", text: "·" }));
     const marks = h("span", { class: "det-servers" });
     kinds.forEach((k) => { const m = serverGlyph(k, "det-server-mark"); m.setAttribute("aria-label", KIND_LABEL[k]); marks.appendChild(m); });

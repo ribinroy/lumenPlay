@@ -10,6 +10,7 @@
  * <input>) right under the top nav, recent searches as chips under it while it's empty, and the
  * results across the whole width below. The webOS / Tizen packages keep the keyboard layout.
  */
+import { serverMarks } from "../serverMarks";
 import { favoritesActive } from "../favoritesStore";
 import { PlexApi } from "../api/plex";
 import type { App, Screen } from "../app";
@@ -570,7 +571,7 @@ export function searchScreen(app: App): Screen {
     face.appendChild(h("i", { class: "pface-ring" }));
     const role = p.refs.map((r) => r.role).filter(Boolean)[0];
     return h("div", { class: "ptile pc-enter", "data-row": `res-${rowKey}`, style: `animation-delay:${Math.min(i, 6) * 30}ms` },
-      h("div", { class: "pface-wrap" }, face, h("span", { class: "pc-badge single ptile-badge" }, serverGlyph(ref.kind))),
+      h("div", { class: "pface-wrap" }, face, serverMarks() ? h("span", { class: "pc-badge single ptile-badge" }, serverGlyph(ref.kind)) : null),
       h("div", { class: "ptile-name", text: p.name }),
       h("div", { class: "ptile-role", text: role ? role.charAt(0).toUpperCase() + role.slice(1) : "Person" }));
   }

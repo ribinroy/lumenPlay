@@ -5,6 +5,7 @@
  * servers, GETs only). Down on Shows the page slides up one row. OK opens a title's Details;
  * Play plays it. Opened from Details' cast tiles and Search's People row.
  */
+import { serverMarks } from "../serverMarks";
 import type { App, Screen } from "../app";
 import { PlexApi } from "../api/plex";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
@@ -86,6 +87,7 @@ export function personScreen(app: App, start: PersonRef, scale = 1): Screen {
 
   function setMarks(kinds: MediaItem["kind"][]): void {
     marks.textContent = "";
+    if (!serverMarks()) return; // one server: no marks
     kinds.filter((k, i, a) => a.indexOf(k) === i).forEach((k) => marks.appendChild(serverGlyph(k, "col-mark")));
   }
 

@@ -11,6 +11,7 @@
  * A collection card opens the collection; a Watchlist title in no library opens Details
  * (nothing to play).
  */
+import { serverMarks } from "../serverMarks";
 import { favoritesActive, loadFavorites } from "../favoritesStore";
 import { favoriteBadge } from "../ui/favoriteUi";
 import { blurHashPixels, colorsPixels } from "../ambientHints";
@@ -621,6 +622,7 @@ export function hydrateArt(c: HTMLElement): void {
 
 /** Source marks, alphabetical (Emby, Jellyfin, Plex), fanned like a stack when there are several. */
 function sourceBadges(primary: ServerKind, others: ServerKind[]): HTMLElement {
+  if (!serverMarks()) return h("div", { class: "pc-badges" }); // one server: no mark
   const kinds = others.concat(primary).filter((k, i, a) => a.indexOf(k) === i).sort();
   if (kinds.length === 1) return h("div", { class: "pc-badges" }, h("span", { class: "pc-badge single" }, serverGlyph(primary)));
   const wrap = h("div", { class: "pc-badges", style: `width:${(26 + 18.72 * (kinds.length - 1)).toFixed(1)}px` });
@@ -693,7 +695,8 @@ function metaParts(item: MediaItem): string[] {
 }
 
 export function detailsContent(item: MediaItem): HTMLElement {
-  const src = h("div", { class: "hero-source" }, h("span", { class: "src", text: KIND_LABEL[item.kind].toUpperCase() }));
+  // one server: no "JELLYFIN" source label (the line keeps its height: chips only)
+  const src = h("div", { class: "hero-source" }, serverMarks() ? h("span", { class: "src", text: KIND_LABEL[item.kind].toUpperCase() }) : null);
   for (const chip of item.chips ?? []) src.appendChild(h("span", { class: "chip-t", text: chip }));
   const other = (item.alsoOn ?? [])[0];
   if (other) src.appendChild(h("span", { class: "also" }, "also on", serverGlyph(other, "also-mark"), KIND_LABEL[other]));
@@ -714,7 +717,7 @@ export function detailsContent(item: MediaItem): HTMLElement {
     // the title's logo replaces the name once loaded (ui/titleLogo.ts); the name's box keeps the layout
     homeLogo(titleOrLogo(item.versions || [item], cardTitle(item),
       h("div", { class: "hero-head" }, src, h("div", { class: "hero-title", text: cardTitle(item) })),
-      undefined, logoBadge(item))), meta,
+      undefined, serverMarks() ? logoBadge(item) : undefined)), meta,
     overview ? h("div", { class: "hero-text", text: overview }) : null);
 }
 
