@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { LibraryPager, listStream } from "../src/browse";
 import { dedupe, mergeByRelease, mergeContinue, mergeInOrder, mergeRecent, mergeUpNext, ROW_LIMIT } from "../src/library";
 import type { MediaInfo, MediaItem, MediaType, ServerKind } from "../src/model";
-import { finished, pickVersion, plexState, resumable, seekStepMs, startDecision, stopState, versionScore } from "../src/policies";
+import { finished, pickVersion, plexState, resumable, seekStepMs, seekSpeed, sleepExpired, sleepVolume, startDecision, stopState, versionScore } from "../src/policies";
 import type { ResumeMode } from "../src/prefs";
 import { externalIds, jellyfinProviderIds, plexGuidIds } from "../src/providerIds";
 import { mergeTitles, normalizeTitle, sameTitle, titleYearKey } from "../src/titleIdentity";
@@ -32,7 +32,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["delete", "episode-shelf", "favorites", "home-rows", "progress-sync", "provider-ids", "resume", "season-tabs", "seek-ramp", "server-marks", "server-offline", "similar", "title-identity", "title-logo", "title-normalisation", "tracks", "version-ranking"];
+const TOPICS = ["delete", "episode-shelf", "favorites", "home-rows", "progress-sync", "provider-ids", "resume", "season-tabs", "seek-ramp", "server-marks", "server-offline", "similar", "sleep-timer", "title-identity", "title-logo", "title-normalisation", "tracks", "version-ranking"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -191,6 +191,13 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
   describe("seek-ramp", () => {
     const c = load("seek-ramp");
     for (const k of c.step) it(`step ${k.baseMs} held ${k.heldMs} of ${k.durationMs}`, () => expect(seekStepMs(k.baseMs, k.heldMs, k.durationMs)).toBe(k.expect));
+    for (const k of c.speed) it(`speed ${k.baseMs} held ${k.heldMs} of ${k.durationMs}`, () => expect(Math.round(seekSpeed(k.baseMs, k.heldMs, k.durationMs) * 1000)).toBe(k.expectMsPerSec));
+  });
+
+  describe("sleep-timer", () => {
+    const c = load("sleep-timer");
+    for (const k of c.volume) it(`volume ${k.remainingMs}`, () => expect(Math.round(sleepVolume(k.remainingMs) * 1000)).toBe(k.expectPermille));
+    for (const k of c.expired) it(`expired ${k.atEnd} ${k.remainingMs}`, () => expect(sleepExpired(k.atEnd, k.remainingMs)).toBe(k.expect));
   });
 
   describe("server-marks", () => {

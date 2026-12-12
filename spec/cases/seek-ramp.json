@@ -21,5 +21,16 @@
     {"baseMs": 10000, "heldMs": 4900, "durationMs": 600000, "expect": 80000},
     {"baseMs": 10000, "heldMs": 22400, "durationMs": 100000000, "expect": 8330000},
     {"baseMs": 5000, "heldMs": 3200, "durationMs": 7200000, "expect": 30000}
+  ],
+  "speedAbout": "SeekRamp.speed: a held key's continuous scrub speed (the bar glides on Android and web), as media ms per real second (rounded): the user's step per 250 ms before 3 s, then the step curve without the 10 s rounding over 150 ms, capped like the step.",
+  "speed": [
+    {"baseMs": 10000, "heldMs": 0, "durationMs": 7200000, "expectMsPerSec": 40000},
+    {"baseMs": 10000, "heldMs": 2999, "durationMs": 7200000, "expectMsPerSec": 40000},
+    {"baseMs": 10000, "heldMs": 3000, "durationMs": 7200000, "expectMsPerSec": 200000},
+    {"baseMs": 10000, "heldMs": 4250, "durationMs": 7200000, "expectMsPerSec": 400000},
+    {"baseMs": 10000, "heldMs": 11400, "durationMs": 7200000, "expectMsPerSec": 4000000},
+    {"baseMs": 10000, "heldMs": 11400, "durationMs": 1320000, "expectMsPerSec": 2000000},
+    {"baseMs": 10000, "heldMs": 11400, "durationMs": 0, "expectMsPerSec": 4000000},
+    {"baseMs": 60000, "heldMs": 3000, "durationMs": 7200000, "expectMsPerSec": 400000}
   ]
 }
