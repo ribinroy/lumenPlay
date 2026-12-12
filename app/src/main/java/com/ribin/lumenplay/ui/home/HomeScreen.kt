@@ -90,6 +90,7 @@ import com.ribin.lumenplay.ui.components.skeletonVisible
 import com.ribin.lumenplay.ui.components.HeaderLogo
 import com.ribin.lumenplay.ui.components.LocalNavSound
 import com.ribin.lumenplay.ui.components.CardMenuRules
+import com.ribin.lumenplay.ui.nav.Routes
 import com.ribin.lumenplay.ui.components.MenuId
 import com.ribin.lumenplay.ui.components.MenuPlace
 import com.ribin.lumenplay.ui.components.Notice
@@ -341,6 +342,16 @@ fun HomeScreen(
             // sideways into the top nav (short rows especially)
             KeyEvent.KEYCODE_DPAD_LEFT -> indexState(row.key).intValue.coerceAtLeast(0) <= 0
             KeyEvent.KEYCODE_DPAD_RIGHT -> indexState(row.key).intValue.coerceAtLeast(0) >= row.items.lastIndex
+            // the remote's Play: the focused title plays straight away (Settings → Resume applies;
+            // a show its next episode, as the card menu's Play); a collection / a Watchlist title in
+            // no library opens instead (web home.ts does the same)
+            KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                val t = row.items.getOrNull(indexState(row.key).intValue.coerceAtLeast(0))
+                if (t != null && ev.repeatCount == 0 && menuFor == null) {
+                    if (CardMenuRules.onAServer(t.primary)) onPlay(t.primary, Routes.POS_AUTO) else onOpenDetails(t)
+                }
+                true
+            }
             else -> false
         }
     }

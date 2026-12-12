@@ -547,6 +547,8 @@ export function homeScreen(app: App): Screen {
         if (it && f) holdOk.press(() => { if (focus.element === f && !menu) open(it.item); }, () => { openMenu(f); }, repeat);
         return true;
       }
+      // the remote's Play: the focused title plays (Settings → Resume applies; a show its first
+      // unwatched episode); a collection / Watchlist title opens. Android HomeScreen does the same
       if (a === "play" || a === "playpause") {
         const it = f ? items.get(f) : undefined;
         if (it) void play(it.item);
