@@ -841,13 +841,21 @@
         {
             "id": "subs.mode",
             "type": "choice",
-            "default": "smart",
-            "label": "Subtitles",
-            "summary": "Smart turns them on when the audio isn't in your language.",
+            "default": "preferred",
+            "label": "Show subtitles automatically",
+            "summary": "Preferred language: whenever there are subtitles in your language. A subtitle you pick for a title is remembered.",
             "section": "subtitles",
             "group": "When to show",
             "order": 0,
             "values": [
+                {
+                    "id": "preferred",
+                    "label": "Preferred language"
+                },
+                {
+                    "id": "always",
+                    "label": "Always"
+                },
                 {
                     "id": "smart",
                     "label": "Smart"
@@ -859,10 +867,6 @@
                 {
                     "id": "forced",
                     "label": "Forced only"
-                },
-                {
-                    "id": "always",
-                    "label": "Always"
                 },
                 {
                     "id": "off",

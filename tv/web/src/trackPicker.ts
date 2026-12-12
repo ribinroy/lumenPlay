@@ -4,7 +4,10 @@
  * TV's pipeline knows; unknown flags are simply false.
  *  - Audio: "Play default track" → the server's pick (selected, else default). Otherwise the
  *    first preferred language with tracks — the server's pick among them, else the most channels.
- *  - Subtitles per mode: smart / default ("As the file says") / forced / always / off.
+ *  - Subtitles per mode (Settings → Subtitles → "Show subtitles automatically"): preferred (a
+ *    track in a preferred language whenever there is one, full before forced) / always (that,
+ *    else the file's default track, else the first) / smart / default ("As the file says") /
+ *    forced / off. [initialSubtitleTrack] puts a title's saved pick first.
  */
 import { effectiveLangs, normalizeLang } from "./prefs";
 
@@ -25,7 +28,7 @@ export interface SubtitleCandidate {
   isImage?: boolean;
 }
 
-export type SubtitleMode = "smart" | "default" | "forced" | "always" | "off";
+export type SubtitleMode = "preferred" | "always" | "smart" | "default" | "forced" | "off";
 
 /** SubtitleFormat.of(codec).isImage. */
 export function isImageCodec(codec: string | null | undefined): boolean {
@@ -119,10 +122,16 @@ export function pickSubtitleTrack<T extends SubtitleCandidate>(
     }
     return null;
   };
+  const forcedInAny = (ls: string[]): T | null => {
+    for (const l of ls) { const f = tracks.filter((t) => !!t.isForced && matches(t.language, l))[0]; if (f) return f; }
+    return null;
+  };
+  const preferred = () => fullIn(langs) ?? forcedInAny(langs);
   switch (mode) {
     case "off": return null;
     case "forced": return forcedIn(audioLang) ?? tracks.filter((t) => !!t.isForced && t.language == null)[0] ?? null;
-    case "always": return fullIn(langs) ?? forcedIn(audioLang);
+    case "preferred": return preferred();
+    case "always": return preferred() ?? tracks.filter((t) => !!t.isDefault)[0] ?? tracks[0];
     case "default": return tracks.filter((t) => t.isSelected)[0] ?? tracks.filter((t) => t.isDefault)[0] ?? forcedIn(audioLang);
     default: {
       const understood = audioLang !== null && langs.some((l) => normalizeLang(l) === audioLang);

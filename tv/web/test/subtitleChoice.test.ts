@@ -104,9 +104,10 @@ function sheet(app: App, root: HTMLElement): HTMLElement[] {
 }
 
 describe("player: the subtitle picked for a title comes back", () => {
-  it("with nothing saved, Settings decide (Smart: English audio → none)", async () => {
-    const { app, tracks } = await open();
-    expect(tracks.map((t) => t.mode)).toEqual(["disabled", "disabled"]);
+  it("with nothing saved, Settings decide (Preferred language, the TV's English: English)", async () => {
+    const { app, tracks, reports } = await open();
+    expect(tracks.map((t) => t.mode)).toEqual(["showing", "disabled"]);
+    expect(reports[0].SubtitleStreamIndex).toBe(2);
     app.pop();
   });
 
@@ -114,7 +115,7 @@ describe("player: the subtitle picked for a title comes back", () => {
     let p = await open();
     const rows = sheet(p.app, p.root);
     expect(rows.map((r) => r.querySelector(".sr-label")!.textContent)).toEqual(["Off", "English", "Deutsch", "Search online…"]);
-    p.app.dispatch("down", false);
+    // the sheet opens on the track shown (English, picked by Settings): one down is Deutsch
     p.app.dispatch("down", false);
     p.app.dispatch("ok", false); // Deutsch
     expect(p.tracks.map((t) => t.mode)).toEqual(["disabled", "showing"]);

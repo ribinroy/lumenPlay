@@ -100,7 +100,7 @@ export const P = {
   AUDIO_LANGUAGES: { kind: "langs", key: "audio.languages" } as Pref,
   PLAY_DEFAULT_TRACK: bool("audio.play_default_track", true),
 
-  SUB_MODE: choice("subs.mode", "smart", [["smart", "Smart"], ["default", "As the file says"], ["forced", "Forced only"], ["always", "Always"], ["off", "Off"]]),
+  SUB_MODE: choice("subs.mode", "preferred", [["preferred", "Preferred language"], ["always", "Always"], ["smart", "Smart"], ["default", "As the file says"], ["forced", "Forced only"], ["off", "Off"]]),
   SUB_LANGUAGES: { kind: "langs", key: "subs.languages" } as Pref,
   SUB_SIZE: choice("subs.size", "normal", [["tiny", "Tiny"], ["small", "Small"], ["normal", "Normal"], ["large", "Large"], ["huge", "Huge"]]),
   SUB_COLOR: choice("subs.color", "white", [["white", "White"], ["yellow", "Yellow"], ["cyan", "Cyan"], ["green", "Green"], ["grey", "Grey"]]),
@@ -251,7 +251,7 @@ export const CATALOG: Record<string, Item[]> = {
   ],
   subtitles: [
     hd("when", "When to show"),
-    st(P.SUB_MODE, "Subtitles", "Smart turns them on when the audio isn't in your language."),
+    st(P.SUB_MODE, "Show subtitles automatically", "Preferred language: whenever there are subtitles in your language. A subtitle you pick for a title is remembered."),
     st(P.SUB_LANGUAGES, "Preferred subtitle language", "In order of preference. Empty = this TV's language.", (s) => getStr(s, P.SUB_MODE) !== "off"),
     hd("look", "Appearance"),
     st(P.SUB_SIZE, "Size"),

@@ -11,9 +11,12 @@ import com.ribin.lumenplay.core.prefs.SubtitleSettings
  *  - Audio: Jellyfin "Play default audio track regardless of language" → the track the server
  *    would play (Plex: the account's remembered selection, else the file default). Otherwise
  *    the first track in a preferred language (more channels wins a tie), else the default.
- *  - Subtitles per [SubtitleMode]: SMART = on when the audio isn't in a subtitle language
- *    (otherwise only a forced track in the audio language); DEFAULT = the file / server
- *    flags; FORCED_ONLY; ALWAYS = a full track in a preferred language; OFF.
+ *  - Subtitles per [SubtitleMode] (Settings → Subtitles → "Show subtitles automatically"):
+ *    PREFERRED = a track in a preferred language whenever there is one (full before forced);
+ *    ALWAYS = PREFERRED, else the file's default track, else the first; SMART = on when the
+ *    audio isn't in a subtitle language (otherwise only a forced track in the audio language);
+ *    DEFAULT = the file / server flags; FORCED_ONLY; OFF. Within a language a regular track wins
+ *    over SDH and text over image ([initialSubtitle] puts a title's saved pick first).
  */
 object TrackPicker {
 
@@ -57,10 +60,15 @@ object TrackPicker {
             }
             return null
         }
+        fun forcedInAny(languages: List<String>): SubtitleTrack? =
+            languages.firstNotNullOfOrNull { l -> tracks.firstOrNull { it.isForced && Languages.matches(it.language, listOf(l)) } }
+
+        val preferred = { fullIn(langs) ?: forcedInAny(langs) }
         return when (prefs.mode) {
             SubtitleMode.OFF -> null
             SubtitleMode.FORCED_ONLY -> forcedIn(audioLang) ?: tracks.firstOrNull { it.isForced && it.language == null }
-            SubtitleMode.ALWAYS -> fullIn(langs) ?: forcedIn(audioLang)
+            SubtitleMode.PREFERRED -> preferred()
+            SubtitleMode.ALWAYS -> preferred() ?: tracks.firstOrNull { it.isDefault } ?: tracks.first()
             SubtitleMode.SMART -> {
                 val audioUnderstood = audioLang != null && langs.any { Languages.normalize(it) == audioLang }
                 // unknown audio language: assume it's understood (untagged files are usually native)
