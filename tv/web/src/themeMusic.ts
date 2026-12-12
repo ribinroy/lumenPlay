@@ -7,6 +7,7 @@
  *    after [HOME_DWELL_MS] of focus resting there (each move restarts the wait — the debounce).
  *  - The same key (a show and its seasons / episodes, api/themeSongs.ts themeKey) keeps playing,
  *    no restart: card → card of one show, Home → that title's Details.
+ *  - The song's natural end fades out over its last [END_FADE_MS] (never a hard cut).
  *  - Another key fades the current theme out while the new one waits.
  *  - [leave]: the screen went away — fade out after a short grace.
  *  - [stopForPlayback]: the player opens — a quick fade, silent until [unblock].
@@ -32,6 +33,8 @@ export const HOME_DWELL_MS = 1000;
 export const FADE_IN_MS = 1500;
 export const FADE_OUT_MS = 900;
 export const FADE_PLAYBACK_MS = 250;
+export const END_FADE_MS = 3000;
+export const END_POLL_MS = 200;
 export const LEAVE_GRACE_MS = 450;
 export const STEP_MS = 40;
 export const CACHE_SIZE = 200;
@@ -53,6 +56,11 @@ export class ThemeMusic {
   private startTimer: Timer | null = null;
   private fadeTimer: Timer | null = null;
   private leaveTimer: Timer | null = null;
+  private endTimer: Timer | null = null;
+  /** The song's own end is fading it out: a want of the same show doesn't fade it back up. */
+  private ending = false;
+  /** The running fade's target (null: none). */
+  private fadeTarget: number | null = null;
   /** Bumped to drop a pending start / fade-out continuation. */
   private startGen = 0;
   private leaveGen = 0;
@@ -77,13 +85,13 @@ export class ThemeMusic {
     this.cancelLeave();
     if (k === this.key) {
       // same show: keep going (fade back up if a leave had started fading it)
-      if (this.playingKey === k) this.fadeTo(TARGET_VOLUME, FADE_IN_MS / 2);
+      if (this.playingKey === k && !this.ending) this.fadeTo(TARGET_VOLUME, FADE_IN_MS / 2);
       return;
     }
     this.cancelStart();
     this.armed = null;
     this.key = k;
-    if (this.playingKey === k) { this.fadeTo(TARGET_VOLUME, FADE_IN_MS / 2); return; } // back to the one fading out
+    if (this.playingKey === k) { if (!this.ending) this.fadeTo(TARGET_VOLUME, FADE_IN_MS / 2); return; } // back to the one fading out
     if (this.playingKey) this.fadeTo(0, FADE_OUT_MS, () => { if (this.playingKey !== this.key) this.release(); });
     const gen = this.startGen;
     this.startTimer = setTimeout(() => {
@@ -185,6 +193,27 @@ export class ThemeMusic {
       if (p && typeof p.then === "function") p.then(undefined, () => { if (this.playingKey === k && a.getAttribute("src") === url) this.release(); });
     } catch { this.release(); return; }
     this.fadeTo(TARGET_VOLUME, FADE_IN_MS);
+    this.watchEnd(k);
+  }
+
+  /** Fade the song out over its last [END_FADE_MS]; its "ended" event then frees the element. */
+  private watchEnd(k: string): void {
+    if (this.endTimer) clearTimeout(this.endTimer);
+    const poll = () => {
+      this.endTimer = null;
+      const a = this.el;
+      if (this.playingKey !== k || !a) return;
+      const d = a.duration;
+      const left = isFinite(d) && d > 0 ? Math.max(0, (d - a.currentTime) * 1000) : null;
+      if (left !== null && left <= END_FADE_MS) {
+        this.ending = true;
+        // a leave / playback fade owns the volume
+        if (!this.leaveTimer && this.fadeTarget !== 0) this.fadeTo(0, Math.max(STEP_MS, left));
+        return;
+      }
+      this.endTimer = setTimeout(poll, END_POLL_MS);
+    };
+    this.endTimer = setTimeout(poll, END_POLL_MS);
   }
 
   /** The shared element, or null where a page can't set its volume (iOS Safari: it would play at full volume). */
@@ -205,6 +234,9 @@ export class ThemeMusic {
 
   private release(): void {
     this.playingKey = null;
+    this.ending = false;
+    this.fadeTarget = null;
+    if (this.endTimer) { clearTimeout(this.endTimer); this.endTimer = null; }
     if (this.fadeTimer) { clearTimeout(this.fadeTimer); this.fadeTimer = null; }
     const a = this.el;
     if (!a) return;
@@ -241,6 +273,7 @@ export class ThemeMusic {
     if (!this.playingKey || !a) return false;
     if (this.fadeTimer) { clearTimeout(this.fadeTimer); this.fadeTimer = null; }
     const from = a.volume;
+    this.fadeTarget = target;
     const steps = Math.max(1, Math.floor(ms / STEP_MS));
     let i = 0;
     const step = () => {
@@ -251,6 +284,7 @@ export class ThemeMusic {
       if (i < steps) { this.fadeTimer = setTimeout(step, STEP_MS); return; }
       this.fadeTimer = setTimeout(() => {
         this.fadeTimer = null;
+        this.fadeTarget = null;
         a.volume = target;
         if (done) done();
       }, STEP_MS);

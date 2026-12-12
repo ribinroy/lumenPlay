@@ -139,6 +139,7 @@ class SharedSpecCasesTest {
         konst("TARGET_VOLUME", ThemeController.TARGET_VOLUME); konst("SETTLE_MS", ThemeController.SETTLE_MS)
         konst("HOME_DWELL_MS", ThemeController.HOME_DWELL_MS); konst("FADE_IN_MS", ThemeController.FADE_IN_MS)
         konst("FADE_OUT_MS", ThemeController.FADE_OUT_MS); konst("FADE_PLAYBACK_MS", ThemeController.FADE_PLAYBACK_MS)
+        konst("END_FADE_MS", ThemeController.END_FADE_MS); konst("END_POLL_MS", ThemeController.END_POLL_MS)
         konst("LEAVE_GRACE_MS", ThemeController.LEAVE_GRACE_MS); konst("STEP_MS", ThemeController.STEP_MS)
         konst("CACHE_SIZE", ThemeController.CACHE_SIZE)
         c.list("key").forEach { e ->
@@ -159,9 +160,12 @@ class SharedSpecCasesTest {
         val started = mutableListOf<String>()
         var playing = false
         var lookups = 0
+        val lengthMs = sc.l("lengthMs")
+        var startedAt = 0L
         val out = object : ThemeOutput {
             override var volume = 0f
-            override suspend fun start(item: MediaItem, url: String): Boolean { started += url; playing = true; volume = 0f; return true }
+            override val remainingMs: Long? get() = lengthMs?.let { (it - (testScheduler.currentTime - startedAt)).coerceAtLeast(0) }
+            override suspend fun start(item: MediaItem, url: String): Boolean { started += url; playing = true; volume = 0f; startedAt = testScheduler.currentTime; return true }
             override fun release() { playing = false }
         }
         val ctl = ThemeController(backgroundScope, { i -> lookups++; themes.s(i.id) }, out)

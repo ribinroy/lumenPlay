@@ -12,6 +12,8 @@ interface ThemeOutput {
     /** Start [url] (the theme of [item]) at volume 0; false = it could not. */
     suspend fun start(item: MediaItem, url: String): Boolean
     var volume: Float
+    /** Time left until the theme's natural end; null = not known yet (still loading / a stream). */
+    val remainingMs: Long?
     /** Stop and free the player (no-op when nothing plays). */
     fun release()
 }
@@ -24,6 +26,7 @@ interface ThemeOutput {
  *    [HOME_DWELL_MS] (focus must rest there; each move restarts the wait — the debounce).
  *  - The same key (a show and its seasons / episodes, [ThemeSongs.key]) keeps playing, no restart:
  *    card → card of one show, Home → that title's Details.
+ *  - The song's natural end fades out over its last [END_FADE_MS] (never a hard cut).
  *  - Another key fades the current theme out ([FADE_OUT_MS]) while the new one waits.
  *  - [leave]: the page went away — fade out after [LEAVE_GRACE_MS] (the next page may be the same show).
  *  - [stopForPlayback]: the player opens — a quick fade; blocked until [unblock].
@@ -44,6 +47,9 @@ class ThemeController(
     private var startJob: Job? = null
     private var fadeJob: Job? = null
     private var leaveJob: Job? = null
+    private var endJob: Job? = null
+    /** The song's own end is fading it out: a want of the same show doesn't fade it back up. */
+    private var ending = false
     private var blocked = false
     /** A page that wanted its theme while the player was up (retried on [unblock]). */
     private var pending: Pair<MediaItem, Long>? = null
@@ -62,12 +68,12 @@ class ThemeController(
         leaveJob?.cancel()
         if (k == key) {
             // same show: keep going (fade back up if a leave had started fading it)
-            if (playingKey == k) fadeTo(TARGET_VOLUME, FADE_IN_MS / 2)
+            if (playingKey == k && !ending) fadeTo(TARGET_VOLUME, FADE_IN_MS / 2)
             return
         }
         startJob?.cancel()
         key = k
-        if (playingKey == k) { fadeTo(TARGET_VOLUME, FADE_IN_MS / 2); return } // back to the one fading out
+        if (playingKey == k) { if (!ending) fadeTo(TARGET_VOLUME, FADE_IN_MS / 2); return } // back to the one fading out
         if (playingKey != null) fadeTo(0f, FADE_OUT_MS) { if (playingKey != key) releaseOutput() }
         startJob = scope.launch {
             delay(delayMs) // focus rests / the page settles first
@@ -77,6 +83,7 @@ class ThemeController(
             if (!output.start(item, url) || key != k) { output.release(); return@launch }
             playingKey = k
             fadeTo(TARGET_VOLUME, FADE_IN_MS)
+            watchEnd(k)
         }
     }
 
@@ -127,8 +134,27 @@ class ThemeController(
     }
 
     private fun releaseOutput() {
+        endJob?.cancel(); endJob = null
+        ending = false
         if (playingKey != null) output.release()
         playingKey = null
+    }
+
+    /** Fade the song out over its last [END_FADE_MS]; [ended] then frees the output. */
+    private fun watchEnd(k: String) {
+        endJob?.cancel()
+        endJob = scope.launch {
+            while (playingKey == k) {
+                val left = output.remainingMs
+                if (left != null && left <= END_FADE_MS) {
+                    ending = true
+                    leaveJob?.isActive?.let { if (it) return@launch } // a leave / playback fade owns the volume
+                    fadeTo(0f, left.coerceAtLeast(STEP_MS))
+                    return@launch
+                }
+                delay(END_POLL_MS)
+            }
+        }
     }
 
     private suspend fun lookup(k: String, item: MediaItem): String? {
@@ -163,6 +189,8 @@ class ThemeController(
         const val FADE_IN_MS = 1500L
         const val FADE_OUT_MS = 900L
         const val FADE_PLAYBACK_MS = 250L
+        const val END_FADE_MS = 3000L
+        const val END_POLL_MS = 200L
         const val LEAVE_GRACE_MS = 450L
         const val STEP_MS = 40L
         const val CACHE_SIZE = 200

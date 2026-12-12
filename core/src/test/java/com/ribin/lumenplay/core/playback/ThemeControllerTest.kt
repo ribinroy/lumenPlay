@@ -38,6 +38,7 @@ class ThemeControllerTest {
         var releases = 0
         var playing = false
         override var volume = 0f
+        override val remainingMs: Long? = null
         override suspend fun start(item: MediaItem, url: String): Boolean { started += url; playing = true; volume = 0f; return true }
         override fun release() { releases++; playing = false }
     }
