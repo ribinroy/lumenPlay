@@ -7,6 +7,10 @@
 .set-page { position: absolute; left: 0; top: 0; right: 0; bottom: 0; transition: opacity var(--d-dim) var(--ease-out), transform var(--d-dim) var(--ease-out); }
 .set-page.pre { opacity: 0; transition: none; }
 .set-page.out { opacity: 0; transition: opacity var(--d-fast) linear, transform var(--d-fast) linear; }
+/* Lightweight mode (Android Pane): a quick cross-fade only, no slide */
+html.lite .set-page { transform: none !important; transition: opacity .09s linear; }
+html.lite .set-page.out { transition: opacity .07s linear; }
+html.lite .set-page.pre { transition: none; }
 .set-page .set-pane-title { line-height: 54px; }
 .set-page .set-pane-sub { line-height: 32px; }
 .set-viewport { position: absolute; left: 0; right: 0; top: 116px; bottom: 0; overflow: hidden; }
@@ -49,7 +53,7 @@ html.lite .cs-stage { transition: none; }
 .srv-tab-name .dot.wait { background: var(--wait); }
 .srv-tab-name .dot.danger { background: var(--danger); }
 .srv-tab-name .dot.off { background: var(--muted2); }
-.srv-card2 { display: flex; flex-direction: column; height: 808px; }
+.srv-card2 { display: flex; flex-direction: column; height: 880px; } /* Android: a fixed 440 dp box, so the tabs never jump */
 .status-pill.wait { color: var(--wait); background: rgba(var(--c-wait-rgb), .10); }
 .status-pill.wait i { background: var(--wait); }
 .status-pill.danger { color: var(--danger); background: rgba(var(--c-danger-rgb), .10); }
