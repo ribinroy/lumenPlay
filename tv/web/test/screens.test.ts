@@ -71,10 +71,11 @@ describe("Search (demo): on-screen keyboard + results", () => {
     await tick(600);
     expect(Array.prototype.map.call(root.querySelectorAll(".ptile-name"), (n: Element) => n.textContent)).toEqual(["Mara Ellison", "Mateo Brandt"]);
     const tile = root.querySelector(".ptile") as HTMLElement;
-    app.click(tile); // a person → their titles
+    app.click(tile); // a person → their page
     await tick(50);
-    expect(root.querySelector(".srow .row-head span")?.textContent).toBe("with Mara Ellison");
+    expect(root.querySelector(".person-screen .pp-name")?.textContent).toBe("Mara Ellison");
     app.dispatch("back", false); // Back: the results again, on the People row
+    expect(root.querySelector(".person-screen")).toBeNull();
     expect(root.querySelector(".ptile.focused")).not.toBeNull();
     expect(root.querySelector(".srecent-row span")?.textContent).toBe("ma");
   });

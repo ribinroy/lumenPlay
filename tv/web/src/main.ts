@@ -8,6 +8,7 @@ import "./styles/intro.css";
 import "./styles/skip.css";
 import "./styles/shelf.css";
 import "./styles/homerows.css";
+import "./styles/person.css";
 import "./styles/identify.css";
 import "./styles/delete.css";
 import "./styles/browser.css"; // browser build only (stubbed out of the TV builds)

@@ -24,6 +24,7 @@ import type { App, Screen } from "./app";
 import { demoLibrary } from "./demo";
 import { cardScale } from "./screens/home";
 import { collectionScreen } from "./screens/collection";
+import { personScreen } from "./screens/person";
 import { detailsScreen } from "./screens/details";
 import { settingsScreen } from "./screens/settings";
 import { openTab } from "./screens/tabs";
@@ -156,6 +157,14 @@ export function installRouter(app: App, deps: RouterDeps = { history, location }
       case "home": if (app.depth > 1) openTab(app, "home"); return;
       case "movies": case "shows": case "favorites": case "search": openTab(app, r.name); return;
       case "settings": app.push(settingsScreen(app, r.section)); return;
+      case "person": {
+        // the server's person id + the name; the page finds the rest (and the face) itself
+        const s = app.demo ? null : app.store.servers().filter((c) => c.kind === r.kind)[0];
+        const serverId = app.demo ? `demo-${r.kind}` : s ? (s.kind === "plex" ? s.machineId : s.serverId) : null;
+        if (!serverId) return;
+        app.push(personScreen(app, { kind: r.kind, serverId, id: r.id, name: r.person, role: r.role ?? "actor" }, cardScale(app)));
+        return;
+      }
       default: {
         const from = app.top;
         let item: MediaItem | null = null;

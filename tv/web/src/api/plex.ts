@@ -11,6 +11,7 @@ import type { PlayMethod, ReportEvent, StreamOptions } from "./server";
 import { finished, plexState } from "../policies";
 import type { BrowseSort, Library, Page } from "../browse";
 import type { PersonRef, SearchHits } from "../search";
+import type { PersonDetails } from "../person";
 import type { Identity } from "./jellyfin";
 import type { MediaServerApi } from "./server";
 import { idRecord, plexGuidIds } from "../providerIds";
@@ -202,12 +203,28 @@ export class PlexApi implements MediaServerApi {
     }), this.cfg);
   }
 
-  /** A person's titles in their section (actor / director filter), newest first. */
+  /**
+   * A person's titles, newest first: `actor=` / `director=` / `writer=` <tag id> on their
+   * section, or (none: a Details cast entry / the person page) on every movie + show section —
+   * tag ids are library-wide. One section failing doesn't hide the others; all failing throws.
+   */
   async personTitles(ref: PersonRef): Promise<MediaItem[]> {
-    if (!ref.sectionId) return [];
-    const role = ref.role === "director" ? "director" : "actor";
-    return (await this.libraryItems(ref.sectionId, 0, 100, "originallyAvailableAt:desc", { [role]: ref.id })).items;
+    const role = ref.role === "director" || ref.role === "writer" ? ref.role : "actor";
+    const sections = ref.sectionId ? [ref.sectionId]
+      : (await this.libraries()).filter((l) => l.type === "movies" || l.type === "shows").map((l) => l.id);
+    const got = await Promise.all(sections.map((s) =>
+      this.libraryItems(s, 0, 100, "originallyAvailableAt:desc", { [role]: ref.id }).then((p) => p.items, () => null)));
+    if (got.length && got.every((g) => g === null)) throw new Error("personTitles: every section failed");
+    return ([] as MediaItem[]).concat(...got.map((g) => g ?? []));
   }
+
+  /** People named like [name] (the person page's cross-server match): /hubs/search's people. */
+  async findPeople(name: string): Promise<PersonRef[]> {
+    return (await this.search(name, 10)).people;
+  }
+
+  /** Plex servers have no person endpoint (bio, dates): the other servers fill the page. */
+  personDetails(): Promise<PersonDetails | null> { return Promise.resolve(null); }
 
   // ── Home rows: collections, Watchlist matching, Up Next follow-ups (GETs) ──
 
@@ -537,13 +554,19 @@ function plexStreams(part: Record<string, unknown> | undefined): { subtitles?: S
 }
 
 /** Role (cast) + Director tags of a metadata detail answer. */
-function plexPeople(m: Record<string, unknown>, cfg: Pick<PlexConfig, "baseUrl" | "token">): Person[] | undefined {
+function plexPeople(m: Record<string, unknown>, cfg: Pick<PlexConfig, "baseUrl" | "token" | "machineId">): Person[] | undefined {
   const roles = (m.Role ?? []) as Record<string, unknown>[];
   const dirs = (m.Director ?? []) as Record<string, unknown>[];
   if (!roles.length && !dirs.length) return undefined;
   const photo = (t: unknown) => (typeof t !== "string" || !t ? undefined : /^https?:/.test(t) ? t : `${cfg.baseUrl}${t}${t.indexOf("?") >= 0 ? "&" : "?"}X-Plex-Token=${cfg.token}`);
-  return roles.slice(0, 15).map((r) => ({ name: String(r.tag ?? ""), role: (r.role as string | undefined) || undefined, photo: photo(r.thumb) }))
-    .concat(dirs.slice(0, 1).map((d) => ({ name: String(d.tag ?? ""), role: "Director", photo: photo(d.thumb) })))
+  // the library tag id (`actor=<id>` filter); some PMS versions send none
+  const tagId = (t: Record<string, unknown>) => (t.id != null && /^\d+$/.test(String(t.id)) ? String(t.id) : undefined);
+  const who = (t: Record<string, unknown>, job: "actor" | "director"): Person => ({
+    name: String(t.tag ?? ""), role: job === "director" ? "Director" : (t.role as string | undefined) || undefined, photo: photo(t.thumb),
+    id: tagId(t), kind: "plex", serverId: cfg.machineId, job,
+  });
+  return roles.slice(0, 15).map((r) => who(r, "actor"))
+    .concat(dirs.slice(0, 1).map((d) => who(d, "director")))
     .filter((p) => p.name);
 }
 

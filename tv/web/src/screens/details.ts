@@ -33,6 +33,8 @@ import { pickVersion, serverChoiceKey, versionTitleKey } from "../policies";
 import { rememberedVersion, rememberVersion } from "../versionChoices";
 import { canFavorite, isFavorite, onFavorites } from "../favoritesStore";
 import { heartSvg, toggleFromUi } from "../ui/favoriteUi";
+import { personRef } from "../person";
+import { personScreen } from "./person";
 
 const EDGE = 96;
 const EPISODE_H = 160; // 80 dp at card size L
@@ -342,11 +344,15 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
 
   function castRow(people: Person[]): HTMLElement {
     const track = h("div", { class: "det-track det-cast-track", "data-x": "0" });
-    people.forEach((p) => {
+    people.forEach((p, i) => {
       const face = h("div", { class: "face" }, h("span", { text: p.name.charAt(0).toUpperCase() }));
       const src = artUrl(p.photo, 240, 240);
       if (src) { const img = new Image(); img.onload = () => { face.style.backgroundImage = `url("${src}")`; face.classList.add("photo"); }; img.src = src; }
-      track.appendChild(h("div", { class: "person", "data-row": "cast" }, face, h("b", { text: p.name }), p.role ? h("small", { text: p.role }) : null));
+      const tile = h("div", { class: "person", "data-row": "cast", "data-role": `cast${i}` }, face, h("b", { text: p.name }), p.role ? h("small", { text: p.role }) : null);
+      // a person the server gave an id: OK opens their page (Back returns to this tile)
+      const ref = personRef(p, item);
+      if (ref) handlers.set(tile, () => app.push(personScreen(app, ref, cardScale)));
+      track.appendChild(tile);
     });
     return h("div", { class: "det-cast" }, h("div", { class: "det-section", text: "CAST & CREW" }), h("div", { class: "det-track-wrap" }, track));
   }

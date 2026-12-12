@@ -6,6 +6,7 @@
 import { comparator, filterGenre, stableSort, type BrowseSort, type Library, type Page } from "./browse";
 import { demoLibrary, demoWatched } from "./demo";
 import type { MediaItem } from "./model";
+import type { PersonDetails, PersonSource } from "./person";
 import type { PersonRef, SearchHits, SearchSource } from "./search";
 
 /** DemoCatalog's community ratings (the "Rating" sort). */
@@ -92,4 +93,43 @@ export function demoSearchSources(): SearchSource[] {
     },
     owns: (ref: PersonRef) => ref.kind === kind,
   }));
+}
+
+const PLACES = ["Lyon, France", "Cork, Ireland", "Lagos, Nigeria", "Portland, Oregon, USA", "Gothenburg, Sweden", "Pune, India",
+  "Melbourne, Australia", "Hamburg, Germany"];
+const personSlug = (n: string) => n.toLowerCase().replace(/ /g, "-");
+
+/** The demo person's Jellyfin details (Plex servers have none, as for real). Invented people, invented lives. */
+export function demoPersonDetails(name: string): PersonDetails | null {
+  const i = PEOPLE.indexOf(name);
+  if (i < 0) return null;
+  const year = 1958 + ((i * 7) % 36);
+  const pad = (n: number) => (n < 10 ? "0" : "") + n;
+  const place = PLACES[i % PLACES.length];
+  const first = name.split(" ")[0];
+  return {
+    kind: "jellyfin", serverId: "demo-jellyfin", id: personSlug(name), name,
+    birthDate: `${year}-${pad(1 + (i % 12))}-${pad(2 + ((i * 3) % 26))}`,
+    deathDate: i === 13 ? "2021-03-14" : undefined,
+    birthPlace: place,
+    overview: `${name} grew up in ${place.split(",")[0]} and started out on the stage before moving to film. ` +
+      `${first} is known for quiet, precise performances in character-driven dramas and for a long run of ensemble work ` +
+      "with the same small circle of directors, often playing people who say less than they mean.",
+    photo: `demo:person/${personSlug(name)}`,
+    imdb: `nm${9000000 + i * 137}`, tmdb: String(5000000 + i),
+  };
+}
+
+/** The person page's demo servers: people by name, Jellyfin details, titles by cast name. */
+export function demoPersonSources(): PersonSource[] {
+  return demoSearchSources().map((s, n) => {
+    const kind = n === 0 ? "plex" : "jellyfin";
+    return {
+      owns: s.owns,
+      findPeople: (name: string) => Promise.resolve(PEOPLE.filter((p) => p.toLowerCase() === name.trim().toLowerCase())
+        .map((p): PersonRef => ({ kind, serverId: `demo-${kind}`, id: personSlug(p), name: p, photo: `demo:person/${personSlug(p)}`, role: "actor" }))),
+      personDetails: (ref: PersonRef) => new Promise<PersonDetails | null>((r) => setTimeout(() => r(kind === "jellyfin" ? demoPersonDetails(ref.name) : null), 120)),
+      personTitles: (ref: PersonRef) => s.personTitles(ref),
+    };
+  });
 }
