@@ -29,6 +29,8 @@ import { inLibrary, NOT_IN_LIBRARY } from "../library";
 import { playerScreen } from "./player";
 import { pickVersion, serverChoiceKey, versionTitleKey } from "../policies";
 import { rememberedVersion, rememberVersion } from "../versionChoices";
+import { canFavorite, isFavorite, onFavorites } from "../favoritesStore";
+import { heartSvg, toggleFromUi } from "../ui/favoriteUi";
 
 const EDGE = 96;
 const EPISODE_H = 160; // 80 dp at card size L
@@ -167,7 +169,7 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
       return row;
     }
     const target = playTarget;
-    if (!target) { row.appendChild(h("div", { class: "det-skel-btn" })); addMore(row); return row; }
+    if (!target) { row.appendChild(h("div", { class: "det-skel-btn" })); addFavorite(row); addMore(row); return row; }
     const resumable = (target.positionMs ?? 0) > 0 && !target.played;
     const label = resumable ? "Resume" : item.type === "show" && target.type === "episode" ? `Play ${episodeCode(target)}`.trim() : "Play";
     const primary = button(label, PLAY_ICON, resumable ? timeLeft(target) : null, "play");
@@ -178,9 +180,32 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
       handlers.set(fromStart, () => play(target, 0));
       row.appendChild(fromStart);
     }
+    addFavorite(row);
     addMore(row);
     return row;
   }
+
+  // ── ♡ Favorite: movies / shows in the library while favorites are on (favoritesStore.ts) ──
+  function addFavorite(row: HTMLElement): void {
+    const t = merged();
+    if (!canFavorite(app, t)) return;
+    const on = isFavorite(t);
+    const b = button("Favorite", heartSvg(on), null, "favorite");
+    b.classList.add("det-fav");
+    if (on) b.classList.add("on");
+    handlers.set(b, () => { void toggleFromUi(app, t, el); });
+    row.appendChild(b);
+  }
+  // the book changed (this button, a menu, a load): the button follows
+  const offFav = onFavorites(() => {
+    if (!alive) return;
+    const b = column.querySelector('[data-role="favorite"]') as HTMLElement | null;
+    const on = isFavorite(merged());
+    if (!b || b.classList.contains("on") === on) return;
+    b.classList.toggle("on", on);
+    const icon = b.querySelector(".btn-icon");
+    if (icon) icon.innerHTML = heartSvg(on);
+  });
 
   // ── "⋯ More": Identify… · Refresh metadata · Unmatch (movies and shows the user may change) ──
   /** The title with every copy: the match actions run on each server that has it. */
@@ -429,7 +454,8 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
       wheel(dx, dy, target);
       return true;
     },
-    destroy() { alive = false; holdOk.cancel(); status.destroy(); },
+    destroy() { alive = false;
+      offFav(); holdOk.cancel(); status.destroy(); },
   };
   if (BROWSER_OR_TEST) routed.route = titleRoute(title) ?? undefined;
   return routed;

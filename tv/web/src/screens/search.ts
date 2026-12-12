@@ -10,6 +10,7 @@
  * <input>) right under the top nav, recent searches as chips under it while it's empty, and the
  * results across the whole width below. The webOS / Tizen packages keep the keyboard layout.
  */
+import { favoritesActive } from "../favoritesStore";
 import { PlexApi } from "../api/plex";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
@@ -118,7 +119,7 @@ export function searchScreen(app: App): Screen {
   const scale = cardScale(app);
   const sources = sourcesFor(app);
   const ambient = new Ambient(DEFAULT_AMBIENT);
-  const nav = topNav("search");
+  const nav = topNav("search", favoritesActive(app));
   const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
 
   // ── left panel: query line, keyboard, recents ─────────────────────────────────────────
@@ -792,7 +793,7 @@ export function searchScreen(app: App): Screen {
         if (a === "down") { focusKb(full ? "field" : lastKb); return true; }
         if (a === "left" || a === "right") { focus.move(a); return true; }
         if (a === "up") return true;
-        if (a === "ok") { const tab = nav.pills.get(f); if (tab === "search") { if (full) focusField(true); else focusKb(); } else if (tab) { leavingForTab = tab === "movies" || tab === "shows"; openTab(app, tab); } return true; }
+        if (a === "ok") { const tab = nav.pills.get(f); if (tab === "search") { if (full) focusField(true); else focusKb(); } else if (tab) { leavingForTab = tab === "movies" || tab === "shows" || tab === "favorites"; openTab(app, tab); } return true; }
         return a !== "back" ? true : person ? (closePerson(), true) : false;
       }
       const k = keyOf.get(f);

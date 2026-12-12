@@ -73,3 +73,9 @@ html.m-phone.m-landscape .home .details { height: 76px; margin-top: calc(var(--m
 html.m-phone.m-landscape .hero-title { font-size: 24px; line-height: 30px; }
 html.m-phone.m-landscape .hero-text { display: none; }
 html.m-phone.m-landscape .home .row { margin-top: 8px; }
+html.m .pc-tl { left: 7px; top: 7px; }
+html.m .pc-tl > .pc-new, html.m .pc-tl > .pc-watched, html.m .pc-tl > .pc-count { left: auto; top: auto; }
+html.m .pc-tl > .pc-watched { margin-right: -8px; }
+html.m .pc-tl > * + * { margin-left: 4px; }
+html.m .pc-fav { width: 18px; height: 18px; border-radius: 5px; border-width: 1px; }
+html.m .pc-fav svg { left: 2.5px; top: 3px; width: 11px; height: 11px; }

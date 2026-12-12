@@ -127,6 +127,9 @@ export function demoFavorites(kind: ServerKind): MediaItem[] {
   return list.map(demoWatched);
 }
 
+/** `?demo&nofav`: no demo favorites (the empty Favorites grid). */
+export function demoClearFavorites(): void { FAV.plex = []; FAV.jellyfin = []; }
+
 /** The ♡ toggle in demo mode: [item] (one server's copy) added to / removed from its server's favorites. */
 export function demoSetFavorite(item: MediaItem, on: boolean): void {
   const rest = demoFavorites(item.kind).filter((x) => x.key !== item.key);

@@ -23,6 +23,10 @@ let book = FavoritesBook.EMPTY;
 let loadedFor: string | null = null;
 let loading: Promise<void> | null = null;
 const listeners: Array<() => void> = [];
+const serverListeners: Array<(on: boolean) => void> = [];
+
+/** Run [fn] when favorites turn on / off as a whole (a switch, a sign-in, a server shown / hidden). */
+export function onFavoritesActive(fn: (on: boolean) => void): void { serverListeners.push(fn); }
 
 /** The current book (empty until [loadFavorites] answered). */
 export function favoritesBook(): FavoritesBook { return book; }
@@ -70,6 +74,7 @@ export function loadFavorites(app: App, force = false): Promise<void> {
   const servers = favoriteServers(app);
   const sig = servers.join(",");
   if (!force && loadedFor === sig) return loading ?? Promise.resolve();
+  if (loadedFor !== null && (loadedFor === "") !== (sig === "")) for (const fn of serverListeners.slice()) fn(sig !== "");
   loadedFor = sig;
   // servers no longer taking part drop out at once
   publish(book.only(servers));
@@ -115,34 +120,40 @@ async function write(app: App, c: MediaItem, on: boolean): Promise<void> {
  * back. Resolves with the notice to show (null = every server took it).
  */
 export async function toggleFavorite(app: App, item: MediaItem, on: boolean): Promise<string | null> {
+  if (!favoritable(item.type)) return null;
   const servers = favoriteServers(app);
-  const own = await copiesOf(app, item).catch(() => [item]);
-  let copies = own.concat((item.versions ?? []).filter((v) => !own.some((o) => o.key === v.key)));
-  // a removal also clears every favorite entry of the title the lookup didn't find
-  if (!on) for (const v of item.versions ?? [item]) copies = copies.concat(book.entriesFor(v).filter((e) => !copies.some((c) => c.key === e.key)));
-  const plan = targets(copies, servers);
-  const writes = plan.filter((t) => !t.skip).map((t) => t.item);
-  if (!writes.length) {
-    const kinds = plan.filter((t) => t.skip === "no-plex-guid").map((t) => t.item.kind);
-    return failureMessage(kinds);
-  }
-  // what each server had (rollback), then the optimistic change
-  const before: Record<string, MediaItem[]> = {};
-  for (const c of writes) before[serverOf(c)] = book.items.filter((x) => serverOf(x) === serverOf(c));
+  const before = book;
+  // optimistic (Android Favorites.toggle): the card's own copies on participating servers flip
+  // now; a removal clears every entry the book holds for the title
+  const known = (item.versions ?? [item]).filter((c) => servers.indexOf(serverOf(c)) >= 0);
   let b = book;
+  for (const c of known) b = b.set(c, on);
+  if (!on) for (const v of item.versions ?? [item]) for (const e of b.entriesFor(v)) b = b.set(e, false);
+  publish(b);
+  // then the copies on every participating server (a server with "Use favorites" off isn't asked)
+  const scoped = Object.create(app) as App;
+  scoped.apis = () => participatingApis(app);
+  const found = await copiesOf(scoped, item).catch(() => [] as MediaItem[]);
+  let all = (item.versions ?? [item]).concat(found);
+  if (!on) for (const v of item.versions ?? [item]) all = all.concat(before.entriesFor(v));
+  all = all.filter((c) => c.type === item.type);
+  // a Plex copy without a plex:// GUID (legacy agent) can't be on the Watchlist: skipped, no request
+  const writes = targets(all, servers).filter((t) => !t.skip).map((t) => t.item);
+  b = book;
   for (const c of writes) b = b.set(c, on);
   publish(b);
   const results = await Promise.all(writes.map((c) => write(app, c, on).then(() => true, () => false)));
+  // a server that refused: its entry goes back to what it was
   const failed: ServerKind[] = [];
-  let back = book;
+  b = book;
   writes.forEach((c, i) => {
     if (results[i]) return;
     failed.push(c.kind);
-    back = back.withServer(serverOf(c), before[serverOf(c)]);
+    b = b.set(c, before.has(c));
   });
-  publish(back);
+  publish(b);
   return failureMessage(failed);
 }
 
 /** Tests: forget everything. */
-export function resetFavorites(): void { book = FavoritesBook.EMPTY; loadedFor = null; loading = null; listeners.length = 0; }
+export function resetFavorites(): void { book = FavoritesBook.EMPTY; loadedFor = null; loading = null; }

@@ -75,8 +75,8 @@ export function headerStatus(users: ServerConfig[]): HeaderStatus {
 
 // ── top nav ────────────────────────────────────────────────────────────────────────────────
 
-export type NavTab = "home" | "movies" | "shows" | "search" | "settings";
-const NAV: Array<[NavTab, string | null]> = [["home", "Home"], ["movies", "Movies"], ["shows", "Shows"], ["search", null], ["settings", null]];
+export type NavTab = "home" | "movies" | "shows" | "favorites" | "search" | "settings";
+const NAV: Array<[NavTab, string | null]> = [["home", "Home"], ["movies", "Movies"], ["shows", "Shows"], ["favorites", "Favorites"], ["search", null], ["settings", null]];
 
 const SEARCH_ICON = '<circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/><line x1="15.4" y1="15.4" x2="20" y2="20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>';
 function gearIcon(): string {
@@ -94,8 +94,12 @@ function gearIcon(): string {
     '<circle cx="12" cy="12" r="3.1" fill="none" stroke="currentColor" stroke-width="2.1"/>';
 }
 
-/** Top nav (Home · Movies · Shows · search · settings), centred at y = 22 dp. Focus row "nav". */
-export function topNav(active: NavTab): { el: HTMLElement; pills: Map<HTMLElement, NavTab> } {
+/**
+ * Top nav (Home · Movies · Shows · Favorites · search · settings), centred at y = 22 dp. Focus row
+ * "nav". Favorites shows while any signed-in, shown server has "Use favorites" on ([favorites];
+ * [syncNavFavorites] follows a change on every nav in the DOM).
+ */
+export function topNav(active: NavTab, favorites = false): { el: HTMLElement; pills: Map<HTMLElement, NavTab> } {
   const pills = new Map<HTMLElement, NavTab>();
   // a tab switch builds a new nav: its pills take their focus / active look without
   // animating, so the nav doesn't blink; normal transitions return after the first frames
@@ -113,10 +117,22 @@ export function topNav(active: NavTab): { el: HTMLElement; pills: Map<HTMLElemen
       p.appendChild(svg);
     }
     if (tab === active) p.appendChild(h("i", { class: "nav-dot" }));
+    if (tab === "favorites" && !favorites && tab !== active) offPill(p, true);
     pills.set(p, tab);
     el.appendChild(p);
   }
   return { el, pills };
+}
+
+function offPill(p: HTMLElement, off: boolean): void {
+  p.classList.toggle("nav-off", off);
+  if (off) p.setAttribute("data-disabled", ""); else p.removeAttribute("data-disabled");
+}
+
+/** Favorites turned on / off: every nav's Favorites tab shows / hides. */
+export function syncNavFavorites(on: boolean): void {
+  const pills = document.querySelectorAll('.nav-pill[data-tab="favorites"]');
+  for (let i = 0; i < pills.length; i++) offPill(pills[i] as HTMLElement, !on && !pills[i].classList.contains("active"));
 }
 
 // ── ambient glow ───────────────────────────────────────────────────────────────────────────
