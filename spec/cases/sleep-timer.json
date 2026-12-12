@@ -1,0 +1,22 @@
+{
+  "topic": "sleep-timer",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/playback/SleepTimer.kt (volume, expired)",
+  "about": "The sleep timer's end: the volume fades over the last 10 s (eased, t squared; volume x1000 rounded here), then it runs out: a timed option at 0 ms left, 'end of the item' within its last 300 ms. The player then pauses and goes Home.",
+  "volume": [
+    {"remainingMs": null, "expectPermille": 1000},
+    {"remainingMs": 60000, "expectPermille": 1000},
+    {"remainingMs": 10000, "expectPermille": 1000},
+    {"remainingMs": 5000, "expectPermille": 250},
+    {"remainingMs": 1000, "expectPermille": 10},
+    {"remainingMs": 0, "expectPermille": 0}
+  ],
+  "expired": [
+    {"atEnd": false, "remainingMs": null, "expect": false},
+    {"atEnd": false, "remainingMs": 1, "expect": false},
+    {"atEnd": false, "remainingMs": 0, "expect": true},
+    {"atEnd": true, "remainingMs": 301, "expect": false},
+    {"atEnd": true, "remainingMs": 300, "expect": true},
+    {"atEnd": true, "remainingMs": 1500, "expect": false},
+    {"atEnd": true, "remainingMs": null, "expect": false}
+  ]
+}

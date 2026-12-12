@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { MediaServerApi } from "../src/api/server";
 import { App, type Screen } from "../src/app";
 import { P, withPref } from "../src/prefs";
 import { demoPlayable } from "../src/demo";
@@ -7,10 +8,11 @@ import { playerScreen } from "../src/screens/player";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-function mount(search: string): { app: App; root: HTMLElement } {
+function mount(search: string, api?: MediaServerApi): { app: App; root: HTMLElement } {
   const root = document.createElement("div");
   document.body.appendChild(root);
   const app = new App(root, search);
+  if (api) (app as unknown as { apis: () => MediaServerApi[] }).apis = () => [api];
   app.reset({ el: document.createElement("div"), action: () => false });
   const it = demoPlayable("paper-lanterns")!;
   app.push(playerScreen(app, it, it.positionMs ?? 0)); // an explicit start (no resume prompt)
@@ -53,9 +55,18 @@ describe("Player extras (demo)", () => {
   });
 
   it("without any key: the row says so and the sheet points to Settings (never an error)", async () => {
-    const { app, root } = mount("?nodemo"); // no servers, no built-in key in tests
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
+    vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => undefined);
+    // a server without a subtitle search of its own (no built-in OpenSubtitles key in tests)
+    const api = {
+      kind: demoPlayable("paper-lanterns")!.kind, cfg: { baseUrl: "http://srv" },
+      directUrl: () => "http://srv/file", hlsUrl: () => "http://srv/hls", stopTranscode: async () => undefined,
+      playbackExtras: async () => ({ chapters: [], trickplay: null, markers: [] }), nextEpisode: async () => null,
+      thumbSource: () => ({ baseUrl: "", tokenParam: "", token: "" }),
+    } as unknown as MediaServerApi;
+    const { app, root } = mount("?nodemo", api);
     await wait(10);
-    app.dispatch("ok", false); // shows the OSD
+    app.dispatch("down", false); // shows the OSD
     for (let i = 0; i < 3; i++) app.dispatch("right", false); // Play → ⏩ → Audio → Subtitles
     app.dispatch("ok", false);
     const rows = root.querySelectorAll(".track-panel .tp-col:last-child .sheet-row");
@@ -69,6 +80,7 @@ describe("Player extras (demo)", () => {
     app.dispatch("ok", false); // Back → the track sheet, on "Search online…"
     expect(root.querySelector(".track-panel .sheet-row.focused")!.textContent).toContain("Search online…");
     app.pop();
+    vi.restoreAllMocks();
   });
 });
 

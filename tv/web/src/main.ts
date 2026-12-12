@@ -106,6 +106,8 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("keyup", (e) => {
   keyRepeat.keyUp(e.keyCode);
   if (isOkKey(e.keyCode)) holdOk.keyUp();
+  const a = actionOf(e.keyCode, document.activeElement instanceof HTMLInputElement);
+  if (a) app.dispatchUp(a);
 });
 window.addEventListener("blur", () => keyRepeat.clear()); // its key-ups go elsewhere
 

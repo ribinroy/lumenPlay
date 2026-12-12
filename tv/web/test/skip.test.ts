@@ -307,12 +307,12 @@ describe("Skip + Up Next in the player (demo)", () => {
     expect(card.classList.contains("on")).toBe(false);
     expect(app.depth).toBe(2);
     // seek back before the credits and forward again: the card returns; OK plays the next one
-    app.dispatch("ok", false); // OSD
+    app.dispatch("down", false); // OSD (OK would pause: Android)
     app.dispatch("up", false);
     app.dispatch("left", false);
-    await wait(650);
+    await wait(1000); // (no key-up here: the seek lands 700 ms after the press)
     app.dispatch("right", false);
-    await wait(900);
+    await wait(1100);
     expect(card.classList.contains("on")).toBe(true);
     hideOsd(app);
     app.dispatch("ok", false);

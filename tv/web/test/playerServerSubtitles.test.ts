@@ -54,7 +54,7 @@ describe("player: subtitles through the server", () => {
       if (url.indexOf(`/Users/u1/Items/item-9?Fields=MediaSources`) > 0) {
         return reply({ MediaSources: [{ Id: "src-1", MediaStreams: downloaded ? [{ Type: "Subtitle", Index: 3, Codec: "srt", Language: "eng", IsExternal: true }] : [] }] });
       }
-      if (url === `${BASE}/Videos/item-9/src-1/Subtitles/3/0/Stream.vtt?api_key=tok`) return new Response("WEBVTT\n\n00:00:01.000 --> 00:00:04.000\nHello\n", { status: 200 });
+      if (url === `${BASE}/Videos/item-9/src-1/Subtitles/3/0/Stream.vtt`) return new Response("WEBVTT\n\n00:00:01.000 --> 00:00:04.000\nHello\n", { status: 200 });
       return reply({}, 404);
     });
     const { app, root } = mount();

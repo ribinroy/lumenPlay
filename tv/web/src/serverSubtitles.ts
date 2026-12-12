@@ -64,11 +64,11 @@ export function serverTrackLabel(s: ServerSubtitle): { label: string; tag: strin
   return { label, tag };
 }
 
-export type Fetcher = (url: string) => Promise<Response>;
+export type Fetcher = (url: string, headers?: Record<string, string>) => Promise<Response>;
 
-/** Fetch [url] and read its cues (SRT / WebVTT / ASS). Throws when unreachable or empty. */
-export async function loadCues(url: string, fetchFn: Fetcher = (u) => request(u, { timeoutMs: 20_000 })): Promise<Cue[]> {
-  const res = await fetchFn(url);
+/** Fetch [url] (with [headers], e.g. the server's token) and read its cues (SRT / WebVTT / ASS). Throws when unreachable or empty. */
+export async function loadCues(url: string, fetchFn: Fetcher = (u, h) => request(u, { timeoutMs: 20_000, headers: h }), headers?: Record<string, string>): Promise<Cue[]> {
+  const res = await fetchFn(url, headers);
   if (!res.ok) throw new HttpError(res.status, `HTTP ${res.status}`);
   const cues = parseSubtitleText(await cappedText(res, MAX_SUBTITLE_BYTES));
   if (!cues.length) throw new HttpError(0, "No subtitles in the file");

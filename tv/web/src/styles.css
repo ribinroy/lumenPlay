@@ -468,10 +468,34 @@ html.lite .lumen-btn.reveal .btn-label { transition-duration: .12s; }
 .video-plane body, .video-plane #app, .video-plane .player { background-color: transparent; }
 .avplayer { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 .video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: #000; }
-.player-msg { position: absolute; left: 0; right: 0; top: 46%; text-align: center; font-size: 30px; font-weight: 700; color: var(--text2); text-shadow: 0 2px 12px rgba(0, 0, 0, .7); }
-.player-msg:empty { display: none; }
-.osd { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; opacity: 0; transition: opacity .25s linear; pointer-events: none; }
-.osd-on .osd { opacity: 1; }
+/* spinner · pulse · "Reconnecting…" · error card (Android PlayerOverlays at 2×) */
+.p-status { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; z-index: 9; }
+.p-spinner { position: absolute; left: 930px; top: 510px; width: 60px; height: 60px; opacity: 0; transition: opacity .18s linear; }
+.p-spinner.on { opacity: 1; transition: opacity .3s linear .35s; }
+.p-spinner i { position: absolute; left: 0; top: 0; width: 50px; height: 50px; border: 5px solid rgba(255, 255, 255, .9); border-left-color: transparent; border-radius: 50%; animation: p-spin .9s linear infinite; }
+@keyframes p-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+.p-pulse { position: absolute; left: 876px; top: 456px; width: 168px; height: 168px; border-radius: 50%; background: rgba(0, 0, 0, .35); color: #fff; opacity: 0; }
+.p-pulse .pp-glyph { position: absolute; left: 50px; top: 50px; width: 68px; height: 68px; }
+.p-pulse.go { animation: p-pulse .45s cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes p-pulse { from { opacity: .8; transform: scale(.9); } to { opacity: 0; transform: scale(1.15); } }
+html.lite .p-pulse.go { animation-duration: .25s; animation-name: p-pulse-light; }
+@keyframes p-pulse-light { from { opacity: .8; } to { opacity: 0; } }
+.p-reconnect { position: absolute; left: 50%; top: 60px; display: flex; align-items: center; height: 56px; padding: 0 28px; border-radius: 28px; background: rgba(10, 12, 18, .7); box-shadow: inset 0 0 0 2px var(--c-card-focus);
+  white-space: nowrap; opacity: 0; transform: translate(-50%, -12px); transition: opacity .22s var(--ease-out), transform .22s var(--ease-out); }
+.p-reconnect.on { opacity: 1; transform: translate(-50%, 0); transition: opacity .26s var(--ease-out) .6s, transform .26s var(--ease-out) .6s; }
+.p-reconnect i { width: 12px; height: 12px; margin-right: 16px; border-radius: 50%; background: #e5b45c; animation: p-breathe .9s cubic-bezier(.22, 1, .36, 1) infinite alternate; }
+@keyframes p-breathe { from { opacity: .35; } to { opacity: 1; } }
+.p-reconnect span { font-size: 22px; font-weight: 600; color: var(--text2); }
+.p-error { position: absolute; left: 600px; top: 50%; width: 720px; box-sizing: border-box; padding: 32px 28px; border-radius: 40px; background: linear-gradient(180deg, rgba(11, 14, 21, .76), rgba(6, 8, 13, .92));
+  box-shadow: inset 0 0 0 2px rgba(var(--c-text-rgb), .18); opacity: 0; transform: translateY(-50%) scale(.96); transition: opacity .22s var(--ease-out), transform .22s var(--ease-out); }
+.p-error.on { opacity: 1; transform: translateY(-50%); }
+.pe-title { padding-left: 16px; margin-bottom: 8px; font-size: 30px; font-weight: 800; color: var(--c-text); }
+.pe-text { padding: 0 16px; margin-bottom: 28px; font-size: 23px; font-weight: 500; line-height: 32px; color: var(--muted); max-height: 128px; overflow: hidden; }
+/* the OSD fades in 180 ms (ease-out) and out 300 ms (ease-in); the controls rise 24 px only on the way in (Android) */
+.osd { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; opacity: 0; transition: opacity .3s var(--ease-in); pointer-events: none; }
+.osd-on .osd { opacity: 1; transition: opacity .18s var(--ease-out); }
+html.lite .osd { transition-duration: .16s; }
+html.lite .osd-on .osd { transition-duration: .12s; }
 .osd-grad-top { position: absolute; left: 0; top: 0; width: 1920px; height: 300px; background: linear-gradient(180deg, rgba(0, 0, 0, .72), rgba(0, 0, 0, 0)); }
 .osd-grad-bottom { position: absolute; left: 0; bottom: 0; width: 1920px; height: 340px; background: linear-gradient(180deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, .55)); }
 .osd-title { position: absolute; left: 96px; top: 56px; width: 1120px; }
@@ -480,8 +504,12 @@ html.lite .lumen-btn.reveal .btn-label { transition-duration: .12s; }
 .osd-time { position: absolute; right: 72px; top: 44px; height: 52px; display: flex; align-items: center; white-space: pre; }
 .osd-clock { font-size: 30px; font-weight: 500; color: var(--text2); text-shadow: var(--shadow-soft); }
 .osd-ends { font-size: 24px; font-weight: 500; color: rgba(var(--c-text2-rgb), .6); text-shadow: var(--shadow-soft); }
-.osd-bottom { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform: translateY(24px); transition: transform .25s var(--ease-out); }
-.osd-on .osd-bottom { transform: none; }
+.osd-bottom { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform: translateY(24px); transition: transform 0s linear .3s; }
+.osd-on .osd-bottom { transform: none; transition: transform var(--d-dim) var(--ease-out); }
+html.lite .osd-bottom, html.lite .osd-on .osd-bottom { transform: none; transition: none; }
+/* Settings → Playback info: under the title (Android: 9.5 sp label colour, two lines at most) */
+.osd-stats { margin-top: 16px; max-width: 1120px; max-height: 52px; overflow: hidden; font-size: 19px; line-height: 26px; font-weight: 500; color: var(--c-label, #9aa3b2); text-shadow: var(--shadow-soft); white-space: normal; }
+.osd-stats:empty { display: none; }
 .osd-panel { position: absolute; left: 48px; top: 828px; width: 1824px; height: 300px; border-radius: 40px 40px 0 0; background: linear-gradient(180deg, rgba(11, 14, 21, .76), rgba(6, 8, 13, .92)); }
 .osd-panel::before { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 40px 40px 0 0; border: 2px solid rgba(var(--c-text-rgb), .18); border-bottom: 0;
   -webkit-mask-image: linear-gradient(180deg, #000 0, rgba(0, 0, 0, .22) 45%, rgba(0, 0, 0, 0) 80%); }

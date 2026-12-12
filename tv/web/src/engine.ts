@@ -18,6 +18,8 @@ export interface EngineEvents {
   onError(beforeStart: boolean): void;
   /** The shown subtitle text changed (HTML5: the app draws the cues, see activeCueText). */
   onCues?(): void;
+  /** Waiting for data (true) / playing again (false): the player's spinner. */
+  onBuffering?(on: boolean): void;
 }
 
 export interface Engine {
@@ -48,6 +50,8 @@ export interface Engine {
    * (the player draws those cues from the text it loads itself).
    */
   activeCueText?(): string;
+  /** The player's own volume 0…1 (the sleep timer's fade-out). AVPlay has none: the TV's volume is the user's. */
+  setVolume?(v: number): void;
   /** The app went to the background: give the TV's decoder back (Samsung AVPlay); [restore] takes it again. */
   suspend?(): void;
   restore?(): void;
@@ -85,6 +89,7 @@ function guarded(ev: EngineEvents): { ev: EngineEvents; kill(): void; dead(): bo
     onEnded: () => { if (!dead) ev.onEnded(); },
     onError: (b) => { if (!dead) ev.onError(b); },
     onCues: () => { if (!dead) ev.onCues?.(); },
+    onBuffering: (on) => { if (!dead) ev.onBuffering?.(on); },
   };
   return { ev: g, kill: () => { dead = true; }, dead: () => dead };
 }
@@ -103,7 +108,9 @@ export function html5Engine(events: EngineEvents, poster?: string): Engine {
     const d = v.duration * 1000;
     if (startAt > 0 && (!isFinite(d) || startAt < d - 30_000) && v.currentTime < 1) v.currentTime = startAt / 1000;
   });
-  v.addEventListener("playing", () => { started = true; ev.onPlaying(); });
+  v.addEventListener("playing", () => { started = true; ev.onBuffering!(false); ev.onPlaying(); });
+  v.addEventListener("waiting", () => ev.onBuffering!(true));
+  v.addEventListener("seeked", () => { if (v.readyState >= 3) ev.onBuffering!(false); });
   v.addEventListener("pause", () => ev.onPause());
   v.addEventListener("timeupdate", () => ev.onTime());
   v.addEventListener("ended", () => ev.onEnded());
@@ -123,6 +130,7 @@ export function html5Engine(events: EngineEvents, poster?: string): Engine {
     play() { void v.play().catch(() => undefined); },
     pause() { v.pause(); },
     seek(ms) { v.currentTime = ms / 1000; },
+    setVolume(x) { v.volume = Math.max(0, Math.min(1, x)); },
     positionMs() { return v.currentTime * 1000; },
     durationMs() { return isFinite(v.duration) ? v.duration * 1000 : 0; },
     paused() { return v.paused; },
@@ -232,7 +240,8 @@ export function avplayEngine(av: AvPlay, events: EngineEvents, rect: () => [numb
   let suspended = false;
 
   const listener = {
-    onbufferingcomplete: () => undefined,
+    onbufferingstart: () => ev.onBuffering!(true),
+    onbufferingcomplete: () => ev.onBuffering!(false),
     oncurrentplaytime: (t: unknown) => { pos = Number(t) || pos; ev.onTime(); },
     onstreamcompleted: () => { try { av.stop(); } catch { /* */ } ev.onEnded(); },
     onerror: () => ev.onError(!started),

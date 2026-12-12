@@ -53,6 +53,8 @@ export function playerOsd(item: MediaItem, seekBackS: number, seekFwdS: number) 
   const playBtn = roundIcon(G.pause, null, true, "play");
   const fwd = roundIcon(G.fwd, String(seekFwdS), false, "fwd");
   const tech = h("div", { class: "osd-tech" });
+  // Settings → Playback info: under the title block (Android PlayerOsd), up to two lines
+  const stats = h("div", { class: "osd-stats" });
   const subtitleLine = item.type === "episode"
     ? [item.season != null && item.episode != null ? `S${item.season} · E${item.episode}` : null, item.title].filter(Boolean).join(" · ")
     : [item.year, item.rating].filter(Boolean).join(" · ");
@@ -61,7 +63,8 @@ export function playerOsd(item: MediaItem, seekBackS: number, seekFwdS: number) 
     h("div", { class: "osd-title" },
       // no server label: the controls' tech line carries the server mark (Android PlayerOsd)
       h("div", { class: "osd-name", text: item.type === "episode" ? item.seriesTitle ?? item.title : item.title }),
-      subtitleLine ? h("div", { class: "osd-sub", text: subtitleLine }) : null),
+      subtitleLine ? h("div", { class: "osd-sub", text: subtitleLine }) : null,
+      stats),
     h("div", { class: "osd-time" }, clock, ends),
     h("div", { class: "osd-bottom" },
       h("div", { class: "osd-panel" }),
@@ -86,6 +89,13 @@ export function playerOsd(item: MediaItem, seekBackS: number, seekFwdS: number) 
   return {
     osd, scrub, preview, notice, cues, audioChip, subsChip, sleepChip, back, playBtn, fwd,
 
+    /** A held seek key's glide between label refreshes: only the bar and the knob (Android: the knob every frame). */
+    paintBar(pos: number, dur: number): void {
+      const f = dur > 0 ? Math.min(1, pos / dur) : 0;
+      knobPos.style.transform = `translateX(${(f * 100).toFixed(3)}%)`;
+      segs.paint(f, f);
+    },
+
     /** Scrubber, chapters, buffered, times, play / pause. */
     paintTimes(pos: number, dur: number, buffered: number, chapters: Chapter[], paused: boolean): void {
       const f = dur > 0 ? Math.min(1, pos / dur) : 0;
@@ -103,21 +113,67 @@ export function playerOsd(item: MediaItem, seekBackS: number, seekFwdS: number) 
       ends.textContent = endsAt !== null ? `  · ends ${endsAt}` : "";
     },
 
-    /** "[server mark] Direct Play · 720p H.264": the server only as its mark, the top names it (rebuilt when the method changes). */
-    paintTech(method: PlayMethod, stats: string | null = null): void {
-      const key = `${method}|${stats ?? ""}`;
+    /**
+     * "[server mark] Direct Play · 720p H.264": the server only as its mark, the top names it
+     * (rebuilt when it changes). [video] = what plays (a conversion's target, Android TechLines).
+     * The playback-info line sits on its own row under it (Android PlayerOsd).
+     */
+    paintTech(method: PlayMethod, video: string[], statsLine: string | null = null): void {
+      const key = `${method}|${video.join("|")}|${statsLine ?? ""}`;
       if (techFor === key) return;
       techFor = key;
       while (tech.firstChild) tech.removeChild(tech.firstChild);
-      const m = item.media;
       if (serverMarks()) tech.append(serverGlyph(item.kind, "osd-tech-mark")); // one server: no mark
       tech.append(
-        h("b", { class: method === "DirectPlay" ? "m-direct" : "m-transcode", text: method === "DirectPlay" ? "Direct Play" : "Transcode" }),
-        ...[[m?.resolution, m?.videoCodec].filter(Boolean).join(" ") || null, m?.hdr ?? null].filter((x): x is string => !!x).map((x) => h("span", { text: ` · ${x}` })));
-      // Settings → Playback info overlay
-      if (stats) tech.append(h("span", { class: "osd-stats", text: stats }));
+        h("b", { class: method === "Transcode" ? "m-transcode" : "m-direct", text: METHOD_LABEL[method] }),
+        ...video.map((x) => h("span", { text: ` · ${x}` })));
+      // Settings → Playback info overlay (the title block)
+      stats.textContent = statsLine ?? "";
     },
   };
+}
+
+/**
+ * What plays over the picture besides the OSD (Android PlayerOverlays): the buffering spinner
+ * (after 350 ms), the play / pause pulse when OK toggles with the OSD hidden, the "Reconnecting…"
+ * pill and the error card ("Can't play this" · the reason · Back).
+ */
+export function playerStatus() {
+  const spinner = h("div", { class: "p-spinner" }, h("i"));
+  const pulseGlyph = h("div", { class: "p-pulse" });
+  const pill = h("div", { class: "p-reconnect" }, h("i"), h("span", { text: "Reconnecting…" }));
+  const errText = h("div", { class: "pe-text" });
+  const errCard = h("div", { class: "p-error" }, h("div", { class: "pe-title", text: "Can't play this" }), errText,
+    h("div", { class: "sheet-row focused" }, h("span", { class: "sr-label", text: "Back" })));
+  const el = h("div", { class: "p-status" }, spinner, pulseGlyph, pill, errCard);
+  return {
+    el,
+    spinner(on: boolean): void { spinner.classList.toggle("on", on); },
+    /** Pulse once: the glyph of what now happens ([playing]: ▶, else ❚❚). */
+    pulse(playing: boolean): void {
+      while (pulseGlyph.firstChild) pulseGlyph.removeChild(pulseGlyph.firstChild);
+      pulseGlyph.appendChild(icon(playing ? G.play : G.pause, "pp-glyph"));
+      pulseGlyph.classList.remove("go");
+      void pulseGlyph.offsetWidth; // restart the animation
+      pulseGlyph.classList.add("go");
+    },
+    reconnecting(on: boolean): void { pill.classList.toggle("on", on); },
+    /** The error card ([text] null / "": none). */
+    error(text: string | null): void {
+      if (text) errText.textContent = text;
+      errCard.classList.toggle("on", !!text);
+    },
+    errorShown(): boolean { return errCard.classList.contains("on"); },
+  };
+}
+
+/** The tech line's method (Android PlayMethod.label; Direct Play / Stream green, Transcode amber). */
+export const METHOD_LABEL: Record<PlayMethod, string> = { DirectPlay: "Direct Play", DirectStream: "Direct Stream", Transcode: "Transcode" };
+
+/** Android MediaLabels.resolution: "4K", "1080p", "720p", "SD". */
+export function resolutionLabel(height: number | undefined): string {
+  const x = height ?? 0;
+  return x >= 1600 ? "4K" : x >= 800 ? "1080p" : x >= 600 ? "720p" : x > 0 ? "SD" : "";
 }
 
 /** Audio / subtitle / sleep chip (`.pc`). */

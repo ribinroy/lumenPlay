@@ -39,6 +39,8 @@ import com.ribin.lumenplay.core.playback.ProgressSync
 import com.ribin.lumenplay.core.playback.ReportEvent
 import com.ribin.lumenplay.core.playback.ResumePolicy
 import com.ribin.lumenplay.core.playback.SeekRamp
+import com.ribin.lumenplay.core.playback.SleepOption
+import com.ribin.lumenplay.core.playback.SleepTimer
 import com.ribin.lumenplay.core.playback.StartDecision
 import com.ribin.lumenplay.core.playback.SavedSubtitle
 import com.ribin.lumenplay.core.playback.SubtitleChoice
@@ -214,6 +216,22 @@ class SharedSpecCasesTest {
         c.list("step").forEach { k ->
             val got = SeekRamp.stepMs(k.l("baseMs")!!, k.l("heldMs")!!, k.l("durationMs")!!)
             check(fail, "step/${k.l("baseMs")}/${k.l("heldMs")}/${k.l("durationMs")}", k["expect"], JsonPrimitive(got))
+        }
+        c.list("speed").forEach { k ->
+            val got = Math.round(SeekRamp.speed(k.l("baseMs")!!, k.l("heldMs")!!, k.l("durationMs")!!) * 1000.0)
+            check(fail, "speed/${k.l("baseMs")}/${k.l("heldMs")}/${k.l("durationMs")}", k["expectMsPerSec"], JsonPrimitive(got))
+        }
+    }
+
+    @Test fun sleepTimer() = topic("sleep-timer") { c, fail ->
+        c.list("volume").forEach { k ->
+            val got = Math.round(SleepTimer.volume(k.l("remainingMs")) * 1000.0)
+            check(fail, "volume/${k.l("remainingMs")}", k["expectPermille"], JsonPrimitive(got))
+        }
+        c.list("expired").forEach { k ->
+            val option = if (k.bool("atEnd")) SleepOption.END_OF_ITEM else SleepOption.entries.first { it.minutes != null }
+            val got = SleepTimer.expired(option, k.l("remainingMs"))
+            check(fail, "expired/${k.bool("atEnd")}/${k.l("remainingMs")}", k["expect"], JsonPrimitive(got))
         }
     }
 
@@ -602,7 +620,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline")
+        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),
