@@ -26,10 +26,11 @@ class Resolved(val loaded: PlaybackItem, val src: PlaybackSource, val audio: Aud
 /**
  * Turns a title loaded from its server into what to play: the newest resume point (local
  * memory, the other server's copy, "watched anywhere"), the best version for this device
- * (plus subtitles downloaded earlier) and the audio / subtitle tracks. Touches no player state.
+ * (plus subtitles downloaded earlier) and the audio / subtitle tracks (the subtitle saved for the
+ * title first, then Settings). Touches no player state.
  */
 class TitleResolver(private val graph: AppGraph) {
-    fun resolve(s: ServerSession, id: String, fromServer: PlaybackItem, settings: AppSettings, caps: DeviceCaps): Resolved? {
+    suspend fun resolve(s: ServerSession, id: String, fromServer: PlaybackItem, settings: AppSettings, caps: DeviceCaps): Resolved? {
         // local resume memory wins when it is newer than the server's last-played time
         // (a server only learns positions from LumenPlay while "Sync progress & watched" is on)
         val book = graph.resume.book.value
@@ -44,7 +45,9 @@ class TitleResolver(private val graph: AppGraph) {
         val loaded = fromServer.copy(item = if (watchedSomewhere) crossed.copy(played = true, resumePositionMs = 0L) else crossed)
         val src = pickSource(s, loaded, settings, caps)?.let { withDownloaded(it, loaded.item) } ?: return null
         val a = TrackPicker.audio(src.audio, settings.audio, Locale.getDefault().language)
-        val sub = TrackPicker.subtitle(src.subtitles, a, settings.subtitles, Locale.getDefault().language)
+        // the subtitle picked for this title last time (off included) wins over Settings
+        val saved = graph.subtitleChoices.find(loaded.item.key, src.id)
+        val sub = TrackPicker.initialSubtitle(src.subtitles, a, settings.subtitles, Locale.getDefault().language, saved)
         return Resolved(loaded, src, a, sub)
     }
 

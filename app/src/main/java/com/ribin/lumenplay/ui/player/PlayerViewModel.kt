@@ -33,6 +33,7 @@ import com.ribin.lumenplay.core.playback.SleepOption
 import com.ribin.lumenplay.core.playback.StartDecision
 import com.ribin.lumenplay.core.playback.StreamHttp
 import com.ribin.lumenplay.core.playback.StreamSpec
+import com.ribin.lumenplay.core.playback.SubtitleChoice
 import com.ribin.lumenplay.core.playback.SubtitleTrack
 import com.ribin.lumenplay.core.playback.TechLines
 import com.ribin.lumenplay.core.playback.TrackPicker
@@ -434,7 +435,12 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         applyOrReload()
     }
 
+    /** The user picked [t] (null = off): play it, and remember it for this title. */
     fun selectSubtitle(t: SubtitleTrack?) {
+        val m = item?.item
+        val src = source
+        // an explicit pick (re-confirming the current track too): restored when the title opens again
+        if (m != null && src != null) graph.rememberSubtitle(m.key, src.id, SubtitleChoice.of(t, System.currentTimeMillis()))
         if (t?.id == subtitle?.id) return
         subtitle = t
         _ui.update { it.copy(subtitleTrack = t) }

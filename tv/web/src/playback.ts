@@ -41,6 +41,8 @@ export interface SessionOptions {
   /** Where playback is (a scrub target counts) and whether it is paused: what a report says. */
   position(): number;
   paused(): boolean;
+  /** The server's index of the subtitle shown (-1 = none; undefined = unknown): Jellyfin / Emby reports. */
+  subtitleIndex?(): number | undefined;
   /** Something to tell the user ("" clears it). */
   say(text: string): void;
   /** Play session id (tests pass one). */
@@ -142,7 +144,8 @@ export class PlaybackSession {
     const api = this.o.api;
     if (!this.o.sync || !api || !api.report) return;
     this.lastReport = this.now();
-    void api.report(event, this.o.item, this.o.position(), this.o.paused(), this.id, this.method, keepalive);
+    const subtitleIndex = this.o.subtitleIndex ? this.o.subtitleIndex() : undefined;
+    void api.report(event, this.o.item, this.o.position(), this.o.paused(), this.id, this.method, keepalive, subtitleIndex !== undefined ? { subtitleIndex } : {});
   }
 
   /** The end of the title (ended, Up Next): the stop report, nothing after it. */

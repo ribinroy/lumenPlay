@@ -12,6 +12,12 @@ import type { ThumbSource, TrickplayInfo } from "../trickplay";
 export type PlayMethod = "DirectPlay" | "Transcode";
 export type ReportEvent = "start" | "progress" | "stop";
 
+/** The streams playing, for the server's "now playing" (Jellyfin / Emby; Plex ignores them). */
+export interface ReportStreams {
+  /** The server's index of the subtitle stream shown; -1 = none (off, or a file of this TV); absent = unknown. */
+  subtitleIndex?: number;
+}
+
 /** How the server may convert (Settings → Playback). */
 export interface StreamOptions {
   /** Copy video / audio that already fit (direct stream); false = always re-encode. */
@@ -47,5 +53,5 @@ export interface MediaServerApi {
   /** A text subtitle stream's file (SRT). */
   subtitleText?(item: MediaItem, sub: ServerSubtitle): Promise<string>;
   /** Progress reports (Jellyfin / Emby sessions, Plex timeline + a scrobble at a finished stop). Never throws. */
-  report?(event: ReportEvent, item: MediaItem, positionMs: number, paused: boolean, session: string, method: PlayMethod, keepalive?: boolean): Promise<void>;
+  report?(event: ReportEvent, item: MediaItem, positionMs: number, paused: boolean, session: string, method: PlayMethod, keepalive?: boolean, streams?: ReportStreams): Promise<void>;
 }

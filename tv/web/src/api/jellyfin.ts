@@ -9,7 +9,7 @@ import { cappedText, HttpError, json, qs, request } from "../http";
 import { embyMarkers, jellyfinNextEpisode, jellyfinSegments, type Marker } from "../skip";
 import type { MediaInfo, MediaItem, MediaType, ServerKind, ServerSubtitle } from "../model";
 import { idRecord, jellyfinProviderIds } from "../providerIds";
-import type { StreamOptions } from "./server";
+import type { ReportStreams, StreamOptions } from "./server";
 import type { BrowseSort, Library, Page } from "../browse";
 import type { PersonRef, SearchHits } from "../search";
 import type { JellyfinLikeConfig } from "../store";
@@ -307,7 +307,7 @@ export class JellyfinApi implements MediaServerApi {
   }
 
   /** Progress reports (only when Settings → Sync progress is on). */
-  async report(event: "start" | "progress" | "stop", item: MediaItem, positionMs: number, paused: boolean, playSessionId: string, method: "DirectPlay" | "Transcode", keepalive = false): Promise<void> {
+  async report(event: "start" | "progress" | "stop", item: MediaItem, positionMs: number, paused: boolean, playSessionId: string, method: "DirectPlay" | "Transcode", keepalive = false, streams: ReportStreams = {}): Promise<void> {
     const path = event === "start" ? "Sessions/Playing" : event === "progress" ? "Sessions/Playing/Progress" : "Sessions/Playing/Stopped";
     await request(`${this.cfg.baseUrl}/${path}`, {
       method: "POST",
@@ -321,6 +321,8 @@ export class JellyfinApi implements MediaServerApi {
         IsPaused: paused,
         PlayMethod: method,
         CanSeek: true,
+        // the subtitle shown (-1 = none), as the official clients send it
+        ...(streams.subtitleIndex !== undefined ? { SubtitleStreamIndex: streams.subtitleIndex } : {}),
       }),
     }).catch(() => undefined);
   }
