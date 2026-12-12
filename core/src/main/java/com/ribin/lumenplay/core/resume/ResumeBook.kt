@@ -125,49 +125,63 @@ class ResumeBook private constructor(
      * rows, by configured order) but the servers had nothing for it, the row is created.
      */
     fun overlay(snapshot: HomeSnapshot, continueWatchingAt: Int?, upNextAt: Int? = null): HomeSnapshot {
-        if (entries.isEmpty()) {
-            // only cross-server alignment to do; the same snapshot when nothing changes
-            val rows = snapshot.rows.map { r -> val items = r.items.map(::apply); if (items.indices.all { items[it] === r.items[it] }) r else r.copy(items = items) }
-            return if (rows.indices.all { rows[it] === snapshot.rows[it] }) snapshot else snapshot.copy(rows = rows)
-        }
+        if (entries.isEmpty()) return aligned(snapshot)
         val rows = snapshot.rows.map { r -> r.copy(items = r.items.map(::apply)) }.toMutableList()
         val cwIndex = rows.indexOfFirst { it.kind == HomeRowKind.CONTINUE_WATCHING }
         val upIndex = rows.indexOfFirst { it.kind == HomeRowKind.UP_NEXT }
-        val serverCw = if (cwIndex >= 0) rows[cwIndex].items else emptyList()
-        val serverUp = if (upIndex >= 0) rows[upIndex].items else emptyList()
-        val present = (serverCw + serverUp).flatMap { t -> t.versions.map { it.key } }.toHashSet()
-        val local = entries.filter { !it.finished && it.positionMs > 0L && it.key !in present }
-            .map { MergedTitle(apply(it.item)) }
-        val inProgress = (serverCw + serverUp + local)
-            .filter { it.primary.resumePositionMs > 0L && !it.primary.played }
-            .sortedByDescending { it.primary.lastPlayedAtMs ?: Long.MIN_VALUE }
+        val serverCw = rows.getOrNull(cwIndex)?.items.orEmpty()
+        val serverUp = rows.getOrNull(upIndex)?.items.orEmpty()
+        val inProgress = inProgressNewestFirst(serverCw + serverUp)
         val cw = inProgress.filter { it.primary.type != MediaType.EPISODE }.take(CW_LIMIT)
-        // Up Next: the episodes in progress first (one per show), then the next episodes of other shows
-        val shows = HashSet<String>()
-        val started = inProgress.filter { it.primary.type == MediaType.EPISODE && shows.add(HomeRowsBuilder.showKey(it.primary)) }
-        val startedKeys = started.flatMap { t -> t.versions.map { it.key } }.toHashSet()
-        val rest = serverUp.filter { t ->
-            !t.primary.played && t.versions.none { it.key in startedKeys } && HomeRowsBuilder.showKey(t.primary) !in shows
-        }
-        val up = (started + rest).take(HomeRowsBuilder.ROW_LIMIT)
-        // a created Continue Watching row at or before Up Next's place moves that place down one
-        var upNextPlace = upNextAt
-        when {
-            cwIndex >= 0 -> rows[cwIndex] = rows[cwIndex].copy(items = cw)
-            continueWatchingAt != null && cw.isNotEmpty() -> rows.add(
-                continueWatchingAt.coerceIn(0, rows.size).also { at -> if (upNextPlace != null && at <= upNextPlace) upNextPlace += 1 },
-                HomeRow(HomeRowKeys.CONTINUE_WATCHING, HomeRowKind.CONTINUE_WATCHING, "Continue Watching", null, CardStyle.LANDSCAPE, cw),
-            )
-        }
-        val upAt = rows.indexOfFirst { it.kind == HomeRowKind.UP_NEXT }
-        when {
-            upAt >= 0 -> rows[upAt] = rows[upAt].copy(items = up)
-            upNextPlace != null && up.isNotEmpty() -> rows.add(
-                upNextPlace.coerceIn(0, rows.size),
-                HomeRow(HomeRowKeys.UP_NEXT, HomeRowKind.UP_NEXT, "Up Next", "Next episodes", CardStyle.LANDSCAPE, up),
-            )
-        }
+        val up = upNext(inProgress, serverUp)
+
+        // rows the servers sent keep their place; missing ones that now have cards are created
+        if (cwIndex >= 0) rows[cwIndex] = rows[cwIndex].copy(items = cw)
+        if (upIndex >= 0) rows[upIndex] = rows[upIndex].copy(items = up)
+        val created = listOfNotNull(
+            upNextAt?.takeIf { upIndex < 0 && up.isNotEmpty() }?.let { it to upNextRow(up) },
+            continueWatchingAt?.takeIf { cwIndex < 0 && cw.isNotEmpty() }?.let { it to continueWatchingRow(cw) },
+        )
+        // highest index first, so every index still counts only the servers' rows; on equal
+        // indexes Up Next goes in first (listed first, stable sort), leaving Continue Watching above
+        for ((at, row) in created.sortedByDescending { it.first }) rows.add(at.coerceIn(0, rows.size), row)
         return snapshot.copy(rows = rows.filter { it.items.isNotEmpty() })
+    }
+
+    /** [snapshot] with only cross-server alignment applied; the same instance when nothing changes. */
+    private fun aligned(snapshot: HomeSnapshot): HomeSnapshot {
+        val rows = snapshot.rows.map { r ->
+            val items = r.items.map(::apply)
+            if (items.indices.all { items[it] === r.items[it] }) r else r.copy(items = items)
+        }
+        return if (rows.indices.all { rows[it] === snapshot.rows[it] }) snapshot else snapshot.copy(rows = rows)
+    }
+
+    /**
+     * [shown] (Continue Watching + Up Next cards, local memory already applied) plus the titles
+     * started here that neither row has: those in progress, most recently played first.
+     */
+    private fun inProgressNewestFirst(shown: List<MergedTitle>): List<MergedTitle> {
+        val present = shown.versionKeys()
+        val startedHere = entries.filter { !it.finished && it.positionMs > 0L && it.key !in present }
+            .map { MergedTitle(apply(it.item)) }
+        return (shown + startedHere)
+            .filter { HomeRowsBuilder.isInProgress(it.primary) }
+            .sortedByDescending { it.primary.lastPlayedAtMs ?: Long.MIN_VALUE }
+    }
+
+    /**
+     * Up Next: the episodes in [inProgress] first (one per show), then the servers' cards
+     * ([serverUp]) of other shows, minus finished ones.
+     */
+    private fun upNext(inProgress: List<MergedTitle>, serverUp: List<MergedTitle>): List<MergedTitle> {
+        val leads = HomeRowsBuilder.onePerShow(inProgress.filter { it.primary.type == MediaType.EPISODE })
+        val ledShows = leads.mapTo(HashSet()) { HomeRowsBuilder.showKey(it.primary) }
+        val ledKeys = leads.versionKeys()
+        val rest = serverUp.filter { t ->
+            !t.primary.played && t.versions.none { it.key in ledKeys } && HomeRowsBuilder.showKey(t.primary) !in ledShows
+        }
+        return (leads + rest).take(HomeRowsBuilder.ROW_LIMIT)
     }
 
     fun encode(): String = buildJsonObject {
@@ -227,6 +241,15 @@ class ResumeBook private constructor(
             }
             return of(list, capacity)
         }
+
+        private fun continueWatchingRow(items: List<MergedTitle>) =
+            HomeRow(HomeRowKeys.CONTINUE_WATCHING, HomeRowKind.CONTINUE_WATCHING, "Continue Watching", null, CardStyle.LANDSCAPE, items)
+
+        private fun upNextRow(items: List<MergedTitle>) =
+            HomeRow(HomeRowKeys.UP_NEXT, HomeRowKind.UP_NEXT, "Up Next", "Next episodes", CardStyle.LANDSCAPE, items)
+
+        /** The item keys of every version of every title. */
+        private fun List<MergedTitle>.versionKeys(): Set<String> = flatMapTo(HashSet()) { t -> t.versions.map { it.key } }
 
         /** What a resume record keeps of an item (no cast, one version). */
         private fun lean(i: MediaItem) = i.copy(people = emptyList(), versions = i.versions.take(1))

@@ -158,6 +158,9 @@ class ResumeBookTest {
         assertEquals(listOf(HomeRowKind.CONTINUE_WATCHING, HomeRowKind.UP_NEXT, HomeRowKind.MOVIES), out.rows.map { it.kind })
         assertEquals(listOf("9"), out.rows[0].items.map { it.primary.id })
         assertEquals(listOf("e1"), out.rows[1].items.map { it.primary.id })
+        // configured: Up Next, Movies, Continue Watching
+        val apart = b.overlay(snap, continueWatchingAt = 1, upNextAt = 0)
+        assertEquals(listOf(HomeRowKind.UP_NEXT, HomeRowKind.MOVIES, HomeRowKind.CONTINUE_WATCHING), apart.rows.map { it.kind })
     }
 
     @Test fun emptyBookLeavesHomeUntouched() {
