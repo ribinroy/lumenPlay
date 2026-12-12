@@ -9,5 +9,12 @@
     {"name": "plex + jellyfin", "servers": ["plex", "jellyfin"], "expect": true},
     {"name": "all three", "servers": ["plex", "jellyfin", "emby"], "expect": true},
     {"name": "duplicate kind counts once", "servers": ["jellyfin", "jellyfin"], "expect": false}
+  ],
+  "rowSubtitleAbout": "A row's subtitle naming the servers its titles come from (Continue Watching, Collections, Favorites, Search rows): the distinct servers in enum order (Plex, Jellyfin, Emby) joined with \" + \"; none when the list is empty or marks are off (`named` false: one server connected).",
+  "rowSubtitle": [
+    {"name": "marks off: none", "kinds": ["plex", "jellyfin"], "named": false, "expect": null},
+    {"name": "no servers: none", "kinds": [], "named": true, "expect": null},
+    {"name": "one server", "kinds": ["jellyfin", "jellyfin"], "named": true, "expect": "Jellyfin"},
+    {"name": "enum order, not item order", "kinds": ["emby", "jellyfin", "plex", "jellyfin"], "named": true, "expect": "Plex + Jellyfin + Emby"}
   ]
 }

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../src/app";
 import { demoSources } from "../src/demoHome";
-import { HttpError } from "../src/http";
+import { HttpError, NetworkError } from "../src/http";
 import { loadHome, onlineRows, trackFailures, type HomeSource } from "../src/homeLoad";
 import type { MediaItem } from "../src/model";
 import { invalidateServerMarks, serverMarks } from "../src/serverMarks";
@@ -27,8 +27,11 @@ afterEach(() => { resetOffline(); try { localStorage.clear(); } catch { /* none 
 
 describe("server offline (Android core ServerHealth)", () => {
   it("only a network error or a timeout means offline; an HTTP answer means up", () => {
-    expect(unreachable(new TypeError("Failed to fetch"))).toBe(true);
+    expect(unreachable(new NetworkError("connect", "Failed to fetch"))).toBe(true);
+    expect(unreachable(new NetworkError("read", "network error"))).toBe(true);
     expect(unreachable(new HttpError(0, "timeout"))).toBe(true);
+    // a parser bug's TypeError is no sign the server is down (only errors http.ts tagged count)
+    expect(unreachable(new TypeError("Cannot read properties of undefined"))).toBe(false);
     expect(unreachable(new HttpError(401, "HTTP 401"))).toBe(false);
     expect(unreachable(new HttpError(500, "HTTP 500"))).toBe(false);
     expect(unreachable(new SyntaxError("bad json"))).toBe(false);
@@ -37,14 +40,15 @@ describe("server offline (Android core ServerHealth)", () => {
   it("offline until the next success; signed out = no longer tracked", () => {
     const heard: boolean[] = [];
     const off = onOfflineChange((_, back) => heard.push(back));
-    failed("plex", new HttpError(401, "no"));
+    failed("plex:m", new HttpError(401, "no"));
     expect(isOffline("plex")).toBe(false);
-    failed("plex", new TypeError("Failed to fetch"));
+    failed("plex:m", new NetworkError("connect", "Failed to fetch"));
     expect(offlineKinds()).toEqual(["plex"]);
-    reachable("plex");
+    reachable("plex:m");
     expect(isOffline("plex")).toBe(false);
-    failed("jellyfin", new HttpError(0, "timeout"));
-    retain(["plex"]);
+    failed("jellyfin:s", new HttpError(0, "timeout"));
+    failed("jellyfin:s", new HttpError(0, "timeout")); // (a timeout: only the second in a row)
+    retain(["plex:m"]);
     expect(offlineKinds()).toEqual([]);
     off();
     expect(heard).toEqual([false, true, false, false]);
@@ -52,7 +56,7 @@ describe("server offline (Android core ServerHealth)", () => {
 
   it("Home: a server down → its titles leave the rows; back → they return", async () => {
     const [plex, jf] = demoSources();
-    const down = trackFailures([failing(plex, () => new TypeError("Failed to fetch")), jf]);
+    const down = trackFailures([failing(plex, () => new NetworkError("connect", "Failed to fetch")), jf]);
     const rows = await loadHome(down.sources, KEYS, opts);
     expect(isOffline("plex")).toBe(true);
     expect(kindsIn(onlineRows(rows))).toEqual(["jellyfin"]);
@@ -68,6 +72,39 @@ describe("server offline (Android core ServerHealth)", () => {
     expect(isOffline("plex")).toBe(false);
     expect(onlineRows(again)).toBe(again); // nothing offline: the same rows
     expect(kindsIn(again)).toEqual(["jellyfin", "plex"]);
+  });
+
+  it("Home: one timeout of the libraries call isn't offline yet; a second in a row is", async () => {
+    const [plex, jf] = demoSources();
+    const slow = () => trackFailures([failing(plex, () => new HttpError(0, "timeout")), jf]);
+    await loadHome(slow().sources, KEYS, opts);
+    expect(isOffline("plex")).toBe(false);
+    await loadHome(slow().sources, KEYS, opts);
+    expect(isOffline("plex")).toBe(true);
+  });
+
+  it("http.ts tags fetch's own failures, not the caller's errors", async () => {
+    const real = globalThis.fetch;
+    try {
+      globalThis.fetch = (() => Promise.reject(new TypeError("Failed to fetch"))) as typeof fetch;
+      const { json } = await import("../src/http");
+      const e = await json("http://192.0.2.9/x").catch((x: unknown) => x);
+      expect(e).toBeInstanceOf(NetworkError);
+      expect(e).toBeInstanceOf(TypeError); // (callers that check TypeError keep working)
+      expect((e as NetworkError).stage).toBe("connect");
+      globalThis.fetch = (() => Promise.resolve(new Response("{not json", { status: 200 }))) as typeof fetch;
+      const bad = await json("http://192.0.2.9/x").catch((x: unknown) => x);
+      expect(unreachable(bad)).toBe(false); // it answered
+    } finally { globalThis.fetch = real; }
+  });
+
+  it("Home: libraries are asked even with no library rows on (how a server is found offline / back)", async () => {
+    const [plex, jf] = demoSources();
+    const down = trackFailures([failing(plex, () => new NetworkError("connect", "Failed to fetch")), jf]);
+    await loadHome(down.sources, ["continue_watching"], opts);
+    expect(isOffline("plex")).toBe(true);
+    await loadHome(trackFailures([plex, jf]).sources, ["continue_watching"], opts);
+    expect(isOffline("plex")).toBe(false);
   });
 
   it("Home: an HTTP error (401) doesn't make a server offline", async () => {
@@ -96,12 +133,12 @@ describe("server offline (Android core ServerHealth)", () => {
     app.store.save({ kind: "jellyfin", baseUrl: "http://192.0.2.2:8096", token: "t", userId: "u", serverId: "s", serverName: "J", userName: "u" });
     invalidateServerMarks();
     expect(serverMarks()).toBe(true);
-    failed("plex", new TypeError("Failed to fetch"));
+    failed("plex:m", new NetworkError("connect", "Failed to fetch"));
     expect(app.apis().map((a) => a.kind)).toEqual(["jellyfin"]);
     expect(app.allApis().map((a) => a.kind).sort()).toEqual(["jellyfin", "plex"]);
     expect(app.connectedKinds()).toEqual(["jellyfin"]);
     expect(serverMarks()).toBe(false); // one online server: no per-title marks
-    reachable("plex");
+    reachable("plex:m");
     expect(serverMarks()).toBe(true);
     expect(app.store.servers().length).toBe(2); // Settings → Servers still lists both
     app.unwatchOffline();

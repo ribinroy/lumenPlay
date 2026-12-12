@@ -33,7 +33,7 @@ object Routes {
     const val ARG_NAME = "name"
     const val ARG_ROLE = "role"
 
-    fun serverKey(server: Server) = "${server.kind}:${server.id}"
+    fun serverKey(server: Server) = server.key
 
     fun details(item: MediaItem) = "details/${Uri.encode(serverKey(item.server))}/${Uri.encode(item.id)}"
 

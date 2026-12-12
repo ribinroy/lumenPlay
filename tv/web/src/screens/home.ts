@@ -20,13 +20,14 @@ import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { artUrl } from "../demo";
 import { loadHome, loadOptions, onlineRows, sourcesFor, trackFailures } from "../homeLoad";
-import { offlineKinds, onOfflineChange } from "../serverOffline";
+import { isServerOffline, offlineKinds, onOfflineChange } from "../serverOffline";
 import { isMobile, whenNear } from "../mobile/kit";
 import { HOME_DWELL_MS } from "../themeMusic";
 import { applyHomeRows, BUILT_IN, enabledKeys, K, type RowSetting } from "../homeRows";
 import { cardLook, spoilerArt, summaryHidden } from "../prefs";
 import { inLibrary, NOT_IN_LIBRARY, onAServer, sameTitle, type Row } from "../library";
 import { KIND_LABEL, progress, type MediaItem, type ServerKind } from "../model";
+import { configKey } from "../store";
 import type { Action } from "../platform";
 import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, topNav } from "../ui/chrome";
 import { clear, h, serverGlyph, revealArt } from "../ui/dom";
@@ -89,10 +90,11 @@ export function homeScreen(app: App): Screen {
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let first = true;
   let alive = true;
-  // a server found offline (its titles leave, the row subtitles recount) or back (its rows return):
-  // load again, keeping the focus (Android HomeViewModel reloads on a server's return)
-  // (found offline by this very load: its end filters already, no second load)
-  const unwatchOffline = onOfflineChange((_, back) => { if (alive && (back || !loading)) void load(true); });
+  // a server found offline (its titles leave, the row subtitles recount) or back (its rows return)
+  // by the probe or Settings: load again, keeping the focus (Android HomeViewModel). Not while
+  // Home's own load runs: that load is what reported it (its end already has the server, or
+  // filters it out); one the probe brought back meanwhile is caught when the load ends (loadOnce)
+  const unwatchOffline = onOfflineChange(() => { if (alive && !loading) void load(true); });
 
   const focus = new Focus(el, (f, fromPointer) => onFocus(f, fromPointer));
 
@@ -352,6 +354,7 @@ export function homeScreen(app: App): Screen {
     // titles are filtered out below, onlineRows)
     const tracked = trackFailures(sourcesFor(app, true));
     const sources = tracked.sources;
+    const offAtStart = app.demo ? [] : app.store.servers().map(configKey).filter(isServerOffline);
     const keys = enabledKeys(s.homeRows, { kinds: sources.map((x) => x.kind) });
     // first load: rows appear as they land; a refresh (back from the player) keeps the rows on
     // screen until the new ones are all in
@@ -373,6 +376,9 @@ export function homeScreen(app: App): Screen {
     } catch { next = []; }
     loading = false;
     if (!alive) return;
+    // offline when this load began, not listed by it, back now (the probe, meanwhile): once more
+    const listed = tracked.listed();
+    if (offAtStart.some((k) => !isServerOffline(k) && listed.indexOf(k) < 0)) reload = true;
     // every server failed (HomeViewModel `offline`): keep what is on screen, say so when Home is
     // empty, and try again
     offline = tracked.allFailed();

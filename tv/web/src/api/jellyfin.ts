@@ -112,8 +112,8 @@ export class JellyfinApi implements MediaServerApi {
     return { "X-Emby-Authorization": authorization(this.id, this.cfg.token), "X-Emby-Token": this.cfg.token, ...extra };
   }
 
-  private get<T>(path: string, params: Record<string, string | number | boolean | undefined> = {}): Promise<T> {
-    return json<T>(`${this.cfg.baseUrl}/${path}${qs(params)}`, { headers: this.headers() });
+  private get<T>(path: string, params: Record<string, string | number | boolean | undefined> = {}, timeoutMs?: number): Promise<T> {
+    return json<T>(`${this.cfg.baseUrl}/${path}${qs(params)}`, { headers: this.headers(), timeoutMs });
   }
 
   private items(o: unknown): MediaItem[] {
@@ -167,9 +167,9 @@ export class JellyfinApi implements MediaServerApi {
 
   // ── Movies / Shows grids, Search ──
 
-  /** GET /Users/{uid}/Views → libraries (movies / tvshows views). */
-  async libraries(): Promise<Library[]> {
-    return parseViews(await this.get(`Users/${this.cfg.userId}/Views`), this.cfg);
+  /** GET /Users/{uid}/Views → libraries (movies / tvshows views; [timeoutMs]: Home's, serverOffline HOME_CALL_TIMEOUT_MS). */
+  async libraries(timeoutMs?: number): Promise<Library[]> {
+    return parseViews(await this.get(`Users/${this.cfg.userId}/Views`, {}, timeoutMs), this.cfg);
   }
 
   /** One grid page of a library, server-side sorted (BrowseSort → SortBy), optional genre. */

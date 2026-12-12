@@ -29,7 +29,7 @@ describe("Home rows on screen (demo)", () => {
       ],
     });
     app.reset(homeScreen(app));
-    await tick(20);
+    await tick(45); // (Continue Watching waits for the libraries list too: which servers answered names it)
     // the first row is up before the slower ones have landed
     expect(heads(root)[0]).toBe("Continue Watching");
     expect(root.querySelector(".home .pcard.focused")).not.toBeNull();

@@ -19,7 +19,10 @@ data class Server(
     val kind: ServerKind,
     val id: String,
     val name: String,
-) : Serializable
+) : Serializable {
+    /** "kind:id": the one key every per-server map / set uses (offline state, favorites, routes …). */
+    val key: String get() = "$kind:$id"
+}
 
 /** Everything needed to call a server: where it is and who we are. */
 sealed interface ServerSession {

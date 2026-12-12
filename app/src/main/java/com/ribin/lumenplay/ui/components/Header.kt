@@ -227,7 +227,7 @@ private fun UserChip(u: HeaderUser) {
             ?: u.user?.avatar?.let { resolver.coil(ctx, u.server, it, px, px) }
     }
     // an unreachable server: the chip dims and a slash crosses it (its titles left the listings)
-    val offline = "${u.server.kind}:${u.server.id}" in LocalOfflineServers.current
+    val offline = u.server.key in LocalOfflineServers.current
     Box(
         Modifier.size(20.dp)
             .semantics { if (offline) stateDescription = "offline" }

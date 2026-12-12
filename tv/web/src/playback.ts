@@ -6,7 +6,18 @@
  * goes, the end of any transcode it started (whatever the sync setting says).
  */
 import type { MediaServerApi, PlayMethod, ReportEvent, StreamOptions } from "./api/server";
-import type { MediaItem } from "./model";
+import { KIND_LABEL, serverKey, type MediaItem } from "./model";
+import { isServerOffline } from "./serverOffline";
+
+/**
+ * Why a title can't open without its server's API: the server was found offline (still signed
+ * in: say so; it comes back by itself), else it was signed out / hidden meanwhile.
+ */
+export function noServerMessage(item: MediaItem): string {
+  return isServerOffline(serverKey(item.kind, item.serverId))
+    ? `Can't reach ${item.serverName || KIND_LABEL[item.kind]} right now. Try again in a moment.`
+    : "This server is no longer signed in.";
+}
 
 export const REPORT_EVERY_MS = 10_000;
 
@@ -83,7 +94,7 @@ export class PlaybackSession {
   open(startMs: number = this.o.item.positionMs ?? 0): void {
     this.startMs = Math.max(0, startMs);
     const api = this.o.api;
-    if (!api) { this.o.say("This server is no longer signed in."); return; }
+    if (!api) { this.o.say(noServerMessage(this.o.item)); return; }
     const direct = api.directUrl(this.o.item);
     const capped = (this.o.capReasons ?? []).length > 0 || this.o.burnSubtitle !== undefined;
     if (direct && this.o.directPlay && (!capped || !this.o.transcode)) {

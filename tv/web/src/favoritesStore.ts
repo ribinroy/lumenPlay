@@ -14,10 +14,10 @@ import { failureMessage, favoritable, FavoritesBook, plexRatingKey, targets } fr
 import { copiesOf } from "./identify";
 import type { Api } from "./library";
 import type { MediaItem, ServerKind } from "./model";
-import { favoritesOn, type ServerConfig } from "./store";
+import { configKey, favoritesOn, type ServerConfig } from "./store";
 import { serverOf } from "./titleIdentity";
 
-const cfgServer = (c: ServerConfig) => `${c.kind}:${c.kind === "plex" ? c.machineId : c.serverId}`;
+const cfgServer = configKey;
 
 let book = FavoritesBook.EMPTY;
 let loadedFor: string | null = null;

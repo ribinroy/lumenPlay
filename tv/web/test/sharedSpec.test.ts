@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { LibraryPager, listStream } from "../src/browse";
 import { dedupe, mergeByRelease, mergeContinue, mergeInOrder, mergeRecent, mergeUpNext, ROW_LIMIT } from "../src/library";
-import type { MediaInfo, MediaItem, MediaType, ServerKind } from "../src/model";
+import { rowSubtitle, type MediaInfo, type MediaItem, type MediaType, type ServerKind } from "../src/model";
 import { finished, pickVersion, plexState, resumable, seekStepMs, startDecision, stopState, versionScore } from "../src/policies";
 import type { ResumeMode } from "../src/prefs";
 import { externalIds, jellyfinProviderIds, plexGuidIds } from "../src/providerIds";
@@ -20,7 +20,8 @@ import { parsePlexMatches } from "../src/api/plexMatch";
 import { parseRemoteSearch } from "../src/api/jellyfinMatch";
 import { matchLead, matchSummary, matchTargets, pickCandidate, planMatch, type PlanStep } from "../src/matchPlan";
 import { serverMarksVisible } from "../src/serverMarks";
-import { onlineItems } from "../src/serverOffline";
+import { CHECK_TIMEOUT_MS, failed, HOME_CALL_TIMEOUT_MS, isServerOffline, onlineItems, PROBE_EVERY_MS, PROBE_TIMEOUT_MS, reachable, resetOffline } from "../src/serverOffline";
+import { HttpError, NetworkError } from "../src/http";
 import { shelfOrder, shelfSeasonLabels, SHELF_MAX_CARDS } from "../src/episodeShelf";
 import { initialTab, seasonTabs, showTabs } from "../src/seasonTabs";
 import { buildSimilar, SIMILAR_LIMIT } from "../src/similar";
@@ -196,6 +197,7 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
   describe("server-marks", () => {
     const c = load("server-marks");
     for (const k of c.visible) it(`visible ${k.name}`, () => expect(serverMarksVisible(k.servers)).toBe(k.expect));
+    for (const k of c.rowSubtitle) it(`rowSubtitle ${k.name}`, () => expect(rowSubtitle(k.kinds, k.named) ?? null).toBe(k.expect));
   });
 
   describe("server-offline", () => {
@@ -209,6 +211,24 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     for (const k of c.marks) it(`marks: ${k.name}`, () => {
       const off = kinds(k.offline);
       expect(serverMarksVisible(kinds(k.servers).filter((s) => off.indexOf(s) < 0))).toBe(k.expect);
+    });
+    // (the web can't tell refused from an unknown host: both are fetch failing to connect)
+    const event: Record<string, () => unknown> = {
+      timeout: () => new HttpError(0, "timeout"), reset: () => new NetworkError("read", "network error"),
+      refused: () => new NetworkError("connect", "Failed to fetch"), dns: () => new NetworkError("connect", "Failed to fetch"),
+      http: () => new HttpError(500, "HTTP 500"),
+    };
+    for (const k of c.strikes) it(`strikes: ${k.name}`, () => {
+      resetOffline();
+      for (const e of k.events as string[]) {
+        if (e === "ok") reachable("plex:p");
+        else failed("plex:p", event[e]());
+      }
+      expect(isServerOffline("plex:p")).toBe(k.expect);
+      resetOffline();
+    });
+    it("timeouts", () => {
+      expect({ checkMs: CHECK_TIMEOUT_MS, probeMs: PROBE_TIMEOUT_MS, probeEveryMs: PROBE_EVERY_MS, homeCallMs: HOME_CALL_TIMEOUT_MS }).toEqual(c.timeouts);
     });
   });
 

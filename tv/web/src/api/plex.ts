@@ -105,8 +105,8 @@ export class PlexApi implements MediaServerApi {
   readonly kind = "plex" as const;
   constructor(readonly cfg: PlexConfig, private id: Identity) {}
 
-  private get<T>(path: string, params: Record<string, string | number | boolean | undefined> = {}): Promise<T> {
-    return json<T>(`${this.cfg.baseUrl}${path}${qs(params)}`, { headers: plexHeaders(this.id, this.cfg.token) });
+  private get<T>(path: string, params: Record<string, string | number | boolean | undefined> = {}, timeoutMs?: number): Promise<T> {
+    return json<T>(`${this.cfg.baseUrl}${path}${qs(params)}`, { headers: plexHeaders(this.id, this.cfg.token), timeoutMs });
   }
 
   private items(o: unknown): MediaItem[] {
@@ -157,9 +157,9 @@ export class PlexApi implements MediaServerApi {
 
   // ── Movies / Shows grids, Search (GETs) ──
 
-  /** GET /library/sections → movie / show libraries. */
-  async libraries(): Promise<Library[]> {
-    return parseSections(await this.get("/library/sections"), this.cfg);
+  /** GET /library/sections → movie / show libraries ([timeoutMs]: Home's, serverOffline HOME_CALL_TIMEOUT_MS). */
+  async libraries(timeoutMs?: number): Promise<Library[]> {
+    return parseSections(await this.get("/library/sections", {}, timeoutMs), this.cfg);
   }
 
   /** GET /library/sections/{id}/all, paged, server-side sorted, optional filters. */

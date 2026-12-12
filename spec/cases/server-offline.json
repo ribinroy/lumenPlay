@@ -20,5 +20,20 @@
     {"name": "both online", "servers": ["plex:p", "jellyfin:j"], "offline": [], "expect": true},
     {"name": "one of two offline: no marks", "servers": ["plex:p", "jellyfin:j"], "offline": ["plex:p"], "expect": false},
     {"name": "two of three online: marks", "servers": ["plex:p", "jellyfin:j", "emby:e"], "offline": ["emby:e"], "expect": true}
-  ]
+  ],
+  "strikesAbout": "Which failures of a server's calls make it offline. Events in order: timeout (no answer in time), reset (a network error mid-request), refused (connection refused), dns (unknown host), http (it answered with an HTTP error), ok (it answered). A refused connection or an unknown host is offline at once; a timeout or a reset only on the second in a row (a NAS spinning up isn't offline); any answer (ok or an HTTP error) clears the count, and ok brings an offline server back. The web can't tell refused from DNS: both are a failure to connect at all.",
+  "strikes": [
+    {"name": "one timeout: still online", "events": ["timeout"], "expect": false},
+    {"name": "two timeouts in a row: offline", "events": ["timeout", "timeout"], "expect": true},
+    {"name": "a reset then a timeout: offline", "events": ["reset", "timeout"], "expect": true},
+    {"name": "refused: offline at once", "events": ["refused"], "expect": true},
+    {"name": "unknown host: offline at once", "events": ["dns"], "expect": true},
+    {"name": "an answer between timeouts clears the count", "events": ["timeout", "ok", "timeout"], "expect": false},
+    {"name": "an HTTP error is an answer too", "events": ["timeout", "http", "timeout"], "expect": false},
+    {"name": "HTTP errors never make it offline", "events": ["http", "http", "http"], "expect": false},
+    {"name": "back with the next answer", "events": ["refused", "ok"], "expect": false},
+    {"name": "an HTTP error doesn't bring it back", "events": ["refused", "http"], "expect": true}
+  ],
+  "timeoutsAbout": "The same signal waits the same time on both apps (ms): Settings → Servers' check, the probe of an offline server and how often it runs, one Home call (the libraries list included).",
+  "timeouts": {"checkMs": 8000, "probeMs": 10000, "probeEveryMs": 30000, "homeCallMs": 20000}
 }

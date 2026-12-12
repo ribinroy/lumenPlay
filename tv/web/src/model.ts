@@ -131,6 +131,26 @@ export function formatSize(bytes?: number): string | null {
 
 export const KIND_LABEL: Record<ServerKind, string> = { plex: "Plex", jellyfin: "Jellyfin", emby: "Emby" };
 
+/** A server's key, "kind:id" (Android core Server.key): every per-server map / set uses it. */
+export function serverKey(kind: ServerKind, id: string): string { return `${kind}:${id}`; }
+
+/** The kind in a [serverKey]. */
+export function serverKind(key: string): ServerKind { return key.slice(0, key.indexOf(":")) as ServerKind; }
+
+/** ServerKind's enum order (Plex, Jellyfin, Emby): how servers are listed in a row subtitle. */
+const KIND_ORDER: ServerKind[] = ["plex", "jellyfin", "emby"];
+
+/**
+ * A row's "Plex + Jellyfin" subtitle: the servers [kinds] come from, in enum order, or undefined
+ * when there are none or per-title marks are off ([named] false: one server connected). Android
+ * core ServerMarks.rowSubtitle (spec/cases/server-marks.json `rowSubtitle`).
+ */
+export function rowSubtitle(kinds: readonly ServerKind[], named: boolean): string | undefined {
+  if (!named) return undefined;
+  const ks = KIND_ORDER.filter((k) => kinds.indexOf(k) >= 0);
+  return ks.length ? ks.map((k) => KIND_LABEL[k]).join(" + ") : undefined;
+}
+
 /** [item] as its server shows it once marked watched / unwatched: no resume point; a show's count. */
 export function asWatched(item: MediaItem, played: boolean): MediaItem {
   const out: MediaItem = { ...item, played, positionMs: 0 };

@@ -1,12 +1,12 @@
 /** App shell: shared context + a screen stack (Back pops; Back on the root exits the app). */
 import { invalidateServerMarks, setServerMarksSource } from "./serverMarks";
 import { checkServer } from "./serverHealth";
-import { isOffline, offlineKinds, onOfflineChange, retain } from "./serverOffline";
+import { isOffline, isServerOffline, offlineKinds, onOfflineChange, PROBE_EVERY_MS, PROBE_TIMEOUT_MS, retain } from "./serverOffline";
 import type { Identity } from "./api/jellyfin";
 import { BROWSER_OR_TEST } from "./buildTarget";
 import { apiFor, type Api } from "./library";
 import { deviceName, exitApp, type Action } from "./platform";
-import { Store } from "./store";
+import { configKey, Store } from "./store";
 import { clear } from "./ui/dom";
 import { Focus, hideHighlight } from "./ui/focus";
 import { focusableAt } from "./ui/pointer";
@@ -15,9 +15,6 @@ import type { MediaItem, ServerKind } from "./model";
 /** tv/web/package.json's "version", injected by vite.config.ts (the release workflow sets it from the tag). */
 declare const __LP_VERSION__: string;
 export const VERSION: string = typeof __LP_VERSION__ !== "undefined" ? __LP_VERSION__ : "0.0.0";
-
-/** How often a server found offline is asked again (Android AppGraph.PROBE_MS). */
-const PROBE_MS = 30_000;
 
 export interface Screen {
   el: HTMLElement;
@@ -95,11 +92,11 @@ export class App {
     if (this.probeTimer || this.demo || !offlineKinds().length) return;
     this.probeTimer = setTimeout(() => {
       this.probeTimer = null;
-      retain(this.store.servers().map((c) => c.kind));
-      const off = this.store.servers().filter((c) => isOffline(c.kind));
+      retain(this.store.servers().map(configKey));
+      const off = this.store.servers().filter((c) => isServerOffline(configKey(c)));
       // (checkServer tells serverOffline what it found; still offline → the next probe)
-      void Promise.all(off.map((c) => checkServer(c, this.identity))).then(() => this.probe(), () => this.probe());
-    }, PROBE_MS);
+      void Promise.all(off.map((c) => checkServer(c, this.identity, PROBE_TIMEOUT_MS))).then(() => this.probe(), () => this.probe());
+    }, PROBE_EVERY_MS);
   }
 
   /** The kinds signed in and shown (Settings → Servers → Show in LumenPlay). */

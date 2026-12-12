@@ -69,13 +69,13 @@ class AppGraph(context: Context) {
             serverHealth.offline.collectLatest { off ->
                 if (off.isEmpty() || DemoMode.active) return@collectLatest
                 while (true) {
-                    delay(PROBE_MS)
+                    delay(ServerHealth.PROBE_EVERY_MS)
                     val servers = runCatching { serverStore.read() }.getOrNull() ?: continue
                     serverHealth.retain(servers.sessions.map { it.server })
                     runCatching { allSources(servers) }.getOrDefault(emptyList())
                         .filter { serverHealth.isOffline(it.server) }
                         .forEach { src ->
-                            val r = withTimeoutOrNull(PROBE_TIMEOUT_MS) { src.libraries() }
+                            val r = withTimeoutOrNull(ServerHealth.PROBE_TIMEOUT_MS) { src.libraries() }
                             if (r?.getOrNull() != null) serverHealth.reachable(src.server)
                             else serverHealth.failed(src.server, r?.exceptionOrNull())
                         }
@@ -164,7 +164,7 @@ class AppGraph(context: Context) {
     suspend fun sources(servers: StoredServers): List<LibrarySource> {
         val all = allSources(servers)
         val offline = serverHealth.offline.value
-        return if (offline.isEmpty()) all else all.filter { ServerHealth.key(it.server) !in offline }
+        return if (offline.isEmpty()) all else all.filter { it.server.key !in offline }
     }
 
     /** One read-only browse source per configured server, reachable or not. */
@@ -182,11 +182,5 @@ class AppGraph(context: Context) {
                 else -> librarySourceFor(c.toSession(), servers.capabilitiesOf(c), plex, jf, nextUp)
             }
         }
-    }
-
-    private companion object {
-        /** How often an offline server is asked whether it is back. */
-        const val PROBE_MS = 30_000L
-        const val PROBE_TIMEOUT_MS = 10_000L
     }
 }

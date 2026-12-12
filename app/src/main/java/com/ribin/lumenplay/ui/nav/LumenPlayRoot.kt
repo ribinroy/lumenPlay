@@ -149,7 +149,7 @@ fun LumenPlayRoot(graph: AppGraph) {
     // an offline server doesn't count (its titles are gone from every listing)
     val offlineServers by graph.serverHealth.offline.collectAsState()
     val serverMarks = ServerMarks.visible(
-        servers?.configs?.filter { ServerHealth.key(it.toSession().server) !in offlineServers }?.map { it.kind }.orEmpty(),
+        servers?.configs?.filter { it.toSession().server.key !in offlineServers }?.map { it.kind }.orEmpty(),
     )
     CompositionLocalProvider(
         LocalServerMarks provides serverMarks,

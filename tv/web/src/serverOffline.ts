@@ -1,52 +1,80 @@
 /**
  * Servers found unreachable (Android core ServerHealth): while one is, it counts as not connected:
  * its titles leave every listing (Home, grids, Favorites, search, versions), the server marks
- * count only the others, and its header avatar dims. Only a network error or a timeout makes a
- * server offline (an HTTP error means it is up); the next success brings it back. Signals: Home's
+ * count only the others, and its header avatar dims. Only a network failure counts (an HTTP error
+ * means it is up): failing to connect at all (refused, unknown host …) at once, a timeout or a
+ * broken read on the second in a row (a NAS spinning up isn't offline); any answer clears the
+ * count, and a success brings it back (spec/cases/server-offline.json `strikes`). Signals: Home's
  * libraries call, Settings → Servers' check and a probe every 30 s while one is offline.
- * Settings → Servers still lists it. One server per kind on the web, so keyed by kind.
+ * Settings → Servers still lists it. Keyed by server ([serverKey], "kind:id", Android Server.key);
+ * one server per kind on the web, so the listings filter by kind ([offlineKinds]).
  */
-import { HttpError } from "./http";
-import type { MediaItem, ServerKind } from "./model";
+import { HttpError, NetworkError } from "./http";
+import { serverKind, type MediaItem, type ServerKind } from "./model";
 
-let offline: ServerKind[] = [];
+/** Slow network failures in a row that make a server offline (Android ServerHealth.STRIKES). */
+export const STRIKES = 2;
+/** Settings → Servers' check, the probe and its period, one Home call (ms; Android ServerHealth). */
+export const CHECK_TIMEOUT_MS = 8_000;
+export const PROBE_TIMEOUT_MS = 10_000;
+export const PROBE_EVERY_MS = 30_000;
+export const HOME_CALL_TIMEOUT_MS = 20_000;
+
+let offline: string[] = [];
+let kinds: ServerKind[] = [];
+const strikes: Record<string, number> = {};
 const listeners: Array<(now: readonly ServerKind[], back: boolean) => void> = [];
 
-/** Whether [e] (a failed request) means the server can't be reached: network error or timeout. */
+/**
+ * Whether [e] (a failed request) means the server can't be reached: our timeout or a network
+ * error tagged by http.ts. Any other error (an HTTP status, a parser bug's TypeError) is not.
+ */
 export function unreachable(e: unknown): boolean {
   if (e instanceof HttpError) return e.status === 0; // 0 = our timeout; any status = it answered
-  if (e instanceof TypeError) return true;           // fetch: "Failed to fetch" / network error
-  const name = e && typeof e === "object" ? String((e as { name?: unknown }).name) : "";
-  return name === "AbortError" || name === "TimeoutError" || name === "NetworkError";
+  return e instanceof NetworkError;
 }
 
-export function offlineKinds(): readonly ServerKind[] { return offline; }
+/** Whether [e] can't be a slow server: fetch failed to connect at all (refused, unknown host …). */
+export function definite(e: unknown): boolean {
+  return e instanceof NetworkError && e.stage === "connect";
+}
 
-export function isOffline(kind: ServerKind): boolean { return offline.indexOf(kind) >= 0; }
+export function offlineKinds(): readonly ServerKind[] { return kinds; }
 
-function set(next: ServerKind[], back: boolean): void {
+/** Is a server of [kind] offline (one per kind on the web)? */
+export function isOffline(kind: ServerKind): boolean { return kinds.indexOf(kind) >= 0; }
+
+/** Is the server [key] ("kind:id") offline? */
+export function isServerOffline(key: string): boolean { return offline.indexOf(key) >= 0; }
+
+function set(next: string[], back: boolean): void {
   offline = next;
-  for (const l of listeners.slice()) l(offline, back);
+  kinds = next.map(serverKind).filter((k, i, a) => a.indexOf(k) === i);
+  for (const l of listeners.slice()) l(kinds, back);
 }
 
-/** A request to [kind] succeeded: it is online. */
-export function reachable(kind: ServerKind): void {
-  if (isOffline(kind)) set(offline.filter((k) => k !== kind), true);
+/** A request to the server [key] succeeded: it is online. */
+export function reachable(key: string): void {
+  delete strikes[key];
+  if (isServerOffline(key)) set(offline.filter((k) => k !== key), true);
 }
 
-/** A request to [kind] failed with [e]: offline only when it couldn't be reached. */
-export function failed(kind: ServerKind, e: unknown): void {
-  if (!isOffline(kind) && unreachable(e)) set(offline.concat([kind]), false);
+/** A request to the server [key] failed with [e]: offline only when it couldn't be reached (see above). */
+export function failed(key: string, e: unknown): void {
+  if (!unreachable(e)) { delete strikes[key]; return; } // it answered
+  const n = (strikes[key] = (strikes[key] || 0) + 1);
+  if (!isServerOffline(key) && (definite(e) || n >= STRIKES)) set(offline.concat([key]), false);
 }
 
-/** Only the signed-in kinds stay tracked (signed out = no longer "offline"). */
-export function retain(kinds: readonly ServerKind[]): void {
-  const next = offline.filter((k) => kinds.indexOf(k) >= 0);
+/** Only the signed-in servers ([keys]) stay tracked (signed out = no longer "offline"). */
+export function retain(keys: readonly string[]): void {
+  for (const k of Object.keys(strikes)) if (keys.indexOf(k) < 0) delete strikes[k];
+  const next = offline.filter((k) => keys.indexOf(k) >= 0);
   if (next.length !== offline.length) set(next, false);
 }
 
 /** Tests. */
-export function resetOffline(): void { offline = []; }
+export function resetOffline(): void { offline = []; kinds = []; for (const k of Object.keys(strikes)) delete strikes[k]; }
 
 /** Told on every change; [back] = a server came back. Returns the unsubscribe. */
 export function onOfflineChange(fn: (now: readonly ServerKind[], back: boolean) => void): () => void {

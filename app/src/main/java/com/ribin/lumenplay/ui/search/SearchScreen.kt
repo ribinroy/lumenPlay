@@ -80,7 +80,7 @@ import com.ribin.lumenplay.core.library.HomeRowKind
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.PersonRef
 import com.ribin.lumenplay.core.library.PersonResult
-import com.ribin.lumenplay.core.library.label
+import com.ribin.lumenplay.core.library.ServerMarks
 import com.ribin.lumenplay.core.prefs.CardArt
 import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.ui.components.AmbientGlow
@@ -727,13 +727,13 @@ private fun buildRows(ui: SearchUiState, titleStyle: CardStyle, named: Boolean =
     }
     val g = ui.results
     if (g.query.isEmpty()) return emptyList()
-    fun servers(items: List<MergedTitle>) = if (!named) null else items.flatMap { t -> t.versions.map { it.server.kind } }.distinct().joinToString(" + ") { it.label() }
+    fun servers(items: List<MergedTitle>) = ServerMarks.rowSubtitle(items.flatMap { t -> t.versions.map { it.server.kind } }, named)
     val q = g.query.lowercase()
     return listOfNotNull(
         g.movies.takeIf { it.isNotEmpty() }?.let { TitlesRow(HomeRow("q:$q:movies", HomeRowKind.LIBRARY, "Movies", servers(it), titleStyle, it)) },
         g.shows.takeIf { it.isNotEmpty() }?.let { TitlesRow(HomeRow("q:$q:shows", HomeRowKind.LIBRARY, "Shows", servers(it), titleStyle, it)) },
         g.episodes.takeIf { it.isNotEmpty() }?.let { TitlesRow(HomeRow("q:$q:episodes", HomeRowKind.LIBRARY, "Episodes", servers(it), CardStyle.LANDSCAPE, it)) },
-        g.people.takeIf { it.isNotEmpty() }?.let { PeopleRow("q:$q:people", "People", if (!named) null else it.flatMap { p -> p.refs.map { r -> r.server.kind } }.distinct().joinToString(" + ") { k -> k.label() }, it) },
+        g.people.takeIf { it.isNotEmpty() }?.let { PeopleRow("q:$q:people", "People", ServerMarks.rowSubtitle(it.flatMap { p -> p.refs.map { r -> r.server.kind } }, named), it) },
     )
 }
 

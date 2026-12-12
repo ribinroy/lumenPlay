@@ -222,6 +222,10 @@ class SharedSpecCasesTest {
             val got = ServerMarks.visible(k.strings("servers").map { ServerKind.valueOf(it.uppercase()) })
             check(fail, "visible/${k.s("name")}", k["expect"], JsonPrimitive(got))
         }
+        c.list("rowSubtitle").forEach { k ->
+            val got = ServerMarks.rowSubtitle(k.strings("kinds").map { ServerKind.valueOf(it.uppercase()) }, k["named"]!!.jsonPrimitive.booleanOrNull!!)
+            check(fail, "rowSubtitle/${k.s("name")}", k["expect"], JsonPrimitive(got))
+        }
     }
 
     @Test fun episodeShelf() = topic("episode-shelf") { c, fail ->
@@ -255,6 +259,27 @@ class SharedSpecCasesTest {
             val online = ServerHealth.online(k.strings("servers").map { SERVERS.getValue(it) }, off(k))
             check(fail, "marks/${k.s("name")}", k["expect"], JsonPrimitive(ServerMarks.visible(online.map { it.kind })))
         }
+        val server = SERVERS.getValue("plex:p")
+        c.list("strikes").forEach { k ->
+            val h = ServerHealth()
+            k.strings("events").forEach { e ->
+                when (e) {
+                    "ok" -> h.reachable(server)
+                    "timeout" -> h.failed(server, null)
+                    "reset" -> h.failed(server, java.net.SocketException("Connection reset"))
+                    "refused" -> h.failed(server, java.net.ConnectException("Failed to connect"))
+                    "dns" -> h.failed(server, java.net.UnknownHostException("nas.local"))
+                    "http" -> h.failed(server, com.ribin.lumenplay.core.net.HttpStatusException(500, "boom"))
+                    else -> fail("strikes/${k.s("name")}: unknown event $e")
+                }
+            }
+            check(fail, "strikes/${k.s("name")}", k["expect"], JsonPrimitive(h.isOffline(server)))
+        }
+        val t = c.o("timeouts")
+        check(fail, "timeouts/checkMs", t["checkMs"], JsonPrimitive(ServerHealth.CHECK_TIMEOUT_MS))
+        check(fail, "timeouts/probeMs", t["probeMs"], JsonPrimitive(ServerHealth.PROBE_TIMEOUT_MS))
+        check(fail, "timeouts/probeEveryMs", t["probeEveryMs"], JsonPrimitive(ServerHealth.PROBE_EVERY_MS))
+        check(fail, "timeouts/homeCallMs", t["homeCallMs"], JsonPrimitive(ServerHealth.HOME_CALL_TIMEOUT_MS))
     }
 
     @Test fun similar() = topic("similar") { c, fail ->

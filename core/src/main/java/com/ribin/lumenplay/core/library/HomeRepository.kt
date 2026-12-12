@@ -40,7 +40,7 @@ data class HomeProgress(
  */
 class HomeRepository(
     private val clock: () -> Long = System::currentTimeMillis,
-    private val perCallTimeoutMs: Long = 20_000L,
+    private val perCallTimeoutMs: Long = ServerHealth.HOME_CALL_TIMEOUT_MS,
     /** Told whether each server could list its libraries (offline servers leave every listing). */
     private val health: ServerHealth? = null,
 ) {
@@ -115,8 +115,9 @@ class HomeRepository(
             }
             val keys = config.enabledKeys(libraries)
             // one server connected: no "Jellyfin" row subtitles (every title is evidently from it)
-            val named = ServerMarks.visible(sources.map { it.server.kind })
-            val serverNames = if (named) sources.map { it.server.kind.label() }.distinct() else emptyList()
+            // (only the servers that could list their libraries count: an offline one's titles are left out)
+            val named = ServerMarks.visible(live.map { it.server.kind })
+            fun kindsOf(items: List<MergedTitle>) = items.flatMap { t -> t.versions.map { it.server.kind } }
 
             /** A row's items; ok = false when every server asked failed (keep the old row then). */
             class Fetched(val items: List<MergedTitle>, val ok: Boolean)
@@ -182,20 +183,18 @@ class HomeRepository(
 
             fun row(key: String, items: List<MergedTitle>): HomeRow? = when (key) {
                 HomeRowKeys.CONTINUE_WATCHING -> HomeRow(key, HomeRowKind.CONTINUE_WATCHING, "Continue Watching",
-                    serverNames.joinToString(" + ").ifEmpty { null }, CardStyle.LANDSCAPE, items)
+                    ServerMarks.rowSubtitle(live.map { it.server.kind }, named), CardStyle.LANDSCAPE, items)
                 HomeRowKeys.UP_NEXT -> HomeRow(key, HomeRowKind.UP_NEXT, "Up Next", "Next episodes", CardStyle.LANDSCAPE, items)
                 HomeRowKeys.RECENTLY_ADDED -> HomeRow(key, HomeRowKind.RECENTLY_ADDED, "Recently Added", null, CardStyle.PORTRAIT, items)
                 HomeRowKeys.MOVIES -> HomeRow(key, HomeRowKind.MOVIES, "Movies", "Latest releases", CardStyle.PORTRAIT, items)
                 HomeRowKeys.SHOWS -> HomeRow(key, HomeRowKind.SHOWS, "Shows", "Latest releases", CardStyle.PORTRAIT, items)
                 HomeRowKeys.COLLECTIONS -> HomeRow(key, HomeRowKind.COLLECTIONS, "Collections",
                     // only the servers that actually have collections
-                    items.flatMap { t -> t.versions.map { it.server.kind } }.distinct().sorted()
-                        .joinToString(" + ") { it.label() }.ifEmpty { null }?.takeIf { named }, CardStyle.PORTRAIT, items)
+                    ServerMarks.rowSubtitle(kindsOf(items), named), CardStyle.PORTRAIT, items)
                 HomeRowKeys.WATCHLIST -> HomeRow(key, HomeRowKind.WATCHLIST, "Watchlist", "Plex".takeIf { named }, CardStyle.PORTRAIT, items)
                 HomeRowKeys.FAVOURITES -> HomeRow(key, HomeRowKind.FAVOURITES, "Favorites",
                     // the servers the favorites come from
-                    items.flatMap { t -> t.versions.map { it.server.kind } }.distinct().sorted()
-                        .joinToString(" + ") { it.label() }.ifEmpty { null }?.takeIf { named }, CardStyle.PORTRAIT, items)
+                    ServerMarks.rowSubtitle(kindsOf(items), named), CardStyle.PORTRAIT, items)
                 else -> if (HomeRowKeys.isGenre(key)) {
                     HomeRow(key, HomeRowKind.GENRE, HomeRowKeys.genreName(key).orEmpty(), "Genre", CardStyle.PORTRAIT, items)
                 } else libraries.firstOrNull { HomeRowKeys.library(it) == key }?.let { lib ->

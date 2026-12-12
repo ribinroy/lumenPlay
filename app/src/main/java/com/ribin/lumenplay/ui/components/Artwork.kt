@@ -76,7 +76,7 @@ class ArtworkResolver(private val sessions: Map<String, ServerSession>) {
     }
 
     companion object {
-        fun keyOf(server: Server) = "${server.kind}:${server.id}"
+        fun keyOf(server: Server) = server.key
     }
 }
 
