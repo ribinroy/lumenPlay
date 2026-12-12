@@ -13,8 +13,12 @@
  * Browser build (mouse / trackpad, [setWebPointer]): a web page's rules instead — hover only
  * highlights (`.hover`, drawn as `.focused`: vite.config.ts mirrors the CSS) and never focuses or
  * selects, except on a title card (`.pcard`), whose hover still drives the hero and the ambient
- * colour; a click selects; the wheel / trackpad scrolls the content under the pointer (the
- * screen's [Screen.wheel]) without moving focus. The TV builds never turn this on.
+ * colour; a click selects; the wheel / trackpad scrolls the content under the pointer and never
+ * moves focus: a natively scrollable box (a sheet's list) scrolls by itself (no preventDefault),
+ * the screens' translated pages and rails through [Screen.wheel]; where nothing scrolls (a card
+ * menu, the player) the wheel does nothing. Right after a wheel gesture a hover doesn't focus a
+ * title card (the content moved under the pointer; the focus would drag the view back). The TV
+ * builds never turn this on.
  */
 import type { App } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
@@ -95,12 +99,36 @@ export function wheelDelta(e: { deltaX: number; deltaY: number; deltaMode?: numb
   return [dx, dy];
 }
 
+/** After a wheel event, this long without a hover focusing a title card (ms). */
+export const WHEEL_HOVER_QUIET_MS = 350;
+
+function scrollsOn(el: Element, axis: "x" | "y"): boolean {
+  const s = getComputedStyle(el);
+  const o = axis === "x" ? s.overflowX : s.overflowY;
+  return (o === "auto" || o === "scroll") &&
+    (axis === "x" ? el.scrollWidth > el.clientWidth : el.scrollHeight > el.clientHeight);
+}
+
+/**
+ * Web rules: the natively scrollable box (overflow auto / scroll, with something to scroll) at
+ * or above [target] along the wheel's dominant axis, up to [stop] (exclusive); null = none — the
+ * browser would scroll nothing there.
+ */
+export function nativeScroller(target: Element | null, dx: number, dy: number, stop: Element | null = null): Element | null {
+  const axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+  for (let el = target; el && el !== stop && el !== document.documentElement; el = el.parentElement) {
+    if (scrollsOn(el, axis)) return el;
+  }
+  return null;
+}
+
 /** A scroll offset moved by [delta], kept within [0, max]. */
 export function scrolledBy(pos: number, delta: number, max: number): number {
   return Math.max(0, Math.min(Math.max(0, max), pos + delta));
 }
 
 let visible = false;
+let lastWheelAt = 0;
 let lastClickOk = 0;
 let lastKeyOk = 0;
 
@@ -152,6 +180,7 @@ export function installPointer(app: App, doc: Document = document): void {
     if (BROWSER_OR_TEST && web) {
       // web rules: hover only highlights; a title card still takes focus (hero, ambient colour)
       if (touchedRecently()) return; // a touch's emulated mouse move: no hover look left behind
+      if (now - lastWheelAt < WHEEL_HOVER_QUIET_MS && now >= lastWheelAt) return; // scrolling: nothing under the pointer takes focus
       const card = !!hit && hoverFocuses(hit.el);
       setHover(hit && !card ? hit.el : null);
       if (!card) return;
@@ -196,14 +225,20 @@ export function installPointer(app: App, doc: Document = document): void {
   let lastWheel = 0;
   doc.addEventListener("wheel", (e: WheelEvent) => {
     if (BROWSER_BUILD && isMobile()) return; // mobile mode: rails and pages scroll natively
-    e.preventDefault();
     if (BROWSER_OR_TEST && web) {
-      // web rules: the content under the pointer scrolls by the gesture; focus stays. Screens
-      // without their own scrolling (pickers, the player) keep the step-per-notch below.
+      // web rules: the content under the pointer scrolls by the gesture; focus never moves
       const [dx, dy] = wheelDelta(e);
+      const t = e.target instanceof Element ? e.target : null;
+      lastWheelAt = Date.now();
       setHover(null); // the content moves under the pointer: the next real move draws the hover again
-      if (app.wheel(dx, dy, e.target instanceof Element ? e.target : null)) return;
+      if (nativeScroller(t, dx, dy)) return; // a sheet's list: the browser scrolls it
+      // the screens' translated pages / rails; elsewhere (a menu, the player) nothing scrolls —
+      // still no default either (no pinch zoom of the scaled stage, no swipe-back navigation)
+      app.wheel(dx, dy, t);
+      e.preventDefault();
+      return;
     }
+    e.preventDefault();
     if (doc.activeElement instanceof HTMLInputElement) return;
     const dir = wheelDir(e.deltaX, e.deltaY);
     const now = Date.now();

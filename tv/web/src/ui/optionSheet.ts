@@ -1,10 +1,13 @@
 /**
  * Picker sheet (browse/FilterBar.kt OptionSheet: Sort / Genre) in the long-press menu's glass
  * style, ×2: a dim scrim, a 560 px panel in the middle, the current option checked and focused
- * on open. Long lists scroll by translation so the focused row stays in view (8 rows visible).
+ * on open. Long lists scroll by translation so the focused row stays in view (8 rows visible);
+ * in the browser build the list box scrolls natively instead (styles/browser.css), so a mouse
+ * wheel / trackpad scrolls it, and the focus scrolls it the same way.
  * Focus is trapped inside; Back closes. Rows are `data-row` elements: the pointer works too.
  */
 import type { Action } from "../platform";
+import { BROWSER_BUILD } from "../buildTarget";
 import { h } from "./dom";
 import { Focus } from "./focus";
 
@@ -24,14 +27,22 @@ export function optionSheet(host: HTMLElement, title: string, options: string[],
     list.appendChild(r);
     return r;
   });
-  const panel = h("div", { class: "osheet" },
-    h("div", { class: "osheet-title", text: title }),
-    h("div", { class: "osheet-clip", style: `height:${ROW_H * visible}px` }, list));
+  const clip = h("div", { class: "osheet-clip", style: `height:${ROW_H * visible}px` }, list);
+  const panel = h("div", { class: "osheet" }, h("div", { class: "osheet-title", text: title }), clip);
   const el = h("div", { class: "sheet-layer osheet-layer" }, h("div", { class: "osheet-scrim" }), panel);
   const scrollFor = (i: number) => Math.max(0, Math.min(i - Math.floor(visible / 2), options.length - visible)) * ROW_H;
+  let opened = false;
   const focus = new Focus(panel, (f) => {
     const i = rows.indexOf(f);
-    if (i >= 0) list.style.transform = `translate3d(0, ${-scrollFor(i)}px, 0)`;
+    if (i < 0) return;
+    if (BROWSER_BUILD) {
+      // natively scrolled box (any row height: mobile's are smaller): centre the row as the TV does
+      const top = Math.max(0, f.offsetTop - Math.round((clip.clientHeight - f.offsetHeight) / 2));
+      if (typeof clip.scrollTo === "function") clip.scrollTo({ top, behavior: opened ? "smooth" : "auto" });
+      else clip.scrollTop = top;
+      return;
+    }
+    list.style.transform = `translate3d(0, ${-scrollFor(i)}px, 0)`;
   });
   let closed = false;
   const close = () => {
@@ -44,6 +55,7 @@ export function optionSheet(host: HTMLElement, title: string, options: string[],
   const start = Math.max(0, Math.min(selected, options.length - 1));
   list.style.transition = "none";
   focus.set(rows[start]);
+  opened = true;
   void el.offsetWidth;
   list.style.transition = "";
   el.classList.add("in");

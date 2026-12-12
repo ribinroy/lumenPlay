@@ -122,3 +122,10 @@ html:not(.m) .row:not(.above):hover > .row-arrow { opacity: 1; pointer-events: a
 .row-arrow:hover i { background: rgba(255, 255, 255, .94); color: var(--on-light); box-shadow: none; transform: scale(1.06); }
 .row-arrow:active i { transform: scale(.96); }
 html.m .row-arrow { display: none; }
+
+/* Mouse wheel / trackpad (ui/pointer.ts web rules): sheets' long lists scroll natively, as on a
+   web page — the wheel never steps the focus. Keyboard focus keeps them in view through the same
+   scroll position (ui/sheet.ts keepInView, ui/optionSheet.ts). No scrollbar: the TV look. */
+.sheet-body, .idf-layer .sheet-body, .osheet-clip { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.sheet-body::-webkit-scrollbar, .osheet-clip::-webkit-scrollbar { display: none; }
+.osheet-list { transform: none !important; }

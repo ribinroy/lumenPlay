@@ -879,7 +879,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
     destroy() { holdOk.cancel(); },
     // browser, wheel / trackpad: the section's page scrolls (nothing else does); focus stays
     wheel(_dx: number, dy: number, target: Element | null) {
-      if (sheet || (BROWSER_BUILD && isMobile())) return false; // a picker steps; mobile scrolls natively
+      if (sheet || (BROWSER_BUILD && isMobile())) return false; // a sheet scrolls natively; mobile too
       if (!page || !target || !page.viewport.contains(target)) return true;
       const max = page.scroller.offsetHeight - page.viewport.clientHeight;
       const y = scrolledBy(page.scroll, dy, max);

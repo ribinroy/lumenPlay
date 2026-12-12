@@ -35,7 +35,8 @@ export interface Screen {
   /**
    * Browser build, mouse / trackpad (ui/pointer.ts webPointer): scroll what is under [target] by
    * [dx] / [dy] stage pixels, as a web page would — focus does not move. True = handled; false
-   * = the wheel steps the focus as on the TV (pickers, menus, the player).
+   * = nothing here scrolls (a menu is open): the wheel does nothing. Sheets' lists scroll
+   * natively and never get here (ui/pointer.ts nativeScroller).
    */
   wheel?(dx: number, dy: number, target: Element | null): boolean;
   /** A long press on [el] (hold OK / Magic Remote long click): true = handled (its click is dropped). */
