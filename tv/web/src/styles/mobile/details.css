@@ -17,10 +17,8 @@ html.m .det-scrim-bottom { width: 100%; height: calc(var(--det-bd-h) + 2px);
 html.m .det-page { position: relative; width: auto; transform: none !important; transition: none; }
 html.m .det-column { padding: calc(var(--det-bd-h) - 72px) 0 calc(var(--m-safe-b) + 32px); }
 html.m .det-text { margin: 0 var(--m-gutter); max-width: 720px; }
-html.m .det-source { flex-wrap: wrap; }
-html.m .det-source .src { font-size: 11px; letter-spacing: 1.6px; }
-html.m .det-also { margin-left: 10px; font-size: 13px; letter-spacing: .3px; }
-html.m .det-also-mark { width: 13px; height: 13px; margin: 0 5px; }
+html.m .det-server-mark { width: 14px; height: 14px; }
+html.m .det-servers > * + * { margin-left: 6px; }
 html.m .det-title { margin-top: 6px; }
 html.m .det-title-main { font-size: 32px !important; letter-spacing: .5px !important; line-height: 1.12; overflow-wrap: anywhere; -webkit-line-clamp: 3; }
 html.m-tablet .det-title-main { font-size: 46px !important; letter-spacing: 1.5px !important; }

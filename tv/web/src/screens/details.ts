@@ -140,13 +140,11 @@ export function detailsScreen(app: App, title: MediaItem, cardScale = 1): Screen
     simOf.clear();
     clear(column);
     const text = h("div", { class: "det-text" });
-    // source line
-    const other = versions.map((v) => v.kind).filter((k) => k !== item.kind)[0];
-    const src = h("div", { class: "det-source" }, h("span", { class: "src", text: KIND_LABEL[item.kind].toUpperCase() }));
-    if (other) src.appendChild(h("span", { class: "det-also" }, "also on", serverGlyph(other, "det-also-mark"), KIND_LABEL[other]));
-    text.appendChild(src);
+    // no server line above the title (the title / logo gets the room): the meta line ends with the
+    // marks of the servers that have it, the shown copy's first (Android DetailsScreen Meta)
+    const kinds = [item.kind].concat(versions.map((v) => v.kind)).filter((k, i, all) => all.indexOf(k) === i);
     text.appendChild(titleBlock(item, [item].concat(versions.filter((v) => v !== item))));
-    text.appendChild(meta(item));
+    text.appendChild(meta(item, kinds));
     const ov = summaryHidden(item) ? "" : (item.overview ?? "").trim(); // Display → Hide unwatched episode summaries
     if (ov) {
       const o = h("div", { class: "det-overview", text: ov });
@@ -591,11 +589,17 @@ function titleBlock(item: MediaItem, copies: MediaItem[]): HTMLElement {
   return wrap;
 }
 
-function meta(item: MediaItem): HTMLElement {
+function meta(item: MediaItem, kinds: MediaItem["kind"][]): HTMLElement {
   const parts = [item.year ? String(item.year) : null, runtime(item.durationMs), item.rating ?? null, item.genres && item.genres.length ? item.genres.slice(0, 2).join(", ") : null]
     .filter((x): x is string => !!x);
   const row = h("div", { class: "det-meta" });
   parts.forEach((p, i) => { if (i > 0) row.appendChild(h("span", { class: "dot", text: "·" })); row.appendChild(h("span", { text: p })); });
+  if (kinds.length) {
+    if (parts.length) row.appendChild(h("span", { class: "dot", text: "·" }));
+    const marks = h("span", { class: "det-servers" });
+    kinds.forEach((k) => { const m = serverGlyph(k, "det-server-mark"); m.setAttribute("aria-label", KIND_LABEL[k]); marks.appendChild(m); });
+    row.appendChild(marks);
+  }
   const chips = chipsOf(item.media).length ? chipsOf(item.media) : item.chips && item.chips.length ? item.chips : item.media && item.media.resolution ? [item.media.resolution] : [];
   if (chips.length) {
     const c = h("span", { class: "det-chips" });

@@ -253,9 +253,10 @@ fun DetailsScreen(
                 .padding(top = 66.dp, bottom = 24.dp),
         ) { CompositionLocalProvider(LocalBringIntoViewSpec provides rowsSpec) { ProvideSwitch(ui.switchSeq, ui.switchDir) {
             Column(Modifier.padding(start = Grid.EdgeX).widthIn(max = 480.dp)) {
-                SourceLine(ui)
-                TitleBlock(item, ui.versions, Modifier.padding(top = 10.dp))
-                Meta(item, Modifier.padding(top = 12.dp))
+                // no server line above the title (the title / logo gets the room): the servers are
+                // marks at the end of the meta line
+                TitleBlock(item, ui.versions)
+                Meta(item, serverKinds(ui), Modifier.padding(top = 12.dp))
                 if (ui.watchedOn.isNotEmpty()) WatchedOnLine(ui.watchedOn, Modifier.padding(top = 7.dp))
                 item.overview?.trim()?.takeIf { it.isNotEmpty() && !Format.summaryHidden(item, display) }?.let { ov ->
                     Swap(ov, line = 3, Modifier.padding(top = 8.dp)) {
@@ -517,21 +518,10 @@ private fun Backdrop(item: MediaItem?, crossfading: MutableState<Boolean>, modif
     }
 }
 
-@Composable
-private fun SourceLine(ui: DetailsUiState) {
-    val item = ui.item ?: return
-    val other = ui.versions.map { it.server }.distinct().firstOrNull { it != item.server }
-    Swap(item.server.kind to other?.kind, line = 0) { (kind, otherKind) -> Row(verticalAlignment = Alignment.CenterVertically) {
-        Txt(kind.label().uppercase(Locale.ROOT), LumenType.Source)
-        otherKind?.let { o ->
-            Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                val st = LumenType.style(10.sp, FontWeight.SemiBold, LumenColors.Muted, letterSpacing = 0.3.sp)
-                Txt("also on", st)
-                ServerMark(o, Modifier.padding(start = 5.dp, end = 5.dp), size = 9.dp)
-                Txt(o.label(), st)
-            }
-        }
-    } }
+/** The servers with this title, the shown copy's first (Details' meta line ends with their marks). */
+private fun serverKinds(ui: DetailsUiState): List<ServerKind> {
+    val item = ui.item ?: return emptyList()
+    return (listOf(item.server.kind) + ui.versions.map { it.server.kind }).distinct()
 }
 
 /**
@@ -540,7 +530,7 @@ private fun SourceLine(ui: DetailsUiState) {
  * size so they never overflow the 480 dp column.
  */
 @Composable
-private fun TitleBlock(item: MediaItem, versions: List<MediaItem>, modifier: Modifier) {
+private fun TitleBlock(item: MediaItem, versions: List<MediaItem>, modifier: Modifier = Modifier) {
     val (main, sub) = when (item.type) {
         MediaType.EPISODE -> (item.seriesTitle ?: item.title) to listOfNotNull(Format.episodeCode(item), item.title).joinToString("  ·  ")
         else -> {
@@ -577,7 +567,7 @@ private fun TitleBlock(item: MediaItem, versions: List<MediaItem>, modifier: Mod
 }
 
 @Composable
-private fun Meta(item: MediaItem, modifier: Modifier) {
+private fun Meta(item: MediaItem, kinds: List<ServerKind>, modifier: Modifier) {
     val parts = buildList {
         item.year?.let { add(it.toString()) }
         Format.runtime(item.durationMs)?.let(::add)
@@ -587,6 +577,13 @@ private fun Meta(item: MediaItem, modifier: Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         // each field animates on its own when a version switch changes it (unchanged ones stay still)
         parts.forEachIndexed { i, p -> if (i > 0) Dot(); Swap(p, line = 2) { Txt(it, LumenType.Meta) } }
+        // · the servers' marks (after the genre: the title keeps the top line's room)
+        if (kinds.isNotEmpty()) Swap(kinds, line = 2) { ks ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (parts.isNotEmpty()) Dot()
+                ks.forEachIndexed { i, k -> ServerMark(k, Modifier.padding(start = if (i > 0) 5.dp else 0.dp), size = 11.dp) }
+            }
+        }
         val chips = Format.chips(item.versions.firstOrNull()).ifEmpty { listOfNotNull(item.versions.firstOrNull()?.resolution) }
         Spacer(Modifier.width(4.dp))
         SwapChips(chips) { c -> TechChip(c, Modifier.padding(start = 6.dp)) }
@@ -634,26 +631,30 @@ private fun Actions(
             item.type == MediaType.SERIES && target.type == MediaType.EPISODE -> "Play ${Format.episodeCode(target) ?: ""}".trim()
             else -> "Play"
         }
-        LumenButton(playLabel, ButtonIcon.PLAY, Modifier.focusRequester(primaryFocus), sub = if (resumable) Format.timeLeft(target) else null) {
+        // one gap between every button: the primary's focus zoom grows at most 4 dp into it, the
+        // reveal buttons don't zoom (their label slides out and moves the rest along)
+        LumenButton(playLabel, ButtonIcon.PLAY, Modifier.focusRequester(primaryFocus), sub = if (resumable) Format.timeLeft(target) else null, maxGrow = 4.dp) {
             onPlay(target, if (resumable) target.resumePositionMs else 0L)
         }
-        // the focused primary is scaled 1.06 about its left edge: leave it room
-        Spacer(Modifier.width(22.dp))
+        Spacer(Modifier.width(ActionGap))
         if (resumable) {
             LumenButton("Play from start", ButtonIcon.RESTART, reveal = true) { onPlay(target, 0L) }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(ActionGap))
         }
         ui.trailerId?.let { tid ->
-            LumenButton("Trailer", ButtonIcon.TRAILER) { onPlay(item.copy(id = tid, type = MediaType.OTHER), 0L) }
-            Spacer(Modifier.width(10.dp))
+            LumenButton("Trailer", ButtonIcon.TRAILER, maxGrow = 4.dp) { onPlay(item.copy(id = tid, type = MediaType.OTHER), 0L) }
+            Spacer(Modifier.width(ActionGap))
         }
         if (favorite != null) {
             LumenButton(if (favorite) "Favorited" else "Favorite", if (favorite) ButtonIcon.HEART_ON else ButtonIcon.HEART, reveal = true, onClick = onFavorite)
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(ActionGap))
         }
         if (more != null) LumenButton("More", ButtonIcon.MORE, Modifier.focusRequester(moreFocus), reveal = true, onClick = more)
     }
 }
+
+/** The gap between Details' action buttons (web `.det-actions`: 28 px). */
+private val ActionGap = 14.dp
 
 @Composable
 private fun Versions(ui: DetailsUiState, vm: DetailsViewModel, modifier: Modifier) {

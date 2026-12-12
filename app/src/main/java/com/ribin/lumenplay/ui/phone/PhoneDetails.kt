@@ -198,12 +198,7 @@ private val TitleShadow = Shadow(Color(0x73000000), Offset(0f, 4f), 30f)
 private fun Head(ui: DetailsUiState, item: MediaItem, dims: Dims) {
     val kinds = ui.versions.map { it.server.kind }.distinct()
     Column(Modifier.padding(horizontal = dims.gutter).widthIn(max = 560.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Txt(item.server.kind.label().uppercase(), PT.Source)
-            kinds.firstOrNull { it != item.server.kind }?.let { other ->
-                PhoneAlsoOn(other, Modifier.weight(1f, fill = false).padding(start = 10.dp), nameGap = 4.dp)
-            }
-        }
+        // no server line above the title (TV DetailsScreen): the servers are marks after the meta line
         val (main, sub) = when (item.type) {
             MediaType.EPISODE -> (item.seriesTitle ?: item.title) to listOfNotNull(Format.episodeCode(item), item.title).joinToString("  ·  ")
             else -> item.title.indexOf(": ").let { i -> if (i > 0) item.title.substring(0, i) to item.title.substring(i + 2) else item.title to null }
@@ -220,7 +215,7 @@ private fun Head(ui: DetailsUiState, item: MediaItem, dims: Dims) {
         TitleOrLogo(
             versions = remember(item, ui.versions) { listOf(item) + ui.versions.filter { it !== item } },
             name = main, maxWidth = (LocalConfiguration.current.screenWidthDp.dp - dims.gutter * 2).coerceAtMost(560.dp),
-            lineHeight = with(LocalDensity.current) { size.toDp() }, modifier = Modifier.padding(top = 8.dp),
+            lineHeight = with(LocalDensity.current) { size.toDp() },
         ) {
             Txt(upper, LumenType.style(size, FontWeight.ExtraBold, Color.White, letterSpacing = spacing, shadow = TitleShadow, lineHeight = size * 0.98f), maxLines = 3)
         }
@@ -232,7 +227,11 @@ private fun Head(ui: DetailsUiState, item: MediaItem, dims: Dims) {
             item.contentRating?.let(::add)
             item.genres.take(2).takeIf { it.isNotEmpty() }?.let { add(it.joinToString(", ")) }
         }
-        Txt(parts.joinToString("  ·  "), PT.HeroMeta, Modifier.padding(top = 10.dp), maxLines = 2)
+        val servers = (listOf(item.server.kind) + kinds).distinct()
+        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Txt(parts.joinToString("  ·  ") + if (parts.isNotEmpty()) "  ·  " else "", PT.HeroMeta, Modifier.weight(1f, fill = false), maxLines = 2)
+            servers.forEachIndexed { i, k -> ServerMark(k, Modifier.padding(start = if (i > 0) 5.dp else 0.dp), size = 12.dp) }
+        }
         if (ui.watchedOn.isNotEmpty()) WatchedOn(ui.watchedOn)
         val chips = Format.chips(item.versions.firstOrNull()).ifEmpty { listOfNotNull(item.versions.firstOrNull()?.resolution) }
         if (chips.isNotEmpty()) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { chips.forEach { PhoneChip(it) } }
