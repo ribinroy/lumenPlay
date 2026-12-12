@@ -136,7 +136,7 @@ class SharedSpecCasesTest {
     @Test fun themeMusic() = topic("theme-music") { c, fail ->
         val k = c.o("constants")
         fun konst(name: String, v: Number) { if (kotlin.math.abs((k[name]?.jsonPrimitive?.content?.toDouble() ?: Double.NaN) - v.toDouble()) > 1e-6) fail("constants/$name: expected ${k[name]}, got $v") }
-        konst("TARGET_VOLUME", ThemeController.TARGET_VOLUME); konst("SETTLE_MS", ThemeController.SETTLE_MS)
+        konst("TARGET_VOLUME", ThemeController.TARGET_VOLUME); konst("HOME_VOLUME", ThemeController.HOME_VOLUME); konst("SETTLE_MS", ThemeController.SETTLE_MS)
         konst("HOME_DWELL_MS", ThemeController.HOME_DWELL_MS); konst("FADE_IN_MS", ThemeController.FADE_IN_MS)
         konst("FADE_OUT_MS", ThemeController.FADE_OUT_MS); konst("FADE_PLAYBACK_MS", ThemeController.FADE_PLAYBACK_MS)
         konst("END_FADE_MS", ThemeController.END_FADE_MS); konst("END_POLL_MS", ThemeController.END_POLL_MS)
@@ -170,7 +170,7 @@ class SharedSpecCasesTest {
         }
         val ctl = ThemeController(backgroundScope, { i -> lookups++; themes.s(i.id) }, out)
         sc.list("steps").forEachIndexed { n, st ->
-            st.s("want")?.let { ctl.want(items.getValue(it), st.l("delayMs") ?: ThemeController.SETTLE_MS) }
+            st.s("want")?.let { ctl.want(items.getValue(it), st.l("delayMs") ?: ThemeController.SETTLE_MS, st.d("volume")?.toFloat() ?: ThemeController.TARGET_VOLUME) }
             st.s("leave")?.let { ctl.leave(items.getValue(it)) }
             if (st.containsKey("stopForPlayback")) ctl.stopForPlayback(st.bool("stopForPlayback"))
             if (st.bool("unblock")) ctl.unblock()

@@ -52,7 +52,9 @@ class ThemeController(
     private var ending = false
     private var blocked = false
     /** A page that wanted its theme while the player was up (retried on [unblock]). */
-    private var pending: Pair<MediaItem, Long>? = null
+    private var pending: Want? = null
+    /** The volume the current page wants ([TARGET_VOLUME] on Details, [HOME_VOLUME] on Home). */
+    private var volume = TARGET_VOLUME
     private val cache = object : LinkedHashMap<String, String?>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String?>?) = size > CACHE_SIZE
     }
@@ -60,20 +62,24 @@ class ThemeController(
     val isPlaying: Boolean get() = playingKey != null
     val currentKey: String? get() = key
 
-    /** A page shows [item]: play (or keep playing) its theme, starting after [delayMs]. */
-    fun want(item: MediaItem, delayMs: Long = SETTLE_MS) {
-        if (blocked) { pending = item to delayMs; return }
+    /**
+     * A page shows [item]: play (or keep playing) its theme at [volume], starting after [delayMs].
+     * The same show on another page keeps playing and only glides to that page's volume.
+     */
+    fun want(item: MediaItem, delayMs: Long = SETTLE_MS, volume: Float = TARGET_VOLUME) {
+        if (blocked) { pending = Want(item, delayMs, volume); return }
         pending = null
+        this.volume = volume
         val k = ThemeSongs.key(item)
         leaveJob?.cancel()
         if (k == key) {
             // same show: keep going (fade back up if a leave had started fading it)
-            if (playingKey == k && !ending) fadeTo(TARGET_VOLUME, FADE_IN_MS / 2)
+            if (playingKey == k && !ending) fadeTo(volume, FADE_IN_MS / 2)
             return
         }
         startJob?.cancel()
         key = k
-        if (playingKey == k) { if (!ending) fadeTo(TARGET_VOLUME, FADE_IN_MS / 2); return } // back to the one fading out
+        if (playingKey == k) { if (!ending) fadeTo(volume, FADE_IN_MS / 2); return } // back to the one fading out
         if (playingKey != null) fadeTo(0f, FADE_OUT_MS) { if (playingKey != key) releaseOutput() }
         startJob = scope.launch {
             delay(delayMs) // focus rests / the page settles first
@@ -82,7 +88,7 @@ class ThemeController(
             releaseOutput() // whatever still fades out
             if (!output.start(item, url) || key != k) { output.release(); return@launch }
             playingKey = k
-            fadeTo(TARGET_VOLUME, FADE_IN_MS)
+            fadeTo(this@ThemeController.volume, FADE_IN_MS)
             watchEnd(k)
         }
     }
@@ -90,7 +96,7 @@ class ThemeController(
     /** The page showing [item] went away: fade out after a short grace (the next page may be the same show). */
     fun leave(item: MediaItem) {
         val k = ThemeSongs.key(item)
-        if (pending?.first?.let(ThemeSongs::key) == k) pending = null
+        if (pending?.item?.let(ThemeSongs::key) == k) pending = null
         if (k != key) return
         leaveJob?.cancel()
         leaveJob = scope.launch {
@@ -116,7 +122,7 @@ class ThemeController(
 
     fun unblock() {
         blocked = false
-        pending?.let { (item, ms) -> pending = null; want(item, ms) }
+        pending?.let { w -> pending = null; want(w.item, w.delayMs, w.volume) }
     }
 
     /** The output finished (no loop) or failed: the key stays, so the same show doesn't restart it. */
@@ -183,7 +189,10 @@ class ThemeController(
     }
 
     companion object {
+        /** Details' theme volume. */
         const val TARGET_VOLUME = 0.35f
+        /** Home's (the focused card) theme volume: quieter while browsing. */
+        const val HOME_VOLUME = 0.10f
         const val SETTLE_MS = 900L
         const val HOME_DWELL_MS = 1000L
         const val FADE_IN_MS = 1500L
@@ -196,3 +205,6 @@ class ThemeController(
         const val CACHE_SIZE = 200
     }
 }
+
+/** A page's request for its title's theme, kept while the player blocks themes. */
+private data class Want(val item: MediaItem, val delayMs: Long, val volume: Float)

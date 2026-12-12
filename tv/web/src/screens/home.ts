@@ -23,7 +23,7 @@ import { loadHome, loadOptions, onlineRows, sourcesFor, trackFailures, type Home
 import { readHomeCache, writeHomeCache } from "../homeCache";
 import { isServerOffline, offlineKinds, onOfflineChange } from "../serverOffline";
 import { isMobile, whenNear } from "../mobile/kit";
-import { HOME_DWELL_MS } from "../themeMusic";
+import { HOME_DWELL_MS, HOME_VOLUME } from "../themeMusic";
 import { applyHomeRows, BUILT_IN, enabledKeys, K, type RowSetting } from "../homeRows";
 import { cardLook, spoilerArt, summaryHidden } from "../prefs";
 import { inLibrary, NOT_IN_LIBRARY, onAServer, sameTitle, type Row } from "../library";
@@ -555,6 +555,7 @@ export function homeScreen(app: App): Screen {
     screensaver: true,
     themeItem: () => themeFocused,
     themeDelayMs: HOME_DWELL_MS,
+    themeVolume: HOME_VOLUME,
     enter() {
       // first show: load; back from the player / settings: refresh resume points, keep focus
       void load(!first || rows.length > 0);

@@ -1,7 +1,7 @@
 /**
  * Theme music (Settings → Display → Theme music, on by default) on Details and on Home's
  * focused card — a port of Android's core ThemeController (core/playback/ThemeController.kt:
- * same constants, same tests) with ONE shared <audio> element as its output: quiet (35 %),
+ * same constants, same tests) with ONE shared <audio> element as its output: quiet (35 % on Details, 10 % on Home),
  * faded in and out, never looped.
  *  - A screen on top [want]s a title's theme: Details after [SETTLE_MS], Home's focused card
  *    after [HOME_DWELL_MS] of focus resting there (each move restarts the wait — the debounce).
@@ -27,7 +27,10 @@ import { resolveTheme, themeKey } from "./api/themeSongs";
 import { inLibrary } from "./library";
 import { themeMusic as themeMusicOn } from "./prefs";
 
+/** Details' theme volume. */
 export const TARGET_VOLUME = 0.35;
+/** Home's (the focused card) theme volume: quieter while browsing. */
+export const HOME_VOLUME = 0.1;
 export const SETTLE_MS = 900;
 export const HOME_DWELL_MS = 1000;
 export const FADE_IN_MS = 1500;
@@ -67,7 +70,9 @@ export class ThemeMusic {
   private lookupAbort: AbortController | null = null;
   private blocked = false;
   /** A screen that wanted its theme while the player was up (retried on [unblock]). */
-  private pending: { item: MediaItem; delayMs: number } | null = null;
+  private pending: { item: MediaItem; delayMs: number; volume: number } | null = null;
+  /** The volume the current screen wants ([TARGET_VOLUME] on Details, [HOME_VOLUME] on Home). */
+  private volume = TARGET_VOLUME;
   /** A user key / click happened (browsers' autoplay rule). */
   private activated = false;
   /** A resolved theme waiting for the first key / click. */
@@ -78,20 +83,21 @@ export class ThemeMusic {
   constructor(private deps: ThemeDeps) {}
 
   /** A screen shows [item]: play (or keep playing) its theme, starting after [delayMs]. */
-  want(item: MediaItem, delayMs: number = SETTLE_MS): void {
-    if (this.blocked) { this.pending = { item, delayMs }; return; }
+  want(item: MediaItem, delayMs: number = SETTLE_MS, volume: number = TARGET_VOLUME): void {
+    if (this.blocked) { this.pending = { item, delayMs, volume }; return; }
     this.pending = null;
+    this.volume = volume;
     const k = themeKey(item);
     this.cancelLeave();
     if (k === this.key) {
       // same show: keep going (fade back up if a leave had started fading it)
-      if (this.playingKey === k && !this.ending) this.fadeTo(TARGET_VOLUME, FADE_IN_MS / 2);
+      if (this.playingKey === k && !this.ending) this.fadeTo(volume, FADE_IN_MS / 2);
       return;
     }
     this.cancelStart();
     this.armed = null;
     this.key = k;
-    if (this.playingKey === k) { if (!this.ending) this.fadeTo(TARGET_VOLUME, FADE_IN_MS / 2); return; } // back to the one fading out
+    if (this.playingKey === k) { if (!this.ending) this.fadeTo(volume, FADE_IN_MS / 2); return; } // back to the one fading out
     if (this.playingKey) this.fadeTo(0, FADE_OUT_MS, () => { if (this.playingKey !== this.key) this.release(); });
     const gen = this.startGen;
     this.startTimer = setTimeout(() => {
@@ -133,7 +139,7 @@ export class ThemeMusic {
   unblock(): void {
     this.blocked = false;
     const p = this.pending;
-    if (p) { this.pending = null; this.want(p.item, p.delayMs); }
+    if (p) { this.pending = null; this.want(p.item, p.delayMs, p.volume); }
   }
 
   /** The app went to the background: silent at once (its screen wants it again when back). */
@@ -192,7 +198,7 @@ export class ThemeMusic {
       // autoplay refused / no such file: quietly no theme
       if (p && typeof p.then === "function") p.then(undefined, () => { if (this.playingKey === k && a.getAttribute("src") === url) this.release(); });
     } catch { this.release(); return; }
-    this.fadeTo(TARGET_VOLUME, FADE_IN_MS);
+    this.fadeTo(this.volume, FADE_IN_MS);
     this.watchEnd(k);
   }
 
@@ -317,7 +323,7 @@ export function installThemeMusic(app: App, search: string = location.search, de
     if (shown && (!next || themeKey(next) !== themeKey(shown))) music.leave(shown);
     if (playsVideo && !videoUp) { videoUp = true; music.stopForPlayback(true); }
     if (!playsVideo && videoUp) { videoUp = false; music.unblock(); }
-    if (next) music.want(next, top && top.themeDelayMs ? top.themeDelayMs : SETTLE_MS);
+    if (next && top) music.want(next, top.themeDelayMs || SETTLE_MS, top.themeVolume || TARGET_VOLUME);
     shown = next;
   };
 
