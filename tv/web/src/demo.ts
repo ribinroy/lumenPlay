@@ -161,7 +161,7 @@ function build(kind: "plex" | "jellyfin", now: number) {
     movies.push({
       ...base(kind, t, `${c}m${i}`),
       providerIds: { imdb: `tt9${String(i + 100).padStart(6, "0")}`, tmdb: String(990_000 + i) },
-      plexGuid: kind === "plex" ? `plex://movie/demo-${t.slug}` : undefined,
+      plexGuid: kind === "plex" ? `plex://movie/demo${t.slug.replace(/-/g, "")}` : undefined,
       releaseDate: `${t.year}-${pad(1 + (i % 12))}-${pad(3 + (i % 25))}`,
       addedAt: now - (i * 2 + (kind === "plex" ? 1 : 3)) * DAY,
       media: mediaFor(kind, i), chips: chipsOf(mediaFor(kind, i)), people: people(i),
@@ -175,7 +175,7 @@ function build(kind: "plex" | "jellyfin", now: number) {
     const sh: MediaItem = {
       ...base(kind, t, `${c}s${i}`), type: "show", durationMs: undefined,
       providerIds: { imdb: `tt9${String(i + 500).padStart(6, "0")}`, tmdb: String(990_000 + i + 500) },
-      plexGuid: kind === "plex" ? `plex://show/demo-${t.slug}` : undefined,
+      plexGuid: kind === "plex" ? `plex://show/demo${t.slug.replace(/-/g, "")}` : undefined,
       releaseDate: `${t.year}-${pad(1 + (i % 12))}-${pad(5 + (i % 20))}`,
       addedAt: now - (i * 3 + (kind === "plex" ? 2 : 4)) * DAY,
       unwatched: seasons.reduce((a, b) => a + b, 0) - 3, people: people(i + 20),

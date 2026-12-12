@@ -9,6 +9,7 @@ import { JellyfinApi } from "../src/api/jellyfin";
 import { PlexApi } from "../src/api/plex";
 import { App } from "../src/app";
 import { demoFavorites } from "../src/demo";
+import { plexRatingKey } from "../src/favorites";
 import { favoriteServers, favoritesActive, favoritesBook, isFavorite, loadFavorites, resetFavorites, toggleFavorite } from "../src/favoritesStore";
 import type { MediaItem } from "../src/model";
 import { favoritesOn, Store, withFavorites } from "../src/store";
@@ -197,7 +198,8 @@ describe("demo favorites", () => {
     const slug = (x: MediaItem) => (x.poster ?? "").replace("demo:poster/", "");
     expect(demoFavorites("plex").map(slug)).toEqual(["glass-orchard", "paper-lanterns"]);
     expect(demoFavorites("jellyfin").map(slug)).toEqual(["glass-orchard", "northern-static", "kite-season"]);
-    expect(demoFavorites("plex").every((x) => /^plex:\/\/(movie|show)\/demo-/.test(x.plexGuid ?? ""))).toBe(true);
+    // a valid Watchlist rating key (letters / digits), so demo Plex writes go through
+    expect(demoFavorites("plex").map((x) => plexRatingKey(x.plexGuid))).toEqual(["demoglassorchard", "demopaperlanterns"]);
     const app = new App(document.createElement("div"), "?demo");
     await loadFavorites(app, true);
     expect(favoritesBook().titles().length).toBe(4); // glass-orchard merged into one card
