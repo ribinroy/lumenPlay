@@ -33,8 +33,8 @@ export const FADE_IN_MS = 1500;
 export const FADE_OUT_MS = 900;
 export const FADE_PLAYBACK_MS = 250;
 export const LEAVE_GRACE_MS = 450;
-const STEP_MS = 40;
-const CACHE_SIZE = 200;
+export const STEP_MS = 40;
+export const CACHE_SIZE = 200;
 
 export interface ThemeDeps {
   /** The theme's URL for [item] (null: none); rejects on a network failure / [signal] abort. */
