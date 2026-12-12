@@ -338,10 +338,10 @@ fun AboutSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
  * pane and the phone page. "licences" opens [LICENCES]; "diagnostics" the crash log.
  */
 fun aboutRows(): List<Triple<String, String, String>> = listOf(
-    Triple("version", "LumenPlay ${BuildConfig.VERSION_NAME}", "Build ${BuildConfig.VERSION_CODE} · one home for Plex and Jellyfin"),
+    Triple("version", "LumenPlay ${BuildConfig.VERSION_NAME}", "Build ${BuildConfig.VERSION_CODE} · one home for Plex, Jellyfin and Emby"),
     Triple("device", "This device", "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}"),
     Triple("licences", "Open-source licences", "Manrope, AndroidX, Jetpack Compose, OkHttp, Coil, Media3"),
-    Triple("trademarks", "Trademarks", "Plex and Jellyfin are trademarks of their owners. LumenPlay is not affiliated with either."),
+    Triple("trademarks", "Trademarks", "Plex, Jellyfin and Emby are trademarks of their owners. LumenPlay is not affiliated with any of them."),
     Triple("privacy", "Privacy", "Sign-in tokens are encrypted on this device and only ever sent to your own servers and plex.tv."),
     Triple("diagnostics", "Diagnostics", "Recent crashes and app exits"),
 )

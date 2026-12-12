@@ -7,9 +7,9 @@
  * the nav; Back on the nav leaves Settings. Panes scroll like Android TV lists (the focused row
  * rests 30 % down the pane). Sheets (pickers, info) trap focus and close with Back.
  *
- * Sections the TV app has: Servers, Home screen (choose + reorder rows), Playback, Audio,
- * Subtitles, Display, Advanced and About — each with the preferences the TV app can honour
- * (prefs.ts). Android's Sound section (navigation chime) has nothing to act on here.
+ * Sections, as on Android: Servers, Home screen (choose + reorder rows), Playback, Audio,
+ * Subtitles, Display, Sound (the navigation chime, navSound.ts), Advanced and About — each with
+ * the preferences the web app can honour (prefs.ts; the rows it omits: settingsParity.test.ts).
  */
 import { VERSION, type App, type Screen } from "../app";
 import { addRow, genreKey, moveRow, resolveRows, rowInfo, toggleRow, type RowContext, type RowSetting } from "../homeRows";
