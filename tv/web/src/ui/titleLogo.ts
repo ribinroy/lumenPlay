@@ -1,8 +1,10 @@
 /**
  * A title's name that turns into its logo once the logo has loaded AND decoded — never a
- * half-loaded image (Android ui/components/TitleLogo.kt TitleOrLogo). Until then (and when there
- * is none) the name shows (after a 200 ms grace: a logo that's ready by then shows at once); a late
- * logo swaps in sequentially — the name fades out, then the logo fades in rising into place. The name's element alone sets the
+ * half-loaded image (Android ui/components/TitleLogo.kt TitleOrLogo). A title with a logo never
+ * flashes its name: the box stays empty while the logo loads, and the name shows only when the
+ * logo fails or takes longer than [LOGO_WAIT_MS] — a later logo then swaps in sequentially (the
+ * name fades out, then the logo fades in rising into place). A title without a logo shows its
+ * name at once. Home preloads the logos of the cards ahead ([prefetchLogos]). The name's element alone sets the
  * size, so nothing around it moves: the logo is laid over that box — left-aligned, vertically
  * centred on it, as wide as the text column and 1.6 × the name's box tall at most (or [maxHeight]
  * px), fitted keeping its aspect (`object-fit: contain`, the `fitLogo` rule) — with a soft drop
@@ -14,8 +16,10 @@ import type { MediaItem } from "../model";
 import { LOGO_MAX_H, LOGO_MAX_W, isDarkLogo, meanLuma, pickLogo } from "../titleLogo";
 import { h } from "./dom";
 
-/** How long the name waits for its logo before showing (Android TitleLogo LOGO_GRACE_MS). */
-export const LOGO_GRACE_MS = 200;
+/** How long a title's name waits for its logo before showing after all (Android TitleLogo LOGO_WAIT_MS). */
+export const LOGO_WAIT_MS = 4000;
+/** Home preloads this many cards' logos ahead of focus (Android LogoPrefetch.AHEAD). */
+export const PREFETCH_AHEAD = 3;
 
 /** Logo URLs measured dark this session (they get a light glow: `.title-logo.dark`). */
 const darkUrls: string[] = [];
@@ -65,6 +69,36 @@ export interface LoadedLogo { img: HTMLImageElement; dark: boolean }
  * The screensaver waits for it too, and prefetches upcoming slides' logos through it.
  */
 export function loadLogo(url: string): Promise<LoadedLogo | null> {
+  // one load per logo at a time: a preload and the title asking for it share it
+  const running = inflight[url];
+  if (running) return running;
+  const p = loadOnce(url);
+  inflight[url] = p;
+  const done = (): void => { delete inflight[url]; };
+  p.then(done, done);
+  return p;
+}
+
+/** Loads under way, by URL. */
+const inflight: Record<string, Promise<LoadedLogo | null>> = {};
+
+/**
+ * Home: loads the logos of the cards focus is heading to — the next [PREFETCH_AHEAD] in the
+ * direction of travel ([dir] +1 right, -1 left) from card [index] of [titles] — so a card's logo
+ * is usually decoded when focus reaches it (Android LogoPrefetch.ahead).
+ */
+export function prefetchLogos(titles: MediaItem[], index: number, dir: number): void {
+  const step = dir < 0 ? -1 : 1;
+  for (let n = 1; n <= PREFETCH_AHEAD; n++) {
+    const t = titles[index + step * n];
+    if (!t) break;
+    const owner = pickLogo(t.versions || [t]);
+    const url = owner ? artUrl(owner.logo, LOGO_MAX_W, LOGO_MAX_H) : undefined;
+    if (url && decoded.indexOf(url) < 0 && !inflight[url]) void loadLogo(url);
+  }
+}
+
+function loadOnce(url: string): Promise<LoadedLogo | null> {
   return new Promise((resolve) => {
     const origin = originOf(url);
     const tryLoad = (cors: boolean, corsRefused: boolean): void => {
@@ -120,11 +154,11 @@ export function titleOrLogo(versions: MediaItem[], name: string, text: HTMLEleme
     wrap.classList.add("tl-on");
   };
   if (decoded.indexOf(url) >= 0) { show(h("img", { src: url }), false); return wrap; }
-  // A short grace first: the name waits [LOGO_GRACE_MS] for the logo, so a logo that's there
-  // in time shows at once (no name flash, no fade); only a late one swaps in, animated.
+  // A title with a logo: the name waits for it (up to [LOGO_WAIT_MS]), so the logo shows at once
+  // when ready (no name flash, no fade); only a logo slower than that swaps in, animated.
   wrap.classList.add("tl-wait");
   let waiting = true;
-  const timer = setTimeout(() => { waiting = false; wrap.classList.remove("tl-wait"); }, LOGO_GRACE_MS);
+  const timer = setTimeout(() => { waiting = false; wrap.classList.remove("tl-wait"); }, LOGO_WAIT_MS);
   // the image shown is the one decoded here: it can't appear half-loaded
   void loadLogo(url).then((logo) => {
     if (!logo) { if (waiting) { clearTimeout(timer); waiting = false; wrap.classList.remove("tl-wait"); } return; }

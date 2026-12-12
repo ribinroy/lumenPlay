@@ -44,14 +44,22 @@ import coil.request.SuccessResult
 import com.ribin.lumenplay.core.library.TitleLogo
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.ui.theme.LocalLightweight
+import com.ribin.lumenplay.core.library.MergedTitle
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /**
  * A title's name that turns into its logo (clear logo / title art) once the logo has loaded
- * AND decoded — never a half-loaded image: until then (and when there is none) [text] shows.
- * The swap is a short cross-fade. [text] alone sets the size, so nothing around it moves;
+ * AND decoded — never a half-loaded image. A title with a logo never flashes its name: the box
+ * stays empty while the logo loads, and the name shows only when the logo fails or takes longer
+ * than [LOGO_WAIT_MS] (a later logo then swaps in with a short cross-fade). A title without a
+ * logo shows its name at once. Home preloads the logos of the cards ahead ([LogoPrefetch]). [text] alone sets the size, so nothing around it moves;
  * the logo is drawn over that box: left-aligned, vertically centred on it, at most
  * [TitleLogo.HEIGHT_FACTOR] × its height tall and [maxWidth] wide, keeping its aspect, with a
  * soft drop shadow so a light (or dark) logo reads on the dark glass. A logo already decoded
@@ -77,6 +85,8 @@ fun TitleOrLogo(
     topAligned: Boolean = false,
     /** Drawn over the logo's top-left corner while the logo shows (Home: the server mark). */
     badge: (@Composable () -> Unit)? = null,
+    /** Home's details block: its box size is what [LogoPrefetch] loads the cards ahead for. */
+    prefetchBox: Boolean = false,
     text: @Composable () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -85,6 +95,7 @@ fun TitleOrLogo(
     val light = LocalLightweight.current
     val boxW = with(density) { maxWidth.roundToPx() }
     val boxH = with(density) { (lineHeight * heightFactor).roundToPx() }
+    if (prefetchBox) LogoPrefetch.homeBox = IntSize(boxW, boxH)
     val owner = remember(versions) { TitleLogo.pick(versions) }
     val request = remember(owner, boxW, boxH) {
         owner?.logo?.let { resolver.logo(ctx, owner.server, it, boxW, boxH) }
@@ -94,11 +105,11 @@ fun TitleOrLogo(
     var logo by remember(cacheKey) { mutableStateOf(cached) }
     // 1 = logo shown (already cached: no fade)
     val fade = remember(cacheKey) { Animatable(if (cached != null) 1f else 0f) }
-    // A short grace first: the name waits [LOGO_GRACE_MS] for the logo, so a logo that's there
-    // in time shows at once (no name flash, no fade); only a late one swaps in, animated.
+    // A title with a logo: the name waits for it (up to [LOGO_WAIT_MS]), so the logo shows at once
+    // when ready (no name flash, no fade); only a logo slower than that swaps in, animated.
     var waiting by remember(cacheKey) { mutableStateOf(cached == null && request != null) }
     val activeNow by rememberUpdatedState(active)
-    LaunchedEffect(cacheKey) { if (waiting) { delay(LOGO_GRACE_MS); waiting = false } }
+    LaunchedEffect(cacheKey) { if (waiting) { delay(LOGO_WAIT_MS); waiting = false } }
     LaunchedEffect(cacheKey) {
         if (request == null || cacheKey == null || logo != null) return@LaunchedEffect
         val ready = decodeLogo(ctx, request, cacheKey, density.density)
@@ -163,14 +174,52 @@ internal fun DrawScope.drawLogo(l: LoadedLogo, boxW: Int, maxH: Int, top: Int) {
     drawImage(l.image, dstOffset = IntOffset(0, top), dstSize = IntSize(w, h))
 }
 
-/** Loads + decodes [request] (cached under [cacheKey]) into a ready-to-draw logo; null on failure. */
+/**
+ * Loads + decodes [request] (cached under [cacheKey]) into a ready-to-draw logo; null on failure.
+ * One load per logo at a time: a preload and the title asking for the same logo share it (the
+ * work runs in [LogoCache.scope], so a caller leaving doesn't cancel it for the other).
+ */
 private suspend fun decodeLogo(ctx: Context, request: ImageRequest, cacheKey: String, density: Float): LoadedLogo? {
     LogoCache[cacheKey]?.let { return it }
-    val loaded = runCatching { ctx.imageLoader.execute(request) }.getOrNull() as? SuccessResult
-    val bmp = (loaded?.drawable as? BitmapDrawable)?.bitmap ?: return null
-    val ready = withContext(Dispatchers.Default) { LoadedLogo.of(bmp, density) } ?: return null
-    LogoCache.put(cacheKey, ready)
-    return ready
+    val job = LogoCache.inflight.getOrPut(cacheKey) {
+        val app = ctx.applicationContext
+        LogoCache.scope.async {
+            try {
+                val loaded = runCatching { app.imageLoader.execute(request) }.getOrNull() as? SuccessResult
+                val bmp = (loaded?.drawable as? BitmapDrawable)?.bitmap
+                bmp?.let { withContext(Dispatchers.Default) { LoadedLogo.of(it, density) } }?.also { LogoCache.put(cacheKey, it) }
+            } finally {
+                LogoCache.inflight.remove(cacheKey)
+            }
+        }
+    }
+    return job.await()
+}
+
+/**
+ * Home: loads the logos of the cards focus is heading to — the next [AHEAD] in the direction of
+ * travel along a row — so a card's logo is usually ready (cached) when focus reaches it. Sized
+ * for Home's details block ([homeBox], recorded by its [TitleOrLogo]); nothing before that is known.
+ * Web twin: tv/web/src/ui/titleLogo.ts prefetchLogos.
+ */
+internal object LogoPrefetch {
+    const val AHEAD = 3
+    @Volatile var homeBox: IntSize? = null
+
+    /** [titles] = the row, [index] = the focused card, [dir] = +1 moving right, -1 left. */
+    fun ahead(ctx: Context, resolver: ArtworkResolver, density: Float, titles: List<MergedTitle>, index: Int, dir: Int) {
+        val box = homeBox ?: return
+        val step = if (dir < 0) -1 else 1
+        for (n in 1..AHEAD) {
+            val t = titles.getOrNull(index + step * n) ?: break
+            val owner = TitleLogo.pick(t.versions) ?: continue
+            val art = owner.logo ?: continue
+            val request = resolver.logo(ctx, owner.server, art, box.width, box.height) ?: continue
+            val key = request.data as? String ?: continue
+            if (LogoCache[key] != null || LogoCache.inflight.containsKey(key)) continue
+            LogoCache.scope.launch { decodeLogo(ctx, request, key, density) }
+        }
+    }
 }
 
 /**
@@ -205,7 +254,10 @@ internal class LoadedLogo(val image: ImageBitmap, val shadow: ImageBitmap?, val 
 
 /** Logos decoded this session (by URL): a title seen again shows its logo at once. */
 private object LogoCache {
-    private val cache = LruCache<String, LoadedLogo>(24)
+    private val cache = LruCache<String, LoadedLogo>(32)
+    /** Loads under way (main thread only), shared by every caller of [decodeLogo]. */
+    val inflight = HashMap<String, Deferred<LoadedLogo?>>()
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     operator fun get(key: String): LoadedLogo? = cache.get(key)
     fun put(key: String, value: LoadedLogo) { cache.put(key, value) }
 }
@@ -235,8 +287,8 @@ private fun meanLuma(bmp: Bitmap): Float? {
     return if (n == 0) null else (sum / n).toFloat()
 }
 
-/** How long the name waits for its logo before showing (web titleLogo.ts LOGO_GRACE_MS). */
-private const val LOGO_GRACE_MS = 200L
+/** How long a title's name waits for its logo before showing after all (web titleLogo.ts LOGO_WAIT_MS). */
+private const val LOGO_WAIT_MS = 4_000L
 private val GlowTint = ColorFilter.tint(Color(0x80FFFFFF))
 private const val SHADOW_BLUR = 6f
 private const val SHADOW_DY = 2f
