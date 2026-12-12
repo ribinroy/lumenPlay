@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -86,12 +87,15 @@ import com.ribin.lumenplay.ui.components.NavInput
 import com.ribin.lumenplay.ui.components.NavTab
 import com.ribin.lumenplay.ui.components.PosterCard
 import com.ribin.lumenplay.ui.components.DetailsSkeleton
+import com.ribin.lumenplay.ui.components.BACKDROP_H
+import com.ribin.lumenplay.ui.components.BACKDROP_W
 import com.ribin.lumenplay.ui.components.SkeletonCardRow
 import com.ribin.lumenplay.ui.components.SkeletonFade
 import com.ribin.lumenplay.ui.components.skeletonVisible
 import com.ribin.lumenplay.ui.components.TopNav
 import com.ribin.lumenplay.ui.components.artLoadsNow
 import com.ribin.lumenplay.ui.components.composedNow
+import com.ribin.lumenplay.ui.components.TitleBackdrop
 import com.ribin.lumenplay.ui.components.Travel
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.nav.Routes
@@ -326,6 +330,13 @@ fun BrowseScreen(
 
     Box(Modifier.fillMaxSize()) {
         AmbientGlow(ambient, Modifier.fillMaxSize())
+        // Home's backdrop (TitleBackdrop.kt): the focused poster's fanart, top right behind the
+        // details block, sliding with the move; it leaves with the details (chips / nav focused)
+        TitleBackdrop(
+            { if (gridHasFocus) focusedTitle else null },
+            Modifier.align(Alignment.TopEnd).size(BACKDROP_W, BACKDROP_H),
+            travel = { if (gridHasFocus) pendingTravel else Travel.LEAVE_UP },
+        )
 
         HeaderLogo()
         Box(Modifier.fillMaxWidth().onFocusChanged { headerHasFocus = it.hasFocus; if (it.hasFocus) focusInGrid = false }) {

@@ -87,6 +87,8 @@ import com.ribin.lumenplay.ui.components.cardScale
 import com.ribin.lumenplay.ui.components.railTopPadding
 import com.ribin.lumenplay.ui.components.DetailsBlock
 import com.ribin.lumenplay.ui.components.DetailsSkeleton
+import com.ribin.lumenplay.ui.components.BACKDROP_H
+import com.ribin.lumenplay.ui.components.BACKDROP_W
 import com.ribin.lumenplay.ui.components.SkeletonFade
 import com.ribin.lumenplay.ui.components.SkeletonRail
 import com.ribin.lumenplay.ui.components.skeletonVisible
@@ -105,6 +107,7 @@ import com.ribin.lumenplay.ui.components.RowHeading
 import com.ribin.lumenplay.ui.components.TopNav
 import com.ribin.lumenplay.ui.components.artLoadsNow
 import com.ribin.lumenplay.ui.components.composedNow
+import com.ribin.lumenplay.ui.components.TitleBackdrop
 import com.ribin.lumenplay.ui.components.Travel
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.theme.Grid
@@ -437,9 +440,10 @@ fun HomeScreen(
             .focusGroup(),
     ) {
         Deferred { AmbientGlow(ambient, Modifier.fillMaxSize()) }
-        // the focused title's fanart, top right behind the details block (HomeBackdrop.kt);
-        // reads the focus inside its own flow: a focus move doesn't recompose Home
-        HomeBackdrop({ focusedTitle }, Modifier.align(Alignment.TopEnd).size(BACKDROP_W, BACKDROP_H))
+        // the focused title's fanart, top right behind the details block (TitleBackdrop.kt),
+        // sliding with the move like the details; reads the focus inside its own flow: a focus
+        // move doesn't recompose Home
+        TitleBackdrop({ focusedTitle }, Modifier.align(Alignment.TopEnd).size(BACKDROP_W, BACKDROP_H), travel = { pendingTravel })
 
         HeaderLogo()
         Box(Modifier.fillMaxWidth().onFocusChanged { headerHasFocus = it.hasFocus }) {

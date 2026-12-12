@@ -1,4 +1,4 @@
-package com.ribin.lumenplay.ui.home
+package com.ribin.lumenplay.ui.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -22,7 +22,10 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -32,7 +35,6 @@ import coil.request.SuccessResult
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.model.Artwork
 import com.ribin.lumenplay.core.model.MediaItem
-import com.ribin.lumenplay.ui.components.LocalArtwork
 import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.Motion
@@ -45,21 +47,27 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /*
- * Home's backdrop: the focused title's landscape fanart in the top-right of Home, behind the
- * details block, at ~30 % and faded to nothing towards the text (left) and the rows (bottom).
- * The web app draws the same (tv/web/src/screens/homeBackdrop.ts): same box, stops, timings.
+ * The title backdrop: the focused title's landscape fanart in the top-right of Home and of the
+ * Movies / Shows / Favorites grids (BrowseScreen), behind the details block, at ~30 % and faded
+ * to nothing towards the text (left) and the rows (bottom). The web app draws the same
+ * (tv/web/src/ui/titleBackdrop.ts): same box, stops, timings.
  *
- *  - Settles first: a focus move waits [DEBOUNCE_MS] before loading; a newer move cancels the
+ *  - Settles first: a focus move waits [BACKDROP_DEBOUNCE_MS] to load; a newer move cancels the
  *    wait and any load in flight (collectLatest → Coil cancels the request), so only the latest
  *    focused title's image ever appears.
  *  - Shown only once fully loaded AND decoded (Coil's execute returns a decoded bitmap), then
  *    cross-faded in over [FADE_IN_MS]; the previous one fades out. No backdrop / a failed load →
- *    the previous one fades out. A load slower than [STALE_MS] fades the old one out meanwhile,
+ *    the previous one fades out. A load slower than [BACKDROP_STALE_MS] fades the old one out,
  *    so a title is never shown under another title's art for long.
+ *  - Direction of travel, as the details block (DetailsBlock): the new image slides in
+ *    by [BACKDROP_SHIFT] from the side focus moved towards (230 ms); the old one slides out to the
+ *    other side (170 ms): the details text's offset, durations and easing, under the longer
+ *    cross-fade. Each layer is [BACKDROP_SHIFT] larger towards the screen edges (right, top), so
+ *    a slide never opens a strip without art there. Lightweight mode: the cross-fade only.
  *  - Cost: the image + its two gradient masks render into one offscreen layer per backdrop,
- *    drawn once; the fade only changes that layer's alpha (a RenderNode property: no re-render,
- *    no recomposition). The focused title is read through [title] inside a snapshotFlow, so a
- *    focus move never recomposes the caller (Home's rows).
+ *    drawn once; the fade and the slide only change that layer's alpha / translation
+ *    (RenderNode properties: no re-render, no recomposition). The focused title is read through
+ *    [title] inside a snapshotFlow, so a focus move never recomposes the caller.
  *  - The image is the same 1280×720 server-scaled request Details uses for its backdrop (one
  *    Coil memory / disk cache entry for both).
  */
@@ -73,10 +81,14 @@ private const val REQ_H = 720
 
 /** Overall opacity of the art (the masks fade it further towards the text and the rows). */
 internal const val BACKDROP_ALPHA = 0.3f
-internal const val DEBOUNCE_MS = 200L
-internal const val STALE_MS = 600L
+internal const val BACKDROP_DEBOUNCE_MS = 200L
+internal const val BACKDROP_STALE_MS = 600L
 private const val FADE_IN_MS = 360
 private const val FADE_OUT_MS = 300
+/** The slide, as the details block's: 12 dp, in 230 ms, out 170 ms (tween's default easing). */
+internal val BACKDROP_SHIFT = 12.dp
+private const val SLIDE_IN_MS = 230
+private const val SLIDE_OUT_MS = 170
 
 /**
  * Mask stops (fraction of the box → alpha), shared with the web app's CSS masks: transparent at
@@ -94,60 +106,82 @@ internal fun backdropOf(t: MergedTitle?): Pair<MediaItem, Artwork>? {
     return item to (item.backdrop ?: return null)
 }
 
-/** One loaded backdrop and its own fade. */
-private class Layer(val key: String, val image: ImageBitmap) {
+/**
+ * Where a layer starts (entering) or ends (leaving) for a move of [travel], in units of [BACKDROP_SHIFT]:
+ * the details block's axis ([slideAxis]): in from the side focus moved towards, out to the other.
+ */
+internal fun backdropSlide(travel: Travel, entering: Boolean): Pair<Int, Int> {
+    val (dx, dy) = slideAxis(travel)
+    return if (entering) dx to dy else -dx to -dy
+}
+
+/** One loaded backdrop and its own fade + slide. */
+private class Layer(val key: String, val image: ImageBitmap, from: Pair<Int, Int>) {
     val alpha = Animatable(0f)
+    val x = Animatable(from.first.toFloat())
+    val y = Animatable(from.second.toFloat())
     var leaving = false
 }
 
 /**
- * The focused title's backdrop. [title] is read only inside a snapshotFlow (no recomposition of
- * the caller). Off with Settings → Display → Backdrops.
+ * The focused title's backdrop. [title] (and [travel], the move that changed it) are read only
+ * inside a snapshotFlow (no recomposition of the caller). Off with Settings → Display → Backdrops.
  */
 @Composable
-fun HomeBackdrop(title: () -> MergedTitle?, modifier: Modifier = Modifier) {
+fun TitleBackdrop(title: () -> MergedTitle?, modifier: Modifier = Modifier, travel: () -> Travel = { Travel.NONE }) {
     val ctx = LocalContext.current
     val resolver = LocalArtwork.current
     val enabled = LocalAppSettings.current.display.backdrops
     val light = LocalLightweight.current
     val titleNow by rememberUpdatedState(title)
+    val travelNow by rememberUpdatedState(travel)
+    val shiftPx = with(LocalDensity.current) { BACKDROP_SHIFT.roundToPx() }
     // bottom → top; at most a leaving one + the current one
     var layers by remember { mutableStateOf(emptyList<Layer>()) }
     // fades run outside the load flow: a newer focus move must never freeze one half-way
     val fades = rememberCoroutineScope()
 
-    fun fadeOut(l: Layer) {
+    fun fadeOut(l: Layer, move: Travel) {
         if (l.leaving) return
         l.leaving = true
+        if (!light) {
+            val (tx, ty) = backdropSlide(move, entering = false)
+            if (tx != 0) fades.launch { l.x.animateTo(tx.toFloat(), tween(SLIDE_OUT_MS)) }
+            if (ty != 0) fades.launch { l.y.animateTo(ty.toFloat(), tween(SLIDE_OUT_MS)) }
+        }
         fades.launch {
             try { l.alpha.animateTo(0f, tween(if (light) 160 else FADE_OUT_MS, easing = Motion.EaseOut)) }
             finally { layers = layers - l }
         }
     }
-    fun fadeOutAll() = layers.forEach(::fadeOut)
-    fun show(l: Layer) {
-        fadeOutAll()
+    fun fadeOutAll(move: Travel) = layers.forEach { fadeOut(it, move) }
+    fun show(l: Layer, move: Travel) {
+        fadeOutAll(move)
         // at most two still fading out under the new one (very fast moves)
         layers = (layers + l).takeLast(3)
         fades.launch { l.alpha.animateTo(1f, tween(if (light) 180 else FADE_IN_MS, easing = Motion.EaseOut)) }
+        if (l.x.value != 0f) fades.launch { l.x.animateTo(0f, tween(SLIDE_IN_MS)) }
+        if (l.y.value != 0f) fades.launch { l.y.animateTo(0f, tween(SLIDE_IN_MS)) }
     }
 
     LaunchedEffect(enabled, resolver) {
-        snapshotFlow { if (enabled) backdropOf(titleNow()) else null }
-            .map { b -> b?.let { (item, art) -> resolver.coil(ctx, item.server, art, REQ_W, REQ_H) } }
-            .distinctUntilChanged { a, b -> a?.data == b?.data }
-            .collectLatest { req ->
+        // the move rides with the title it produced (both set in the same focus callback)
+        snapshotFlow { (if (enabled) backdropOf(titleNow()) else null) to travelNow() }
+            .map { (b, move) -> b?.let { (item, art) -> resolver.coil(ctx, item.server, art, REQ_W, REQ_H) } to move }
+            .distinctUntilChanged { a, b -> a.first?.data == b.first?.data }
+            .collectLatest { (req, move) ->
                 val top = layers.lastOrNull { !it.leaving }
                 if (req != null && top?.key == req.data.toString()) return@collectLatest
-                delay(DEBOUNCE_MS) // focus settles first; a newer move cancels this (and the load)
-                if (req == null) { fadeOutAll(); return@collectLatest }
+                delay(BACKDROP_DEBOUNCE_MS) // focus settles first; a newer move cancels this (and the load)
+                if (req == null) { fadeOutAll(move); return@collectLatest }
                 var stale: Job? = null
                 try {
-                    stale = fades.launch { delay(STALE_MS); fadeOutAll() }
+                    stale = fades.launch { delay(BACKDROP_STALE_MS); fadeOutAll(move) }
                     val res = ctx.imageLoader.execute(req) as? SuccessResult
                     val img = res?.let { runCatching { it.drawable.toBitmap().asImageBitmap() }.getOrNull() }
                     stale.cancel()
-                    if (img == null) fadeOutAll() else show(Layer(req.data.toString(), img))
+                    val from = if (light) 0 to 0 else backdropSlide(move, entering = true)
+                    if (img == null) fadeOutAll(move) else show(Layer(req.data.toString(), img, from), move)
                 } finally {
                     stale?.cancel()
                 }
@@ -160,11 +194,19 @@ fun HomeBackdrop(title: () -> MergedTitle?, modifier: Modifier = Modifier) {
                 Box(
                     Modifier
                         .matchParentSize()
+                        // BACKDROP_SHIFT larger towards the right and the top (the screen's edges): a
+                        // layer sliding left / down never leaves a strip there without art
+                        .layout { m, c ->
+                            val p = m.measure(Constraints.fixed(c.maxWidth + shiftPx, c.maxHeight + shiftPx))
+                            layout(c.maxWidth, c.maxHeight) { p.place(0, -shiftPx) }
+                        }
                         .graphicsLayer {
                             // the image and its masks are rendered once into this layer; the
-                            // fade only changes the layer's alpha
+                            // fade and the slide only change the layer's alpha / translation
                             compositingStrategy = CompositingStrategy.Offscreen
                             alpha = l.alpha.value * BACKDROP_ALPHA
+                            translationX = l.x.value * shiftPx
+                            translationY = l.y.value * shiftPx
                         }
                         .drawWithCache {
                             val img = l.image
@@ -174,8 +216,11 @@ fun HomeBackdrop(title: () -> MergedTitle?, modifier: Modifier = Modifier) {
                             val sh = (size.height / k).roundToInt().coerceIn(1, img.height)
                             val src = IntOffset((img.width - sw) / 2, (img.height - sh) / 2)
                             val dst = IntSize(size.width.roundToInt(), size.height.roundToInt())
-                            val maskX = Brush.horizontalGradient(*stops(MASK_X), startX = 0f, endX = size.width)
-                            val maskY = Brush.verticalGradient(*stops(MASK_Y), startY = 0f, endY = size.height)
+                            // the masks span the box (the layer minus its extra strips) and clamp
+                            // beyond it: full art to the right, the top's 0.7 above
+                            val s = shiftPx.toFloat()
+                            val maskX = Brush.horizontalGradient(*stops(MASK_X), startX = 0f, endX = size.width - s)
+                            val maskY = Brush.verticalGradient(*stops(MASK_Y), startY = s, endY = size.height)
                             onDrawBehind {
                                 drawImage(img, srcOffset = src, srcSize = IntSize(sw, sh), dstSize = dst)
                                 drawRect(maskX, blendMode = BlendMode.DstIn)
