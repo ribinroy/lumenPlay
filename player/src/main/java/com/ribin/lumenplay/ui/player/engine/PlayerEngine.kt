@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.player.engine
 
+import android.app.ActivityManager
 import android.content.Context
 import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.LoudnessEnhancer
@@ -111,7 +112,7 @@ class PlayerEngine(
         val buffer = settings.playback.buffer
         val load = DefaultLoadControl.Builder()
             .setBufferDurationsMs(minOf(15_000, buffer.maxBufferMs), buffer.maxBufferMs, 2_500, 5_000)
-            .setTargetBufferBytes(bufferBytes(buffer))
+            .setTargetBufferBytes(bufferBytes(context, buffer))
             .setPrioritizeTimeOverSizeThresholds(false)
             .build()
 
@@ -307,12 +308,15 @@ class PlayerEngine(
         const val SIDECAR = "ext:"
         fun sidecarId(trackId: String) = "$SIDECAR$trackId"
 
-        /** Bytes of media kept in memory (Java heap) — bounded for a 2 GB device. */
-        fun bufferBytes(b: BufferSize): Int = when (b) {
-            BufferSize.SMALL -> 32 * 1024 * 1024
-            BufferSize.NORMAL -> 64 * 1024 * 1024
-            BufferSize.LARGE -> 100 * 1024 * 1024
-        }
+        /** The app's heap limit in MB (no largeHeap): ActivityManager.memoryClass. */
+        fun memoryClassMb(context: Context): Int =
+            context.getSystemService(ActivityManager::class.java)?.memoryClass ?: 0
+
+        /**
+         * Bytes of media kept in memory (Java heap): the choice's size, at most a third of the
+         * heap limit ([BufferSize.effectiveMb]) — Large's 100 MB would not fit a small heap.
+         */
+        fun bufferBytes(context: Context, b: BufferSize): Int = BufferSize.effectiveMb(b, memoryClassMb(context)) * 1024 * 1024
 
         /** Passthrough set for the engine: only when the decision bitstreams. */
         fun passthroughFor(settings: AppSettings, sinkPassthrough: Set<String>): Set<String> {

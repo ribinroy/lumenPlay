@@ -199,7 +199,8 @@ fun LazyListScope.catalogItems(
                         CardSizePreview(vm)
                     }
                 } else {
-                    ValueRow(item.title, item.summary, pref.labelOf(settings), enabled, mod, onFocus) {
+                    val memoryClassMb = rememberMemoryClassMb()
+                    ValueRow(item.title, settingSummary(item, settings, memoryClassMb), pref.labelOf(settings), enabled, mod, onFocus) {
                         pickerFor(item, vm.settings.value, vm) { p ->
                             if (p == Prefs.NAV_VOLUME) chime?.play(vm.settings.value.sound.volume)
                         }?.let(openSheet)

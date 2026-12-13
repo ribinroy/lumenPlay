@@ -62,6 +62,8 @@ import com.ribin.lumenplay.core.prefs.SettingItem
 import com.ribin.lumenplay.core.prefs.SettingsCatalog
 import com.ribin.lumenplay.core.prefs.SettingsSection
 import com.ribin.lumenplay.core.prefs.labelOf
+import com.ribin.lumenplay.ui.settings.rememberMemoryClassMb
+import com.ribin.lumenplay.ui.settings.settingSummary
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.settings.Avatar
 import com.ribin.lumenplay.ui.settings.MarkTile
@@ -191,7 +193,7 @@ private fun Item(item: SettingItem, s: AppSettings, onPick: (Pref<*>) -> Unit, o
             ) {
                 Column(Modifier.weight(1f).padding(end = 12.dp)) {
                     Txt(item.title, PT.Button.copy(color = LumenColors.Text, fontWeight = FontWeight.SemiBold), maxLines = 4)
-                    item.summary?.let { Txt(it, PT.Small.copy(color = LumenColors.Muted), Modifier.padding(top = 3.dp), maxLines = 8) }
+                    settingSummary(item, s, rememberMemoryClassMb())?.let { Txt(it, PT.Small.copy(color = LumenColors.Muted), Modifier.padding(top = 3.dp), maxLines = 8) }
                 }
                 if (p is BoolPref) BigToggle(p.get(s), enabled) else ValuePill(p.labelOf(s))
             }
