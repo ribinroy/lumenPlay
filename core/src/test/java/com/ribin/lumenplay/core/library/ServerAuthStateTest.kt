@@ -50,6 +50,17 @@ class ServerAuthStateTest {
         assertFalse("signed out is not offline", health.isOffline(jf))
     }
 
+    @Test fun theStandardAuthorizationHeaderCountsAsAToken() {
+        fun req(vararg h: Pair<String, String>, url: String = "http://192.168.1.30:8096/Users/u/Views") =
+            okhttp3.Request.Builder().url(url).apply { h.forEach { (k, v) -> header(k, v) } }.build()
+        // Jellyfin with legacy authorization off: only Authorization / ApiKey carry the token
+        assertTrue(ServerAuthWatch.carriesToken(req("Authorization" to "MediaBrowser Client=\"L\", Token=\"t\"")))
+        assertTrue(ServerAuthWatch.carriesToken(req(url = "http://192.168.1.30:8096/Videos/1/stream?ApiKey=t")))
+        // sign-in calls name the device without a token; other schemes aren't a server's
+        assertFalse(ServerAuthWatch.carriesToken(req("Authorization" to "MediaBrowser Client=\"L\", DeviceId=\"d\"")))
+        assertFalse(ServerAuthWatch.carriesToken(req("Authorization" to "Bearer abc")))
+    }
+
     @Test fun twoBrowse401sInARowSignOut() = runBlocking {
         watch(ServerKind.JELLYFIN)
         answer(401)
