@@ -8,7 +8,7 @@
 import { serverMarks } from "../serverMarks";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
-import { titleRoute } from "../routes";
+import { itemTabName, titleRoute } from "../routes";
 import { artUrl, demoEpisodes, demoSimilar } from "../demo";
 import { loadSimilar, similarSupported, type SimilarSource } from "../similar";
 import { isMobile } from "../mobile/kit";
@@ -642,7 +642,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     destroy() { alive = false; if (tabTimer) clearTimeout(tabTimer);
       offFav(); holdOk.cancel(); status.destroy(); },
   };
-  if (BROWSER_OR_TEST) routed.route = titleRoute(title) ?? undefined;
+  if (BROWSER_OR_TEST) { routed.route = titleRoute(title) ?? undefined; routed.tabName = itemTabName(title); }
   return routed;
 }
 

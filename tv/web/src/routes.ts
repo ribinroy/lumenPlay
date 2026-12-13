@@ -85,6 +85,43 @@ export function settingsRoute(section?: string): string {
   return formatRoute({ name: "settings", section });
 }
 
+/** The app's name: the tab title on Home (and any page without a name of its own). */
+export const APP_NAME = "LumenPlay";
+
+/**
+ * The browser tab title for a screen at [route] ("" = Home): "<page> — LumenPlay", the page being
+ * the nav name (Movies, Shows, Favorites, Search, Settings), the person's name, or [name] for a
+ * title's Details / collection / player (tabName). Home and anything unknown: "LumenPlay".
+ */
+export function tabTitle(route: string, name?: string): string {
+  const r = parseRoute(route ? `#/${route}` : "");
+  let page: string | undefined;
+  if (r) {
+    switch (r.name) {
+      case "movies": page = "Movies"; break;
+      case "shows": page = "Shows"; break;
+      case "favorites": page = "Favorites"; break;
+      case "search": page = "Search"; break;
+      case "settings": page = "Settings"; break;
+      case "person": page = r.person; break;
+      case "title": case "collection": case "play": page = name; break;
+    }
+  }
+  page = page ? page.trim() : "";
+  return page ? `${page} — ${APP_NAME}` : APP_NAME;
+}
+
+/** A title's name for the tab: a movie / show / collection its name; an episode "Show · S1 E2"; a season "Show · Season 1". */
+export function itemTabName(item: MediaItem): string {
+  const show = item.seriesTitle || "";
+  if (item.type === "episode") {
+    const se = [item.season != null ? `S${item.season}` : "", item.episode != null ? `E${item.episode}` : ""].filter(Boolean).join(" ");
+    return [show, se || item.title].filter(Boolean).join(" · ");
+  }
+  if (item.type === "season") return [show, item.title].filter(Boolean).join(" · ");
+  return item.title;
+}
+
 /** The URL (relative to the page) for a route: Home is the bare page, the rest a hash. */
 export function routeHref(route: string, pathAndSearch: string): string {
   return route ? `#/${route}` : pathAndSearch;

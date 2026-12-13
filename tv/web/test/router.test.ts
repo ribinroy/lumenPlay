@@ -266,6 +266,76 @@ describe("router: browser Back / Forward → app", () => {
     expect(h.trail()).toEqual(["", "#/shows"]);
   });
 
+  it("the player: browser Back leaves it for Details even with its controls up (the Back key hides them first)", async () => {
+    const { app, h, router } = setup();
+    await router.ready;
+    const details = detailsScreen(app, movie());
+    app.push(details);
+    const player = playerScreen(app, movie(), 0); // an explicit start: no resume prompt
+    app.push(player);
+    await settle();
+    expect(h.trail()).toEqual(["", "#/movie/plex/pm0", "#/play/plex/pm0"]);
+    // the Back key (remote / Escape / Backspace) with the controls up: they hide, the player stays
+    app.dispatch("down", false);
+    expect(player.el.classList.contains("osd-on")).toBe(true);
+    app.dispatch("back", false);
+    expect(player.el.classList.contains("osd-on")).toBe(false);
+    expect(app.top).toBe(player);
+    await settle();
+    expect(h.trail()).toEqual(["", "#/movie/plex/pm0", "#/play/plex/pm0"]);
+    // the browser's Back button with the controls up: the player leaves, back to Details
+    app.dispatch("down", false);
+    expect(player.el.classList.contains("osd-on")).toBe(true);
+    h.back();
+    await settle();
+    expect(app.top).toBe(details);
+    expect(h.trail()).toEqual(["", "#/movie/plex/pm0"]);
+    // ... and with the controls hidden, the Back key leaves too
+    const again = playerScreen(app, movie(), 0);
+    app.push(again);
+    await settle();
+    if (again.el.classList.contains("osd-on")) app.dispatch("back", false); // (shown at the start: hide)
+    expect(again.el.classList.contains("osd-on")).toBe(false);
+    expect(app.top).toBe(again);
+    app.dispatch("back", false);
+    await settle();
+    expect(app.top).toBe(details);
+    expect(h.trail()).toEqual(["", "#/movie/plex/pm0"]);
+  });
+
+  it("the player: browser Back closes an open panel first (its own entry), then leaves; the on-screen Back leaves", async () => {
+    const { app, h, router } = setup();
+    await router.ready;
+    const details = detailsScreen(app, movie());
+    app.push(details);
+    const player = playerScreen(app, movie(), 0);
+    app.push(player);
+    app.dispatch("down", false); // the controls, on Play
+    app.dispatch("right", false); // ⏩
+    app.dispatch("right", false); // Audio
+    app.dispatch("ok", false); // the track panel
+    await settle();
+    expect(player.el.querySelector(".pp-layer.in")).not.toBeNull();
+    expect(h.trail()).toEqual(["", "#/movie/plex/pm0", "#/play/plex/pm0", "#/play/plex/pm0"]);
+    h.back();
+    await settle();
+    expect(app.top).toBe(player);
+    expect(player.el.querySelector(".pp-layer.in")).toBeNull();
+    expect(h.trail()).toEqual(["", "#/movie/plex/pm0", "#/play/plex/pm0"]);
+    h.back();
+    await settle();
+    expect(app.top).toBe(details);
+    // the on-screen "‹ Back" button (src/mobile/index.ts) = a page-level Back: leaves with the controls up
+    const again = playerScreen(app, movie(), 0);
+    app.push(again);
+    app.dispatch("down", false);
+    expect(again.el.classList.contains("osd-on")).toBe(true);
+    app.pageBack();
+    expect(app.top).toBe(details);
+    await settle();
+    expect(h.trail()).toEqual(["", "#/movie/plex/pm0"]);
+  });
+
   it("Forward reopens the screen that Back closed", async () => {
     const { app, h, router } = setup();
     await router.ready;
