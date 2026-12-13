@@ -1,8 +1,9 @@
-package com.ribin.lumenplay.core.security
+package com.ribin.lumenplay.core.platform
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.ribin.lumenplay.core.security.Secrets
 import com.ribin.lumenplay.core.util.CoreLog
 import java.security.KeyStore
 import java.util.concurrent.ConcurrentHashMap
@@ -19,7 +20,7 @@ import javax.crypto.spec.GCMParameterSpec
  * Stored format: "enc1:" + base64(iv || ciphertext+tag). Values without the prefix are
  * treated as plaintext and returned as-is.
  */
-internal object SecretBox {
+object SecretBox : Secrets {
     private const val TAG = "SecretBox"
     private const val PREFIX = "enc1:"
     private const val ALIAS = "lumenplay_tokens_v1"
@@ -28,9 +29,9 @@ internal object SecretBox {
     // Keystore ops cost a few ms each on the stick; tokens are read on every refresh.
     private val decrypted = ConcurrentHashMap<String, String>()
 
-    fun isEncrypted(value: String) = value.startsWith(PREFIX)
+    override fun isEncrypted(value: String) = value.startsWith(PREFIX)
 
-    fun encrypt(plain: String): String {
+    override fun encrypt(plain: String): String {
         if (plain.isEmpty()) return plain
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
@@ -41,7 +42,7 @@ internal object SecretBox {
     }
 
     /** Plaintext for a stored value; "" if it can't be decrypted (e.g. key lost). */
-    fun decrypt(stored: String): String {
+    override fun decrypt(stored: String): String {
         if (!isEncrypted(stored)) return stored
         decrypted[stored]?.let { return it }
         return runCatching {

@@ -1,7 +1,7 @@
 package com.ribin.lumenplay.core.security
 
-import androidx.datastore.preferences.core.mutablePreferencesOf
-import androidx.datastore.preferences.core.stringPreferencesKey
+import com.ribin.lumenplay.core.kv.mutableKvOf
+import com.ribin.lumenplay.core.kv.stringKey
 import com.ribin.lumenplay.core.store.ProfileStore
 import com.ribin.lumenplay.core.store.ServerPrefs
 import org.junit.Assert.assertEquals
@@ -13,13 +13,13 @@ class LegacySecretsTest {
     private val isEnc = { v: String -> v.startsWith("enc1:") }
     private val enc = { v: String -> "enc1:" + v.reversed() }
 
-    private val plex = stringPreferencesKey("plex_token")
-    private val jf = stringPreferencesKey("jellyfin_token")
-    private val emby = stringPreferencesKey("emby_token")
-    private val url = stringPreferencesKey("plex_url")
+    private val plex = stringKey("plex_token")
+    private val jf = stringKey("jellyfin_token")
+    private val emby = stringKey("emby_token")
+    private val url = stringKey("plex_url")
 
     @Test fun sealsOnlyNonEmptyPlaintext() {
-        val p = mutablePreferencesOf(plex to "abc", jf to "enc1:sealed", emby to "", url to "http://x")
+        val p = mutableKvOf(plex to "abc", jf to "enc1:sealed", emby to "", url to "http://x")
         assertEquals(listOf(plex), LegacySecrets.plaintext(p, listOf(plex, jf, emby), isEnc))
         assertEquals(1, LegacySecrets.seal(p, listOf(plex, jf, emby), isEnc, enc))
         assertEquals("enc1:cba", p[plex])
@@ -31,7 +31,7 @@ class LegacySecretsTest {
     }
 
     @Test fun missingKeysAreFine() {
-        val p = mutablePreferencesOf()
+        val p = mutableKvOf()
         assertTrue(LegacySecrets.plaintext(p, listOf(plex), isEnc).isEmpty())
         assertEquals(0, LegacySecrets.seal(p, listOf(plex), isEnc, enc))
     }
@@ -41,11 +41,11 @@ class LegacySecretsTest {
     }
 
     @Test fun profileSecretKeysFindEveryProfile() {
-        val p = mutablePreferencesOf(
-            stringPreferencesKey("secret") to "a",
-            stringPreferencesKey("secret@kid_1") to "b",
-            stringPreferencesKey("active_profile") to "kid_1",
-            stringPreferencesKey("secretive") to "c",
+        val p = mutableKvOf(
+            stringKey("secret") to "a",
+            stringKey("secret@kid_1") to "b",
+            stringKey("active_profile") to "kid_1",
+            stringKey("secretive") to "c",
         )
         assertEquals(setOf("secret", "secret@kid_1"), ProfileStore.secretKeys(p).map { it.name }.toSet())
     }

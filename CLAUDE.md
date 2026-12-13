@@ -72,8 +72,9 @@ Known-good Plex Android deep link (for "open in Plex" fallback):
   `tv/README.md`. Chosen route: TypeScript port of the needed core slice (not KMP). Not yet run on a
   real TV (needs LG Dev Mode / Samsung certificate setup). Waiting on: which TV models/years the user has.
   - Reuse: most of `:core` (≈9.3k lines) is platform-neutral (clients, parsers, merge,
-    HomeRowsBuilder, resume, PlaybackDecider, TrackPicker, ServerSubtitles). Android-only: 8 files
-    (DataStore prefs/stores, SecretBox). OkHttp in 15 files → would move to Ktor.
+    HomeRowsBuilder, resume, PlaybackDecider, TrackPicker, ServerSubtitles). Android-only code is
+    confined to `core.platform` (DataStore `KeyValueStore`, Keystore `Secrets`, `AndroidStores`);
+    `PlatformNeutralTest` fails on android.*/androidx.* anywhere else. OkHttp in 25 files → Ktor.
   - Routes: (1) KMP `:core` → Kotlin/JS + a separate web UI (planned route; refactor risk to the
     Android app; Compose for Web isn't an option on older TV browsers), or (2) TypeScript rewrite of
     core (faster start, logic maintained twice).
@@ -85,6 +86,12 @@ Known-good Plex Android deep link (for "open in Plex" fallback):
     per-TV certificate. Store release = review.
   - Suggested first step: 1–2 day throwaway spike on the real TV — Jellyfin sign-in, Continue
     Watching, play a real MKV (HEVC/HDR, several audio tracks) — before picking a route.
+  - Remaining steps to KMP `:core` (after the AGP 9 upgrade, PR #71): (1) apply the Kotlin
+    Multiplatform plugin (androidTarget + js), `core.platform` → `androidMain`, the rest → `commonMain`;
+    (2) OkHttp → Ktor (Transport.kt `exchange`/`await` first, then the HttpUrl/Request builders);
+    (3) java.* (UUID, Locale, IOException, AtomicBoolean, ConcurrentHashMap, java.time) → kotlin /
+    kotlinx equivalents or expect/actual; (4) kotlinx-serialization stays; (5) js actuals for
+    `KeyValueStore` (localStorage) and `Secrets` (Web Crypto, or plaintext + warning).
 
 ## Testing on the waipu stick (adb 192.168.0.64:5555)
 - Installed app is a release build: build `:app:assembleRelease -PVERSION_NAME=… -PVERSION_CODE=…`
