@@ -4,6 +4,7 @@ import com.ribin.lumenplay.core.identify.MatchPlanner
 import com.ribin.lumenplay.core.model.Library
 import com.ribin.lumenplay.core.model.LibraryKind
 import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.util.CoreLog
 import kotlinx.coroutines.async
@@ -250,15 +251,26 @@ class HomeRepository(
 
     /**
      * Every version of [item] across [sources]: the ones Home already merged ([known]) plus
-     * any the other servers find by provider id. [item] stays first.
+     * any the other servers find by provider id. [item] stays first. An episode's show is read
+     * from [item]'s server first, so a same-named show elsewhere isn't taken for it.
      */
     suspend fun versionsOf(item: MediaItem, known: MergedTitle?, sources: List<LibrarySource>): List<MediaItem> = coroutineScope {
         val base = (listOf(item) + known?.versions.orEmpty()).distinctBy { it.key }
         if (item.ids.isEmpty) return@coroutineScope base
-        val found = sources.filter { s -> base.none { it.server == s.server } }
-            .map { s -> async { withTimeoutOrNull(perCallTimeoutMs) { s.findSame(item) }?.getOrNull().orEmpty() } }
+        val others = sources.filter { s -> base.none { it.server == s.server } }
+        if (others.isEmpty()) return@coroutineScope base
+        val series = if (item.type == MediaType.EPISODE) seriesOf(item, sources) else null
+        val found = others
+            .map { s -> async { withTimeoutOrNull(perCallTimeoutMs) { s.findSame(item, series) }?.getOrNull().orEmpty() } }
             .awaitAll().flatten()
         (base + found).distinctBy { it.key }
+    }
+
+    /** [episode]'s show read in full (ids, year) from its own server; null when unknown / unanswered. */
+    private suspend fun seriesOf(episode: MediaItem, sources: List<LibrarySource>): MediaItem? {
+        val id = episode.seriesId ?: return null
+        val src = sources.firstOrNull { it.server == episode.server } ?: return null
+        return withTimeoutOrNull(perCallTimeoutMs) { src.details(id) }?.getOrNull()?.takeIf { it.type == MediaType.SERIES }
     }
 
     /**

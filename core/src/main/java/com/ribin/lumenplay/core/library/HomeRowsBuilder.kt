@@ -50,10 +50,40 @@ object HomeRowsBuilder {
         return !ProgressSync.finished(pos, d)
     }
 
-    /** The first of [titles] for each show ([showKey]); order is kept. */
+    /** The first of [titles] for each show ([Shows]); order is kept. */
     fun onePerShow(titles: List<MergedTitle>): List<MergedTitle> {
-        val seen = HashSet<String>()
-        return titles.filter { seen.add(showKey(it.primary)) }
+        val shows = Shows(titles)
+        return titles.filter { t -> !shows.contains(t).also { if (!it) shows.add(t) } }
+    }
+
+    /**
+     * Show identity across servers for Up Next. Episodes carry no show ids, so a show is its
+     * server + series id (a title's copies on several servers link those shows), and across
+     * servers the normalised series title — unless two shows on one server share that name in
+     * [context] ("The Office" 2001 / 2005), then only server + series id tell them apart.
+     */
+    class Shows(context: List<MergedTitle>) {
+        private val ambiguous: Set<String> = context.asSequence()
+            .flatMap { it.versions.asSequence() }
+            .filter { it.seriesId != null }
+            .groupBy({ "${it.server.kind}:${it.server.id}|" + TitleIdentity.normalize(it.seriesTitle) }, { it.seriesId })
+            .filterValues { ids -> ids.distinct().size > 1 }
+            .keys.mapTo(HashSet()) { it.substringAfter('|') }
+        private val ids = HashSet<String>()
+        private val names = HashSet<String>()
+
+        private fun showIds(t: MergedTitle): List<String> =
+            t.versions.map { v -> v.seriesId?.let { "${v.server.kind}:${v.server.id}:$it" } ?: v.key }
+
+        private fun name(t: MergedTitle): String? =
+            TitleIdentity.normalize(t.primary.seriesTitle).takeIf { it.isNotEmpty() && it !in ambiguous }
+
+        fun contains(t: MergedTitle): Boolean = showIds(t).any { it in ids } || name(t)?.let { it in names } == true
+
+        fun add(t: MergedTitle) {
+            ids += showIds(t)
+            name(t)?.let { names += it }
+        }
     }
 
     /** Recently Added: newest first across all servers. */
@@ -83,10 +113,6 @@ object HomeRowsBuilder {
         }
         return groups.map { MergedTitle(it.first(), it.toList()) }
     }
-
-    /** Show identity across servers for Up Next (normalised series title, else the item key). */
-    fun showKey(item: MediaItem): String =
-        TitleIdentity.normalize(item.seriesTitle).ifEmpty { item.key }
 
     /** Round-robin across servers so neither server's list buries the other's. */
     fun <T> interleave(lists: List<List<T>>): List<T> {

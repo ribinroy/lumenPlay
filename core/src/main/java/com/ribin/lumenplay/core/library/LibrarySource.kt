@@ -51,8 +51,13 @@ interface LibrarySource {
     suspend fun details(id: String): Result<MediaItem>
     /** Seasons of a show, or episodes of a season. */
     suspend fun children(parentId: String): Result<List<MediaItem>>
-    /** The same title on this server (by provider ids), if the server can search for it. */
-    suspend fun findSame(item: MediaItem): Result<List<MediaItem>>
+    /**
+     * The same title on this server (by provider ids), if the server can search for it. For an
+     * episode, [series] is its show on [item]'s own server read in full (provider ids, year):
+     * two shows with one name ("The Office" 2001 / 2005) are told apart by it; without it an
+     * ambiguous show name finds nothing.
+     */
+    suspend fun findSame(item: MediaItem, series: MediaItem? = null): Result<List<MediaItem>>
     /** A playable trailer item id for [item], if any. */
     suspend fun trailer(item: MediaItem): Result<String?>
 
@@ -258,7 +263,7 @@ class PlexLibrarySource(
      * only results whose provider ids match (or title + year when one side has no ids).
      * Episodes: the same show by title, then its season / episode numbers.
      */
-    override suspend fun findSame(item: MediaItem): Result<List<MediaItem>> = runSuspendCatching {
+    override suspend fun findSame(item: MediaItem, series: MediaItem?): Result<List<MediaItem>> = runSuspendCatching {
         val (kind, title) = when (item.type) {
             MediaType.MOVIE -> LibraryKind.MOVIES to item.title
             MediaType.SERIES -> LibraryKind.SHOWS to item.title
@@ -273,17 +278,19 @@ class PlexLibrarySource(
             }.awaitAll().flatten()
         }
         if (item.type != MediaType.EPISODE) return@runSuspendCatching hits.filter { TitleIdentity.same(it, item) }
-        // an episode: the show by title (its ids aren't on the episode), then S/E numbers
+        // an episode: its show (by title, told apart from same-named shows by [series]' ids /
+        // year — the episode's ids aren't the show's), then season / episode numbers
         val season = item.seasonNumber ?: return@runSuspendCatching emptyList()
         val episode = item.episodeNumber ?: return@runSuspendCatching emptyList()
-        val show = TitleIdentity.normalize(query)
-        val shows = hits.filter { it.type == MediaType.SERIES && TitleIdentity.normalize(it.title) == show }.take(MAX_SHOW_MATCHES)
-        shows.flatMap { show ->
+        val name = TitleIdentity.normalize(query)
+        val shows = TitleIdentity.sameShows(hits.filter { it.type == MediaType.SERIES && TitleIdentity.normalize(it.title) == name }, series)
+        val found = shows.flatMap { show ->
             client.children(session, show.id).getOrNull().orEmpty()
                 .firstOrNull { it.type == MediaType.SEASON && it.seasonNumber == season }
                 ?.let { s -> client.children(session, s.id).getOrNull().orEmpty().filter { it.type == MediaType.EPISODE && it.episodeNumber == episode } }
                 .orEmpty()
         }
+        TitleIdentity.sameEpisodes(found, item)
     }
 
     /** The title's `primaryExtraKey`, else its first trailer extra (local trailer files); movies / shows. */
@@ -396,8 +403,6 @@ class PlexLibrarySource(
         const val MAX_FOLLOW_UPS = 8
         /** Show metadata lookups in flight at once (a light stick, a shared connection pool). */
         const val SHOW_LOOKUP_PARALLELISM = 4
-        /** findSame for an episode: shows with exactly this normalised title (more = ambiguous). */
-        const val MAX_SHOW_MATCHES = 2
         const val PERSON_LIMIT = 100
 
         fun plexSort(sort: BrowseSort) = when (sort) {
@@ -461,7 +466,7 @@ class JellyfinLibrarySource(
         return client.setPlayed(session, item.id, played)
     }
 
-    override suspend fun findSame(item: MediaItem): Result<List<MediaItem>> {
+    override suspend fun findSame(item: MediaItem, series: MediaItem?): Result<List<MediaItem>> {
         val types = when (item.type) {
             MediaType.MOVIE -> "Movie"
             MediaType.SERIES -> "Series"
@@ -473,15 +478,29 @@ class JellyfinLibrarySource(
             if (byIds.isNotEmpty()) return@mapSuspendCatching byIds
             // no provider-id hit (the copy here may carry other ids, or the server's id
             // lookup misses it): search by title, confirmed by ids / title + year, or for an
-            // episode by its show's title + season / episode numbers
+            // episode by its show (title, told apart from same-named shows by [series]) +
+            // season / episode numbers
             if (item.type == MediaType.EPISODE) {
-                val series = TitleIdentity.normalize(item.seriesTitle).takeIf { it.length >= TitleIdentity.MIN_TITLE_CHARS }
+                val name = TitleIdentity.normalize(item.seriesTitle).takeIf { it.length >= TitleIdentity.MIN_TITLE_CHARS }
                     ?: return@mapSuspendCatching emptyList()
                 val q = item.title.trim().takeIf { it.length >= TitleIdentity.MIN_TITLE_CHARS } ?: return@mapSuspendCatching emptyList()
-                client.search(session, q, types, LibrarySource.FIND_SAME_HITS).getOrThrow().filter {
-                    it.type == MediaType.EPISODE && TitleIdentity.normalize(it.seriesTitle) == series &&
+                val hits = client.search(session, q, types, LibrarySource.FIND_SAME_HITS).getOrThrow().filter {
+                    it.type == MediaType.EPISODE && TitleIdentity.normalize(it.seriesTitle) == name &&
                         it.seasonNumber == item.seasonNumber && it.episodeNumber == item.episodeNumber
                 }
+                val showIds = hits.map { it.seriesId }.distinct()
+                val shows = when {
+                    hits.isEmpty() -> emptyList()
+                    // no show to compare with: one show of that name is the show, more are ambiguous
+                    series == null || series.ids.isEmpty && series.year == null -> if (showIds.size == 1) showIds else emptyList()
+                    else -> {
+                        val candidates = coroutineScope {
+                            showIds.filterNotNull().map { id -> async { client.item(session, id).getOrNull() } }.awaitAll().filterNotNull()
+                        }
+                        TitleIdentity.sameShows(candidates, series).map { it.id }
+                    }
+                }
+                TitleIdentity.sameEpisodes(hits.filter { it.seriesId in shows }, item)
             } else {
                 val q = item.title.trim().takeIf { it.length >= TitleIdentity.MIN_TITLE_CHARS } ?: return@mapSuspendCatching emptyList()
                 client.search(session, q, types, LibrarySource.FIND_SAME_TITLE_HITS).getOrThrow().filter { TitleIdentity.same(it, item) }

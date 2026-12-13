@@ -88,6 +88,39 @@ object TitleIdentity {
     const val MIN_TITLE_CHARS = 2
 
     /**
+     * Which of [candidates] (shows on one server whose name matches) is [series] (the show on
+     * the other server, read in full) — for finding an episode's copy by show + S/E numbers when
+     * two shows share a name ("The Office" 2001 / 2005). A shared provider id decides; then
+     * candidates whose ids contradict [series]' are out, as are ones whose year is more than a
+     * year off; one left is the show, more are ambiguous (nothing). Without [series] only a
+     * single candidate is taken.
+     */
+    fun sameShows(candidates: List<MediaItem>, series: MediaItem?): List<MediaItem> {
+        val shows = candidates.filter { it.type == MediaType.SERIES }.distinctBy { it.key }
+        if (series == null) return if (shows.size == 1) shows else emptyList()
+        val byId = shows.filter { idVerdict(it.ids, series.ids) == IdVerdict.MATCH }
+        if (byId.isNotEmpty()) return byId
+        val left = shows.filter { c ->
+            idVerdict(c.ids, series.ids) != IdVerdict.CONFLICT &&
+                (c.year == null || series.year == null || kotlin.math.abs(c.year - series.year) <= 1)
+        }
+        if (left.size <= 1) return left
+        // several unknown: an exact year can still single one out
+        val sameYear = left.filter { series.year != null && it.year == series.year }
+        return if (sameYear.size == 1) sameYear else emptyList()
+    }
+
+    /**
+     * [found] (episodes with the right show + S/E numbers) that can be [episode]: ones whose own
+     * ids contradict it are dropped, and a shared id wins over the rest.
+     */
+    fun sameEpisodes(found: List<MediaItem>, episode: MediaItem): List<MediaItem> {
+        val ok = found.filter { it.type == MediaType.EPISODE && !conflicts(it, episode) }
+        val byId = ok.filter { idVerdict(it.ids, episode.ids) == IdVerdict.MATCH }
+        return byId.ifEmpty { ok }
+    }
+
+    /**
      * Incremental grouping by [same] with hash indexes, so a long merged listing (the browse
      * pager) and a short Home row share one implementation. Items are offered in preference
      * order; [place] says where each goes.

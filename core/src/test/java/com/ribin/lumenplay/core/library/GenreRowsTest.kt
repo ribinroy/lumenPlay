@@ -88,7 +88,7 @@ class GenreRowsTest {
         override suspend fun libraryItems(library: Library, sort: RowSort, limit: Int) = Result.success(emptyList<MediaItem>())
         override suspend fun details(id: String): Result<MediaItem> = Result.failure(UnsupportedOperationException())
         override suspend fun children(parentId: String) = Result.success(emptyList<MediaItem>())
-        override suspend fun findSame(item: MediaItem) = Result.success(emptyList<MediaItem>())
+        override suspend fun findSame(item: MediaItem, series: MediaItem?) = Result.success(emptyList<MediaItem>())
         override suspend fun trailer(item: MediaItem) = Result.success(null as String?)
         override suspend fun genreItems(library: Library, genre: String, limit: Int): Result<List<MediaItem>> {
             synchronized(asked) { asked += "${library.id}:$genre" }
