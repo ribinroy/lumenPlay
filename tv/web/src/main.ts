@@ -13,7 +13,9 @@ import "./styles/person.css";
 import "./styles/identify.css";
 import "./styles/delete.css";
 import "./styles/browser.css"; // browser build only (stubbed out of the TV builds)
-import { installMobile, mobileFit } from "./mobile/index"; // browser build only (stubbed out of the TV builds)
+import { installMobile, mobileFit } from "./mobile/index";
+import { installPageFullscreen } from "./pageFullscreen";
+import { BASE_STAGE_W, STAGE_H, setStageSize, stageHeightFor, stageWidthFor } from "./ui/stage"; // browser build only (stubbed out of the TV builds)
 import { installRouter } from "./router"; // browser build only (stubbed out of the TV builds)
 import { BROWSER_BUILD } from "./buildTarget";
 import { App } from "./app";
@@ -39,14 +41,28 @@ import { installThemeMusic } from "./themeMusic";
 const stage = document.getElementById("stage") as HTMLElement;
 const root = document.getElementById("app") as HTMLElement;
 
+/** Browser build: the canvas [w]×[h] stage px (#app, `--s-canvas-w` / `-h`, ui/stage.ts); 1920×1080 = the stylesheet's own. */
+function setCanvasSize(w: number, h: number): void {
+  setStageSize(w, h);
+  const css = document.documentElement.style;
+  root.style.width = w === BASE_STAGE_W ? "" : `${w}px`;
+  root.style.height = h === STAGE_H ? "" : `${h}px`;
+  if (w === BASE_STAGE_W) css.removeProperty("--s-canvas-w"); else css.setProperty("--s-canvas-w", `${w}px`);
+  if (h === STAGE_H) css.removeProperty("--s-canvas-h"); else css.setProperty("--s-canvas-h", `${h}px`);
+}
+
 /** The design is one 1920×1080 canvas (as the Android app's 960×540 DesignCanvas), scaled to fit. */
 function fit(): void {
-  if (BROWSER_BUILD && mobileFit(stage, root)) return; // phones / tablets: a responsive layout, no scaling
-  const s = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+  if (BROWSER_BUILD && mobileFit(stage, root)) { setCanvasSize(BASE_STAGE_W, STAGE_H); return; } // phones / tablets: a responsive layout, no scaling
+  // browser: a window wider / narrower than 16:9 widens / heightens the canvas (ui/stage.ts); the TVs: always 1920×1080
+  const w = BROWSER_BUILD ? stageWidthFor(window.innerWidth, window.innerHeight) : BASE_STAGE_W;
+  const ch = BROWSER_BUILD ? stageHeightFor(window.innerWidth, window.innerHeight) : STAGE_H;
+  if (BROWSER_BUILD) setCanvasSize(w, ch);
+  const s = Math.min(window.innerWidth / w, window.innerHeight / ch);
   root.style.transform = `scale(${s})`;
   if (BROWSER_BUILD) stage.style.setProperty("--lp-s", String(s)); // desktop Back button (styles/browser.css)
-  stage.style.width = `${1920 * s}px`;
-  stage.style.height = `${1080 * s}px`;
+  stage.style.width = `${w * s}px`;
+  stage.style.height = `${ch * s}px`;
 }
 fit();
 window.addEventListener("resize", fit);
@@ -61,7 +77,7 @@ if (BROWSER_BUILD) enableHighlightGate();
 const app = new App(root);
 // Settings → Display → Theme music: a Details page's theme, quietly (src/themeMusic.ts)
 installThemeMusic(app);
-if (BROWSER_BUILD) { installMobile(app, stage, root, fit); fit(); }
+if (BROWSER_BUILD) { installMobile(app, stage, root, fit); fit(); installPageFullscreen(); }
 // the header logo (top left) is a Home button for the mouse / Magic Remote, as a website's
 // logo would be; capture phase so it runs before the pointer's click = OK handling
 document.addEventListener("click", (e) => {

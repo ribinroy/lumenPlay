@@ -112,9 +112,9 @@ export function installMobile(app: App, stage: HTMLElement, root: HTMLElement, r
   // (+ class changes: the desktop player shows the button only with its controls, "osd-on")
   if (typeof MutationObserver !== "undefined") new MutationObserver(queueSync).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
 
-  // a tap on a sheet's / menu's scrim closes it, as Back would
+  // a tap / click outside a sheet, menu or picker (on its scrim) closes it, as Back would —
+  // phones and the desktop / TV-browser layout alike
   document.addEventListener("click", (e) => {
-    if (!active) return;
     const t = e.target instanceof Element ? e.target : null;
     if (!t || !t.matches(SCRIMS)) return;
     e.stopPropagation();

@@ -6,6 +6,9 @@
  * - its own Back button (top left, inside the OSD: it fades with the controls; Back exits the
  *   player) and a fullscreen button (top right) where the page can go fullscreen — or, on
  *   iPhone Safari, the <video> element's own fullscreen;
+ * - outside mobile mode (a desktop / a TV's browser) the same fullscreen toggle serves the
+ *   controls row's Fullscreen button (playerOsd.ts) and the F key; entered there, it is left
+ *   with the player too;
  * - fullscreen on start (the tap that opened the player is the user gesture) and, on phones,
  *   `screen.orientation.lock("landscape")` where the browser allows it; both undone on exit;
  * - the scrubber dragged by touch (pointer events, captured): the player shows the trick-play
@@ -73,6 +76,8 @@ export interface PlayerTouchHost {
   scrubTo(ms: number, first: boolean): void;
   /** The finger lifted (true: seek there) or the drag was cancelled (false). */
   scrubEnd(commit: boolean): void;
+  /** The page went in / out of fullscreen (any layout: the desktop / TV Fullscreen button repaints). */
+  fsChanged?(on: boolean): void;
 }
 
 export interface PlayerTouch {
@@ -81,6 +86,10 @@ export interface PlayerTouch {
   /** A click the player should handle itself: "exit" (Back), "fullscreen", null = not ours. */
   hit(t: Element): "exit" | "fullscreen" | null;
   toggleFullscreen(): void;
+  /** The page itself can go fullscreen (requestFullscreen; not iPhone Safari). */
+  readonly pageFullscreen: boolean;
+  /** The page is fullscreen now. */
+  fullscreen(): boolean;
   /** Place the trick-play preview over [fraction] of the scrubber (mobile geometry). */
   placePreview(preview: HTMLElement, fraction: number): void;
   destroy(): void;
@@ -135,8 +144,9 @@ export function playerTouch(host: PlayerTouchHost): PlayerTouch {
     html.classList.toggle("m-fs", on);
   };
   onFsChange();
-  document.addEventListener("fullscreenchange", onFsChange);
-  document.addEventListener("webkitfullscreenchange", onFsChange);
+  const onFsEvent = () => { onFsChange(); if (host.fsChanged) host.fsChanged(!!fsElement()); };
+  document.addEventListener("fullscreenchange", onFsEvent);
+  document.addEventListener("webkitfullscreenchange", onFsEvent);
   function lockLandscape(): void {
     if (!html.classList.contains("m-phone")) return; // tablets: room enough either way
     const o = (typeof screen !== "undefined" ? screen.orientation : undefined) as LockableOrientation | undefined;
@@ -212,6 +222,8 @@ export function playerTouch(host: PlayerTouchHost): PlayerTouch {
       return null;
     },
     toggleFullscreen,
+    pageFullscreen: pageFs,
+    fullscreen: () => !!fsElement(),
     placePreview(preview, fraction) {
       const box = host.el.getBoundingClientRect();
       const r = host.scrub.getBoundingClientRect();
@@ -225,8 +237,8 @@ export function playerTouch(host: PlayerTouchHost): PlayerTouch {
     destroy() {
       html.classList.remove("m-player", "m-fs");
       host.el.removeEventListener("touchstart", onTouch);
-      document.removeEventListener("fullscreenchange", onFsChange);
-      document.removeEventListener("webkitfullscreenchange", onFsChange);
+      document.removeEventListener("fullscreenchange", onFsEvent);
+      document.removeEventListener("webkitfullscreenchange", onFsEvent);
       // Up Next swaps players right after this: the page stays fullscreen unless none follows
       setTimeout(() => {
         if (!ownFs || html.classList.contains("m-player")) return;

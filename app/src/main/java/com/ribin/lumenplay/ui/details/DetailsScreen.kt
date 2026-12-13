@@ -709,7 +709,7 @@ private fun Actions(
         }
         // one gap between every button: the primary's focus zoom grows at most 4 dp into it, the
         // reveal buttons don't zoom (their label slides out and moves the rest along)
-        LumenButton(playLabel, ButtonIcon.PLAY, Modifier.focusRequester(primaryFocus), sub = if (resumable) Format.timeLeft(target) else null, maxGrow = 4.dp) {
+        LumenButton(playLabel, ButtonIcon.PLAY, Modifier.focusRequester(primaryFocus), maxGrow = 4.dp) // a fixed label: the time left sits by the progress bar {
             onPlay(target, if (resumable) target.resumePositionMs else 0L)
         }
         Spacer(Modifier.width(ActionGap))

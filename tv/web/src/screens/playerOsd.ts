@@ -23,6 +23,9 @@ export const G = {
   subs: '<g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 11h4M13 11h4M7 15h7"/></g>',
   moon: '<path d="M12 4A8.5 8.5 0 1 0 20.4 13.6 7 7 0 0 1 12 4Z" fill="currentColor"/>',
   check: '<path d="M4.5 12.5L9 17L19.5 6.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>',
+  // fullscreen enter / leave (browser build: the TV / desktop controls row, mobile/player.ts's button)
+  fsIn: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+  fsOut: '<path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
   search: '<g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/></g>',
 };
 
@@ -53,11 +56,19 @@ export function playerOsd(item: MediaItem, seekBackS: number, seekFwdS: number) 
   const playBtn = roundIcon(G.pause, null, true, "play");
   const fwd = roundIcon(G.fwd, String(seekFwdS), false, "fwd");
   const tech = h("div", { class: "osd-tech" });
+  // browser build, TV / desktop layout: a Fullscreen button after Subtitles — a TV's browser
+  // (Samsung, LG) has no F key, so the remote needs one in the controls row. Phones: mobile/player.ts.
+  // (built in every browser-build player: a window resized across the mobile threshold re-arranges)
+  const fsBtn = BROWSER_BUILD ? fullscreenButton() : null;
   // Settings → Playback info: under the title block (Android PlayerOsd), up to two lines
   const stats = h("div", { class: "osd-stats" });
   const subtitleLine = item.type === "episode"
     ? [item.season != null && item.episode != null ? `S${item.season} · E${item.episode}` : null, item.title].filter(Boolean).join(" · ")
     : [item.year, item.rating].filter(Boolean).join(" · ");
+  // TV: Sleep + tech | transport | Audio + Subtitles (Android PlayerOsd); the remote's
+  // Left / Right walk them in that order (player.ts ROW). Phones keep one chip row at the
+  // bottom (Android PhonePlayer) with the tech line on the right (tablets): [arrange].
+  const controls = h("div", { class: "osd-controls" });
   const osd = h("div", { class: "osd" },
     h("div", { class: "osd-grad-top" }), h("div", { class: "osd-grad-bottom" }),
     h("div", { class: "osd-title" },
@@ -71,23 +82,39 @@ export function playerOsd(item: MediaItem, seekBackS: number, seekFwdS: number) 
       scrub,
       preview.el,
       h("div", { class: "osd-times" }, tPos, tLeft),
-      // TV: Sleep + tech | transport | Audio + Subtitles (Android PlayerOsd); the remote's
-      // Left / Right walk them in that order (player.ts ROW). Phones keep one chip row at the
-      // bottom (Android PhonePlayer) with the tech line on the right (tablets).
-      BROWSER_BUILD && isMobile()
-        ? h("div", { class: "osd-controls" },
-          h("div", { class: "osd-chips" }, audioChip.el, subsChip.el, sleepChip.el),
-          h("div", { class: "osd-transport" }, back, playBtn, fwd),
-          h("div", { class: "osd-right" }, tech))
-        : h("div", { class: "osd-controls" },
-          h("div", { class: "osd-left" }, sleepChip.el, tech),
-          h("div", { class: "osd-transport" }, back, playBtn, fwd),
-          h("div", { class: "osd-chips osd-chips-r" }, audioChip.el, subsChip.el))));
+      controls));
+  /** Lay the controls row out for the phone ([mobile]) or the TV / desktop layout. */
+  function arrange(mobile: boolean): void {
+    while (controls.firstChild) controls.removeChild(controls.firstChild);
+    if (mobile) {
+      controls.append(
+        h("div", { class: "osd-chips" }, audioChip.el, subsChip.el, sleepChip.el),
+        h("div", { class: "osd-transport" }, back, playBtn, fwd),
+        h("div", { class: "osd-right" }, tech));
+    } else {
+      controls.append(
+        h("div", { class: "osd-left" }, sleepChip.el, tech),
+        h("div", { class: "osd-transport" }, back, playBtn, fwd),
+        h("div", { class: "osd-chips osd-chips-r" }, audioChip.el, subsChip.el, ...(fsBtn ? [fsBtn.el] : [])));
+    }
+  }
+  let arrangedMobile = BROWSER_BUILD && isMobile();
+  arrange(arrangedMobile);
 
   let techFor: string | null = null;
 
   return {
     osd, scrub, preview, notice, cues, audioChip, subsChip, sleepChip, back, playBtn, fwd,
+    /** The Fullscreen button (browser build, TV / desktop layout; else null). */
+    fsBtn: fsBtn ? fsBtn.el : null,
+    /** Browser build: the window crossed the mobile threshold (html.m flipped): re-arrange the controls. */
+    syncLayout(): void {
+      if (!BROWSER_BUILD) return;
+      const m = isMobile();
+      if (m !== arrangedMobile) { arrangedMobile = m; arrange(m); }
+    },
+    /** The Fullscreen button's glyph: enter, or leave while the page is fullscreen. */
+    paintFullscreen(on: boolean): void { if (fsBtn) fsBtn.set(on); },
 
     /** A held seek key's glide between label refreshes: only the bar and the knob (Android: the knob every frame). */
     paintBar(pos: number, dur: number): void {
@@ -189,6 +216,22 @@ function chip(glyph: string, slot: string): Chip {
       if (tag.textContent !== (t ?? "")) { tag.textContent = t ?? ""; tag.style.display = t ? "" : "none"; }
     },
   };
+}
+
+/** The Fullscreen button: an icon-only chip (`.pchip.pc-icon`) that swaps enter ↔ leave. */
+function fullscreenButton(): { el: HTMLElement; set(on: boolean): void } {
+  const enter = icon(G.fsIn, "pc-glyph pc-fs-in");
+  const leave = icon(G.fsOut, "pc-glyph pc-fs-out");
+  const el = h("div", { class: "pchip pc-icon", "data-slot": "fs", role: "button", "aria-label": "Fullscreen" }, enter, leave);
+  let shown: boolean | null = null;
+  const set = (on: boolean) => {
+    if (shown === on) return;
+    shown = on;
+    el.classList.toggle("fs-on", on);
+    el.setAttribute("aria-label", on ? "Exit fullscreen" : "Fullscreen");
+  };
+  set(false);
+  return { el, set };
 }
 
 /** Transport button (`.ib` / `.ib.big`); the big one morphs play ↔ pause. */

@@ -87,8 +87,11 @@ export class PlaybackSession {
     this.now = o.now ?? (() => Date.now());
   }
 
-  /** Whether a report would reach the server at all. */
-  get syncs(): boolean { return this.o.sync && !!this.o.api && !!this.o.api.report; }
+  /**
+   * Whether a report would reach the server at all. A trailer (Details' Trailer button: type
+   * "other") never reports — no progress, no watched mark, the title's resume point untouched.
+   */
+  get syncs(): boolean { return this.o.sync && this.o.item.type !== "other" && !!this.o.api && !!this.o.api.report; }
 
   /** Open the title at [startMs]: the file itself if allowed and there is one, else the transcode. */
   open(startMs: number = this.o.item.positionMs ?? 0): void {
@@ -195,7 +198,7 @@ export class PlaybackSession {
     if (this.stopped || (this.destroyed && event !== "stop")) return; // a released engine reads 0
     if (event === "stop") this.stopped = true; // once per title: ended, next episode or closed
     const api = this.o.api;
-    if (!this.o.sync || !api || !api.report) return;
+    if (!this.syncs || !api || !api.report) return;
     this.lastReport = this.now();
     const subtitleIndex = this.o.subtitleIndex ? this.o.subtitleIndex() : undefined;
     void api.report(event, this.o.item, this.o.position(), this.o.paused(), this.id, this.method, keepalive, subtitleIndex !== undefined ? { subtitleIndex } : {});

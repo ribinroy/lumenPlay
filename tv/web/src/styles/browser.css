@@ -42,7 +42,11 @@ html:not(.m).d-can-back .m-back:hover { background: rgba(255, 255, 255, .94); bo
 html:not(.m).d-can-back .m-back:active { transform: scale(.97); }
 /* its place: the logo hides; the player's source / title block moves below it */
 html:not(.m).d-can-back .hdr-logo-svg { visibility: hidden; }
-html:not(.m).d-can-back .player .osd-title { top: 116px; }
+/* the player's title block sits below it for good (TV / desktop layout), not only while
+   d-can-back is set: that class follows the controls a frame late (a MutationObserver + rAF) and
+   drops the moment they start fading, so the title jumped 60 px on every show / hide — and slow
+   TV browsers (Samsung) left the old copy painted, under the Back pill: a doubled title */
+html:not(.m) .player .osd-title { top: 116px; }
 
 /* Frosted glass (browser build only, Settings → Display → Background blur, on by default:
    html.blur): real backdrop blur behind the glass panels and see-through buttons, a softer one
@@ -97,9 +101,9 @@ html:not(.m) .sfull .srecent-row.focused { background: rgba(255, 255, 255, .95);
 html:not(.m) .sfull .srecent-row span { margin-left: 12px; font-size: 24px; }
 
 /* results: the whole width under the field, faded at the top and bottom only */
-html:not(.m) .sfull .sresults { left: 0; top: 228px; width: 1920px; height: 852px;
+html:not(.m) .sfull .sresults { left: 0; top: 228px; width: var(--s-canvas-w); height: calc(var(--s-canvas-h) - 228px);
   -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0, #000 28px, #000 772px, rgba(0, 0, 0, .3) 852px); }
-html:not(.m) .sfull .sres-inner, html:not(.m) .sfull .row.srow, html:not(.m) .sfull .sskel { width: 1920px; }
+html:not(.m) .sfull .sres-inner, html:not(.m) .sfull .row.srow, html:not(.m) .sfull .sskel { width: var(--s-canvas-w); }
 html:not(.m) .sfull.srecent-on:not(.m-hasq) .shint { top: 128px; } /* under the recent chips */
 
 /* Mouse (ui/pointer.ts web rules): hover only highlights — `.hover` is drawn as `.focused` (each
@@ -131,3 +135,18 @@ html.m .row-arrow { display: none; }
 .sheet-body, .idf-layer .sheet-body, .osheet-clip { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .sheet-body::-webkit-scrollbar, .osheet-clip::-webkit-scrollbar { display: none; }
 .osheet-list { transform: none !important; }
+
+/* The player's Fullscreen button (playerOsd.ts fullscreenButton; TV / desktop layout, after
+   Subtitles): an icon-only chip, round, its glyph swapping enter ↔ leave. Phones: .mp-fs. */
+.pchip.pc-icon { justify-content: center; width: 60px; padding: 0; transform-origin: 50% 50%; }
+.pchip.pc-icon .pc-glyph { width: 28px; height: 28px; }
+.pchip.pc-icon .pc-fs-out, .pchip.pc-icon.fs-on .pc-fs-in { display: none; }
+.pchip.pc-icon.fs-on .pc-fs-out { display: block; }
+html.m .pchip.pc-icon { display: none; }
+
+/* The top nav's fullscreen icon (ui/chrome.ts, src/pageFullscreen.ts): the whole app without the
+   browser's bars. Desktop / TV-browser layout only, where the page can go fullscreen. */
+.nav-pill[data-tab="fullscreen"] { display: none; }
+html.fs-able:not(.m) .nav-pill[data-tab="fullscreen"] { display: flex; }
+.nav-icon .nfs-out, html.fs-page .nav-icon .nfs-in { display: none; }
+html.fs-page .nav-icon .nfs-out { display: inline; }

@@ -5,6 +5,7 @@
  * "⋯ More": Identify…, Refresh metadata, Unmatch on every server that has it), the version picker when the title is on several servers, the
  * episodes row of a show, and cast & crew. Play opens the player with the chosen version.
  */
+import { stageW, stageH } from "../ui/stage";
 import { serverMarks } from "../serverMarks";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
@@ -27,7 +28,7 @@ import { Focus, showFocused } from "../ui/focus";
 import { holdOk } from "../ui/hold";
 import { scrolledBy } from "../ui/pointer";
 import { contentWidth, horizontal, wheelMove } from "../ui/wheel";
-import { card, runtime, timeLeft, watchedBadge, watchedKinds } from "./home";
+import { card, runtime, watchedBadge, watchedKinds } from "./home";
 import { cardLook, spoilerArt, summaryHidden } from "../prefs";
 import { inLibrary, NOT_IN_LIBRARY } from "../library";
 import { playerScreen, START_AUTO } from "./player";
@@ -121,7 +122,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     if (BROWSER_BUILD && isMobile()) return; // native scrolling; src/mobile reveals keyboard focus
     const top = f.offsetTop + offsetIn(f.offsetParent as HTMLElement | null);
     const bottom = top + f.offsetHeight;
-    const view = 1080 - 48;
+    const view = stageH() - 48;
     let y = scrollY;
     if (bottom - y > view) y = bottom - view;
     if (top - y < 152) y = Math.max(0, top - 152);
@@ -134,7 +135,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
       const x = Number(track.getAttribute("data-x") || 0);
       const left = f.offsetLeft, right = left + f.offsetWidth;
       let nx = x;
-      if (right - nx > 1920 - EDGE * 2) nx = right - (1920 - EDGE * 2);
+      if (right - nx > stageW() - EDGE * 2) nx = right - (stageW() - EDGE * 2);
       if (left - nx < 0) nx = left;
       if (nx !== x) { track.setAttribute("data-x", String(nx)); track.style.transform = `translate3d(${-nx}px, 0, 0)`; }
     }
@@ -149,11 +150,11 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
       const track = wrap ? wrap.querySelector(".det-track") as HTMLElement | null : null;
       if (!track) return;
       const x = Number(track.getAttribute("data-x") || 0);
-      const nx = scrolledBy(x, dx, contentWidth(track) - (1920 - EDGE * 2));
+      const nx = scrolledBy(x, dx, contentWidth(track) - (stageW() - EDGE * 2));
       if (nx !== x) { track.setAttribute("data-x", String(nx)); wheelMove(track, `translate3d(${-nx}px, 0, 0)`); }
       return;
     }
-    const y = scrolledBy(scrollY, dy, column.offsetHeight - 1080);
+    const y = scrolledBy(scrollY, dy, column.offsetHeight - stageH());
     if (y === scrollY) return;
     scrollY = y;
     scrolled(y);
@@ -219,7 +220,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     if (!target) { row.appendChild(h("div", { class: "det-skel-btn" })); addFavorite(row); addMore(row); return row; }
     const resumable = (target.positionMs ?? 0) > 0 && !target.played;
     const label = resumable ? "Resume" : item.type === "show" && target.type === "episode" ? `Play ${episodeCode(target)}`.trim() : "Play";
-    const primary = button(label, PLAY_ICON, resumable ? timeLeft(target) : null, "play");
+    const primary = button(label, PLAY_ICON, null, "play"); // a fixed label: the time left sits by the progress bar
     handlers.set(primary, () => play(target, resumable ? target.positionMs ?? 0 : 0));
     row.appendChild(primary);
     if (resumable) {
@@ -358,7 +359,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     // and Down from the buttons lands on it (Android: the row's focus `enter`)
     const at = episodes.findIndex((e) => e.key === current.key);
     if (at > 0 && !(BROWSER_BUILD && isMobile())) {
-      const nx = Math.max(0, Math.min(at * (w + 36), EDGE * 2 + episodes.length * w + 36 * (episodes.length - 1) - 1920));
+      const nx = Math.max(0, Math.min(at * (w + 36), EDGE * 2 + episodes.length * w + 36 * (episodes.length - 1) - stageW()));
       track.setAttribute("data-x", String(nx));
       track.style.transform = `translate3d(${-nx}px, 0, 0)`;
     }

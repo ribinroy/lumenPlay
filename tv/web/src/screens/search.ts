@@ -10,6 +10,7 @@
  * <input>) right under the top nav, recent searches as chips under it while it's empty, and the
  * results across the whole width below. The webOS / Tizen packages keep the keyboard layout.
  */
+import { stageW } from "../ui/stage";
 import { serverMarks } from "../serverMarks";
 import { favoritesActive } from "../favoritesStore";
 import { PlexApi } from "../api/plex";
@@ -120,7 +121,7 @@ export function searchScreen(app: App): Screen {
   const full = BROWSER_BUILD;
   /** Desktop browser (the scaled 1920×1080 stage): the field is the arrow-key / typing home. */
   const desk = () => full && !isMobile();
-  const resultsW = full ? 1920 : RESULTS_W;
+  const resultsW = () => (full ? stageW() : RESULTS_W);
   const scale = cardScale(app);
   const sources = sourcesFor(app);
   const ambient = new Ambient(DEFAULT_AMBIENT);
@@ -614,7 +615,7 @@ export function searchScreen(app: App): Screen {
 
   /** How far [v]'s rail can scroll. */
   function railMax(v: RowView): number {
-    return v.start + v.widths.reduce((s, w) => s + w, 0) + v.gap * Math.max(0, v.widths.length - 1) + EDGE - resultsW;
+    return v.start + v.widths.reduce((s, w) => s + w, 0) + v.gap * Math.max(0, v.widths.length - 1) + EDGE - resultsW();
   }
 
   /** Browser build, wheel / trackpad over the results: the rows (or the rail under it, sideways) scroll; focus stays. */
@@ -661,7 +662,7 @@ export function searchScreen(app: App): Screen {
     } else if (fromPointer) {
       // the pointer keeps a fully visible card where it is
       const box = results.getBoundingClientRect(), b = f.getBoundingClientRect();
-      const s = box.width / resultsW || 1;
+      const s = box.width / resultsW() || 1;
       if (b.top < box.top + 28 * s || b.bottom > box.bottom - 40 * s) scrollRows();
       if (b.left < box.left + 72 * s || b.right > box.right) scrollRail(hit.view, hit.i);
       else hit.view.index = hit.i;

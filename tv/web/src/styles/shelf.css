@@ -5,7 +5,7 @@
  * reads as one sheet. Motion: transform / opacity only (TV browsers).
  */
 .player.shelf-on.osd-on .osd-bottom { transform: translateY(-192px); }
-.eshelf { position: absolute; left: 48px; top: 856px; width: 1824px; height: 224px; opacity: 0; pointer-events: none; transform: translateY(192px);
+.eshelf { position: absolute; left: calc((var(--s-canvas-w) - 1824px) / 2); top: calc(856px + var(--s-dy)); width: 1824px; height: 224px; opacity: 0; pointer-events: none; transform: translateY(192px);
   transition: transform .25s var(--ease-out), opacity .2s linear; }
 .player.shelf-on .eshelf { opacity: 1; transform: none; }
 .pointer-on .player.shelf-on.osd-on .eshelf { pointer-events: auto; }

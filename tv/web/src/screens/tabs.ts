@@ -4,7 +4,8 @@
  * back to the root; Settings opens on top.
  */
 import type { App, Screen } from "../app";
-import { BROWSER_OR_TEST } from "../buildTarget";
+import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
+import { togglePageFullscreen } from "../pageFullscreen";
 import type { NavTab } from "../ui/chrome";
 import { highlightHidden, revealHighlight } from "../ui/focus";
 import { browseScreen } from "./browse";
@@ -14,6 +15,7 @@ import { settingsScreen } from "./settings";
 const tabScreens = new WeakSet<Screen>();
 
 export function openTab(app: App, tab: NavTab): void {
+  if (tab === "fullscreen") { if (BROWSER_BUILD) togglePageFullscreen(); return; } // not a screen: the page goes fullscreen
   if (tab === "settings") { app.push(settingsScreen(app)); return; }
   if (tab === "home") { while (app.depth > 1) app.pop(); return; }
   // browser: Movies / Shows opened from the nav keep the nav focused on the new tab, and a

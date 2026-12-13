@@ -1,7 +1,7 @@
 /* ── Card long-press menu (components/CardMenu.kt), 2× the dp canvas ── */
-.cmenu-layer { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; z-index: 30; }
+.cmenu-layer { position: absolute; left: 0; top: 0; width: var(--s-canvas-w); height: var(--s-canvas-h); z-index: 30; }
 /* Color(0xB805070D) over everything (HeaderModal: the header dims too) */
-.cmenu-scrim { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: rgba(var(--c-bg-rgb), .72); opacity: 0; transition: opacity var(--d-dim) cubic-bezier(.4, 0, .2, 1); }
+.cmenu-scrim { position: absolute; left: 0; top: 0; width: var(--s-canvas-w); height: var(--s-canvas-h); background: rgba(var(--c-bg-rgb), .72); opacity: 0; transition: opacity var(--d-dim) cubic-bezier(.4, 0, .2, 1); }
 /* 300 dp wide, centred; padding 14 × 16 dp; radius 18 dp; 1 dp rim 0x24FFFFFF */
 .cmenu { position: absolute; left: 660px; top: 540px; width: 600px; box-sizing: border-box; padding: 32px 28px; border-radius: 36px;
   background: linear-gradient(180deg, #1a2130, #11161f); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .14);

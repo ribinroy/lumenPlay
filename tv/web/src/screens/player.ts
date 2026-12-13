@@ -51,8 +51,9 @@ const OSD_MS = 4000;
 /** playerScreen's start: apply Settings → Resume to the saved position (ResumePolicy.AUTO). */
 export const START_AUTO = -1;
 
-type Slot = "skip" | "upnext" | "scrub" | "audio" | "subs" | "sleep" | "back" | "play" | "fwd";
-/** Left / Right order on the TV controls row (playerOsd: Sleep · ⏪ ▶ ⏩ · Audio · Subtitles, Android PlayerScreen). */
+type Slot = "skip" | "upnext" | "scrub" | "audio" | "subs" | "sleep" | "back" | "play" | "fwd" | "fs";
+/** Left / Right order on the TV controls row (playerOsd: Sleep · ⏪ ▶ ⏩ · Audio · Subtitles, Android PlayerScreen);
+ *  the browser build's TV / desktop layout adds Fullscreen at the end ([row]). */
 const ROW: Slot[] = ["sleep", "back", "play", "fwd", "audio", "subs"];
 
 /** How long the preview stays at a committed seek (Android: ~1.2 s). */
@@ -91,7 +92,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   const skipBtn = skipButton();
   const card = upNextCard();
   const el = h("div", { class: "screen player" }, cues.el, osd, skipBtn.el, card.el, msg, notice.el, overlay);
-  const slots: Record<Slot, HTMLElement> = { skip: skipBtn.el, upnext: card.el, scrub, audio: audioChip.el, subs: subsChip.el, sleep: sleepChip.el, back, play: playBtn, fwd };
+  const slots: Record<Slot, HTMLElement> = { skip: skipBtn.el, upnext: card.el, scrub, audio: audioChip.el, subs: subsChip.el, sleep: sleepChip.el, back, play: playBtn, fwd, fs: view.fsBtn ?? h("div") };
   let slot: Slot = "play";
   /** A computer keyboard (browser): ↑ / ↓ moved into the controls since the OSD came up, so
    *  ← / → walk them again (as on a TV) instead of seeking. */
@@ -214,7 +215,13 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       repeats = 0;
       showOsd();
     },
+    fsChanged(on) { if (!destroyed) view.paintFullscreen(on); },
   }) : null;
+  // browser: a resize across the mobile threshold re-arranges the controls (mobile/index.ts flips html.m first)
+  const onResize = () => { if (!destroyed) view.syncLayout(); };
+  if (BROWSER_BUILD) window.addEventListener("resize", onResize);
+  // a browser that can't put the page in fullscreen: no Fullscreen button
+  if (BROWSER_BUILD && view.fsBtn && !(mp && mp.pageFullscreen)) view.fsBtn.style.display = "none";
   if (BROWSER_BUILD) el.appendChild(h("style", { text: mobileCueCss(cueCss(prefs, ".player .video") + cueCss(prefs, ".player .sub-cues").replace("::cue", " .cue-line")) }));
   if (av) {
     // AVPlay renders on a plane BEHIND the page: everything above it must be transparent
@@ -303,7 +310,12 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     return engine.tracks("audio").length > 0 || !!(item.media && (item.media.audioLabel || item.media.audioCodec));
   }
   /** The controls row, Left to Right (Audio only with tracks). */
-  function row(): Slot[] { return hasAudio() ? ROW : ROW.filter((x) => x !== "audio"); }
+  function row(): Slot[] {
+    const r = hasAudio() ? ROW : ROW.filter((x) => x !== "audio");
+    return BROWSER_BUILD && fsButton() ? r.concat("fs") : r;
+  }
+  /** The Fullscreen button is in the controls row (browser build, TV / desktop layout, a page that can go fullscreen). */
+  function fsButton(): boolean { return BROWSER_BUILD && !!view.fsBtn && !!mp && mp.pageFullscreen && !isMobile(); }
 
   function paintChips(): void {
     const audioOn = hasAudio();
@@ -317,7 +329,9 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     subsChip.set(t ? t.label : "Off", keep || null);
     sleepChip.set(sleep === "off" ? "Sleep" : sleepLabel(), null);
     sleepChip.el.classList.toggle("accent", sleep !== "off");
+    if (BROWSER_BUILD) view.syncLayout(); // a resize across the mobile threshold
     view.paintTech(session.method, techVideo(), stats());
+    if (BROWSER_BUILD && mp) view.paintFullscreen(mp.fullscreen());
   }
 
   /**
@@ -768,6 +782,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     else if (s === "audio") panels.openTracks(0);
     else if (s === "subs") panels.openTracks(1);
     else if (s === "sleep") panels.openSleep();
+    else if (s === "fs") { if (BROWSER_BUILD && mp) mp.toggleFullscreen(); }
     else if (s === "skip") { doSkip(); setSlot("scrub", true); }
     else if (s === "upnext") playNext();
   }
@@ -949,6 +964,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       session.destroy();
       document.documentElement.classList.remove("video-plane");
       if (BROWSER_BUILD && mp) mp.destroy();
+      if (BROWSER_BUILD) window.removeEventListener("resize", onResize);
     },
   };
   if (BROWSER_OR_TEST) { screen.route = playRoute(item) ?? undefined; screen.tabName = itemTabName(item); }

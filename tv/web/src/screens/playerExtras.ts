@@ -4,6 +4,7 @@
  * trick-play preview, the "Find subtitles" sheet body, the notice toast and the app-drawn cues.
  * Everything per-frame is a transform / opacity / text change.
  */
+import { stageW } from "../ui/stage";
 import { chapterLabel, segments, type Chapter } from "../chapters";
 import { formatClock } from "../model";
 import { langName } from "../prefs";
@@ -93,7 +94,9 @@ export function previewBox(): {
       el.classList.toggle("no-thumbs", !thumbs);
       el.classList.toggle("live", live || !on);
       const f = durationMs > 0 ? Math.max(0, Math.min(1, posMs / durationMs)) : 0;
-      const x = Math.max(48, Math.min(1920 - 48 - 300, TRACK_X + TRACK_W * f - 150));
+      // browser build: the canvas may be wider (ui/stage.ts), the track with it
+      const trackW = BROWSER_BUILD ? stageW() - 2 * TRACK_X : TRACK_W;
+      const x = Math.max(48, Math.min(stageW() - 48 - 300, TRACK_X + trackW * f - 150));
       if (x !== lastX) { lastX = x; el.style.transform = `translate3d(${x.toFixed(1)}px,0,0)`; }
       time.textContent = formatClock(posMs);
       chap.textContent = chapterLabel(chapters, posMs) ?? "";

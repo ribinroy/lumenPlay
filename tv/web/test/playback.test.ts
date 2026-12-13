@@ -147,6 +147,23 @@ describe("Playback session", () => {
     expect(log).toEqual(["start 754000 playing S1 Transcode", "stop 754000 playing S1 Transcode keepalive", "stopTranscode S1"]);
     expect(t.s.syncs).toBe(true);
   });
+
+  it("a trailer (type other) never reports: no progress, no watched, the title's resume point untouched", () => {
+    for (const kind of ["jellyfin", "plex"] as const) {
+      const { api, log } = fakeApi(kind);
+      const t = session({ api, item: { ...movie, kind, id: "t1", type: "other", positionMs: 0 } });
+      expect(t.s.syncs).toBe(false);
+      t.s.open(0);
+      t.s.playing();
+      t.advance(REPORT_EVERY_MS + 1);
+      t.s.tick();
+      t.s.report("progress", true);
+      t.s.stop();
+      t.s.destroy();
+      expect(log).toEqual([]);
+      expect(t.engineLog[0]).toBe("load http://srv/direct @0");
+    }
+  });
 });
 
 describe("playItem (Play on a card)", () => {

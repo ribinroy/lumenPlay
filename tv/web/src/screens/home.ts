@@ -11,6 +11,7 @@
  * A collection card opens the collection; a Watchlist title in no library opens Details
  * (nothing to play).
  */
+import { stageW } from "../ui/stage";
 import { serverMarks } from "../serverMarks";
 import { favoritesActive, loadFavorites } from "../favoritesStore";
 import { favoriteBadge } from "../ui/favoriteUi";
@@ -174,7 +175,7 @@ export function homeScreen(app: App): Screen {
     }
     let left = 0;
     for (let k = 0; k < i; k++) left += view.widths[k] + GAP;
-    const x = Math.max(0, Math.min(left, rowContent(view) - 1920));
+    const x = Math.max(0, Math.min(left, rowContent(view) - stageW()));
     view.index = i;
     if (x !== view.scrollX) {
       view.scrollX = x;
@@ -206,8 +207,8 @@ export function homeScreen(app: App): Screen {
     const content = rowContent(view);
     let x = view.scrollX;
     if (b.left < box.left + EDGE / 2) x = left;
-    else if (b.right > box.right - EDGE / 2) x = left + view.widths[i] + 2 * EDGE - 1920;
-    x = Math.max(0, Math.min(x, content - 1920));
+    else if (b.right > box.right - EDGE / 2) x = left + view.widths[i] + 2 * EDGE - stageW();
+    x = Math.max(0, Math.min(x, content - stageW()));
     if (x !== view.scrollX) {
       view.scrollX = x;
       view.track.style.transform = `translate3d(${-x}px, 0, 0)`;
@@ -244,7 +245,7 @@ export function homeScreen(app: App): Screen {
 
   /** Browser build, wheel / trackpad sideways over [view]: its carousel scrolls; focus stays. */
   function wheelRow(view: RowView, dx: number): void {
-    const x = scrolledBy(view.scrollX, dx, rowContent(view) - 1920);
+    const x = scrolledBy(view.scrollX, dx, rowContent(view) - stageW());
     if (x === view.scrollX) return;
     view.scrollX = x;
     wheelMove(view.track, `translate3d(${-x}px, 0, 0)`);
@@ -311,7 +312,7 @@ export function homeScreen(app: App): Screen {
       const cardH = (land ? LAND_H : PORT_H) * scale;
       const cardW = Math.round(cardH * (land ? 16 / 9 : 2 / 3) * 10) / 10;
       const track = h("div", { class: "sk-track", style: `top:${cardTop(cardH).toFixed(1)}px` });
-      for (let i = 0; i * (cardW + GAP) < 1920 - EDGE; i++) {
+      for (let i = 0; i * (cardW + GAP) < stageW() - EDGE; i++) {
         track.appendChild(h("div", { class: "sk sk-card", style: `left:${(i * (cardW + GAP)).toFixed(1)}px;width:${cardW}px;height:${(cardH - 4).toFixed(1)}px` }));
       }
       skel!.appendChild(h("div", { class: "sk-row", style: `top:${ANCHOR + y}px` }, h("div", { class: "sk sk-head", style: `width:${r === 0 ? 256 : 192}px` }), track));
@@ -570,7 +571,7 @@ export function homeScreen(app: App): Screen {
       const arrow = BROWSER_OR_TEST && !menu ? t.closest(".row-arrow") : null;
       if (!arrow) return false;
       const v = views.filter((x) => x.el === arrow.parentElement)[0];
-      if (v) wheelRow(v, (arrow.getAttribute("data-dir") === "prev" ? -1 : 1) * (1920 - EDGE * 2) * 0.8);
+      if (v) wheelRow(v, (arrow.getAttribute("data-dir") === "prev" ? -1 : 1) * (stageW() - EDGE * 2) * 0.8);
       return true;
     },
     wheel(dx: number, dy: number, target: Element | null) {

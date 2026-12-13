@@ -3,6 +3,8 @@
  * the status cluster top-right (signed-in avatar chips · clock · Wi-Fi), the top nav, and
  * the ambient colour glow behind the pages. Sizes are the Android dp values ×2.
  */
+import { BROWSER_BUILD } from "../buildTarget";
+import { pageFullscreenSupported } from "../pageFullscreen";
 import { clockNow } from "../prefs";
 import { isOffline } from "../serverOffline";
 import type { ServerConfig } from "../store";
@@ -118,8 +120,12 @@ export function headerStatus(users: ServerConfig[]): HeaderStatus {
 
 // ── top nav ────────────────────────────────────────────────────────────────────────────────
 
-export type NavTab = "home" | "movies" | "shows" | "favorites" | "search" | "settings";
-const NAV: Array<[NavTab, string | null]> = [["home", "Home"], ["movies", "Movies"], ["shows", "Shows"], ["favorites", "Favorites"], ["search", null], ["settings", null]];
+export type NavTab = "home" | "movies" | "shows" | "favorites" | "search" | "settings" | "fullscreen";
+/** "fullscreen": browser build only (the whole page fullscreen, src/pageFullscreen.ts). */
+const NAV: Array<[NavTab, string | null]> = [["home", "Home"], ["movies", "Movies"], ["shows", "Shows"], ["favorites", "Favorites"], ["search", null], ["settings", null],
+  ...(BROWSER_BUILD ? [["fullscreen", null] as [NavTab, null]] : [])];
+const FS_ICON = !BROWSER_BUILD ? "" : '<g class="nfs-in" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></g>' +
+  '<g class="nfs-out" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></g>';
 
 const SEARCH_ICON = '<circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/><line x1="15.4" y1="15.4" x2="20" y2="20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>';
 function gearIcon(): string {
@@ -156,7 +162,11 @@ export function topNav(active: NavTab, favorites = false): { el: HTMLElement; pi
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       svg.setAttribute("viewBox", "0 0 24 24");
       svg.setAttribute("class", "nav-icon");
-      svg.innerHTML = tab === "search" ? SEARCH_ICON : gearIcon();
+      svg.innerHTML = tab === "search" ? SEARCH_ICON : tab === "fullscreen" ? FS_ICON : gearIcon();
+      if (BROWSER_BUILD && tab === "fullscreen") {
+        p.setAttribute("aria-label", "Fullscreen");
+        if (!pageFullscreenSupported()) p.setAttribute("data-disabled", ""); // hidden (browser.css): focus skips it
+      }
       p.appendChild(svg);
     }
     if (tab === active) p.appendChild(h("i", { class: "nav-dot" }));

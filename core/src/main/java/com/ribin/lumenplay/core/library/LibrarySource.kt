@@ -286,7 +286,12 @@ class PlexLibrarySource(
         }
     }
 
-    override suspend fun trailer(item: MediaItem): Result<String?> = Result.success(item.trailerId)
+    /** The title's `primaryExtraKey`, else its first trailer extra (local trailer files); movies / shows. */
+    override suspend fun trailer(item: MediaItem): Result<String?> = when {
+        item.trailerId != null -> Result.success(item.trailerId)
+        item.server != server || (item.type != MediaType.MOVIE && item.type != MediaType.SERIES) -> Result.success(null)
+        else -> client.trailerExtra(session, item.id)
+    }
 
     /** PMS's similar titles; movies / shows only (it may mix in other types on some versions). */
     override suspend fun similar(item: MediaItem, limit: Int): Result<List<MediaItem>> {

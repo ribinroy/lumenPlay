@@ -22,8 +22,10 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
 body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text); -webkit-font-smoothing: antialiased; cursor: none; }
+/* how far a taller canvas (browser build, ui/stage.ts) moves what sits at the bottom */
+:root { --s-dy: calc(var(--s-canvas-h) - 1080px); }
 #stage { position: relative; margin: 0 auto; top: 50%; transform: translateY(-50%); overflow: hidden; }
-#app { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; background: var(--bg); }
+#app { position: absolute; left: 0; top: 0; width: var(--s-canvas-w); height: var(--s-canvas-h); transform-origin: 0 0; overflow: hidden; background: var(--bg); }
 .screen { position: absolute; inset: 0; overflow: hidden; }
 .icon { width: 28px; height: 28px; }
 .spacer { flex: 1; }
@@ -81,9 +83,9 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .nav-pill.focused .nav-dot { opacity: 0; }
 
 /* ambient glow: drawn at ¼ resolution, scaled 4× */
-.amb { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; pointer-events: none; }
+.amb { position: absolute; left: 0; top: 0; width: var(--s-canvas-w); height: var(--s-canvas-h); overflow: hidden; pointer-events: none; }
 .amb-layer { position: absolute; left: 0; top: 0; width: 480px; height: 270px; transform: scale(4); transform-origin: 0 0; will-change: transform; }
-.amb-vignette { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: radial-gradient(1728px 923px at 40% 30%, rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, .55) 100%); }
+.amb-vignette { position: absolute; left: 0; top: 0; width: var(--s-canvas-w); height: var(--s-canvas-h); background: radial-gradient(1728px 923px at 40% 30%, rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, .55) 100%); }
 
 /* shared bits */
 .mark-tile { display: inline-flex; flex: none; align-items: center; justify-content: center; background: rgba(0, 0, 0, .35); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .08); }
@@ -109,8 +111,8 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 
 /* ════ first run (onboarding/OnboardingScreen.kt) ════ */
 .onb { background: var(--bg); }
-.onb-page-host { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
-.onb-page { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; animation: fade-in var(--d-ui) linear both; }
+.onb-page-host { position: absolute; left: 0; top: 0; width: var(--s-canvas-w); height: var(--s-canvas-h); }
+.onb-page { position: absolute; left: 0; top: 0; width: var(--s-canvas-w); height: var(--s-canvas-h); animation: fade-in var(--d-ui) linear both; }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 .wall { position: absolute; right: -120px; top: 80px; width: 1120px; height: 1040px; opacity: .5; transform-origin: 100% 50%; transform: perspective(1728px) rotateY(-16deg) rotateZ(2deg); }
 .welcome-head { position: absolute; left: 96px; top: 200px; width: 1120px; }
@@ -136,13 +138,13 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .opt-found { position: absolute !important; right: 36px; top: 36px; opacity: 0; transition: opacity var(--d-fast) linear; }
 .opt-found.shown { opacity: 1; }
 .opt.focused .opt-found { opacity: 0; }
-.welcome-foot { position: absolute; left: 96px; top: 892px; font-size: 22px; font-weight: 500; color: rgba(var(--c-muted2-rgb), .85); white-space: nowrap; }
+.welcome-foot { position: absolute; left: 96px; top: calc(892px + var(--s-dy)); font-size: 22px; font-weight: 500; color: rgba(var(--c-muted2-rgb), .85); white-space: nowrap; }
 .welcome-foot b { color: #cfd6e2; font-weight: 600; }
 
 .codes-head { position: absolute; left: 96px; top: 100px; }
 .codes-head h1 { margin: 0; font-size: 52px; font-weight: 800; letter-spacing: -.6px; line-height: normal; }
 .codes-head p { margin: 8px 0 0; font-size: 25px; font-weight: 500; color: var(--muted); }
-.panes { position: absolute; left: 96px; top: 272px; width: 1728px; height: 620px; display: flex; }
+.panes { position: absolute; left: 96px; top: 272px; width: calc(var(--s-canvas-w) - 192px); height: 620px; display: flex; }
 .panes > * + * { margin-left: 44px; }
 .pane { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 44px; border-radius: 36px; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .09); }
 .pane-plex { background: radial-gradient(600px circle at 140px 60px, rgba(var(--c-plex-rgb), .22) 0%, rgba(var(--c-plex-rgb), .08) 45%, rgba(var(--c-plex-rgb), 0) 100%), rgba(255, 255, 255, .05); }
@@ -200,8 +202,8 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .codes-later { font-size: 23px; font-weight: 500; color: var(--muted2); margin-right: 12px; }
 
 /* ════ side sheets (settings/SettingsSheets.kt) ════ */
-.sheet-layer { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; z-index: 20; }
-.sheet-scrim { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: rgba(0, 0, 0, .6); opacity: 0; transition: opacity .23s var(--ease-out); }
+.sheet-layer { position: absolute; left: 0; top: 0; width: var(--s-canvas-w); height: var(--s-canvas-h); z-index: 20; }
+.sheet-scrim { position: absolute; left: 0; top: 0; width: var(--s-canvas-w); height: var(--s-canvas-h); background: rgba(0, 0, 0, .6); opacity: 0; transition: opacity .23s var(--ease-out); }
 .sheet-panel { position: absolute; right: 0; top: 0; bottom: 0; padding: 108px 56px 48px 48px; background: linear-gradient(90deg, rgba(14, 18, 27, .95), rgba(10, 13, 20, .98)); opacity: 0; transform: translateX(80px); transition: opacity .23s var(--ease-out), transform .23s var(--ease-out); }
 .sheet-layer.in .sheet-scrim, .sheet-layer.in .sheet-panel { opacity: 1; }
 .sheet-layer.in .sheet-panel { transform: none; }
@@ -304,11 +306,11 @@ html.no-backdrops .title-bd { display: none; }
 html.lite .title-bd-layer { transition-duration: .18s; }
 html.lite .title-bd-layer.out { transition-duration: .16s; }
 
-.rows-area { position: absolute; left: 0; top: 336px; width: 1920px; height: 744px; overflow: hidden; z-index: 3;
+.rows-area { position: absolute; left: 0; top: 336px; width: var(--s-canvas-w); height: calc(var(--s-canvas-h) - 336px); overflow: hidden; z-index: 3;
   -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0, #000 40px, #000 664px, rgba(0, 0, 0, .3) 744px), linear-gradient(90deg, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 28px, rgba(0, 0, 0, .35) 52px, #000 72px);
   -webkit-mask-composite: source-in; }
-.rows-inner { position: absolute; left: 0; top: 0; width: 1920px; will-change: transform; transition: transform var(--spring-row-d) var(--spring-row-e); } /* Android RowStack: springRow */
-.row { position: absolute; left: 0; width: 1920px; }
+.rows-inner { position: absolute; left: 0; top: 0; width: var(--s-canvas-w); will-change: transform; transition: transform var(--spring-row-d) var(--spring-row-e); } /* Android RowStack: springRow */
+.row { position: absolute; left: 0; width: var(--s-canvas-w); }
 .row-head { position: absolute; left: var(--s-edge-x); top: 0; display: flex; align-items: flex-end; white-space: nowrap; }
 .row-head b { font-size: 25px; font-weight: 700; letter-spacing: .4px; color: rgba(var(--c-text2-rgb), .5); transition: color var(--d-dim) linear; }
 .row-head span { margin-left: 16px; padding-bottom: 1px; font-size: 22px; font-weight: 600; color: rgba(var(--c-muted-rgb), .45); transition: color var(--d-dim) linear; }
@@ -364,17 +366,17 @@ html.lite .amb-layer { will-change: auto; }
 
 /* ════ Details (details/DetailsScreen.kt) ════ */
 .details-screen { background: var(--bg); }
-.det-backdrop { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
-.det-bd { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background-size: cover; background-position: center; opacity: 0; transform: scale(1.04); transition: opacity .23s var(--ease-out), transform .23s var(--ease-out); } /* Android: one 230 ms entry */
+.det-backdrop { position: absolute; left: 0; top: 0; width: var(--s-canvas-w); height: var(--s-canvas-h); }
+.det-bd { position: absolute; left: 0; top: 0; width: var(--s-canvas-w); height: var(--s-canvas-h); background-size: cover; background-position: center; opacity: 0; transform: scale(1.04); transition: opacity .23s var(--ease-out), transform .23s var(--ease-out); } /* Android: one 230 ms entry */
 .det-bd.sw { transition-duration: .38s; }
 .det-bd.in { opacity: 1; transform: none; }
-.det-scrim-left { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: linear-gradient(90deg, rgba(var(--c-bg-rgb), .97) 0, rgba(var(--c-bg-rgb), .88) 32%, rgba(var(--c-bg-rgb), .4) 56%, rgba(var(--c-bg-rgb), 0) 74%); }
-.det-scrim-rows { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; opacity: 0; pointer-events: none; background: linear-gradient(180deg, rgba(var(--c-bg-rgb), .72) 0, rgba(var(--c-bg-rgb), .85) 35%, rgba(var(--c-bg-rgb), .95) 100%); }
-.det-scrim-bottom { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: linear-gradient(180deg, rgba(var(--c-bg-rgb), .55) 0, rgba(var(--c-bg-rgb), 0) 22%, rgba(var(--c-bg-rgb), 0) 50%, rgba(var(--c-bg-rgb), .92) 82%, var(--c-bg) 100%); }
+.det-scrim-left { position: absolute; left: 0; top: 0; width: var(--s-canvas-w); height: var(--s-canvas-h); background: linear-gradient(90deg, rgba(var(--c-bg-rgb), .97) 0, rgba(var(--c-bg-rgb), .88) 32%, rgba(var(--c-bg-rgb), .4) 56%, rgba(var(--c-bg-rgb), 0) 74%); }
+.det-scrim-rows { position: absolute; left: 0; top: 0; width: var(--s-canvas-w); height: var(--s-canvas-h); opacity: 0; pointer-events: none; background: linear-gradient(180deg, rgba(var(--c-bg-rgb), .72) 0, rgba(var(--c-bg-rgb), .85) 35%, rgba(var(--c-bg-rgb), .95) 100%); }
+.det-scrim-bottom { position: absolute; left: 0; top: 0; width: var(--s-canvas-w); height: var(--s-canvas-h); background: linear-gradient(180deg, rgba(var(--c-bg-rgb), .55) 0, rgba(var(--c-bg-rgb), 0) 22%, rgba(var(--c-bg-rgb), 0) 50%, rgba(var(--c-bg-rgb), .92) 82%, var(--c-bg) 100%); }
 /* the page's window: scrolled, its top fades out (104 → 152 px) under the logo, as on Android */
-.det-view { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; }
+.det-view { position: absolute; left: 0; top: 0; width: var(--s-canvas-w); height: var(--s-canvas-h); overflow: hidden; }
 .det-view.scrolled { -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 104px, #000 152px); mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 104px, #000 152px); }
-.det-page { position: absolute; left: 0; top: 0; width: 1920px; transition: transform .3s var(--spring-row-e); animation: det-in .26s var(--ease-out) .04s backwards; }
+.det-page { position: absolute; left: 0; top: 0; width: var(--s-canvas-w); transition: transform .3s var(--spring-row-e); animation: det-in .26s var(--ease-out) .04s backwards; }
 @keyframes det-in { from { opacity: .4; transform: translateY(32px); } } /* never invisible (Android: 0.4 + 0.6 × textIn) */
 .det-column { padding: 132px 0 48px; }
 .det-text { margin-left: 96px; max-width: 960px; }
@@ -446,7 +448,7 @@ html.lite .lumen-btn.reveal .btn-label { transition-duration: .12s; }
 .det-episodes { margin-top: 36px; }
 .det-cast { margin-top: 32px; }
 .det-section { margin-left: 96px; font-size: 20px; font-weight: 700; color: #fff; letter-spacing: 2.4px; }
-.det-track-wrap { width: 1920px; overflow: hidden; }
+.det-track-wrap { width: var(--s-canvas-w); overflow: hidden; }
 .det-track { display: flex; padding: 24px 96px 20px; will-change: transform; transition: transform .3s var(--spring-row-e); }
 .det-track > * + * { margin-left: 24px; }
 /* the episodes row: roomier (Android Episodes: 20 dp under the label, 18 dp apart) — a focused card scales up */
@@ -485,7 +487,7 @@ html.lite .lumen-btn.reveal .btn-label { transition-duration: .12s; }
 .avplayer { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 .video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: #000; }
 /* spinner · pulse · "Reconnecting…" · error card (Android PlayerOverlays at 2×) */
-.p-status { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; z-index: 9; }
+.p-status { position: absolute; left: 0; top: 0; width: var(--s-canvas-w); height: var(--s-canvas-h); pointer-events: none; z-index: 9; }
 .p-spinner { position: absolute; left: 930px; top: 510px; width: 60px; height: 60px; opacity: 0; transition: opacity .18s linear; }
 .p-spinner.on { opacity: 1; transition: opacity .3s linear .35s; }
 .p-spinner i { position: absolute; left: 0; top: 0; width: 50px; height: 50px; border: 5px solid rgba(255, 255, 255, .9); border-left-color: transparent; border-radius: 50%; animation: p-spin .9s linear infinite; }
@@ -508,28 +510,28 @@ html.lite .p-pulse.go { animation-duration: .25s; animation-name: p-pulse-light;
 .pe-title { padding-left: 16px; margin-bottom: 8px; font-size: 30px; font-weight: 800; color: var(--c-text); }
 .pe-text { padding: 0 16px; margin-bottom: 28px; font-size: 23px; font-weight: 500; line-height: 32px; color: var(--muted); max-height: 128px; overflow: hidden; }
 /* the OSD fades in 180 ms (ease-out) and out 300 ms (ease-in); the controls rise 24 px only on the way in (Android) */
-.osd { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; opacity: 0; transition: opacity .3s var(--ease-in); pointer-events: none; }
+.osd { position: absolute; left: 0; top: 0; width: var(--s-canvas-w); height: var(--s-canvas-h); opacity: 0; transition: opacity .3s var(--ease-in); pointer-events: none; }
 .osd-on .osd { opacity: 1; transition: opacity .18s var(--ease-out); }
 html.lite .osd { transition-duration: .16s; }
 html.lite .osd-on .osd { transition-duration: .12s; }
-.osd-grad-top { position: absolute; left: 0; top: 0; width: 1920px; height: 300px; background: linear-gradient(180deg, rgba(0, 0, 0, .72), rgba(0, 0, 0, 0)); }
-.osd-grad-bottom { position: absolute; left: 0; bottom: 0; width: 1920px; height: 340px; background: linear-gradient(180deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, .55)); }
+.osd-grad-top { position: absolute; left: 0; top: 0; width: var(--s-canvas-w); height: 300px; background: linear-gradient(180deg, rgba(0, 0, 0, .72), rgba(0, 0, 0, 0)); }
+.osd-grad-bottom { position: absolute; left: 0; bottom: 0; width: var(--s-canvas-w); height: 340px; background: linear-gradient(180deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, .55)); }
 .osd-title { position: absolute; left: 96px; top: 56px; width: 1120px; }
 .osd-name { font-size: 44px; font-weight: 800; letter-spacing: -.4px; color: var(--c-text); text-shadow: 0 2px 14px rgba(0, 0, 0, .6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .osd-sub { margin-top: 6px; font-size: 24px; font-weight: 600; color: rgba(var(--c-text2-rgb), .78); text-shadow: var(--shadow-soft); }
 .osd-time { position: absolute; right: 72px; top: 44px; height: 52px; display: flex; align-items: center; white-space: pre; }
 .osd-clock { font-size: 30px; font-weight: 500; color: var(--text2); text-shadow: var(--shadow-soft); }
 .osd-ends { font-size: 24px; font-weight: 500; color: rgba(var(--c-text2-rgb), .6); text-shadow: var(--shadow-soft); }
-.osd-bottom { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform: translateY(24px); transition: transform 0s linear .3s; }
+.osd-bottom { position: absolute; left: 0; top: var(--s-dy); width: var(--s-canvas-w); height: 1080px; transform: translateY(24px); transition: transform 0s linear .3s; }
 .osd-on .osd-bottom { transform: none; transition: transform var(--d-dim) var(--ease-out); }
 html.lite .osd-bottom, html.lite .osd-on .osd-bottom { transform: none; transition: none; }
 /* Settings → Playback info: under the title (Android: 9.5 sp label colour, two lines at most) */
 .osd-stats { margin-top: 16px; max-width: 1120px; max-height: 52px; overflow: hidden; font-size: 19px; line-height: 26px; font-weight: 500; color: var(--c-label, #9aa3b2); text-shadow: var(--shadow-soft); white-space: normal; }
 .osd-stats:empty { display: none; }
-.osd-panel { position: absolute; left: 48px; top: 828px; width: 1824px; height: 300px; border-radius: 40px 40px 0 0; background: linear-gradient(180deg, rgba(11, 14, 21, .76), rgba(6, 8, 13, .92)); }
+.osd-panel { position: absolute; left: 48px; top: 828px; width: calc(var(--s-canvas-w) - 96px); height: 300px; border-radius: 40px 40px 0 0; background: linear-gradient(180deg, rgba(11, 14, 21, .76), rgba(6, 8, 13, .92)); }
 .osd-panel::before { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 40px 40px 0 0; border: 2px solid rgba(var(--c-text-rgb), .18); border-bottom: 0;
   -webkit-mask-image: linear-gradient(180deg, #000 0, rgba(0, 0, 0, .22) 45%, rgba(0, 0, 0, 0) 80%); }
-.scrub { position: absolute; left: 96px; top: 870px; width: 1728px; height: 32px; }
+.scrub { position: absolute; left: 96px; top: 870px; width: calc(var(--s-canvas-w) - 192px); height: 32px; }
 .scrub-track { position: absolute; left: 0; right: 0; top: 12px; height: 8px; border-radius: 4px; overflow: hidden; background: rgba(var(--c-text-rgb), .2); transition: top var(--d-ui) var(--spring-focus-e), height var(--d-ui) var(--spring-focus-e); }
 .scrub.focused .scrub-track { top: 10px; height: 12px; border-radius: 6px; }
 .scrub-buffered, .scrub-played { position: absolute; left: 0; top: 0; bottom: 0; }
@@ -538,9 +540,9 @@ html.lite .osd-bottom, html.lite .osd-on .osd-bottom { transform: none; transiti
 .scrub-knob-pos { position: absolute; left: 0; top: 0; width: 100%; height: 0; }
 .scrub-knob { position: absolute; left: 0; top: 16px; width: 32px; height: 32px; margin: -16px 0 0 -16px; border-radius: 50%; background: var(--c-text); box-shadow: 0 0 0 8px rgba(var(--c-text-rgb), .18), 0 2px 4px rgba(0, 0, 0, .35); transform: scale(0); transition: transform var(--d-ui) var(--spring-focus-e); }
 .scrub.focused .scrub-knob { transform: scale(1); }
-.osd-times { position: absolute; left: 96px; top: 900px; width: 1728px; display: flex; justify-content: space-between; font-size: 22px; font-weight: 700; color: rgba(var(--c-text2-rgb), .85); font-variant-numeric: tabular-nums; }
+.osd-times { position: absolute; left: 96px; top: 900px; width: calc(var(--s-canvas-w) - 192px); display: flex; justify-content: space-between; font-size: 22px; font-weight: 700; color: rgba(var(--c-text2-rgb), .85); font-variant-numeric: tabular-nums; }
 .osd-times .t-left { color: rgba(var(--c-muted-rgb), .9); }
-.osd-controls { position: absolute; left: 96px; top: 936px; width: 1728px; height: 88px; display: flex; align-items: center; }
+.osd-controls { position: absolute; left: 96px; top: 936px; width: calc(var(--s-canvas-w) - 192px); height: 88px; display: flex; align-items: center; }
 .osd-chips { flex: 1; min-width: 0; display: flex; align-items: center; }
 .osd-chips > * + * { margin-left: 16px; }
 /* TV: Sleep + the tech line on the left, Audio + Subtitles on the right (Android PlayerOsd) */
@@ -571,8 +573,8 @@ html.lite .osd-bottom, html.lite .osd-on .osd-bottom { transform: none; transiti
 .osd-tech b { color: var(--c-button); font-weight: 700; }
 .osd-tech b.m-direct { color: var(--on); }
 .osd-tech b.m-transcode { color: #e5b45c; }
-.pp-layer { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; z-index: 10; }
-.pp-scrim { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: rgba(0, 0, 0, .35); opacity: 0; transition: opacity var(--d-ui) linear; }
+.pp-layer { position: absolute; left: 0; top: 0; width: var(--s-canvas-w); height: var(--s-canvas-h); z-index: 10; }
+.pp-scrim { position: absolute; left: 0; top: 0; width: var(--s-canvas-w); height: var(--s-canvas-h); background: rgba(0, 0, 0, .35); opacity: 0; transition: opacity var(--d-ui) linear; }
 /* every sheet over the video wears the control panel's glass (.osd-panel; Android OsdGlass): the same
    tint, a lit top rim fading down the sides (never quite gone on a floating sheet), 40 px corners */
 .track-panel, .sleep-panel, .resume-panel, .os-panel { background: linear-gradient(180deg, rgba(11, 14, 21, .76), rgba(6, 8, 13, .92)); border-radius: 40px; box-shadow: none; }
@@ -606,7 +608,7 @@ html.lite .osd-bottom, html.lite .osd-on .osd-bottom { transform: none; transiti
 
 /* ════ Settings (settings/SettingsScreen.kt, ServersSection.kt, SettingsKit.kt) ════ */
 .settings-screen { background: #070a11; }
-.set-bg { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: radial-gradient(760px circle at 320px 120px, rgba(47, 111, 176, .28) 0, rgba(47, 111, 176, .18) 35%, rgba(47, 111, 176, .07) 65%, rgba(47, 111, 176, 0) 100%), linear-gradient(180deg, #0b0f18 0, #070a11 55%, #04060b 100%); }
+.set-bg { position: absolute; left: 0; top: 0; width: var(--s-canvas-w); height: var(--s-canvas-h); background: radial-gradient(760px circle at 320px 120px, rgba(47, 111, 176, .28) 0, rgba(47, 111, 176, .18) 35%, rgba(47, 111, 176, .07) 65%, rgba(47, 111, 176, 0) 100%), linear-gradient(180deg, #0b0f18 0, #070a11 55%, #04060b 100%); }
 .set-title { position: absolute; left: 72px; top: 156px; font-size: 52px; font-weight: 800; letter-spacing: -.6px; }
 .set-lead { position: absolute; left: 72px; top: 228px; font-size: 23px; font-weight: 500; color: var(--muted2); }
 .set-bar { position: absolute; left: 48px; top: 0; width: 6px; height: 32px; border-radius: 4px; background: var(--accent); transition: transform .3s var(--spring-lift-e); }
@@ -616,7 +618,7 @@ html.lite .osd-bottom, html.lite .osd-on .osd-bottom { transform: none; transiti
 .set-nav-item span { margin-left: 20px; font-size: 26px; font-weight: 600; }
 .set-nav-item.selected { color: #fff; background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .06); }
 .set-nav-item.focused { color: #fff; background: rgba(255, 255, 255, .12); box-shadow: inset 0 0 0 4px var(--accent); transform: scale(1.012); }
-.set-version { position: absolute; left: 72px; top: 1006px; font-size: 20px; font-weight: 600; color: rgba(var(--c-muted2-rgb), .6); }
+.set-version { position: absolute; left: 72px; top: calc(1006px + var(--s-dy)); font-size: 20px; font-weight: 600; color: rgba(var(--c-muted2-rgb), .6); }
 .set-pane { position: absolute; left: 504px; right: 80px; top: 144px; }
 .set-pane-title { font-size: 40px; font-weight: 800; letter-spacing: -.4px; }
 .set-pane-sub { margin-top: 6px; font-size: 23px; font-weight: 500; color: var(--muted2); }

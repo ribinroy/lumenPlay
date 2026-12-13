@@ -77,7 +77,8 @@ export function personRoute(ref: { kind: ServerKind; id: string; name: string; r
 
 /** The player on [item] ("play/jellyfin/abc"). */
 export function playRoute(item: MediaItem): string | null {
-  return item.id ? formatRoute({ name: "play", type: "play", kind: item.kind, id: item.id }) : null;
+  // a trailer has no route of its own: the URL stays on its title's Details
+  return item.id && item.type !== "other" ? formatRoute({ name: "play", type: "play", kind: item.kind, id: item.id }) : null;
 }
 
 /** Settings at [section] (phones' section list: no section). */

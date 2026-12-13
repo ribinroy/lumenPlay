@@ -4,7 +4,7 @@
  */
 
 /* ── Skip pill: right 48 dp, 36 dp tall; y 466 dp, or PANEL_TOP − 48 = 366 dp with the OSD ──── */
-.skip-pos { position: absolute; right: 96px; top: 0; height: 72px; opacity: 0; pointer-events: none; transform: translateY(932px);
+.skip-pos { position: absolute; right: 96px; top: var(--s-dy); height: 72px; opacity: 0; pointer-events: none; transform: translateY(932px);
   transition: opacity .26s linear, transform .3s var(--ease-out); will-change: transform, opacity; }
 .skip-pos.on { opacity: 1; transition: opacity var(--d-ui) linear, transform .3s var(--ease-out); }
 .osd-on .skip-pos { transform: translateY(732px); }

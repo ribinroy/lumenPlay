@@ -275,6 +275,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
                 navArgument(Routes.ARG_SERVER) { type = NavType.StringType },
                 navArgument(Routes.ARG_ID) { type = NavType.StringType },
                 navArgument(Routes.ARG_POS) { type = NavType.LongType; defaultValue = 0L },
+                navArgument(Routes.ARG_TRAILER) { type = NavType.BoolType; defaultValue = false },
             ),
             enterTransition = { fadeIn(tween(Motion.T_DIM, easing = Motion.EaseIn)) },
         ) { entry ->

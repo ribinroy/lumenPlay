@@ -5,6 +5,7 @@
  * servers, GETs only). Down on Shows the page slides up one row. OK opens a title's Details;
  * Play plays it. Opened from Details' cast tiles and Search's People row.
  */
+import { stageW } from "../ui/stage";
 import { serverMarks } from "../serverMarks";
 import type { App, Screen } from "../app";
 import { PlexApi } from "../api/plex";
@@ -150,7 +151,7 @@ export function personScreen(app: App, start: PersonRef, scale = 1): Screen {
     v.index = i;
     if (BROWSER_BUILD && isMobile()) return;
     // the focused card rests at the left edge; at the end of the rail the highlight drifts right
-    const x = Math.max(0, Math.min(i * (cardW + GAP), content(v) - 1920));
+    const x = Math.max(0, Math.min(i * (cardW + GAP), content(v) - stageW()));
     if (x !== v.scrollX && !(fromPointer && webPointer())) { v.scrollX = x; v.track.style.transform = `translate3d(${-x}px, 0, 0)`; }
     if (colorTimer) clearTimeout(colorTimer);
     const t = v.titles[i];
@@ -178,7 +179,7 @@ export function personScreen(app: App, start: PersonRef, scale = 1): Screen {
       if (BROWSER_BUILD && isMobile()) return false;
       const v = rows.filter((x) => !!target && x.el.contains(target))[0];
       if (!v || !horizontal(dx, dy)) return true;
-      const x = scrolledBy(v.scrollX, dx, content(v) - 1920);
+      const x = scrolledBy(v.scrollX, dx, content(v) - stageW());
       if (x !== v.scrollX) { v.scrollX = x; wheelMove(v.track, `translate3d(${-x}px, 0, 0)`); }
       return true;
     },
