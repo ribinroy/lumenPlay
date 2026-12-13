@@ -17,7 +17,7 @@ import { BROWSER_BUILD } from "../buildTarget";
 import { artUrl } from "../demo";
 import { SHELF_MAX_CARDS, shelfOrder, shelfSeasonLabels } from "../episodeShelf";
 import { isMobile } from "../mobile/kit";
-import { progress, type MediaItem } from "../model";
+import { episodeCode, progress, type MediaItem } from "../model";
 import { navChime } from "../navSound";
 import type { Action } from "../platform";
 import { cardLook, spoilerArt } from "../prefs";
@@ -83,7 +83,7 @@ export function episodeCard(e: MediaItem, playing: boolean, w = SHELF_CARD_W, ht
   const art = h("div", { class: "pc-art" });
   const c = h("div", { class: "pcard", style: `width:${w}px;height:${ht}px` },
     art, h("div", { class: "pc-scrim" }),
-    h("div", { class: "pc-text" }, h("b", { text: e.title || code(e) || "" }), h("span", { text: [code(e), runtime(e.durationMs)].filter(Boolean).join(" · ") })));
+    h("div", { class: "pc-text" }, h("b", { text: e.title || episodeCode(e) || "" }), h("span", { text: [episodeCode(e), runtime(e.durationMs)].filter(Boolean).join(" · ") })));
   if (playing) c.appendChild(h("div", { class: "pc-new es-playing", text: "PLAYING" }));
   else if (cardLook().watchedBadges) { const b = watchedBadge(e); if (b) c.appendChild(b); }
   const p = progress(e);
@@ -348,9 +348,4 @@ export function episodeShelf(host: ShelfHost): EpisodeShelf | null {
       if (screenEl) screenEl.classList.remove("shelf-on");
     },
   };
-}
-
-function code(e: MediaItem): string | null {
-  if (e.season != null && e.episode != null) return `S${e.season} · E${e.episode}`;
-  return e.episode != null ? `E${e.episode}` : null;
 }

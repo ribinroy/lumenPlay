@@ -184,6 +184,12 @@ export function formatDuration(ms: number): string {
   return h > 0 ? `${h}h ${m % 60}m` : `${m}m`;
 }
 
+/** "S1 · E5" (or "E5" without a season), null for anything without an episode number. */
+export function episodeCode(item: MediaItem): string | null {
+  if (item.season != null && item.episode != null) return `S${item.season} · E${item.episode}`;
+  return item.episode != null ? `E${item.episode}` : null;
+}
+
 export function formatClock(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
   const h = Math.floor(s / 3600);

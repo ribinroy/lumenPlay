@@ -15,7 +15,7 @@ import { rankYouTubeTrailers, type YouTubeTrailer } from "../youtubeTrailer";
 import { youtubeTrailerScreen } from "./youtubeTrailer";
 import { loadSimilar, similarSupported, type SimilarSource } from "../similar";
 import { isMobile } from "../mobile/kit";
-import { chipsOf, formatSize, KIND_LABEL, progress, versionTitle, type MediaItem, type Person } from "../model";
+import { chipsOf, episodeCode, formatSize, KIND_LABEL, progress, versionTitle, type MediaItem, type Person } from "../model";
 import { offlineKinds, onlineItem } from "../serverOffline";
 import type { Action } from "../platform";
 import { headerLogo, headerStatus, headerTabs } from "../ui/chrome";
@@ -231,7 +231,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     const target = playTarget;
     if (!target) { row.appendChild(h("div", { class: "det-skel-btn" })); addFavorite(row); addMore(row); return row; }
     const resumable = (target.positionMs ?? 0) > 0 && !target.played;
-    const label = resumable ? "Resume" : item.type === "show" && target.type === "episode" ? `Play ${episodeCode(target)}`.trim() : "Play";
+    const label = resumable ? "Resume" : item.type === "show" && target.type === "episode" ? `Play ${episodeCode(target) ?? ""}`.trim() : "Play";
     const primary = button(label, PLAY_ICON, null, "play"); // a fixed label: the time left sits by the progress bar
     handlers.set(primary, () => play(target, resumable ? target.positionMs ?? 0 : 0));
     row.appendChild(primary);
@@ -366,7 +366,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
       const art = h("div", { class: "pc-art" });
       const c = h("div", { class: "pcard", "data-row": "episodes", "data-role": e.key === current.key ? "ep-current" : `ep${i}`, style: `width:${w}px;height:${hh}px` },
         art, h("div", { class: "pc-scrim" }),
-        h("div", { class: "pc-text" }, h("b", { text: e.title || episodeCode(e) }), h("span", { text: [episodeCode(e), runtime(e.durationMs)].filter(Boolean).join(" · ") })));
+        h("div", { class: "pc-text" }, h("b", { text: e.title || (episodeCode(e) ?? "") }), h("span", { text: [episodeCode(e), runtime(e.durationMs)].filter(Boolean).join(" · ") })));
       if (progress(e) > 0) c.appendChild(h("div", { class: "pc-clip" }, h("div", { class: "pc-bar" }, h("i", { style: `width:${(progress(e) * 100).toFixed(2)}%` }))));
       if (cardLook().watchedBadges) { const b = watchedBadge(e); if (b) c.appendChild(b); }
       if (spoilerArt(e, true)) c.classList.add("pc-spoiler"); // Display → Blur unwatched episode images (styles.css)
@@ -709,15 +709,10 @@ function revealButton(label: string, icon: string, role: string): HTMLElement {
 
 const favLabel = (on: boolean): string => on ? "Favorited" : "Favorite";
 
-function episodeCode(item: MediaItem): string {
-  if (item.season != null && item.episode != null) return `S${item.season} · E${item.episode}`;
-  return item.episode != null ? `E${item.episode}` : "";
-}
-
 /** The title set like the mock's "DUNE / PART TWO": large, letter-spaced, the rest under it. */
 function titleBlock(item: MediaItem, copies: MediaItem[]): HTMLElement {
   let main = item.title, sub: string | null = null;
-  if (item.type === "episode") { main = item.seriesTitle ?? item.title; sub = [episodeCode(item) || null, item.title].filter(Boolean).join(" · "); }
+  if (item.type === "episode") { main = item.seriesTitle ?? item.title; sub = [episodeCode(item), item.title].filter(Boolean).join(" · "); }
   else { const i = item.title.indexOf(": "); if (i > 0) { main = item.title.slice(0, i); sub = item.title.slice(i + 2); } }
   const upper = main.toUpperCase();
   const [size, spacing] = upper.length <= 6 ? [100, 26] : upper.length <= 10 ? [84, 12] : upper.length <= 16 ? [68, 4] : [56, 0];
