@@ -220,20 +220,6 @@ fun PillBtn(
     }
 }
 
-/** The icon colour for content inside a [PillBtn]. */
-fun pillFg(primary: Boolean, accent: Boolean = false) = when { primary -> LumenColors.OnLight; accent -> LumenColors.Accent; else -> LumenTokens.Colors.Button }
-
-/** Round glass icon button (Back): TV round-button size at phone scale, dark glass with the rim. */
-@Composable
-fun CircleBtn(modifier: Modifier = Modifier, size: Dp = 44.dp, onClick: () -> Unit, glyph: @Composable () -> Unit) {
-    Box(
-        modifier.press(0.92f, onClick = onClick).size(size)
-            .backdropBlur(CircleShape, 16.dp, LocalScreenBackdrop.current)
-            .background(Color(0x800A0D14), CircleShape).border(1.5.dp, LumenColors.Edge, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) { glyph() }
-}
-
 /** Line glyphs drawn like the web's SVG icons (2 px strokes, round caps). */
 enum class Glyph { BACK, CHEVRON, CHEVRON_DOWN, EXTERNAL, PLAY, PAUSE, REPLAY, BACK10, FWD30, KEY, CHECK, CLOSE, AUDIO, SUBS, MOON, ZOOM, STACK }
 

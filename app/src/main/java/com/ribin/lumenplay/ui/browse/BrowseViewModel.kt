@@ -75,9 +75,7 @@ data class BrowseUiState(
     val generation: Int = 0,
     val users: List<HeaderUser> = emptyList(),
     val writable: Set<String> = emptySet(),
-) {
-    val serverCount: Int get() = libraries.map { it.server }.distinct().size
-}
+)
 
 /**
  * Movies / Shows: one merged grid over every library of the kind on every server (or one

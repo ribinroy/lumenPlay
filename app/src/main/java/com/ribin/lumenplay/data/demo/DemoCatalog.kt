@@ -57,9 +57,7 @@ internal object DemoCatalog {
         /** Shows only: episodes per season. */
         val seasons: List<Int> = emptyList(),
         val tagline: String? = null,
-    ) {
-        val isShow get() = seasons.isNotEmpty()
-    }
+    )
 
     private val MOVIES = listOf(
         Title("glass-orchard", "The Glass Orchard", 2024, listOf("Drama", "Mystery"),

@@ -48,10 +48,6 @@ object TitleIdentity {
         else -> IdVerdict.UNKNOWN
     }
 
-    /** Same family and a shared provider id (rule 1 only — no title fallback). */
-    fun idsMatch(a: MediaItem, b: MediaItem): Boolean =
-        family(a.type) == family(b.type) && idVerdict(a.ids, b.ids) == IdVerdict.MATCH
-
     /** Same family and both carry an id of one provider, none matching (rule 2). */
     fun conflicts(a: MediaItem, b: MediaItem): Boolean =
         family(a.type) == family(b.type) && idVerdict(a.ids, b.ids) == IdVerdict.CONFLICT
@@ -108,8 +104,6 @@ object TitleIdentity {
         private val byId = HashMap<String, Int>()
         private val byTitle = HashMap<String, MutableList<Int>>()
         private val members = ArrayList<MutableList<MediaItem>>()
-
-        val groupCount: Int get() = members.size
 
         fun place(item: MediaItem): Placement {
             if (!seenKeys.add(item.key)) return Placement.Duplicate

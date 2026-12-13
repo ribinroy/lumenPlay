@@ -179,22 +179,13 @@ fun normalizeChapters(raw: List<Chapter>, durationMs: Long?): List<Chapter> {
 object PlexStreams {
 
     /** The original file (`Part.key`), pinned to the server's host. */
-    fun directPlay(baseUrl: String, source: PlaybackSource): String? {
-        val server = baseUrl.trimUrl().toHttpUrlOrNull() ?: return null
-        val key = source.partKey ?: return null
-        val url = server.resolve(key)?.let(UrlSafety::strip) ?: return null
-        if (url.host != server.host || url.port != server.port) return null
-        return url.toString()
-    }
+    fun directPlay(baseUrl: String, source: PlaybackSource): String? =
+        source.partKey?.let { serverPath(baseUrl, it) }
 
-    fun externalSubtitle(baseUrl: String, sub: SubtitleTrack): String? {
-        val server = baseUrl.trimUrl().toHttpUrlOrNull() ?: return null
-        val path = sub.externalPath ?: return null
-        val url = server.resolve(path)?.let(UrlSafety::strip) ?: return null
-        if (url.host != server.host || url.port != server.port) return null
-        return url.toString()
-    }
+    fun externalSubtitle(baseUrl: String, sub: SubtitleTrack): String? =
+        sub.externalPath?.let { serverPath(baseUrl, it) }
 
+    /** A server-relative [path] as a token-free URL on the server's own host / port (else null). */
     fun serverPath(baseUrl: String, path: String): String? {
         val server = baseUrl.trimUrl().toHttpUrlOrNull() ?: return null
         val url = server.resolve(path)?.let(UrlSafety::strip) ?: return null

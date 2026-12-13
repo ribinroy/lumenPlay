@@ -12,7 +12,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -85,8 +84,6 @@ class PullRefreshState internal constructor(
     /** The current pull, px. */
     val pull: Float get() = anim.value
     val progress: Float get() = (anim.value / trigger).coerceIn(0f, 1f)
-    var armedTick by mutableFloatStateOf(0f)
-        private set
 
     internal fun settle(refreshing: Boolean) {
         scope.launch { anim.animateTo(if (refreshing) rest else 0f, spring(dampingRatio = 0.8f, stiffness = 500f)) }
