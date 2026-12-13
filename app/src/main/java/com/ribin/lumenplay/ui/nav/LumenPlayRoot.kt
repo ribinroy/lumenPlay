@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.nav
 
+import androidx.activity.compose.LocalActivity
 import com.ribin.lumenplay.core.library.ServerMarks
 import com.ribin.lumenplay.ui.components.LocalOfflineServers
 import com.ribin.lumenplay.ui.components.LocalSignedOutServers
@@ -42,7 +43,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
-import android.app.Activity
 import com.ribin.lumenplay.link.DeepLinks
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -215,7 +215,7 @@ private fun AppNav(
     headerUsers: List<HeaderUser>,
 ) {
     val nav = rememberNavController()
-    val activity = LocalContext.current as? Activity
+    val activity = LocalActivity.current
     val start = remember { if (startAtOnboarding) Routes.ONBOARDING else Routes.HOME }
     val slidePx = with(LocalDensity.current) { 24.dp.roundToPx() }
 

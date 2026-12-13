@@ -1,25 +1,37 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<issues format="6" by="lint 8.5.2" type="baseline" client="gradle" dependencies="false" name="AGP (8.5.2)" variant="all" version="8.5.2">
+<issues format="6" by="lint 9.5.3" type="baseline" client="gradle" dependencies="false" name="AGP (9.5.3)" variant="all" version="9.5.3">
 
     <issue
-        id="ObsoleteLintCustomCheck"
-        message="Library lint checks reference invalid APIs; these checks **will be skipped**!&#xA;&#xA;Lint found an issue registry (`androidx.navigation.common.lint.NavigationCommonIssueRegistry`)&#xA;which contains some references to invalid API:&#xA;com.android.tools.lint.checks.infrastructure.TestFiles: com.android.tools.lint.checks.infrastructure.TestFile bytecode(java.lang.String,com.android.tools.lint.checks.infrastructure.TestFile,long,java.lang.String[])&#xA;(Referenced from androidx/navigation/lint/common/LintUtilKt.class)&#xA;&#xA;Therefore, this lint check library is **not** included&#xA;in analysis. This affects the following lint checks:&#xA;`EmptyNavDeepLink`,`WrongStartDestinationType`&#xA;&#xA;To use this lint check, upgrade to a more recent version&#xA;of the library.">
+        id="EmptySuperCall"
+        message="No need to call `super.onCleared`; the super method is defined to be empty"
+        errorLine1="        super.onCleared()"
+        errorLine2="              ~~~~~~~~~">
         <location
-            file="$GRADLE_USER_HOME/caches/transforms-4/b7e6bd9b4efdc73b33cf8b13f8c7df47/transformed/navigation-common-2.8.2/jars/lint.jar"/>
+            file="src/main/java/com/ribin/lumenplay/ui/settings/SettingsViewModel.kt"
+            line="410"
+            column="15"/>
     </issue>
 
     <issue
-        id="ObsoleteLintCustomCheck"
-        message="Library lint checks reference invalid APIs; these checks **will be skipped**!&#xA;&#xA;Lint found an issue registry (`androidx.navigation.compose.lint.NavigationComposeIssueRegistry`)&#xA;which contains some references to invalid API:&#xA;com.android.tools.lint.checks.infrastructure.TestFiles: com.android.tools.lint.checks.infrastructure.TestFile bytecode(java.lang.String,com.android.tools.lint.checks.infrastructure.TestFile,long,java.lang.String[])&#xA;(Referenced from androidx/navigation/lint/common/LintUtilKt.class)&#xA;&#xA;Therefore, this lint check library is **not** included&#xA;in analysis. This affects the following lint checks:&#xA;`ComposableDestinationInComposeScope`,`ComposableNavGraphInComposeScope`,`UnrememberedGetBackStackEntry`,`WrongStartDestinationType`&#xA;&#xA;To use this lint check, upgrade to a more recent version&#xA;of the library.">
+        id="OldTargetApi"
+        message="Not targeting the latest versions of Android; compatibility modes apply. Consider testing and updating this version. Consult the `android.os.Build.VERSION_CODES` javadoc for details."
+        errorLine1="        targetSdk = 36"
+        errorLine2="        ~~~~~~~~~~~~~~">
         <location
-            file="$GRADLE_USER_HOME/caches/transforms-4/7a6d76822a324dcbe303aa03afb86c29/transformed/navigation-compose-2.8.2/jars/lint.jar"/>
+            file="build.gradle.kts"
+            line="90"
+            column="9"/>
     </issue>
 
     <issue
-        id="ObsoleteLintCustomCheck"
-        message="Library lint checks reference invalid APIs; these checks **will be skipped**!&#xA;&#xA;Lint found an issue registry (`androidx.navigation.runtime.lint.NavigationRuntimeIssueRegistry`)&#xA;which contains some references to invalid API:&#xA;com.android.tools.lint.checks.infrastructure.TestFiles: com.android.tools.lint.checks.infrastructure.TestFile bytecode(java.lang.String,com.android.tools.lint.checks.infrastructure.TestFile,long,java.lang.String[])&#xA;(Referenced from androidx/navigation/lint/common/LintUtilKt.class)&#xA;&#xA;Therefore, this lint check library is **not** included&#xA;in analysis. This affects the following lint checks:&#xA;`DeepLinkInActivityDestination`,`WrongStartDestinationType`,`WrongNavigateRouteType`&#xA;&#xA;To use this lint check, upgrade to a more recent version&#xA;of the library.">
+        id="UnusedAttribute"
+        message="Attribute `enableOnBackInvokedCallback` is only used in API level 33 and higher (current min is 28)"
+        errorLine1="        android:enableOnBackInvokedCallback=&quot;false&quot;"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="$GRADLE_USER_HOME/caches/transforms-4/1d0c43efc6db377caf324b74d9d5148d/transformed/navigation-runtime-2.8.2/jars/lint.jar"/>
+            file="src/main/AndroidManifest.xml"
+            line="47"
+            column="9"/>
     </issue>
 
     <issue
@@ -29,7 +41,7 @@
         errorLine2="                                                                                                    ~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/player/VideoHost.kt"
-            line="87"
+            line="91"
             column="101"/>
     </issue>
 
@@ -40,7 +52,7 @@
         errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/AndroidManifest.xml"
-            line="74"
+            line="87"
             column="17"/>
     </issue>
 
@@ -51,8 +63,151 @@
         errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/AndroidManifest.xml"
-            line="75"
+            line="88"
             column="17"/>
+    </issue>
+
+    <issue
+        id="NonObservableLocale"
+        message="Reading locale in a non-observable way in a composable function"
+        errorLine1="    val upper = main.uppercase(Locale.getDefault())"
+        errorLine2="                               ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/details/DetailsScreen.kt"
+            line="612"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="NonObservableLocale"
+        message="Reading locale in a non-observable way in a composable function"
+        errorLine1="            Swap(sub.uppercase(Locale.getDefault()), line = 1, Modifier.padding(top = 8.dp, start = 3.dp)) {"
+        errorLine2="                               ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/details/DetailsScreen.kt"
+            line="633"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="NonObservableLocale"
+        message="Reading locale in a non-observable way in a composable function"
+        errorLine1="            Txt(p.name.take(1).uppercase(Locale.getDefault()), LumenType.style(20.sp, FontWeight.ExtraBold, Color(0x99FFFFFF)))"
+        errorLine2="                                         ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/details/DetailsScreen.kt"
+            line="936"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="NonObservableLocale"
+        message="Reading locale in a non-observable way in a composable function"
+        errorLine1="        val role = p.refs.firstNotNullOfOrNull { it.role }?.replaceFirstChar { it.titlecase(Locale.getDefault()) }"
+        errorLine2="                                                                                            ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/search/PeopleRail.kt"
+            line="167"
+            column="93"/>
+    </issue>
+
+    <issue
+        id="NonObservableLocale"
+        message="Reading locale in a non-observable way in a composable function"
+        errorLine1="            Txt(ui.name.take(1).uppercase(Locale.getDefault()), LumenType.style(44.sp, FontWeight.ExtraBold, Color(0x99FFFFFF)))"
+        errorLine2="                                          ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/person/PersonScreen.kt"
+            line="166"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="NonObservableLocale"
+        message="Reading locale in a non-observable way in a composable function"
+        errorLine1="        val upper = main.uppercase(Locale.getDefault())"
+        errorLine2="                                   ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/phone/PhoneDetails.kt"
+            line="218"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="NonObservableLocale"
+        message="Reading locale in a non-observable way in a composable function"
+        errorLine1="        if (!sub.isNullOrBlank()) Txt(sub.uppercase(Locale.getDefault()), LumenType.style(14.sp, FontWeight.Bold, Color(0xFFF3E3CC), letterSpacing = 2.sp, shadow = TitleShadow), Modifier.padding(top = 8.dp))"
+        errorLine2="                                                    ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/phone/PhoneDetails.kt"
+            line="234"
+            column="53"/>
+    </issue>
+
+    <issue
+        id="NonObservableLocale"
+        message="Reading locale in a non-observable way in a composable function"
+        errorLine1="                        Txt(p.name.take(1).uppercase(Locale.getDefault()), LumenType.style(20.sp, FontWeight.ExtraBold, Color(0x99FFFFFF)))"
+        errorLine2="                                                     ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/phone/PhoneDetails.kt"
+            line="403"
+            column="54"/>
+    </issue>
+
+    <issue
+        id="NonObservableLocale"
+        message="Reading locale in a non-observable way in a composable function"
+        errorLine1="                Txt(ui.name.take(1).uppercase(Locale.getDefault()), LumenType.style(38.sp, FontWeight.ExtraBold, Color(0x99FFFFFF)))"
+        errorLine2="                                              ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/phone/PhonePerson.kt"
+            line="165"
+            column="47"/>
+    </issue>
+
+    <issue
+        id="NonObservableLocale"
+        message="Reading locale in a non-observable way in a composable function"
+        errorLine1="                            Txt(p.name.take(1).uppercase(Locale.getDefault()), LumenType.style(24.sp, FontWeight.ExtraBold, Color(0x99FFFFFF)))"
+        errorLine2="                                                         ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/phone/PhoneSearch.kt"
+            line="253"
+            column="58"/>
+    </issue>
+
+    <issue
+        id="RememberInComposition"
+        message="Calling a @RememberInComposition annotated declaration inside composition without using `remember`"
+        errorLine1="                val req = requesters.getOrPut(index) { FocusRequester() }"
+        errorLine2="                                                       ~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/browse/BrowseScreen.kt"
+            line="587"
+            column="56"/>
+    </issue>
+
+    <issue
+        id="RememberInComposition"
+        message="Calling a @RememberInComposition annotated declaration inside composition without using `remember`"
+        errorLine1="            val a = rowDim.getOrPut(row.key) { Animatable(target) }"
+        errorLine2="                                               ~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/home/HomeScreen.kt"
+            line="262"
+            column="48"/>
+    </issue>
+
+    <issue
+        id="RememberInComposition"
+        message="Calling a @RememberInComposition annotated declaration inside composition without using `remember`"
+        errorLine1="                            requester = requesters.getOrPut(p.id) { FocusRequester() },"
+        errorLine2="                                                                    ~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/profiles/WhoIsWatching.kt"
+            line="176"
+            column="69"/>
     </issue>
 
     <issue
@@ -67,13 +222,167 @@
     </issue>
 
     <issue
+        id="GradleDependency"
+        message="A newer version of androidx.media3:media3-datasource-okhttp than 1.4.1 is available: 1.11.1"
+        errorLine1="media3 = &quot;1.4.1&quot;"
+        errorLine2="         ~~~~~~~">
+        <location
+            file="$HOME/Documents/LumenPlay/.claude/worktrees/agent-a02f04f78dcb86b4f/gradle/libs.versions.toml"
+            line="12"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.media3:media3-exoplayer than 1.4.1 is available: 1.11.1"
+        errorLine1="media3 = &quot;1.4.1&quot;"
+        errorLine2="         ~~~~~~~">
+        <location
+            file="$HOME/Documents/LumenPlay/.claude/worktrees/agent-a02f04f78dcb86b4f/gradle/libs.versions.toml"
+            line="12"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.media3:media3-exoplayer-hls than 1.4.1 is available: 1.11.1"
+        errorLine1="media3 = &quot;1.4.1&quot;"
+        errorLine2="         ~~~~~~~">
+        <location
+            file="$HOME/Documents/LumenPlay/.claude/worktrees/agent-a02f04f78dcb86b4f/gradle/libs.versions.toml"
+            line="12"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.media3:media3-session than 1.4.1 is available: 1.11.1"
+        errorLine1="media3 = &quot;1.4.1&quot;"
+        errorLine2="         ~~~~~~~">
+        <location
+            file="$HOME/Documents/LumenPlay/.claude/worktrees/agent-a02f04f78dcb86b4f/gradle/libs.versions.toml"
+            line="12"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.media3:media3-ui than 1.4.1 is available: 1.11.1"
+        errorLine1="media3 = &quot;1.4.1&quot;"
+        errorLine2="         ~~~~~~~">
+        <location
+            file="$HOME/Documents/LumenPlay/.claude/worktrees/agent-a02f04f78dcb86b4f/gradle/libs.versions.toml"
+            line="12"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of com.google.guava:guava than 33.7.2-android is available: 33.8.0-android"
+        errorLine1="guava = { module = &quot;com.google.guava:guava&quot;, version = &quot;33.7.2-android&quot; }"
+        errorLine2="                                                       ~~~~~~~~~~~~~~~~">
+        <location
+            file="$HOME/Documents/LumenPlay/.claude/worktrees/agent-a02f04f78dcb86b4f/gradle/libs.versions.toml"
+            line="49"
+            column="56"/>
+    </issue>
+
+    <issue
+        id="ConfigurationScreenWidthHeight"
+        message="Using Configuration.screenHeightDp instead of LocalWindowInfo.current.containerSize"
+        errorLine1="    return remember(c.screenWidthDp, c.screenHeightDp) { Dims.of(c.screenWidthDp, c.screenHeightDp) }"
+        errorLine2="                                     ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/phone/FormFactor.kt"
+            line="112"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="ConfigurationScreenWidthHeight"
+        message="Using Configuration.screenHeightDp instead of LocalWindowInfo.current.containerSize"
+        errorLine1="    return remember(c.screenWidthDp, c.screenHeightDp) { Dims.of(c.screenWidthDp, c.screenHeightDp) }"
+        errorLine2="                                                                                  ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/phone/FormFactor.kt"
+            line="112"
+            column="83"/>
+    </issue>
+
+    <issue
+        id="ConfigurationScreenWidthHeight"
+        message="Using Configuration.screenWidthDp instead of LocalWindowInfo.current.containerSize"
+        errorLine1="    return remember(c.screenWidthDp, c.screenHeightDp) { Dims.of(c.screenWidthDp, c.screenHeightDp) }"
+        errorLine2="                    ~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/phone/FormFactor.kt"
+            line="112"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="ConfigurationScreenWidthHeight"
+        message="Using Configuration.screenWidthDp instead of LocalWindowInfo.current.containerSize"
+        errorLine1="    return remember(c.screenWidthDp, c.screenHeightDp) { Dims.of(c.screenWidthDp, c.screenHeightDp) }"
+        errorLine2="                                                                 ~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/phone/FormFactor.kt"
+            line="112"
+            column="66"/>
+    </issue>
+
+    <issue
+        id="ConfigurationScreenWidthHeight"
+        message="Using Configuration.screenWidthDp instead of LocalWindowInfo.current.containerSize"
+        errorLine1="            name = main, maxWidth = (LocalConfiguration.current.screenWidthDp.dp - dims.gutter * 2).coerceAtMost(560.dp),"
+        errorLine2="                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/phone/PhoneDetails.kt"
+            line="229"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="ConfigurationScreenWidthHeight"
+        message="Using Configuration.screenWidthDp instead of LocalWindowInfo.current.containerSize"
+        errorLine1="            maxWidth = (LocalConfiguration.current.screenWidthDp.dp - dims.gutter * 2).coerceAtMost(600.dp),"
+        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/phone/PhoneHome.kt"
+            line="215"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="ConfigurationScreenWidthHeight"
+        message="Using Configuration.screenWidthDp instead of LocalWindowInfo.current.containerSize"
+        errorLine1="            val w = LocalConfiguration.current.screenWidthDp"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/phone/PhoneRoot.kt"
+            line="350"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="ConfigurationScreenWidthHeight"
+        message="Using Configuration.screenWidthDp instead of LocalWindowInfo.current.containerSize"
+        errorLine1="    val screenW = with(density) { LocalConfiguration.current.screenWidthDp.dp.toPx() }"
+        errorLine2="                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/components/Skeleton.kt"
+            line="113"
+            column="35"/>
+    </issue>
+
+    <issue
         id="ModifierParameter"
         message="Modifier parameter should be the first optional parameter"
         errorLine1="fun PhoneStatusPill(text: String, color: Color = LumenColors.On, modifier: Modifier = Modifier) {"
         errorLine2="                                                                 ~~~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/phone/PhoneKit.kt"
-            line="314"
+            line="325"
             column="66"/>
     </issue>
 
@@ -84,7 +393,7 @@
         errorLine2="                               ~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/player/PlayerOsd.kt"
-            line="212"
+            line="227"
             column="32"/>
     </issue>
 
@@ -95,7 +404,7 @@
         errorLine2="                                                    ~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/player/PlayerOsd.kt"
-            line="223"
+            line="238"
             column="53"/>
     </issue>
 
@@ -106,7 +415,7 @@
         errorLine2="                                                                                   ~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/player/PlayerOsd.kt"
-            line="285"
+            line="300"
             column="84"/>
     </issue>
 
@@ -117,7 +426,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/player/PlayerOverlays.kt"
-            line="232"
+            line="241"
             column="5"/>
     </issue>
 
@@ -128,7 +437,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/settings/ServersSection.kt"
-            line="356"
+            line="376"
             column="5"/>
     </issue>
 
@@ -139,7 +448,7 @@
         errorLine2="                                                                                             ~~~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/settings/ServersSection.kt"
-            line="395"
+            line="421"
             column="94"/>
     </issue>
 
@@ -150,7 +459,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/settings/ServersSection.kt"
-            line="444"
+            line="470"
             column="5"/>
     </issue>
 
@@ -161,7 +470,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/settings/ServersSection.kt"
-            line="495"
+            line="522"
             column="5"/>
     </issue>
 
@@ -172,7 +481,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/settings/ServersSection.kt"
-            line="575"
+            line="603"
             column="5"/>
     </issue>
 
@@ -183,7 +492,7 @@
         errorLine2="                                                   ~~~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/settings/ServersSection.kt"
-            line="678"
+            line="722"
             column="52"/>
     </issue>
 
@@ -194,7 +503,7 @@
         errorLine2="                                    ~~~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/settings/ServersSection.kt"
-            line="688"
+            line="732"
             column="37"/>
     </issue>
 
@@ -227,18 +536,18 @@
         errorLine2="         ~~~~~~~~">
         <location
             file="src/main/AndroidManifest.xml"
-            line="90"
+            line="114"
             column="10"/>
     </issue>
 
     <issue
         id="ObsoleteSdkInt"
-        message="Unnecessary; SDK_INT is always >= 28"
+        message="Unnecessary; `SDK_INT` is always >= 28"
         errorLine1="        tools:targetApi=&quot;28&quot;>"
         errorLine2="        ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/AndroidManifest.xml"
-            line="46"
+            line="59"
             column="9"/>
     </issue>
 
@@ -247,17 +556,6 @@
         message="This folder configuration (`v26`) is unnecessary; `minSdkVersion` is 28. Merge all the resources in this folder into `mipmap-anydpi`.">
         <location
             file="src/main/res/mipmap-anydpi-v26"/>
-    </issue>
-
-    <issue
-        id="VectorPath"
-        message="Very long vector path (2852 characters), which is bad for performance. Considering reducing precision, removing minor details or rasterizing vector."
-        errorLine1="&lt;vector xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot; xmlns:aapt=&quot;http://schemas.android.com/aapt&quot; android:width=&quot;320dp&quot; android:height=&quot;180dp&quot; android:viewportWidth=&quot;320&quot; android:viewportHeight=&quot;180&quot;>&lt;path android:pathData=&quot;M0,0h320v180h-320z&quot;>&lt;aapt:attr name=&quot;android:fillColor&quot;>&lt;gradient android:type=&quot;linear&quot; android:startX=&quot;0&quot; android:startY=&quot;0&quot; android:endX=&quot;320&quot; android:endY=&quot;180&quot;>&lt;item android:offset=&quot;0&quot; android:color=&quot;#FF11172A&quot;/>&lt;item android:offset=&quot;1&quot; android:color=&quot;#FF060811&quot;/>&lt;/gradient>&lt;/aapt:attr>&lt;/path>&lt;group android:translateX=&quot;12&quot; android:translateY=&quot;27&quot; android:scaleX=&quot;1.26&quot; android:scaleY=&quot;1.26&quot;>&lt;group android:rotation=&quot;-18&quot; android:pivotX=&quot;50&quot; android:pivotY=&quot;56&quot;>&lt;path android:fillColor=&quot;#FFFFB35C&quot; android:pathData=&quot;M28,28 h40 a8,8 0 0 1 8,8 v22 a8,8 0 0 1 -8,8 h-40 a8,8 0 0 1 -8,-8 v-22 a8,8 0 0 1 8,-8 z&quot;/>&lt;/group>&lt;group android:rotation=&quot;-9&quot; android:pivotX=&quot;50&quot; android:pivotY=&quot;56&quot;>&lt;path android:fillColor=&quot;#FF9B7BFF&quot; android:pathData=&quot;M30,30 h40 a8,8 0 0 1 8,8 v22 a8,8 0 0 1 -8,8 h-40 a8,8 0 0 1 -8,-8 v-22 a8,8 0 0 1 8,-8 z&quot;/>&lt;/group>&lt;group android:rotation=&quot;0&quot; android:pivotX=&quot;50&quot; android:pivotY=&quot;56&quot;>&lt;path android:fillColor=&quot;#FF38D0E6&quot; android:pathData=&quot;M32,32 h40 a8,8 0 0 1 8,8 v22 a8,8 0 0 1 -8,8 h-40 a8,8 0 0 1 -8,-8 v-22 a8,8 0 0 1 8,-8 z&quot;/>&lt;/group>&lt;group android:rotation=&quot;8&quot; android:pivotX=&quot;50&quot; android:pivotY=&quot;56&quot;>&lt;path android:pathData=&quot;M34,36 h40 a8,8 0 0 1 8,8 v22 a8,8 0 0 1 -8,8 h-40 a8,8 0 0 1 -8,-8 v-22 a8,8 0 0 1 8,-8 z&quot;>&lt;aapt:attr name=&quot;android:fillColor&quot;>&lt;gradient android:type=&quot;linear&quot; android:startX=&quot;0&quot; android:startY=&quot;36&quot; android:endX=&quot;0&quot; android:endY=&quot;74&quot;>&lt;item android:offset=&quot;0&quot; android:color=&quot;#FFFFFFFF&quot;/>&lt;item android:offset=&quot;1&quot; android:color=&quot;#FFD9E6FF&quot;/>&lt;/gradient>&lt;/aapt:attr>&lt;/path>&lt;path android:fillColor=&quot;#FF141B31&quot; android:pathData=&quot;M48.6,49.3 Q48.6,47.5 50.22,48.4 L60.84,54.28 Q62.1,55 60.84,55.72 L50.22,61.6 Q48.6,62.5 48.6,60.7 Z&quot;/>&lt;/group>&lt;/group>&lt;path android:fillColor=&quot;#FFF6F7FB&quot; android:pathData=&quot;M148.48 101.0V78.68H152.696V97.063H162.306V101.0ZM170.372 101.496Q168.4035 101.496 167.1635 100.8295Q165.9235 100.163 165.23375 99.14Q164.544 98.117 164.2495 97.00874999999999Q163.955 95.9005 163.89300000000003 94.98599999999999Q163.83100000000002 94.0715 163.83100000000002 93.653V84.26H168.109V92.165Q168.109 92.7385 168.171 93.62975Q168.233 94.521 168.5585 95.42Q168.88400000000001 96.319 169.62025 96.9235Q170.3565 97.528 171.705 97.528Q172.2475 97.528 172.8675 97.3575Q173.4875 97.187 174.03 96.69874999999999Q174.5725 96.2105 174.92125 95.25725Q175.27 94.304 175.27 92.754L177.68800000000002 93.901Q177.68800000000002 95.885 176.882 97.62100000000001Q176.076 99.357 174.45625 100.4265Q172.8365 101.496 170.372 101.496ZM175.797 101.0V95.451H175.27V84.26H179.517V101.0ZM203.207 101.0V91.111Q203.207 89.4525 202.42425 88.53025Q201.6415 87.608 200.262 87.608Q199.3785 87.608 198.72750000000002 88.01875000000001Q198.0765 88.4295 197.71225 89.16575Q197.348 89.902 197.348 90.863L195.581 89.685Q195.581 87.9645 196.39475 86.64699999999999Q197.20850000000002 85.3295 198.58025 84.59325Q199.952 83.857 201.626 83.857Q204.4935 83.857 205.95825000000002 85.55425Q207.423 87.2515 207.423 89.995V101.0ZM183.026 101.0V84.26H186.746V89.809H187.273V101.0ZM193.132 101.0V91.111Q193.132 89.4525 192.34924999999998 88.53025Q191.5665 87.608 190.187 87.608Q188.8695 87.608 188.07125 88.51474999999999Q187.273 89.4215 187.273 90.863L185.506 89.623Q185.506 87.98 186.3275 86.678Q187.149 85.376 188.53625 84.6165Q189.9235 83.857 191.644 83.857Q193.6125 83.857 194.87575 84.694Q196.139 85.531 196.7435 86.926Q197.348 88.321 197.348 89.995V101.0ZM218.434 101.465Q215.861 101.465 213.90025 100.35675Q211.9395 99.2485 210.83125 97.30325Q209.723 95.358 209.723 92.847Q209.723 90.1035 210.808 88.07300000000001Q211.893 86.0425 213.79950000000002 84.91875Q215.70600000000002 83.795 218.186 83.795Q220.821 83.795 222.6655 85.035Q224.51 86.275 225.39350000000002 88.52250000000001Q226.27700000000002 90.77 226.0135 93.80799999999999H221.844V92.258Q221.844 89.7005 221.03025 88.57675Q220.2165 87.453 218.372 87.453Q216.2175 87.453 215.20225 88.76275000000001Q214.187 90.0725 214.187 92.63Q214.187 94.9705 215.20225 96.24925Q216.2175 97.528 218.186 97.528Q219.42600000000002 97.528 220.3095 96.9855Q221.193 96.443 221.65800000000002 95.42L225.874 96.629Q224.9285 98.923 222.89025 100.194Q220.852 101.465 218.434 101.465ZM212.885 93.80799999999999V90.67699999999999H223.983V93.80799999999999ZM240.109 101.0V93.095Q240.109 92.5215 240.04700000000003 91.63025Q239.985 90.739 239.6595 89.84Q239.334 88.941 238.59775000000002 88.3365Q237.8615 87.732 236.513 87.732Q235.97050000000002 87.732 235.3505 87.9025Q234.7305 88.07300000000001 234.188 88.56125Q233.6455 89.0495 233.29675 89.995Q232.948 90.9405 232.948 92.506L230.53 91.359Q230.53 89.375 231.336 87.63900000000001Q232.142 85.903 233.76175 84.8335Q235.38150000000002 83.764 237.846 83.764Q239.8145 83.764 241.05450000000002 84.4305Q242.2945 85.097 242.98425 86.12Q243.674 87.143 243.9685 88.25125Q244.263 89.3595 244.325 90.274Q244.387 91.1885 244.387 91.607V101.0ZM228.67000000000002 101.0V84.26H232.421V89.809H232.948V101.0Z&quot;/>&lt;path android:fillColor=&quot;#FFE6E8F1&quot; android:pathData=&quot;M247.617 101.0V78.68H256.235Q256.5605 78.68 256.97125 78.70325Q257.382 78.7265 257.8005 78.804Q259.552 79.0675 260.76875 80.02074999999999Q261.9855 80.974 262.61325 82.41550000000001Q263.241 83.857 263.241 85.60849999999999Q263.241 87.3445 262.6055 88.786Q261.97 90.2275 260.75325 91.18075Q259.5365 92.134 257.8005 92.39750000000001Q257.382 92.4595 256.97125 92.4905Q256.5605 92.5215 256.235 92.5215H249.8955V101.0ZM249.8955 90.3515H256.173Q256.452 90.3515 256.824 90.32050000000001Q257.196 90.2895 257.5525 90.212Q258.6995 89.964 259.43575 89.26650000000001Q260.172 88.569 260.53625 87.608Q260.9005 86.647 260.9005 85.60849999999999Q260.9005 84.57 260.53625 83.60125Q260.172 82.6325 259.43575 81.935Q258.6995 81.2375 257.5525 80.98949999999999Q257.196 80.912 256.824 80.88875Q256.452 80.8655 256.173 80.8655H249.8955ZM265.851 101.0V78.215H268.1295V101.0ZM276.76899999999995 101.465Q274.87799999999993 101.465 273.59925 100.783Q272.3205 100.101 271.68499999999995 98.9695Q271.04949999999997 97.838 271.04949999999997 96.505Q271.04949999999997 95.141 271.59975 94.17225Q272.15 93.2035 273.10325 92.5835Q274.05649999999997 91.9635 275.31199999999995 91.638Q276.58299999999997 91.328 278.12524999999994 91.08775Q279.66749999999996 90.8475 281.14775 90.66925Q282.62799999999993 90.491 283.74399999999997 90.3205L282.93799999999993 90.8165Q282.98449999999997 88.3365 281.977 87.143Q280.9695 85.9495 278.47399999999993 85.9495Q276.7535 85.9495 275.56774999999993 86.7245Q274.38199999999995 87.4995 273.90149999999994 89.1735L271.68499999999995 88.52250000000001Q272.25849999999997 86.275 273.99449999999996 85.035Q275.73049999999995 83.795 278.50499999999994 83.795Q280.799 83.795 282.40324999999996 84.65525Q284.00749999999994 85.5155 284.674 87.143Q284.984 87.8715 285.077 88.7705Q285.16999999999996 89.6695 285.16999999999996 90.5995V101.0H283.13949999999994V96.7995L283.72849999999994 97.0475Q282.876 99.202 281.078 100.3335Q279.28 101.465 276.76899999999995 101.465ZM277.03249999999997 99.4965Q278.62899999999996 99.4965 279.8225 98.923Q281.01599999999996 98.3495 281.74449999999996 97.34975Q282.47299999999996 96.35 282.68999999999994 95.0945Q282.876 94.2885 282.89149999999995 93.31975Q282.907 92.351 282.907 91.87049999999999L283.775 92.32Q282.61249999999995 92.475 281.25624999999997 92.63Q279.9 92.785 278.59024999999997 92.9865Q277.28049999999996 93.188 276.22649999999993 93.467Q275.51349999999996 93.6685 274.847 94.03275Q274.18049999999994 94.397 273.75424999999996 95.0015Q273.328 95.606 273.328 96.505Q273.328 97.2335 273.69224999999994 97.91550000000001Q274.05649999999997 98.5975 274.87024999999994 99.047Q275.68399999999997 99.4965 277.03249999999997 99.4965ZM290.787 108.44 294.02649999999994 99.6515 294.073 102.2555 286.7415 84.26H289.1595L295.1735 99.3105H294.18149999999997L299.73049999999995 84.26H302.05549999999994L293.0655 108.44Z&quot;/>&lt;/vector>"
-        errorLine2="                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/drawable/banner.xml"
-            line="3"
-            column="5202"/>
     </issue>
 
     <issue
@@ -285,11 +583,22 @@
     <issue
         id="UseOfNonLambdaOffsetOverload"
         message="State backed values should use the lambda overload of Modifier.offset"
+        errorLine1="        Column(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).offset(y = shift)) {"
+        errorLine2="                                                                                          ~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/person/PersonScreen.kt"
+            line="108"
+            column="91"/>
+    </issue>
+
+    <issue
+        id="UseOfNonLambdaOffsetOverload"
+        message="State backed values should use the lambda overload of Modifier.offset"
         errorLine1="        Modifier.align(Alignment.TopEnd).padding(end = 48.dp).offset(y = y.dp)"
         errorLine2="                                                              ~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/player/PlayerOverlays.kt"
-            line="139"
+            line="140"
             column="63"/>
     </issue>
 
@@ -313,6 +622,193 @@
             file="src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml"
             line="2"
             column="1"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="    val i = Intent(Intent.ACTION_VIEW, Uri.parse(url))"
+        errorLine2="                                       ~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/settings/AboutCredits.kt"
+            line="56"
+            column="40"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `SharedPreferences.edit` instead?"
+        errorLine1="            exits.maxOfOrNull { it.timestamp }?.let { prefs.edit().putLong(KEY_SEEN, it).apply() }"
+        errorLine2="                                                      ~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/data/CrashGuard.kt"
+            line="58"
+            column="55"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `Bitmap.toDrawable` instead?"
+        errorLine1="                DrawableResult(BitmapDrawable(context.resources, bmp), isSampled = false, dataSource = DataSource.MEMORY) as FetchResult"
+        errorLine2="                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/data/demo/DemoArt.kt"
+            line="51"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX function `createBitmap` instead?"
+        errorLine1="        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)"
+        errorLine2="                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/data/demo/DemoArt.kt"
+            line="102"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `Canvas.withSave` instead?"
+        errorLine1="                c.save(); c.rotate(-18f, cx, cy)"
+        errorLine2="                ~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/data/demo/DemoArt.kt"
+            line="204"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `Canvas.withTranslation` instead?"
+        errorLine1="        c.save(); c.translate((w - maxW) / 2f, top); layout.draw(c); c.restore()"
+        errorLine2="        ~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/data/demo/DemoArt.kt"
+            line="269"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX function `createBitmap` instead?"
+        errorLine1="        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)"
+        errorLine2="                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/data/demo/DemoArt.kt"
+            line="309"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="                onOpenLink = { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PLEX_LINK)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },"
+        errorLine2="                                                                                          ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/phone/PhoneSignIn.kt"
+            line="189"
+            column="91"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `SharedPreferences.edit` instead?"
+        errorLine1="        prefs.edit().putString(KEY, list.joinToString(&quot;\n&quot;)).apply()"
+        errorLine2="        ~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/search/SearchViewModel.kt"
+            line="185"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `SharedPreferences.edit` instead?"
+        errorLine1="    private suspend fun setLastCheck(context: Context, at: Long) = withContext(Dispatchers.IO) { prefs(context).edit().putLong(&quot;last_check&quot;, at).apply() }"
+        errorLine2="                                                                                                 ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/update/Updater.kt"
+            line="80"
+            column="98"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="        val i = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse(&quot;package:${context.packageName}&quot;))"
+        errorLine2="                                                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/update/Updater.kt"
+            line="325"
+            column="68"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `SharedPreferences.edit` instead?"
+        errorLine1="        prefs.edit().putString(titleKey, server).apply()"
+        errorLine2="        ~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/data/VersionChoices.kt"
+            line="17"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `Canvas.withTranslation` instead?"
+        errorLine1="            canvas.save()"
+        errorLine2="            ~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/player/VideoHost.kt"
+            line="284"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `SharedPreferences.edit` instead?"
+        errorLine1="            prefs.edit().apply { if (place == null) clearPlace(MANUAL) else putPlace(MANUAL, place) }.apply()"
+        errorLine2="            ~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/data/WeatherSource.kt"
+            line="56"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `SharedPreferences.edit` instead?"
+        errorLine1="        client.locate()?.also { p -> prefs.edit().putPlace(AUTO, p).putLong(AUTO_AT, now).apply() } ?: auto"
+        errorLine2="                                     ~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/data/WeatherSource.kt"
+            line="67"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="    private fun appUri(id: String) = Uri.parse(&quot;vnd.youtube:$id&quot;)"
+        errorLine2="                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/link/YoutubeTrailer.kt"
+            line="19"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="    private fun webUri(id: String) = Uri.parse(&quot;https://www.youtube.com/watch?v=$id&quot;)"
+        errorLine2="                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/link/YoutubeTrailer.kt"
+            line="20"
+            column="38"/>
     </issue>
 
 </issues>

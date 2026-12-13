@@ -9,6 +9,7 @@ plugins {
 android {
     namespace = "com.ribin.lumenplay.player"
     compileSdk = 37
+    compileSdkMinor = 1 // 37.1: Compose 1.13 requires it
 
     defaultConfig {
         minSdk = 28

@@ -82,6 +82,7 @@ fun javaString(v: String?): String =
 android {
     namespace = "com.ribin.lumenplay"
     compileSdk = 37
+    compileSdkMinor = 1 // 37.1: Compose 1.13 requires it
 
     defaultConfig {
         applicationId = "com.ribin.lumenplay"
