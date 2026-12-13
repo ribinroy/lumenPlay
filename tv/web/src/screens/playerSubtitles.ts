@@ -360,5 +360,10 @@ export function playerSubtitles(host: SubtitleHost) {
     textTracks, choose, demoAdded, serverDownload, subtitleIndex, loadServerSubs, burnTarget, refreshServerSubs, restoreSaved, applyPrefs,
     /** The app draws the cues itself now (a server subtitle / a download in drawCues mode). */
     drawing: () => !!(extSel || srvSel),
+    /** The server subtitle shown now (drawn by the app or burned in), for a Cast hand-over; null = none. */
+    serverShown: (): ServerSubtitle | null => {
+      const id = srvSel !== null ? srvSel : session.burnedSubtitle;
+      return id === undefined || id === null ? null : serverSubs.filter((x) => x.id === id)[0] || null;
+    },
   };
 }

@@ -27,6 +27,7 @@ import { parsePlexMatches } from "../src/api/plexMatch";
 import { parseRemoteSearch } from "../src/api/jellyfinMatch";
 import { matchLead, matchSummary, matchTargets, pickCandidate, planMatch, type PlanStep } from "../src/matchPlan";
 import { serverMarksVisible } from "../src/serverMarks";
+import { castDecision } from "../src/castPlan";
 import { scoreText, timeLeftText } from "../src/titleMeta";
 import { CHECK_TIMEOUT_MS, failed, HOME_CALL_TIMEOUT_MS, isServerOffline, offlineKinds, onlineItems, PROBE_EVERY_MS, PROBE_TIMEOUT_MS, reachable, resetOffline } from "../src/serverOffline";
 import { HttpError, isPrivateHost, NetworkError } from "../src/http";
@@ -43,7 +44,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "progress-sync", "provider-ids", "resume", "season-tabs", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "version-ranking", "weather"];
+const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "progress-sync", "provider-ids", "resume", "season-tabs", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "version-ranking", "weather"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -233,6 +234,13 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     for (const k of c.resumable) it(`resumable ${k.savedMs} of ${k.durationMs}`, () => expect(resumable(k.savedMs, k.durationMs)).toBe(k.expect));
     for (const k of c.start) it(`start: ${k.name}`, () => expect(startDecision(k.requestedMs, k.savedMs, k.durationMs, k.mode as ResumeMode)).toEqual(k.expect));
     for (const k of c.record) it(`record ${k.positionMs} of ${k.durationMs}${k.ended ? " (ended)" : ""}`, () => expect(stopState(k.positionMs, k.durationMs, k.ended)).toEqual(k.expect));
+  });
+
+  describe("cast-stream", () => {
+    const c = load("cast-stream");
+    for (const k of c.decide) it(`decide: ${k.name}`, () => expect(castDecision({
+      server: k.server, container: k.container, video: k.video, width: k.width, height: k.height, tenBit: !!k.tenBit, hdr: !!k.hdr, audio: k.audio, subtitle: k.subtitle,
+    })).toEqual(k.expect));
   });
 
   describe("progress-sync", () => {

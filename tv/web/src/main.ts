@@ -18,6 +18,8 @@ import { installPageFullscreen } from "./pageFullscreen";
 import { BASE_STAGE_W, STAGE_H, setStageSize, stageHeightFor, stageWidthFor } from "./ui/stage"; // browser build only (stubbed out of the TV builds)
 import { installRouter } from "./router"; // browser build only (stubbed out of the TV builds)
 import { BROWSER_BUILD } from "./buildTarget";
+import { castTitle, installCast, setCastStateForDemo } from "./cast";
+import { installCastMini } from "./ui/castUi";
 import { App } from "./app";
 import type { ServerKind } from "./model";
 import { actionOf, platform, playerKeyAction, registerMediaKeys, setDesktopKeys } from "./platform";
@@ -26,7 +28,7 @@ import { openTab } from "./screens/tabs";
 import { settingsScreen } from "./screens/settings";
 import { applyLook } from "./ui/look";
 import { migrateHomeRows } from "./homeRows";
-import { migratePrefs } from "./prefs";
+import { getNum, migratePrefs, P } from "./prefs";
 import { pressDown, pressUp } from "./ui/pressDip";
 import { welcomeScreen } from "./screens/onboarding";
 import { holdOk, isOkKey } from "./ui/hold";
@@ -172,6 +174,19 @@ if (app.demo && params.get("screen") === "favorites") openTab(app, "favorites");
 if (app.demo && params.get("screen") === "player") {
   const item = demoPlayable(params.get("title") ?? "paper-lanterns");
   if (item) app.push(playerScreen(app, item));
+}
+
+// browser build, Chrome: Google Cast (src/cast.ts — the sender loads only where Chrome has one) and
+// its "Casting to …" bar; the demo fakes it: `?demo&cast=devices` (a device found) / `cast=playing`
+if (BROWSER_BUILD) {
+  const pb = app.store.settings();
+  installCastMini(document.body, getNum(pb, P.SEEK_BACK), getNum(pb, P.SEEK_FORWARD));
+  const fake = app.demo ? params.get("cast") : null;
+  if (fake) {
+    setCastStateForDemo({ visible: true });
+    const t = fake === "playing" ? demoPlayable(params.get("castTitle") ?? "fable-and-fern") : null;
+    if (t) { setCastStateForDemo({ connectedTo: "Living Room TV" }); void castTitle({ ...t, durationMs: t.durationMs || 1_680_000 }, Math.round((t.durationMs || 1_680_000) * 0.42), undefined, false); }
+  } else void installCast();
 }
 
 // browser build: URLs per screen + browser / phone Back (src/router.ts); a `#/…` link opens its

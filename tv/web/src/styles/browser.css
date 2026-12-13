@@ -2,6 +2,7 @@
    rules are inert in the TV builds (nothing there uses these classes). No flex/grid `gap`, no `inset`. */
 @import "./episode-grid.css"; /* the player's episode grid (src/screens/playerEpisodeGrid.ts) */
 @import "./youtube-trailer.css"; /* Details' YouTube trailer view (src/screens/youtubeTrailer.ts) */
+@import "./cast.css"; /* Google Cast: the mini controller, the player's Cast button (src/ui/castUi.ts) */
 
 /* "This page can't reach an http server": in sign-in sheets and the Jellyfin / Plex panes */
 .blocked-note { margin-top: 20px; padding: 22px 28px 24px 26px; border-radius: 22px; background: rgba(255, 179, 92, .08); box-shadow: inset 0 0 0 2px rgba(255, 179, 92, .35); text-align: left; }
