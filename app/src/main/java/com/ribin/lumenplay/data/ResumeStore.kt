@@ -118,6 +118,9 @@ class ResumeStore(context: Context, private val scope: CoroutineScope) {
         if (memoryOnly) return
         loaded.await()
         writeLock.withLock {
+            // a write queued behind switchTo: the next profile's file isn't read yet, so the
+            // (empty) book must not overwrite it; writes made after the load cover new records
+            if (!loaded.isCompleted) return
             val target = file
             runCatching {
                 val tmp = File(target.parentFile, "${target.name}.tmp")
