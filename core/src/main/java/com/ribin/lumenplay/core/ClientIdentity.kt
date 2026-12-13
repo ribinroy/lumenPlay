@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.core
 
+import com.ribin.lumenplay.core.model.ServerKind
 import okhttp3.Request
 
 /**
@@ -25,7 +26,11 @@ data class ClientIdentity(
         "Accept" to "application/json",
     )
 
-    /** Jellyfin `X-Emby-Authorization` value; includes the token when given. */
+    /**
+     * Jellyfin / Emby `MediaBrowser Client="…", Device="…", DeviceId="…", Version="…"[, Token="…"]`
+     * value; includes the token when given. Jellyfin sends it as `Authorization` (and
+     * `X-Emby-Authorization`), Emby as `X-Emby-Authorization` only — see [jellyfinAuthHeaders].
+     */
     fun jellyfinAuthorization(token: String? = null): String {
         val parts = mutableListOf(
             "Client=\"${clean(product)}\"",
@@ -52,11 +57,24 @@ fun Request.Builder.plexHeaders(identity: ClientIdentity, token: String?, extra:
 }
 
 /**
- * Jellyfin / Emby auth: `X-Emby-Authorization` (carries the token on current servers) plus
- * `X-Emby-Token` for older ones; JSON answers.
+ * The auth headers for a Jellyfin-API server of [kind] (JELLYFIN or EMBY).
+ *
+ * Jellyfin with "Enable legacy authorization" OFF (the default since 10.9) reads ONLY the
+ * standard `Authorization: MediaBrowser …, Token="…"` header (and the `ApiKey` query
+ * parameter); `X-Emby-Authorization`, `X-Emby-Token` and `api_key` are ignored there, so every
+ * request would be anonymous (401). Jellyfin 10.8 reads `Authorization` too. The legacy headers
+ * still ride along for servers with legacy authorization on (they are ignored otherwise).
+ * Emby keeps its own `X-Emby-Authorization` + `X-Emby-Token` and no `Authorization`.
  */
-fun Request.Builder.jellyfinHeaders(identity: ClientIdentity, token: String?): Request.Builder = apply {
+fun jellyfinAuthHeaders(identity: ClientIdentity, token: String?, kind: ServerKind): Map<String, String> = buildMap {
+    val auth = identity.jellyfinAuthorization(token)
+    if (kind == ServerKind.JELLYFIN) put("Authorization", auth)
+    put("X-Emby-Authorization", auth)
+    if (!token.isNullOrBlank()) put("X-Emby-Token", token)
+}
+
+/** Jellyfin / Emby auth ([jellyfinAuthHeaders] for the server's [kind]); JSON answers. */
+fun Request.Builder.jellyfinHeaders(identity: ClientIdentity, token: String?, kind: ServerKind): Request.Builder = apply {
     header("Accept", "application/json")
-    header("X-Emby-Authorization", identity.jellyfinAuthorization(token))
-    if (!token.isNullOrBlank()) header("X-Emby-Token", token)
+    jellyfinAuthHeaders(identity, token, kind).forEach { (k, v) -> header(k, v) }
 }

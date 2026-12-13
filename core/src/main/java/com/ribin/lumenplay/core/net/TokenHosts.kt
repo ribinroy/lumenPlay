@@ -66,7 +66,7 @@ enum class TokenFamily { PLEX, JELLYFIN }
  *
  * OkHttp follows redirects itself and copies the request's headers onto the next hop; when the
  * host changes it drops only `Authorization`. Our tokens travel in `X-Plex-Token`,
- * `X-Emby-Token` and `X-Emby-Authorization` (added by the API clients, the stream clients'
+ * `X-Emby-Token`, `X-Emby-Authorization` and Jellyfin's `Authorization: MediaBrowser …` (added by the API clients, the stream clients'
  * application interceptors and image requests), so a redirect to another host would carry them
  * along. As a NETWORK interceptor this sees every hop: on a hop whose host [TokenHosts.allows]
  * doesn't cover, those headers — and any token query parameter a redirect `Location` echoed —
@@ -100,9 +100,21 @@ object TokenRedirectGuard : Interceptor {
                 (b ?: req.newBuilder().also { b = it }).removeHeader(name)
             }
         }
+        // Jellyfin's `Authorization: MediaBrowser …, Token="…"`. OkHttp already drops
+        // Authorization when a redirect changes host, but not on every hop this guard sees;
+        // other Authorization schemes (e.g. the updater's GitHub API) aren't server tokens.
+        if (isJellyfinAuthorization(req.header("Authorization")) && !TokenHosts.allows(TokenFamily.JELLYFIN, host, origin)) {
+            (b ?: req.newBuilder().also { b = it }).removeHeader("Authorization")
+        }
         val url = strippedUrl(req.url, origin)
         if (url != null) (b ?: req.newBuilder().also { b = it }).url(url)
         return chain.proceed(b?.build() ?: req)
+    }
+
+    /** True for a Jellyfin / Emby `MediaBrowser` / `Emby` scheme Authorization value. */
+    internal fun isJellyfinAuthorization(value: String?): Boolean {
+        val scheme = value?.trimStart()?.substringBefore(' ') ?: return false
+        return scheme.equals("MediaBrowser", ignoreCase = true) || scheme.equals("Emby", ignoreCase = true)
     }
 
     private fun strippedUrl(url: HttpUrl, origin: String): HttpUrl? {

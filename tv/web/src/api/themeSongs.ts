@@ -9,7 +9,7 @@
 import type { MediaItem } from "../model";
 import type { ServerConfig } from "../store";
 import { HttpError, json, qs } from "../http";
-import { authorization, type Identity } from "./jellyfin";
+import { authHeaders, tokenParam, type Identity } from "./jellyfin";
 import { plexHeaders } from "./plex";
 
 /** Continuity key: the show for episodes / seasons (one theme across them), else the title. */
@@ -70,10 +70,10 @@ export async function resolveTheme(cfg: ServerConfig, id: Identity, item: MediaI
     }
     const owner = item.type === "episode" || item.type === "season" ? item.seriesId || item.id : item.id;
     const o = await json(`${base}/Items/${encodeURIComponent(owner)}/ThemeSongs${qs({ UserId: cfg.userId, InheritFromParent: true })}`,
-      { headers: { "X-Emby-Authorization": authorization(id, cfg.token), "X-Emby-Token": cfg.token }, signal });
+      { headers: authHeaders(cfg.kind, id, cfg.token), signal });
     const song = jellyfinSongId(o);
     if (!song) return null;
-    return sameServer(base, `${base}/Audio/${encodeURIComponent(song)}/stream${qs({ static: true, api_key: cfg.token })}`);
+    return sameServer(base, `${base}/Audio/${encodeURIComponent(song)}/stream${qs({ static: true, [tokenParam(cfg.kind)]: cfg.token })}`);
   } catch (e) {
     if (e instanceof HttpError && e.status > 0) return null; // the server said no
     throw e;

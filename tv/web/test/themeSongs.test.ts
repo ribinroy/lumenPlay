@@ -69,13 +69,13 @@ describe("ThemeSongs.resolve (fetch fakes)", () => {
   it("Jellyfin: the show's ThemeSongs (inherited) → /Audio/{song}/stream?static=true", async () => {
     const calls = fake([{ body: { Items: [{ Id: "song1" }], TotalRecordCount: 1 } }]);
     const url = await resolveTheme(jfCfg, id, item("jellyfin", "j1", "e1", "episode", "s1"));
-    expect(url).toBe("http://jf:8096/Audio/song1/stream?static=true&api_key=tok");
+    expect(url).toBe("http://jf:8096/Audio/song1/stream?static=true&ApiKey=tok");
     expect(calls[0].pathname + calls[0].search).toBe("/Items/s1/ThemeSongs?UserId=u1&InheritFromParent=true");
   });
 
   it("a movie asks for its own theme", async () => {
     const calls = fake([{ body: { Items: [{ Id: "m-song" }] } }]);
-    expect(await resolveTheme(jfCfg, id, item("jellyfin", "j1", "mov", "movie"))).toBe("http://jf:8096/Audio/m-song/stream?static=true&api_key=tok");
+    expect(await resolveTheme(jfCfg, id, item("jellyfin", "j1", "mov", "movie"))).toBe("http://jf:8096/Audio/m-song/stream?static=true&ApiKey=tok");
     expect(calls[0].pathname).toBe("/Items/mov/ThemeSongs");
   });
 

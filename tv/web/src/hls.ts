@@ -57,7 +57,7 @@ export function withAuth(reqUrl: string, startUrl: string): string {
   try { start = new URL(startUrl); req = new URL(reqUrl, startUrl); } catch { return reqUrl; }
   if (req.origin !== start.origin) return reqUrl;
   let changed = false;
-  for (const k of ["X-Plex-Token", "X-Plex-Client-Identifier", "api_key"]) {
+  for (const k of ["X-Plex-Token", "X-Plex-Client-Identifier", "api_key", "ApiKey"]) {
     const v = start.searchParams.get(k);
     if (v && !req.searchParams.has(k)) { req.searchParams.set(k, v); changed = true; }
   }

@@ -37,11 +37,18 @@ class ArtworkUrlsTest {
     @Test fun jellyfinTokenInHeaderOnly() {
         val r = ArtworkUrls.request(jf, Artwork("/Items/m1/Images/Primary", "ptag"), 300, 450)!!
         assertFalse(r.url.contains(TOKEN))
-        assertEquals(mapOf("X-Emby-Token" to TOKEN), r.headers)
+        // Jellyfin with legacy authorization off reads only `Authorization`
+        assertEquals(mapOf("Authorization" to "MediaBrowser Token=\"$TOKEN\"", "X-Emby-Token" to TOKEN), r.headers)
         val u = r.url.toHttpUrl()
         assertEquals("/Items/m1/Images/Primary", u.encodedPath)
         assertEquals("ptag", u.queryParameter("tag"))
         assertEquals("450", u.queryParameter("maxHeight"))
+    }
+
+    @Test fun embyKeepsItsOwnTokenHeaderOnly() {
+        val emby = Fixtures.jellyfinSession().copy(server = Fixtures.EMBY)
+        val r = ArtworkUrls.request(emby, Artwork("/Items/m1/Images/Primary", "ptag"), 300, 450)!!
+        assertEquals(mapOf("X-Emby-Token" to TOKEN), r.headers)
     }
 
     @Test fun jellyfinKeepsBasePathAndHost() {

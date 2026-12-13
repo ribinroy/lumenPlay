@@ -257,7 +257,7 @@ class ServerSubtitles(
             addPathSegment(last)
             if (search) addQueryParameter("IsPerfectMatch", "false")
             mediaSourceId?.let { addQueryParameter("MediaSourceId", it) } // Emby; Jellyfin ignores it
-        }).jellyfinHeaders(identity, session.token)
+        }).jellyfinHeaders(identity, session.token, session.server.kind)
 
     private fun plexRequest(session: PlexSession, ratingKey: String, query: okhttp3.HttpUrl.Builder.() -> Unit): Request.Builder =
         Request.Builder().url(session.baseUrl.apiUrl("library/metadata") {
