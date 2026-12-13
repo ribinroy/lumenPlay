@@ -8,6 +8,7 @@ import com.ribin.lumenplay.core.library.RowSetting
 import com.ribin.lumenplay.core.model.Artwork
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.core.model.Server
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -41,13 +42,30 @@ object HomeLink {
     /** At most this many titles per row go over the link. */
     const val ROW_MAX = 24
 
+    /** Wire name of the servers whose titles are missing from the answer (see [encode]). */
+    const val KEY_FAILED = "failed"
+
+    /**
+     * The configured servers whose titles are NOT in a Home loaded from [asked] (the servers the
+     * load actually asked): skipped as offline (not in [asked]) or failed during the load
+     * ([HomeSnapshot.failedServers]). When this is every configured server, the answer is
+     * "couldn't load", never an empty Home: an empty Home tells LumenTV there is nothing to watch.
+     */
+    fun missingServers(configured: List<Server>, asked: List<Server>, snapshot: HomeSnapshot): List<Server> {
+        val answered = asked.map { it.key }.toSet() - snapshot.failedServers.map { it.key }.toSet()
+        return configured.filter { it.key !in answered }
+    }
+
     /**
      * Continue Watching + Recently Added of [snapshot] (already composed: resume memory,
      * watched-anywhere, hidden servers) as the link's JSON. [artUrl] turns one item's artwork
-     * into a credential-free URL of the given size, or null.
+     * into a credential-free URL of the given size, or null. [failed]: the servers whose titles
+     * are missing ([missingServers]), sent as `"failed": [{"kind", "serverId"}]` only when there
+     * are any (an extra field: a LumenTV that doesn't know it reads the rows as before).
      */
     fun encode(
         snapshot: HomeSnapshot,
+        failed: List<Server> = emptyList(),
         artUrl: (MediaItem, Artwork, Int, Int) -> String?,
     ): String {
         fun row(key: String) = snapshot.rows.firstOrNull { it.key == key }?.items.orEmpty().take(ROW_MAX)
@@ -56,6 +74,9 @@ object HomeLink {
             put("loadedAt", snapshot.loadedAtMs)
             put(ROW_CONTINUE, buildJsonArray { row(HomeRowKeys.CONTINUE_WATCHING).forEach { add(title(it, artUrl)) } })
             put(ROW_RECENT, buildJsonArray { row(HomeRowKeys.RECENTLY_ADDED).forEach { add(title(it, artUrl)) } })
+            if (failed.isNotEmpty()) put(KEY_FAILED, buildJsonArray {
+                failed.forEach { s -> add(buildJsonObject { put("kind", s.kind.name.lowercase()); put("serverId", s.id) }) }
+            })
         }.toString()
     }
 
