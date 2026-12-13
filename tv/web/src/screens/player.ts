@@ -942,6 +942,12 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       if (session.started) session.report("progress", true);
       engine.suspend?.();
     },
+    // the page itself is going (the TV closed the app, the tab closed): the stop report (where it
+    // is) and the server's transcode ended, as Android's onStop — not just a progress report
+    closing() {
+      if (destroyed) return;
+      session.closing();
+    },
     shown() {
       if (destroyed || !away) return;
       away = false;
