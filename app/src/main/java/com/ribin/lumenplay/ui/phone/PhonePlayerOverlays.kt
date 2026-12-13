@@ -68,6 +68,7 @@ import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.player.SubtitleSearchUi
 import com.ribin.lumenplay.ui.player.Thumbnails
 import com.ribin.lumenplay.ui.player.UpNextUi
+import com.ribin.lumenplay.ui.player.onlineSubtitleTags
 import com.ribin.lumenplay.ui.settings.Spinner
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenTokens
@@ -76,7 +77,6 @@ import com.ribin.lumenplay.ui.theme.Motion
 import com.ribin.lumenplay.ui.theme.TextShadowSoft
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import java.util.Locale
 
 /*
  * The touch player's overlays: what the TV player shows over the picture (Skip intro, Up Next,
@@ -421,7 +421,7 @@ fun PhoneSubtitleSearch(state: SubtitleSearchUi?, onRetry: () -> Unit, onPick: (
                 ) {
                     Column(Modifier.weight(1f)) {
                         Txt(r.language?.let { Languages.name(it) } ?: r.languageCode, PT.Button.copy(color = LumenColors.Text))
-                        Txt(if (busy) "Downloading…" else resultTags(r), PT.Small.copy(color = if (busy) LumenColors.Accent else LumenColors.Muted2), Modifier.padding(top = 2.dp))
+                        Txt(if (busy) "Downloading…" else onlineSubtitleTags(r), PT.Small.copy(color = if (busy) LumenColors.Accent else LumenColors.Muted2), Modifier.padding(top = 2.dp))
                         Txt(r.release, PT.Small.copy(color = LumenTokens.Colors.CardSub), Modifier.padding(top = 2.dp), maxLines = 2)
                     }
                     if (busy) Spinner(Modifier.padding(start = 10.dp), size = 16.dp)
@@ -429,21 +429,4 @@ fun PhoneSubtitleSearch(state: SubtitleSearchUi?, onRetry: () -> Unit, onPick: (
             }
         }
     }
-}
-
-private fun resultTags(r: OnlineSubtitle): String = listOfNotNull(
-    r.provider,
-    "Matches this file".takeIf { r.hashMatch },
-    "SDH".takeIf { r.hearingImpaired },
-    "Foreign parts".takeIf { r.foreignPartsOnly },
-    "AI translated".takeIf { r.machineTranslated },
-    "Trusted".takeIf { r.trusted },
-    r.fps?.let { "%.3f fps".format(Locale.US, it).replace(".000", "") },
-    "${compact(r.downloads)} downloads".takeIf { r.serverId == null || r.downloads > 0 },
-).joinToString(" · ")
-
-private fun compact(n: Int): String = when {
-    n >= 1_000_000 -> "%.1fM".format(Locale.US, n / 1_000_000f).replace(".0M", "M")
-    n >= 1_000 -> "%.1fk".format(Locale.US, n / 1_000f).replace(".0k", "k")
-    else -> n.toString()
 }

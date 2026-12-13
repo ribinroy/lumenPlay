@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import com.ribin.lumenplay.ui.player.ShelfKeys
 import com.ribin.lumenplay.ui.player.ShelfUi
 import com.ribin.lumenplay.ui.player.Thumbnails
+import com.ribin.lumenplay.ui.player.clockTime
 import com.ribin.lumenplay.ui.theme.Motion
 import kotlinx.coroutines.launch
 import androidx.compose.animation.core.animateFloatAsState
@@ -593,13 +594,8 @@ private fun Scrubber(posMs: Long, durMs: Long, chapters: List<Chapter>, modifier
     }
 }
 
-fun clock(ms: Long): String {
-    val s = (ms.coerceAtLeast(0) / 1000).toInt()
-    val h = s / 3600
-    val m = (s % 3600) / 60
-    val sec = s % 60
-    return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
-}
+/** "31:12" / "1:04:22" (the TV player's [clockTime]). */
+fun clock(ms: Long): String = clockTime(ms)
 
 /** Landscape + hidden system bars while the player is open; restored on exit. */
 @Composable

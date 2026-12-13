@@ -481,16 +481,7 @@ private fun ResultRow(r: OnlineSubtitle, focused: Boolean, pressed: Boolean, dow
     val fg by animateColorAsState(if (focused) LumenColors.OnLight else LumenTokens.Colors.Button, tween(Motion.T_QUICK), label = "resFg")
     val shape = RoundedCornerShape(11.dp)
     val lang = r.language?.let { Languages.name(it) } ?: r.languageCode
-    val tags = if (downloading) "Downloading…" else listOfNotNull(
-        r.provider,
-        "Matches this file".takeIf { r.hashMatch },
-        "SDH".takeIf { r.hearingImpaired },
-        "Foreign parts".takeIf { r.foreignPartsOnly },
-        "AI translated".takeIf { r.machineTranslated },
-        "Trusted".takeIf { r.trusted },
-        r.fps?.let { "%.3f fps".format(Locale.US, it).replace(".000", "") },
-        "${compactCount(r.downloads)} downloads".takeIf { r.serverId == null || r.downloads > 0 },
-    ).joinToString(" · ")
+    val tags = if (downloading) "Downloading…" else onlineSubtitleTags(r)
     Column(
         Modifier.fillMaxWidth().height(46.dp).graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(shape).background(Color.White.copy(alpha = 0.92f * bg), shape).padding(horizontal = 12.dp),
@@ -503,6 +494,18 @@ private fun ResultRow(r: OnlineSubtitle, focused: Boolean, pressed: Boolean, dow
         Txt(r.release, LumenType.style(10.5.sp, FontWeight.Medium, fg.copy(alpha = fg.alpha * 0.7f)), Modifier.padding(top = 1.dp))
     }
 }
+
+/** A found subtitle's second line (TV and phone): "OpenSubtitles · SDH · 23.976 fps · 1.2k downloads". */
+fun onlineSubtitleTags(r: OnlineSubtitle): String = listOfNotNull(
+    r.provider,
+    "Matches this file".takeIf { r.hashMatch },
+    "SDH".takeIf { r.hearingImpaired },
+    "Foreign parts".takeIf { r.foreignPartsOnly },
+    "AI translated".takeIf { r.machineTranslated },
+    "Trusted".takeIf { r.trusted },
+    r.fps?.let { "%.3f fps".format(Locale.US, it).replace(".000", "") },
+    "${compactCount(r.downloads)} downloads".takeIf { r.serverId == null || r.downloads > 0 },
+).joinToString(" · ")
 
 /** 1234 → "1.2k". */
 private fun compactCount(n: Int): String = when {
