@@ -26,7 +26,10 @@ describe("header avatars", () => {
 
   it("Jellyfin / Emby: the user's own image; demo users (no address) none", async () => {
     expect(await avatarUrl({ kind: "jellyfin", baseUrl: "http://jf", token: "k", userId: "u 1", serverId: "s", serverName: "S", userName: "A" }))
-      .toBe("http://jf/Users/u%201/Images/Primary?maxHeight=96&quality=90&api_key=k");
+      .toBe("http://jf/Users/u%201/Images/Primary?maxHeight=96&quality=90&ApiKey=k");
+    // Emby keeps its own api_key parameter (Jellyfin reads it only with legacy authorization on)
+    expect(await avatarUrl({ kind: "emby", baseUrl: "http://em", token: "k", userId: "u", serverId: "s", serverName: "S", userName: "A" }))
+      .toBe("http://em/Users/u/Images/Primary?maxHeight=96&quality=90&api_key=k");
     expect(await avatarUrl({ kind: "jellyfin", baseUrl: "", token: "", userId: "", serverId: "", serverName: "S", userName: "A" })).toBeNull();
   });
 });

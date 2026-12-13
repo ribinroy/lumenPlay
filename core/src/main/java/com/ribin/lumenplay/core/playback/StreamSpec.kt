@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.core.playback
 
 import com.ribin.lumenplay.core.ClientIdentity
+import com.ribin.lumenplay.core.jellyfinAuthHeaders
 import com.ribin.lumenplay.core.model.JellyfinSession
 import com.ribin.lumenplay.core.model.PlexSession
 import com.ribin.lumenplay.core.model.ServerKind
@@ -74,10 +75,7 @@ object PlaybackAuth {
             if (plexSessionId != null) put("X-Plex-Session-Identifier", plexSessionId)
             put("X-Plex-Token", session.token)
         }
-        is JellyfinSession -> mapOf(
-            "X-Emby-Authorization" to identity.jellyfinAuthorization(session.token),
-            "X-Emby-Token" to session.token,
-        )
+        is JellyfinSession -> jellyfinAuthHeaders(identity, session.token, session.server.kind)
     }
 
     fun kind(session: ServerSession): ServerKind = session.server.kind

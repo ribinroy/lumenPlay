@@ -90,7 +90,7 @@ class JellyfinDeleteService(
         session.baseUrl.apiUrl(path) { query.forEach { (k, v) -> addQueryParameter(k, v) } }
 
     private suspend fun <T> send(url: HttpUrl, method: String, parse: (String) -> T): Result<T> = runSuspendCatching {
-        http.fetch(Request.Builder().url(url).method(method, null).jellyfinHeaders(identity, session.token).build(), parse = parse)
+        http.fetch(Request.Builder().url(url).method(method, null).jellyfinHeaders(identity, session.token, session.server.kind).build(), parse = parse)
     }.onFailure { CoreLog.w(TAG, "$method ${url.encodedPath} failed", it) }
 
     private companion object { const val TAG = "JellyfinDelete" }

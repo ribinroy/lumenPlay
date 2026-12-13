@@ -13,7 +13,7 @@ import { HttpError, json, qs, request } from "../http";
 import { KIND_LABEL, type MediaItem } from "../model";
 import { idRecord, jellyfinProviderIds } from "../providerIds";
 import type { JellyfinLikeConfig } from "../store";
-import { authorization, type Identity } from "./jellyfin";
+import { authHeaders, type Identity } from "./jellyfin";
 import { absoluteUrl, byId, kindOf, type MatchCandidate, type MatchQuery, type MatchService } from "./match";
 
 /**
@@ -66,7 +66,7 @@ export class JellyfinMatchService implements MatchService {
   get serverName(): string { return this.cfg.serverName; }
 
   private headers(json = false): Record<string, string> {
-    const h: Record<string, string> = { "X-Emby-Authorization": authorization(this.id, this.cfg.token), "X-Emby-Token": this.cfg.token };
+    const h = authHeaders(this.kind, this.id, this.cfg.token);
     if (json) h["Content-Type"] = "application/json";
     return h;
   }

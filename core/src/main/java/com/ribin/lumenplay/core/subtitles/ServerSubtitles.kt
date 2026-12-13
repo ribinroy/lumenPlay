@@ -145,7 +145,7 @@ class ServerSubtitles(
 
     private suspend fun send(b: Request.Builder, session: JellyfinSession): String {
         val r = try {
-            http.exchange(b.jellyfinHeaders(identity, session.token).build())
+            http.exchange(b.jellyfinHeaders(identity, session.token, session.server.kind).build())
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {

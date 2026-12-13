@@ -3,6 +3,7 @@ package com.ribin.lumenplay.core.net
 import com.ribin.lumenplay.core.Fixtures
 import com.ribin.lumenplay.core.Fixtures.TOKEN
 import com.ribin.lumenplay.core.jellyfinHeaders
+import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.playback.StreamHttp
 import com.ribin.lumenplay.core.plex.PlexClient
 import kotlinx.coroutines.test.runTest
@@ -59,6 +60,7 @@ class TokenRedirectTest {
         assertNull(r.getHeader("X-Plex-Token"))
         assertNull(r.getHeader("X-Emby-Token"))
         assertNull(r.getHeader("X-Emby-Authorization"))
+        assertNull(r.getHeader("Authorization"))
         assertTrue("token in ${r.requestUrl}", r.requestUrl?.toString()?.contains(TOKEN) != true)
     }
 
@@ -73,8 +75,10 @@ class TokenRedirectTest {
 
     @Test fun jellyfinHeadersAreNotSentToAnotherHost() {
         redirectAToB()
-        get(Http.client, Request.Builder().url(aUrl("/Users/Me")).jellyfinHeaders(Fixtures.IDENTITY, TOKEN).build())
-        assertEquals(TOKEN, a.takeRequest().getHeader("X-Emby-Token"))
+        get(Http.client, Request.Builder().url(aUrl("/Users/Me")).jellyfinHeaders(Fixtures.IDENTITY, TOKEN, ServerKind.JELLYFIN).build())
+        val first = a.takeRequest()
+        assertEquals(TOKEN, first.getHeader("X-Emby-Token"))
+        assertTrue(first.getHeader("Authorization")!!.contains("Token=\"$TOKEN\""))
         val r = takeB()
         assertNoTokens(r)
         // the request itself still goes through (only the tokens are dropped)
@@ -105,8 +109,17 @@ class TokenRedirectTest {
         assertNoTokens(takeB())
     }
 
+    @Test fun onlyMediaBrowserAuthorizationCountsAsAServerToken() {
+        assertTrue(TokenRedirectGuard.isJellyfinAuthorization("MediaBrowser Client=\"LumenPlay\", Token=\"t\""))
+        assertTrue(TokenRedirectGuard.isJellyfinAuthorization("mediabrowser Token=\"t\""))
+        assertTrue(TokenRedirectGuard.isJellyfinAuthorization("Emby Token=\"t\""))
+        assertFalse(TokenRedirectGuard.isJellyfinAuthorization("Bearer ghp_abc"))
+        assertFalse(TokenRedirectGuard.isJellyfinAuthorization("token ghp_abc"))
+        assertFalse(TokenRedirectGuard.isJellyfinAuthorization(null))
+    }
+
     @Test fun tokenQueryEchoedIntoAnotherHostIsDropped() {
-        a.enqueue(MockResponse().setResponseCode(302).setHeader("Location", bUrl("/x?X-Plex-Token=$TOKEN&api_key=$TOKEN&keep=1").toString()))
+        a.enqueue(MockResponse().setResponseCode(302).setHeader("Location", bUrl("/x?X-Plex-Token=$TOKEN&api_key=$TOKEN&ApiKey=$TOKEN&keep=1").toString()))
         b.enqueue(MockResponse().setBody("ok"))
         get(Http.client, Request.Builder().url(aUrl("/a")).header("X-Plex-Token", TOKEN).build())
         a.takeRequest()
