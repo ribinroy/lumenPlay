@@ -86,7 +86,8 @@ export function installMobile(app: App, stage: HTMLElement, root: HTMLElement, r
   stage.appendChild(back);
   back.addEventListener("click", (e) => {
     e.stopPropagation();
-    app.dispatch("back", false);
+    // a page-level Back: in the player it leaves (the button shows with its controls up)
+    app.pageBack();
     syncBack();
   });
 

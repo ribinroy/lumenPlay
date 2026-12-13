@@ -10,7 +10,8 @@
  *   top (tabs, Up Next, a Settings section), ONE history.go(-n) for screens that left (several
  *   pops, reset()); nothing else runs while that traversal is in flight;
  * - history → app: browser Back (popstate to a lower entry) = the in-app Back, once per entry
- *   left — the screen's own Back runs first (closing a sheet, hiding the OSD); if it didn't pop,
+ *   left — the screen's own Back runs first (closing a sheet; the player leaves even with its
+ *   controls up: Screen.pageBack); if it didn't pop,
  *   the reconcile pushes the entry again, so Back never leaves the site from a pushed screen.
  *   Forward (or a hash typed in the address bar) opens that entry's route on top;
  * - reload / a shared link: the route opens over Home (Details for a title — the player's route
@@ -189,7 +190,8 @@ export function installRouter(app: App, deps: RouterDeps = { history, location }
     if (ours && st!.d < cur) {
       // Back (one or more entries): the in-app Back, once per entry left
       levels.length = st!.d + 1;
-      for (let i = 0; i < cur - st!.d; i++) app.dispatch("back", false);
+      // (a page-level Back: the player leaves even with its controls up, app.ts Screen.pageBack)
+      for (let i = 0; i < cur - st!.d; i++) app.pageBack();
       queue();
       return;
     }
