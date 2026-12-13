@@ -11,7 +11,7 @@ media3 = "1.4.1"
 
 [libraries]
 # :app
-compose-bom = { module = "androidx.compose:compose-bom", version = "2024.09.03" }
+compose-bom = { module = "androidx.compose:compose-bom", version = "2026.12.00" }
 compose-ui = { module = "androidx.compose.ui:ui" }
 compose-ui-graphics = { module = "androidx.compose.ui:ui-graphics" }
 compose-foundation = { module = "androidx.compose.foundation:foundation" }
