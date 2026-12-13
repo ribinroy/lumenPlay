@@ -37,6 +37,7 @@ import { cardLook, spoilerArt, summaryHidden } from "../prefs";
 import { inLibrary, NOT_IN_LIBRARY, onAServer, sameTitle, type Row } from "../library";
 import { episodeCode, KIND_LABEL, progress, type MediaItem, type ServerKind } from "../model";
 import { configKey } from "../store";
+import { scoreText, timeLeftText } from "../titleMeta";
 import type { Action } from "../platform";
 import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, topNav } from "../ui/chrome";
 import { clear, h, serverGlyph, revealArt } from "../ui/dom";
@@ -1019,12 +1020,9 @@ export function runtime(ms?: number): string | null {
   return m % 60 === 0 ? `${Math.floor(m / 60)}h` : `${Math.floor(m / 60)}h ${m % 60}m`;
 }
 
-/** "1h 06m left" / "34m left". */
+/** "1h 06m left" / "34m left" (titleMeta.ts; null = no progress bar on the hero either). */
 export function timeLeft(item: MediaItem): string | null {
-  if (!item.durationMs || !item.positionMs) return null;
-  const left = Math.floor((item.durationMs - item.positionMs) / 60_000);
-  if (left <= 0) return null;
-  return left >= 60 ? `${Math.floor(left / 60)}h ${String(left % 60).padStart(2, "0")}m left` : `${left}m left`;
+  return timeLeftText(item.durationMs, item.positionMs);
 }
 
 export function cardTitle(item: MediaItem): string { return item.type === "episode" ? item.seriesTitle ?? item.title : item.title; }
@@ -1045,19 +1043,25 @@ export function collectionSize(item: MediaItem): string {
   return ["Collection", n > 0 ? (n === 1 ? "1 title" : `${n} titles`) : null].filter(Boolean).join(" · ");
 }
 
-function metaParts(item: MediaItem): string[] {
-  const out: string[] = [];
-  if (item.type === "collection") return [collectionSize(item)];
+/** One part of the hero's meta line; a [soft] part (genre, episode name) gives up its room first. */
+export interface MetaPart { text: string; soft?: boolean }
+
+/** "2024 · 2h 4m · Drama · PG-13 · ★ 7.4" (episodes lead with S·E · name) — Android DetailsBlock.metaParts. */
+export function metaParts(item: MediaItem): MetaPart[] {
+  const out: MetaPart[] = [];
+  if (item.type === "collection") return [{ text: collectionSize(item) }];
   if (item.type === "episode") {
     const code = episodeCode(item);
-    if (code) out.push(code);
-    if (item.title) out.push(item.title);
-  } else if (item.year) out.push(String(item.year));
+    if (code) out.push({ text: code });
+    if (item.title) out.push({ text: item.title, soft: true });
+  } else if (item.year) out.push({ text: String(item.year) });
   const rt = runtime(item.durationMs);
-  if (rt) out.push(rt);
-  if (item.type !== "episode" && item.genres && item.genres[0]) out.push(item.genres[0]);
-  if (item.rating) out.push(item.rating);
-  if (!inLibrary(item)) out.push(NOT_IN_LIBRARY);
+  if (rt) out.push({ text: rt });
+  if (item.type !== "episode" && item.genres && item.genres[0]) out.push({ text: item.genres[0], soft: true });
+  if (item.rating) out.push({ text: item.rating });
+  const score = scoreText(item.score);
+  if (score) out.push({ text: score });
+  if (!inLibrary(item)) out.push({ text: NOT_IN_LIBRARY });
   return out;
 }
 
@@ -1068,15 +1072,17 @@ export function detailsContent(item: MediaItem): HTMLElement {
   const other = (item.alsoOn ?? [])[0];
   if (other) src.appendChild(h("span", { class: "also" }, "also on", serverGlyph(other, "also-mark"), KIND_LABEL[other]));
   const meta = h("div", { class: "hero-meta" });
+  // each part carries its leading dot, so a part squeezed to nothing takes its dot with it
+  const parts = h("span", { class: "parts" });
   metaParts(item).forEach((p, i) => {
-    if (i > 0) meta.appendChild(h("span", { class: "dot", text: "·" }));
-    meta.appendChild(h("span", { class: "part", text: p }));
+    parts.appendChild(h("span", { class: p.soft ? "part soft" : "part" }, i > 0 ? h("span", { class: "dot", text: "·" }) : null, p.text));
   });
-  const p = progress(item);
-  if (p > 0 && !item.played) {
-    meta.appendChild(h("span", { class: "prog" }, h("i", { style: `width:${(p * 100).toFixed(2)}%` })));
-    const tl = timeLeft(item);
-    if (tl) meta.appendChild(h("span", { class: "left", text: tl }));
+  meta.appendChild(parts);
+  // the bar shows exactly when there is a time left to show; both keep their room (styles.css)
+  const tl = item.played ? null : timeLeft(item);
+  if (tl) {
+    meta.appendChild(h("span", { class: "prog" }, h("i", { style: `width:${(progress(item) * 100).toFixed(2)}%` })));
+    meta.appendChild(h("span", { class: "left", text: tl }));
   }
   // Display → Hide unwatched episode summaries (Format.summaryHidden)
   const overview = summaryHidden(item) ? "" : (item.overview ?? "").replace(/\n/g, " ").trim();

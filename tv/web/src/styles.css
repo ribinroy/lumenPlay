@@ -263,10 +263,14 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .hero-title { margin-top: 10px; font-size: var(--t-hero-title-size); font-weight: var(--t-hero-title-weight); letter-spacing: var(--t-hero-title-ls); color: var(--t-hero-title-color); text-shadow: var(--shadow-title); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hero-meta { margin-top: 8px; display: flex; align-items: center; font-size: var(--t-meta-size); font-weight: var(--t-meta-weight); color: var(--t-meta-color); white-space: nowrap; text-shadow: 0 1px 3px rgba(0, 0, 0, .45); }
 .hero-meta .dot { padding: 0 12px; color: rgba(var(--c-muted-rgb), .6); }
-.hero-meta .part { max-width: 520px; overflow: hidden; text-overflow: ellipsis; }
+/* the bar + time left never shrink; of the parts, a soft one (genre / episode name, with its
+   dot) gives up its room first, then the line's end is cut (Android DetailsBlock fitMeta) */
+.hero-meta .parts { display: flex; flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.hero-meta .part { flex: none; max-width: 520px; overflow: hidden; text-overflow: ellipsis; }
+.hero-meta .part.soft { flex: 0 1 auto; min-width: 0; }
 .hero-meta .prog { position: relative; flex: none; width: 220px; height: 8px; margin-left: 20px; border-radius: 4px; overflow: hidden; background: rgba(255, 255, 255, .16); }
 .hero-meta .prog i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: linear-gradient(90deg, var(--c-accent-soft), var(--c-accent-deep)); }
-.hero-meta .left { margin-left: 18px; font-size: 22px; font-weight: 600; }
+.hero-meta .left { flex: none; margin-left: 18px; font-size: 22px; font-weight: 600; }
 .hero-text { margin-top: 14px; max-width: 1040px; font-size: var(--t-overview-size); font-weight: var(--t-overview-weight); color: var(--t-overview-color); text-shadow: 0 1px 3px rgba(0, 0, 0, .45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .details-content.empty .hero-title { margin-top: 36px; }
 /* title logo in place of the name (ui/titleLogo.ts): laid over the name's box, which keeps the layout */

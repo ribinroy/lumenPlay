@@ -8,6 +8,7 @@
  */
 import { asTitle, Grouper } from "./titleIdentity";
 import type { MediaItem, ServerKind } from "./model";
+import { scoreText } from "./titleMeta";
 
 export type BrowseSort = "added" | "title" | "year" | "rating" | "lastPlayed";
 
@@ -248,7 +249,8 @@ function baseSub(i: MediaItem): string {
 
 /** A grid card's second line, chosen to explain the current sort. */
 export function gridSub(i: MediaItem, sort: BrowseSort, now = Date.now()): string {
-  if (sort === "rating" && i.score != null) return "★ " + i.score.toFixed(1);
+  const score = sort === "rating" ? scoreText(i.score) : null;
+  if (score) return score;
   if (sort === "lastPlayed" && i.lastPlayedAt != null) return "Played " + ago(now - i.lastPlayedAt);
   return baseSub(i);
 }
