@@ -842,6 +842,14 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
         default: return false;
       }
     },
+    // browser: the browser's Back button / the on-screen "‹ Back" leave the player (with its
+    // controls up too: unlike the Back key, they never just hide them); an open panel (its own
+    // history entry, src/router.ts) closes first
+    pageBack() {
+      if (!status.errorShown() && panels.isOpen()) { panels.action("back"); return true; }
+      if (!destroyed && app.top === screen) app.pop();
+      return true;
+    },
     // a seek key came up: the hold ends and the scrub lands (Android: TAP / RELEASE commit)
     keyUp(a: Action) {
       if (a === "left" || a === "right" || a === "rw" || a === "ff") seekKeyUp();
