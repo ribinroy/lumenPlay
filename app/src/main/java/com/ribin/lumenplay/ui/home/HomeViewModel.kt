@@ -246,7 +246,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun tag(s: StoredServers) = s.sessions.joinToString(",") { "${it.server.kind}:${it.server.id}" } + "|" + s.profileId
+    private fun tag(s: StoredServers) = s.homeCacheTag
 
     private fun users(s: StoredServers): List<HeaderUser> = s.users.map { (server, user) -> HeaderUser(server, user) }
 

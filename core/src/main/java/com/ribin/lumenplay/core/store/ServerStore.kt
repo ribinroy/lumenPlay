@@ -200,6 +200,13 @@ data class StoredServers(
     val sessions get() = configs.map { it.toSession() }
     val isEmpty get() = configs.isEmpty()
 
+    /**
+     * Which servers + profile a cached Home (and the watched-anywhere lookup) belongs to:
+     * "KIND:id,KIND:id|profile". Home and LumenTV's server link must agree on it, or one
+     * misses the other's cache.
+     */
+    val homeCacheTag: String get() = sessions.joinToString(",") { "${it.server.kind}:${it.server.id}" } + "|" + profileId
+
     /** Each server with its signed-in user (header avatars). */
     val users: List<Pair<Server, SignedInUser>> get() = configs.map { it.toSession().server to it.displayUser }
 
