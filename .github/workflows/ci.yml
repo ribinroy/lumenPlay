@@ -109,7 +109,15 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-          cache: gradle
+
+      - name: Set up Gradle (caches)
+        # Saves Gradle's home (dependencies + the local build cache, org.gradle.caching=true) on main
+        # and restores it everywhere else (PRs / tags read main's, never write), so unchanged modules'
+        # tasks come from the cache. 'basic' = the action's open-source GitHub-cache provider.
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
+          add-job-summary: on-failure
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
@@ -117,7 +125,17 @@ jobs:
           packages: platform-tools
 
       - name: Unit tests + lint + debug build
-        run: ./gradlew :core:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --no-daemon
+        run: ./gradlew :core:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --no-daemon --configuration-cache
+
+      - name: Upload the debug APK (main only)
+        # The build above already made it: on main it is kept as the "lumenplay-debug-apk" artifact
+        # (a test copy, not a release; release.yml makes those from tags only).
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: lumenplay-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
 
   web:
     name: Web tests

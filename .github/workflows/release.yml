@@ -9,8 +9,8 @@ name: Release
 #                      job on a fresh runner, so npm packages never run next to the keystore.
 #   * web-image      — on the same tag: the web app's Docker image (nginx + the browser build)
 #                      to ghcr.io/<owner>/lumenplay-web:<version> and :latest, for home servers.
-#   * debug-artifact — on every push to main: builds a debug APK and uploads it as a
-#                      workflow artifact (convenience, no release created).
+#   * site           — after `release`: redeploys the browser version (pages.yml) on main.
+# Tags only. The debug APK of every push to main comes from CI (ci.yml), which builds it anyway.
 #
 # Every third-party action is pinned to a full commit SHA (tag in the trailing comment).
 
@@ -18,8 +18,6 @@ on:
   push:
     tags:
       - "v*"
-    branches:
-      - main
 
 # Least privilege: read-only by default; only the release jobs may write (to create the
 # GitHub Release + upload the APK / .ipk, with the workflow's own GITHUB_TOKEN). Checkouts
@@ -69,6 +67,15 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+
+      - name: Set up Gradle (caches)
+        # Saves Gradle's home (dependencies + the local build cache, org.gradle.caching=true) on main
+        # and restores it everywhere else (PRs / tags read main's, never write), so unchanged modules'
+        # tasks come from the cache. 'basic' = the action's open-source GitHub-cache provider.
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
+          add-job-summary: on-failure
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
@@ -269,40 +276,3 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-
-  # ---------------------------------------------------------------------------
-  # Convenience debug build on main (no signing secrets required)
-  # ---------------------------------------------------------------------------
-  debug-artifact:
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-
-      - name: Set up JDK 17 (Temurin)
-        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
-        with:
-          # default list includes the removed 'tools' package, which makes sdkmanager fail;
-          # Gradle fetches platforms/build-tools itself once licenses are accepted.
-          packages: platform-tools
-
-      - name: Unit tests + debug APK
-        run: ./gradlew :core:testDebugUnitTest :app:assembleDebug --no-daemon
-
-      - name: Upload debug APK artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: lumenplay-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error

@@ -28,7 +28,8 @@ When the tagged commit contains the TV web app (`tv/web`), a separate job (`webo
 fresh runner that never sees the keystore) then runs its tests, builds the LG webOS package
 and attaches `lumenplay-<version>-lg-webos.ipk` to that release
 (install with Developer Mode: `ares-install -d <tv> lumenplay-<version>-lg-webos.ipk`).
-Every push to `main` also builds a debug APK as a workflow artifact (no secrets needed).
+Every push to `main` that changes the Android app also keeps CI's debug APK as the
+`lumenplay-debug-apk` artifact of that CI run (a test copy, no secrets, kept 90 days).
 
 The version is the tag, everywhere, and nobody bumps a file by hand:
 - **APK:** `-PVERSION_NAME` / `VERSION_CODE` from the tag in CI.
