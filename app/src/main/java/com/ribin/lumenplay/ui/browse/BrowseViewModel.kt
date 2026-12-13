@@ -20,7 +20,6 @@ import com.ribin.lumenplay.core.library.mergeGenres
 import com.ribin.lumenplay.core.model.Library
 import com.ribin.lumenplay.core.model.LibraryKind
 import com.ribin.lumenplay.core.model.MediaItem
-import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.core.resume.ResumeBook
 import com.ribin.lumenplay.core.resume.WatchedAnywhere
 import com.ribin.lumenplay.core.store.StoredServers
@@ -34,7 +33,6 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map

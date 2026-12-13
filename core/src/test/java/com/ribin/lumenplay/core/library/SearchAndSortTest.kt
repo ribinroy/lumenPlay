@@ -2,7 +2,6 @@ package com.ribin.lumenplay.core.library
 
 import com.ribin.lumenplay.core.Fixtures
 import com.ribin.lumenplay.core.model.Artwork
-import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest

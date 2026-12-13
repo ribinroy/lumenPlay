@@ -15,7 +15,6 @@ import com.ribin.lumenplay.core.library.SearchRepository
 import com.ribin.lumenplay.core.delete.DeleteEdit
 import com.ribin.lumenplay.core.library.WatchedEdit
 import com.ribin.lumenplay.core.model.MediaItem
-import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.data.demo.DemoMode
 import com.ribin.lumenplay.ui.components.HeaderUser
 import com.ribin.lumenplay.ui.nav.Routes

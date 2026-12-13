@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.LazyColumn
@@ -32,8 +31,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.ribin.lumenplay.BuildConfig
@@ -56,7 +53,6 @@ import com.ribin.lumenplay.core.prefs.SettingsSection
 import com.ribin.lumenplay.core.prefs.SoundVolume
 import com.ribin.lumenplay.core.prefs.labelOf
 import com.ribin.lumenplay.core.weather.WeatherLocationCopy
-import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.player.engine.DeviceCapsProbe
 import com.ribin.lumenplay.ui.theme.LumenColors
 import kotlinx.coroutines.Dispatchers

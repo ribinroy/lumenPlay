@@ -2,7 +2,6 @@ package com.ribin.lumenplay.core.playback
 
 import com.ribin.lumenplay.core.ClientIdentity
 import com.ribin.lumenplay.core.model.MediaItem
-import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.PlexSession
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.net.Http
