@@ -28,7 +28,7 @@ import { Focus, showFocused } from "../ui/focus";
 import { holdOk } from "../ui/hold";
 import { scrolledBy } from "../ui/pointer";
 import { contentWidth, horizontal, wheelMove } from "../ui/wheel";
-import { card, runtime, timeLeft, watchedBadge, watchedKinds } from "./home";
+import { card, runtime, watchedBadge, watchedKinds } from "./home";
 import { cardLook, spoilerArt, summaryHidden } from "../prefs";
 import { inLibrary, NOT_IN_LIBRARY } from "../library";
 import { playerScreen, START_AUTO } from "./player";
@@ -220,7 +220,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     if (!target) { row.appendChild(h("div", { class: "det-skel-btn" })); addFavorite(row); addMore(row); return row; }
     const resumable = (target.positionMs ?? 0) > 0 && !target.played;
     const label = resumable ? "Resume" : item.type === "show" && target.type === "episode" ? `Play ${episodeCode(target)}`.trim() : "Play";
-    const primary = button(label, PLAY_ICON, resumable ? timeLeft(target) : null, "play");
+    const primary = button(label, PLAY_ICON, null, "play"); // a fixed label: the time left sits by the progress bar
     handlers.set(primary, () => play(target, resumable ? target.positionMs ?? 0 : 0));
     row.appendChild(primary);
     if (resumable) {

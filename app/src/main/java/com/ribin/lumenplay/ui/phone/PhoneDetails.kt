@@ -282,7 +282,6 @@ private fun Actions(
         PillBtn(
             label, primary = true,
             leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(ButtonIcon.PLAY, LumenColors.OnLight) } },
-            trailing = if (resumable) ({ Txt("· ${Format.timeLeft(target) ?: ""}", PT.Button.copy(color = Color(0x990A0E16), fontWeight = FontWeight.SemiBold)) }) else null,
         ) { onPlay(target, if (resumable) target.resumePositionMs else 0L) }
         if (resumable) {
             PillBtn("From start", leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(ButtonIcon.RESTART, LumenTokens.Colors.Button) } }) { onPlay(target, 0L) }
