@@ -88,6 +88,28 @@ gh attestation verify lumenplay-0.5.4-lg-webos.ipk -R ribinroy/lumenPlay
 It prints the workflow (`.github/workflows/release.yml`) and the tag it ran on; any other file
 fails. The attestations are also listed under the repo's **Actions → Attestations**.
 
+## Dependency checksums (Gradle)
+
+Gradle verifies every dependency's sha256 against
+[`gradle/verification-metadata.xml`](gradle/verification-metadata.xml), so a changed or new
+dependency fails the build until its checksums are added. Dependabot doesn't update that file:
+a Gradle Dependabot PR fails CI until someone refreshes it on the PR branch, locally:
+
+```bash
+scripts/refresh-verification.sh <pr-number|branch>            # refresh + cross-check, no commit
+scripts/refresh-verification.sh <pr-number|branch> --commit --push
+```
+
+It checks out the branch, runs `./gradlew --refresh-dependencies --write-verification-metadata
+sha256 help :core:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+:app:assembleRelease` (the tasks CI and the release run; existing entries stay), adds the linux /
+windows aapt2 jars for a new AGP version (Gradle only fetches the one for the OS it runs on;
+sha1 cross-checked with Google Maven), then downloads every **new** entry's artifact straight from
+Google Maven / Maven Central / the Plugin Portal and prints a table: its sha256 against the entry,
+its sha1 against the repository's published `.sha1`. Any mismatch stops it. `--commit` commits the
+file, `--push` (needs `--commit`) pushes the branch. There is deliberately no CI job doing this:
+it would run new, unverified dependencies with write access to the repo.
+
 ## Keystore
 
 `app/keystore/lumenplay-release.jks` + the untracked `app/keystore/signing.properties`
