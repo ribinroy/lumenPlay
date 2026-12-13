@@ -12,7 +12,7 @@
 import { serverMarksVisible } from "./serverMarks";
 import { failed, HOME_CALL_TIMEOUT_MS, offlineKinds, onlineItems, reachable } from "./serverOffline";
 import { JellyfinApi, type NextUpOptions } from "./api/jellyfin";
-import type { PlexApi } from "./api/plex";
+import { plexTypeFilter, type PlexApi } from "./api/plex";
 import type { App } from "./app";
 import type { Library } from "./browse";
 import { demoSources } from "./demoHome";
@@ -316,12 +316,12 @@ function plexSource(api: PlexApi): HomeSource {
       return { cw, next };
     },
     recentlyAdded: () => api.recentlyAdded(40),
-    libraryItems: (lib, sort, limit) => api.libraryItems(lib.id, 0, limit, sort === "added" ? "addedAt:desc" : "originallyAvailableAt:desc").then((p) => p.items),
+    libraryItems: (lib, sort, limit) => api.libraryItems(lib.id, 0, limit, sort === "added" ? "addedAt:desc" : "originallyAvailableAt:desc", plexTypeFilter(lib.type)).then((p) => p.items),
     genres: (lib) => api.genres(lib.id),
     async genreItems(lib, genre, limit) {
       const keys = await api.genreMap(lib.id);
       const k = Object.keys(keys).filter((t) => t.toLowerCase() === genre.toLowerCase())[0];
-      return k ? (await api.libraryItems(lib.id, 0, limit, "addedAt:desc", { genre: keys[k] })).items : [];
+      return k ? (await api.libraryItems(lib.id, 0, limit, "addedAt:desc", { ...plexTypeFilter(lib.type), genre: keys[k] })).items : [];
     },
     async collections(libs) {
       const res = await Promise.all(libs.filter((l) => l.type !== "other").map((l) => api.collections(l.id).then((x) => x, () => null)));

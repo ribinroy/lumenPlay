@@ -143,9 +143,9 @@ class LibraryPager(
         }
         c.errors = 0
         c.buffer.addAll(page.items)
-        c.next += page.items.size
+        c.next += page.scanned
         c.total = page.total
-        if (page.items.isEmpty() || c.next >= page.total) c.done = true
+        if (page.scanned <= 0 || c.next >= page.total) c.done = true
     }
 
     /**
