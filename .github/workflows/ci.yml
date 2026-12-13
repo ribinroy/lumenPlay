@@ -6,6 +6,10 @@ name: CI
 #               and a debug build of the Android app (no secrets needed)
 #   * web     — the TV / browser web app (tv/web): unit tests, type check, and both builds
 #               (TV: LG webOS / Samsung Tizen; browser: GitHub Pages / Docker)
+#   * changes — decides which of the two a change needs (see the job). A job a change doesn't
+#               touch is skipped by its `if:`, and a skipped required check counts as passed.
+#               No `paths:` filter on the workflow: a run that never starts leaves the
+#               required checks pending forever.
 #
 # Every action is pinned to a full commit SHA (tag in the trailing comment).
 
@@ -27,8 +31,72 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    outputs:
+      android: ${{ steps.detect.outputs.android }}
+      web: ${{ steps.detect.outputs.web }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Files changed since the PR's base / the previous main, sorted into what each job reads.
+      # Fails open: no base (workflow_dispatch, a new branch's all-zeros `before`) or a diff that
+      # fails (e.g. a force-push's old commit is gone) runs both. A path in none of the lists
+      # below runs both too. Web tests read a few files outside tv/: spec/, design/ (tokens),
+      # README.md (Docker help) and two Android files (parity) — keep this list in step with them.
+      - name: Detect
+        id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          android=true; web=true
+          case "$EVENT_NAME" in
+            pull_request) base="${PR_BASE:-}" ;;
+            push) base="${PUSH_BEFORE:-}" ;;
+            *) base="" ;;
+          esac
+          if [ -z "$base" ] || [ -z "${base//0/}" ]; then
+            echo "No base to diff against ($EVENT_NAME): running both"
+          elif ! files=$(git diff --name-only "$base" HEAD); then
+            echo "git diff $base HEAD failed: running both"
+          else
+            android=false; web=false
+            while IFS= read -r f; do
+              [ -n "$f" ] || continue
+              case "$f" in
+                .github/workflows/ci.yml | spec/* | \
+                app/src/main/java/com/ribin/lumenplay/ui/components/TitleBackdrop.kt | \
+                app/src/main/java/com/ribin/lumenplay/ui/theme/LumenTokens.kt)
+                  android=true; web=true; why="both" ;;
+                app/* | core/* | player/* | gradle/* | *.gradle.kts | gradle.properties | \
+                gradlew | gradlew.bat | version.properties)
+                  android=true; why="android" ;;
+                tv/* | design/* | README.md)
+                  web=true; why="web" ;;
+                docs/* | mock/* | scripts/* | *.md | LICENSE | .github/* | .gitignore | .dockerignore)
+                  why="neither" ;;
+                *)
+                  android=true; web=true; why="both (unknown path)" ;;
+              esac
+              echo "$f -> $why"
+            done <<< "$files"
+          fi
+          echo "android=$android web=$web"
+          echo "android=$android" >> "$GITHUB_OUTPUT"
+          echo "web=$web" >> "$GITHUB_OUTPUT"
+
   android:
     name: Android tests
+    needs: changes
+    # Also runs when `changes` itself failed (fail open); not after a cancel.
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.android == 'true') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -53,6 +121,8 @@ jobs:
 
   web:
     name: Web tests
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.web == 'true') }}
     runs-on: ubuntu-latest
     defaults:
       run:
