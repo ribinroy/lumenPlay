@@ -15,7 +15,7 @@ import com.ribin.lumenplay.data.AppGraph
  * names. Release builds compile [BuildConfig.DEMO_MODE] = false, so none of this can start.
  *
  *     adb shell am start -S -n com.ribin.lumenplay/.MainActivity --ez demo true \
- *         [--ei demo_skeleton_s 20] [--ei demo_screensaver_s 15]
+ *         [--ei demo_skeleton_s 20] [--ei demo_screensaver_s 15] [--es demo_signed_out jellyfin]
  *
  * Swaps in two fictional servers ([DemoCatalog]) with on-device generated artwork
  * ([DemoArt]) for the life of the process. Everything is in memory: the stored sign-ins,
@@ -24,7 +24,8 @@ import com.ribin.lumenplay.data.AppGraph
  * [DemoMatchService]). Leave with `am force-stop com.ribin.lumenplay`.
  *
  * Extras: `demo_skeleton_s` holds the first Home load that long (skeleton loaders);
- * `demo_screensaver_s` starts the screensaver after that many idle seconds.
+ * `demo_screensaver_s` starts the screensaver after that many idle seconds; `demo_signed_out`
+ * (plex / jellyfin) shows that server signed out (Home's banner, the header mark, Settings).
  */
 object DemoMode {
     @Volatile var active = false
@@ -49,6 +50,11 @@ object DemoMode {
         graph.homeRowsStore.useInMemory(HomeRowsConfig())
         graph.resume.useInMemory()
         graph.homeCache.enabled = false
+        // `--es demo_signed_out jellyfin` (or plex): that demo server refuses its sign-in (banner, marks, Settings)
+        when (intent.getStringExtra("demo_signed_out")?.lowercase()) {
+            "plex" -> graph.serverHealth.auth.force(setOf(DemoCatalog.plexServer.key))
+            "jellyfin" -> graph.serverHealth.auth.force(setOf(DemoCatalog.jellyfinServer.key))
+        }
         graph.snapshot.value = null
         if (BuildConfig.DEV_LOGS) Log.i("LumenDemo", "demo mode on")
     }

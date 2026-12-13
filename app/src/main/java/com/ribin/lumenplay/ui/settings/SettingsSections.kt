@@ -431,6 +431,7 @@ suspend fun diagnostics(ctx: Context, vm: SettingsViewModel): List<Pair<String, 
 }
 
 private fun healthText(h: ServerHealth?) = when {
+    h?.signedOut == true -> "signed out"
     h == null || h.checking -> "checking…"
     h.reachable -> "reachable" + (h.libraries?.let { " · $it libraries" } ?: "")
     else -> "not reachable"

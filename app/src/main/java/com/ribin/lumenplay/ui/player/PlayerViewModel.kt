@@ -18,6 +18,8 @@ import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.ServerSession
+import com.ribin.lumenplay.core.net.HttpStatusException
+import com.ribin.lumenplay.ui.components.SignedOutText
 import com.ribin.lumenplay.core.playback.AudioTrack
 import com.ribin.lumenplay.core.playback.DeviceCaps
 import com.ribin.lumenplay.core.playback.ReportState
@@ -186,7 +188,10 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         playback.cancelOpen() // (an open of the previous title must not finish after this one)
         cancelPrepared()
         _ui.update { it.copy(phase = PlayerPhase.LOADING, buffering = true, error = null, upNext = null, skip = null, firstFrame = false) }
-        val fromServer = r.load(s, id).getOrElse { return fail("Couldn't load this title from ${s.server.name}.") }
+        val fromServer = r.load(s, id).getOrElse { e ->
+            // a 401: the server refuses our sign-in (core ServerAuthState) — say how to fix it
+            return fail(if ((e as? HttpStatusException)?.code == 401) SignedOutText.play(s.server.name) else "Couldn't load this title from ${s.server.name}.")
+        }
         val res = resolver.resolve(s, id, fromServer, settings, caps) ?: return fail("This title has no playable file.")
         val duration = applyResolved(s, r, res)
         val m = res.loaded.item
@@ -611,8 +616,10 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
      * This server's copy can't play: if the same title is on another server, switch to it at
      * the same position (with a clear notice); otherwise show the error.
      */
-    private fun fail(message: String) {
+    private fun fail(failure: String) {
         val s = session
+        // a signed-out server (it refuses our sign-in): the same words as Home / Details, whatever failed
+        val message = if (s != null && graph.serverHealth.auth.isSignedOut(s.server)) SignedOutText.play(s.server.name) else failure
         if (s == null || repo == null || trailer || fallbackJob?.isActive == true) return showError(message)
         triedServers += Routes.serverKey(s.server)
         val pos = ServerFallback.startAt(mediaPositionMs(), resume.everPlayed, loadingPos)

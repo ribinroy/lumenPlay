@@ -2,6 +2,7 @@ package com.ribin.lumenplay.ui.phone
 
 import com.ribin.lumenplay.core.library.ServerMarks
 import com.ribin.lumenplay.ui.components.LocalOfflineServers
+import com.ribin.lumenplay.ui.components.LocalSignedOutServers
 import com.ribin.lumenplay.ui.components.LocalServerMarks
 import com.ribin.lumenplay.ui.components.rememberFavoritesUi
 import com.ribin.lumenplay.ui.components.LocalFavorites
@@ -118,14 +119,21 @@ fun PhoneRoot(graph: AppGraph) {
     }
 
     // per-title server marks only with 2+ servers connected (one: every title is evidently from it);
-    // an offline server doesn't count (its titles are gone from every listing)
+    // an offline or signed-out server doesn't count (its titles are gone from every listing)
     val offlineServers by graph.serverHealth.offline.collectAsState()
+    val unavailable by graph.serverHealth.unavailable.collectAsState()
+    val signedOutKeys by graph.serverHealth.signedOut.collectAsState()
     val serverMarks = ServerMarks.visible(
-        servers?.configs?.filter { it.toSession().server.key !in offlineServers }?.map { it.kind }.orEmpty(),
+        servers?.configs?.filter { it.toSession().server.key !in unavailable }?.map { it.kind }.orEmpty(),
     )
+    // signed-out servers (they refuse our sign-in): header avatar mark + Home's "sign in again"
+    val signedOut = remember(servers, signedOutKeys) {
+        if (signedOutKeys.isEmpty()) emptyList() else servers?.sessions?.map { it.server }?.filter { it.key in signedOutKeys }.orEmpty()
+    }
     CompositionLocalProvider(
         LocalServerMarks provides serverMarks,
         LocalOfflineServers provides offlineServers,
+        LocalSignedOutServers provides signedOut,
         LocalArtwork provides resolver,
         LocalAppSettings provides settings,
         LocalVideoHost provides videoHost,
@@ -232,7 +240,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
             PhoneSignIn(onDone = { nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } } })
         }
         composable(Routes.HOME, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
-            PhoneHome(viewModel(), onOpen = openDetails, onPlay = play)
+            PhoneHome(viewModel(), onOpen = openDetails, onPlay = play, onOpenServers = { nav.navigate("psettings/${SettingsSection.SERVERS.id}") { launchSingleTop = true } })
         }
         listOf(Routes.MOVIES, Routes.SHOWS, Routes.FAVORITES).forEach { r ->
             composable(
