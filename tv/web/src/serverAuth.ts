@@ -14,7 +14,8 @@
  * request ([onServerAnswer]). Shared with Android: spec/cases/server-auth.json.
  */
 import { onServerAnswer } from "./http";
-import { serverKind, type ServerKind } from "./model";
+import { KIND_LABEL, serverKind, type ServerKind } from "./model";
+import type { ServerConfig } from "./store";
 import { setSignedOutKeys } from "./serverOffline";
 
 export type AuthSignal = "ok" | "unauthorized" | "decisive" | "ignore";
@@ -176,3 +177,11 @@ export function signedOutTitle(names: readonly string[]): string { return `${nam
 
 /** Player / Details Play on a signed-out server: "Media Room: sign in again in Settings → Servers." */
 export function signedOutMessage(name: string): string { return `${name}: sign in again in Settings → Servers.`; }
+
+/**
+ * The signed-out servers among [configs] (kinds in [out]), named for Home's banner: the server's
+ * name, else its kind ("Jellyfin"). Pure.
+ */
+export function signedOutServers(configs: readonly ServerConfig[], out: readonly ServerKind[]): Array<{ kind: ServerKind; name: string }> {
+  return configs.filter((c) => out.indexOf(c.kind) >= 0).map((c) => ({ kind: c.kind, name: c.serverName || KIND_LABEL[c.kind] }));
+}

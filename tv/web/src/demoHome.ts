@@ -13,6 +13,7 @@ import { demoFavorites, demoLibrary, demoWatched } from "./demo";
 import { demoTitles } from "./demoArt";
 import { demoGenres, demoLibraries } from "./demoBrowse";
 import type { HomeSource } from "./homeLoad";
+import { BUILT_IN, type RowSetting } from "./homeRows";
 import { sameTitle, WATCHLIST_SERVER, type WatchlistEntry } from "./library";
 import type { MediaItem } from "./model";
 
@@ -115,4 +116,28 @@ function watchlistEntry([slug, name, year, show]: [string, string?, number?, boo
       genres: ["Drama"], poster: `demo:poster/${slug}`, backdrop: `demo:backdrop/${slug}`, providerIds: { imdb: `tt8${String(i + 100).padStart(6, "0")}` } };
   const id = `wl-${slug}`;
   return { item: { ...base, key: `plex:${WATCHLIST_SERVER}:${id}`, kind: "plex", serverId: WATCHLIST_SERVER, serverName: "Plex Watchlist", id, addedAt: undefined, positionMs: undefined, played: undefined }, guid: `plex://${show ? "show" : "movie"}/${slug}` };
+}
+
+/** `?demo&rows=continue,collections,genre:Drama`: preview a Home row set (demo only; nothing is stored). */
+export function demoRowsParam(): RowSetting[] | null {
+  const m = /[?&]rows=([^&]+)/.exec(location.search);
+  if (!m) return null;
+  const keys = decodeURIComponent(m[1]).split(",").filter(Boolean);
+  // the built-in rows not listed are off
+  return keys.map((key) => ({ key, enabled: true })).concat(BUILT_IN.filter((k) => keys.indexOf(k) < 0).map((key) => ({ key, enabled: false })));
+}
+
+/** Demo art draws Manrope into canvases: wait for the faces first. */
+export function demoReady(): Promise<void> {
+  const fonts = (document as Document & { fonts?: { load(f: string): Promise<unknown> } }).fonts;
+  if (!fonts) return Promise.resolve();
+  return Promise.all([fonts.load("800 20px Manrope"), fonts.load("600 20px Manrope")]).then(() => undefined, () => undefined);
+}
+
+/** The demo servers' sign-ins as the header shows them (user "Alex"). */
+export function demoUsers() {
+  return [
+    { kind: "plex" as const, baseUrl: "", token: "", machineId: "", serverName: "Home Server", userName: "Alex" },
+    { kind: "jellyfin" as const, baseUrl: "", token: "", userId: "", serverId: "", serverName: "Media Room", userName: "Alex" },
+  ];
 }

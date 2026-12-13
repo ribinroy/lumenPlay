@@ -5,9 +5,9 @@ import { onlineRows } from "../src/homeLoad";
 import type { Row } from "../src/library";
 import type { MediaItem } from "../src/model";
 import { noServerMessage } from "../src/playback";
-import { forceSignedOut, isSignedOut, resetAuth, setAuthServers, signedOutMessage, signedOutTitle } from "../src/serverAuth";
+import { forceSignedOut, isSignedOut, resetAuth, setAuthServers, signedOutMessage, signedOutServers, signedOutTitle } from "../src/serverAuth";
 import { isOffline, isUnreachable, offlineKinds, resetOffline } from "../src/serverOffline";
-import { homeScreen, signedOutServers } from "../src/screens/home";
+import { homeScreen } from "../src/screens/home";
 
 const JF = "http://192.168.0.20:8096";
 const PLEX = "http://192.168.0.21:32400";

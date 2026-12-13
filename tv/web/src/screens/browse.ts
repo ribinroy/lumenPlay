@@ -36,7 +36,10 @@ import { scrolledBy, webPointer } from "../ui/pointer";
 import { horizontal, wheelMove } from "../ui/wheel";
 import { optionSheet, type OptionSheet } from "../ui/optionSheet";
 import { detailsScreen } from "./details";
-import { card, cardArt, cardScale, demoReady, demoUsers, detailsContent, dominantColor } from "./home";
+import { demoReady, demoUsers } from "../demoHome";
+import { dominantColor } from "./ambientColor";
+import { card, cardArt, cardScale } from "./cards";
+import { detailsContent } from "./heroDetails";
 import { playItem } from "./playItem";
 import { openTab } from "./tabs";
 import { onLibraryChanged, onServersChanged } from "../libraryEvents";
@@ -783,4 +786,4 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
 }
 
 /** Watched tick / unwatched count (moved to home.ts: card() adds it, per Display → Watched badges). */
-export { watchedBadge } from "./home";
+export { watchedBadge } from "./cards";

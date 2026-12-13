@@ -23,7 +23,7 @@
  */
 import type { App, Screen } from "./app";
 import { demoLibrary } from "./demo";
-import { cardScale } from "./screens/home";
+import { cardScale } from "./screens/cards";
 import { collectionScreen } from "./screens/collection";
 import { personScreen } from "./screens/person";
 import { detailsScreen } from "./screens/details";

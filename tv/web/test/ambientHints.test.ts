@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { blurHashPixels, colorsPixels, ultraBlurList } from "../src/ambientHints";
 import { parseItem } from "../src/api/jellyfin";
 import { parseMetadata } from "../src/api/plex";
-import { pickColor } from "../src/screens/home";
+import { pickColor } from "../src/screens/ambientColor";
 
 const B83 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz#$%*+,-.:;=?@[]^_{|}~";
 const e83 = (v: number, n: number) => { let s = ""; for (let i = n - 1; i >= 0; i--) s += B83[Math.floor(v / Math.pow(83, i)) % 83]; return s; };

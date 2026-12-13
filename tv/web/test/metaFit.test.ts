@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fitHeroParts, hideLineEndDots, metaFit } from "../src/ui/metaFit";
-import { detailsContent } from "../src/screens/home";
+import { detailsContent } from "../src/screens/heroDetails";
 import type { MediaItem } from "../src/model";
 
 // Android MetaFitTest's cases: 2025 · 2h 52m · Adventure (soft) · PG-13 · ★ 7.4
