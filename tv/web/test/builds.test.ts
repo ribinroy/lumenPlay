@@ -36,10 +36,11 @@ describe("builds", () => {
     expect(html).toContain('src="./app.js"');
     expect(b.files).toContain("favicon.svg");
     expect(b.read("app.js")).toContain("pushState"); // URLs + browser Back (src/router.ts)
+    expect(b.read("style.css")).toContain(".eg-grid"); // the player's episode grid (playerEpisodeGrid.ts)
   }, 60_000);
 
   it("TV build: one classic script, no hls.js, no browser-only CSS", () => {
-    const b = build({});
+    const b = build({ VITEST: "" }); // as released: no test-only paths (BROWSER_OR_TEST)
     expect(b.files.filter((f) => f.endsWith(".js"))).toEqual(["app.js"]);
     expect(b.read("app.js")).not.toContain("hlsManifestParsed");
     expect(b.read("index.html")).toContain('<script defer src="./app.js">');
@@ -47,5 +48,9 @@ describe("builds", () => {
     expect(b.files).not.toContain("favicon.svg");
     expect(b.read("app.js")).not.toContain("pushState"); // the remote's Back alone drives the screens
     expect(b.read("app.js")).not.toContain("popstate");
+    // the remote-driven episode carousel stays: no browser episode grid, its code or its CSS
+    expect(b.read("app.js")).not.toContain("eg-scroll");
+    expect(b.read("style.css")).not.toContain("egrid");
+    expect(b.read("style.css")).toContain(".es-track");
   }, 60_000);
 });

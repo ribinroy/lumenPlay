@@ -1,0 +1,69 @@
+/*
+ * Browser build only (imported by styles/browser.css, stubbed out of the TV builds): the player's
+ * episode shelf as a vertically scrolling grid (src/screens/playerEpisodeGrid.ts). The TV builds
+ * keep the carousel (styles/shelf.css). Open (`.player.eg.shelf-on`): the control panel rises
+ * 520 px and the grid's glass continues it to the bottom of the stage; inside, each season's
+ * heading (Home's row-head look) over its cards, 5 to a row (mobile: as many as fit, ≤ 5; JS sets
+ * --eg-cols). Cards, focus rim and zoom are Home's (.pcard). Motion: transform / opacity.
+ */
+.player.eg.shelf-on.osd-on .osd-bottom { transform: translateY(-520px); }
+.player.eg.shelf-on .osd-bottom { transition: transform .3s var(--ease-out); }
+.egrid { position: absolute; left: 48px; top: 540px; width: 1824px; height: 540px; opacity: 0; pointer-events: none; transform: translateY(540px);
+  transition: transform .3s var(--ease-out), opacity .2s linear; --eg-cols: 5; }
+.player.shelf-on .egrid { opacity: 1; transform: none; }
+.pointer-on .player.shelf-on.osd-on .egrid, .player.shelf-on.osd-on .egrid { pointer-events: auto; }
+/* the control panel's glass itself runs on down behind the grid (one sheet, no seam); it shrinks
+   back only once it has slid away */
+.player.eg .osd-panel { transition: height 0s linear .3s; }
+.player.eg.shelf-on .osd-panel { height: 820px; transition: none; }
+.eg-glass { display: none; }
+.eg-grip { display: none; }
+.eg-scroll { position: absolute; left: 0; top: 0; right: 0; bottom: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 28px, #000 calc(100% - 20px), transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0, #000 28px, #000 calc(100% - 20px), transparent 100%); }
+.eg-scroll::-webkit-scrollbar { display: none; }
+.eg-list { padding: 20px 48px 48px; }
+.eg-season + .eg-season { margin-top: 20px; }
+/* the season's heading: Home's row title; the season holding the focus reads white */
+.eg-head { margin: 0; height: 52px; padding-top: 6px; font-size: 25px; font-weight: 700; letter-spacing: .4px; line-height: 40px; color: rgba(var(--c-text2-rgb), .5); transition: color var(--d-dim) linear; }
+.eg-season.active .eg-head { color: #fff; }
+.eg-grid { display: grid; grid-template-columns: repeat(var(--eg-cols), minmax(0, 1fr)); grid-gap: 24px; gap: 24px; }
+.eg-cell { min-width: 0; }
+.eg-cell .pcard { width: 100% !important; height: auto !important; aspect-ratio: 16 / 9; cursor: pointer; }
+/* the playing episode: its tag, and an accent rim while focus is elsewhere */
+.eg-cell .es-playing { z-index: 1; }
+.eg-now .pcard:not(.focused)::after { opacity: 1; border-color: var(--accent); }
+.eg-skel { width: 100%; aspect-ratio: 16 / 9; border-radius: var(--r-card); background: rgba(255, 255, 255, .06); }
+.eg-msg { position: absolute; left: 96px; top: 120px; font-size: 24px; font-weight: 600; color: var(--muted); }
+.eg-msg:empty { display: none; }
+/* the Skip pill / Up Next card step aside; bottom subtitles clear the raised panel */
+.player.eg.shelf-on.osd-on .sub-cues { transform: translateY(-716px); }
+.player.eg.sub-raised.shelf-on.osd-on .sub-cues { transform: translateY(-584px); }
+
+
+/* ── mobile mode: a bottom sheet over the controls (portrait: under the picture; landscape: under the title) ── */
+html.m .player.eg.shelf-on.osd-on .osd-bottom { transform: none; }
+html.m .player.eg.shelf-on .osd-chips, html.m .player.eg.shelf-on .osd-transport, html.m .player.eg.shelf-on .scrub,
+html.m .player.eg.shelf-on .osd-times, html.m .player.eg.shelf-on .osd-right { opacity: 0; pointer-events: none; }
+html.m .egrid { left: 0; width: 100%; top: min(calc(50% + 28.125vw + 8px), calc(100% - 340px)); height: auto; bottom: 0; transform: translateY(100%); }
+html.m.m-landscape .egrid { top: calc(var(--m-top) + 8px); }
+html.m .player.eg.shelf-on .egrid { transform: none; }
+html.m .eg-glass { display: block; position: absolute; left: 0; right: 0; bottom: 0; top: 0; border-radius: 18px 18px 0 0; background: rgba(6, 8, 13, .9); box-shadow: inset 0 1px 0 rgba(var(--c-text-rgb), .14); }
+html.m .eg-grip { display: block; position: absolute; left: 50%; top: 7px; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: rgba(var(--c-text-rgb), .28); }
+html.m .eg-scroll { top: 14px; -webkit-overflow-scrolling: touch; -webkit-mask-image: none; mask-image: none; }
+html.m .eg-list { padding: 4px max(12px, var(--m-gutter)) calc(var(--m-safe-b) + 20px); }
+html.m .eg-season + .eg-season { margin-top: 8px; }
+html.m .eg-head { height: 34px; padding-top: 4px; font-size: 15px; line-height: 26px; letter-spacing: .2px; }
+html.m .eg-grid { grid-gap: 12px 10px; gap: 12px 10px; }
+html.m .eg-cell .pc-text b { font-size: 13px; }
+html.m .eg-cell .pc-text span { font-size: 11px; margin-top: 1px; }
+html.m .eg-cell .pc-text { left: 9px; right: 9px; bottom: 8px; }
+html.m .eg-cell .pc-new { left: 6px; top: 6px; height: 18px; padding: 0 6px; font-size: 9px; }
+html.m .eg-cell .pc-watched, html.m .eg-cell .pc-count { left: 6px; top: 6px; }
+html.m:not(.m-kbd) .eg-cell .pcard.focused { transform: none; }
+html.m:not(.m-kbd) .eg-cell .pcard.focused::after { opacity: 0; }
+html.m:not(.m-kbd) .eg-now .pcard.focused::after { opacity: 1; border-color: var(--accent); }
+html.m .eg-cell .pcard:active { transform: scale(.96); }
+html.m .eg-skel { border-radius: var(--m-radius); }
+html.m .eg-msg { left: var(--m-gutter); top: 40px; font-size: 14px; }
+html.m .player.eg.shelf-on.osd-on .sub-cues { opacity: 0; }

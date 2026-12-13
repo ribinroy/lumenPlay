@@ -35,6 +35,7 @@ import { PlaybackSession } from "../playback";
 import { METHOD_LABEL, playerOsd, playerStatus, resolutionLabel } from "./playerOsd";
 import { playerPanels, type SleepOption } from "./playerPanels";
 import { episodeShelf } from "./playerShelf";
+import { episodeGrid, episodeGridWanted } from "./playerEpisodeGrid";
 import { playerSubtitles } from "./playerSubtitles";
 import { demoShowEpisodes } from "../demo";
 
@@ -736,8 +737,9 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     serverDownload: subs.serverDownload,
   });
 
-  // episodes: Down from the controls opens the shelf (playerShelf.ts); movies have none
-  const shelf = episodeShelf({
+  // episodes: Down from the controls opens the shelf (playerShelf.ts; the browser build: a
+  // vertically scrolling grid, playerEpisodeGrid.ts); movies have none
+  const shelf = (BROWSER_OR_TEST && episodeGridWanted() ? episodeGrid : episodeShelf)({
     item, osd,
     load() {
       if (app.demo) return Promise.resolve(demoShowEpisodes(item));
@@ -950,5 +952,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     },
   };
   if (BROWSER_OR_TEST) { screen.route = playRoute(item) ?? undefined; screen.tabName = itemTabName(item); }
+  // browser: the wheel / trackpad opens the episode grid from the controls and scrolls it
+  if (BROWSER_OR_TEST && shelf && shelf.wheel) screen.wheel = (_dx, dy, t) => !panels.isOpen() && shelf.wheel!(dy, t);
   return screen;
 }
