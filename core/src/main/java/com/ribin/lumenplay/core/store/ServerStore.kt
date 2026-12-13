@@ -1,5 +1,8 @@
 package com.ribin.lumenplay.core.store
 
+import kotlinx.coroutines.flow.onStart
+import java.util.concurrent.atomic.AtomicBoolean
+import com.ribin.lumenplay.core.security.LegacySecrets
 import android.content.Context
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
@@ -308,6 +311,9 @@ class ServerStore(context: Context) {
     private val appContext = context.applicationContext
     private val store get() = appContext.serverDataStore
 
+    /** Set once plaintext tokens from old builds were re-saved encrypted ([LegacySecrets]). */
+    private val legacySealed = AtomicBoolean(false)
+
     /** In-memory servers replacing the stored ones (debug demo mode); never persisted. */
     private val memory = MutableStateFlow<StoredServers?>(null)
 
@@ -331,7 +337,9 @@ class ServerStore(context: Context) {
      * Decrypted off the main thread.
      */
     val signedInOwner: Flow<StoredServers> = combine(
-        store.data.map { ServerPrefs.decode(it, SecretBox::decrypt) }.flowOn(Dispatchers.IO),
+        store.data
+            .onStart { LegacySecrets.sealOnce(legacySealed, store) { ServerPrefs.tokenKeys } }
+            .map { ServerPrefs.decode(it, SecretBox::decrypt) }.flowOn(Dispatchers.IO),
         memory,
     ) { disk, mem -> mem ?: disk }
         .distinctUntilChanged()
@@ -434,6 +442,9 @@ internal object ServerPrefs {
         /** "Use favorites" off (absent = on); cleared with the sign-in. */
         val favoritesOff: Preferences.Key<Boolean> = booleanPreferencesKey("${hidden.name.removeSuffix("_hidden")}_favorites_off")
 
+        /** Where the Keystore-encrypted token lives. */
+        abstract val tokenKey: Preferences.Key<String>
+
         abstract fun write(p: MutablePreferences, c: ServerConfig, encryptedToken: String)
         abstract fun read(p: Preferences, decrypt: (String) -> String): ServerConfig?
     }
@@ -452,6 +463,8 @@ internal object ServerPrefs {
         ServerKind.PLEX, PLEX_HIDDEN,
         listOf(PLEX_URL, PLEX_TOKEN, PLEX_MACHINE_ID, PLEX_NAME, PLEX_USER_NAME, PLEX_USER_AVATAR, PLEX_CAN_WRITE),
     ) {
+        override val tokenKey get() = PLEX_TOKEN
+
         override fun write(p: MutablePreferences, c: ServerConfig, encryptedToken: String) {
             val config = c as PlexConfig
             p[PLEX_URL] = config.baseUrl.trimUrl()
@@ -498,6 +511,7 @@ internal object ServerPrefs {
         val serverId = stringPreferencesKey("${prefix}_server_id")
         val serverName = stringPreferencesKey("${prefix}_server_name")
         val avatarTag = stringPreferencesKey("${prefix}_user_avatar_tag")
+        override val tokenKey get() = token
 
         override fun write(p: MutablePreferences, c: ServerConfig, encryptedToken: String) {
             val config = c as JellyfinApiConfig
@@ -534,6 +548,9 @@ internal object ServerPrefs {
     )
 
     private fun codec(kind: ServerKind): Codec = CODECS.first { it.kind == kind }
+
+    /** Every kind's token key (re-sealing legacy plaintext tokens). */
+    val tokenKeys: List<Preferences.Key<String>> get() = CODECS.map { it.tokenKey }
 
     fun hiddenKey(kind: ServerKind): Preferences.Key<Boolean> = codec(kind).hidden
 

@@ -1,5 +1,8 @@
 package com.ribin.lumenplay.core.store
 
+import kotlinx.coroutines.flow.onStart
+import java.util.concurrent.atomic.AtomicBoolean
+import com.ribin.lumenplay.core.security.LegacySecrets
 import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -24,9 +27,12 @@ import kotlinx.serialization.json.put
 class SubtitleAccountStore(context: Context) {
     private val appContext = context.applicationContext
     private val store get() = appContext.subtitleAccountDataStore
+    private val legacySealed = AtomicBoolean(false)
 
     val account: Flow<OpenSubtitlesAccount> =
-        store.data.map { decode(it[ACCOUNT]?.let(SecretBox::decrypt)) }.flowOn(Dispatchers.IO)
+        store.data
+            .onStart { LegacySecrets.sealOnce(legacySealed, store) { listOf(ACCOUNT) } }
+            .map { decode(it[ACCOUNT]?.let(SecretBox::decrypt)) }.flowOn(Dispatchers.IO)
 
     suspend fun read(): OpenSubtitlesAccount = account.first()
 

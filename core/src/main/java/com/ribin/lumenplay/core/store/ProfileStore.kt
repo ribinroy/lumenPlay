@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.core.store
 
+import java.util.concurrent.atomic.AtomicBoolean
+import com.ribin.lumenplay.core.security.LegacySecrets
 import android.content.Context
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
@@ -62,7 +64,9 @@ class ProfileStore(context: Context) {
 
     suspend fun saveProfiles(profiles: List<Profile>) { store.edit { it[PROFILES] = ProfileJson.encode(profiles) } }
 
+    /** Keystore work (decrypt, and sealing old plaintext once) runs on [Dispatchers.IO]. */
     suspend fun secrets(profileId: String): ProfileSecrets? = withContext(Dispatchers.IO) {
+        LegacySecrets.sealOnce(legacySealed, store, ::secretKeys)
         store.data.first()[secretKey(profileId)]?.let { ProfileSecrets.decode(SecretBox.decrypt(it)) }
     }
 
@@ -72,11 +76,18 @@ class ProfileStore(context: Context) {
     }
 
 
-    private fun secretKey(id: String): Preferences.Key<String> = stringPreferencesKey(ProfileScope.key("secret", id))
+    private fun secretKey(id: String): Preferences.Key<String> = stringPreferencesKey(ProfileScope.key(SECRET, id))
 
-    private companion object {
-        val ACTIVE = stringPreferencesKey("active_profile")
-        val PROFILES = stringPreferencesKey("profiles")
+    private val legacySealed = AtomicBoolean(false)
+
+    internal companion object {
+        /** Every profile's sign-ins key present in [p] ("secret", "secret@<id>"). */
+        fun secretKeys(p: Preferences): List<Preferences.Key<String>> =
+            p.asMap().keys.map { it.name }.filter { it == SECRET || it.startsWith("$SECRET@") }.map { stringPreferencesKey(it) }
+
+        private const val SECRET = "secret"
+        private val ACTIVE = stringPreferencesKey("active_profile")
+        private val PROFILES = stringPreferencesKey("profiles")
     }
 }
 
