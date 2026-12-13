@@ -188,7 +188,8 @@ internal object DemoCatalog {
     // ------------------------------------------------------------------ items
 
     private const val DAY = 86_400_000L
-    private val now = System.currentTimeMillis()
+    /** The catalogue's "now" (dates are relative to it; the spec export reads it). */
+    internal val now = System.currentTimeMillis()
 
     private fun server(kind: ServerKind) = if (kind == ServerKind.PLEX) plexServer else jellyfinServer
     private fun code(kind: ServerKind) = if (kind == ServerKind.PLEX) "p" else "j"

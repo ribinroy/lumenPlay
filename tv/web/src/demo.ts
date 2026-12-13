@@ -3,6 +3,8 @@
  * titles, servers ("Home Server" on Plex, "Media Room" on Jellyfin), resume points and rows —
  * with the same generated artwork (demoArt.ts), so web and Android demo screenshots compare
  * one to one. Image fields hold `demo:<kind>/<slug>` and are drawn on demand (see artUrl).
+ * Android's demo is the reference: its key facts are exported to spec/demo.json
+ * (app DemoSpecExportTest) and test/demoParity.test.ts holds this copy to them.
  */
 import { dedupe, type Row } from "./library";
 import { asWatched, chipsOf, type MediaInfo, type MediaItem, type Person, type ServerKind } from "./model";
@@ -118,7 +120,10 @@ const FAV_SEED: Record<"plex" | "jellyfin", string[]> = {
 };
 const FAV: Partial<Record<ServerKind, MediaItem[]>> = {};
 
-/** A demo server's favorites (movies + shows), newest first. */
+/**
+ * A demo server's favorites (movies + shows), newest added first as a Jellyfin server sends them
+ * (Android DemoSource.favourites: the same order).
+ */
 export function demoFavorites(kind: ServerKind): MediaItem[] {
   if (kind !== "plex" && kind !== "jellyfin") return [];
   let list = FAV[kind];
@@ -127,7 +132,7 @@ export function demoFavorites(kind: ServerKind): MediaItem[] {
     const all = d.movies.concat(d.shows);
     list = FAV[kind] = FAV_SEED[kind].map((slug) => all.filter((t) => t.poster === `demo:poster/${slug}`)[0]).filter((x): x is MediaItem => !!x);
   }
-  return list.map(demoWatched);
+  return list.slice().sort((a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0)).map(demoWatched);
 }
 
 /** `?demo&nofav`: no demo favorites (the empty Favorites grid). */
