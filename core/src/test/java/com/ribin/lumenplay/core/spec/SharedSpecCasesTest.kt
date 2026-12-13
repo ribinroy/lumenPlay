@@ -20,6 +20,7 @@ import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import com.ribin.lumenplay.core.jellyfin.JellyfinParser
 import com.ribin.lumenplay.core.library.HomeRowsBuilder
 import com.ribin.lumenplay.core.library.MergedTitle
+import com.ribin.lumenplay.core.library.ServerAuthState
 import com.ribin.lumenplay.core.library.ServerHealth
 import com.ribin.lumenplay.core.library.ServerMarks
 import com.ribin.lumenplay.core.library.SeasonTabs
@@ -497,6 +498,38 @@ class SharedSpecCasesTest {
         check(fail, "timeouts/homeCallMs", t["homeCallMs"], JsonPrimitive(ServerHealth.HOME_CALL_TIMEOUT_MS))
     }
 
+    @Test fun serverAuth() = topic("server-auth") { c, fail ->
+        c.list("classify").forEach { k ->
+            val kind = ServerKind.valueOf(k.s("kind")!!.uppercase())
+            val got = ServerAuthState.classify(kind, k.s("method")!!, k.s("path")!!, k.l("status")!!.toInt())
+            check(fail, "classify/${k.s("name")}", k["expect"], JsonPrimitive(got.name.lowercase()))
+        }
+        val key = "plex:p"
+        c.list("strikes").forEach { k ->
+            val a = ServerAuthState()
+            k.strings("events").forEach { e ->
+                when (e) {
+                    "401" -> a.observe(key, ServerAuthState.Signal.UNAUTHORIZED)
+                    "401-libraries" -> a.observe(key, ServerAuthState.Signal.DECISIVE)
+                    "ok" -> a.observe(key, ServerAuthState.Signal.OK)
+                    "other" -> a.observe(key, ServerAuthState.Signal.IGNORE)
+                    "signin" -> a.signedIn(key)
+                    else -> fail("strikes/${k.s("name")}: unknown event $e")
+                }
+            }
+            check(fail, "strikes/${k.s("name")}", k["expect"], JsonPrimitive(a.isSignedOut(key)))
+        }
+        val keys = { k: JsonObject, f: String -> k.strings(f).map { ServerHealth.key(SERVERS.getValue(it)) }.toSet() }
+        c.list("unavailable").forEach { k ->
+            val titles = k.a("titles").map { t -> items(t.jsonArray).let { v -> MergedTitle(v.first(), v) } }
+            val hidden = ServerHealth.unavailable(keys(k, "offline"), keys(k, "signedOut"))
+            check(fail, "unavailable/${k.s("name")}", k["expect"], groups(ServerHealth.onlineTitles(titles, hidden)))
+        }
+        val r = c.o("recheck")
+        check(fail, "recheck/everyMs", r["everyMs"], JsonPrimitive(ServerAuthState.RECHECK_EVERY_MS))
+        check(fail, "recheck/timeoutMs", r["timeoutMs"], JsonPrimitive(ServerAuthState.RECHECK_TIMEOUT_MS))
+    }
+
     @Test fun similar() = topic("similar") { c, fail ->
         c.list("build").forEach { k ->
             val got = SimilarTitles.build(items(k.a("versions")), perServer(k.a("perServer")), k.l("limit")?.toInt() ?: SimilarTitles.LIMIT)
@@ -814,7 +847,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "tap-seek", "theme-music", "weather", "subtitle-search")
+        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "server-auth", "sleep-timer", "tap-seek", "theme-music", "weather", "subtitle-search")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),
