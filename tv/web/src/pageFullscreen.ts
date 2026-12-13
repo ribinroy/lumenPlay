@@ -6,7 +6,8 @@
 interface FsDoc { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => void }
 interface FsEl { webkitRequestFullscreen?: () => void }
 
-function fsElement(): Element | null {
+/** The element in fullscreen (standard or `webkit` prefixed), or null. */
+export function fsElement(): Element | null {
   return document.fullscreenElement ?? (document as unknown as FsDoc).webkitFullscreenElement ?? null;
 }
 
@@ -16,16 +17,30 @@ export function pageFullscreenSupported(): boolean {
   return typeof root.requestFullscreen === "function" || typeof root.webkitRequestFullscreen === "function";
 }
 
+/**
+ * Ask for the page in fullscreen: the standard request's promise (not caught: callers react to a
+ * refusal), or undefined on the prefixed API. May throw synchronously (no gesture, not allowed).
+ */
+export function requestPageFullscreen(): Promise<void> | undefined {
+  const root = document.documentElement as HTMLElement & FsEl;
+  if (typeof root.requestFullscreen === "function") return root.requestFullscreen({ navigationUI: "hide" });
+  root.webkitRequestFullscreen?.();
+  return undefined;
+}
+
+/** Leave fullscreen, whichever API entered it (a refusal is ignored). */
+export function exitPageFullscreen(): void {
+  try {
+    if (document.fullscreenElement && typeof document.exitFullscreen === "function") void document.exitFullscreen().catch(() => undefined);
+    else if ((document as unknown as FsDoc).webkitFullscreenElement) (document as unknown as FsDoc).webkitExitFullscreen?.();
+  } catch { /* already left */ }
+}
+
 /** Enter fullscreen, or leave it (a key press / click is the user gesture browsers require). */
 export function togglePageFullscreen(): void {
-  const root = document.documentElement as HTMLElement & FsEl;
+  if (fsElement()) { exitPageFullscreen(); return; }
   try {
-    if (fsElement()) {
-      if (typeof document.exitFullscreen === "function" && document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
-      else (document as unknown as FsDoc).webkitExitFullscreen?.();
-    } else if (typeof root.requestFullscreen === "function") {
-      void root.requestFullscreen({ navigationUI: "hide" }).catch(() => undefined);
-    } else root.webkitRequestFullscreen?.();
+    void requestPageFullscreen()?.catch(() => undefined);
   } catch { /* refused: no gesture, or not allowed here */ }
 }
 
