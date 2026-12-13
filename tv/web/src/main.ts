@@ -19,6 +19,7 @@ import { BASE_STAGE_W, STAGE_H, setStageSize, stageHeightFor, stageWidthFor } fr
 import { installRouter } from "./router"; // browser build only (stubbed out of the TV builds)
 import { BROWSER_BUILD } from "./buildTarget";
 import { App } from "./app";
+import type { ServerKind } from "./model";
 import { actionOf, platform, playerKeyAction, registerMediaKeys, setDesktopKeys } from "./platform";
 import { homeScreen } from "./screens/home";
 import { openTab } from "./screens/tabs";
@@ -161,8 +162,8 @@ const params = new URLSearchParams(location.search);
 // screenshots: `?still` turns transitions off so a capture shows the settled state
 if (params.has("still")) document.documentElement.classList.add("still");
 app.reset(app.configured && params.get("screen") !== "welcome" ? homeScreen(app) : welcomeScreen(app));
-// demo previews: `?demo&screen=settings&section=home` opens Settings at a section
-if (app.demo && params.get("screen") === "settings") app.push(settingsScreen(app, params.get("section") ?? undefined));
+// demo previews: `?demo&screen=settings&section=home` opens Settings at a section (`&tab=jellyfin`: Servers on that tab)
+if (app.demo && params.get("screen") === "settings") app.push(settingsScreen(app, params.get("section") ?? undefined, (params.get("tab") as ServerKind | null) ?? undefined));
 // `?demo&screen=favorites` opens the Favorites grid (the demo favorites; `&nofav`: none, the empty grid)
 if (app.demo && params.has("nofav")) demoClearFavorites();
 if (app.demo && params.get("screen") === "favorites") openTab(app, "favorites");

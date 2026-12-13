@@ -11,6 +11,7 @@
  */
 import { serverMarksVisible } from "./serverMarks";
 import { onServersChanged } from "./libraryEvents";
+import { isKindSignedOut } from "./serverAuth";
 import { failed, HOME_CALL_TIMEOUT_MS, offlineKinds, onlineItems, reachable } from "./serverOffline";
 import { JellyfinApi, type NextUpOptions } from "./api/jellyfin";
 import { plexTypeFilter, type PlexApi } from "./api/plex";
@@ -258,7 +259,8 @@ export function trackFailures(sources: HomeSource[]): { sources: HomeSource[]; a
  */
 export function sourcesFor(app: App, withOffline = false): HomeSource[] {
   const s = app.store.settings();
-  const list = app.demo ? demoSources() : (withOffline ? app.allApis() : app.apis()).map(sourceOf);
+  // (the demo's signed-out server, `?demo&signedout=jellyfin`, isn't asked either: as allApis)
+  const list = app.demo ? demoSources().filter((d) => !isKindSignedOut(d.kind)) : (withOffline ? app.allApis() : app.apis()).map(sourceOf);
   // Settings → Servers "Use favorites" off: that server's favorites aren't read
   return list.map((src) => (favoritesOn(s, src.kind) ? src : withoutFavorites(src)));
 }

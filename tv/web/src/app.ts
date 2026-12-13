@@ -105,7 +105,7 @@ export class App {
     this.identity = { product: "LumenPlay", version: VERSION, deviceName: deviceName(), deviceId: this.store.deviceId() };
     // per-title server marks only with 2+ servers connected (demo: Plex + Jellyfin; `&servers=jellyfin` previews one)
     const demoKinds = (new URLSearchParams(search).get("servers") || "plex,jellyfin").split(",") as ServerKind[];
-    setServerMarksSource(() => this.demo ? demoKinds : this.connectedKinds());
+    setServerMarksSource(() => this.demo ? demoKinds.filter((k) => !isOffline(k)) : this.connectedKinds());
     // a server found offline / back: the marks recount, and while one is offline a probe asks it
     // every 30 s (Android AppGraph): an answer brings it back, its titles return
     this.unwatchOffline = onOfflineChange(() => { invalidateServerMarks(); this.probe(); });

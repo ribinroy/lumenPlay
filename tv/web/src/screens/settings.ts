@@ -556,7 +556,7 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
     cardHeader(card, k, k === "plex" ? "plex.tv" : k === "jellyfin" ? "Quick Connect" : "User sign-in", st, tone);
     const account = glass("account", "srv-account2");
     account.append(h("span", { class: `avatar big avatar-${k}`, text: (cfg.userName || cfg.serverName || "?").charAt(0).toUpperCase() }),
-      h("div", { class: "srv-account-text" }, h("b", { text: cfg.userName || cfg.serverName }), h("span", { text: `Signed in · ${via}` })));
+      h("div", { class: "srv-account-text" }, h("b", { text: cfg.userName || cfg.serverName }), h("span", { text: `${isKindSignedOut(k) ? "Signed out" : "Signed in"} · ${via}` })));
     card.appendChild(account);
     const host = cfg.baseUrl.replace(/^https?:\/\//, "").replace(/\/+$/, "");
     const hl = health[k];
