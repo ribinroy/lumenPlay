@@ -1,13 +1,27 @@
 /**
- * THE rule for "is this the same title?" across servers (port of :core TitleIdentity) — Home
- * rows, the merged browse pager, search, collections and the Watchlist all use it. Pure; the
- * shared cases in spec/cases/title-identity.json + title-normalisation.json bind it to Android.
+ * THE rule for "is this the same title / show / episode?" across servers (port of :core
+ * TitleIdentity). Pure; the shared cases in spec/cases/title-identity.json +
+ * title-normalisation.json bind it to Android. Nothing else compares titles or their ids itself
+ * (people are matched by name in person.ts — not titles).
  *
  * Two items are the same title when they are of the same type family and:
  *  1. they share any provider id (IMDb / TMDb / TVDb) → same;
  *  2. both carry an id of the SAME provider but no value matches → different (a remake, a
  *     different show with the same name);
  *  3. otherwise → the normalised title + year decide, and only across different servers.
+ *
+ * Used by:
+ * - [sameTitle] / [Grouper] / [mergeTitles]: every Home row, search, person pages, collection
+ *   titles, the merged browse pager, Similar titles, the Watchlist row (mergeWatchlist),
+ *   "watched on any server" (watchedAnywhere), Details' versions from Home (withVersions), the
+ *   demo's copies;
+ * - [idsMatch]: Identify / Mark as watched / Delete targets (the other servers' copies by id);
+ * - [sameWithinServer] / [idKeys] / [titleYearKey]: FavoritesBook (hearts, removals);
+ * - [sameEpisodes]: Delete (a season's / episode's copy inside each server's show);
+ *   [sameShows] / [sameName]: kept with Android's (its findSame episode lookup);
+ * - [nameKey]: Shows (one show per Up Next), the screensaver's one slide per show;
+ * - [collectionNameKey]: mergeCollections (a Plex collection = a Jellyfin box set);
+ * - [idVerdictOf]: pickCandidate (Identify's id lookups).
  */
 import { serverKey, type MediaItem, type MediaType } from "./model";
 
@@ -46,15 +60,20 @@ export function normalizeTitle(title: string | null | undefined): string {
 const idOf = (i: MediaItem, k: "imdb" | "tmdb" | "tvdb"): string | undefined => (i.providerIds ? i.providerIds[k] || undefined : undefined);
 const KINDS: Array<"imdb" | "tmdb" | "tvdb"> = ["imdb", "tmdb", "tvdb"];
 
-/** Provider-id relation of [a] and [b] (rules 1–2). */
-export function idVerdict(a: MediaItem, b: MediaItem): IdVerdict {
+/** Provider-id relation of two id sets (rules 1–2), e.g. an Identify candidate's. */
+export function idVerdictOf(a: Record<string, string | undefined>, b: Record<string, string | undefined>): IdVerdict {
   let conflict = false;
   for (const k of KINDS) {
-    const x = idOf(a, k), y = idOf(b, k);
+    const x = a[k] || undefined, y = b[k] || undefined;
     if (x && x === y) return "match";
     if (x && y) conflict = true;
   }
   return conflict ? "conflict" : "unknown";
+}
+
+/** Provider-id relation of [a] and [b] (rules 1–2). */
+export function idVerdict(a: MediaItem, b: MediaItem): IdVerdict {
+  return idVerdictOf(a.providerIds ?? {}, b.providerIds ?? {});
 }
 
 export const serverOf = (i: MediaItem): string => serverKey(i.kind, i.serverId);
@@ -73,6 +92,65 @@ export function sameTitle(a: MediaItem, b: MediaItem): boolean {
   if (serverOf(a) === serverOf(b)) return false;
   const k = titleYearKey(a);
   return k !== null && k === titleYearKey(b);
+}
+
+/**
+ * Two entries of ONE server's list (its favorites / Watchlist) that are one title: the same
+ * entry, or [sameTitle] without its "different servers" condition — rules 1–3 with title + year
+ * also deciding within a server (a list names each title once, so two entries alike are one).
+ */
+export function sameWithinServer(a: MediaItem, b: MediaItem): boolean {
+  if (a.key === b.key) return true;
+  if (family(a.type) !== family(b.type)) return false;
+  const v = idVerdict(a, b);
+  if (v !== "unknown") return v === "match";
+  const k = titleYearKey(a);
+  return k !== null && k === titleYearKey(b);
+}
+
+/** Key for a show's (or any) name on its own — no year, no ids: normalised, null when nothing is left. */
+export function nameKey(name: string | null | undefined): string | null {
+  const n = normalizeTitle(name);
+  return n ? n : null;
+}
+
+/** [a] and [b] are the same name ([nameKey]); two blank names are not. */
+export function sameName(a: string | null | undefined, b: string | null | undefined): boolean {
+  const k = nameKey(a);
+  return k !== null && k === nameKey(b);
+}
+
+/**
+ * Key for a collection's name: a Plex collection and a Jellyfin / Emby box set carry no provider
+ * ids, so "The Matrix Collection" and "The Matrix" are one by name. Empty = never pairs.
+ */
+export function collectionNameKey(name: string): string {
+  return normalizeTitle(name.toLowerCase().replace(/collection/g, ""));
+}
+
+/**
+ * Which of [candidates] (shows on one server whose name matches) is [series] (the show on the
+ * other server, read in full) — two shows can share a name ("The Office" 2001 / 2005). A shared
+ * provider id decides; then candidates whose ids contradict [series]' are out, as are ones whose
+ * year is more than a year off; one left is the show, more are ambiguous (none) unless an exact
+ * year singles one out. Without [series] only a single candidate is taken.
+ */
+export function sameShows(candidates: MediaItem[], series: MediaItem | null | undefined): MediaItem[] {
+  const shows = candidates.filter((c, i) => c.type === "show" && candidates.map((x) => x.key).indexOf(c.key) === i);
+  if (!series) return shows.length === 1 ? shows : [];
+  const byId = shows.filter((c) => idVerdict(c, series) === "match");
+  if (byId.length) return byId;
+  const left = shows.filter((c) => idVerdict(c, series) !== "conflict" && (c.year == null || series.year == null || Math.abs(c.year - series.year) <= 1));
+  if (left.length <= 1) return left;
+  const sameYear = left.filter((c) => series.year != null && c.year === series.year);
+  return sameYear.length === 1 ? sameYear : [];
+}
+
+/** [found] (episodes with the right show + S/E numbers) that can be [episode]: contradicting ids out, a shared id wins. */
+export function sameEpisodes(found: MediaItem[], episode: MediaItem): MediaItem[] {
+  const ok = found.filter((e) => e.type === "episode" && !conflicts(e, episode));
+  const byId = ok.filter((e) => idVerdict(e, episode) === "match");
+  return byId.length ? byId : ok;
 }
 
 /** Titles shorter than this (normalised) never pair by title + year. */

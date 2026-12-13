@@ -14,7 +14,7 @@ import { resolveMatchTargets } from "./identify";
 import { libraryChanged } from "./libraryEvents";
 import type { MediaItem } from "./model";
 import type { ServerConfig } from "./store";
-import { serverOf } from "./titleIdentity";
+import { sameEpisodes, serverOf } from "./titleIdentity";
 
 const cfgServer = (c: ServerConfig) => `${c.kind}:${c.kind === "plex" ? c.machineId : c.serverId}`;
 
@@ -117,7 +117,7 @@ export function hideDeleted(cards: MediaItem[]): MediaItem[] { return withoutDel
 /**
  * [item] on every server that has it (DeleteCopies): a movie / show through the lookup
  * Identify uses ([resolveMatchTargets]); a season / episode inside each server's copy of the
- * show (same season / episode numbers). Copies without a file size are read in full.
+ * show (same season / episode numbers, an episode's ids not contradicting [item]'s). Copies without a file size are read in full.
  */
 async function resolveDeleteCopies(app: App, item: MediaItem): Promise<MediaItem[]> {
   if (!deletable(item.type)) return [];
@@ -149,7 +149,9 @@ async function resolveDeleteCopies(app: App, item: MediaItem): Promise<MediaItem
 function inShow(item: MediaItem, show: MediaItem, episodes: MediaItem[]): MediaItem | null {
   if (item.season == null) return null;
   if (item.type === "episode") {
-    const e = episodes.filter((x) => x.season === item.season && x.episode === item.episode)[0];
+    // by number, then sameEpisodes: one whose own ids contradict [item]'s is another episode
+    // (a different order / cut), not a copy
+    const e = sameEpisodes(episodes.filter((x) => x.season === item.season && x.episode === item.episode), item)[0];
     return e ? { ...e, seriesId: e.seriesId ?? show.id, seriesTitle: e.seriesTitle ?? show.title } : null;
   }
   const sid = episodes.filter((x) => x.season === item.season && x.seasonId)[0]?.seasonId;

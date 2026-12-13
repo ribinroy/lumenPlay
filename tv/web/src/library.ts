@@ -8,7 +8,7 @@ import { JellyfinApi, type Identity } from "./api/jellyfin";
 import { PlexApi } from "./api/plex";
 import type { MediaItem } from "./model";
 import { isInProgress } from "./policies";
-import { asTitle, mergeTitles, normalizeTitle, sameTitle, serverOf, titleYearKey } from "./titleIdentity";
+import { asTitle, collectionNameKey, mergeTitles, nameKey, normalizeTitle, sameTitle, serverOf, titleYearKey } from "./titleIdentity";
 import type { ServerConfig } from "./store";
 
 export interface Row { id: string; title: string; subtitle?: string; items: MediaItem[]; style?: "landscape" | "portrait" }
@@ -107,8 +107,8 @@ export class Shows {
   }
 
   private name(t: MediaItem): string | null {
-    const n = normalizeTitle(t.seriesTitle);
-    return n && !this.ambiguous[n] ? n : null;
+    const n = nameKey(t.seriesTitle);
+    return n !== null && !this.ambiguous[n] ? n : null;
   }
 
   has(t: MediaItem): boolean {
@@ -144,7 +144,6 @@ export function mergeUpNext(perServer: MediaItem[][], inProgress: MediaItem[][],
   return onePerShow(dedupe(candidates)).slice(0, limit);
 }
 
-const collectionName = (s: string): string => normalizeTitle(s.toLowerCase().replace(/collection/g, ""));
 const sortOf = (i: MediaItem): string => (i.sortTitle ?? i.title).toLowerCase();
 
 /**
@@ -158,8 +157,8 @@ export function mergeCollections(perServer: MediaItem[][], limit = ROW_LIMIT): M
   const sorted = all.map((v, i) => ({ v, i })).sort((a, b) => (sortOf(a.v) < sortOf(b.v) ? -1 : sortOf(a.v) > sortOf(b.v) ? 1 : a.i - b.i)).map((x) => x.v);
   const groups: MediaItem[][] = [];
   for (const c of sorted) {
-    const n = collectionName(c.title);
-    const g = n ? groups.filter((gr) => collectionName(gr[0].title) === n && !gr.some((x) => sameServer(x, c)))[0] : undefined;
+    const n = collectionNameKey(c.title);
+    const g = n ? groups.filter((gr) => collectionNameKey(gr[0].title) === n && !gr.some((x) => sameServer(x, c)))[0] : undefined;
     if (g) g.push(c); else groups.push([c]);
   }
   return groups.map(asTitle).slice(0, limit);
