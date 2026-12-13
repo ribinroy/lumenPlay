@@ -107,16 +107,16 @@ describe("web pointer: the wheel scrolls, focus stays", () => {
     const card = track.children[1] as HTMLElement;
     for (let i = 0; i < 6; i++) wheel(card, 40, 2); // a trackpad swipe: many small deltas
     expect(focusedTitle()).toBe(before);
-    expect(track.style.transform).toBe("translate3d(-240px, 0, 0)");
+    expect(track.style.transform).toBe("translate3d(-240px, 0px, 0px)");
     wheel(card, -1000, 0); // clamped at the start
-    expect(track.style.transform).toBe("translate3d(0px, 0, 0)");
+    expect(track.style.transform).toBe("translate3d(0px, 0px, 0px)");
     const inner = root.querySelector(".rows-inner") as HTMLElement;
     wheel(card, 0, 120);
     expect(focusedTitle()).toBe(before);
-    expect(inner.style.transform).toBe("translate3d(0, -120px, 0)");
+    expect(inner.style.transform).toBe("translate3d(0px, -120px, 0px)");
     // a key snaps back to the focused card's row (TV behaviour) and moves focus
     app.dispatch("right", false);
-    expect(inner.style.transform).toBe("translate3d(0, 0px, 0)");
+    expect(inner.style.transform).toBe("translate3d(0px, 0px, 0px)");
     expect(focusedTitle()).not.toBe(before);
   });
 
@@ -131,16 +131,16 @@ describe("web pointer: the wheel scrolls, focus stays", () => {
       .filter((r, i, a) => a.indexOf(r) === i);
     const last = rows()[rows().length - 1];
     wheel(inner, 0, 150);
-    expect(inner.style.transform).toBe("translate3d(0, -150px, 0)");
+    expect(inner.style.transform).toBe("translate3d(0px, -150px, 0px)");
     expect(focusedTitle()).toBe(before);
     for (let i = 0; i < 40; i++) wheel(inner, 0, 100);
     // stops with the last row at the top; every row scrolled to is in the DOM
-    expect(inner.style.transform).toMatch(/^translate3d\(0, -\d+px, 0\)$/);
+    expect(inner.style.transform).toMatch(/^translate3d\(0px, -\d+px, 0px\)$/);
     expect(rows()).toContain(last);
     expect(focusedTitle()).toBe(before);
     // a key moves on from the focused card, and the grid snaps back to it (TV behaviour)
     app.dispatch("right", false);
-    expect(inner.style.transform).toBe("translate3d(0, 0px, 0)");
+    expect(inner.style.transform).toBe("translate3d(0px, 0px, 0px)");
   });
 
   it("TV (Magic Remote): the wheel still steps the focus, as the arrows do", async () => {
@@ -166,11 +166,11 @@ describe("web pointer: the wheel scrolls, focus stays", () => {
       const track = row.querySelector(".track") as HTMLElement;
       click(row.querySelector(".row-arrow.next") as HTMLElement);
       expect(track.style.transform).not.toBe("");
-      expect(track.style.transform).not.toBe("translate3d(0px, 0, 0)");
+      expect(track.style.transform).not.toBe("translate3d(0px, 0px, 0px)");
       expect(focusedTitle()).toBe(before);
       await vi.advanceTimersByTimeAsync(450); // (the OK de-duplication window)
       click(row.querySelector(".row-arrow.prev") as HTMLElement);
-      expect(track.style.transform).toBe("translate3d(0px, 0, 0)");
+      expect(track.style.transform).toBe("translate3d(0px, 0px, 0px)");
       expect(root.querySelector(".details-screen")).toBeNull();
       await vi.advanceTimersByTimeAsync(450); // clear of the window before real timers return
     } finally {
@@ -277,7 +277,7 @@ describe("web pointer: the wheel never moves focus (browser build); the TV steps
     Object.defineProperty(scroller, "offsetHeight", { configurable: true, get: () => 3000 });
     const row = root.querySelector('[data-row="r:playback.quality_local"]') as HTMLElement;
     for (let i = 0; i < 5; i++) expect(wheelEvent(row, 0, 100).defaultPrevented).toBe(true); // a translated page, not native
-    expect(scroller.style.transform).toBe("translate3d(0, -500px, 0)");
+    expect(scroller.style.transform).toBe("translate3d(0px, -500px, 0px)");
     for (let i = 0; i < 4; i++) { wheelEvent(navItem("Audio"), 0, 100); await tick(130); }
     wheelEvent(navItem("Audio"), 120, 0);
     expect(section()).toBe("Playback"); // no step to the next section
