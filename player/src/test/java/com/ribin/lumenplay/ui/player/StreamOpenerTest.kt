@@ -1,5 +1,10 @@
 package com.ribin.lumenplay.ui.player
 
+import com.ribin.lumenplay.core.player.NowPlaying
+import com.ribin.lumenplay.core.player.PlaybackSession
+import com.ribin.lumenplay.core.player.ProgressReporter
+import com.ribin.lumenplay.core.player.PlayerUi
+import com.ribin.lumenplay.core.player.PlayerLog
 import androidx.media3.common.Tracks
 import com.ribin.lumenplay.core.ClientIdentity
 import com.ribin.lumenplay.core.model.JellyfinSession
@@ -93,7 +98,7 @@ class StreamOpenerTest {
     )
 
     init {
-        PlayerLog.enabled = false // (android.util.Log isn't mocked on the JVM)
+        PlayerLog.sink = null // (android.util.Log isn't mocked on the JVM)
     }
 
     private val caps = DeviceCaps(video = mapOf("h264" to VideoDecoder("h264", 1920, 1088)))

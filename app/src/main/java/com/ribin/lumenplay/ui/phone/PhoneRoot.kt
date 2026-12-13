@@ -80,7 +80,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.graphicsLayer
 import com.ribin.lumenplay.ui.player.EpisodeShelfLoader
 import com.ribin.lumenplay.ui.player.LocalVideoHost
-import com.ribin.lumenplay.ui.player.UpNextUi
+import com.ribin.lumenplay.core.player.UpNextUi
 import com.ribin.lumenplay.ui.player.VideoHostState
 import com.ribin.lumenplay.ui.player.VideoSurface
 import com.ribin.lumenplay.ui.theme.LocalAppSettings

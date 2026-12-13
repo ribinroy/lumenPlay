@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.ui.player
 
+import com.ribin.lumenplay.core.player.PlayerLog
+import com.ribin.lumenplay.core.player.Resolved
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.ServerSession
 import com.ribin.lumenplay.core.playback.DecisionInput
@@ -7,6 +9,7 @@ import com.ribin.lumenplay.core.playback.DeviceCaps
 import com.ribin.lumenplay.core.playback.PlayMethod
 import com.ribin.lumenplay.core.playback.PlaybackAttempt
 import com.ribin.lumenplay.core.playback.PlaybackDecider
+import com.ribin.lumenplay.core.playback.PlaybackItem
 import com.ribin.lumenplay.core.playback.PlaybackRepository
 import com.ribin.lumenplay.core.playback.ResumePolicy
 import com.ribin.lumenplay.core.playback.StartDecision
@@ -78,7 +81,8 @@ class UpNextPrebuffer(private val scope: CoroutineScope, private val engine: () 
     suspend fun plan(
         s: ServerSession,
         r: PlaybackRepository,
-        resolver: TitleResolver,
+        /** The app's TitleResolver.resolve: resume point, version and tracks for a loaded title. */
+        resolve: suspend (ServerSession, String, PlaybackItem, AppSettings, DeviceCaps) -> Resolved?,
         n: MediaItem,
         settings: AppSettings,
         caps: DeviceCaps,
@@ -87,7 +91,7 @@ class UpNextPrebuffer(private val scope: CoroutineScope, private val engine: () 
     ): Prepared? {
         val local = PlaybackRepository.isLocal(s)
         val fromServer = r.load(s, n.id).getOrNull() ?: return null
-        val res = resolver.resolve(s, n.id, fromServer, settings, caps) ?: return null
+        val res = resolve(s, n.id, fromServer, settings, caps) ?: return null
         val m = res.loaded.item
         val dur = res.src.durationMs ?: m.durationMs
         val start = (ResumePolicy.start(ResumePolicy.AUTO, m.resumePositionMs, dur, nextMode(settings)) as? StartDecision.At)?.positionMs ?: return null

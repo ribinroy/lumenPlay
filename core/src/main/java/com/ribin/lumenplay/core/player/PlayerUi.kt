@@ -1,4 +1,4 @@
-package com.ribin.lumenplay.ui.player
+package com.ribin.lumenplay.core.player
 
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.playback.AudioTrack

@@ -1,4 +1,4 @@
-package com.ribin.lumenplay.ui.player
+package com.ribin.lumenplay.core.player
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope

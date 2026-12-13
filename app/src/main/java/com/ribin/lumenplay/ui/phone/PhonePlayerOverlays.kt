@@ -65,9 +65,9 @@ import com.ribin.lumenplay.core.prefs.Languages
 import com.ribin.lumenplay.core.subtitles.OnlineSubtitle
 import com.ribin.lumenplay.ui.components.Format
 import com.ribin.lumenplay.ui.components.Txt
-import com.ribin.lumenplay.ui.player.SubtitleSearchUi
+import com.ribin.lumenplay.core.player.SubtitleSearchUi
 import com.ribin.lumenplay.ui.player.Thumbnails
-import com.ribin.lumenplay.ui.player.UpNextUi
+import com.ribin.lumenplay.core.player.UpNextUi
 import com.ribin.lumenplay.ui.player.onlineSubtitleTags
 import com.ribin.lumenplay.ui.settings.Spinner
 import com.ribin.lumenplay.ui.theme.LumenColors

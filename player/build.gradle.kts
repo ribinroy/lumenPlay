@@ -5,8 +5,9 @@ plugins {
 
 // Media3 playback engine of the Android app (:app, TV and phone layouts alike): the ExoPlayer
 // setup (OkHttp data source on :core's client, byte-capped buffer, passthrough, network retry,
-// track mapping) and the device capability probe. No Compose, no screens: :app draws the
-// player UI on top of this.
+// track mapping), the device capability probe and the Media3-bound player logic (stream
+// opener, timeline, Up Next pre-buffer, error wording). No Compose, no screens: :app draws the
+// player UI on top of this. Platform-neutral player state machines live in :core (core.player).
 android {
     namespace = "com.ribin.lumenplay.player"
     compileSdk = 34
@@ -35,6 +36,7 @@ dependencies {
     api(libs.media3.ui)
     implementation(libs.kotlinx.coroutines.android)
     testImplementation(libs.junit)
+    testImplementation(libs.okhttp.mockwebserver)
     constraints {
         // Media3 1.4.1 brings Guava 33.0.0-android (GHSA-xxph-c9ww-hj94); same major, patched.
         api(libs.guava)

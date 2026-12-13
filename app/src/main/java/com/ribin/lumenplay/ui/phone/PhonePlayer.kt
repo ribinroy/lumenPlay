@@ -94,7 +94,7 @@ import com.ribin.lumenplay.core.playback.TrackPicker
 import com.ribin.lumenplay.ui.components.ServerMark
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.player.LocalVideoHost
-import com.ribin.lumenplay.ui.player.PlayerPhase
+import com.ribin.lumenplay.core.player.PlayerPhase
 import com.ribin.lumenplay.ui.player.PlayerViewModel
 import com.ribin.lumenplay.ui.settings.Spinner
 import com.ribin.lumenplay.ui.theme.LumenColors

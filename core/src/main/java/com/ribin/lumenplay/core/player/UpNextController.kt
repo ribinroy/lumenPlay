@@ -1,4 +1,4 @@
-package com.ribin.lumenplay.ui.player
+package com.ribin.lumenplay.core.player
 
 /**
  * Up Next for the current title: the next item, when its card appears, whether the user
