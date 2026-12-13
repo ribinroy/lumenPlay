@@ -66,11 +66,37 @@ export interface EpisodeShelf {
   pointerMove(t: Element | null): boolean;
   /** A click / tap on [t]: true when the shelf took it. */
   pointerClick(t: Element): boolean;
+  /** Browser build, the episode grid (playerEpisodeGrid.ts): a wheel / trackpad scroll by [dy] over [target]; true = taken. */
+  wheel?(dy: number, target: Element | null): boolean;
   destroy(): void;
 }
 
 /** The show's episodes from the last player (Up Next / the shelf open the next one at once). */
 let cache: { show: string; eps: MediaItem[] } | null = null;
+
+/**
+ * An episode card ([w] × [h]; the playing one tagged "PLAYING"); its art URL waits in `data-art`
+ * (at the zoomed size, 1.1×, so the focused card stays sharp) until it comes near. Shared with the
+ * browser build's episode grid (playerEpisodeGrid.ts).
+ */
+export function episodeCard(e: MediaItem, playing: boolean, w = SHELF_CARD_W, ht = SHELF_CARD_H): HTMLElement {
+  const art = h("div", { class: "pc-art" });
+  const c = h("div", { class: "pcard", style: `width:${w}px;height:${ht}px` },
+    art, h("div", { class: "pc-scrim" }),
+    h("div", { class: "pc-text" }, h("b", { text: e.title || code(e) || "" }), h("span", { text: [code(e), runtime(e.durationMs)].filter(Boolean).join(" · ") })));
+  if (playing) c.appendChild(h("div", { class: "pc-new es-playing", text: "PLAYING" }));
+  else if (cardLook().watchedBadges) { const b = watchedBadge(e); if (b) c.appendChild(b); }
+  const p = progress(e);
+  if (p > 0 && !e.played) c.appendChild(h("div", { class: "pc-clip" }, h("div", { class: "pc-bar" }, h("i", { style: `width:${(p * 100).toFixed(2)}%` }))));
+  if (spoilerArt(e, true)) c.classList.add("pc-spoiler"); // Display → Blur unwatched episode images
+  const src = artUrl(e.still ?? e.thumb ?? e.backdrop, w * 1.1, ht * 1.1);
+  if (src) c.setAttribute("data-art", src);
+  return c;
+}
+
+/** The show's episodes the last player loaded for [show] (Up Next / the shelf open at once), or null. */
+export function cachedEpisodes(show: string): MediaItem[] | null { return cache && cache.show === show ? cache.eps : null; }
+export function cacheEpisodes(show: string, eps: MediaItem[]): void { cache = { show, eps }; }
 
 /** The shelf for [host], or null when the title isn't an episode (movies have none: Down stays as it is). */
 export function episodeShelf(host: ShelfHost): EpisodeShelf | null {
@@ -115,7 +141,7 @@ export function episodeShelf(host: ShelfHost): EpisodeShelf | null {
     if (loading) return loading;
     loading = host.load().then((eps) => {
       if (gone) return;
-      cache = { show: showKey, eps };
+      cacheEpisodes(showKey, eps);
       failed = false;
       build(eps);
     }, () => {
@@ -134,7 +160,7 @@ export function episodeShelf(host: ShelfHost): EpisodeShelf | null {
     labels = shelfSeasonLabels(cards);
     while (track.firstChild) track.removeChild(track.firstChild);
     cells = cards.map((e, i) => {
-      const c = card(e, i === playing);
+      const c = episodeCard(e, i === playing);
       const cell = h("div", { class: "es-cell", "data-shelf": String(i) }, h("div", { class: "es-label", text: labels[i] ? (labels[i] as string).toUpperCase() : "" }), c);
       track.appendChild(cell);
       return cell;
@@ -143,22 +169,6 @@ export function episodeShelf(host: ShelfHost): EpisodeShelf | null {
     if (keep) for (let i = 0; i < cards.length; i++) if (cards[i].key === keep) { index = i; break; }
     paintMsg();
     place(true);
-  }
-
-  function card(e: MediaItem, playing: boolean): HTMLElement {
-    const art = h("div", { class: "pc-art" });
-    const c = h("div", { class: "pcard", style: `width:${SHELF_CARD_W}px;height:${SHELF_CARD_H}px` },
-      art, h("div", { class: "pc-scrim" }),
-      h("div", { class: "pc-text" }, h("b", { text: e.title || code(e) || "" }), h("span", { text: [code(e), runtime(e.durationMs)].filter(Boolean).join(" · ") })));
-    if (playing) c.appendChild(h("div", { class: "pc-new es-playing", text: "PLAYING" }));
-    else if (cardLook().watchedBadges) { const b = watchedBadge(e); if (b) c.appendChild(b); }
-    const p = progress(e);
-    if (p > 0 && !e.played) c.appendChild(h("div", { class: "pc-clip" }, h("div", { class: "pc-bar" }, h("i", { style: `width:${(p * 100).toFixed(2)}%` }))));
-    if (spoilerArt(e, true)) c.classList.add("pc-spoiler"); // Display → Blur unwatched episode images
-    // at the zoomed size (1.1×), so the focused card stays sharp; fetched when focus comes near
-    const src = artUrl(e.still ?? e.thumb ?? e.backdrop, SHELF_CARD_W * 1.1, SHELF_CARD_H * 1.1);
-    if (src) c.setAttribute("data-art", src);
-    return c;
   }
 
   function paintMsg(): void {
@@ -209,7 +219,7 @@ export function episodeShelf(host: ShelfHost): EpisodeShelf | null {
     if (!cards || !cells[playing]) return;
     cards[playing] = live();
     const old = cells[playing].lastChild as HTMLElement;
-    const c = card(cards[playing], true);
+    const c = episodeCard(cards[playing], true);
     cells[playing].replaceChild(c, old);
   }
 
@@ -217,7 +227,7 @@ export function episodeShelf(host: ShelfHost): EpisodeShelf | null {
     if (open || gone) return false;
     open = true;
     if (cards) refreshPlaying();
-    else if (cache && cache.show === showKey) build(cache.eps); // the last player's list, refreshed below
+    else if (cachedEpisodes(showKey)) build(cachedEpisodes(showKey) as MediaItem[]); // the last player's list, refreshed below
     paintMsg();
     void load();
     index = playing;
