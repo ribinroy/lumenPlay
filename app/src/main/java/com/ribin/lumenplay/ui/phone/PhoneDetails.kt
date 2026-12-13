@@ -183,6 +183,8 @@ fun PhoneDetails(
                     else -> Spinner(Modifier.align(Alignment.Center), size = 28.dp)
                 }
             }
+            // search · settings, top right (over the page, under its sheets)
+            PhoneHeaderTabs()
             PhoneMoreSheet(moreOpen, { moreOpen = false }, moreEntries) { id ->
                 moreOpen = false
                 val t = title ?: return@PhoneMoreSheet

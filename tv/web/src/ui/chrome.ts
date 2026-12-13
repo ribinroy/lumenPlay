@@ -91,11 +91,12 @@ export interface HeaderStatus {
   destroy(): void;
 }
 
-/** Status cluster top-right (36, 22 dp): avatar chips · separator · clock · Wi-Fi. */
-export function headerStatus(users: ServerConfig[]): HeaderStatus {
+/** Status cluster top-right (36, 22 dp): [tabs] (pushed pages) · avatar chips · separator · clock · Wi-Fi. */
+export function headerStatus(users: ServerConfig[], tabs?: HeaderTabs): HeaderStatus {
   const clock = h("div", { class: "hdr-clock" });
   const net = wifi();
   const el = h("div", { class: "hdr-status" });
+  if (tabs) el.appendChild(tabs.el); // pushed pages: search · settings first, left of the avatars
   const chips = users.map(userChip);
   if (users.length) {
     el.appendChild(h("div", { class: "hdr-users" }, ...chips));
@@ -158,23 +159,62 @@ export function topNav(active: NavTab, favorites = false): { el: HTMLElement; pi
   for (const [tab, label] of NAV) {
     const p = h("div", { class: `nav-pill${tab === active ? " active" : ""}`, "data-row": "nav", "data-tab": tab });
     if (label) p.appendChild(h("span", { text: label }));
-    else {
-      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      svg.setAttribute("viewBox", "0 0 24 24");
-      svg.setAttribute("class", "nav-icon");
-      svg.innerHTML = tab === "search" ? SEARCH_ICON : tab === "fullscreen" ? FS_ICON : gearIcon();
-      if (BROWSER_BUILD && tab === "fullscreen") {
-        p.setAttribute("aria-label", "Fullscreen");
-        if (!pageFullscreenSupported()) p.setAttribute("data-disabled", ""); // hidden (browser.css): focus skips it
-      }
-      p.appendChild(svg);
-    }
+    else iconPill(p, tab);
     if (tab === active) p.appendChild(h("i", { class: "nav-dot" }));
     if (tab === "favorites" && !favorites && tab !== active) offPill(p, true);
     pills.set(p, tab);
     el.appendChild(p);
   }
   return { el, pills };
+}
+
+/** An icon-only nav pill's glyph (search · settings cog · fullscreen) + its accessible name. */
+function iconPill(p: HTMLElement, tab: NavTab): void {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("class", "nav-icon");
+  svg.innerHTML = tab === "search" ? SEARCH_ICON : tab === "fullscreen" ? FS_ICON : gearIcon();
+  p.setAttribute("role", "button");
+  p.setAttribute("aria-label", tab === "search" ? "Search" : tab === "settings" ? "Settings" : "Fullscreen");
+  if (BROWSER_BUILD && tab === "fullscreen" && !pageFullscreenSupported()) p.setAttribute("data-disabled", ""); // hidden (browser.css): focus skips it
+  p.appendChild(svg);
+}
+
+/** The header icons on pushed pages: search · settings (· fullscreen, browser build only). */
+const HEADER_TABS: NavTab[] = ["search", "settings", ...(BROWSER_BUILD ? ["fullscreen" as NavTab] : [])];
+
+export interface HeaderTabs {
+  el: HTMLElement;
+  /** Each icon → the nav tab it opens (screens/tabs.ts openTab). */
+  pills: Map<HTMLElement, NavTab>;
+  /** The icon focused last (Up from the page returns to it), else the first. */
+  entry(): HTMLElement;
+  /** Call on every focus change: remembers the icon for [entry]. */
+  note(el: HTMLElement): void;
+}
+
+/**
+ * Search · settings (· fullscreen in the browser build) at the top of the pages pushed over the
+ * tabs (Details, Person, Collection; Android HeaderTabs): the top nav's icon pills, in the
+ * header row just left of the avatars / clock ([headerStatus]'s first item). Focus row "hdr":
+ * the page's top row, so Up from its first row reaches them; OK opens the tab like the nav.
+ */
+export function headerTabs(): HeaderTabs {
+  const pills = new Map<HTMLElement, NavTab>();
+  const el = h("div", { class: "hdr-tabs" });
+  for (const tab of HEADER_TABS) {
+    const p = h("div", { class: "nav-pill hdr-tab", "data-row": "hdr", "data-tab": tab });
+    iconPill(p, tab);
+    pills.set(p, tab);
+    el.appendChild(p);
+  }
+  const first = el.firstChild as HTMLElement;
+  let last: HTMLElement = first;
+  return {
+    el, pills,
+    entry: () => (last.hasAttribute("data-disabled") ? first : last),
+    note(f) { if (pills.has(f)) last = f; },
+  };
 }
 
 function offPill(p: HTMLElement, off: boolean): void {

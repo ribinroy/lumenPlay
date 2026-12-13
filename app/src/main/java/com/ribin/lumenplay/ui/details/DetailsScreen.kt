@@ -97,6 +97,7 @@ import com.ribin.lumenplay.ui.components.CardMenuRules
 import com.ribin.lumenplay.ui.components.Dot
 import com.ribin.lumenplay.ui.components.Format
 import com.ribin.lumenplay.ui.components.HeaderLogo
+import com.ribin.lumenplay.ui.components.HeaderTabs
 import com.ribin.lumenplay.ui.components.LocalArtwork
 import com.ribin.lumenplay.ui.components.LocalFavorites
 import com.ribin.lumenplay.ui.components.LocalNavSound
@@ -243,6 +244,8 @@ fun DetailsScreen(
             if (a > 0f) drawRect(RowsVeil, alpha = a)
         })
         HeaderLogo()
+        // search · settings, left of the status cluster: Up from the buttons; Down returns to Play
+        HeaderTabs(downTo = primaryFocus)
 
         // nothing known yet (opened by link, not from a card): the page's skeleton, fading
         // out in place once the title arrives

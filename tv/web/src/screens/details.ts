@@ -18,7 +18,7 @@ import { isMobile } from "../mobile/kit";
 import { chipsOf, formatSize, KIND_LABEL, progress, versionTitle, type MediaItem, type Person } from "../model";
 import { offlineKinds, onlineItem } from "../serverOffline";
 import type { Action } from "../platform";
-import { headerLogo, headerStatus } from "../ui/chrome";
+import { headerLogo, headerStatus, headerTabs } from "../ui/chrome";
 import { clear, h, serverGlyph, revealArt } from "../ui/dom";
 import { titleOrLogo } from "../ui/titleLogo";
 import { openCardMenu, openMatchMenu, type CardMenu } from "../ui/cardMenu";
@@ -40,6 +40,7 @@ import { canFavorite, isFavorite, onFavorites } from "../favoritesStore";
 import { heartSvg, toggleFromUi } from "../ui/favoriteUi";
 import { personRef } from "../person";
 import { personScreen } from "./person";
+import { openTab } from "./tabs";
 
 const EDGE = 96;
 const EPISODE_H = 160; // 80 dp at card size L
@@ -72,9 +73,12 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
   // scrolled: the page's text fades out under the logo (never runs into it; Android's DstIn fade)
   const view = h("div", { class: "det-view" }, page);
   function scrolled(y: number): void { page.classList.toggle("scrolled", y > 0); view.classList.toggle("scrolled", y > 0); veil(y); }
-  const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
+  // search · settings in the header (focus row "hdr"): before the page in the DOM, so they're
+  // the top focus row (Up from the buttons)
+  const hdr = headerTabs();
+  const status = headerStatus(app.demo ? demoUsers() : app.store.servers(), hdr);
   const el = h("div", { class: "screen details-screen" }, backdrop, h("div", { class: "det-scrim-left" }), h("div", { class: "det-scrim-bottom" }), rowsVeil,
-    view, headerLogo(), status.el);
+    status.el, view, headerLogo());
   const focus = new Focus(el, (f) => onFocus(f));
   const handlers = new Map<HTMLElement, () => void>();
   /** Episode cards → their episode (hold OK opens the card menu on them). */
@@ -122,6 +126,11 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
       if (i !== tabIndex) tabTimer = setTimeout(() => { tabTimer = null; if (alive && focus.element === f) selectSeason(i); }, SEASON_SWITCH_MS);
     }
     if (BROWSER_BUILD && isMobile()) return; // native scrolling; src/mobile reveals keyboard focus
+    // the header's search / settings: the page back at its top (the title in full), as from the buttons
+    if (hdr.pills.has(f)) {
+      if (scrollY !== 0) { scrollY = 0; page.style.transform = "translate3d(0, 0, 0)"; scrolled(0); }
+      return;
+    }
     const top = f.offsetTop + offsetIn(f.offsetParent as HTMLElement | null);
     const bottom = top + f.offsetHeight;
     const view = stageH() - 48;
@@ -640,6 +649,8 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
       if (a === "ok" || a === "play") {
         const f = focus.element;
         if (!f) return true;
+        const tab = hdr.pills.get(f);
+        if (tab) { if (a === "ok") openTab(app, tab); return true; }
         // an episode card: OK plays on key-up, held >= 450 ms opens the card menu
         // (a "More like this" card: OK opens its Details, held opens the card menu)
         if (a === "ok" && (epOf.has(f) || simOf.has(f))) { holdOk.press(() => { if (focus.element === f && !menu) handlers.get(f)?.(); }, () => { openMenu(f); }, repeat); return true; }

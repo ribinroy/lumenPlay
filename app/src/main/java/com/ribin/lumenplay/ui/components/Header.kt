@@ -55,6 +55,10 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.PlatformTextStyle
@@ -131,6 +135,10 @@ fun BoxScope.HeaderLogo() {
 object HeaderChrome {
     var modal by mutableIntStateOf(0)
         internal set
+
+    /** The status cluster's measured width (px): a pushed page's [HeaderTabs] sit just left of it. */
+    var statusWidth by mutableIntStateOf(0)
+        internal set
 }
 
 /** Call from a full-screen dimming overlay: the header dims while it's composed. */
@@ -174,6 +182,7 @@ fun BoxScope.HeaderStatus(users: List<HeaderUser> = emptyList()) {
     val dim by animateFloatAsState(if (HeaderChrome.modal > 0) 0.3f else 1f, tween(Motion.T_DIM), label = "headerDim")
     Row(
         Modifier.align(Alignment.TopEnd).padding(end = Grid.HeaderSide, top = Grid.HeaderTop).height(26.dp)
+            .onSizeChanged { HeaderChrome.statusWidth = it.width }
             .graphicsLayer { alpha = dim },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -316,14 +325,64 @@ fun BoxScope.TopNav(
     }
 }
 
+/**
+ * Opens search / settings from a pushed page's [HeaderTabs] — on top of that page, so Back
+ * returns to it (the top nav's tab switch would pop to Home instead). Provided by the roots;
+ * null = no header icons (previews, tests).
+ */
+val LocalHeaderTabs = staticCompositionLocalOf<((NavTab) -> Unit)?> { null }
+
+/** The icons a pushed page's header carries, in the top nav's order. */
+val HeaderTabList = listOf(NavTab.SEARCH, NavTab.SETTINGS)
+
+/**
+ * Search · settings at the top of the pages pushed over the tabs (Details, Person, Collection):
+ * the top nav's icon pills (same focus look, chime and keys), in the header row just left of
+ * the status cluster (avatars · clock · Wi-Fi). Up from the page's top row reaches them (2-D
+ * focus search: they're the only focusables above it), Left / Right move between them, Down
+ * returns to [downTo] (else the next focusable below), OK opens the tab on top of the page.
+ * The web draws the same (tv/web/src/ui/chrome.ts headerTabs).
+ */
 @Composable
-private fun NavPill(tab: NavTab, active: Boolean, modifier: Modifier, onFocused: () -> Unit, onClick: () -> Unit, onDown: () -> Unit) {
+fun BoxScope.HeaderTabs(downTo: FocusRequester? = null) {
+    val open = LocalHeaderTabs.current ?: return
+    val sound = LocalNavSound.current
+    val focus = LocalFocusManager.current
+    val statusW = with(LocalDensity.current) { HeaderChrome.statusWidth.toDp() }
+    // dims with a full-screen overlay (card menu, sheet), like the status cluster beside it
+    val dim by animateFloatAsState(if (HeaderChrome.modal > 0) 0.3f else 1f, tween(Motion.T_DIM), label = "headerTabsDim")
+    Row(
+        Modifier.align(Alignment.TopEnd).padding(end = Grid.HeaderSide + statusW + 8.dp, top = Grid.HeaderTop).height(26.dp)
+            .graphicsLayer { alpha = dim },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        HeaderTabList.forEach { tab ->
+            NavPill(
+                tab = tab, active = false, modifier = Modifier,
+                onFocused = { sound.play() },
+                onClick = { open(tab) },
+                onDown = { if (downTo == null || runCatching { downTo.requestFocus() }.isFailure) focus.moveFocus(FocusDirection.Down) },
+                rest = HeaderTabRest,
+            )
+        }
+    }
+}
+
+/** The header icons' resting colour: a little brighter than the nav's 48 % (they sit over backdrops). */
+private val HeaderTabRest = LumenColors.Text2.copy(alpha = 0.72f)
+
+@Composable
+private fun NavPill(
+    tab: NavTab, active: Boolean, modifier: Modifier, onFocused: () -> Unit, onClick: () -> Unit, onDown: () -> Unit,
+    rest: Color = LumenColors.Text2.copy(alpha = 0x7A / 255f),
+) {
     var focused by remember { mutableStateOf(false) }
     val keys = remember { SelectKeyState() }
     val fill by animateFloatAsState(if (focused) 1f else 0f, tween(110), label = "navFill")
     val scale by animateFloatAsState(if (focused) 1.06f else 1f, Motion.springPress(), label = "navScale")
     val fg by animateColorAsState(
-        when { focused -> LumenColors.OnLight; active -> Color.White; else -> LumenColors.Text2.copy(alpha = 0x7A / 255f) }, tween(110), label = "navFg",
+        when { focused -> LumenColors.OnLight; active -> Color.White; else -> rest }, tween(110), label = "navFg",
     )
     Box(
         modifier

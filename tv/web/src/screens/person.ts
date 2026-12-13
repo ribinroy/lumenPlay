@@ -18,7 +18,7 @@ import { lifeLine, loadPersonPage, roleLabel, todayIso, type PersonPage, type Pe
 import type { Action } from "../platform";
 import { personRoute } from "../routes";
 import type { PersonRef } from "../search";
-import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus } from "../ui/chrome";
+import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, headerTabs } from "../ui/chrome";
 import { h, serverGlyph } from "../ui/dom";
 import { Focus } from "../ui/focus";
 import { holdOk } from "../ui/hold";
@@ -27,6 +27,7 @@ import { horizontal, wheelMove } from "../ui/wheel";
 import { demoUsers, detailsScreen } from "./details";
 import { card, cardArt, dominantColor } from "./home";
 import { playItem } from "./playItem";
+import { openTab } from "./tabs";
 
 const EDGE = 96;
 const GAP = 24;
@@ -71,7 +72,9 @@ export function personScreen(app: App, start: PersonRef, scale = 1): Screen {
   const area = h("div", { class: "pp-area" }, rowsEl);
   const page = h("div", { class: "pp-page" }, head, area);
   // the header's servers / clock / Wi-Fi, as on Android (and Details)
-  const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
+  // … with search · settings left of them (Up from the first row)
+  const hdr = headerTabs();
+  const status = headerStatus(app.demo ? demoUsers() : app.store.servers(), hdr);
   const el = h("div", { class: "screen home person-screen" }, ambient.el, headerLogo(), status.el, page);
   const focus = new Focus(el, (f, fromPointer) => onFocus(f, fromPointer));
   let rows: RowView[] = [];
@@ -144,6 +147,7 @@ export function personScreen(app: App, start: PersonRef, scale = 1): Screen {
   }
 
   function onFocus(f: HTMLElement, fromPointer = false): void {
+    hdr.note(f);
     const [r, i] = where(f);
     if (r < 0) return;
     if (r !== active) setActive(r);
@@ -186,7 +190,16 @@ export function personScreen(app: App, start: PersonRef, scale = 1): Screen {
     longPress: (c: HTMLElement) => { const [r, i] = where(c); if (r < 0) return false; open(rows[r].titles[i]); return true; },
     action(a: Action, repeat: boolean) {
       const f = focus.element;
+      // the header's search · settings: Left / Right between them, Down back to the titles, OK opens
+      const tab = f ? hdr.pills.get(f) : undefined;
+      if (f && tab) {
+        if (a === "left" || a === "right") focus.move(a);
+        else if (a === "down") { const v = rows[active]; if (v && v.cards.length) focus.set(v.cards[Math.max(0, Math.min(v.index, v.cards.length - 1))]); }
+        else if (a === "ok") openTab(app, tab);
+        return a === "left" || a === "right" || a === "up" || a === "down" || a === "ok";
+      }
       const [r, i] = where(f);
+      if (a === "up" && r <= 0) { focus.set(hdr.entry()); return true; }
       if (a === "left" || a === "right") {
         const next = r >= 0 ? rows[r].cards[i + (a === "left" ? -1 : 1)] : undefined;
         if (next) focus.set(next);
