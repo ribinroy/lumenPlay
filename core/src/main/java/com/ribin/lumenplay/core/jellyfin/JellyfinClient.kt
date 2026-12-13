@@ -9,6 +9,7 @@ import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.core.net.Http
+import com.ribin.lumenplay.core.net.allPages
 import com.ribin.lumenplay.core.net.apiUrl
 import com.ribin.lumenplay.core.jellyfinHeaders
 import com.ribin.lumenplay.core.net.fetch
@@ -186,15 +187,24 @@ class JellyfinClient(
         session,
     ) { JellyfinParser.itemArray(it, session.server) }
 
-    /** Seasons of a series (parent = series) or episodes of a season (parent = season). */
-    suspend fun children(session: JellyfinSession, parentId: String): Result<List<MediaItem>> = get(
-        url(session, "Users/${session.userId}/Items") {
-            addQueryParameter("ParentId", parentId)
-            addQueryParameter("Fields", FIELDS)
-            addQueryParameter("SortBy", "SortName")
-        },
-        session,
-    ) { JellyfinParser.items(it, session.server).items }
+    /**
+     * Seasons of a series (parent = series) or episodes of a season (parent = season), read in
+     * pages of [CHILDREN_PAGE] (a long season at once is over the body cap), at most [MAX_CHILDREN].
+     */
+    suspend fun children(session: JellyfinSession, parentId: String): Result<List<MediaItem>> = runSuspendCatching {
+        allPages(CHILDREN_PAGE, MAX_CHILDREN) { start, size ->
+            get(
+                url(session, "Users/${session.userId}/Items") {
+                    addQueryParameter("ParentId", parentId)
+                    addQueryParameter("Fields", FIELDS)
+                    addQueryParameter("SortBy", "SortName")
+                    addQueryParameter("StartIndex", start.toString())
+                    addQueryParameter("Limit", size.toString())
+                },
+                session,
+            ) { JellyfinParser.items(it, session.server, start) }.getOrThrow()
+        }
+    }
 
     /** Movies / series carrying any of the given provider ids (cross-server version lookup). */
     suspend fun byProviderIds(session: JellyfinSession, ids: ExternalIds, types: String): Result<List<MediaItem>> {
@@ -339,11 +349,18 @@ class JellyfinClient(
         http.fetch(Request.Builder().url(url).get().jellyfinHeaders(identity, session?.token, kind).build(), parse = parse)
     }.onFailure { CoreLog.w(TAG, "GET ${url.encodedPath} failed", it) }
 
-    private companion object {
-        const val TAG = "JellyfinClient"
-        const val FIELDS = "ProviderIds,Overview,ProductionYear,ParentBackdropItemId,ParentBackdropImageTags," +
+    companion object {
+        private const val TAG = "JellyfinClient"
+
+        /** Children listings are read this many at a time (well under the body cap). */
+        const val CHILDREN_PAGE = 200
+
+        /** A listing stops here (no real season / show has more). */
+        const val MAX_CHILDREN = 5_000
+
+        private const val FIELDS = "ProviderIds,Overview,ProductionYear,ParentBackdropItemId,ParentBackdropImageTags," +
             "Genres,OfficialRating,PremiereDate,DateCreated,SortName"
-        const val PERSON_FIELDS = "Overview,ProductionLocations,ProviderIds,PremiereDate,EndDate"
-        const val DETAIL_FIELDS = "$FIELDS,MediaSources,People,LocalTrailerCount,RemoteTrailers"
+        private const val PERSON_FIELDS = "Overview,ProductionLocations,ProviderIds,PremiereDate,EndDate"
+        private const val DETAIL_FIELDS = "$FIELDS,MediaSources,People,LocalTrailerCount,RemoteTrailers"
     }
 }

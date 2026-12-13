@@ -49,9 +49,9 @@ export function blockedReason(url: string, err: unknown, page: Page = here()): B
 }
 
 /**
- * A typed server address, normalised for this page. Without a scheme it is http (as on the TVs),
- * except on an https page for a host name that isn't on the home network
- * ("jellyfin.example.com" → https://…): http would be blocked there anyway.
+ * A typed server address, normalised for this page. Without a scheme it is http on the home
+ * network and https elsewhere ([normalizeUrl], as on the TVs); on an https page a host name that
+ * isn't on the home network ("jellyfin.example.com") is https too: http would be blocked there anyway.
  */
 export function pageAwareUrl(raw: string, page: Page = here()): string | null {
   const s = raw.trim();

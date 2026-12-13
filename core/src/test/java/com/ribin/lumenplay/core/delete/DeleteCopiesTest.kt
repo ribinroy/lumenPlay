@@ -39,7 +39,7 @@ class DeleteCopiesTest {
         override suspend fun libraryItems(library: Library, sort: RowSort, limit: Int) = Result.success(emptyList<MediaItem>())
         override suspend fun details(id: String) = byId[id]?.let { Result.success(it) } ?: Result.failure(NoSuchElementException(id))
         override suspend fun children(parentId: String) = Result.success(kids[parentId].orEmpty())
-        override suspend fun findSame(item: MediaItem) = Result.success(same.filter { it.ids.matches(item.ids) })
+        override suspend fun findSame(item: MediaItem, series: MediaItem?) = Result.success(same.filter { it.ids.matches(item.ids) })
         override suspend fun trailer(item: MediaItem) = Result.success<String?>(null)
     }
 

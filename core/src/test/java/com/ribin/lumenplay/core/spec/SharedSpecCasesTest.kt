@@ -18,8 +18,10 @@ import com.ribin.lumenplay.core.identify.ServerResult
 import com.ribin.lumenplay.core.favorites.FavoritesBook
 import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import com.ribin.lumenplay.core.jellyfin.JellyfinParser
+import com.ribin.lumenplay.core.library.HomeLoadWindow
 import com.ribin.lumenplay.core.library.HomeRowsBuilder
 import com.ribin.lumenplay.core.library.MergedTitle
+import com.ribin.lumenplay.core.library.ServerAuthState
 import com.ribin.lumenplay.core.library.ServerHealth
 import com.ribin.lumenplay.core.library.ServerMarks
 import com.ribin.lumenplay.core.library.SeasonTabs
@@ -33,6 +35,10 @@ import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.MediaVersion
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.net.isPrivateHost
+import com.ribin.lumenplay.core.subtitles.ServerSubtitlesParser
+import com.ribin.lumenplay.core.subtitles.SubtitleSearch
+import com.ribin.lumenplay.core.subtitles.SubtitleSearchText
 import com.ribin.lumenplay.core.playback.AudioTrack
 import com.ribin.lumenplay.core.playback.EpisodeShelf
 import com.ribin.lumenplay.core.playback.ProgressSync
@@ -385,6 +391,12 @@ class SharedSpecCasesTest {
         }
     }
 
+    @Test fun cleartextHosts() = topic("cleartext-hosts") { c, fail ->
+        c.list("isPrivate").forEach { k ->
+            check(fail, "isPrivate/${k.s("name")}", k["expect"], JsonPrimitive(isPrivateHost(k.s("host")!!)))
+        }
+    }
+
     @Test fun serverMarks() = topic("server-marks") { c, fail ->
         c.list("visible").forEach { k ->
             val got = ServerMarks.visible(k.strings("servers").map { ServerKind.valueOf(it.uppercase()) })
@@ -396,6 +408,33 @@ class SharedSpecCasesTest {
         }
     }
 
+    @Test fun subtitleSearch() = topic("subtitle-search") { c, fail ->
+        c.list("rank").forEach { k ->
+            val plex = k.s("server") == "plex"
+            val found = k.a("answers").flatMap { a -> if (plex) ServerSubtitlesParser.plex(a.toString()) else ServerSubtitlesParser.jellyfin(a.toString()) }
+            val got = ServerSubtitlesParser.rank(found.distinctBy { it.id }, k.strings("languages"))
+            check(fail, "rank/${k.s("name")}", k["expect"], JsonArray(got.map { JsonPrimitive(it.id) }))
+        }
+        c.list("languages").forEach { k ->
+            val input = k.strings("input")
+            val got = if (k.s("server") == "plex") ServerSubtitlesParser.plexLanguages(input) else ServerSubtitlesParser.jellyfinLanguages(input)
+            check(fail, "languages/${k.s("name")}", k["expect"], JsonArray(got.map { JsonPrimitive(it) }))
+        }
+        c.list("text").forEach { k ->
+            val kind = ServerKind.valueOf(k.s("kind")!!.uppercase())
+            val name = k.s("server")!!
+            val got = when (k.s("what")) {
+                "nothingFound" -> SubtitleSearchText.nothingFound(kind, name, k.s("languages")!!)
+                "noPermission" -> SubtitleSearchText.noPermission(kind, name)
+                else -> SubtitleSearchText.notListedYet(name)
+            }
+            check(fail, "text/${k.s("name")}", k["expect"], JsonPrimitive(got))
+        }
+        c.list("via").forEach { k ->
+            check(fail, "via/${k.s("kind")}", k["expect"], JsonPrimitive(SubtitleSearch.via(ServerKind.valueOf(k.s("kind")!!.uppercase()))))
+        }
+    }
+
     @Test fun episodeShelf() = topic("episode-shelf") { c, fail ->
         c.list("order").forEach { k ->
             val row = EpisodeShelf.order(items(k.a("episodes")), item(k.o("current")), k.l("limit")?.toInt() ?: EpisodeShelf.MAX_CARDS)
@@ -403,6 +442,13 @@ class SharedSpecCasesTest {
             check(fail, "order/${k.s("name")}", k["expect"], JsonArray(cards.map { JsonPrimitive(it.id) }))
             check(fail, "playing/${k.s("name")}", k["playing"], JsonPrimitive(row.playing))
             check(fail, "labels/${k.s("name")}", k["labels"], JsonArray(EpisodeShelf.seasonLabels(cards).map { JsonPrimitive(it) }))
+        }
+        c.list("seasonStart").forEach { k ->
+            check(fail, "seasonStart/${k.s("name")}", k["expect"], JsonPrimitive(EpisodeShelf.seasonStart(item(k.o("current")))))
+        }
+        c.list("nextSeasonNeed").forEach { k ->
+            val need = EpisodeShelf.nextSeasonNeed(items(k.a("season")), item(k.o("current")), k.l("limit")?.toInt() ?: EpisodeShelf.MAX_CARDS)
+            check(fail, "nextSeasonNeed/${k.s("name")}", k["expect"], JsonPrimitive(need))
         }
     }
 
@@ -453,10 +499,73 @@ class SharedSpecCasesTest {
         check(fail, "timeouts/homeCallMs", t["homeCallMs"], JsonPrimitive(ServerHealth.HOME_CALL_TIMEOUT_MS))
     }
 
+    @Test fun serverAuth() = topic("server-auth") { c, fail ->
+        c.list("classify").forEach { k ->
+            val kind = ServerKind.valueOf(k.s("kind")!!.uppercase())
+            val got = ServerAuthState.classify(kind, k.s("method")!!, k.s("path")!!, k.l("status")!!.toInt())
+            check(fail, "classify/${k.s("name")}", k["expect"], JsonPrimitive(got.name.lowercase()))
+        }
+        val key = "plex:p"
+        c.list("strikes").forEach { k ->
+            val a = ServerAuthState()
+            k.strings("events").forEach { e ->
+                when (e) {
+                    "401" -> a.observe(key, ServerAuthState.Signal.UNAUTHORIZED)
+                    "401-libraries" -> a.observe(key, ServerAuthState.Signal.DECISIVE)
+                    "ok" -> a.observe(key, ServerAuthState.Signal.OK)
+                    "other" -> a.observe(key, ServerAuthState.Signal.IGNORE)
+                    "signin" -> a.signedIn(key)
+                    else -> fail("strikes/${k.s("name")}: unknown event $e")
+                }
+            }
+            check(fail, "strikes/${k.s("name")}", k["expect"], JsonPrimitive(a.isSignedOut(key)))
+        }
+        val keys = { k: JsonObject, f: String -> k.strings(f).map { ServerHealth.key(SERVERS.getValue(it)) }.toSet() }
+        c.list("unavailable").forEach { k ->
+            val titles = k.a("titles").map { t -> items(t.jsonArray).let { v -> MergedTitle(v.first(), v) } }
+            val hidden = ServerHealth.unavailable(keys(k, "offline"), keys(k, "signedOut"))
+            check(fail, "unavailable/${k.s("name")}", k["expect"], groups(ServerHealth.onlineTitles(titles, hidden)))
+        }
+        val r = c.o("recheck")
+        check(fail, "recheck/everyMs", r["everyMs"], JsonPrimitive(ServerAuthState.RECHECK_EVERY_MS))
+        check(fail, "recheck/timeoutMs", r["timeoutMs"], JsonPrimitive(ServerAuthState.RECHECK_TIMEOUT_MS))
+    }
+
     @Test fun similar() = topic("similar") { c, fail ->
         c.list("build").forEach { k ->
             val got = SimilarTitles.build(items(k.a("versions")), perServer(k.a("perServer")), k.l("limit")?.toInt() ?: SimilarTitles.LIMIT)
             check(fail, "build/${k.s("name")}", k["expect"], groups(got))
+        }
+    }
+
+    @Test fun homeLoadWindow() = topic("home-load-window") { c, fail ->
+        val k = c.o("constants")
+        check(fail, "constants/ahead", k["ahead"], JsonPrimitive(HomeLoadWindow.AHEAD))
+        check(fail, "constants/idleMs", k["idleMs"], JsonPrimitive(HomeLoadWindow.IDLE_MS))
+        check(fail, "constants/tvVisible", k["tvVisible"], JsonPrimitive(HomeLoadWindow.TV_VISIBLE))
+        fun state(o: JsonObject) = o.o("state").mapValues { HomeLoadWindow.Row.of(it.value.jsonPrimitive.content) }
+        c.list("next").forEach { x ->
+            val got = HomeLoadWindow.next(x.strings("keys"), state(x), x.s("focus"), x.l("visible")!!.toInt(), x.bool("idle"))
+            check(fail, "next/${x.s("name")}", x["expect"], got?.let { JsonPrimitive(it) } ?: JsonNull)
+        }
+        c.list("done").forEach { x ->
+            check(fail, "done/${x.s("name")}", x["expect"], JsonPrimitive(HomeLoadWindow.done(x.strings("keys"), state(x))))
+        }
+        c.list("scenarios").forEach { sc ->
+            val keys = sc.strings("keys")
+            val cached = sc.strings("cached").toSet()
+            val empty = sc.strings("empty").toSet()
+            val st = keys.associateWithTo(HashMap()) { if (it in cached) HomeLoadWindow.Row.STALE else HomeLoadWindow.Row.UNKNOWN }
+            sc.list("steps").forEachIndexed { i, step ->
+                val loaded = ArrayList<String>()
+                while (true) {
+                    val key = HomeLoadWindow.next(keys, st, step.s("focus"), sc.l("visible")!!.toInt(), step.bool("idle")) ?: break
+                    if (loaded.size > keys.size) { fail("scenarios/${sc.s("name")}/$i: no end"); break }
+                    loaded += key
+                    st[key] = if (key in empty) HomeLoadWindow.Row.EMPTY else HomeLoadWindow.Row.FILLED
+                }
+                check(fail, "scenarios/${sc.s("name")}/$i", step["expect"], JsonArray(loaded.map { JsonPrimitive(it) }))
+            }
         }
     }
 
@@ -770,7 +879,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "tap-seek", "theme-music", "weather")
+        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),

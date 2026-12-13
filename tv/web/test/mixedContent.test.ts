@@ -48,7 +48,8 @@ describe("blocked servers on an https page (browser build)", () => {
     expect(pageAwareUrl("192.168.0.20:8096", HTTPS)).toBe("http://192.168.0.20:8096");
     expect(pageAwareUrl("nas.local:8096", HTTPS)).toBe("http://nas.local:8096");
     expect(pageAwareUrl("http://jf.example.com", HTTPS)).toBe("http://jf.example.com");
-    expect(pageAwareUrl("jf.example.com", FILE)).toBe("http://jf.example.com");
+    expect(pageAwareUrl("jf.example.com", FILE)).toBe("https://jf.example.com"); // TVs too: http only on the home network (http.ts normalizeUrl)
+    expect(pageAwareUrl("nas:8096", FILE)).toBe("http://nas:8096");
     expect(pageAwareUrl("  ", HTTPS)).toBeNull();
   });
 

@@ -12,6 +12,7 @@ import android.graphics.BlurMaskFilter
 import android.graphics.Paint
 import android.graphics.drawable.BitmapDrawable
 import android.util.LruCache
+import android.content.ComponentCallbacks2
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
@@ -53,6 +54,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+import com.ribin.lumenplay.core.net.runSuspendCatching
 
 /**
  * A title's name that turns into its logo (clear logo / title art) once the logo has loaded
@@ -182,7 +184,7 @@ private suspend fun decodeLogo(ctx: Context, request: ImageRequest, cacheKey: St
         val app = ctx.applicationContext
         LogoCache.scope.async {
             try {
-                val loaded = runCatching { app.imageLoader.execute(request) }.getOrNull() as? SuccessResult
+                val loaded = runSuspendCatching { app.imageLoader.execute(request) }.getOrNull() as? SuccessResult
                 val bmp = (loaded?.drawable as? BitmapDrawable)?.bitmap
                 bmp?.let { withContext(Dispatchers.Default) { LoadedLogo.of(it, density) } }?.also { LogoCache.put(cacheKey, it) }
             } finally {
@@ -230,7 +232,14 @@ internal suspend fun loadTitleLogo(ctx: Context, resolver: ArtworkResolver, owne
 }
 
 /** A decoded logo + its blurred alpha (the drop shadow), both ready to draw. */
-internal class LoadedLogo(val image: ImageBitmap, val shadow: ImageBitmap?, val shadowOffset: IntOffset, val dark: Boolean) {
+internal class LoadedLogo(
+    val image: ImageBitmap,
+    val shadow: ImageBitmap?,
+    val shadowOffset: IntOffset,
+    val dark: Boolean,
+    /** Pixel bytes held (image + shadow): what [LogoCache] counts against its budget. */
+    val byteCount: Int,
+) {
     companion object {
         fun of(src: Bitmap, density: Float): LoadedLogo? {
             if (src.width <= 0 || src.height <= 0) return null
@@ -242,20 +251,39 @@ internal class LoadedLogo(val image: ImageBitmap, val shadow: ImageBitmap?, val 
             }.getOrNull()
             // upload once here (off the main thread), not at the first draw
             val image = bmp.asImageBitmap().also { it.prepareToDraw() }
-            return LoadedLogo(image, shadow?.asImageBitmap()?.also { it.prepareToDraw() }, IntOffset(offset[0], offset[1]), TitleLogo.isDark(meanLuma(bmp)))
+            val bytes = bmp.allocationByteCount + (shadow?.allocationByteCount ?: 0)
+            return LoadedLogo(image, shadow?.asImageBitmap()?.also { it.prepareToDraw() }, IntOffset(offset[0], offset[1]), TitleLogo.isDark(meanLuma(bmp)), bytes)
         }
     }
 }
 
-/** Logos decoded this session (by URL): a title seen again shows its logo at once. */
+/**
+ * Logos decoded this session (by URL): a title seen again shows its logo at once. Sized by
+ * bytes, not entries: one logo (ARGB, up to ~1200 × 200) plus its blurred shadow can be a few
+ * MB, so 32 entries could pin 15–35 MB on the 2 GB stick. The budget is 1/32 of the heap limit,
+ * capped at 8 MB; [trimTitleLogoCache] empties it when the system asks for memory.
+ */
 private object LogoCache {
-    private val cache = LruCache<String, LoadedLogo>(32)
+    private val maxBytes = (Runtime.getRuntime().maxMemory() / 32).coerceIn(2L shl 20, 8L shl 20).toInt()
+    private val cache = object : LruCache<String, LoadedLogo>(maxBytes) {
+        override fun sizeOf(key: String, value: LoadedLogo): Int = value.byteCount.coerceAtLeast(1)
+    }
     /** Loads under way (main thread only), shared by every caller of [decodeLogo]. */
     val inflight = HashMap<String, Deferred<LoadedLogo?>>()
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     operator fun get(key: String): LoadedLogo? = cache.get(key)
     fun put(key: String, value: LoadedLogo) { cache.put(key, value) }
+    fun trim(level: Int) {
+        when {
+            // UI hidden or memory getting tight: the logos are cheap to decode again
+            level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> cache.evictAll()
+            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> cache.trimToSize(maxBytes / 2)
+        }
+    }
 }
+
+/** Called from [com.ribin.lumenplay.LumenPlayApp.onTrimMemory]. */
+internal fun trimTitleLogoCache(level: Int) = LogoCache.trim(level)
 
 /**
  * Mean luminance (0..1) of the logo's visible pixels (alpha ≥ 50 %), on a ≤ 48 × 48 sample grid;

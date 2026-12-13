@@ -39,7 +39,7 @@ import { detailsScreen } from "./details";
 import { card, cardArt, cardScale, demoReady, demoUsers, detailsContent, dominantColor } from "./home";
 import { playItem } from "./playItem";
 import { openTab } from "./tabs";
-import { onLibraryChanged } from "../libraryEvents";
+import { onLibraryChanged, onServersChanged } from "../libraryEvents";
 import { hideDeleted } from "../mediaDelete";
 import { FAV_EMPTY, sortFavorites } from "../favorites";
 import { favoriteServers, favoritesActive, favoritesBook, loadFavorites, onFavorites } from "../favoritesStore";
@@ -86,6 +86,8 @@ function cachedPager(key: string, create: () => LibraryPager): LibraryPager {
 const genreCache: Record<string, string[]> = {};
 // a title was re-matched: the grids load again (its copies merge or split)
 onLibraryChanged(() => { pagerCache.length = 0; });
+// another sign-in / a server hidden (the key has the addresses and offline servers, not the user)
+onServersChanged(() => { pagerCache.length = 0; });
 
 /** The signed-in servers (or the demo ones) as library sources. */
 interface Source {

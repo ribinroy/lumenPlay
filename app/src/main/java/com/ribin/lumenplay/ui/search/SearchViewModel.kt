@@ -24,7 +24,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -63,17 +64,28 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     private val cache = LruCache<String, SearchGroups>(24)
 
     init {
+        // The servers to search, kept current: this ViewModel outlives a visit to Settings and is
+        // restored with the Search tab, so a sign-in / sign-out / server switch, a server shown /
+        // hidden, or one going offline / coming back gives new sources, drops the answers cached
+        // from the old ones and searches the query again (never the old servers' titles).
         viewModelScope.launch {
-            val servers = graph.serverStore.servers.first()
-            sources = graph.sources(servers)
-            _state.update {
-                it.copy(
-                    users = servers.users.map { (server, user) -> HeaderUser(server, user) },
-                    writable = servers.writable.map { s -> Routes.serverKey(s) }.toSet(),
-                )
-            }
-            // a query typed before the sources were ready
-            if (_state.value.query.isNotBlank()) schedule(_state.value.query, 0L)
+            combine(graph.serverStore.servers, graph.serverHealth.unavailable) { servers, offline -> servers to offline }
+                .distinctUntilChanged()
+                .collect { (servers, _) ->
+                    val changed = sources != null
+                    sources = graph.sources(servers)
+                    cache.evictAll()
+                    _state.update {
+                        it.copy(
+                            users = servers.users.map { (server, user) -> HeaderUser(server, user) },
+                            writable = servers.writable.map { s -> Routes.serverKey(s) }.toSet(),
+                        )
+                    }
+                    // a query typed before the sources were ready, or searched on the old servers
+                    val q = _state.value.query.trim()
+                    if (q.length >= MIN_LEN) schedule(q, 0L)
+                    else if (changed) _state.update { it.copy(results = SearchGroups(query = q), searching = false) }
+                }
         }
         // a watched state written from a card menu: the result cards (and cached answers) change in place
         viewModelScope.launch {

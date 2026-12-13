@@ -1,8 +1,6 @@
 package com.ribin.lumenplay.ui.nav
 
 import android.net.Uri
-import androidx.navigation.NavController
-import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.PersonRef
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
@@ -45,8 +43,12 @@ object Routes {
     /** [ref]'s page; the ref itself is handed over in [PersonHandoff] (its face isn't in the route). */
     fun person(ref: PersonRef): String {
         PersonHandoff.put(ref)
-        return "person/${Uri.encode(serverKey(ref.server))}/${Uri.encode(ref.id)}?name=${Uri.encode(ref.name)}&role=${Uri.encode(ref.role.orEmpty())}"
+        return person(serverKey(ref.server), ref.id, ref.name, ref.role.orEmpty())
     }
+
+    /** A person route from its parts (re-pushing a kept page, see ChainNav). */
+    fun person(serverKey: String, id: String, name: String, role: String) =
+        "person/${Uri.encode(serverKey)}/${Uri.encode(id)}?name=${Uri.encode(name)}&role=${Uri.encode(role)}"
 
     fun collection(item: MediaItem) = "collection/${Uri.encode(serverKey(item.server))}/${Uri.encode(item.id)}"
 
@@ -83,16 +85,4 @@ object PersonHandoff {
     fun get(serverKey: String, id: String): PersonRef? = synchronized(refs) { refs[key(serverKey, id)] }
 
     private fun key(serverKey: String, id: String) = "$serverKey|$id"
-}
-
-/**
- * "More like this" on Details: [title]'s Details. Already in the back stack (A → B → A): back to
- * that page instead of stacking another copy, so Details → More like this → Details can't grow
- * without limit on the 2 GB stick (web: screens/details.ts openSimilar).
- */
-fun NavController.openSimilarDetails(title: MergedTitle) {
-    // popBackStack(route) matches routes with their arguments filled in and takes the topmost
-    // match; it's false (and pops nothing) when that title's Details isn't in the stack.
-    if (title.versions.any { popBackStack(Routes.details(it), inclusive = false) }) return
-    navigate(Routes.details(title.primary))
 }

@@ -4,13 +4,17 @@ import com.ribin.lumenplay.core.identify.MatchPlanner
 import com.ribin.lumenplay.core.model.Library
 import com.ribin.lumenplay.core.model.LibraryKind
 import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.util.CoreLog
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.withTimeoutOrNull
 import com.ribin.lumenplay.core.model.ServerKind
@@ -31,7 +35,37 @@ data class HomeProgress(
     val done: Boolean = false,
     /** Every server failed: [snapshot] is the previous one, unchanged. */
     val allFailed: Boolean = false,
+    /**
+     * The rows the screen needs are in ([HomeLoadWindow]); the rest wait for input to rest
+     * (a lazy load only; the load goes on — [done] comes later).
+     */
+    val settled: Boolean = false,
 )
+
+/**
+ * What a lazy Home load follows ([HomeRepository.loadProgressively], [HomeLoadWindow]): where
+ * focus is, how many rows the screen shows, and when the user last pressed a key / touched.
+ */
+class HomeLoadGate(
+    /** The focused row's key (null / not a row = the top). */
+    val focus: StateFlow<String?>,
+    /** Rows on screen at once, the focused one included. */
+    val visible: () -> Int = { HomeLoadWindow.TV_VISIBLE },
+    /** The last key press / touch, on [now]'s clock. */
+    val lastInputAt: () -> Long,
+    val now: () -> Long,
+    val idleMs: Long = HomeLoadWindow.IDLE_MS,
+) {
+    fun idle(): Boolean = now() - lastInputAt() >= idleMs
+
+    /** Returns when focus moves or input has rested [idleMs] (the window may want another row then). */
+    suspend fun awaitChange() {
+        val f = focus.value
+        val wait = lastInputAt() + idleMs - now()
+        if (wait <= 0) return
+        withTimeoutOrNull(wait) { focus.first { it != f } }
+    }
+}
 
 /**
  * Loads Home from ALL configured servers and builds the configured rows. Only the rows the
@@ -49,23 +83,33 @@ class HomeRepository(
         loadProgressively(sources, config).last().snapshot
 
     /**
-     * Home ONE ROW AT A TIME, in the configured order — so a 2 GB stick never parses every
-     * row's JSON and decodes every row's artwork at once:
+     * Home ONE ROW AT A TIME — so a 2 GB stick never parses every row's JSON and decodes every
+     * row's artwork at once:
      *  1. libraries (needed to know the rows) — Continue Watching's `watching()` call starts
      *     alongside, and is shared with Up Next;
      *  2. per row: await its data → [rowReady] (Home: wait for the row's first screenful of
      *     art, capped) → emit it in place. The NEXT row's data is fetched while [rowReady]
      *     runs — never more than one row ahead.
      *
+     * The order: with a [gate], Home loads as you go ([HomeLoadWindow]): Continue Watching /
+     * Up Next, then the rows from the focused one down until the screen + 2 rows with titles
+     * are in ([HomeProgress.settled]), following focus as it moves; the rest only once input
+     * has rested (they skip [rowReady]: their art loads when focus nears). Without one, every
+     * row in the configured order.
+     *
      * [previous] (the cached / on-screen snapshot) keeps its rows until each one's refresh
      * lands; a refreshed row equal to the old one keeps the old instance (no recomposition)
-     * and skips [rowReady]; a step that changes nothing isn't emitted. With nothing to show
-     * yet, every row still loading is an empty placeholder listed in [HomeProgress.pending].
+     * and skips [rowReady]; a step that changes nothing isn't emitted. A row not loaded yet
+     * with nothing to show — every row when there is no [previous], and the rows in
+     * [unknown] (still placeholders when the last load stopped) — is an empty placeholder
+     * listed in [HomeProgress.pending] (Home draws a skeleton row there).
      */
     fun loadProgressively(
         sources: List<LibrarySource>,
         config: HomeRowsConfig,
         previous: HomeSnapshot? = null,
+        gate: HomeLoadGate? = null,
+        unknown: Set<String> = emptySet(),
         rowReady: suspend (HomeRow) -> Unit = {},
     ): Flow<HomeProgress> = channelFlow {
         val failed = Collections.synchronizedSet(LinkedHashSet<Server>())
@@ -203,36 +247,60 @@ class HomeRepository(
                 }
             }
 
-            val prevRows = previous?.rows.orEmpty().associateBy { it.key }
+            val prevRows = previous?.rows.orEmpty().filter { it.key !in unknown }.associateBy { it.key }
             val placeholders = prevRows.isEmpty()
             /** Rows resolved so far (null = no row: empty, or failed with nothing to keep). */
             val resolved = HashMap<String, HomeRow?>()
+            /** Placeholder rows, one instance per key (an unchanged step stays unchanged). */
+            val skeletons = HashMap<String, HomeRow?>()
             var lastRows: List<HomeRow>? = null
 
-            suspend fun publish(done: Boolean) {
+            suspend fun publish(done: Boolean, settled: Boolean = false) {
                 val pending = LinkedHashSet<String>()
                 val rows = keys.mapNotNull { key ->
                     when {
                         key in resolved -> resolved[key]
-                        placeholders -> row(key, emptyList())?.also { pending += key }
-                        else -> prevRows[key]
+                        key in prevRows -> prevRows[key]
+                        placeholders || key in unknown -> skeletons.getOrPut(key) { row(key, emptyList()) }?.also { pending += key }
+                        else -> null // known empty last time: shows if it loads with titles
                     }
                 }
                 val same = lastRows?.let { l -> l.size == rows.size && l.indices.all { l[it] === rows[it] } } == true
-                if (same && !done) return
+                if (same && !done && !settled) return
                 lastRows = rows
                 send(HomeProgress(
                     HomeSnapshot(rows = rows, libraries = libraries, failedServers = failed.toList(), loadedAtMs = clock()),
-                    pending = pending, done = done,
+                    pending = pending, done = done, settled = settled,
                 ))
             }
 
+            fun state(): Map<String, HomeLoadWindow.Row> = keys.associateWith { key ->
+                when {
+                    key in resolved -> if (resolved[key] != null) HomeLoadWindow.Row.FILLED else HomeLoadWindow.Row.EMPTY
+                    key in prevRows -> HomeLoadWindow.Row.STALE
+                    else -> HomeLoadWindow.Row.UNKNOWN
+                }
+            }
+            /** The row the window wants now (null = none), and the next one counting idle rows. */
+            fun windowNext(): String? =
+                if (gate == null) keys.firstOrNull { it !in resolved }
+                else HomeLoadWindow.next(keys, state(), gate.focus.value, gate.visible(), idle = false)
+            fun anyNext(): String? = windowNext() ?: gate?.takeIf { it.idle() }?.let { keys.firstOrNull { k -> k !in resolved } }
+
             publish(done = false)
-            var next = keys.firstOrNull()?.let { k -> async { fetch(k) } }
-            keys.forEachIndexed { i, key ->
-                val got = next!!.await()
-                // prefetch the following row's data while this row's art loads
-                next = keys.getOrNull(i + 1)?.let { k -> async { fetch(k) } }
+            val inFlight = HashMap<String, Deferred<Fetched>>()
+            var settled = false
+            while (true) {
+                val inWindow = windowNext()
+                val key = inWindow ?: anyNext()
+                if (key == null) {
+                    if (keys.all { it in resolved }) break
+                    // the screen's rows are in: say so once, then wait for focus to move / input to rest
+                    if (!settled) { settled = true; publish(done = false, settled = true) }
+                    gate!!.awaitChange()
+                    continue
+                }
+                val got = (inFlight.remove(key) ?: async { fetch(key) }).await()
                 val old = prevRows[key]
                 val built = if (got.items.isEmpty()) null else row(key, got.items)
                 val use = when {
@@ -240,8 +308,11 @@ class HomeRepository(
                     built != null && built == old -> old // unchanged: same instance, no art wait
                     else -> built
                 }
-                if (use != null && use !== old) rowReady(use)
                 resolved[key] = use
+                // prefetch the following row's data while this row's art loads
+                anyNext()?.let { k -> if (k !in inFlight) inFlight[k] = async { fetch(k) } }
+                // (rows loaded on idle, outside the window: their art waits until focus nears)
+                if (use != null && use !== old && inWindow != null) rowReady(use)
                 publish(done = false)
             }
             publish(done = true)
@@ -250,15 +321,26 @@ class HomeRepository(
 
     /**
      * Every version of [item] across [sources]: the ones Home already merged ([known]) plus
-     * any the other servers find by provider id. [item] stays first.
+     * any the other servers find by provider id. [item] stays first. An episode's show is read
+     * from [item]'s server first, so a same-named show elsewhere isn't taken for it.
      */
     suspend fun versionsOf(item: MediaItem, known: MergedTitle?, sources: List<LibrarySource>): List<MediaItem> = coroutineScope {
         val base = (listOf(item) + known?.versions.orEmpty()).distinctBy { it.key }
         if (item.ids.isEmpty) return@coroutineScope base
-        val found = sources.filter { s -> base.none { it.server == s.server } }
-            .map { s -> async { withTimeoutOrNull(perCallTimeoutMs) { s.findSame(item) }?.getOrNull().orEmpty() } }
+        val others = sources.filter { s -> base.none { it.server == s.server } }
+        if (others.isEmpty()) return@coroutineScope base
+        val series = if (item.type == MediaType.EPISODE) seriesOf(item, sources) else null
+        val found = others
+            .map { s -> async { withTimeoutOrNull(perCallTimeoutMs) { s.findSame(item, series) }?.getOrNull().orEmpty() } }
             .awaitAll().flatten()
         (base + found).distinctBy { it.key }
+    }
+
+    /** [episode]'s show read in full (ids, year) from its own server; null when unknown / unanswered. */
+    private suspend fun seriesOf(episode: MediaItem, sources: List<LibrarySource>): MediaItem? {
+        val id = episode.seriesId ?: return null
+        val src = sources.firstOrNull { it.server == episode.server } ?: return null
+        return withTimeoutOrNull(perCallTimeoutMs) { src.details(id) }?.getOrNull()?.takeIf { it.type == MediaType.SERIES }
     }
 
     /**

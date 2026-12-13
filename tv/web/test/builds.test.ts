@@ -1,7 +1,8 @@
 /**
  * The two real builds (slow-ish: two Vite runs). Guards what the GitHub Pages release relies on:
- * the browser build never embeds an OpenSubtitles key, even with one in the environment, and the
- * TV build stays one classic script without hls.js or browser-only code.
+ * no build embeds a subtitle-site key or talks to OpenSubtitles (subtitle search goes through the
+ * user's servers), even with an old key in the environment, and the TV build stays one classic
+ * script without hls.js or browser-only code.
  */
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
@@ -25,15 +26,23 @@ function build(env: Record<string, string>): { files: string[]; read: (f: string
 }
 
 describe("builds", () => {
-  it("browser build: no OpenSubtitles key, hls.js in its own chunk, page metadata", () => {
+  it("browser build: no OpenSubtitles key or client, hls.js in its own chunk, page metadata", () => {
     const b = build({ VITE_TARGET: "browser", OPENSUBTITLES_API_KEY: KEY, VITE_OPENSUBTITLES_API_KEY: KEY });
     const js = b.files.filter((f) => f.endsWith(".js"));
-    for (const f of js) expect(b.read(f)).not.toContain(KEY);
+    for (const f of js) { expect(b.read(f)).not.toContain(KEY); expect(b.read(f)).not.toContain("api.opensubtitles.com"); }
     expect(js.some((f) => /^hls-.*\.js$/.test(f))).toBe(true);
     expect(b.read("app.js")).not.toContain("hlsManifestParsed"); // hls.js itself is lazy
     const html = b.read("index.html");
     expect(html).toContain('<meta name="description"');
     expect(html).toContain('<meta name="referrer" content="strict-origin-when-cross-origin">');
+    // a Content-Security-Policy before any script: only the app's own and YouTube's
+    const csp = /<meta http-equiv="Content-Security-Policy" content="([^"]+)">/.exec(html);
+    expect(csp).not.toBeNull();
+    expect(html.indexOf("Content-Security-Policy")).toBeLessThan(html.indexOf("<script"));
+    expect(csp![1]).toContain("script-src 'self' https://www.youtube.com https://s.ytimg.com;");
+    expect(csp![1]).toContain("connect-src * data: blob:"); // the user's servers are anywhere
+    expect(csp![1]).toContain("object-src 'none'");
+    expect(html).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>/); // no inline script for the policy to block
     expect(html).toContain('href="./favicon.svg"');
     expect(html).toContain('src="./app.js"');
     expect(b.files).toContain("favicon.svg");
@@ -47,13 +56,16 @@ describe("builds", () => {
     expect(b.read("style.css")).toContain(".ytshelf");
   }, 60_000);
 
-  it("TV build: one classic script, no hls.js, no browser-only CSS", () => {
-    const b = build({ VITEST: "" }); // as released: no test-only paths (BROWSER_OR_TEST)
+  it("TV build: one classic script, no hls.js, no browser-only CSS, no OpenSubtitles key", () => {
+    const b = build({ VITEST: "", OPENSUBTITLES_API_KEY: KEY }); // as released: no test-only paths (BROWSER_OR_TEST)
     expect(b.files.filter((f) => f.endsWith(".js"))).toEqual(["app.js"]);
+    expect(b.read("app.js")).not.toContain(KEY);
+    expect(b.read("app.js")).not.toContain("api.opensubtitles.com");
     expect(b.read("app.js")).not.toContain("hlsManifestParsed");
     expect(b.read("index.html")).toContain('<script defer src="./app.js">');
     expect(b.read("index.html")).toContain('<meta name="referrer" content="strict-origin-when-cross-origin">');
-    expect(b.read("style.css")).not.toContain("browser-note");
+    expect(b.read("index.html")).not.toContain("Content-Security-Policy"); // file:// packages: the app is alone on its origin
+    expect(b.read("style.css")).not.toContain("blocked-note");
     expect(b.files).not.toContain("favicon.svg");
     expect(b.read("app.js")).not.toContain("pushState"); // the remote's Back alone drives the screens
     expect(b.read("app.js")).not.toContain("popstate");

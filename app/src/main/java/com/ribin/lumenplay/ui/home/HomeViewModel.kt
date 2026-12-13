@@ -7,15 +7,19 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ribin.lumenplay.BuildConfig
 import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.core.library.HomeLoadGate
+import com.ribin.lumenplay.core.library.HomeLoadWindow
 import com.ribin.lumenplay.core.library.HomeRowsConfig
 import com.ribin.lumenplay.core.library.HomeSnapshot
 import com.ribin.lumenplay.core.library.ServerHealth
+import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.delete.DeleteEdit
 import com.ribin.lumenplay.core.library.WatchedEdit
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.store.StoredServers
 import com.ribin.lumenplay.ui.components.HeaderUser
+import com.ribin.lumenplay.ui.screensaver.Idle
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -51,10 +55,14 @@ data class HomeUiState(
 private data class Raw(val snap: HomeSnapshot? = null, val pending: Set<String> = emptySet(), val complete: Boolean = false)
 
 /**
- * Home data: last cached rows immediately, then a load ONE ROW AT A TIME in the configured
- * order (HomeRepository.loadProgressively; each row waits for its first screenful of art —
- * [RowArt] — before the next one starts), each row swapped in place only if it changed.
- * Post-load work (watched-anywhere lookups, the cache write) starts once every row is in. Reloads when servers or the row configuration change; [refreshIfStale] is called
+ * Home data: last cached rows immediately, then a load ONE ROW AT A TIME, as you go
+ * (HomeRepository.loadProgressively + [HomeLoadWindow]): Continue Watching / Up Next, then the
+ * rows on screen + 2 from the focused row down, following focus ([focusedRowKey]); the rest
+ * once input has rested 5 s. Each window row waits for its first screenful of art — [RowArt] —
+ * before the next one starts; each row is swapped in place only if it changed. Rows not
+ * loaded yet are skeleton rows ([HomeUiState.pending]). Post-load work (watched-anywhere
+ * lookups, the cache write) starts once every row is in. Reloads when servers or the row
+ * configuration change; [refreshIfStale] is called
  * by the screen while it is RESUMED only. All I/O off the main thread.
  *
  * Also owns Home's focus memory (row + per-row focused card), so Back from Details restores
@@ -66,7 +74,13 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
 
     // ---- focus memory (plain fields: read on (re)composition only) ----
-    var focusedRowKey: String? = null
+    /** The focused row (also what the lazy load follows: its window starts here). */
+    private val focusRow = MutableStateFlow<String?>(null)
+    var focusedRowKey: String?
+        get() = focusRow.value
+        set(v) { focusRow.value = v }
+    /** Rows on screen at once, the focused one included (the phone list reports its own). */
+    @Volatile var visibleRows: Int = HomeLoadWindow.TV_VISIBLE
     val focusedItemByRow = HashMap<String, String>()
     var hasFocused = false
     /** Rows that already played their first-appearance stagger. */
@@ -83,6 +97,15 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     @Volatile private var config: HomeRowsConfig = HomeRowsConfig() // (read where the rows compose: Dispatchers.Default)
     private var loadJob: Job? = null
     private var lastLoadAt = 0L
+    /** The running load has the rows on screen; the rest wait for input to rest. */
+    @Volatile private var settled = false
+    /** What the lazy load follows: focus, the rows on screen, the last key press / touch. */
+    private val gate = HomeLoadGate(
+        focus = focusRow,
+        visible = { visibleRows },
+        lastInputAt = { Idle.lastInputAt },
+        now = SystemClock::uptimeMillis,
+    )
 
     /** Settings → Home → "Watched on any server counts as watched". */
     private val watchedAnywhere = graph.settingsStore.state.map { it.home.watchedAnywhere }.distinctUntilChanged()
@@ -117,7 +140,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             // (local resume memory may hold titles of a hidden server: they're filtered out too)
             // "Watched on any server counts as watched": then drop / mark what any copy has watched
             // (an offline server counts as not connected: its titles leave the rows, cached ones too)
-            val online = combine(shown, graph.serverHealth.offline) { sh, off -> sh?.let { ServerHealth.online(it, off) } }
+            val online = combine(shown, graph.serverHealth.unavailable) { sh, off -> sh?.let { ServerHealth.online(it, off) } }
             combine(raw, graph.resume.book, online, graph.watchedLookup.found, watchedAnywhere) { r, b, sh, found, anywhere ->
                 // (copies deleted this session stay out, even while a server's listing lags behind)
                 r.snap?.let { HomeView.compose(graph.mediaDeletes.hide(it), b, config, anywhere, found, sh) } to r.pending
@@ -174,6 +197,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 if (changed && loadJob?.isActive != true) load()
             }
         }
+        // a server signed out (its cards already left: [online]) or signed in again / accepting
+        // us again (its rows return): the rows load again — without / with it
+        viewModelScope.launch {
+            graph.serverHealth.signedOut.drop(1).distinctUntilChanged().collect { load() }
+        }
         // copies deleted (Delete…): their cards go at once, then the rows reload (a row refills)
         viewModelScope.launch {
             graph.mediaDeletes.changes.collect { d ->
@@ -192,9 +220,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun setWatched(item: MediaItem, played: Boolean, onFailed: () -> Unit) =
         graph.watched.request(item, played, onFailed)
 
-    /** Pull-to-refresh (phones): reload now unless a load is already running. */
+    /** The signed-out banner's "Sign in": Settings → Servers opens on [kind] with its sign-in started. */
+    fun requestSignIn(kind: ServerKind) { graph.signInRequest.value = kind }
+
+    /** Pull-to-refresh (phones): reload now unless a load is still fetching the rows on screen. */
     fun refresh() {
-        if (loadJob?.isActive == true) return
+        if (loadJob?.isActive == true && !settled) return
         load()
     }
 
@@ -211,26 +242,35 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         loadJob?.cancel()
         graph.matchFixes.prime() // which servers allow fixing matches (asked once per session)
         graph.mediaDeletes.prime() // … and deleting (admins only)
+        settled = false
         loadJob = viewModelScope.launch {
             _state.update { it.copy(loading = true) }
             val t0 = SystemClock.elapsedRealtime()
             val offAtStart = graph.serverHealth.offline.value
             // every server, offline ones included: this load is how one is found offline / back
             // (its titles are filtered out where Home composes them, see [shown])
-            val sources = graph.allSources(s)
+            val sources = graph.homeSources(s)
             val resolver = ArtworkResolver(s.sessions.associateBy { ArtworkResolver.keyOf(it.server) })
             // what is on screen now (cache / last load) stays until each row's refresh lands
             // (rows of an interrupted load count; its placeholders don't)
+            // (rows still skeletons when the last load stopped stay skeletons until they load)
             val previous = raw.value.let { r -> r.snap?.let { sn -> sn.copy(rows = sn.rows.filter { it.key !in r.pending }) } }
                 ?.takeIf { !it.isEmpty }
-            graph.homeRepository.loadProgressively(sources, config, previous) { row ->
+            val unknown = raw.value.pending
+            graph.homeRepository.loadProgressively(sources, config, previous, gate, unknown) { row ->
                 rowArt.firstScreen(row, resolver, graph.settingsStore.state.value)
             }.flowOn(Dispatchers.Default).collect { p ->
                 val snap = p.snapshot
                 if (BuildConfig.DEV_LOGS) Log.i(TAG, "home +${SystemClock.elapsedRealtime() - t0} ms: " +
                     snap.rows.joinToString { "${it.key}=${if (it.key in p.pending) "…" else it.items.size}" } +
                     (if (p.done) " DONE failed=${snap.failedServers.map { it.kind }}" else ""))
-                if (!p.done) { raw.value = Raw(snap, p.pending); return@collect }
+                if (!p.done) {
+                    raw.value = Raw(snap, p.pending)
+                    // the rows on screen are in: Home is no longer "loading" (pull-to-refresh, the
+                    // skeleton); the rest load once input rests
+                    if (p.settled) { settled = true; _state.update { it.copy(loading = false) } }
+                    return@collect
+                }
                 lastLoadAt = SystemClock.elapsedRealtime()
                 val allFailed = p.allFailed || (sources.isNotEmpty() && snap.failedServers.size >= sources.size)
                 val keepOld = allFailed && raw.value.snap?.isEmpty == false && raw.value.pending.isEmpty()
@@ -246,7 +286,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun tag(s: StoredServers) = s.sessions.joinToString(",") { "${it.server.kind}:${it.server.id}" } + "|" + s.profileId
+    private fun tag(s: StoredServers) = s.homeCacheTag
 
     private fun users(s: StoredServers): List<HeaderUser> = s.users.map { (server, user) -> HeaderUser(server, user) }
 

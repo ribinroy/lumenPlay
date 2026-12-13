@@ -225,7 +225,7 @@ fun BoxScope.AddressSheet(
 data class SheetField(val label: String, val placeholder: String, val initial: String = "", val secret: Boolean = false)
 
 /**
- * A few labelled text fields + a submit button (Emby sign-in, OpenSubtitles key / sign-in). The
+ * A few labelled text fields + a submit button (Emby sign-in). The
  * TV keyboard opens on the focused field; its Next / Done keys move on and submit. [onSubmit]
  * returns null when done (the sheet closes) or an error to show.
  *

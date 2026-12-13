@@ -15,6 +15,7 @@ SERIAL="${1:?adb serial, e.g. emulator-5580}"
 OUT="${2:?output dump file}"
 PKG=com.ribin.lumenplay
 ACT=$PKG/.MainActivity
+DEV_ACT=$PKG/.DevLaunch  # test extras (demo) only count through this shell-only alias
 adb_() { "${ADB:-adb}" -s "$SERIAL" "$@"; }
 key() { adb_ shell input keyevent "$@"; sleep "${PAUSE:-0.5}"; }
 keys() { local n=$1; shift; for _ in $(seq "$n"); do key "$@"; done; }
@@ -22,7 +23,7 @@ UP=19 DOWN=20 LEFT=21 RIGHT=22 OK=23 BACK=4
 
 case "$SERIAL" in *:5555|192.168.*) echo "refusing a network device ($SERIAL): emulator only" >&2; exit 1;; esac
 
-demo() { adb_ shell am start -W -S -n $ACT --ez demo true >/dev/null; sleep 5; }
+demo() { adb_ shell am start -W -S -n $DEV_ACT --ez demo true >/dev/null; sleep 5; }
 top() { keys 6 $UP; }                       # focus the top nav (Home tab)
 
 # 1. First run, nothing configured: onboarding (Plex / Jellyfin connect screens).

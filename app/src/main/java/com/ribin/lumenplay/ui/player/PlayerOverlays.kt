@@ -283,8 +283,8 @@ fun BoxScope.TrackPanel(
     pressed: Boolean,
     audioList: LazyListState,
     subtitleList: LazyListState,
-    /** The "Search online…" row's tag: who is asked first ("Jellyfin", "OpenSubtitles"). */
-    searchVia: String = "OpenSubtitles",
+    /** The "Search online…" row's tag: the playing version's server ("Plex", "Jellyfin", "Emby"). */
+    searchVia: String = "",
 ) {
     val p by animateFloatAsState(if (open) 1f else 0f, tween(if (open) 200 else 160, easing = if (open) Motion.EaseOut else Motion.EaseIn), label = "panel")
     if (p <= 0.001f) return
@@ -421,7 +421,7 @@ fun BoxScope.SleepPanel(open: Boolean, rows: List<String>, selected: Int, row: I
 }
 
 /**
- * Subtitles → "Search online…" (OpenSubtitles): the track sheet's glass, same place and size.
+ * Subtitles → "Search online…" (the playing version's server): the track sheet's glass, same place and size.
  * Results show language + tags on top, the release name below (to match the file's version).
  * [row] = focused result (or the single action row when there are none).
  */
@@ -459,11 +459,11 @@ fun BoxScope.SubtitleSearchPanel(state: SubtitleSearchUi?, row: Int, pressed: Bo
             }
             s.results.isEmpty() -> {
                 Txt(
-                    if (s.needsKey) "Add your OpenSubtitles API key in Settings → Subtitles → Online subtitles to search from here." else s.error ?: "Nothing found.",
+                    s.error ?: "Nothing found.",
                     LumenType.style(12.sp, FontWeight.Medium, LumenColors.Muted, lineHeight = 17.sp),
                     Modifier.padding(start = 8.dp, end = 8.dp, bottom = 14.dp), maxLines = 3,
                 )
-                SheetRow(if (s.needsKey) "Back" else "Search again", focused = true, pressed = pressed)
+                SheetRow("Search again", focused = true, pressed = pressed)
             }
             else -> LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(2.dp), userScrollEnabled = false) {
                 itemsIndexed(s.results, key = { _, r -> r.key }) { i, r ->
@@ -495,16 +495,15 @@ private fun ResultRow(r: OnlineSubtitle, focused: Boolean, pressed: Boolean, dow
     }
 }
 
-/** A found subtitle's second line (TV and phone): "OpenSubtitles · SDH · 23.976 fps · 1.2k downloads". */
+/** A found subtitle's second line (TV and phone): "Open Subtitles · SDH · 23.976 fps · 1.2k downloads". */
 fun onlineSubtitleTags(r: OnlineSubtitle): String = listOfNotNull(
     r.provider,
     "Matches this file".takeIf { r.hashMatch },
     "SDH".takeIf { r.hearingImpaired },
     "Foreign parts".takeIf { r.foreignPartsOnly },
     "AI translated".takeIf { r.machineTranslated },
-    "Trusted".takeIf { r.trusted },
     r.fps?.let { "%.3f fps".format(Locale.US, it).replace(".000", "") },
-    "${compactCount(r.downloads)} downloads".takeIf { r.serverId == null || r.downloads > 0 },
+    "${compactCount(r.downloads)} downloads".takeIf { r.downloads > 0 },
 ).joinToString(" · ")
 
 /** 1234 → "1.2k". */

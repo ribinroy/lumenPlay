@@ -5,10 +5,11 @@
  */
 import { BROWSER_BUILD } from "../buildTarget";
 import { withToken } from "../api/jellyfin";
-import { request } from "../http";
+import { json } from "../http";
 import { pageFullscreenSupported } from "../pageFullscreen";
 import { clockNow } from "../prefs";
-import { isOffline } from "../serverOffline";
+import { isUnreachable } from "../serverOffline";
+import { isKindSignedOut } from "../serverAuth";
 import type { Action } from "../platform";
 import type { ServerConfig } from "../store";
 import type { Focus } from "./focus";
@@ -57,9 +58,8 @@ export function avatarUrl(s: ServerConfig): Promise<string | null> {
   let p: Promise<string | null>;
   if (s.kind === "plex") {
     p = typeof fetch !== "function" ? Promise.resolve(null)
-      // through http.request: the token header never follows a redirect (http.redirectMode)
-      : request(`${base}/myplex/account`, { headers: { Accept: "application/json", "X-Plex-Token": s.token } })
-        .then((r) => (r.ok ? r.json() : null))
+      // through http.json (timeout + body cap): the token header never follows a redirect (http.redirectMode)
+      : json(`${base}/myplex/account`, { headers: { "X-Plex-Token": s.token }, timeoutMs: 8000 })
         .then((j: unknown) => {
           const o = (j && typeof j === "object" ? ((j as Record<string, unknown>).MyPlex ?? j) : null) as Record<string, unknown> | null;
           const t = o ? o.thumb : null;
@@ -86,7 +86,8 @@ function userChip(s: ServerConfig): HTMLElement {
   });
   return h("div", { class: `hdr-user hdr-user-${s.kind === "plex" ? "plex" : "jf"}` },
     face,
-    h("div", { class: "hdr-user-mark" }, serverGlyph(s.kind)));
+    h("div", { class: "hdr-user-mark" }, serverGlyph(s.kind)),
+    h("div", { class: "hdr-user-signout", text: "!" })); // shown while signed out (.signed-out)
 }
 
 export interface HeaderStatus {
@@ -112,8 +113,14 @@ export function headerStatus(users: ServerConfig[], tabs?: HeaderTabs): HeaderSt
   const tick = () => {
     clock.textContent = clockNow(); // Settings → Display → Clock format
     net.classList.toggle("off", typeof navigator.onLine === "boolean" && !navigator.onLine);
-    // a server found unreachable: its avatar dims, crossed (its titles left the listings)
-    chips.forEach((c, i) => c.classList.toggle("offline", isOffline(users[i].kind)));
+    // a server found unreachable: its avatar dims, crossed (its titles left the listings);
+    // signed out (serverAuth.ts): dimmed with an amber "!" instead
+    chips.forEach((c, i) => {
+      const out = isKindSignedOut(users[i].kind);
+      c.classList.toggle("offline", !out && isUnreachable(users[i].kind));
+      c.classList.toggle("signed-out", out);
+      if (out) c.setAttribute("aria-label", "signed out"); else c.removeAttribute("aria-label");
+    });
   };
   tick();
   const timer = setInterval(tick, 1000);

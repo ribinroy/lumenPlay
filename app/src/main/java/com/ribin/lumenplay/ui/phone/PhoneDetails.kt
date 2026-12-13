@@ -12,6 +12,7 @@ import com.ribin.lumenplay.ui.components.MenuPlace
 import com.ribin.lumenplay.ui.components.WatchedBadge
 import com.ribin.lumenplay.ui.details.ThemeMusicEffect
 import com.ribin.lumenplay.ui.theme.LocalAppSettings
+import com.ribin.lumenplay.core.library.HomeRowsBuilder
 import com.ribin.lumenplay.core.prefs.CardArt
 import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.model.ServerKind
@@ -251,7 +252,7 @@ private fun Head(ui: DetailsUiState, item: MediaItem, dims: Dims) {
             Txt(it.replace('\n', ' '), PT.Overview.copy(color = Color(0xE6D7DDE8)), Modifier.padding(top = 10.dp), maxLines = if (dims.landscape) 3 else 5)
         }
         val target = ui.playTarget
-        if (target != null && target.resumePositionMs > 0L && !target.played) {
+        if (target != null && HomeRowsBuilder.isInProgress(target)) {
             Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 ProgressBar(target.progress, 140.dp)
                 Format.positionOf(target)?.let { Txt(it, PT.Small.copy(color = LumenColors.Muted), Modifier.padding(start = 10.dp)) }
@@ -275,7 +276,7 @@ private fun Actions(
     ) {
         if (!item.inLibrary) { ReadOnlyHint(Format.NOT_IN_LIBRARY, "On your Plex Watchlist"); return@FlowRow }
         val target = ui.playTarget ?: return@FlowRow
-        val resumable = target.resumePositionMs > 0L && !target.played
+        val resumable = HomeRowsBuilder.isInProgress(target)
         val label = when {
             resumable -> "Resume"
             item.type == MediaType.SERIES && target.type == MediaType.EPISODE -> "Play ${Format.episodeCode(target) ?: ""}".trim()
@@ -369,7 +370,7 @@ private fun Episodes(ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (M
             items(ui.episodes, key = { it.key }) { e ->
                 PhoneCard(
                     MergedTitle(e), CardStyle.LANDSCAPE, dims.landW * 0.86f, dims.landH * 0.86f,
-                    onClick = { onPlay(e, if (e.resumePositionMs > 0L && !e.played) Routes.POS_AUTO else 0L) },
+                    onClick = { onPlay(e, if (HomeRowsBuilder.isInProgress(e)) Routes.POS_AUTO else 0L) },
                     selected = e.key == current.key, marquee = e.key == current.key,
                     label = e.title.ifBlank { Format.episodeCode(e) ?: "" },
                     subLabel = listOfNotNull(Format.episodeCode(e), Format.runtime(e.durationMs)).joinToString(" · "),

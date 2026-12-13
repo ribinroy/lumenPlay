@@ -54,7 +54,8 @@ web app does and its known gaps.
 - Direct play / direct stream / transcode, HDR, audio passthrough, audio & subtitle track picker, subtitle styling.
 - **Seek previews** (Plex / Emby BIF, Jellyfin trickplay), skip intro / credits / recap, Up Next countdown with the next episode **pre-buffered**.
 - Sleep timer, night mode, automatic reconnect after a network hiccup.
-- **Online subtitles**: search OpenSubtitles from the player and add them without leaving it.
+- **Online subtitles**: search from the player and add them without leaving it — your own server
+  finds and keeps them (Plex's on-demand subtitles; Jellyfin / Emby with their OpenSubtitles plugin).
 
 **Everything else**
 - **Voice search** from the remote's mic key, "Who's watching?" profiles (Plex Home / Jellyfin users), theme music on Details.
@@ -111,6 +112,10 @@ LumenPlay is young; this is where it stands, honestly:
 - **From a computer**: `adb install lumenplay.apk` (same link as above).
 
 **Updates** install from inside the app: **Settings → About → Check for updates**.
+
+**Check a download** (optional): every release APK and `.ipk` has a signed build-provenance
+attestation, so `gh attestation verify lumenplay.apk -R ribinroy/lumenPlay` (GitHub CLI) confirms
+it was built by this repo's release workflow. See [RELEASING.md](RELEASING.md#verifying-a-download).
 
 ### LG / Samsung TVs, browser, home server
 - **LG**: download `lumenplay-<version>-lg-webos.ipk` from the
@@ -199,7 +204,8 @@ Good to know
     stay in that browser's storage. Nothing is stored in the container (no volume needed).
   - Served over plain http on your own network, it can reach http:// servers (an https site
     can't, because browsers block mixed content).
-  - No OpenSubtitles key is built in: enter your own in Settings → Subtitles.
+  - Subtitle search (Player → Subtitles → Search online…) goes through your Plex / Jellyfin / Emby
+    server; Jellyfin and Emby need their OpenSubtitles plugin for it.
   - Update: docker pull ghcr.io/ribinroy/lumenplay-web:latest, then recreate the container
     (compose: docker compose pull && docker compose up -d; Portainer: Pull and redeploy).
   - Tags: :latest and :X.Y.Z for every release (amd64 + arm64).
@@ -218,9 +224,9 @@ reverse proxy: see [tv/README.md → Same domain as Jellyfin](tv/README.md#same-
 ## Privacy & security
 
 - **No tracking, analytics, ads or crash reporting.** LumenPlay talks only to your own servers
-  and, for specific features: plex.tv (Plex sign-in, watchlist), GitHub (update check),
-  OpenSubtitles (only when you search for subtitles), and ipapi.co + Open-Meteo (the
-  screensaver's weather; approximate location from your IP).
+  and, for specific features: plex.tv (Plex sign-in, watchlist), GitHub (update check), and
+  ipapi.co + Open-Meteo (the screensaver's weather; approximate location from your IP).
+  Subtitle search is done by your own server.
 - Sign-in tokens are encrypted on the device (Android Keystore, AES-GCM), sent only as headers, and never logged.
 - Plain HTTP is only allowed to servers on your local network.
 - LumenPlay writes to your servers only to keep them in sync — playback progress and watched state (Settings → Servers "Sync progress & watched"; off = nothing is reported, LumenPlay keeps its own resume memory) and "Mark as watched / unwatched" from a card — and changes a server's library only when you ask it to: Identify / Refresh metadata / Unmatch.

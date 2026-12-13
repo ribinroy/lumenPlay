@@ -50,6 +50,38 @@ class LibraryPagerTest {
         assertEquals(7, pager.totalHint)
     }
 
+    @Test fun anItemBridgingTwoLoadedTitlesFoldsTheLaterOneIntoTheEarlier() = runTest {
+        fun ids(server: com.ribin.lumenplay.core.model.Server, id: String, added: Long, imdb: String?, tmdb: String?) =
+            item(server, id, added = added).copy(ids = com.ribin.lumenplay.core.model.ExternalIds.of(imdb, tmdb, null))
+        val plex2 = com.ribin.lumenplay.core.model.Server(com.ribin.lumenplay.core.model.ServerKind.PLEX, "machine-2", "Office")
+        val p = FakeStream("p", listOf(ids(plex, "p-dune", 900, null, "438631")))
+        val j = FakeStream("j", listOf(ids(jf, "j-dune", 800, "tt1160419", null), item(jf, "j-heat", added = 100)))
+        val q = FakeStream("q", listOf(ids(plex2, "q-dune", 500, "tt1160419", "438631")))
+        val pager = LibraryPager(listOf(p.stream, j.stream, q.stream), BrowseSort.ADDED.comparator, fetchSize = 1)
+
+        // IMDb-only and TMDb-only copies: two cards until something links them
+        assertEquals(listOf("p-dune", "j-dune"), pager.loadMore(2).map { it.primary.id })
+        val all = pager.loadMore(100)
+        assertEquals(listOf("p-dune", "j-heat"), all.map { it.primary.id })
+        assertEquals(listOf("p-dune", "j-dune", "q-dune"), all.first().versions.map { it.id })
+    }
+
+    @Test fun advancesByTheRowsTheServerSentNotTheItemsParsed() = runTest {
+        // the server's rows 1 and 3 can't be parsed: each page yields fewer items than it covered
+        val rows = (0 until 5).map { "Row$it" }
+        val calls = Collections.synchronizedList(mutableListOf<Int>())
+        val stream = LibraryPager.Stream("p") { start, size ->
+            calls += start
+            val raw = rows.drop(start).take(size)
+            val items = raw.filterIndexed { i, _ -> (start + i) % 2 == 0 }.map { item(plex, it) }
+            Result.success(Page(items, start, rows.size, scanned = raw.size))
+        }
+        val pager = LibraryPager(listOf(stream), BrowseSort.TITLE.comparator, fetchSize = 2)
+        assertEquals(listOf("Row0", "Row2", "Row4"), pager.loadMore(10).map { it.primary.id })
+        assertEquals(listOf(0, 2, 4), calls)
+        assertTrue(pager.exhausted)
+    }
+
     @Test fun onlyFetchesAStreamWhenItsBufferRunsDry() = runTest {
         val a = FakeStream("a", titles("A1", "A2", "A3", "A4", "A5", "A6"))
         val b = FakeStream("b", titles("Z1", "Z2", "Z3", "Z4", server = jf))
@@ -216,6 +248,6 @@ internal class NoopSource(override val server: com.ribin.lumenplay.core.model.Se
     override suspend fun libraryItems(library: Library, sort: RowSort, limit: Int) = Result.success(emptyList<MediaItem>())
     override suspend fun details(id: String): Result<MediaItem> = Result.failure(UnsupportedOperationException())
     override suspend fun children(parentId: String) = Result.success(emptyList<MediaItem>())
-    override suspend fun findSame(item: MediaItem) = Result.success(emptyList<MediaItem>())
+    override suspend fun findSame(item: MediaItem, series: MediaItem?) = Result.success(emptyList<MediaItem>())
     override suspend fun trailer(item: MediaItem) = Result.success(null as String?)
 }

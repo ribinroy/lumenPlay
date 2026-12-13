@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """
-Tiny fake Jellyfin (+ fake OpenSubtitles) server for the product-video capture.
+Tiny fake Jellyfin server (with a subtitle search, as its OpenSubtitles plugin answers) for the
+product-video capture.
 
 LumenPlay's debug DEMO MODE browses fictional in-memory servers but has no playable media. For
-the video, a local-only patch in the demo build points demo *Jellyfin playback* (and the online
-subtitle search) at this server on the Mac, which answers with a fictional title ("Paper
+the video, a local-only patch in the demo build points demo *Jellyfin playback* (and the player's
+"Search online…") at this server on the Mac, which answers with a fictional title ("Paper
 Lanterns") whose stream is the procedurally generated film from film.py. Nothing here talks to
 a real media server; every title, line and file is invented.
 
@@ -93,16 +94,21 @@ def item(item_id):
                  "DisplayTitle": "Deutsch - AAC - Stereo"},
                 {"Index": 3, "Type": "Subtitle", "Codec": "subrip", "Language": "eng",
                  "DisplayTitle": "English - SRT", "IsExternal": True},
-            ],
+            ] + [{"Index": 4 + i, "Type": "Subtitle", "Codec": "subrip", "Language": lang,
+                  "DisplayTitle": f"{lang} - SRT", "IsExternal": True} for i, lang in enumerate(DOWNLOADED)],
         }],
         "Trickplay": {SRC: {"320": {"Width": 320, "Height": 180, "TileWidth": 10, "TileHeight": 10,
                                     "ThumbnailCount": thumbs(), "Interval": 10_000}}},
     }
 
 
+# languages "downloaded" through RemoteSearch (listed as extra external streams from then on)
+DOWNLOADED = []
+ISO2 = {"en": "eng", "de": "ger", "es": "spa", "fr": "fre"}
+
 OS_RESULTS = [
     ("en", "Paper.Lanterns.2022.1080p.WEB.EN", 18234, True, False),
-    ("en", "Paper.Lanterns.2022.SDH.EN", 6120, True, True),
+    ("en", "Paper.Lanterns.2022.SDH.EN", 6120, False, True),
     ("de", "Paper.Lanterns.2022.German.WEB", 4410, False, False),
     ("es", "Paper.Lanterns.2022.ES", 2988, False, False),
     ("fr", "Paper.Lanterns.2022.FR.HDR", 1874, False, False),
@@ -184,20 +190,13 @@ class H(BaseHTTPRequestHandler):
             return self.file(f, "image/jpeg") if os.path.exists(f) else self.send(404)
         if re.match(r"^/Videos/.+/Subtitles/.+", p):
             return self.send(200, srt(), "application/x-subrip")
-        # fake OpenSubtitles API
-        if p == "/os/subtitles":
-            data = [{"id": str(i), "type": "subtitle", "attributes": {
-                "language": lang, "release": rel, "download_count": dl, "from_trusted": tr,
-                "hearing_impaired": hi, "ai_translated": False, "machine_translated": False,
-                "fps": 24.0, "uploader": {"name": "lanternkeeper"},
-                "feature_details": {"title": "Paper Lanterns", "year": 2022},
-                "files": [{"file_id": 7000 + i, "file_name": rel + ".srt"}]}}
-                for i, (lang, rel, dl, tr, hi) in enumerate(OS_RESULTS)]
-            return self.js({"total_count": len(data), "data": data})
-        if p.startswith("/os/file/"):
-            return self.send(200, srt(), "application/x-subrip")
-        if p.startswith("/os/infos"):
-            return self.js({"data": []})
+        # the server's subtitle search (RemoteSearch, as the OpenSubtitles plugin answers)
+        m = re.match(r"^/Items/[^/]+/RemoteSearch/Subtitles/([a-z]{3})$", p)
+        if m:
+            return self.js([{"Id": f"open-subtitles-{7000 + i}", "ThreeLetterISOLanguageName": ISO2[lang],
+                             "Name": rel, "Format": "srt", "ProviderName": "Open Subtitles", "Author": "lanternkeeper",
+                             "DownloadCount": dl, "IsHashMatch": match, "HearingImpaired": hi, "FrameRate": 24.0}
+                            for i, (lang, rel, dl, match, hi) in enumerate(OS_RESULTS) if ISO2[lang] == m.group(1)])
         return self.send(404, b"{}")
 
     def do_POST(self):
@@ -207,12 +206,12 @@ class H(BaseHTTPRequestHandler):
         p = urlparse(self.path).path
         if p.startswith("/Sessions/Playing"):
             return self.send(204)
-        if p == "/os/download":
-            host = self.headers.get("Host", f"127.0.0.1:{PORT}")
-            return self.js({"link": f"http://{host}/os/file/paper-lanterns.srt",
-                            "file_name": "Paper.Lanterns.2022.1080p.WEB.EN.srt", "remaining": 98})
-        if p == "/os/login":
-            return self.send(401, b'{"message":"demo"}')
+        m = re.match(r"^/Items/[^/]+/RemoteSearch/Subtitles/open-subtitles-(\d+)$", p)
+        if m:
+            i = int(m.group(1)) - 7000
+            if 0 <= i < len(OS_RESULTS):
+                DOWNLOADED.append(ISO2[OS_RESULTS[i][0]])
+                return self.send(204)
         return self.send(404, b"{}")
 
 

@@ -77,10 +77,12 @@ object PlexParser {
     /** A Metadata listing; [requestedStart] is used when the container has no `offset`. */
     fun items(json: String, server: Server, requestedStart: Int = 0): Page<MediaItem> {
         val mc = Js.parseObject(json).obj("MediaContainer") ?: return Page(emptyList(), requestedStart, 0)
-        val items = mc.arr("Metadata")?.objects()?.mapNotNull { item(it, server) }.orEmpty()
+        val rows = mc.arr("Metadata")?.objects().orEmpty()
+        val items = rows.mapNotNull { item(it, server) }
         val start = mc.int("offset") ?: requestedStart
-        val total = mc.int("totalSize") ?: (start + items.size)
-        return Page(items, start, total)
+        val total = mc.int("totalSize") ?: (start + rows.size)
+        // scanned = rows the server sent, even ones the parser dropped: pagers advance by it
+        return Page(items, start, total, scanned = rows.size)
     }
 
     /** First Metadata entry of a /library/metadata/{id} response. */

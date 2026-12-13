@@ -94,37 +94,77 @@ export function idKeys(i: MediaItem): string[] {
   return out;
 }
 
-export type Placement = { kind: "duplicate" } | { kind: "joined"; group: number } | { kind: "created"; group: number };
+export type Placement =
+  | { kind: "duplicate" }
+  | { kind: "joined"; group: number }
+  | { kind: "created"; group: number }
+  /** The item bridged [group] and the later groups [absorbed] (ascending): their members were
+   *  appended to [group] in that order, then the item; [absorbed] stay empty from now on. */
+  | { kind: "merged"; group: number; absorbed: number[] };
 
 /**
  * Incremental grouping by [sameTitle] with hash indexes (TitleIdentity.Grouper), so a long
  * merged listing (the browse pager) and a short Home row share one implementation. Items are
  * offered in preference order; [place] says where each goes.
+ *
+ * Grouping by shared ids is transitive: an item sharing its IMDb id with group A and its TMDb id
+ * with group B bridges them, so B folds into A ("merged") — the earlier group survives and keeps
+ * its number, a folded group stays empty. Groups whose versions contradict ([conflicts]) are
+ * never folded.
  */
 export class Grouper {
   private seenKeys: Record<string, true> = {};
   private byId: Record<string, number> = {};
   private byTitle: Record<string, number[]> = {};
+  /** Union-find parent of each group (a folded group points at the one it joined). */
+  private parent: number[] = [];
   readonly members: MediaItem[][] = [];
 
   get groupCount(): number { return this.members.length; }
+
+  private find(g: number): number {
+    let r = g;
+    while (this.parent[r] !== r) r = this.parent[r];
+    while (this.parent[g] !== r) { const n = this.parent[g]; this.parent[g] = r; g = n; }
+    return r;
+  }
 
   place(item: MediaItem): Placement {
     if (this.seenKeys[item.key]) return { kind: "duplicate" };
     this.seenKeys[item.key] = true;
     const ids = idKeys(item);
     const tk = titleYearKey(item);
-    let existing: number | undefined;
-    for (const k of ids) if (this.byId[k] !== undefined) { existing = this.byId[k]; break; }
+    const hits: number[] = [];
+    for (const k of ids) {
+      if (this.byId[k] === undefined) continue;
+      const h = this.find(this.byId[k]);
+      if (hits.indexOf(h) < 0) hits.push(h);
+    }
+    hits.sort((a, b) => a - b);
+    let existing: number | undefined = hits[0];
     if (existing === undefined && tk && this.byTitle[tk]) {
       // no shared id: pair by title + year with a group that has no copy on this server yet
       // and no version whose ids contradict this one
-      existing = this.byTitle[tk].filter((g) => !this.members[g].some((m) => serverOf(m) === serverOf(item) || conflicts(m, item)))[0];
+      existing = this.byTitle[tk].map((g) => this.find(g))
+        .filter((g) => !this.members[g].some((m) => serverOf(m) === serverOf(item) || conflicts(m, item)))[0];
     }
-    const g = existing !== undefined ? existing : this.members.push([]) - 1;
+    const g = existing !== undefined ? existing : (this.parent.push(this.members.length), this.members.push([]) - 1);
+    // later groups this item also shares an id with fold into the earliest one, unless one of
+    // their versions contradicts a version already in it
+    const absorbed: number[] = [];
+    for (const other of hits.slice(1)) {
+      const target = this.members[g];
+      if (this.members[other].some((o) => conflicts(o, item) || target.some((t) => conflicts(t, o)))) continue;
+      target.push(...this.members[other]);
+      this.members[other] = [];
+      this.parent[other] = g;
+      absorbed.push(other);
+    }
     this.members[g].push(item);
     for (const k of ids) if (this.byId[k] === undefined) this.byId[k] = g;
     if (tk) { const l = this.byTitle[tk] || (this.byTitle[tk] = []); if (l.indexOf(g) < 0) l.push(g); }
+    // (byId / byTitle may still name a folded group: lookups resolve it with find)
+    if (absorbed.length) return { kind: "merged", group: g, absorbed };
     return existing !== undefined ? { kind: "joined", group: g } : { kind: "created", group: g };
   }
 }
@@ -143,5 +183,5 @@ export function asTitle(group: MediaItem[]): MediaItem {
 export function mergeTitles(items: MediaItem[]): MediaItem[] {
   const g = new Grouper();
   for (const it of items) g.place(it);
-  return g.members.map(asTitle);
+  return g.members.filter((m) => m.length > 0).map(asTitle);
 }

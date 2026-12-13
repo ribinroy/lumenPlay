@@ -7,6 +7,7 @@
 import { JellyfinApi, type Identity } from "./api/jellyfin";
 import { PlexApi } from "./api/plex";
 import type { MediaItem } from "./model";
+import { isInProgress } from "./policies";
 import { asTitle, mergeTitles, normalizeTitle, sameTitle, serverOf, titleYearKey } from "./titleIdentity";
 import type { ServerConfig } from "./store";
 
@@ -48,8 +49,6 @@ const newestFirst = (x: number | undefined, y: number | undefined): number =>
 
 export { sameTitle, titleYearKey };
 
-/** HomeRowsBuilder.isInProgress: started (a resume position) and not finished. */
-const isInProgress = (i: MediaItem): boolean => (i.positionMs ?? 0) > 0 && !i.played;
 
 /**
  * HomeRowsBuilder.continueWatching: every server's titles in progress except episodes (shows
@@ -81,13 +80,54 @@ export function mergeInOrder(items: MediaItem[], limit = ROW_LIMIT): MediaItem[]
   return dedupe(items).slice(0, limit);
 }
 
-/** Up Next's show identity across servers (normalised series title, else the item key). */
-const showKey = (i: MediaItem): string => normalizeTitle(i.seriesTitle) || i.key;
+/**
+ * HomeRowsBuilder.Shows: show identity across servers for Up Next. Episodes carry no show ids, so
+ * a show is its server + series id (a title's copies on several servers link those shows), and
+ * across servers the normalised series title — unless two shows on one server share that name in
+ * [context] ("The Office" 2001 / 2005), then only server + series id tell them apart.
+ */
+export class Shows {
+  private ambiguous: Record<string, true> = {};
+  private ids: Record<string, true> = {};
+  private names: Record<string, true> = {};
 
-/** HomeRowsBuilder.onePerShow: the first of [titles] for each show ([showKey]); order is kept. */
+  constructor(context: MediaItem[]) {
+    const byName: Record<string, string> = {};
+    for (const t of context) for (const v of t.versions ?? [t]) {
+      if (v.seriesId == null) continue;
+      const n = normalizeTitle(v.seriesTitle);
+      const k = `${serverOf(v)}|${n}`;
+      if (byName[k] === undefined) byName[k] = v.seriesId;
+      else if (byName[k] !== v.seriesId) this.ambiguous[n] = true;
+    }
+  }
+
+  private showIds(t: MediaItem): string[] {
+    return (t.versions ?? [t]).map((v) => (v.seriesId != null ? `${serverOf(v)}:${v.seriesId}` : v.key));
+  }
+
+  private name(t: MediaItem): string | null {
+    const n = normalizeTitle(t.seriesTitle);
+    return n && !this.ambiguous[n] ? n : null;
+  }
+
+  has(t: MediaItem): boolean {
+    if (this.showIds(t).some((k) => this.ids[k])) return true;
+    const n = this.name(t);
+    return n !== null && !!this.names[n];
+  }
+
+  add(t: MediaItem): void {
+    for (const k of this.showIds(t)) this.ids[k] = true;
+    const n = this.name(t);
+    if (n !== null) this.names[n] = true;
+  }
+}
+
+/** HomeRowsBuilder.onePerShow: the first of [titles] for each show ([Shows]); order is kept. */
 function onePerShow(titles: MediaItem[]): MediaItem[] {
-  const seen = new Set<string>();
-  return titles.filter((t) => { const k = showKey(t); if (seen.has(k)) return false; seen.add(k); return true; });
+  const shows = new Shows(titles);
+  return titles.filter((t) => { if (shows.has(t)) return false; shows.add(t); return true; });
 }
 
 /**
@@ -100,7 +140,7 @@ function onePerShow(titles: MediaItem[]): MediaItem[] {
 export function mergeUpNext(perServer: MediaItem[][], inProgress: MediaItem[][], limit = ROW_LIMIT): MediaItem[] {
   const episodesInProgress = ([] as MediaItem[]).concat(...inProgress).filter((i) => i.type === "episode" && isInProgress(i));
   episodesInProgress.sort((a, b) => newestFirst(a.lastPlayedAt, b.lastPlayedAt));
-  const candidates = episodesInProgress.concat(interleave(perServer)).filter((ep) => !ep.played);
+  const candidates = episodesInProgress.concat(interleave(perServer)).filter((ep) => !ep.played || isInProgress(ep));
   return onePerShow(dedupe(candidates)).slice(0, limit);
 }
 

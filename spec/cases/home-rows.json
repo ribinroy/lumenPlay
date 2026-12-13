@@ -1,7 +1,7 @@
 {
   "topic": "home-rows",
   "reference": "core/src/main/java/com/ribin/lumenplay/core/library/HomeRowsBuilder.kt",
-  "about": "Home row building from per-server lists. continueWatching: in progress (resumeMs > 0, not played) from every server except episodes (shows live in Up Next), most recently played first, one card per title. upNext: the episodes in progress (from inProgressPerServer, the servers' Continue Watching lists) first, most recently played first, then the servers' lists interleaved; drop played episodes, merge, one card per show (a show's episode in progress wins over its next one). recentlyAdded: newest added first. byRelease: newest release date (else year) first, then newest added. library: the server's order. Every row merges titles by TitleIdentity and takes at most 'limit' (default 30) cards. expect = cards as [primary, other versions…] by ref.",
+  "about": "Home row building from per-server lists. continueWatching: in progress (resumeMs > 0, and not played — or played but rewatched: below 90 % of a known durationMs) from every server except episodes (shows live in Up Next), most recently played first, one card per title. upNext: the episodes in progress (from inProgressPerServer, the servers' Continue Watching lists) first, most recently played first, then the servers' lists interleaved; drop played episodes (unless rewatched, as above), merge, one card per show (a show's episode in progress wins over its next one; a show = server + series id, and across servers the normalised series title unless two shows on one server share it). recentlyAdded: newest added first. byRelease: newest release date (else year) first, then newest added. library: the server's order. Every row merges titles by TitleIdentity and takes at most 'limit' (default 30) cards. expect = cards as [primary, other versions…] by ref.",
   "continueWatching": [
     {"name": "both servers, newest first, same title once, episodes left to Up Next", "perServer": [
       [{"ref": "p-dune", "server": "plex:p", "title": "Dune", "ids": {"imdb": "tt15239678"}, "resumeMs": 500, "lastPlayedAt": 100},
@@ -19,6 +19,12 @@
       [{"ref": "p", "server": "plex:p", "title": "ആവേശം", "year": 2024, "resumeMs": 600000, "lastPlayedAt": 20}],
       [{"ref": "j", "server": "jellyfin:j", "title": "ആവേശം", "year": 2024, "ids": {"tmdb": "1104845"}, "resumeMs": 300000, "lastPlayedAt": 10}]
     ], "expect": [["p", "j"]]},
+    {"name": "a title watched before and now half rewatched is in progress; at the finished threshold, or without a runtime, it stays watched", "perServer": [
+      [{"ref": "rewatch", "server": "plex:p", "title": "Rewatch", "played": true, "resumeMs": 3000000, "durationMs": 7200000, "lastPlayedAt": 30},
+       {"ref": "credits", "server": "plex:p", "title": "Credits", "played": true, "resumeMs": 6480000, "durationMs": 7200000, "lastPlayedAt": 40},
+       {"ref": "no-runtime", "server": "plex:p", "title": "No Runtime", "played": true, "resumeMs": 600000, "lastPlayedAt": 50},
+       {"ref": "unwatched", "server": "plex:p", "title": "Unwatched", "resumeMs": 600000, "durationMs": 7200000, "lastPlayedAt": 20}]
+    ], "expect": [["rewatch"], ["unwatched"]]},
     {"name": "limit", "limit": 2, "perServer": [
       [{"ref": "a", "server": "plex:p", "title": "A", "resumeMs": 1, "lastPlayedAt": 3}, {"ref": "b", "server": "plex:p", "title": "B", "resumeMs": 1, "lastPlayedAt": 2}, {"ref": "c", "server": "plex:p", "title": "C", "resumeMs": 1, "lastPlayedAt": 1}]
     ], "expect": [["a"], ["b"]]}
@@ -42,6 +48,19 @@
     ], "inProgressPerServer": [
       [{"ref": "x", "server": "plex:p", "type": "episode", "title": "X", "seriesTitle": "Show X", "resumeMs": 5}]
     ], "expect": [["x"], ["y"]]},
+    {"name": "an episode watched before and now half rewatched leads Up Next", "perServer": [
+      [{"ref": "next", "server": "plex:p", "type": "episode", "title": "Next", "seriesTitle": "Other Show"}]
+    ], "inProgressPerServer": [
+      [{"ref": "re", "server": "plex:p", "type": "episode", "title": "Re", "seriesTitle": "Rewatched Show", "played": true, "resumeMs": 600000, "durationMs": 2400000, "lastPlayedAt": 9}]
+    ], "expect": [["re"], ["next"]]},
+    {"name": "two shows with one name on a server stay two cards (told apart by series id); a name unique per server is one show across servers", "perServer": [
+      [{"ref": "p-uk", "server": "plex:p", "type": "episode", "title": "Downsizing", "seriesTitle": "The Office", "seriesRef": "uk"},
+       {"ref": "p-us", "server": "plex:p", "type": "episode", "title": "Pilot", "seriesTitle": "The Office", "seriesRef": "us"},
+       {"ref": "p-dark", "server": "plex:p", "type": "episode", "title": "Secrets", "seriesTitle": "Dark", "seriesRef": "pd"}],
+      [{"ref": "j-dark", "server": "jellyfin:j", "type": "episode", "title": "Lies", "seriesTitle": "Dark", "seriesRef": "jd"}]
+    ], "inProgressPerServer": [
+      [{"ref": "p-uk-cw", "server": "plex:p", "type": "episode", "title": "Work Experience", "seriesTitle": "The Office", "seriesRef": "uk", "resumeMs": 5, "lastPlayedAt": 1}]
+    ], "expect": [["p-uk-cw"], ["j-dark"], ["p-us"]]},
     {"name": "movies in progress stay out; of one show's episodes in progress the newest leads", "perServer": [[
       {"ref": "n", "server": "plex:p", "type": "episode", "title": "N", "seriesTitle": "Show N"}
     ]], "inProgressPerServer": [[

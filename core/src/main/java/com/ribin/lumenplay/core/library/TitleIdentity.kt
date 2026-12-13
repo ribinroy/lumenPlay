@@ -88,9 +88,48 @@ object TitleIdentity {
     const val MIN_TITLE_CHARS = 2
 
     /**
+     * Which of [candidates] (shows on one server whose name matches) is [series] (the show on
+     * the other server, read in full) — for finding an episode's copy by show + S/E numbers when
+     * two shows share a name ("The Office" 2001 / 2005). A shared provider id decides; then
+     * candidates whose ids contradict [series]' are out, as are ones whose year is more than a
+     * year off; one left is the show, more are ambiguous (nothing). Without [series] only a
+     * single candidate is taken.
+     */
+    fun sameShows(candidates: List<MediaItem>, series: MediaItem?): List<MediaItem> {
+        val shows = candidates.filter { it.type == MediaType.SERIES }.distinctBy { it.key }
+        if (series == null) return if (shows.size == 1) shows else emptyList()
+        val byId = shows.filter { idVerdict(it.ids, series.ids) == IdVerdict.MATCH }
+        if (byId.isNotEmpty()) return byId
+        val left = shows.filter { c ->
+            idVerdict(c.ids, series.ids) != IdVerdict.CONFLICT &&
+                (c.year == null || series.year == null || kotlin.math.abs(c.year - series.year) <= 1)
+        }
+        if (left.size <= 1) return left
+        // several unknown: an exact year can still single one out
+        val sameYear = left.filter { series.year != null && it.year == series.year }
+        return if (sameYear.size == 1) sameYear else emptyList()
+    }
+
+    /**
+     * [found] (episodes with the right show + S/E numbers) that can be [episode]: ones whose own
+     * ids contradict it are dropped, and a shared id wins over the rest.
+     */
+    fun sameEpisodes(found: List<MediaItem>, episode: MediaItem): List<MediaItem> {
+        val ok = found.filter { it.type == MediaType.EPISODE && !conflicts(it, episode) }
+        val byId = ok.filter { idVerdict(it.ids, episode.ids) == IdVerdict.MATCH }
+        return byId.ifEmpty { ok }
+    }
+
+    /**
      * Incremental grouping by [same] with hash indexes, so a long merged listing (the browse
      * pager) and a short Home row share one implementation. Items are offered in preference
      * order; [place] says where each goes.
+     *
+     * Grouping by shared ids is transitive: an item sharing its IMDb id with group A and its
+     * TMDb id with group B bridges them, so B folds into A ([Placement.Merged]) — the earlier
+     * group (lower number) always survives and keeps its number, a folded group stays empty
+     * for good. Groups are only folded when no version of one contradicts a version of the
+     * other ([conflicts]); a contradicting group is left alone.
      */
     class Grouper {
         sealed interface Placement {
@@ -98,27 +137,57 @@ object TitleIdentity {
             data object Duplicate : Placement
             data class Joined(val group: Int) : Placement
             data class Created(val group: Int) : Placement
+            /**
+             * The item bridged [group] and the later groups [absorbed] (ascending): their
+             * members were appended to [group] in that order, then the item; [absorbed] are
+             * empty from now on.
+             */
+            data class Merged(val group: Int, val absorbed: List<Int>) : Placement
         }
 
         private val seenKeys = HashSet<String>()
         private val byId = HashMap<String, Int>()
         private val byTitle = HashMap<String, MutableList<Int>>()
         private val members = ArrayList<MutableList<MediaItem>>()
+        /** Union-find parent of each group (a folded group points at the one it joined). */
+        private val parent = ArrayList<Int>()
+
+        private fun find(g: Int): Int {
+            var r = g
+            while (parent[r] != r) r = parent[r]
+            var c = g
+            while (parent[c] != r) { val n = parent[c]; parent[c] = r; c = n }
+            return r
+        }
 
         fun place(item: MediaItem): Placement {
             if (!seenKeys.add(item.key)) return Placement.Duplicate
             val ids = idKeys(item)
             val tk = titleYearKey(item)
-            val existing = ids.firstNotNullOfOrNull { byId[it] }
+            val hits = ids.mapNotNull { byId[it]?.let(::find) }.distinct().sorted()
+            val existing = hits.firstOrNull()
                 // no shared id: pair by title + year with a group that has no copy on this
                 // server yet and no version whose ids contradict this one
-                ?: tk?.let { byTitle[it] }?.firstOrNull { g ->
+                ?: tk?.let { byTitle[it] }?.asSequence()?.map(::find)?.distinct()?.firstOrNull { g ->
                     members[g].none { it.server == item.server || conflicts(it, item) }
                 }
-            val g = existing ?: members.size.also { members += ArrayList<MediaItem>(1) }
+            val g = existing ?: members.size.also { members += ArrayList<MediaItem>(1); parent += it }
+            // later groups this item also shares an id with fold into the earliest one,
+            // unless one of their versions contradicts a version already in it
+            val absorbed = ArrayList<Int>(0)
+            for (other in hits.drop(1)) {
+                val target = members[g]
+                if (members[other].any { o -> conflicts(o, item) || target.any { conflicts(it, o) } }) continue
+                target += members[other]
+                members[other] = ArrayList(0)
+                parent[other] = g
+                absorbed += other
+            }
             members[g] += item
             ids.forEach { byId.putIfAbsent(it, g) }
             if (tk != null) byTitle.getOrPut(tk) { ArrayList(1) }.let { if (g !in it) it += g }
+            // (byId / byTitle may still name a folded group: lookups resolve it with find)
+            if (absorbed.isNotEmpty()) return Placement.Merged(g, absorbed)
             return if (existing != null) Placement.Joined(g) else Placement.Created(g)
         }
     }

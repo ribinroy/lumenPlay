@@ -180,4 +180,39 @@ describe("player + misc", () => {
     expect(s.servers()).toHaveLength(1);
     expect(s.deviceId()).toBe(s.deviceId());
   });
+
+  it("browser build: the plex.tv account token lives in sessionStorage only (migrated from localStorage)", () => {
+    const local = new Map<string, string>();
+    const session = new Map<string, string>();
+    const kv = (m: Map<string, string>): KV => ({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k) });
+    const plex = { kind: "plex" as const, baseUrl: "http://p", token: "srv-tok", machineId: "m", serverName: "P", userName: "u" };
+    // an older build stored it with the server in localStorage
+    local.set("lumenplay.servers.v1", JSON.stringify([{ ...plex, accountToken: "acct-tok" }]));
+    const s = new Store(kv(local), kv(session));
+    expect((s.server("plex") as { accountToken?: string }).accountToken).toBe("acct-tok");
+    expect(local.get("lumenplay.servers.v1")).not.toContain("acct-tok"); // moved out on first read
+    expect(session.get("lumenplay.plexAccountToken")).toBe("acct-tok");
+    // saving another server keeps it out of localStorage
+    s.save({ kind: "jellyfin", baseUrl: "http://j", token: "jt", userId: "u", serverId: "s", serverName: "J", userName: "x" });
+    expect(local.get("lumenplay.servers.v1")).not.toContain("acct-tok");
+    // a new sign-in replaces it; the session ending leaves the server token (PlexApi's fallback)
+    s.save({ ...plex, accountToken: "acct-2" });
+    expect(local.get("lumenplay.servers.v1")).not.toContain("acct-2");
+    expect((s.server("plex") as { accountToken?: string }).accountToken).toBe("acct-2");
+    session.clear();
+    expect("accountToken" in (s.server("plex") as object)).toBe(false);
+    expect(s.server("plex")?.token).toBe("srv-tok");
+    // sign-out drops it
+    s.save({ ...plex, accountToken: "acct-3" });
+    s.remove("plex");
+    expect(session.has("lumenplay.plexAccountToken")).toBe(false);
+  });
+
+  it("TV builds: the account token stays with the server in localStorage", () => {
+    const local = new Map<string, string>();
+    const s = new Store({ getItem: (k) => local.get(k) ?? null, setItem: (k, v) => void local.set(k, v), removeItem: (k) => void local.delete(k) }, null);
+    s.save({ kind: "plex", baseUrl: "http://p", token: "t", machineId: "m", serverName: "P", userName: "u", accountToken: "acct" });
+    expect(local.get("lumenplay.servers.v1")).toContain("acct");
+    expect((s.server("plex") as { accountToken?: string }).accountToken).toBe("acct");
+  });
 });

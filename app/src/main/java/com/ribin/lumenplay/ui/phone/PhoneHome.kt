@@ -4,6 +4,7 @@ import com.ribin.lumenplay.ui.components.LocalServerMarks
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import androidx.compose.animation.AnimatedContent
@@ -62,6 +63,8 @@ import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.ui.components.CardColors
+import com.ribin.lumenplay.ui.components.LocalSignedOutServers
+import com.ribin.lumenplay.ui.components.SignedOutBanner
 import com.ribin.lumenplay.ui.components.Format
 import com.ribin.lumenplay.ui.components.MenuPlace
 import com.ribin.lumenplay.ui.components.NavTab
@@ -88,7 +91,7 @@ import com.ribin.lumenplay.ui.theme.Motion
  * the rows down to reload. Data: the TV's HomeViewModel.
  */
 @Composable
-fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem, Long) -> Unit) {
+fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem, Long) -> Unit, onOpenServers: () -> Unit = {}) {
     val ui by vm.state.collectAsState()
     val dims = rememberDims()
     LifecycleResumeEffect(vm) { vm.refreshIfStale(60_000L); onPauseOrDispose { } }
@@ -115,6 +118,13 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
                 TitleBackdrop({ selectedNow }, Modifier.align(Alignment.TopEnd).widthIn(max = BACKDROP_W).fillMaxWidth().aspectRatio(16f / 9f))
                 Column(Modifier.fillMaxSize()) {
                     Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(TOP_BAR_H))
+                    // a signed-out server: "sign in again" (opens Settings → Servers on its card)
+                    SignedOutBanner(
+                        LocalSignedOutServers.current,
+                        onSignIn = { vm.requestSignIn(it.kind); onOpenServers() },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = dims.gutter).padding(top = 4.dp, bottom = 8.dp),
+                        touch = true,
+                    )
                     // the details block (TV DetailsBlock): fixed height, follows the selection
                     Box(Modifier.fillMaxWidth().height(if (dims.heroOverview) 172.dp else 104.dp).press(1f) { selected?.let { onOpen(it.primary) } }) {
                         AnimatedContent(
@@ -130,6 +140,16 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
                     // the rows scroll under the block; a short fade at the top edge (TV rows area mask)
                     val list = rememberLazyListState()
                     ScrollToTopOnReselect(NavTab.HOME) { list.animateScrollToItem(0) }
+                    // what Home's lazy load follows here: the top row on screen and how many rows fit
+                    // (rows further down load as they scroll near, the rest once touches rest)
+                    LaunchedEffect(list) {
+                        snapshotFlow { lazyWindow(list.layoutInfo.visibleItemsInfo.map { it.key }) }
+                            .distinctUntilChanged()
+                            .collect { (top, count) ->
+                                vm.visibleRows = count
+                                vm.focusedRowKey = top
+                            }
+                    }
                     Box(Modifier.weight(1f).fillMaxWidth().nestedScroll(pull.connection)) {
                     LazyColumn(
                         state = list,
@@ -163,6 +183,15 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
             PhoneCardMenu(menu, MenuPlace.HOME, onPlay = onPlay, onOpen = { onOpen(it.primary) })
         }
     }
+}
+
+/**
+ * What Home's lazy load follows on a phone, from the list items on screen (by key): the top
+ * row's key and how many rows are visible (the "offline" banner isn't a row; at least 1).
+ */
+internal fun lazyWindow(visibleKeys: List<Any?>): Pair<String?, Int> {
+    val rows = visibleKeys.mapNotNull { (it as? String)?.takeIf { k -> k != "offline" } }
+    return rows.firstOrNull() to rows.size.coerceAtLeast(1)
 }
 
 /** The TV details block: source + chips · title · meta (+ progress, time left) · overview. */

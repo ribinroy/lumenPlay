@@ -68,28 +68,13 @@ val hasReleaseSigning: Boolean = releaseKeystoreFile?.exists() == true
 // Dev seed (DEBUG builds only)
 // ---------------------------------------------------------------------------
 // The untracked, gitignored /dev.properties may hold PLEX_URL / PLEX_TOKEN for a test
-// server. They are compiled ONLY into the debug BuildConfig; release always gets empty
-// strings, so the token can never ship in a release APK. Never commit dev.properties.
+// server. They are NOT compiled into any APK: `scripts/push-dev-seed.sh` pushes them to the
+// device over adb, where the debug-only DevSeed (src/debug) reads and deletes the file. Only
+// SCREENSAVER_SECONDS (not a secret) is read here. Never commit dev.properties.
 val devProps = Properties().apply {
     val f = rootProject.file("dev.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
-
-// ---------------------------------------------------------------------------
-// OpenSubtitles API key (the app's own "API consumer" key)
-// ---------------------------------------------------------------------------
-// Built in so on-demand subtitle search works with no setup. Looked up as a Gradle property,
-// an env var (CI: secrets.OPENSUBTITLES_API_KEY), then the untracked /local.properties.
-// Missing = empty: the player then asks for a key in Settings. Never commit it.
-val localProps = Properties().apply {
-    val f = rootProject.file("local.properties")
-    if (f.exists()) f.inputStream().use { load(it) }
-}
-val openSubtitlesKey: String =
-    (project.findProperty("OPENSUBTITLES_API_KEY") as String?)
-        ?: System.getenv("OPENSUBTITLES_API_KEY")?.takeIf { it.isNotBlank() }
-        ?: localProps.getProperty("OPENSUBTITLES_API_KEY")
-        ?: ""
 
 /** Java string literal for a buildConfigField (escapes quotes/backslashes). */
 fun javaString(v: String?): String =
@@ -108,14 +93,11 @@ android {
         // Public repo the in-app updater checks for releases (owner/repo): this repo — CI
         // publishes the signed APK to its GitHub Releases (see RELEASING.md).
         buildConfigField("String", "UPDATE_REPO", "\"ribinroy/lumenPlay\"")
-        buildConfigField("String", "OPENSUBTITLES_API_KEY", javaString(openSubtitlesKey))
         // -PTEXTURE_VIDEO=true (test builds): video in a TextureView so adb screenshots capture it
         // -PPROFILEABLE=true (test builds): adb / perfetto may trace this build
+        manifestPlaceholders["devLaunch"] = "false"
         manifestPlaceholders["profileableShell"] = if (project.findProperty("PROFILEABLE") == "true") "true" else "false"
         buildConfigField("boolean", "TEXTURE_VIDEO", if (project.findProperty("TEXTURE_VIDEO") == "true") "true" else "false")
-        // empty by default (release); the debug build type overrides them from dev.properties
-        buildConfigField("String", "DEV_PLEX_URL", javaString(""))
-        buildConfigField("String", "DEV_PLEX_TOKEN", javaString(""))
         buildConfigField("boolean", "DEV_LOGS", "false")
         buildConfigField("int", "SCREENSAVER_DEBUG_SECONDS", "0")
         // Debug demo mode (fictional servers for README screenshots); never in release.
@@ -142,10 +124,10 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             isDebuggable = false
-            // release NEVER carries dev credentials
-            buildConfigField("String", "DEV_PLEX_URL", javaString(""))
-            buildConfigField("String", "DEV_PLEX_TOKEN", javaString(""))
-            buildConfigField("boolean", "DEV_LOGS", if (project.findProperty("DEV_LOGS") == "true") "true" else "false") // -PDEV_LOGS=true: diagnostics in a release build
+            val devLogs = project.findProperty("DEV_LOGS") == "true"
+            buildConfigField("boolean", "DEV_LOGS", if (devLogs) "true" else "false") // -PDEV_LOGS=true: diagnostics in a release build
+            // the shell-only DevLaunch entry (test extras): only in -PDEV_LOGS=true test builds
+            manifestPlaceholders["devLaunch"] = if (devLogs) "true" else "false"
             buildConfigField("int", "SCREENSAVER_DEBUG_SECONDS", (project.findProperty("SCREENSAVER_SECONDS") as String? ?: "0")) // -PSCREENSAVER_SECONDS=N: test builds start it after N idle s
             buildConfigField("boolean", "DEMO_MODE", "false")
             signingConfig = if (hasReleaseSigning) {
@@ -162,12 +144,11 @@ android {
         }
         getByName("debug") {
             isMinifyEnabled = false
-            buildConfigField("String", "DEV_PLEX_URL", javaString(devProps.getProperty("PLEX_URL")))
-            buildConfigField("String", "DEV_PLEX_TOKEN", javaString(devProps.getProperty("PLEX_TOKEN")))
+            manifestPlaceholders["devLaunch"] = "true"
             // isDebuggable is false (AOT speed), so BuildConfig.DEBUG is false too: dev logging
             // keys off this flag instead. Never logs tokens.
             buildConfigField("boolean", "DEV_LOGS", "true")
-            // `am start -S -n com.ribin.lumenplay/.MainActivity --ez demo true`: fictional
+            // `am start -S -n com.ribin.lumenplay/.DevLaunch --ez demo true`: fictional
             // in-memory servers + generated artwork (see data/demo). Debug builds only.
             buildConfigField("boolean", "DEMO_MODE", "true")
             // Testing aid: `-PscreensaverSeconds=20` (or SCREENSAVER_SECONDS in dev.properties)
@@ -181,7 +162,8 @@ android {
             // Sign local debug builds with the release key when the local keystore is
             // present, so `adb install -r` of a dev build upgrades a release install in
             // place — a debug-key build would force an uninstall and wipe the server
-            // sign-ins. Without a keystore it keeps the debug key.
+            // sign-ins. Without a keystore it keeps the debug key. Such a debug APK is a fully
+            // trusted LumenPlay: never share it (RELEASING.md).
             if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
         }
     }
@@ -203,6 +185,9 @@ android {
     }
 
     packaging {
+        // Duplicate licence files several libraries carry (a merge conflict otherwise). The notices
+        // still ship: Settings → About → Open-source licences lists every component, with the
+        // Apache 2.0 and OFL texts from src/main/assets/licenses (ui/settings/Licences.kt).
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
 

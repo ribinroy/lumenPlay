@@ -64,8 +64,7 @@ Saved 2026-11-28, cleaned 2026-12-01 (done items removed). Order is the suggeste
    - **Needs a real device:** Jellyfin "stopped" reports and frame timing on the stick; web on a
      real LG / Samsung TV: Tizen AVPlay suspend/restore, keepalive reports on suspend, Plex
      transcode stop, scrub-knob position.
-   - **Decisions:** web OpenSubtitles keeps only the session token (may ask "Sign in again" often;
-     alternative: keep the password encrypted); Plex libraries cached 5 min (new libraries appear late).
+   - **Decisions:** Plex libraries cached 5 min (new libraries appear late).
    - **Small leftovers:** web Prefer HEVC on Plex; web theme music (needs theme-song endpoints);
      `preferredSource` / connection policy are stored but unused on Android (and so not wired on
      web); one-off colours in Settings (left while Settings → Servers is being reworked) and the ones
@@ -90,8 +89,8 @@ Saved 2026-11-28, cleaned 2026-12-01 (done items removed). Order is the suggeste
      (overview, year, maybe trailer) instead of Details.
    - **Data:** Jellyfin/Emby have person items (`/Persons`, `/Items?PersonIds=`) and Plex has
      actor tags, but only for titles you own — the full filmography + biography needs an online
-     source, most likely **TMDb** (free API key, attribution required; ship the key like
-     OpenSubtitles: untracked `local.properties` + a CI secret). Cache per person; works without
+     source, most likely **TMDb** (free API key, attribution required; a key shipped in the
+     app is readable by anyone — subtitle search moved to the servers for that reason). Cache per person; works without
      the key by showing only "On your servers".
    - Logic in `:core` (+ the web port) with shared JSON test cases like the rest (matching owned
      titles by provider id, ordering: owned first, then by year/popularity).
@@ -167,8 +166,8 @@ Saved 2026-11-28, cleaned 2026-12-01 (done items removed). Order is the suggeste
       - [x] About: **Check for updates** (Updater: https asset, higher versionCode, same signing key;
             download progress; "Install unknown apps" round trip resumes by itself), device,
             licences, trademarks, privacy, Diagnostics → crash log, maker credit.
-      - [x] Advanced → Diagnostics sheet; Subtitles → OpenSubtitles key / sign-in / remove (text-field
-            sheets); resets / remove ask for a second tap (as the TV's "press OK again").
+      - [x] Advanced → Diagnostics sheet (text-field sheets); resets ask for a second tap (as the
+            TV's "press OK again").
       - [x] Display rows now honoured on phones: Watched badges, Blur unwatched episode images, Hide
             unwatched summaries, Theme music, Backdrops.
     - Details
@@ -179,7 +178,7 @@ Saved 2026-11-28, cleaned 2026-12-01 (done items removed). Order is the suggeste
       - [ ] Season picker: phones show the TV's one season row too (no season switcher on either).
     - Player
       - [x] Skip intro / credits, Up Next card, notices, "Reconnecting…".
-      - [x] Subtitles → Search online (OpenSubtitles results + download).
+      - [x] Subtitles → Search online (the server's results + download).
       - [x] Seek previews (trick-play frame + time + chapter over the scrub point).
       - [x] Playback info line (Settings → Playback info), sleep-timer expiry leaves the player.
       - [x] Track pickers, sleep timer, chapters, resume prompt, zoom — already there.

@@ -6,7 +6,7 @@
  * demo library only — never a real server.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-vi.mock("../src/buildTarget", () => ({ BROWSER_BUILD: true, BROWSER_OR_TEST: true, BUILT_IN_OPENSUBTITLES_KEY: "" }));
+vi.mock("../src/buildTarget", () => ({ BROWSER_BUILD: true, BROWSER_OR_TEST: true }));
 import { App } from "../src/app";
 import { demoLibrary } from "../src/demo";
 import type { MediaItem } from "../src/model";

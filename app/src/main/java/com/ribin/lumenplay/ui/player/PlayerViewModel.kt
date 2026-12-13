@@ -15,11 +15,11 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.ribin.lumenplay.LumenPlayApp
-import com.ribin.lumenplay.core.library.label
-import com.ribin.lumenplay.core.model.JellyfinSession
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.ServerSession
+import com.ribin.lumenplay.core.net.HttpStatusException
+import com.ribin.lumenplay.ui.components.SignedOutText
 import com.ribin.lumenplay.core.playback.AudioTrack
 import com.ribin.lumenplay.core.playback.DeviceCaps
 import com.ribin.lumenplay.core.playback.ReportState
@@ -56,16 +56,18 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.util.Locale
+import com.ribin.lumenplay.core.net.runSuspendCatching
 
 /**
  * The player's brain: resolves the title on its server, picks version + tracks, decides
  * direct play / stream / transcode (with fallbacks), owns the Media3 engine, and runs skip
- * markers, Up Next, Jellyfin progress reports (only if enabled) and lifecycle (pause on
- * background, release on stop, restore on return). Plex is never written to.
+ * markers, Up Next, progress reports to the playing server (Plex timeline / scrobble, Jellyfin /
+ * Emby sessions — only with "Sync progress & watched" on) and lifecycle (pause on background,
+ * release on stop, restore on return).
  *
  * The rules live in plain collaborators (most JVM-tested): [PlaybackSession] (engine
  * lifecycle, the one open in flight, seeks while opening, stop / start), [ProgressReporter]
- * (Jellyfin started / progress / stopped), [UpNextController] + [UpNextPrebuffer],
+ * (started / progress / stopped to Plex, Jellyfin or Emby), [UpNextController] + [UpNextPrebuffer],
  * [SleepController], [NetworkRecovery] (reconnect backoff), [ResumeRecorder] (local resume
  * memory), [TitleResolver] (version, tracks, resume point), [OtherCopies] (cross-server
  * fallback, borrowed seek previews), [OnlineSubtitleSearch] and [PlayerText] (wording).
@@ -92,7 +94,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     /** Trick-play previews for the scrubber (null until loaded / if the server has none). */
     val thumbnails: Thumbnails? get() = previews.current
 
-    // Jellyfin progress reports (sent from the process scope: the last one outlives this ViewModel)
+    // progress reports to the playing server (sent from the process scope: the last one outlives this ViewModel)
     private val progress = ProgressReporter()
 
     /** The server, title, version and tracks (shared with [opener]). */
@@ -186,7 +188,10 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         playback.cancelOpen() // (an open of the previous title must not finish after this one)
         cancelPrepared()
         _ui.update { it.copy(phase = PlayerPhase.LOADING, buffering = true, error = null, upNext = null, skip = null, firstFrame = false) }
-        val fromServer = r.load(s, id).getOrElse { return fail("Couldn't load this title from ${s.server.name}.") }
+        val fromServer = r.load(s, id).getOrElse { e ->
+            // a 401: the server refuses our sign-in (core ServerAuthState) — say how to fix it
+            return fail(if ((e as? HttpStatusException)?.code == 401) SignedOutText.play(s.server.name) else "Couldn't load this title from ${s.server.name}.")
+        }
         val res = resolver.resolve(s, id, fromServer, settings, caps) ?: return fail("This title has no playable file.")
         val duration = applyResolved(s, r, res)
         val m = res.loaded.item
@@ -214,7 +219,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
                 item = m, title = PlayerText.title(m), subtitle = PlayerText.subtitle(m),
                 audioTracks = src.audio, subtitleTracks = src.subtitles, audio = audio, subtitleTrack = subtitle,
                 chapters = loaded.chapters, durationMs = duration, subSearch = null,
-                subSearchVia = if (s is JellyfinSession) s.server.kind.label() else SubtitleSearch.OPENSUBTITLES,
+                subSearchVia = SubtitleSearch.via(s.server.kind),
             )
         }
         previews.load(s, r, client, loaded, src, duration, { item?.item?.key == m.key }, { engine?.player?.currentPosition ?: 0L })
@@ -486,26 +491,23 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             _ui.update { it.copy(subtitleTracks = source?.subtitles.orEmpty(), subSearch = null) }
             selectSubtitle(t)
             val label = TrackPicker.subtitleLabel(t).first
-            notice(if (r.serverId != null) "Subtitles saved on ${session?.server?.name ?: "the server"} — $label" else "Subtitles added — $label")
+            notice("Subtitles saved on ${session?.server?.name ?: "the server"} — $label")
         }
     }
 
-    /** "Search online…" for [m]: its server first (Jellyfin / Emby), else OpenSubtitles. */
-    private fun subtitleSearchFor(m: MediaItem): SubtitleSearch {
-        val os: suspend (List<String>) -> List<OnlineSubtitle> = { langs -> graph.onlineSubtitles.search(m, langs) }
+    /** "Search online…" for [m]: the server of the version playing (null: none). */
+    private fun subtitleSearchFor(m: MediaItem): SubtitleSearch? {
         val s = session
         val r = repo
         val src = source
-        return if (s != null && r != null && src != null && item?.item?.key == m.key) r.subtitleSearch(s, m, src, os)
-        else SubtitleSearch(SubtitleSearch.OPENSUBTITLES, null, os)
+        return if (s != null && r != null && src != null && item?.item?.key == m.key) r.subtitleSearch(s, m, src) else null
     }
 
     /**
-     * Download [r]: a server result goes to the server (the refreshed stream list replaces this
-     * version's, the new external track is returned); an OpenSubtitles one is kept on this device.
+     * Download [r] to the server: the refreshed stream list replaces this version's, the new
+     * external track is returned (selecting it re-plans playback if it must be burned in).
      */
     private suspend fun fetchSubtitle(m: MediaItem, r: OnlineSubtitle): SubtitleTrack {
-        if (r.serverId == null) return graph.onlineSubtitles.download(m, r)
         val s = session ?: error("This server isn't signed in any more.")
         val rp = repo ?: error("This server isn't signed in any more.")
         val src = source ?: error("Nothing is playing.")
@@ -614,15 +616,17 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
      * This server's copy can't play: if the same title is on another server, switch to it at
      * the same position (with a clear notice); otherwise show the error.
      */
-    private fun fail(message: String) {
+    private fun fail(failure: String) {
         val s = session
+        // a signed-out server (it refuses our sign-in): the same words as Home / Details, whatever failed
+        val message = if (s != null && graph.serverHealth.auth.isSignedOut(s.server)) SignedOutText.play(s.server.name) else failure
         if (s == null || repo == null || trailer || fallbackJob?.isActive == true) return showError(message)
         triedServers += Routes.serverKey(s.server)
         val pos = ServerFallback.startAt(mediaPositionMs(), resume.everPlayed, loadingPos)
         val wasPlaying = resume.everPlayed
         _ui.update { it.copy(buffering = true) }
         fallbackJob = viewModelScope.launch {
-            val alt = runCatching { otherCopies.fallback(s, loadingId, item?.item, triedServers) }.getOrNull()
+            val alt = runSuspendCatching { otherCopies.fallback(s, loadingId, item?.item, triedServers) }.getOrNull()
             val servers = graph.serverStore.read()
             val s2 = alt?.let { a -> servers.sessions.firstOrNull { it.server == a.server } }
             if (alt == null || s2 == null) return@launch showError(message)

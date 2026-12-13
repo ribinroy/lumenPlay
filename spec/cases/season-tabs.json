@@ -384,6 +384,51 @@
       "name": "no episodes: none",
       "episodes": [],
       "expect": null
+    },
+    {
+      "name": "an episode watched before and now half rewatched is the one in progress",
+      "episodes": [
+        {
+          "server": "plex:p",
+          "ref": "e1",
+          "type": "episode",
+          "season": 1,
+          "episode": 1,
+          "played": true,
+          "resumeMs": 600000,
+          "durationMs": 2400000
+        },
+        {
+          "server": "plex:p",
+          "ref": "e2",
+          "type": "episode",
+          "season": 1,
+          "episode": 2
+        }
+      ],
+      "expect": "e1"
+    },
+    {
+      "name": "a watched episode with a position but no runtime stays watched",
+      "episodes": [
+        {
+          "server": "plex:p",
+          "ref": "e1",
+          "type": "episode",
+          "season": 1,
+          "episode": 1,
+          "played": true,
+          "resumeMs": 600000
+        },
+        {
+          "server": "plex:p",
+          "ref": "e2",
+          "type": "episode",
+          "season": 1,
+          "episode": 2
+        }
+      ],
+      "expect": "e2"
     }
   ]
 }

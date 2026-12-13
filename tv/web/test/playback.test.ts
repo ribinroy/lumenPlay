@@ -148,6 +148,38 @@ describe("Playback session", () => {
     expect(t.s.syncs).toBe(true);
   });
 
+  it("the page closing mid-playback: a keepalive stop where it is, the Plex transcode ended — once, nothing after", () => {
+    const { api, log } = fakeApi("plex", null);
+    const t = session({ api });
+    t.s.open();
+    t.s.playing();
+    t.setPos(1_200_000);
+    t.s.closing();
+    t.s.closing(); // pagehide twice
+    t.advance(REPORT_EVERY_MS + 1);
+    t.s.tick();
+    t.s.report("progress", true); // the background's progress report that follows: dropped
+    t.s.destroy(); // (if the page lingered) no second stop or transcode stop
+    expect(log).toEqual(["start 754000 playing S1 Transcode", "stop 1200000 playing S1 Transcode keepalive", "stopTranscode S1"]);
+  });
+
+  it("the page closing before the first frames: no stop report, the transcode still ended", () => {
+    const { api, log } = fakeApi("plex", null);
+    const t = session({ api });
+    t.s.open();
+    t.s.closing();
+    expect(log).toEqual(["stopTranscode S1"]);
+  });
+
+  it("a mere background (no closing) keeps reporting progress, and the stop comes when the player goes", () => {
+    const t = session();
+    t.s.open();
+    t.s.playing();
+    t.s.report("progress", true);
+    t.s.destroy();
+    expect(t.log.map((x) => x.split(" ")[0])).toEqual(["start", "progress", "stop"]);
+  });
+
   it("a trailer (type other) never reports: no progress, no watched, the title's resume point untouched", () => {
     for (const kind of ["jellyfin", "plex"] as const) {
       const { api, log } = fakeApi(kind);

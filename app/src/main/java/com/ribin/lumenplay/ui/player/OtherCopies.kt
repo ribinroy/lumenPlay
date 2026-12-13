@@ -13,6 +13,7 @@ import com.ribin.lumenplay.ui.nav.Routes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
+import com.ribin.lumenplay.core.net.runSuspendCatching
 
 /**
  * The same title on the other server — found through Home's merge, the title index, then a
@@ -28,7 +29,7 @@ class OtherCopies(private val graph: AppGraph) {
         val sources = graph.sources(graph.serverStore.read())
         val versions = withContext(Dispatchers.IO) { graph.homeRepository.versionsOf(cur, known, sources) }
         // never fall back to a copy on an offline server
-        return ServerFallback.pick(cur, ServerHealth.onlineVersions(versions, graph.serverHealth.offline.value), triedServers)
+        return ServerFallback.pick(cur, ServerHealth.onlineVersions(versions, graph.serverHealth.unavailable.value), triedServers)
     }
 
     /**
@@ -43,8 +44,8 @@ class OtherCopies(private val graph: AppGraph) {
         val known = graph.snapshot.value?.find(key) ?: TitleIndex.find(key)
         val servers = graph.serverStore.read()
         val sources = graph.sources(servers)
-        val versions = runCatching { withContext(Dispatchers.IO) { graph.homeRepository.versionsOf(cur, known, sources) } }.getOrNull().orEmpty()
-            .let { ServerHealth.onlineVersions(it, graph.serverHealth.offline.value) }
+        val versions = runSuspendCatching { withContext(Dispatchers.IO) { graph.homeRepository.versionsOf(cur, known, sources) } }.getOrNull().orEmpty()
+            .let { ServerHealth.onlineVersions(it, graph.serverHealth.unavailable.value) }
         for (v in versions) {
             if (v.server == s.server) continue
             val s2 = servers.sessions.firstOrNull { it.server == v.server } ?: continue

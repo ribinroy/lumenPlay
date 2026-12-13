@@ -1,7 +1,7 @@
 /*
  * Player extras (Android ui/player/PlayerOsd.kt + PlayerOverlays.kt, ×2 of the 960×540 dp canvas):
  * chaptered scrubber, trick-play preview with the chapter name, Subtitles → "Search online…"
- * (OpenSubtitles) sheet, the notice toast and the app-drawn subtitle cues (Samsung AVPlay, demo).
+ * (the server's subtitle search) sheet, the notice toast and the app-drawn subtitle cues (Samsung AVPlay, demo).
  * Animations: transform / opacity only.
  */
 

@@ -83,7 +83,7 @@ class ServerLinkProvider : ContentProvider() {
                 val graph = app.graphReady.await()
                 val servers = graph.serverStore.servers.first()
                 if (servers.isEmpty) return@withTimeoutOrNull HomeLink.encode(HomeSnapshot(emptyList())) { _, _, _, _ -> null }
-                val tag = servers.sessions.joinToString(",") { "${it.server.kind}:${it.server.id}" } + "|" + servers.profileId
+                val tag = servers.homeCacheTag
                 val now = System.currentTimeMillis()
                 val configured = servers.sessions.map { it.server }
                 val cached = graph.homeCache.read(tag)?.takeIf { now - it.loadedAtMs in 0..maxAge }

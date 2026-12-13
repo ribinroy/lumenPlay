@@ -6,7 +6,8 @@ import { languageName } from "../engine";
 import { isImageCodec } from "../trackPicker";
 import { jellyfinChapters, type Chapter } from "../chapters";
 import { embyTrickplay, jellyfinTrickplay, type ThumbSource, type TrickplayInfo } from "../trickplay";
-import { HttpError, json, jsonAt, qs, request } from "../http";
+import { allPages, CHILDREN_PAGE, HttpError, json, jsonAt, jsonStatus, MAX_CHILDREN, qs, request } from "../http";
+import { SHELF_MAX_CARDS, SHELF_SEASON_PAGE, shelfNextSeasonNeed, shelfSeasonStart } from "../episodeShelf";
 import { embyMarkers, jellyfinNextEpisode, jellyfinSegments, type Marker } from "../skip";
 import type { MediaInfo, MediaItem, MediaType, Person, ServerKind, ServerSubtitle } from "../model";
 import { idRecord, jellyfinProviderIds } from "../providerIds";
@@ -17,10 +18,9 @@ import type { PersonRef, SearchHits } from "../search";
 import type { PersonDetails } from "../person";
 import type { JellyfinLikeConfig } from "../store";
 import type { MediaServerApi } from "./server";
-import type { OnlineSubtitle } from "../opensubtitles";
 import { BROWSER_OR_TEST } from "../buildTarget";
 import { jellyfinRemoteTrailers, rankYouTubeTrailers } from "../youtubeTrailer";
-import { parseRemoteSubtitles, rankRemoteSubtitles, remoteSearchLanguages, serverSubtitlesError, ServerSubtitlesError } from "../serverSubtitles";
+import { distinctResults, nothingFoundError, parseRemoteSubtitles, rankRemoteSubtitles, remoteSearchLanguages, serverSubtitlesError, ServerSubtitlesError, type OnlineSubtitle } from "../serverSubtitles";
 
 export const TICKS_PER_MS = 10_000;
 
@@ -112,20 +112,26 @@ export function isEmby(info: Omit<PublicInfo, "url">): boolean {
 
 export interface QuickConnect { secret: string; code: string }
 
+/** Sign-in calls: answer and body within this (a slow NAS waking up still fits). */
+const SIGN_IN_TIMEOUT_MS = 15_000;
+
 export async function quickConnectInitiate(baseUrl: string, id: Identity): Promise<QuickConnect> {
   const headers = authHeaders("jellyfin", id);
-  let res = await request(`${baseUrl}/QuickConnect/Initiate`, { method: "POST", headers });
-  if (res.status === 404 || res.status === 405) res = await request(`${baseUrl}/QuickConnect/Initiate`, { headers }); // older servers: GET
+  let res = await jsonStatus<Record<string, unknown>>(`${baseUrl}/QuickConnect/Initiate`, { method: "POST", headers, timeoutMs: SIGN_IN_TIMEOUT_MS });
+  if (res.status === 404 || res.status === 405) res = await jsonStatus<Record<string, unknown>>(`${baseUrl}/QuickConnect/Initiate`, { headers, timeoutMs: SIGN_IN_TIMEOUT_MS }); // older servers: GET
   if (res.status === 401) throw new Error("Quick Connect is turned off on this server (Dashboard → Quick Connect).");
-  if (!res.ok) throw new Error(`Quick Connect failed (HTTP ${res.status}).`);
-  const o = (await res.json()) as Record<string, unknown>;
+  if (!res.ok || !res.data) throw new Error(`Quick Connect failed (HTTP ${res.status}).`);
+  const o = res.data;
   if (!o.Secret || !o.Code) throw new Error("Quick Connect: unexpected answer.");
   return { secret: String(o.Secret), code: String(o.Code) };
 }
 
 /** true once the user approved the code on another device. */
 export async function quickConnectApproved(baseUrl: string, id: Identity, secret: string): Promise<boolean> {
-  const o = await json<Record<string, unknown>>(`${baseUrl}/QuickConnect/Connect${qs({ secret })}`, { headers: authHeaders("jellyfin", id) });
+  const o = await json<Record<string, unknown>>(`${baseUrl}/QuickConnect/Connect${qs({ secret })}`, {
+    headers: authHeaders("jellyfin", id),
+    secret: true, // the secret (query string) buys a token: https or the home network only, no redirect
+  });
   return o.Authenticated === true;
 }
 
@@ -150,15 +156,16 @@ export async function authenticateWithQuickConnect(baseUrl: string, id: Identity
 
 /** User name + password ([kind]'s server: Emby, or Jellyfin's password sign-in), used once and never stored. */
 export async function authenticateByName(kind: "jellyfin" | "emby", baseUrl: string, id: Identity, user: string, password: string): Promise<SignIn> {
-  const res = await request(`${baseUrl}/Users/AuthenticateByName`, {
+  const res = await jsonStatus<Record<string, unknown>>(`${baseUrl}/Users/AuthenticateByName`, {
     method: "POST",
     headers: { ...authHeaders(kind, id), "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({ Username: user, Pw: password }),
     secret: true, // a 307 / 308 would re-post the password to the redirect's host
+    timeoutMs: SIGN_IN_TIMEOUT_MS,
   });
   if (res.status === 401) throw new Error("Wrong user name or password.");
-  if (!res.ok) throw new Error(`Sign-in failed (HTTP ${res.status}).`);
-  return signInFrom((await res.json()) as Record<string, unknown>);
+  if (!res.ok || !res.data) throw new Error(`Sign-in failed (HTTP ${res.status}).`);
+  return signInFrom(res.data);
 }
 
 const FIELDS = "Overview,Genres,ProviderIds,MediaSources,OfficialRating,DateCreated,UserData,PrimaryImageAspectRatio";
@@ -231,9 +238,31 @@ export class JellyfinApi implements MediaServerApi {
     return eps.find((e) => !e.played) ?? eps[0] ?? null;
   }
 
-  /** Every episode of a show (Details' episodes row). */
+  /** Every episode of a show (Details' episodes row), read in pages (a long show at once is over the body cap). */
   async episodes(show: MediaItem): Promise<MediaItem[]> {
-    return this.items(await this.get(`Shows/${encodeURIComponent(show.id)}/Episodes`, { UserId: this.cfg.userId, Fields: FIELDS, IsMissing: false }));
+    return allPages(CHILDREN_PAGE, MAX_CHILDREN, async (start, size) => {
+      const o = await this.get<Record<string, unknown>>(`Shows/${encodeURIComponent(show.id)}/Episodes`, {
+        UserId: this.cfg.userId, Fields: FIELDS, IsMissing: false, StartIndex: start, Limit: size,
+      });
+      const items = this.items(o);
+      const scanned = ((o.Items as unknown[]) ?? []).length;
+      return { items, total: Number(o.TotalRecordCount ?? start + scanned), scanned };
+    });
+  }
+
+  /**
+   * The episodes around [ep] for the player's episode shelf (JellyfinPlaybackApi.episodes): a page
+   * of its season from shelfSeasonStart, plus — when the season ends before the row is full — the
+   * show's episodes from [ep] on (StartItemId: across the season boundary). Never the whole show.
+   */
+  async shelfEpisodes(ep: MediaItem): Promise<MediaItem[]> {
+    if (!ep.seriesId) return [];
+    const path = `Shows/${encodeURIComponent(ep.seriesId)}/Episodes`;
+    const fromHere = () => this.get(path, { UserId: this.cfg.userId, Fields: FIELDS, StartItemId: ep.id, Limit: SHELF_MAX_CARDS }).then((o) => this.items(o));
+    if (!ep.seasonId) return fromHere();
+    const season = this.items(await this.get(path, { UserId: this.cfg.userId, Fields: FIELDS, SeasonId: ep.seasonId, StartIndex: shelfSeasonStart(ep), Limit: SHELF_SEASON_PAGE }));
+    if (!shelfNextSeasonNeed(season, ep)) return season;
+    return season.concat(await fromHere().catch(() => [] as MediaItem[])); // a failure keeps the season
   }
 
   // ── Movies / Shows grids, Search ──
@@ -254,7 +283,9 @@ export class JellyfinApi implements MediaServerApi {
       StartIndex: Math.max(0, start), Limit: Math.max(1, Math.min(500, size)),
     });
     const items = this.items(o);
-    return { items, total: Number(o.TotalRecordCount ?? start + items.length) };
+    // scanned = rows the server sent, even ones the parser dropped: the pager advances by it
+    const scanned = ((o.Items as unknown[]) ?? []).length;
+    return { items, total: Number(o.TotalRecordCount ?? start + scanned), scanned };
   }
 
   // ── Home rows: library / genre rows, box sets, favourites, Watchlist matching (GETs) ──
@@ -449,21 +480,20 @@ export class JellyfinApi implements MediaServerApi {
         const o = await this.get<unknown>(`Items/${encodeURIComponent(item.id)}/RemoteSearch/Subtitles/${encodeURIComponent(lang)}`, { IsPerfectMatch: false, MediaSourceId: item.mediaSourceId });
         found = found.concat(parseRemoteSubtitles(o));
       } catch (e) {
-        const err = serverSubtitlesError(e instanceof HttpError ? e.status : 0, name);
+        const err = serverSubtitlesError(e instanceof HttpError ? e.status : 0, name, this.kind);
         if (err.reason === "NO_PERMISSION") throw err; // the other languages would be refused too
         failure = failure ?? err;
       }
     }
-    if (!found.length) throw failure ?? new ServerSubtitlesError(`${name} found no subtitles.`, "NO_PROVIDER");
-    const seen: Record<string, boolean> = {};
-    return rankRemoteSubtitles(found.filter((r) => (seen[r.serverId ?? ""] ? false : (seen[r.serverId ?? ""] = true))), languages);
+    if (!found.length) throw failure ?? nothingFoundError(this.kind, name, languages);
+    return rankRemoteSubtitles(distinctResults(found), languages);
   }
 
   /** Have the server download [subtitleId] for [item]: it becomes an external stream of the item. */
   async downloadRemoteSubtitle(item: MediaItem, subtitleId: string): Promise<void> {
     const res = await request(`${this.cfg.baseUrl}/Items/${encodeURIComponent(item.id)}/RemoteSearch/Subtitles/${encodeURIComponent(subtitleId)}${qs({ MediaSourceId: item.mediaSourceId })}`,
       { method: "POST", headers: this.headers(), timeoutMs: 60_000 }).catch(() => null);
-    if (!res || !res.ok) throw serverSubtitlesError(res ? res.status : 0, this.cfg.serverName || "The server");
+    if (!res || !res.ok) throw serverSubtitlesError(res ? res.status : 0, this.cfg.serverName || "The server", this.kind);
   }
 
   /** [item]'s subtitle streams as the server lists them now (fresh: after a download, on open). */

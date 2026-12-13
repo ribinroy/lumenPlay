@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.core.net
 
+import com.ribin.lumenplay.core.library.ServerAuthWatch
+import okhttp3.Dispatcher
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
@@ -10,7 +12,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Shared OkHttp stack for the whole app (API calls AND image loading via Coil). One
- * dispatcher + one connection pool keeps thread and socket count low on a ~2 GB stick.
+ * connection pool keeps socket count low on a ~2 GB stick; images queue on their own
+ * dispatcher ([images]) so a screenful of posters never holds up a Home row's API call.
  * Adapted from LumenTV's MediaRepository.kt `Http`.
  */
 object Http {
@@ -18,17 +21,29 @@ object Http {
     const val MAX_JSON_BYTES: Long = 2L * 1024 * 1024
 
     /**
+     * API calls in flight to one server at once (OkHttp's default is 5). A Home row fans out
+     * into one call per library, and its 20 s budget counts the time queued here.
+     */
+    const val API_MAX_REQUESTS_PER_HOST = 12
+
+    /** Image downloads in flight to one server at once (Coil): OkHttp's default. */
+    const val IMAGE_MAX_REQUESTS_PER_HOST = 5
+
+    /**
      * Default client: 8s connect/read timeouts, 15s overall per call. The cleartext guard
      * runs as an application interceptor (fail before connecting) AND a network
      * interceptor (also catches https -> http redirects). [TokenRedirectGuard] (network)
-     * keeps server tokens off redirect hops to other hosts. Every client in the app derives
+     * keeps server tokens off redirect hops to other hosts. [ServerAuthWatch] (application) notices a
+     * revoked sign-in (401s) on whichever call meets it. Every client in the app derives
      * from this one (API, stream / ExoPlayer, Coil images), so they all get both.
      */
     val client: OkHttpClient = OkHttpClient.Builder()
+        .dispatcher(Dispatcher().apply { maxRequestsPerHost = API_MAX_REQUESTS_PER_HOST })
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(8, TimeUnit.SECONDS)
         .callTimeout(15, TimeUnit.SECONDS)
         .addInterceptor(CleartextGuard)
+        .addInterceptor(ServerAuthWatch)
         .addNetworkInterceptor(CleartextGuard)
         .addNetworkInterceptor(TokenRedirectGuard)
         .build()
@@ -39,6 +54,17 @@ object Http {
         .readTimeout(4, TimeUnit.SECONDS)
         .callTimeout(6, TimeUnit.SECONDS)
         .build()
+
+    /**
+     * Coil's client: [client] (same pool, timeouts, cleartext + token-redirect guards) with its
+     * OWN dispatcher, so poster downloads queue apart from the API calls — a slow server busy
+     * sending art no longer makes Home's row calls wait (and time out) behind it.
+     */
+    val images: OkHttpClient by lazy {
+        client.newBuilder()
+            .dispatcher(Dispatcher().apply { maxRequestsPerHost = IMAGE_MAX_REQUESTS_PER_HOST })
+            .build()
+    }
 }
 
 /**

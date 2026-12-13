@@ -3,6 +3,7 @@ package com.ribin.lumenplay.data
 import android.content.Context
 import android.util.Log
 import com.ribin.lumenplay.BuildConfig
+import com.ribin.lumenplay.core.library.CacheCodec
 import com.ribin.lumenplay.core.library.LibrarySource
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.model.MediaItem
@@ -22,31 +23,27 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
-import java.io.ObjectInputStream
-import java.io.ObjectOutputStream
-import java.io.Serializable
 
 /**
  * "Watched on any server counts as watched": Continue Watching / Up Next only carry the copy
  * that is in progress (or next) on ONE server, so whether the same title is already watched
- * on the other server needs a lookup there ([LibrarySource.findSame] — GETs only, Plex is
- * never written to). Only those candidates are looked up, a few at a time, and the answers
+ * on the other server needs a lookup there ([LibrarySource.findSame] — GETs only; nothing is
+ * written by the lookup). Only those candidates are looked up, a few at a time, and the answers
  * are cached (in memory + a small file, per servers / profile) so the next Home load and a
  * cold start apply them at once. [found] = other-server copies by the looked-up item's key.
  */
 class WatchedLookup(context: Context) {
-    private val file = File(context.applicationContext.filesDir, "watched_elsewhere.bin")
+    private val file = File(context.applicationContext.filesDir, "watched_elsewhere.json")
+    /** Java-serialized by older builds (broke whenever R8 renamed a class): removed on first load. */
+    private val legacy = File(context.applicationContext.filesDir, "watched_elsewhere.bin")
     private val lock = Mutex()
     private var loaded = false
     /** "<scope>|<item key>|<server>" → when it was looked up + what was found (lean copies). */
-    private val cache = LinkedHashMap<String, Entry>()
+    private val cache = LinkedHashMap<String, CacheCodec.WatchedEntry>()
     private var scope: String? = null
     private val _found = MutableStateFlow<Map<String, List<MediaItem>>>(emptyMap())
     val found: StateFlow<Map<String, List<MediaItem>>> = _found.asStateFlow()
 
-    private class Entry(val atMs: Long, val found: List<MediaItem>) : Serializable {
-        companion object { private const val serialVersionUID = 1L }
-    }
 
     /** Switch to [scopeTag] (servers + profile): publishes what is cached for it (from disk on first use). */
     suspend fun use(scopeTag: String) = lock.withLock {
@@ -77,7 +74,7 @@ class WatchedLookup(context: Context) {
                     gate.withPermit {
                         val r = withTimeoutOrNull(CALL_TIMEOUT_MS) { s.findSame(item) }
                         // a failure is not cached (retried on the next load)
-                        r?.getOrNull()?.let { k to Entry(System.currentTimeMillis(), it.filter { f -> f.key != item.key }.map(::lean)) }
+                        r?.getOrNull()?.let { k to CacheCodec.WatchedEntry(System.currentTimeMillis(), it.filter { f -> f.key != item.key }.map(::lean)) }
                     }
                 }
             }.awaitAll().filterNotNull()
@@ -116,15 +113,14 @@ class WatchedLookup(context: Context) {
 
     private fun lean(i: MediaItem) = i.copy(people = emptyList(), versions = emptyList(), overview = null, genres = emptyList())
 
-    @Suppress("UNCHECKED_CAST")
     private suspend fun ensureLoaded() {
         if (loaded) return
         val disk = withContext(Dispatchers.IO) {
             runCatching {
+                if (legacy.exists()) legacy.delete()
                 if (!file.exists()) return@runCatching null
-                ObjectInputStream(file.inputStream().buffered()).use { input ->
-                    if (input.readInt() != FORMAT) null else input.readObject() as? Map<String, Entry>
-                }
+                // another schema version or a damaged file: start empty
+                CacheCodec.decodeWatched(file.readText())
             }.getOrNull()
         }
         disk?.forEach { (k, e) -> cache.putIfAbsent(k, e) }
@@ -137,7 +133,7 @@ class WatchedLookup(context: Context) {
         withContext(Dispatchers.IO) {
             runCatching {
                 val tmp = File(file.parentFile, file.name + ".tmp")
-                ObjectOutputStream(tmp.outputStream().buffered()).use { out -> out.writeInt(FORMAT); out.writeObject(copy) }
+                tmp.writeText(CacheCodec.encodeWatched(copy))
                 if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
             }
         }
@@ -145,7 +141,6 @@ class WatchedLookup(context: Context) {
 
     private companion object {
         const val TAG = "LumenWatched"
-        const val FORMAT = 1
         const val PARALLEL = 3
         const val CALL_TIMEOUT_MS = 10_000L
         /** A copy's watched state may change on the other server: look again after this. */

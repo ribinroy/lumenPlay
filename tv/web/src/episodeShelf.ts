@@ -71,6 +71,31 @@ export function shelfOrder(episodes: MediaItem[], current: MediaItem, limit = SH
   return { cards: all.slice(from, end), playing: playing - from };
 }
 
+/** Room around the playing episode's guessed place in its season listing (numbering gaps, specials). */
+export const SHELF_WINDOW_SLACK = 10;
+
+/** How many of the playing episode's season listing the shelf reads (from [shelfSeasonStart]). */
+export const SHELF_SEASON_PAGE = SHELF_MAX_CARDS + SHELF_MAX_BEFORE + 2 * SHELF_WINDOW_SLACK;
+
+/**
+ * EpisodeShelf.seasonStart: where the shelf starts reading [current]'s season listing — its place
+ * guessed from its episode number, less SHELF_MAX_BEFORE and SHELF_WINDOW_SLACK. A 700-episode
+ * season is never read whole (over the body cap) — only SHELF_SEASON_PAGE episodes from here.
+ */
+export function shelfSeasonStart(current: MediaItem): number {
+  return Math.max(0, (current.episode ?? 1) - 1 - SHELF_MAX_BEFORE - SHELF_WINDOW_SLACK);
+}
+
+/**
+ * EpisodeShelf.nextSeasonNeed: how many of the next season's first episodes the row still has
+ * room for after [season] (what was read of [current]'s season). 0 = the season fills it.
+ */
+export function shelfNextSeasonNeed(season: MediaItem[], current: MediaItem, limit = SHELF_MAX_CARDS): number {
+  const all = shelfOrder(season, current, season.length + 1);
+  const after = all.cards.length - 1 - all.playing;
+  return Math.max(0, Math.max(1, limit) - 1 - Math.min(all.playing, SHELF_MAX_BEFORE) - after);
+}
+
 /** Per card: its season's name where a season starts in the row (the first card too), else null. */
 export function shelfSeasonLabels(cards: MediaItem[]): Array<string | null> {
   return cards.map((e, i) => (i > 0 && e.season === cards[i - 1].season ? null : seasonName(e.season)));

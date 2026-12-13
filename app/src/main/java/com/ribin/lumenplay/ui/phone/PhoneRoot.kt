@@ -2,6 +2,7 @@ package com.ribin.lumenplay.ui.phone
 
 import com.ribin.lumenplay.core.library.ServerMarks
 import com.ribin.lumenplay.ui.components.LocalOfflineServers
+import com.ribin.lumenplay.ui.components.LocalSignedOutServers
 import com.ribin.lumenplay.ui.components.LocalServerMarks
 import com.ribin.lumenplay.ui.components.rememberFavoritesUi
 import com.ribin.lumenplay.ui.components.LocalFavorites
@@ -66,7 +67,8 @@ import com.ribin.lumenplay.ui.components.LocalProfileSwitch
 import com.ribin.lumenplay.ui.components.ProfileSwitch
 import com.ribin.lumenplay.ui.nav.ConsumeDeepLinks
 import com.ribin.lumenplay.ui.nav.Routes
-import com.ribin.lumenplay.ui.nav.openSimilarDetails
+import com.ribin.lumenplay.ui.nav.openDetailsPage
+import com.ribin.lumenplay.ui.nav.openPersonPage
 import com.ribin.lumenplay.ui.components.NavTab
 import com.ribin.lumenplay.ui.components.LocalHeaderTabs
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -117,14 +119,21 @@ fun PhoneRoot(graph: AppGraph) {
     }
 
     // per-title server marks only with 2+ servers connected (one: every title is evidently from it);
-    // an offline server doesn't count (its titles are gone from every listing)
+    // an offline or signed-out server doesn't count (its titles are gone from every listing)
     val offlineServers by graph.serverHealth.offline.collectAsState()
+    val unavailable by graph.serverHealth.unavailable.collectAsState()
+    val signedOutKeys by graph.serverHealth.signedOut.collectAsState()
     val serverMarks = ServerMarks.visible(
-        servers?.configs?.filter { it.toSession().server.key !in offlineServers }?.map { it.kind }.orEmpty(),
+        servers?.configs?.filter { it.toSession().server.key !in unavailable }?.map { it.kind }.orEmpty(),
     )
+    // signed-out servers (they refuse our sign-in): header avatar mark + Home's "sign in again"
+    val signedOut = remember(servers, signedOutKeys) {
+        if (signedOutKeys.isEmpty()) emptyList() else servers?.sessions?.map { it.server }?.filter { it.key in signedOutKeys }.orEmpty()
+    }
     CompositionLocalProvider(
         LocalServerMarks provides serverMarks,
         LocalOfflineServers provides offlineServers,
+        LocalSignedOutServers provides signedOut,
         LocalArtwork provides resolver,
         LocalAppSettings provides settings,
         LocalVideoHost provides videoHost,
@@ -139,6 +148,8 @@ fun PhoneRoot(graph: AppGraph) {
                     PhoneNav(graph, configured = !s.isEmpty, serverKeys = s.sessions.map { Routes.serverKey(it.server) }.toSet())
                 }
                 if (pickerOpen && !s.isEmpty) PhoneWhoIsWatching(graph.profiles, ownerServers)
+                // a play link from another app: "Play <title>?" first
+                PhonePlayLinkAsk(graph)
             }
         }
     }
@@ -231,7 +242,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
             PhoneSignIn(onDone = { nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } } })
         }
         composable(Routes.HOME, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
-            PhoneHome(viewModel(), onOpen = openDetails, onPlay = play)
+            PhoneHome(viewModel(), onOpen = openDetails, onPlay = play, onOpenServers = { nav.navigate("psettings/${SettingsSection.SERVERS.id}") { launchSingleTop = true } })
         }
         listOf(Routes.MOVIES, Routes.SHOWS, Routes.FAVORITES).forEach { r ->
             composable(
@@ -241,7 +252,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
             ) { PhoneBrowse(viewModel(), onOpen = openDetails, onPlay = play) }
         }
         composable(Routes.SEARCH, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
-            PhoneSearch(viewModel(), onOpen = openDetails, onPlay = play, onOpenPerson = { nav.navigate(Routes.person(it)) })
+            PhoneSearch(viewModel(), onOpen = openDetails, onPlay = play, onOpenPerson = { nav.openPersonPage(it) })
         }
         composable(Routes.SETTINGS, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
             PhoneSettingsList(onSection = { s -> nav.navigate("psettings/${s.id}") { launchSingleTop = true } })
@@ -255,12 +266,12 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
             Routes.DETAILS,
             arguments = listOf(navArgument(Routes.ARG_SERVER) { type = NavType.StringType }, navArgument(Routes.ARG_ID) { type = NavType.StringType }),
         ) {
-            // "More like this": a new Details on top (no launchSingleTop: it would reuse this entry);
-            // a title already in the stack is popped back to instead
+            // "More like this" / a cast member: a new page on top (no launchSingleTop: it would reuse
+            // this entry); a page already in the stack is popped back to instead, the run is capped (ChainNav)
             PhoneDetails(viewModel(), onBack = { nav.popBackStack() }, onPlay = play, onOpen = { t ->
                 TitleIndex.put(t)
-                nav.openSimilarDetails(t)
-            }, onOpenPerson = { nav.navigate(Routes.person(it)) })
+                nav.openDetailsPage(t)
+            }, onOpenPerson = { nav.openPersonPage(it) })
         }
         composable(
             Routes.PERSON,
@@ -271,7 +282,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
                 navArgument(Routes.ARG_ROLE) { type = NavType.StringType; defaultValue = "" },
             ),
         ) {
-            PhonePerson(viewModel(), onOpen = openDetails, onPlay = play)
+            PhonePerson(viewModel(), onOpen = { nav.openDetailsPage(it) }, onPlay = play)
         }
         composable(
             Routes.COLLECTION,

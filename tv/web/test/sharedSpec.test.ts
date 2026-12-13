@@ -3,6 +3,10 @@
  * :core by core SharedSpecCasesTest — Android is the reference) replayed against the web port.
  * A case failing here is a web bug; a case failing on Android is a wrong case.
  */
+import {
+  distinctResults, parsePlexSubtitleSearch, parseRemoteSubtitles, plexSearchLanguages, rankRemoteSubtitles, remoteSearchLanguages, searchVia,
+  subtitleSearchText, type OnlineSubtitle,
+} from "../src/serverSubtitles";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -23,12 +27,14 @@ import { parsePlexMatches } from "../src/api/plexMatch";
 import { parseRemoteSearch } from "../src/api/jellyfinMatch";
 import { matchLead, matchSummary, matchTargets, pickCandidate, planMatch, type PlanStep } from "../src/matchPlan";
 import { serverMarksVisible } from "../src/serverMarks";
-import { CHECK_TIMEOUT_MS, failed, HOME_CALL_TIMEOUT_MS, isServerOffline, onlineItems, PROBE_EVERY_MS, PROBE_TIMEOUT_MS, reachable, resetOffline } from "../src/serverOffline";
-import { HttpError, NetworkError } from "../src/http";
-import { shelfOrder, shelfSeasonLabels, SHELF_MAX_CARDS } from "../src/episodeShelf";
+import { CHECK_TIMEOUT_MS, failed, HOME_CALL_TIMEOUT_MS, isServerOffline, offlineKinds, onlineItems, PROBE_EVERY_MS, PROBE_TIMEOUT_MS, reachable, resetOffline } from "../src/serverOffline";
+import { HttpError, isPrivateHost, NetworkError } from "../src/http";
+import { classify, forceSignedOut, isSignedOut, observe, RECHECK_EVERY_MS, RECHECK_TIMEOUT_MS, resetAuth, signedIn } from "../src/serverAuth";
+import { shelfNextSeasonNeed, shelfOrder, shelfSeasonLabels, shelfSeasonStart, SHELF_MAX_CARDS } from "../src/episodeShelf";
 import { initialTab, playTarget, seasonTabs, showTabs } from "../src/seasonTabs";
 import { buildSimilar, SIMILAR_LIMIT } from "../src/similar";
 import { FavoritesBook, failureMessage, plexRatingKey, targets } from "../src/favorites";
+import { AHEAD, IDLE_MS, loadDone, nextRow, TV_VISIBLE, type WindowRow } from "../src/homeLoadWindow";
 import { copyLabel, deleteAccess, deleteMessage, deleteName, deleteReason, deleteSummary, deleteTotal, jellyfinDeleteAccess, mayOfferDelete, planDelete, plexAllowsDeletion, withoutDeleted, type DeleteAccess, type DeleteCopy } from "../src/deletePlan";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -36,7 +42,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["delete", "episode-shelf", "favorites", "home-rows", "progress-sync", "provider-ids", "resume", "season-tabs", "seek-ramp", "server-marks", "server-offline", "similar", "sleep-timer", "tap-seek", "theme-music", "title-identity", "title-logo", "title-normalisation", "tracks", "version-ranking", "weather"];
+const TOPICS = ["cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "progress-sync", "provider-ids", "resume", "season-tabs", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "tap-seek", "theme-music", "title-identity", "title-logo", "title-normalisation", "tracks", "version-ranking", "weather"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -257,6 +263,10 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
       expect(row.playing).toBe(k.playing);
       expect(shelfSeasonLabels(cards)).toEqual(k.labels);
     });
+    for (const k of c.seasonStart) it(`seasonStart: ${k.name}`, () => expect(shelfSeasonStart(item(k.current))).toBe(k.expect));
+    for (const k of c.nextSeasonNeed) it(`nextSeasonNeed: ${k.name}`, () => {
+      expect(shelfNextSeasonNeed(items(k.season), item(k.current), k.limit ?? SHELF_MAX_CARDS)).toBe(k.expect);
+    });
   });
 
   describe("season-tabs", () => {
@@ -293,10 +303,53 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     });
   });
 
+  describe("home-load-window", () => {
+    const c = load("home-load-window");
+    it("constants", () => expect({ ahead: AHEAD, idleMs: IDLE_MS, tvVisible: TV_VISIBLE }).toEqual(c.constants));
+    for (const k of c.next) it(`next ${k.name}`, () => expect(nextRow(k.keys, k.state, k.focus, k.visible, k.idle)).toBe(k.expect));
+    for (const k of c.done) it(`done ${k.name}`, () => expect(loadDone(k.keys, k.state)).toBe(k.expect));
+    for (const sc of c.scenarios) it(`scenario ${sc.name}`, () => {
+      const st: Record<string, WindowRow> = {};
+      for (const key of sc.keys) st[key] = sc.cached.indexOf(key) >= 0 ? "stale" : "unknown";
+      sc.steps.forEach((step: J) => {
+        const loaded: string[] = [];
+        for (let key = nextRow(sc.keys, st, step.focus, sc.visible, step.idle); key !== null; key = nextRow(sc.keys, st, step.focus, sc.visible, step.idle)) {
+          expect(loaded.length).toBeLessThanOrEqual(sc.keys.length);
+          loaded.push(key);
+          st[key] = sc.empty.indexOf(key) >= 0 ? "empty" : "filled";
+        }
+        expect(loaded).toEqual(step.expect);
+      });
+    });
+  });
+
   describe("sleep-timer", () => {
     const c = load("sleep-timer");
     for (const k of c.volume) it(`volume ${k.remainingMs}`, () => expect(Math.round(sleepVolume(k.remainingMs) * 1000)).toBe(k.expectPermille));
     for (const k of c.expired) it(`expired ${k.atEnd} ${k.remainingMs}`, () => expect(sleepExpired(k.atEnd, k.remainingMs)).toBe(k.expect));
+  });
+
+  describe("cleartext-hosts", () => {
+    const c = load("cleartext-hosts");
+    for (const k of c.isPrivate) it(`isPrivate ${k.name}`, () => expect(isPrivateHost(k.host)).toBe(k.expect));
+  });
+
+  describe("subtitle-search", () => {
+    const c = load("subtitle-search");
+    for (const k of c.rank) it(`rank: ${k.name}`, () => {
+      const parse = k.server === "plex" ? parsePlexSubtitleSearch : parseRemoteSubtitles;
+      const found = (k.answers as unknown[]).reduce((all: OnlineSubtitle[], a) => all.concat(parse(a)), [] as OnlineSubtitle[]);
+      expect(rankRemoteSubtitles(distinctResults(found), k.languages).map((r) => r.id)).toEqual(k.expect);
+    });
+    for (const k of c.languages) it(`languages: ${k.name}`, () => {
+      expect(k.server === "plex" ? plexSearchLanguages(k.input) : remoteSearchLanguages(k.input)).toEqual(k.expect);
+    });
+    for (const k of c.text) it(`text: ${k.name}`, () => {
+      const got = k.what === "nothingFound" ? subtitleSearchText.nothingFound(k.kind, k.server, k.languages)
+        : k.what === "noPermission" ? subtitleSearchText.noPermission(k.kind, k.server) : subtitleSearchText.notListedYet(k.server);
+      expect(got).toBe(k.expect);
+    });
+    for (const k of c.via) it(`via: ${k.kind}`, () => expect(searchVia(k.kind)).toBe(k.expect));
   });
 
   describe("server-marks", () => {
@@ -335,6 +388,31 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     it("timeouts", () => {
       expect({ checkMs: CHECK_TIMEOUT_MS, probeMs: PROBE_TIMEOUT_MS, probeEveryMs: PROBE_EVERY_MS, homeCallMs: HOME_CALL_TIMEOUT_MS }).toEqual(c.timeouts);
     });
+  });
+
+  describe("server-auth", () => {
+    const c = load("server-auth");
+    for (const k of c.classify) it(`classify: ${k.name}`, () => expect(classify(k.kind, k.method, k.path, k.status)).toBe(k.expect));
+    const signal: Record<string, () => void> = {
+      "401": () => observe("plex:p", "unauthorized"), "401-libraries": () => observe("plex:p", "decisive"),
+      ok: () => observe("plex:p", "ok"), other: () => observe("plex:p", "ignore"), signin: () => signedIn("plex:p"),
+    };
+    for (const k of c.strikes) it(`strikes: ${k.name}`, () => {
+      resetAuth();
+      for (const e of k.events as string[]) signal[e]();
+      expect(isSignedOut("plex:p")).toBe(k.expect);
+      resetAuth();
+    });
+    // the listings leave out offline and signed-out servers alike (serverOffline's kinds: one server per kind on the web)
+    for (const k of c.unavailable) it(`unavailable: ${k.name}`, () => {
+      resetOffline(); resetAuth();
+      for (const key of k.offline as string[]) failed(key, new NetworkError("connect", "Failed to fetch"));
+      forceSignedOut(k.signedOut);
+      const titles = (k.titles as J[][]).map((t) => { const v = items(t); return { ...v[0], versions: v.length > 1 ? v : undefined }; });
+      expect(groups(onlineItems(titles, offlineKinds()))).toEqual(k.expect);
+      resetOffline(); resetAuth();
+    });
+    it("recheck", () => expect({ everyMs: RECHECK_EVERY_MS, timeoutMs: RECHECK_TIMEOUT_MS }).toEqual(c.recheck));
   });
 
   describe("similar", () => {

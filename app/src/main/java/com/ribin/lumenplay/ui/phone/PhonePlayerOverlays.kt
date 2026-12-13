@@ -390,7 +390,7 @@ fun BoxScope.PhoneReconnecting(show: Boolean) {
 
 // ── online subtitles ──────────────────────────────────────────────────────────────────
 
-/** Subtitles → Search online… : the TV's OpenSubtitles results as a bottom sheet. */
+/** Subtitles → Search online… : the TV's results (the playing version's server) as a bottom sheet. */
 @Composable
 fun PhoneSubtitleSearch(state: SubtitleSearchUi?, onRetry: () -> Unit, onPick: (OnlineSubtitle) -> Unit, onClose: () -> Unit) {
     val held = remember { arrayOfNulls<SubtitleSearchUi>(1) }
@@ -407,10 +407,10 @@ fun PhoneSubtitleSearch(state: SubtitleSearchUi?, onRetry: () -> Unit, onPick: (
             }
             s.results.isEmpty() -> {
                 Txt(
-                    if (s.needsKey) "Add your OpenSubtitles API key in Settings → Subtitles → Online subtitles to search from here." else s.error ?: "Nothing found.",
+                    s.error ?: "Nothing found.",
                     PT.Body, Modifier.padding(top = 10.dp), maxLines = 4,
                 )
-                PillBtn(if (s.needsKey) "Close" else "Search again", Modifier.padding(top = 16.dp).fillMaxWidth(), onClick = if (s.needsKey) onClose else onRetry)
+                PillBtn("Search again", Modifier.padding(top = 16.dp).fillMaxWidth(), onClick = onRetry)
             }
             else -> s.results.forEach { r ->
                 val busy = s.downloading == r.key

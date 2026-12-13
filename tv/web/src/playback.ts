@@ -8,13 +8,17 @@
 import type { MediaServerApi, PlayMethod, ReportEvent, StreamOptions } from "./api/server";
 import { KIND_LABEL, serverKey, type MediaItem } from "./model";
 import { isServerOffline } from "./serverOffline";
+import { isSignedOut, signedOutMessage } from "./serverAuth";
 
 /**
- * Why a title can't open without its server's API: the server was found offline (still signed
- * in: say so; it comes back by itself), else it was signed out / hidden meanwhile.
+ * Why a title can't open without its server's API: the server no longer accepts our sign-in
+ * (serverAuth.ts: sign in again), it was found offline (still signed in: say so; it comes back
+ * by itself), else it was signed out / hidden meanwhile.
  */
 export function noServerMessage(item: MediaItem): string {
-  return isServerOffline(serverKey(item.kind, item.serverId))
+  const key = serverKey(item.kind, item.serverId);
+  if (isSignedOut(key)) return signedOutMessage(item.serverName || KIND_LABEL[item.kind]);
+  return isServerOffline(key)
     ? `Can't reach ${item.serverName || KIND_LABEL[item.kind]} right now. Try again in a moment.`
     : "This server is no longer signed in.";
 }
@@ -166,6 +170,7 @@ export class PlaybackSession {
     if (this.triedHls || !api) { this.o.say("This TV can't play this file."); return; }
     if (!this.o.transcode) { this.o.say("This TV can't play this file, and conversion is off in Settings → Playback."); return; }
     this.triedHls = true;
+    this.transcodeEnded = false; // a new conversion (a reopen ended the last one)
     this.o.say("");
     this.burned = this.o.burnSubtitle !== undefined;
     this.method = this.copiesVideo() ? "DirectStream" : "Transcode";
@@ -208,6 +213,20 @@ export class PlaybackSession {
   stop(): void { this.report("stop"); }
 
   /**
+   * The page itself is going (pagehide that won't be kept: the TV closed the app, the tab
+   * closed): as Android's onStop — a stop report where it is, as a request that outlives the
+   * page, and the server's transcode ended. A mere background (visibility) keeps progress
+   * reports instead. Nothing is reported after it; [destroy] later adds nothing.
+   */
+  closing(): void {
+    if (this.destroyed || this.closed) return;
+    this.closed = true;
+    if (this.started) this.report("stop", true);
+    this.stopped = true;
+    this.endTranscode();
+  }
+
+  /**
    * The player goes: a stop where it is (if it ever started), the engine released, and the
    * server's transcode ended whether or not progress is synced.
    */
@@ -216,8 +235,18 @@ export class PlaybackSession {
     if (this.started) this.report("stop"); // while the engine still has the real position
     this.stopped = true; // never started: no stop, and nothing after it either
     this.destroyed = true;
-    if (this.triedHls && this.o.api) void this.o.api.stopTranscode(this.id);
+    this.endTranscode();
     this.o.engine.destroy(); // release the decoder
+  }
+
+  private closed = false;
+  private transcodeEnded = false;
+
+  /** The server's HLS transcode (if one was started) ends — once (keepalive: outlives the page). */
+  private endTranscode(): void {
+    if (!this.triedHls || !this.o.api || this.transcodeEnded) return;
+    this.transcodeEnded = true;
+    void this.o.api.stopTranscode(this.id);
   }
 
   private start(url: string): void { this.o.engine.load(url, this.startMs); }

@@ -4,8 +4,10 @@ import android.content.Intent
 import android.os.SystemClock
 import android.util.Log
 import com.ribin.lumenplay.BuildConfig
+import com.ribin.lumenplay.core.library.HomeRowKeys
 import com.ribin.lumenplay.core.library.HomeRowsConfig
 import com.ribin.lumenplay.core.library.LibrarySource
+import com.ribin.lumenplay.core.library.RowSetting
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.store.StoredServers
 import com.ribin.lumenplay.data.AppGraph
@@ -15,7 +17,7 @@ import com.ribin.lumenplay.data.AppGraph
  * names. Release builds compile [BuildConfig.DEMO_MODE] = false, so none of this can start.
  *
  *     adb shell am start -S -n com.ribin.lumenplay/.MainActivity --ez demo true \
- *         [--ei demo_skeleton_s 20] [--ei demo_screensaver_s 15]
+ *         [--ei demo_skeleton_s 20] [--ei demo_screensaver_s 15] [--es demo_signed_out jellyfin]
  *
  * Swaps in two fictional servers ([DemoCatalog]) with on-device generated artwork
  * ([DemoArt]) for the life of the process. Everything is in memory: the stored sign-ins,
@@ -24,7 +26,9 @@ import com.ribin.lumenplay.data.AppGraph
  * [DemoMatchService]). Leave with `am force-stop com.ribin.lumenplay`.
  *
  * Extras: `demo_skeleton_s` holds the first Home load that long (skeleton loaders);
- * `demo_screensaver_s` starts the screensaver after that many idle seconds.
+ * `demo_screensaver_s` starts the screensaver after that many idle seconds; `demo_rows` = Home's
+ * rows, comma-separated keys (the built-in rows not listed are off; the web demo's `?rows=`);
+ * `demo_signed_out` (plex / jellyfin) shows that server signed out (Home's banner, the header mark, Settings).
  */
 object DemoMode {
     @Volatile var active = false
@@ -46,11 +50,22 @@ object DemoMode {
         intent.getIntExtra("demo_skeleton_s", 0).takeIf { it > 0 }?.let { slowUntil = SystemClock.elapsedRealtime() + it * 1000L }
         intent.getIntExtra("demo_screensaver_s", 0).takeIf { it > 0 }?.let { screensaverMs = it * 1000L }
         graph.serverStore.useInMemory(DemoCatalog.servers)
-        graph.homeRowsStore.useInMemory(HomeRowsConfig())
+        graph.homeRowsStore.useInMemory(rowsOf(intent.getStringExtra("demo_rows")))
         graph.resume.useInMemory()
         graph.homeCache.enabled = false
+        // `--es demo_signed_out jellyfin` (or plex): that demo server refuses its sign-in (banner, marks, Settings)
+        when (intent.getStringExtra("demo_signed_out")?.lowercase()) {
+            "plex" -> graph.serverHealth.auth.force(setOf(DemoCatalog.plexServer.key))
+            "jellyfin" -> graph.serverHealth.auth.force(setOf(DemoCatalog.jellyfinServer.key))
+        }
         graph.snapshot.value = null
         if (BuildConfig.DEV_LOGS) Log.i("LumenDemo", "demo mode on")
+    }
+
+    private fun rowsOf(param: String?): HomeRowsConfig {
+        val keys = param?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+        if (keys.isEmpty()) return HomeRowsConfig()
+        return HomeRowsConfig(keys.map { RowSetting(it, true) } + HomeRowKeys.BUILT_IN.filter { it !in keys }.map { RowSetting(it, false) })
     }
 
     /** The fake servers' sources (only while [active]). */

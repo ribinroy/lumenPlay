@@ -37,9 +37,10 @@ import { horizontal, wheelMove } from "../ui/wheel";
 import { detailsScreen } from "./details";
 import { card, cardArt, cardScale, demoReady, demoUsers, dominantColor } from "./home";
 import { personScreen } from "./person";
+import { openPage, personPageKey } from "../pageChain";
 import { playItem } from "./playItem";
 import { openTab } from "./tabs";
-import { onLibraryChanged } from "../libraryEvents";
+import { onLibraryChanged, onServersChanged, serversEpoch } from "../libraryEvents";
 import { hideDeleted } from "../mediaDelete";
 
 const EDGE = 96;
@@ -66,10 +67,13 @@ const railRowPitch = (cardH: number) => railCardTop(cardH) + cardH + 36;
 
 interface ResultRow { key: string; title: string; subtitle: string; items?: MediaItem[]; people?: PersonResult[]; land?: boolean }
 
-// the query and results survive tab switches (Android restores the Search tab's state)
-let saved: { query: string; results: SearchGroups } | null = null;
+// the query and results survive tab switches (Android restores the Search tab's state); results
+// from another set of servers ([serversEpoch]: a sign-in / out, a server shown / hidden / offline)
+// aren't shown again — the query is searched anew
+let saved: { query: string; results: SearchGroups; epoch: number } | null = null;
 const resultCache: Array<[string, SearchGroups]> = [];
 onLibraryChanged(() => { resultCache.length = 0; }); // a title was re-matched: search again
+onServersChanged(() => { resultCache.length = 0; });
 
 function cacheGet(q: string): SearchGroups | undefined {
   for (let i = 0; i < resultCache.length; i++) if (resultCache[i][0] === q) { const e = resultCache.splice(i, 1)[0]; resultCache.push(e); return e[1]; }
@@ -165,8 +169,10 @@ export function searchScreen(app: App): Screen {
   let lastKb = full ? "field" : "c0";
 
   // state (SearchUiState)
-  let q = saved ? saved.query : "";
-  let groups: SearchGroups = saved ? saved.results : emptyGroups();
+  const stale = !!saved && saved.epoch !== serversEpoch(); // searched on other servers: again
+  let q = saved && !stale ? saved.query : "";
+  let groups: SearchGroups = saved && !stale ? saved.results : emptyGroups();
+  const again = saved && stale ? saved.query : "";
   let searching = false;
   let recent = readRecent(app);
   let imeActive = false;
@@ -402,7 +408,8 @@ export function searchScreen(app: App): Screen {
   /** A person in the People row: their page (who they are + their titles on every server). */
   function openPerson(p: PersonResult): void {
     commitRecent();
-    app.push(personScreen(app, p.refs[0], scale));
+    const ref = p.refs[0];
+    openPage(app, [personPageKey(ref)], () => personScreen(app, ref, scale));
   }
 
   // ── rows (buildRows) ──────────────────────────────────────────────────────────────────
@@ -716,6 +723,7 @@ export function searchScreen(app: App): Screen {
     renderQuery();
     renderRecent();
     refresh();
+    if (again) setQuery(again);
     // desktop browser: a normal search box — the caret is in the field on open
     // (browser: enter() already put the cursor in the field; only if nothing has focus now)
     if (full) { if (!focus.element && document.activeElement !== input) focusField(); }
@@ -809,7 +817,7 @@ export function searchScreen(app: App): Screen {
       alive = false;
       holdOk.cancel();
       // a tab switch keeps the query (Android restores the tab's state); Back to Home forgets it
-      saved = leavingForTab && q ? { query: q, results: groups } : null;
+      saved = leavingForTab && q ? { query: q, results: groups, epoch: serversEpoch() } : null;
       document.removeEventListener("keydown", onKey, true);
       if (timer) clearTimeout(timer);
       if (colorTimer) clearTimeout(colorTimer);

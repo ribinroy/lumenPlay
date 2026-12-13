@@ -16,7 +16,8 @@ git push origin v0.3.0
 
 CI ([`.github/workflows/release.yml`](.github/workflows/release.yml)) derives the version
 from the tag (`vMAJOR.MINOR.PATCH` → code `MAJOR·10000 + MINOR·100 + PATCH`; minor/patch
-≤ 99; malformed tags fail), runs the :core unit tests, builds the R8-minified release APK
+≤ 99; malformed tags fail), refuses a tag whose commit is not on `main`, runs the same
+unit tests + lint as CI (`:core` + `:app` unit tests, `:app:lintDebug`), builds the R8-minified release APK
 signed with the release key and publishes `lumenplay-<version>.apk` as this repo's GitHub
 Release (with the workflow's own `GITHUB_TOKEN`; only that job can write). The same APK is
 also attached as a fixed-name `lumenplay.apk`, so
@@ -25,9 +26,16 @@ the newest build (the README's install link and the Downloader short code point 
 in-app updater prefers the versioned asset; both are identical.
 The keystore is decoded only for the Gradle step and deleted as soon as it exits.
 When the tagged commit contains the TV web app (`tv/web`), a separate job (`webos-ipk`, on a
-fresh runner that never sees the keystore) then runs its tests, builds the LG webOS package
-and attaches `lumenplay-<version>-lg-webos.ipk` to that release
+fresh runner that never sees the keystore, with a read-only token) then runs its tests and
+builds the LG webOS package with LG's CLI (pinned by `tv/tools/webos-cli/package-lock.json`);
+a small job that runs no npm code (`webos-ipk-attach`, the only other one with write access)
+attaches `lumenplay-<version>-lg-webos.ipk` to that release
 (install with Developer Mode: `ares-install -d <tv> lumenplay-<version>-lg-webos.ipk`).
+A last job (`provenance`, the only one with `id-token: write` + `attestations: write`, read-only
+contents) downloads the release's APKs and `.ipk` and attests them with
+`actions/attest-build-provenance` (signed SLSA build provenance; see
+[Verifying a download](#verifying-a-download)).
+The Docker image (`web-image`) is pushed only after the release job succeeded.
 Every push to `main` that changes the Android app also keeps CI's debug APK as the
 `lumenplay-debug-apk` artifact of that CI run (a test copy, no secrets, kept 90 days).
 
@@ -52,10 +60,33 @@ dev build upgrades in place, and back again.
 What that means:
 - A debug APK built on a machine with the keystore is a fully trusted LumenPlay as far as
   Android, the in-app updater and LumenTV's server link (which pins this key) are concerned,
-  though it carries debug-only extras (dev logs, demo mode, any `dev.properties` Plex token).
-  Never hand such an APK out or attach it anywhere; only CI's tagged release APK is published.
+  though it carries debug-only extras (dev logs, demo mode, the dev seed reader).
+  **Never share debug APKs (signed with the release key)**: don't hand one out, upload or
+  attach it anywhere; only CI's tagged release APK is published.
+- No server token is compiled into any APK: a test Plex server from the untracked
+  `dev.properties` (`PLEX_URL`, `PLEX_TOKEN`) reaches a debug install only through
+  `scripts/push-dev-seed.sh` (adb push into the app's own external files dir; the debug-only
+  `DevSeed` reads the file once and deletes it).
+- The test extras (`demo`, `dev_onboarding`, `dev_profiles_demo`, `form`) count only in debug /
+  `-PDEV_LOGS=true` builds and only through the `.DevLaunch` alias, which needs the DUMP
+  permission (adb shell has it, other apps don't):
+  `adb shell am start -n com.ribin.lumenplay/.DevLaunch --ez demo true`.
 - CI's debug builds (PRs, the `main` artifact) never have the keystore and use the debug key.
 - Without the keystore, debug builds use the debug key and can't replace a release install.
+
+## Verifying a download
+
+Every released APK and `.ipk` carries a signed build-provenance attestation: proof that the file
+was built by this repo's release workflow from the tagged commit (not uploaded by hand). Check a
+download with the GitHub CLI (logged in with `gh auth login`, any account):
+
+```bash
+gh attestation verify lumenplay-0.5.4.apk -R ribinroy/lumenPlay
+gh attestation verify lumenplay-0.5.4-lg-webos.ipk -R ribinroy/lumenPlay
+```
+
+It prints the workflow (`.github/workflows/release.yml`) and the tag it ran on; any other file
+fails. The attestations are also listed under the repo's **Actions → Attestations**.
 
 ## Keystore
 
@@ -76,14 +107,15 @@ Repository secrets on `ribinroy/lumenPlay` (Settings → Secrets and variables �
 | `KEYSTORE_PASSWORD` | `LUMEN_KS_PASS` from signing.properties |
 | `KEY_ALIAS` | `LUMEN_KEY_ALIAS` |
 | `KEY_PASSWORD` | `LUMEN_KEY_PASS` |
-| `OPENSUBTITLES_API_KEY` | the app's OpenSubtitles consumer key (`local.properties`); optional — without it the build warns and users enter a key in Settings |
 
 The workflow checks the four signing secrets up front and fails with a clear message if one
 is missing. Secrets are never available to pull requests from forks.
 
 **The repo is public:** never commit `local.properties`, `dev.properties`, `app/keystore/`
-or tokens (all git-ignored). Note that the built-in OpenSubtitles key ships inside the APK
-(as in every app that bundles one); if it is abused, issue a new key and update the secret.
+or tokens (all git-ignored). No build embeds an API key: subtitle search goes through the
+user's own Plex / Jellyfin / Emby server. The `OPENSUBTITLES_API_KEY` repository secret earlier
+versions used is no longer read by any workflow — delete it (and revoke that OpenSubtitles
+consumer key: it shipped inside older APKs and LG packages).
 
 ## Updating on a device
 
@@ -108,18 +140,15 @@ actions. Only the deploy job has `pages: write` + `id-token: write`; it is not t
 **One-time setup (owner):** Settings → Pages → Build and deployment → Source:
 **GitHub Actions**. Until that is set, the deploy job fails.
 
-The browser build never contains an OpenSubtitles key: the workflow passes none, and
-`vite.config.ts` drops `OPENSUBTITLES_API_KEY` from the environment for `VITE_TARGET=browser`
-and fails the build if the key (from the environment or `local.properties`) appears in the
-output. Users enter their own free key from opensubtitles.com in Settings → Subtitles. Do not
-add the secret to this workflow.
+The browser build needs no secrets (subtitle search goes through the user's servers);
+`test/builds.test.ts` checks that no build contains a key or the OpenSubtitles API host.
 
 Local check of exactly what CI deploys:
 
 ```bash
 cd tv/web
 npm ci && npm test
-VITE_TARGET=browser npm run build   # dist/: index.html, app.js, hls-*.js, style.css, fonts, favicon
+VITE_TARGET=browser npm run build   # dist/: index.html, app.js, hls-*.js, licenceTexts-*.js, style.css, fonts (+ OFL.txt), favicon
 ```
 
 Serve `dist` under a sub-path (e.g. `/lumenPlay/`) to mimic Pages; all paths are relative.

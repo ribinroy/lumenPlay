@@ -37,7 +37,7 @@ class HomeRowsBuilderTest {
         val jfList = listOf(
             item(jf, "j-dune", imdb = "tt15239678", resume = 900, lastPlayed = 200), // same title, played later
             item(jf, "j-sev", type = MediaType.EPISODE, imdb = "tt9999991", resume = 100, lastPlayed = 150), // an episode → Up Next
-            item(jf, "j-done", resume = 100, played = true, lastPlayed = 300), // finished → dropped
+            item(jf, "j-done", resume = 950_000, played = true, lastPlayed = 300), // finished → dropped
         )
         val cw = HomeRowsBuilder.continueWatching(listOf(plexList, jfList))
         assertEquals(listOf("j-dune", "p-old"), cw.map { it.primary.id })
@@ -45,6 +45,18 @@ class HomeRowsBuilderTest {
         val dune = cw.first()
         assertEquals(listOf("j-dune", "p-dune"), dune.versions.map { it.id })
         assertEquals(listOf(plex), dune.alsoOn)
+    }
+
+    @Test fun aWatchedTitleRewatchedHalfwayIsInProgress() {
+        val rewatch = item(plex, "re", resume = 400_000, played = true, lastPlayed = 5) // viewCount > 0, half way again
+        val credits = item(plex, "credits", resume = 900_000, played = true, lastPlayed = 6) // at the finished threshold
+        val noRuntime = item(plex, "nr", resume = 400_000, played = true, lastPlayed = 7).copy(durationMs = null)
+        assertTrue(HomeRowsBuilder.isInProgress(rewatch))
+        assertFalse(HomeRowsBuilder.isInProgress(credits))
+        assertFalse(HomeRowsBuilder.isInProgress(noRuntime))
+        assertEquals(listOf("re"), HomeRowsBuilder.continueWatching(listOf(listOf(rewatch, credits, noRuntime))).map { it.primary.id })
+        val ep = item(plex, "ep", type = MediaType.EPISODE, series = "S", resume = 400_000, played = true, lastPlayed = 1)
+        assertEquals(listOf("ep"), HomeRowsBuilder.upNext(emptyList(), listOf(listOf(ep))).map { it.primary.id })
     }
 
     @Test fun mergeFallsBackToTitleAndYearAcrossServersOnly() {

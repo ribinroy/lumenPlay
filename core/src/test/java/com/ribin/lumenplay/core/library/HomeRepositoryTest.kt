@@ -29,7 +29,7 @@ import org.junit.Test
 import java.util.Collections
 
 /** Scriptable in-memory source; records which calls were made. */
-private class FakeSource(
+internal class FakeSource(
     override val server: Server,
     val libs: List<Library> = emptyList(),
     val cw: List<MediaItem> = emptyList(),
@@ -55,7 +55,7 @@ private class FakeSource(
     override suspend fun libraryItems(library: Library, sort: RowSort, limit: Int) = r("items:${library.id}:$sort", items[library.id].orEmpty())
     override suspend fun details(id: String): Result<MediaItem> = Result.failure(UnsupportedOperationException())
     override suspend fun children(parentId: String) = r("children", emptyList<MediaItem>())
-    override suspend fun findSame(item: MediaItem) = r("findSame", emptyList<MediaItem>())
+    override suspend fun findSame(item: MediaItem, series: MediaItem?) = r("findSame", emptyList<MediaItem>())
     override suspend fun trailer(item: MediaItem) = r("trailer", null as String?)
 }
 
@@ -143,7 +143,7 @@ class HomeRepositoryTest {
         val dunePlex = item(plex, "p", imdb = "tt15239678")
         val duneJf = item(jf, "j", imdb = "tt15239678")
         val j = object : LibrarySource by FakeSource(jf) {
-            override suspend fun findSame(item: MediaItem) = Result.success(listOf(duneJf))
+            override suspend fun findSame(item: MediaItem, series: MediaItem?) = Result.success(listOf(duneJf))
         }
         val versions = HomeRepository().versionsOf(dunePlex, null, listOf(FakeSource(plex), j))
         assertEquals(listOf("p", "j"), versions.map { it.id })
@@ -156,7 +156,7 @@ class HomeRepositoryTest {
         val orchardPlex = item(plex, "p", imdb = "tt9000101", resume = 5)
         val orchardJf = item(jf, "j", imdb = "tt9000101")
         val j = object : LibrarySource by FakeSource(jf) {
-            override suspend fun findSame(item: MediaItem) = Result.success(listOf(orchardJf))
+            override suspend fun findSame(item: MediaItem, series: MediaItem?) = Result.success(listOf(orchardJf))
         }
         val sources = listOf(FakeSource(plex), j)
         val targets = HomeRepository().matchTargetsOf(MergedTitle(orchardPlex), sources)
@@ -176,7 +176,7 @@ class HomeRepositoryTest {
             override suspend fun details(id: String) = if (id == "s1") Result.success(showPlex) else Result.failure(NoSuchElementException(id))
         }
         val j = object : LibrarySource by FakeSource(jf) {
-            override suspend fun findSame(item: MediaItem) =
+            override suspend fun findSame(item: MediaItem, series: MediaItem?) =
                 Result.success(if (item.ids.matches(showJf.ids)) listOf(showJf) else emptyList())
         }
         val targets = HomeRepository().matchTargetsOf(MergedTitle(ep), listOf(p, j))
@@ -191,7 +191,7 @@ class HomeRepositoryTest {
         val moviePlex = item(plex, "p", imdb = "tt9000101")
         val movieJf = item(jf, "j", imdb = "tt9000101")
         val j = object : LibrarySource by FakeSource(jf) {
-            override suspend fun findSame(item: MediaItem) = Result.success(listOf(movieJf))
+            override suspend fun findSame(item: MediaItem, series: MediaItem?) = Result.success(listOf(movieJf))
         }
         assertEquals(listOf("p", "j"), HomeRepository().copiesOf(moviePlex, null, listOf(FakeSource(plex), j)).map { it.id })
         // a copy Home already merged is reused, and one copy per server
@@ -207,7 +207,7 @@ class HomeRepositoryTest {
             override suspend fun details(id: String) = Result.success(epFull)
         }
         val j = object : LibrarySource by FakeSource(jf) {
-            override suspend fun findSame(item: MediaItem) = Result.success(listOf(showJf, epJf))
+            override suspend fun findSame(item: MediaItem, series: MediaItem?) = Result.success(listOf(showJf, epJf))
         }
         val copies = HomeRepository().copiesOf(epCard, null, listOf(p, j))
         assertEquals(listOf("e1", "je"), copies.map { it.id })

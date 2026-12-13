@@ -2,12 +2,15 @@
 #   docker compose up -d --build        (from tv/docker)
 #   docker run --rm <image> help        what it does, its settings (tv/docker/help.txt)
 # Static files only, served under /lumenplay/: the browser talks to your Plex / Jellyfin / Emby directly; sign-ins stay in
-# each browser's storage. No OpenSubtitles key is built in (enter your own in Settings → Subtitles).
+# each browser's storage. Subtitle search goes through your servers (no key is built in).
 
 # ── build ──
 # The build stage runs on the build machine's own platform: its output is static files (the same
 # for amd64 and arm64), so the multi-arch image never builds or tests under slow QEMU emulation.
-FROM --platform=$BUILDPLATFORM node:22-alpine AS build
+# Base images are pinned by digest (multi-arch index) so a rebuild of the same tag uses the same bytes;
+# the tag stays in front for readers and Dependabot (docker, weekly) moves both together.
+# node:22-alpine
+FROM --platform=$BUILDPLATFORM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS build
 # same layout as the repo: the build reads ../samsung-tizen/icon.png (favicon / touch icon)
 WORKDIR /src/tv/web
 COPY tv/web/package.json tv/web/package-lock.json ./
@@ -19,10 +22,11 @@ COPY spec/ /src/spec/
 # the release tag (vX.Y.Z, build arg from release.yml) sets the app's version, as for the other builds
 ARG VERSION=
 RUN if [ -n "$VERSION" ]; then npm version "${VERSION#v}" --no-git-tag-version --allow-same-version; fi
-RUN npm test && VITE_TARGET=browser OPENSUBTITLES_API_KEY= npm run build
+RUN npm test && VITE_TARGET=browser npm run build
 
 # ── serve ──
-FROM nginx:1.27-alpine
+# nginx:1.30-alpine — the current stable line (same image as nginx:stable-alpine)
+FROM nginx:1.30-alpine@sha256:f0727776f9401cbf050049551a438f4a5343b007220b14c9432af54a0bb9a849
 COPY tv/docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /src/tv/web/dist /usr/share/nginx/html
 # site settings from the environment (LUMENPLAY_SERVERS, JELLYFIN_URL), written at start-up

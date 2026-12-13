@@ -3,13 +3,13 @@ name: Pages
 # The TV web app (tv/web) as a public browser version on GitHub Pages:
 #   https://ribinroy.github.io/lumenPlay/
 # Anyone opens it and connects their own Plex / Jellyfin / Emby server; sign-ins stay in their
-# browser. There is no backend. Built with VITE_TARGET=browser and NO secrets: the browser
-# build never contains an OpenSubtitles key (vite.config.ts drops it and fails the build if
-# one slips in), users enter their own.
+# browser. There is no backend. Built with VITE_TARGET=browser and NO secrets (subtitle search
+# goes through the user's own servers; no build embeds any key).
 #
 # One-time setup by the repo owner: Settings -> Pages -> Source: "GitHub Actions".
 #
-# Every action is pinned to a full commit SHA (tag in the trailing comment).
+# Every action is pinned to a full commit SHA, its exact version in the trailing comment; one
+# action = one version across all workflows (ci.yml, pages.yml, release.yml).
 
 on:
   push:
@@ -70,7 +70,6 @@ jobs:
       - name: Build the browser version (no secrets)
         env:
           VITE_TARGET: browser
-          OPENSUBTITLES_API_KEY: ""
         run: npm run build # tsc --noEmit && vite build
 
       - name: Configure Pages

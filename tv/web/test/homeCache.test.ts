@@ -56,8 +56,37 @@ describe("Home disk cache (Android HomeCache)", () => {
     expect(writeHomeCache("t", odd)).toBe(false);
   });
 
-  it("never stores a server token", () => {
-    const leaky = [{ ...row("movies", 1), items: [movie("1", { poster: "http://nas/art?X-Plex-Token=secret123" })] }];
+  it("never stores a server token: artwork URLs are stored without it and get the current one back", () => {
+    const plexItem = movie("p1", {
+      key: "plex:m:p1", kind: "plex", serverId: "m",
+      poster: "http://nas:32400/photo/:/transcode?width=280&url=%2Flibrary%2F1&X-Plex-Token=plexsecret",
+      logo: "http://nas:32400/photo/:/transcode?format=png&X-Plex-Token=plexsecret&upscale=1",
+    });
+    const jfItem = movie("j1", {
+      poster: "http://jf:8096/Items/j1/Images/Primary?maxHeight=420&api_key=jfsecret",
+      logo: "http://jf:8096/Items/j1/Images/Logo?ApiKey=jfsecret&maxHeight=90", // Jellyfin's modern parameter
+    });
+    const merged = asTitle([plexItem, jfItem]);
+    const rows: Row[] = [{ ...row("continue_watching", 0), items: [merged, jfItem] }];
+    expect(writeHomeCache("t", rows, ["plexsecret", "jfsecret"])).toBe(true); // Plex Home is cached now
+    const raw = localStorage.getItem("lp.homeCache")!;
+    expect(raw).not.toContain("plexsecret");
+    expect(raw).not.toContain("jfsecret");
+    // read back with the servers' current tokens (a new sign-in may have changed them)
+    const back = readHomeCache("t", localStorage, { "plex:m": "plex new/+", "jellyfin:s": "jf2" })!;
+    const [t, j] = back[0].items;
+    expect(t.poster).toBe("http://nas:32400/photo/:/transcode?width=280&url=%2Flibrary%2F1&X-Plex-Token=plex%20new%2F%2B");
+    expect(t.logo).toBe("http://nas:32400/photo/:/transcode?format=png&X-Plex-Token=plex%20new%2F%2B&upscale=1");
+    expect(t.versions![0]).toBe(t);
+    expect(t.versions![1].poster).toBe("http://jf:8096/Items/j1/Images/Primary?maxHeight=420&api_key=jf2"); // each copy: its own server's token
+    expect(j.poster).toBe("http://jf:8096/Items/j1/Images/Primary?maxHeight=420&api_key=jf2");
+    expect(j.logo).toBe("http://jf:8096/Items/j1/Images/Logo?ApiKey=jf2&maxHeight=90");
+    // no token known for a server: the URL keeps an empty one (until Home refreshes)
+    expect(readHomeCache("t")![0].items[1].poster).toBe("http://jf:8096/Items/j1/Images/Primary?maxHeight=420&api_key=");
+  });
+
+  it("backstop: a token anywhere else still means not stored", () => {
+    const leaky = [{ ...row("movies", 1), items: [movie("1", { overview: "secret123", poster: "http://nas/art?X-Plex-Token=secret123" })] }];
     expect(writeHomeCache("t", leaky, ["secret123"])).toBe(false);
     expect(readHomeCache("t")).toBeNull();
   });

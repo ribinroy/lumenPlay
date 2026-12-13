@@ -8,6 +8,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import java.util.UUID
+import com.ribin.lumenplay.core.net.runSuspendCatching
 
 /**
  * Process-lifetime scope for the player's fire-and-forget server calls (the last "stopped"
@@ -63,7 +64,7 @@ class ProgressReporter(
 
     init {
         scope.launch {
-            for (send in queue) runCatching { send() } // (a failed call never stops the queue)
+            for (send in queue) runSuspendCatching { send() } // (a failed call never stops the queue)
         }
     }
 

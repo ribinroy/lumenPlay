@@ -110,6 +110,7 @@ data class ChromeState(
     val title: String,
     val sub: String?,
     val playing: Boolean,
+    /** A fixed position (the demo / screenshots); the live player passes [PlayerChrome]'s `position`. */
     val positionMs: Long,
     val durationMs: Long,
     val chapters: List<Chapter> = emptyList(),
@@ -168,14 +169,29 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
         lifecycle.addObserver(obs)
         onDispose { lifecycle.removeObserver(obs) }
     }
-    var position by remember { mutableLongStateOf(0L) }
+    // ── playback polling (4 Hz while the controls show, 1 Hz otherwise), as on the TV ──────
+    // (a state object, not a delegate: only the scrubber / time labels read it — reading it
+    // here would recompose the whole player at the poll rate)
+    val position = remember { mutableLongStateOf(0L) }
+    // the duration changes rarely (unknown → known): writing the same value recomposes nothing
+    var duration by remember { mutableLongStateOf(0L) }
+    // whether the controls show (read by the poll loop only, never in composition)
+    val osdShown = remember { mutableStateOf(true) }
     var playing by remember { mutableStateOf(false) }
     LaunchedEffect(player) {
         val p = player ?: return@LaunchedEffect
         val l = object : Player.Listener { override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying } }
         p.addListener(l)
         playing = p.isPlaying
-        try { while (true) { position = vm.mediaPositionMs(); delay(250) } } finally { p.removeListener(l) }
+        try {
+            while (true) {
+                position.longValue = vm.mediaPositionMs()
+                duration = vm.durationMs()
+                delay(if (osdShown.value) 250 else 1000)
+            }
+        } finally {
+            p.removeListener(l)
+        }
     }
     DisposableEffect(playing) { view.keepScreenOn = playing; onDispose { view.keepScreenOn = false } }
     LaunchedEffect(ui.phase) { if (ui.phase == PlayerPhase.ENDED) onExit() }
@@ -189,8 +205,8 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
         title = ui.title,
         sub = ui.subtitle,
         playing = playing,
-        positionMs = position,
-        durationMs = vm.durationMs(),
+        positionMs = 0L, // live: PlayerChrome reads [position]
+        durationMs = duration,
         chapters = ui.chapters,
         audio = ui.audio?.let { TrackPicker.audioLabel(it) },
         subtitles = ui.subtitleTrack?.let { TrackPicker.subtitleLabel(it) } ?: ("Off" to null),
@@ -220,6 +236,8 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
             shelf = shelf.takeIf { ui.phase == PlayerPhase.PLAYING },
             onShelfOpen = vm::loadShelf,
             onEpisode = vm::playEpisode,
+            position = { position.longValue },
+            onShownChange = { osdShown.value = it },
         ) { osd, lift ->
             val playingNow = ui.phase == PlayerPhase.PLAYING
             PhoneSkipButton(ui.skip?.kind?.skipLabel.takeIf { playingNow && (ui.skipInWindow || osd) }, lift, onSkip = vm::skipMarker)
@@ -250,7 +268,7 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
                 val (a, b) = TrackPicker.subtitleLabel(t)
                 OptionRow(a, b, t.id == ui.subtitleTrack?.id) { vm.selectSubtitle(t); sheet = null }
             }
-            // the TV's "Search online…" (OpenSubtitles; the file stays on this device)
+            // the TV's "Search online…" (the playing version's server keeps the file next to the video)
             OptionRow("Search online…", ui.subSearchVia, false) { sheet = null; vm.openSubtitleSearch() }
         }
         PhoneSubtitleSearch(ui.subSearch, onRetry = vm::openSubtitleSearch, onPick = vm::downloadSubtitle, onClose = vm::closeSubtitleSearch)
@@ -301,6 +319,13 @@ fun PlayerChrome(
     shelf: ShelfUi? = null,
     onShelfOpen: () -> Unit = {},
     onEpisode: (MediaItem) -> Unit = {},
+    /**
+     * The live playback position, read only where it is drawn (scrubber, times, "ends at") and
+     * in the gesture handlers, so a position tick doesn't recompose the whole chrome.
+     */
+    position: () -> Long = { s.positionMs },
+    /** Whether the controls show (the player polls the position faster while they do). */
+    onShownChange: (Boolean) -> Unit = {},
     /** Skip / Up Next: drawn over the picture, placed by whether the controls show. */
     overlay: @Composable BoxScope.(osdShown: Boolean, lift: Dp) -> Unit = { _, _ -> },
 ) {
@@ -318,16 +343,15 @@ fun PlayerChrome(
     var level by remember { mutableStateOf<Pair<PlayerGestures.Drag, Float>?>(null) }
     // the latest state for the long-lived gesture handlers
     val now0 by rememberUpdatedState(s)
+    val positionNow by rememberUpdatedState(position)
     val show = visible || pinned || !s.playing || scrubMs != null || shelfOpen
+    val shownChanged by rememberUpdatedState(onShownChange)
+    LaunchedEffect(show) { shownChanged(show) }
     LaunchedEffect(show, touchedAt, s.playing, shelfOpen) {
         if (show && s.playing && !pinned && scrubMs == null && !shelfOpen) { delay(3500); visible = false }
     }
     var panelH by remember { mutableIntStateOf(0) }
     val shown by animateFloatAsState(if (show) 1f else 0f, tween(if (show) 160 else 220), label = "osd")
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000L - now % 1000L) } }
-    val ctx = LocalContext.current
-    val timeFmt = remember(ctx) { DateFormat.getTimeFormat(ctx) }
     Box(
         Modifier.fillMaxSize()
             .pointerInput(Unit) {
@@ -340,7 +364,7 @@ fun PlayerChrome(
                             val st = now0
                             val prev = flash?.takeIf { it.side == side && System.nanoTime() - it.at < 900_000_000L }
                             val step = if (side < 0) st.backSec else st.fwdSec
-                            val to = PlayerGestures.doubleTapTarget(prev?.targetMs ?: st.positionMs, st.durationMs, side, st.backSec, st.fwdSec)
+                            val to = PlayerGestures.doubleTapTarget(prev?.targetMs ?: positionNow(), st.durationMs, side, st.backSec, st.fwdSec)
                             flash = SkipFlash(side, (prev?.totalSec ?: 0) + step, to, System.nanoTime())
                             onSeek(to)
                         }
@@ -382,7 +406,7 @@ fun PlayerChrome(
                             if (delta.getDistance() < viewConfiguration.touchSlop) continue
                             drag = PlayerGestures.dragKind(delta.x, delta.y, down.position.x, size.width.toFloat())
                             when (drag) {
-                                PlayerGestures.Drag.SCRUB -> startMs = now0.positionMs
+                                PlayerGestures.Drag.SCRUB -> startMs = positionNow()
                                 PlayerGestures.Drag.VOLUME -> startLevel = levels.volume()
                                 PlayerGestures.Drag.BRIGHTNESS -> startLevel = levels.brightness()
                             }
@@ -425,13 +449,7 @@ fun PlayerChrome(
                     }
                 }
                 // clock · ends at (TV top right)
-                Row(Modifier.align(Alignment.TopEnd).padding(end = 20.dp, top = 22.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Txt(timeFmt.format(Date(now)), LumenType.style(TvScale.sp(12f), FontWeight.Medium, LumenColors.Text2, shadow = TextShadowSoft))
-                    if (s.durationMs > 0) Txt(
-                        "  · ends ${timeFmt.format(java.util.Date(now + (s.durationMs - s.positionMs).coerceAtLeast(0)))}",
-                        LumenType.style(TvScale.sp(10f), FontWeight.Medium, LumenColors.Text2.copy(alpha = 0.6f), shadow = TextShadowSoft),
-                    )
-                }
+                ClockEndsAt(s.durationMs, position, Modifier.align(Alignment.TopEnd).padding(end = 20.dp, top = 22.dp))
                 // the transport in the middle of the picture on a phone (thumb reach), over a soft
                 // radial darkening so it reads on a bright frame (the video can't be blurred: it is
                 // a separate hardware surface)
@@ -451,9 +469,9 @@ fun PlayerChrome(
                     },
                 )
                 if (!shelfOpen) Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(36.dp)) {
-                    RoundIcon(Glyph.BACK10, "${s.backSec}", big = false) { onSeek(PlayerGestures.doubleTapTarget(s.positionMs, s.durationMs, -1, s.backSec, s.fwdSec)); touchedAt = System.nanoTime() }
+                    RoundIcon(Glyph.BACK10, "${s.backSec}", big = false) { onSeek(PlayerGestures.doubleTapTarget(position(), s.durationMs, -1, s.backSec, s.fwdSec)); touchedAt = System.nanoTime() }
                     RoundIcon(if (s.playing) Glyph.PAUSE else Glyph.PLAY, null, big = true) { onToggle(); touchedAt = System.nanoTime() }
-                    RoundIcon(Glyph.FWD30, "${s.fwdSec}", big = false) { onSeek(PlayerGestures.doubleTapTarget(s.positionMs, s.durationMs, 1, s.backSec, s.fwdSec)); touchedAt = System.nanoTime() }
+                    RoundIcon(Glyph.FWD30, "${s.fwdSec}", big = false) { onSeek(PlayerGestures.doubleTapTarget(position(), s.durationMs, 1, s.backSec, s.fwdSec)); touchedAt = System.nanoTime() }
                 }
                 // the TV control panel: dark glass rising from the bottom edge
                 Column(
@@ -465,14 +483,8 @@ fun PlayerChrome(
                         .shelfSwipe(shelf != null, onOpen = openShelf, onClose = { shelfOpen = false })
                         .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 12.dp),
                 ) {
-                    val shownMs = scrubMs ?: s.positionMs
-                    Scrubber(shownMs, s.durationMs, s.chapters, Modifier.fillMaxWidth(),
+                    ScrubberAndTimes({ scrubMs ?: position() }, s.durationMs, s.chapters,
                         onScrub = { scrubMs = it }, onRelease = { ms -> scrubMs = null; onSeek(ms); touchedAt = System.nanoTime() })
-                    Row(Modifier.fillMaxWidth()) {
-                        Txt(clock(shownMs), TimeStyle)
-                        Box(Modifier.weight(1f))
-                        Txt("−" + clock((s.durationMs - shownMs).coerceAtLeast(0)), TimeStyle)
-                    }
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         s.audio?.let { OsdChip(Glyph.AUDIO, it.first, it.second, onClick = onAudio) }
                         OsdChip(Glyph.SUBS, s.subtitles.first, s.subtitles.second, onClick = onSubtitles)
@@ -483,7 +495,7 @@ fun PlayerChrome(
                         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { s.tech?.let { Tech(it, s.kind) } }
                     }
                     AnimatedVisibility(shelfOpen && shelf != null, enter = expandVertically(Motion.springSize()) + fadeIn(), exit = shrinkVertically(Motion.springSize()) + fadeOut()) {
-                        if (shelf != null) PhoneShelfRow(shelf, s.positionMs) { i ->
+                        if (shelf != null) PhoneShelfRow(shelf, position()) { i ->
                             shelfOpen = false
                             ShelfKeys.choose(shelf, i)?.let(onEpisode)
                         }
@@ -503,6 +515,34 @@ fun PlayerChrome(
         SkipFlashOverlay(flash) { flash = null }
         LevelPill(level)
         SpeedPill(fast)
+    }
+}
+
+/** The scrubber and its two time labels: the only part of the panel that follows the position. */
+@Composable
+private fun ScrubberAndTimes(shownMs: () -> Long, durationMs: Long, chapters: List<Chapter>, onScrub: (Long) -> Unit, onRelease: (Long) -> Unit) {
+    val ms = shownMs()
+    Scrubber(ms, durationMs, chapters, Modifier.fillMaxWidth(), onScrub = onScrub, onRelease = onRelease)
+    Row(Modifier.fillMaxWidth()) {
+        Txt(clock(ms), TimeStyle)
+        Box(Modifier.weight(1f))
+        Txt("−" + clock((durationMs - ms).coerceAtLeast(0)), TimeStyle)
+    }
+}
+
+/** "9:41 · ends 11:02" (TV top right): ticks each second, follows the position. */
+@Composable
+private fun ClockEndsAt(durationMs: Long, position: () -> Long, modifier: Modifier) {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000L - now % 1000L) } }
+    val ctx = LocalContext.current
+    val timeFmt = remember(ctx) { DateFormat.getTimeFormat(ctx) }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Txt(timeFmt.format(Date(now)), LumenType.style(TvScale.sp(12f), FontWeight.Medium, LumenColors.Text2, shadow = TextShadowSoft))
+        if (durationMs > 0) Txt(
+            "  · ends ${timeFmt.format(Date(now + (durationMs - position()).coerceAtLeast(0)))}",
+            LumenType.style(TvScale.sp(10f), FontWeight.Medium, LumenColors.Text2.copy(alpha = 0.6f), shadow = TextShadowSoft),
+        )
     }
 }
 

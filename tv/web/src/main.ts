@@ -19,6 +19,7 @@ import { BASE_STAGE_W, STAGE_H, setStageSize, stageHeightFor, stageWidthFor } fr
 import { installRouter } from "./router"; // browser build only (stubbed out of the TV builds)
 import { BROWSER_BUILD } from "./buildTarget";
 import { App } from "./app";
+import type { ServerKind } from "./model";
 import { actionOf, platform, playerKeyAction, registerMediaKeys, setDesktopKeys } from "./platform";
 import { homeScreen } from "./screens/home";
 import { openTab } from "./screens/tabs";
@@ -153,14 +154,16 @@ window.addEventListener("blur", () => keyRepeat.clear()); // its key-ups go else
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) app.backgrounded(); else app.foregrounded();
 });
-window.addEventListener("pagehide", () => app.backgrounded());
+// pagehide not kept in the back/forward cache = the app / tab is closing (webOS and Tizen close
+// a TV app by unloading its page): the player's stop report goes, not just a progress report
+window.addEventListener("pagehide", (e) => { if ((e as PageTransitionEvent).persisted) app.backgrounded(); else app.closing(); });
 
 const params = new URLSearchParams(location.search);
 // screenshots: `?still` turns transitions off so a capture shows the settled state
 if (params.has("still")) document.documentElement.classList.add("still");
 app.reset(app.configured && params.get("screen") !== "welcome" ? homeScreen(app) : welcomeScreen(app));
-// demo previews: `?demo&screen=settings&section=home` opens Settings at a section
-if (app.demo && params.get("screen") === "settings") app.push(settingsScreen(app, params.get("section") ?? undefined));
+// demo previews: `?demo&screen=settings&section=home` opens Settings at a section (`&tab=jellyfin`: Servers on that tab)
+if (app.demo && params.get("screen") === "settings") app.push(settingsScreen(app, params.get("section") ?? undefined, (params.get("tab") as ServerKind | null) ?? undefined));
 // `?demo&screen=favorites` opens the Favorites grid (the demo favorites; `&nofav`: none, the empty grid)
 if (app.demo && params.has("nofav")) demoClearFavorites();
 if (app.demo && params.get("screen") === "favorites") openTab(app, "favorites");

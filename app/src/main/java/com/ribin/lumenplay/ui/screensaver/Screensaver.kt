@@ -91,7 +91,9 @@ import java.text.SimpleDateFormat
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -127,6 +129,9 @@ object Idle {
     }
 
     fun wake() { asleep.value = false }
+
+    /** Input that never wakes anything (phone touches / keys): only Home's lazy load reads it. */
+    fun noteInput() { lastInputAt = SystemClock.uptimeMillis() }
 }
 
 /**
@@ -320,7 +325,10 @@ private fun BoxScope.Caption(slide: ScreensaverSlide, logo: Deferred<LoadedLogo?
     LaunchedEffect(Unit) {
         val started = SystemClock.uptimeMillis()
         if (!ready && logo != null) {
+            // the logo's own job may have been cancelled (then the name shows): that
+            // CancellationException isn't ours, but our own cancellation still ends here
             image = runCatching { logo.await() }.getOrNull()
+            currentCoroutineContext().ensureActive()
             ready = true
         }
         // the backdrop first: fully faded in and zooming, then the title (the logo loaded meanwhile)

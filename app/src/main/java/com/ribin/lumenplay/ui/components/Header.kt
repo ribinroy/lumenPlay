@@ -235,9 +235,12 @@ private fun UserChip(u: HeaderUser) {
     }
     // an unreachable server: the chip dims and a slash crosses it (its titles left the listings)
     val offline = u.server.key in LocalOfflineServers.current
-    Box(
+    // a signed-out server (it refuses our sign-in): dimmed, with an amber "!" badge top-right —
+    // not the offline slash (web chrome.ts draws the same)
+    val signedOut = !offline && LocalSignedOutServers.current.any { it.key == u.server.key }
+    Box { Box(
         Modifier.size(20.dp)
-            .semantics { if (offline) stateDescription = "offline" }
+            .semantics { if (offline) stateDescription = "offline" else if (signedOut) stateDescription = "signed out" }
             .drawWithContent {
                 drawContent()
                 if (offline) drawLine(
@@ -245,7 +248,7 @@ private fun UserChip(u: HeaderUser) {
                     strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round,
                 )
             }
-            .graphicsLayer { alpha = if (offline) 0.45f else 1f },
+            .graphicsLayer { alpha = if (offline) 0.45f else if (signedOut) 0.55f else 1f },
     ) {
         Box(
             Modifier.size(20.dp).border(1.5.dp, LumenColors.Bg, CircleShape).padding(0.5.dp).clip(CircleShape).background(bg),
@@ -259,6 +262,12 @@ private fun UserChip(u: HeaderUser) {
                 .border(1.dp, LumenColors.Bg, CircleShape).background(Color(0xFF0B0E16), CircleShape),
             contentAlignment = Alignment.Center,
         ) { ServerMark(u.server.kind, size = 7.5.dp) }
+    }
+        if (signedOut) Box(
+            Modifier.align(Alignment.TopEnd).offset(3.dp, (-3).dp).size(9.dp)
+                .border(1.dp, LumenColors.Bg, CircleShape).padding(0.5.dp).background(LumenColors.Wait, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { Txt("!", LumenType.style(6.5.sp, FontWeight.ExtraBold, LumenColors.OnLight, lineHeight = 7.sp)) }
     }
 }
 

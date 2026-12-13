@@ -80,6 +80,7 @@ import coil.Coil
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.core.library.HomeRowsBuilder
 import com.ribin.lumenplay.core.library.CardStyle
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.PersonPageBuilder
@@ -143,6 +144,7 @@ import java.util.Locale
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.ribin.lumenplay.core.net.runSuspendCatching
 
 /**
  * Details (mock/details.png): full-bleed backdrop with left + bottom scrims, source line
@@ -301,7 +303,7 @@ fun DetailsScreen(
                     }
                 }
                 val target = ui.playTarget
-                if (target != null && target.resumePositionMs > 0L && !target.played) {
+                if (target != null && HomeRowsBuilder.isInProgress(target)) {
                     Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         ProgressBar(target.progress, 180.dp) // animates its fill to the new copy's position
                         Format.positionOf(target)?.let { pos ->
@@ -559,7 +561,7 @@ private fun Backdrop(item: MediaItem?, crossfading: MutableState<Boolean>, modif
         val switched = sw.seq != seq[0]
         seq[0] = sw.seq
         if (!switched || shown == null || request == null) { shown = request; return@LaunchedEffect }
-        runCatching { Coil.imageLoader(ctx).execute(request) } // into the memory cache
+        runSuspendCatching { Coil.imageLoader(ctx).execute(request) } // into the memory cache
         previous = shown
         shown = request
         crossfading.value = true
@@ -698,7 +700,7 @@ private fun Actions(
     // a Watchlist title none of the user's servers has: nothing to play
     if (!item.inLibrary) { ReadOnlyHint(Format.NOT_IN_LIBRARY, "On your Plex Watchlist", modifier); return }
     val target = ui.playTarget ?: return
-    val resumable = target.resumePositionMs > 0L && !target.played
+    val resumable = HomeRowsBuilder.isInProgress(target)
     // Left / Right never leave the buttons (Right on the last one jumped to a version chip; web stays)
     Row(
         modifier
@@ -821,7 +823,7 @@ private fun Episodes(
                     label = e.title.ifBlank { Format.episodeCode(e) ?: "" },
                     subLabel = listOfNotNull(Format.episodeCode(e), Format.runtime(e.durationMs)).joinToString(" · "),
                     // an episode tile is an implicit "play": Settings → Resume decides (may ask)
-                    onClick = { onPlay(e, if (e.resumePositionMs > 0L && !e.played) Routes.POS_AUTO else 0L) },
+                    onClick = { onPlay(e, if (HomeRowsBuilder.isInProgress(e)) Routes.POS_AUTO else 0L) },
                     // hold OK: the card menu (Resume / Play / Play from start / Mark as watched)
                     onLongPress = { onLongPress(e) },
                 )

@@ -109,6 +109,8 @@ class PlexParserTest {
     @Test fun itemWithoutRatingKeyIsDropped() {
         val page = PlexParser.items("""{"MediaContainer":{"Metadata":[{"title":"x"},{"ratingKey":"1","title":"y"}]}}""", PLEX)
         assertEquals(listOf("1"), page.items.map { it.id })
-        assertEquals(1, page.total)
+        // the dropped row still counts as covered: pagers step past it instead of re-reading it
+        assertEquals(2, page.scanned)
+        assertEquals(2, page.total)
     }
 }

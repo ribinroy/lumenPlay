@@ -80,7 +80,7 @@ internal class DemoSource(
         return item.copy(resumePositionMs = cw.resumePositionMs, lastPlayedAtMs = cw.lastPlayedAtMs)
     }
 
-    override suspend fun findSame(item: MediaItem) = answer {
+    override suspend fun findSame(item: MediaItem, series: MediaItem?) = answer {
         if (item.ids.isEmpty) emptyList() else data.all.filter { it.type == item.type && it.ids.matches(item.ids) }
     }
 

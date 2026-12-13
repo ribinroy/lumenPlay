@@ -81,3 +81,18 @@ html.m .pc-tl > .pc-watched { margin-right: -8px; }
 html.m .pc-tl > * + * { margin-left: 4px; }
 html.m .pc-fav { width: 18px; height: 18px; border-radius: 5px; border-width: 1px; }
 html.m .pc-fav svg { left: 2.5px; top: 3px; width: 11px; height: 11px; }
+
+/* a row still loading (the TV skeleton row, in the flow): heading bar + a rail of card blocks */
+html.m .home .row.row-pending { height: auto !important; overflow: hidden; }
+html.m .home .row-pending .sk-head { position: relative; left: auto; top: auto; margin-left: var(--m-gutter); height: 14px; }
+html.m .home .row-pending .sk-track { position: relative; left: auto; top: auto !important; display: flex; padding: 8px 0 8px var(--m-gutter); }
+html.m .home .row-pending .sk-card { position: relative; left: auto !important; flex: none; width: var(--m-pw) !important; height: var(--m-ph) !important; border-radius: var(--m-radius); }
+html.m .home .row-pending .sk-card + .sk-card { margin-left: var(--m-card-gap); }
+/* the "sign in again" banner: a full-width card at the top of Home's content (Android PhoneHome) */
+html.m .home .signout-banner { position: relative; right: auto; top: auto; max-width: none; width: auto; min-width: 0; margin: calc(var(--m-top) + 4px) var(--m-gutter) 0; padding: 10px 14px; border-radius: 14px; border-width: 1px; }
+html.m .home .signout-banner.on + .details { margin-top: 12px; }
+html.m .home .signout-icon { width: 18px; height: 18px; font-size: 11px; }
+html.m .home .signout-text { flex: 1; margin: 0 12px 0 10px; }
+html.m .home .signout-text b { font-size: 13px; }
+html.m .home .signout-text span { font-size: 11px; white-space: normal; }
+html.m .home .signout-btn { height: 28px; padding: 0 14px; border-radius: 14px; font-size: 12px; }

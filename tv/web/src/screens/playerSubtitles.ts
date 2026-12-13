@@ -1,26 +1,25 @@
 /**
  * The player's subtitles (split out of player.ts): the server's own subtitle streams as picker
  * rows ("srv:<id>", fetched as text and drawn by the app, or burned in by a conversion), the
- * pipeline's tracks, subtitles downloaded from OpenSubtitles or saved on this TV, and the user's
- * pick (remembered per title, restored next time; Settings decide otherwise — core TrackPicker).
- * Also the server's subtitle download (Jellyfin / Emby) and the subtitle index for reports.
+ * pipeline's tracks, subtitle files earlier versions downloaded to this TV, and the user's pick
+ * (remembered per title, restored next time; Settings decide otherwise — core TrackPicker).
+ * Also the server's subtitle download (Plex, Jellyfin / Emby) and the subtitle index for reports.
  */
 import type { App } from "../app";
 import type { MediaServerApi } from "../api/server";
 import type { Engine, Track } from "../engine";
 import type { MediaItem, ServerSubtitle } from "../model";
-import type { OnlineSubtitle } from "../opensubtitles";
 import type { PlaybackSession } from "../playback";
 import { needsBurn } from "../policies";
 import { burnInPolicy, choiceOf, getBool, getLangs, getStr, langName, normalizeLang, P, pickSubtitle, restoreSubtitleOn } from "../prefs";
-import { rememberChoice, saveSubtitle, savedChoice, savedFor } from "../savedSubtitles";
-import { awaitNewServerSubtitle, loadCues, SERVER_TRACK_PREFIX, serverTrackLabel, textUrl } from "../serverSubtitles";
+import { rememberChoice, savedChoice, savedFor } from "../savedSubtitles";
+import { awaitNewServerSubtitle, loadCues, SERVER_TRACK_PREFIX, serverTrackLabel, subtitleSearchText, textUrl, type OnlineSubtitle } from "../serverSubtitles";
 import type { Settings } from "../store";
 import { parseCues, srtToVtt, type Cue } from "../subtitleText";
 import { initialSubtitleTrack, isImageCodec, type SubtitleMode } from "../trackPicker";
 import type { OsdView } from "./playerOsd";
 
-/** A subtitle downloaded from OpenSubtitles (or saved from an earlier download). The server's own streams: serverTracks. */
+/** A subtitle file of this TV (an earlier version's download; the demo's). The server's own streams: serverTracks. */
 export interface OnlineTrack { id: string; label: string; lang: string; cues: Cue[]; vtt: string; hi: boolean; engineId?: string }
 
 export interface SubtitleHost {
@@ -297,18 +296,17 @@ export function playerSubtitles(host: SubtitleHost) {
     }
   }
 
-  /** A subtitle just downloaded from OpenSubtitles: kept on this TV, added and switched to. */
-  function downloaded(r: OnlineSubtitle, text: string): void {
+  /** The demo's "download" (no server): [text] added to this title and switched to. */
+  function demoAdded(r: OnlineSubtitle, text: string): void {
     const lang = r.language ?? normalizeLang(r.languageCode) ?? r.languageCode;
-    const o = addOnline({ id: `os:${r.fileId}`, label: langName(lang), lang, cues: drawCues ? parseCues(text) : [], vtt: drawCues ? "" : srtToVtt(text), hi: r.hearingImpaired });
-    if (!app.demo) saveSubtitle({ id: String(r.fileId), itemKey: item.key, lang, release: r.release, hi: r.hearingImpaired, text, at: Date.now() });
+    const o = addOnline({ id: `os:${r.id}`, label: langName(lang), lang, cues: drawCues ? parseCues(text) : [], vtt: drawCues ? "" : srtToVtt(text), hi: r.hearingImpaired });
     chooseAdded(o);
     paintChips();
-    notice.show(`Subtitles added — ${o.label}`);
+    notice.show(`Subtitles saved on ${item.serverName || "the server"} — ${o.label}`);
   }
 
-  // ── the server's stream list, fresh (Jellyfin / Emby; serverSubtitles.ts) ───────────────
-  const serverName = api && api.kind !== "plex" ? (api as { cfg: { serverName?: string } }).cfg.serverName || null : null;
+  // ── the server's stream list, fresh (Plex, Jellyfin / Emby; serverSubtitles.ts) ────────────
+  const serverName = api ? (api as { cfg?: { serverName?: string } }).cfg?.serverName || null : null;
 
   /**
    * On open: the server's current stream list (a subtitle downloaded since Home loaded is listed
@@ -328,12 +326,12 @@ export function playerSubtitles(host: SubtitleHost) {
   /** Subtitles → Search online → a server result: the server downloads it, the new stream is listed and selected. */
   function serverDownload(r: OnlineSubtitle): Promise<void> {
     const a = api;
-    if (!a || !a.downloadRemoteSubtitle || !a.subtitleStreams || r.serverId === undefined) return Promise.reject(new Error("This server can't download subtitles."));
+    if (!a || !a.downloadRemoteSubtitle || !a.subtitleStreams) return Promise.reject(new Error("This server can't download subtitles."));
     const before = serverSubs;
-    return a.downloadRemoteSubtitle(item, r.serverId)
+    return a.downloadRemoteSubtitle(item, r.id)
       .then(() => awaitNewServerSubtitle(before, r.language ?? r.languageCode, () => a.subtitleStreams!(item)))
       .then((found) => {
-        if (!found) throw new Error(`${serverName ?? "The server"} saved the subtitle but doesn't list it yet. Play the title again in a moment.`);
+        if (!found) throw new Error(subtitleSearchText.notListedYet(serverName ?? "The server"));
         if (gone()) return;
         serverSubs = found.all;
         // one row per server stream: the new one is a [serverTracks] row, fetched and drawn when chosen
@@ -359,7 +357,7 @@ export function playerSubtitles(host: SubtitleHost) {
   }
 
   return {
-    textTracks, choose, downloaded, serverDownload, subtitleIndex, loadServerSubs, burnTarget, refreshServerSubs, restoreSaved, applyPrefs,
+    textTracks, choose, demoAdded, serverDownload, subtitleIndex, loadServerSubs, burnTarget, refreshServerSubs, restoreSaved, applyPrefs,
     /** The app draws the cues itself now (a server subtitle / a download in drawCues mode). */
     drawing: () => !!(extSel || srvSel),
   };

@@ -2,6 +2,7 @@ package com.ribin.lumenplay.core.subtitles
 
 import com.ribin.lumenplay.core.Fixtures
 import com.ribin.lumenplay.core.Fixtures.TOKEN
+import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.playback.SubtitleTrack
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
@@ -11,11 +12,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 
-/** Jellyfin / Emby RemoteSearch subtitles against a MockWebServer, and the OpenSubtitles fallback. */
+/** Server subtitle search (Jellyfin / Emby RemoteSearch, Plex on-demand subtitles) against a MockWebServer. */
 class ServerSubtitlesTest {
     private lateinit var server: MockWebServer
     private val base get() = server.url("/").toString()
@@ -40,7 +40,7 @@ class ServerSubtitlesTest {
         assertTrue(req.getHeader("X-Emby-Authorization")!!.contains("Token=\"$TOKEN\""))
         assertFalse(req.path!!.contains(TOKEN))
         // hash match first, machine translation last
-        assertEquals(listOf("open-subtitles-222", "open-subtitles-111", "open-subtitles-333"), found.map { it.serverId })
+        assertEquals(listOf("open-subtitles-222", "open-subtitles-111", "open-subtitles-333"), found.map { it.id })
         val first = found.first()
         assertEquals("eng", first.language)
         assertEquals("Open Subtitles", first.provider)
@@ -56,7 +56,7 @@ class ServerSubtitlesTest {
         val found = api.search(Fixtures.jellyfinSession(base), "item-9", null, listOf("ger", "en"))
         assertEquals("/Items/item-9/RemoteSearch/Subtitles/ger", server.takeRequest().requestUrl!!.encodedPath)
         assertEquals("/Items/item-9/RemoteSearch/Subtitles/eng", server.takeRequest().requestUrl!!.encodedPath)
-        assertEquals(listOf("g1", "e1"), found.map { it.serverId })
+        assertEquals(listOf("g1", "e1"), found.map { it.id })
     }
 
     @Test fun emptyAnswerMeansNoProvider() = runTest {
@@ -132,38 +132,85 @@ class ServerSubtitlesTest {
         assertNull(t)
     }
 
-    // ── server first, OpenSubtitles as the fallback ────────────────────────────────────────
-
-    private val os = listOf(OnlineSubtitle(fileId = 7, languageCode = "en", language = "eng", release = "OS"))
-
-    @Test fun usesTheServerWhenItHasResults() = runTest {
-        val r = SubtitleSearch("Jellyfin", { _ -> listOf(os[0].copy(serverId = "s1")) }, { fail("OpenSubtitles asked"); emptyList() }).search(listOf("eng"))
-        assertEquals(SubtitleSource.SERVER, r.source)
-        assertEquals("Jellyfin", r.label)
-        assertEquals("s1", r.results.single().serverId)
+    @Test fun emptyAnswerSaysToInstallThePlugin() = runTest {
+        server.enqueue(MockResponse().setBody("[]"))
+        val e = runCatching { api.search(Fixtures.jellyfinSession(base), "item-9", null, listOf("eng")) }.exceptionOrNull()
+        assertTrue(e!!.message!!.contains("in English"))
+        assertTrue(e.message!!.contains("OpenSubtitles plugin"))
     }
 
-    @Test fun plexGoesStraightToOpenSubtitles() = runTest {
-        val r = SubtitleSearch("Plex", null) { os }.search(listOf("eng"))
-        assertEquals(SubtitleSource.OPENSUBTITLES, r.source)
-        assertEquals("OpenSubtitles", r.label)
-        assertEquals(os, r.results)
+    // ── Plex: /library/metadata/{id}/subtitles ─────────────────────────────────────────────
+
+    private val plexResults = """{"MediaContainer":{"size":3,"Stream":[
+      {"id":901,"key":"/library/streams/901?provider=os","streamType":3,"codec":"srt","languageCode":"eng","language":"English","title":"Movie.2019.WEB","providerTitle":"OpenSubtitles","score":80},
+      {"id":902,"key":"/library/streams/902?provider=os","streamType":3,"codec":"srt","languageCode":"eng","language":"English","title":"Movie.2019.BluRay","providerTitle":"OpenSubtitles","score":40,"perfectMatch":true,"hearingImpaired":true},
+      {"id":903,"streamType":3,"codec":"srt","languageCode":"eng","title":"no key: skipped"}
+    ]}}"""
+
+    @Test fun plexSearchAsksTheTitleInIso639_1AndRanksPerfectMatchFirst() = runTest {
+        server.enqueue(MockResponse().setBody(plexResults))
+        val found = api.search(Fixtures.plexSession(base), "123", "456", listOf("eng"))
+        val req = server.takeRequest()
+        assertEquals("GET", req.method)
+        assertEquals("/library/metadata/123/subtitles", req.requestUrl!!.encodedPath)
+        assertEquals("en", req.requestUrl!!.queryParameter("language"))
+        assertEquals("0", req.requestUrl!!.queryParameter("hearingImpaired"))
+        assertEquals("0", req.requestUrl!!.queryParameter("forced"))
+        assertEquals(TOKEN, req.getHeader("X-Plex-Token"))
+        assertEquals("application/json", req.getHeader("Accept"))
+        assertFalse(req.path!!.contains(TOKEN))
+        assertEquals(listOf("/library/streams/902?provider=os", "/library/streams/901?provider=os"), found.map { it.id })
+        val first = found.first()
+        assertEquals("eng", first.language)
+        assertEquals("OpenSubtitles", first.provider)
+        assertEquals("Movie.2019.BluRay", first.release)
+        assertTrue(first.hashMatch)
+        assertTrue(first.hearingImpaired)
+        assertEquals(0, first.downloads)
     }
 
-    @Test fun fallsBackWhenTheServerCantHelp() = runTest {
-        for (reason in ServerSubtitlesUnavailable.Reason.entries) {
-            val s = SubtitleSearch("Jellyfin", { _ -> throw ServerSubtitlesUnavailable("no", reason) }) { os }
-            val r = s.search(listOf("eng"))
-            assertEquals(reason.name, SubtitleSource.OPENSUBTITLES, r.source)
-            assertEquals(reason, s.serverSkipped?.reason)
-        }
+    @Test fun plexDownloadPutsTheResultKey() = runTest {
+        server.enqueue(MockResponse().setResponseCode(200))
+        api.download(Fixtures.plexSession(base), "123", "456", "/library/streams/902?provider=os")
+        val req = server.takeRequest()
+        assertEquals("PUT", req.method)
+        assertEquals("/library/metadata/123/subtitles", req.requestUrl!!.encodedPath)
+        assertEquals("/library/streams/902?provider=os", req.requestUrl!!.queryParameter("key"))
+        assertEquals(TOKEN, req.getHeader("X-Plex-Token"))
     }
 
-    @Test fun fallbackAgainstARealHttpServer() = runTest {
-        server.enqueue(MockResponse().setResponseCode(403))
-        val session = Fixtures.jellyfinSession(base)
-        val r = SubtitleSearch("Jellyfin", { langs -> api.search(session, "item-9", null, langs) }) { os }.search(listOf("eng"))
-        assertEquals(SubtitleSource.OPENSUBTITLES, r.source)
-        assertEquals(os, r.results)
+    @Test fun plexNothingFoundHasNoPluginHint() = runTest {
+        server.enqueue(MockResponse().setBody("""{"MediaContainer":{"size":0}}"""))
+        val e = runCatching { api.search(Fixtures.plexSession(base), "123", null, listOf("ger")) }.exceptionOrNull() as ServerSubtitlesUnavailable
+        assertEquals(ServerSubtitlesUnavailable.Reason.NO_PROVIDER, e.reason)
+        assertEquals("de", server.takeRequest().requestUrl!!.queryParameter("language"))
+        assertFalse(e.message!!.contains("plugin"))
+    }
+
+    @Test fun plexRefusedIsNoPermission() = runTest {
+        server.enqueue(MockResponse().setResponseCode(401))
+        val e = runCatching { api.download(Fixtures.plexSession(base), "123", null, "k") }.exceptionOrNull() as ServerSubtitlesUnavailable
+        assertEquals(ServerSubtitlesUnavailable.Reason.NO_PERMISSION, e.reason)
+    }
+
+    @Test fun plexLanguagesAreIso639_1WhereKnown() {
+        assertEquals(listOf("en", "de", "pt", "xx"), ServerSubtitlesParser.plexLanguages(listOf("eng", "ger", "en", "por", "xx")))
+        assertEquals(listOf("eng", "ger"), ServerSubtitlesParser.jellyfinLanguages(listOf("en", "deu", "eng")))
+    }
+
+    // ── always the playing version's own server ────────────────────────────────────────────
+
+    @Test fun searchIsLabelledWithTheServer() = runTest {
+        val r = SubtitleSearch(ServerKind.PLEX) { _ -> listOf(OnlineSubtitle("k", "eng", "eng", "R")) }.search(listOf("eng"))
+        assertEquals("Plex", r.label)
+        assertEquals("k", r.results.single().id)
+        assertEquals("Emby", SubtitleSearch.via(ServerKind.EMBY))
+    }
+
+    @Test fun searchErrorsReachTheCaller() = runTest {
+        val e = runCatching {
+            SubtitleSearch(ServerKind.JELLYFIN) { _ -> throw ServerSubtitlesUnavailable("no", ServerSubtitlesUnavailable.Reason.NO_PERMISSION) }.search(listOf("eng"))
+        }.exceptionOrNull()
+        assertEquals(ServerSubtitlesUnavailable.Reason.NO_PERMISSION, (e as ServerSubtitlesUnavailable).reason)
     }
 }

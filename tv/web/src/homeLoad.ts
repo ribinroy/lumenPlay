@@ -1,15 +1,19 @@
 /**
  * Home's rows from the signed-in servers, as the Android HomeRepository loads them: only the
  * enabled rows are fetched, every server in parallel, and a server that fails just contributes
- * nothing. Rows load lazily: a few rows ahead are in flight at a time and each row is published
- * as soon as it and the rows above it are in, so Home paints its first rows while later ones
- * still load. Continue Watching and Up Next share one call per server; the library list (for
+ * nothing. Home loads AS YOU GO (a [LoadGate], homeLoadWindow.ts): Continue Watching / Up Next,
+ * then the rows on screen + 2 from the focused row down, following focus, one row at a time with
+ * the next one prefetched; the rest once input has rested. Without a gate (the screensaver) a
+ * few rows are in flight at a time and each row is published as soon as it and the rows above
+ * it are in. Continue Watching and Up Next share one call per server; the library list (for
  * Movies / Shows, Collections, library and genre rows) starts at once alongside it.
  *
  * [HomeSource] is one server, shaped for Home (GETs only): adapters for
  * the Plex and Jellyfin / Emby APIs here, the demo servers in demoHome.ts.
  */
 import { serverMarksVisible } from "./serverMarks";
+import { onServersChanged } from "./libraryEvents";
+import { isKindSignedOut } from "./serverAuth";
 import { failed, HOME_CALL_TIMEOUT_MS, offlineKinds, onlineItems, reachable } from "./serverOffline";
 import { JellyfinApi, type NextUpOptions } from "./api/jellyfin";
 import { plexTypeFilter, type PlexApi } from "./api/plex";
@@ -24,6 +28,7 @@ import {
 import { KIND_LABEL, rowSubtitle, serverKey, type MediaItem, type ServerKind } from "./model";
 import { getBool, getNum, P } from "./prefs";
 import { favoritesOn, type Settings } from "./store";
+import { nextRow, type WindowRow } from "./homeLoadWindow";
 
 /** In-progress items and the next episodes to watch, from one server. */
 export interface Watching { cw: MediaItem[]; next: MediaItem[] }
@@ -48,7 +53,34 @@ export interface HomeSource {
   matchWatchlist(entries: WatchlistEntry[]): Promise<MediaItem[]>;
 }
 
-export interface LoadOptions { nextUp: NextUpOptions; watchedAnywhere: boolean; /** rows in flight at once */ ahead?: number }
+/** What a lazy Home load follows (Android HomeLoadGate): focus, the rows on screen, input. */
+export interface LoadGate {
+  /** The focused row's key (null / not a row = the top). */
+  focus(): string | null;
+  /** Rows on screen at once, the focused one included. */
+  visible(): number;
+  /** No input for homeLoadWindow IDLE_MS. */
+  idle(): boolean;
+  /** Resolves when focus moves or input has rested (the window may want another row then). */
+  changed(): Promise<void>;
+  /** The screen is gone: stop (resolves with the rows so far, not done). */
+  cancelled?(): boolean;
+}
+
+export interface LoadOptions {
+  nextUp: NextUpOptions; watchedAnywhere: boolean;
+  /** rows in flight at once (without a [gate]) */
+  ahead?: number;
+  /** Load as you go (homeLoadWindow.ts); without it every row loads now. */
+  gate?: LoadGate;
+  /** The rows on screen (cache / last load): kept until their refresh lands. */
+  previous?: Row[];
+  /** Rows still skeletons when the last load stopped (skeletons again). */
+  unknown?: string[];
+}
+
+/** A step of a lazy load: rows still skeletons, and whether the screen's rows are in. */
+export interface LoadStep { pending: string[]; settled: boolean }
 
 /** Settings → Home's Up Next options + "watched anywhere", as the loader takes them. */
 export function loadOptions(s: Settings): LoadOptions {
@@ -65,9 +97,12 @@ const ownsLib = (s: HomeSource, l: Library) => l.kind === s.kind && l.serverId =
 
 /**
  * Load [keys] (enabled rows, in order) from [sources]. [onStep] gets the rows so far after each
- * row lands (empty rows left out), `done` on the last. Resolves with the final rows.
+ * row lands (empty rows left out), `done` on the last. Resolves with the final rows. With a
+ * [LoadOptions.gate] the rows include [LoadOptions.previous]' rows not refreshed yet, and
+ * [LoadStep.pending] lists the rows to draw as skeletons (not loaded, nothing to show: every
+ * row with no previous rows, else the [LoadOptions.unknown] ones).
  */
-export async function loadHome(sources: HomeSource[], keys: string[], opts: LoadOptions, onStep?: (rows: Row[], done: boolean) => void): Promise<Row[]> {
+export async function loadHome(sources: HomeSource[], keys: string[], opts: LoadOptions, onStep?: (rows: Row[], done: boolean, step?: LoadStep) => void): Promise<Row[]> {
   // Continue Watching / Up Next need no library list: their shared call starts now
   const wantWatching = keys.indexOf(K.CONTINUE) >= 0 || keys.indexOf(K.UP_NEXT) >= 0;
   const watching = wantWatching ? Promise.all(sources.map((s) => s.watching(opts.nextUp).catch(() => ({ cw: [], next: [] } as Watching)))) : null;
@@ -90,7 +125,7 @@ export async function loadHome(sources: HomeSource[], keys: string[], opts: Load
   const row = (id: string, title: string, subtitle: string | undefined, items: MediaItem[], landscape = false): Row | null =>
     items.length ? { id, title, subtitle, items, style: landscape ? "landscape" : "portrait" } : null;
 
-  async function fetch(key: string): Promise<Row | null> {
+  async function loadRow(key: string): Promise<Row | null> {
     switch (key) {
       case K.CONTINUE: { const w = await watching!; return row(key, "Continue Watching", (await naming).labels.join(" + ") || undefined, mergeContinue(inProgressOf(w)), true); }
       case K.UP_NEXT: { const w = await watching!; return row(key, "Up Next", "Next episodes", mergeUpNext(w.map((x) => x.next), inProgressOf(w)), true); }
@@ -139,10 +174,18 @@ export async function loadHome(sources: HomeSource[], keys: string[], opts: Load
     return null;
   }
 
+  if (opts.gate) {
+    // undefined = nobody answered (every server down, or the row failed): the old row stays
+    return loadAsYouGo(keys, opts, opts.gate, async (k) => {
+      const { live } = await libs;
+      return sources.length && !live.length ? undefined : loadRow(k).catch(() => undefined);
+    }, onStep);
+  }
+
   const results: Array<Row | null> = [];
   const pending: Array<Promise<void>> = [];
   const ahead = Math.max(1, opts.ahead ?? 3);
-  const start = (i: number) => { pending[i] = fetch(keys[i]).catch(() => null).then((r) => { results[i] = r; }); };
+  const start = (i: number) => { pending[i] = loadRow(keys[i]).catch(() => null).then((r) => { results[i] = r; }); };
   for (let i = 0; i < Math.min(ahead, keys.length); i++) start(i);
   let rows: Row[] = [];
   /** The rows down to [upTo] (later rows that landed early wait for the ones above them). */
@@ -160,10 +203,70 @@ export async function loadHome(sources: HomeSource[], keys: string[], opts: Load
   return rows;
 }
 
+/**
+ * The lazy load (Android HomeRepository.loadProgressively with a gate): the row [nextRow] picks,
+ * one at a time, the following one prefetched while this one is published; waits on
+ * [LoadGate.changed] when nothing is due until every row is in.
+ */
+async function loadAsYouGo(keys: string[], opts: LoadOptions, gate: LoadGate, fetchRow: (key: string) => Promise<Row | null | undefined>,
+  onStep?: (rows: Row[], done: boolean, step?: LoadStep) => void): Promise<Row[]> {
+  const prev: Record<string, Row> = {};
+  const unknown = opts.unknown ?? [];
+  for (const r of opts.previous ?? []) if (unknown.indexOf(r.id) < 0) prev[r.id] = r;
+  const placeholders = !Object.keys(prev).length;
+  const resolved: Record<string, Row | null> = {};
+  const has = (k: string) => Object.prototype.hasOwnProperty.call(resolved, k);
+  const inFlight: Record<string, Promise<Row | null | undefined>> = {};
+  const state = (): Record<string, WindowRow> => {
+    const m: Record<string, WindowRow> = {};
+    for (const k of keys) m[k] = has(k) ? (resolved[k] ? "filled" : "empty") : prev[k] ? "stale" : "unknown";
+    return m;
+  };
+  const windowNext = () => nextRow(keys, state(), gate.focus(), gate.visible(), false);
+  const anyNext = (): string | null => windowNext() ?? (gate.idle() ? keys.filter((k) => !has(k))[0] ?? null : null);
+  let rows: Row[] = [];
+  let settled = false;
+  const publish = (done: boolean) => {
+    const out: Row[] = [];
+    const pending: string[] = [];
+    for (const k of keys) {
+      const r = has(k) ? resolved[k] : prev[k];
+      if (r) out.push(r);
+      else if (!has(k) && (placeholders || unknown.indexOf(k) >= 0)) pending.push(k);
+    }
+    rows = opts.watchedAnywhere ? watchedAnywhere(out) : out;
+    if (onStep) onStep(rows, done, { pending, settled });
+  };
+  publish(false);
+  for (;;) {
+    if (gate.cancelled && gate.cancelled()) return rows;
+    const key = anyNext();
+    if (key === null) {
+      if (keys.every(has)) break;
+      // the screen's rows are in: say so once, then wait for focus to move / input to rest
+      if (!settled) { settled = true; publish(false); }
+      await gate.changed();
+      continue;
+    }
+    const got = await (inFlight[key] ?? fetchRow(key));
+    delete inFlight[key];
+    // (a row nobody could load keeps what was on screen: Android's !ok → old)
+    resolved[key] = got === undefined ? prev[key] ?? null : got;
+    // prefetch the following row's data while this one is drawn
+    const n = anyNext();
+    if (n !== null && !inFlight[n]) inFlight[n] = fetchRow(n);
+    publish(false);
+  }
+  publish(true);
+  return rows;
+}
+
 // ── libraries (shared with Settings → Home screen, which lists a row per library) ─────────
 
 let libCache: { sig: string; libraries: Library[] } | null = null;
 const sigOf = (sources: HomeSource[]) => sources.map((s) => `${s.kind}:${s.serverId}`).join(",");
+// another user on the same server sees other libraries: loaded again after a sign-in change
+onServersChanged(() => { libCache = null; });
 
 /** Every source's libraries; [live] = the sources that answered (a server that can't list them is down). */
 async function librariesOf(sources: HomeSource[]): Promise<{ live: HomeSource[]; libraries: Library[] }> {
@@ -255,7 +358,8 @@ export function trackFailures(sources: HomeSource[]): { sources: HomeSource[]; a
  */
 export function sourcesFor(app: App, withOffline = false): HomeSource[] {
   const s = app.store.settings();
-  const list = app.demo ? demoSources() : (withOffline ? app.allApis() : app.apis()).map(sourceOf);
+  // (the demo's signed-out server, `?demo&signedout=jellyfin`, isn't asked either: as allApis)
+  const list = app.demo ? demoSources().filter((d) => !isKindSignedOut(d.kind)) : (withOffline ? app.allApis() : app.apis()).map(sourceOf);
   // Settings → Servers "Use favorites" off: that server's favorites aren't read
   return list.map((src) => (favoritesOn(s, src.kind) ? src : withoutFavorites(src)));
 }

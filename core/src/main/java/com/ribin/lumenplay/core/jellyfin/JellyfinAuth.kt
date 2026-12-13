@@ -2,6 +2,7 @@ package com.ribin.lumenplay.core.jellyfin
 
 import com.ribin.lumenplay.core.ClientIdentity
 import com.ribin.lumenplay.core.net.Http
+import com.ribin.lumenplay.core.net.SignInPoll
 import com.ribin.lumenplay.core.net.apiUrl
 import com.ribin.lumenplay.core.jellyfinHeaders
 import com.ribin.lumenplay.core.model.ServerKind
@@ -15,7 +16,6 @@ import com.ribin.lumenplay.core.util.bool
 import com.ribin.lumenplay.core.util.obj
 import com.ribin.lumenplay.core.util.str
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
@@ -77,16 +77,16 @@ class JellyfinAuth(
 
     /**
      * Poll /QuickConnect/Connect until the user approves the code, then exchange the secret
-     * for an access token via /Users/AuthenticateWithQuickConnect.
+     * for an access token via /Users/AuthenticateWithQuickConnect. A transient failure (no
+     * answer, 5xx) is ridden out ([SignInPoll]); [CodeExpiredException] once [timeoutMs] passes
+     * or the server no longer knows the code (404); other errors (401…) end it at once.
      */
     suspend fun poll(baseUrl: String, secret: String, timeoutMs: Long = 120_000): Result<Session> = runSuspendCatching {
         val base = baseUrl.trimUrl()
-        val deadline = System.currentTimeMillis() + timeoutMs
         val connectUrl = base.toHttpUrl().newBuilder().addPathSegments("QuickConnect/Connect")
             .addQueryParameter("Secret", secret).build().toString()
-        while (!http.fetch(request(connectUrl).get().build()) { Js.parseObject(it).bool("Authenticated") == true }) {
-            if (System.currentTimeMillis() >= deadline) error("Timed out waiting for approval")
-            delay(POLL_INTERVAL_MS)
+        SignInPoll.until(timeoutMs, POLL_INTERVAL_MS, "Timed out waiting for approval") {
+            http.fetch(request(connectUrl).get().build()) { Js.parseObject(it).bool("Authenticated") == true }.takeIf { it }
         }
         val body = buildJsonObject { put("Secret", secret) }.toString().toRequestBody(JSON)
         http.fetch(request("$base/Users/AuthenticateWithQuickConnect").post(body).build(), parse = ::parseSession)

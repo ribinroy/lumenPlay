@@ -34,12 +34,13 @@ import { card, runtime, watchedBadge, watchedKinds } from "./home";
 import { cardLook, spoilerArt, summaryHidden } from "../prefs";
 import { inLibrary, NOT_IN_LIBRARY } from "../library";
 import { playerScreen, START_AUTO } from "./player";
-import { pickVersion, serverChoiceKey, versionTitleKey } from "../policies";
+import { isInProgress, pickVersion, serverChoiceKey, versionTitleKey } from "../policies";
 import { rememberedVersion, rememberVersion } from "../versionChoices";
 import { canFavorite, isFavorite, onFavorites } from "../favoritesStore";
 import { heartSvg, toggleFromUi } from "../ui/favoriteUi";
 import { personRef } from "../person";
 import { personScreen } from "./person";
+import { openPage, personPageKey } from "../pageChain";
 import { openTab } from "./tabs";
 
 const EDGE = 96;
@@ -200,7 +201,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
       text.appendChild(o);
     }
     const target = playTarget;
-    if (target && (target.positionMs ?? 0) > 0 && !target.played) {
+    if (target && isInProgress(target)) {
       const pos = runtime(target.positionMs) ?? "0m", total = runtime(target.durationMs);
       text.appendChild(h("div", { class: "det-progress" }, h("span", { class: "prog" }, h("i", { style: `width:${(progress(target) * 100).toFixed(2)}%` })),
         total ? h("span", { class: "det-pos", text: `${pos} of ${total}` }) : null));
@@ -230,7 +231,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     }
     const target = playTarget;
     if (!target) { row.appendChild(h("div", { class: "det-skel-btn" })); addFavorite(row); addMore(row); return row; }
-    const resumable = (target.positionMs ?? 0) > 0 && !target.played;
+    const resumable = isInProgress(target);
     const label = resumable ? "Resume" : item.type === "show" && target.type === "episode" ? `Play ${episodeCode(target) ?? ""}`.trim() : "Play";
     const primary = button(label, PLAY_ICON, null, "play"); // a fixed label: the time left sits by the progress bar
     handlers.set(primary, () => play(target, resumable ? target.positionMs ?? 0 : 0));
@@ -373,7 +374,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
       const src = artUrl(e.still ?? e.thumb ?? e.backdrop, w * 1.1, hh * 1.1);
       if (src) revealArt(art, src);
       // an episode tile is an implicit "play": Settings → Resume decides (may ask; Android POS_AUTO)
-      handlers.set(c, () => play(e, (e.positionMs ?? 0) > 0 && !e.played ? START_AUTO : 0));
+      handlers.set(c, () => play(e, isInProgress(e) ? START_AUTO : 0));
       epOf.set(c, e);
       track.appendChild(c);
     });
@@ -438,7 +439,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
       const tile = h("div", { class: "person", "data-row": "cast", "data-role": `cast${i}` }, face, h("b", { text: p.name }), p.role ? h("small", { text: p.role }) : null);
       // a person the server gave an id: OK opens their page (Back returns to this tile)
       const ref = personRef(p, item);
-      if (ref) handlers.set(tile, () => app.push(personScreen(app, ref, cardScale)));
+      if (ref) handlers.set(tile, () => openPage(app, [personPageKey(ref)], () => personScreen(app, ref, cardScale)));
       track.appendChild(tile);
     });
     return h("div", { class: "det-cast" }, h("div", { class: "det-section", text: "CAST & CREW" }), h("div", { class: "det-track-wrap" }, track));
@@ -463,19 +464,11 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
 
   /**
    * A similar title's Details on top of this page; Back returns here with focus on its card. A
-   * title already open further down (A → B → A) is popped back to instead, so the stack can't grow
-   * without limit (Android Routes.kt openSimilarDetails).
+   * title already open further down (A → B → A) is popped back to instead, and the run of
+   * Details / person pages is capped (src/pageChain.ts, Android ui/nav/ChainNav.kt).
    */
   function openSimilar(t: MediaItem): void {
-    const keys = [t.key].concat((t.versions || []).map((v) => v.key));
-    const stack = app.stackView();
-    let at = -1;
-    for (let i = stack.length - 1; i >= 0; i--) {
-      const tk = stack[i].titleKeys;
-      if (tk && tk.some((k) => keys.indexOf(k) >= 0)) { at = i; break; }
-    }
-    if (at < 0) { app.push(detailsScreen(app, t, cardScale)); return; }
-    for (let n = stack.length - 1 - at; n > 0; n--) app.pop();
+    openPage(app, [t.key].concat((t.versions || []).map((v) => v.key)), () => detailsScreen(app, t, cardScale));
   }
 
   /** Every server that has this title, asked once the rest of the page is in (GETs; failures = none). */
@@ -647,7 +640,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     },
     longPress: (c: HTMLElement) => openMenu(c),
     themeItem: () => item, // Settings → Theme music (src/themeMusic.ts)
-    titleKeys: versions.map((v) => v.key),
+    pageKeys: versions.map((v) => v.key),
     action(a: Action, repeat: boolean) {
       if (menu) return menu.action(a, repeat);
       if (a === "left" || a === "right" || a === "up" || a === "down") { moved = true; focus.move(a); return true; }

@@ -36,12 +36,12 @@ class TokenRedirectTest {
         val lo = InetAddress.getByName("127.0.0.1")
         a = MockWebServer().apply { start(lo, 0) }
         b = MockWebServer().apply { start(lo, 0) }
-        TokenHosts.setServerUrls(emptyList())
+        TokenHosts.setServers(emptyList())
     }
 
     @After fun tearDown() {
         a.shutdown(); b.shutdown()
-        TokenHosts.setServerUrls(emptyList())
+        TokenHosts.setServers(emptyList())
     }
 
     /** Server A as "localhost" (the configured server). */
@@ -139,13 +139,23 @@ class TokenRedirectTest {
         assertEquals(TOKEN, r.getHeader("X-Emby-Token"))
     }
 
-    @Test fun redirectToAnotherConfiguredServerKeepsTokens() {
-        // "127.0.0.1" is one of the configured servers' addresses too
-        TokenHosts.setServerUrls(listOf(aUrl("/").toString(), "http://127.0.0.1:8096"))
+    @Test fun redirectToAnotherConfiguredServerDropsTheToken() {
+        // "127.0.0.1" is the configured Plex server: a Jellyfin token never goes there
+        TokenHosts.setServers(listOf(ServerKind.JELLYFIN to aUrl("/").toString(), ServerKind.PLEX to "http://127.0.0.1:32400"))
         redirectAToB()
         get(Http.client, Request.Builder().url(aUrl("/a")).header("X-Emby-Token", TOKEN).build())
         a.takeRequest()
-        assertEquals(TOKEN, takeB().getHeader("X-Emby-Token"))
+        assertNoTokens(takeB())
+    }
+
+    @Test fun plexTokenDoesNotFollowFromAnotherServersHostToThePlexServer() {
+        // "localhost" is the Jellyfin server, "127.0.0.1" the Plex one: a Plex token sent to
+        // Jellyfin's host (and redirected) isn't Plex's to forward
+        TokenHosts.setServers(listOf(ServerKind.JELLYFIN to aUrl("/").toString(), ServerKind.PLEX to "http://127.0.0.1:32400"))
+        redirectAToB()
+        get(Http.client, Request.Builder().url(aUrl("/a")).header("X-Plex-Token", TOKEN).build())
+        a.takeRequest()
+        assertNoTokens(takeB())
     }
 
     @Test fun directRequestToTheSameHostIsUntouched() {
@@ -187,14 +197,28 @@ class TokenRedirectTest {
         assertFalse(TokenHosts.allows(TokenFamily.JELLYFIN, "plex.tv", "192.168.0.5"))
     }
 
-    @Test fun configuredServerHostsAndTheOriginAreAllowed() {
-        TokenHosts.setServerUrls(listOf("http://192.168.0.5:32400/", " https://jf.example.com/jellyfin "))
-        assertTrue(TokenHosts.allows(TokenFamily.JELLYFIN, "jf.example.com", "192.168.0.30"))
-        assertTrue(TokenHosts.allows(TokenFamily.PLEX, "192.168.0.5", "plex.tv"))
+    @Test fun configuredServerHostsAreScopedPerServerAndFamily() {
+        TokenHosts.setServers(listOf(
+            ServerKind.PLEX to "http://192.168.0.5:32400/",
+            ServerKind.JELLYFIN to " https://jf.example.com/jellyfin ",
+            ServerKind.EMBY to "http://192.168.0.9:8096",
+        ))
+        // the origin is always allowed
         assertTrue(TokenHosts.allows(TokenFamily.JELLYFIN, "Other.Host", "other.host"))
-        assertFalse(TokenHosts.allows(TokenFamily.JELLYFIN, "auth.example.com", "jf.example.com"))
-        TokenHosts.setServerUrls(emptyList())
+        // Plex token: to the Plex server from plex.tv / plex.direct, not from another server's host
+        assertTrue(TokenHosts.allows(TokenFamily.PLEX, "192.168.0.5", "plex.tv"))
+        assertTrue(TokenHosts.allows(TokenFamily.PLEX, "192.168.0.5", "192-168-0-5.0123456789abcdef.plex.direct"))
+        assertFalse(TokenHosts.allows(TokenFamily.PLEX, "192.168.0.5", "jf.example.com"))
+        assertFalse(TokenHosts.allows(TokenFamily.PLEX, "jf.example.com", "192.168.0.5"))
+        assertFalse(TokenHosts.allows(TokenFamily.PLEX, "192.168.0.9", "192.168.0.5"))
+        // Jellyfin / Emby tokens: never to another configured server
         assertFalse(TokenHosts.allows(TokenFamily.JELLYFIN, "jf.example.com", "192.168.0.30"))
+        assertFalse(TokenHosts.allows(TokenFamily.JELLYFIN, "jf.example.com", "192.168.0.9"))
+        assertFalse(TokenHosts.allows(TokenFamily.JELLYFIN, "192.168.0.9", "jf.example.com"))
+        assertFalse(TokenHosts.allows(TokenFamily.JELLYFIN, "192.168.0.5", "jf.example.com"))
+        assertFalse(TokenHosts.allows(TokenFamily.JELLYFIN, "auth.example.com", "jf.example.com"))
+        TokenHosts.setServers(emptyList())
+        assertFalse(TokenHosts.allows(TokenFamily.PLEX, "192.168.0.5", "plex.tv"))
     }
 
     @Test fun everySharedClientCarriesTheGuard() {

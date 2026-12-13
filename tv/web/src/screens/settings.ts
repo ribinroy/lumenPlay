@@ -20,13 +20,15 @@ import { cardSizeStage, stageCards } from "./cardSizePreview";
 import { KIND_LABEL, type ServerKind } from "../model";
 import { platform, type Action } from "../platform";
 import {
-  ACTION_DIAGNOSTICS, ACTION_OPENSUBTITLES_KEY, ACTION_OPENSUBTITLES_LOGIN, ACTION_OPENSUBTITLES_REMOVE,
+  ACTION_DIAGNOSTICS,
   ACTION_RESET_HOME_ROWS, ACTION_RESET_SETTINGS, ACTION_WEATHER_LOCATION, CATALOG, LANGUAGES, P, PROFILE_ITEMS,
   cardLookOf, get, getBool, getStr, isLanUrl, labelOf, resetSettings, setCardLook, setClockFormat, withPref, type Item, type Pref,
 } from "../prefs";
 import { checkServer, type Health } from "../serverHealth";
+import { isKindSignedOut, SIGNED_OUT_STATUS } from "../serverAuth";
 import { favoritesOn, withFavorites, type ServerConfig, type Settings } from "../store";
 import { switchSummary } from "../favorites";
+import { LICENCE_TITLES, licenceText, paragraphs, shippedComponents, summary, textsFor } from "../licences";
 import { favoritesChanged } from "../favoritesStore";
 import { checkForUpdate, describe, type UpdateState } from "../update";
 import { headerLogo } from "../ui/chrome";
@@ -35,15 +37,13 @@ import { Focus } from "../ui/focus";
 import { holdOk } from "../ui/hold";
 import { focusableAt, scrolledBy } from "../ui/pointer";
 import { wheelMove } from "../ui/wheel";
-import { fieldsSheet, glassRow, optionSheet, pillButton, sideSheet, type Sheet } from "../ui/sheet";
+import { glassRow, optionSheet, pillButton, sideSheet, type Sheet } from "../ui/sheet";
 import { savedPlace, setSavedPlace, weatherLocationValue } from "../weather";
 import { weatherLocationSheet } from "../ui/weatherSheet";
-import { builtInKey, OpenSubtitlesClient, openSubtitlesKey, type OsAccount } from "../opensubtitles";
 import { welcomeScreen } from "./onboarding";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { settingsRoute } from "../routes";
 import { configureNavSound, previewChime } from "../navSound";
-import { prepend, subtitlesKeyNote } from "../browserNotes";
 import { isMobile } from "../mobile/kit";
 import { allowedKind, siteConfig } from "../siteConfig";
 import { moveButtons, settingsBack, settingsLayout, touchMove, type SettingsView } from "../mobile/settingsNav";
@@ -124,9 +124,10 @@ interface Page { el: HTMLElement; viewport: HTMLElement; scroller: HTMLElement; 
 /** How long a "press OK again" confirmation stays armed (Android SettingsSections / ServersSection: 3 s). */
 export const ARM_MS = 3000;
 
-export function settingsScreen(app: App, initial?: string): Screen {
+/** [serverTab]: Settings → Servers opens on that server's tab (Home's "sign in again" banner). */
+export function settingsScreen(app: App, initial?: string, serverTab?: ServerKind): Screen {
   let section: Section = (SECTIONS.filter((s) => s[0] === initial)[0] ?? SECTIONS[0])[0];
-  let tab: ServerKind = (app.demo ? "plex" : app.store.servers()[0]?.kind) ?? siteConfig().kinds[0];
+  let tab: ServerKind = serverTab ?? (app.demo ? "plex" : app.store.servers()[0]?.kind) ?? siteConfig().kinds[0];
   let sheet: Sheet | null = null;
   const lastRow: Partial<Record<Section, string>> = {};
   const health: Partial<Record<ServerKind, Health>> = {};
@@ -237,7 +238,6 @@ export function settingsScreen(app: App, initial?: string): Screen {
       else if (section === "about") aboutPane(scroller);
       else catalog(scroller, CATALOG[section] ?? []);
     }
-    if (BROWSER_BUILD && section === "subtitles") prepend(scroller, subtitlesKeyNote()); // browser build: bring your own key
     if (BROWSER_BUILD && old && dir !== 0 && isMobile() && old.el.parentNode === pane) {
       // mobile: the pane scrolls natively — a new section replaces the old one at the top
       pane.replaceChild(pel, old.el);
@@ -358,16 +358,11 @@ export function settingsScreen(app: App, initial?: string): Screen {
   function actionRow(it: Extract<Item, { type: "action" }>): HTMLElement {
     const id = `r:${it.id}`;
     const r = glass(id);
-    const confirm = it.id === ACTION_RESET_SETTINGS || it.id === ACTION_RESET_HOME_ROWS || it.id === ACTION_OPENSUBTITLES_REMOVE;
+    const confirm = it.id === ACTION_RESET_SETTINGS || it.id === ACTION_RESET_HOME_ROWS;
     const isArmed = armed === id;
     r.append(rowText(it.title, isArmed ? "Press OK again to confirm" : it.summary, true, !!it.destructive));
-    const os = settings().osAccount ?? {};
-    const hasOwn = !!(os.apiKey ?? "").trim();
-    const signedIn = !!(os.username && os.token);
     if (notes[id]) r.appendChild(badge(notes[id], "on"));
     else if (isArmed) r.appendChild(badge("Confirm", "danger"));
-    else if (it.id === ACTION_OPENSUBTITLES_KEY) r.appendChild(valuePill(hasOwn ? "Your key" : builtInKey() ? "Built in" : "Not set", true, true, !hasOwn && !builtInKey()));
-    else if (it.id === ACTION_OPENSUBTITLES_LOGIN) r.appendChild(valuePill(signedIn ? os.username ?? "" : os.username ? "Sign in again" : "Not signed in", true, true, !signedIn));
     else if (it.id === ACTION_WEATHER_LOCATION) r.appendChild(valuePill(weatherLocationValue(savedPlace())));
     else r.appendChild(valuePill(it.id === ACTION_DIAGNOSTICS ? "Open" : "Run", it.id === ACTION_DIAGNOSTICS));
     handlers.set(r, () => {
@@ -376,64 +371,11 @@ export function settingsScreen(app: App, initial?: string): Screen {
       if (it.id === ACTION_RESET_HOME_ROWS) { save({ ...settings(), homeRows: undefined }); note(id, "Home rows reset"); }
       else if (it.id === ACTION_RESET_SETTINGS) { save(resetSettings(settings())); note(id, "All settings reset"); }
       else if (it.id === ACTION_DIAGNOSTICS) openDiagnostics(id);
-      else if (it.id === ACTION_OPENSUBTITLES_REMOVE) { save({ ...settings(), osAccount: undefined }); note(id, "Removed"); }
-      else if (it.id === ACTION_OPENSUBTITLES_KEY || it.id === ACTION_OPENSUBTITLES_LOGIN) openOsAccount(it.id, id);
       else if (it.id === ACTION_WEATHER_LOCATION) {
         sheet = weatherLocationSheet(el, { saved: savedPlace(), pick: (p) => { setSavedPlace(p); render(0, id, true); }, onClose: back(id) });
       }
     });
     return r;
-  }
-
-  /** OpenSubtitles key / sign-in sheets (Android SettingsSections ActionRow): checked with OpenSubtitles, then saved. */
-  function openOsAccount(which: string, row: string): void {
-    const acc = settings().osAccount ?? {};
-    const builtIn = builtInKey();
-    // the password only goes to OpenSubtitles' login: what's kept is the session token it returns
-    const check = async (next: OsAccount): Promise<string | null> => {
-      const key = openSubtitlesKey({ osAccount: next }, builtIn);
-      if (!key) return null; // nothing to check: removing the key
-      if (app.demo) { if (next.password) { next.token = "demo"; delete next.password; } return null; }
-      try {
-        const c = new OpenSubtitlesClient({ ...next, apiKey: key }, `LumenPlay v${VERSION}`);
-        await c.verify();
-        if (next.password) {
-          const s = c.session();
-          next.token = s ? s.token : undefined;
-          next.apiBase = s ? s.apiBase : undefined;
-          delete next.password;
-        }
-        return null;
-      } catch (e) { return e instanceof Error ? e.message : "Couldn't reach OpenSubtitles."; }
-    };
-    const done = (account: OsAccount) => {
-      const next = { ...account };
-      delete next.password; // never stored
-      const clean = next.apiKey || next.username || next.token ? next : undefined;
-      save({ ...settings(), osAccount: clean });
-      render(0, row, true);
-    };
-    if (which === ACTION_OPENSUBTITLES_KEY) {
-      sheet = fieldsSheet(el, "OpenSubtitles API key",
-        builtIn ? "LumenPlay has its own key — only enter yours to use it instead. Leave empty for the built-in one."
-          : "Create a free API consumer at opensubtitles.com (Profile → API consumers) and enter its key. It's stored on this TV.",
-        [{ label: "API key", placeholder: builtIn ? "Built-in key" : "32 characters", initial: acc.apiKey ?? "" }], "Save",
-        async (v) => { const next = { ...acc, apiKey: v[0].trim() || undefined }; const err = await check(next); if (!err) done(next); return err; }, back(row));
-    } else {
-      sheet = fieldsSheet(el, "OpenSubtitles sign-in",
-        acc.apiKey || builtIn ? "Your opensubtitles.com account. Leave both empty to search without signing in." : "Add the API key first — the sign-in is checked with it.",
-        [{ label: "Username", placeholder: "username", initial: acc.username ?? "" }, { label: "Password", placeholder: "password", initial: "", secret: true }], "Sign in",
-        async (v) => {
-          if (!(acc.apiKey || "").trim() && !builtIn) return "Add the API key first.";
-          const username = v[0].trim() || undefined;
-          // empty = signed out; else a new session from the password (never stored)
-          const next: OsAccount = { ...acc, username, password: username ? v[1] || undefined : undefined, token: undefined, apiBase: undefined };
-          if (username && !next.password) return "Enter the password.";
-          const err = await check(next);
-          if (!err) done(next);
-          return err;
-        }, back(row));
-    }
   }
 
   function note(id: string, text: string): void {
@@ -542,6 +484,29 @@ export function settingsScreen(app: App, initial?: string): Screen {
     });
   }
 
+  /**
+   * Settings → About → Open-source licences (Android's LicencesSheet): the components of this
+   * build, then each licence's full text. Paragraphs are focusable rows without glass (Down reads
+   * on; the sheet scrolls with focus), lit only while focused.
+   */
+  function openLicences(row: string): void {
+    const comps = shippedComponents(BROWSER_BUILD);
+    sheet = sideSheet(el, { title: ABOUT_LICENCES_TITLE, subtitle: "LumenPlay is built on these projects. Their licences follow the list.", width: 1120, onClose: back(row) }, (body) => {
+      const list = h("div", { class: "sheet-list info-list licence-list" });
+      comps.forEach((c, i) => list.appendChild(h("div", { class: "glass-row licence-row", "data-row": `lic${i}` }, rowText(c.name, summary(c)))));
+      body.appendChild(list);
+      let n = 0;
+      for (const id of textsFor(comps)) {
+        const block = h("div", { class: "licence-text" }, h("div", { class: "slab", text: LICENCE_TITLES[id].toUpperCase() }));
+        body.appendChild(block);
+        void licenceText(id).then((t) => {
+          for (const p of paragraphs(t)) block.appendChild(h("p", { class: "licence-para", "data-row": `para${n++}`, text: p }));
+        });
+      }
+      return { onOk() { /* read-only */ } };
+    });
+  }
+
   // ── Servers ─────────────────────────────────────────────────────────────────────────────
   function serversPane(body: HTMLElement): void {
     // every signed-in server is checked when the pane opens (the tabs show their status dots)
@@ -557,7 +522,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
         markTile(k, 56),
         h("div", { class: "srv-tab-text" },
           h("div", { class: "srv-tab-name" }, h("b", { text: KIND_LABEL[k] }), h("i", { class: `dot ${cfg ? statusOf(k)[1] : "off"}` })),
-          h("span", { text: cfg ? cfg.userName || "Connected" : "Not connected" }))));
+          h("span", { text: cfg ? (isKindSignedOut(k) ? "Signed out" : cfg.userName || "Connected") : "Not connected" }))));
     }
     body.appendChild(tabs);
     const cfg = servers().filter((s) => s.kind === tab)[0];
@@ -571,6 +536,8 @@ export function settingsScreen(app: App, initial?: string): Screen {
   }
 
   function statusOf(k: ServerKind): [string, "on" | "wait" | "danger" | "off"] {
+    // signed out (serverAuth.ts: its sign-in was revoked): before the check's answer, which is a 401
+    if (isKindSignedOut(k)) return [SIGNED_OUT_STATUS, "wait"];
     const hl = health[k];
     if (!hl || hl.checking) return ["Checking", "wait"];
     return hl.reachable ? ["Connected", "on"] : ["Offline", "danger"];
@@ -589,7 +556,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
     cardHeader(card, k, k === "plex" ? "plex.tv" : k === "jellyfin" ? "Quick Connect" : "User sign-in", st, tone);
     const account = glass("account", "srv-account2");
     account.append(h("span", { class: `avatar big avatar-${k}`, text: (cfg.userName || cfg.serverName || "?").charAt(0).toUpperCase() }),
-      h("div", { class: "srv-account-text" }, h("b", { text: cfg.userName || cfg.serverName }), h("span", { text: `Signed in · ${via}` })));
+      h("div", { class: "srv-account-text" }, h("b", { text: cfg.userName || cfg.serverName }), h("span", { text: `${isKindSignedOut(k) ? "Signed out" : "Signed in"} · ${via}` })));
     card.appendChild(account);
     const host = cfg.baseUrl.replace(/^https?:\/\//, "").replace(/\/+$/, "");
     const hl = health[k];
@@ -624,11 +591,16 @@ export function settingsScreen(app: App, initial?: string): Screen {
     card.appendChild(favs);
     card.appendChild(h("div", { class: "srv-note2", text: sync ? `Playback progress and watched state sync back to ${KIND_LABEL[k]} as you watch.` : `Progress sync is off — ${KIND_LABEL[k]} keeps its own resume points.` }));
     card.appendChild(h("div", { class: "grow" }));
-    const change = pillButton("Change server", "actions");
+    // signed out: the first button signs in to it again (its code / form starts at once)
+    const out1 = isKindSignedOut(k);
+    const change = pillButton(out1 ? "Sign in again" : "Change server", "actions");
     const outId = "signout";
     const out = pillButton(armed === outId ? "Press again to sign out" : "Sign out", "actions");
     out.setAttribute("data-key", outId);
-    handlers.set(change, () => { if (!app.demo) app.push(welcomeScreen(app, true)); });
+    handlers.set(change, () => {
+      if (out1) app.push(welcomeScreen(app, true, k));
+      else if (!app.demo) app.push(welcomeScreen(app, true));
+    });
     handlers.set(out, () => {
       if (armed !== outId) { arm(outId, () => { out.textContent = "Sign out"; }); out.textContent = "Press again to sign out"; return; }
       armed = null;
@@ -824,18 +796,19 @@ export function settingsScreen(app: App, initial?: string): Screen {
     body.appendChild(up);
     const ua = navigator.userAgent;
     const chrome = /Chrome\/(\d+)/.exec(ua);
-    const lines: Array<[string, string, string]> = [
-      ["version", `LumenPlay ${VERSION}`, `${tvName()} app · one home for Plex, Jellyfin and Emby`],
-      ["device", "This device", `${tvName()}${chrome ? ` · Chrome ${chrome[1]}` : ""}`],
-      ["licences", "Open-source licences", "Manrope, TypeScript, Vite"],
-      ["trademarks", "Trademarks", "Plex, Jellyfin and Emby are trademarks of their owners. LumenPlay is not affiliated with any of them."],
-      ["privacy", "Privacy", "Sign-in tokens stay in this TV app and are only ever sent to your own servers and plex.tv."],
-      ["diagnostics", "Diagnostics", "This TV, its video formats and your servers"],
-    ];
-    for (const [id, title, sub] of lines) {
+    const text: Record<AboutRow, [string, string]> = {
+      version: [ `LumenPlay ${VERSION}`, `${tvName()} app · one home for Plex, Jellyfin and Emby`],
+      device: ["This device", `${tvName()}${chrome ? ` · Chrome ${chrome[1]}` : ""}`],
+      licences: [ABOUT_LICENCES_TITLE, shippedComponents(BROWSER_BUILD).map((c) => c.name).join(", ")],
+      trademarks: ["Trademarks", "Plex, Jellyfin and Emby are trademarks of their owners. LumenPlay is not affiliated with any of them."],
+      privacy: ["Privacy", "Sign-in tokens stay in this TV app and are only ever sent to your own servers and plex.tv."],
+      diagnostics: ["Diagnostics", "This TV, its video formats and your servers"],
+    };
+    for (const id of ABOUT_ROWS) {
+      const [title, sub] = text[id];
       const r = glass(`about:${id}`);
       r.appendChild(rowText(title, sub));
-      if (id === "licences") { r.appendChild(valuePill("View")); handlers.set(r, () => openInfo("Open-source licences", "LumenPlay is built on these projects.", LICENCES, `about:${id}`)); }
+      if (id === "licences") { r.appendChild(valuePill("View")); handlers.set(r, () => openLicences(`about:${id}`)); }
       if (id === "diagnostics") { r.appendChild(valuePill("Open")); handlers.set(r, () => openDiagnostics(`about:${id}`)); }
       body.appendChild(r);
     }
@@ -1043,11 +1016,10 @@ export function settingsScreen(app: App, initial?: string): Screen {
 
 function tvName(): string { return platform === "webos" ? "LG webOS" : platform === "tizen" ? "Samsung Tizen" : "Browser"; }
 
-const LICENCES: Array<[string, string]> = [
-  ["Manrope", "SIL Open Font License 1.1 — Mikhail Sharanda"],
-  ["TypeScript", "Apache License 2.0 — Microsoft (build tool)"],
-  ["Vite", "MIT License — VoidZero Inc. and Vite contributors (build tool)"],
-];
+/** Settings → About's rows after "Check for updates", in Android's order (aboutRows(), SettingsSections.kt). */
+export const ABOUT_ROWS = ["version", "device", "licences", "trademarks", "privacy", "diagnostics"] as const;
+type AboutRow = typeof ABOUT_ROWS[number];
+export const ABOUT_LICENCES_TITLE = "Open-source licences";
 
 function demoServers(): ServerConfig[] {
   return [

@@ -4,7 +4,8 @@
  * Android's PlexWrites / PlexReporter — plus Identify / Refresh metadata / Unmatch (api/plexMatch.ts).
  */
 import { ultraBlurList } from "../ambientHints";
-import { HttpError, json, qs, request } from "../http";
+import { allPages, CHILDREN_PAGE, cleartextAllowed, HttpError, json, MAX_CHILDREN, qs, request } from "../http";
+import { SHELF_SEASON_PAGE, shelfNextSeasonNeed, shelfSeasonStart } from "../episodeShelf";
 import type { MediaItem, MediaType, Person, ServerSubtitle } from "../model";
 import type { PlexConfig } from "../store";
 import type { PlayMethod, ReportEvent, StreamOptions } from "./server";
@@ -15,6 +16,10 @@ import type { PersonDetails } from "../person";
 import type { Identity } from "./jellyfin";
 import type { MediaServerApi } from "./server";
 import { idRecord, plexGuidIds } from "../providerIds";
+import {
+  distinctResults, nothingFoundError, parsePlexSubtitleSearch, plexSearchLanguages, rankRemoteSubtitles, serverSubtitlesError,
+  ServerSubtitlesError, type OnlineSubtitle,
+} from "../serverSubtitles";
 import { LOGO_MAX_H, LOGO_MAX_W, plexLogo } from "../titleLogo";
 import { WATCHLIST_SERVER, type WatchlistEntry } from "../library";
 import { plexChapters, type Chapter } from "../chapters";
@@ -82,9 +87,14 @@ export async function servers(id: Identity, accountToken: string): Promise<PlexS
   return parseResources(list);
 }
 
-/** The first URI that answers GET /identity with the server token. */
+/**
+ * The first URI that answers GET /identity with the server token. Plain http ones only on the
+ * home network (http.ts cleartextAllowed, Android CleartextGuard): plex.tv also lists a server's
+ * public http address, and the token would cross the internet readable.
+ */
 export async function reachableUri(id: Identity, choice: PlexServerChoice): Promise<string | null> {
   for (const uri of choice.uris) {
+    if (!cleartextAllowed(uri)) continue;
     try {
       const res = await request(`${uri}/identity`, { headers: plexHeaders(id, choice.token || undefined), timeoutMs: 4000 });
       if (res.ok) return uri.replace(/\/+$/, "");
@@ -190,9 +200,45 @@ export class PlexApi implements MediaServerApi {
     return eps.find((e) => !e.played) ?? eps[0] ?? null;
   }
 
-  /** Every episode of a show (Details' episodes row). */
+  /** Every episode of a show (Details' episodes row), read in pages (a long show at once is over the body cap). */
   async episodes(show: MediaItem): Promise<MediaItem[]> {
-    return this.items(await this.get(`/library/metadata/${encodeURIComponent(show.id)}/allLeaves`, { includeGuids: 1 }));
+    const path = `/library/metadata/${encodeURIComponent(show.id)}/allLeaves`;
+    return allPages(CHILDREN_PAGE, MAX_CHILDREN, (start, size) => this.listPage(path, start, size));
+  }
+
+  /** One page of a metadata listing (X-Plex-Container-Start / Size) and where the listing ends. */
+  private async listPage(path: string, start: number, size: number): Promise<{ items: MediaItem[]; start: number; total: number; scanned: number }> {
+    const o = await this.get<Record<string, unknown>>(path, {
+      includeGuids: 1, "X-Plex-Container-Start": Math.max(0, start), "X-Plex-Container-Size": Math.max(1, Math.min(CHILDREN_PAGE, size)),
+    });
+    const mc = (o.MediaContainer ?? {}) as Record<string, unknown>;
+    const items = this.items(o);
+    const scanned = ((mc.Metadata ?? []) as unknown[]).length;
+    const at = typeof mc.offset === "number" ? mc.offset : start;
+    return { items, start: at, total: Number(mc.totalSize ?? at + scanned), scanned };
+  }
+
+  /**
+   * The episodes around [ep] for the player's episode shelf (PlexPlaybackApi.episodes): a page of
+   * its season from shelfSeasonStart, plus the next season's first ones when the season ends before
+   * the row is full. Never the whole show — a 700-episode one at once is over the body cap.
+   */
+  async shelfEpisodes(ep: MediaItem): Promise<MediaItem[]> {
+    const show = ep.seriesId;
+    if (!ep.seasonId) return show ? (await this.listPage(`/library/metadata/${encodeURIComponent(show)}/allLeaves`, 0, SHELF_SEASON_PAGE)).items : [];
+    const path = `/library/metadata/${encodeURIComponent(ep.seasonId)}/children`;
+    let page = await this.listPage(path, shelfSeasonStart(ep), SHELF_SEASON_PAGE);
+    // the guess went past the season's end (numbering that doesn't start at 1): its last page
+    if (!page.items.length && page.start > 0 && page.total > 0) page = await this.listPage(path, Math.max(0, page.total - SHELF_SEASON_PAGE), SHELF_SEASON_PAGE);
+    const season = page.items.filter((e) => e.type === "episode");
+    const need = shelfNextSeasonNeed(season, ep);
+    if (!need || !show || ep.season == null || page.start + page.scanned < page.total) return season;
+    try {
+      const next = (await this.seasons(show)).filter((x) => x.index > (ep.season as number)).sort((a, b) => a.index - b.index)[0];
+      if (!next) return season;
+      const more = await this.listPage(`/library/metadata/${encodeURIComponent(next.id)}/children`, 0, need);
+      return season.concat(more.items.filter((e) => e.type === "episode"));
+    } catch { return season; } // the next season failing keeps the season
   }
 
   // ── Movies / Shows grids, Search (GETs) ──
@@ -212,9 +258,10 @@ export class PlexApi implements MediaServerApi {
     });
     const mc = (o.MediaContainer ?? {}) as Record<string, unknown>;
     // a section may list its collections among the titles: grids and rows show titles only
-    const all = this.items(o);
-    const items = all.filter((i) => i.type !== "collection");
-    return { items, total: Number(mc.totalSize ?? mc.size ?? start + all.length), scanned: all.length };
+    const items = this.items(o).filter((i) => i.type !== "collection");
+    // scanned = rows the server sent, even ones dropped here: the pager advances by it
+    const scanned = ((mc.Metadata ?? []) as unknown[]).length;
+    return { items, total: Number(mc.totalSize ?? mc.size ?? start + scanned), scanned };
   }
 
   private genreKeys: Record<string, Record<string, string>> = {};
@@ -271,9 +318,10 @@ export class PlexApi implements MediaServerApi {
 
   // ── Home rows: collections, Watchlist matching, Up Next follow-ups (GETs) ──
 
-  /** GET /library/metadata/{id}/children → a show's seasons, a season's episodes. */
+  /** GET /library/metadata/{id}/children → a show's seasons, a season's episodes (in pages: a long season at once is over the body cap). */
   async children(id: string): Promise<MediaItem[]> {
-    return this.items(await this.get(`/library/metadata/${encodeURIComponent(id)}/children`, { includeGuids: 1 }));
+    const path = `/library/metadata/${encodeURIComponent(id)}/children`;
+    return allPages(CHILDREN_PAGE, MAX_CHILDREN, (start, size) => this.listPage(path, start, size));
   }
 
   /** A show's seasons (id + number), from GET /library/metadata/{id}/children. */
@@ -338,7 +386,7 @@ export class PlexApi implements MediaServerApi {
       season = m && m.parentRatingKey != null ? String(m.parentRatingKey) : undefined;
     }
     if (!season) return null;
-    const same = nextInSeason(this.items(await this.get(`/library/metadata/${season}/children`)), ep.episode);
+    const same = nextInSeason(await this.children(season), ep.episode);
     if (same || !ep.seriesId || ep.season == null) return same;
     const nextSeason = plexNextSeasonKey(await this.get(`/library/metadata/${encodeURIComponent(ep.seriesId)}/children`), ep.season);
     return nextSeason ? firstEpisode(this.items(await this.get(`/library/metadata/${nextSeason}/children`))) : null;
@@ -438,6 +486,42 @@ export class PlexApi implements MediaServerApi {
       if (hit && !out.some((o) => o.key === hit.key)) out.push(hit);
     }
     return out;
+  }
+
+  // ── subtitles through the server (serverSubtitles.ts; Android core ServerSubtitles) ─────────
+
+  /**
+   * Plex's on-demand subtitle search in [languages] (GET /library/metadata/{id}/subtitles, as Plex
+   * Web / python-plexapi searchSubtitles; ISO 639-1 codes), best first. Throws [ServerSubtitlesError].
+   */
+  async remoteSubtitles(item: MediaItem, languages: string[]): Promise<OnlineSubtitle[]> {
+    const name = this.cfg.serverName || "The server";
+    let found: OnlineSubtitle[] = [];
+    let failure: ServerSubtitlesError | undefined;
+    for (const lang of plexSearchLanguages(languages)) {
+      try {
+        const o = await this.get<unknown>(`/library/metadata/${encodeURIComponent(item.id)}/subtitles`, { language: lang, hearingImpaired: 0, forced: 0 }, 30_000);
+        found = found.concat(parsePlexSubtitleSearch(o));
+      } catch (e) {
+        const err = serverSubtitlesError(e instanceof HttpError ? e.status : 0, name, "plex");
+        if (err.reason === "NO_PERMISSION") throw err; // the other languages would be refused too
+        failure = failure ?? err;
+      }
+    }
+    if (!found.length) throw failure ?? nothingFoundError("plex", name, languages);
+    return rankRemoteSubtitles(distinctResults(found), languages);
+  }
+
+  /** Plex downloads result [key] for [item] (PUT …/subtitles?key=, asynchronous): an external stream of the item from then on. */
+  async downloadRemoteSubtitle(item: MediaItem, key: string): Promise<void> {
+    const res = await request(`${this.cfg.baseUrl}/library/metadata/${encodeURIComponent(item.id)}/subtitles${qs({ key })}`,
+      { method: "PUT", headers: plexHeaders(this.id, this.cfg.token), timeoutMs: 60_000 }).catch(() => null);
+    if (!res || !res.ok) throw serverSubtitlesError(res ? res.status : 0, this.cfg.serverName || "The server", "plex");
+  }
+
+  /** [item]'s subtitle streams as Plex lists them now (its part: after a download, on open). */
+  async subtitleStreams(item: MediaItem): Promise<ServerSubtitle[]> {
+    return plexPartSubtitles(await this.get<unknown>(`/library/metadata/${encodeURIComponent(item.id)}`), item.partKey);
   }
 
   /** Mark watched / unwatched (card menu, a finished stop): GET /:/scrobble or /:/unscrobble (a show covers its episodes). */
@@ -594,6 +678,15 @@ function plexStreams(part: Record<string, unknown> | undefined): { subtitles?: S
     path: typeof s.key === "string" && s.key.charAt(0) === "/" && s.key.charAt(1) !== "/" ? s.key : undefined,
   }));
   return { subtitles: subs.length ? subs : undefined, audioLanguage: audio && audio.languageCode ? String(audio.languageCode) : undefined };
+}
+
+/** A metadata answer's subtitle streams of the part [partKey] (else the first part). */
+export function plexPartSubtitles(o: unknown, partKey: string | undefined): ServerSubtitle[] {
+  const m = ((((o as Record<string, unknown>)?.MediaContainer ?? {}) as Record<string, unknown>).Metadata ?? []) as Record<string, unknown>[];
+  let parts: Record<string, unknown>[] = [];
+  for (const x of (m[0]?.Media ?? []) as Record<string, unknown>[]) parts = parts.concat((x.Part ?? []) as Record<string, unknown>[]);
+  const part = parts.filter((p) => partKey !== undefined && p.key === partKey)[0] ?? parts[0];
+  return plexStreams(part).subtitles ?? [];
 }
 
 /** A metadata answer's first entry's `primaryExtraKey` ("" = none). */

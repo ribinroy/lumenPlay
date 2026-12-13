@@ -87,6 +87,9 @@ sealed interface SheetRequest {
 
     /** Settings → Display → Weather location (WeatherLocationSheet). */
     data object WeatherLocation : SheetRequest
+
+    /** Settings → About → Open-source licences (Licences.kt). */
+    data object Licences : SheetRequest
 }
 
 @Composable
@@ -104,6 +107,7 @@ fun BoxScope.SheetHost(req: SheetRequest, vm: SettingsViewModel, onClose: () -> 
         is SheetRequest.Info -> InfoSheet(req.title, req.subtitle, req.lines, onClose)
         is SheetRequest.Fields -> FieldsSheet(req.title, req.hint, req.fields, req.submitLabel, req.onSubmit, onClose)
         SheetRequest.WeatherLocation -> WeatherLocationSheet(vm, onClose)
+        SheetRequest.Licences -> LicencesSheet(onClose)
     }
 }
 
@@ -199,7 +203,8 @@ fun LazyListScope.catalogItems(
                         CardSizePreview(vm)
                     }
                 } else {
-                    ValueRow(item.title, item.summary, pref.labelOf(settings), enabled, mod, onFocus) {
+                    val memoryClassMb = rememberMemoryClassMb()
+                    ValueRow(item.title, settingSummary(item, settings, memoryClassMb), pref.labelOf(settings), enabled, mod, onFocus) {
                         pickerFor(item, vm.settings.value, vm) { p ->
                             if (p == Prefs.NAV_VOLUME) chime?.play(vm.settings.value.sound.volume)
                         }?.let(openSheet)
@@ -241,10 +246,8 @@ private fun ActionRow(item: SettingItem.Action, vm: SettingsViewModel, modifier:
     var note by remember { mutableStateOf<String?>(null) }
     var armed by remember { mutableStateOf(false) }
     LaunchedEffect(note, armed) { if (note != null || armed) { delay(3000); note = null; armed = false } }
-    val account by vm.subtitleAccount.collectAsState()
     val weatherPlace by vm.weatherPlace.collectAsState()
-    val confirm = item.id == SettingsCatalog.ACTION_RESET_SETTINGS || item.id == SettingsCatalog.ACTION_RESET_HOME_ROWS ||
-        item.id == SettingsCatalog.ACTION_OPENSUBTITLES_REMOVE
+    val confirm = item.id == SettingsCatalog.ACTION_RESET_SETTINGS || item.id == SettingsCatalog.ACTION_RESET_HOME_ROWS
     GlassRow(modifier, onFocus = { onFocus(it); if (!it) armed = false }, onClick = {
         if (confirm && !armed) { armed = true; return@GlassRow }
         armed = false
@@ -253,24 +256,6 @@ private fun ActionRow(item: SettingItem.Action, vm: SettingsViewModel, modifier:
             SettingsCatalog.ACTION_CLEAR_HOME_CACHE -> { vm.clearHomeCache(); note = "Cleared" }
             SettingsCatalog.ACTION_RESET_HOME_ROWS -> { vm.resetRows(); note = "Home rows reset" }
             SettingsCatalog.ACTION_RESET_SETTINGS -> { vm.resetSettings(); note = "All settings reset" }
-            SettingsCatalog.ACTION_OPENSUBTITLES_KEY -> openSheet(SheetRequest.Fields(
-                "OpenSubtitles API key",
-                if (vm.hasBuiltInSubtitleKey) "LumenPlay has its own key — only enter yours to use it instead. Leave empty for the built-in one."
-                else "Create a free API consumer at opensubtitles.com (Profile → API consumers) and enter its key. It's stored encrypted on this TV.",
-                listOf(SheetField("API key", if (vm.hasBuiltInSubtitleKey) "Built-in key" else "32 characters", account.apiKey)),
-                "Save",
-            ) { v -> vm.saveSubtitleAccount(account.copy(apiKey = v[0].trim())) })
-            SettingsCatalog.ACTION_OPENSUBTITLES_LOGIN -> openSheet(SheetRequest.Fields(
-                "OpenSubtitles sign-in",
-                if (account.configured || vm.hasBuiltInSubtitleKey) "Your opensubtitles.com account. Leave both empty to search without signing in."
-                else "Add the API key first — the sign-in is checked with it.",
-                listOf(SheetField("Username", "username", account.username.orEmpty()), SheetField("Password", "password", account.password.orEmpty(), secret = true)),
-                "Sign in",
-            ) { v ->
-                if (!account.configured && !vm.hasBuiltInSubtitleKey) "Add the API key first."
-                else vm.saveSubtitleAccount(account.copy(username = v[0].trim().ifEmpty { null }, password = v[1].ifEmpty { null }))
-            })
-            SettingsCatalog.ACTION_OPENSUBTITLES_REMOVE -> { vm.removeSubtitleAccount(); note = "Removed" }
             SettingsCatalog.ACTION_WEATHER_LOCATION -> openSheet(SheetRequest.WeatherLocation)
             SettingsCatalog.ACTION_DIAGNOSTICS -> scope.launch {
                 openSheet(SheetRequest.Info("Diagnostics", "This device and your servers, as LumenPlay sees them.", diagnostics(ctx, vm)))
@@ -287,11 +272,6 @@ private fun ActionRow(item: SettingItem.Action, vm: SettingsViewModel, modifier:
         when {
             note != null -> Badge(note!!, LumenColors.On)
             armed -> Badge("Confirm", SK.Danger)
-            item.id == SettingsCatalog.ACTION_OPENSUBTITLES_KEY -> ValuePill(
-                when { account.configured -> "Your key"; vm.hasBuiltInSubtitleKey -> "Built in"; else -> "Not set" },
-                dim = !account.configured && !vm.hasBuiltInSubtitleKey,
-            )
-            item.id == SettingsCatalog.ACTION_OPENSUBTITLES_LOGIN -> ValuePill(account.username?.takeIf { account.signsIn } ?: "Not signed in", dim = !account.signsIn)
             item.id == SettingsCatalog.ACTION_WEATHER_LOCATION -> ValuePill(WeatherLocationCopy.value(weatherPlace))
             else -> ValuePill(if (item.id == SettingsCatalog.ACTION_DIAGNOSTICS) "Open" else "Run", chevron = item.id == SettingsCatalog.ACTION_DIAGNOSTICS)
         }
@@ -321,7 +301,7 @@ fun AboutSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
                 Modifier.focusKey(vm, SettingsSection.ABOUT, id),
                 onFocus = { if (it) vm.lastFocusedKey[SettingsSection.ABOUT] = id },
                 onClick = {
-                    if (id == "licences") openSheet(SheetRequest.Info("Open-source licences", "LumenPlay is built on these projects.", LICENCES))
+                    if (id == "licences") openSheet(SheetRequest.Licences)
                     if (id == "diagnostics") scope.launch {
                         openSheet(crashReportsSheet(ctx, scope) { next -> openSheet(next); scope.launch { crashes = crashReportsSummary(ctx) } })
                     }
@@ -339,25 +319,15 @@ fun AboutSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
 
 /**
  * Settings → About's info rows (id, title, summary) after "Check for updates" — shared by the TV
- * pane and the phone page. "licences" opens [LICENCES]; "diagnostics" the crash log.
+ * pane and the phone page. "licences" opens [SheetRequest.Licences]; "diagnostics" the crash log.
  */
 fun aboutRows(): List<Triple<String, String, String>> = listOf(
     Triple("version", "LumenPlay ${BuildConfig.VERSION_NAME}", "Build ${BuildConfig.VERSION_CODE} · one home for Plex, Jellyfin and Emby"),
     Triple("device", "This device", "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}"),
-    Triple("licences", "Open-source licences", "Manrope, AndroidX, Jetpack Compose, OkHttp, Coil, Media3"),
+    Triple("licences", "Open-source licences", LICENCES_SUMMARY),
     Triple("trademarks", "Trademarks", "Plex, Jellyfin and Emby are trademarks of their owners. LumenPlay is not affiliated with any of them."),
     Triple("privacy", "Privacy", "Sign-in tokens are encrypted on this device and only ever sent to your own servers and plex.tv."),
     Triple("diagnostics", "Diagnostics", "Recent crashes and app exits"),
-)
-
-val LICENCES = listOf(
-    "Manrope" to "SIL Open Font License 1.1 — Mikhail Sharanda",
-    "Jetpack Compose" to "Apache License 2.0 — The Android Open Source Project",
-    "AndroidX" to "Apache License 2.0 — The Android Open Source Project",
-    "Media3 / ExoPlayer" to "Apache License 2.0 — The Android Open Source Project",
-    "OkHttp" to "Apache License 2.0 — Square, Inc.",
-    "Coil" to "Apache License 2.0 — Coil Contributors",
-    "kotlinx" to "Apache License 2.0 — JetBrains s.r.o.",
 )
 
 // ------------------------------------------------------------------------------ sound preview
@@ -461,6 +431,7 @@ suspend fun diagnostics(ctx: Context, vm: SettingsViewModel): List<Pair<String, 
 }
 
 private fun healthText(h: ServerHealth?) = when {
+    h?.signedOut == true -> "signed out"
     h == null || h.checking -> "checking…"
     h.reachable -> "reachable" + (h.libraries?.let { " · $it libraries" } ?: "")
     else -> "not reachable"

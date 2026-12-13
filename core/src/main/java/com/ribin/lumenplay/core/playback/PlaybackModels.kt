@@ -106,7 +106,7 @@ data class SubtitleTrack(
     /** Jellyfin: the server-side stream index. */
     val serverIndex: Int? = null,
     /**
-     * A file on THIS device (downloaded on demand, e.g. from OpenSubtitles): a `file://` URI.
+     * A file on THIS device (a download earlier versions kept, [SavedSubtitles] in :app): a `file://` URI.
      * Always a sidecar the player renders itself, whatever the play method — never burned in.
      */
     val localUri: String? = null,

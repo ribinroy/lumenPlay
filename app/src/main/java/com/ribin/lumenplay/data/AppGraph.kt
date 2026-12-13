@@ -18,7 +18,6 @@ import com.ribin.lumenplay.core.store.HomeRowsStore
 import com.ribin.lumenplay.core.store.PlexConfig
 import com.ribin.lumenplay.core.store.ServerStore
 import com.ribin.lumenplay.core.store.StoredServers
-import com.ribin.lumenplay.core.store.SubtitleAccountStore
 import com.ribin.lumenplay.core.store.SubtitleChoiceStore
 import com.ribin.lumenplay.core.playback.SubtitleChoice
 import com.ribin.lumenplay.data.demo.DemoMode
@@ -30,10 +29,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import com.ribin.lumenplay.core.library.ServerAuthState
+import com.ribin.lumenplay.core.library.ServerAuthWatch
 import com.ribin.lumenplay.core.library.ServerHealth
+import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.net.TokenHosts
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.ribin.lumenplay.core.net.runSuspendCatching
 
 /**
  * Process-wide singletons (a tiny manual DI graph). Everything here is cheap to create;
@@ -42,13 +45,26 @@ import kotlinx.coroutines.sync.withLock
 class AppGraph(context: Context) {
     private val app = context.applicationContext
 
+    /** The application context (debug-only helpers such as DevSeed read files with it). */
+    val appContext: Context get() = app
+
     val serverStore = ServerStore(app)
 
     /** The active "Who's watching?" profile (scopes Home rows + resume memory); see [profiles]. */
     val profileId = MutableStateFlow(Profile.OWNER)
     val homeRowsStore = HomeRowsStore(app, profileId)
-    /** Servers found unreachable: their titles leave every listing until they answer again. */
+    /**
+     * Servers found unreachable ([ServerHealth.offline]) or signed out ([ServerHealth.signedOut]:
+     * the server refuses our sign-in): their titles leave every listing ([ServerHealth.unavailable])
+     * until they answer / are signed in again.
+     */
     val serverHealth = ServerHealth()
+
+    /**
+     * Home's "Sign in" on the signed-out banner: Settings opens on Servers with this server's tab
+     * selected and its sign-in flow started (consumed by SettingsViewModel).
+     */
+    val signInRequest = MutableStateFlow<ServerKind?>(null)
     val homeRepository = HomeRepository(health = serverHealth)
     val homeCache = HomeCache(app)
 
@@ -57,7 +73,7 @@ class AppGraph(context: Context) {
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    /** Local resume memory written by LumenPlay's player (Plex is never written to). */
+    /** Local resume memory written by LumenPlay's player (the servers get progress reports only with sync on). */
     val resume = ResumeStore(app, appScope)
 
     /** Profiles across the servers + switching ("Who's watching?"). */
@@ -71,9 +87,9 @@ class AppGraph(context: Context) {
                 if (off.isEmpty() || DemoMode.active) return@collectLatest
                 while (true) {
                     delay(ServerHealth.PROBE_EVERY_MS)
-                    val servers = runCatching { serverStore.read() }.getOrNull() ?: continue
+                    val servers = runSuspendCatching { serverStore.read() }.getOrNull() ?: continue
                     serverHealth.retain(servers.sessions.map { it.server })
-                    runCatching { allSources(servers) }.getOrDefault(emptyList())
+                    runSuspendCatching { allSources(servers) }.getOrDefault(emptyList())
                         .filter { serverHealth.isOffline(it.server) }
                         .forEach { src ->
                             val r = withTimeoutOrNull(ServerHealth.PROBE_TIMEOUT_MS) { src.libraries() }
@@ -83,10 +99,36 @@ class AppGraph(context: Context) {
                 }
             }
         }
-        // the configured servers' addresses: a redirect between them keeps the token
-        // (any other host gets the request without it; see core TokenRedirectGuard)
+        // while a server is signed out nothing polls it (Home leaves it out): one libraries call
+        // every few minutes tells whether it accepts us again (ServerAuthWatch hears the answer;
+        // Settings → Servers' check does the same when Settings opens)
         appScope.launch {
-            runCatching { serverStore.signedInOwner.collect { s -> TokenHosts.setServerUrls(s.configs.map { it.baseUrl }) } }
+            serverHealth.signedOut.collectLatest { out ->
+                if (out.isEmpty() || DemoMode.active) return@collectLatest
+                while (true) {
+                    delay(ServerAuthState.RECHECK_EVERY_MS)
+                    val servers = runSuspendCatching { serverStore.read() }.getOrNull() ?: continue
+                    runSuspendCatching { allSources(servers) }.getOrDefault(emptyList())
+                        .filter { serverHealth.auth.isSignedOut(it.server) }
+                        .forEach { src -> withTimeoutOrNull(ServerAuthState.RECHECK_TIMEOUT_MS) { src.libraries() } }
+                }
+            }
+        }
+        // every configured server (address + token) for ServerAuthWatch: their 401s / 2xx tell
+        // whether the sign-in still holds; a new token (signed in again) clears "signed out"
+        appScope.launch {
+            runSuspendCatching {
+                serverStore.servers.collect { s ->
+                    if (DemoMode.active) return@collect
+                    ServerAuthWatch.setServers(s.sessions.map { ServerAuthWatch.Target(it.server.key, it.server.kind, it.baseUrl, it.token) }, serverHealth.auth)
+                }
+            }
+        }
+        // the configured servers' addresses, per server: a redirect keeps a token only to a host
+        // of its own server (Plex: also plex.direct / plex.tv); any other host gets the request
+        // without it (see core TokenHosts / TokenRedirectGuard)
+        appScope.launch {
+            runSuspendCatching { serverStore.signedInOwner.collect { s -> TokenHosts.setServers(s.configs.map { it.kind to it.baseUrl }) } }
         }
         // Settings → the app-wide UI flags (lightweight mode, nav chime), applied live.
         appScope.launch {
@@ -110,21 +152,23 @@ class AppGraph(context: Context) {
     /** Screensaver weather (IP location + Open-Meteo; cached). */
     val weather: WeatherSource by lazy { WeatherSource(app) }
 
-    /** OpenSubtitles.com key + optional sign-in (encrypted) and the player's on-demand search. */
-    val subtitleAccounts = SubtitleAccountStore(app)
     /** The subtitle picked for each title (restored when it opens again). */
-    val subtitleChoices = SubtitleChoiceStore(app)
+    val subtitleChoices = SubtitleChoiceStore(app).also { s ->
+        // subtitle search goes through the servers now: an OpenSubtitles key / sign-in an older version kept is deleted
+        appScope.launch { s.forgetOpenSubtitlesAccount() }
+    }
 
     /** Save a subtitle pick for [itemKey]'s [sourceId] (outlives the player screen). */
     fun rememberSubtitle(itemKey: String, sourceId: String?, choice: SubtitleChoice) {
-        appScope.launch { runCatching { subtitleChoices.remember(itemKey, sourceId, choice) } }
+        appScope.launch { runSuspendCatching { subtitleChoices.remember(itemKey, sourceId, choice) } }
     }
-    val onlineSubtitles: OnlineSubtitles by lazy { OnlineSubtitles(app, subtitleAccounts) }
+    /** Subtitle files earlier versions downloaded to this device (still offered for their titles). */
+    val savedSubtitles: SavedSubtitles by lazy { SavedSubtitles(app) }
 
     /** Same store (the player reads playback / audio / subtitle prefs through this name). */
     val settings: SettingsStore get() = settingsStore
 
-    /** Player: stream resolution for both servers (GET-only for Plex). */
+    /** Player: stream resolution for every server (lookups only; progress goes through the reporters). */
     suspend fun playback(): PlaybackRepository =
         playback ?: PlaybackRepository(identity(), plexClient()).also { playback = it } // stateless: a rare double init is harmless
     @Volatile private var playback: PlaybackRepository? = null
@@ -163,14 +207,25 @@ class AppGraph(context: Context) {
     }
 
     /**
-     * One read-only browse source per configured server that is reachable: an offline server
-     * (see [serverHealth]) is left out, as if it weren't connected. [allSources] keeps it (Home's
-     * load and the recovery probe, which find out when it is back; Settings' checks).
+     * One read-only browse source per configured server that is reachable and signed in: an
+     * offline or signed-out server (see [serverHealth]) is left out, as if it weren't connected.
+     * [allSources] keeps both (the recovery probe / re-check, Settings' checks); [homeSources]
+     * keeps the offline ones only.
      */
     suspend fun sources(servers: StoredServers): List<LibrarySource> {
         val all = allSources(servers)
-        val offline = serverHealth.offline.value
-        return if (offline.isEmpty()) all else all.filter { it.server.key !in offline }
+        val hidden = serverHealth.unavailable.value
+        return if (hidden.isEmpty()) all else all.filter { it.server.key !in hidden }
+    }
+
+    /**
+     * Home's load: offline servers too (that load is how one is found offline / back), but not
+     * signed-out ones — nothing polls a server that refuses us (the re-check above does).
+     */
+    suspend fun homeSources(servers: StoredServers): List<LibrarySource> {
+        val all = allSources(servers)
+        val out = serverHealth.signedOut.value
+        return if (out.isEmpty()) all else all.filter { it.server.key !in out }
     }
 
     /** One read-only browse source per configured server, reachable or not. */

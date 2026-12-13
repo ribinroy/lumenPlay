@@ -20,6 +20,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -39,7 +40,7 @@ import com.ribin.lumenplay.R
 import com.ribin.lumenplay.core.prefs.SettingItem
 import com.ribin.lumenplay.core.prefs.SettingsCatalog
 import com.ribin.lumenplay.ui.components.Txt
-import com.ribin.lumenplay.ui.settings.LICENCES
+import com.ribin.lumenplay.ui.settings.Licences
 import com.ribin.lumenplay.ui.settings.SITE_URL
 import com.ribin.lumenplay.ui.settings.SheetField
 import com.ribin.lumenplay.ui.settings.SheetRequest
@@ -58,8 +59,8 @@ import kotlinx.coroutines.launch
 /*
  * The parts of the TV Settings the phone pages were missing, on the TV's own logic: About
  * (Check for updates through the in-app Updater, device, licences, Diagnostics → crash log,
- * the maker credit), the catalogue's action rows (OpenSubtitles key / sign-in, Diagnostics,
- * resets with a second-tap confirm) and a touch host for the TV's SheetRequests.
+ * the maker credit), the catalogue's action rows (Diagnostics, resets with a second-tap
+ * confirm) and a touch host for the TV's SheetRequests.
  */
 
 /** A glass settings row (the phone's catalogue row): title + summary, then [trailing]. */
@@ -117,7 +118,7 @@ internal fun PhoneAbout(openSheet: (SheetRequest) -> Unit) {
         PhoneUpdateRow()
         rows.forEach { (id, title, sub) ->
             val onClick: (() -> Unit)? = when (id) {
-                "licences" -> ({ openSheet(SheetRequest.Info("Open-source licences", "LumenPlay is built on these projects.", LICENCES)) })
+                "licences" -> ({ openSheet(SheetRequest.Licences) })
                 "diagnostics" -> ({
                     scope.launch {
                         openSheet(crashReportsSheet(ctx, scope) { next -> openSheet(next); scope.launch { crashes = crashReportsSummary(ctx) } })
@@ -159,7 +160,6 @@ internal fun PhoneAbout(openSheet: (SheetRequest) -> Unit) {
 @Composable
 internal fun PhoneUpdateRow() {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val state by Updater.state.collectAsState()
     // one quiet check a day when About is opened (as on the TV)
@@ -169,7 +169,7 @@ internal fun PhoneUpdateRow() {
         val obs = LifecycleEventObserver { _, e ->
             val s = Updater.state.value
             if (e == Lifecycle.Event.ON_RESUME && s is Updater.State.NeedsPermission && ctx.packageManager.canRequestPackageInstalls()) {
-                scope.launch { Updater.downloadAndInstall(ctx, s.release) }
+                Updater.launchDownloadAndInstall(ctx, s.release)
             }
         }
         lifecycle.addObserver(obs)
@@ -185,7 +185,7 @@ internal fun PhoneUpdateRow() {
             state is Updater.State.Failed -> LumenColors.Danger
             else -> LumenColors.Muted
         },
-        onClick = { if (!busy) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); scope.launch { Updater.primaryAction(ctx) } } },
+        onClick = { if (!busy) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); Updater.launchPrimaryAction(ctx) } },
         below = (state as? Updater.State.Downloading)?.let { d -> { DownloadBar(d.progress) } },
     ) {
         if (busy) Spinner(Modifier.padding(end = 10.dp), size = 18.dp)
@@ -211,7 +211,6 @@ internal fun PhoneActionRow(item: SettingItem.Action, vm: SettingsViewModel, ope
     var note by remember { mutableStateOf<String?>(null) }
     var armed by remember { mutableStateOf(false) }
     LaunchedEffect(note, armed) { if (note != null || armed) { delay(3000); note = null; armed = false } }
-    val account by vm.subtitleAccount.collectAsState()
     val danger = item.destructive
     SettingsRow(
         item.title,
@@ -226,24 +225,6 @@ internal fun PhoneActionRow(item: SettingItem.Action, vm: SettingsViewModel, ope
                 SettingsCatalog.ACTION_CLEAR_HOME_CACHE -> { vm.clearHomeCache(); note = "Cleared" }
                 SettingsCatalog.ACTION_RESET_HOME_ROWS -> { vm.resetRows(); note = "Reset" }
                 SettingsCatalog.ACTION_RESET_SETTINGS -> { vm.resetSettings(); note = "Reset" }
-                SettingsCatalog.ACTION_OPENSUBTITLES_REMOVE -> { vm.removeSubtitleAccount(); note = "Removed" }
-                SettingsCatalog.ACTION_OPENSUBTITLES_KEY -> openSheet(SheetRequest.Fields(
-                    "OpenSubtitles API key",
-                    if (vm.hasBuiltInSubtitleKey) "LumenPlay has its own key — only enter yours to use it instead. Leave empty for the built-in one."
-                    else "Create a free API consumer at opensubtitles.com (Profile → API consumers) and enter its key. It's stored encrypted on this device.",
-                    listOf(SheetField("API key", if (vm.hasBuiltInSubtitleKey) "Built-in key" else "32 characters", account.apiKey)),
-                    "Save",
-                ) { v -> vm.saveSubtitleAccount(account.copy(apiKey = v[0].trim())) })
-                SettingsCatalog.ACTION_OPENSUBTITLES_LOGIN -> openSheet(SheetRequest.Fields(
-                    "OpenSubtitles sign-in",
-                    if (account.configured || vm.hasBuiltInSubtitleKey) "Your opensubtitles.com account. Leave both empty to search without signing in."
-                    else "Add the API key first — the sign-in is checked with it.",
-                    listOf(SheetField("Username", "username", account.username.orEmpty()), SheetField("Password", "password", account.password.orEmpty(), secret = true)),
-                    "Sign in",
-                ) { v ->
-                    if (!account.configured && !vm.hasBuiltInSubtitleKey) "Add the API key first."
-                    else vm.saveSubtitleAccount(account.copy(username = v[0].trim().ifEmpty { null }, password = v[1].ifEmpty { null }))
-                })
                 SettingsCatalog.ACTION_DIAGNOSTICS -> scope.launch {
                     openSheet(SheetRequest.Info("Diagnostics", "This device and your servers, as LumenPlay sees them.", diagnostics(ctx, vm)))
                 }
@@ -253,9 +234,6 @@ internal fun PhoneActionRow(item: SettingItem.Action, vm: SettingsViewModel, ope
         when {
             note != null -> StatusBadge(note!!, LumenColors.On)
             armed -> StatusBadge("Confirm", LumenColors.Danger)
-            item.id == SettingsCatalog.ACTION_OPENSUBTITLES_KEY ->
-                ValuePill(when { account.configured -> "Your key"; vm.hasBuiltInSubtitleKey -> "Built in"; else -> "Not set" })
-            item.id == SettingsCatalog.ACTION_OPENSUBTITLES_LOGIN -> ValuePill(account.username?.takeIf { account.signsIn } ?: "Not signed in")
             item.id == SettingsCatalog.ACTION_DIAGNOSTICS -> ValuePill("Open")
             else -> ValuePill("Run", chevron = false)
         }
@@ -279,6 +257,7 @@ internal fun PhoneRequestSheet(req: SheetRequest?, onClose: () -> Unit) {
         is SheetRequest.Info -> r.title
         is SheetRequest.Fields -> r.title
         is SheetRequest.Address -> r.title
+        SheetRequest.Licences -> "Open-source licences"
         // the weather row is TV-only (PhoneSettingsRules.HIDDEN_ITEMS): never asked for here
         SheetRequest.WeatherLocation, null -> ""
     }
@@ -307,9 +286,31 @@ internal fun PhoneRequestSheet(req: SheetRequest?, onClose: () -> Unit) {
                 SheetRequest.Fields(r.title, r.hint, listOf(SheetField("Address", "http://192.168.1.10:8096")), "Connect") { v -> r.onSubmit(v[0]) },
                 onClose,
             )
+            SheetRequest.Licences -> PhoneLicences(onClose)
             SheetRequest.WeatherLocation, null -> Unit
         }
     }
+}
+
+/** The TV's licences sheet as a phone page: the components in one glass card, then the texts. */
+@Composable
+private fun PhoneLicences(onClose: () -> Unit) {
+    val context = LocalContext.current
+    val texts by produceState(emptyList<Pair<Licences.Text, List<String>>>()) { value = Licences.load(context) }
+    Txt("LumenPlay is built on these projects. Their licences follow the list.", PT.Body, Modifier.padding(bottom = 6.dp), maxLines = 4)
+    Column(Modifier.padding(top = 6.dp).fillMaxWidth().glass(12.dp, base = LumenColors.Glass).padding(horizontal = 14.dp, vertical = 8.dp)) {
+        Licences.COMPONENTS.forEach { c ->
+            Column(Modifier.padding(vertical = 6.dp)) {
+                Txt(c.name, PT.Small.copy(color = LumenColors.Text), maxLines = 2)
+                Txt(Licences.summary(c), PT.Small.copy(color = LumenColors.Muted), Modifier.padding(top = 2.dp), maxLines = 4)
+            }
+        }
+    }
+    texts.forEach { (t, paras) ->
+        Txt(t.title.uppercase(), PT.Label, Modifier.padding(start = 6.dp, top = 18.dp, bottom = 6.dp))
+        paras.forEach { Txt(it, PT.Small.copy(color = LumenColors.Text2), Modifier.padding(horizontal = 6.dp, vertical = 4.dp), maxLines = Int.MAX_VALUE) }
+    }
+    PillBtn("Close", Modifier.padding(top = 16.dp).fillMaxWidth(), onClick = onClose)
 }
 
 @Composable

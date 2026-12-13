@@ -137,8 +137,9 @@ The captures are in `captures/` (privacy-cleaned JPEGs). To shoot new ones:
    3-minute seamless loop repeated to 1 h 48 m, plus Jellyfin-style trick-play tile sheets.
    Then run `python3 demo-server/fake_jellyfin.py FILM_DIR`. It answers the few Jellyfin
    endpoints the player uses (item, segments, stream with Range, trick-play, subtitles,
-   session reports) and a fake OpenSubtitles search/download. Everything it serves is invented.
-3. **Launch**: `adb shell am start -S -n com.ribin.lumenplay/.MainActivity --ez demo true
+   session reports) and a fake RemoteSearch subtitle search/download (as Jellyfin's
+   OpenSubtitles plugin answers). Everything it serves is invented.
+3. **Launch**: `adb shell am start -S -n com.ribin.lumenplay/.DevLaunch --ez demo true
    [--ei demo_screensaver_s 8] [--ez dev_onboarding true]`. Drive the app with
    `input keyevent`, and use a `monkey -f` script of `DispatchKey` repeats for the held
    right/left key. Capture with `adb exec-out screencap -p`.
@@ -167,5 +168,5 @@ Server marks appear only as the app itself shows them. The captions use "Plex", 
 | `render_assets.sh`, `scenes/text.html`, `scenes/logo.html` | text layers + logo frames |
 | `prep_caps.py` | privacy clean-up of raw captures |
 | `captures/` | the stick captures used (cleaned) |
-| `demo-server/film.py`, `demo-server/fake_jellyfin.py` | the fictional film + fake Jellyfin / OpenSubtitles server |
+| `demo-server/film.py`, `demo-server/fake_jellyfin.py` | the fictional film + fake Jellyfin server (with a subtitle search) |
 | `demo-server/demo-capture.patch` | local-only demo-build patch used for the captures (do not commit) |

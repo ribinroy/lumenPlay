@@ -9,6 +9,8 @@ import coil.memory.MemoryCache
 import com.ribin.lumenplay.data.AppGraph
 import com.ribin.lumenplay.data.CrashGuard
 import com.ribin.lumenplay.data.demo.DemoArt
+import com.ribin.lumenplay.ui.components.trimTitleLogoCache
+import com.ribin.lumenplay.update.Updater
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import com.ribin.lumenplay.core.net.Http
@@ -16,8 +18,9 @@ import com.ribin.lumenplay.core.util.CoreLog
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 
 /**
- * Application: gives Coil the shared :core OkHttp client, so image loads share the
- * connection pool and go through the same cleartext guard as the API calls. Image requests
+ * Application: gives Coil :core's image client (Http.images), so image loads share the
+ * connection pool and go through the same cleartext guard as the API calls, but queue on
+ * their own dispatcher (posters never hold up a Home row's call). Image requests
  * must carry server tokens as headers (see core ArtworkUrls → ImageRequest.headers).
  */
 class LumenPlayApp : Application(), ImageLoaderFactory {
@@ -32,13 +35,22 @@ class LumenPlayApp : Application(), ImageLoaderFactory {
         super.onCreate()
         // first: crashes anywhere after this point leave a scrubbed local report (Settings → About)
         CrashGuard.install(this)
-        Thread({ CrashGuard.recordExitReasons(this) }, "exit-reasons").apply { priority = Thread.MIN_PRIORITY }.start()
+        Thread({
+            CrashGuard.recordExitReasons(this)
+            Updater.cleanUpDownloads(this) // an installed (or half-downloaded) update APK leaves the cache
+        }, "exit-reasons").apply { priority = Thread.MIN_PRIORITY }.start()
         graph = AppGraph(this)
         graphReady.complete(graph)
         // :core logging only in dev builds (DEBUG is false: debug builds are non-debuggable
         // for AOT speed, so DEV_LOGS marks them). Never logs tokens either way.
         CoreLog.enabled = BuildConfig.DEBUG || BuildConfig.DEV_LOGS
         CoreLog.sink = { tag, msg, err -> Log.w(tag, msg, err) }
+    }
+
+    /** The system wants memory back: drop the decoded title logos (Coil trims its own cache). */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        trimTitleLogoCache(level)
     }
 
     /**
@@ -51,7 +63,7 @@ class LumenPlayApp : Application(), ImageLoaderFactory {
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
-        .okHttpClient { Http.client }
+        .okHttpClient { Http.images }
         .fetcherDispatcher(Dispatchers.IO.limitedParallelism(FETCH_PARALLELISM))
         .decoderDispatcher(Dispatchers.IO.limitedParallelism(1))
         .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.20).build() }

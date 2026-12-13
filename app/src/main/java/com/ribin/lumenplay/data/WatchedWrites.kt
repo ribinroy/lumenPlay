@@ -34,7 +34,7 @@ class WatchedWrites(private val graph: AppGraph) {
     /** [set] in the background; [onFailed] runs on the main thread if the server refused it. */
     fun request(item: MediaItem, played: Boolean, onFailed: () -> Unit) {
         scope.launch {
-            val ok = runCatching { set(item, played) }.getOrDefault(false)
+            val ok = runSuspendCatching { set(item, played) }.getOrDefault(false)
             if (!ok) withContext(Dispatchers.Main) { onFailed() }
         }
     }
