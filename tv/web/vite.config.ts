@@ -78,6 +78,32 @@ function classicScript(): Plugin {
   };
 }
 
+/**
+ * Browser build: a Content-Security-Policy. The public build shares its origin
+ * (https://ribinroy.github.io) with other pages, and its web storage holds sign-in tokens, so no
+ * script may run but the app's own and YouTube's IFrame Player API (trailers). Data stays open:
+ * the user's own Plex / Jellyfin / Emby servers are at any address (http on the home network or
+ * https), plus plex.tv, OpenSubtitles, the weather services and GitHub's release API — so
+ * connect / img / media allow any origin (blob: for hls.js's MediaSource and worker). Only in
+ * the browser build: the TV packages run from file:// with nothing else on their origin.
+ */
+export const BROWSER_CSP = [
+  "default-src 'self'",
+  "script-src 'self' https://www.youtube.com https://s.ytimg.com",
+  "style-src 'self' 'unsafe-inline'", // element styles set from code (positions, ambient colour)
+  "img-src * data: blob:",
+  "media-src * data: blob:",
+  "connect-src * data: blob:",
+  "font-src 'self' data:",
+  "frame-src https://www.youtube-nocookie.com https://www.youtube.com",
+  "worker-src 'self' blob:",
+  "child-src 'self' blob: https://www.youtube-nocookie.com https://www.youtube.com", // older Safari: workers + frames
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join("; ");
+
 /** Browser build: page metadata + favicon, and a hard stop if an OpenSubtitles key slipped in. */
 function browserPage(): Plugin {
   const icon = (p: string) => readFileSync(fileURLToPath(new URL(p, import.meta.url)));
@@ -86,6 +112,8 @@ function browserPage(): Plugin {
     enforce: "post",
     transformIndexHtml(html) {
       return html
+        // first in <head>: the policy covers every script after it (BROWSER_CSP)
+        .replace(/<meta charset="utf-8">/, `<meta charset="utf-8">\n  <meta http-equiv="Content-Security-Policy" content="${BROWSER_CSP}">`)
         // phones / tablets: a real viewport (src/mobile); desktops ignore it and keep the scaled stage
         .replace(/<meta name="viewport"[^>]*>/, '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">')
         .replace(/<title>[^<]*<\/title>/,

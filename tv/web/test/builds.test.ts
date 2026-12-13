@@ -34,6 +34,14 @@ describe("builds", () => {
     const html = b.read("index.html");
     expect(html).toContain('<meta name="description"');
     expect(html).toContain('<meta name="referrer" content="strict-origin-when-cross-origin">');
+    // a Content-Security-Policy before any script: only the app's own and YouTube's
+    const csp = /<meta http-equiv="Content-Security-Policy" content="([^"]+)">/.exec(html);
+    expect(csp).not.toBeNull();
+    expect(html.indexOf("Content-Security-Policy")).toBeLessThan(html.indexOf("<script"));
+    expect(csp![1]).toContain("script-src 'self' https://www.youtube.com https://s.ytimg.com;");
+    expect(csp![1]).toContain("connect-src * data: blob:"); // the user's servers are anywhere
+    expect(csp![1]).toContain("object-src 'none'");
+    expect(html).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>/); // no inline script for the policy to block
     expect(html).toContain('href="./favicon.svg"');
     expect(html).toContain('src="./app.js"');
     expect(b.files).toContain("favicon.svg");
@@ -53,6 +61,7 @@ describe("builds", () => {
     expect(b.read("app.js")).not.toContain("hlsManifestParsed");
     expect(b.read("index.html")).toContain('<script defer src="./app.js">');
     expect(b.read("index.html")).toContain('<meta name="referrer" content="strict-origin-when-cross-origin">');
+    expect(b.read("index.html")).not.toContain("Content-Security-Policy"); // file:// packages: the app is alone on its origin
     expect(b.read("style.css")).not.toContain("browser-note");
     expect(b.files).not.toContain("favicon.svg");
     expect(b.read("app.js")).not.toContain("pushState"); // the remote's Back alone drives the screens
