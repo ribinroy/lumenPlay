@@ -42,7 +42,11 @@ html:not(.m).d-can-back .m-back:hover { background: rgba(255, 255, 255, .94); bo
 html:not(.m).d-can-back .m-back:active { transform: scale(.97); }
 /* its place: the logo hides; the player's source / title block moves below it */
 html:not(.m).d-can-back .hdr-logo-svg { visibility: hidden; }
-html:not(.m).d-can-back .player .osd-title { top: 116px; }
+/* the player's title block sits below it for good (TV / desktop layout), not only while
+   d-can-back is set: that class follows the controls a frame late (a MutationObserver + rAF) and
+   drops the moment they start fading, so the title jumped 60 px on every show / hide — and slow
+   TV browsers (Samsung) left the old copy painted, under the Back pill: a doubled title */
+html:not(.m) .player .osd-title { top: 116px; }
 
 /* Frosted glass (browser build only, Settings → Display → Background blur, on by default:
    html.blur): real backdrop blur behind the glass panels and see-through buttons, a softer one
