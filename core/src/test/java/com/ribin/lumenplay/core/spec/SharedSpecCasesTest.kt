@@ -28,6 +28,7 @@ import com.ribin.lumenplay.core.library.SeasonTabs
 import com.ribin.lumenplay.core.library.SimilarTitles
 import com.ribin.lumenplay.core.library.TitleIdentity
 import com.ribin.lumenplay.core.library.TitleLogo
+import com.ribin.lumenplay.core.library.TitleMeta
 import com.ribin.lumenplay.core.model.Artwork
 import com.ribin.lumenplay.core.model.ExternalIds
 import com.ribin.lumenplay.core.model.MediaItem
@@ -394,6 +395,16 @@ class SharedSpecCasesTest {
     @Test fun cleartextHosts() = topic("cleartext-hosts") { c, fail ->
         c.list("isPrivate").forEach { k ->
             check(fail, "isPrivate/${k.s("name")}", k["expect"], JsonPrimitive(isPrivateHost(k.s("host")!!)))
+        }
+    }
+
+    @Test fun titleMeta() = topic("title-meta") { c, fail ->
+        c.list("score").forEach { k ->
+            val r = (k["rating"] as? JsonPrimitive)?.doubleOrNull
+            check(fail, "score/${k.s("name")}", k["expect"], JsonPrimitive(TitleMeta.score(r)))
+        }
+        c.list("timeLeft").forEach { k ->
+            check(fail, "timeLeft/${k.s("name")}", k["expect"], JsonPrimitive(TitleMeta.timeLeft(k.l("durationMs"), k.l("positionMs"))))
         }
     }
 
@@ -879,7 +890,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth")
+        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),

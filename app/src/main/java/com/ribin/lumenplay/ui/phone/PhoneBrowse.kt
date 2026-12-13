@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.ui.components.Format
 import com.ribin.lumenplay.ui.components.LocalServerMarks
 import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import androidx.compose.runtime.mutableIntStateOf
@@ -66,7 +67,6 @@ import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.ui.settings.Spinner
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
-import java.util.Locale
 
 /**
  * Movies / Shows on phones: the TV's BrowseViewModel (every library of the kind on every
@@ -240,7 +240,7 @@ fun FilterPill(label: String, selected: Boolean = false, mark: ServerKind? = nul
 
 /** Card second line, explaining the current sort (the TV's). */
 private fun subLabel(item: MediaItem, sort: BrowseSort): String? = when (sort) {
-    BrowseSort.RATING -> item.rating?.let { "★ " + String.format(Locale.US, "%.1f", it) } ?: baseSub(item)
+    BrowseSort.RATING -> Format.score(item) ?: baseSub(item)
     BrowseSort.LAST_PLAYED -> item.lastPlayedAtMs?.let { "Played " + ago(System.currentTimeMillis() - it) } ?: baseSub(item)
     else -> baseSub(item)
 }

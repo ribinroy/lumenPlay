@@ -3,6 +3,7 @@ package com.ribin.lumenplay.ui.browse
 import androidx.compose.ui.platform.LocalContext
 import com.ribin.lumenplay.ui.components.LogoPrefetch
 import com.ribin.lumenplay.ui.components.LocalArtwork
+import com.ribin.lumenplay.ui.components.Format
 import com.ribin.lumenplay.ui.components.LocalServerMarks
 import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import com.ribin.lumenplay.ui.components.LocalFavorites
@@ -105,7 +106,6 @@ import com.ribin.lumenplay.ui.components.requestWhenAttached
 import com.ribin.lumenplay.ui.components.refocusEachFrame
 import kotlin.math.abs
 import kotlinx.coroutines.delay
-import java.util.Locale
 
 // Grid geometry on the 960×540 canvas: 7 portrait columns of 101 × 152 dp between the 48 dp
 // edges (26 dp gutters leave room for the 1.1× zoom). The details block keeps Home's
@@ -659,7 +659,7 @@ private fun Summary(ui: BrowseUiState) {
 
 /** Card second line, chosen to explain the current sort. */
 private fun subLabel(item: MediaItem, sort: BrowseSort): String? = when (sort) {
-    BrowseSort.RATING -> item.rating?.let { "★ " + String.format(Locale.US, "%.1f", it) } ?: baseSub(item)
+    BrowseSort.RATING -> Format.score(item) ?: baseSub(item)
     BrowseSort.LAST_PLAYED -> item.lastPlayedAtMs?.let { "Played " + ago(System.currentTimeMillis() - it) } ?: baseSub(item)
     else -> baseSub(item)
 }
