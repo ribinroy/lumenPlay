@@ -136,8 +136,8 @@ is missing. Secrets are never available to pull requests from forks.
 **The repo is public:** never commit `local.properties`, `dev.properties`, `app/keystore/`
 or tokens (all git-ignored). No build embeds an API key: subtitle search goes through the
 user's own Plex / Jellyfin / Emby server. The `OPENSUBTITLES_API_KEY` repository secret earlier
-versions used is no longer read by any workflow — delete it (and revoke that OpenSubtitles
-consumer key: it shipped inside older APKs and LG packages).
+versions used was deleted on 2026-12-13. Revoke that OpenSubtitles consumer key on
+opensubtitles.com too: it shipped inside older APKs and LG packages.
 
 ## Updating on a device
 
