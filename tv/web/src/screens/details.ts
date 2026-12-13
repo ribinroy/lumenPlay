@@ -5,6 +5,7 @@
  * "⋯ More": Identify…, Refresh metadata, Unmatch on every server that has it), the version picker when the title is on several servers, the
  * episodes row of a show, and cast & crew. Play opens the player with the chosen version.
  */
+import { stageW } from "../ui/stage";
 import { serverMarks } from "../serverMarks";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
@@ -134,7 +135,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
       const x = Number(track.getAttribute("data-x") || 0);
       const left = f.offsetLeft, right = left + f.offsetWidth;
       let nx = x;
-      if (right - nx > 1920 - EDGE * 2) nx = right - (1920 - EDGE * 2);
+      if (right - nx > stageW() - EDGE * 2) nx = right - (stageW() - EDGE * 2);
       if (left - nx < 0) nx = left;
       if (nx !== x) { track.setAttribute("data-x", String(nx)); track.style.transform = `translate3d(${-nx}px, 0, 0)`; }
     }
@@ -149,7 +150,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
       const track = wrap ? wrap.querySelector(".det-track") as HTMLElement | null : null;
       if (!track) return;
       const x = Number(track.getAttribute("data-x") || 0);
-      const nx = scrolledBy(x, dx, contentWidth(track) - (1920 - EDGE * 2));
+      const nx = scrolledBy(x, dx, contentWidth(track) - (stageW() - EDGE * 2));
       if (nx !== x) { track.setAttribute("data-x", String(nx)); wheelMove(track, `translate3d(${-nx}px, 0, 0)`); }
       return;
     }
@@ -358,7 +359,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     // and Down from the buttons lands on it (Android: the row's focus `enter`)
     const at = episodes.findIndex((e) => e.key === current.key);
     if (at > 0 && !(BROWSER_BUILD && isMobile())) {
-      const nx = Math.max(0, Math.min(at * (w + 36), EDGE * 2 + episodes.length * w + 36 * (episodes.length - 1) - 1920));
+      const nx = Math.max(0, Math.min(at * (w + 36), EDGE * 2 + episodes.length * w + 36 * (episodes.length - 1) - stageW()));
       track.setAttribute("data-x", String(nx));
       track.style.transform = `translate3d(${-nx}px, 0, 0)`;
     }

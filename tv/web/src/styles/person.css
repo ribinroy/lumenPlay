@@ -1,7 +1,7 @@
 /* The person page (person/PersonScreen.kt): the person's block at 68 dp — a 132 dp face rounded
    like the cards, ROLE + server marks, the name, born / died, the biography, IMDb · TMDb — over
    Home rails of their Movies and Shows. Down on Shows the page slides up one row (screens/person.ts). */
-.person-screen .pp-page { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; z-index: 3;
+.person-screen .pp-page { position: absolute; left: 0; top: 0; width: var(--s-canvas-w); height: 1080px; z-index: 3;
   transition: transform var(--d-ui) var(--ease-out); } /* Android: tween(T_UI) */
 .pp-head { position: absolute; left: var(--s-edge-x); top: 136px; display: flex; align-items: flex-start; transition: opacity var(--d-ui) linear; }
 .pp-head.dim { opacity: 0; }
@@ -25,7 +25,7 @@
 .pp-links a:hover { color: #fff; }
 .pp-dot { padding: 0 14px; color: rgba(var(--c-muted-rgb), .6); }
 /* the rails: Home's rows under the block, cards sliding off under the left-edge fade */
-.pp-area { position: absolute; left: 0; top: 492px; width: 1920px; height: 1000px; overflow: hidden;
+.pp-area { position: absolute; left: 0; top: 492px; width: var(--s-canvas-w); height: 1000px; overflow: hidden;
   -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 28px, rgba(0, 0, 0, .35) 52px, #000 72px); }
 .pp-rows { position: relative; height: 100%; }
 .person-screen .row:not(.active) .track { opacity: .72; }

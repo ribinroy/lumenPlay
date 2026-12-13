@@ -13,7 +13,8 @@ import "./styles/person.css";
 import "./styles/identify.css";
 import "./styles/delete.css";
 import "./styles/browser.css"; // browser build only (stubbed out of the TV builds)
-import { installMobile, mobileFit } from "./mobile/index"; // browser build only (stubbed out of the TV builds)
+import { installMobile, mobileFit } from "./mobile/index";
+import { BASE_STAGE_W, setStageW, stageWidthFor } from "./ui/stage"; // browser build only (stubbed out of the TV builds)
 import { installRouter } from "./router"; // browser build only (stubbed out of the TV builds)
 import { BROWSER_BUILD } from "./buildTarget";
 import { App } from "./app";
@@ -39,13 +40,24 @@ import { installThemeMusic } from "./themeMusic";
 const stage = document.getElementById("stage") as HTMLElement;
 const root = document.getElementById("app") as HTMLElement;
 
+/** Browser build: the canvas [w] stage px wide (#app, `--s-canvas-w`, ui/stage.ts); 1920 = the stylesheet's own. */
+function setCanvasWidth(w: number): void {
+  setStageW(w);
+  root.style.width = w === BASE_STAGE_W ? "" : `${w}px`;
+  if (w === BASE_STAGE_W) document.documentElement.style.removeProperty("--s-canvas-w");
+  else document.documentElement.style.setProperty("--s-canvas-w", `${w}px`);
+}
+
 /** The design is one 1920×1080 canvas (as the Android app's 960×540 DesignCanvas), scaled to fit. */
 function fit(): void {
-  if (BROWSER_BUILD && mobileFit(stage, root)) return; // phones / tablets: a responsive layout, no scaling
-  const s = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+  if (BROWSER_BUILD && mobileFit(stage, root)) { setCanvasWidth(BASE_STAGE_W); return; } // phones / tablets: a responsive layout, no scaling
+  // browser: a window wider than 16:9 widens the canvas (ui/stage.ts); the TVs: always 1920
+  const w = BROWSER_BUILD ? stageWidthFor(window.innerWidth, window.innerHeight) : BASE_STAGE_W;
+  if (BROWSER_BUILD) setCanvasWidth(w);
+  const s = Math.min(window.innerWidth / w, window.innerHeight / 1080);
   root.style.transform = `scale(${s})`;
   if (BROWSER_BUILD) stage.style.setProperty("--lp-s", String(s)); // desktop Back button (styles/browser.css)
-  stage.style.width = `${1920 * s}px`;
+  stage.style.width = `${w * s}px`;
   stage.style.height = `${1080 * s}px`;
 }
 fit();

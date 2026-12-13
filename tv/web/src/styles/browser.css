@@ -101,9 +101,9 @@ html:not(.m) .sfull .srecent-row.focused { background: rgba(255, 255, 255, .95);
 html:not(.m) .sfull .srecent-row span { margin-left: 12px; font-size: 24px; }
 
 /* results: the whole width under the field, faded at the top and bottom only */
-html:not(.m) .sfull .sresults { left: 0; top: 228px; width: 1920px; height: 852px;
+html:not(.m) .sfull .sresults { left: 0; top: 228px; width: var(--s-canvas-w); height: 852px;
   -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0, #000 28px, #000 772px, rgba(0, 0, 0, .3) 852px); }
-html:not(.m) .sfull .sres-inner, html:not(.m) .sfull .row.srow, html:not(.m) .sfull .sskel { width: 1920px; }
+html:not(.m) .sfull .sres-inner, html:not(.m) .sfull .row.srow, html:not(.m) .sfull .sskel { width: var(--s-canvas-w); }
 html:not(.m) .sfull.srecent-on:not(.m-hasq) .shint { top: 128px; } /* under the recent chips */
 
 /* Mouse (ui/pointer.ts web rules): hover only highlights — `.hover` is drawn as `.focused` (each

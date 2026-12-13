@@ -9,9 +9,9 @@ html.lite .sk::after { display: none; }
 @keyframes sk-sweep { to { transform: translate3d(100%, 0, 0); } }
 
 /* rows: heading bar at the row top, cards where the row's track would be */
-.home-skel { position: absolute; left: 0; top: 0; width: 1920px; transition: opacity .26s linear; }
+.home-skel { position: absolute; left: 0; top: 0; width: var(--s-canvas-w); transition: opacity .26s linear; }
 .home-skel.out { opacity: 0; }
-.sk-row { position: absolute; left: 0; width: 1920px; }
+.sk-row { position: absolute; left: 0; width: var(--s-canvas-w); }
 .sk-head { position: absolute; left: var(--s-edge-x); top: 8px; height: 18px; border-radius: 9px; }
 .sk-card { position: absolute; top: 0; }
 .sk-track { position: absolute; left: var(--s-edge-x); }

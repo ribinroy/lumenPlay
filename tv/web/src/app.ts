@@ -1,4 +1,5 @@
 /** App shell: shared context + a screen stack (Back pops; Back on the root exits the app). */
+import { stageW } from "./ui/stage";
 import { invalidateServerMarks, setServerMarksSource } from "./serverMarks";
 import { checkServer } from "./serverHealth";
 import { isOffline, isServerOffline, offlineKinds, onOfflineChange, PROBE_EVERY_MS, PROBE_TIMEOUT_MS, retain } from "./serverOffline";
@@ -210,13 +211,13 @@ export class App {
 
   /**
    * Wheel / trackpad scroll in the browser build (ui/pointer.ts): [dx] / [dy] in screen pixels,
-   * handed to the top screen in stage pixels (the 1920×1080 stage is scaled to the window).
+   * handed to the top screen in stage pixels (the 1920×1080 stage — wider in a wide browser window, ui/stage.ts — is scaled to the window).
    */
   wheel(dx: number, dy: number, target: Element | null): boolean {
     const s = this.top;
     if (!s || !s.wheel) return false;
     const w = this.root.getBoundingClientRect().width;
-    const k = w > 0 ? 1920 / w : 1;
+    const k = w > 0 ? stageW() / w : 1;
     return s.wheel(dx * k, dy * k, target && s.el.contains(target) ? target : null);
   }
 

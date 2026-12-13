@@ -5,6 +5,7 @@
  * rail of the collection's titles, in release order and merged across servers (every server's
  * version of the collection is asked; GETs only). OK opens a title's Details; Play plays it.
  */
+import { stageW } from "../ui/stage";
 import { serverMarks } from "../serverMarks";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
@@ -86,7 +87,7 @@ export function collectionScreen(app: App, collection: MediaItem, scale = 1): Sc
     const dx = index < 0 ? 0 : Math.sign(i - index);
     index = i;
     // the focused card rests at the left edge; at the end of the rail the highlight drifts right
-    const x = Math.max(0, Math.min(i * (cardW + GAP), content() - 1920));
+    const x = Math.max(0, Math.min(i * (cardW + GAP), content() - stageW()));
     // browser (mouse / trackpad): a hover or click never slides the rail (the card would move
     // out from under the pointer); the wheel scrolls it
     if (x !== scrollX && !(fromPointer && webPointer())) { scrollX = x; track.style.transform = `translate3d(${-x}px, 0, 0)`; }
@@ -125,7 +126,7 @@ export function collectionScreen(app: App, collection: MediaItem, scale = 1): Sc
     // browser, wheel / trackpad: the rail scrolls (a plain wheel too: the page has one row)
     wheel(dx: number, dy: number) {
       if (BROWSER_BUILD && isMobile()) return false;
-      const x = scrolledBy(scrollX, horizontal(dx, dy) ? dx : dy, content() - 1920);
+      const x = scrolledBy(scrollX, horizontal(dx, dy) ? dx : dy, content() - stageW());
       if (x !== scrollX) { scrollX = x; wheelMove(track, `translate3d(${-x}px, 0, 0)`); }
       return true;
     },

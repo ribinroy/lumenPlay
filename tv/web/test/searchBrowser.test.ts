@@ -44,7 +44,7 @@ describe("Search, browser build: full-width field", () => {
     // full width: the stage's gutters on both sides, the results across the whole stage
     const css = readFileSync(join(__dirname, "../src/styles/browser.css"), "utf8");
     expect(css).toMatch(/\.sfull \.squery \{ left: var\(--s-edge-x\); right: var\(--s-edge-x\); width: auto;/);
-    expect(css).toMatch(/\.sfull \.sresults \{ left: 0; top: 228px; width: 1920px;/);
+    expect(css).toMatch(/\.sfull \.sresults \{ left: 0; top: 228px; width: var\(--s-canvas-w\);/);
   });
 
   it("typing updates the results live; Enter / Down go into them, Back / Up return to the field, Esc clears then leaves", async () => {
