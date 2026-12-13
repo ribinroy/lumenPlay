@@ -1,8 +1,9 @@
 /**
  * Browser build: Details' icon-only Trailer button (after Play from start / Play, before ♡)
  * opens the title's YouTube trailers when its server has no local one (a local one still wins),
- * and the trailer view's shelf switches between them (src/screens/youtubeTrailer.ts). Fetch
- * fakes and the demo library only — never a real server.
+ * and the trailer view (src/screens/youtubeTrailer.ts) drives YouTube's IFrame Player API from
+ * our own controls. A fake `window.YT` stands in for the API (no network); fetch fakes and the
+ * demo library only — never a real server.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../src/buildTarget", () => ({ BROWSER_BUILD: true, BROWSER_OR_TEST: true, BUILT_IN_OPENSUBTITLES_KEY: "" }));
@@ -10,10 +11,39 @@ import { App } from "../src/app";
 import { demoLibrary } from "../src/demo";
 import type { MediaItem } from "../src/model";
 import { detailsScreen } from "../src/screens/details";
-import { SHELF_IDLE_MS, youtubeTrailerScreen } from "../src/screens/youtubeTrailer";
+import { SEEK_S, SHELF_IDLE_MS, youtubeTrailerScreen } from "../src/screens/youtubeTrailer";
 import { focusableAt } from "../src/ui/pointer";
+import { IFRAME_API_URL, loadYouTubeApi, resetYouTubeApi, YT_STATE, type YTPlayerOptions } from "../src/youtubeApi";
 
-const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+/** The fake IFrame API player: records calls, swaps its element for an iframe as the real one does. */
+class FakePlayer {
+  static all: FakePlayer[] = [];
+  calls: Array<[string, ...unknown[]]> = [];
+  iframe = document.createElement("iframe");
+  t = 30; d = 120; muted = false;
+  constructor(el: HTMLElement | string, readonly opts: YTPlayerOptions) {
+    FakePlayer.all.push(this);
+    if (typeof el !== "string" && el.parentNode) el.parentNode.replaceChild(this.iframe, el);
+    queueMicrotask(() => opts.events?.onReady?.({ target: this as never }));
+  }
+  playVideo() { this.calls.push(["playVideo"]); }
+  pauseVideo() { this.calls.push(["pauseVideo"]); }
+  seekTo(s: number, a: boolean) { this.calls.push(["seekTo", s, a]); this.t = s; }
+  loadVideoById(id: string) { this.calls.push(["loadVideoById", id]); }
+  getCurrentTime() { return this.t; }
+  getDuration() { return this.d; }
+  getVideoLoadedFraction() { return 0.5; }
+  getPlayerState() { return -1; }
+  mute() { this.muted = true; } unMute() { this.muted = false; } isMuted() { return this.muted; }
+  getIframe() { return this.iframe; }
+  destroy() { this.calls.push(["destroy"]); }
+  state(s: number) { this.opts.events?.onStateChange?.({ data: s, target: this as never }); }
+  error(code: number) { this.opts.events?.onError?.({ data: code, target: this as never }); }
+  names() { return this.calls.map((c) => c[0]); }
+}
+const last = () => FakePlayer.all[FakePlayer.all.length - 1];
 
 function mount(search = "?demo"): { app: App; root: HTMLElement } {
   const root = document.createElement("div");
@@ -34,11 +64,37 @@ const roles = (root: HTMLElement): string[] =>
 
 const kite = (): MediaItem => demoLibrary("jellyfin").movies.filter((m) => m.title === "Kite Season")[0];
 
-beforeEach(() => { try { window.localStorage.clear(); } catch { /* none */ } });
-afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); document.body.innerHTML = ""; });
+type YTWin = Window & { YT?: unknown; onYouTubeIframeAPIReady?: () => void };
+beforeEach(() => {
+  try { window.localStorage.clear(); } catch { /* none */ }
+  FakePlayer.all = [];
+  resetYouTubeApi();
+  (window as YTWin).YT = { Player: FakePlayer };
+});
+afterEach(() => {
+  vi.unstubAllGlobals(); vi.useRealTimers(); vi.restoreAllMocks();
+  document.body.innerHTML = "";
+  delete (window as YTWin).YT; delete (window as YTWin).onYouTubeIframeAPIReady;
+  document.head.querySelectorAll("script").forEach((s) => s.remove());
+});
+
+describe("the IFrame API loader", () => {
+  it("adds YouTube's script once, however often it is asked; resolves when the API says ready", async () => {
+    delete (window as YTWin).YT;
+    const a = loadYouTubeApi(), b = loadYouTubeApi();
+    const scripts = document.head.querySelectorAll(`script[src="${IFRAME_API_URL}"]`);
+    expect(scripts).toHaveLength(1);
+    (window as YTWin).YT = { Player: FakePlayer };
+    (window as YTWin).onYouTubeIframeAPIReady!();
+    expect(await a).toBe((window as YTWin).YT);
+    expect(await b).toBe((window as YTWin).YT);
+    await loadYouTubeApi(); // loaded: nothing more is added
+    expect(document.head.querySelectorAll(`script[src="${IFRAME_API_URL}"]`)).toHaveLength(1);
+  });
+});
 
 describe("Details: Trailer button (YouTube fallback)", () => {
-  it("a YouTube-only title: icon-only Trailer right after Play, before ♡; it opens the best trailer", () => {
+  it("a YouTube-only title: icon-only Trailer right after Play, before ♡; it opens the best trailer", async () => {
     const { app, root } = mount();
     app.push(detailsScreen(app, kite()));
     expect(roles(root).slice(0, 2)).toEqual(["play", "trailer"]);
@@ -48,15 +104,18 @@ describe("Details: Trailer button (YouTube fallback)", () => {
     const fav = roles(root).indexOf("favorite");
     if (fav >= 0) expect(fav).toBeGreaterThan(roles(root).indexOf("trailer"));
     press(app, b);
-    const frame = root.querySelector(".yt-screen iframe") as HTMLIFrameElement;
-    expect(frame).not.toBeNull();
+    await flush();
     // demo list: promo, teaser, "Official Trailer" (LumenDemo03), final, featurette → the official one
-    expect(frame.getAttribute("src")).toBe("https://www.youtube-nocookie.com/embed/LumenDemo03?autoplay=1&rel=0&modestbranding=1&playsinline=1");
-    expect(frame.getAttribute("allow")).toBe("autoplay; encrypted-media; fullscreen; picture-in-picture");
-    expect(frame.hasAttribute("allowfullscreen")).toBe(true);
+    const p = last();
+    expect(p.opts.videoId).toBe("LumenDemo03");
+    expect(p.opts.host).toBe("https://www.youtube-nocookie.com");
+    expect(p.opts.playerVars).toMatchObject({ controls: 0, disablekb: 1, rel: 0, iv_load_policy: 3, playsinline: 1, fs: 0, autoplay: 1, enablejsapi: 1, origin: location.origin });
+    expect(root.querySelector(".yt-video iframe")).toBe(p.iframe); // the player's own iframe, in the video box
+    expect(p.iframe.getAttribute("tabindex")).toBe("-1");
     expect(app.top!.playsVideo).toBe(true); // no theme music over it
     app.dispatch("back", false); // Back closes it
     expect(root.querySelector(".yt-screen")).toBeNull();
+    expect(p.names()).toContain("destroy");
     expect(root.querySelector(".details-screen")).not.toBeNull();
   });
 
@@ -91,11 +150,12 @@ describe("Details: Trailer button (YouTube fallback)", () => {
       app.store.save(cfg);
       app.push(detailsScreen(app, movie));
       expect(roles(root)).not.toContain("trailer"); // known once the details load
-      await tick(20);
+      await new Promise((r) => setTimeout(r, 20));
       const b = root.querySelector('[data-role="trailer"]') as HTMLElement;
       expect(b).not.toBeNull();
       press(app, b);
-      expect((root.querySelector(".yt-screen iframe") as HTMLElement).getAttribute("src")).toContain("/embed/final000001?");
+      await flush();
+      expect(last().opts.videoId).toBe("final000001");
     });
 
     it("a local trailer wins: our player, not YouTube", async () => {
@@ -103,32 +163,108 @@ describe("Details: Trailer button (YouTube fallback)", () => {
       const { app, root } = mount("");
       app.store.save(cfg);
       app.push(detailsScreen(app, movie));
-      await tick(20);
+      await new Promise((r) => setTimeout(r, 20));
       const b = root.querySelector('[data-role="trailer"]') as HTMLElement;
       expect(b).not.toBeNull();
       press(app, b);
       expect(root.querySelector(".yt-screen")).toBeNull();
+      expect(FakePlayer.all).toHaveLength(0);
       expect(app.top!.el.classList.contains("player")).toBe(true);
       app.pop();
     });
   });
 });
 
-describe("the trailer view's shelf", () => {
+describe("the trailer view", () => {
   const list = [
     { id: "aaaaaaaaaa1", name: "Final Trailer" },
     { id: "aaaaaaaaaa2", name: "Tickets on sale now!" },
     { id: "aaaaaaaaaa3", name: "Teaser Trailer" },
   ];
-  const src = (root: HTMLElement) => (root.querySelector(".yt-screen iframe") as HTMLElement).getAttribute("src") ?? "";
   const playingName = (root: HTMLElement) => root.querySelector(".yt-playing")?.closest(".pcard")?.querySelector(".pc-text b")?.textContent;
+  async function open(items = list) {
+    const m = mount();
+    m.app.push(youtubeTrailerScreen(m.app, kite(), items));
+    await flush();
+    return { ...m, p: last(), el: m.root.querySelector(".yt-screen") as HTMLElement };
+  }
 
-  it("Down opens it on the playing one; → / OK switch the video; Back closes the shelf, then the view", () => {
-    const { app, root } = mount();
-    app.push(youtubeTrailerScreen(app, kite(), list));
-    const el = root.querySelector(".yt-screen") as HTMLElement;
+  it("nothing of ours inside the video box but YouTube's player", async () => {
+    const { root, p } = await open();
+    const box = root.querySelector(".yt-video") as HTMLElement;
+    expect(box.contains(p.iframe)).toBe(true);
+    expect(box.querySelector(".yt-panel, .ytshelf, .yc-buf, .yt-head")).toBeNull();
+    expect(p.iframe.style.pointerEvents).toBe(""); // its clicks / links stay YouTube's
+  });
+
+  it("controls: OK = play / pause, ↑ to the scrubber, ←/→ seek ±10 s; the row's −10 / +10", async () => {
+    const { app, p } = await open();
+    app.dispatch("ok", false); // focus starts on play / pause; not playing yet → play
+    expect(p.names()).toEqual(["playVideo"]);
+    p.state(YT_STATE.PLAYING);
+    app.dispatch("ok", false);
+    expect(p.names()).toEqual(["playVideo", "pauseVideo"]);
+    app.dispatch("up", false); // the scrubber
+    app.dispatch("right", false);
+    expect(p.calls[2]).toEqual(["seekTo", 30 + SEEK_S, true]);
+    app.dispatch("left", false);
+    expect(p.calls[3]).toEqual(["seekTo", 30, true]);
+    app.dispatch("down", false); // back on the row (play / pause)
+    app.dispatch("left", false); // −10
+    app.dispatch("ok", false);
+    expect(p.calls[4]).toEqual(["seekTo", 30 - SEEK_S, true]);
+    app.dispatch("playpause", false); // the keyboard's Space / K, anywhere
+    expect(p.names()[5]).toBe("pauseVideo");
+  });
+
+  it("a click on a control", async () => {
+    const { app, root, p } = await open();
+    app.click(root.querySelector('.yt-panel [data-yc="ff"]') as HTMLElement);
+    expect(p.calls[0]).toEqual(["seekTo", 30 + SEEK_S, true]);
+  });
+
+  it("a trailer that ends plays the next one; the last one doesn't loop", async () => {
+    const { root, p } = await open();
+    p.state(YT_STATE.ENDED);
+    expect(p.calls).toContainEqual(["loadVideoById", "aaaaaaaaaa2"]);
+    expect(playingName(root)).toBe("Tickets on sale now!");
+    p.state(YT_STATE.ENDED);
+    p.state(YT_STATE.ENDED);
+    expect(p.calls.filter((c) => c[0] === "loadVideoById")).toHaveLength(2);
+  });
+
+  it("an error: our card in place of the player, Watch on YouTube opens it, the shelf offers the others", async () => {
+    const opened: unknown[][] = [];
+    vi.spyOn(window, "open").mockImplementation((...a: unknown[]) => { opened.push(a); return null; });
+    const { app, root, el, p } = await open();
+    p.error(150);
+    expect(el.classList.contains("yt-failed")).toBe(true);
+    expect(root.querySelector(".yt-fail")!.textContent).toContain("Can't play this");
+    expect(root.querySelector(".yt-fail .pe-text")!.textContent).toContain("outside YouTube");
+    app.click(root.querySelector('.yt-fail [data-yc="yt"]') as HTMLElement);
+    expect(opened[0][0]).toBe("https://www.youtube.com/watch?v=aaaaaaaaaa1");
+    expect(opened[0][1]).toBe("_blank");
+    app.click(root.querySelector('.yt-fail [data-yc="shelf"]') as HTMLElement);
+    expect(el.classList.contains("shelf-on")).toBe(true);
+    app.dispatch("right", false);
+    app.dispatch("ok", false);
+    expect(p.calls).toContainEqual(["loadVideoById", "aaaaaaaaaa2"]);
+    expect(el.classList.contains("yt-failed")).toBe(false);
+  });
+
+  it("the API can't load: the card, and the YouTube link still works", async () => {
+    delete (window as YTWin).YT;
+    const { el, root } = await open();
+    const s = document.head.querySelector(`script[src="${IFRAME_API_URL}"]`) as HTMLScriptElement;
+    s.onerror!(new Event("error"));
+    await flush();
+    expect(el.classList.contains("yt-failed")).toBe(true);
+    expect(root.querySelector(".yt-fail .pe-text")!.textContent).toContain("Couldn't reach YouTube");
+  });
+
+  it("shelf: ↓ from the row opens it (the video makes room); ←/→ / OK switch; Back closes it, then the view", async () => {
+    const { app, root, el, p } = await open();
     expect(root.querySelectorAll(".ytshelf .pcard")).toHaveLength(3);
-    expect(src(root)).toContain("/embed/aaaaaaaaaa1?");
     expect(playingName(root)).toBe("Final Trailer");
     expect(el.classList.contains("shelf-on")).toBe(false);
     app.dispatch("down", false);
@@ -136,9 +272,8 @@ describe("the trailer view's shelf", () => {
     expect(root.querySelector(".ytshelf .pcard.focused .pc-text b")?.textContent).toBe("Final Trailer");
     app.dispatch("right", false);
     app.dispatch("right", false);
-    expect(root.querySelector(".ytshelf .pcard.focused .pc-text b")?.textContent).toBe("Teaser Trailer");
     app.dispatch("ok", false);
-    expect(src(root)).toContain("/embed/aaaaaaaaaa3?");
+    expect(p.calls).toContainEqual(["loadVideoById", "aaaaaaaaaa3"]);
     expect(playingName(root)).toBe("Teaser Trailer");
     expect(el.classList.contains("shelf-on")).toBe(false); // picking closes it
     app.dispatch("down", false);
@@ -149,22 +284,31 @@ describe("the trailer view's shelf", () => {
     expect(root.querySelector(".yt-screen")).toBeNull();
   });
 
-  it("clicks: the hint opens it, a card plays that trailer", () => {
-    const { app, root } = mount();
-    app.push(youtubeTrailerScreen(app, kite(), list));
-    app.click(root.querySelector(".yt-hint") as HTMLElement);
-    expect(root.querySelector(".yt-screen")!.classList.contains("shelf-on")).toBe(true);
-    app.click(root.querySelectorAll(".ytshelf .yt-cell")[1].querySelector(".pc-text") as HTMLElement);
-    expect(src(root)).toContain("/embed/aaaaaaaaaa2?");
-    expect(root.querySelector(".yt-screen")!.classList.contains("shelf-on")).toBe(false);
+  it("the video box shrinks for the open shelf and never ends up under it", async () => {
+    const { app, root } = await open();
+    const box = root.querySelector(".yt-video") as HTMLElement;
+    const shelf = root.querySelector(".ytshelf") as HTMLElement;
+    const px = (e: HTMLElement, k: "top" | "height" | "width") => parseFloat(e.style[k]);
+    const closedH = px(box, "height");
+    app.dispatch("down", false);
+    expect(px(box, "height")).toBeLessThan(closedH);
+    expect(px(box, "width") / px(box, "height")).toBeCloseTo(16 / 9, 1);
+    expect(px(box, "top") + px(box, "height")).toBeLessThanOrEqual(px(shelf, "top"));
   });
 
-  it("hides by itself after a while without input", () => {
+  it("clicks: the hint opens the shelf, a card plays that trailer", async () => {
+    const { app, root, el, p } = await open();
+    app.click(root.querySelector(".yt-hint") as HTMLElement);
+    expect(el.classList.contains("shelf-on")).toBe(true);
+    app.click(root.querySelectorAll(".ytshelf .yt-cell")[1].querySelector(".pc-text") as HTMLElement);
+    expect(p.calls).toContainEqual(["loadVideoById", "aaaaaaaaaa2"]);
+    expect(el.classList.contains("shelf-on")).toBe(false);
+  });
+
+  it("the shelf closes by itself after a while without input", async () => {
+    const { app, el } = await open();
     vi.useFakeTimers();
-    const { app, root } = mount();
-    app.push(youtubeTrailerScreen(app, kite(), list));
     app.dispatch("down", false);
-    const el = root.querySelector(".yt-screen") as HTMLElement;
     vi.advanceTimersByTime(SHELF_IDLE_MS - 100);
     app.dispatch("right", false); // input: the timer starts over
     vi.advanceTimersByTime(SHELF_IDLE_MS - 100);
@@ -173,21 +317,19 @@ describe("the trailer view's shelf", () => {
     expect(el.classList.contains("shelf-on")).toBe(false);
   });
 
-  it("one trailer: no shelf, no hint; Down does nothing", () => {
-    const { app, root } = mount();
-    app.push(youtubeTrailerScreen(app, kite(), list.slice(0, 1)));
+  it("one trailer: no shelf, no hint; ↓ does nothing", async () => {
+    const { app, root, el } = await open(list.slice(0, 1));
     expect(root.querySelector(".ytshelf")).toBeNull();
     expect(root.querySelector(".yt-hint")).toBeNull();
     app.dispatch("down", false);
-    expect(root.querySelector(".yt-screen")!.classList.contains("shelf-on")).toBe(false);
+    expect(el.classList.contains("shelf-on")).toBe(false);
   });
 
-  it("leaving stops the video (the iframe is blanked)", () => {
-    const { app, root } = mount();
-    app.push(youtubeTrailerScreen(app, kite(), list));
-    const frame = root.querySelector(".yt-screen iframe") as HTMLElement;
-    app.pageBack(); // the browser's Back / the ‹ Back pill: leaves even with the shelf open
-    expect(frame.getAttribute("src")).toBe("about:blank");
+  it("leaving (the browser's Back / the ‹ Back pill) destroys the player, even with the shelf open", async () => {
+    const { app, root, p } = await open();
+    app.dispatch("down", false);
+    app.pageBack();
+    expect(p.names()).toContain("destroy");
     expect(root.querySelector(".yt-screen")).toBeNull();
   });
 });

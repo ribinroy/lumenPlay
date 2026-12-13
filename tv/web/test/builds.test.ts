@@ -39,7 +39,8 @@ describe("builds", () => {
     expect(b.read("style.css")).toContain(".eg-grid"); // the player's episode grid (playerEpisodeGrid.ts)
     // Details' YouTube trailer view (screens/youtubeTrailer.ts, styles/youtube-trailer.css)
     const all = js.map((f) => b.read(f)).join("\n");
-    expect(all).toContain("youtube-nocookie.com/embed/");
+    expect(all).toContain("youtube.com/iframe_api"); // the IFrame Player API, loaded lazily
+    expect(all).toContain("youtube-nocookie.com");
     expect(all).toContain("RemoteTrailers");
     expect(b.read("style.css")).toContain(".ytshelf");
   }, 60_000);
@@ -58,7 +59,7 @@ describe("builds", () => {
     expect(b.read("style.css")).not.toContain("egrid");
     expect(b.read("style.css")).toContain(".es-track");
     // no YouTube trailers on the TVs (embeds fail in packaged apps): none of its code or CSS
-    for (const s of ["youtube", "RemoteTrailers", "ytimg", "yt-screen", "ytshelf"]) expect(b.read("app.js").toLowerCase()).not.toContain(s.toLowerCase());
+    for (const s of ["youtube", "iframe_api", "RemoteTrailers", "ytimg", "yt-screen", "ytshelf", "yt-panel"]) expect(b.read("app.js").toLowerCase()).not.toContain(s.toLowerCase());
     expect(b.read("style.css")).not.toContain("ytshelf");
   }, 60_000);
 });
