@@ -217,6 +217,9 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     },
     fsChanged(on) { if (!destroyed) view.paintFullscreen(on); },
   }) : null;
+  // browser: a resize across the mobile threshold re-arranges the controls (mobile/index.ts flips html.m first)
+  const onResize = () => { if (!destroyed) view.syncLayout(); };
+  if (BROWSER_BUILD) window.addEventListener("resize", onResize);
   // a browser that can't put the page in fullscreen: no Fullscreen button
   if (BROWSER_BUILD && view.fsBtn && !(mp && mp.pageFullscreen)) view.fsBtn.style.display = "none";
   if (BROWSER_BUILD) el.appendChild(h("style", { text: mobileCueCss(cueCss(prefs, ".player .video") + cueCss(prefs, ".player .sub-cues").replace("::cue", " .cue-line")) }));
@@ -312,7 +315,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     return BROWSER_BUILD && fsButton() ? r.concat("fs") : r;
   }
   /** The Fullscreen button is in the controls row (browser build, TV / desktop layout, a page that can go fullscreen). */
-  function fsButton(): boolean { return BROWSER_BUILD && !!view.fsBtn && !!mp && mp.pageFullscreen; }
+  function fsButton(): boolean { return BROWSER_BUILD && !!view.fsBtn && !!mp && mp.pageFullscreen && !isMobile(); }
 
   function paintChips(): void {
     const audioOn = hasAudio();
@@ -326,6 +329,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     subsChip.set(t ? t.label : "Off", keep || null);
     sleepChip.set(sleep === "off" ? "Sleep" : sleepLabel(), null);
     sleepChip.el.classList.toggle("accent", sleep !== "off");
+    if (BROWSER_BUILD) view.syncLayout(); // a resize across the mobile threshold
     view.paintTech(session.method, techVideo(), stats());
     if (BROWSER_BUILD && mp) view.paintFullscreen(mp.fullscreen());
   }
@@ -960,6 +964,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       session.destroy();
       document.documentElement.classList.remove("video-plane");
       if (BROWSER_BUILD && mp) mp.destroy();
+      if (BROWSER_BUILD) window.removeEventListener("resize", onResize);
     },
   };
   if (BROWSER_OR_TEST) { screen.route = playRoute(item) ?? undefined; screen.tabName = itemTabName(item); }

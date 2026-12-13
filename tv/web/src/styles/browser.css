@@ -101,7 +101,7 @@ html:not(.m) .sfull .srecent-row.focused { background: rgba(255, 255, 255, .95);
 html:not(.m) .sfull .srecent-row span { margin-left: 12px; font-size: 24px; }
 
 /* results: the whole width under the field, faded at the top and bottom only */
-html:not(.m) .sfull .sresults { left: 0; top: 228px; width: var(--s-canvas-w); height: 852px;
+html:not(.m) .sfull .sresults { left: 0; top: 228px; width: var(--s-canvas-w); height: calc(var(--s-canvas-h) - 228px);
   -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0, #000 28px, #000 772px, rgba(0, 0, 0, .3) 852px); }
 html:not(.m) .sfull .sres-inner, html:not(.m) .sfull .row.srow, html:not(.m) .sfull .sskel { width: var(--s-canvas-w); }
 html:not(.m) .sfull.srecent-on:not(.m-hasq) .shint { top: 128px; } /* under the recent chips */
@@ -143,3 +143,10 @@ html.m .row-arrow { display: none; }
 .pchip.pc-icon .pc-fs-out, .pchip.pc-icon.fs-on .pc-fs-in { display: none; }
 .pchip.pc-icon.fs-on .pc-fs-out { display: block; }
 html.m .pchip.pc-icon { display: none; }
+
+/* The top nav's fullscreen icon (ui/chrome.ts, src/pageFullscreen.ts): the whole app without the
+   browser's bars. Desktop / TV-browser layout only, where the page can go fullscreen. */
+.nav-pill[data-tab="fullscreen"] { display: none; }
+html.fs-able:not(.m) .nav-pill[data-tab="fullscreen"] { display: flex; }
+.nav-icon .nfs-out, html.fs-page .nav-icon .nfs-in { display: none; }
+html.fs-page .nav-icon .nfs-out { display: inline; }

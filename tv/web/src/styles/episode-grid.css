@@ -8,7 +8,7 @@
  */
 .player.eg.shelf-on.osd-on .osd-bottom { transform: translateY(-520px); }
 .player.eg.shelf-on .osd-bottom { transition: transform .3s var(--ease-out); }
-.egrid { position: absolute; left: calc((var(--s-canvas-w) - 1824px) / 2); top: 540px; width: 1824px; height: 540px; opacity: 0; pointer-events: none; transform: translateY(540px);
+.egrid { position: absolute; left: calc((var(--s-canvas-w) - 1824px) / 2); top: calc(540px + var(--s-dy)); width: 1824px; height: 540px; opacity: 0; pointer-events: none; transform: translateY(540px);
   transition: transform .3s var(--ease-out), opacity .2s linear; --eg-cols: 5; }
 .player.shelf-on .egrid { opacity: 1; transform: none; }
 .pointer-on .player.shelf-on.osd-on .egrid, .player.shelf-on.osd-on .egrid { pointer-events: auto; }

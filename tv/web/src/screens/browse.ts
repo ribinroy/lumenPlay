@@ -10,6 +10,7 @@
  * every participating server's favorites merged, the Sort chip only (sorted here, default A–Z),
  * following the book as titles are added / removed.
  */
+import { stageW } from "../ui/stage";
 import { prefetchLogos } from "../ui/titleLogo";
 import { serverMarks } from "../serverMarks";
 import { PlexApi } from "../api/plex";
@@ -228,7 +229,7 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
   function fullyVisible(f: HTMLElement): boolean {
     const box = grid.getBoundingClientRect();
     const b = f.getBoundingClientRect();
-    const s = box.height / 668 || 1; // the stage is scaled to the screen
+    const s = box.width / stageW() || 1; // the stage is scaled to the screen
     return b.top >= box.top + 32 * s && b.bottom <= box.bottom - 40 * s;
   }
 

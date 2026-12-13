@@ -5,7 +5,7 @@
  * "⋯ More": Identify…, Refresh metadata, Unmatch on every server that has it), the version picker when the title is on several servers, the
  * episodes row of a show, and cast & crew. Play opens the player with the chosen version.
  */
-import { stageW } from "../ui/stage";
+import { stageW, stageH } from "../ui/stage";
 import { serverMarks } from "../serverMarks";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
@@ -122,7 +122,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     if (BROWSER_BUILD && isMobile()) return; // native scrolling; src/mobile reveals keyboard focus
     const top = f.offsetTop + offsetIn(f.offsetParent as HTMLElement | null);
     const bottom = top + f.offsetHeight;
-    const view = 1080 - 48;
+    const view = stageH() - 48;
     let y = scrollY;
     if (bottom - y > view) y = bottom - view;
     if (top - y < 152) y = Math.max(0, top - 152);
@@ -154,7 +154,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
       if (nx !== x) { track.setAttribute("data-x", String(nx)); wheelMove(track, `translate3d(${-nx}px, 0, 0)`); }
       return;
     }
-    const y = scrolledBy(scrollY, dy, column.offsetHeight - 1080);
+    const y = scrolledBy(scrollY, dy, column.offsetHeight - stageH());
     if (y === scrollY) return;
     scrollY = y;
     scrolled(y);

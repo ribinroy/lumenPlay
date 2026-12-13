@@ -58,12 +58,17 @@ export function playerOsd(item: MediaItem, seekBackS: number, seekFwdS: number) 
   const tech = h("div", { class: "osd-tech" });
   // browser build, TV / desktop layout: a Fullscreen button after Subtitles — a TV's browser
   // (Samsung, LG) has no F key, so the remote needs one in the controls row. Phones: mobile/player.ts.
-  const fsBtn = BROWSER_BUILD && !isMobile() ? fullscreenButton() : null;
+  // (built in every browser-build player: a window resized across the mobile threshold re-arranges)
+  const fsBtn = BROWSER_BUILD ? fullscreenButton() : null;
   // Settings → Playback info: under the title block (Android PlayerOsd), up to two lines
   const stats = h("div", { class: "osd-stats" });
   const subtitleLine = item.type === "episode"
     ? [item.season != null && item.episode != null ? `S${item.season} · E${item.episode}` : null, item.title].filter(Boolean).join(" · ")
     : [item.year, item.rating].filter(Boolean).join(" · ");
+  // TV: Sleep + tech | transport | Audio + Subtitles (Android PlayerOsd); the remote's
+  // Left / Right walk them in that order (player.ts ROW). Phones keep one chip row at the
+  // bottom (Android PhonePlayer) with the tech line on the right (tablets): [arrange].
+  const controls = h("div", { class: "osd-controls" });
   const osd = h("div", { class: "osd" },
     h("div", { class: "osd-grad-top" }), h("div", { class: "osd-grad-bottom" }),
     h("div", { class: "osd-title" },
@@ -77,18 +82,24 @@ export function playerOsd(item: MediaItem, seekBackS: number, seekFwdS: number) 
       scrub,
       preview.el,
       h("div", { class: "osd-times" }, tPos, tLeft),
-      // TV: Sleep + tech | transport | Audio + Subtitles (Android PlayerOsd); the remote's
-      // Left / Right walk them in that order (player.ts ROW). Phones keep one chip row at the
-      // bottom (Android PhonePlayer) with the tech line on the right (tablets).
-      BROWSER_BUILD && isMobile()
-        ? h("div", { class: "osd-controls" },
-          h("div", { class: "osd-chips" }, audioChip.el, subsChip.el, sleepChip.el),
-          h("div", { class: "osd-transport" }, back, playBtn, fwd),
-          h("div", { class: "osd-right" }, tech))
-        : h("div", { class: "osd-controls" },
-          h("div", { class: "osd-left" }, sleepChip.el, tech),
-          h("div", { class: "osd-transport" }, back, playBtn, fwd),
-          h("div", { class: "osd-chips osd-chips-r" }, audioChip.el, subsChip.el, fsBtn ? fsBtn.el : null))));
+      controls));
+  /** Lay the controls row out for the phone ([mobile]) or the TV / desktop layout. */
+  function arrange(mobile: boolean): void {
+    while (controls.firstChild) controls.removeChild(controls.firstChild);
+    if (mobile) {
+      controls.append(
+        h("div", { class: "osd-chips" }, audioChip.el, subsChip.el, sleepChip.el),
+        h("div", { class: "osd-transport" }, back, playBtn, fwd),
+        h("div", { class: "osd-right" }, tech));
+    } else {
+      controls.append(
+        h("div", { class: "osd-left" }, sleepChip.el, tech),
+        h("div", { class: "osd-transport" }, back, playBtn, fwd),
+        h("div", { class: "osd-chips osd-chips-r" }, audioChip.el, subsChip.el, ...(fsBtn ? [fsBtn.el] : [])));
+    }
+  }
+  let arrangedMobile = BROWSER_BUILD && isMobile();
+  arrange(arrangedMobile);
 
   let techFor: string | null = null;
 
@@ -96,6 +107,12 @@ export function playerOsd(item: MediaItem, seekBackS: number, seekFwdS: number) 
     osd, scrub, preview, notice, cues, audioChip, subsChip, sleepChip, back, playBtn, fwd,
     /** The Fullscreen button (browser build, TV / desktop layout; else null). */
     fsBtn: fsBtn ? fsBtn.el : null,
+    /** Browser build: the window crossed the mobile threshold (html.m flipped): re-arrange the controls. */
+    syncLayout(): void {
+      if (!BROWSER_BUILD) return;
+      const m = isMobile();
+      if (m !== arrangedMobile) { arrangedMobile = m; arrange(m); }
+    },
     /** The Fullscreen button's glyph: enter, or leave while the page is fullscreen. */
     paintFullscreen(on: boolean): void { if (fsBtn) fsBtn.set(on); },
 
