@@ -38,6 +38,7 @@ import androidx.media3.common.VideoSize
 import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.playback.SeekHold
+import com.ribin.lumenplay.core.playback.TapStreak
 import com.ribin.lumenplay.core.playback.SleepOption
 import com.ribin.lumenplay.core.playback.SleepTimer
 import com.ribin.lumenplay.core.playback.TrackPicker
@@ -414,6 +415,8 @@ class OsdState {
 
     /** Press vs hold of the seek keys (core [SeekHold]: key repeats only, never press timing). */
     val seekHold = SeekHold()
+    /** Rapid taps of a seek key seek further (core [TapStreak] / TapSeek). */
+    val tapStreak = TapStreak()
     /** Last seek-key release (the motor stops on it). */
     var lastSeekUpAt = 0L
     var commitJob: Job? = null

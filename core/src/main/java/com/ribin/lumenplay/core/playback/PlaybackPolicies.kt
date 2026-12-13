@@ -112,7 +112,8 @@ object UpNextPolicy {
  * step at a steady [HOLD_STEP_MS] cadence (about as fast as quick tapping, no acceleration);
  * only then the step doubles every [DOUBLING_MS] from 30 s, capped at a twelfth of the title
  * (≥ 5 min), so a 2 h film can still be crossed in seconds while presses and short holds stay
- * precise. Steps of 30 s and more are whole 10 s. Separate presses never ramp ([SeekHold]).
+ * precise. Steps of 30 s and more are whole 10 s. Separate presses never ramp ([SeekHold]);
+ * rapid taps have their own rule ([TapSeek]).
  * Pure (JVM-tested; shared cases in spec/cases/seek-ramp.json).
  */
 object SeekRamp {
@@ -196,4 +197,47 @@ class SeekHold {
         lastStepAt = now
         return SeekRamp.stepMs(baseMs, held, durationMs)
     }
+}
+
+/**
+ * Rapid tapping of a seek key seeks further the more you tap: presses 1–4 of a streak move the
+ * user's step (10 s by default), and every 4 further presses the step doubles (5–8 → 20 s,
+ * 9–12 → 40 s, 13–16 → 80 s, 17–20 → 160 s, …), capped at [CAP_MS] (never below the user's step). A streak is
+ * fresh presses ([SeekHold]: not key repeats) in the same direction, each within [GAP_MS] of the
+ * previous one; the other direction, a longer pause, a hold or any other key starts over.
+ * Held keys are untouched ([SeekRamp]). Pure (JVM-tested; shared cases in spec/cases/tap-seek.json;
+ * TypeScript twin in tv/web/src/policies.ts).
+ */
+object TapSeek {
+    /** The longest gap between two key-downs that still continues a streak. */
+    const val GAP_MS = 600L
+    /** The largest step a streak reaches (5 min). */
+    const val CAP_MS = 5 * 60_000L
+
+    /** The step of the [press]-th (1-based) press of a streak, for the user's [baseMs] step. */
+    fun stepMs(baseMs: Long, press: Int): Long {
+        val doublings = ((maxOf(press, 1) - 1) / 4).coerceAtMost(20) // (2^20 × any step is past the cap)
+        return minOf(baseMs shl doublings, maxOf(CAP_MS, baseMs))
+    }
+}
+
+/** Counts a rapid-tap streak of seek presses ([TapSeek]). */
+class TapStreak {
+    private var dir = 0
+    private var count = 0
+    private var lastAt = 0L
+
+    /** A fresh seek press in direction [dir] (−1 / +1) at [now]: its 1-based place in the streak. */
+    fun press(dir: Int, now: Long): Int {
+        count = if (dir == this.dir && count > 0 && now - lastAt in 0..TapSeek.GAP_MS) count + 1 else 1
+        this.dir = dir
+        lastAt = now
+        return count
+    }
+
+    /** How far the press moves: [TapSeek.stepMs] of its place in the streak. */
+    fun step(dir: Int, now: Long, baseMs: Long): Long = TapSeek.stepMs(baseMs, press(dir, now))
+
+    /** A hold or another key: the next press starts a new streak. */
+    fun reset() { dir = 0; count = 0 }
 }

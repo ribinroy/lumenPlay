@@ -150,6 +150,48 @@ export class SeekHold {
   }
 }
 
+// ── rapid-tap seek (core TapSeek / TapStreak; shared cases in spec/cases/tap-seek.json) ──────
+
+/** TapSeek.GAP_MS: the longest gap between two seek key-downs that still continues a streak. */
+export const TAP_GAP_MS = 600;
+/** TapSeek.CAP_MS: the largest step a streak reaches (5 min). */
+export const TAP_CAP_MS = 5 * 60_000;
+
+/**
+ * TapSeek.stepMs: the step of the [press]-th (1-based) press of a rapid-tap streak — presses 1–4
+ * the user's step, and every 4 further presses it doubles (5–8 twice it, 9–12 four times, …), capped at [TAP_CAP_MS]
+ * (never below the user's step).
+ */
+export function tapStepMs(baseMs: number, press: number): number {
+  const doublings = Math.min(20, Math.floor((Math.max(press, 1) - 1) / 4)); // (2^20 × any step is past the cap)
+  return Math.min(baseMs * Math.pow(2, doublings), Math.max(TAP_CAP_MS, baseMs));
+}
+
+/**
+ * core TapStreak: fresh seek presses in the same direction, each within [TAP_GAP_MS] of the
+ * previous one; the other direction, a longer pause, a hold or another key ([reset]) start over.
+ */
+export class TapStreak {
+  private dir = 0;
+  private count = 0;
+  private lastAt = 0;
+
+  /** A fresh seek press in direction [dir] (−1 / +1) at [now]: its 1-based place in the streak. */
+  press(dir: number, now: number): number {
+    const gap = now - this.lastAt;
+    this.count = dir === this.dir && this.count > 0 && gap >= 0 && gap <= TAP_GAP_MS ? this.count + 1 : 1;
+    this.dir = dir;
+    this.lastAt = now;
+    return this.count;
+  }
+
+  /** How far the press moves: [tapStepMs] of its place in the streak. */
+  step(dir: number, now: number, baseMs: number): number { return tapStepMs(baseMs, this.press(dir, now)); }
+
+  /** A hold or another key: the next press starts a new streak. */
+  reset(): void { this.dir = 0; this.count = 0; }
+}
+
 // ── quality caps (PlaybackDecider.capProblems) ───────────────────────────────────────────
 
 const mbps = (kbps: number): string => (kbps % 1000 === 0 ? `${kbps / 1000} Mbps` : `${(kbps / 1000).toFixed(1)} Mbps`);
