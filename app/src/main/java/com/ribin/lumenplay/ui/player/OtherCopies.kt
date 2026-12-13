@@ -29,7 +29,7 @@ class OtherCopies(private val graph: AppGraph) {
         val sources = graph.sources(graph.serverStore.read())
         val versions = withContext(Dispatchers.IO) { graph.homeRepository.versionsOf(cur, known, sources) }
         // never fall back to a copy on an offline server
-        return ServerFallback.pick(cur, ServerHealth.onlineVersions(versions, graph.serverHealth.offline.value), triedServers)
+        return ServerFallback.pick(cur, ServerHealth.onlineVersions(versions, graph.serverHealth.unavailable.value), triedServers)
     }
 
     /**
@@ -45,7 +45,7 @@ class OtherCopies(private val graph: AppGraph) {
         val servers = graph.serverStore.read()
         val sources = graph.sources(servers)
         val versions = runSuspendCatching { withContext(Dispatchers.IO) { graph.homeRepository.versionsOf(cur, known, sources) } }.getOrNull().orEmpty()
-            .let { ServerHealth.onlineVersions(it, graph.serverHealth.offline.value) }
+            .let { ServerHealth.onlineVersions(it, graph.serverHealth.unavailable.value) }
         for (v in versions) {
             if (v.server == s.server) continue
             val s2 = servers.sessions.firstOrNull { it.server == v.server } ?: continue

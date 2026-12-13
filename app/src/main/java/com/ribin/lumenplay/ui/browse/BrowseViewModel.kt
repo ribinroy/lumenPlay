@@ -146,7 +146,7 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         }
         viewModelScope.launch {
             // (an offline server's favorites leave the grid until it is back)
-            combine(graph.favorites.book, graph.favorites.loading, _state.map { it.sort }.distinctUntilChanged(), graph.serverHealth.offline) { b, loading, sort, off ->
+            combine(graph.favorites.book, graph.favorites.loading, _state.map { it.sort }.distinctUntilChanged(), graph.serverHealth.unavailable) { b, loading, sort, off ->
                 Triple(b, loading, sort) to off
             }.collect { (t, off) ->
                 val (b, loading, sort) = t

@@ -69,7 +69,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         // hidden, or one going offline / coming back gives new sources, drops the answers cached
         // from the old ones and searches the query again (never the old servers' titles).
         viewModelScope.launch {
-            combine(graph.serverStore.servers, graph.serverHealth.offline) { servers, offline -> servers to offline }
+            combine(graph.serverStore.servers, graph.serverHealth.unavailable) { servers, offline -> servers to offline }
                 .distinctUntilChanged()
                 .collect { (servers, _) ->
                     val changed = sources != null

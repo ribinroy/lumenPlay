@@ -127,7 +127,7 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
         known?.let { t ->
             val opened = t.versions.firstOrNull { "${it.server.kind}:${it.server.id}" == serverKey && it.id == itemId } ?: t.primary
             // (copies on an offline server aren't offered: as if it weren't connected)
-            val versions = listOf(opened) + ServerHealth.onlineVersions(t.versions.filter { v -> v.key != opened.key }, graph.serverHealth.offline.value)
+            val versions = listOf(opened) + ServerHealth.onlineVersions(t.versions.filter { v -> v.key != opened.key }, graph.serverHealth.unavailable.value)
             _state.update { it.copy(versions = versions, selected = defaultIndex(versions)) }
         }
         viewModelScope.launch { load() }
@@ -216,7 +216,7 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
         _state.update { it.copy(versions = listOf(primary) + it.versions.drop(1), writable = writable) }
 
         val all = graph.homeRepository.versionsOf(primary, merged, sources)
-            .let { v -> v.take(1) + ServerHealth.onlineVersions(v.drop(1), graph.serverHealth.offline.value) }
+            .let { v -> v.take(1) + ServerHealth.onlineVersions(v.drop(1), graph.serverHealth.unavailable.value) }
         // full metadata for the other versions too (resolution / size for the picker)
         val others = all.drop(1).map { v ->
             viewModelScope.async {
