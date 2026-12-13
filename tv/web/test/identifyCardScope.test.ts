@@ -1,6 +1,6 @@
 /**
  * Identify / Refresh / Unmatch from a card that knows only one copy (Continue Watching: the one
- * in progress) still goes to EVERY server that has the title (TODO item 8) — as Details does.
+ * in progress) still goes to EVERY server that has the title — as Details does.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/app";

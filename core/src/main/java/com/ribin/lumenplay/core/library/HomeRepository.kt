@@ -265,7 +265,7 @@ class HomeRepository(
      * Every server's copy of what Identify / Refresh / Unmatch on [title] acts on
      * ([MatchPlanner.targets]: the movie / show, an episode card's show) — a card only carries
      * the copies its row knew (Continue Watching: the one in progress), but the action goes to
-     * every server that has the title (TODO item 8). The first target is read in full when it
+     * every server that has the title. The first target is read in full when it
      * has no provider ids (row items / a show built from an episode often lack them), then
      * [versionsOf] adds the other servers' copies — the lookup Details uses for its versions.
      */

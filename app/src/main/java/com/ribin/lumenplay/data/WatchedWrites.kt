@@ -40,8 +40,8 @@ class WatchedWrites(private val graph: AppGraph) {
     }
 
     /**
-     * Write [played] for [item] on EVERY server that has the title (TODO item 8's rule, as
-     * Identify does): a card knows only the copies its row loaded, so the other servers'
+     * Write [played] for [item] on EVERY server that has the title (the same rule as
+     * Identify): a card knows only the copies its row loaded, so the other servers'
      * copies are looked up first ([com.ribin.lumenplay.core.library.HomeRepository.copiesOf]).
      * Each server that took it patches the screens; true = every server took it.
      */
