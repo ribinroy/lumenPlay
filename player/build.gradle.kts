@@ -24,7 +24,7 @@ android {
 dependencies {
     api(project(":core"))
 
-    // Media3 (1.4.x: see gradle/libs.versions.toml). HLS for server transcodes, OkHttp data source so media requests share
+    // Media3. HLS for server transcodes, OkHttp data source so media requests share
     // :core's client (cleartext guard, pool) with tokens in headers, and a MediaSession so
     // remotes / the system see the playback state. `api`: :app uses the player types.
     api(libs.media3.exoplayer)
@@ -34,7 +34,7 @@ dependencies {
     api(libs.media3.ui)
     implementation(libs.kotlinx.coroutines.android)
     constraints {
-        // Media3 1.4.1 brings Guava 33.0.0-android (GHSA-xxph-c9ww-hj94); same major, patched.
+        // Media3 1.11.1 brings Guava 33.3.1-android (GHSA-xxph-c9ww-hj94); same major, patched.
         api(libs.guava)
     }
 }

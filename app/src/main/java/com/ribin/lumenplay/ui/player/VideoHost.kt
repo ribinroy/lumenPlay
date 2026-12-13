@@ -95,6 +95,9 @@ private class VideoHostView(context: Context) : FrameLayout(context), Player.Lis
         resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
         setShutterBackgroundColor(Color.BLACK)
         setKeepContentOnPlayerReset(true)
+        // Media3 1.4 applied this by default; since 1.5 it is opt-in: on Android 14 a SurfaceView
+        // inside a Compose AndroidView can show stretched / cropped video after a resize (rotation).
+        setEnableComposeSurfaceSyncWorkaround(true)
         subtitleView?.visibility = GONE
         isFocusable = false
         descendantFocusability = FOCUS_BLOCK_DESCENDANTS
