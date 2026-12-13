@@ -12,7 +12,12 @@ import android.util.Log
 import com.ribin.lumenplay.BuildConfig
 import com.ribin.lumenplay.core.net.Http
 import com.ribin.lumenplay.core.net.limitedBody
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -127,6 +132,27 @@ object Updater {
         }
     }
 
+    /**
+     * Process-wide scope for the download + install: it must outlive the Settings row that
+     * started it (leaving Settings, or the LazyColumn recycling the row, would otherwise cancel
+     * it mid-download and leave [state] stuck at Downloading).
+     */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var work: Job? = null
+
+    /** Runs [primaryAction] in the updater's own scope (Settings rows call this). */
+    fun launchPrimaryAction(context: Context) = launchOnce { primaryAction(context.applicationContext) }
+
+    /** Runs [downloadAndInstall] in the updater's own scope. */
+    fun launchDownloadAndInstall(context: Context, release: Release) =
+        launchOnce { downloadAndInstall(context.applicationContext, release) }
+
+    @Synchronized
+    private fun launchOnce(block: suspend () -> Unit) {
+        if (work?.isActive == true) return
+        work = scope.launch { block() }
+    }
+
     /** Download + install [release]. Progress / outcome are reported through [state]. */
     suspend fun downloadAndInstall(context: Context, release: Release) {
         val app = context.applicationContext
@@ -137,58 +163,74 @@ object Updater {
             return
         }
         _state.value = State.Downloading(release, 0f)
-        val file = withContext(Dispatchers.IO) {
-            runCatching { download(app, release) }.onFailure { Log.w(TAG, "download failed", it) }.getOrNull()
-        }
-        if (file == null) {
-            _state.value = State.Failed("Download failed — check the connection", release)
-            return
-        }
-        verifyApk(app, file)?.let { problem ->
-            _state.value = State.Failed(problem, release)
-            return
-        }
-        _state.value = State.Installing
-        withContext(Dispatchers.IO) {
-            runCatching { installSession(app, file) }.onFailure {
-                Log.w(TAG, "install session failed", it)
-                _state.value = State.Failed("Couldn't start the installer", release)
+        var file: File? = null
+        try {
+            file = try {
+                download(app, release)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "download failed", e)
+                null
+            }
+            if (file == null) {
+                _state.value = State.Failed("Download failed — check the connection", release)
+                return
+            }
+            verifyApk(app, file)?.let { problem ->
+                file.delete()
+                _state.value = State.Failed(problem, release)
+                return
+            }
+            _state.value = State.Installing
+            withContext(Dispatchers.IO) {
+                runCatching { installSession(app, file) }.onSuccess {
+                    file.delete() // the session holds its own copy now
+                }.onFailure {
+                    Log.w(TAG, "install session failed", it)
+                    file.delete()
+                    _state.value = State.Failed("Couldn't start the installer", release)
+                }
+            }
+        } finally {
+            // cancelled (or an unexpected throw) mid-way: never leave the row busy forever
+            if (_state.value is State.Downloading) {
+                file?.delete()
+                _state.value = State.Available(release)
             }
         }
     }
 
-    private fun download(context: Context, release: Release): File {
-        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+    private fun updatesDir(context: Context) = File(context.cacheDir, "updates")
+
+    private suspend fun download(context: Context, release: Release): File {
+        val dir = updatesDir(context).apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() } // only ever keep one APK around
         val out = File(dir, "lumenplay-update.apk")
         val req = Request.Builder().url(release.apkUrl).header("User-Agent", "LumenPlay-Updater").build()
-        downloadHttp.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) error("HTTP ${resp.code}")
-            val body = resp.body ?: error("empty body")
-            val total = body.contentLength().takeIf { it > 0 } ?: release.sizeBytes
-            if (total > MAX_APK_BYTES) error("APK too large")
-            body.byteStream().use { input ->
-                out.outputStream().use { output ->
-                    val buf = ByteArray(64 * 1024)
-                    var done = 0L
-                    var lastPct = -1
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        done += n
-                        // Content-Length / the release's size can be missing or wrong (chunked
-                        // response): cap what actually arrives, so it can't fill the cache.
-                        if (done > MAX_APK_BYTES) error("APK too large")
-                        output.write(buf, 0, n)
-                        if (total > 0) {
-                            val pct = (done * 100 / total).toInt()
-                            if (pct != lastPct) { lastPct = pct; _state.value = State.Downloading(release, pct / 100f) }
-                        }
-                    }
-                }
-            }
+        downloadTo(downloadHttp, req, out, MAX_APK_BYTES, release.sizeBytes) { p ->
+            _state.value = State.Downloading(release, p)
         }
         return out
+    }
+
+    /**
+     * Deletes a downloaded update APK the cache still holds once it is installed (its
+     * versionCode is no longer above the running app's) or unreadable. Called on launch,
+     * off the main thread: the installer restarts the app, so its success path can't.
+     */
+    fun cleanUpDownloads(context: Context) {
+        val files = updatesDir(context).listFiles() ?: return
+        val pm = context.packageManager
+        val installed = runCatching { pm.getPackageInfo(context.packageName, 0).longVersionCode }.getOrNull() ?: return
+        for (f in files) {
+            val code = runCatching { pm.getPackageArchiveInfo(f.path, 0)?.longVersionCode }.getOrNull()
+            if (isStaleUpdateApk(code, installed)) f.delete()
+        }
+    }
+
+    private fun deleteDownloads(context: Context) {
+        updatesDir(context).listFiles()?.forEach { it.delete() }
     }
 
     /**
@@ -225,18 +267,26 @@ object Updater {
             setSize(file.length())
         }
         val id = installer.createSession(params)
-        installer.openSession(id).use { session ->
-            session.openWrite("lumenplay.apk", 0, file.length()).use { out ->
-                file.inputStream().use { it.copyTo(out, 64 * 1024) }
-                session.fsync(out)
-            }
-            val intent = Intent(context, UpdateInstallReceiver::class.java).setAction(ACTION_INSTALL_RESULT)
-            // FLAG_MUTABLE: the installer fills in the status extras.
-            val pi = PendingIntent.getBroadcast(
-                context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
-            )
-            session.commit(pi.intentSender)
+        try {
+            installer.openSession(id).use { session -> commitSession(context, session, id, file) }
+        } catch (t: Throwable) {
+            // a half-written session would otherwise hold its staged bytes until the system reaps it
+            runCatching { installer.abandonSession(id) }
+            throw t
         }
+    }
+
+    private fun commitSession(context: Context, session: PackageInstaller.Session, id: Int, file: File) {
+        session.openWrite("lumenplay.apk", 0, file.length()).use { out ->
+            file.inputStream().use { it.copyTo(out, 64 * 1024) }
+            session.fsync(out)
+        }
+        val intent = Intent(context, UpdateInstallReceiver::class.java).setAction(ACTION_INSTALL_RESULT)
+        // FLAG_MUTABLE: the installer fills in the status extras.
+        val pi = PendingIntent.getBroadcast(
+            context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+        )
+        session.commit(pi.intentSender)
     }
 
     /** Called by [UpdateInstallReceiver] with the session's result. */
@@ -244,6 +294,9 @@ object Updater {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
         Log.i(TAG, "install status=$status msg=$msg")
+        if (status != PackageInstaller.STATUS_PENDING_USER_ACTION && status != PackageInstaller.STATUS_SUCCESS) {
+            deleteDownloads(context) // a retry downloads it again
+        }
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 @Suppress("DEPRECATION")
@@ -252,7 +305,10 @@ object Updater {
                     context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }.onFailure { _state.value = State.Failed("Couldn't open the installer") }
             }
-            PackageInstaller.STATUS_SUCCESS -> _state.value = State.UpToDate // we're usually restarted
+            PackageInstaller.STATUS_SUCCESS -> {
+                deleteDownloads(context) // usually we're restarted first: cleanUpDownloads then
+                _state.value = State.UpToDate
+            }
             PackageInstaller.STATUS_FAILURE_ABORTED -> _state.value = State.Failed("Update cancelled")
             PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
                 _state.value = State.Failed(

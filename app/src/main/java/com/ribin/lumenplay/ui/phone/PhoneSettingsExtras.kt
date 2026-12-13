@@ -159,7 +159,6 @@ internal fun PhoneAbout(openSheet: (SheetRequest) -> Unit) {
 @Composable
 internal fun PhoneUpdateRow() {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val state by Updater.state.collectAsState()
     // one quiet check a day when About is opened (as on the TV)
@@ -169,7 +168,7 @@ internal fun PhoneUpdateRow() {
         val obs = LifecycleEventObserver { _, e ->
             val s = Updater.state.value
             if (e == Lifecycle.Event.ON_RESUME && s is Updater.State.NeedsPermission && ctx.packageManager.canRequestPackageInstalls()) {
-                scope.launch { Updater.downloadAndInstall(ctx, s.release) }
+                Updater.launchDownloadAndInstall(ctx, s.release)
             }
         }
         lifecycle.addObserver(obs)
@@ -185,7 +184,7 @@ internal fun PhoneUpdateRow() {
             state is Updater.State.Failed -> LumenColors.Danger
             else -> LumenColors.Muted
         },
-        onClick = { if (!busy) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); scope.launch { Updater.primaryAction(ctx) } } },
+        onClick = { if (!busy) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); Updater.launchPrimaryAction(ctx) } },
         below = (state as? Updater.State.Downloading)?.let { d -> { DownloadBar(d.progress) } },
     ) {
         if (busy) Spinner(Modifier.padding(end = 10.dp), size = 18.dp)

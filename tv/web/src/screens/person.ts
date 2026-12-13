@@ -16,6 +16,7 @@ import { isMobile } from "../mobile/kit";
 import type { MediaItem } from "../model";
 import { lifeLine, loadPersonPage, roleLabel, todayIso, type PersonPage, type PersonSource } from "../person";
 import type { Action } from "../platform";
+import { openPage, personPageKey } from "../pageChain";
 import { personRoute } from "../routes";
 import type { PersonRef } from "../search";
 import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, headerTabs } from "../ui/chrome";
@@ -166,7 +167,7 @@ export function personScreen(app: App, start: PersonRef, scale = 1): Screen {
 
   function content(v: RowView): number { return EDGE * 2 + v.cards.length * cardW + GAP * Math.max(0, v.cards.length - 1); }
 
-  function open(t: MediaItem): void { app.push(detailsScreen(app, t, scale)); }
+  function open(t: MediaItem): void { openPage(app, [t.key].concat((t.versions || []).map((v) => v.key)), () => detailsScreen(app, t, scale)); }
 
   async function play(item: MediaItem): Promise<void> { await playItem(app, item, routed); }
 
@@ -179,6 +180,7 @@ export function personScreen(app: App, start: PersonRef, scale = 1): Screen {
   const routed: Screen = {
     el,
     screensaver: true,
+    pageKeys: [personPageKey(start)],
     wheel(dx: number, dy: number, target: Element | null) {
       if (BROWSER_BUILD && isMobile()) return false;
       const v = rows.filter((x) => !!target && x.el.contains(target))[0];

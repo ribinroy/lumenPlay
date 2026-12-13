@@ -320,7 +320,7 @@ private fun AppNav(
             ) {
                 val vm: SearchViewModel = viewModel()
                 SearchScreen(vm, onOpenDetails = { openDetails(it.primary) }, onOpenTab = openTab, onPlay = play,
-                    onOpenPersonPage = { ref -> nav.navigate(Routes.person(ref)) })
+                    onOpenPersonPage = { ref -> nav.openPersonPage(ref) })
             }
             composable(
                 Routes.DETAILS,
@@ -334,13 +334,13 @@ private fun AppNav(
                 popExitTransition = { fadeOut(tween(184)) },
             ) {
                 val vm: DetailsViewModel = viewModel()
-                // "More like this": a new Details on top (not launchSingleTop — that would reuse
-                // this entry with the new arguments), so Back returns to this title; a title
-                // already in the stack is popped back to instead (openSimilarDetails)
+                // "More like this" / a cast member: a new page on top (not launchSingleTop — that
+                // would reuse this entry with the new arguments), so Back returns to this title; a
+                // page already in the stack is popped back to instead, the run is capped (ChainNav)
                 DetailsScreen(vm, onPlay = play, onOpen = { t ->
                     TitleIndex.put(t)
-                    nav.openSimilarDetails(t)
-                }, onOpenPerson = { ref -> nav.navigate(Routes.person(ref)) })
+                    nav.openDetailsPage(t)
+                }, onOpenPerson = { ref -> nav.openPersonPage(ref) })
             }
             composable(
                 Routes.PERSON,
@@ -355,7 +355,7 @@ private fun AppNav(
                 popEnterTransition = { fadeIn(tween(184)) },
             ) {
                 val vm: PersonViewModel = viewModel()
-                PersonScreen(vm, onOpenDetails = { openDetails(it.primary) })
+                PersonScreen(vm, onOpenDetails = { nav.openDetailsPage(it) })
             }
             composable(
                 Routes.COLLECTION,

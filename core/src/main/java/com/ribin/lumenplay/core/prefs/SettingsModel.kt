@@ -66,10 +66,27 @@ enum class FrameRateMatch(override val id: String, override val label: String) :
 }
 
 /** Player forward buffer. Mirrors Jellyfin Android TV "Video buffer" / Plex "Max buffer". */
-enum class BufferSize(override val id: String, override val label: String, val maxBufferMs: Int) : Choice {
-    SMALL("small", "Small · 15 s", 15_000),
-    NORMAL("normal", "Normal · 50 s", 50_000),
-    LARGE("large", "Large · 2 min", 120_000),
+enum class BufferSize(override val id: String, override val label: String, val maxBufferMs: Int, val targetMb: Int) : Choice {
+    SMALL("small", "Small · 15 s", 15_000, 32),
+    NORMAL("normal", "Normal · 50 s", 50_000, 64),
+    LARGE("large", "Large · 2 min", 120_000, 100);
+
+    companion object {
+        /**
+         * The media buffer lives on the Java heap (no largeHeap): at most a third of the app's
+         * heap limit ([memoryClassMb], ActivityManager.memoryClass), so Large can't run a
+         * low-memory device out of heap. Whole MB.
+         */
+        fun effectiveMb(choice: BufferSize, memoryClassMb: Int): Int =
+            if (memoryClassMb <= 0) choice.targetMb else minOf(choice.targetMb, (memoryClassMb / 3).coerceAtLeast(1))
+
+        /** Settings → Buffer: what the choice uses on this device ("Up to 64 MB of memory here", capped or not). */
+        fun memoryNote(choice: BufferSize, memoryClassMb: Int): String {
+            val mb = effectiveMb(choice, memoryClassMb)
+            return if (mb < choice.targetMb) "Up to $mb MB of memory on this device (${choice.targetMb} MB is more than it allows)."
+            else "Up to $mb MB of memory."
+        }
+    }
 }
 
 /** Intro / credits / recap handling. Mirrors Plex "Skip intro / credits" and Jellyfin media-segment actions. */
