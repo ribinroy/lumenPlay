@@ -15,6 +15,7 @@ html.m .bdet-skel i { max-width: 60%; height: 12px !important; margin-top: 10px 
 html.m .bdet-skel i:nth-child(2) { height: 26px !important; }
 html.m .bdet-skel i:nth-child(n+3) { display: none; }
 html.m .bcount { display: none; } /* the summary carries the count */
+html.m .browse .title-bd { display: none; } /* no focused poster here (a tap opens Details): no backdrop, as on Android phones */
 
 /* ── chips: a horizontal rail that sticks under the header while the grid scrolls ── */
 html.m .bchips { position: -webkit-sticky; position: sticky; left: auto; top: var(--m-top); height: auto; z-index: 6;

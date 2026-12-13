@@ -1,5 +1,8 @@
 package com.ribin.lumenplay.ui.browse
 
+import androidx.compose.ui.platform.LocalContext
+import com.ribin.lumenplay.ui.components.LogoPrefetch
+import com.ribin.lumenplay.ui.components.LocalArtwork
 import com.ribin.lumenplay.ui.components.LocalServerMarks
 import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import com.ribin.lumenplay.ui.components.LocalFavorites
@@ -21,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -86,12 +90,15 @@ import com.ribin.lumenplay.ui.components.NavInput
 import com.ribin.lumenplay.ui.components.NavTab
 import com.ribin.lumenplay.ui.components.PosterCard
 import com.ribin.lumenplay.ui.components.DetailsSkeleton
+import com.ribin.lumenplay.ui.components.BACKDROP_H
+import com.ribin.lumenplay.ui.components.BACKDROP_W
 import com.ribin.lumenplay.ui.components.SkeletonCardRow
 import com.ribin.lumenplay.ui.components.SkeletonFade
 import com.ribin.lumenplay.ui.components.skeletonVisible
 import com.ribin.lumenplay.ui.components.TopNav
 import com.ribin.lumenplay.ui.components.artLoadsNow
 import com.ribin.lumenplay.ui.components.composedNow
+import com.ribin.lumenplay.ui.components.TitleBackdrop
 import com.ribin.lumenplay.ui.components.Travel
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.nav.Routes
@@ -295,10 +302,19 @@ fun BrowseScreen(
     }
 
     // stable callbacks for the cells (updated-state holders → cards skip recomposition)
+    val logoCtx = LocalContext.current
+    val artwork = LocalArtwork.current
     val onCellFocusImpl by rememberUpdatedState { i: Int, t: MergedTitle ->
         val now = SystemClock.uptimeMillis()
         val prev = focusedIndex
         pendingTravel = Travel.grid(prev, i, g.cols, fromOutside = !focusInGrid)
+        // the logos of the next titles in the direction of travel load before focus gets there
+        val step = when {
+            !focusInGrid || prev < 0 -> 1
+            i / g.cols != prev / g.cols -> if (i > prev) g.cols else -g.cols
+            else -> if (i < prev) -1 else 1
+        }
+        LogoPrefetch.ahead(logoCtx, artwork, density.density, titles, i, step)
         focusInGrid = true
         focusGap = now - lastFocusAt
         lastFocusAt = now
@@ -326,6 +342,13 @@ fun BrowseScreen(
 
     Box(Modifier.fillMaxSize()) {
         AmbientGlow(ambient, Modifier.fillMaxSize())
+        // Home's backdrop (TitleBackdrop.kt): the focused poster's fanart, top right behind the
+        // details block, sliding with the move; it leaves with the details (chips / nav focused)
+        TitleBackdrop(
+            { if (gridHasFocus) focusedTitle else null },
+            Modifier.align(Alignment.TopEnd).size(BACKDROP_W, BACKDROP_H),
+            travel = { if (gridHasFocus) pendingTravel else Travel.LEAVE_UP },
+        )
 
         HeaderLogo()
         Box(Modifier.fillMaxWidth().onFocusChanged { headerHasFocus = it.hasFocus; if (it.hasFocus) focusInGrid = false }) {

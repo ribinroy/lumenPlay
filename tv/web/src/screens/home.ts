@@ -41,7 +41,7 @@ import { scrolledBy, webPointer } from "../ui/pointer";
 import { horizontal, wheelMove } from "../ui/wheel";
 import { collectionScreen } from "./collection";
 import { detailsScreen } from "./details";
-import { HomeBackdrop } from "./homeBackdrop";
+import { TitleBackdrop } from "../ui/titleBackdrop";
 import { playItem } from "./playItem";
 import { settingsScreen } from "./settings";
 import { openTab } from "./tabs";
@@ -74,8 +74,8 @@ const cacheTag = (sources: HomeSource[]) => sources.map((s) => `${s.kind}:${s.se
 export function homeScreen(app: App): Screen {
   const scale = cardScale(app);
   const ambient = new Ambient(DEFAULT_AMBIENT);
-  // the focused title's fanart, top right behind the details block (homeBackdrop.ts)
-  const backdrop = new HomeBackdrop();
+  // the focused title's fanart, top right behind the details block, sliding with the move (ui/titleBackdrop.ts)
+  const backdrop = new TitleBackdrop();
   const nav = topNav("home", favoritesActive(app));
   const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
   const details = h("div", { class: "details" });
@@ -135,7 +135,7 @@ export function homeScreen(app: App): Screen {
     // the logos of the next cards in the direction of travel load before focus gets there
     prefetchLogos(hit.view.row.items, hit.i, travel[0] < 0 ? -1 : 1);
     prevRow = r; prevIdx = hit.i;
-    backdrop.set(hit.item); // debounced: loads once focus settles
+    backdrop.set(hit.item, travel); // debounced: loads once focus settles; slides with the move
     // mobile mode: the page and rails scroll natively (src/mobile reveals keyboard focus)
     if (BROWSER_BUILD && isMobile()) { active = r; hit.view.index = hit.i; }
     else if (fromPointer) pointerScroll(hit.view, hit.i, f);

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MediaItem } from "../src/model";
-import { backdropOf, DEBOUNCE_MS, HomeBackdrop, sizedArt, STALE_MS } from "../src/screens/homeBackdrop";
+import { backdropOf, DEBOUNCE_MS, SHIFT, sizedArt, slideOf, STALE_MS, TitleBackdrop } from "../src/ui/titleBackdrop";
 
 const item = (o: Partial<MediaItem>): MediaItem => ({ key: "k", kind: "plex", serverId: "s", serverName: "S", id: "1", type: "movie", title: "T", providerIds: {}, ...o });
 
@@ -31,7 +31,7 @@ describe("backdrop art", () => {
 const made: HTMLImageElement[] = [];
 function FakeImage(): HTMLImageElement { const el = document.createElement("img"); made.push(el); return el; }
 
-describe("HomeBackdrop", () => {
+describe("TitleBackdrop", () => {
   const realImage = globalThis.Image;
   beforeEach(() => {
     vi.useFakeTimers();
@@ -48,10 +48,10 @@ describe("HomeBackdrop", () => {
     if (i.onload) (i.onload as () => void)();
     await Promise.resolve(); await Promise.resolve();
   };
-  const layers = (bd: HomeBackdrop) => Array.prototype.slice.call(bd.el.querySelectorAll(".home-bd-layer")) as HTMLElement[];
+  const layers = (bd: TitleBackdrop) => Array.prototype.slice.call(bd.el.querySelectorAll(".title-bd-layer")) as HTMLElement[];
 
   it("loads only after focus settles, and only the latest title", async () => {
-    const bd = new HomeBackdrop();
+    const bd = new TitleBackdrop();
     bd.set(item({ key: "a", backdrop: "http://x/a.jpg" }));
     vi.advanceTimersByTime(DEBOUNCE_MS - 50);
     bd.set(item({ key: "b", backdrop: "http://x/b.jpg" }));
@@ -65,7 +65,7 @@ describe("HomeBackdrop", () => {
   });
 
   it("ignores a load that finishes after focus moved on", async () => {
-    const bd = new HomeBackdrop();
+    const bd = new TitleBackdrop();
     bd.set(item({ key: "a", backdrop: "http://x/a.jpg" }));
     vi.advanceTimersByTime(DEBOUNCE_MS);
     bd.set(item({ key: "b", backdrop: "http://x/b.jpg" }));
@@ -78,7 +78,7 @@ describe("HomeBackdrop", () => {
   });
 
   it("fades the old backdrop out for a title without one, or a slow load", async () => {
-    const bd = new HomeBackdrop();
+    const bd = new TitleBackdrop();
     bd.set(item({ key: "a", backdrop: "http://x/a.jpg" }));
     vi.advanceTimersByTime(DEBOUNCE_MS);
     await load(made[0]);
@@ -99,5 +99,58 @@ describe("HomeBackdrop", () => {
     await load(made[2]);
     expect(layers(bd).filter((l) => !l.classList.contains("out")).map((l) => (l.firstChild as HTMLImageElement).src)).toEqual(["http://x/slow.jpg"]);
     bd.destroy();
+  });
+
+  it("slides with the move, like the details block: in from that side, the old one out to the other", async () => {
+    const bd = new TitleBackdrop();
+    const settle = () => vi.advanceTimersByTime(DEBOUNCE_MS);
+    bd.set(item({ key: "a", backdrop: "http://x/a.jpg" }), [1, 0]); // moving right
+    settle();
+    await load(made[0]);
+    const [a] = layers(bd);
+    expect(a.style.transform).toBe(`translate3d(${SHIFT}px, 0px, 0)`); // starts on the right…
+    vi.advanceTimersByTime(1); // (two animation frames)
+    expect(a.classList.contains("in")).toBe(true);
+    expect(a.style.transform).toBe(""); // …and slides home
+
+    bd.set(item({ key: "b", backdrop: "http://x/b.jpg" }), [-1, 0]); // moving left
+    settle();
+    await load(made[1]);
+    const b = layers(bd).filter((l) => l !== a)[0];
+    expect(b.style.transform).toBe(`translate3d(${-SHIFT}px, 0px, 0)`); // in from the left
+    expect(a.classList.contains("out")).toBe(true);
+    expect(a.style.transform).toBe(`translate3d(${SHIFT}px, 0px, 0)`); // the old one leaves right
+
+    bd.set(item({ key: "c", backdrop: "http://x/c.jpg" }), [0, 1]); // a row down
+    settle();
+    await load(made[2]);
+    const c = layers(bd).filter((l) => l !== a && l !== b)[0];
+    expect(c.style.transform).toBe(`translate3d(0px, ${SHIFT}px, 0)`);
+    expect(b.style.transform).toBe(`translate3d(0px, ${-SHIFT}px, 0)`);
+    bd.destroy();
+  });
+
+  it("lite mode: the cross-fade only", async () => {
+    document.documentElement.classList.add("lite");
+    try {
+      const bd = new TitleBackdrop();
+      bd.set(item({ key: "a", backdrop: "http://x/a.jpg" }), [1, 0]);
+      vi.advanceTimersByTime(DEBOUNCE_MS);
+      await load(made[0]);
+      expect(layers(bd)[0].style.transform).toBe("");
+      bd.destroy();
+    } finally {
+      document.documentElement.classList.remove("lite");
+    }
+  });
+});
+
+describe("slideOf", () => {
+  it("one axis per move (horizontal wins), mirrored for the leaving layer", () => {
+    expect(slideOf([1, 0], true)).toEqual([SHIFT, 0]);
+    expect(slideOf([1, 0], false)).toEqual([-SHIFT, 0]);
+    expect(slideOf([-1, 1], true)).toEqual([-SHIFT, 0]);
+    expect(slideOf([0, -1], true)).toEqual([0, -SHIFT]);
+    expect(slideOf([0, 0], false)).toEqual([0, 0]);
   });
 });

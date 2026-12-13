@@ -194,16 +194,17 @@ private suspend fun decodeLogo(ctx: Context, request: ImageRequest, cacheKey: St
 }
 
 /**
- * Home: loads the logos of the cards focus is heading to — the next [AHEAD] in the direction of
- * travel along a row — so a card's logo is usually ready (cached) when focus reaches it.
+ * Home and the library grids: load the logos of the cards focus is heading to — the next
+ * [AHEAD] in the direction of travel — so a card's logo is usually ready (cached) when focus reaches it.
  * Web twin: tv/web/src/ui/titleLogo.ts prefetchLogos.
  */
 internal object LogoPrefetch {
     const val AHEAD = 3
 
-    /** [titles] = the row, [index] = the focused card, [dir] = +1 moving right, -1 left. */
-    fun ahead(ctx: Context, resolver: ArtworkResolver, density: Float, titles: List<MergedTitle>, index: Int, dir: Int) {
-        val step = if (dir < 0) -1 else 1
+    /** [titles] = the row / grid, [index] = the focused card, [step] = how focus moves through
+     *  [titles]: +1 right, -1 left; on a grid ± its columns for down / up. */
+    fun ahead(ctx: Context, resolver: ArtworkResolver, density: Float, titles: List<MergedTitle>, index: Int, step: Int) {
+        if (step == 0) return
         for (n in 1..AHEAD) {
             val t = titles.getOrNull(index + step * n) ?: break
             val owner = TitleLogo.pick(t.versions) ?: continue

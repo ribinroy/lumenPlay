@@ -87,8 +87,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.coerceAtMost
 import com.ribin.lumenplay.ui.components.dominantColor
-import com.ribin.lumenplay.ui.home.BACKDROP_W
-import com.ribin.lumenplay.ui.home.HomeBackdrop
+import com.ribin.lumenplay.ui.components.BACKDROP_W
+import com.ribin.lumenplay.ui.components.TitleBackdrop
 import com.ribin.lumenplay.ui.home.HomeViewModel
 import com.ribin.lumenplay.ui.settings.Avatar
 import com.ribin.lumenplay.ui.theme.LumenColors
@@ -126,8 +126,8 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
         CompositionLocalProvider(LocalPageBackdrop provides amb, LocalScreenBackdrop provides page) {
             Box(Modifier.fillMaxSize().backdropSource(page)) {
                 PhoneAmbient(tint, Modifier.backdropSource(amb))
-                // the selected title's fanart behind the header + details block (TV HomeBackdrop)
-                HomeBackdrop({ selectedNow }, Modifier.align(Alignment.TopEnd).widthIn(max = BACKDROP_W).fillMaxWidth().aspectRatio(16f / 9f))
+                // the selected title's fanart behind the header + details block (TV TitleBackdrop)
+                TitleBackdrop({ selectedNow }, Modifier.align(Alignment.TopEnd).widthIn(max = BACKDROP_W).fillMaxWidth().aspectRatio(16f / 9f))
                 Column(Modifier.fillMaxSize()) {
                     Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(TOP_BAR_H))
                     // the details block (TV DetailsBlock): fixed height, follows the selection
