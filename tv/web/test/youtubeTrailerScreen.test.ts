@@ -11,7 +11,7 @@ import { App } from "../src/app";
 import { demoLibrary } from "../src/demo";
 import type { MediaItem } from "../src/model";
 import { detailsScreen } from "../src/screens/details";
-import { SEEK_S, SHELF_IDLE_MS, youtubeTrailerScreen } from "../src/screens/youtubeTrailer";
+import { FULL_AFTER_MS, SEEK_S, SHELF_IDLE_MS, youtubeTrailerScreen } from "../src/screens/youtubeTrailer";
 import { focusableAt } from "../src/ui/pointer";
 import { IFRAME_API_URL, loadYouTubeApi, resetYouTubeApi, YT_STATE, type YTPlayerOptions } from "../src/youtubeApi";
 
@@ -315,6 +315,28 @@ describe("the trailer view", () => {
     expect(el.classList.contains("shelf-on")).toBe(true);
     vi.advanceTimersByTime(200);
     expect(el.classList.contains("shelf-on")).toBe(false);
+  });
+
+  it("playing without input: the controls fade and the video takes the width; a key brings them back", async () => {
+    const { app, p, el, root } = await open();
+    vi.useFakeTimers();
+    const box = root.querySelector(".yt-video") as HTMLElement;
+    const framed = box.style.width;
+    p.state(YT_STATE.PLAYING);
+    vi.advanceTimersByTime(FULL_AFTER_MS - 100);
+    expect(el.classList.contains("yt-full")).toBe(false);
+    vi.advanceTimersByTime(200);
+    expect(el.classList.contains("yt-full")).toBe(true);
+    expect(box.style.width).toBe("1920px"); // the whole canvas' width
+    expect(box.style.width).not.toBe(framed);
+    expect(box.querySelector(".yt-panel, .ytshelf, .yt-head")).toBeNull(); // still nothing of ours over the player
+    app.dispatch("left", false); // the first key only wakes the controls: no seek
+    expect(el.classList.contains("yt-full")).toBe(false);
+    expect(p.names()).not.toContain("seekTo");
+    expect(box.style.width).toBe(framed);
+    p.state(YT_STATE.PAUSED); // paused: the controls stay
+    vi.advanceTimersByTime(FULL_AFTER_MS * 2);
+    expect(el.classList.contains("yt-full")).toBe(false);
   });
 
   it("one trailer: no shelf, no hint; ↓ does nothing", async () => {
