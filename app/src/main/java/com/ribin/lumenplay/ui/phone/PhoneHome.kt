@@ -134,11 +134,11 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
                     // what Home's lazy load follows here: the top row on screen and how many rows fit
                     // (rows further down load as they scroll near, the rest once touches rest)
                     LaunchedEffect(list) {
-                        snapshotFlow { list.layoutInfo.visibleItemsInfo.mapNotNull { (it.key as? String)?.takeIf { k -> k != "offline" } } }
+                        snapshotFlow { lazyWindow(list.layoutInfo.visibleItemsInfo.map { it.key }) }
                             .distinctUntilChanged()
-                            .collect { keys ->
-                                vm.visibleRows = keys.size.coerceAtLeast(1)
-                                vm.focusedRowKey = keys.firstOrNull()
+                            .collect { (top, count) ->
+                                vm.visibleRows = count
+                                vm.focusedRowKey = top
                             }
                     }
                     Box(Modifier.weight(1f).fillMaxWidth().nestedScroll(pull.connection)) {
@@ -174,6 +174,15 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
             PhoneCardMenu(menu, MenuPlace.HOME, onPlay = onPlay, onOpen = { onOpen(it.primary) })
         }
     }
+}
+
+/**
+ * What Home's lazy load follows on a phone, from the list items on screen (by key): the top
+ * row's key and how many rows are visible (the "offline" banner isn't a row; at least 1).
+ */
+internal fun lazyWindow(visibleKeys: List<Any?>): Pair<String?, Int> {
+    val rows = visibleKeys.mapNotNull { (it as? String)?.takeIf { k -> k != "offline" } }
+    return rows.firstOrNull() to rows.size.coerceAtLeast(1)
 }
 
 /** The TV details block: source + chips · title · meta (+ progress, time left) · overview. */
