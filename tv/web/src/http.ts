@@ -138,6 +138,13 @@ export function guardCleartext(url: string, req: Req): void {
   throw new CleartextBlocked(new URL(url).hostname);
 }
 
+/** Told about every answer to a token-carrying request (serverAuth.ts: a revoked sign-in answers 401). */
+type AnswerObserver = (url: string, method: string, status: number) => void;
+let answerObserver: AnswerObserver | null = null;
+
+/** Set the one [AnswerObserver] (serverAuth.ts; kept here so http.ts imports nothing). */
+export function onServerAnswer(fn: AnswerObserver | null): void { answerObserver = fn; }
+
 /** A fetch under one deadline: [run] races it until [done] (the body read counts too). */
 async function timed<T>(url: string, req: Req, run: (res: Response) => Promise<T>): Promise<T> {
   guardCleartext(url, req);
@@ -166,6 +173,9 @@ async function timed<T>(url: string, req: Req, run: (res: Response) => Promise<T
       }).catch(tag("connect")),
       late,
     ]);
+    if (answerObserver && (carriesToken(req.headers) || urlCarriesToken(url))) {
+      try { answerObserver(url, req.method ?? "GET", res.status); } catch { /* never breaks the request */ }
+    }
     return await Promise.race([run(res).catch(tag("read")), late]);
   } finally {
     if (timer) clearTimeout(timer);

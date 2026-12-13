@@ -27,8 +27,9 @@ import { parsePlexMatches } from "../src/api/plexMatch";
 import { parseRemoteSearch } from "../src/api/jellyfinMatch";
 import { matchLead, matchSummary, matchTargets, pickCandidate, planMatch, type PlanStep } from "../src/matchPlan";
 import { serverMarksVisible } from "../src/serverMarks";
-import { CHECK_TIMEOUT_MS, failed, HOME_CALL_TIMEOUT_MS, isServerOffline, onlineItems, PROBE_EVERY_MS, PROBE_TIMEOUT_MS, reachable, resetOffline } from "../src/serverOffline";
+import { CHECK_TIMEOUT_MS, failed, HOME_CALL_TIMEOUT_MS, isServerOffline, offlineKinds, onlineItems, PROBE_EVERY_MS, PROBE_TIMEOUT_MS, reachable, resetOffline } from "../src/serverOffline";
 import { HttpError, isPrivateHost, NetworkError } from "../src/http";
+import { classify, forceSignedOut, isSignedOut, observe, RECHECK_EVERY_MS, RECHECK_TIMEOUT_MS, resetAuth, signedIn } from "../src/serverAuth";
 import { shelfNextSeasonNeed, shelfOrder, shelfSeasonLabels, shelfSeasonStart, SHELF_MAX_CARDS } from "../src/episodeShelf";
 import { initialTab, playTarget, seasonTabs, showTabs } from "../src/seasonTabs";
 import { buildSimilar, SIMILAR_LIMIT } from "../src/similar";
@@ -40,7 +41,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["cleartext-hosts", "delete", "episode-shelf", "favorites", "home-rows", "progress-sync", "provider-ids", "resume", "season-tabs", "seek-ramp", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "tap-seek", "theme-music", "title-identity", "title-logo", "title-normalisation", "tracks", "version-ranking", "weather"];
+const TOPICS = ["cleartext-hosts", "delete", "episode-shelf", "favorites", "home-rows", "progress-sync", "provider-ids", "resume", "season-tabs", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "tap-seek", "theme-music", "title-identity", "title-logo", "title-normalisation", "tracks", "version-ranking", "weather"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -366,6 +367,31 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     it("timeouts", () => {
       expect({ checkMs: CHECK_TIMEOUT_MS, probeMs: PROBE_TIMEOUT_MS, probeEveryMs: PROBE_EVERY_MS, homeCallMs: HOME_CALL_TIMEOUT_MS }).toEqual(c.timeouts);
     });
+  });
+
+  describe("server-auth", () => {
+    const c = load("server-auth");
+    for (const k of c.classify) it(`classify: ${k.name}`, () => expect(classify(k.kind, k.method, k.path, k.status)).toBe(k.expect));
+    const signal: Record<string, () => void> = {
+      "401": () => observe("plex:p", "unauthorized"), "401-libraries": () => observe("plex:p", "decisive"),
+      ok: () => observe("plex:p", "ok"), other: () => observe("plex:p", "ignore"), signin: () => signedIn("plex:p"),
+    };
+    for (const k of c.strikes) it(`strikes: ${k.name}`, () => {
+      resetAuth();
+      for (const e of k.events as string[]) signal[e]();
+      expect(isSignedOut("plex:p")).toBe(k.expect);
+      resetAuth();
+    });
+    // the listings leave out offline and signed-out servers alike (serverOffline's kinds: one server per kind on the web)
+    for (const k of c.unavailable) it(`unavailable: ${k.name}`, () => {
+      resetOffline(); resetAuth();
+      for (const key of k.offline as string[]) failed(key, new NetworkError("connect", "Failed to fetch"));
+      forceSignedOut(k.signedOut);
+      const titles = (k.titles as J[][]).map((t) => { const v = items(t); return { ...v[0], versions: v.length > 1 ? v : undefined }; });
+      expect(groups(onlineItems(titles, offlineKinds()))).toEqual(k.expect);
+      resetOffline(); resetAuth();
+    });
+    it("recheck", () => expect({ everyMs: RECHECK_EVERY_MS, timeoutMs: RECHECK_TIMEOUT_MS }).toEqual(c.recheck));
   });
 
   describe("similar", () => {
