@@ -193,9 +193,11 @@ jobs:
           npm version "$VERSION_NAME" --no-git-tag-version --allow-same-version
           npm test
           npm run build
-          # LG's packager, pinned (not a dependency of the app itself)
-          npm install --ignore-scripts --no-save --no-package-lock @webos-tools/cli@3.2.6
-          PATH="$PWD/node_modules/.bin:$PATH" node ../scripts/package.mjs webos
+          # LG's packager, pinned, in its own folder (not a dependency of the app itself). Not added
+          # to the app's tree: npm 10 crashes adding a package to it since vite 6 ("Cannot read
+          # properties of null (reading 'edgesOut')"; the v0.5.3 release had no .ipk because of it).
+          npm install --ignore-scripts --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/webos-cli" @webos-tools/cli@3.2.6
+          PATH="$RUNNER_TEMP/webos-cli/node_modules/.bin:$PATH" node ../scripts/package.mjs webos
           cp "../build/com.ribin.lumenplay_${VERSION_NAME}_all.ipk" "lumenplay-${VERSION_NAME}-lg-webos.ipk"
 
       - name: Attach the .ipk to the release
