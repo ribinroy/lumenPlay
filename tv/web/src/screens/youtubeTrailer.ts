@@ -36,7 +36,7 @@ import { formatTime, getStr, P } from "../prefs";
 import { isMobile } from "../mobile/kit";
 import { h, icon, revealArt } from "../ui/dom";
 import { stageH, stageW } from "../ui/stage";
-import { G } from "./playerOsd";
+import { G, roundIcon } from "./playerOsd";
 import { segmentedTrack } from "./playerExtras";
 import { loadYouTubeApi, YT_STATE, type YTPlayer } from "../youtubeApi";
 import { youTubeThumb, type YouTubeTrailer } from "../youtubeTrailer";
@@ -136,12 +136,8 @@ export function youtubeTrailerScreen(app: App, title: MediaItem, trailers: YouTu
   const tPos = h("span", { class: "t-pos" });
   const tLeft = h("span", { class: "t-left" });
   const buffering = h("span", { class: "yc-buf" }, h("i"), h("span", { text: "Loading" }));
-  const btn = (glyph: string, num: string | null, big: boolean, s: Slot, label: string): HTMLElement => {
-    const e = h("div", { class: `ib${big ? " big" : ""}`, "data-yc": s, role: "button", "aria-label": label });
-    if (big) { e.appendChild(icon(G.pause, "ib-glyph ib-pause")); e.appendChild(icon(G.play, "ib-glyph ib-play")); }
-    else { e.appendChild(icon(glyph, "ib-glyph")); if (num) e.appendChild(h("span", { class: "ib-num", text: num })); }
-    return e;
-  };
+  const btn = (glyph: string, num: string | null, big: boolean, s: Slot, label: string): HTMLElement =>
+    roundIcon(glyph, num, big, { "data-yc": s, role: "button", "aria-label": label });
   const rw = btn(G.back, String(SEEK_S), false, "rw", `Back ${SEEK_S} seconds`);
   const playBtn = btn(G.pause, null, true, "play", "Play / pause");
   const ff = btn(G.fwd, String(SEEK_S), false, "ff", `Forward ${SEEK_S} seconds`);
