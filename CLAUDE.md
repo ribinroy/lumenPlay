@@ -86,6 +86,11 @@ Known-good Plex Android deep link (for "open in Plex" fallback):
 ## Testing on the waipu stick (adb 192.168.0.64:5555)
 - Installed app is a release build: build `:app:assembleRelease -PVERSION_NAME=… -PVERSION_CODE=…`
   (local keystore in `app/keystore/`) and `adb install -r` — a debug build can't replace it.
+- Local debug builds are signed with the release key too: **never share debug APKs** (see
+  RELEASING.md). A Plex test server from the untracked `dev.properties` is not compiled in:
+  `scripts/push-dev-seed.sh [serial]` pushes it to a debug install (read once, then deleted).
+- Test extras (`demo`, `dev_onboarding`, `dev_profiles_demo`, `form`) only work via the
+  shell-only alias: `adb shell am start -n com.ribin.lumenplay/.DevLaunch --ez … true`.
 - `-PDEV_LOGS=true` = player logs in a release build; `-PTEXTURE_VIDEO=true` = video in a
   TextureView so `screencap` captures video + OSD (normal SurfaceView screenshots are blank white).
 - Read the OSD without screenshots: `uiautomator dump` (Compose text is in the tree).

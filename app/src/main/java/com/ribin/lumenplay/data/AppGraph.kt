@@ -42,6 +42,9 @@ import kotlinx.coroutines.sync.withLock
 class AppGraph(context: Context) {
     private val app = context.applicationContext
 
+    /** The application context (debug-only helpers such as DevSeed read files with it). */
+    val appContext: Context get() = app
+
     val serverStore = ServerStore(app)
 
     /** The active "Who's watching?" profile (scopes Home rows + resume memory); see [profiles]. */

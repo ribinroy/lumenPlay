@@ -56,8 +56,17 @@ dev build upgrades in place, and back again.
 What that means:
 - A debug APK built on a machine with the keystore is a fully trusted LumenPlay as far as
   Android, the in-app updater and LumenTV's server link (which pins this key) are concerned,
-  though it carries debug-only extras (dev logs, demo mode, any `dev.properties` Plex token).
-  Never hand such an APK out or attach it anywhere; only CI's tagged release APK is published.
+  though it carries debug-only extras (dev logs, demo mode, the dev seed reader).
+  **Never share debug APKs (signed with the release key)**: don't hand one out, upload or
+  attach it anywhere; only CI's tagged release APK is published.
+- No server token is compiled into any APK: a test Plex server from the untracked
+  `dev.properties` (`PLEX_URL`, `PLEX_TOKEN`) reaches a debug install only through
+  `scripts/push-dev-seed.sh` (adb push into the app's own external files dir; the debug-only
+  `DevSeed` reads the file once and deletes it).
+- The test extras (`demo`, `dev_onboarding`, `dev_profiles_demo`, `form`) count only in debug /
+  `-PDEV_LOGS=true` builds and only through the `.DevLaunch` alias, which needs the DUMP
+  permission (adb shell has it, other apps don't):
+  `adb shell am start -n com.ribin.lumenplay/.DevLaunch --ez demo true`.
 - CI's debug builds (PRs, the `main` artifact) never have the keystore and use the debug key.
 - Without the keystore, debug builds use the debug key and can't replace a release install.
 
