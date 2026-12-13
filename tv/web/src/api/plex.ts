@@ -106,6 +106,14 @@ export function plexTypeFilter(libType?: Library["type"]): Record<string, string
   return libType === "movies" ? { type: "1" } : libType === "shows" ? { type: "2" } : {};
 }
 
+/**
+ * The last [PlexApi.item]'s `primaryExtraKey` (same GET as [PlexApi.trailer]'s first one): Details
+ * reads the title, then its trailer, so the second read of the same metadata is skipped. Taken
+ * once, and only within [EXTRA_TTL_MS]; otherwise trailer() asks the server as before.
+ */
+let lastExtra: { base: string; id: string; key: string; at: number } | null = null;
+const EXTRA_TTL_MS = 30_000;
+
 export class PlexApi implements MediaServerApi {
   readonly kind = "plex" as const;
   constructor(readonly cfg: PlexConfig, private id: Identity) {}
@@ -135,7 +143,10 @@ export class PlexApi implements MediaServerApi {
   }
 
   async item(ratingKey: string): Promise<MediaItem | null> {
-    return this.items(await this.get(`/library/metadata/${encodeURIComponent(ratingKey)}`, { includeGuids: 1 }))[0] ?? null;
+    const o = await this.get(`/library/metadata/${encodeURIComponent(ratingKey)}`, { includeGuids: 1 });
+    const it = this.items(o)[0] ?? null;
+    lastExtra = it ? { base: this.cfg.baseUrl, id: it.id, key: primaryExtraKey(o), at: Date.now() } : null;
+    return it;
   }
 
   /**
@@ -155,9 +166,10 @@ export class PlexApi implements MediaServerApi {
    * playable like a movie (type "other"); null = none.
    */
   async trailer(item: MediaItem): Promise<MediaItem | null> {
-    const o = await this.get<Record<string, unknown>>(`/library/metadata/${encodeURIComponent(item.id)}`);
-    const m = (((o.MediaContainer ?? {}) as Record<string, unknown>).Metadata ?? []) as Record<string, unknown>[];
-    const key = m[0] && typeof m[0].primaryExtraKey === "string" ? m[0].primaryExtraKey : "";
+    const memo = lastExtra;
+    lastExtra = null;
+    const key = memo && memo.base === this.cfg.baseUrl && memo.id === item.id && Date.now() - memo.at < EXTRA_TTL_MS ? memo.key
+      : primaryExtraKey(await this.get<Record<string, unknown>>(`/library/metadata/${encodeURIComponent(item.id)}`));
     let id = key.slice(key.lastIndexOf("/") + 1);
     if (!id) {
       const e = await this.get<Record<string, unknown>>(`/library/metadata/${encodeURIComponent(item.id)}/extras`);
@@ -582,6 +594,12 @@ function plexStreams(part: Record<string, unknown> | undefined): { subtitles?: S
     path: typeof s.key === "string" && s.key.charAt(0) === "/" && s.key.charAt(1) !== "/" ? s.key : undefined,
   }));
   return { subtitles: subs.length ? subs : undefined, audioLanguage: audio && audio.languageCode ? String(audio.languageCode) : undefined };
+}
+
+/** A metadata answer's first entry's `primaryExtraKey` ("" = none). */
+function primaryExtraKey(o: unknown): string {
+  const m = ((((o as Record<string, unknown>).MediaContainer ?? {}) as Record<string, unknown>).Metadata ?? []) as Record<string, unknown>[];
+  return m[0] && typeof m[0].primaryExtraKey === "string" ? m[0].primaryExtraKey : "";
 }
 
 /** Role (cast) + Director tags of a metadata detail answer. */

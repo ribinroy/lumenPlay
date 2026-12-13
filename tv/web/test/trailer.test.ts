@@ -45,6 +45,18 @@ describe("Trailer lookup", () => {
     expect(paths).toEqual(["GET /library/metadata/101", "GET /library/metadata/777"]);
   });
 
+  it("Plex: right after item() (Details), the trailer reuses its primaryExtraKey: one metadata GET, not two", async () => {
+    const paths = fakeFetch({ "/library/metadata/101": meta({ ratingKey: "101", type: "movie", title: "Example Movie", primaryExtraKey: "/library/metadata/777" }), "/library/metadata/777": meta({ ...CLIP, ratingKey: "777" }) });
+    const api = new PlexApi(plexCfg, id);
+    const full = await api.item("101");
+    const t = await new PlexApi(plexCfg, id).trailer(full!); // Details asks a fresh api per call
+    expect(t && t.id).toBe("777");
+    expect(paths).toEqual(["GET /library/metadata/101", "GET /library/metadata/777"]);
+    // taken once: a second lookup asks the server again
+    await api.trailer(full!);
+    expect(paths.filter((p) => p === "GET /library/metadata/101")).toHaveLength(2);
+  });
+
   it("Plex: no primaryExtraKey → the first trailer extra (a local -trailer file)", async () => {
     const paths = fakeFetch({
       "/library/metadata/101": meta({ ratingKey: "101", type: "movie", title: "Example Movie" }),
