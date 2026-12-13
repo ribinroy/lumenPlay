@@ -8,7 +8,7 @@
 import { serverMarks } from "../serverMarks";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
-import { titleRoute } from "../routes";
+import { itemTabName, titleRoute } from "../routes";
 import { artUrl } from "../demo";
 import { loadCollection, sourcesFor } from "../homeLoad";
 import { isMobile } from "../mobile/kit";
@@ -153,6 +153,6 @@ export function collectionScreen(app: App, collection: MediaItem, scale = 1): Sc
       if (colorTimer) clearTimeout(colorTimer);
     },
   };
-  if (BROWSER_OR_TEST) routed.route = titleRoute(collection) ?? undefined;
+  if (BROWSER_OR_TEST) { routed.route = titleRoute(collection) ?? undefined; routed.tabName = itemTabName(collection); }
   return routed;
 }
