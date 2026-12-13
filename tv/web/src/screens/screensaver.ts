@@ -18,8 +18,10 @@ import { idleMs, IdleTimer } from "../idle";
 import { homeRows } from "../homeLoad";
 import type { Row } from "../library";
 import type { MediaItem } from "../model";
+import { actionOf } from "../platform";
 import { formatTime, getBool, getStr, P } from "../prefs";
 import { h } from "../ui/dom";
+import { STALE_MS } from "../ui/hold";
 import { loadLogo, type LoadedLogo } from "../ui/titleLogo";
 import { fitLogo, pickLogo } from "../titleLogo";
 import { currentWeather, placeLabel, type Reading, type Sky } from "../weather";
@@ -259,14 +261,49 @@ function showScreensaver(app: App, host: HTMLElement, rowsCache: () => Promise<R
 }
 
 /**
+ * The key that woke the screensaver: only that press is swallowed — its auto-repeats while it is
+ * held and its key-up — never a later press. Per key code, the time of its last keydown; an entry
+ * with no keydown for [STALE_MS] is a lost key-up (as in ui/keyRepeat.ts) and is dropped, so a key
+ * whose key-up never comes is not swallowed for good. webOS sends no key-up for Back at all: a Back
+ * that wakes is swallowed on its first keydown (and the TV-flagged repeats of that press) only, so
+ * the next Back always goes through. Time is injectable (unit tests).
+ */
+export class WakeKeys {
+  private downAt = new Map<number, number>();
+
+  constructor(private now: () => number = () => Date.now()) {}
+
+  /** A keydown of [code] woke the screensaver (that keydown is swallowed by the caller). */
+  woke(code: number): void { this.downAt.set(code, this.now()); }
+
+  /** A raw keydown ([repeat] = `e.repeat`): true when it is still the waking press (swallow it). */
+  keyDown(code: number, repeat: boolean): boolean {
+    const last = this.downAt.get(code);
+    if (last === undefined) return false;
+    const t = this.now();
+    // Back: no key-up on webOS, so a keydown without the TV's repeat flag is a new press
+    const fresh = t - last <= STALE_MS && (repeat || actionOf(code) !== "back");
+    if (!fresh) { this.downAt.delete(code); return false; }
+    this.downAt.set(code, t);
+    return true;
+  }
+
+  /** A raw key-up: true when it ends the waking press (swallow it). */
+  keyUp(code: number): boolean { return this.downAt.delete(code); }
+
+  /** The app lost the keyboard (blurred, hidden): its key-ups go elsewhere. */
+  clear(): void { this.downAt.clear(); }
+}
+
+/**
  * Wire the idle clock to the app (once, at boot). Input is watched in the capture phase on
  * window, so a key that wakes the screensaver is swallowed before main.ts / the screens see it
- * (its repeats too, until it is released).
+ * (its repeats too, until it is released — [WakeKeys]).
  */
 export function installScreensaver(app: App, host: HTMLElement): void {
   const idle = new IdleTimer();
   let shown: { stop(): void } | null = null;
-  let swallowing: number[] = [];
+  const swallowing = new WakeKeys();
   let cache: { at: number; rows: Promise<Row[]> } | null = null;
   const params = new URLSearchParams(location.search);
   const debugSeconds = app.demo ? parseInt(params.get("ss") ?? "0", 10) || 0 : 0;
@@ -287,13 +324,13 @@ export function installScreensaver(app: App, host: HTMLElement): void {
   };
 
   window.addEventListener("keydown", (e) => {
-    if (swallowing.indexOf(e.keyCode) >= 0) { e.preventDefault(); e.stopImmediatePropagation(); return; }
-    if (wake()) { swallowing.push(e.keyCode); e.preventDefault(); e.stopImmediatePropagation(); }
+    if (swallowing.keyDown(e.keyCode, e.repeat)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    if (wake()) { swallowing.woke(e.keyCode); e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
   window.addEventListener("keyup", (e) => {
-    const i = swallowing.indexOf(e.keyCode);
-    if (i >= 0) { swallowing.splice(i, 1); e.preventDefault(); e.stopImmediatePropagation(); }
+    if (swallowing.keyUp(e.keyCode)) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
+  window.addEventListener("blur", () => swallowing.clear());
   window.addEventListener("wheel", (e) => { if (wake()) { e.preventDefault(); e.stopImmediatePropagation(); } }, { capture: true, passive: false });
   // a real move only: Chrome re-fires mousemove when the page changes under a still pointer
   let lx = -1, ly = -1;
@@ -303,7 +340,7 @@ export function installScreensaver(app: App, host: HTMLElement): void {
     wake();
   }, true);
   window.addEventListener("click", (e) => { if (wake()) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) wake(); });
+  document.addEventListener("visibilitychange", () => { swallowing.clear(); if (!document.hidden) wake(); });
 
   // one cheap check a second (no per-frame work)
   setInterval(() => {

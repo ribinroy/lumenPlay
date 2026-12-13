@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { idleMs, IdleTimer } from "../src/idle";
 import type { Row } from "../src/library";
 import type { MediaItem } from "../src/model";
-import { buildPlaylist, CAPTION_IN_MS, CROSSFADE_MS, GENTLE_MAX, gentleZoom } from "../src/screens/screensaver";
+import { buildPlaylist, CAPTION_IN_MS, CROSSFADE_MS, GENTLE_MAX, gentleZoom, WakeKeys } from "../src/screens/screensaver";
+import { KEY } from "../src/platform";
+import { STALE_MS } from "../src/ui/hold";
 import { condition, parseCurrent, parseLocation, placeLabel, sky } from "../src/weather";
 
 function item(id: string, extra: Partial<MediaItem> = {}): MediaItem {
@@ -93,5 +95,46 @@ describe("screensaver caption timing (core ScreensaverTiming.CAPTION_IN_MS)", ()
   it("the title rises only after the backdrop's cross-fade has finished", () => {
     expect(CAPTION_IN_MS).toBe(2000);
     expect(CAPTION_IN_MS).toBeGreaterThan(CROSSFADE_MS);
+  });
+});
+
+describe("screensaver: the waking key is swallowed for that press only", () => {
+  it("webOS Back (no key-up): only the waking keydown is swallowed, the next Back goes through", () => {
+    let now = 0;
+    const w = new WakeKeys(() => now);
+    w.woke(KEY.BACK_WEBOS); // Back wakes the screensaver; webOS never sends its key-up
+    now += 50;
+    expect(w.keyDown(KEY.BACK_WEBOS, true)).toBe(true); // a TV-flagged repeat of that held press
+    now += 300;
+    expect(w.keyDown(KEY.BACK_WEBOS, false)).toBe(false); // a new press: goes to the screens
+    now += 300;
+    expect(w.keyDown(KEY.BACK_WEBOS, false)).toBe(false); // and every one after it
+    expect(w.keyDown(KEY.BACK_WEBOS, true)).toBe(false);
+  });
+
+  it("a held key: its repeats and key-up are swallowed, then the next press goes through", () => {
+    let now = 0;
+    const w = new WakeKeys(() => now);
+    w.woke(KEY.ENTER);
+    for (let i = 0; i < 10; i++) { now += 50; expect(w.keyDown(KEY.ENTER, false)).toBe(true); } // webOS: no repeat flag
+    expect(w.keyUp(KEY.ENTER)).toBe(true);
+    expect(w.keyDown(KEY.ENTER, false)).toBe(false);
+    expect(w.keyUp(KEY.ENTER)).toBe(false);
+  });
+
+  it("a lost key-up: after STALE_MS with no keydown the key is no longer swallowed", () => {
+    let now = 0;
+    const w = new WakeKeys(() => now);
+    w.woke(KEY.DOWN);
+    now += STALE_MS + 1;
+    expect(w.keyDown(KEY.DOWN, false)).toBe(false);
+    expect(w.keyUp(KEY.DOWN)).toBe(false); // dropped, its late key-up passes too
+  });
+
+  it("blur / hidden clears the waking key", () => {
+    const w = new WakeKeys(() => 0);
+    w.woke(KEY.UP);
+    w.clear();
+    expect(w.keyDown(KEY.UP, true)).toBe(false);
   });
 });
