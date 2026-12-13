@@ -45,6 +45,8 @@ import { personRef } from "../person";
 import { personScreen } from "./person";
 import { openPage, personPageKey } from "../pageChain";
 import { openTab } from "./tabs";
+import { castConnect, castState, castTitle, onCastChange } from "../cast";
+import { castIcon } from "../ui/castUi";
 
 const EDGE = 96;
 const EPISODE_H = 160; // 80 dp at card size L
@@ -256,8 +258,23 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     }
     addFavorite(row);
     addMore(row);
+    if (BROWSER_BUILD) addCast(row);
     return row;
   }
+
+  // ── Google Cast (browser build, Chrome, a Cast device found: src/cast.ts) ──
+  function addCast(row: HTMLElement): void {
+    const c = castState();
+    if (!BROWSER_BUILD || !c.visible) return;
+    const b = revealButton(c.connectedTo ? `Casting to ${c.connectedTo}` : "Cast", castIcon(!!c.connectedTo), "cast");
+    if (c.connectedTo) b.classList.add("on");
+    handlers.set(b, () => { void castConnect(); });
+    row.appendChild(b);
+  }
+  // a device appears / goes, a session starts / ends: the button follows (and Play casts)
+  const offCast = BROWSER_BUILD ? onCastChange((s, prev) => {
+    if (alive && (s.visible !== prev.visible || s.connectedTo !== prev.connectedTo)) render(focus.element ? focus.element.getAttribute("data-role") : null);
+  }) : () => undefined;
 
   /** Browser build: the selected copy's YouTube trailers (Jellyfin / Emby RemoteTrailers, the pick first). */
   function youTubeTrailers(): YouTubeTrailer[] {
@@ -570,6 +587,12 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
   }
 
   function play(target: MediaItem, positionMs: number): void {
+    // connected to a Cast device: the title plays there (trailers stay here)
+    if (BROWSER_BUILD && castState().connectedTo && target.type !== "other") {
+      const api = app.demo ? undefined : app.apis().find((a) => a.kind === target.kind);
+      void castTitle(target, positionMs >= 0 ? positionMs : target.positionMs ?? 0, api, app.store.settings().syncProgress !== false);
+      return;
+    }
     app.push(playerScreen(app, target, positionMs));
   }
 
@@ -666,7 +689,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
       return true;
     },
     destroy() { alive = false; if (tabTimer) clearTimeout(tabTimer);
-      offFav(); holdOk.cancel(); status.destroy(); },
+      offFav(); offCast(); holdOk.cancel(); status.destroy(); },
   };
   if (BROWSER_OR_TEST) { routed.route = titleRoute(title) ?? undefined; routed.tabName = itemTabName(title); }
   return routed;

@@ -15,6 +15,10 @@
 # API (JsonObject), DataStore keys are plain strings, activities are kept via the
 # manifest. Nothing to keep here.
 
+# --- Google Cast ----------------------------------------------------------------
+# The Cast SDK instantiates the options provider named in the manifest's meta-data by reflection.
+-keep class com.ribin.lumenplay.cast.CastOptionsProvider { <init>(); }
+
 # --- kotlinx.serialization (keep generated serializers if any are added later) --
 -keepclassmembers class **$$serializer { *; }
 -keepclasseswithmembers class * {

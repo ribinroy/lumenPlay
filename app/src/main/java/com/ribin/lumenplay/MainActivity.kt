@@ -10,6 +10,9 @@ import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import com.ribin.lumenplay.cast.CastHub
+import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.data.demo.DemoCatalog
 import com.ribin.lumenplay.data.demo.DemoMode
 import com.ribin.lumenplay.link.DeepLinks
 import com.ribin.lumenplay.link.LinkCaller
@@ -55,6 +58,11 @@ class MainActivity : ComponentActivity() {
         if (isDevLaunch(intent) && intent?.getBooleanExtra("dev_onboarding", false) == true) DevFlags.forceOnboarding = true
         if (phone) {
             PhoneWindow.setUp(this)
+            // Google Cast (touch layout only; nothing without Google Play services): cast/CastHub.
+            // Debug demo mode: `--es demo_cast devices|playing` fakes devices / a title on one instead.
+            val demoCast = if (BuildConfig.DEMO_MODE && DemoMode.active) intent?.getStringExtra("demo_cast") else null
+            if (demoCast != null) CastHub.startDemo(demoCast, DemoCatalog.data[ServerKind.JELLYFIN]?.continueWatching?.firstOrNull())
+            else CastHub.init(this, graph, phoneLayout = true)
             // debug demo mode only (screenshots on a test phone): show over the lock screen
             if (BuildConfig.DEMO_MODE && DemoMode.active) { setShowWhenLocked(true); setTurnScreenOn(true) }
             setContent { PhoneRoot(graph) }
@@ -68,6 +76,17 @@ class MainActivity : ComponentActivity() {
         // The design canvas paints an opaque background on every frame, so the window's own
         // background is pure overdraw (one full-screen fill per frame on a fill-bound GPU).
         window.setBackgroundDrawable(null)
+    }
+
+    /** Cast devices are looked for only while LumenPlay is on screen (phones; a no-op elsewhere). */
+    override fun onStart() {
+        super.onStart()
+        if (phone) CastHub.startDiscovery()
+    }
+
+    override fun onStop() {
+        if (phone) CastHub.stopDiscovery()
+        super.onStop()
     }
 
     /** lumenplay:// links while already running (e.g. LumenTV opening another title). */

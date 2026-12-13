@@ -14,6 +14,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import com.ribin.lumenplay.ui.player.ShelfKeys
@@ -81,6 +82,7 @@ import androidx.media3.common.Player
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.cast.CastHub
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.playback.Chapter
 import com.ribin.lumenplay.core.playback.PlayMethod
@@ -193,6 +195,14 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
         fwdSec = vm.settings.playback.seekForwardSec,
         stats = ui.stats,
     )
+    // Google Cast: a device picked here takes the title over where it is (same tracks); the
+    // phone's player then closes (its stop report goes first, the receiver starts a new session)
+    val cast by CastHub.state.collectAsState()
+    CastSheet(cast) {
+        vm.castHandOff()?.let { h -> CastHub.cast(h.item, h.positionMs, h.audio, h.subtitle, keepSubtitle = true); onExit() }
+    }
+    val castButton: (@Composable () -> Unit)? =
+        if (cast.buttonVisible && ui.phase == PlayerPhase.PLAYING && vm.castHandOff() != null) { { CastRound(cast) } } else null
     // the sleep timer ran out (audio faded, paused): leave the player so the phone can sleep
     LaunchedEffect(ui.sleepExpired) { if (ui.sleepExpired) { delay(400); onExit() } }
     Box(Modifier.fillMaxSize()) {
@@ -213,6 +223,7 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
             onEpisode = vm::playEpisode,
             position = { position.longValue },
             onShownChange = { osdShown.value = it },
+            topEnd = castButton,
         ) { osd, lift ->
             val playingNow = ui.phase == PlayerPhase.PLAYING
             PhoneSkipButton(ui.skip?.kind?.skipLabel.takeIf { playingNow && (ui.skipInWindow || osd) }, lift, onSkip = vm::skipMarker)
@@ -301,6 +312,8 @@ fun PlayerChrome(
     position: () -> Long = { s.positionMs },
     /** Whether the controls show (the player polls the position faster while they do). */
     onShownChange: (Boolean) -> Unit = {},
+    /** Top right, before the clock: the Cast button (shown only while a Cast device is around). */
+    topEnd: (@Composable () -> Unit)? = null,
     /** Skip / Up Next: drawn over the picture, placed by whether the controls show. */
     overlay: @Composable BoxScope.(osdShown: Boolean, lift: Dp) -> Unit = { _, _ -> },
 ) {
@@ -424,7 +437,12 @@ fun PlayerChrome(
                     }
                 }
                 // clock · ends at (TV top right)
-                ClockEndsAt(s.durationMs, position, Modifier.align(Alignment.TopEnd).padding(end = 20.dp, top = 22.dp))
+                if (topEnd == null) ClockEndsAt(s.durationMs, position, Modifier.align(Alignment.TopEnd).padding(end = 20.dp, top = 22.dp))
+                else Row(Modifier.align(Alignment.TopEnd).padding(end = 20.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // a narrow screen: the Cast button alone (the clock would run into the title)
+                    if (with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } >= 700.dp) ClockEndsAt(s.durationMs, position, Modifier.padding(end = 12.dp))
+                    topEnd()
+                }
                 // the transport in the middle of the picture on a phone (thumb reach), over a soft
                 // radial darkening so it reads on a bright frame (the video can't be blurred: it is
                 // a separate hardware surface)

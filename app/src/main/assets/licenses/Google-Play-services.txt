@@ -1,0 +1,10 @@
+Google Play services (the Cast framework, base, basement and tasks libraries) is not open source.
+It is provided by Google LLC under the Google APIs Terms of Service and the Android Software
+Development Kit License Agreement:
+
+https://developers.google.com/terms
+
+https://developer.android.com/studio/terms
+
+LumenPlay uses it only on phones and tablets, only to cast a title to a Google Cast device on the
+same network. It runs only where Google Play services is installed on the device.

@@ -29,6 +29,8 @@ import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { itemTabName, playRoute } from "../routes";
 import { isMobile } from "../mobile/kit";
 import { mobileCueCss, playerTouch } from "../mobile/player"; // browser build only (calls behind BROWSER_BUILD)
+import { castConnect, castState, castTitle, onCastChange, type CastState } from "../cast"; // browser build only (calls behind BROWSER_BUILD)
+import { castIcon } from "../ui/castUi";
 import { PlaybackSession } from "../playback";
 import { METHOD_LABEL, playerOsd, playerStatus, resolutionLabel } from "./playerOsd";
 import { playerPanels, type SleepOption } from "./playerPanels";
@@ -219,6 +221,24 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
 
   const durationMs = () => (app.demo ? item.durationMs ?? 0 : engine.durationMs() || item.durationMs || 0);
   const realPos = () => (app.demo ? demoPos : engine.positionMs());
+
+  // ── Google Cast (browser build, Chrome, a Cast device found: src/cast.ts): top right ──
+  // A device picked here takes the title over where it is (the subtitle shown goes along); the
+  // player then closes (its stop report first; the receiver's reports follow).
+  const castBtn = BROWSER_BUILD && item.type !== "other" ? h("div", { class: "mp-cast", role: "button", "aria-label": "Cast to a device" }) : null;
+  const paintCast = (c: CastState) => {
+    if (!castBtn) return;
+    el.classList.toggle("has-cast", c.visible);
+    castBtn.classList.toggle("on", !!c.connectedTo);
+    castBtn.innerHTML = `<svg viewBox="0 0 24 24">${castIcon(!!c.connectedTo)}</svg>`;
+  };
+  if (castBtn) { view.osd.appendChild(castBtn); paintCast(castState()); }
+  const offCast = castBtn ? onCastChange((c) => paintCast(c)) : () => undefined;
+  async function castHere(): Promise<void> {
+    if (!(await castConnect()) || destroyed) return;
+    void castTitle(item, realPos(), api, app.store.settings().syncProgress !== false, subs.serverShown());
+    app.pop();
+  }
   const positionMs = () => seeker.positionMs();
   const paused = () => (app.demo ? !demoPlaying : engine.paused());
 
@@ -776,6 +796,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       if (shelf && osdShown() && shelf.pointerClick(t)) return true;
       // mobile mode: Back / fullscreen buttons; the scrubber is dragged (pointer events); a tap on
       // the picture toggles the controls (the TV / desktop: a click there plays / pauses)
+      if (BROWSER_BUILD && castBtn && t.closest(".mp-cast")) { void castHere(); return true; }
       if (BROWSER_BUILD && mp && isMobile()) {
         const m = mp.hit(t);
         if (m === "exit") { app.pop(); return true; }
@@ -843,6 +864,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       document.documentElement.classList.remove("video-plane");
       if (BROWSER_BUILD && mp) mp.destroy();
       if (BROWSER_BUILD) window.removeEventListener("resize", onResize);
+      offCast();
     },
   };
   if (BROWSER_OR_TEST) { screen.route = playRoute(item) ?? undefined; screen.tabName = itemTabName(item); }

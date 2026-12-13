@@ -232,7 +232,7 @@ fun CircleBtn(modifier: Modifier = Modifier, size: Dp = 44.dp, onClick: () -> Un
 }
 
 /** Line glyphs drawn like the web's SVG icons (2 px strokes, round caps). */
-enum class Glyph { BACK, CHEVRON, CHEVRON_DOWN, EXTERNAL, PLAY, PAUSE, REPLAY, BACK10, FWD30, KEY, CHECK, CLOSE, AUDIO, SUBS, MOON, ZOOM, STACK }
+enum class Glyph { BACK, CHEVRON, CHEVRON_DOWN, EXTERNAL, PLAY, PAUSE, REPLAY, BACK10, FWD30, KEY, CHECK, CLOSE, AUDIO, SUBS, MOON, ZOOM, STACK, CAST, CAST_ON, STOP }
 
 @Composable
 fun GlyphIcon(g: Glyph, color: Color, modifier: Modifier = Modifier, size: Dp = 20.dp, stroke: Dp = 2.2.dp) {
@@ -288,6 +288,16 @@ fun GlyphIcon(g: Glyph, color: Color, modifier: Modifier = Modifier, size: Dp = 
                 drawRoundRect(color, Offset(3f * u, 8f * u), Size(14f * u, 11f * u), CornerRadius(2.2f * u), style = st)
                 line(7f, 5f, 19.5f, 5f, 21f, 6.5f, 21f, 15f)
             }
+            // the standard Cast mark: a screen open at its lower left, three waves from that corner
+            Glyph.CAST, Glyph.CAST_ON -> {
+                line(3f, 8.5f, 3f, 6.5f, 4.5f, 5f, 19.5f, 5f, 21f, 6.5f, 21f, 17.5f, 19.5f, 19f, 13.5f, 19f)
+                drawArc(color, -90f, 90f, false, topLeft = Offset(-5f * u, 11f * u), size = Size(16f * u, 16f * u), style = st)
+                drawArc(color, -90f, 90f, false, topLeft = Offset(-1f * u, 15f * u), size = Size(8f * u, 8f * u), style = st)
+                drawCircle(color, 1.4f * u, Offset(3.4f * u, 18.6f * u))
+                // connected: the screen fills (Material's cast_connected)
+                if (g == Glyph.CAST_ON) drawRoundRect(color.copy(alpha = color.alpha * 0.85f), Offset(7.5f * u, 8.5f * u), Size(10f * u, 7f * u), CornerRadius(1.2f * u))
+            }
+            Glyph.STOP -> drawRoundRect(color, Offset(6.5f * u, 6.5f * u), Size(11f * u, 11f * u), CornerRadius(2f * u))
             Glyph.AUDIO -> { line(6f, 9f, 6f, 15f); line(10f, 5f, 10f, 19f); line(14f, 8f, 14f, 16f); line(18f, 10.5f, 18f, 13.5f) }
             Glyph.SUBS -> {
                 drawRoundRect(color, Offset(3.5f * u, 5.5f * u), Size(17f * u, 13f * u), CornerRadius(3f * u), style = st)

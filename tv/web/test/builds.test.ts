@@ -35,11 +35,11 @@ describe("builds", () => {
     const html = b.read("index.html");
     expect(html).toContain('<meta name="description"');
     expect(html).toContain('<meta name="referrer" content="strict-origin-when-cross-origin">');
-    // a Content-Security-Policy before any script: only the app's own and YouTube's
+    // a Content-Security-Policy before any script: only the app's own, YouTube's and Google's Cast sender
     const csp = /<meta http-equiv="Content-Security-Policy" content="([^"]+)">/.exec(html);
     expect(csp).not.toBeNull();
     expect(html.indexOf("Content-Security-Policy")).toBeLessThan(html.indexOf("<script"));
-    expect(csp![1]).toContain("script-src 'self' https://www.youtube.com https://s.ytimg.com;");
+    expect(csp![1]).toContain("script-src 'self' https://www.youtube.com https://s.ytimg.com https://www.gstatic.com;");
     expect(csp![1]).toContain("connect-src * data: blob:"); // the user's servers are anywhere
     expect(csp![1]).toContain("object-src 'none'");
     expect(html).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>/); // no inline script for the policy to block
@@ -54,6 +54,10 @@ describe("builds", () => {
     expect(all).toContain("youtube-nocookie.com");
     expect(all).toContain("RemoteTrailers");
     expect(b.read("style.css")).toContain(".ytshelf");
+    // Google Cast (src/cast.ts): Google's sender script, loaded only in a Chrome that has it
+    expect(all).toContain("www.gstatic.com/cv/js/sender/v1/cast_sender.js");
+    expect(all).toContain("__onGCastApiAvailable");
+    expect(b.read("style.css")).toContain(".cast-mini");
   }, 60_000);
 
   it("TV build: one classic script, no hls.js, no browser-only CSS, no OpenSubtitles key", () => {
@@ -73,6 +77,14 @@ describe("builds", () => {
     expect(b.read("app.js")).not.toContain("eg-scroll");
     expect(b.read("style.css")).not.toContain("egrid");
     expect(b.read("style.css")).toContain(".es-track");
+    // no Google Cast in a TV package: the TV is the screen (no sender script, no Cast code or CSS)
+    expect(b.read("app.js")).not.toContain("cast_sender");
+    expect(b.read("app.js")).not.toContain("gstatic");
+    expect(b.read("app.js")).not.toContain("__onGCastApiAvailable");
+    expect(b.read("app.js")).not.toContain("DEFAULT_MEDIA_RECEIVER_APP_ID");
+    expect(b.read("app.js")).not.toContain("Casting to");
+    expect(b.read("style.css")).not.toContain("cast-mini");
+    expect(b.read("style.css")).not.toContain("mp-cast");
     // no YouTube trailers on the TVs (embeds fail in packaged apps): none of its code or CSS
     for (const s of ["youtube", "iframe_api", "RemoteTrailers", "ytimg", "yt-screen", "ytshelf", "yt-panel"]) expect(b.read("app.js").toLowerCase()).not.toContain(s.toLowerCase());
     expect(b.read("style.css")).not.toContain("ytshelf");

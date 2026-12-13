@@ -100,6 +100,12 @@
             android:exported="true"
             android:permission="android.permission.DUMP" />
 
+        <!-- Google Cast (phone layout only): the Cast SDK reads its options from this class
+             (Default Media Receiver, LumenPlay's own activity for the media notification). -->
+        <meta-data
+            android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
+            android:value="com.ribin.lumenplay.cast.CastOptionsProvider" />
+
         <!-- PackageInstaller session results for the in-app updater (explicit, not exported). -->
         <receiver
             android:name=".update.UpdateInstallReceiver"

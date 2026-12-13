@@ -42,6 +42,7 @@ object Licences {
     enum class Text(val title: String, val asset: String) {
         APACHE_2("Apache License 2.0", "licenses/Apache-2.0.txt"),
         OFL("SIL Open Font License 1.1", "licenses/OFL-Manrope.txt"),
+        GOOGLE_SDK("Google APIs Terms of Service (Google Play services)", "licenses/Google-Play-services.txt"),
     }
 
     data class Component(val name: String, val what: String, val licence: Text, val holder: String, val groups: List<String>)
@@ -52,7 +53,7 @@ object Licences {
         Component("Manrope", "The typeface", Text.OFL, "The Manrope Project Authors", emptyList()),
         Component("Jetpack Compose", "UI toolkit: runtime, UI, foundation, animation", Text.APACHE_2, AOSP, listOf("androidx.compose")),
         Component(
-            "AndroidX", "Core, Activity, Lifecycle, Navigation, DataStore, Palette, Media, Startup, Profile Installer, Tracing",
+            "AndroidX", "Core, Activity, Lifecycle, Navigation, DataStore, Palette, Media, MediaRouter, Startup, Profile Installer, Tracing",
             Text.APACHE_2, AOSP, listOf("androidx"),
         ),
         Component("Media3 / ExoPlayer", "The player: ExoPlayer, HLS, OkHttp data source, session, UI", Text.APACHE_2, AOSP, listOf("androidx.media3")),
@@ -67,6 +68,11 @@ object Licences {
         Component("ZXing", "QR codes (Settings → About)", Text.APACHE_2, "ZXing authors", listOf("com.google.zxing")),
         Component("Guava", "Used by Media3", Text.APACHE_2, "The Guava Authors", listOf("com.google.guava")),
         Component("JSpecify", "Nullness annotations (Guava)", Text.APACHE_2, "The JSpecify Authors", listOf("org.jspecify")),
+        Component(
+            "Google Play services: Cast", "Cast to a TV (phones and tablets): the Cast sender SDK with Play services base, basement and tasks",
+            Text.GOOGLE_SDK, "Google LLC", listOf("com.google.android.gms"),
+        ),
+        Component("Firebase Data Transport", "Used by the Cast SDK", Text.APACHE_2, "Google LLC", listOf("com.google.android.datatransport", "com.google.firebase")),
     )
 
     /** The licence texts in display order: the ones [COMPONENTS] use. */

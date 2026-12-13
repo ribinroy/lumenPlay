@@ -43,6 +43,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.ribin.lumenplay.DevFlags
+import com.ribin.lumenplay.cast.CastHub
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.data.TitleIndex
@@ -113,7 +114,12 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
     // bottom tabs (web phone mode): Movies / Shows / Search / Settings sit one level above Home
     val actions = rememberAppNavActions(nav, settingsTab = true)
     val openDetails = actions.openDetails
-    val play = actions.play
+    // connected to a Cast device: Play / Resume cast the title instead of opening the player
+    val cast by CastHub.state.collectAsState()
+    val castingNow = cast.connected
+    val play: (MediaItem, Long) -> Unit = remember(actions, castingNow) {
+        if (castingNow) { m, pos -> if (CastHub.castable(m)) CastHub.cast(m, pos) else actions.play(m, pos) } else actions.play
+    }
     val openTab = actions.openTab
     val openFromHeader = actions.openFromHeader
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
@@ -223,6 +229,9 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
     }
     }
     }
+    // "Casting to …" above the tab bar (not over the player: it has its own Cast button)
+    if (route != Routes.PLAYER) CastMiniController(cast, bottom = (if (tab != null) TAB_BAR_H + 8.dp else 12.dp) + navInset)
+    if (route != Routes.PLAYER) CastSheet(cast)
     AnimatedVisibility(
         tab != null, Modifier.align(Alignment.BottomCenter),
         enter = fadeIn(tween(Motion.T_FADE)), exit = fadeOut(tween(Motion.T_FAST)),
@@ -264,6 +273,8 @@ private fun DemoPlayer(start: MediaItem?, onExit: () -> Unit) {
         val overlay = LocalActivity.current?.intent?.getStringExtra("demo_overlay")
         var playing by remember { mutableStateOf(true) }
         var zoom by remember { mutableStateOf(false) }
+        // the Cast button as in the live player (demo devices: `--es demo_cast devices`)
+        val cast by CastHub.state.collectAsState()
         PlayerChrome(
             ChromeState(
                 kind = item?.server?.kind ?: ServerKind.JELLYFIN,
@@ -283,6 +294,7 @@ private fun DemoPlayer(start: MediaItem?, onExit: () -> Unit) {
             onBack = onExit, onToggle = { playing = !playing }, onSeek = {}, onAudio = {}, onSubtitles = {}, onSleep = {},
             onZoom = { zoom = it }, pinned = true,
             shelf = shelf, onShelfOpen = shelfLoader::ensure, onEpisode = { current = it },
+            topEnd = if (cast.buttonVisible) { { CastRound(cast) } } else null,
         ) { _, lift ->
             // `--es demo_overlay skip|next`: the Skip / Up Next overlays (screenshots)
             when (overlay) {
@@ -290,6 +302,7 @@ private fun DemoPlayer(start: MediaItem?, onExit: () -> Unit) {
                 "next" -> if (item != null) PhoneUpNextCard(UpNextUi(item, 10_000L, 6_000L, true), lift, {}, {})
             }
         }
+        CastSheet(cast) { item?.let { CastHub.cast(it, it.resumePositionMs) }; onExit() }
         if (dims.tablet) Unit
     }
     val activity = LocalActivity.current

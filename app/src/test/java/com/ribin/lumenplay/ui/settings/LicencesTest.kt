@@ -32,9 +32,11 @@ class LicencesTest {
             val f = File(root, "app/src/main/assets/${t.asset}")
             assertTrue("${t.asset} is missing", f.isFile)
             val paras = Licences.paragraphs(f.readText())
-            assertTrue("${t.asset} looks empty", paras.size > 5)
+            // Google's terms are not ours to copy: the notice names them and where they are
+            if (t == Licences.Text.GOOGLE_SDK) assertTrue(paras.joinToString(" ").contains("https://developers.google.com/terms"))
+            else assertTrue("${t.asset} looks empty", paras.size > 5)
         }
-        assertEquals(setOf(Licences.Text.APACHE_2, Licences.Text.OFL), Licences.TEXTS.toSet())
+        assertEquals(setOf(Licences.Text.APACHE_2, Licences.Text.OFL, Licences.Text.GOOGLE_SDK), Licences.TEXTS.toSet())
     }
 
     @Test

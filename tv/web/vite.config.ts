@@ -63,7 +63,7 @@ function classicScript(): Plugin {
 /**
  * Browser build: a Content-Security-Policy. The public build shares its origin
  * (https://ribinroy.github.io) with other pages, and its web storage holds sign-in tokens, so no
- * script may run but the app's own and YouTube's IFrame Player API (trailers). Data stays open:
+ * script may run but the app's own, YouTube's IFrame Player API (trailers) and Google's Cast sender (Chrome). Data stays open:
  * the user's own Plex / Jellyfin / Emby servers are at any address (http on the home network or
  * https), plus plex.tv, the weather services and GitHub's release API — so
  * connect / img / media allow any origin (blob: for hls.js's MediaSource and worker). Only in
@@ -71,7 +71,8 @@ function classicScript(): Plugin {
  */
 export const BROWSER_CSP = [
   "default-src 'self'",
-  "script-src 'self' https://www.youtube.com https://s.ytimg.com",
+  // + Google's Cast Web Sender (src/cast.ts: cast_sender.js and the Cast framework it loads)
+  "script-src 'self' https://www.youtube.com https://s.ytimg.com https://www.gstatic.com",
   "style-src 'self' 'unsafe-inline'", // element styles set from code (positions, ambient colour)
   "img-src * data: blob:",
   "media-src * data: blob:",
