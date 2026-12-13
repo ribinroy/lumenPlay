@@ -247,25 +247,36 @@ export function avplayEngine(av: AvPlay, events: EngineEvents, rect: () => [numb
     onevent: () => undefined,
   };
 
+  /**
+   * Bumped by every [load]: a reload (e.g. a burn-in subtitle pick) closes and reopens the
+   * player, but the old prepareAsync / seekTo callbacks can still arrive afterwards. Those belong
+   * to a stream that's gone — they must not seek/play the new one or report its error (which
+   * would wrongly switch to the HLS fallback).
+   */
+  let generation = 0;
+
   function start(startMs: number): void {
+    const gen = generation;
+    const stale = () => dead() || gen !== generation;
     av.prepareAsync(() => {
-      if (dead()) return; // closed while it prepared: don't start a released player
+      if (stale()) return; // closed or reloaded while it prepared: don't start a released player
       try {
         const [x, y, w, h] = rect();
         av.setDisplayRect(x, y, w, h);
         av.setDisplayMethod?.("PLAYER_DISPLAY_MODE_LETTER_BOX");
-        const go = () => { if (dead()) return; av.play(); started = true; isPaused = false; ev.onPlaying(); };
+        const go = () => { if (stale()) return; av.play(); started = true; isPaused = false; ev.onPlaying(); };
         if (startMs > 0) av.seekTo(startMs, go, go); else go();
         if (ticker) clearInterval(ticker);
         ticker = setInterval(() => ev.onTime(), 500);
-      } catch { ev.onError(!started); }
-    }, () => ev.onError(true));
+      } catch { if (!stale()) ev.onError(!started); }
+    }, () => { if (!stale()) ev.onError(true); });
   }
 
   return {
     el: obj,
     name: "avplay",
     load(u, startMs) {
+      generation++;
       started = false;
       pos = startMs;
       url = u;

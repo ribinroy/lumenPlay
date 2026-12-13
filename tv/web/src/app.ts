@@ -39,6 +39,11 @@ export interface Screen {
    * player pauses, reports where it is and releases the TV's decoder. May be called twice.
    */
   hidden?(): void;
+  /**
+   * The page is really unloading (pagehide that won't be kept in the back/forward cache: the TV
+   * closed the app, the tab closed) — before [hidden]: e.g. the player sends its stop report.
+   */
+  closing?(): void;
   /** Back from the background (before [enter]): e.g. the player takes its decoder back. */
   shown?(): void;
   /** The pointer moved (Magic Remote / mouse) over [target]: e.g. the player shows its OSD. [at] = where. */
@@ -201,6 +206,13 @@ export class App {
 
   /** The app went to the background / is closing (main.ts: visibilitychange, pagehide). */
   backgrounded(): void { if (this.away) return; this.away = true; this.top?.hidden?.(); this.notify("hidden"); }
+
+  /**
+   * The page is going for good (main.ts: pagehide, not persisted): the top screen's last word
+   * (the player's stop report), then [backgrounded]. A page kept in the back/forward cache only
+   * backgrounds.
+   */
+  closing(): void { this.top?.closing?.(); this.backgrounded(); }
 
   /** Back in front: the top screen takes its resources back, then refreshes (enter). */
   foregrounded(): void {

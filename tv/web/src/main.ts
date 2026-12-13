@@ -153,7 +153,9 @@ window.addEventListener("blur", () => keyRepeat.clear()); // its key-ups go else
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) app.backgrounded(); else app.foregrounded();
 });
-window.addEventListener("pagehide", () => app.backgrounded());
+// pagehide not kept in the back/forward cache = the app / tab is closing (webOS and Tizen close
+// a TV app by unloading its page): the player's stop report goes, not just a progress report
+window.addEventListener("pagehide", (e) => { if ((e as PageTransitionEvent).persisted) app.backgrounded(); else app.closing(); });
 
 const params = new URLSearchParams(location.search);
 // screenshots: `?still` turns transitions off so a capture shows the settled state

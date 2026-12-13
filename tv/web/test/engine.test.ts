@@ -80,6 +80,39 @@ describe("AVPlay engine (Samsung)", () => {
     expect(log).toEqual([]);
     expect(calls).not.toContain("play");
   });
+
+  it("a reload ignores the earlier load's late prepare success / failure and seek callbacks", () => {
+    const { av, calls } = fakeAvPlay();
+    const prepares: Array<{ ok: () => void; fail: (e: unknown) => void }> = [];
+    av.prepareAsync = (ok, fail) => { calls.push("prepare"); prepares.push({ ok, fail }); };
+    const seeks: Array<() => void> = [];
+    av.seekTo = (ms, ok) => { calls.push(`seek ${ms}`); if (ok) seeks.push(ok); };
+    const { ev, log } = events();
+    const e = avplayEngine(av, ev, () => [0, 0, 1920, 1080]);
+
+    // First load prepares and starts seeking; a reload (burn-in subtitles) happens before the seek lands.
+    e.load("direct", 60_000);
+    prepares[0].ok();
+    e.load("burn-in", 60_000);
+    calls.length = 0;
+    seeks[0](); // old seek completes: must not play the new stream
+    prepares[0].fail("late"); // old prepare also fails late: no error / HLS fallback
+    expect(calls).toEqual([]);
+    expect(log).toEqual([]);
+
+    // A stale prepare success after the reload must not seek/play either.
+    e.load("third", 30_000);
+    prepares[1].ok();
+    expect(calls).not.toContain("seek 60000");
+    expect(log).toEqual([]);
+
+    // The current load still works.
+    prepares[2].ok();
+    seeks[seeks.length - 1]();
+    expect(calls).toContain("seek 30000");
+    expect(log).toEqual(["playing"]);
+    e.destroy();
+  });
 });
 
 describe("HTML5 engine", () => {

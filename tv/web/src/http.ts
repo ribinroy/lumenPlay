@@ -178,18 +178,18 @@ export function request(url: string, req: Req = {}): Promise<Response> {
 }
 
 /**
- * [res]'s body as text, refusing more than [max] bytes (read as a stream where the TV has one,
- * so a huge reply is never buffered whole). Pure enough to test.
+ * [res]'s body as bytes, refusing more than [max] (read as a stream where the TV has one, so a
+ * huge reply is never buffered whole). Pure enough to test.
  */
-export async function cappedText(res: Response, max: number = MAX_JSON_BYTES): Promise<string> {
+export async function cappedBytes(res: Response, max: number): Promise<Uint8Array> {
   const tooLarge = () => new HttpError(res.status, "Response too large");
   const declared = Number(res.headers.get("Content-Length"));
   if (declared > max) { try { void res.body?.cancel(); } catch { /* */ } throw tooLarge(); }
   const reader = res.body && typeof res.body.getReader === "function" ? res.body.getReader() : null;
-  if (!reader || typeof TextDecoder === "undefined") {
-    const t = await res.text();
-    if (t.length > max) throw tooLarge();
-    return t;
+  if (!reader) {
+    const b = new Uint8Array(await res.arrayBuffer());
+    if (b.byteLength > max) throw tooLarge();
+    return b;
   }
   const parts: Uint8Array[] = [];
   let size = 0;
@@ -203,7 +203,23 @@ export async function cappedText(res: Response, max: number = MAX_JSON_BYTES): P
   const all = new Uint8Array(size);
   let at = 0;
   for (const p of parts) { all.set(p, at); at += p.byteLength; }
-  return new TextDecoder().decode(all);
+  return all;
+}
+
+/**
+ * [res]'s body as text, refusing more than [max] bytes (read as a stream where the TV has one,
+ * so a huge reply is never buffered whole). Pure enough to test.
+ */
+export async function cappedText(res: Response, max: number = MAX_JSON_BYTES): Promise<string> {
+  const hasStream = !!res.body && typeof res.body.getReader === "function";
+  if (!hasStream || typeof TextDecoder === "undefined") {
+    const declared = Number(res.headers.get("Content-Length"));
+    if (declared > max) { try { void res.body?.cancel(); } catch { /* */ } throw new HttpError(res.status, "Response too large"); }
+    const t = await res.text();
+    if (t.length > max) throw new HttpError(res.status, "Response too large");
+    return t;
+  }
+  return new TextDecoder().decode(await cappedBytes(res, max));
 }
 
 /** GET / POST → parsed JSON; the timeout covers the body, which is capped at [MAX_JSON_BYTES]. */
@@ -217,6 +233,19 @@ export function jsonAt<T = unknown>(url: string, req: Req = {}): Promise<{ data:
     if (!res.ok) throw new HttpError(res.status, `HTTP ${res.status}`);
     const text = await cappedText(res);
     return { data: (text ? JSON.parse(text) : {}) as T, url: res.url || "" };
+  });
+}
+
+/**
+ * Like [json], for calls whose error statuses mean something (401 = wrong password, 404 = an
+ * older server): the status always comes back, the parsed body only for a 2xx. The timeout
+ * covers the body too, which is capped at [MAX_JSON_BYTES] — unlike [request] + `res.json()`.
+ */
+export function jsonStatus<T = unknown>(url: string, req: Req = {}): Promise<{ status: number; ok: boolean; data: T | null }> {
+  return timed(url, { ...req, headers: { Accept: "application/json", ...(req.headers ?? {}) } }, async (res) => {
+    if (!res.ok) { try { void res.body?.cancel(); } catch { /* */ } return { status: res.status, ok: false, data: null }; }
+    const text = await cappedText(res);
+    return { status: res.status, ok: true, data: (text ? JSON.parse(text) : {}) as T };
   });
 }
 
