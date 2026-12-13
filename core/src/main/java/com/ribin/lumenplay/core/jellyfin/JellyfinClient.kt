@@ -8,13 +8,12 @@ import com.ribin.lumenplay.core.model.Page
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.core.net.Http
+import com.ribin.lumenplay.core.net.apiUrl
 import com.ribin.lumenplay.core.jellyfinHeaders
 import com.ribin.lumenplay.core.net.fetch
 import com.ribin.lumenplay.core.net.runSuspendCatching
-import com.ribin.lumenplay.core.net.trimUrl
 import com.ribin.lumenplay.core.util.CoreLog
 import okhttp3.HttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -36,7 +35,7 @@ class JellyfinClient(
 ) {
     /** GET /System/Info/Public → server id + name (no auth needed; validates the URL). */
     suspend fun publicInfo(baseUrl: String): Result<Server> =
-        get(baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments("System/Info/Public").build(), null) {
+        get(baseUrl.apiUrl("System/Info/Public"), null) {
             JellyfinParser.publicInfo(it) ?: error("publicInfo: no Id")
         }
 
@@ -45,7 +44,7 @@ class JellyfinClient(
      * when the admin hides them).
      */
     suspend fun publicUsers(baseUrl: String): Result<List<ProfileUser>> =
-        get(baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments("Users/Public").build(), null) {
+        get(baseUrl.apiUrl("Users/Public"), null) {
             ProfileJson.jellyfinUsers(it)
         }
 
@@ -330,7 +329,7 @@ class JellyfinClient(
     }
 
     private fun url(session: JellyfinSession, path: String, extra: HttpUrl.Builder.() -> Unit = {}): HttpUrl =
-        session.baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments(path).apply(extra).build()
+        session.baseUrl.apiUrl(path, extra)
 
     private suspend fun <T> get(url: HttpUrl, token: String?, parse: (String) -> T): Result<T> = runSuspendCatching {
         http.fetch(Request.Builder().url(url).get().jellyfinHeaders(identity, token).build(), parse = parse)
