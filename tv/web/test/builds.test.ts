@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parse } from "acorn";
 import { afterAll, describe, expect, it } from "vitest";
 
 const KEY = "lp-test-key-must-not-ship-7f3a9c";
@@ -63,5 +64,9 @@ describe("builds", () => {
     // no YouTube trailers on the TVs (embeds fail in packaged apps): none of its code or CSS
     for (const s of ["youtube", "iframe_api", "RemoteTrailers", "ytimg", "yt-screen", "ytshelf", "yt-panel"]) expect(b.read("app.js").toLowerCase()).not.toContain(s.toLowerCase());
     expect(b.read("style.css")).not.toContain("ytshelf");
+    // the oldest TV browsers (LG webOS 6 = Chrome 79) can't parse newer syntax: no `?.` / `??`
+    // (Chrome 80), class fields, `??=`, … The build lowers to vite.config.ts build.target; a Vite
+    // or esbuild upgrade must not let that drift.
+    expect(() => parse(b.read("app.js"), { ecmaVersion: 2017, sourceType: "script" })).not.toThrow();
   }, 60_000);
 });
