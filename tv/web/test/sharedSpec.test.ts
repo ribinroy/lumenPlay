@@ -3,6 +3,10 @@
  * :core by core SharedSpecCasesTest — Android is the reference) replayed against the web port.
  * A case failing here is a web bug; a case failing on Android is a wrong case.
  */
+import {
+  distinctResults, parsePlexSubtitleSearch, parseRemoteSubtitles, plexSearchLanguages, rankRemoteSubtitles, remoteSearchLanguages, searchVia,
+  subtitleSearchText, type OnlineSubtitle,
+} from "../src/serverSubtitles";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -36,7 +40,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["cleartext-hosts", "delete", "episode-shelf", "favorites", "home-rows", "progress-sync", "provider-ids", "resume", "season-tabs", "seek-ramp", "server-marks", "server-offline", "similar", "sleep-timer", "tap-seek", "theme-music", "title-identity", "title-logo", "title-normalisation", "tracks", "version-ranking", "weather"];
+const TOPICS = ["cleartext-hosts", "delete", "episode-shelf", "favorites", "home-rows", "progress-sync", "provider-ids", "resume", "season-tabs", "seek-ramp", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "tap-seek", "theme-music", "title-identity", "title-logo", "title-normalisation", "tracks", "version-ranking", "weather"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -306,6 +310,24 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
   describe("cleartext-hosts", () => {
     const c = load("cleartext-hosts");
     for (const k of c.isPrivate) it(`isPrivate ${k.name}`, () => expect(isPrivateHost(k.host)).toBe(k.expect));
+  });
+
+  describe("subtitle-search", () => {
+    const c = load("subtitle-search");
+    for (const k of c.rank) it(`rank: ${k.name}`, () => {
+      const parse = k.server === "plex" ? parsePlexSubtitleSearch : parseRemoteSubtitles;
+      const found = (k.answers as unknown[]).reduce((all: OnlineSubtitle[], a) => all.concat(parse(a)), [] as OnlineSubtitle[]);
+      expect(rankRemoteSubtitles(distinctResults(found), k.languages).map((r) => r.id)).toEqual(k.expect);
+    });
+    for (const k of c.languages) it(`languages: ${k.name}`, () => {
+      expect(k.server === "plex" ? plexSearchLanguages(k.input) : remoteSearchLanguages(k.input)).toEqual(k.expect);
+    });
+    for (const k of c.text) it(`text: ${k.name}`, () => {
+      const got = k.what === "nothingFound" ? subtitleSearchText.nothingFound(k.kind, k.server, k.languages)
+        : k.what === "noPermission" ? subtitleSearchText.noPermission(k.kind, k.server) : subtitleSearchText.notListedYet(k.server);
+      expect(got).toBe(k.expect);
+    });
+    for (const k of c.via) it(`via: ${k.kind}`, () => expect(searchVia(k.kind)).toBe(k.expect));
   });
 
   describe("server-marks", () => {

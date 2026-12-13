@@ -16,6 +16,10 @@ import type { PersonDetails } from "../person";
 import type { Identity } from "./jellyfin";
 import type { MediaServerApi } from "./server";
 import { idRecord, plexGuidIds } from "../providerIds";
+import {
+  distinctResults, nothingFoundError, parsePlexSubtitleSearch, plexSearchLanguages, rankRemoteSubtitles, serverSubtitlesError,
+  ServerSubtitlesError, type OnlineSubtitle,
+} from "../serverSubtitles";
 import { LOGO_MAX_H, LOGO_MAX_W, plexLogo } from "../titleLogo";
 import { WATCHLIST_SERVER, type WatchlistEntry } from "../library";
 import { plexChapters, type Chapter } from "../chapters";
@@ -483,6 +487,42 @@ export class PlexApi implements MediaServerApi {
     return out;
   }
 
+  // ── subtitles through the server (serverSubtitles.ts; Android core ServerSubtitles) ─────────
+
+  /**
+   * Plex's on-demand subtitle search in [languages] (GET /library/metadata/{id}/subtitles, as Plex
+   * Web / python-plexapi searchSubtitles; ISO 639-1 codes), best first. Throws [ServerSubtitlesError].
+   */
+  async remoteSubtitles(item: MediaItem, languages: string[]): Promise<OnlineSubtitle[]> {
+    const name = this.cfg.serverName || "The server";
+    let found: OnlineSubtitle[] = [];
+    let failure: ServerSubtitlesError | undefined;
+    for (const lang of plexSearchLanguages(languages)) {
+      try {
+        const o = await this.get<unknown>(`/library/metadata/${encodeURIComponent(item.id)}/subtitles`, { language: lang, hearingImpaired: 0, forced: 0 }, 30_000);
+        found = found.concat(parsePlexSubtitleSearch(o));
+      } catch (e) {
+        const err = serverSubtitlesError(e instanceof HttpError ? e.status : 0, name, "plex");
+        if (err.reason === "NO_PERMISSION") throw err; // the other languages would be refused too
+        failure = failure ?? err;
+      }
+    }
+    if (!found.length) throw failure ?? nothingFoundError("plex", name, languages);
+    return rankRemoteSubtitles(distinctResults(found), languages);
+  }
+
+  /** Plex downloads result [key] for [item] (PUT …/subtitles?key=, asynchronous): an external stream of the item from then on. */
+  async downloadRemoteSubtitle(item: MediaItem, key: string): Promise<void> {
+    const res = await request(`${this.cfg.baseUrl}/library/metadata/${encodeURIComponent(item.id)}/subtitles${qs({ key })}`,
+      { method: "PUT", headers: plexHeaders(this.id, this.cfg.token), timeoutMs: 60_000 }).catch(() => null);
+    if (!res || !res.ok) throw serverSubtitlesError(res ? res.status : 0, this.cfg.serverName || "The server", "plex");
+  }
+
+  /** [item]'s subtitle streams as Plex lists them now (its part: after a download, on open). */
+  async subtitleStreams(item: MediaItem): Promise<ServerSubtitle[]> {
+    return plexPartSubtitles(await this.get<unknown>(`/library/metadata/${encodeURIComponent(item.id)}`), item.partKey);
+  }
+
   /** Mark watched / unwatched (card menu, a finished stop): GET /:/scrobble or /:/unscrobble (a show covers its episodes). */
   async setPlayed(ratingKey: string, played: boolean, keepalive = false): Promise<void> {
     const res = await request(`${this.cfg.baseUrl}/:/${played ? "scrobble" : "unscrobble"}${qs({ key: ratingKey, identifier: LIBRARY_IDENTIFIER })}`,
@@ -637,6 +677,15 @@ function plexStreams(part: Record<string, unknown> | undefined): { subtitles?: S
     path: typeof s.key === "string" && s.key.charAt(0) === "/" && s.key.charAt(1) !== "/" ? s.key : undefined,
   }));
   return { subtitles: subs.length ? subs : undefined, audioLanguage: audio && audio.languageCode ? String(audio.languageCode) : undefined };
+}
+
+/** A metadata answer's subtitle streams of the part [partKey] (else the first part). */
+export function plexPartSubtitles(o: unknown, partKey: string | undefined): ServerSubtitle[] {
+  const m = ((((o as Record<string, unknown>)?.MediaContainer ?? {}) as Record<string, unknown>).Metadata ?? []) as Record<string, unknown>[];
+  let parts: Record<string, unknown>[] = [];
+  for (const x of (m[0]?.Media ?? []) as Record<string, unknown>[]) parts = parts.concat((x.Part ?? []) as Record<string, unknown>[]);
+  const part = parts.filter((p) => partKey !== undefined && p.key === partKey)[0] ?? parts[0];
+  return plexStreams(part).subtitles ?? [];
 }
 
 /** A metadata answer's first entry's `primaryExtraKey` ("" = none). */

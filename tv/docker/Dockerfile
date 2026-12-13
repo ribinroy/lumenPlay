@@ -2,7 +2,7 @@
 #   docker compose up -d --build        (from tv/docker)
 #   docker run --rm <image> help        what it does, its settings (tv/docker/help.txt)
 # Static files only, served under /lumenplay/: the browser talks to your Plex / Jellyfin / Emby directly; sign-ins stay in
-# each browser's storage. No OpenSubtitles key is built in (enter your own in Settings → Subtitles).
+# each browser's storage. Subtitle search goes through your servers (no key is built in).
 
 # ── build ──
 # The build stage runs on the build machine's own platform: its output is static files (the same
@@ -19,7 +19,7 @@ COPY spec/ /src/spec/
 # the release tag (vX.Y.Z, build arg from release.yml) sets the app's version, as for the other builds
 ARG VERSION=
 RUN if [ -n "$VERSION" ]; then npm version "${VERSION#v}" --no-git-tag-version --allow-same-version; fi
-RUN npm test && VITE_TARGET=browser OPENSUBTITLES_API_KEY= npm run build
+RUN npm test && VITE_TARGET=browser npm run build
 
 # ── serve ──
 FROM nginx:1.27-alpine

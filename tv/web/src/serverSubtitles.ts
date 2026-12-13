@@ -10,23 +10,23 @@
  *    no reliable text route for) → the server burns them into a conversion (Android does the
  *    same for Plex conversions and for picture formats a TV can't draw).
  *
- * Subtitle search through the server — a port of :core ServerSubtitles.kt. Jellyfin / Emby
- * "RemoteSearch": the server's subtitle provider plugin finds the file and the server keeps it
- * next to the video, as an external subtitle stream every client sees (listed and drawn as
- * above). Plex has no such API: [searchSubtitles] falls back to OpenSubtitles (a file kept on
- * this TV) for Plex titles and whenever the server can't help (no provider / nothing found, an
- * error, 401 / 403).
+ * Subtitle search through the server that owns the playing version — a port of :core
+ * ServerSubtitles.kt. The server finds the file (Jellyfin / Emby: its subtitle provider plugin,
+ * e.g. OpenSubtitles; Plex: its built-in on-demand subtitles) and keeps it next to the video, as
+ * an external subtitle stream every client sees (listed and drawn as above). The app never talks
+ * to a subtitle site itself.
  *
- *   GET  /Items/{itemId}/RemoteSearch/Subtitles/{language}   (ISO 639-2, "eng")
- *   POST /Items/{itemId}/RemoteSearch/Subtitles/{subtitleId}
+ *   Jellyfin / Emby  GET  /Items/{itemId}/RemoteSearch/Subtitles/{language}   (ISO 639-2, "eng")
+ *                    POST /Items/{itemId}/RemoteSearch/Subtitles/{subtitleId}
+ *   Plex             GET  /library/metadata/{ratingKey}/subtitles?language=en&hearingImpaired=0&forced=0
+ *                    PUT  /library/metadata/{ratingKey}/subtitles?key={result key}
  *
  * Pure apart from the fetches (injectable): unit-tested.
  */
 import type { MediaServerApi } from "./api/server";
 import { cappedText, HttpError, request } from "./http";
-import type { MediaItem, ServerSubtitle } from "./model";
-import type { OnlineSubtitle } from "./opensubtitles";
-import { langName, normalizeLang } from "./prefs";
+import { KIND_LABEL, type MediaItem, type ServerKind, type ServerSubtitle } from "./model";
+import { LANGUAGES, langName, normalizeLang } from "./prefs";
 import { parseSubtitleText, type Cue } from "./subtitleText";
 import { isImageCodec } from "./trackPicker";
 
@@ -75,7 +75,54 @@ export async function loadCues(url: string, fetchFn: Fetcher = (u, h) => request
   return cues;
 }
 
-// ── the server's own subtitle search (Jellyfin / Emby RemoteSearch) ─────────────────────────
+// ── the server's own subtitle search (Jellyfin / Emby RemoteSearch, Plex on-demand subtitles) ──
+
+/** One subtitle a server's search found (core OnlineSubtitle). */
+export interface OnlineSubtitle {
+  /** The server's id for it: Jellyfin / Emby RemoteSubtitleInfo `Id`, Plex the result's `key`. */
+  id: string;
+  /** The language code as the server gave it ("eng", "en"). */
+  languageCode: string;
+  /** ISO 639-2/B ("eng") when known. */
+  language: string | null;
+  release: string;
+  fileName?: string;
+  downloads: number;
+  hearingImpaired: boolean;
+  machineTranslated: boolean;
+  foreignPartsOnly: boolean;
+  fps?: number;
+  /** The server's subtitle provider ("Open Subtitles"). */
+  provider?: string;
+  /** The server says it matches this exact file (Jellyfin hash match, Plex perfect match). */
+  hashMatch?: boolean;
+  /** Plex's match score (higher is better); 0 elsewhere. */
+  score?: number;
+}
+
+/** Stable per result list (OnlineSubtitle.key). */
+export function resultKey(r: OnlineSubtitle): string { return `srv:${r.id}`; }
+
+/** 1234 → "1.2k" (compactCount). Pure. */
+export function compactCount(n: number): string {
+  if (n >= 1e6) return (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M";
+  if (n >= 1e3) return (n / 1e3).toFixed(1).replace(/\.0$/, "") + "k";
+  return String(n);
+}
+
+/** A result's tag line: "Open Subtitles · SDH · 24 fps · 6.1k downloads" (onlineSubtitleTags). Pure. */
+export function resultTags(r: OnlineSubtitle): string {
+  return [
+    r.provider ?? null,
+    r.hashMatch ? "Matches this file" : null,
+    r.hearingImpaired ? "SDH" : null,
+    r.foreignPartsOnly ? "Foreign parts" : null,
+    r.machineTranslated ? "AI translated" : null,
+    r.fps ? `${r.fps.toFixed(3).replace(/\.?0+$/, "")} fps` : null,
+    r.downloads > 0 ? `${compactCount(r.downloads)} downloads` : null,
+  ].filter(Boolean).join(" · ");
+}
+
 export type ServerSubtitlesReason = "NO_PROVIDER" | "NO_PERMISSION" | "FAILED";
 
 /** Why the server's search / download can't be used. */
@@ -83,17 +130,41 @@ export class ServerSubtitlesError extends Error {
   constructor(message: string, readonly reason: ServerSubtitlesReason) { super(message); }
 }
 
-/** [status] of a failed RemoteSearch call → the error to throw. */
-export function serverSubtitlesError(status: number, serverName: string): ServerSubtitlesError {
-  if (status === 401 || status === 403) return new ServerSubtitlesError(`Your account on ${serverName} isn't allowed to manage subtitles.`, "NO_PERMISSION");
-  if (status === 0) return new ServerSubtitlesError(`Couldn't reach ${serverName}.`, "FAILED");
-  return new ServerSubtitlesError(`${serverName} couldn't search for subtitles (HTTP ${status}).`, "FAILED");
+/** The sheet's words for what a server's search said (core SubtitleSearchText; spec/cases/subtitle-search.json). */
+export const subtitleSearchText = {
+  nothingFound(kind: ServerKind, serverName: string, languages: string): string {
+    return kind === "plex" ? `Nothing found on ${serverName} in ${languages}.`
+      : `Nothing found on ${serverName} in ${languages}. If no title ever finds any, install the OpenSubtitles plugin on the server.`;
+  },
+  noPermission(kind: ServerKind, serverName: string): string {
+    return kind === "plex" ? `Your account on ${serverName} isn't allowed to add subtitles. The server's owner can.`
+      : `Your account on ${serverName} isn't allowed to manage subtitles. An administrator can allow it in the server's user settings.`;
+  },
+  unreachable(serverName: string): string { return `Couldn't reach ${serverName}.`; },
+  failed(serverName: string, status: number): string { return `${serverName} couldn't search for subtitles (HTTP ${status}).`; },
+  notListedYet(serverName: string): string { return `${serverName} saved the subtitle but doesn't list it yet. Play the title again in a moment.`; },
+  /** "English · German". */
+  languages(codes: string[]): string { return codes.map(langName).join(" · "); },
+};
+
+/** [status] of a failed search / download call → the error to throw. */
+export function serverSubtitlesError(status: number, serverName: string, kind: ServerKind = "jellyfin"): ServerSubtitlesError {
+  if (status === 401 || status === 403) return new ServerSubtitlesError(subtitleSearchText.noPermission(kind, serverName), "NO_PERMISSION");
+  if (status === 0) return new ServerSubtitlesError(subtitleSearchText.unreachable(serverName), "FAILED");
+  return new ServerSubtitlesError(subtitleSearchText.failed(serverName, status), "FAILED");
+}
+
+/** Nothing found in [languages] (every language answered, none had results). */
+export function nothingFoundError(kind: ServerKind, serverName: string, languages: string[]): ServerSubtitlesError {
+  return new ServerSubtitlesError(subtitleSearchText.nothingFound(kind, serverName, subtitleSearchText.languages(languages)), "NO_PROVIDER");
 }
 
 type J = Record<string, unknown>;
 const str = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v : undefined);
+/** Plex / Jellyfin flags: true, 1 or "1". */
+const flag = (v: unknown): boolean => v === true || v === 1 || v === "1";
 
-/** RemoteSubtitleInfo[] (Jellyfin 10.8+ and Emby field names) → results (file order). */
+/** RemoteSubtitleInfo[] (Jellyfin 10.8+ and Emby field names) → results (answer order). */
 export function parseRemoteSubtitles(o: unknown): OnlineSubtitle[] {
   if (!Array.isArray(o)) return [];
   const out: OnlineSubtitle[] = [];
@@ -105,38 +176,83 @@ export function parseRemoteSubtitles(o: unknown): OnlineSubtitle[] {
     const name = str(x.Name);
     const provider = str(x.ProviderName);
     out.push({
-      fileId: 0,
+      id,
       languageCode: code,
       language: normalizeLang(code),
       release: name ?? ([provider, str(x.Format)].filter(Boolean).join(" · ") || id),
       fileName: name,
       downloads: Number(x.DownloadCount ?? 0) || 0,
-      hearingImpaired: x.HearingImpaired === true || x.IsHearingImpaired === true,
-      machineTranslated: x.MachineTranslated === true || x.AiTranslated === true,
-      trusted: false,
-      foreignPartsOnly: x.Forced === true || x.IsForced === true,
+      hearingImpaired: flag(x.HearingImpaired) || flag(x.IsHearingImpaired),
+      machineTranslated: flag(x.MachineTranslated) || flag(x.AiTranslated),
+      foreignPartsOnly: flag(x.Forced) || flag(x.IsForced),
       fps: Number(x.FrameRate) > 0 ? Number(x.FrameRate) : undefined,
-      serverId: id,
       provider,
-      hashMatch: x.IsHashMatch === true,
+      hashMatch: flag(x.IsHashMatch),
     });
   }
   return out;
 }
 
-/** Searched-language order, then exact file (hash) matches, human before machine, most downloaded. */
+/** Plex `MediaContainer.Stream[]` of `/library/metadata/{id}/subtitles` → results (answer order). */
+export function parsePlexSubtitleSearch(o: unknown): OnlineSubtitle[] {
+  const mc = o && typeof o === "object" ? (o as J).MediaContainer as J | undefined : undefined;
+  const streams = mc && Array.isArray(mc.Stream) ? mc.Stream as J[] : [];
+  const out: OnlineSubtitle[] = [];
+  for (const x of streams) {
+    if (!x || typeof x !== "object") continue;
+    const key = str(x.key);
+    if (!key) continue;
+    const code = str(x.languageCode) ?? str(x.language) ?? "";
+    const provider = str(x.providerTitle);
+    const format = (str(x.format) ?? str(x.codec))?.toUpperCase();
+    out.push({
+      id: key,
+      languageCode: code,
+      language: normalizeLang(code) ?? normalizeLang(str(x.language)),
+      release: str(x.title) ?? str(x.displayTitle) ?? ([provider, format].filter(Boolean).join(" · ") || key),
+      downloads: 0,
+      hearingImpaired: flag(x.hearingImpaired),
+      machineTranslated: false,
+      foreignPartsOnly: flag(x.forced),
+      provider,
+      hashMatch: flag(x.perfectMatch),
+      score: Number(x.score ?? 0) || 0,
+    });
+  }
+  return out;
+}
+
+/** Searched-language order, then exact file matches, human before machine, most downloaded, best scored. */
 export function rankRemoteSubtitles(found: OnlineSubtitle[], languages: string[]): OnlineSubtitle[] {
   const order = languages.map((l) => normalizeLang(l)).filter((l): l is string => !!l);
   const li = (r: OnlineSubtitle) => { const i = r.language ? order.indexOf(r.language) : -1; return i < 0 ? order.length : i; };
   return found.map((r, i) => ({ r, i })).sort((a, b) =>
     li(a.r) - li(b.r) || Number(!a.r.hashMatch) - Number(!b.r.hashMatch) || Number(a.r.machineTranslated) - Number(b.r.machineTranslated)
-    || b.r.downloads - a.r.downloads || a.i - b.i).map((x) => x.r);
+    || b.r.downloads - a.r.downloads || (b.r.score ?? 0) - (a.r.score ?? 0) || a.i - b.i).map((x) => x.r);
 }
 
-/** The languages to ask the server for: ISO 639-2 codes, each once. */
+/** Each result once (by id), first seen kept. */
+export function distinctResults(found: OnlineSubtitle[]): OnlineSubtitle[] {
+  const seen: Record<string, boolean> = {};
+  return found.filter((r) => (seen[r.id] ? false : (seen[r.id] = true)));
+}
+
+/** The languages to ask Jellyfin / Emby for: ISO 639-2 codes, each once. */
 export function remoteSearchLanguages(languages: string[]): string[] {
   const out: string[] = [];
   for (const l of languages) { const n = normalizeLang(l) ?? (l.trim() || null); if (n && out.indexOf(n) < 0) out.push(n); }
+  return out;
+}
+
+/** The languages to ask Plex for: ISO 639-1 codes ("en") where known, each once. */
+export function plexSearchLanguages(languages: string[]): string[] {
+  const out: string[] = [];
+  for (const l of languages) {
+    const n = normalizeLang(l);
+    const known = LANGUAGES.filter((x) => x[0] === n)[0];
+    const c = known ? known[2] : (l.trim() || null);
+    if (c && out.indexOf(c) < 0) out.push(c);
+  }
   return out;
 }
 
@@ -156,10 +272,10 @@ export function newServerSubtitle(before: ServerSubtitle[], after: ServerSubtitl
   return fresh.filter((s) => lang !== null && normalizeLang(s.language) === lang)[0] ?? fresh[0] ?? null;
 }
 
-/** Poll [load] until the downloaded stream shows up (the server lists it once its refresh ran). */
+/** Poll [load] until the downloaded stream shows up (the server lists it once its refresh ran; Plex downloads in the background). */
 export async function awaitNewServerSubtitle(
   before: ServerSubtitle[], language: string | null | undefined, load: () => Promise<ServerSubtitle[]>,
-  delaysMs: number[] = [500, 1000, 1500, 2000, 3000, 4000], sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+  delaysMs: number[] = [500, 1000, 1500, 2000, 3000, 4000, 5000], sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
 ): Promise<{ added: ServerSubtitle; all: ServerSubtitle[] } | null> {
   for (const d of [0].concat(delaysMs)) {
     if (d > 0) await sleep(d);
@@ -171,27 +287,19 @@ export async function awaitNewServerSubtitle(
   return null;
 }
 
-/** Where a search ran: [label] "Jellyfin" / "Emby" / "OpenSubtitles". */
-export interface SubtitleSearchResult { source: "server" | "opensubtitles"; label: string; results: OnlineSubtitle[]; skipped?: ServerSubtitlesError }
+/** Who "Search online…" asks for a version of [kind]: its own server ("Plex", "Jellyfin", "Emby"). */
+export function searchVia(kind: ServerKind): string { return KIND_LABEL[kind]; }
 
-export const OPENSUBTITLES = "OpenSubtitles";
+/** One search: [results] from the server named [label]. */
+export interface SubtitleSearchResult { label: string; results: OnlineSubtitle[] }
 
 /**
- * "Search online…": the server first when it has a subtitle search ([server] given), else / when
- * it can't help ([ServerSubtitlesError]) OpenSubtitles. Other errors of the server search count
- * as "can't help" too; OpenSubtitles' own errors reach the caller.
+ * "Search online…" for the version that is playing: always its own server (the one that owns that
+ * version), never another server with the same title — the subtitle is kept next to that
+ * version's file. Errors (ServerSubtitlesError) reach the caller.
  */
 export async function searchSubtitles(
-  serverLabel: string, server: ((langs: string[]) => Promise<OnlineSubtitle[]>) | null,
-  openSubtitles: (langs: string[]) => Promise<OnlineSubtitle[]>, languages: string[],
+  kind: ServerKind, server: (langs: string[]) => Promise<OnlineSubtitle[]>, languages: string[],
 ): Promise<SubtitleSearchResult> {
-  let skipped: ServerSubtitlesError | undefined;
-  if (server) {
-    try {
-      return { source: "server", label: serverLabel, results: await server(languages) };
-    } catch (e) {
-      skipped = e instanceof ServerSubtitlesError ? e : new ServerSubtitlesError(e instanceof Error ? e.message : "failed", "FAILED");
-    }
-  }
-  return { source: "opensubtitles", label: OPENSUBTITLES, results: await openSubtitles(languages), skipped };
+  return { label: searchVia(kind), results: await server(languages) };
 }

@@ -10,7 +10,7 @@
  * credits / recap and the Up Next card with its countdown follow PlayerViewModel (tickSkip /
  * tickUpNext) and PlayerScreen's focus rules (skip.ts, playerSkip.ts).
  */
-import { VERSION, type App, type PointerAt, type Screen } from "../app";
+import type { App, PointerAt, Screen } from "../app";
 import type { MediaServerApi } from "../api/server";
 import { artUrl, demoNextEpisode } from "../demo";
 import { avplayApi, avplayEngine, html5Engine, type Engine, type EngineEvents, type Track } from "../engine";
@@ -23,8 +23,6 @@ import type { Chapter } from "../chapters";
 import { demoChapters, demoMarkers, demoThumbnails } from "../demoPlayer";
 import { activeSkip, buttonVisible, SKIP_LABEL, skippedNotice, skipPrefs, skipTarget, startOfNext, UpNextClock, upNextAt, upNextLine, type Marker, type SkipPrompt } from "../skip";
 import { skipButton, upNextCard } from "./playerSkip";
-import { OpenSubtitlesClient, openSubtitlesKey } from "../opensubtitles";
-import { OPENSUBTITLES } from "../serverSubtitles";
 import { Thumbnails } from "../trickplay";
 import { navChime, setNavChimeQuiet } from "../navSound";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
@@ -714,24 +712,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     setTimeout(() => { if (!destroyed) app.popToRoot(); }, SLEEP_HOME_MS);
   }
 
-  // ── picker panels (Audio | Subtitles + OpenSubtitles search, Sleep timer) ───────────────
-  let osClient: OpenSubtitlesClient | null = null;
-  function client(): OpenSubtitlesClient | null {
-    const s = app.store.settings();
-    const key = openSubtitlesKey(s);
-    if (!key) return null;
-    if (!osClient) {
-      osClient = new OpenSubtitlesClient({ ...(s.osAccount ?? {}), apiKey: key }, `LumenPlay v${VERSION}`);
-      // the stored sign-in ran out: forget it (Settings asks for the password again)
-      osClient.onExpired = () => {
-        const cur = app.store.settings();
-        if (cur.osAccount) app.store.setSettings({ ...cur, osAccount: { ...cur.osAccount, token: undefined, apiBase: undefined } });
-        notice.show("OpenSubtitles sign-in expired — sign in again in Settings");
-      };
-    }
-    return osClient;
-  }
-
+  // ── picker panels (Audio | Subtitles + the server's subtitle search, Sleep timer) ────────
   const panels = playerPanels({
     app, item, prefs, overlay,
     audioTracks: () => engine.tracks("audio"),
@@ -739,7 +720,6 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     textTracks: subs.textTracks, selectText: subs.choose,
     durationMs: () => durationMs(),
     gone: () => destroyed,
-    client,
     sleep: () => sleep,
     setSleep(o) {
       sleep = o;
@@ -748,9 +728,9 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     },
     opened() { slots[slot].classList.remove("focused"); if (osdTimer) clearTimeout(osdTimer); },
     closed() { showOsd(); },
-    downloaded: subs.downloaded,
+    demoAdded: subs.demoAdded,
     serverSearch: api && api.remoteSubtitles ? (langs) => api.remoteSubtitles!(item, langs) : null,
-    serverLabel: api ? (api.kind === "emby" ? "Emby" : api.kind === "jellyfin" ? "Jellyfin" : "Plex") : OPENSUBTITLES,
+    serverKind: item.kind,
     serverDownload: subs.serverDownload,
   });
 

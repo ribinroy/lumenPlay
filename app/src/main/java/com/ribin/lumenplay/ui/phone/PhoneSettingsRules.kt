@@ -36,7 +36,6 @@ object PhoneSettingsRules {
     val CONFIRM: Set<String> = setOf(
         SettingsCatalog.ACTION_RESET_SETTINGS,
         SettingsCatalog.ACTION_RESET_HOME_ROWS,
-        SettingsCatalog.ACTION_OPENSUBTITLES_REMOVE,
     )
 
     /** The section list. */

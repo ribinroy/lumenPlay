@@ -80,14 +80,15 @@ Repository secrets on `ribinroy/lumenPlay` (Settings → Secrets and variables �
 | `KEYSTORE_PASSWORD` | `LUMEN_KS_PASS` from signing.properties |
 | `KEY_ALIAS` | `LUMEN_KEY_ALIAS` |
 | `KEY_PASSWORD` | `LUMEN_KEY_PASS` |
-| `OPENSUBTITLES_API_KEY` | the app's OpenSubtitles consumer key (`local.properties`); optional — without it the build warns and users enter a key in Settings |
 
 The workflow checks the four signing secrets up front and fails with a clear message if one
 is missing. Secrets are never available to pull requests from forks.
 
 **The repo is public:** never commit `local.properties`, `dev.properties`, `app/keystore/`
-or tokens (all git-ignored). Note that the built-in OpenSubtitles key ships inside the APK
-(as in every app that bundles one); if it is abused, issue a new key and update the secret.
+or tokens (all git-ignored). No build embeds an API key: subtitle search goes through the
+user's own Plex / Jellyfin / Emby server. The `OPENSUBTITLES_API_KEY` repository secret earlier
+versions used is no longer read by any workflow — delete it (and revoke that OpenSubtitles
+consumer key: it shipped inside older APKs and LG packages).
 
 ## Updating on a device
 
@@ -112,11 +113,8 @@ actions. Only the deploy job has `pages: write` + `id-token: write`; it is not t
 **One-time setup (owner):** Settings → Pages → Build and deployment → Source:
 **GitHub Actions**. Until that is set, the deploy job fails.
 
-The browser build never contains an OpenSubtitles key: the workflow passes none, and
-`vite.config.ts` drops `OPENSUBTITLES_API_KEY` from the environment for `VITE_TARGET=browser`
-and fails the build if the key (from the environment or `local.properties`) appears in the
-output. Users enter their own free key from opensubtitles.com in Settings → Subtitles. Do not
-add the secret to this workflow.
+The browser build needs no secrets (subtitle search goes through the user's servers);
+`test/builds.test.ts` checks that no build contains a key or the OpenSubtitles API host.
 
 Local check of exactly what CI deploys:
 

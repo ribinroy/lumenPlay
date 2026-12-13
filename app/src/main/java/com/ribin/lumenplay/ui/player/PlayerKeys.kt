@@ -447,7 +447,7 @@ internal class KeyHandler(
         val s = ui.subSearch ?: return
         when {
             s.loading -> Unit
-            s.results.isEmpty() -> if (s.needsKey) closeSearch() else vm.openSubtitleSearch()
+            s.results.isEmpty() -> vm.openSubtitleSearch()
             else -> s.results.getOrNull(r)?.let(vm::downloadSubtitle)
         }
     }

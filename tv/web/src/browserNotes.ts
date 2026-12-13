@@ -1,8 +1,7 @@
 /**
- * Notes only the browser build shows (GitHub Pages). Each returns null in the TV builds, so the
- * screens can call them unconditionally; styles in styles/browser.css.
+ * Notes only the browser build shows (GitHub Pages): why a server can't be reached from a web
+ * page. Styles in styles/browser.css.
  */
-import { BROWSER_BUILD, BUILT_IN_OPENSUBTITLES_KEY } from "./buildTarget";
 import { blockedReason, type Blocked } from "./mixedContent";
 import { h } from "./ui/dom";
 
@@ -27,17 +26,4 @@ export function blockedNote(kind: Blocked): HTMLElement {
 export function blockedNoteFor(url: string, err: unknown): HTMLElement | null {
   const b = blockedReason(url, err);
   return b ? blockedNote(b) : null;
-}
-
-/** Put [note] (if any) first in [parent] — above the rows, so it's seen without focus scrolling to it. */
-export function prepend(parent: HTMLElement, note: HTMLElement | null): void {
-  if (note) parent.insertBefore(note, parent.firstChild);
-}
-
-/** Settings → Subtitles: subtitle search needs the user's own OpenSubtitles key here. */
-export function subtitlesKeyNote(): HTMLElement | null {
-  if (!BROWSER_BUILD || BUILT_IN_OPENSUBTITLES_KEY) return null;
-  return h("div", { class: "browser-note" },
-    h("b", { text: "Online subtitles need your own key" }),
-    h("span", { text: "The browser version has no built-in OpenSubtitles key. Get a free API key at opensubtitles.com and add it to search for subtitles. It stays in this browser." }));
 }

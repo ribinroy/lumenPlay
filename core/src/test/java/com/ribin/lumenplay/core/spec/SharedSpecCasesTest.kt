@@ -34,6 +34,9 @@ import com.ribin.lumenplay.core.model.MediaVersion
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.net.isPrivateHost
+import com.ribin.lumenplay.core.subtitles.ServerSubtitlesParser
+import com.ribin.lumenplay.core.subtitles.SubtitleSearch
+import com.ribin.lumenplay.core.subtitles.SubtitleSearchText
 import com.ribin.lumenplay.core.playback.AudioTrack
 import com.ribin.lumenplay.core.playback.EpisodeShelf
 import com.ribin.lumenplay.core.playback.ProgressSync
@@ -400,6 +403,33 @@ class SharedSpecCasesTest {
         c.list("rowSubtitle").forEach { k ->
             val got = ServerMarks.rowSubtitle(k.strings("kinds").map { ServerKind.valueOf(it.uppercase()) }, k["named"]!!.jsonPrimitive.booleanOrNull!!)
             check(fail, "rowSubtitle/${k.s("name")}", k["expect"], JsonPrimitive(got))
+        }
+    }
+
+    @Test fun subtitleSearch() = topic("subtitle-search") { c, fail ->
+        c.list("rank").forEach { k ->
+            val plex = k.s("server") == "plex"
+            val found = k.a("answers").flatMap { a -> if (plex) ServerSubtitlesParser.plex(a.toString()) else ServerSubtitlesParser.jellyfin(a.toString()) }
+            val got = ServerSubtitlesParser.rank(found.distinctBy { it.id }, k.strings("languages"))
+            check(fail, "rank/${k.s("name")}", k["expect"], JsonArray(got.map { JsonPrimitive(it.id) }))
+        }
+        c.list("languages").forEach { k ->
+            val input = k.strings("input")
+            val got = if (k.s("server") == "plex") ServerSubtitlesParser.plexLanguages(input) else ServerSubtitlesParser.jellyfinLanguages(input)
+            check(fail, "languages/${k.s("name")}", k["expect"], JsonArray(got.map { JsonPrimitive(it) }))
+        }
+        c.list("text").forEach { k ->
+            val kind = ServerKind.valueOf(k.s("kind")!!.uppercase())
+            val name = k.s("server")!!
+            val got = when (k.s("what")) {
+                "nothingFound" -> SubtitleSearchText.nothingFound(kind, name, k.s("languages")!!)
+                "noPermission" -> SubtitleSearchText.noPermission(kind, name)
+                else -> SubtitleSearchText.notListedYet(name)
+            }
+            check(fail, "text/${k.s("name")}", k["expect"], JsonPrimitive(got))
+        }
+        c.list("via").forEach { k ->
+            check(fail, "via/${k.s("kind")}", k["expect"], JsonPrimitive(SubtitleSearch.via(ServerKind.valueOf(k.s("kind")!!.uppercase()))))
         }
     }
 
@@ -784,7 +814,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "tap-seek", "theme-music", "weather")
+        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "tap-seek", "theme-music", "weather", "subtitle-search")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),

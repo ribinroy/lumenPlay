@@ -18,7 +18,6 @@ import com.ribin.lumenplay.core.store.HomeRowsStore
 import com.ribin.lumenplay.core.store.PlexConfig
 import com.ribin.lumenplay.core.store.ServerStore
 import com.ribin.lumenplay.core.store.StoredServers
-import com.ribin.lumenplay.core.store.SubtitleAccountStore
 import com.ribin.lumenplay.core.store.SubtitleChoiceStore
 import com.ribin.lumenplay.core.playback.SubtitleChoice
 import com.ribin.lumenplay.data.demo.DemoMode
@@ -110,16 +109,18 @@ class AppGraph(context: Context) {
     /** Screensaver weather (IP location + Open-Meteo; cached). */
     val weather: WeatherSource by lazy { WeatherSource(app) }
 
-    /** OpenSubtitles.com key + optional sign-in (encrypted) and the player's on-demand search. */
-    val subtitleAccounts = SubtitleAccountStore(app)
     /** The subtitle picked for each title (restored when it opens again). */
-    val subtitleChoices = SubtitleChoiceStore(app)
+    val subtitleChoices = SubtitleChoiceStore(app).also { s ->
+        // subtitle search goes through the servers now: an OpenSubtitles key / sign-in an older version kept is deleted
+        appScope.launch { s.forgetOpenSubtitlesAccount() }
+    }
 
     /** Save a subtitle pick for [itemKey]'s [sourceId] (outlives the player screen). */
     fun rememberSubtitle(itemKey: String, sourceId: String?, choice: SubtitleChoice) {
         appScope.launch { runCatching { subtitleChoices.remember(itemKey, sourceId, choice) } }
     }
-    val onlineSubtitles: OnlineSubtitles by lazy { OnlineSubtitles(app, subtitleAccounts) }
+    /** Subtitle files earlier versions downloaded to this device (still offered for their titles). */
+    val savedSubtitles: SavedSubtitles by lazy { SavedSubtitles(app) }
 
     /** Same store (the player reads playback / audio / subtitle prefs through this name). */
     val settings: SettingsStore get() = settingsStore

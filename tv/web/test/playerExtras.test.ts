@@ -1,13 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { chapterLabel, jellyfinChapters, normalizeChapters, plexChapters, segments } from "../src/chapters";
-import {
-  compactCount, decodeText, languageCodes, NO_KEY_MESSAGE, OpenSubtitlesClient, OpenSubtitlesError, openSubtitlesKey, queryOf, rank,
-  resultTags, searchResults, searchUrls, type OnlineSubtitle,
-} from "../src/opensubtitles";
+import { compactCount, resultTags, type OnlineSubtitle } from "../src/serverSubtitles";
 import { cleanCue, cuesAt, parseCues, srtToVtt } from "../src/subtitleText";
 import { bifFrameAt, bifHeader, bifIndex, bifIndexBytes, bifRange, bifWindow, embyTrickplay, jellyfinTrickplay, plexTrickplay, Thumbnails } from "../src/trickplay";
-import { savedFor, saveSubtitle } from "../src/savedSubtitles";
-import type { MediaItem } from "../src/model";
+import { savedFor } from "../src/savedSubtitles";
 import { Store } from "../src/store";
 
 // ── BIF ────────────────────────────────────────────────────────────────────────────────────
@@ -223,159 +219,40 @@ describe("SRT → WebVTT", () => {
     expect(cuesAt(c, 63_000).length).toBe(1);
     expect(cleanCue("a --> b")).toBe("a → b");
   });
-  it("decodes UTF-8 (with BOM) and falls back to Windows-1252", () => {
-    expect(decodeText(new Uint8Array([0xef, 0xbb, 0xbf, 0x48, 0xc3, 0xa9]))).toBe("Hé");
-    expect(decodeText(new Uint8Array([0x48, 0xe9]))).toBe("Hé");
-  });
 });
 
-describe("saved subtitles", () => {
-  it("keeps the newest per title, capped", () => {
+describe("saved subtitles (files earlier versions downloaded; read-only)", () => {
+  it("lists a title's files, newest first", () => {
     const m = new Map<string, string>();
     const kv = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
-    for (let i = 0; i < 10; i++) saveSubtitle({ id: String(i), itemKey: i % 2 ? "a" : "b", lang: "eng", release: "r", hi: false, text: "x", at: i }, kv);
-    expect(savedFor("a", kv).map((s) => s.id)).toEqual(["9", "7", "5", "3"]);
-    expect(savedFor("b", kv).length).toBe(4);
+    m.set("lumenplay.subtitles.v1", JSON.stringify([0, 1, 2, 3, 4].map((i) => ({ id: String(i), itemKey: i % 2 ? "a" : "b", lang: "eng", release: "r", hi: false, text: "x", at: i }))));
+    expect(savedFor("a", kv).map((s) => s.id)).toEqual(["3", "1"]);
+    expect(savedFor("b", kv).length).toBe(3);
+    expect(savedFor("c", kv)).toEqual([]);
+    m.set("lumenplay.subtitles.v1", "not json");
+    expect(savedFor("a", kv)).toEqual([]);
   });
 });
 
-// ── OpenSubtitles ──────────────────────────────────────────────────────────────────────────
-const movie = { key: "j:s:1", kind: "jellyfin", serverId: "s", serverName: "S", id: "1", type: "movie", title: "Paper Lanterns", year: 2022, providerIds: { imdb: "tt9000102", tmdb: "990002" } } as MediaItem;
-const episode = { ...movie, type: "episode", title: "Pilot", seriesTitle: "Northern Static", season: 2, episode: 4, providerIds: { tmdb: "5" } } as MediaItem;
+// ── the server's subtitle search results ─────────────────────────────────────────────────────
+describe("subtitle search results", () => {
+  const r = (o: Partial<OnlineSubtitle>): OnlineSubtitle => ({ id: "x", languageCode: "eng", language: "eng", release: "R", downloads: 0, hearingImpaired: false, machineTranslated: false, foreignPartsOnly: false, ...o });
 
-describe("OpenSubtitles", () => {
-  it("the key: the user's own wins, else the built-in one, else none", () => {
-    expect(openSubtitlesKey({ osAccount: { apiKey: " mine " } }, "built")).toBe("mine");
-    expect(openSubtitlesKey({}, "built")).toBe("built");
-    expect(openSubtitlesKey({ osAccount: { apiKey: "" } }, "")).toBe("");
-  });
-
-  it("builds sorted, lower-case search URLs: IMDb, TMDb (movies), then the title", () => {
-    expect(languageCodes(["eng", "de", "por", "xx"])).toEqual(["en", "de", "pt-pt", "pt-br"]);
-    const q = queryOf(movie);
-    expect(q).toMatchObject({ imdbId: 9000102, tmdbId: 990002, title: "Paper Lanterns", year: 2022, isEpisode: false });
-    expect(searchUrls("https://api.opensubtitles.com/api/v1", q, ["en", "de"])).toEqual([
-      "https://api.opensubtitles.com/api/v1/subtitles?imdb_id=9000102&languages=de,en&type=movie",
-      "https://api.opensubtitles.com/api/v1/subtitles?languages=de,en&tmdb_id=990002&type=movie",
-      "https://api.opensubtitles.com/api/v1/subtitles?languages=de,en&query=paper%20lanterns&type=movie&year=2022",
-    ]);
-    expect(searchUrls("https://x/api/v1", queryOf(episode), [])).toEqual([
-      "https://x/api/v1/subtitles?episode_number=4&query=northern%20static&season_number=2&type=episode",
-    ]);
-  });
-
-  const body = {
-    data: [
-      { attributes: { language: "de", release: "PL.German", download_count: 4410, fps: 24, files: [{ file_id: 3, file_name: "a.srt" }] } },
-      { attributes: { language: "en", release: "PL.SDH", download_count: 6120, hearing_impaired: true, from_trusted: true, files: [{ file_id: 2 }] } },
-      { attributes: { language: "en", release: "PL.WEB", download_count: 18234, from_trusted: true, fps: 23.976, files: [{ file_id: 1 }] } },
-      { attributes: { language: "en", release: "PL.AI", download_count: 99999, ai_translated: true, files: [{ file_id: 4 }] } },
-      { attributes: { language: "en", release: "dup", files: [{ file_id: 1 }] } },
-      { attributes: { language: "en", files: [] } },
-    ],
-  };
-
-  it("parses and ranks results (language, human, regular before SDH, trusted, downloads)", () => {
-    const r = rank(searchResults(body), ["eng", "ger"]);
-    expect(r.map((x) => x.fileId)).toEqual([1, 2, 4, 3]);
-    expect(r[0]).toMatchObject({ language: "eng", trusted: true, fps: 23.976, downloads: 18234 });
-    expect(resultTags(r[0])).toBe("Trusted · 23.976 fps · 18.2k downloads");
-    expect(resultTags(r[1])).toBe("SDH · Trusted · 6.1k downloads");
-    expect(resultTags(r[2])).toBe("AI translated · 100k downloads");
+  it("tag line: provider, match, SDH, AI, fps, downloads (none when the server gives no count)", () => {
+    expect(resultTags(r({ provider: "Open Subtitles", fps: 23.976, downloads: 18234 }))).toBe("Open Subtitles · 23.976 fps · 18.2k downloads");
+    expect(resultTags(r({ provider: "OpenSubtitles", hashMatch: true, hearingImpaired: true }))).toBe("OpenSubtitles · Matches this file · SDH");
+    expect(resultTags(r({ machineTranslated: true, downloads: 99_999 }))).toBe("AI translated · 100k downloads");
     expect(compactCount(1_250_000)).toBe("1.3M");
     expect(compactCount(999)).toBe("999");
   });
 
-  function server(handler: (url: string, init: { method?: string; headers?: Record<string, string>; body?: string }) => [number, unknown] | Uint8Array) {
-    const calls: Array<{ url: string; method: string; headers: Record<string, string>; body?: string }> = [];
-    const fetchFn = async (url: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}) => {
-      calls.push({ url, method: init.method ?? "GET", headers: init.headers ?? {}, body: init.body });
-      const r = handler(url, init);
-      if (ArrayBuffer.isView(r)) return fakeResponse(r as Uint8Array, 200);
-      return fakeResponse(new TextEncoder().encode(JSON.stringify(r[1])), r[0]);
-    };
-    return { calls, fetchFn };
-  }
-
-  it("searches with the key in Api-Key and the app in X-User-Agent; falls through to the next URL", async () => {
-    const s = server((url) => (url.indexOf("imdb_id") >= 0 ? [200, { data: [] }] : [200, body]));
-    const c = new OpenSubtitlesClient({ apiKey: "KEY" }, "LumenPlay v0.1.0", s.fetchFn);
-    const r = await c.search(queryOf(movie), ["eng"]);
-    expect(r[0].fileId).toBe(1);
-    expect(s.calls.length).toBe(2);
-    expect(s.calls[0].headers).toMatchObject({ "Api-Key": "KEY", "X-User-Agent": "LumenPlay v0.1.0", Accept: "application/json" });
-  });
-
-  it("downloads: POST /download, then the file (decoded)", async () => {
-    const s = server((url) => (url.endsWith("/download") ? [200, { link: "https://www.opensubtitles.com/download/x.srt", file_name: "x.srt", remaining: 98 }] : new TextEncoder().encode("1\n00:00:01,000 --> 00:00:02,000\nHi\n")));
-    const c = new OpenSubtitlesClient({ apiKey: "KEY" }, "UA", s.fetchFn);
-    const d = await c.download(7);
-    expect(d).toMatchObject({ fileName: "x.srt", remaining: 98 });
-    expect(d.text).toContain("Hi");
-    expect(s.calls[0]).toMatchObject({ method: "POST", body: JSON.stringify({ file_id: 7, sub_format: "srt" }) });
-    expect(s.calls[0].headers["Content-Type"]).toBe("application/json");
-  });
-
-  it("signs in first when an account is set, and uses its token", async () => {
-    const s = server((url) => (url.endsWith("/login") ? [200, { token: "TOK", base_url: "vip-api.opensubtitles.com" }] : url.endsWith("/download") ? [200, { link: "https://dl.opensubtitles.org/f" }] : new Uint8Array([0x41])));
-    const c = new OpenSubtitlesClient({ apiKey: "K", username: "u", password: "p" }, "UA", s.fetchFn);
-    await c.download(1);
-    expect(s.calls[0].url).toBe("https://api.opensubtitles.com/api/v1/login");
-    expect(s.calls[1].url).toBe("https://vip-api.opensubtitles.com/api/v1/download");
-    expect(s.calls[1].headers.Authorization).toBe("Bearer TOK");
-  });
-
-  it("keeps a session token instead of the password; an expired one: forgotten, then without sign-in", async () => {
-    const s = server((url) => (url.endsWith("/login") ? [200, { token: "TOK", base_url: "vip-api.opensubtitles.com" }] : [200, {}]));
-    const signIn = new OpenSubtitlesClient({ apiKey: "K", username: "u", password: "p" }, "UA", s.fetchFn);
-    await signIn.verify();
-    expect(signIn.session()).toEqual({ token: "TOK", apiBase: "https://vip-api.opensubtitles.com/api/v1" });
-    // later: the stored token, no password; the server refuses it once
-    let refused = false;
-    const t = server((url, init) => {
-      if (url.endsWith("/download")) {
-        if (init.headers && init.headers.Authorization) { refused = true; return [401, {}]; }
-        return [200, { link: "https://dl.opensubtitles.org/f" }];
-      }
-      return new Uint8Array([0x41]);
-    });
-    const c = new OpenSubtitlesClient({ apiKey: "K", username: "u", token: "OLD", apiBase: "https://vip-api.opensubtitles.com/api/v1" }, "UA", t.fetchFn);
-    let expired = 0;
-    c.onExpired = () => { expired++; };
-    expect((await c.download(1)).text).toBe("A");
-    expect(refused).toBe(true);
-    expect(expired).toBe(1);
-    expect(t.calls.map((x) => x.url)).toEqual([
-      "https://vip-api.opensubtitles.com/api/v1/download", "https://api.opensubtitles.com/api/v1/download", "https://dl.opensubtitles.org/f",
-    ]);
-    expect(t.calls.some((x) => x.url.endsWith("/login"))).toBe(false);
-    expect(c.session()).toBeNull();
-  });
-
-  it("an older build's stored OpenSubtitles password is dropped", () => {
+  it("an older build's stored OpenSubtitles key / sign-in is deleted", () => {
     const m = new Map<string, string>();
     const kv = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
-    kv.setItem("lumenplay.settings.v1", JSON.stringify({ osAccount: { apiKey: "K", username: "u", password: "secret" } }));
+    kv.setItem("lumenplay.settings.v1", JSON.stringify({ syncProgress: false, osAccount: { apiKey: "K", username: "u", token: "T" } }));
     const st = new Store(kv);
-    expect(st.settings().osAccount).toEqual({ apiKey: "K", username: "u" });
-    expect(m.get("lumenplay.settings.v1")).not.toContain("secret");
-  });
-
-  it("maps errors: no key, bad key, quota, network", async () => {
-    const noKey = new OpenSubtitlesClient({ apiKey: "" }, "UA", async () => { throw new Error("never"); });
-    await expect(noKey.search(queryOf(movie), ["eng"])).rejects.toMatchObject({ kind: "NO_KEY", message: NO_KEY_MESSAGE });
-    const kinds: string[] = [];
-    for (const [status, msg] of [[401, null], [429, "Too many"], [500, null]] as Array<[number, string | null]>) {
-      const s = server(() => [status, msg ? { message: msg } : {}]);
-      try { await new OpenSubtitlesClient({ apiKey: "K" }, "UA", s.fetchFn).search(queryOf(movie), []); } catch (e) { kinds.push(`${(e as OpenSubtitlesError).kind}:${(e as Error).message}`); }
-    }
-    expect(kinds).toEqual(["BAD_KEY:OpenSubtitles didn't accept the API key.", "QUOTA:Too many", "OTHER:OpenSubtitles returned an error (HTTP 500)."]);
-    const down = new OpenSubtitlesClient({ apiKey: "K" }, "UA", async () => { throw new TypeError("Failed to fetch"); });
-    await expect(down.verify()).rejects.toMatchObject({ kind: "NETWORK" });
-  });
-
-  it("results are typed (no stray fields)", () => {
-    const r: OnlineSubtitle[] = searchResults({ data: [] });
-    expect(r).toEqual([]);
+    expect("osAccount" in st.settings()).toBe(false);
+    expect(st.settings().syncProgress).toBe(false);
+    expect(m.get("lumenplay.settings.v1")).not.toContain("osAccount");
   });
 });

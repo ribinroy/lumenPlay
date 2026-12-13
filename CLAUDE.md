@@ -58,9 +58,13 @@ Known-good Plex Android deep link (for "open in Plex" fallback):
 `plex://server://<machineId>/com.plexapp.plugins.library/library/metadata/<id>?viewOffset=<ms>`.
 
 ## On hold
-- **Online subtitles (OpenSubtitles)** — done and tested on the stick (2026-11-28): search →
-  download → sidecar, lifted above the OSD panel. Built-in API key from untracked
-  `local.properties` (`OPENSUBTITLES_API_KEY`); release CI needs the `OPENSUBTITLES_API_KEY` secret.
+- **Online subtitles** — through the servers since 2026-12-13 (no app key anywhere): Player →
+  Subtitles → Search online… asks the server that owns the playing version (Plex on-demand
+  subtitles `GET/PUT /library/metadata/{id}/subtitles`; Jellyfin / Emby `RemoteSearch`, needs their
+  OpenSubtitles plugin + subtitle-management permission); the server keeps the file, the new
+  external stream is selected. The old direct OpenSubtitles client, its Settings sign-in and the
+  `OPENSUBTITLES_API_KEY` secret are gone (stored accounts deleted on upgrade; files downloaded
+  earlier are still offered). Plex endpoints follow python-plexapi; not yet tried on a real PMS.
 - **Open:** once (after the app was backgrounded/restored) a seek back to 55:56 landed at 1:28:10;
   not reproduced since. Test builds log every seek (`-PDEV_LOGS=true`, tag `LumenPlayer`).
 - **LG webOS / Samsung Tizen app** — first version on branch `tv-web` (2026-11-28): `tv/web` (one
@@ -68,15 +72,14 @@ Known-good Plex Android deep link (for "open in Plex" fallback):
   `tv/README.md`. Chosen route: TypeScript port of the needed core slice (not KMP). Not yet run on a
   real TV (needs LG Dev Mode / Samsung certificate setup). Waiting on: which TV models/years the user has.
   - Reuse: most of `:core` (≈9.3k lines) is platform-neutral (clients, parsers, merge,
-    HomeRowsBuilder, resume, PlaybackDecider, TrackPicker, OpenSubtitles). Android-only: 8 files
+    HomeRowsBuilder, resume, PlaybackDecider, TrackPicker, ServerSubtitles). Android-only: 8 files
     (DataStore prefs/stores, SecretBox). OkHttp in 15 files → would move to Ktor.
   - Routes: (1) KMP `:core` → Kotlin/JS + a separate web UI (planned route; refactor risk to the
     Android app; Compose for Web isn't an option on older TV browsers), or (2) TypeScript rewrite of
     core (faster start, logic maintained twice).
   - Platform differences: no ExoPlayer → HTML5 `<video>` / Tizen AVPlay / webOS media pipeline
     (TV decodes HEVC/HDR/DV/E-AC3 natively; MKV + audio-track switching vary by model/year);
-    subtitles rendered by the app; cross-origin access to Plex/Jellyfin (OK) and OpenSubtitles
-    (unverified); remote key codes differ (Tizen must register media keys); weaker browsers →
+    subtitles rendered by the app; cross-origin access to Plex/Jellyfin (OK); remote key codes differ (Tizen must register media keys); weaker browsers →
     lighter animations; tokens in browser storage (no Keystore).
   - Sideloading: LG Developer Mode (session renew ~50 h, or root); Samsung Tizen Studio +
     per-TV certificate. Store release = review.

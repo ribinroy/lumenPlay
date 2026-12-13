@@ -18,10 +18,9 @@ import type { PersonRef, SearchHits } from "../search";
 import type { PersonDetails } from "../person";
 import type { JellyfinLikeConfig } from "../store";
 import type { MediaServerApi } from "./server";
-import type { OnlineSubtitle } from "../opensubtitles";
 import { BROWSER_OR_TEST } from "../buildTarget";
 import { jellyfinRemoteTrailers, rankYouTubeTrailers } from "../youtubeTrailer";
-import { parseRemoteSubtitles, rankRemoteSubtitles, remoteSearchLanguages, serverSubtitlesError, ServerSubtitlesError } from "../serverSubtitles";
+import { distinctResults, nothingFoundError, parseRemoteSubtitles, rankRemoteSubtitles, remoteSearchLanguages, serverSubtitlesError, ServerSubtitlesError, type OnlineSubtitle } from "../serverSubtitles";
 
 export const TICKS_PER_MS = 10_000;
 
@@ -446,21 +445,20 @@ export class JellyfinApi implements MediaServerApi {
         const o = await this.get<unknown>(`Items/${encodeURIComponent(item.id)}/RemoteSearch/Subtitles/${encodeURIComponent(lang)}`, { IsPerfectMatch: false, MediaSourceId: item.mediaSourceId });
         found = found.concat(parseRemoteSubtitles(o));
       } catch (e) {
-        const err = serverSubtitlesError(e instanceof HttpError ? e.status : 0, name);
+        const err = serverSubtitlesError(e instanceof HttpError ? e.status : 0, name, this.kind);
         if (err.reason === "NO_PERMISSION") throw err; // the other languages would be refused too
         failure = failure ?? err;
       }
     }
-    if (!found.length) throw failure ?? new ServerSubtitlesError(`${name} found no subtitles.`, "NO_PROVIDER");
-    const seen: Record<string, boolean> = {};
-    return rankRemoteSubtitles(found.filter((r) => (seen[r.serverId ?? ""] ? false : (seen[r.serverId ?? ""] = true))), languages);
+    if (!found.length) throw failure ?? nothingFoundError(this.kind, name, languages);
+    return rankRemoteSubtitles(distinctResults(found), languages);
   }
 
   /** Have the server download [subtitleId] for [item]: it becomes an external stream of the item. */
   async downloadRemoteSubtitle(item: MediaItem, subtitleId: string): Promise<void> {
     const res = await request(`${this.cfg.baseUrl}/Items/${encodeURIComponent(item.id)}/RemoteSearch/Subtitles/${encodeURIComponent(subtitleId)}${qs({ MediaSourceId: item.mediaSourceId })}`,
       { method: "POST", headers: this.headers(), timeoutMs: 60_000 }).catch(() => null);
-    if (!res || !res.ok) throw serverSubtitlesError(res ? res.status : 0, this.cfg.serverName || "The server");
+    if (!res || !res.ok) throw serverSubtitlesError(res ? res.status : 0, this.cfg.serverName || "The server", this.kind);
   }
 
   /** [item]'s subtitle streams as the server lists them now (fresh: after a download, on open). */

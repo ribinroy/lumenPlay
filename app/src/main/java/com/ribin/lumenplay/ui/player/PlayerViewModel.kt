@@ -15,8 +15,6 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.ribin.lumenplay.LumenPlayApp
-import com.ribin.lumenplay.core.library.label
-import com.ribin.lumenplay.core.model.JellyfinSession
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.ServerSession
@@ -215,7 +213,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
                 item = m, title = PlayerText.title(m), subtitle = PlayerText.subtitle(m),
                 audioTracks = src.audio, subtitleTracks = src.subtitles, audio = audio, subtitleTrack = subtitle,
                 chapters = loaded.chapters, durationMs = duration, subSearch = null,
-                subSearchVia = if (s is JellyfinSession) s.server.kind.label() else SubtitleSearch.OPENSUBTITLES,
+                subSearchVia = SubtitleSearch.via(s.server.kind),
             )
         }
         previews.load(s, r, client, loaded, src, duration, { item?.item?.key == m.key }, { engine?.player?.currentPosition ?: 0L })
@@ -487,26 +485,23 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             _ui.update { it.copy(subtitleTracks = source?.subtitles.orEmpty(), subSearch = null) }
             selectSubtitle(t)
             val label = TrackPicker.subtitleLabel(t).first
-            notice(if (r.serverId != null) "Subtitles saved on ${session?.server?.name ?: "the server"} — $label" else "Subtitles added — $label")
+            notice("Subtitles saved on ${session?.server?.name ?: "the server"} — $label")
         }
     }
 
-    /** "Search online…" for [m]: its server first (Jellyfin / Emby), else OpenSubtitles. */
-    private fun subtitleSearchFor(m: MediaItem): SubtitleSearch {
-        val os: suspend (List<String>) -> List<OnlineSubtitle> = { langs -> graph.onlineSubtitles.search(m, langs) }
+    /** "Search online…" for [m]: the server of the version playing (null: none). */
+    private fun subtitleSearchFor(m: MediaItem): SubtitleSearch? {
         val s = session
         val r = repo
         val src = source
-        return if (s != null && r != null && src != null && item?.item?.key == m.key) r.subtitleSearch(s, m, src, os)
-        else SubtitleSearch(SubtitleSearch.OPENSUBTITLES, null, os)
+        return if (s != null && r != null && src != null && item?.item?.key == m.key) r.subtitleSearch(s, m, src) else null
     }
 
     /**
-     * Download [r]: a server result goes to the server (the refreshed stream list replaces this
-     * version's, the new external track is returned); an OpenSubtitles one is kept on this device.
+     * Download [r] to the server: the refreshed stream list replaces this version's, the new
+     * external track is returned (selecting it re-plans playback if it must be burned in).
      */
     private suspend fun fetchSubtitle(m: MediaItem, r: OnlineSubtitle): SubtitleTrack {
-        if (r.serverId == null) return graph.onlineSubtitles.download(m, r)
         val s = session ?: error("This server isn't signed in any more.")
         val rp = repo ?: error("This server isn't signed in any more.")
         val src = source ?: error("Nothing is playing.")
