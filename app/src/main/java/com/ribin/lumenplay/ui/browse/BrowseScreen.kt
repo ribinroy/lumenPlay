@@ -657,14 +657,6 @@ private fun Summary(ui: BrowseUiState) {
     }
 }
 
-/** "33 films" / "120+ films" / "12 Action films". */
-private fun countLabel(ui: BrowseUiState): String? {
-    if (ui.titles.isEmpty()) return null
-    val n = if (ui.exhausted) "${ui.titles.size}" else "${ui.titles.size}+"
-    val noun = if (ui.titles.size == 1 && ui.exhausted) ui.kind.noun.removeSuffix("s") else ui.kind.noun
-    return listOfNotNull(n, ui.genre, noun).joinToString(" ")
-}
-
 /** Card second line, chosen to explain the current sort. */
 private fun subLabel(item: MediaItem, sort: BrowseSort): String? = when (sort) {
     BrowseSort.RATING -> item.rating?.let { "★ " + String.format(Locale.US, "%.1f", it) } ?: baseSub(item)

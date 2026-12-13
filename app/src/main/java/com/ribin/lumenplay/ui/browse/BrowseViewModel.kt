@@ -343,6 +343,14 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     }
 }
 
+/** The grid's count line (TV and phone): "33 films" / "120+ films" / "12 Action films". */
+fun countLabel(ui: BrowseUiState): String? {
+    if (ui.titles.isEmpty()) return null
+    val n = if (ui.exhausted) "${ui.titles.size}" else "${ui.titles.size}+"
+    val noun = if (ui.titles.size == 1 && ui.exhausted) ui.kind.noun.removeSuffix("s") else ui.kind.noun
+    return listOfNotNull(n, ui.genre, noun).joinToString(" ")
+}
+
 /**
  * Process-wide pager cache (LRU, 8 queries, 10 min): re-opening a tab or switching back to
  * a sort / filter shows the already-loaded titles at once. Titles + artwork paths only.
