@@ -5,6 +5,7 @@
  * "⋯ More": Identify…, Refresh metadata, Unmatch on every server that has it), the version picker when the title is on several servers, the
  * episodes row of a show, and cast & crew. Play opens the player with the chosen version.
  */
+import { scoreText } from "../titleMeta";
 import { stageW, stageH } from "../ui/stage";
 import { serverMarks } from "../serverMarks";
 import type { App, Screen } from "../app";
@@ -721,7 +722,7 @@ function titleBlock(item: MediaItem, copies: MediaItem[]): HTMLElement {
 }
 
 function meta(item: MediaItem, kinds: MediaItem["kind"][]): HTMLElement {
-  const parts = [item.year ? String(item.year) : null, runtime(item.durationMs), item.rating ?? null, item.genres && item.genres.length ? item.genres.slice(0, 2).join(", ") : null]
+  const parts = [item.year ? String(item.year) : null, runtime(item.durationMs), item.rating ?? null, scoreText(item.score), item.genres && item.genres.length ? item.genres.slice(0, 2).join(", ") : null]
     .filter((x): x is string => !!x);
   const row = h("div", { class: "det-meta" });
   parts.forEach((p, i) => { if (i > 0) row.appendChild(h("span", { class: "dot", text: "·" })); row.appendChild(h("span", { text: p })); });

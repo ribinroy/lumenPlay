@@ -643,6 +643,7 @@ private fun Meta(item: MediaItem, kinds: List<ServerKind>, modifier: Modifier) {
         item.year?.let { add(it.toString()) }
         Format.runtime(item.durationMs)?.let(::add)
         item.contentRating?.let(::add)
+        Format.score(item)?.let(::add)
         item.genres.take(2).takeIf { it.isNotEmpty() }?.let { add(it.joinToString(", ")) }
     }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
