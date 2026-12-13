@@ -370,3 +370,7 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          # full SLSA provenance + an SBOM as attestations in the pushed image index
+          # (docker buildx imagetools inspect <image> --format '{{ json .Provenance }}' / '.SBOM')
+          provenance: mode=max
+          sbom: true
