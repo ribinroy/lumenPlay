@@ -9,6 +9,7 @@ import coil.memory.MemoryCache
 import com.ribin.lumenplay.data.AppGraph
 import com.ribin.lumenplay.data.CrashGuard
 import com.ribin.lumenplay.data.demo.DemoArt
+import com.ribin.lumenplay.update.Updater
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import com.ribin.lumenplay.core.net.Http
@@ -32,7 +33,10 @@ class LumenPlayApp : Application(), ImageLoaderFactory {
         super.onCreate()
         // first: crashes anywhere after this point leave a scrubbed local report (Settings → About)
         CrashGuard.install(this)
-        Thread({ CrashGuard.recordExitReasons(this) }, "exit-reasons").apply { priority = Thread.MIN_PRIORITY }.start()
+        Thread({
+            CrashGuard.recordExitReasons(this)
+            Updater.cleanUpDownloads(this) // an installed (or half-downloaded) update APK leaves the cache
+        }, "exit-reasons").apply { priority = Thread.MIN_PRIORITY }.start()
         graph = AppGraph(this)
         graphReady.complete(graph)
         // :core logging only in dev builds (DEBUG is false: debug builds are non-debuggable
