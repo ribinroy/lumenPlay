@@ -172,7 +172,9 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             // (offline servers are left out: the cache key follows, so a grid cached while one was
             // up isn't reused with its titles once it is down, nor the other way round)
             sources = graph.sources(servers)
-            serversTag = sources.joinToString(",") { "${it.server.kind}:${it.server.id}" }
+            // + the profile (as Home's tag): a cached pager holds the sessions (tokens) it was made
+            // with, so another "Who's watching?" profile must never get it
+            serversTag = sources.joinToString(",") { "${it.server.kind}:${it.server.id}" } + "|" + servers.profileId
             _state.update { it.copy(users = users(servers), writable = writable(servers)) }
             val libs = libraries()
             _state.update { it.copy(libraries = libs) }
