@@ -30,7 +30,9 @@ internal object PlayerLog {
 internal object PlayerHttp {
     /**
      * Adds [headers] (read per request: they change per stream) to requests that go to the
-     * server at [baseUrl]; every other host gets the request untouched.
+     * server at [baseUrl]; every other host gets the request untouched. Application
+     * interceptor: a redirect to another host is handled by :core's `TokenRedirectGuard`
+     * (network interceptor on the shared client the player's client derives from).
      */
     fun headersFor(baseUrl: () -> String?, headers: () -> Map<String, String>) = Interceptor { chain ->
         val req = chain.request()
