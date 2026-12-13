@@ -406,7 +406,7 @@ html.lite .amb-layer { will-change: auto; }
 /* one gap between every button (Android DetailsScreen ActionGap 14 dp): the primary's focus zoom
    grows at most ~8 px into it, the reveal buttons don't zoom (their label slides out instead) */
 .det-actions > * + * { margin-left: 28px; }
-.det-actions > [data-role="play"].focused, .det-actions > [data-role="trailer"].focused { transform: scale(1.024); }
+.det-actions > [data-role="play"].focused { transform: scale(1.024); }
 .det-actions > .lumen-btn.reveal.focused { transform: none; }
 /* loading: the episodes / cast rows' skeletons (Android SkeletonCardRow / CastSkeleton) */
 .det-skel .det-skel-line { display: block; height: 14px; margin-left: 96px; border-radius: 7px; background: rgba(255, 255, 255, .08); }

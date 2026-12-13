@@ -18,6 +18,8 @@ import type { PersonDetails } from "../person";
 import type { JellyfinLikeConfig } from "../store";
 import type { MediaServerApi } from "./server";
 import type { OnlineSubtitle } from "../opensubtitles";
+import { BROWSER_OR_TEST } from "../buildTarget";
+import { jellyfinRemoteTrailers, rankYouTubeTrailers } from "../youtubeTrailer";
 import { parseRemoteSubtitles, rankRemoteSubtitles, remoteSearchLanguages, serverSubtitlesError, ServerSubtitlesError } from "../serverSubtitles";
 
 export const TICKS_PER_MS = 10_000;
@@ -142,7 +144,7 @@ export class JellyfinApi implements MediaServerApi {
   }
 
   async item(itemId: string): Promise<MediaItem | null> {
-    return parseItem(await this.get<Record<string, unknown>>(`Users/${this.cfg.userId}/Items/${itemId}`, { Fields: FIELDS + ",People,MediaStreams" }), this.cfg);
+    return parseItem(await this.get<Record<string, unknown>>(`Users/${this.cfg.userId}/Items/${itemId}`, { Fields: FIELDS + ",People,MediaStreams" + (BROWSER_OR_TEST ? ",RemoteTrailers" : "") }), this.cfg);
   }
 
   /**
@@ -538,7 +540,7 @@ export function parseItem(o: Record<string, unknown>, cfg: Pick<JellyfinLikeConf
   const sources = (o.MediaSources ?? []) as Record<string, unknown>[];
   const last = user.LastPlayedDate ? Date.parse(String(user.LastPlayedDate)) : undefined;
   const added = o.DateCreated ? Date.parse(String(o.DateCreated)) : undefined;
-  return {
+  const item: MediaItem = {
     key: `${cfg.kind}:${cfg.serverId}:${id}`,
     kind: cfg.kind,
     serverId: cfg.serverId,
@@ -584,6 +586,14 @@ export function parseItem(o: Record<string, unknown>, cfg: Pick<JellyfinLikeConf
       job: pp.Type === "Director" ? "director" : pp.Type === "Writer" ? "writer" : "actor",
     })).filter((pp) => pp.name) : undefined,
   };
+  // browser build: YouTube trailers (Details' fallback when the server has no local one)
+  if (BROWSER_OR_TEST && Array.isArray(o.RemoteTrailers)) { const yt = youTubeList(o.RemoteTrailers); if (yt) item.youtubeTrailers = yt; }
+  return item;
+}
+
+function youTubeList(o: unknown): MediaItem["youtubeTrailers"] {
+  const r = rankYouTubeTrailers(jellyfinRemoteTrailers(o));
+  return r.length ? r : undefined;
 }
 
 /** A MediaSource's subtitle streams (undefined: none listed). */

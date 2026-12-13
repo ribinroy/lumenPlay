@@ -336,3 +336,19 @@ export function artUrl(url: string | undefined, w: number, h: number): string | 
   const [kind, slug] = url.slice(5).split("/");
   return demoArt(kind as "poster", slug, Math.round(w), Math.round(h));
 }
+
+/**
+ * Browser build, `?demo`: fictional Jellyfin `RemoteTrailers` for "Kite Season" (Jellyfin only,
+ * no local trailer), so Details shows the YouTube trailer button and its shelf. Made-up video ids
+ * (they don't play); a promo first, as real servers list them. Called behind BROWSER_BUILD only.
+ */
+export function demoRemoteTrailers(item: MediaItem): Array<{ url: string; name: string }> {
+  if (item.backdrop !== "demo:backdrop/kite-season") return [];
+  return [
+    { url: "https://www.youtube.com/watch?v=LumenDemo01", name: "Tickets on sale now!" },
+    { url: "https://www.youtube.com/watch?v=LumenDemo02", name: "Teaser Trailer" },
+    { url: "https://youtu.be/LumenDemo03", name: "Official Trailer" },
+    { url: "https://www.youtube.com/watch?v=LumenDemo04", name: "Final Trailer" },
+    { url: "https://m.youtube.com/watch?v=LumenDemo05", name: "Behind the Kites — a featurette about building the map kite" },
+  ];
+}

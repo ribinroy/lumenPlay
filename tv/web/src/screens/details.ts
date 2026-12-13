@@ -10,7 +10,9 @@ import { serverMarks } from "../serverMarks";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { itemTabName, titleRoute } from "../routes";
-import { artUrl, demoEpisodes, demoSimilar } from "../demo";
+import { artUrl, demoEpisodes, demoRemoteTrailers, demoSimilar } from "../demo";
+import { rankYouTubeTrailers, type YouTubeTrailer } from "../youtubeTrailer";
+import { youtubeTrailerScreen } from "./youtubeTrailer";
 import { loadSimilar, similarSupported, type SimilarSource } from "../similar";
 import { isMobile } from "../mobile/kit";
 import { chipsOf, formatSize, KIND_LABEL, progress, versionTitle, type MediaItem, type Person } from "../model";
@@ -228,16 +230,26 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
       handlers.set(fromStart, () => play(target, 0));
       row.appendChild(fromStart);
     }
-    // the selected copy's trailer, once its server has named one (Android DetailsScreen Actions)
+    // the selected copy's trailer, once its server has named one (Android DetailsScreen Actions):
+    // after Play from start (else Play / Resume), before ♡
+    // (browser build: no local trailer → the title's YouTube trailers, in an overlay with a shelf)
     const tr = trailer;
-    if (tr) {
-      const b = button("Trailer", TRAILER_ICON, null, "trailer");
-      handlers.set(b, () => play(tr, 0));
+    const yt = BROWSER_BUILD && !tr ? youTubeTrailers() : [];
+    if (tr || yt.length) {
+      const b = revealButton("Trailer", TRAILER_ICON, "trailer"); // icon only, as ↺ / ♡ / ⋯ (label on focus)
+      handlers.set(b, () => { if (tr) play(tr, 0); else if (BROWSER_BUILD) app.push(youtubeTrailerScreen(app, item, yt)); });
       row.appendChild(b);
     }
     addFavorite(row);
     addMore(row);
     return row;
+  }
+
+  /** Browser build: the selected copy's YouTube trailers (Jellyfin / Emby RemoteTrailers, the pick first). */
+  function youTubeTrailers(): YouTubeTrailer[] {
+    if (!BROWSER_BUILD || (item.type !== "movie" && item.type !== "show")) return [];
+    if (app.demo) return rankYouTubeTrailers(demoRemoteTrailers(item));
+    return item.youtubeTrailers ?? [];
   }
 
   // ── ♡ Favorite: movies / shows in the library while favorites are on (favoritesStore.ts) ──
@@ -527,6 +539,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
       if (!full || !alive) return;
       // keep what the row knew (resume point, versions); add people, media, overview
       item = { ...item, people: full.people ?? item.people, media: full.media ?? item.media, overview: item.overview ?? full.overview, genres: item.genres ?? full.genres };
+      if (BROWSER_BUILD) item.youtubeTrailers = full.youtubeTrailers ?? item.youtubeTrailers;
       versions[selected] = item;
       if (item.type !== "show") playTarget = { ...item };
       render(moved && focus.element ? focus.element.getAttribute("data-role") : null);

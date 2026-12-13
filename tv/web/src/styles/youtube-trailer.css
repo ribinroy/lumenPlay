@@ -1,0 +1,55 @@
+/*
+ * Browser build only (imported by styles/browser.css, stubbed out of the TV builds): Details'
+ * YouTube trailer view (src/screens/youtubeTrailer.ts). Black, the "‹ Back" pill's header row
+ * (the kicker + title on the right), the embed below; with several trailers a "⌄ N TRAILERS"
+ * hint under it and a shelf in the episode shelf's look (styles/shelf.css: Home's cards on the
+ * player panel's glass) that slides up over the bottom of the video. Desktop canvas: wider /
+ * taller windows via --s-canvas-w / -h. Motion: transform / opacity.
+ */
+.yt-screen { background: #000; animation: fade-in var(--d-ui) linear both; }
+.yt-head { position: absolute; right: 96px; top: 46px; height: 48px; max-width: calc(var(--s-canvas-w) - 520px); display: flex; align-items: center; justify-content: flex-end; white-space: nowrap; }
+.yt-kicker { flex: none; max-width: 640px; overflow: hidden; text-overflow: ellipsis; font-size: 19px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: rgba(var(--c-muted-rgb), .8); }
+.yt-title { min-width: 0; margin-left: 20px; overflow: hidden; text-overflow: ellipsis; font-size: 30px; font-weight: 700; letter-spacing: .2px; color: var(--c-text); }
+.yt-stage { position: absolute; left: 96px; top: 128px; width: calc(var(--s-canvas-w) - 192px); height: calc(var(--s-canvas-h) - 176px); border-radius: var(--r-card); overflow: hidden; background: #000; }
+.yt-many .yt-stage { height: calc(var(--s-canvas-h) - 212px); }
+.yt-iframe { display: block; width: 100%; height: 100%; border: 0; background: #000; }
+
+/* the handle: the episode shelf's hint (TV / desktop) or chip (mobile) */
+.yt-hint { position: absolute; left: 96px; top: calc(var(--s-canvas-h) - 72px); height: 48px; display: flex; align-items: center; cursor: pointer;
+  font-size: 15px; font-weight: 700; letter-spacing: 2px; color: rgba(var(--c-muted-rgb), .7); transition: opacity .2s linear, color .11s linear; }
+.yt-hint:hover { color: var(--c-text); }
+.yt-hint-glyph { width: 18px; height: 18px; margin-right: 6px; }
+.yt-screen.shelf-on .yt-hint { opacity: 0; }
+.yt-chip { display: none; }
+
+/* the shelf: 1824 px glass strip at the bottom; label over 256 × 144 cards */
+.ytshelf { position: absolute; z-index: 5; left: calc((var(--s-canvas-w) - 1824px) / 2); top: calc(var(--s-canvas-h) - 272px); width: 1824px; height: 272px;
+  opacity: 0; pointer-events: none; transform: translateY(272px); transition: transform .25s var(--ease-out), opacity .2s linear; }
+.yt-screen.shelf-on .ytshelf { opacity: 1; transform: none; pointer-events: auto; }
+.yt-shelf-glass { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 28px 28px 0 0; background: rgba(6, 8, 13, .92); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .08); }
+.yt-shelf-label { position: absolute; left: 48px; top: 24px; }
+.yt-clip { position: absolute; left: 0; top: 60px; width: 1824px; height: 212px; overflow: hidden; }
+.yt-track { position: absolute; left: 48px; top: 16px; display: flex; will-change: transform; transition: transform var(--spring-row-d) var(--spring-row-e); }
+.yt-cell { flex: none; width: 256px; margin-right: 24px; cursor: pointer; }
+.yt-cell .pcard { transform-origin: 50% 50%; }
+.yt-playing { z-index: 1; }
+
+/* ── mobile mode (html.m): the viewport, real px ── */
+html.m .yt-head { left: calc(var(--m-gutter) + 52px); right: var(--m-gutter); top: var(--m-safe-t); height: var(--m-head); max-width: none; justify-content: flex-start; flex-direction: column; align-items: flex-start; justify-content: center; }
+html.m .yt-kicker { max-width: 100%; font-size: 11px; letter-spacing: 1.4px; }
+html.m .yt-title { max-width: 100%; margin: 2px 0 0; font-size: 17px; }
+html.m .yt-stage, html.m .yt-many .yt-stage { left: 0; top: var(--m-top); width: 100%; height: auto; bottom: var(--m-safe-b); border-radius: 0; }
+html.m .yt-many .yt-stage { bottom: calc(var(--m-safe-b) + 68px); }
+html.m .yt-hint { display: none; }
+html.m .yt-chip { display: flex; position: absolute; left: var(--m-gutter); bottom: calc(var(--m-safe-b) + 12px); height: 44px; padding: 0 18px 0 14px; border-radius: 22px; transition: opacity .2s linear; }
+html.m .yt-chip .pc-glyph { width: 20px; height: 20px; }
+html.m .yt-chip .pc-label { margin-left: 8px; font-size: 15px; }
+html.m .yt-screen.shelf-on .yt-chip { opacity: 0; }
+html.m .ytshelf { left: 0; top: auto; bottom: 0; width: 100%; height: calc(var(--m-safe-b) + 176px); transform: translateY(100%); }
+html.m .yt-shelf-glass { border-radius: 20px 20px 0 0; }
+html.m .yt-shelf-label { left: var(--m-gutter); top: 14px; font-size: 12px; letter-spacing: 1.6px; height: 20px; }
+html.m .yt-clip { top: 40px; width: 100%; height: auto; bottom: var(--m-safe-b); overflow: visible; }
+html.m .yt-track { left: 0; right: 0; top: 4px; padding: 0 var(--m-gutter) 8px; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; scrollbar-width: none; transform: none !important; }
+html.m .yt-track::-webkit-scrollbar { display: none; }
+html.m .yt-cell { width: 200px; margin-right: 10px; }
+html.m .yt-cell .pcard { width: 200px !important; height: 112px !important; }
