@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import com.ribin.lumenplay.data.demo.DemoMode
 import com.ribin.lumenplay.link.DeepLinks
+import com.ribin.lumenplay.link.LinkCaller
 import com.ribin.lumenplay.ui.components.NavInput
 import com.ribin.lumenplay.ui.nav.LumenPlayRoot
 import com.ribin.lumenplay.ui.phone.FormFactor
@@ -40,18 +41,18 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // One APK: TV layout on televisions / touchless boxes, touch layout elsewhere (FormFactor).
-        phone = FormFactor.of(this, intent, allowOverride = BuildConfig.DEBUG || BuildConfig.DEV_LOGS) ==
+        phone = FormFactor.of(this, intent, allowOverride = isDevLaunch(intent)) ==
             FormFactor.PHONE
         // TV: landscape, as the manifest used to force (phones and tablets rotate freely)
         if (!phone) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         super.onCreate(savedInstanceState)
         val graph = (application as LumenPlayApp).graph
         // debug builds only (README screenshots): fictional in-memory servers, see DemoMode
-        DemoMode.startIfRequested(graph, intent)
-        if (savedInstanceState == null) DeepLinks.handle(intent)
+        if (isDevLaunch(intent)) DemoMode.startIfRequested(graph, intent)
+        if (savedInstanceState == null) DeepLinks.handle(intent, LinkCaller.isLumenTv(this, intent))
         // test builds: `am start … --ez dev_onboarding true` opens first run over a configured app
         // (screenshots / checks; stored sign-ins untouched, Continue goes Home)
-        if ((BuildConfig.DEBUG || BuildConfig.DEV_LOGS) && intent?.getBooleanExtra("dev_onboarding", false) == true) DevFlags.forceOnboarding = true
+        if (isDevLaunch(intent) && intent?.getBooleanExtra("dev_onboarding", false) == true) DevFlags.forceOnboarding = true
         if (phone) {
             PhoneWindow.setUp(this)
             // debug demo mode only (screenshots on a test phone): show over the lock screen
@@ -72,7 +73,9 @@ class MainActivity : ComponentActivity() {
     /** lumenplay:// links while already running (e.g. LumenTV opening another title). */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        DeepLinks.handle(intent)
+        // (the referrer check reads this activity's intent: it must be the new one)
+        setIntent(intent)
+        DeepLinks.handle(intent, LinkCaller.isLumenTv(this, intent))
         devProfilesDemo(intent)
     }
 
@@ -81,10 +84,19 @@ class MainActivity : ComponentActivity() {
      * made-up profiles (no network, nothing switched) for checking the picker on a one-user setup.
      */
     private fun devProfilesDemo(intent: Intent?) {
-        if ((BuildConfig.DEBUG || BuildConfig.DEV_LOGS) && intent?.getBooleanExtra("dev_profiles_demo", false) == true) {
+        if (isDevLaunch(intent) && intent?.getBooleanExtra("dev_profiles_demo", false) == true) {
             (application as LumenPlayApp).graph.profiles.startDemo()
         }
     }
+
+    /**
+     * Test extras (demo, dev_onboarding, dev_profiles_demo, form) count only in test builds and
+     * only when launched through the `.DevLaunch` alias, which requires DUMP: adb shell can
+     * start it, other apps can't (MainActivity itself is exported for the launcher and
+     * lumenplay:// links, so any app could add these extras to a plain launch).
+     */
+    private fun isDevLaunch(intent: Intent?): Boolean =
+        (BuildConfig.DEBUG || BuildConfig.DEV_LOGS) && intent?.component?.className == "$packageName.DevLaunch"
 
     /** Record real D-pad presses: the nav chime only sounds for user moves. */
     // (RestrictedApi: a false positive — Activity.dispatchKeyEvent is public API; androidx.core's

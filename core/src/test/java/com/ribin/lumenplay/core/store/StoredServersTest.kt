@@ -22,6 +22,14 @@ class StoredServersTest {
         assertEquals(listOf(ServerKind.JELLYFIN), s.without(ServerKind.PLEX).configs.map { it.kind })
     }
 
+    @Test fun homeCacheTagNamesServersAndProfile() {
+        assertEquals("PLEX:machine,JELLYFIN:srv|owner", StoredServers(plex, jf).homeCacheTag)
+        assertEquals("JELLYFIN:srv|kid", StoredServers(jellyfin = jf, plex = null, profileId = "kid").homeCacheTag)
+        assertEquals("|owner", StoredServers().homeCacheTag)
+        // another profile or another server is another cache
+        assertFalse(StoredServers(plex, jf).homeCacheTag == StoredServers(plex, jf, profileId = "kid").homeCacheTag)
+    }
+
     @Test fun pairConstructorMatchesList() {
         assertEquals(StoredServers(listOf(plex, jf)), StoredServers(plex, jf))
         assertSame(plex, StoredServers(plex = plex).plex)

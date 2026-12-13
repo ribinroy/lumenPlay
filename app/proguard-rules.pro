@@ -44,10 +44,10 @@
     <fields>;
 }
 
-# --- Home snapshot cache (java.io.Serializable) -------------------------------
-# The last Home result is cached with Java serialization for an instant cold start.
-# Keep the serialization members; field names may be obfuscated (a cache written by
-# another build simply fails to read and is discarded).
+# --- java.io.Serializable model classes ----------------------------------------
+# The disk caches (Home, watched elsewhere) are versioned JSON now (core CacheCodec), not
+# Java serialization. The :core models stay Serializable for in-process saved state
+# (Bundles), so their serialization members are still kept.
 -keepclassmembers class com.ribin.lumenplay.core.** implements java.io.Serializable {
     static final long serialVersionUID;
     private static final java.io.ObjectStreamField[] serialPersistentFields;

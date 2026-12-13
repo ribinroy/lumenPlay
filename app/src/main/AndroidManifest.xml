@@ -84,6 +84,17 @@
             </intent-filter>
         </activity>
 
+        <!-- Test builds only (enabled in debug and -PDEV_LOGS=true builds): the entry for the test
+             extras (demo, dev_onboarding, dev_profiles_demo, form). MainActivity honours them only
+             when launched through this alias, and only holders of DUMP may start it: adb shell
+             (`am start -n com.ribin.lumenplay/.DevLaunch …`), never another app. -->
+        <activity-alias
+            android:name=".DevLaunch"
+            android:targetActivity=".MainActivity"
+            android:enabled="${devLaunch}"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+
         <!-- PackageInstaller session results for the in-app updater (explicit, not exported). -->
         <receiver
             android:name=".update.UpdateInstallReceiver"

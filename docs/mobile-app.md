@@ -20,7 +20,7 @@ Like VLC and Plex, and like the web app's phone mode: the existing LumenPlay app
   `MainActivity.onCreate`): **TV** when `UiModeManager` reports television mode *or* the device
   has no touchscreen (sticks, boxes, projectors); **phone** otherwise (phones and tablets; the
   phone / tablet split is by smallest width: < 600 dp = phone). Debug builds can force it:
-  `adb shell am start -n com.ribin.lumenplay/.MainActivity --es form phone|tv`.
+  `adb shell am start -n com.ribin.lumenplay/.DevLaunch --es form phone|tv`.
 - **TV path:** `MainActivity` runs exactly what it ran before (`LumenPlayRoot`, key handling,
   scroll-wheel stepping, screensaver, deep links, profiles). The one structural change: the
   manifest no longer has `android:screenOrientation="landscape"`; MainActivity sets the same
@@ -98,7 +98,7 @@ screens (a few hundred KB of code); nothing in the phone layout runs on a TV.
   and −10 / play-pause / +30 in the middle of the picture. Double-tap left / right skips; **pinch
   out / in or the Fit / Fill chip fills the screen or shows the whole picture** (a 16:9 film on a
   ~20:9 phone sits between side bars in Fit). Landscape and immersive while open.
-- **Demo mode on phones** (debug builds): `am start -S -n com.ribin.lumenplay/.MainActivity --ez
+- **Demo mode on phones** (debug builds): `am start -S -n com.ribin.lumenplay/.DevLaunch --ez
   demo true [--ez dev_onboarding true]` — the TV's fictional servers and generated artwork, plus
   fictional sign-in codes (no plex.tv, no LAN discovery) and a player preview over the title's
   art (demo mode has no media). Everything in memory; the stored sign-ins are not touched. In demo
@@ -107,7 +107,7 @@ screens (a few hundred KB of code); nothing in the phone layout runs on a TV.
 ## Screenshots (demo mode, TV layout vs phone layout)
 
 The TV reference is the TV layout itself on the same phone: `am start -S -n
-com.ribin.lumenplay/.MainActivity --ez demo true --es form tv [--ez dev_onboarding true]` (debug
+com.ribin.lumenplay/.DevLaunch --ez demo true --es form tv [--ez dev_onboarding true]` (debug
 builds; landscape, the 960×540 canvas scaled to the screen). The phone layout: the same without
 `--es form tv`. Captured with `adb exec-out screencap -p` on the S22 Ultra; kept out of the repo.
 
