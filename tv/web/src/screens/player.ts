@@ -158,7 +158,9 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
 
   const events: EngineEvents = {
     onPlaying() {
-      if (av) el.style.backgroundImage = "none"; // the video plane shows through from here
+      // the first frames: the opening backdrop goes (AVPlay: the video plane shows through from here)
+      el.style.backgroundImage = "none";
+      el.classList.add("p-started");
       // first frames: the tracks first, so the start report already names the subtitle shown
       if (!session.started && !destroyed) applyTrackPrefs();
       session.playing();
@@ -174,9 +176,10 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     onCues() { if (!subs.drawing() && engine.activeCueText) cues.text(engine.activeCueText()); },
   };
   const poster = artUrl(item.backdrop ?? item.thumb, 1920, 1080);
-  // Samsung: AVPlay (native player); LG / browsers: <video>. The backdrop shows while it opens.
+  // Samsung: AVPlay (native player); LG / browsers: <video>. The backdrop shows while it opens — as the
+  // player's own cover background (edge to edge), not as the <video>'s poster (letterboxed, like a frame).
   const av = !app.demo && platform === "tizen" ? avplayApi() : null;
-  const engine: Engine = av ? avplayEngine(av, events, () => screenRect()) : html5Engine(events, poster);
+  const engine: Engine = av ? avplayEngine(av, events, () => screenRect()) : html5Engine(events);
   el.insertBefore(engine.el, cues.el);
   const session = new PlaybackSession({
     item, api, engine,
@@ -227,7 +230,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     // AVPlay renders on a plane BEHIND the page: everything above it must be transparent
     document.documentElement.classList.add("video-plane");
   }
-  if ((av || app.demo) && poster) el.style.backgroundImage = `url("${poster}")`;
+  if (poster) el.style.backgroundImage = `url("${poster}")`;
 
   const durationMs = () => (app.demo ? item.durationMs ?? 0 : engine.durationMs() || item.durationMs || 0);
   const realPos = () => (app.demo ? demoPos : engine.positionMs());

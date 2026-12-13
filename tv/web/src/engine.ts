@@ -94,12 +94,11 @@ function guarded(ev: EngineEvents): { ev: EngineEvents; kill(): void; dead(): bo
   return { ev: g, kill: () => { dead = true; }, dead: () => dead };
 }
 
-export function html5Engine(events: EngineEvents, poster?: string): Engine {
+export function html5Engine(events: EngineEvents): Engine {
   const { ev, kill } = guarded(events);
   const v = document.createElement("video");
   v.className = "video";
   v.preload = "auto";
-  if (poster) v.poster = poster;
   let started = false;
   let startAt = 0;
   const sidecars: string[] = [];
