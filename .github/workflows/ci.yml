@@ -6,7 +6,11 @@ name: CI
 #               and a debug build of the Android app (no secrets needed)
 #   * web     — the TV / browser web app (tv/web): unit tests, type check, and both builds
 #               (TV: LG webOS / Samsung Tizen; browser: GitHub Pages / Docker)
-#   * changes — decides which of the two a change needs (see the job). A job a change doesn't
+#   * workflows — actionlint (pinned release, checksum-checked) over .github/workflows when
+#               anything under .github/ changes
+#   * webos   — dry run of the LG webOS packaging the release does (web build + LG's packager from
+#               tv/tools/webos-cli, no secrets) when tv/ or release.yml changes
+#   * changes — decides which of these a change needs (see the job). A job a change doesn't
 #               touch is skipped by its `if:`, and a skipped required check counts as passed.
 #               No `paths:` filter on the workflow: a run that never starts leaves the
 #               required checks pending forever.
@@ -38,6 +42,8 @@ jobs:
     outputs:
       android: ${{ steps.detect.outputs.android }}
       web: ${{ steps.detect.outputs.web }}
+      workflows: ${{ steps.detect.outputs.workflows }}
+      webos: ${{ steps.detect.outputs.webos }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -50,6 +56,8 @@ jobs:
       # fails (e.g. a force-push's old commit is gone) runs both. A path in none of the lists
       # below runs both too. Web tests read a few files outside tv/: spec/, design/ (tokens),
       # README.md (Docker help) and two Android files (parity) — keep this list in step with them.
+      # Independently of that: anything in .github/ runs the workflow checks, and tv/ or release.yml
+      # (which packages tv/ for LG) runs the webOS packaging dry run.
       - name: Detect
         id: detect
         env:
@@ -57,7 +65,7 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
         run: |
-          android=true; web=true
+          android=true; web=true; workflows=true; webos=true
           case "$EVENT_NAME" in
             pull_request) base="${PR_BASE:-}" ;;
             push) base="${PUSH_BEFORE:-}" ;;
@@ -68,9 +76,11 @@ jobs:
           elif ! files=$(git diff --name-only "$base" HEAD); then
             echo "git diff $base HEAD failed: running both"
           else
-            android=false; web=false
+            android=false; web=false; workflows=false; webos=false
             while IFS= read -r f; do
               [ -n "$f" ] || continue
+              case "$f" in .github/*) workflows=true ;; esac
+              case "$f" in tv/* | .github/workflows/release.yml) webos=true ;; esac
               case "$f" in
                 .github/workflows/ci.yml | spec/* | \
                 app/src/main/java/com/ribin/lumenplay/ui/components/TitleBackdrop.kt | \
@@ -89,9 +99,13 @@ jobs:
               echo "$f -> $why"
             done <<< "$files"
           fi
-          echo "android=$android web=$web"
-          echo "android=$android" >> "$GITHUB_OUTPUT"
-          echo "web=$web" >> "$GITHUB_OUTPUT"
+          echo "android=$android web=$web workflows=$workflows webos=$webos"
+          {
+            echo "android=$android"
+            echo "web=$web"
+            echo "workflows=$workflows"
+            echo "webos=$webos"
+          } >> "$GITHUB_OUTPUT"
 
   android:
     name: Android tests
@@ -175,3 +189,66 @@ jobs:
           VITE_TARGET: browser
           OPENSUBTITLES_API_KEY: ""
         run: npm run build
+
+  workflows:
+    name: Workflow checks
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.workflows == 'true') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: actionlint
+        # A pinned actionlint release, checked against its published SHA-256 (from
+        # actionlint_<version>_checksums.txt) before it runs. It also runs shellcheck (preinstalled
+        # on the runner) over every `run:` script. To update: bump both lines.
+        env:
+          ACTIONLINT_VERSION: "1.7.12"
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          tarball="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL -o "${RUNNER_TEMP}/${tarball}" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${tarball}"
+          echo "${ACTIONLINT_SHA256}  ${RUNNER_TEMP}/${tarball}" | sha256sum --check --strict
+          tar -xzf "${RUNNER_TEMP}/${tarball}" -C "${RUNNER_TEMP}" actionlint
+          "${RUNNER_TEMP}/actionlint" -version
+          "${RUNNER_TEMP}/actionlint" -color
+
+  webos:
+    name: LG webOS package (dry run)
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.webos == 'true') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            tv/web/package-lock.json
+            tv/tools/webos-cli/package-lock.json
+
+      # The same steps as release.yml's webos-ipk job, minus the tests (the web job runs them),
+      # the version bump and the OpenSubtitles secret: catches a packaging break before a tag does.
+      - name: Install + build the TV version
+        working-directory: tv/web
+        env:
+          OPENSUBTITLES_API_KEY: ""
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+
+      - name: Package the .ipk with LG's packager
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund --prefix tv/tools/webos-cli
+          PATH="$PWD/tv/tools/webos-cli/node_modules/.bin:$PATH" node tv/scripts/package.mjs webos
+          ls -l tv/build/*.ipk
