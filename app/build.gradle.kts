@@ -9,17 +9,31 @@ plugins {
 // ---------------------------------------------------------------------------
 // Versioning (same scheme as LumenTV)
 // ---------------------------------------------------------------------------
-// Version is sourced from /version.properties, overridable (in priority order)
-// by a Gradle property (-PVERSION_NAME / ORG_GRADLE_PROJECT_VERSION_NAME) or an
-// environment variable (e.g. CI deriving it from a git tag).
+// Version, in priority order: a Gradle property (-PVERSION_NAME / ORG_GRADLE_PROJECT_VERSION_NAME),
+// an environment variable (CI derives both from the release tag), the latest release tag in git
+// (vX.Y.Z → code MAJOR*10000 + MINOR*100 + PATCH, like CI; the TV web app reads the same tag), then
+// /version.properties (no git). Nobody bumps a version file by hand.
 val versionProps = Properties().apply {
     val f = rootProject.file("version.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+/** The latest vX.Y.Z tag as (name, code), or null without git / a tag. */
+val tagVersion: Pair<String, String>? = runCatching {
+    providers.exec {
+        commandLine("git", "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*.[0-9]*.[0-9]*")
+        workingDir = rootDir
+        isIgnoreExitValue = true
+    }.standardOutput.asText.get().trim()
+}.getOrNull()?.let { Regex("""^v(\d+)\.(\d+)\.(\d+)$""").matchEntire(it) }?.let { m ->
+    val (maj, min, pat) = m.destructured
+    "$maj.$min.$pat" to (maj.toInt() * 10000 + min.toInt() * 100 + pat.toInt()).toString()
+}
+
 fun versionValue(key: String, fallback: String): String =
     (project.findProperty(key) as String?)       // -Pkey=... or ORG_GRADLE_PROJECT_key
         ?: System.getenv(key)                    // plain env var
+        ?: tagVersion?.let { if (key == "VERSION_CODE") it.second else it.first } // the latest release tag
         ?: versionProps.getProperty(key)         // version.properties
         ?: fallback
 

@@ -201,6 +201,23 @@ jobs:
         run: gh release upload "$GITHUB_REF_NAME" "lumenplay-${VERSION_NAME}-lg-webos.ipk" --clobber --repo "$GITHUB_REPOSITORY"
 
   # ---------------------------------------------------------------------------
+  # The browser version (GitHub Pages) again, now that the tag exists: it takes its version from
+  # the latest release tag, and the merge to main deployed it before the tag was pushed. It runs on
+  # main (the github-pages environment only deploys main).
+  # ---------------------------------------------------------------------------
+  site:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write # gh workflow run
+    steps:
+      - name: Redeploy the browser version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --ref main --repo "$GITHUB_REPOSITORY"
+
+  # ---------------------------------------------------------------------------
   # Web app Docker image on a version tag -> GitHub Container Registry (home servers)
   # ---------------------------------------------------------------------------
   web-image:
@@ -247,6 +264,8 @@ jobs:
           context: .
           file: tv/docker/Dockerfile
           platforms: linux/amd64,linux/arm64
+          build-args: |
+            VERSION=${{ github.ref_name }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

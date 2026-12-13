@@ -805,10 +805,13 @@ export function settingsScreen(app: App, initial?: string): Screen {
   function aboutPane(body: HTMLElement): void {
     const up = glass("about:update");
     const busy = updateState.kind === "checking";
-    append(up, rowText("Check for updates", describe(updateState, UPDATE_EXT)), busy ? h("span", { class: "spinner set-spin" }) : null, valuePill(`v${VERSION}`, false));
+    // browser build: a newer release means a newer site, which a reload fetches (no package to install)
+    const upText = BROWSER_BUILD && updateState.kind === "available" ? `Version ${updateState.release.version} available — select to reload` : describe(updateState, UPDATE_EXT);
+    append(up, rowText("Check for updates", upText), busy ? h("span", { class: "spinner set-spin" }) : null, valuePill(`v${VERSION}`, false));
     handlers.set(up, () => {
       if (updateState.kind === "checking") return;
       if (updateState.kind === "available") {
+        if (BROWSER_BUILD) { location.reload(); return; }
         const r = updateState.release;
         openInfo("Update available", `LumenPlay ${r.version} for ${tvName()}.`, [
           ["Version", `${r.version} (this TV has ${VERSION})`], ["File", r.asset.name], ["Download", r.asset.url],
