@@ -1,21 +1,23 @@
 package com.ribin.lumenplay.data
 
 import android.content.Context
+import com.ribin.lumenplay.core.library.CacheCodec
 import com.ribin.lumenplay.core.library.HomeSnapshot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.ObjectInputStream
-import java.io.ObjectOutputStream
 
 /**
  * Last Home result on disk, for an instant cold start (rows show immediately, then refresh).
  * Holds titles / artwork paths only — never tokens. Tagged with the configured servers, so
- * a different sign-in never shows another server's rows. Any read problem (other app
- * version, corrupt file) just means "no cache".
+ * a different sign-in never shows another server's rows. Stored as versioned JSON
+ * ([CacheCodec]); any read problem (another schema version, corrupt file) just means "no cache".
  */
 class HomeCache(context: Context) {
-    private val file = File(context.applicationContext.filesDir, "home_snapshot.bin")
+    private val dir = context.applicationContext.filesDir
+    private val file = File(dir, "home_snapshot.json")
+    /** Java-serialized by older builds (broke whenever R8 renamed a class): removed on first use. */
+    private val legacy = File(dir, "home_snapshot.bin")
 
     /** False in debug demo mode: the cache file is neither read nor written nor deleted. */
     @Volatile var enabled = true
@@ -23,12 +25,9 @@ class HomeCache(context: Context) {
     suspend fun read(serversTag: String): HomeSnapshot? = withContext(Dispatchers.IO) {
         if (!enabled) return@withContext null
         runCatching {
+            if (legacy.exists()) legacy.delete()
             if (!file.exists()) return@runCatching null
-            ObjectInputStream(file.inputStream().buffered()).use { input ->
-                if (input.readInt() != FORMAT) return@use null
-                if (input.readUTF() != serversTag) return@use null
-                input.readObject() as? HomeSnapshot
-            }
+            CacheCodec.decodeHome(file.readText(), serversTag)
         }.getOrNull()
     }
 
@@ -36,18 +35,10 @@ class HomeCache(context: Context) {
         if (!enabled) return@withContext Result.success(Unit)
         runCatching {
             val tmp = File(file.parentFile, file.name + ".tmp")
-            ObjectOutputStream(tmp.outputStream().buffered()).use { out ->
-                out.writeInt(FORMAT)
-                out.writeUTF(serversTag)
-                out.writeObject(snapshot)
-            }
+            tmp.writeText(CacheCodec.encodeHome(serversTag, snapshot))
             if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
         }
     }
 
-    fun clear() { if (enabled) runCatching { file.delete() } }
-
-    private companion object {
-        const val FORMAT = 2
-    }
+    fun clear() { if (enabled) runCatching { file.delete(); legacy.delete() } }
 }
