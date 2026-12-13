@@ -9,9 +9,9 @@ import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.net.Http
+import com.ribin.lumenplay.core.net.apiUrl
 import com.ribin.lumenplay.core.net.fetch
 import com.ribin.lumenplay.core.net.runSuspendCatching
-import com.ribin.lumenplay.core.net.trimUrl
 import com.ribin.lumenplay.core.util.CoreLog
 import com.ribin.lumenplay.core.util.Js
 import com.ribin.lumenplay.core.util.bool
@@ -21,7 +21,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import okhttp3.HttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -93,7 +92,7 @@ class JellyfinMatchService(
     override suspend fun reload(target: MediaItem): Result<MediaItem> = client.item(session, target.id)
 
     private fun url(path: String, extra: HttpUrl.Builder.() -> Unit = {}): HttpUrl =
-        session.baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments(path).apply(extra).build()
+        session.baseUrl.apiUrl(path, extra)
 
     private fun get(url: HttpUrl): Request = Request.Builder().url(url).get().jellyfinHeaders(identity, session.token).build()
 

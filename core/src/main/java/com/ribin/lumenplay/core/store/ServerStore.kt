@@ -396,17 +396,6 @@ class ServerStore(context: Context) {
 
     suspend fun saveJellyfin(config: JellyfinConfig) = save(config)
 
-    /** Update only the cached display user (e.g. after a background refresh). */
-    suspend fun updatePlexUser(user: SignedInUser) {
-        if (inMemory { s -> s.plex?.let { s.with(it.copy(user = user)) } ?: s }) return
-        store.edit { p -> ServerPrefs.writePlexUser(p, user) }
-    }
-
-    suspend fun updateJellyfinUser(name: String, avatarTag: String?) {
-        if (inMemory { s -> s.jellyfin?.let { s.with(it.copy(userName = name, avatarTag = avatarTag)) } ?: s }) return
-        store.edit { p -> ServerPrefs.writeJellyfinApiUser(p, ServerKind.JELLYFIN, name, avatarTag) }
-    }
-
     /** Sign out of [kind]. Every server becomes visible again (never "signed in to nothing shown"). */
     suspend fun clear(kind: ServerKind) {
         if (inMemory { it.without(kind).copy(hidden = emptySet(), favoritesOff = it.favoritesOff - kind) }) return
@@ -551,11 +540,6 @@ internal object ServerPrefs {
     }
 
     fun write(p: MutablePreferences, config: ServerConfig, encryptedToken: String) = codec(config.kind).write(p, config, encryptedToken)
-
-    fun writePlexUser(p: MutablePreferences, user: SignedInUser) = PlexCodec.writeUser(p, user)
-
-    fun writeJellyfinApiUser(p: MutablePreferences, kind: ServerKind, name: String, avatarTag: String?) =
-        (codec(kind) as JellyfinApiCodec).writeUser(p, name, avatarTag)
 
     /** Removes [kind]'s sign-in and every server's "hidden" flag (all visible again). */
     fun clear(p: MutablePreferences, kind: ServerKind) {

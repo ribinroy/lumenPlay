@@ -22,6 +22,15 @@ object WatchedAnywhere {
     /** A copy counts as watched: the server says so, or LumenPlay's player finished it. */
     fun watched(item: MediaItem, book: ResumeBook): Boolean = item.played || book[item.key]?.finished == true
 
+    /**
+     * A grid card (Browse / collection / person): [book]'s local resume points, then, with the
+     * setting on ([anywhere]), [title] without other-server copies.
+     */
+    fun withLocal(t: MergedTitle, book: ResumeBook, anywhere: Boolean): MergedTitle {
+        val r = if (book.isEmpty) t else book.apply(t)
+        return if (anywhere) title(r, emptyList(), book) else r
+    }
+
     /** [t] with every copy watched when any copy (or any [elsewhere] copy) is; shows take the smallest unwatched count. */
     fun title(t: MergedTitle, elsewhere: List<MediaItem>, book: ResumeBook): MergedTitle {
         val all = t.versions + elsewhere.filter { e -> t.versions.none { it.key == e.key } }

@@ -114,7 +114,7 @@ export async function reloadTitle(app: App, title: MediaItem): Promise<MediaItem
 
 /**
  * What Identify / Refresh / Unmatch on [title] acts on: its movie / show on EVERY server that
- * has it (TODO item 8). A card carries only the copies its row knew (Continue Watching: the one
+ * has it. A card carries only the copies its row knew (Continue Watching: the one
  * in progress), so its copies are read again and the other servers asked for the same ids — the
  * lookup [reloadTitle] does. Falls back to the card's own copies when the servers don't answer.
  */

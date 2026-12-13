@@ -126,7 +126,15 @@ function showScreensaver(app: App, host: HTMLElement, rowsCache: () => Promise<R
 
   let alive = true;
   const timers: Array<ReturnType<typeof setTimeout>> = [];
-  const later = (fn: () => void, ms: number) => { const t = setTimeout(() => { if (alive) fn(); }, ms); timers.push(t); };
+  // a fired timer leaves the list (the screensaver can run all night: several per slide)
+  const later = (fn: () => void, ms: number) => {
+    const t = setTimeout(() => {
+      const i = timers.indexOf(t);
+      if (i >= 0) timers.splice(i, 1);
+      if (alive) fn();
+    }, ms);
+    timers.push(t);
+  };
   const layers: Layer[] = [];
 
   // clock: once a minute, on the minute (no per-second repaint)

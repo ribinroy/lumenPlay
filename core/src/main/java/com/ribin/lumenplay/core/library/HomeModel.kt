@@ -2,7 +2,6 @@ package com.ribin.lumenplay.core.library
 
 import com.ribin.lumenplay.core.model.Library
 import com.ribin.lumenplay.core.model.MediaItem
-import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
 import java.io.Serializable
@@ -42,8 +41,6 @@ data class MergedTitle(
     /** [alsoOn] as server kinds (the cards' source marks); same instance on every read. */
     val alsoOnKinds: List<ServerKind>
         get() = alsoOnKindsCache ?: alsoOn.map { it.kind }.also { alsoOnKindsCache = it }
-
-    fun versionOn(kind: ServerKind): MediaItem? = versions.firstOrNull { it.server.kind == kind }
 }
 
 /** How a row's cards are shaped. */
@@ -193,8 +190,6 @@ data class HomeRowsConfig(val rows: List<RowSetting> = DEFAULT) {
 
     /** Ordered keys of the rows to show. */
     fun enabledKeys(libraries: List<Library>): List<String> = resolve(libraries).filter { it.enabled }.map { it.key }
-
-    fun isEnabled(key: String): Boolean = rows.firstOrNull { it.key == key }?.enabled ?: defaultEnabled(key)
 
     /** Persisted form: "key=1|key=0|…" (keys never contain "|" or "="). */
     fun encode(): String = rows.joinToString("|") { "${it.key}=${if (it.enabled) 1 else 0}" }

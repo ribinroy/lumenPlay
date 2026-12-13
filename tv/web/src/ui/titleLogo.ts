@@ -127,9 +127,6 @@ function loadOnce(url: string): Promise<LoadedLogo | null> {
   });
 }
 
-/** Test hook: forget the origins remembered as refusing CORS. */
-export function resetLogoCorsMemory(): void { noCors.length = 0; }
-
 /**
  * Wraps [text] (the name's element, unchanged) with its logo. [versions] = the title's copies,
  * primary first: the logo comes from the first that has one. [maxHeight] (px) caps a name set on

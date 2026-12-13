@@ -88,10 +88,7 @@ class PersonViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         val page = s.page ?: return s
         val anywhere = prefs.home.watchedAnywhere
         if (b.isEmpty && !anywhere) return s
-        fun apply(ts: List<MergedTitle>) = ts.map { t ->
-            val r = if (b.isEmpty) t else b.apply(t)
-            if (anywhere) WatchedAnywhere.title(r, emptyList(), b) else r
-        }
+        fun apply(ts: List<MergedTitle>) = ts.map { t -> WatchedAnywhere.withLocal(t, b, anywhere) }
         return s.copy(page = page.copy(movies = apply(page.movies), shows = apply(page.shows)))
     }
 

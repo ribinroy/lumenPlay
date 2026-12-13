@@ -26,9 +26,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -42,7 +40,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -68,7 +65,6 @@ import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
-import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.prefs.CardArt
 import com.ribin.lumenplay.ui.components.rememberRowScroll
 import com.ribin.lumenplay.ui.theme.LocalAppSettings
@@ -659,14 +655,6 @@ private fun Summary(ui: BrowseUiState) {
         }
         Txt(hint, LumenType.Meta, Modifier.padding(top = 8.dp))
     }
-}
-
-/** "33 films" / "120+ films" / "12 Action films". */
-private fun countLabel(ui: BrowseUiState): String? {
-    if (ui.titles.isEmpty()) return null
-    val n = if (ui.exhausted) "${ui.titles.size}" else "${ui.titles.size}+"
-    val noun = if (ui.titles.size == 1 && ui.exhausted) ui.kind.noun.removeSuffix("s") else ui.kind.noun
-    return listOfNotNull(n, ui.genre, noun).joinToString(" ")
 }
 
 /** Card second line, chosen to explain the current sort. */

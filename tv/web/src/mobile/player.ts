@@ -20,6 +20,7 @@
  */
 import { isMobile } from "./kit";
 import { CUE_BASE_PX } from "../prefs";
+import { exitPageFullscreen, fsElement, pageFullscreenSupported, requestPageFullscreen } from "../pageFullscreen";
 
 /** A touch's emulated mouse events arrive this soon after it (ms). */
 const TOUCH_MOUSE_MS = 1000;
@@ -99,20 +100,17 @@ const BACK = '<svg viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>'
 const FS = '<svg viewBox="0 0 24 24" class="mp-fs-in"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>' +
   '<svg viewBox="0 0 24 24" class="mp-fs-out"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg>';
 
-interface FsDoc { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => void }
-interface FsEl { webkitRequestFullscreen?: () => void }
 interface IosVideo { webkitEnterFullscreen?: () => void; webkitSupportsFullscreen?: boolean }
 interface LockableOrientation { lock?: (o: string) => Promise<void>; unlock?: () => void }
 
-function fsElement(): Element | null {
-  return document.fullscreenElement ?? (document as unknown as FsDoc).webkitFullscreenElement ?? null;
+function orientation(): LockableOrientation | undefined {
+  return (typeof screen !== "undefined" ? screen.orientation : undefined) as LockableOrientation | undefined;
 }
 
 /** Wire the mobile player onto [host] (every browser-build player; behaviour only in `html.m`). */
 export function playerTouch(host: PlayerTouchHost): PlayerTouch {
   const html = document.documentElement;
-  const root = html as HTMLElement & FsEl;
-  const pageFs = typeof root.requestFullscreen === "function" || typeof root.webkitRequestFullscreen === "function";
+  const pageFs = pageFullscreenSupported();
   const videoFs = !!host.video && typeof (host.video as unknown as IosVideo).webkitEnterFullscreen === "function";
   html.classList.add("m-player");
   if (host.video) {
@@ -149,7 +147,7 @@ export function playerTouch(host: PlayerTouchHost): PlayerTouch {
   document.addEventListener("webkitfullscreenchange", onFsEvent);
   function lockLandscape(): void {
     if (!html.classList.contains("m-phone")) return; // tablets: room enough either way
-    const o = (typeof screen !== "undefined" ? screen.orientation : undefined) as LockableOrientation | undefined;
+    const o = orientation();
     if (o && typeof o.lock === "function") {
       try { o.lock("landscape").catch(() => undefined); } catch { /* not allowed here */ }
     }
@@ -157,9 +155,7 @@ export function playerTouch(host: PlayerTouchHost): PlayerTouch {
 
   function enterPage(): boolean {
     try {
-      const p = typeof root.requestFullscreen === "function"
-        ? root.requestFullscreen({ navigationUI: "hide" })
-        : (root.webkitRequestFullscreen && root.webkitRequestFullscreen(), undefined);
+      const p = requestPageFullscreen();
       ownFs = true;
       if (p && typeof p.then === "function") p.then(lockLandscape, () => { ownFs = false; });
       else lockLandscape();
@@ -167,15 +163,8 @@ export function playerTouch(host: PlayerTouchHost): PlayerTouch {
     } catch { return false; }
   }
 
-  function exitPage(): void {
-    try {
-      if (document.fullscreenElement && typeof document.exitFullscreen === "function") void document.exitFullscreen().catch(() => undefined);
-      else if ((document as unknown as FsDoc).webkitFullscreenElement) (document as unknown as FsDoc).webkitExitFullscreen?.();
-    } catch { /* already left */ }
-  }
-
   function toggleFullscreen(): void {
-    if (fsElement()) { exitPage(); return; }
+    if (fsElement()) { exitPageFullscreen(); return; }
     if (pageFs && enterPage()) return;
     // iPhone Safari: no page fullscreen — the video's own (native controls; Done comes back here)
     if (videoFs) { try { (host.video as unknown as IosVideo).webkitEnterFullscreen!(); } catch { /* not ready yet */ } }
@@ -243,8 +232,8 @@ export function playerTouch(host: PlayerTouchHost): PlayerTouch {
       setTimeout(() => {
         if (!ownFs || html.classList.contains("m-player")) return;
         ownFs = false;
-        if (fsElement()) exitPage();
-        const o = (typeof screen !== "undefined" ? screen.orientation : undefined) as LockableOrientation | undefined;
+        if (fsElement()) exitPageFullscreen();
+        const o = orientation();
         if (o && typeof o.unlock === "function") { try { o.unlock(); } catch { /* never locked */ } }
       }, 0);
     },

@@ -100,7 +100,6 @@ import com.ribin.lumenplay.ui.components.HeaderLogo
 import com.ribin.lumenplay.ui.components.LocalNavSound
 import com.ribin.lumenplay.ui.components.NavTab
 import com.ribin.lumenplay.ui.components.Rail
-import com.ribin.lumenplay.ui.components.CARD_HEIGHT
 import com.ribin.lumenplay.ui.components.cardHeight
 import com.ribin.lumenplay.ui.components.cardScale
 import com.ribin.lumenplay.ui.components.railTopPadding

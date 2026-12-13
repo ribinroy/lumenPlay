@@ -6,14 +6,13 @@ import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.PlexSession
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.net.Http
+import com.ribin.lumenplay.core.net.apiUrl
 import com.ribin.lumenplay.core.net.fetch
 import com.ribin.lumenplay.core.net.runSuspendCatching
-import com.ribin.lumenplay.core.net.trimUrl
 import com.ribin.lumenplay.core.plex.PlexClient
 import com.ribin.lumenplay.core.plexHeaders
 import com.ribin.lumenplay.core.util.CoreLog
 import okhttp3.HttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -63,7 +62,7 @@ class PlexMatchService(
     override suspend fun reload(target: MediaItem): Result<MediaItem> = client.item(session, target.id)
 
     private fun url(path: String, extra: HttpUrl.Builder.() -> Unit = {}): HttpUrl =
-        session.baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments(path).apply(extra).build()
+        session.baseUrl.apiUrl(path, extra)
 
     private suspend fun <T> get(url: HttpUrl, parse: (String) -> T): Result<T> = runSuspendCatching {
         http.fetch(Request.Builder().url(url).get().plexHeaders(identity, session.token).build(), parse = parse)

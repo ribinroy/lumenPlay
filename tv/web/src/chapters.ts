@@ -15,7 +15,8 @@ export function normalizeChapters(raw: Chapter[], durationMs?: number): Chapter[
   return out.length < 2 ? [] : out;
 }
 
-const num = (v: unknown): number | undefined => (typeof v === "number" && isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && isFinite(Number(v)) ? Number(v) : undefined);
+/** A finite number from a JSON number or numeric string (servers send both), else undefined. */
+export const num = (v: unknown): number | undefined => (typeof v === "number" && isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && isFinite(Number(v)) ? Number(v) : undefined);
 
 /** Plex `/library/metadata/{id}?includeChapters=1` → Metadata[0].Chapter[] (tag, startTimeOffset, endTimeOffset, thumb). */
 export function plexChapters(meta: Record<string, unknown>, durationMs?: number): Chapter[] {

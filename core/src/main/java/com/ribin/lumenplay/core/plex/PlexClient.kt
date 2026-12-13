@@ -11,6 +11,7 @@ import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.core.net.Http
+import com.ribin.lumenplay.core.net.apiUrl
 import com.ribin.lumenplay.core.net.fetch
 import com.ribin.lumenplay.core.net.runSuspendCatching
 import com.ribin.lumenplay.core.plexHeaders
@@ -278,7 +279,7 @@ class PlexClient(
     }
 
     private fun url(session: PlexSession, path: String, extra: HttpUrl.Builder.() -> Unit = {}): HttpUrl =
-        session.baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments(path).apply(extra).build()
+        session.baseUrl.apiUrl(path, extra)
 
     private suspend fun <T> get(
         url: HttpUrl,

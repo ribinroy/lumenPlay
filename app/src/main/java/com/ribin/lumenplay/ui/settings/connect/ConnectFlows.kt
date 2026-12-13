@@ -6,7 +6,6 @@ import com.ribin.lumenplay.core.model.JellyfinSession
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.model.SignedInUser
-import com.ribin.lumenplay.core.net.isLanHost
 import com.ribin.lumenplay.core.net.trimUrl
 import com.ribin.lumenplay.core.plex.PlexAuth
 import com.ribin.lumenplay.core.store.EmbyConfig
@@ -49,7 +48,6 @@ sealed interface CodeState {
 data class ServerChoice(val name: String, val url: String, val id: String?) {
     /** "192.168.0.20:8096" — host:port shown next to the name. */
     val address: String get() = url.toHttpUrlOrNull()?.let { "${it.host}:${it.port}" } ?: url
-    val isLan: Boolean get() = url.toHttpUrlOrNull()?.let { isLanHost(it.host) } ?: false
 }
 
 /** Plex PIN link: code at plex.tv/link → token → server (auto if one) → saved. */
@@ -317,9 +315,6 @@ object JellyfinPassword {
     const val SUBMIT = "Sign in"
     const val HINT = "Sign in with your Jellyfin user. The password is used once to get a sign-in token and is never stored."
 }
-
-/** Server the Jellyfin card is for, for avatar requests before it is saved. */
-fun ServerChoice.asServer(kind: ServerKind) = Server(kind, id.orEmpty(), name)
 
 fun plural(n: Int, one: String, many: String) = "$n ${if (n == 1) one else many}"
 

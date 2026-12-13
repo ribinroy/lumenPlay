@@ -7,7 +7,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ribin.lumenplay.BuildConfig
 import com.ribin.lumenplay.LumenPlayApp
-import com.ribin.lumenplay.core.library.HomeRowKeys
 import com.ribin.lumenplay.core.library.HomeRowsConfig
 import com.ribin.lumenplay.core.library.HomeSnapshot
 import com.ribin.lumenplay.core.library.ServerHealth
@@ -15,7 +14,6 @@ import com.ribin.lumenplay.core.delete.DeleteEdit
 import com.ribin.lumenplay.core.library.WatchedEdit
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.Server
-import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.core.store.StoredServers
 import com.ribin.lumenplay.ui.components.HeaderUser
 import kotlinx.coroutines.Job
@@ -27,7 +25,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.delay
 import com.ribin.lumenplay.core.library.HomeRowKind
 import com.ribin.lumenplay.core.resume.HomeView
-import com.ribin.lumenplay.core.resume.WatchedAnywhere
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map

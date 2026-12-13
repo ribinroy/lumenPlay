@@ -64,7 +64,6 @@ import com.ribin.lumenplay.core.prefs.SettingsSection
 import com.ribin.lumenplay.core.store.EmbyConfig
 import com.ribin.lumenplay.core.store.JellyfinConfig
 import com.ribin.lumenplay.core.store.PlexConfig
-import com.ribin.lumenplay.ui.components.ServerMark
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.settings.connect.CodeState
 import com.ribin.lumenplay.ui.settings.connect.CodeTiles

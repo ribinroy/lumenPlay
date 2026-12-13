@@ -7,7 +7,9 @@ import { BROWSER_BUILD } from "../buildTarget";
 import { pageFullscreenSupported } from "../pageFullscreen";
 import { clockNow } from "../prefs";
 import { isOffline } from "../serverOffline";
+import type { Action } from "../platform";
 import type { ServerConfig } from "../store";
+import type { Focus } from "./focus";
 import { h, logoMark, serverGlyph } from "./dom";
 
 /** LumenColors.DefaultAmbient. */
@@ -191,6 +193,11 @@ export interface HeaderTabs {
   entry(): HTMLElement;
   /** Call on every focus change: remembers the icon for [entry]. */
   note(el: HTMLElement): void;
+  /**
+   * [a] on the focused icon (Person, Collection): Left / Right between the icons, Down → [down],
+   * OK → [open] its tab; the screen's action result (arrows and OK handled, the rest not).
+   */
+  keys(a: Action, focus: Focus, tab: NavTab, down: () => void, open: (tab: NavTab) => void): boolean;
 }
 
 /**
@@ -214,6 +221,12 @@ export function headerTabs(): HeaderTabs {
     el, pills,
     entry: () => (last.hasAttribute("data-disabled") ? first : last),
     note(f) { if (pills.has(f)) last = f; },
+    keys(a, focus, tab, down, open) {
+      if (a === "left" || a === "right") focus.move(a);
+      else if (a === "down") down();
+      else if (a === "ok") open(tab);
+      return a === "left" || a === "right" || a === "up" || a === "down" || a === "ok";
+    },
   };
 }
 

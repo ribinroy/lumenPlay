@@ -1,5 +1,5 @@
 /**
- * Identify / Refresh metadata / Unmatch (TODO item 8) in a right-side sheet (ui/sheet.ts; a
+ * Identify / Refresh metadata / Unmatch in a right-side sheet (ui/sheet.ts; a
  * bottom sheet on phones): the remote's D-pad and touch both drive it.
  *  - Identify: the search field pre-filled with "Title (Year)" (or a pasted IMDb / TMDb id) +
  *    Search; the lead server's candidates (poster, year · source · id, overview); OK on one →

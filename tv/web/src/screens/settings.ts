@@ -147,6 +147,8 @@ export function settingsScreen(app: App, initial?: string): Screen {
   let csSig = "";
   let armed: string | null = null;
   let armTimer: ReturnType<typeof setTimeout> | null = null;
+  /** False once the screen is gone: late checks / timers don't re-render it. */
+  let alive = true;
   const notes: Record<string, string> = {};
   /** Arm [id]'s "press OK again"; it disarms by itself after [ARM_MS] (Android: 3 s), [repaint] showing it. */
   function arm(id: string, repaint: () => void): void {
@@ -437,7 +439,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
   function note(id: string, text: string): void {
     notes[id] = text;
     render(0, id, true);
-    setTimeout(() => { delete notes[id]; if (page && page.el.querySelector(`[data-row="${id}"]`)) render(0, focus.element ? focus.element.getAttribute("data-row") : id, true); }, 3000);
+    setTimeout(() => { delete notes[id]; if (alive && page && page.el.querySelector(`[data-row="${id}"]`)) render(0, focus.element ? focus.element.getAttribute("data-row") : id, true); }, 3000);
   }
 
   // ── sheets ──────────────────────────────────────────────────────────────────────────────
@@ -663,7 +665,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
     // never re-render from inside the render that started the check
     const r = app.demo ? await new Promise<Health>((res) => setTimeout(() => res({ checking: false, reachable: true, libraries: 2 }), 0)) : await checkServer(cfg, app.identity);
     health[cfg.kind] = r;
-    if (section === "servers" && page) render(0, focus.element && page.el.contains(focus.element) ? focus.element.getAttribute("data-row") : null, true);
+    if (alive && section === "servers" && page) render(0, focus.element && page.el.contains(focus.element) ? focus.element.getAttribute("data-row") : null, true);
   }
 
   // ── Home screen (rows editor + live mini preview) ───────────────────────────────────────
@@ -855,7 +857,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
     refreshAbout();
   }
   function refreshAbout(): void {
-    if (section === "about" && page) render(0, focus.element && page.el.contains(focus.element) ? focus.element.getAttribute("data-row") : null, true);
+    if (alive && section === "about" && page) render(0, focus.element && page.el.contains(focus.element) ? focus.element.getAttribute("data-row") : null, true);
   }
 
   function qr(): HTMLElement {
@@ -953,7 +955,11 @@ export function settingsScreen(app: App, initial?: string): Screen {
       for (const k of KINDS) delete health[k];
       render(0, focus.element.getAttribute("data-row"), true);
     },
-    destroy() { holdOk.cancel(); },
+    destroy() {
+      alive = false;
+      holdOk.cancel();
+      if (armTimer) { clearTimeout(armTimer); armTimer = null; }
+    },
     // browser, wheel / trackpad: the section's page scrolls (nothing else does); focus stays
     wheel(_dx: number, dy: number, target: Element | null) {
       if (sheet || (BROWSER_BUILD && isMobile())) return false; // a sheet scrolls natively; mobile too

@@ -50,7 +50,7 @@ export async function createPin(id: Identity): Promise<Pin> {
 
 /** GET /api/v2/pins/{id} → the account token once the user linked the code, else null. */
 export async function pinToken(id: Identity, pinId: number): Promise<string | null> {
-  const o = await json<Record<string, unknown>>(`${PLEX_TV}/api/v2/pins/${pinId}`, { headers: plexHeaders(id) });
+  const o = await json<Record<string, unknown>>(`${PLEX_TV}/api/v2/pins/${encodeURIComponent(pinId)}`, { headers: plexHeaders(id) });
   return o.authToken ? String(o.authToken) : null;
 }
 
@@ -106,6 +106,14 @@ export function plexTypeFilter(libType?: Library["type"]): Record<string, string
   return libType === "movies" ? { type: "1" } : libType === "shows" ? { type: "2" } : {};
 }
 
+/**
+ * The last [PlexApi.item]'s `primaryExtraKey` (same GET as [PlexApi.trailer]'s first one): Details
+ * reads the title, then its trailer, so the second read of the same metadata is skipped. Taken
+ * once, and only within [EXTRA_TTL_MS]; otherwise trailer() asks the server as before.
+ */
+let lastExtra: { base: string; id: string; key: string; at: number } | null = null;
+const EXTRA_TTL_MS = 30_000;
+
 export class PlexApi implements MediaServerApi {
   readonly kind = "plex" as const;
   constructor(readonly cfg: PlexConfig, private id: Identity) {}
@@ -135,7 +143,10 @@ export class PlexApi implements MediaServerApi {
   }
 
   async item(ratingKey: string): Promise<MediaItem | null> {
-    return this.items(await this.get(`/library/metadata/${ratingKey}`, { includeGuids: 1 }))[0] ?? null;
+    const o = await this.get(`/library/metadata/${encodeURIComponent(ratingKey)}`, { includeGuids: 1 });
+    const it = this.items(o)[0] ?? null;
+    lastExtra = it ? { base: this.cfg.baseUrl, id: it.id, key: primaryExtraKey(o), at: Date.now() } : null;
+    return it;
   }
 
   /**
@@ -145,7 +156,7 @@ export class PlexApi implements MediaServerApi {
    */
   async similar(item: MediaItem, limit = 24): Promise<MediaItem[]> {
     const n = Math.max(1, Math.min(100, limit));
-    const list = this.items(await this.get(`/library/metadata/${item.id}/similar`, { includeGuids: 1, count: n, "X-Plex-Container-Start": 0, "X-Plex-Container-Size": n }));
+    const list = this.items(await this.get(`/library/metadata/${encodeURIComponent(item.id)}/similar`, { includeGuids: 1, count: n, "X-Plex-Container-Start": 0, "X-Plex-Container-Size": n }));
     return list.filter((i) => i.type === "movie" || i.type === "show");
   }
 
@@ -155,18 +166,19 @@ export class PlexApi implements MediaServerApi {
    * playable like a movie (type "other"); null = none.
    */
   async trailer(item: MediaItem): Promise<MediaItem | null> {
-    const o = await this.get<Record<string, unknown>>(`/library/metadata/${item.id}`);
-    const m = (((o.MediaContainer ?? {}) as Record<string, unknown>).Metadata ?? []) as Record<string, unknown>[];
-    const key = m[0] && typeof m[0].primaryExtraKey === "string" ? m[0].primaryExtraKey : "";
+    const memo = lastExtra;
+    lastExtra = null;
+    const key = memo && memo.base === this.cfg.baseUrl && memo.id === item.id && Date.now() - memo.at < EXTRA_TTL_MS ? memo.key
+      : primaryExtraKey(await this.get<Record<string, unknown>>(`/library/metadata/${encodeURIComponent(item.id)}`));
     let id = key.slice(key.lastIndexOf("/") + 1);
     if (!id) {
-      const e = await this.get<Record<string, unknown>>(`/library/metadata/${item.id}/extras`);
+      const e = await this.get<Record<string, unknown>>(`/library/metadata/${encodeURIComponent(item.id)}/extras`);
       const extras = (((e.MediaContainer ?? {}) as Record<string, unknown>).Metadata ?? []) as Record<string, unknown>[];
       const t = extras.find((x) => Number(x.extraType) === 1 || x.subtype === "trailer");
       id = t && t.ratingKey != null ? String(t.ratingKey) : "";
     }
     if (!id) return null;
-    const x = await this.get<Record<string, unknown>>(`/library/metadata/${id}`);
+    const x = await this.get<Record<string, unknown>>(`/library/metadata/${encodeURIComponent(id)}`);
     const t = (((x.MediaContainer ?? {}) as Record<string, unknown>).Metadata ?? []) as Record<string, unknown>[];
     const it = t[0] ? parseMetadata({ ...t[0], type: "movie" }, this.cfg) : null;
     return it ? { ...it, type: "other" } : null;
@@ -180,7 +192,7 @@ export class PlexApi implements MediaServerApi {
 
   /** Every episode of a show (Details' episodes row). */
   async episodes(show: MediaItem): Promise<MediaItem[]> {
-    return this.items(await this.get(`/library/metadata/${show.id}/allLeaves`, { includeGuids: 1 }));
+    return this.items(await this.get(`/library/metadata/${encodeURIComponent(show.id)}/allLeaves`, { includeGuids: 1 }));
   }
 
   // ── Movies / Shows grids, Search (GETs) ──
@@ -192,7 +204,7 @@ export class PlexApi implements MediaServerApi {
 
   /** GET /library/sections/{id}/all, paged, server-side sorted, optional filters. */
   async libraryItems(sectionId: string, start: number, size: number, sort: string | undefined, filters: Record<string, string> = {}): Promise<Page> {
-    const o = await this.get<Record<string, unknown>>(`/library/sections/${sectionId}/all`, {
+    const o = await this.get<Record<string, unknown>>(`/library/sections/${encodeURIComponent(sectionId)}/all`, {
       // includeCollections=0 (+ the caller's `type`): a section set to "hide items in collections"
       // still lists each film, not one collection card that can't be played
       includeGuids: 1, includeCollections: 0, sort, ...filters,
@@ -209,7 +221,7 @@ export class PlexApi implements MediaServerApi {
 
   /** GET /library/sections/{id}/genre → genre title → filter key (PMS filters by key, not name). */
   async genreMap(sectionId: string): Promise<Record<string, string>> {
-    if (!this.genreKeys[sectionId]) this.genreKeys[sectionId] = parsePlexGenres(await this.get(`/library/sections/${sectionId}/genre`));
+    if (!this.genreKeys[sectionId]) this.genreKeys[sectionId] = parsePlexGenres(await this.get(`/library/sections/${encodeURIComponent(sectionId)}/genre`));
     return this.genreKeys[sectionId];
   }
 
@@ -261,23 +273,23 @@ export class PlexApi implements MediaServerApi {
 
   /** GET /library/metadata/{id}/children → a show's seasons, a season's episodes. */
   async children(id: string): Promise<MediaItem[]> {
-    return this.items(await this.get(`/library/metadata/${id}/children`, { includeGuids: 1 }));
+    return this.items(await this.get(`/library/metadata/${encodeURIComponent(id)}/children`, { includeGuids: 1 }));
   }
 
   /** A show's seasons (id + number), from GET /library/metadata/{id}/children. */
   async seasons(showId: string): Promise<Array<{ id: string; index: number }>> {
-    return parsePlexSeasons(await this.get(`/library/metadata/${showId}/children`));
+    return parsePlexSeasons(await this.get(`/library/metadata/${encodeURIComponent(showId)}/children`));
   }
 
   /** GET /library/sections/{id}/collections → the section's collections. */
   async collections(sectionId: string, size = 60): Promise<MediaItem[]> {
-    return this.items(await this.get(`/library/sections/${sectionId}/collections`, { "X-Plex-Container-Start": 0, "X-Plex-Container-Size": Math.max(1, Math.min(200, size)) }))
+    return this.items(await this.get(`/library/sections/${encodeURIComponent(sectionId)}/collections`, { "X-Plex-Container-Start": 0, "X-Plex-Container-Size": Math.max(1, Math.min(200, size)) }))
       .filter((i) => i.type === "collection");
   }
 
   /** GET /library/collections/{id}/children → a collection's movies + shows. */
   async collectionItems(id: string, size = 200): Promise<MediaItem[]> {
-    return this.items(await this.get(`/library/collections/${id}/children`, { includeGuids: 1, "X-Plex-Container-Start": 0, "X-Plex-Container-Size": Math.max(1, Math.min(500, size)) }))
+    return this.items(await this.get(`/library/collections/${encodeURIComponent(id)}/children`, { includeGuids: 1, "X-Plex-Container-Start": 0, "X-Plex-Container-Size": Math.max(1, Math.min(500, size)) }))
       .filter((i) => i.type === "movie" || i.type === "show");
   }
 
@@ -304,7 +316,7 @@ export class PlexApi implements MediaServerApi {
    * intro / credits markers and (episodes) the season's ratingKey for the next-episode lookup.
    */
   async playbackExtras(item: MediaItem): Promise<{ chapters: Chapter[]; trickplay: TrickplayInfo | null; markers: Marker[]; seasonId?: string }> {
-    const o = await this.get<Record<string, unknown>>(`/library/metadata/${item.id}`, { includeChapters: 1, includeMarkers: 1 });
+    const o = await this.get<Record<string, unknown>>(`/library/metadata/${encodeURIComponent(item.id)}`, { includeChapters: 1, includeMarkers: 1 });
     const mc = ((o as Record<string, unknown>)?.MediaContainer ?? {}) as Record<string, unknown>;
     const m = ((mc.Metadata ?? []) as Record<string, unknown>[])[0];
     if (!m) return { chapters: [], trickplay: null, markers: [] };
@@ -320,7 +332,7 @@ export class PlexApi implements MediaServerApi {
     if (ep.type !== "episode" || ep.episode == null) return null;
     let season = seasonId;
     if (!season) {
-      const o = await this.get<Record<string, unknown>>(`/library/metadata/${ep.id}`);
+      const o = await this.get<Record<string, unknown>>(`/library/metadata/${encodeURIComponent(ep.id)}`);
       const mc = (o.MediaContainer ?? {}) as Record<string, unknown>;
       const m = ((mc.Metadata ?? []) as Record<string, unknown>[])[0];
       season = m && m.parentRatingKey != null ? String(m.parentRatingKey) : undefined;
@@ -328,7 +340,7 @@ export class PlexApi implements MediaServerApi {
     if (!season) return null;
     const same = nextInSeason(this.items(await this.get(`/library/metadata/${season}/children`)), ep.episode);
     if (same || !ep.seriesId || ep.season == null) return same;
-    const nextSeason = plexNextSeasonKey(await this.get(`/library/metadata/${ep.seriesId}/children`), ep.season);
+    const nextSeason = plexNextSeasonKey(await this.get(`/library/metadata/${encodeURIComponent(ep.seriesId)}/children`), ep.season);
     return nextSeason ? firstEpisode(this.items(await this.get(`/library/metadata/${nextSeason}/children`))) : null;
   }
 
@@ -584,12 +596,21 @@ function plexStreams(part: Record<string, unknown> | undefined): { subtitles?: S
   return { subtitles: subs.length ? subs : undefined, audioLanguage: audio && audio.languageCode ? String(audio.languageCode) : undefined };
 }
 
+/** A metadata answer's first entry's `primaryExtraKey` ("" = none). */
+function primaryExtraKey(o: unknown): string {
+  const m = ((((o as Record<string, unknown>).MediaContainer ?? {}) as Record<string, unknown>).Metadata ?? []) as Record<string, unknown>[];
+  return m[0] && typeof m[0].primaryExtraKey === "string" ? m[0].primaryExtraKey : "";
+}
+
 /** Role (cast) + Director tags of a metadata detail answer. */
 function plexPeople(m: Record<string, unknown>, cfg: Pick<PlexConfig, "baseUrl" | "token" | "machineId">): Person[] | undefined {
   const roles = (m.Role ?? []) as Record<string, unknown>[];
   const dirs = (m.Director ?? []) as Record<string, unknown>[];
   if (!roles.length && !dirs.length) return undefined;
-  const photo = (t: unknown) => (typeof t !== "string" || !t ? undefined : /^https?:/.test(t) ? t : `${cfg.baseUrl}${t}${t.indexOf("?") >= 0 ? "&" : "?"}X-Plex-Token=${cfg.token}`);
+  // a server path ("/library/…") gets the token; anything else relative (e.g. "@host/x", which
+  // would turn the base URL's host into userinfo) is dropped rather than sent the token
+  const photo = (t: unknown) => (typeof t !== "string" || !t ? undefined : /^https?:/.test(t) ? t
+    : t.charAt(0) === "/" ? `${cfg.baseUrl}${t}${t.indexOf("?") >= 0 ? "&" : "?"}X-Plex-Token=${cfg.token}` : undefined);
   // the library tag id (`actor=<id>` filter); some PMS versions send none
   const tagId = (t: Record<string, unknown>) => (t.id != null && /^\d+$/.test(String(t.id)) ? String(t.id) : undefined);
   const who = (t: Record<string, unknown>, job: "actor" | "director"): Person => ({

@@ -234,9 +234,12 @@ function fullscreenButton(): { el: HTMLElement; set(on: boolean): void } {
   return { el, set };
 }
 
-/** Transport button (`.ib` / `.ib.big`); the big one morphs play ↔ pause. */
-function roundIcon(glyph: string, num: string | null, big: boolean, slot: string): HTMLElement {
-  const el = h("div", { class: `ib${big ? " big" : ""}`, "data-slot": slot });
+/**
+ * Transport button (`.ib` / `.ib.big`); the big one morphs play ↔ pause. [slot] = its `data-slot`,
+ * or the attributes to set (the YouTube trailer view's own `data-yc`, role and label).
+ */
+export function roundIcon(glyph: string, num: string | null, big: boolean, slot: string | Record<string, string>): HTMLElement {
+  const el = h("div", { class: `ib${big ? " big" : ""}`, ...(typeof slot === "string" ? { "data-slot": slot } : slot) });
   if (big) { el.appendChild(icon(G.pause, "ib-glyph ib-pause")); el.appendChild(icon(G.play, "ib-glyph ib-play")); }
   else { el.appendChild(icon(glyph, "ib-glyph")); if (num) el.appendChild(h("span", { class: "ib-num", text: num })); }
   return el;

@@ -1,5 +1,5 @@
 /**
- * Identify / Fix Match (TODO item 8): the server-side metadata match of a movie or a whole show.
+ * Identify / Fix Match: the server-side metadata match of a movie or a whole show.
  * One [MatchService] per signed-in server (Plex: api/plexMatch.ts; Jellyfin / Emby:
  * api/jellyfinMatch.ts) — search candidates (title + year, or an IMDb / TMDb / TVDb id), apply
  * one, refresh the metadata, unmatch — and the pure bits they share: the search field's query

@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,7 +29,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -60,6 +58,7 @@ import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.ui.browse.BrowseUiState
 import com.ribin.lumenplay.ui.browse.BrowseViewModel
+import com.ribin.lumenplay.ui.browse.countLabel
 import com.ribin.lumenplay.ui.components.ServerMark
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.components.MenuPlace
@@ -166,11 +165,7 @@ fun PhoneBrowse(vm: BrowseViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
 private fun Head(ui: BrowseUiState) {
     Column(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = TOP_BAR_H + 4.dp)) {
         Txt(ui.kind.title, PT.H1)
-        val count = if (ui.titles.isEmpty()) null else {
-            val n = if (ui.exhausted) "${ui.titles.size}" else "${ui.titles.size}+"
-            val noun = if (ui.titles.size == 1 && ui.exhausted) ui.kind.noun.removeSuffix("s") else ui.kind.noun
-            listOfNotNull(n, ui.genre, noun).joinToString(" ")
-        }
+        val count = countLabel(ui)
         val named = LocalServerMarks.current // one server connected: just the count
         val hint = when {
             ui.offline -> "Can't reach your servers — retrying…"

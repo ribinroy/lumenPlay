@@ -71,10 +71,6 @@ class ProfileStore(context: Context) {
         store.edit { it[secretKey(profileId)] = enc }
     }
 
-    suspend fun clearSecrets(profileId: String) { store.edit { it.remove(secretKey(profileId)) } }
-
-    /** Every profile's sign-ins (e.g. the owner signed out of a server). */
-    suspend fun clearAll() { store.edit { it.clear() } }
 
     private fun secretKey(id: String): Preferences.Key<String> = stringPreferencesKey(ProfileScope.key("secret", id))
 

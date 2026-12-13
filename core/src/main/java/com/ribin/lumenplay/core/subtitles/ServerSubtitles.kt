@@ -4,8 +4,8 @@ import com.ribin.lumenplay.core.ClientIdentity
 import com.ribin.lumenplay.core.jellyfinHeaders
 import com.ribin.lumenplay.core.model.JellyfinSession
 import com.ribin.lumenplay.core.net.Http
+import com.ribin.lumenplay.core.net.apiUrl
 import com.ribin.lumenplay.core.net.exchange
-import com.ribin.lumenplay.core.net.trimUrl
 import com.ribin.lumenplay.core.playback.SubtitleTrack
 import com.ribin.lumenplay.core.prefs.Languages
 import com.ribin.lumenplay.core.util.Js
@@ -18,7 +18,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObject
 import okhttp3.HttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -142,7 +141,7 @@ class ServerSubtitles(
     }
 
     private fun url(session: JellyfinSession, path: String, extra: HttpUrl.Builder.() -> Unit): HttpUrl =
-        session.baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments(path).apply(extra).build()
+        session.baseUrl.apiUrl(path, extra)
 
     private suspend fun send(b: Request.Builder, session: JellyfinSession): String {
         val r = try {

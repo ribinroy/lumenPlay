@@ -2,7 +2,6 @@ package com.ribin.lumenplay.core.util
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -48,5 +47,3 @@ internal fun JsonObject.obj(key: String): JsonObject? = this[key] as? JsonObject
 internal fun JsonObject.arr(key: String): JsonArray? = this[key] as? JsonArray
 
 internal fun JsonArray.objects(): List<JsonObject> = mapNotNull { it as? JsonObject }
-
-internal fun JsonElement.asObject(): JsonObject? = this as? JsonObject

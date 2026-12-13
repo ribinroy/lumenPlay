@@ -10,9 +10,6 @@
  *   entry is the show's logo (episodes have none of their own).
  */
 
-/** How much taller than the title's line the logo may be (it may overflow the line box, centred). */
-export const LOGO_HEIGHT_FACTOR = 1.6;
-
 /** The size logos are asked for (px; the 1920×1080 canvas): Home's 1200 px text column, Details' tallest title × 1.6. */
 export const LOGO_MAX_W = 1200;
 export const LOGO_MAX_H = 200;

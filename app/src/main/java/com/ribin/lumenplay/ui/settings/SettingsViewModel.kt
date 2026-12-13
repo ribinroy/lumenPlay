@@ -241,6 +241,8 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     /** Working order (keys) + enabled flags; committed to HomeRowsStore debounced. */
     private var working: List<RowSetting> = emptyList()
     private var commitJob: Job? = null
+    /** Row edits not saved yet (scheduleCommit → commitNow). */
+    @Volatile private var dirty = false
 
     init {
         viewModelScope.launch {
@@ -367,17 +369,22 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     // Debounced so a burst of edits reloads Home once, not per toggle.
     private fun scheduleCommit() {
+        dirty = true
         commitJob?.cancel()
         commitJob = viewModelScope.launch { delay(700); commitNow() }
     }
 
     private suspend fun commitNow() {
         val rows = working
+        dirty = false
         withContext(NonCancellable) { graph.homeRowsStore.save(rows) }
     }
 
     override fun onCleared() {
-        if (commitJob?.isActive == true) {
+        // viewModelScope is already cancelled here (lifecycle 2.8 closes it before onCleared), so
+        // commitJob is never "active" any more: the pending-edit flag says whether to save
+        if (dirty) {
+            dirty = false
             commitJob?.cancel()
             val rows = working
             CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { graph.homeRowsStore.save(rows) }

@@ -28,7 +28,7 @@ import { HOME_DWELL_MS, HOME_VOLUME } from "../themeMusic";
 import { applyHomeRows, BUILT_IN, enabledKeys, K, type RowSetting } from "../homeRows";
 import { cardLook, spoilerArt, summaryHidden } from "../prefs";
 import { inLibrary, NOT_IN_LIBRARY, onAServer, sameTitle, type Row } from "../library";
-import { KIND_LABEL, progress, type MediaItem, type ServerKind } from "../model";
+import { episodeCode, KIND_LABEL, progress, type MediaItem, type ServerKind } from "../model";
 import { configKey } from "../store";
 import type { Action } from "../platform";
 import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, topNav } from "../ui/chrome";
@@ -793,11 +793,6 @@ export function timeLeft(item: MediaItem): string | null {
   const left = Math.floor((item.durationMs - item.positionMs) / 60_000);
   if (left <= 0) return null;
   return left >= 60 ? `${Math.floor(left / 60)}h ${String(left % 60).padStart(2, "0")}m left` : `${left}m left`;
-}
-
-function episodeCode(item: MediaItem): string | null {
-  if (item.season != null && item.episode != null) return `S${item.season} · E${item.episode}`;
-  return item.episode != null ? `E${item.episode}` : null;
 }
 
 export function cardTitle(item: MediaItem): string { return item.type === "episode" ? item.seriesTitle ?? item.title : item.title; }

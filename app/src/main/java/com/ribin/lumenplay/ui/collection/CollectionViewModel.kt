@@ -44,10 +44,7 @@ class CollectionViewModel(app: Application, handle: SavedStateHandle) : AndroidV
     private fun withResume(s: CollectionUiState, b: ResumeBook, prefs: AppSettings): CollectionUiState {
         val anywhere = prefs.home.watchedAnywhere
         if (b.isEmpty && !anywhere) return s
-        return s.copy(titles = s.titles.map { t ->
-            val r = if (b.isEmpty) t else b.apply(t)
-            if (anywhere) WatchedAnywhere.title(r, emptyList(), b) else r
-        })
+        return s.copy(titles = s.titles.map { t -> WatchedAnywhere.withLocal(t, b, anywhere) })
     }
 
     init { viewModelScope.launch { load() } }

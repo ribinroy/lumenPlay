@@ -2,6 +2,7 @@ package com.ribin.lumenplay.core.jellyfin
 
 import com.ribin.lumenplay.core.ClientIdentity
 import com.ribin.lumenplay.core.net.Http
+import com.ribin.lumenplay.core.net.apiUrl
 import com.ribin.lumenplay.core.jellyfinHeaders
 import com.ribin.lumenplay.core.net.exchange
 import com.ribin.lumenplay.core.net.fetch
@@ -97,7 +98,7 @@ class JellyfinAuth(
      * a 401 is [WRONG_CREDENTIALS], other HTTP errors "Jellyfin sign-in failed (HTTP n).".
      */
     suspend fun signIn(baseUrl: String, user: String, password: String): Result<Session> = runSuspendCatching {
-        val url = baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments("Users/AuthenticateByName").build().toString()
+        val url = baseUrl.apiUrl("Users/AuthenticateByName").toString()
         val body = buildJsonObject { put("Username", user); put("Pw", password) }.toString().toRequestBody(JSON)
         val r = try {
             http.exchange(request(url).post(body).build())

@@ -77,11 +77,6 @@ data class KenBurnsMove(
     fun scaleAt(p: Float) = fromScale + (toScale - fromScale) * p
     fun xAt(p: Float) = fromX + (toX - fromX) * p
     fun yAt(p: Float) = fromY + (toY - fromY) * p
-
-    companion object {
-        /** No motion at all. */
-        val STILL = KenBurnsMove(1f, 1f, 0f, 0f, 0f, 0f)
-    }
 }
 
 object KenBurns {

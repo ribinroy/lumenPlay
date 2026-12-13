@@ -7,9 +7,9 @@ import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.PlexSession
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.net.Http
+import com.ribin.lumenplay.core.net.apiUrl
 import com.ribin.lumenplay.core.net.fetch
 import com.ribin.lumenplay.core.net.runSuspendCatching
-import com.ribin.lumenplay.core.net.trimUrl
 import com.ribin.lumenplay.core.plex.PlexClient
 import com.ribin.lumenplay.core.plexHeaders
 import com.ribin.lumenplay.core.util.CoreLog
@@ -17,7 +17,6 @@ import com.ribin.lumenplay.core.util.Js
 import com.ribin.lumenplay.core.util.objects
 import com.ribin.lumenplay.core.util.str
 import okhttp3.HttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -51,7 +50,7 @@ class PlexDeleteService(
         item.seriesId?.let { client?.forget(session, it) }
     }
 
-    private fun url(path: String): HttpUrl = session.baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments(path).build()
+    private fun url(path: String): HttpUrl = session.baseUrl.apiUrl(path)
 
     private suspend fun <T> send(url: HttpUrl, method: String, parse: (String) -> T): Result<T> = runSuspendCatching {
         http.fetch(Request.Builder().url(url).method(method, null).plexHeaders(identity, session.token).build(), parse = parse)
@@ -88,8 +87,7 @@ class JellyfinDeleteService(
     override suspend fun delete(item: MediaItem): Result<Unit> = send(url("Items/${item.id}"), "DELETE") { }
 
     private fun url(path: String, vararg query: Pair<String, String>): HttpUrl =
-        session.baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments(path)
-            .apply { query.forEach { (k, v) -> addQueryParameter(k, v) } }.build()
+        session.baseUrl.apiUrl(path) { query.forEach { (k, v) -> addQueryParameter(k, v) } }
 
     private suspend fun <T> send(url: HttpUrl, method: String, parse: (String) -> T): Result<T> = runSuspendCatching {
         http.fetch(Request.Builder().url(url).method(method, null).jellyfinHeaders(identity, session.token).build(), parse = parse)

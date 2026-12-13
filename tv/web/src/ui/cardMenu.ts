@@ -51,8 +51,8 @@ export type MenuPlace = "home" | "grid" | "episodes";
  * - [fav] (movies and shows on a server while favorites are on; true = already a favorite): Add to
  *   favorites / Remove from favorites, right after Mark as watched (favoritesStore.ts);
  * - [match] (movies and shows the user may change on a server — Jellyfin / Emby admin, Plex
- *   owner; an episode card acts on its show): Identify…, Refresh metadata, Unmatch (TODO item 8;
- *   not on Details' episode cards).
+ *   owner; an episode card acts on its show): Identify…, Refresh metadata, Unmatch (every server
+ *   that has the title; not on Details' episode cards).
  * - [del] (admins only: a server with a copy lets the user delete there): Delete… last — movies,
  *   shows, seasons and episodes, Details' episode cards included (that episode).
  * On Home, collections and Watchlist titles that aren't on a server have nothing to play or

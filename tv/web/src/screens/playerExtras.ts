@@ -23,7 +23,13 @@ export function segmentedTrack(track: HTMLElement): { setChapters(c: Chapter[], 
   track.classList.add("segmented");
   let segs: Array<{ x0: number; x1: number; buf: HTMLElement; play: HTMLElement; lb: number; lp: number }> = [];
   let key = "";
+  let lastC: Chapter[] | null = null;
+  let lastD = NaN;
   function setChapters(c: Chapter[], durationMs: number): void {
+    // called on every time update: the same (never mutated) list + duration = nothing to rebuild
+    if (c === lastC && durationMs === lastD) return;
+    lastC = c;
+    lastD = durationMs;
     const parts = segments(c, durationMs);
     const k = parts.map((p) => p.join(",")).join(";");
     if (k === key) return;

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
@@ -290,30 +289,6 @@ private fun metaParts(item: MediaItem): List<String> = buildList {
     if (item.type != MediaType.EPISODE) item.genres.firstOrNull()?.let(::add)
     item.contentRating?.let(::add)
     if (!item.inLibrary) add(Format.NOT_IN_LIBRARY)
-}
-
-/** "2024 · 2h 46m · Sci-Fi · PG-13  [progress] 1h 01m left" (episodes lead with S·E · name). */
-@Composable
-fun MetaLine(item: MediaItem, modifier: Modifier = Modifier) {
-    val parts = buildList {
-        if (item.type == MediaType.EPISODE) {
-            Format.episodeCode(item)?.let(::add)
-            item.title.takeIf { it.isNotBlank() }?.let(::add)
-        } else item.year?.let { add(it.toString()) }
-        Format.runtime(item.durationMs)?.let(::add)
-        if (item.type != MediaType.EPISODE) item.genres.firstOrNull()?.let(::add)
-        item.contentRating?.let(::add)
-    }
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        parts.forEachIndexed { i, p ->
-            if (i > 0) Dot()
-            Txt(p, LumenType.Meta, Modifier.widthIn(max = 260.dp))
-        }
-        if (item.progress > 0f && !item.played) {
-            ProgressBar(item.progress, 110.dp, Modifier.padding(start = 10.dp))
-            Format.timeLeft(item)?.let { Txt(it, LumenType.style(11.sp, FontWeight.SemiBold, LumenType.Meta.color), Modifier.padding(start = 9.dp)) }
-        }
-    }
 }
 
 private val Int.sp get() = TextUnit(this.toFloat(), TextUnitType.Sp)

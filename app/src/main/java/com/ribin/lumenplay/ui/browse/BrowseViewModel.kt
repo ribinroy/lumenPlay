@@ -20,7 +20,6 @@ import com.ribin.lumenplay.core.library.mergeGenres
 import com.ribin.lumenplay.core.model.Library
 import com.ribin.lumenplay.core.model.LibraryKind
 import com.ribin.lumenplay.core.model.MediaItem
-import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.core.resume.ResumeBook
 import com.ribin.lumenplay.core.resume.WatchedAnywhere
 import com.ribin.lumenplay.core.store.StoredServers
@@ -34,7 +33,6 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -77,9 +75,7 @@ data class BrowseUiState(
     val generation: Int = 0,
     val users: List<HeaderUser> = emptyList(),
     val writable: Set<String> = emptySet(),
-) {
-    val serverCount: Int get() = libraries.map { it.server }.distinct().size
-}
+)
 
 /**
  * Movies / Shows: one merged grid over every library of the kind on every server (or one
@@ -107,10 +103,7 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         val from = mappedFrom
         if (from == null || from.first !== s.titles || from.second !== b || mappedAnywhere != anywhere) {
             // local memory, then (setting on) a title watched on either server is watched
-            mapped = s.titles.map { t ->
-                val r = if (b.isEmpty) t else b.apply(t)
-                if (anywhere) WatchedAnywhere.title(r, emptyList(), b) else r
-            }
+            mapped = s.titles.map { t -> WatchedAnywhere.withLocal(t, b, anywhere) }
             mappedFrom = s.titles to b
             mappedAnywhere = anywhere
         }
@@ -176,7 +169,9 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
             // (offline servers are left out: the cache key follows, so a grid cached while one was
             // up isn't reused with its titles once it is down, nor the other way round)
             sources = graph.sources(servers)
-            serversTag = sources.joinToString(",") { "${it.server.kind}:${it.server.id}" }
+            // + the profile (as Home's tag): a cached pager holds the sessions (tokens) it was made
+            // with, so another "Who's watching?" profile must never get it
+            serversTag = sources.joinToString(",") { "${it.server.kind}:${it.server.id}" } + "|" + servers.profileId
             _state.update { it.copy(users = users(servers), writable = writable(servers)) }
             val libs = libraries()
             _state.update { it.copy(libraries = libs) }
@@ -346,6 +341,14 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
         fun libraryKey(lib: Library) = "${lib.server.kind}:${lib.server.id}:${lib.id}"
     }
+}
+
+/** The grid's count line (TV and phone): "33 films" / "120+ films" / "12 Action films". */
+fun countLabel(ui: BrowseUiState): String? {
+    if (ui.titles.isEmpty()) return null
+    val n = if (ui.exhausted) "${ui.titles.size}" else "${ui.titles.size}+"
+    val noun = if (ui.titles.size == 1 && ui.exhausted) ui.kind.noun.removeSuffix("s") else ui.kind.noun
+    return listOfNotNull(n, ui.genre, noun).joinToString(" ")
 }
 
 /**

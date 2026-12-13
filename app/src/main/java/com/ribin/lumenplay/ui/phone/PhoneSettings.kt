@@ -71,7 +71,6 @@ import com.ribin.lumenplay.ui.settings.SheetRequest
 import com.ribin.lumenplay.ui.settings.Toggle
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenTokens
-import com.ribin.lumenplay.ui.theme.LumenType
 import kotlinx.coroutines.delay
 
 /*

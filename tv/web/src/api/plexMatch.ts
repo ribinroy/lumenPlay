@@ -74,17 +74,17 @@ export class PlexMatchService implements MatchService {
 
   async search(target: MediaItem, q: MatchQuery): Promise<MatchCandidate[]> {
     const id = byId(q);
-    const o = await json(this.url(`library/metadata/${target.id}/matches`, {
+    const o = await json(this.url(`library/metadata/${encodeURIComponent(target.id)}/matches`, {
       manual: 1, title: id ? plexIdTitle(q.ids) : q.title ?? "", year: !id && q.year != null ? q.year : undefined,
     }), { headers: plexHeaders(this.id, this.cfg.token), timeoutMs: 30_000 });
     return parsePlexMatches(o, this.server);
   }
 
   async apply(target: MediaItem, c: MatchCandidate): Promise<void> {
-    await this.put(`library/metadata/${target.id}/match`, { guid: String(c.ref), name: c.name, year: c.year });
+    await this.put(`library/metadata/${encodeURIComponent(target.id)}/match`, { guid: String(c.ref), name: c.name, year: c.year });
   }
 
-  async refresh(target: MediaItem): Promise<void> { await this.put(`library/metadata/${target.id}/refresh`); }
+  async refresh(target: MediaItem): Promise<void> { await this.put(`library/metadata/${encodeURIComponent(target.id)}/refresh`); }
 
-  async unmatch(target: MediaItem): Promise<void> { await this.put(`library/metadata/${target.id}/unmatch`); }
+  async unmatch(target: MediaItem): Promise<void> { await this.put(`library/metadata/${encodeURIComponent(target.id)}/unmatch`); }
 }

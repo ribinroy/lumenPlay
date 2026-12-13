@@ -68,7 +68,7 @@ class FixMatchState internal constructor(private val fixes: MatchFixes, editable
      * Every server's copy of the title being fixed ([MatchFixes.targetsOf]). A card only knows
      * the copies of its row (Continue Watching: the one in progress), so the sheet opens on
      * those and this lookup fills in the rest; searches and actions wait for it, since the
-     * lead server and the plan must come from the full set (TODO item 8).
+     * lead server and the plan must come from the full set (every server that has the title).
      */
     private var resolved: Deferred<List<MediaItem>>? = null
 

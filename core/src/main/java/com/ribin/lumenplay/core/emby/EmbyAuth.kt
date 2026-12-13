@@ -4,16 +4,15 @@ import com.ribin.lumenplay.core.ClientIdentity
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.net.Http
+import com.ribin.lumenplay.core.net.apiUrl
 import com.ribin.lumenplay.core.jellyfinHeaders
 import com.ribin.lumenplay.core.net.exchange
 import com.ribin.lumenplay.core.net.runSuspendCatching
-import com.ribin.lumenplay.core.net.trimUrl
 import com.ribin.lumenplay.core.util.Js
 import com.ribin.lumenplay.core.util.obj
 import com.ribin.lumenplay.core.util.str
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -33,7 +32,7 @@ class EmbyAuth(private val identity: ClientIdentity, private val http: OkHttpCli
 
     /** GET /System/Info/Public → the server, if it's an Emby server (Jellyfin answers too: refused). */
     suspend fun publicInfo(baseUrl: String): Result<Server> = runSuspendCatching {
-        val url = baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments("System/Info/Public").build()
+        val url = baseUrl.apiUrl("System/Info/Public")
         val r = http.exchange(Request.Builder().url(url).header("Accept", "application/json").build())
         if (!r.isSuccessful) error("HTTP ${r.code}")
         EmbyParser.publicInfo(r.text) ?: error("not an Emby server")
@@ -41,7 +40,7 @@ class EmbyAuth(private val identity: ClientIdentity, private val http: OkHttpCli
 
     /** POST /Users/AuthenticateByName with the user name + password → access token + user. */
     suspend fun signIn(baseUrl: String, user: String, password: String): Result<Session> = runSuspendCatching {
-        val url = baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments("Users/AuthenticateByName").build()
+        val url = baseUrl.apiUrl("Users/AuthenticateByName")
         val body = buildJsonObject { put("Username", user); put("Pw", password) }.toString()
         val req = Request.Builder().url(url)
             .jellyfinHeaders(identity, token = null)

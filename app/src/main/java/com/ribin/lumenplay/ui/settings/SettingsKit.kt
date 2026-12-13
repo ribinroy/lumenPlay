@@ -224,7 +224,7 @@ fun ValuePill(text: String, enabled: Boolean = true, dim: Boolean = false, chevr
     }
 }
 
-/** Small status pill: green "Connected", amber "Waiting", grey otherwise. */
+/** Small status pill: green "Connected", amber "Waiting", red on an error, grey otherwise. */
 enum class Status(val color: Color) { OK(LumenColors.On), WAIT(SK.Wait), OFF(LumenColors.Muted2), ERROR(SK.Danger) }
 
 @Composable
@@ -326,7 +326,7 @@ fun Spinner(modifier: Modifier = Modifier, size: Dp = 12.dp) {
     }
 }
 
-/** A small check / plus / chevron glyph. */
+/** A small check / plus / up-down / grip glyph. */
 enum class Glyph { CHECK, PLUS, UP_DOWN, GRIP }
 
 @Composable

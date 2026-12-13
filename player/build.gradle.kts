@@ -34,4 +34,8 @@ dependencies {
     api(libs.media3.session)
     api(libs.media3.ui)
     implementation(libs.kotlinx.coroutines.android)
+    constraints {
+        // Media3 1.4.1 brings Guava 33.0.0-android (GHSA-xxph-c9ww-hj94); same major, patched.
+        api(libs.guava)
+    }
 }
