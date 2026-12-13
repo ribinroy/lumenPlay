@@ -8,8 +8,8 @@ name: CI
 #               (TV: LG webOS / Samsung Tizen; browser: GitHub Pages / Docker)
 #   * workflows — actionlint (pinned release, checksum-checked) over .github/workflows when
 #               anything under .github/ changes
-#   * webos   — dry run of the LG webOS packaging the release does (web build + LG's packager from
-#               tv/tools/webos-cli, no secrets) when tv/ or release.yml changes
+#   * webos   — dry run of the LG webOS packaging the release does (web build + tv/scripts/ipk.mjs,
+#               no secrets) when tv/ or release.yml changes
 #   * changes — decides which of these a change needs (see the job). A job a change doesn't
 #               touch is skipped by its `if:`, and a skipped required check counts as passed.
 #               No `paths:` filter on the workflow: a run that never starts leaves the
@@ -233,9 +233,7 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: |
-            tv/web/package-lock.json
-            tv/tools/webos-cli/package-lock.json
+          cache-dependency-path: tv/web/package-lock.json
 
       # The same steps as release.yml's webos-ipk job, minus the tests (the web job runs them),
       # and the version bump: catches a packaging break before a tag does.
@@ -245,8 +243,7 @@ jobs:
           npm ci --ignore-scripts
           npm run build
 
-      - name: Package the .ipk with LG's packager
+      - name: Package the .ipk
         run: |
-          npm ci --ignore-scripts --no-audit --no-fund --prefix tv/tools/webos-cli
-          PATH="$PWD/tv/tools/webos-cli/node_modules/.bin:$PATH" node tv/scripts/package.mjs webos
+          node tv/scripts/package.mjs webos
           ls -l tv/build/*.ipk

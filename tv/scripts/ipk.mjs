@@ -5,7 +5,7 @@
  *
  * An .ipk is a Debian-style `ar` archive, exactly as ares-package writes it:
  *   debian-binary   "2.0\n"
- *   control.tar.gz  ./control — Package / Version / … (ares-package's fields and values)
+ *   control.tar.gz  control — Package / Version / … (ares-package's fields and values)
  *   data.tar.gz     usr/palm/applications/<id>/…   the app folder
  *                   usr/palm/packages/<id>/packageinfo.json   {"id","version","app"}
  * Differences from ares-package, on purpose:
