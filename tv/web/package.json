@@ -17,7 +17,7 @@
     "acorn": "8.19.2",
     "jsdom": "31.1.0",
     "typescript": "7.0.2",
-    "vite": "6.4.6",
+    "vite": "8.4.2",
     "vitest": "4.1.12"
   },
   "dependencies": {
