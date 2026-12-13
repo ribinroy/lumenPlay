@@ -3,8 +3,10 @@ import type { MediaItem } from "../src/model";
 import {
   cardLookOf, connectionAllows, connectionPolicy, get, P, preferHevc, resumeMode, setCardLook, spoilerArt, summaryHidden, withPref,
 } from "../src/prefs";
-import { card, detailsContent, rowLandscape, watchedBadge, watchedKinds } from "../src/screens/home";
-import { applyLook } from "../src/screens/settings";
+import { rowLandscape } from "../src/screens/home";
+import { card, watchedBadge, watchedKinds } from "../src/screens/cards";
+import { detailsContent } from "../src/screens/heroDetails";
+import { applyLook } from "../src/ui/look";
 import type { Settings } from "../src/store";
 
 const base: Settings = { syncProgress: true };

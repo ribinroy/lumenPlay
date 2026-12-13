@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../src/app";
 import type { MediaItem } from "../src/model";
-import { card, homeScreen, hydrateArt } from "../src/screens/home";
+import { homeScreen } from "../src/screens/home";
+import { card, hydrateArt } from "../src/screens/cards";
 import { settingsScreen } from "../src/screens/settings";
 import { holdOk } from "../src/ui/hold";
 import { noteInput } from "../src/idle";

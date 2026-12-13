@@ -12,6 +12,7 @@ tv/
 │   ├── src/api/     Plex (PIN) · Jellyfin / Emby (Quick Connect / password) · progress sync
 │   ├── src/library.ts   merged Home rows, de-duplicated by IMDb / TMDb / TVDb ids
 │   ├── src/homeLoad.ts  loads the enabled Home rows from every server, a few rows ahead at a time
+│   ├── src/signIn.ts    the sign-in flows (Plex PIN, Quick Connect, password, Emby) — no DOM
 │   ├── src/screens/     first run · Home · player · Settings
 │   ├── src/engine.ts    playback: HTML5 <video> (LG, browsers) / AVPlay (Samsung)
 │   └── test/        vitest (parsers, merge, focus, keys, store, prefs, Home rows, updates, idle)
