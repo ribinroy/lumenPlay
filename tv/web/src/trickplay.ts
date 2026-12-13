@@ -97,12 +97,12 @@ export function jellyfinTrickplay(item: Record<string, unknown>, itemId: string,
 /** Plex Part with `indexes="sd"` → its BIF. Pure. */
 export function plexTrickplay(part: Record<string, unknown> | undefined): TrickplayInfo | null {
   const id = part && part.id;
-  return id != null && typeof part!.indexes === "string" && part!.indexes.indexOf("sd") >= 0 ? { type: "bif", path: `/library/parts/${id}/indexes/sd` } : null;
+  return id != null && typeof part!.indexes === "string" && part!.indexes.indexOf("sd") >= 0 ? { type: "bif", path: `/library/parts/${encodeURIComponent(String(id))}/indexes/sd` } : null;
 }
 
 /** Emby: the server's BIF (exists when thumbnail extraction is on). Pure. */
 export function embyTrickplay(itemId: string, mediaSourceId: string): TrickplayInfo {
-  return { type: "bif", path: `/Videos/${itemId}/index.bif?width=320&MediaSourceId=${encodeURIComponent(mediaSourceId)}` };
+  return { type: "bif", path: `/Videos/${encodeURIComponent(itemId)}/index.bif?width=320&MediaSourceId=${encodeURIComponent(mediaSourceId)}` };
 }
 
 // ── the loader ──────────────────────────────────────────────────────────────────────────────
@@ -246,7 +246,7 @@ export class Thumbnails {
     const n = this.keyFor(posMs);
     const per = Math.max(1, t.tileWidth * t.tileHeight);
     const sheet = Math.floor(n / per);
-    const u = this.url(`/Videos/${t.itemId}/Trickplay/${t.width}/${sheet}.jpg`, t.mediaSourceId ? { MediaSourceId: t.mediaSourceId } : {});
+    const u = this.url(`/Videos/${encodeURIComponent(t.itemId)}/Trickplay/${t.width}/${sheet}.jpg`, t.mediaSourceId ? { MediaSourceId: t.mediaSourceId } : {});
     if (!u) return false;
     await preload(u);
     // every tile of a loaded sheet is available at once

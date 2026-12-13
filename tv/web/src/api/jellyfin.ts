@@ -124,7 +124,7 @@ export class JellyfinApi implements MediaServerApi {
   }
 
   async resume(limit = 24): Promise<MediaItem[]> {
-    return this.items(await this.get(`Users/${this.cfg.userId}/Items/Resume`, { Limit: limit, Fields: FIELDS, MediaTypes: "Video", EnableImageTypes: "Primary,Backdrop,Thumb,Logo" }));
+    return this.items(await this.get(`Users/${encodeURIComponent(this.cfg.userId)}/Items/Resume`, { Limit: limit, Fields: FIELDS, MediaTypes: "Video", EnableImageTypes: "Primary,Backdrop,Thumb,Logo" }));
   }
 
   /**
@@ -136,15 +136,15 @@ export class JellyfinApi implements MediaServerApi {
   }
 
   async latest(limit = 30): Promise<MediaItem[]> {
-    return this.items(await this.get(`Users/${this.cfg.userId}/Items/Latest`, { Limit: limit, Fields: FIELDS, IncludeItemTypes: "Movie,Series" }));
+    return this.items(await this.get(`Users/${encodeURIComponent(this.cfg.userId)}/Items/Latest`, { Limit: limit, Fields: FIELDS, IncludeItemTypes: "Movie,Series" }));
   }
 
   async movies(limit = 60): Promise<MediaItem[]> {
-    return this.items(await this.get(`Users/${this.cfg.userId}/Items`, { Recursive: true, IncludeItemTypes: "Movie", SortBy: "DateCreated", SortOrder: "Descending", Limit: limit, Fields: FIELDS }));
+    return this.items(await this.get(`Users/${encodeURIComponent(this.cfg.userId)}/Items`, { Recursive: true, IncludeItemTypes: "Movie", SortBy: "DateCreated", SortOrder: "Descending", Limit: limit, Fields: FIELDS }));
   }
 
   async item(itemId: string): Promise<MediaItem | null> {
-    return parseItem(await this.get<Record<string, unknown>>(`Users/${this.cfg.userId}/Items/${itemId}`, { Fields: FIELDS + ",People,MediaStreams" + (BROWSER_OR_TEST ? ",RemoteTrailers" : "") }), this.cfg);
+    return parseItem(await this.get<Record<string, unknown>>(`Users/${encodeURIComponent(this.cfg.userId)}/Items/${encodeURIComponent(itemId)}`, { Fields: FIELDS + ",People,MediaStreams" + (BROWSER_OR_TEST ? ",RemoteTrailers" : "") }), this.cfg);
   }
 
   /**
@@ -152,7 +152,7 @@ export class JellyfinApi implements MediaServerApi {
    * take the user as `UserId`, so played state comes back); movies / shows only.
    */
   async similar(item: MediaItem, limit = 24): Promise<MediaItem[]> {
-    const list = this.items(await this.get(`Items/${item.id}/Similar`, { UserId: this.cfg.userId, Limit: Math.max(1, Math.min(100, limit)), Fields: FIELDS }));
+    const list = this.items(await this.get(`Items/${encodeURIComponent(item.id)}/Similar`, { UserId: this.cfg.userId, Limit: Math.max(1, Math.min(100, limit)), Fields: FIELDS }));
     return list.filter((i) => i.type === "movie" || i.type === "show");
   }
 
@@ -161,7 +161,7 @@ export class JellyfinApi implements MediaServerApi {
    * JellyfinClient.localTrailers), playable like a movie (type "other"); null = none.
    */
   async trailer(item: MediaItem): Promise<MediaItem | null> {
-    const o = await this.get<unknown>(`Users/${this.cfg.userId}/Items/${item.id}/LocalTrailers`, { Fields: FIELDS });
+    const o = await this.get<unknown>(`Users/${encodeURIComponent(this.cfg.userId)}/Items/${encodeURIComponent(item.id)}/LocalTrailers`, { Fields: FIELDS });
     const list = (Array.isArray(o) ? o : ((o as Record<string, unknown>).Items ?? [])) as Record<string, unknown>[];
     const it = list[0] ? parseItem({ ...list[0], Type: "Movie" }, this.cfg) : null;
     return it ? { ...it, type: "other" } : null;
@@ -175,20 +175,20 @@ export class JellyfinApi implements MediaServerApi {
 
   /** Every episode of a show (Details' episodes row). */
   async episodes(show: MediaItem): Promise<MediaItem[]> {
-    return this.items(await this.get(`Shows/${show.id}/Episodes`, { UserId: this.cfg.userId, Fields: FIELDS, IsMissing: false }));
+    return this.items(await this.get(`Shows/${encodeURIComponent(show.id)}/Episodes`, { UserId: this.cfg.userId, Fields: FIELDS, IsMissing: false }));
   }
 
   // ── Movies / Shows grids, Search ──
 
   /** GET /Users/{uid}/Views → libraries (movies / tvshows views; [timeoutMs]: Home's, serverOffline HOME_CALL_TIMEOUT_MS). */
   async libraries(timeoutMs?: number): Promise<Library[]> {
-    return parseViews(await this.get(`Users/${this.cfg.userId}/Views`, {}, timeoutMs), this.cfg);
+    return parseViews(await this.get(`Users/${encodeURIComponent(this.cfg.userId)}/Views`, {}, timeoutMs), this.cfg);
   }
 
   /** One grid page of a library, server-side sorted (BrowseSort → SortBy), optional genre. */
   async browse(lib: Library, sort: BrowseSort, genre: string | null, start: number, size: number): Promise<Page> {
     const [sortBy, desc] = JF_SORT[sort];
-    const o = await this.get<Record<string, unknown>>(`Users/${this.cfg.userId}/Items`, {
+    const o = await this.get<Record<string, unknown>>(`Users/${encodeURIComponent(this.cfg.userId)}/Items`, {
       // CollapseBoxSetItems=false: a user's "group movies into collections" never folds the grid
       ParentId: lib.id, Genres: genre ?? undefined, Recursive: true, CollapseBoxSetItems: false,
       IncludeItemTypes: lib.type === "movies" ? "Movie" : lib.type === "shows" ? "Series" : "Movie,Series",
@@ -203,7 +203,7 @@ export class JellyfinApi implements MediaServerApi {
 
   /** A library's newest titles (Home's per-library and genre rows): [sortBy] descending. */
   async libraryRow(lib: Library, sortBy: string, limit = 30, genre?: string): Promise<MediaItem[]> {
-    return this.items(await this.get(`Users/${this.cfg.userId}/Items`, {
+    return this.items(await this.get(`Users/${encodeURIComponent(this.cfg.userId)}/Items`, {
       ParentId: lib.id, Recursive: true, CollapseBoxSetItems: false, Genres: genre, IncludeItemTypes: lib.type === "movies" ? "Movie" : lib.type === "shows" ? "Series" : "Movie,Series",
       Fields: FIELDS + ",SortName", SortBy: sortBy, SortOrder: "Descending", Limit: Math.max(1, Math.min(500, limit)),
     }));
@@ -211,7 +211,7 @@ export class JellyfinApi implements MediaServerApi {
 
   /** Box sets (the user's root, or under [parentId]), A–Z. */
   async boxSets(parentId?: string, limit = 60): Promise<MediaItem[]> {
-    return this.items(await this.get(`Users/${this.cfg.userId}/Items`, {
+    return this.items(await this.get(`Users/${encodeURIComponent(this.cfg.userId)}/Items`, {
       ParentId: parentId, Recursive: true, IncludeItemTypes: "BoxSet", Fields: FIELDS + ",ChildCount,SortName",
       SortBy: "SortName", SortOrder: "Ascending", Limit: Math.max(1, Math.min(200, limit)),
     }));
@@ -219,7 +219,7 @@ export class JellyfinApi implements MediaServerApi {
 
   /** A box set's movies + shows, oldest release first (its direct children, or a recursive look). */
   async boxSetItems(id: string, recursive = false, limit = 200): Promise<MediaItem[]> {
-    return this.items(await this.get(`Users/${this.cfg.userId}/Items`, {
+    return this.items(await this.get(`Users/${encodeURIComponent(this.cfg.userId)}/Items`, {
       ParentId: id, Recursive: recursive ? true : undefined, Fields: FIELDS + ",SortName",
       SortBy: "PremiereDate,ProductionYear,SortName", SortOrder: "Ascending", Limit: Math.max(1, Math.min(500, limit)),
     })).filter((i) => i.type === "movie" || i.type === "show");
@@ -227,7 +227,7 @@ export class JellyfinApi implements MediaServerApi {
 
   /** Favorite movies + shows (`IsFavorite` = `UserData.IsFavorite`), newest added first. */
   async favourites(limit = 60): Promise<MediaItem[]> {
-    return this.items(await this.get(`Users/${this.cfg.userId}/Items`, {
+    return this.items(await this.get(`Users/${encodeURIComponent(this.cfg.userId)}/Items`, {
       Recursive: true, IsFavorite: true, IncludeItemTypes: "Movie,Series", Fields: FIELDS,
       SortBy: "DateCreated,SortName", SortOrder: "Descending", Limit: Math.max(1, Math.min(200, limit)),
     }));
@@ -237,7 +237,7 @@ export class JellyfinApi implements MediaServerApi {
   async byAnyProviderIds(ids: Array<Record<string, string>>, limit = 200): Promise<MediaItem[]> {
     const any = anyProviderIds(ids);
     if (!any) return [];
-    return this.items(await this.get(`Users/${this.cfg.userId}/Items`, {
+    return this.items(await this.get(`Users/${encodeURIComponent(this.cfg.userId)}/Items`, {
       Recursive: true, IncludeItemTypes: "Movie,Series", AnyProviderIdEquals: any, Fields: FIELDS, Limit: Math.max(1, Math.min(500, limit)),
     }));
   }
@@ -250,7 +250,7 @@ export class JellyfinApi implements MediaServerApi {
 
   /** Titles + episodes + people, concurrently; only the title search failing fails the call. */
   async search(term: string, limit = 20): Promise<SearchHits> {
-    const find = (types: string) => this.get(`Users/${this.cfg.userId}/Items`, { searchTerm: term, Recursive: true, IncludeItemTypes: types, Fields: FIELDS, Limit: Math.max(1, Math.min(100, limit)) });
+    const find = (types: string) => this.get(`Users/${encodeURIComponent(this.cfg.userId)}/Items`, { searchTerm: term, Recursive: true, IncludeItemTypes: types, Fields: FIELDS, Limit: Math.max(1, Math.min(100, limit)) });
     const [titles, episodes, persons] = await Promise.all([
       find("Movie,Series"),
       find("Episode").catch(() => ({})),
@@ -266,14 +266,14 @@ export class JellyfinApi implements MediaServerApi {
 
   /** GET /Users/{uid}/Items/{personId} → the person page header (bio, born, died, birthplace, photo, IMDb / TMDb). */
   async personDetails(ref: PersonRef): Promise<PersonDetails | null> {
-    return parsePersonDetails(await this.get(`Users/${this.cfg.userId}/Items/${encodeURIComponent(ref.id)}`, {
+    return parsePersonDetails(await this.get(`Users/${encodeURIComponent(this.cfg.userId)}/Items/${encodeURIComponent(ref.id)}`, {
       Fields: "Overview,ProductionLocations,ProviderIds,PremiereDate,EndDate",
     }), this.cfg);
   }
 
   /** Movies + series featuring a person, newest first. */
   async personTitles(ref: PersonRef): Promise<MediaItem[]> {
-    return this.items(await this.get(`Users/${this.cfg.userId}/Items`, {
+    return this.items(await this.get(`Users/${encodeURIComponent(this.cfg.userId)}/Items`, {
       PersonIds: ref.id, Recursive: true, IncludeItemTypes: "Movie,Series", Fields: FIELDS,
       SortBy: "PremiereDate,SortName", SortOrder: "Descending", Limit: 100,
     }));
@@ -281,7 +281,7 @@ export class JellyfinApi implements MediaServerApi {
 
   /** The player's extras: chapters (scrubber marks + names) and the trick-play source. */
   async playbackExtras(item: MediaItem): Promise<{ chapters: Chapter[]; trickplay: TrickplayInfo | null; markers: Marker[] }> {
-    const o = await this.get<Record<string, unknown>>(`Users/${this.cfg.userId}/Items/${item.id}`, { Fields: "Chapters,Trickplay,MediaSources" });
+    const o = await this.get<Record<string, unknown>>(`Users/${encodeURIComponent(this.cfg.userId)}/Items/${encodeURIComponent(item.id)}`, { Fields: "Chapters,Trickplay,MediaSources" });
     const sources = (o.MediaSources ?? []) as Record<string, unknown>[];
     const src = sources.filter((s) => s.Id === item.mediaSourceId)[0] ?? sources[0];
     const sourceId = (src?.Id as string | undefined) ?? item.mediaSourceId ?? item.id;
@@ -290,7 +290,7 @@ export class JellyfinApi implements MediaServerApi {
     const dur = item.durationMs ?? (typeof o.RunTimeTicks === "number" ? Math.round(o.RunTimeTicks / TICKS_PER_MS) : undefined);
     // skip markers: Emby's ride in the chapter list; Jellyfin 10.10+ has /MediaSegments (older: none)
     const markers = this.kind === "emby" ? embyMarkers(o, dur)
-      : await this.get(`MediaSegments/${item.id}`).then(jellyfinSegments, () => [] as Marker[]);
+      : await this.get(`MediaSegments/${encodeURIComponent(item.id)}`).then(jellyfinSegments, () => [] as Marker[]);
     return {
       chapters: jellyfinChapters(o, dur),
       trickplay: this.kind === "emby" ? (hasVideo ? embyTrickplay(item.id, sourceId) : null) : jellyfinTrickplay(o, item.id, sourceId),
@@ -301,7 +301,7 @@ export class JellyfinApi implements MediaServerApi {
   /** The episode after [ep] in its show (GET Shows/{seriesId}/Episodes from [ep], two items). */
   async nextEpisode(ep: MediaItem): Promise<MediaItem | null> {
     if (ep.type !== "episode" || !ep.seriesId) return null;
-    const items = this.items(await this.get(`Shows/${ep.seriesId}/Episodes`, { UserId: this.cfg.userId, StartItemId: ep.id, Limit: 2, Fields: FIELDS }));
+    const items = this.items(await this.get(`Shows/${encodeURIComponent(ep.seriesId)}/Episodes`, { UserId: this.cfg.userId, StartItemId: ep.id, Limit: 2, Fields: FIELDS }));
     return jellyfinNextEpisode(items, ep.id);
   }
 
@@ -310,7 +310,7 @@ export class JellyfinApi implements MediaServerApi {
 
   /** Direct play: the original file (the TV decodes HEVC / HDR / E-AC3 natively). */
   directUrl(item: MediaItem): string {
-    return `${this.cfg.baseUrl}/Videos/${item.id}/stream${qs({ static: true, MediaSourceId: item.mediaSourceId ?? item.id, api_key: this.cfg.token })}`;
+    return `${this.cfg.baseUrl}/Videos/${encodeURIComponent(item.id)}/stream${qs({ static: true, MediaSourceId: item.mediaSourceId ?? item.id, api_key: this.cfg.token })}`;
   }
 
   /**
@@ -329,7 +329,7 @@ export class JellyfinApi implements MediaServerApi {
 
   /** Fallback when the TV can't open the file (container / codec): the server's HLS transcode. */
   hlsUrl(item: MediaItem, playSessionId: string, opts: StreamOptions = {}): string {
-    return `${this.cfg.baseUrl}/Videos/${item.id}/master.m3u8${qs({
+    return `${this.cfg.baseUrl}/Videos/${encodeURIComponent(item.id)}/master.m3u8${qs({
       MediaSourceId: item.mediaSourceId ?? item.id,
       PlaySessionId: playSessionId,
       DeviceId: this.id.deviceId,
@@ -388,7 +388,7 @@ export class JellyfinApi implements MediaServerApi {
     let failure: ServerSubtitlesError | undefined;
     for (const lang of remoteSearchLanguages(languages)) {
       try {
-        const o = await this.get<unknown>(`Items/${item.id}/RemoteSearch/Subtitles/${encodeURIComponent(lang)}`, { IsPerfectMatch: false, MediaSourceId: item.mediaSourceId });
+        const o = await this.get<unknown>(`Items/${encodeURIComponent(item.id)}/RemoteSearch/Subtitles/${encodeURIComponent(lang)}`, { IsPerfectMatch: false, MediaSourceId: item.mediaSourceId });
         found = found.concat(parseRemoteSubtitles(o));
       } catch (e) {
         const err = serverSubtitlesError(e instanceof HttpError ? e.status : 0, name);
@@ -403,14 +403,14 @@ export class JellyfinApi implements MediaServerApi {
 
   /** Have the server download [subtitleId] for [item]: it becomes an external stream of the item. */
   async downloadRemoteSubtitle(item: MediaItem, subtitleId: string): Promise<void> {
-    const res = await request(`${this.cfg.baseUrl}/Items/${item.id}/RemoteSearch/Subtitles/${encodeURIComponent(subtitleId)}${qs({ MediaSourceId: item.mediaSourceId })}`,
+    const res = await request(`${this.cfg.baseUrl}/Items/${encodeURIComponent(item.id)}/RemoteSearch/Subtitles/${encodeURIComponent(subtitleId)}${qs({ MediaSourceId: item.mediaSourceId })}`,
       { method: "POST", headers: this.headers(), timeoutMs: 60_000 }).catch(() => null);
     if (!res || !res.ok) throw serverSubtitlesError(res ? res.status : 0, this.cfg.serverName || "The server");
   }
 
   /** [item]'s subtitle streams as the server lists them now (fresh: after a download, on open). */
   async subtitleStreams(item: MediaItem): Promise<ServerSubtitle[]> {
-    const o = await this.get<Record<string, unknown>>(`Users/${this.cfg.userId}/Items/${item.id}`, { Fields: "MediaSources" });
+    const o = await this.get<Record<string, unknown>>(`Users/${encodeURIComponent(this.cfg.userId)}/Items/${encodeURIComponent(item.id)}`, { Fields: "MediaSources" });
     const sources = (o.MediaSources ?? []) as Record<string, unknown>[];
     const src = sources.filter((s) => s.Id === item.mediaSourceId)[0] ?? sources[0];
     return src && Array.isArray(src.MediaStreams) ? subtitleStreams(src.MediaStreams as Record<string, unknown>[]) ?? [] : [];
@@ -418,7 +418,7 @@ export class JellyfinApi implements MediaServerApi {
 
   /** Mark watched / unwatched (card menu): POST / DELETE /Users/{uid}/PlayedItems/{id}. */
   async setPlayed(itemId: string, played: boolean): Promise<void> {
-    const res = await request(`${this.cfg.baseUrl}/Users/${this.cfg.userId}/PlayedItems/${itemId}`, { method: played ? "POST" : "DELETE", headers: this.headers() });
+    const res = await request(`${this.cfg.baseUrl}/Users/${encodeURIComponent(this.cfg.userId)}/PlayedItems/${encodeURIComponent(itemId)}`, { method: played ? "POST" : "DELETE", headers: this.headers() });
     if (!res.ok) throw new HttpError(res.status, `HTTP ${res.status}`);
   }
 
@@ -427,13 +427,13 @@ export class JellyfinApi implements MediaServerApi {
    * server's Settings → Servers "Use favorites" is on (favoritesStore.ts decides). Emby shares it.
    */
   async setFavorite(itemId: string, favorite: boolean): Promise<void> {
-    const res = await request(`${this.cfg.baseUrl}/Users/${this.cfg.userId}/FavoriteItems/${itemId}`, { method: favorite ? "POST" : "DELETE", headers: this.headers() });
+    const res = await request(`${this.cfg.baseUrl}/Users/${encodeURIComponent(this.cfg.userId)}/FavoriteItems/${encodeURIComponent(itemId)}`, { method: favorite ? "POST" : "DELETE", headers: this.headers() });
     if (!res.ok) throw new HttpError(res.status, `HTTP ${res.status}`);
   }
 
   image(itemId: string, type: "Primary" | "Backdrop" | "Thumb", tag: string | undefined, maxHeight: number): string | undefined {
     if (!tag) return undefined;
-    return `${this.cfg.baseUrl}/Items/${itemId}/Images/${type}${qs({ maxHeight, tag, quality: 90 })}`;
+    return `${this.cfg.baseUrl}/Items/${encodeURIComponent(itemId)}/Images/${type}${qs({ maxHeight, tag, quality: 90 })}`;
   }
 }
 
@@ -499,7 +499,7 @@ export function parsePersonDetails(o: unknown, cfg: Pick<JellyfinLikeConfig, "ki
     kind: cfg.kind, serverId: cfg.serverId, id: String(p.Id), name: String(p.Name),
     overview: typeof p.Overview === "string" && p.Overview.trim() ? p.Overview.trim() : undefined,
     birthDate: date(p.PremiereDate), deathDate: date(p.EndDate), birthPlace: places[0],
-    photo: tag ? `${cfg.baseUrl}/Items/${p.Id}/Images/Primary${qs({ maxHeight: 480, tag, quality: 90 })}` : undefined,
+    photo: tag ? `${cfg.baseUrl}/Items/${encodeURIComponent(String(p.Id))}/Images/Primary${qs({ maxHeight: 480, tag, quality: 90 })}` : undefined,
     imdb: /^nm\d{5,}$/.test(imdb) ? imdb : undefined, tmdb: /^\d+$/.test(tmdb) ? tmdb : undefined,
   };
 }
@@ -510,7 +510,7 @@ export function parsePersons(o: unknown, cfg: Pick<JellyfinLikeConfig, "kind" | 
     const tag = ((p.ImageTags ?? {}) as Record<string, string>).Primary ?? (p.PrimaryImageTag as string | undefined);
     return {
       kind: cfg.kind, serverId: cfg.serverId, id: String(p.Id), name: String(p.Name),
-      photo: tag ? `${cfg.baseUrl}/Items/${p.Id}/Images/Primary${qs({ maxHeight: 240, tag, quality: 90 })}` : undefined,
+      photo: tag ? `${cfg.baseUrl}/Items/${encodeURIComponent(String(p.Id))}/Images/Primary${qs({ maxHeight: 240, tag, quality: 90 })}` : undefined,
     };
   });
 }
@@ -528,7 +528,7 @@ export function parseItem(o: Record<string, unknown>, cfg: Pick<JellyfinLikeConf
   const user = (o.UserData ?? {}) as Record<string, unknown>;
   const providers = idRecord(jellyfinProviderIds(o.ProviderIds as Record<string, unknown> | undefined));
   const img = (itemId: string | undefined, kind: string, tag: string | undefined, h: number) =>
-    itemId && tag ? `${cfg.baseUrl}/Items/${itemId}/Images/${kind}${qs({ maxHeight: h, tag, quality: 90 })}` : undefined;
+    itemId && tag ? `${cfg.baseUrl}/Items/${encodeURIComponent(itemId)}/Images/${kind}${qs({ maxHeight: h, tag, quality: 90 })}` : undefined;
   const seriesId = o.SeriesId as string | undefined;
   const logoRef = jellyfinLogo(o);
   // the poster's BlurHash (keyed by image tag), for the ambient colour when pixels can't be read
