@@ -30,8 +30,14 @@ and attaches `lumenplay-<version>-lg-webos.ipk` to that release
 (install with Developer Mode: `ares-install -d <tv> lumenplay-<version>-lg-webos.ipk`).
 Every push to `main` also builds a debug APK as a workflow artifact (no secrets needed).
 
-Optionally keep [`version.properties`](version.properties) ≈ the latest tag so local builds
-report it.
+The version is the tag, everywhere, and nobody bumps a file by hand:
+- **APK:** `-PVERSION_NAME` / `VERSION_CODE` from the tag in CI.
+- **Local Gradle builds:** read the latest `vX.Y.Z` tag themselves.
+- **Web app (LG, Samsung, browser):** `vite.config.ts` reads the same tag; the packaging script copies it into `appinfo.json` / `config.xml`.
+- **GitHub Pages:** the release workflow redeploys the browser version after each tag.
+- **Docker image:** gets the tag as a build arg.
+
+`version.properties` and `tv/web/package.json` are only fallbacks for a build without git history.
 
 ### Debug builds are signed with the release key (on purpose)
 

@@ -1,4 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
 import { mirrorFocused } from "./src/ui/hoverCss";
@@ -28,9 +29,30 @@ if (BROWSER) {
 const TEST = !!process.env.VITEST;
 const OPENSUBTITLES_KEY = BROWSER || TEST ? "" : process.env.OPENSUBTITLES_API_KEY ?? process.env.VITE_OPENSUBTITLES_API_KEY ?? "";
 
-// The web app's version lives only in package.json (the release workflow sets it from the git
-// tag): app.ts gets it here, the webOS / Tizen manifests from tv/scripts/package.mjs.
-const VERSION: string = JSON.parse(readFileSync(fileURLToPath(new URL("./package.json", import.meta.url)), "utf8")).version;
+// The app's version is the latest release tag (vX.Y.Z), as for the Android app (app/build.gradle.kts):
+// nobody bumps a file by hand. Without git history (the Docker build) it is package.json's, which
+// that build sets from the tag. app.ts gets it here; the webOS / Tizen manifests from dist/version.txt
+// (tv/scripts/package.mjs), so a package always says what its app says.
+function tagVersion(): string | undefined {
+  try {
+    const tag = execFileSync("git", ["describe", "--tags", "--abbrev=0", "--match", "v[0-9]*.[0-9]*.[0-9]*"],
+      { cwd: fileURLToPath(new URL(".", import.meta.url)), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    return /^v\d+\.\d+\.\d+$/.test(tag) ? tag.slice(1) : undefined;
+  } catch {
+    return undefined; // no git, or no tag in a shallow clone
+  }
+}
+const VERSION: string = tagVersion() ??
+  JSON.parse(readFileSync(fileURLToPath(new URL("./package.json", import.meta.url)), "utf8")).version;
+
+/** dist/version.txt: the version this build shows, for tv/scripts/package.mjs's manifests. */
+function versionFile(): Plugin {
+  return {
+    name: "lumenplay-version-file",
+    apply: "build",
+    writeBundle(opts) { if (opts.dir) writeFileSync(`${opts.dir}/version.txt`, `${VERSION}\n`); },
+  };
+}
 
 function localPropertiesKey(): string | undefined {
   const f = fileURLToPath(new URL("../../local.properties", import.meta.url));
@@ -134,7 +156,7 @@ function browserOnlyStubs(): Plugin {
 
 export default defineConfig({
   base: "./", // relative paths: file:// inside the TV package, any sub-path on GitHub Pages
-  plugins: BROWSER ? [browserPage(), hoverLooksFocused()] : [classicScript(), browserOnlyStubs()],
+  plugins: BROWSER ? [browserPage(), hoverLooksFocused(), versionFile()] : [classicScript(), browserOnlyStubs(), versionFile()],
   define: {
     __LP_BROWSER__: JSON.stringify(BROWSER),
     __LP_VERSION__: JSON.stringify(VERSION),

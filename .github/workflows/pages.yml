@@ -19,7 +19,7 @@ on:
       - "tv/web/**"
       - "tv/samsung-tizen/icon.png" # the browser build's icon.png
       - ".github/workflows/pages.yml"
-  workflow_dispatch:
+  workflow_dispatch: # also from release.yml after a release tag, so the site shows the new version
 
 # Least privilege: read-only by default; only the deploy job gets the Pages permissions.
 permissions:
@@ -44,6 +44,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # the tags: the version below comes from the latest release tag
 
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -54,6 +55,14 @@ jobs:
 
       - name: Install
         run: npm ci
+
+      - name: Version from the latest release tag
+        # package.json is the app's one version source (vite.config.ts); the release workflow sets it
+        # the same way for the LG package, so the site, the TV apps and the APK all show the same version
+        run: |
+          TAG=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*')
+          npm version "${TAG#v}" --no-git-tag-version --allow-same-version
+          echo "Building the site as version ${TAG#v}"
 
       - name: Test
         run: npm test

@@ -16,6 +16,9 @@ COPY tv/web/ ./
 COPY tv/samsung-tizen/icon.png ../samsung-tizen/icon.png
 # the shared spec cases (repo spec/) the parity tests replay: `npm test` reads ../../spec
 COPY spec/ /src/spec/
+# the release tag (vX.Y.Z, build arg from release.yml) sets the app's version, as for the other builds
+ARG VERSION=
+RUN if [ -n "$VERSION" ]; then npm version "${VERSION#v}" --no-git-tag-version --allow-same-version; fi
 RUN npm test && VITE_TARGET=browser OPENSUBTITLES_API_KEY= npm run build
 
 # ── serve ──

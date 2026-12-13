@@ -31,10 +31,12 @@ for (const f of readdirSync(platformDir)) {
   if (f === "README.md") continue;
   cpSync(join(platformDir, f), join(out, f), { recursive: true });
 }
-// The manifests' version follows tv/web/package.json, the one source (CI sets it from the tag).
-const version = JSON.parse(readFileSync(join(tv, "web", "package.json"), "utf8")).version;
+// The manifests' version is the one the built app shows (dist/version.txt, written by vite.config.ts
+// from the latest release tag), so a package and its app never disagree.
+const version = readFileSync(join(dist, "version.txt"), "utf8").trim();
+rmSync(join(out, "version.txt"), { force: true }); // not part of the package
 if (!/^\d+\.\d+\.\d+$/.test(version)) {
-  console.error(`tv/web/package.json version "${version}" must be MAJOR.MINOR.PATCH`);
+  console.error(`tv/web/dist/version.txt "${version}" must be MAJOR.MINOR.PATCH`);
   process.exit(1);
 }
 if (target === "webos") {
