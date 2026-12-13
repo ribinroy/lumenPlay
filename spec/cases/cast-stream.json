@@ -1,0 +1,22 @@
+{
+  "topic": "cast-stream",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/cast/CastPlan.kt (CastPlan.decide)",
+  "about": "What a Google Cast Default Media Receiver gets: 'direct' (the file: mp4 / m4v / mov / webm with H.264 <= 1920x1080, 8-bit SDR, audio AAC / MP3 / Opus / Vorbis / FLAC), 'remux' (the server's HLS with the video copied: only the container or the audio is the problem) or 'transcode' (HLS re-encoded to H.264 1080p SDR). copyAudio: an HLS conversion keeps AAC / MP3 audio as-is, else it encodes stereo AAC. Subtitles: a text subtitle on Jellyfin / Emby goes along as WebVTT ('sidecar'); a picture subtitle, or any subtitle on Plex, is burned in ('burn', which forces 'transcode'). Codec / container ids are the normalised ones (h264, hevc, aac, dts, mkv…); a missing audio codec counts as fine.",
+  "decide": [
+    {"name": "mp4 h264 aac", "server": "jellyfin", "container": "mp4", "video": "h264", "width": 1920, "height": 1080, "audio": "aac", "subtitle": "none", "expect": {"method": "direct", "subtitle": "none", "copyAudio": true}},
+    {"name": "webm with opus", "server": "emby", "container": "webm", "video": "h264", "width": 1280, "height": 720, "audio": "opus", "subtitle": "none", "expect": {"method": "direct", "subtitle": "none", "copyAudio": false}},
+    {"name": "mkv h264 aac: container only", "server": "plex", "container": "mkv", "video": "h264", "width": 1920, "height": 1080, "audio": "aac", "subtitle": "none", "expect": {"method": "remux", "subtitle": "none", "copyAudio": true}},
+    {"name": "mp4 h264 with ac3", "server": "jellyfin", "container": "mp4", "video": "h264", "width": 1920, "height": 1080, "audio": "ac3", "subtitle": "none", "expect": {"method": "remux", "subtitle": "none", "copyAudio": false}},
+    {"name": "mkv h264 dts", "server": "plex", "container": "mkv", "video": "h264", "width": 1920, "height": 800, "audio": "dts", "subtitle": "none", "expect": {"method": "remux", "subtitle": "none", "copyAudio": false}},
+    {"name": "hevc", "server": "jellyfin", "container": "mkv", "video": "hevc", "width": 1920, "height": 1080, "audio": "aac", "subtitle": "none", "expect": {"method": "transcode", "subtitle": "none", "copyAudio": true}},
+    {"name": "4k h264", "server": "jellyfin", "container": "mp4", "video": "h264", "width": 3840, "height": 2160, "audio": "aac", "subtitle": "none", "expect": {"method": "transcode", "subtitle": "none", "copyAudio": true}},
+    {"name": "10-bit h264", "server": "plex", "container": "mp4", "video": "h264", "width": 1920, "height": 1080, "tenBit": true, "audio": "aac", "subtitle": "none", "expect": {"method": "transcode", "subtitle": "none", "copyAudio": true}},
+    {"name": "hdr", "server": "plex", "container": "mp4", "video": "h264", "width": 1920, "height": 1080, "hdr": true, "audio": "eac3", "subtitle": "none", "expect": {"method": "transcode", "subtitle": "none", "copyAudio": false}},
+    {"name": "jellyfin text subtitle: webvtt sidecar", "server": "jellyfin", "container": "mp4", "video": "h264", "width": 1920, "height": 1080, "audio": "aac", "subtitle": "text", "expect": {"method": "direct", "subtitle": "sidecar", "copyAudio": true}},
+    {"name": "emby text subtitle on an mkv", "server": "emby", "container": "mkv", "video": "h264", "width": 1920, "height": 1080, "audio": "aac", "subtitle": "text", "expect": {"method": "remux", "subtitle": "sidecar", "copyAudio": true}},
+    {"name": "jellyfin picture subtitle: burned in", "server": "jellyfin", "container": "mp4", "video": "h264", "width": 1920, "height": 1080, "audio": "aac", "subtitle": "image", "expect": {"method": "transcode", "subtitle": "burn", "copyAudio": true}},
+    {"name": "plex text subtitle: burned in", "server": "plex", "container": "mp4", "video": "h264", "width": 1920, "height": 1080, "audio": "aac", "subtitle": "text", "expect": {"method": "transcode", "subtitle": "burn", "copyAudio": true}},
+    {"name": "unknown audio codec counts as fine", "server": "jellyfin", "container": "mov", "video": "h264", "width": 1280, "height": 720, "subtitle": "none", "expect": {"method": "direct", "subtitle": "none", "copyAudio": true}},
+    {"name": "no video codec known", "server": "jellyfin", "container": "mp4", "audio": "aac", "subtitle": "none", "expect": {"method": "transcode", "subtitle": "none", "copyAudio": true}}
+  ]
+}
