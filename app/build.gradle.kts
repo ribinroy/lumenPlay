@@ -252,4 +252,5 @@ dependencies {
     implementation(project(":player"))
 
     testImplementation(libs.junit)
+    testImplementation(libs.okhttp.mockwebserver)
 }
