@@ -193,10 +193,7 @@ export function personScreen(app: App, start: PersonRef, scale = 1): Screen {
       // the header's search · settings: Left / Right between them, Down back to the titles, OK opens
       const tab = f ? hdr.pills.get(f) : undefined;
       if (f && tab) {
-        if (a === "left" || a === "right") focus.move(a);
-        else if (a === "down") { const v = rows[active]; if (v && v.cards.length) focus.set(v.cards[Math.max(0, Math.min(v.index, v.cards.length - 1))]); }
-        else if (a === "ok") openTab(app, tab);
-        return a === "left" || a === "right" || a === "up" || a === "down" || a === "ok";
+        return hdr.keys(a, focus, tab, () => { const v = rows[active]; if (v && v.cards.length) focus.set(v.cards[Math.max(0, Math.min(v.index, v.cards.length - 1))]); }, (t) => openTab(app, t));
       }
       const [r, i] = where(f);
       if (a === "up" && r <= 0) { focus.set(hdr.entry()); return true; }

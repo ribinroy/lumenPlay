@@ -141,10 +141,7 @@ export function collectionScreen(app: App, collection: MediaItem, scale = 1): Sc
       const f0 = focus.element;
       const tab = f0 ? hdr.pills.get(f0) : undefined;
       if (tab) {
-        if (a === "left" || a === "right") focus.move(a);
-        else if (a === "down") { if (cards.length) focus.set(cards[Math.max(0, Math.min(index, cards.length - 1))]); }
-        else if (a === "ok") openTab(app, tab);
-        return a === "left" || a === "right" || a === "up" || a === "down" || a === "ok";
+        return hdr.keys(a, focus, tab, () => { if (cards.length) focus.set(cards[Math.max(0, Math.min(index, cards.length - 1))]); }, (t) => openTab(app, t));
       }
       const i = f0 ? cards.indexOf(f0) : -1;
       if (a === "left" || a === "right") {
