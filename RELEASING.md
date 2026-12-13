@@ -101,7 +101,7 @@ scripts/refresh-verification.sh <pr-number|branch> --commit --push
 ```
 
 It checks out the branch, runs `./gradlew --refresh-dependencies --write-verification-metadata
-sha256 help :core:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+sha256 help :core:testDebugUnitTest :player:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 :app:assembleRelease` (the tasks CI and the release run; existing entries stay), adds the linux /
 windows aapt2 jars for a new AGP version (Gradle only fetches the one for the OS it runs on;
 sha1 cross-checked with Google Maven), then downloads every **new** entry's artifact straight from
