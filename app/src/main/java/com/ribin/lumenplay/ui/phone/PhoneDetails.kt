@@ -15,6 +15,7 @@ import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.core.library.HomeRowsBuilder
 import com.ribin.lumenplay.core.prefs.CardArt
 import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.cast.CastHub
 import com.ribin.lumenplay.core.model.ServerKind
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -305,6 +306,9 @@ private fun Actions(
             PillBtn(if (favorite) "Remove from favorites" else "Add to favorites", iconOnly = true, leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(if (favorite) ButtonIcon.HEART_ON else ButtonIcon.HEART, LumenTokens.Colors.Button) } }, onClick = onFavorite)
         }
         if (more != null) PillBtn("More", iconOnly = true, leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(ButtonIcon.MORE, LumenTokens.Colors.Button) } }, onClick = more)
+        // Google Cast: only while a Cast device is on the network (connected: Play / Resume cast)
+        val cast by CastHub.state.collectAsState()
+        CastPill(cast)
     }
 }
 

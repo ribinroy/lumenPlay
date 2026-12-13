@@ -418,6 +418,13 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         return if (p > 0) p + (spec?.startOffsetMs ?: 0L) else 0L
     }
 
+    /** What a Cast device takes over (phones): the title, where it is, the tracks chosen here. */
+    fun castHandOff(): CastHandOff? {
+        val m = item?.item ?: return null
+        if (trailer) return null
+        return CastHandOff(m, mediaPositionMs(), audio, subtitle)
+    }
+
     fun togglePlay() {
         val p = player ?: return
         if (p.playbackState == Player.STATE_ENDED) { seekTo(0L); p.play(); return }
@@ -679,3 +686,6 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         previews.close()
     }
 }
+
+/** The phone player's title, position and tracks, handed to a Cast device. */
+data class CastHandOff(val item: MediaItem, val positionMs: Long, val audio: AudioTrack?, val subtitle: SubtitleTrack?)

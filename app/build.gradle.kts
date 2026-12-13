@@ -231,6 +231,10 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     // QR codes for the About links (encoder only; R8 keeps just what's used).
     implementation(libs.zxing.core)
+    // Google Cast sender (phone layout only; guarded: devices without Google Play services get no
+    // Cast button). Default Media Receiver: no receiver app of our own (cast/CastHub).
+    implementation(libs.play.services.cast.framework)
+    implementation(libs.androidx.mediarouter)
 
     // Player: the Media3 engine + device probe live in the shared :player module, which
     // also brings the Media3 libraries (exoplayer, hls, okhttp data source, session, ui).

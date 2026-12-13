@@ -27,6 +27,10 @@ androidx-navigation-compose = { module = "androidx.navigation:navigation-compose
 androidx-palette-ktx = { module = "androidx.palette:palette-ktx", version = "1.0.0" }
 coil-compose = { module = "io.coil-kt:coil-compose", version = "2.7.0" }
 zxing-core = { module = "com.google.zxing:core", version = "3.5.3" }
+# Google Cast sender (phone layout only). 22.0.0 is the newest line on a stable MediaRouter (1.6.0) that
+# builds against compileSdk 34; 22.1+ pulls MediaRouter 1.8 betas.
+play-services-cast-framework = { module = "com.google.android.gms:play-services-cast-framework", version = "22.0.0" }
+androidx-mediarouter = { module = "androidx.mediarouter:mediarouter", version = "1.6.0" }
 
 # :core
 androidx-datastore-preferences = { module = "androidx.datastore:datastore-preferences", version = "1.1.1" }
