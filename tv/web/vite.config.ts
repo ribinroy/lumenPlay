@@ -167,7 +167,9 @@ export default defineConfig({
     "import.meta.env.VITE_OPENSUBTITLES_API_KEY": JSON.stringify(OPENSUBTITLES_KEY),
   },
   build: {
-    target: "es2017", // webOS 5+ (Chromium 68) / Tizen 5+ (Chromium 63)
+    // pinned: Vite's default target changes between majors. webOS 5+ (Chromium 68) / Tizen 5+
+    // (Chromium 63); webOS 6 is Chrome 79 (no ?. / ??). test/builds.test.ts parses app.js as ES2017.
+    target: "es2017",
     outDir: "dist",
     emptyOutDir: true,
     assetsInlineLimit: 0,
