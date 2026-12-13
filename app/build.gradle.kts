@@ -203,6 +203,9 @@ android {
     }
 
     packaging {
+        // Duplicate licence files several libraries carry (a merge conflict otherwise). The notices
+        // still ship: Settings → About → Open-source licences lists every component, with the
+        // Apache 2.0 and OFL texts from src/main/assets/licenses (ui/settings/Licences.kt).
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
 

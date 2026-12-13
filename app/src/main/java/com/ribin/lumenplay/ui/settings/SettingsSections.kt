@@ -87,6 +87,9 @@ sealed interface SheetRequest {
 
     /** Settings → Display → Weather location (WeatherLocationSheet). */
     data object WeatherLocation : SheetRequest
+
+    /** Settings → About → Open-source licences (Licences.kt). */
+    data object Licences : SheetRequest
 }
 
 @Composable
@@ -104,6 +107,7 @@ fun BoxScope.SheetHost(req: SheetRequest, vm: SettingsViewModel, onClose: () -> 
         is SheetRequest.Info -> InfoSheet(req.title, req.subtitle, req.lines, onClose)
         is SheetRequest.Fields -> FieldsSheet(req.title, req.hint, req.fields, req.submitLabel, req.onSubmit, onClose)
         SheetRequest.WeatherLocation -> WeatherLocationSheet(vm, onClose)
+        SheetRequest.Licences -> LicencesSheet(onClose)
     }
 }
 
@@ -322,7 +326,7 @@ fun AboutSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
                 Modifier.focusKey(vm, SettingsSection.ABOUT, id),
                 onFocus = { if (it) vm.lastFocusedKey[SettingsSection.ABOUT] = id },
                 onClick = {
-                    if (id == "licences") openSheet(SheetRequest.Info("Open-source licences", "LumenPlay is built on these projects.", LICENCES))
+                    if (id == "licences") openSheet(SheetRequest.Licences)
                     if (id == "diagnostics") scope.launch {
                         openSheet(crashReportsSheet(ctx, scope) { next -> openSheet(next); scope.launch { crashes = crashReportsSummary(ctx) } })
                     }
@@ -340,25 +344,15 @@ fun AboutSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
 
 /**
  * Settings → About's info rows (id, title, summary) after "Check for updates" — shared by the TV
- * pane and the phone page. "licences" opens [LICENCES]; "diagnostics" the crash log.
+ * pane and the phone page. "licences" opens [SheetRequest.Licences]; "diagnostics" the crash log.
  */
 fun aboutRows(): List<Triple<String, String, String>> = listOf(
     Triple("version", "LumenPlay ${BuildConfig.VERSION_NAME}", "Build ${BuildConfig.VERSION_CODE} · one home for Plex, Jellyfin and Emby"),
     Triple("device", "This device", "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}"),
-    Triple("licences", "Open-source licences", "Manrope, AndroidX, Jetpack Compose, OkHttp, Coil, Media3"),
+    Triple("licences", "Open-source licences", LICENCES_SUMMARY),
     Triple("trademarks", "Trademarks", "Plex, Jellyfin and Emby are trademarks of their owners. LumenPlay is not affiliated with any of them."),
     Triple("privacy", "Privacy", "Sign-in tokens are encrypted on this device and only ever sent to your own servers and plex.tv."),
     Triple("diagnostics", "Diagnostics", "Recent crashes and app exits"),
-)
-
-val LICENCES = listOf(
-    "Manrope" to "SIL Open Font License 1.1 — Mikhail Sharanda",
-    "Jetpack Compose" to "Apache License 2.0 — The Android Open Source Project",
-    "AndroidX" to "Apache License 2.0 — The Android Open Source Project",
-    "Media3 / ExoPlayer" to "Apache License 2.0 — The Android Open Source Project",
-    "OkHttp" to "Apache License 2.0 — Square, Inc.",
-    "Coil" to "Apache License 2.0 — Coil Contributors",
-    "kotlinx" to "Apache License 2.0 — JetBrains s.r.o.",
 )
 
 // ------------------------------------------------------------------------------ sound preview

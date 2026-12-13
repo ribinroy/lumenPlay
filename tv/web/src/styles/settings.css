@@ -132,6 +132,14 @@ html.lite .cs-stage { transition: none; }
 .glass-row.info-row { min-height: 60px; padding: 14px 28px; }
 .info-k { flex: none; width: 240px; font-size: 21px; font-weight: 500; color: var(--muted2); }
 .info-v { flex: 1; min-width: 0; font-size: 23px; font-weight: 600; color: var(--text); word-wrap: break-word; }
+/* Open-source licences (settings.ts openLicences, Android LicencesSheet): component rows, then the
+   texts as quiet paragraphs that light up only while focused (Down reads on) */
+.glass-row.licence-row { min-height: 72px; }
+.glass-row.licence-row .row-text span { white-space: normal; }
+.licence-text .slab { padding-top: 36px; }
+.licence-para { margin: 0; padding: 12px 20px; border-radius: 20px; font-size: 23px; font-weight: 500; line-height: 30px; color: var(--muted); word-wrap: break-word;
+  transition: background-color var(--d-fast) linear, box-shadow var(--d-fast) linear; }
+.licence-para.focused { background: rgba(255, 255, 255, .08); box-shadow: inset 0 0 0 4px var(--accent); color: var(--text); }
 
 /* ── Settings → Display, applied app-wide (settings.ts applyLook) ── */
 html.no-ambient .amb-layer { display: none; }

@@ -141,7 +141,7 @@ Local check of exactly what CI deploys:
 ```bash
 cd tv/web
 npm ci && npm test
-VITE_TARGET=browser npm run build   # dist/: index.html, app.js, hls-*.js, style.css, fonts, favicon
+VITE_TARGET=browser npm run build   # dist/: index.html, app.js, hls-*.js, licenceTexts-*.js, style.css, fonts (+ OFL.txt), favicon
 ```
 
 Serve `dist` under a sub-path (e.g. `/lumenPlay/`) to mimic Pages; all paths are relative.

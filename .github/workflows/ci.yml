@@ -55,7 +55,8 @@ jobs:
       # Fails open: no base (workflow_dispatch, a new branch's all-zeros `before`) or a diff that
       # fails (e.g. a force-push's old commit is gone) runs both. A path in none of the lists
       # below runs both too. Web tests read a few files outside tv/: spec/, design/ (tokens),
-      # README.md (Docker help) and two Android files (parity) — keep this list in step with them.
+      # README.md (Docker help) and a few Android files (parity: backdrop, tokens, About rows, licence
+      # texts) — keep this list in step with them.
       # Independently of that: anything in .github/ runs the workflow checks, and tv/ or release.yml
       # (which packages tv/ for LG) runs the webOS packaging dry run.
       - name: Detect
@@ -84,7 +85,9 @@ jobs:
               case "$f" in
                 .github/workflows/ci.yml | spec/* | \
                 app/src/main/java/com/ribin/lumenplay/ui/components/TitleBackdrop.kt | \
-                app/src/main/java/com/ribin/lumenplay/ui/theme/LumenTokens.kt)
+                app/src/main/java/com/ribin/lumenplay/ui/theme/LumenTokens.kt | \
+                app/src/main/java/com/ribin/lumenplay/ui/settings/SettingsSections.kt | \
+                app/src/main/assets/licenses/*)
                   android=true; web=true; why="both" ;;
                 app/* | core/* | player/* | gradle/* | *.gradle.kts | gradle.properties | \
                 gradlew | gradlew.bat | version.properties)
