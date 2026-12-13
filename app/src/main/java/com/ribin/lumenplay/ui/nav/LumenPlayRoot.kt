@@ -186,6 +186,8 @@ fun LumenPlayRoot(graph: AppGraph) {
                     }
                 }
                 if (pickerOpen && !s.isEmpty) WhoIsWatching(graph.profiles, ownerServers)
+                // a play link from another app: "Play <title>?" first
+                PlayLinkAsk(graph)
             }
             if (introShowing) LaunchIntro(
                 ready = seeded && servers != null && settingsLoaded && profilesReady,

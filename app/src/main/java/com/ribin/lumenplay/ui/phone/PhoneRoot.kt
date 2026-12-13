@@ -140,6 +140,8 @@ fun PhoneRoot(graph: AppGraph) {
                     PhoneNav(graph, configured = !s.isEmpty, serverKeys = s.sessions.map { Routes.serverKey(it.server) }.toSet())
                 }
                 if (pickerOpen && !s.isEmpty) PhoneWhoIsWatching(graph.profiles, ownerServers)
+                // a play link from another app: "Play <title>?" first
+                PhonePlayLinkAsk(graph)
             }
         }
     }

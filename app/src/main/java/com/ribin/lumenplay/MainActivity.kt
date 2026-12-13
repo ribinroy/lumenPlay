@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import com.ribin.lumenplay.data.demo.DemoMode
 import com.ribin.lumenplay.link.DeepLinks
+import com.ribin.lumenplay.link.LinkCaller
 import com.ribin.lumenplay.ui.components.NavInput
 import com.ribin.lumenplay.ui.nav.LumenPlayRoot
 import com.ribin.lumenplay.ui.phone.FormFactor
@@ -48,7 +49,7 @@ class MainActivity : ComponentActivity() {
         val graph = (application as LumenPlayApp).graph
         // debug builds only (README screenshots): fictional in-memory servers, see DemoMode
         if (isDevLaunch(intent)) DemoMode.startIfRequested(graph, intent)
-        if (savedInstanceState == null) DeepLinks.handle(intent)
+        if (savedInstanceState == null) DeepLinks.handle(intent, LinkCaller.isLumenTv(this, intent))
         // test builds: `am start … --ez dev_onboarding true` opens first run over a configured app
         // (screenshots / checks; stored sign-ins untouched, Continue goes Home)
         if (isDevLaunch(intent) && intent?.getBooleanExtra("dev_onboarding", false) == true) DevFlags.forceOnboarding = true
@@ -72,7 +73,9 @@ class MainActivity : ComponentActivity() {
     /** lumenplay:// links while already running (e.g. LumenTV opening another title). */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        DeepLinks.handle(intent)
+        // (the referrer check reads this activity's intent: it must be the new one)
+        setIntent(intent)
+        DeepLinks.handle(intent, LinkCaller.isLumenTv(this, intent))
         devProfilesDemo(intent)
     }
 
