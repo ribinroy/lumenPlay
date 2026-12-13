@@ -5,6 +5,7 @@
  * PlayerViewModel.tickUpNext's countdown. Pure: unit-tested.
  */
 import type { MediaItem } from "./model";
+import { num } from "./chapters";
 import { getBool, getNum, getStr, P } from "./prefs";
 import type { Settings } from "./store";
 
@@ -22,8 +23,6 @@ export const SKIP_LABEL: Record<MarkerKind, string> = {
 export const skippedNotice = (m: Marker) => `Skipped ${m.kind}`;
 
 const TICKS_PER_MS = 10_000;
-const num = (v: unknown): number | undefined =>
-  typeof v === "number" && isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && isFinite(Number(v)) ? Number(v) : undefined;
 const byStart = (a: Marker, b: Marker) => a.startMs - b.startMs;
 
 // ── marker parsing per server ───────────────────────────────────────────────────────────────

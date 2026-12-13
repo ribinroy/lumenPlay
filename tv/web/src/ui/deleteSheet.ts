@@ -14,7 +14,7 @@ import type { App } from "../app";
 import { copyLabel, deleteMessage, deleteName, deleteSummary, deleteTotal, type DeleteCopy, type DeleteResult } from "../deletePlan";
 import { deleteCopiesOf, runDelete } from "../mediaDelete";
 import { KIND_LABEL, type MediaItem } from "../model";
-import { OK_KEY_CODES } from "./hold";
+import { isOkKey } from "./hold";
 import { h, serverGlyph } from "./dom";
 import { pillButton, sideSheet, type Sheet } from "./sheet";
 
@@ -168,8 +168,8 @@ export function deleteSheet(app: App, host: HTMLElement, item: MediaItem, done: 
       const btn = h("div", { class: "pill-btn del-hold", "data-row": "act" }, h("span", { class: "del-fill" }), h("span", { class: "del-label", text: DELETE_TEXT.hold }));
       const hold = holdToConfirm(btn, HOLD_MS, () => run(c));
       // remote: OK held while the button is focused (raw key events: the sheet only sees presses)
-      const down = (e: KeyboardEvent) => { if (OK_KEY_CODES.indexOf(e.keyCode) >= 0 && focus.element === btn) hold.start(); };
-      const up = (e: KeyboardEvent) => { if (OK_KEY_CODES.indexOf(e.keyCode) >= 0) hold.stop(); };
+      const down = (e: KeyboardEvent) => { if (isOkKey(e.keyCode) && focus.element === btn) hold.start(); };
+      const up = (e: KeyboardEvent) => { if (isOkKey(e.keyCode)) hold.stop(); };
       // touch / mouse: pressed on the button
       const press = (e: Event) => { e.preventDefault(); focus.set(btn); hold.start(); };
       const release = () => hold.stop();

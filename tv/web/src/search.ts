@@ -122,7 +122,8 @@ export function addRecent(list: string[], query: string, max = 8): string[] {
 /** A search source: one server (or a demo one). */
 export interface SearchSource { search(query: string, limit: number): Promise<SearchHits>; personTitles(ref: PersonRef): Promise<MediaItem[]>; owns(ref: PersonRef): boolean }
 
-const withTimeout = <T>(p: Promise<T>, ms: number): Promise<T | null> =>
+/** [p]'s value, or null if it fails or takes longer than [ms]. */
+export const withTimeout = <T>(p: Promise<T>, ms: number): Promise<T | null> =>
   Promise.race([p.catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), ms))]);
 
 /** Every server concurrently; a slow / failing server never blocks the others. */

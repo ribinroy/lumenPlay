@@ -6,7 +6,7 @@
  * unit-tested; the loader takes any [PersonSource] (the servers' APIs or the demo ones).
  */
 import type { MediaItem, Person, ServerKind } from "./model";
-import { filmography, normalize, type PersonRef } from "./search";
+import { filmography, normalize, withTimeout, type PersonRef } from "./search";
 
 /** What one server knows about a person. Dates are ISO "yyyy-mm-dd". */
 export interface PersonDetails {
@@ -137,9 +137,6 @@ export function todayIso(d = new Date()): string {
   const p = (n: number) => (n < 10 ? "0" : "") + n;
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
-
-const withTimeout = <T>(p: Promise<T>, ms: number): Promise<T | null> =>
-  Promise.race([p.catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), ms))]);
 
 /** Every server concurrently; a slow / failing server never blocks the others. */
 export async function loadPersonPage(sources: PersonSource[], start: PersonRef, timeoutMs = 12_000): Promise<PersonPage> {
