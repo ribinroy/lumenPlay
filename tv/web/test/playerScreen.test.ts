@@ -3,7 +3,6 @@ import type { MediaServerApi } from "../src/api/server";
 import { App, type Screen } from "../src/app";
 import { P, withPref } from "../src/prefs";
 import { demoPlayable } from "../src/demo";
-import { NO_KEY_MESSAGE } from "../src/opensubtitles";
 import { playerScreen } from "../src/screens/player";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -42,11 +41,11 @@ describe("Player extras (demo)", () => {
     expect(root.querySelector(".os-loading")).not.toBeNull();
     await wait(750);
     expect(root.querySelectorAll(".os-row")).toHaveLength(5);
-    expect(root.querySelector(".os-row.focused .os-tags")!.textContent).toContain("Trusted · 24 fps · 18.2k downloads");
+    expect(root.querySelector(".os-row.focused .os-tags")!.textContent).toContain("Open Subtitles · Matches this file · 24 fps · 18.2k downloads");
     app.dispatch("ok", false);
     expect(root.querySelector(".os-row.focused .os-tags")!.textContent).toContain("Downloading…");
     await wait(650);
-    expect(root.querySelector(".p-notice")!.textContent).toBe("Subtitles added — English");
+    expect(root.querySelector(".p-notice")!.textContent).toMatch(/^Subtitles saved on .+ — English$/);
     expect(root.querySelector(".pchip[data-slot=subs] .pc-label")!.textContent).toBe("English");
     // the demo has no media: the app draws the cues
     await wait(600);
@@ -54,10 +53,10 @@ describe("Player extras (demo)", () => {
     app.pop();
   });
 
-  it("without any key: the row says so and the sheet points to Settings (never an error)", async () => {
+  it("a server API without a subtitle search: the row names the server, the sheet says so (Search again)", async () => {
     vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
     vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => undefined);
-    // a server without a subtitle search of its own (no built-in OpenSubtitles key in tests)
+    // an API without remoteSubtitles (every real server has one): never an error, nothing else is asked
     const api = {
       kind: demoPlayable("paper-lanterns")!.kind, cfg: { baseUrl: "http://srv" },
       directUrl: () => "http://srv/file", hlsUrl: () => "http://srv/hls", stopTranscode: async () => undefined,
@@ -71,13 +70,14 @@ describe("Player extras (demo)", () => {
     app.dispatch("ok", false);
     const rows = root.querySelectorAll(".track-panel .tp-col:last-child .sheet-row");
     const last = rows[rows.length - 1] as HTMLElement;
-    expect(last.textContent).toContain("Needs an API key");
+    expect(last.textContent).toContain("Search online…");
+    expect(last.textContent).toContain("Jellyfin");
     for (let i = 0; i < 3; i++) app.dispatch("down", false);
     app.dispatch("ok", false);
     await wait(10);
-    expect(root.querySelector(".os-msg")!.textContent).toBe(NO_KEY_MESSAGE);
-    expect(root.querySelector(".os-panel .sheet-row")!.textContent).toBe("Back");
-    app.dispatch("ok", false); // Back → the track sheet, on "Search online…"
+    expect(root.querySelector(".os-msg")!.textContent).toBe("This server can't search for subtitles.");
+    expect(root.querySelector(".os-panel .sheet-row")!.textContent).toBe("Search again");
+    app.dispatch("back", false); // Back → the track sheet, on "Search online…"
     expect(root.querySelector(".track-panel .sheet-row.focused")!.textContent).toContain("Search online…");
     app.pop();
     vi.restoreAllMocks();

@@ -8,7 +8,7 @@ import { stageW } from "../ui/stage";
 import { chapterLabel, segments, type Chapter } from "../chapters";
 import { formatClock } from "../model";
 import { langName } from "../prefs";
-import { resultKey, resultTags, type OnlineSubtitle } from "../opensubtitles";
+import { resultKey, resultTags, type OnlineSubtitle } from "../serverSubtitles";
 import { cuesAt, plainCue, type Cue } from "../subtitleText";
 import type { Frame, Thumbnails } from "../trickplay";
 import { h } from "../ui/dom";
@@ -154,16 +154,15 @@ export function cueOverlay(): { el: HTMLElement; set(cues: Cue[] | null): void; 
   };
 }
 
-// ── Find subtitles (the title's server, or OpenSubtitles) ───────────────────────────────────
+// ── Find subtitles (the playing version's server) ─────────────────────────────────────────
 export interface SearchState {
   /** "English · German" — the languages searched. */
   languages: string;
-  /** Where the results come from ("Jellyfin", "OpenSubtitles"); absent while searching. */
+  /** Where the results come from ("Plex", "Jellyfin", "Emby"); absent while searching. */
   source?: string;
   loading: boolean;
   results: OnlineSubtitle[];
   error?: string;
-  needsKey?: boolean;
   downloadError?: string;
   /** The result being downloaded (resultKey). */
   downloading?: string;
@@ -183,7 +182,7 @@ export function renderSearch(box: HTMLElement, s: SearchState, sheetRow: (label:
   }
   if (!s.results.length) {
     box.appendChild(h("div", { class: "os-msg", text: s.error ?? "Nothing found." }));
-    const r = sheetRow(s.needsKey ? "Back" : "Search again");
+    const r = sheetRow("Search again");
     box.appendChild(r);
     return { rows: [r], list: null };
   }

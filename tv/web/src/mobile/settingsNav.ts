@@ -52,7 +52,7 @@ export interface FieldHints {
  * The keyboard a sheet field wants, from its label / placeholder (the sheets in ui/sheet.ts know
  * no more than that): server addresses get the URL keyboard, user names / passwords what a
  * password manager understands, keys plain text with no autofill. [last] = the field submits.
- * [section] keeps different sign-ins apart (Emby vs OpenSubtitles) in password managers.
+ * [section] keeps different sign-ins apart (Emby vs other sign-ins) in password managers.
  */
 export function fieldHints(label: string, placeholder: string, secret: boolean, last: boolean, section = ""): FieldHints {
   const l = `${label} ${placeholder}`.toLowerCase();

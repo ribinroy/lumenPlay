@@ -5,7 +5,7 @@
  */
 import type { Chapter } from "../chapters";
 import type { MediaItem, ServerKind, ServerSubtitle } from "../model";
-import type { OnlineSubtitle } from "../opensubtitles";
+import type { OnlineSubtitle } from "../serverSubtitles";
 import type { Marker } from "../skip";
 import type { ThumbSource, TrickplayInfo } from "../trickplay";
 
@@ -54,10 +54,10 @@ export interface MediaServerApi {
   /** [seasonId]: from [playbackExtras] where the server gives it (Plex). */
   nextEpisode(ep: MediaItem, seasonId?: string): Promise<MediaItem | null>;
   thumbSource(): ThumbSource;
-  // Subtitles through the server (Jellyfin / Emby; serverSubtitles.ts). Absent: the server has none (Plex).
+  // Subtitles through the server (Plex, Jellyfin / Emby; serverSubtitles.ts).
   /** The server's own subtitle search in [languages]; throws ServerSubtitlesError when it can't help. */
   remoteSubtitles?(item: MediaItem, languages: string[]): Promise<OnlineSubtitle[]>;
-  /** The server downloads [subtitleId] for [item] (an external stream from then on); throws ServerSubtitlesError. */
+  /** The server downloads [subtitleId] (an OnlineSubtitle id) for [item] (an external stream from then on); throws ServerSubtitlesError. */
   downloadRemoteSubtitle?(item: MediaItem, subtitleId: string): Promise<void>;
   /** [item]'s subtitle streams as the server lists them now. */
   subtitleStreams?(item: MediaItem): Promise<ServerSubtitle[]>;

@@ -1,13 +1,13 @@
 /**
  * `?demo` player extras — the fictional "Paper Lanterns" fixtures of the Android demo capture
  * server (mock/video/demo-server/fake_jellyfin.py): its chapters, its subtitle lines and the
- * OpenSubtitles results it answers with. Previews are drawn from the demo art. No network.
+ * subtitle search results its server answers with. Previews are drawn from the demo art. No network.
  */
 import type { Chapter } from "./chapters";
 import { normalizeChapters } from "./chapters";
 import { demoArt } from "./demoArt";
 import type { MediaItem } from "./model";
-import type { OnlineSubtitle } from "./opensubtitles";
+import type { OnlineSubtitle } from "./serverSubtitles";
 import type { Marker } from "./skip";
 import { Thumbnails } from "./trickplay";
 
@@ -64,20 +64,20 @@ export function demoSrt(durationMs: number): string {
 
 const RESULTS: Array<[string, string, number, boolean, boolean]> = [
   ["en", "Paper.Lanterns.2022.1080p.WEB.EN", 18234, true, false],
-  ["en", "Paper.Lanterns.2022.SDH.EN", 6120, true, true],
+  ["en", "Paper.Lanterns.2022.SDH.EN", 6120, false, true],
   ["de", "Paper.Lanterns.2022.German.WEB", 4410, false, false],
   ["es", "Paper.Lanterns.2022.ES", 2988, false, false],
   ["fr", "Paper.Lanterns.2022.FR.HDR", 1874, false, false],
 ];
 const ISO2: Record<string, string> = { en: "eng", de: "ger", es: "spa", fr: "fre" };
 
-/** The OpenSubtitles results of the demo server (release names follow the title). */
+/** The demo server's subtitle search results (its OpenSubtitles plugin; release names follow the title). */
 export function demoSearch(item: MediaItem): OnlineSubtitle[] {
   const name = (item.type === "episode" ? item.seriesTitle ?? item.title : item.title).replace(/[^A-Za-z0-9]+/g, ".").replace(/^\.|\.$/g, "");
   const year = item.year ?? 2022;
-  return RESULTS.map(([code, rel, dl, trusted, sdh], i) => ({
-    fileId: 7_000_000 + i, languageCode: code, language: ISO2[code] ?? null,
+  return RESULTS.map(([code, rel, dl, match, sdh], i) => ({
+    id: `open-subtitles-${7_000_000 + i}`, languageCode: code, language: ISO2[code] ?? null,
     release: rel.replace("Paper.Lanterns.2022", `${name}.${year}`), downloads: dl, hearingImpaired: sdh,
-    machineTranslated: false, trusted, foreignPartsOnly: false, fps: 24,
+    machineTranslated: false, foreignPartsOnly: false, fps: 24, provider: "Open Subtitles", hashMatch: match,
   }));
 }

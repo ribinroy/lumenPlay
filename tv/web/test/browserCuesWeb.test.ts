@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 // The browser build: the <video> track goes "hidden" and the app draws its cues (in the player's
 // cue layer, which moves above the controls while they're up).
-vi.mock("../src/buildTarget", () => ({ BROWSER_BUILD: true, BROWSER_OR_TEST: true, BUILT_IN_OPENSUBTITLES_KEY: "" }));
+vi.mock("../src/buildTarget", () => ({ BROWSER_BUILD: true, BROWSER_OR_TEST: true }));
 
 describe("subtitle tracks on the HTML5 engine (browser build)", () => {
   it("hides the native rendering, reports cue changes and returns the active text", async () => {

@@ -2,8 +2,8 @@
  * Subtitles from the title's server (fetch fakes only — never a real server):
  *  - inside the file (MKV / MP4) on the TV web app: <video> never exposes them, so the player
  *    lists the server's streams, fetches text ones and draws them, and burns in the rest;
- *  - the server's own search (Jellyfin / Emby RemoteSearch) with the OpenSubtitles fallback —
- *    serverSubtitles.ts + JellyfinApi (Android: core ServerSubtitlesTest).
+ *  - the server's own search (Jellyfin / Emby RemoteSearch, Plex on-demand subtitles) —
+ *    serverSubtitles.ts + JellyfinApi / PlexApi (Android: core ServerSubtitlesTest).
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { JellyfinApi } from "../src/api/jellyfin";
@@ -11,14 +11,13 @@ import { parseMetadata, PlexApi } from "../src/api/plex";
 import type { MediaServerApi } from "../src/api/server";
 import { App } from "../src/app";
 import type { MediaItem, ServerSubtitle } from "../src/model";
-import { resultKey, resultTags, type OnlineSubtitle } from "../src/opensubtitles";
 import { PlaybackSession } from "../src/playback";
 import { needsBurn } from "../src/policies";
 import { P, pickSubtitle, withPref } from "../src/prefs";
 import { playerScreen } from "../src/screens/player";
 import {
-  awaitNewServerSubtitle, codecLabel, loadCues, newServerSubtitle, parseRemoteSubtitles, rankRemoteSubtitles, searchSubtitles,
-  serverTrackLabel, ServerSubtitlesError, textUrl,
+  awaitNewServerSubtitle, codecLabel, loadCues, newServerSubtitle, parseRemoteSubtitles, rankRemoteSubtitles, resultKey, resultTags,
+  searchSubtitles, serverTrackLabel, ServerSubtitlesError, textUrl, type OnlineSubtitle,
 } from "../src/serverSubtitles";
 import { rememberChoice, savedChoice } from "../src/savedSubtitles";
 import { parseAss, parseSubtitleText } from "../src/subtitleText";
@@ -379,7 +378,7 @@ const RESULTS = [
 describe("server subtitle search (Jellyfin / Emby RemoteSearch)", () => {
   it("parses and ranks: hash match first, machine translation last", () => {
     const r = rankRemoteSubtitles(parseRemoteSubtitles(RESULTS), ["eng"]);
-    expect(r.map((x) => x.serverId)).toEqual(["os-222", "os-111", "os-333"]);
+    expect(r.map((x) => x.id)).toEqual(["os-222", "os-111", "os-333"]);
     expect(r[0]).toMatchObject({ language: "eng", provider: "Open Subtitles", release: "Movie.BluRay", hearingImpaired: true, hashMatch: true });
     expect(resultKey(r[0])).toBe("srv:os-222");
     expect(resultTags(r[0])).toContain("Open Subtitles");
@@ -399,13 +398,15 @@ describe("server subtitle search (Jellyfin / Emby RemoteSearch)", () => {
     expect(urls[1]).toContain("/Items/item-9/RemoteSearch/Subtitles/eng?");
     expect(urls.join(" ")).not.toContain("SECRET");
     expect(heads[0]["X-Emby-Token"]).toBe("SECRET");
-    expect(found.map((r) => r.serverId)).toEqual(["g1", "os-111"]);
+    expect(found.map((r) => r.id)).toEqual(["g1", "os-111"]);
   });
 
   it("an empty answer = no provider; 401 / 403 = no permission; 500 = failed", async () => {
     const api = new JellyfinApi(cfg, clientId);
     vi.stubGlobal("fetch", async () => reply([]));
-    await expect(api.remoteSubtitles(item, ["eng"])).rejects.toMatchObject({ reason: "NO_PROVIDER" });
+    await expect(api.remoteSubtitles(item, ["eng"])).rejects.toMatchObject({
+      reason: "NO_PROVIDER", message: "Nothing found on Thia in English. If no title ever finds any, install the OpenSubtitles plugin on the server.",
+    });
     let calls = 0;
     vi.stubGlobal("fetch", async () => { calls++; return reply({}, 403); });
     await expect(api.remoteSubtitles(item, ["eng", "ger"])).rejects.toMatchObject({ reason: "NO_PERMISSION" });
@@ -469,36 +470,68 @@ describe("the new stream after a server download", () => {
   });
 });
 
-describe("server first, OpenSubtitles as the fallback", () => {
-  const os: OnlineSubtitle[] = [{ fileId: 7, languageCode: "en", language: "eng", release: "OS", downloads: 1, hearingImpaired: false, machineTranslated: false, trusted: false, foreignPartsOnly: false }];
-  const never = async (): Promise<OnlineSubtitle[]> => { throw new Error("OpenSubtitles asked"); };
+// ── Plex: /library/metadata/{id}/subtitles ─────────────────────────────────────────────────
+const plexCfg = { kind: "plex" as const, baseUrl: "http://192.168.0.21:32400", token: "PTOK", machineId: "m1", serverName: "Home" };
+const plexItem = { key: "plex:m1:123", id: "123", kind: "plex", partKey: "/library/parts/77/file.mkv", title: "Movie", type: "movie", providerIds: {} } as unknown as MediaItem;
+const PLEX_RESULTS = { MediaContainer: { size: 3, Stream: [
+  { id: 901, key: "/library/streams/901?provider=os", streamType: 3, codec: "srt", languageCode: "eng", language: "English", title: "Movie.WEB", providerTitle: "OpenSubtitles", score: 80 },
+  { id: 902, key: "/library/streams/902?provider=os", streamType: 3, codec: "srt", languageCode: "eng", language: "English", title: "Movie.BluRay", providerTitle: "OpenSubtitles", score: 40, perfectMatch: true, hearingImpaired: true },
+  { id: 903, streamType: 3, codec: "srt", languageCode: "eng", title: "no key: skipped" },
+] } };
 
-  it("uses the server when it has results", async () => {
-    const r = await searchSubtitles("Jellyfin", async () => [{ ...os[0], serverId: "s1" }], never, ["eng"]);
-    expect(r).toMatchObject({ source: "server", label: "Jellyfin" });
-    expect(r.results[0].serverId).toBe("s1");
+describe("server subtitle search (Plex on-demand subtitles)", () => {
+  it("asks in ISO 639-1 with the token in a header; perfect match first", async () => {
+    const calls: Array<{ url: string; headers: Record<string, string> }> = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => { calls.push({ url, headers: (init?.headers ?? {}) as Record<string, string> }); return reply(PLEX_RESULTS); });
+    const found = await new PlexApi(plexCfg as never, clientId as never).remoteSubtitles(plexItem, ["eng"]);
+    expect(calls[0].url).toBe("http://192.168.0.21:32400/library/metadata/123/subtitles?language=en&hearingImpaired=0&forced=0");
+    expect(calls[0].headers["X-Plex-Token"]).toBe("PTOK");
+    expect(calls[0].url).not.toContain("PTOK");
+    expect(found.map((r) => r.id)).toEqual(["/library/streams/902?provider=os", "/library/streams/901?provider=os"]);
+    expect(found[0]).toMatchObject({ language: "eng", provider: "OpenSubtitles", release: "Movie.BluRay", hashMatch: true, hearingImpaired: true, downloads: 0 });
+    expect(resultTags(found[0])).toBe("OpenSubtitles · Matches this file · SDH");
   });
 
-  it("Plex (no server search) goes straight to OpenSubtitles", async () => {
-    expect(await searchSubtitles("Plex", null, async () => os, ["eng"])).toMatchObject({ source: "opensubtitles", label: "OpenSubtitles", results: os });
-  });
-
-  for (const reason of ["NO_PROVIDER", "NO_PERMISSION", "FAILED"] as const) {
-    it(`falls back when the server can't help: ${reason}`, async () => {
-      const r = await searchSubtitles("Jellyfin", async () => { throw new ServerSubtitlesError("no", reason); }, async () => os, ["eng"]);
-      expect(r).toMatchObject({ source: "opensubtitles", results: os });
-      expect(r.skipped?.reason).toBe(reason);
+  it("nothing found: Plex's own wording (no plugin hint); 401 = no permission", async () => {
+    const api = new PlexApi(plexCfg as never, clientId as never);
+    vi.stubGlobal("fetch", async () => reply({ MediaContainer: { size: 0 } }));
+    await expect(api.remoteSubtitles(plexItem, ["ger"])).rejects.toMatchObject({ reason: "NO_PROVIDER", message: "Nothing found on Home in German." });
+    vi.stubGlobal("fetch", async () => reply({}, 401));
+    await expect(api.remoteSubtitles(plexItem, ["eng"])).rejects.toMatchObject({
+      reason: "NO_PERMISSION", message: "Your account on Home isn't allowed to add subtitles. The server's owner can.",
     });
-  }
-
-  it("a real JellyfinApi refusing (403) → OpenSubtitles", async () => {
-    vi.stubGlobal("fetch", async () => reply({}, 403));
-    const api = new JellyfinApi(cfg, clientId);
-    const r = await searchSubtitles("Jellyfin", (l) => api.remoteSubtitles(item, l), async () => os, ["eng"]);
-    expect(r.source).toBe("opensubtitles");
   });
 
-  it("OpenSubtitles' own error reaches the caller", async () => {
-    await expect(searchSubtitles("Jellyfin", async () => { throw new ServerSubtitlesError("no", "NO_PROVIDER"); }, async () => { throw new Error("no key"); }, ["eng"])).rejects.toThrow("no key");
+  it("download: PUT the result's key; the part's streams afterwards", async () => {
+    const calls: Array<{ url: string; method?: string }> = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      calls.push({ url, method: init?.method });
+      if (init?.method === "PUT") return new Response(null, { status: 200 });
+      return reply({ MediaContainer: { Metadata: [{ ratingKey: "123", Media: [
+        { Part: [{ key: "/library/parts/66/other.mkv", Stream: [{ id: 1, streamType: 3, codec: "srt", languageCode: "fre", key: "/library/streams/1" }] }] },
+        { Part: [{ key: "/library/parts/77/file.mkv", Stream: [{ id: 5, streamType: 3, codec: "srt", languageCode: "eng", key: "/library/streams/5" }] }] },
+      ] }] } });
+    });
+    const api = new PlexApi(plexCfg as never, clientId as never);
+    await api.downloadRemoteSubtitle(plexItem, "/library/streams/902?provider=os");
+    expect(calls[0]).toEqual({ url: "http://192.168.0.21:32400/library/metadata/123/subtitles?key=%2Flibrary%2Fstreams%2F902%3Fprovider%3Dos", method: "PUT" });
+    const subs = await api.subtitleStreams(plexItem);
+    expect(subs.map((x) => [x.id, x.language, x.external, x.path])).toEqual([["5", "eng", true, "/library/streams/5"]]);
+    vi.stubGlobal("fetch", async () => new Response(null, { status: 403 }));
+    await expect(api.downloadRemoteSubtitle(plexItem, "k")).rejects.toMatchObject({ reason: "NO_PERMISSION" });
+  });
+});
+
+describe("always the playing version's own server", () => {
+  const found: OnlineSubtitle[] = [{ id: "s1", languageCode: "eng", language: "eng", release: "R", downloads: 1, hearingImpaired: false, machineTranslated: false, foreignPartsOnly: false }];
+
+  it("labels the results with the server's kind", async () => {
+    expect(await searchSubtitles("plex", async () => found, ["eng"])).toEqual({ label: "Plex", results: found });
+    expect((await searchSubtitles("emby", async () => found, ["eng"])).label).toBe("Emby");
+    expect(resultKey(found[0])).toBe("srv:s1");
+  });
+
+  it("the server's errors reach the caller (no other source is tried)", async () => {
+    await expect(searchSubtitles("jellyfin", async () => { throw new ServerSubtitlesError("no", "NO_PERMISSION"); }, ["eng"])).rejects.toMatchObject({ reason: "NO_PERMISSION" });
   });
 });

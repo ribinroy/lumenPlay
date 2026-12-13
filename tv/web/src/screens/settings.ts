@@ -20,7 +20,7 @@ import { cardSizeStage, stageCards } from "./cardSizePreview";
 import { KIND_LABEL, type ServerKind } from "../model";
 import { platform, type Action } from "../platform";
 import {
-  ACTION_DIAGNOSTICS, ACTION_OPENSUBTITLES_KEY, ACTION_OPENSUBTITLES_LOGIN, ACTION_OPENSUBTITLES_REMOVE,
+  ACTION_DIAGNOSTICS,
   ACTION_RESET_HOME_ROWS, ACTION_RESET_SETTINGS, ACTION_WEATHER_LOCATION, CATALOG, LANGUAGES, P, PROFILE_ITEMS,
   cardLookOf, get, getBool, getStr, isLanUrl, labelOf, resetSettings, setCardLook, setClockFormat, withPref, type Item, type Pref,
 } from "../prefs";
@@ -35,15 +35,13 @@ import { Focus } from "../ui/focus";
 import { holdOk } from "../ui/hold";
 import { focusableAt, scrolledBy } from "../ui/pointer";
 import { wheelMove } from "../ui/wheel";
-import { fieldsSheet, glassRow, optionSheet, pillButton, sideSheet, type Sheet } from "../ui/sheet";
+import { glassRow, optionSheet, pillButton, sideSheet, type Sheet } from "../ui/sheet";
 import { savedPlace, setSavedPlace, weatherLocationValue } from "../weather";
 import { weatherLocationSheet } from "../ui/weatherSheet";
-import { builtInKey, OpenSubtitlesClient, openSubtitlesKey, type OsAccount } from "../opensubtitles";
 import { welcomeScreen } from "./onboarding";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { settingsRoute } from "../routes";
 import { configureNavSound, previewChime } from "../navSound";
-import { prepend, subtitlesKeyNote } from "../browserNotes";
 import { isMobile } from "../mobile/kit";
 import { allowedKind, siteConfig } from "../siteConfig";
 import { moveButtons, settingsBack, settingsLayout, touchMove, type SettingsView } from "../mobile/settingsNav";
@@ -237,7 +235,6 @@ export function settingsScreen(app: App, initial?: string): Screen {
       else if (section === "about") aboutPane(scroller);
       else catalog(scroller, CATALOG[section] ?? []);
     }
-    if (BROWSER_BUILD && section === "subtitles") prepend(scroller, subtitlesKeyNote()); // browser build: bring your own key
     if (BROWSER_BUILD && old && dir !== 0 && isMobile() && old.el.parentNode === pane) {
       // mobile: the pane scrolls natively — a new section replaces the old one at the top
       pane.replaceChild(pel, old.el);
@@ -358,16 +355,11 @@ export function settingsScreen(app: App, initial?: string): Screen {
   function actionRow(it: Extract<Item, { type: "action" }>): HTMLElement {
     const id = `r:${it.id}`;
     const r = glass(id);
-    const confirm = it.id === ACTION_RESET_SETTINGS || it.id === ACTION_RESET_HOME_ROWS || it.id === ACTION_OPENSUBTITLES_REMOVE;
+    const confirm = it.id === ACTION_RESET_SETTINGS || it.id === ACTION_RESET_HOME_ROWS;
     const isArmed = armed === id;
     r.append(rowText(it.title, isArmed ? "Press OK again to confirm" : it.summary, true, !!it.destructive));
-    const os = settings().osAccount ?? {};
-    const hasOwn = !!(os.apiKey ?? "").trim();
-    const signedIn = !!(os.username && os.token);
     if (notes[id]) r.appendChild(badge(notes[id], "on"));
     else if (isArmed) r.appendChild(badge("Confirm", "danger"));
-    else if (it.id === ACTION_OPENSUBTITLES_KEY) r.appendChild(valuePill(hasOwn ? "Your key" : builtInKey() ? "Built in" : "Not set", true, true, !hasOwn && !builtInKey()));
-    else if (it.id === ACTION_OPENSUBTITLES_LOGIN) r.appendChild(valuePill(signedIn ? os.username ?? "" : os.username ? "Sign in again" : "Not signed in", true, true, !signedIn));
     else if (it.id === ACTION_WEATHER_LOCATION) r.appendChild(valuePill(weatherLocationValue(savedPlace())));
     else r.appendChild(valuePill(it.id === ACTION_DIAGNOSTICS ? "Open" : "Run", it.id === ACTION_DIAGNOSTICS));
     handlers.set(r, () => {
@@ -376,64 +368,11 @@ export function settingsScreen(app: App, initial?: string): Screen {
       if (it.id === ACTION_RESET_HOME_ROWS) { save({ ...settings(), homeRows: undefined }); note(id, "Home rows reset"); }
       else if (it.id === ACTION_RESET_SETTINGS) { save(resetSettings(settings())); note(id, "All settings reset"); }
       else if (it.id === ACTION_DIAGNOSTICS) openDiagnostics(id);
-      else if (it.id === ACTION_OPENSUBTITLES_REMOVE) { save({ ...settings(), osAccount: undefined }); note(id, "Removed"); }
-      else if (it.id === ACTION_OPENSUBTITLES_KEY || it.id === ACTION_OPENSUBTITLES_LOGIN) openOsAccount(it.id, id);
       else if (it.id === ACTION_WEATHER_LOCATION) {
         sheet = weatherLocationSheet(el, { saved: savedPlace(), pick: (p) => { setSavedPlace(p); render(0, id, true); }, onClose: back(id) });
       }
     });
     return r;
-  }
-
-  /** OpenSubtitles key / sign-in sheets (Android SettingsSections ActionRow): checked with OpenSubtitles, then saved. */
-  function openOsAccount(which: string, row: string): void {
-    const acc = settings().osAccount ?? {};
-    const builtIn = builtInKey();
-    // the password only goes to OpenSubtitles' login: what's kept is the session token it returns
-    const check = async (next: OsAccount): Promise<string | null> => {
-      const key = openSubtitlesKey({ osAccount: next }, builtIn);
-      if (!key) return null; // nothing to check: removing the key
-      if (app.demo) { if (next.password) { next.token = "demo"; delete next.password; } return null; }
-      try {
-        const c = new OpenSubtitlesClient({ ...next, apiKey: key }, `LumenPlay v${VERSION}`);
-        await c.verify();
-        if (next.password) {
-          const s = c.session();
-          next.token = s ? s.token : undefined;
-          next.apiBase = s ? s.apiBase : undefined;
-          delete next.password;
-        }
-        return null;
-      } catch (e) { return e instanceof Error ? e.message : "Couldn't reach OpenSubtitles."; }
-    };
-    const done = (account: OsAccount) => {
-      const next = { ...account };
-      delete next.password; // never stored
-      const clean = next.apiKey || next.username || next.token ? next : undefined;
-      save({ ...settings(), osAccount: clean });
-      render(0, row, true);
-    };
-    if (which === ACTION_OPENSUBTITLES_KEY) {
-      sheet = fieldsSheet(el, "OpenSubtitles API key",
-        builtIn ? "LumenPlay has its own key — only enter yours to use it instead. Leave empty for the built-in one."
-          : "Create a free API consumer at opensubtitles.com (Profile → API consumers) and enter its key. It's stored on this TV.",
-        [{ label: "API key", placeholder: builtIn ? "Built-in key" : "32 characters", initial: acc.apiKey ?? "" }], "Save",
-        async (v) => { const next = { ...acc, apiKey: v[0].trim() || undefined }; const err = await check(next); if (!err) done(next); return err; }, back(row));
-    } else {
-      sheet = fieldsSheet(el, "OpenSubtitles sign-in",
-        acc.apiKey || builtIn ? "Your opensubtitles.com account. Leave both empty to search without signing in." : "Add the API key first — the sign-in is checked with it.",
-        [{ label: "Username", placeholder: "username", initial: acc.username ?? "" }, { label: "Password", placeholder: "password", initial: "", secret: true }], "Sign in",
-        async (v) => {
-          if (!(acc.apiKey || "").trim() && !builtIn) return "Add the API key first.";
-          const username = v[0].trim() || undefined;
-          // empty = signed out; else a new session from the password (never stored)
-          const next: OsAccount = { ...acc, username, password: username ? v[1] || undefined : undefined, token: undefined, apiBase: undefined };
-          if (username && !next.password) return "Enter the password.";
-          const err = await check(next);
-          if (!err) done(next);
-          return err;
-        }, back(row));
-    }
   }
 
   function note(id: string, text: string): void {

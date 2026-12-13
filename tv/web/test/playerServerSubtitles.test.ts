@@ -1,7 +1,8 @@
 /**
- * The player's "Search online…" on a Jellyfin title (fetch fakes, never a real server): the
- * server's search runs first, its result is downloaded BY THE SERVER, the new external stream is
- * fetched, added and selected; a server without a provider falls back to OpenSubtitles.
+ * The player's "Search online…" (fetch fakes, never a real server): the playing version's server
+ * searches (Jellyfin RemoteSearch, Plex on-demand subtitles), downloads the result itself, and the
+ * new external stream is fetched, added and selected; a Jellyfin server without a subtitle plugin
+ * finds nothing and the sheet says how to fix it.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/app";
@@ -11,6 +12,7 @@ import { playerScreen } from "../src/screens/player";
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const reply = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { "Content-Type": "application/json" } });
 const BASE = "http://192.168.0.20:8096";
+const PLEX = "http://192.168.0.21:32400";
 
 // jsdom has no media pipeline: playing resolves, loading does nothing
 beforeEach(() => {
@@ -25,13 +27,19 @@ const item = {
   title: "Movie", type: "movie", providerIds: {}, durationMs: 6_000_000,
 } as unknown as MediaItem;
 
-function mount(): { app: App; root: HTMLElement } {
+const plexItem = {
+  key: "plex:m1:123", id: "123", kind: "plex", serverId: "m1", serverName: "Home", partKey: "/library/parts/77/file.mkv",
+  title: "Movie", type: "movie", providerIds: {}, durationMs: 6_000_000, media: { subtitles: [] },
+} as unknown as MediaItem;
+
+function mount(plex = false): { app: App; root: HTMLElement } {
   const root = document.createElement("div");
   document.body.appendChild(root);
   const app = new App(root, "?nodemo");
-  app.store.save({ kind: "jellyfin", baseUrl: BASE, token: "tok", userId: "u1", serverId: "s1", serverName: "Thia", userName: "r" });
+  if (plex) app.store.save({ kind: "plex", baseUrl: PLEX, token: "ptok", machineId: "m1", serverName: "Home" } as never);
+  else app.store.save({ kind: "jellyfin", baseUrl: BASE, token: "tok", userId: "u1", serverId: "s1", serverName: "Thia", userName: "r" });
   app.reset({ el: document.createElement("div"), action: () => false });
-  app.push(playerScreen(app, item, 0));
+  app.push(playerScreen(app, plex ? plexItem : item, 0));
   return { app, root };
 }
 
@@ -77,9 +85,10 @@ describe("player: subtitles through the server", () => {
     app.pop();
   });
 
-  it("a server without a subtitle provider: OpenSubtitles (here: no key → Settings)", async () => {
+  it("Jellyfin finds nothing (no subtitle plugin): the sheet says to install it; Search again asks again", async () => {
+    let searches = 0;
     vi.stubGlobal("fetch", async (url: string) => {
-      if (url.indexOf("/RemoteSearch/Subtitles/") > 0) return reply([]);
+      if (url.indexOf("/RemoteSearch/Subtitles/") > 0) { searches++; return reply([]); }
       if (url.indexOf("/Users/u1/Items/item-9") > 0) return reply({ MediaSources: [{ Id: "src-1", MediaStreams: [] }] });
       return reply({}, 404);
     });
@@ -89,8 +98,61 @@ describe("player: subtitles through the server", () => {
     for (let i = 0; i < 3; i++) app.dispatch("down", false);
     app.dispatch("ok", false);
     await wait(30);
-    expect(root.querySelector(".os-langs")!.textContent).toContain("· OpenSubtitles");
-    expect(root.querySelector(".os-panel .sheet-row")!.textContent).toBe("Back");
+    expect(root.querySelector(".os-langs")!.textContent).toContain("· Jellyfin");
+    expect(root.querySelector(".os-msg")!.textContent).toContain("install the OpenSubtitles plugin on the server");
+    expect(root.querySelector(".os-panel .sheet-row")!.textContent).toBe("Search again");
+    const before = searches;
+    app.dispatch("ok", false);
+    await wait(30);
+    expect(searches).toBeGreaterThan(before);
+    app.pop();
+  });
+
+  it("no permission: the server's refusal is shown, no download is tried", async () => {
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url.indexOf("/RemoteSearch/Subtitles/") > 0) return reply({}, 403);
+      if (url.indexOf("/Users/u1/Items/item-9") > 0) return reply({ MediaSources: [{ Id: "src-1", MediaStreams: [] }] });
+      return reply({}, 404);
+    });
+    const { app, root } = mount();
+    await wait(20);
+    openSearchRow(app, root);
+    for (let i = 0; i < 3; i++) app.dispatch("down", false);
+    app.dispatch("ok", false);
+    await wait(30);
+    expect(root.querySelector(".os-msg")!.textContent).toBe("Your account on Thia isn't allowed to manage subtitles. An administrator can allow it in the server's user settings.");
+    app.pop();
+  });
+
+  it("Plex: searches and downloads through Plex (PUT), then selects the new sidecar", async () => {
+    let downloaded = false;
+    const puts: string[] = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url.indexOf("/library/metadata/123/subtitles?language=en") >= 0) {
+        return reply({ MediaContainer: { size: 1, Stream: [{ id: 901, key: "/library/streams/901?provider=os", streamType: 3, codec: "srt", languageCode: "eng", title: "Movie.BluRay", providerTitle: "OpenSubtitles", perfectMatch: true }] } });
+      }
+      if (init?.method === "PUT" && url.indexOf("/library/metadata/123/subtitles?key=") >= 0) { puts.push(url); downloaded = true; return new Response(null, { status: 200 }); }
+      if (url.indexOf("/library/metadata/123?") >= 0 || url.endsWith("/library/metadata/123")) {
+        return reply({ MediaContainer: { Metadata: [{ ratingKey: "123", type: "movie", title: "Movie", Media: [{ Part: [{ key: "/library/parts/77/file.mkv",
+          Stream: downloaded ? [{ id: 5, streamType: 3, codec: "srt", languageCode: "eng", key: "/library/streams/5" }] : [] }] }] }] } });
+      }
+      if (url.indexOf("/library/streams/5") >= 0) return new Response("1\n00:00:01,000 --> 00:00:04,000\nHello\n", { status: 200 });
+      return reply({}, 404);
+    });
+    const { app, root } = mount(true);
+    await wait(20);
+    const row = openSearchRow(app, root);
+    expect(row.textContent).toContain("Plex");
+    for (let i = 0; i < 3; i++) app.dispatch("down", false);
+    app.dispatch("ok", false);
+    await wait(30);
+    expect(root.querySelector(".os-langs")!.textContent).toContain("· Plex");
+    expect(root.querySelector(".os-row .os-tags")!.textContent).toBe("  OpenSubtitles · Matches this file");
+    app.dispatch("ok", false);
+    await wait(700);
+    expect(puts[0]).toBe(`${PLEX}/library/metadata/123/subtitles?key=%2Flibrary%2Fstreams%2F901%3Fprovider%3Dos`);
+    expect(root.querySelector(".p-notice")!.textContent).toBe("Subtitles saved on Home — English");
+    expect(root.querySelector(".pchip[data-slot=subs] .pc-label")!.textContent).toBe("English");
     app.pop();
   });
 });

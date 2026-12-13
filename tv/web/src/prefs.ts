@@ -231,9 +231,6 @@ const st = (pref: Pref, title: string, summary?: string, enabledWhen?: (s: Setti
 export const ACTION_RESET_HOME_ROWS = "action.reset_home_rows";
 export const ACTION_RESET_SETTINGS = "action.reset_settings";
 export const ACTION_DIAGNOSTICS = "action.diagnostics";
-export const ACTION_OPENSUBTITLES_KEY = "action.opensubtitles_key";
-export const ACTION_OPENSUBTITLES_LOGIN = "action.opensubtitles_login";
-export const ACTION_OPENSUBTITLES_REMOVE = "action.opensubtitles_remove";
 /** Settings → Display: where the screensaver's weather is for (stored by weather.ts, not a Pref). */
 export const ACTION_WEATHER_LOCATION = "action.weather_location";
 const PROFILES_HEADER = "profiles";
@@ -284,10 +281,6 @@ export const CATALOG: Record<string, Item[]> = {
     st(P.SUB_POSITION, "Position"),
     hd("burn", "Compatibility"),
     st(P.SUB_BURN_IN, "Burn in subtitles", "Have the server draw subtitles into the video (PGS, VobSub, styled ASS)."),
-    hd("online", "Online subtitles"),
-    { type: "action", id: ACTION_OPENSUBTITLES_KEY, title: "OpenSubtitles API key", summary: "Player → Subtitles → Search online finds subtitles a file doesn't have. Optional: use your own key." },
-    { type: "action", id: ACTION_OPENSUBTITLES_LOGIN, title: "OpenSubtitles sign-in", summary: "Optional — more downloads per day than without an account." },
-    { type: "action", id: ACTION_OPENSUBTITLES_REMOVE, title: "Remove OpenSubtitles account", summary: "Your key and sign-in are removed from this TV.", destructive: true },
   ],
   sound: [
     st(P.NAV_SOUND, "Navigation sound", "A soft chime as you move around."),
@@ -343,7 +336,7 @@ export const CATALOG: Record<string, Item[]> = {
 
 /** Reset all settings (Advanced): every preference back to its default; servers, their visibility and the Home rows stay. */
 export function resetSettings(s: Settings): Settings {
-  return { syncProgress: true, hidden: s.hidden, homeRows: s.homeRows, osAccount: s.osAccount };
+  return { syncProgress: true, hidden: s.hidden, homeRows: s.homeRows };
 }
 
 // ── settings the player has yet to honour (accessors only: the wiring in player.ts / engine.ts
