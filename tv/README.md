@@ -214,8 +214,11 @@ release notes: RELEASING.md → "Browser version"). Open it, connect your own se
 - **Subtitle search needs your own OpenSubtitles key** (free at opensubtitles.com), entered in
   Settings → Subtitles. The browser build never contains a built-in key (the build fails if one
   slips in).
-- **Tokens stay in your browser** (localStorage of the Pages origin); there is no backend, and
-  requests go straight from the browser to your servers, plex.tv and opensubtitles.com.
+- **Tokens stay in your browser** (localStorage of the Pages origin; the plex.tv account token in
+  sessionStorage only, gone with the tab); there is no backend, and requests go straight from the
+  browser to your servers, plex.tv and opensubtitles.com. The Pages origin is shared with other
+  pages, so the page carries a Content-Security-Policy (`vite.config.ts` `BROWSER_CSP`): no script
+  but the app's own and YouTube's player API.
 - **Desktop: the TV layout scaled to the window** (the 1920×1080 stage, letterboxed): best on a
   16:9 window or full screen (F11).
 - **Phones and tablets get a mobile layout** (work in progress, see below): a real responsive

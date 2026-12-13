@@ -10,6 +10,7 @@
  * the Plex and Jellyfin / Emby APIs here, the demo servers in demoHome.ts.
  */
 import { serverMarksVisible } from "./serverMarks";
+import { onServersChanged } from "./libraryEvents";
 import { failed, HOME_CALL_TIMEOUT_MS, offlineKinds, onlineItems, reachable } from "./serverOffline";
 import { JellyfinApi, type NextUpOptions } from "./api/jellyfin";
 import { plexTypeFilter, type PlexApi } from "./api/plex";
@@ -164,6 +165,8 @@ export async function loadHome(sources: HomeSource[], keys: string[], opts: Load
 
 let libCache: { sig: string; libraries: Library[] } | null = null;
 const sigOf = (sources: HomeSource[]) => sources.map((s) => `${s.kind}:${s.serverId}`).join(",");
+// another user on the same server sees other libraries: loaded again after a sign-in change
+onServersChanged(() => { libCache = null; });
 
 /** Every source's libraries; [live] = the sources that answered (a server that can't list them is down). */
 async function librariesOf(sources: HomeSource[]): Promise<{ live: HomeSource[]; libraries: Library[] }> {

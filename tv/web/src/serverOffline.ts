@@ -11,6 +11,7 @@
  */
 import { HttpError, NetworkError } from "./http";
 import { serverKind, type MediaItem, type ServerKind } from "./model";
+import { serversChanged } from "./libraryEvents";
 
 /** Slow network failures in a row that make a server offline (Android ServerHealth.STRIKES). */
 export const STRIKES = 2;
@@ -50,6 +51,7 @@ export function isServerOffline(key: string): boolean { return offline.indexOf(k
 function set(next: string[], back: boolean): void {
   offline = next;
   kinds = next.map(serverKind).filter((k, i, a) => a.indexOf(k) === i);
+  serversChanged(); // results cached from the old set (Search, Movies / Shows) aren't reused
   for (const l of listeners.slice()) l(kinds, back);
 }
 

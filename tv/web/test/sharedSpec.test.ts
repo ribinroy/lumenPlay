@@ -24,7 +24,7 @@ import { parseRemoteSearch } from "../src/api/jellyfinMatch";
 import { matchLead, matchSummary, matchTargets, pickCandidate, planMatch, type PlanStep } from "../src/matchPlan";
 import { serverMarksVisible } from "../src/serverMarks";
 import { CHECK_TIMEOUT_MS, failed, HOME_CALL_TIMEOUT_MS, isServerOffline, onlineItems, PROBE_EVERY_MS, PROBE_TIMEOUT_MS, reachable, resetOffline } from "../src/serverOffline";
-import { HttpError, NetworkError } from "../src/http";
+import { HttpError, isPrivateHost, NetworkError } from "../src/http";
 import { shelfNextSeasonNeed, shelfOrder, shelfSeasonLabels, shelfSeasonStart, SHELF_MAX_CARDS } from "../src/episodeShelf";
 import { initialTab, playTarget, seasonTabs, showTabs } from "../src/seasonTabs";
 import { buildSimilar, SIMILAR_LIMIT } from "../src/similar";
@@ -36,7 +36,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["delete", "episode-shelf", "favorites", "home-rows", "progress-sync", "provider-ids", "resume", "season-tabs", "seek-ramp", "server-marks", "server-offline", "similar", "sleep-timer", "tap-seek", "theme-music", "title-identity", "title-logo", "title-normalisation", "tracks", "version-ranking", "weather"];
+const TOPICS = ["cleartext-hosts", "delete", "episode-shelf", "favorites", "home-rows", "progress-sync", "provider-ids", "resume", "season-tabs", "seek-ramp", "server-marks", "server-offline", "similar", "sleep-timer", "tap-seek", "theme-music", "title-identity", "title-logo", "title-normalisation", "tracks", "version-ranking", "weather"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -301,6 +301,11 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     const c = load("sleep-timer");
     for (const k of c.volume) it(`volume ${k.remainingMs}`, () => expect(Math.round(sleepVolume(k.remainingMs) * 1000)).toBe(k.expectPermille));
     for (const k of c.expired) it(`expired ${k.atEnd} ${k.remainingMs}`, () => expect(sleepExpired(k.atEnd, k.remainingMs)).toBe(k.expect));
+  });
+
+  describe("cleartext-hosts", () => {
+    const c = load("cleartext-hosts");
+    for (const k of c.isPrivate) it(`isPrivate ${k.name}`, () => expect(isPrivateHost(k.host)).toBe(k.expect));
   });
 
   describe("server-marks", () => {

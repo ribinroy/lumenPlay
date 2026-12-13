@@ -1,7 +1,14 @@
 /**
- * Settings + sign-ins in the TV's web storage. Note: TVs have no Keystore for web apps — tokens
- * sit in localStorage of the app's own origin (the packaged app; nothing else can read it).
+ * Settings + sign-ins in web storage. TVs have no Keystore for web apps: tokens sit in
+ * localStorage, readable by any script running on the page's origin. TV packages: the origin is
+ * the packaged app alone. Browser build: the origin can be shared with other pages (GitHub Pages:
+ * every page under https://ribinroy.github.io), so a script there could read them — the
+ * Content-Security-Policy (vite.config.ts BROWSER_CSP) keeps other scripts off LumenPlay's own
+ * page, and the plex.tv account token (which reaches the whole Plex account, not one server) is
+ * kept in sessionStorage only: gone when the tab closes, the server token is used meanwhile.
  */
+import { BROWSER_BUILD } from "./buildTarget";
+import { serversChanged } from "./libraryEvents";
 import { invalidateServerMarks } from "./serverMarks";
 import { serverKey, type ServerKind } from "./model";
 
@@ -39,6 +46,8 @@ export interface Settings {
 const KEY_SERVERS = "lumenplay.servers.v1";
 const KEY_SETTINGS = "lumenplay.settings.v1";
 const KEY_DEVICE = "lumenplay.deviceId";
+/** Browser build: the plex.tv account token, in sessionStorage ([Store] `session`). */
+const KEY_PLEX_ACCOUNT = "lumenplay.plexAccountToken";
 
 export interface KV { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
 
@@ -51,14 +60,37 @@ function defaultKV(): KV {
   try { const s = window.localStorage; s.setItem("lp.probe", "1"); s.removeItem("lp.probe"); return s; } catch { return memoryKV(); }
 }
 
+function sessionKV(): KV {
+  try { const s = window.sessionStorage; s.setItem("lp.probe", "1"); s.removeItem("lp.probe"); return s; } catch { return memoryKV(); }
+}
+
 export class Store {
-  constructor(private kv: KV = defaultKV()) {}
+  /**
+   * [session]: where the plex.tv account token lives instead of [kv] (browser build:
+   * sessionStorage; TV builds: null — it stays with the server, as before).
+   */
+  constructor(private kv: KV = defaultKV(), private session: KV | null = BROWSER_BUILD ? sessionKV() : null) {}
 
   servers(): ServerConfig[] {
+    let list: ServerConfig[];
     try {
       const raw = JSON.parse(this.kv.getItem(KEY_SERVERS) ?? "[]");
-      return Array.isArray(raw) ? raw.filter(isConfig) : [];
+      list = Array.isArray(raw) ? raw.filter(isConfig) : [];
     } catch { return []; }
+    if (!this.session) return list;
+    // an older build kept the account token in [kv]: move it to the session (once)
+    if (list.some((c) => c.kind === "plex" && !!c.accountToken)) {
+      const moved = list.filter((c) => c.kind === "plex")[0] as PlexConfig;
+      this.session.setItem(KEY_PLEX_ACCOUNT, moved.accountToken as string);
+      this.persist(list);
+    }
+    const account = this.session.getItem(KEY_PLEX_ACCOUNT);
+    return list.map((c) => {
+      if (c.kind !== "plex") return c;
+      const out: PlexConfig = { ...c };
+      if (account) out.accountToken = account; else delete out.accountToken;
+      return out;
+    });
   }
 
   server(kind: ServerKind): ServerConfig | undefined { return this.servers().find((s) => s.kind === kind); }
@@ -66,13 +98,20 @@ export class Store {
   /** One server per kind (as on Android): saving replaces that kind's sign-in. */
   save(config: ServerConfig): void {
     const rest = this.servers().filter((s) => s.kind !== config.kind);
-    this.kv.setItem(KEY_SERVERS, JSON.stringify([...rest, config]));
+    if (this.session && config.kind === "plex") {
+      if (config.accountToken) this.session.setItem(KEY_PLEX_ACCOUNT, config.accountToken);
+      else this.session.removeItem(KEY_PLEX_ACCOUNT);
+    }
+    this.persist([...rest, config]);
     invalidateServerMarks();
+    serversChanged();
   }
 
   remove(kind: ServerKind): void {
-    this.kv.setItem(KEY_SERVERS, JSON.stringify(this.servers().filter((s) => s.kind !== kind)));
+    this.persist(this.servers().filter((s) => s.kind !== kind));
+    if (this.session && kind === "plex") this.session.removeItem(KEY_PLEX_ACCOUNT);
     invalidateServerMarks();
+    serversChanged();
     // its "Use favorites" switch goes with the sign-in (a new sign-in starts on)
     const s = this.settings();
     if ((s.favoritesOff ?? []).indexOf(kind) >= 0) this.setSettings(withFavorites(s, kind, true));
@@ -92,7 +131,28 @@ export class Store {
     return s;
   }
 
-  setSettings(s: Settings): void { this.kv.setItem(KEY_SETTINGS, JSON.stringify(s)); invalidateServerMarks(); }
+  /** Write the sign-ins; with a [session], the plex.tv account token is left out of [kv]. */
+  private persist(list: ServerConfig[]): void {
+    const out = !this.session ? list : list.map((c) => {
+      if (c.kind !== "plex" || !("accountToken" in c)) return c;
+      const rest: PlexConfig = { ...c };
+      delete rest.accountToken;
+      return rest;
+    });
+    this.kv.setItem(KEY_SERVERS, JSON.stringify(out));
+  }
+
+  setSettings(s: Settings): void {
+    const before = this.hiddenKey();
+    this.kv.setItem(KEY_SETTINGS, JSON.stringify(s));
+    invalidateServerMarks();
+    if (this.hiddenKey() !== before) serversChanged(); // a server shown / hidden
+  }
+
+  /** The stored "Show in LumenPlay" off list, as is (no migration: [settings] may call [setSettings]). */
+  private hiddenKey(): string {
+    try { const h = (JSON.parse(this.kv.getItem(KEY_SETTINGS) ?? "{}") as Settings).hidden; return Array.isArray(h) ? h.slice().sort().join(",") : ""; } catch { return ""; }
+  }
 
   /** A stable random id for this TV (servers list it under their devices). */
   deviceId(): string {

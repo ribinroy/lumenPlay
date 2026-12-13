@@ -97,7 +97,10 @@ export async function quickConnectInitiate(baseUrl: string, id: Identity): Promi
 
 /** true once the user approved the code on another device. */
 export async function quickConnectApproved(baseUrl: string, id: Identity, secret: string): Promise<boolean> {
-  const o = await json<Record<string, unknown>>(`${baseUrl}/QuickConnect/Connect${qs({ secret })}`, { headers: { "X-Emby-Authorization": authorization(id) } });
+  const o = await json<Record<string, unknown>>(`${baseUrl}/QuickConnect/Connect${qs({ secret })}`, {
+    headers: { "X-Emby-Authorization": authorization(id) },
+    secret: true, // the secret (query string) buys a token: https or the home network only, no redirect
+  });
   return o.Authenticated === true;
 }
 

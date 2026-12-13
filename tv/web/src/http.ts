@@ -19,6 +19,58 @@ export class NetworkError extends TypeError {
   }
 }
 
+/**
+ * A token-carrying request refused because it would go over plain http to a host that isn't on
+ * the home network (Android core CleartextGuard: "Blocked cleartext HTTP to public host …").
+ * A [NetworkError] ("connect": nothing was sent), so the screens treat it like a server that
+ * can't be reached; onboarding names it ([cleartextMessage]).
+ */
+export class CleartextBlocked extends NetworkError {
+  readonly cleartext = true;
+  constructor(public host: string) {
+    super("connect", `Blocked cleartext HTTP to public host ${host}`);
+    Object.setPrototypeOf(this, CleartextBlocked.prototype);
+  }
+}
+
+/** What onboarding says when a server's address is plain http to a public host. */
+export const CLEARTEXT_MESSAGE = "Plain http:// is only used on your home network — use this server's https:// address.";
+
+/**
+ * Android core `isPrivateHost` (net/Http.kt), rule for rule: LAN / loopback / link-local
+ * addresses and local-only names — the hosts plain http may go to ([cleartextAllowed]).
+ * localhost, *.local, *.lan, *.home.arpa; IPv4 10/8, 127/8, 172.16/12, 192.168/16, 169.254/16;
+ * IPv6 ::1, fc00::/7, fe80::/10; a bare name with no dot ("nas"). NOT Plex's `*.plex.direct`
+ * names (public DNS: only as private as the resolver says — they are https anyway). Pure.
+ */
+export function isPrivateHost(rawHost: string): boolean {
+  const host = rawHost.toLowerCase().trim().replace(/^\[/, "").replace(/\]$/, "");
+  if (!host) return false;
+  if (host === "localhost" || /\.(local|lan|home\.arpa)$/.test(host)) return true;
+  const v4 = host.split(".");
+  if (v4.length === 4 && v4.every((p) => /^\d+$/.test(p) && Number(p) <= 255)) {
+    const a = Number(v4[0]), b = Number(v4[1]);
+    return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254);
+  }
+  if (host.indexOf(":") >= 0) { // IPv6 literal
+    return host === "::1" || /^(fc|fd|fe8|fe9|fea|feb)/.test(host);
+  }
+  // a bare hostname with no dots (e.g. "nas") only resolves on the LAN
+  return host.indexOf(".") < 0;
+}
+
+/** [url] may be fetched with a token: https, or plain http to a [isPrivateHost] host. Pure. */
+export function cleartextAllowed(url: string): boolean {
+  let u: URL;
+  try { u = new URL(url); } catch { return true; } // not a URL: fetch fails on its own
+  return u.protocol !== "http:" || isPrivateHost(u.hostname);
+}
+
+/** A sign-in token in the query string (`X-Plex-Token`, Jellyfin / Emby `api_key` / `ApiKey`). Pure. */
+export function urlCarriesToken(url: string): boolean {
+  return /[?&](x-plex-token|api_key|apikey)=[^&#]/i.test(url);
+}
+
 export interface Req {
   method?: string; headers?: Record<string, string>; body?: string; timeoutMs?: number;
   /** Outlives the page (a report / session stop sent while the app closes; Chrome 66+). */
@@ -73,8 +125,22 @@ export function redirectMode(url: string, req: Req): "follow" | "error" {
 /** The most JSON a response may carry (Android core Http.MAX_JSON_BYTES): bigger = an error. */
 export const MAX_JSON_BYTES = 2 * 1024 * 1024;
 
+/**
+ * The cleartext guard (Android core CleartextGuard): a request carrying a token or a credential
+ * (headers, query string, or a [Req.secret] body) never goes over plain http to a public host —
+ * the token would cross the internet readable. Throws [CleartextBlocked]; nothing is sent.
+ * Requests without one (a server's public info, a Quick Connect code) may. Redirects of token
+ * requests aren't followed at all ([redirectMode]), so an https → http hop can't slip past.
+ */
+export function guardCleartext(url: string, req: Req): void {
+  if (!req.secret && !carriesToken(req.headers) && !urlCarriesToken(url)) return;
+  if (cleartextAllowed(url)) return;
+  throw new CleartextBlocked(new URL(url).hostname);
+}
+
 /** A fetch under one deadline: [run] races it until [done] (the body read counts too). */
 async function timed<T>(url: string, req: Req, run: (res: Response) => Promise<T>): Promise<T> {
+  guardCleartext(url, req);
   const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
   const timeout = req.timeoutMs ?? 12_000;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -154,11 +220,19 @@ export function jsonAt<T = unknown>(url: string, req: Req = {}): Promise<{ data:
   });
 }
 
-/** "192.168.0.20:8096" / "https://jf.example.com/" → "http://192.168.0.20:8096" / "https://jf.example.com". */
+/**
+ * "192.168.0.20:8096" / "jf.example.com/" → "http://192.168.0.20:8096" / "https://jf.example.com".
+ * Without a scheme: http on the home network ([isPrivateHost]), else https — plain http to a
+ * public host would be refused anyway ([guardCleartext]).
+ */
 export function normalizeUrl(raw: string): string | null {
   let s = raw.trim();
   if (!s) return null;
-  if (!/^https?:\/\//i.test(s)) s = "http://" + s;
+  if (!/^https?:\/\//i.test(s)) {
+    let host = "";
+    try { host = new URL("http://" + s).hostname; } catch { return null; }
+    s = (isPrivateHost(host) ? "http://" : "https://") + s;
+  }
   try {
     const u = new URL(s);
     if (!u.hostname) return null;

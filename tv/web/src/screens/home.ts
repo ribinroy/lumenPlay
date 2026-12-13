@@ -426,7 +426,9 @@ export function homeScreen(app: App): Screen {
     // first load: the rows from the last visit (disk cache) show at once, then refresh in place
     if (!rows.length && !cacheTried && !app.demo) {
       cacheTried = true;
-      const cached = readHomeCache(tag);
+      const tokens: Record<string, string> = {};
+      for (const c of app.store.servers()) tokens[configKey(c)] = c.token;
+      const cached = readHomeCache(tag, undefined, tokens);
       const shown = cached ? visibleRows(applyHomeRows(onlineRows(cached), s)) : [];
       if (shown.length) { rows = shown; render(); first = true; focus.set(views[0].cards[0]); first = false; }
     }
