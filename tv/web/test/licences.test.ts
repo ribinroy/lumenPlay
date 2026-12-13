@@ -3,7 +3,7 @@
  * the texts are the same files Android ships (app/src/main/assets/licenses), and Manrope's
  * OFL.txt ships next to the fonts.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { App } from "../src/app";
@@ -32,7 +32,8 @@ describe("open-source licences", () => {
     expect(summary(COMPONENTS[0])).toBe("SIL Open Font License 1.1 · The Manrope Project Authors — The typeface");
   });
 
-  it("Apache 2.0 and Manrope's OFL are the same files Android ships", () => {
+  // the Docker image builds tv/web alone (no app/): this parity check runs in CI's web job
+  it.skipIf(!existsSync(join(process.cwd(), "..", "..", "app", "src", "main", "assets", "licenses")))("Apache 2.0 and Manrope's OFL are the same files Android ships", () => {
     expect(LICENCE_TEXTS["apache-2.0"]).toBe(read("..", "..", "app", "src", "main", "assets", "licenses", "Apache-2.0.txt"));
     expect(LICENCE_TEXTS["ofl-1.1"]).toBe(read("..", "..", "app", "src", "main", "assets", "licenses", "OFL-Manrope.txt"));
     expect(LICENCE_TEXTS.mit).toContain("Permission is hereby granted, free of charge");

@@ -4,7 +4,7 @@
  * the same id, type, default, values, label, summary, section, group and relative order here.
  * A setting the web app genuinely can't offer goes in WEB_OMITTED, with the reason.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BUILT_IN, DEFAULT_ROWS, genreKey, libraryKey, OPTIONAL } from "../src/homeRows";
@@ -134,9 +134,11 @@ describe("settings parity with Android (spec/settings.json)", () => {
     }
   });
 
-  it("About: the same info rows in the same order, Open-source licences included", () => {
+  // the Docker image builds tv/web alone (no app/): this parity check runs in CI's web job
+  const SECTIONS_KT = join(process.cwd(), "..", "..", "app", "src", "main", "java", "com", "ribin", "lumenplay", "ui", "settings", "SettingsSections.kt");
+  it.skipIf(!existsSync(SECTIONS_KT))("About: the same info rows in the same order, Open-source licences included", () => {
     // Android's aboutRows() (SettingsSections.kt): Triple("<id>", "<title>", …), shared by TV + phone
-    const src = readFileSync(join(process.cwd(), "..", "..", "app", "src", "main", "java", "com", "ribin", "lumenplay", "ui", "settings", "SettingsSections.kt"), "utf8");
+    const src = readFileSync(SECTIONS_KT, "utf8");
     const fn = src.slice(src.indexOf("fun aboutRows()"), src.indexOf(")\n)", src.indexOf("fun aboutRows()")));
     const android = Array.from(fn.matchAll(/Triple\("([a-z]+)", "([^"]*)"/g)).map((m) => [m[1], m[2]]);
     expect(android.map((r) => r[0])).toEqual([...ABOUT_ROWS]);
