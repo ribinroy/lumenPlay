@@ -33,6 +33,11 @@ updates:
     groups:
       web-minor-patch:
         update-types: ["minor", "patch"]
+    ignore:
+      # @types/node tracks the Node major CI builds with (node-version "22" in .github/workflows):
+      # raise this together with node-version
+      - dependency-name: "@types/node"
+        versions: [">=23"]
 
   - package-ecosystem: npm
     directory: /tv/tools/webos-cli
