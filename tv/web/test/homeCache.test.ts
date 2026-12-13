@@ -3,6 +3,7 @@ import { App } from "../src/app";
 import { clearHomeCache, readHomeCache, writeHomeCache } from "../src/homeCache";
 import type { Row } from "../src/library";
 import type { MediaItem } from "../src/model";
+import { asTitle } from "../src/titleIdentity";
 import { homeScreen } from "../src/screens/home";
 
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
@@ -34,6 +35,25 @@ describe("Home disk cache (Android HomeCache)", () => {
     expect(readHomeCache("t")![0].items.length).toBe(16);
     expect(writeHomeCache("t", big, [], localStorage, 100)).toBe(false);
     expect(readHomeCache("t")).toBeNull(); // (the old snapshot goes too)
+  });
+
+  it("a title on both servers (it lists itself in its versions) is stored, and reads back as itself", () => {
+    const plex = movie("p1", { key: "plex:m:p1", kind: "plex", serverId: "m" });
+    const merged = asTitle([movie("j1"), plex]);
+    expect(merged.versions![0]).toBe(merged); // the cycle the TV hit: JSON.stringify threw in Home's load
+    const rows: Row[] = [{ ...row("continue_watching", 1), items: [merged, movie("j2")] }];
+    expect(() => writeHomeCache("t", rows)).not.toThrow();
+    expect(readHomeCache("t")).not.toBeNull();
+    const back = readHomeCache("t")![0].items[0];
+    expect(back.versions![0]).toBe(back);
+    expect(back.versions![1]).toEqual(plex);
+    expect(back.alsoOn).toEqual(["plex"]);
+  });
+
+  it("anything JSON can't hold: not stored, never throws (Home's load goes on)", () => {
+    const odd = [{ ...row("movies", 1), items: [movie("1", { extra: BigInt(1) } as never)] }];
+    expect(() => writeHomeCache("t", odd)).not.toThrow();
+    expect(writeHomeCache("t", odd)).toBe(false);
   });
 
   it("never stores a server token", () => {

@@ -16,6 +16,22 @@ const TRIMMED_ITEMS = 16;
 
 interface Stored { v: number; tag: string; rows: Row[] }
 
+/**
+ * A title on two servers lists itself first in its own `versions` (titleIdentity.ts asTitle), a
+ * cycle JSON can't hold: stored as this marker, and turned back into the title itself on read.
+ */
+const SELF = "$self";
+function encodeSelf(this: unknown, key: string, value: unknown): unknown {
+  return key === "versions" && Array.isArray(value) ? value.map((v) => (v === this ? SELF : v)) : value;
+}
+function restoreSelf(rows: Row[]): Row[] {
+  for (const r of rows) for (const it of r.items) {
+    const vs = it && (it as { versions?: unknown[] }).versions;
+    if (Array.isArray(vs)) for (let i = 0; i < vs.length; i++) if (vs[i] === SELF) vs[i] = it;
+  }
+  return rows;
+}
+
 function kv(): Storage | null {
   try { return typeof localStorage !== "undefined" ? localStorage : null; } catch { return null; }
 }
@@ -28,7 +44,7 @@ export function readHomeCache(tag: string, store: Storage | null = kv()): Row[] 
     if (!raw) return null;
     const o = JSON.parse(raw) as Stored;
     if (!o || o.v !== FORMAT || o.tag !== tag || !Array.isArray(o.rows)) return null;
-    return o.rows.filter((r) => r && typeof r.id === "string" && Array.isArray(r.items));
+    return restoreSelf(o.rows.filter((r) => r && typeof r.id === "string" && Array.isArray(r.items)));
   } catch { return null; }
 }
 
@@ -38,11 +54,15 @@ export function readHomeCache(tag: string, store: Storage | null = kv()): Row[] 
  */
 export function writeHomeCache(tag: string, rows: Row[], secrets: string[] = [], store: Storage | null = kv(), max = MAX_CHARS): boolean {
   if (!store) return false;
-  let json = JSON.stringify({ v: FORMAT, tag, rows } as Stored);
-  if (json.length > max) {
-    const trimmed = rows.map((r) => (r.items.length > TRIMMED_ITEMS ? { ...r, items: r.items.slice(0, TRIMMED_ITEMS) } : r));
-    json = JSON.stringify({ v: FORMAT, tag, rows: trimmed } as Stored);
-  }
+  // never throws: Home's load goes on after this (its last rows, the empty hint, focus)
+  let json: string;
+  try {
+    json = JSON.stringify({ v: FORMAT, tag, rows } as Stored, encodeSelf);
+    if (json.length > max) {
+      const trimmed = rows.map((r) => (r.items.length > TRIMMED_ITEMS ? { ...r, items: r.items.slice(0, TRIMMED_ITEMS) } : r));
+      json = JSON.stringify({ v: FORMAT, tag, rows: trimmed } as Stored, encodeSelf);
+    }
+  } catch { clearHomeCache(store); return false; }
   if (json.length > max || secrets.some((s) => !!s && json.indexOf(s) >= 0)) { clearHomeCache(store); return false; }
   try { store.setItem(KEY, json); return true; } catch { clearHomeCache(store); return false; } // quota
 }
