@@ -17,6 +17,7 @@ import com.ribin.lumenplay.core.util.Js
 import com.ribin.lumenplay.core.util.arr
 import com.ribin.lumenplay.core.library.PersonDetails
 import com.ribin.lumenplay.core.library.PersonRef
+import com.ribin.lumenplay.core.library.RemoteTrailer
 import com.ribin.lumenplay.core.library.TitleLogo
 import com.ribin.lumenplay.core.util.bool
 import com.ribin.lumenplay.core.util.double
@@ -136,6 +137,9 @@ object JellyfinParser {
                 ?: listOfNotNull(listVersion(o)),
             people = o.arr("People")?.objects()?.mapNotNull { person(it, server) }.orEmpty(),
             hasLocalTrailer = (o.int("LocalTrailerCount") ?: 0) > 0,
+            remoteTrailerYoutubeIds = o.arr("RemoteTrailers")?.objects()?.let { list ->
+                RemoteTrailer.ranked(list.map { RemoteTrailer.Entry(it.str("Name"), it.str("Url")) })
+            }.orEmpty(),
             unwatchedCount = if (type == MediaType.SERIES || type == MediaType.SEASON) user?.int("UnplayedItemCount") else null,
             sortTitle = o.str("SortName"),
             rating = o.double("CommunityRating")?.takeIf { it > 0.0 },

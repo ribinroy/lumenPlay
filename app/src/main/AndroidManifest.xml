@@ -26,6 +26,14 @@
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="https" />
         </intent>
+        <!-- Details' YouTube trailer fallback: open it in the (TV) YouTube app, show the button
+             only if something can. -->
+        <package android:name="com.google.android.youtube.tv" />
+        <package android:name="com.google.android.youtube" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="vnd.youtube" />
+        </intent>
     </queries>
 
     <!-- usesCleartextTraffic=true as in LumenTV: Plex/Jellyfin on the LAN are usually plain

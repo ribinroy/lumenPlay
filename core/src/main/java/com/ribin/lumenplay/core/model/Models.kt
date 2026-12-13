@@ -189,6 +189,8 @@ data class MediaItem(
     val trailerId: String? = null,
     /** Jellyfin: the item has local trailers (fetch them via the client). */
     val hasLocalTrailer: Boolean = false,
+    /** Jellyfin / Emby `RemoteTrailers` as YouTube ids, best first ([com.ribin.lumenplay.core.library.RemoteTrailer.ranked]); details only. */
+    val remoteTrailerYoutubeIds: List<String> = emptyList(),
     /** Episodes left to watch (series / seasons), if known. */
     val unwatchedCount: Int? = null,
     /** Server sort title (Plex `titleSort`, Jellyfin `SortName`) when it differs from [title]. */
@@ -209,6 +211,9 @@ data class MediaItem(
             if (d <= 0L) return 0f
             return (resumePositionMs.toDouble() / d).toFloat().coerceIn(0f, 1f)
         }
+
+    /** The single best YouTube trailer (Details' Trailer button fallback), if any. */
+    val remoteTrailerYoutubeId: String? get() = remoteTrailerYoutubeIds.firstOrNull()
 
     /** Stable cross-app key, e.g. "PLEX:<machineId>:1234". */
     val key: String get() = "${server.kind}:${server.id}:$id"

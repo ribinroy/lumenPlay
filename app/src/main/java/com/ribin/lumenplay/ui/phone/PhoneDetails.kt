@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import com.ribin.lumenplay.link.YoutubeTrailer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -286,11 +287,16 @@ private fun Actions(
         if (resumable) {
             PillBtn("From start", leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(ButtonIcon.RESTART, LumenTokens.Colors.Button) } }) { onPlay(target, 0L) }
         }
-        // the server's trailer (as the TV's Trailer button)
-        ui.trailerId?.let { tid ->
-            PillBtn("Trailer", leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(ButtonIcon.TRAILER, LumenTokens.Colors.Button) } }) {
-                onPlay(item.copy(id = tid, type = MediaType.OTHER), 0L)
-            }
+        // the best trailer, icon only (as the TV's): the server's own in our player, else the
+        // best YouTube one in the YouTube app (none if nothing can open it)
+        val ctx = LocalContext.current
+        val youtube = remember(ui.trailerId, ui.youtubeTrailerId) {
+            if (ui.trailerId == null) ui.youtubeTrailerId?.let { YoutubeTrailer.intent(ctx, it) } else null
+        }
+        val playTrailer: (() -> Unit)? = ui.trailerId?.let { tid -> { onPlay(item.copy(id = tid, type = MediaType.OTHER), 0L) } }
+            ?: youtube?.let { intent -> { YoutubeTrailer.open(ctx, intent); Unit } }
+        if (playTrailer != null) {
+            PillBtn("Trailer", iconOnly = true, leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(ButtonIcon.TRAILER, LumenTokens.Colors.Button) } }, onClick = playTrailer)
         }
         if (favorite != null) {
             PillBtn(if (favorite) "Remove from favorites" else "Add to favorites", iconOnly = true, leading = { Canvas(Modifier.size(TvScale.dp(13f))) { drawIcon(if (favorite) ButtonIcon.HEART_ON else ButtonIcon.HEART, LumenTokens.Colors.Button) } }, onClick = onFavorite)

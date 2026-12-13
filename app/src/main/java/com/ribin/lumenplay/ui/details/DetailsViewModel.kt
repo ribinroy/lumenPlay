@@ -58,6 +58,11 @@ data class DetailsUiState(
     val episodesLoading: Boolean = false,
     /** Trailer item id on the selected version's server, if any. */
     val trailerId: String? = null,
+    /**
+     * No server trailer: the selected version's best YouTube trailer (Jellyfin / Emby
+     * `RemoteTrailers`), opened in the YouTube app — never our player. Null when [trailerId] is set.
+     */
+    val youtubeTrailerId: String? = null,
     val writable: Set<String> = emptySet(),
     val loading: Boolean = true,
     val error: Boolean = false,
@@ -329,7 +334,8 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
         val v = _state.value.item ?: return
         val src = sources.firstOrNull { it.server == v.server } ?: return
         val id = src.trailer(v).getOrNull()
-        _state.update { it.copy(trailerId = id) }
+        // the server's own trailer always wins over a YouTube one
+        _state.update { it.copy(trailerId = id, youtubeTrailerId = if (id == null) v.remoteTrailerYoutubeId else null) }
     }
 
     /** Remembered choice for this title, else the best-quality copy. */
@@ -345,7 +351,7 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
         val v = _state.value.versions[index]
         userPickedKey = v.key
         VersionRanking.titleKey(_state.value.versions)?.let { graph.versionChoices.put(it, "${v.server.kind}:${v.server.id}") }
-        _state.update { it.copy(selected = index, trailerId = null, switchSeq = it.switchSeq + 1, switchDir = if (index > old) 1 else -1) }
+        _state.update { it.copy(selected = index, trailerId = null, youtubeTrailerId = null, switchSeq = it.switchSeq + 1, switchDir = if (index > old) 1 else -1) }
         viewModelScope.launch { loadTrailer() }
         // a show / an episode: that server's episodes (its own ids, watched marks and resume points), as on web
         if (v.type == MediaType.SERIES || v.type == MediaType.EPISODE) {

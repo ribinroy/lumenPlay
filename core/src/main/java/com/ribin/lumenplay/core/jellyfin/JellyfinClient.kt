@@ -341,6 +341,6 @@ class JellyfinClient(
         const val FIELDS = "ProviderIds,Overview,ProductionYear,ParentBackdropItemId,ParentBackdropImageTags," +
             "Genres,OfficialRating,PremiereDate,DateCreated,SortName"
         const val PERSON_FIELDS = "Overview,ProductionLocations,ProviderIds,PremiereDate,EndDate"
-        const val DETAIL_FIELDS = "$FIELDS,MediaSources,People,LocalTrailerCount"
+        const val DETAIL_FIELDS = "$FIELDS,MediaSources,People,LocalTrailerCount,RemoteTrailers"
     }
 }
