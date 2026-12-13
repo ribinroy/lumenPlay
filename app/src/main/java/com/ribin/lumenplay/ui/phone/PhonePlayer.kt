@@ -1,7 +1,7 @@
 package com.ribin.lumenplay.ui.phone
 
+import androidx.activity.compose.LocalActivity
 import com.ribin.lumenplay.ui.components.LocalServerMarks
-import android.app.Activity
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -615,7 +615,7 @@ fun clock(ms: Long): String = clockTime(ms)
 /** Landscape + hidden system bars while the player is open; restored on exit. */
 @Composable
 private fun ImmersivePlayer() {
-    val activity = LocalContext.current as? Activity ?: return
+    val activity = LocalActivity.current ?: return
     DisposableEffect(activity) {
         PhoneWindow.player(activity, true)
         onDispose { PhoneWindow.player(activity, false) }

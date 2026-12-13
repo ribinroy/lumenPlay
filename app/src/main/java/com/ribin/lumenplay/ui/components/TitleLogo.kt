@@ -1,16 +1,16 @@
 package com.ribin.lumenplay.ui.components
 
 import com.ribin.lumenplay.ui.theme.Motion
+import coil3.BitmapImage
 import kotlinx.coroutines.delay
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.TransformOrigin
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import coil.request.ImageRequest
+import coil3.request.ImageRequest
 import android.graphics.BlurMaskFilter
 import android.graphics.Paint
-import android.graphics.drawable.BitmapDrawable
 import android.util.LruCache
 import android.content.ComponentCallbacks2
 import androidx.compose.animation.core.Animatable
@@ -40,8 +40,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import coil.imageLoader
-import coil.request.SuccessResult
+import coil3.imageLoader
+import coil3.request.SuccessResult
 import com.ribin.lumenplay.core.library.TitleLogo
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.ui.theme.LocalLightweight
@@ -185,7 +185,7 @@ private suspend fun decodeLogo(ctx: Context, request: ImageRequest, cacheKey: St
         LogoCache.scope.async {
             try {
                 val loaded = runSuspendCatching { app.imageLoader.execute(request) }.getOrNull() as? SuccessResult
-                val bmp = (loaded?.drawable as? BitmapDrawable)?.bitmap
+                val bmp = (loaded?.image as? BitmapImage)?.bitmap
                 bmp?.let { withContext(Dispatchers.Default) { LoadedLogo.of(it, density) } }?.also { LogoCache.put(cacheKey, it) }
             } finally {
                 LogoCache.inflight.remove(cacheKey)

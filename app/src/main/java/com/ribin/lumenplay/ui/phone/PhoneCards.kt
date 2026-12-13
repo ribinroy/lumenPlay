@@ -1,10 +1,11 @@
 package com.ribin.lumenplay.ui.phone
 
 import com.ribin.lumenplay.ui.components.FavoriteBadge
+import coil3.request.allowHardware
+import coil3.BitmapImage
 import com.ribin.lumenplay.ui.components.LocalFavorites
 import androidx.compose.foundation.layout.Arrangement
 import android.graphics.Bitmap
-import android.graphics.drawable.BitmapDrawable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -48,7 +49,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.ribin.lumenplay.core.library.CardStyle
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.model.Artwork
@@ -88,7 +89,7 @@ fun PhoneArt(item: MediaItem, art: Artwork?, w: Dp, h: Dp, modifier: Modifier = 
             contentScale = ContentScale.Crop,
             onSuccess = { s ->
                 loaded = true
-                if (onBitmap != null) (s.result.drawable as? BitmapDrawable)?.bitmap?.let(onBitmap)
+                if (onBitmap != null) (s.result.image as? BitmapImage)?.bitmap?.let(onBitmap)
             },
             modifier = Modifier.fillMaxSize().graphicsLayer { alpha = k; val z = 1.08f - 0.08f * k; scaleX = z; scaleY = z },
         )

@@ -59,7 +59,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.prefs.Languages
 import com.ribin.lumenplay.core.subtitles.OnlineSubtitle

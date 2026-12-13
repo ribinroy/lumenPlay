@@ -12,7 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.LocalActivity
 import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -187,7 +187,7 @@ class AppNavActions(private val nav: NavHostController, private val activity: Ac
 
 @Composable
 fun rememberAppNavActions(nav: NavHostController, settingsTab: Boolean): AppNavActions {
-    val activity = LocalContext.current as? Activity
+    val activity = LocalActivity.current
     return remember(nav, activity, settingsTab) { AppNavActions(nav, activity, settingsTab) }
 }
 
