@@ -1,14 +1,16 @@
 #!/usr/bin/env node
 /**
  * Package the built web app (tv/web/dist) for a TV:
- *   node tv/scripts/package.mjs webos   → tv/build/webos/ (+ .ipk when `ares-package` is installed)
+ *   node tv/scripts/package.mjs webos   → tv/build/webos/ + tv/build/com.ribin.lumenplay_<version>_all.ipk
  *   node tv/scripts/package.mjs tizen   → tv/build/tizen/ (+ .wgt when the Tizen CLI is installed)
- * The folders alone are what the SDKs package; the script only stages them and calls the CLI.
+ * The .ipk is built by ipk.mjs (Node's standard library only, no LG CLI); the .wgt by Samsung's
+ * CLI, which also signs it.
  */
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { writeIpk } from "./ipk.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const tv = join(here, "..");
@@ -67,12 +69,15 @@ function has(cmd) {
 }
 
 if (target === "webos") {
-  if (has("ares-package")) {
-    execFileSync("ares-package", [out, "-o", join(tv, "build")], { stdio: "inherit" });
-    console.log("ipk written to tv/build/ — install: ares-install -d <tv> tv/build/com.ribin.lumenplay_*.ipk");
-  } else {
-    console.log("ares-package not found: `npm i -g @webos-tools/cli`, then run this again (or `ares-package tv/build/webos`).");
+  // one timestamp for every entry: SOURCE_DATE_EPOCH, else the commit's time (same tree → same .ipk)
+  let mtime;
+  if (!/^\d+$/.test(process.env.SOURCE_DATE_EPOCH ?? "")) {
+    try {
+      mtime = Number(execFileSync("git", ["log", "-1", "--format=%ct"], { cwd: tv, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim()) || undefined;
+    } catch { /* no git: now */ }
   }
+  const ipk = writeIpk({ appDir: out, outDir: join(tv, "build"), mtime });
+  console.log(`ipk written: ${ipk} — install: ares-install -d <tv> ${ipk}`);
 } else {
   if (has("tizen")) {
     // needs a signing profile made once in Tizen Studio's Certificate Manager (Samsung certificate)
