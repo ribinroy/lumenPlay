@@ -4,6 +4,7 @@ import type { MediaItem } from "../src/model";
 import { card, homeScreen, hydrateArt } from "../src/screens/home";
 import { settingsScreen } from "../src/screens/settings";
 import { holdOk } from "../src/ui/hold";
+import { noteInput } from "../src/idle";
 
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 
@@ -28,6 +29,8 @@ describe("Home rows on screen (demo)", () => {
         { key: "up_next", enabled: false }, { key: "recently_added", enabled: false }, { key: "movies", enabled: false }, { key: "shows", enabled: false },
       ],
     });
+    // (input long at rest: the rows below the screen load too — homeLazyLoad.test.ts has the window)
+    noteInput(0);
     app.reset(homeScreen(app));
     await tick(45); // (Continue Watching waits for the libraries list too: which servers answered names it)
     // the first row is up before the slower ones have landed

@@ -29,6 +29,7 @@ import { shelfNextSeasonNeed, shelfOrder, shelfSeasonLabels, shelfSeasonStart, S
 import { initialTab, playTarget, seasonTabs, showTabs } from "../src/seasonTabs";
 import { buildSimilar, SIMILAR_LIMIT } from "../src/similar";
 import { FavoritesBook, failureMessage, plexRatingKey, targets } from "../src/favorites";
+import { AHEAD, IDLE_MS, loadDone, nextRow, TV_VISIBLE, type WindowRow } from "../src/homeLoadWindow";
 import { copyLabel, deleteAccess, deleteMessage, deleteName, deleteReason, deleteSummary, deleteTotal, jellyfinDeleteAccess, mayOfferDelete, planDelete, plexAllowsDeletion, withoutDeleted, type DeleteAccess, type DeleteCopy } from "../src/deletePlan";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -36,7 +37,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["cleartext-hosts", "delete", "episode-shelf", "favorites", "home-rows", "progress-sync", "provider-ids", "resume", "season-tabs", "seek-ramp", "server-marks", "server-offline", "similar", "sleep-timer", "tap-seek", "theme-music", "title-identity", "title-logo", "title-normalisation", "tracks", "version-ranking", "weather"];
+const TOPICS = ["cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "progress-sync", "provider-ids", "resume", "season-tabs", "seek-ramp", "server-marks", "server-offline", "similar", "sleep-timer", "tap-seek", "theme-music", "title-identity", "title-logo", "title-normalisation", "tracks", "version-ranking", "weather"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -294,6 +295,26 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
         if (typeof p === "string") streak.reset(); else got.push(streak.step(p[0], p[1], 10_000));
       }
       expect(got).toEqual(k.expect);
+    });
+  });
+
+  describe("home-load-window", () => {
+    const c = load("home-load-window");
+    it("constants", () => expect({ ahead: AHEAD, idleMs: IDLE_MS, tvVisible: TV_VISIBLE }).toEqual(c.constants));
+    for (const k of c.next) it(`next ${k.name}`, () => expect(nextRow(k.keys, k.state, k.focus, k.visible, k.idle)).toBe(k.expect));
+    for (const k of c.done) it(`done ${k.name}`, () => expect(loadDone(k.keys, k.state)).toBe(k.expect));
+    for (const sc of c.scenarios) it(`scenario ${sc.name}`, () => {
+      const st: Record<string, WindowRow> = {};
+      for (const key of sc.keys) st[key] = sc.cached.indexOf(key) >= 0 ? "stale" : "unknown";
+      sc.steps.forEach((step: J) => {
+        const loaded: string[] = [];
+        for (let key = nextRow(sc.keys, st, step.focus, sc.visible, step.idle); key !== null; key = nextRow(sc.keys, st, step.focus, sc.visible, step.idle)) {
+          expect(loaded.length).toBeLessThanOrEqual(sc.keys.length);
+          loaded.push(key);
+          st[key] = sc.empty.indexOf(key) >= 0 ? "empty" : "filled";
+        }
+        expect(loaded).toEqual(step.expect);
+      });
     });
   });
 

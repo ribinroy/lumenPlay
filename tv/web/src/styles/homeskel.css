@@ -19,3 +19,9 @@ html.lite .sk::after { display: none; }
 /* the details block: source · title · meta · overview bars (DetailsSkeleton, ×2) */
 .details-content.skel .sk { border-radius: 99px; }
 .sk-line { display: flex; align-items: center; }
+
+/* a Home row still loading (Android PendingRowSkeleton): the skeleton at the row's place, not
+   dimmed below the focused row, gone above it; its focus target is invisible */
+.row.row-pending { transition: opacity .11s linear; }
+.row.row-pending.above { opacity: 0; }
+.row-holder { position: absolute; width: 2px; pointer-events: none; }
