@@ -38,6 +38,22 @@ jobs:
     outputs:
       version_name: ${{ steps.version.outputs.version_name }}
     steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # full history: the tag must be checked against main below
+
+      - name: The tag must be on main
+        # Releases come only from reviewed code: a v* tag on a commit that main doesn't contain
+        # (a side branch, a fork's commit) fails here, before any secret is touched.
+        run: |
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::${GITHUB_REF_NAME} (${GITHUB_SHA}) is not on main — release only from main"
+            exit 1
+          fi
+
       - name: Check required secrets
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -57,11 +73,6 @@ jobs:
           if [ -z "$OPENSUBTITLES_API_KEY" ]; then
             echo "::warning::OPENSUBTITLES_API_KEY not set — this build has no built-in subtitle search key (users must add one in Settings)"
           fi
-
-      - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
 
       - name: Set up JDK 17 (Temurin)
         uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
@@ -104,6 +115,10 @@ jobs:
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "Building version ${VERSION_NAME} (code ${VERSION_CODE})"
 
+      - name: Unit tests + lint (the same gates as CI)
+        # Before the keystore exists on this runner. Same Gradle tasks as ci.yml, minus the debug build.
+        run: ./gradlew :core:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug --no-daemon
+
       - name: Decode keystore from secret
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -123,7 +138,7 @@ jobs:
         # at the end of the job is only a backstop.
         run: |
           trap 'rm -f "$LUMEN_KEYSTORE"' EXIT
-          ./gradlew :core:testDebugUnitTest :app:assembleRelease --no-daemon
+          ./gradlew :app:assembleRelease --no-daemon
 
       - name: Name the APK
         # Two identical assets: lumenplay-<version>.apk, and a fixed-name lumenplay.apk so

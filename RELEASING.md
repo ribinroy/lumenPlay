@@ -16,7 +16,8 @@ git push origin v0.3.0
 
 CI ([`.github/workflows/release.yml`](.github/workflows/release.yml)) derives the version
 from the tag (`vMAJOR.MINOR.PATCH` → code `MAJOR·10000 + MINOR·100 + PATCH`; minor/patch
-≤ 99; malformed tags fail), runs the :core unit tests, builds the R8-minified release APK
+≤ 99; malformed tags fail), refuses a tag whose commit is not on `main`, runs the same
+unit tests + lint as CI (`:core` + `:app` unit tests, `:app:lintDebug`), builds the R8-minified release APK
 signed with the release key and publishes `lumenplay-<version>.apk` as this repo's GitHub
 Release (with the workflow's own `GITHUB_TOKEN`; only that job can write). The same APK is
 also attached as a fixed-name `lumenplay.apk`, so
