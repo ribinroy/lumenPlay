@@ -14,7 +14,7 @@
  */
 import { comparator, sortKey, stableSort, type BrowseSort } from "./browse";
 import { KIND_LABEL, type MediaItem, type MediaType, type ServerKind } from "./model";
-import { family, idKeys, idVerdict, mergeTitles, sameTitle, serverOf, titleYearKey } from "./titleIdentity";
+import { idKeys, mergeTitles, sameTitle, sameWithinServer, serverOf, titleYearKey } from "./titleIdentity";
 
 /** Movies and shows only (the Plex Watchlist has no seasons / episodes). */
 export function favoritable(type: MediaType): boolean { return type === "movie" || type === "show"; }
@@ -69,17 +69,6 @@ export function switchSummary(kind: ServerKind, on: boolean): string {
 export const FAV_EMPTY = "No favorites yet — press ♡ on any title";
 export const FAV_ADD = "Add to favorites";
 export const FAV_REMOVE = "Remove from favorites";
-
-/** Two entries of ONE server that are the same title (same id, a shared provider id, or title + year without conflict). */
-function sameOnServer(a: MediaItem, b: MediaItem): boolean {
-  if (a.key === b.key) return true;
-  if (family(a.type) !== family(b.type)) return false;
-  const v = idVerdict(a, b);
-  if (v !== "unknown") return v === "match";
-  const k = titleYearKey(a);
-  return k !== null && k === titleYearKey(b);
-}
-
 
 /**
  * What is a favorite where: each participating server's favorite movies + shows (Plex: the
@@ -140,12 +129,12 @@ export class FavoritesBook {
     const k = serverOf(item);
     const list = this.byServer[k] || [];
     if (on) return list.some((x) => x.key === item.key) ? this : this.with(k, [item].concat(list));
-    const kept = list.filter((x) => !sameOnServer(x, item));
+    const kept = list.filter((x) => !sameWithinServer(x, item));
     return kept.length === list.length ? this : this.with(k, kept);
   }
 
   /** Is [item]'s server's own copy in the book (a write's previous state, for rollback). */
-  has(item: MediaItem): boolean { return (this.byServer[serverOf(item)] || []).some((x) => sameOnServer(x, item)); }
+  has(item: MediaItem): boolean { return (this.byServer[serverOf(item)] || []).some((x) => sameWithinServer(x, item)); }
 
   /** A favorite on any server of the book (this copy, any of its versions, or the same title elsewhere). */
   isFavorite(item: MediaItem): boolean {
@@ -165,7 +154,7 @@ export class FavoritesBook {
 
   /** The book's entries that are [item]'s title (on any server) — what a removal must clear. */
   entriesFor(item: MediaItem): MediaItem[] {
-    return this.items.filter((x) => x.key === item.key || sameTitle(x, item) || (serverOf(x) === serverOf(item) && sameOnServer(x, item)));
+    return this.items.filter((x) => x.key === item.key || sameTitle(x, item) || (serverOf(x) === serverOf(item) && sameWithinServer(x, item)));
   }
 
   /**
