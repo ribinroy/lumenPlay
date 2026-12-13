@@ -222,72 +222,6 @@
     </issue>
 
     <issue
-        id="GradleDependency"
-        message="A newer version of androidx.media3:media3-datasource-okhttp than 1.4.1 is available: 1.11.1"
-        errorLine1="media3 = &quot;1.4.1&quot;"
-        errorLine2="         ~~~~~~~">
-        <location
-            file="$HOME/Documents/LumenPlay/.claude/worktrees/agent-a02f04f78dcb86b4f/gradle/libs.versions.toml"
-            line="12"
-            column="10"/>
-    </issue>
-
-    <issue
-        id="GradleDependency"
-        message="A newer version of androidx.media3:media3-exoplayer than 1.4.1 is available: 1.11.1"
-        errorLine1="media3 = &quot;1.4.1&quot;"
-        errorLine2="         ~~~~~~~">
-        <location
-            file="$HOME/Documents/LumenPlay/.claude/worktrees/agent-a02f04f78dcb86b4f/gradle/libs.versions.toml"
-            line="12"
-            column="10"/>
-    </issue>
-
-    <issue
-        id="GradleDependency"
-        message="A newer version of androidx.media3:media3-exoplayer-hls than 1.4.1 is available: 1.11.1"
-        errorLine1="media3 = &quot;1.4.1&quot;"
-        errorLine2="         ~~~~~~~">
-        <location
-            file="$HOME/Documents/LumenPlay/.claude/worktrees/agent-a02f04f78dcb86b4f/gradle/libs.versions.toml"
-            line="12"
-            column="10"/>
-    </issue>
-
-    <issue
-        id="GradleDependency"
-        message="A newer version of androidx.media3:media3-session than 1.4.1 is available: 1.11.1"
-        errorLine1="media3 = &quot;1.4.1&quot;"
-        errorLine2="         ~~~~~~~">
-        <location
-            file="$HOME/Documents/LumenPlay/.claude/worktrees/agent-a02f04f78dcb86b4f/gradle/libs.versions.toml"
-            line="12"
-            column="10"/>
-    </issue>
-
-    <issue
-        id="GradleDependency"
-        message="A newer version of androidx.media3:media3-ui than 1.4.1 is available: 1.11.1"
-        errorLine1="media3 = &quot;1.4.1&quot;"
-        errorLine2="         ~~~~~~~">
-        <location
-            file="$HOME/Documents/LumenPlay/.claude/worktrees/agent-a02f04f78dcb86b4f/gradle/libs.versions.toml"
-            line="12"
-            column="10"/>
-    </issue>
-
-    <issue
-        id="NewerVersionAvailable"
-        message="A newer version of com.google.guava:guava than 33.7.2-android is available: 33.8.0-android"
-        errorLine1="guava = { module = &quot;com.google.guava:guava&quot;, version = &quot;33.7.2-android&quot; }"
-        errorLine2="                                                       ~~~~~~~~~~~~~~~~">
-        <location
-            file="$HOME/Documents/LumenPlay/.claude/worktrees/agent-a02f04f78dcb86b4f/gradle/libs.versions.toml"
-            line="49"
-            column="56"/>
-    </issue>
-
-    <issue
         id="ConfigurationScreenWidthHeight"
         message="Using Configuration.screenHeightDp instead of LocalWindowInfo.current.containerSize"
         errorLine1="    return remember(c.screenWidthDp, c.screenHeightDp) { Dims.of(c.screenWidthDp, c.screenHeightDp) }"
@@ -648,23 +582,12 @@
 
     <issue
         id="UseKtx"
-        message="Use the KTX extension function `Bitmap.toDrawable` instead?"
-        errorLine1="                DrawableResult(BitmapDrawable(context.resources, bmp), isSampled = false, dataSource = DataSource.MEMORY) as FetchResult"
-        errorLine2="                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/ribin/lumenplay/data/demo/DemoArt.kt"
-            line="51"
-            column="32"/>
-    </issue>
-
-    <issue
-        id="UseKtx"
         message="Use the KTX function `createBitmap` instead?"
         errorLine1="        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)"
         errorLine2="                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/data/demo/DemoArt.kt"
-            line="102"
+            line="105"
             column="19"/>
     </issue>
 
@@ -675,7 +598,7 @@
         errorLine2="                ~~~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/data/demo/DemoArt.kt"
-            line="204"
+            line="207"
             column="17"/>
     </issue>
 
@@ -686,7 +609,7 @@
         errorLine2="        ~~~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/data/demo/DemoArt.kt"
-            line="269"
+            line="272"
             column="9"/>
     </issue>
 
@@ -697,7 +620,7 @@
         errorLine2="                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/data/demo/DemoArt.kt"
-            line="309"
+            line="312"
             column="19"/>
     </issue>
 
@@ -763,7 +686,7 @@
         errorLine2="            ~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/player/VideoHost.kt"
-            line="284"
+            line="287"
             column="13"/>
     </issue>
 
