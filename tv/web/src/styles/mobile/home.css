@@ -81,3 +81,10 @@ html.m .pc-tl > .pc-watched { margin-right: -8px; }
 html.m .pc-tl > * + * { margin-left: 4px; }
 html.m .pc-fav { width: 18px; height: 18px; border-radius: 5px; border-width: 1px; }
 html.m .pc-fav svg { left: 2.5px; top: 3px; width: 11px; height: 11px; }
+
+/* a row still loading (the TV skeleton row, in the flow): heading bar + a rail of card blocks */
+html.m .home .row.row-pending { height: auto !important; overflow: hidden; }
+html.m .home .row-pending .sk-head { position: relative; left: auto; top: auto; margin-left: var(--m-gutter); height: 14px; }
+html.m .home .row-pending .sk-track { position: relative; left: auto; top: auto !important; display: flex; padding: 8px 0 8px var(--m-gutter); }
+html.m .home .row-pending .sk-card { position: relative; left: auto !important; flex: none; width: var(--m-pw) !important; height: var(--m-ph) !important; border-radius: var(--m-radius); }
+html.m .home .row-pending .sk-card + .sk-card { margin-left: var(--m-card-gap); }

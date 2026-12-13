@@ -105,3 +105,10 @@ class AddressTest {
         assertNull(JellyfinConnect.normalize("ftp://host"))
     }
 }
+
+/** Home's lazy load on a phone follows the list: its top row on screen and how many rows fit. */
+class PhoneLazyWindowTest {
+    @Test fun topRowAndCount() = assertEquals("movies" to 3, lazyWindow(listOf("movies", "shows", "lib:1")))
+    @Test fun theOfflineBannerIsNoRow() = assertEquals("continue_watching" to 2, lazyWindow(listOf("offline", "continue_watching", "up_next")))
+    @Test fun nothingOnScreenYetIsTheTop() = assertEquals(null to 1, lazyWindow(emptyList()))
+}

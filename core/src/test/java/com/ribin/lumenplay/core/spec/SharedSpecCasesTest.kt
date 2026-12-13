@@ -18,6 +18,7 @@ import com.ribin.lumenplay.core.identify.ServerResult
 import com.ribin.lumenplay.core.favorites.FavoritesBook
 import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import com.ribin.lumenplay.core.jellyfin.JellyfinParser
+import com.ribin.lumenplay.core.library.HomeLoadWindow
 import com.ribin.lumenplay.core.library.HomeRowsBuilder
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.ServerHealth
@@ -504,6 +505,37 @@ class SharedSpecCasesTest {
         }
     }
 
+    @Test fun homeLoadWindow() = topic("home-load-window") { c, fail ->
+        val k = c.o("constants")
+        check(fail, "constants/ahead", k["ahead"], JsonPrimitive(HomeLoadWindow.AHEAD))
+        check(fail, "constants/idleMs", k["idleMs"], JsonPrimitive(HomeLoadWindow.IDLE_MS))
+        check(fail, "constants/tvVisible", k["tvVisible"], JsonPrimitive(HomeLoadWindow.TV_VISIBLE))
+        fun state(o: JsonObject) = o.o("state").mapValues { HomeLoadWindow.Row.of(it.value.jsonPrimitive.content) }
+        c.list("next").forEach { x ->
+            val got = HomeLoadWindow.next(x.strings("keys"), state(x), x.s("focus"), x.l("visible")!!.toInt(), x.bool("idle"))
+            check(fail, "next/${x.s("name")}", x["expect"], got?.let { JsonPrimitive(it) } ?: JsonNull)
+        }
+        c.list("done").forEach { x ->
+            check(fail, "done/${x.s("name")}", x["expect"], JsonPrimitive(HomeLoadWindow.done(x.strings("keys"), state(x))))
+        }
+        c.list("scenarios").forEach { sc ->
+            val keys = sc.strings("keys")
+            val cached = sc.strings("cached").toSet()
+            val empty = sc.strings("empty").toSet()
+            val st = keys.associateWithTo(HashMap()) { if (it in cached) HomeLoadWindow.Row.STALE else HomeLoadWindow.Row.UNKNOWN }
+            sc.list("steps").forEachIndexed { i, step ->
+                val loaded = ArrayList<String>()
+                while (true) {
+                    val key = HomeLoadWindow.next(keys, st, step.s("focus"), sc.l("visible")!!.toInt(), step.bool("idle")) ?: break
+                    if (loaded.size > keys.size) { fail("scenarios/${sc.s("name")}/$i: no end"); break }
+                    loaded += key
+                    st[key] = if (key in empty) HomeLoadWindow.Row.EMPTY else HomeLoadWindow.Row.FILLED
+                }
+                check(fail, "scenarios/${sc.s("name")}/$i", step["expect"], JsonArray(loaded.map { JsonPrimitive(it) }))
+            }
+        }
+    }
+
     @Test fun homeRows() = topic("home-rows") { c, fail ->
         c.list("continueWatching").forEach { k ->
             check(fail, "continueWatching/${k.s("name")}", k["expect"], groups(HomeRowsBuilder.continueWatching(perServer(k.a("perServer")), limit(k))))
@@ -814,7 +846,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "tap-seek", "theme-music", "weather", "subtitle-search")
+        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),

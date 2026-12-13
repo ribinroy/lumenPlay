@@ -6,8 +6,10 @@
  * moves along a row (the focused card rests at the 48 dp edge; at the end the highlight drifts
  * right). Cards zoom 1.1× from the centre with a 1.5 dp white rim. The ambient glow takes the
  * focused card's colour. OK plays (resuming); a show plays its first unwatched episode.
- * Rows load lazily (homeLoad.ts): on the first load each row appears as soon as it and the
- * rows above it are in; rows far below the focused one get their artwork when focus nears.
+ * Rows load as you go (homeLoad.ts, homeLoadWindow.ts): Continue Watching / Up Next, then the
+ * rows on screen + 2 from the focused row down; the rest once input has rested 5 s. A row not
+ * loaded yet is a skeleton row focus can land on (it fills in place); rows far below the focused
+ * one get their artwork when focus nears.
  * A collection card opens the collection; a Watchlist title in no library opens Details
  * (nothing to play).
  */
@@ -20,7 +22,9 @@ import { PlexApi } from "../api/plex";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { artUrl } from "../demo";
-import { loadHome, loadOptions, onlineRows, sourcesFor, trackFailures, type HomeSource } from "../homeLoad";
+import { loadHome, loadOptions, onlineRows, sourcesFor, trackFailures, type HomeSource, type LoadGate } from "../homeLoad";
+import { IDLE_MS, TV_VISIBLE } from "../homeLoadWindow";
+import { lastInput, noteInput, watchInput } from "../idle";
 import { readHomeCache, writeHomeCache } from "../homeCache";
 import { isServerOffline, offlineKinds, onOfflineChange } from "../serverOffline";
 import { isMobile, whenNear } from "../mobile/kit";
@@ -89,12 +93,26 @@ export function homeScreen(app: App): Screen {
   let rows: Row[] = [];
   let views: RowView[] = [];
   const items = new Map<HTMLElement, { item: MediaItem; view: RowView; i: number }>();
+  /** Rows not loaded yet, drawn as skeleton rows (their keys); [holders] = their focus targets. */
+  let pendingIds: string[] = [];
+  const holders = new Map<HTMLElement, RowView>();
+  /** The last load's rows as loaded (before Display / hidden filters): the next load's `previous`. */
+  let rawRows: Row[] = [];
   const revealed = new Set<string>();
   let active = 0;
   /** Browser build: the rows area's wheel scroll offset (null = resting on the active row; see wheelRows). */
   let freeY: number | null = null;
   let loading = false;
-  /** Every server failed on the last load (HomeViewModel `offline`). */
+  /** The running load has the rows on screen; the rest wait for input to rest (Android `settled`). */
+  let settled = false;
+  /** Bumped by every load: a load that isn't the latest stops ([LoadGate.cancelled]). */
+  let loadSeq = 0;
+  /** Wakes a lazy load waiting for focus to move / input to rest ([LoadGate.changed]). */
+  let wakeLoad: (() => void) | null = null;
+  const poke = (): void => { if (wakeLoad) wakeLoad(); };
+  /** Mobile mode: the skeleton row last scrolled near (the lazy load's focus there). */
+  let nearRow: string | null = null;
+  watchInput();  /** Every server failed on the last load (HomeViewModel `offline`). */
   let offline = false;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   /** When the last load finished (the 5-min refresh skips fresh rows). */
@@ -113,7 +131,7 @@ export function homeScreen(app: App): Screen {
   // by the probe or Settings: load again, keeping the focus (Android HomeViewModel). Not while
   // Home's own load runs: that load is what reported it (its end already has the server, or
   // filters it out); one the probe brought back meanwhile is caught when the load ends (loadOnce)
-  const unwatchOffline = onOfflineChange(() => { if (alive && !loading) void load(true); });
+  const unwatchOffline = onOfflineChange(() => { if (alive && (!loading || settled)) void load(true); });
 
   const focus = new Focus(el, (f, fromPointer) => onFocus(f, fromPointer));
 
@@ -127,8 +145,11 @@ export function homeScreen(app: App): Screen {
   let themeFocused: MediaItem | null = null;
 
   function onFocus(f: HTMLElement, fromPointer = false): void {
+    const holder = holders.get(f);
+    if (holder) { onHolderFocus(holder, fromPointer); return; }
     const hit = items.get(f);
     if (!hit) return; // the top nav: rows and details stay as they are
+    poke();
     // Settings → Theme music: the focused card's theme once focus rests on it (src/themeMusic.ts; not in touch mode)
     if (hit.item !== themeFocused && !(BROWSER_BUILD && isMobile())) { themeFocused = hit.item; app.topChanged(); }
     const r = views.indexOf(hit.view);
@@ -153,6 +174,17 @@ export function homeScreen(app: App): Screen {
       const art = cardArt(hit.item, rowLandscape(hit.view.row));
       void dominantColor(hit.item.key, artUrl(art, hit.view.cards[hit.i].offsetWidth * 1.1, hit.view.cards[hit.i].offsetHeight * 1.1), hit.item, app).then((c) => { if (focus.element === f) ambient.set(c); });
     }, 120);
+  }
+
+  /** Focus on a row still loading: it slides to the anchor like any row; the details show bars. */
+  function onHolderFocus(view: RowView, fromPointer: boolean): void {
+    const r = views.indexOf(view);
+    const travel: [number, number] = [0, prevRow < 0 ? 1 : Math.sign(r - prevRow) || 1];
+    prevRow = r; prevIdx = 0;
+    if (BROWSER_BUILD && isMobile()) active = r;
+    else if (!fromPointer || !webPointer()) scrollTo(view, 0);
+    showDetails(null, travel, true);
+    poke(); // the window starts here now
   }
 
   /**
@@ -239,6 +271,7 @@ export function homeScreen(app: App): Screen {
         v.el.classList.toggle("above", k < r);
         v.el.classList.toggle("below", k > r);
       });
+      poke();
     }
     wheelMove(rowsInner, `translate3d(0, ${-y}px, 0)`);
   }
@@ -252,8 +285,8 @@ export function homeScreen(app: App): Screen {
   }
 
   // ── details block (fixed 110 dp tall; cross-fade + 12 dp slide in the direction of travel) ──
-  function showDetails(item: MediaItem | null, travel: [number, number]): void {
-    const key = item ? item.key : "";
+  function showDetails(item: MediaItem | null, travel: [number, number], loadingRow = false): void {
+    const key = item ? item.key : loadingRow ? "\u0001" : "";
     if (key === shownKey && details.firstChild) return;
     shownKey = key;
     const [dx, dy] = travel[0] !== 0 ? [travel[0], 0] : [0, travel[1]];
@@ -263,7 +296,7 @@ export function homeScreen(app: App): Screen {
       old.classList.add("out");
       setTimeout(() => { if (old.parentNode) old.parentNode.removeChild(old); }, 180);
     }
-    const node = item ? detailsContent(item) : emptyDetails();
+    const node = item ? detailsContent(item) : emptyDetails(loadingRow);
     node.style.transform = `translate3d(${dx * 24}px, ${dy * 24}px, 0)`;
     node.classList.add("pre");
     details.appendChild(node);
@@ -272,9 +305,9 @@ export function homeScreen(app: App): Screen {
     node.style.transform = "";
   }
 
-  function emptyDetails(): HTMLElement {
-    // first load: bars at the details lines' places (Android DetailsSkeleton, ×2 px)
-    if (loading) {
+  function emptyDetails(loadingRow = false): HTMLElement {
+    // first load / a row still loading: bars at the details lines' places (Android DetailsSkeleton, ×2 px)
+    if ((loading && !settled) || loadingRow) {
       const line = (w: number, bar: number, lineH: number, top: number) =>
         h("div", { class: "sk-line", style: `height:${lineH}px;margin-top:${top}px` }, h("div", { class: "sk", style: `width:${w}px;height:${bar}px` }));
       return h("div", { class: "details-content empty skel" }, line(92, 14, 28, 0), line(600, 44, 88, 10), line(420, 18, 36, 8), line(860, 16, 34, 14));
@@ -310,15 +343,20 @@ export function homeScreen(app: App): Screen {
     let y = 0;
     [true, true, cardLook().landscape].forEach((land, r) => {
       const cardH = (land ? LAND_H : PORT_H) * scale;
-      const cardW = Math.round(cardH * (land ? 16 / 9 : 2 / 3) * 10) / 10;
-      const track = h("div", { class: "sk-track", style: `top:${cardTop(cardH).toFixed(1)}px` });
-      for (let i = 0; i * (cardW + GAP) < stageW() - EDGE; i++) {
-        track.appendChild(h("div", { class: "sk sk-card", style: `left:${(i * (cardW + GAP)).toFixed(1)}px;width:${cardW}px;height:${(cardH - 4).toFixed(1)}px` }));
-      }
-      skel!.appendChild(h("div", { class: "sk-row", style: `top:${ANCHOR + y}px` }, h("div", { class: "sk sk-head", style: `width:${r === 0 ? 256 : 192}px` }), track));
+      skel!.appendChild(skeletonRow("sk-row", land, r, y));
       y += rowPitch(cardH);
     });
     rowsInner.appendChild(skel);
+  }
+  /** A skeleton row (heading bar + a screenful of card blocks) at [y] (Android SkeletonRail). */
+  function skeletonRow(cls: string, land: boolean, r: number, y: number): HTMLElement {
+    const cardH = (land ? LAND_H : PORT_H) * scale;
+    const cardW = Math.round(cardH * (land ? 16 / 9 : 2 / 3) * 10) / 10;
+    const track = h("div", { class: "sk-track", style: `top:${cardTop(cardH).toFixed(1)}px` });
+    for (let i = 0; i * (cardW + GAP) < stageW() - EDGE; i++) {
+      track.appendChild(h("div", { class: "sk sk-card", style: `left:${(i * (cardW + GAP)).toFixed(1)}px;width:${cardW}px;height:${(cardH - 4).toFixed(1)}px` }));
+    }
+    return h("div", { class: cls, style: `top:${ANCHOR + y}px;height:${rowPitch(cardH).toFixed(1)}px` }, h("div", { class: "sk sk-head", style: `width:${r === 0 ? 256 : 192}px` }), track);
   }
   /** The skeleton fades out where it is (over the first rows, or over an empty Home). */
   function hideSkeleton(): void {
@@ -339,15 +377,73 @@ export function homeScreen(app: App): Screen {
     reuse = {};
     items.forEach((v, c) => { reuse[cardSig(v.view.row.id, v.item, rowLandscape(v.view.row), v.view.widths[v.i], v.view.shownH)] = c; });
     items.clear();
+    holders.clear();
     clear(rowsInner);
     views = [];
     nextTop = 0;
     rows.forEach(addRow);
   }
 
-  /** Rows [from] on (already in [rows]) appended under the ones on screen (progressive first load). */
-  function appendRows(from: number): void {
-    for (let i = from; i < rows.length; i++) addRow(rows[i]);
+  /**
+   * [rows] changed while Home is up (a row landed, a skeleton filled, an empty row left): only
+   * the rows that changed are rebuilt; the others keep their element, cards and scroll position
+   * and just move to their new place. Focus stays on the same card / row.
+   */
+  function patch(): void {
+    if (!views.length || lookKey() !== shownLook) { const ref = focusRef(); render(); restack(null); refocus(ref); return; }
+    hideSkeleton();
+    const ref = focusRef();
+    const activeId = views[active] ? views[active].row.id : null;
+    const old: Record<string, RowView> = {};
+    for (const v of views) old[v.row.id] = v;
+    const keep = (v: RowView | undefined, row: Row): v is RowView => {
+      if (!v) return false;
+      const wasPending = holders.has(v.cards[0]);
+      const isPending = pendingIds.indexOf(row.id) >= 0;
+      if (wasPending || isPending) return wasPending && isPending;
+      return v.row === row || sameHome([v.row], [row]);
+    };
+    const kept: RowView[] = [];
+    for (const row of rows) if (keep(old[row.id], row)) { kept.push(old[row.id]); delete old[row.id]; }
+    // the rows going: their cards may come back in a rebuilt row (same content: kept as they are)
+    reuse = {};
+    Object.keys(old).forEach((id) => {
+      const v = old[id];
+      v.cards.forEach((c) => {
+        const hit = items.get(c);
+        if (hit) { reuse[cardSig(v.row.id, hit.item, rowLandscape(v.row), v.widths[hit.i], v.shownH)] = c; items.delete(c); }
+        holders.delete(c);
+      });
+      if (v.el.parentNode) v.el.parentNode.removeChild(v.el);
+    });
+    views = [];
+    nextTop = 0;
+    for (const row of rows) {
+      const v = kept.filter((x) => x.row.id === row.id)[0];
+      if (!v) { addRow(row); continue; }
+      v.top = nextTop;
+      v.el.style.top = `${ANCHOR + nextTop}px`;
+      views.push(v);
+      rowsInner.appendChild(v.el); // (document order = row order)
+      nextTop += rowPitch(v.cardH);
+    }
+    restack(activeId);
+    refocus(ref);
+  }
+
+  /** After a redraw: the active row (by [activeId], else its old place) at the anchor, the others above / below it. */
+  function restack(activeId: string | null): void {
+    if (!views.length) return;
+    let r = activeId === null ? -1 : views.map((v) => v.row.id).indexOf(activeId);
+    if (r < 0) r = Math.min(Math.max(active, 0), views.length - 1);
+    active = r;
+    views.forEach((v, k) => {
+      v.el.classList.toggle("active", k === r);
+      v.el.classList.toggle("above", k < r);
+      v.el.classList.toggle("below", k > r);
+    });
+    if (!(BROWSER_BUILD && isMobile()) && freeY === null) rowsInner.style.transform = `translate3d(0, ${-views[r].top}px, 0)`;
+    hydrateNear(r);
   }
 
   /** Rows near the focused one get their artwork (the others wait: the TV decodes every image it loads). */
@@ -361,6 +457,7 @@ export function homeScreen(app: App): Screen {
   }
 
   function addRow(row: Row): void {
+    if (pendingIds.indexOf(row.id) >= 0) { addPendingRow(row); return; }
     const y = nextTop;
     const index = views.length;
     const land = rowLandscape(row);
@@ -403,16 +500,100 @@ export function homeScreen(app: App): Screen {
     nextTop = y + rowPitch(cardH);
   }
 
+  /**
+   * A row still loading (Android PendingRowFocus + PendingRowSkeleton): skeleton blocks at the
+   * row's place and height, and one invisible focus target, so Up / Down move onto it like any
+   * row; the row fills in place when it lands. Not dimmed below the focused row (as on Android).
+   */
+  function addPendingRow(row: Row): void {
+    const y = nextTop;
+    const land = rowLandscape(row);
+    const cardH = (land ? LAND_H : PORT_H) * scale;
+    const rowEl = skeletonRow("row below row-pending", land, views.length, y);
+    const holder = h("div", { class: "row-holder", "data-row": row.id, style: `left:${EDGE}px;top:${cardTop(cardH).toFixed(1)}px;height:${(cardH - 4).toFixed(1)}px` });
+    rowEl.appendChild(holder);
+    const view: RowView = { row, el: rowEl, track: holder, cards: [holder], widths: [0], top: y, cardH, index: 0, scrollX: 0, hydrated: true, shownH: cardH - 4 };
+    holders.set(holder, view);
+    views.push(view);
+    rowsInner.appendChild(rowEl);
+    // mobile mode: rows scroll natively, focus doesn't follow — the lazy load follows what nears
+    if (BROWSER_BUILD && isMobile()) unobserve.push(whenNear(rowEl, el, () => { nearRow = row.id; poke(); }));
+    nextTop = y + rowPitch(cardH);
+  }
+
+  /** Placeholder rows, one per key (the same object each step: an unchanged step stays unchanged). */
+  const skeletonRows: Record<string, Row> = {};
+  /** [real] rows with skeleton rows for [pending] keys, in [keys]' order. */
+  function withSkeletons(real: Row[], pending: string[], keys: string[]): Row[] {
+    if (!pending.length) return real;
+    const out: Row[] = [];
+    for (const k of keys) {
+      if (pending.indexOf(k) >= 0) out.push(skeletonRows[k] || (skeletonRows[k] = { id: k, title: "", items: [], style: k === K.CONTINUE || k === K.UP_NEXT ? "landscape" : "portrait" }));
+      else { const r = real.filter((x) => x.id === k)[0]; if (r) out.push(r); }
+    }
+    for (const r of real) if (keys.indexOf(r.id) < 0) out.push(r);
+    return out;
+  }
+
+  type FocusRef = "nav" | { row: string; key?: string; i: number; at: number } | null;
+  /** What has focus now (restored by key after a redraw). */
+  function focusRef(): FocusRef {
+    const f = focus.element;
+    if (f && nav.pills.has(f)) return "nav";
+    const hit = f ? items.get(f) : undefined;
+    if (hit) return { row: hit.view.row.id, key: hit.item.key, i: hit.i, at: views.indexOf(hit.view) };
+    const hv = f ? holders.get(f) : undefined;
+    return hv ? { row: hv.row.id, i: 0, at: views.indexOf(hv) } : null;
+  }
+  /** Focus back where [ref] was after [render]: the same card, else the row's place; nothing focused → the first row. */
+  function refocus(ref: FocusRef): void {
+    if (ref === "nav") return; // the user is in the top nav: rows arriving don't take focus
+    first = true;
+    let target: HTMLElement | null = null;
+    if (ref) {
+      const v = views.filter((x) => x.row.id === ref.row)[0];
+      if (v) {
+        if (ref.key) items.forEach((hit, c) => { if (!target && hit.view === v && hit.item.key === ref.key) target = c; });
+        if (!target) target = v.cards[Math.min(ref.i, v.cards.length - 1)] ?? null;
+      } else if (views.length) {
+        // the focused row turned out empty: the row now in its place
+        const w = views[Math.min(ref.at, views.length - 1)];
+        target = w.cards[Math.min(w.index, w.cards.length - 1)] ?? null;
+      }
+    }
+    if (!target && views.length) target = views[0].cards[0];
+    // (still on the same card, kept by [patch]: nothing moves — a wheel-scrolled view stays put)
+    if (target && target === focus.element && target.classList.contains("focused")) { first = false; return; }
+    if (target) focus.set(target);
+    else { showDetails(null, [0, 0]); focus.first("nav"); }
+    first = false;
+  }
+
+  /** A step of the load: the rows so far (skeletons for [pending] ones) redrawn when they changed. */
+  function showStep(step: Row[], pending: string[], keys: string[], s: ReturnType<typeof app.store.settings>): void {
+    const shown = withSkeletons(visibleRows(applyHomeRows(onlineRows(step), s)), pending, keys);
+    if (sameHome(shown, rows) && pending.join("\n") === pendingIds.join("\n") && lookKey() === shownLook) return;
+    rows = shown;
+    pendingIds = pending;
+    patch();
+  }
+
   /** A refresh asked for while a load runs (back from the player mid-load): one more after it. */
   let reload: boolean | null = null;
   async function load(keepFocus: boolean): Promise<void> {
-    if (loading) { reload = !!reload || keepFocus; return; }
-    await loadOnce(keepFocus);
-    while (reload !== null && alive) { const k = reload; reload = null; await loadOnce(k); }
+    if (loading && !settled) { reload = !!reload || keepFocus; return; }
+    // a load that only waits for input to rest (the rows on screen are in): start over now
+    if (loading) { loadSeq++; poke(); }
+    // (focus stays where it is through a load: on the same card / row, or in the top nav)
+    if (await loadOnce()) return; // (superseded: the newer load goes on)
+    while (reload !== null && alive) { reload = null; if (await loadOnce()) return; }
   }
 
-  async function loadOnce(keepFocus: boolean): Promise<void> {
+  /** One load; true = a newer load superseded it (it stopped, leaving the screen to that one). */
+  async function loadOnce(): Promise<boolean> {
+    const seq = ++loadSeq;
     loading = true;
+    settled = false;
     const settings = app.store.settings();
     const override = app.demo ? demoRowsParam() : null;
     const s = override ? { ...settings, homeRows: override } : settings;
@@ -430,29 +611,39 @@ export function homeScreen(app: App): Screen {
       for (const c of app.store.servers()) tokens[configKey(c)] = c.token;
       const cached = readHomeCache(tag, undefined, tokens);
       const shown = cached ? visibleRows(applyHomeRows(onlineRows(cached), s)) : [];
-      if (shown.length) { rows = shown; render(); first = true; focus.set(views[0].cards[0]); first = false; }
+      if (shown.length && cached) { rawRows = cached; rows = shown; render(); first = true; focus.set(views[0].cards[0]); first = false; }
     }
-    // first load: rows appear as they land; a refresh (back from the player) keeps the rows on
-    // screen until the new ones are all in
-    const progressive = rows.length === 0;
     if (!rows.length) { showDetails(null, [0, 0]); showSkeleton(); }
+    // the load follows focus (homeLoadWindow.ts): the rows on screen + 2 first, the rest on idle
+    const gate: LoadGate = {
+      focus: () => (BROWSER_BUILD && isMobile() && nearRow) || (views[active] ? views[active].row.id : null),
+      visible: () => TV_VISIBLE,
+      idle: () => Date.now() - lastInput() >= IDLE_MS,
+      changed: () => new Promise<void>((resolve) => {
+        const done = (): void => { clearTimeout(t); if (wakeLoad === done) wakeLoad = null; resolve(); };
+        const t = setTimeout(done, Math.max(0, lastInput() + IDLE_MS - Date.now()) + 20);
+        wakeLoad = done;
+      }),
+      cancelled: () => !alive || seq !== loadSeq,
+    };
+    // the rows on screen stay until each one's refresh lands; skeleton rows stay skeletons
+    const previous = rawRows.filter((r) => pendingIds.indexOf(r.id) < 0);
     let next: Row[] = [];
     try {
       if (app.demo) await demoReady();
-      next = await loadHome(sources, keys, loadOptions(s), (step, done) => {
-        if (!progressive || done || !alive) return;
-        const shown = visibleRows(applyHomeRows(onlineRows(step), s));
-        // only a grown list is appended; anything else waits for the full render at the end
-        if (shown.length <= rows.length || rows.some((r, i) => r !== shown[i])) return;
-        const had = rows.length;
-        rows = shown;
-        if (!had) { render(); first = true; focus.set(views[0].cards[0]); first = false; }
-        else appendRows(had);
+      next = await loadHome(sources, keys, { ...loadOptions(s), gate, previous, unknown: pendingIds.slice() }, (step, done, info) => {
+        if (!alive || seq !== loadSeq) return;
+        rawRows = step;
+        if (info && info.settled) settled = true;
+        // (the card menu stays over the rows as they are; the last step redraws below)
+        if (!done && !menu) showStep(step, info ? info.pending : [], keys, s);
       });
     } catch { next = []; }
+    if (!alive || seq !== loadSeq) return true;
     loading = false;
+    settled = false;
     lastLoadAt = Date.now();
-    if (!alive) return;
+    rawRows = next;
     // offline when this load began, not listed by it, back now (the probe, meanwhile): once more
     const listed = tracked.listed();
     if (offAtStart.some((k) => !isServerOffline(k) && listed.indexOf(k) < 0)) reload = true;
@@ -464,29 +655,21 @@ export function homeScreen(app: App): Screen {
     // the next visit starts from these rows (not after every server failed: the old ones stay)
     if (!offline && !app.demo) writeHomeCache(tag, next, app.store.servers().map((c) => c.token));
     const final = visibleRows(applyHomeRows(onlineRows(next), s));
-    if (!final.length && !rows.length) { hideSkeleton(); shownKey = "\u0000"; showDetails(null, [0, 0]); } // the empty hint, now that loading is over
-    // (servers found offline: their titles leave the rows on screen too)
-    if (offline && rows.length && !offlineKinds().length) return;
-    if (progressive && sameRows(final, rows)) return;
-    // a refresh (back from Movies / Details / the player) that found nothing new leaves the rows
-    // on screen as they are: no rebuild, so no artwork flashing back in
-    if (!progressive && sameHome(final, rows) && lookKey() === shownLook) return; // (a Display setting changed: rebuild)
-    const cur = focus.element ? items.get(focus.element) : undefined;
-    const before = cur ? { key: cur.item.key, row: cur.view.row.id } : undefined;
-    keepFocus = keepFocus || (progressive && !!before);
-    rows = final;
-    render();
-    first = true;
-    let target: HTMLElement | null = null;
-    if (keepFocus && before) items.forEach((v, c) => { if (!target && v.item.key === before.key && v.view.row.id === before.row) target = c; });
-    if (!target && keepFocus && before) {
-      const v = views.filter((x) => x.row.id === before.row)[0];
-      if (v) target = v.cards[Math.min(v.index, v.cards.length - 1)] ?? null;
+    const hadSkeletons = pendingIds.length > 0;
+    pendingIds = [];
+    if (!final.length && !rows.some((r) => r.items.length > 0)) {
+      // the empty hint, now that loading is over
+      hideSkeleton(); rows = []; render(); shownKey = "\u0000"; showDetails(null, [0, 0]); focus.first("nav");
+      return false;
     }
-    if (!target && views.length) target = views[0].cards[0];
-    if (target) focus.set(target);
-    else { showDetails(null, [0, 0]); focus.first("nav"); }
-    first = false;
+    // (servers found offline: their titles leave the rows on screen too)
+    if (offline && rows.length && !offlineKinds().length && !hadSkeletons) return false;
+    // a refresh that found nothing new leaves the rows on screen as they are: no rebuild, so no
+    // artwork flashing back in (a Display setting changed: rebuild)
+    if (!hadSkeletons && sameHome(final, rows) && lookKey() === shownLook) return false;
+    rows = final;
+    patch();
+    return false;
   }
 
   /** The title with every copy Home knows of (any row), this card's copy first: Details' version picker. */
@@ -577,6 +760,7 @@ export function homeScreen(app: App): Screen {
       return true;
     },
     wheel(dx: number, dy: number, target: Element | null) {
+      noteInput();
       if (menu || (BROWSER_BUILD && isMobile())) return false; // nothing scrolls under the menu; mobile scrolls natively
       if (horizontal(dx, dy)) {
         const rowEl = target ? target.closest(".row") : null;
@@ -586,9 +770,12 @@ export function homeScreen(app: App): Screen {
       return true;
     },
     action(a: Action, repeat: boolean) {
+      noteInput(); // (the lazy load waits for input to rest; key events note it too)
       if (menu) return menu.action(a, repeat);
       const f = focus.element;
       const onNav = !!f && nav.pills.has(f);
+      // a row still loading: its ends are walls too (nothing to move along yet)
+      if ((a === "left" || a === "right") && f && holders.has(f)) return true;
       if (a === "down" && onNav) {
         const v = views[active];
         if (v) focus.set(v.cards[Math.min(v.index, v.cards.length - 1)]);
@@ -638,6 +825,7 @@ export function homeScreen(app: App): Screen {
     },
     destroy() {
       alive = false;
+      poke(); // a lazy load waiting for input to rest stops now
       if (BROWSER_BUILD) unobserve.forEach((u) => u());
       unwatchOffline();
       holdOk.cancel();

@@ -18,8 +18,9 @@ import com.ribin.lumenplay.core.util.CoreLog
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 
 /**
- * Application: gives Coil the shared :core OkHttp client, so image loads share the
- * connection pool and go through the same cleartext guard as the API calls. Image requests
+ * Application: gives Coil :core's image client (Http.images), so image loads share the
+ * connection pool and go through the same cleartext guard as the API calls, but queue on
+ * their own dispatcher (posters never hold up a Home row's call). Image requests
  * must carry server tokens as headers (see core ArtworkUrls → ImageRequest.headers).
  */
 class LumenPlayApp : Application(), ImageLoaderFactory {
@@ -62,7 +63,7 @@ class LumenPlayApp : Application(), ImageLoaderFactory {
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
-        .okHttpClient { Http.client }
+        .okHttpClient { Http.images }
         .fetcherDispatcher(Dispatchers.IO.limitedParallelism(FETCH_PARALLELISM))
         .decoderDispatcher(Dispatchers.IO.limitedParallelism(1))
         .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.20).build() }

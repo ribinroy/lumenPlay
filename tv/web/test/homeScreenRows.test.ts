@@ -4,6 +4,7 @@ import type { MediaItem } from "../src/model";
 import { card, homeScreen, hydrateArt } from "../src/screens/home";
 import { settingsScreen } from "../src/screens/settings";
 import { holdOk } from "../src/ui/hold";
+import { noteInput } from "../src/idle";
 
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 
@@ -28,12 +29,14 @@ describe("Home rows on screen (demo)", () => {
         { key: "up_next", enabled: false }, { key: "recently_added", enabled: false }, { key: "movies", enabled: false }, { key: "shows", enabled: false },
       ],
     });
+    // (input long at rest: the rows below the screen load too — homeLazyLoad.test.ts has the window)
+    noteInput(0);
     app.reset(homeScreen(app));
     await tick(45); // (Continue Watching waits for the libraries list too: which servers answered names it)
     // the first row is up before the slower ones have landed
     expect(heads(root)[0]).toBe("Continue Watching");
     expect(root.querySelector(".home .pcard.focused")).not.toBeNull();
-    await tick(500);
+    await tick(1200); // (one row at a time: ~600 ms of demo latency in all)
     expect(heads(root)).toEqual(["Continue Watching", "Collections", "Favorites", "Watchlist", "Series", "Comedy"]);
     // down to Collections, OK → the collection screen with its titles
     app.dispatch("down", false);

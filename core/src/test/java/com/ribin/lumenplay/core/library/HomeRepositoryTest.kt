@@ -29,7 +29,7 @@ import org.junit.Test
 import java.util.Collections
 
 /** Scriptable in-memory source; records which calls were made. */
-private class FakeSource(
+internal class FakeSource(
     override val server: Server,
     val libs: List<Library> = emptyList(),
     val cw: List<MediaItem> = emptyList(),

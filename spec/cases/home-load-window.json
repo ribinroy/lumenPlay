@@ -1,0 +1,61 @@
+{
+  "topic": "home-load-window",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/library/HomeLoadWindow.kt (next, done)",
+  "about": "Home loads as you go. Next row to load: (1) Continue Watching / Up Next first; (2) the window: from the focused row down until visible + ahead rows WITH titles are in (empty rows are hidden, so they don't count; stale rows shown from the cache count, and are refreshed when the window reaches them); (3) the rest, top to bottom, only once input has rested idleMs (null until then). Row states: unknown (not loaded, nothing shown), stale (shown from the cache / last load), empty (loaded, no titles), filled (loaded, titles). A focus key that isn't a row (the top nav) counts as the top.",
+  "constants": {"ahead": 2, "idleMs": 5000, "tvVisible": 3},
+  "next": [
+    {"name": "first load: Continue Watching first", "keys": ["continue_watching", "up_next", "recently_added", "movies", "shows", "lib:1"], "state": {}, "focus": null, "visible": 3, "idle": false, "expect": "continue_watching"},
+    {"name": "Up Next before anything else, wherever it is", "keys": ["continue_watching", "recently_added", "movies", "up_next"], "state": {"continue_watching": "filled"}, "focus": null, "visible": 3, "idle": false, "expect": "up_next"},
+    {"name": "then the window, from the top", "keys": ["continue_watching", "up_next", "recently_added", "movies", "shows", "lib:1"], "state": {"continue_watching": "filled", "up_next": "filled"}, "focus": null, "visible": 3, "idle": false, "expect": "recently_added"},
+    {"name": "window full (visible + 2 rows with titles): nothing until idle", "keys": ["continue_watching", "up_next", "recently_added", "movies", "shows", "lib:1"], "state": {"continue_watching": "filled", "up_next": "filled", "recently_added": "filled", "movies": "filled", "shows": "filled"}, "focus": null, "visible": 3, "idle": false, "expect": null},
+    {"name": "idle: the rest, top to bottom", "keys": ["continue_watching", "up_next", "recently_added", "movies", "shows", "lib:1", "lib:2"], "state": {"continue_watching": "filled", "up_next": "filled", "recently_added": "filled", "movies": "filled", "shows": "filled"}, "focus": null, "visible": 3, "idle": true, "expect": "lib:1"},
+    {"name": "empty rows don't count toward the window", "keys": ["continue_watching", "up_next", "recently_added", "movies", "shows", "lib:1"], "state": {"continue_watching": "filled", "up_next": "empty", "recently_added": "filled", "movies": "filled", "shows": "filled"}, "focus": null, "visible": 3, "idle": false, "expect": "lib:1"},
+    {"name": "focus moved down: the window follows it", "keys": ["continue_watching", "up_next", "recently_added", "movies", "shows", "lib:1", "lib:2"], "state": {"continue_watching": "filled", "up_next": "filled", "recently_added": "filled", "movies": "filled", "shows": "filled"}, "focus": "movies", "visible": 3, "idle": false, "expect": "lib:1"},
+    {"name": "focus on a skeleton row: that row next", "keys": ["continue_watching", "up_next", "recently_added", "movies", "shows", "lib:1", "lib:2"], "state": {"continue_watching": "filled", "up_next": "filled", "recently_added": "filled", "movies": "filled", "shows": "filled"}, "focus": "lib:2", "visible": 3, "idle": false, "expect": "lib:2"},
+    {"name": "rows above the focus wait for idle", "keys": ["continue_watching", "up_next", "recently_added", "movies", "shows", "lib:1"], "state": {"continue_watching": "filled", "up_next": "filled", "recently_added": "unknown", "movies": "filled", "shows": "filled", "lib:1": "filled"}, "focus": "movies", "visible": 3, "idle": false, "expect": null},
+    {"name": "cached rows: Continue Watching refreshes first", "keys": ["continue_watching", "up_next", "recently_added"], "state": {"continue_watching": "stale", "up_next": "stale", "recently_added": "stale"}, "focus": null, "visible": 3, "idle": false, "expect": "continue_watching"},
+    {"name": "cached rows refresh in window order", "keys": ["continue_watching", "up_next", "recently_added", "movies"], "state": {"continue_watching": "filled", "up_next": "filled", "recently_added": "stale", "movies": "stale"}, "focus": null, "visible": 3, "idle": false, "expect": "recently_added"},
+    {"name": "cached rows below the window wait for idle", "keys": ["continue_watching", "up_next", "recently_added", "movies", "shows", "lib:1"], "state": {"continue_watching": "filled", "up_next": "filled", "recently_added": "filled", "movies": "filled", "shows": "filled", "lib:1": "stale"}, "focus": null, "visible": 3, "idle": false, "expect": null},
+    {"name": "a bigger screen (phone list) loads more", "keys": ["continue_watching", "up_next", "recently_added", "movies", "shows", "lib:1"], "state": {"continue_watching": "filled", "up_next": "filled", "recently_added": "filled", "movies": "filled", "shows": "filled"}, "focus": null, "visible": 4, "idle": false, "expect": "lib:1"},
+    {"name": "a focus key that isn't a row: the top", "keys": ["recently_added", "movies"], "state": {}, "focus": "nav", "visible": 3, "idle": false, "expect": "recently_added"},
+    {"name": "everything loaded", "keys": ["continue_watching", "recently_added"], "state": {"continue_watching": "filled", "recently_added": "empty"}, "focus": null, "visible": 3, "idle": true, "expect": null},
+    {"name": "no rows", "keys": [], "state": {}, "focus": null, "visible": 3, "idle": true, "expect": null}
+  ],
+  "done": [
+    {"name": "every row loaded (empty ones too)", "keys": ["continue_watching", "recently_added"], "state": {"continue_watching": "filled", "recently_added": "empty"}, "expect": true},
+    {"name": "a cached row not refreshed yet", "keys": ["continue_watching", "recently_added"], "state": {"continue_watching": "filled", "recently_added": "stale"}, "expect": false},
+    {"name": "a row not loaded", "keys": ["continue_watching", "recently_added"], "state": {"continue_watching": "filled"}, "expect": false},
+    {"name": "no rows", "keys": [], "state": {}, "expect": true}
+  ],
+  "scenariosAbout": "A load replayed: rows start stale when cached, else unknown; each step sets focus + idle, then loads next() until it says null (a row in `empty` loads empty, any other filled). expect = the rows loaded in that step, in order.",
+  "scenarios": [
+    {
+      "name": "first load, two rows turn out empty",
+      "keys": ["continue_watching", "up_next", "recently_added", "movies", "shows", "lib:1", "lib:2", "lib:3", "lib:4", "lib:5"],
+      "cached": [], "empty": ["up_next", "shows"], "visible": 3,
+      "steps": [
+        {"focus": null, "idle": false, "expect": ["continue_watching", "up_next", "recently_added", "movies", "shows", "lib:1", "lib:2"]},
+        {"focus": "movies", "idle": false, "expect": ["lib:3", "lib:4"]},
+        {"focus": "movies", "idle": true, "expect": ["lib:5"]}
+      ]
+    },
+    {
+      "name": "cached Home: the window refreshes, the rest on idle",
+      "keys": ["continue_watching", "up_next", "recently_added", "movies", "shows", "lib:1", "lib:2"],
+      "cached": ["continue_watching", "up_next", "recently_added", "movies", "shows", "lib:1", "lib:2"], "empty": [], "visible": 3,
+      "steps": [
+        {"focus": null, "idle": false, "expect": ["continue_watching", "up_next", "recently_added", "movies", "shows"]},
+        {"focus": null, "idle": true, "expect": ["lib:1", "lib:2"]}
+      ]
+    },
+    {
+      "name": "a jump down while loading: the window there first, the rows skipped on idle",
+      "keys": ["continue_watching", "up_next", "recently_added", "movies", "shows", "lib:1", "lib:2", "lib:3", "lib:4", "lib:5", "lib:6"],
+      "cached": [], "empty": [], "visible": 3,
+      "steps": [
+        {"focus": "lib:3", "idle": false, "expect": ["continue_watching", "up_next", "lib:3", "lib:4", "lib:5", "lib:6"]},
+        {"focus": "lib:3", "idle": true, "expect": ["recently_added", "movies", "shows", "lib:1", "lib:2"]}
+      ]
+    }
+  ]
+}
