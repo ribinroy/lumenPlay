@@ -62,6 +62,10 @@ const PANEL_H = 196;
 const HINT_H = 48;
 const SHELF_H = 212;
 const FOOT = 24;
+/** Desktop: playing this long without input, the header and controls fade and the video fills the width. */
+export const FULL_AFTER_MS = 3500;
+/** In that full view a band this tall stays ours under the video: the pointer there brings the controls back. */
+const WAKE_BAND = 40;
 // mobile mode (real px)
 const M_GAP = 12;
 const M_PANEL_H = 150;
@@ -94,6 +98,9 @@ export function youtubeTrailerScreen(app: App, title: MediaItem, trailers: YouTu
   let index = 0;
   let first = 0;
   let open = false;
+  /** Desktop: the controls are hidden and the video fills the canvas (never over our UI: they're gone). */
+  let full = false;
+  let fullTimer: ReturnType<typeof setTimeout> | null = null;
   let slot: Slot = "play";
   let inShelf = false;
   let idle: ReturnType<typeof setTimeout> | null = null;
@@ -192,6 +199,7 @@ export function youtubeTrailerScreen(app: App, title: MediaItem, trailers: YouTu
       return;
     }
     const W = stageW(), H = stageH();
+    if (full) { place(video, 0, 0, W, H - WAKE_BAND); return; }
     const r = el.getBoundingClientRect();
     const scale = r.width > 0 ? r.width / W : 1;
     const minStage = Math.ceil(MIN_PX / scale);
@@ -218,6 +226,22 @@ export function youtubeTrailerScreen(app: App, title: MediaItem, trailers: YouTu
     e.style.height = `${Math.round(ht)}px`;
   }
   const onResize = () => layout();
+
+  // ── desktop: controls fade while playing, the video takes the whole width ──
+  function setFull(on: boolean): void {
+    if (on === full) return;
+    full = on;
+    el.classList.toggle("yt-full", on);
+    document.documentElement.classList.toggle("yt-full", on); // the page's "‹ Back" pill hides too
+    layout();
+  }
+  /** Input / a pause: the controls come back; while playing they fade again after [FULL_AFTER_MS]. */
+  function wake(): void {
+    if (fullTimer) { clearTimeout(fullTimer); fullTimer = null; }
+    setFull(false);
+    if (gone || isMobile() || open || !isPlaying()) return;
+    fullTimer = setTimeout(() => { fullTimer = null; if (!gone && !open && isPlaying() && !isMobile()) setFull(true); }, FULL_AFTER_MS);
+  }
 
   // ── the player ──
   function start(): void {
@@ -249,6 +273,7 @@ export function youtubeTrailerScreen(app: App, title: MediaItem, trailers: YouTu
             state = e.data;
             if (state === YT_STATE.PLAYING) setFailed(null);
             if (state === YT_STATE.ENDED && playing + 1 < list.length) show(playing + 1);
+            wake(); // playing: fade the controls later; paused / ended (e.g. a click on the video): show them
             paint();
           },
           onError: (e) => { if (!gone) { setFailed(e.data); paint(); } },
@@ -375,6 +400,7 @@ export function youtubeTrailerScreen(app: App, title: MediaItem, trailers: YouTu
     layout();
     if (refocus) slot = "play";
     paintFocus();
+    wake(); // playing again without the shelf: the controls fade later
   }
   function setIndex(i: number): void {
     const n = Math.max(0, Math.min(list.length - 1, i));
@@ -411,6 +437,10 @@ export function youtubeTrailerScreen(app: App, title: MediaItem, trailers: YouTu
     tabName: name,
     enter() { layout(); paint(); },
     action(a: Action) {
+      // the controls hidden: the first key (but Back) only brings them back
+      const wasFull = full;
+      wake();
+      if (wasFull && a !== "back" && a !== "playpause" && a !== "mute") return true;
       // the browser player's shortcuts (platform.ts playerKeyAction): anywhere
       switch (a) {
         case "playpause": playPause(); return true;
@@ -459,12 +489,15 @@ export function youtubeTrailerScreen(app: App, title: MediaItem, trailers: YouTu
       return true;
     },
     pointerMove(t: Element | null) {
+      wake();
       if (!t) return;
       const card = t.closest("[data-yc-card]");
       if (card && open) { setIndex(Number(card.getAttribute("data-yc-card"))); return; }
       if (open && t.closest(".ytshelf")) arm();
     },
     pointerClick(t: Element, at?: PointerAt) {
+      if (full) { wake(); return true; }
+      wake();
       const card = t.closest("[data-yc-card]");
       if (card) { const i = Number(card.getAttribute("data-yc-card")); index = i; choose(i); return true; }
       const c = t.closest("[data-yc]");
@@ -488,6 +521,8 @@ export function youtubeTrailerScreen(app: App, title: MediaItem, trailers: YouTu
       gone = true;
       clearInterval(poll);
       if (idle) clearTimeout(idle);
+      if (fullTimer) clearTimeout(fullTimer);
+      document.documentElement.classList.remove("yt-full");
       window.removeEventListener("resize", onResize);
       if (player) { try { player.destroy(); } catch { /* already gone */ } player = null; }
     },

@@ -111,3 +111,11 @@ html.m:not(.m-kbd) .yt-cell .pcard.focused { transform: none; }
 html.m:not(.m-kbd) .yt-cell .pcard.focused::after { opacity: 0; }
 .yt-fail .pe-title { padding: 0; }
 .yt-fail .pe-text { padding: 0; margin: 0; }
+
+/* Desktop, playing without input (youtubeTrailer.ts setFull): the header, controls and hint fade
+   and the video box takes the canvas' width — nothing of ours over the player, they're gone.
+   A key, the pointer in the band under the video, or a pause brings them back. */
+.yt-head { transition: opacity .3s var(--ease-out); }
+.yt-panel, .yt-hint { transition: left .25s var(--ease-out), top .25s var(--ease-out), width .25s var(--ease-out), height .25s var(--ease-out), opacity .3s var(--ease-out); }
+.yt-screen.yt-full .yt-head, .yt-screen.yt-full .yt-panel, .yt-screen.yt-full .yt-hint { opacity: 0; pointer-events: none; }
+html.yt-full .m-back { display: none !important; }
