@@ -107,7 +107,8 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     img.onload = () => {
       if (!alive) return;
       // the entry settles in 230 ms; a version switch cross-fades in 380 ms (Android Backdrop)
-      const layer = h("div", { class: backdrop.children.length ? "det-bd sw" : "det-bd", style: `background-image:url("${src}")` });
+      const layer = h("div", { class: backdrop.children.length ? "det-bd sw" : "det-bd" });
+      layer.style.backgroundImage = `url("${src}")`; // the property: a URL can't add other declarations
       backdrop.appendChild(layer);
       void layer.offsetWidth;
       layer.classList.add("in");
@@ -507,6 +508,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
 
   async function loadEpisodes(): Promise<void> {
     if (item.type !== "show" && item.type !== "episode" || !inLibrary(item)) return;
+    const ver = selected; // another version picked meanwhile: its own load fills the page
     let eps: MediaItem[] = [];
     try {
       if (app.demo) eps = demoEpisodes(item);
@@ -515,6 +517,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
         if (api) {
           const show = item.type === "show" ? item : { ...item, id: item.seriesId ?? item.id, type: "show" as const };
           const all = await api.episodes(show);
+          if (selected !== ver) return;
           allEps = all;
           // the season the page opens on (core SeasonTabs.initial: an episode's own; a show's first
           // regular season with something left — Specials skipped), and Play's episode in it
@@ -525,7 +528,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
         }
       }
     } catch { eps = []; }
-    if (!alive) return;
+    if (!alive || selected !== ver) return;
     if (app.demo && item.type === "show") playTarget = showPlayTarget(eps);
     if (app.demo) allEps = demoSeasons(item);
     // the seasons as tabs: opened on the season the row starts with (Play's / the episode's own)
@@ -543,9 +546,11 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     if (app.demo || !inLibrary(item)) return;
     const api = app.apis().find((a) => a.kind === item.kind);
     if (!api) return;
+    const ver = selected;
     try {
       const full = await api.item(item.id);
-      if (!full || !alive) return;
+      // another version picked meanwhile: this copy's details must not land on it
+      if (!full || !alive || selected !== ver) return;
       // keep what the row knew (resume point, versions); add people, media, overview
       item = { ...item, people: full.people ?? item.people, media: full.media ?? item.media, overview: item.overview ?? full.overview, genres: item.genres ?? full.genres };
       if (BROWSER_BUILD) item.youtubeTrailers = full.youtubeTrailers ?? item.youtubeTrailers;
