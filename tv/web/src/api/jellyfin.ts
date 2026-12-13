@@ -26,12 +26,41 @@ export const TICKS_PER_MS = 10_000;
 
 export interface Identity { product: string; version: string; deviceName: string; deviceId: string }
 
-/** `X-Emby-Authorization: MediaBrowser Client="…", Device="…", DeviceId="…", Version="…"[, Token="…"]`. */
+/** `MediaBrowser Client="…", Device="…", DeviceId="…", Version="…"[, Token="…"]` (see [authHeaders]). */
 export function authorization(id: Identity, token?: string): string {
   const clean = (v: string) => v.replace(/"/g, "").replace(/,/g, " ").replace(/\n/g, " ").trim();
   const parts = [`Client="${clean(id.product)}"`, `Device="${clean(id.deviceName)}"`, `DeviceId="${clean(id.deviceId)}"`, `Version="${clean(id.version)}"`];
   if (token) parts.push(`Token="${clean(token)}"`);
   return "MediaBrowser " + parts.join(", ");
+}
+
+/**
+ * The auth headers for a [kind] server (Android core jellyfinAuthHeaders). Jellyfin with "Enable
+ * legacy authorization" OFF (the default since 10.9) reads the token ONLY from the standard
+ * `Authorization: MediaBrowser …, Token="…"` header (or the `ApiKey` query parameter); without it
+ * every request is anonymous (401). `X-Emby-Authorization` + `X-Emby-Token` still ride along for
+ * servers with legacy authorization on. Emby keeps its own headers (no `Authorization`). Pure.
+ */
+export function authHeaders(kind: "jellyfin" | "emby", id: Identity, token?: string): Record<string, string> {
+  const auth = authorization(id, token);
+  const h: Record<string, string> = {};
+  if (kind === "jellyfin") h.Authorization = auth;
+  h["X-Emby-Authorization"] = auth;
+  if (token) h["X-Emby-Token"] = token;
+  return h;
+}
+
+/**
+ * The query parameter a token rides in where no header can be sent (video / audio / image URLs):
+ * Jellyfin `ApiKey` (`api_key` is legacy-only there), Emby `api_key`. Pure.
+ */
+export function tokenParam(kind: "jellyfin" | "emby"): "ApiKey" | "api_key" {
+  return kind === "jellyfin" ? "ApiKey" : "api_key";
+}
+
+/** [url] + `?`/`&` + the [kind] server's token parameter. Pure. */
+export function withToken(url: string, kind: "jellyfin" | "emby", token: string): string {
+  return `${url}${url.indexOf("?") >= 0 ? "&" : "?"}${tokenParam(kind)}=${encodeURIComponent(token)}`;
 }
 
 export interface PublicInfo {
@@ -87,7 +116,7 @@ export interface QuickConnect { secret: string; code: string }
 const SIGN_IN_TIMEOUT_MS = 15_000;
 
 export async function quickConnectInitiate(baseUrl: string, id: Identity): Promise<QuickConnect> {
-  const headers = { "X-Emby-Authorization": authorization(id) };
+  const headers = authHeaders("jellyfin", id);
   let res = await jsonStatus<Record<string, unknown>>(`${baseUrl}/QuickConnect/Initiate`, { method: "POST", headers, timeoutMs: SIGN_IN_TIMEOUT_MS });
   if (res.status === 404 || res.status === 405) res = await jsonStatus<Record<string, unknown>>(`${baseUrl}/QuickConnect/Initiate`, { headers, timeoutMs: SIGN_IN_TIMEOUT_MS }); // older servers: GET
   if (res.status === 401) throw new Error("Quick Connect is turned off on this server (Dashboard → Quick Connect).");
@@ -100,7 +129,7 @@ export async function quickConnectInitiate(baseUrl: string, id: Identity): Promi
 /** true once the user approved the code on another device. */
 export async function quickConnectApproved(baseUrl: string, id: Identity, secret: string): Promise<boolean> {
   const o = await json<Record<string, unknown>>(`${baseUrl}/QuickConnect/Connect${qs({ secret })}`, {
-    headers: { "X-Emby-Authorization": authorization(id) },
+    headers: authHeaders("jellyfin", id),
     secret: true, // the secret (query string) buys a token: https or the home network only, no redirect
   });
   return o.Authenticated === true;
@@ -118,18 +147,18 @@ function signInFrom(o: Record<string, unknown>): SignIn {
 export async function authenticateWithQuickConnect(baseUrl: string, id: Identity, secret: string): Promise<SignIn> {
   const o = await json<Record<string, unknown>>(`${baseUrl}/Users/AuthenticateWithQuickConnect`, {
     method: "POST",
-    headers: { "X-Emby-Authorization": authorization(id), "Content-Type": "application/json" },
+    headers: { ...authHeaders("jellyfin", id), "Content-Type": "application/json" },
     body: JSON.stringify({ Secret: secret }),
     secret: true, // the secret buys a token: never re-posted to where a redirect points
   });
   return signInFrom(o);
 }
 
-/** Emby (no Quick Connect): user name + password, used once and never stored. */
-export async function authenticateByName(baseUrl: string, id: Identity, user: string, password: string): Promise<SignIn> {
+/** User name + password ([kind]'s server: Emby, or Jellyfin's password sign-in), used once and never stored. */
+export async function authenticateByName(kind: "jellyfin" | "emby", baseUrl: string, id: Identity, user: string, password: string): Promise<SignIn> {
   const res = await jsonStatus<Record<string, unknown>>(`${baseUrl}/Users/AuthenticateByName`, {
     method: "POST",
-    headers: { "X-Emby-Authorization": authorization(id), "Content-Type": "application/json", Accept: "application/json" },
+    headers: { ...authHeaders(kind, id), "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({ Username: user, Pw: password }),
     secret: true, // a 307 / 308 would re-post the password to the redirect's host
     timeoutMs: SIGN_IN_TIMEOUT_MS,
@@ -147,7 +176,7 @@ export class JellyfinApi implements MediaServerApi {
   constructor(readonly cfg: JellyfinLikeConfig, private id: Identity) { this.kind = cfg.kind; }
 
   private headers(extra: Record<string, string> = {}): Record<string, string> {
-    return { "X-Emby-Authorization": authorization(this.id, this.cfg.token), "X-Emby-Token": this.cfg.token, ...extra };
+    return { ...authHeaders(this.cfg.kind, this.id, this.cfg.token), ...extra };
   }
 
   private get<T>(path: string, params: Record<string, string | number | boolean | undefined> = {}, timeoutMs?: number): Promise<T> {
@@ -366,11 +395,11 @@ export class JellyfinApi implements MediaServerApi {
   }
 
   /** Where previews come from (token in the query: tile sheets are plain images). */
-  thumbSource(): ThumbSource { return { baseUrl: this.cfg.baseUrl, tokenParam: "api_key", token: this.cfg.token }; }
+  thumbSource(): ThumbSource { return { baseUrl: this.cfg.baseUrl, tokenParam: tokenParam(this.cfg.kind), token: this.cfg.token }; }
 
   /** Direct play: the original file (the TV decodes HEVC / HDR / E-AC3 natively). */
   directUrl(item: MediaItem): string {
-    return `${this.cfg.baseUrl}/Videos/${encodeURIComponent(item.id)}/stream${qs({ static: true, MediaSourceId: item.mediaSourceId ?? item.id, api_key: this.cfg.token })}`;
+    return `${this.cfg.baseUrl}/Videos/${encodeURIComponent(item.id)}/stream${qs({ static: true, MediaSourceId: item.mediaSourceId ?? item.id, [tokenParam(this.cfg.kind)]: this.cfg.token })}`;
   }
 
   /**
@@ -384,8 +413,8 @@ export class JellyfinApi implements MediaServerApi {
     return `${this.cfg.baseUrl}/Videos/${encodeURIComponent(item.id)}/${source}/Subtitles/${sub.id}/0/Stream.vtt`;
   }
 
-  /** The headers [subtitleUrl]'s fetch sends: the token as X-Emby-Token. */
-  subtitleHeaders(): Record<string, string> { return { "X-Emby-Token": this.cfg.token }; }
+  /** The headers [subtitleUrl]'s fetch sends: the token in headers ([authHeaders]). */
+  subtitleHeaders(): Record<string, string> { return authHeaders(this.cfg.kind, this.id, this.cfg.token); }
 
   /** Fallback when the TV can't open the file (container / codec): the server's HLS transcode. */
   hlsUrl(item: MediaItem, playSessionId: string, opts: StreamOptions = {}): string {
@@ -405,7 +434,7 @@ export class JellyfinApi implements MediaServerApi {
       SegmentContainer: "ts",
       MinSegments: 1,
       BreakOnNonKeyFrames: true,
-      api_key: this.cfg.token,
+      [tokenParam(this.cfg.kind)]: this.cfg.token,
     })}`;
   }
 

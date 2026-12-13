@@ -43,7 +43,7 @@ class EmbyAuth(private val identity: ClientIdentity, private val http: OkHttpCli
         val url = baseUrl.apiUrl("Users/AuthenticateByName")
         val body = buildJsonObject { put("Username", user); put("Pw", password) }.toString()
         val req = Request.Builder().url(url)
-            .jellyfinHeaders(identity, token = null)
+            .jellyfinHeaders(identity, token = null, ServerKind.EMBY)
             .post(body.toRequestBody("application/json".toMediaType()))
             .build()
         val r = http.exchange(req)

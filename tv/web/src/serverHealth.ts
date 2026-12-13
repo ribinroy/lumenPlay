@@ -4,7 +4,7 @@
  * user's views). Counting is pure (unit-tested).
  */
 import type { Identity } from "./api/jellyfin";
-import { authorization } from "./api/jellyfin";
+import { authHeaders } from "./api/jellyfin";
 import { plexHeaders } from "./api/plex";
 import { json } from "./http";
 import { CHECK_TIMEOUT_MS, failed, reachable } from "./serverOffline";
@@ -34,7 +34,7 @@ export async function checkServer(cfg: ServerConfig, id: Identity, timeoutMs: nu
       reachable(configKey(cfg));
       return { checking: false, reachable: true, libraries: countPlexLibraries(o) };
     }
-    const o = await json(`${cfg.baseUrl}/Users/${cfg.userId}/Views`, { headers: { "X-Emby-Authorization": authorization(id, cfg.token), "X-Emby-Token": cfg.token }, timeoutMs });
+    const o = await json(`${cfg.baseUrl}/Users/${cfg.userId}/Views`, { headers: authHeaders(cfg.kind, id, cfg.token), timeoutMs });
     reachable(configKey(cfg));
     return { checking: false, reachable: true, libraries: countJellyfinLibraries(o) };
   } catch (e) {

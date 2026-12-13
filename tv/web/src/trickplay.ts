@@ -112,7 +112,7 @@ export function embyTrickplay(itemId: string, mediaSourceId: string): TrickplayI
 export interface Frame { url: string; tile?: { col: number; row: number; cols: number; w: number; h: number } }
 
 export interface ThumbSource {
-  /** The media server's base URL, and how its token rides in a query ("X-Plex-Token" / "api_key"). */
+  /** The media server's base URL, and how its token rides in a query ("X-Plex-Token" / Jellyfin "ApiKey" / Emby "api_key"). */
   baseUrl: string; tokenParam: string; token: string;
 }
 

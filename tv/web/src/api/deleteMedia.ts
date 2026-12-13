@@ -13,7 +13,7 @@ import { HttpError, json, qs, request } from "../http";
 import { KIND_LABEL, type MediaItem, type ServerKind } from "../model";
 import { jellyfinDeleteAccess, deleteAccess, plexAllowsDeletion, type DeleteAccess } from "../deletePlan";
 import type { JellyfinLikeConfig, PlexConfig } from "../store";
-import { authorization, type Identity } from "./jellyfin";
+import { authHeaders, type Identity } from "./jellyfin";
 import { plexHeaders } from "./plex";
 
 export interface DeleteService {
@@ -80,7 +80,7 @@ export class JellyfinDeleteService implements DeleteService {
   get server(): string { return `${this.kind}:${this.cfg.serverId}`; }
 
   private headers(): Record<string, string> {
-    return { "X-Emby-Authorization": authorization(this.id, this.cfg.token), "X-Emby-Token": this.cfg.token };
+    return authHeaders(this.kind, this.id, this.cfg.token);
   }
 
   readonly access = cachedAccess(() =>

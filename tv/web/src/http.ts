@@ -85,18 +85,26 @@ export interface Req {
 }
 
 /**
- * The headers carry a sign-in token: `X-Plex-Token`, `X-Emby-Token`, `Authorization`, or an
- * `X-Emby-Authorization` with `Token="…"` (without one it only names the device). Pure.
+ * The headers carry a sign-in token: `X-Plex-Token`, `X-Emby-Token`, any other `Authorization`,
+ * or a Jellyfin / Emby `MediaBrowser …` value (`Authorization` / `X-Emby-Authorization`) with
+ * `Token="…"` (without one it only names the device). Pure.
  */
 export function carriesToken(headers?: Record<string, string>): boolean {
   if (!headers) return false;
   for (const k of Object.keys(headers)) {
     const n = k.toLowerCase();
-    if (!headers[k]) continue;
-    if (n === "x-plex-token" || n === "x-emby-token" || n === "authorization") return true;
-    if (n === "x-emby-authorization" && /(^|[\s,])Token=/i.test(headers[k])) return true;
+    const v = headers[k];
+    if (!v) continue;
+    if (n === "x-plex-token" || n === "x-emby-token") return true;
+    if (n === "authorization" && !isMediaBrowserAuth(v)) return true;
+    if ((n === "x-emby-authorization" || n === "authorization") && /(^|[\s,])Token=/i.test(v)) return true;
   }
   return false;
+}
+
+/** A Jellyfin / Emby `MediaBrowser …` (or `Emby …`) authorization value. Pure. */
+function isMediaBrowserAuth(v: string): boolean {
+  return /^\s*(MediaBrowser|Emby)\s/i.test(v);
 }
 
 /** plex.tv or one of its sub-domains (clients.plex.tv…): Plex's own account API, over https. Pure. */
