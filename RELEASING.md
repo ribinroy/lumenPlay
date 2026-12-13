@@ -25,9 +25,12 @@ the newest build (the README's install link and the Downloader short code point 
 in-app updater prefers the versioned asset; both are identical.
 The keystore is decoded only for the Gradle step and deleted as soon as it exits.
 When the tagged commit contains the TV web app (`tv/web`), a separate job (`webos-ipk`, on a
-fresh runner that never sees the keystore) then runs its tests, builds the LG webOS package
-and attaches `lumenplay-<version>-lg-webos.ipk` to that release
+fresh runner that never sees the keystore, with a read-only token) then runs its tests and
+builds the LG webOS package with LG's CLI (pinned by `tv/tools/webos-cli/package-lock.json`);
+a small job that runs no npm code (`webos-ipk-attach`, the only other one with write access)
+attaches `lumenplay-<version>-lg-webos.ipk` to that release
 (install with Developer Mode: `ares-install -d <tv> lumenplay-<version>-lg-webos.ipk`).
+The Docker image (`web-image`) is pushed only after the release job succeeded.
 Every push to `main` that changes the Android app also keeps CI's debug APK as the
 `lumenplay-debug-apk` artifact of that CI run (a test copy, no secrets, kept 90 days).
 

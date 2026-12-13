@@ -5,9 +5,10 @@ name: Release
 #                      it as a GitHub Release of THIS (public) repo — the in-app updater
 #                      reads its latest release unauthenticated.
 #   * webos-ipk      — after `release`: when the tagged commit has the TV web app (tv/web),
-#                      builds the LG webOS .ipk and attaches it to that release. A separate
-#                      job on a fresh runner, so npm packages never run next to the keystore.
-#   * web-image      — on the same tag: the web app's Docker image (nginx + the browser build)
+#                      builds the LG webOS .ipk with a read-only token, on a fresh runner (npm
+#                      packages never run next to the keystore or a write token).
+#   * webos-ipk-attach — attaches that .ipk to the release (write token, no npm code).
+#   * web-image      — after `release`: the web app's Docker image (nginx + the browser build)
 #                      to ghcr.io/<owner>/lumenplay-web:<version> and :latest, for home servers.
 #   * site           — after `release`: redeploys the browser version (pages.yml) on main.
 # Tags only. The debug APK of every push to main comes from CI (ci.yml), which builds it anyway.
@@ -19,8 +20,8 @@ on:
     tags:
       - "v*"
 
-# Least privilege: read-only by default; only the release jobs may write (to create the
-# GitHub Release + upload the APK / .ipk, with the workflow's own GITHUB_TOKEN). Checkouts
+# Least privilege: read-only by default; only `release` and `webos-ipk-attach` may write (to
+# create the GitHub Release + upload the APK / .ipk, with the workflow's own GITHUB_TOKEN). Checkouts
 # don't persist that token in .git/config, so build steps can't read it from there.
 permissions:
   contents: read
@@ -151,13 +152,20 @@ jobs:
   # LG webOS app (.ipk) for the same release, when the tagged commit has the TV app
   # ---------------------------------------------------------------------------
   # After the APK release, so a TV packaging problem never holds back the Android app.
-  # Its own runner: no keystore, and no signing secrets, are ever present here.
+  # Two jobs, so npm code never runs with a write token:
+  #   * webos-ipk        — read-only token: tests + builds the web app and packs the .ipk with
+  #                        LG's CLI (pinned by tv/tools/webos-cli/package-lock.json), then hands
+  #                        it on as a workflow artifact. No keystore or signing secret here.
+  #   * webos-ipk-attach — the only one with contents: write; runs no npm code, just downloads
+  #                        the artifact and attaches it to the release.
   webos-ipk:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: release
     runs-on: ubuntu-latest
     permissions:
-      contents: write # gh release upload (the token is only given to that step)
+      contents: read
+    outputs:
+      present: ${{ steps.web.outputs.present }}
     env:
       VERSION_NAME: ${{ needs.release.outputs.version_name }}
     steps:
@@ -178,33 +186,67 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Build the LG webOS package
+      # --ignore-scripts (here and for the CLI below): no dependency's install script runs. None
+      # is needed: esbuild (vite) finds its platform binary through its optional @esbuild/*
+      # package, and the webOS CLI's postinstall only chmods its own config files (ares-package
+      # works without it).
+      - name: Install the web app
         if: steps.web.outputs.present == 'true'
         working-directory: tv/web
-        env:
-          OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
-        # --ignore-scripts: no dependency's install script runs. None is needed: esbuild (vite)
-        # finds its platform binary through its optional @esbuild/* package, and the webOS
-        # CLI's postinstall only chmods its own config files (ares-package works without it).
         run: |
           npm ci --ignore-scripts
           # the TV app's version follows the tag: package.json is its one source (the app's
           # VERSION via vite.config.ts, appinfo.json via scripts/package.mjs)
           npm version "$VERSION_NAME" --no-git-tag-version --allow-same-version
-          npm test
-          npm run build
-          # LG's packager, pinned, in its own folder (not a dependency of the app itself). Not added
-          # to the app's tree: npm 10 crashes adding a package to it since vite 6 ("Cannot read
-          # properties of null (reading 'edgesOut')"; the v0.5.3 release had no .ipk because of it).
-          npm install --ignore-scripts --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/webos-cli" @webos-tools/cli@3.2.6
-          PATH="$RUNNER_TEMP/webos-cli/node_modules/.bin:$PATH" node ../scripts/package.mjs webos
-          cp "../build/com.ribin.lumenplay_${VERSION_NAME}_all.ipk" "lumenplay-${VERSION_NAME}-lg-webos.ipk"
+
+      - name: Test the web app
+        if: steps.web.outputs.present == 'true'
+        working-directory: tv/web
+        run: npm test
+
+      - name: Build the TV version
+        if: steps.web.outputs.present == 'true'
+        working-directory: tv/web
+        env:
+          # the only step that sees this secret (vite.config.ts embeds it in the TV build)
+          OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
+        run: npm run build
+
+      - name: Package the .ipk
+        if: steps.web.outputs.present == 'true'
+        # LG's packager from its own lockfile, in its own folder (not a dependency of the app: npm
+        # 10 crashes adding a package to the app's tree since vite 6, "Cannot read properties of
+        # null (reading 'edgesOut')"; the v0.5.3 release had no .ipk because of it).
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund --prefix tv/tools/webos-cli
+          PATH="$PWD/tv/tools/webos-cli/node_modules/.bin:$PATH" node tv/scripts/package.mjs webos
+          cp "tv/build/com.ribin.lumenplay_${VERSION_NAME}_all.ipk" "lumenplay-${VERSION_NAME}-lg-webos.ipk"
+
+      - name: Hand the .ipk to the attach job
+        if: steps.web.outputs.present == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: lg-webos-ipk
+          path: lumenplay-${{ env.VERSION_NAME }}-lg-webos.ipk
+          if-no-files-found: error
+          retention-days: 7
+
+  webos-ipk-attach:
+    if: startsWith(github.ref, 'refs/tags/v') && needs.webos-ipk.outputs.present == 'true'
+    needs: [release, webos-ipk]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # gh release upload
+    env:
+      VERSION_NAME: ${{ needs.release.outputs.version_name }}
+    steps:
+      - name: Download the .ipk
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: lg-webos-ipk
 
       - name: Attach the .ipk to the release
         # Asset name: lumenplay-<version>-lg-webos.ipk (not *.apk: the updater ignores it).
-        # The only step that gets the write token.
-        if: steps.web.outputs.present == 'true'
-        working-directory: tv/web
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$GITHUB_REF_NAME" "lumenplay-${VERSION_NAME}-lg-webos.ipk" --clobber --repo "$GITHUB_REPOSITORY"
@@ -231,6 +273,8 @@ jobs:
   # ---------------------------------------------------------------------------
   web-image:
     if: startsWith(github.ref, 'refs/tags/v')
+    # only after the release went out: a failed release must not move :latest
+    needs: release
     runs-on: ubuntu-latest
     permissions:
       contents: read
