@@ -106,7 +106,7 @@ describe("a server that redirects a token request to another host", () => {
   it("the password and the Quick Connect secret are never re-posted to a redirect's host", async () => {
     const seen: Seen[] = [];
     vi.stubGlobal("fetch", browserFetch(server, seen));
-    await expect(authenticateByName("http://192.168.0.3:8096", id, "me", "pw")).rejects.toBeInstanceOf(TypeError);
+    await expect(authenticateByName("emby", "http://192.168.0.3:8096", id, "me", "pw")).rejects.toBeInstanceOf(TypeError);
     await expect(authenticateWithQuickConnect("http://192.168.0.3:8096", id, "qc-secret")).rejects.toBeInstanceOf(TypeError);
     expect(seen.map((s) => s.redirect)).toEqual(["error", "error"]);
     expect(seen.some((s) => s.url.indexOf(evil) === 0)).toBe(false);

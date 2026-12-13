@@ -4,6 +4,7 @@
  * the ambient colour glow behind the pages. Sizes are the Android dp values ×2.
  */
 import { BROWSER_BUILD } from "../buildTarget";
+import { withToken } from "../api/jellyfin";
 import { request } from "../http";
 import { pageFullscreenSupported } from "../pageFullscreen";
 import { clockNow } from "../prefs";
@@ -65,7 +66,7 @@ export function avatarUrl(s: ServerConfig): Promise<string | null> {
           return typeof t === "string" && t.indexOf("https://") === 0 ? t : null; // plex.tv's public avatar
         }, () => null);
   } else {
-    p = Promise.resolve(`${base}/Users/${encodeURIComponent(s.userId)}/Images/Primary?maxHeight=96&quality=90&api_key=${encodeURIComponent(s.token)}`);
+    p = Promise.resolve(withToken(`${base}/Users/${encodeURIComponent(s.userId)}/Images/Primary?maxHeight=96&quality=90`, s.kind, s.token));
   }
   avatars[key] = p;
   return p;
