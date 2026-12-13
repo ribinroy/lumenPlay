@@ -60,6 +60,8 @@ export interface Screen {
    * screen below (sign-in panes). Screens may change it while shown (Settings' section).
    */
   route?: string;
+  /** Browser build: the name a title's page shows in the tab title (Details, collection, player; src/routes.ts tabTitle). */
+  tabName?: string;
   /** Details / Home (the focused card): the title whose theme music plays while this screen is on top (src/themeMusic.ts). */
   themeItem?(): MediaItem | null;
   /** How long [themeItem] must stay before its theme starts (Home's focused card: 1 s); unset = Details' settle delay. */

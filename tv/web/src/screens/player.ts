@@ -28,7 +28,7 @@ import { OPENSUBTITLES } from "../serverSubtitles";
 import { Thumbnails } from "../trickplay";
 import { navChime, setNavChimeQuiet } from "../navSound";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
-import { playRoute } from "../routes";
+import { itemTabName, playRoute } from "../routes";
 import { isMobile } from "../mobile/kit";
 import { mobileCueCss, playerTouch } from "../mobile/player"; // browser build only (calls behind BROWSER_BUILD)
 import { PlaybackSession } from "../playback";
@@ -940,6 +940,6 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       if (BROWSER_BUILD && mp) mp.destroy();
     },
   };
-  if (BROWSER_OR_TEST) screen.route = playRoute(item) ?? undefined;
+  if (BROWSER_OR_TEST) { screen.route = playRoute(item) ?? undefined; screen.tabName = itemTabName(item); }
   return screen;
 }
