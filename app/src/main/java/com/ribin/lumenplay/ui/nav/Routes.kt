@@ -5,6 +5,7 @@ import androidx.navigation.NavController
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.PersonRef
 import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Server
 
 /**
@@ -18,7 +19,8 @@ object Routes {
     const val DETAILS = "details/{server}/{id}"
     /** A Plex collection / Jellyfin box set: its titles (merged across servers). */
     const val COLLECTION = "collection/{server}/{id}"
-    const val PLAYER = "player/{server}/{id}?pos={pos}"
+    /** [ARG_TRAILER]: a title's trailer — nothing is reported to the server or remembered locally. */
+    const val PLAYER = "player/{server}/{id}?pos={pos}&trailer={trailer}"
     /** A cast / crew member: who they are + their titles on every server ([person]). */
     const val PERSON = "person/{server}/{id}?name={name}&role={role}"
     /** Top-nav tabs. Movies and Shows are separate destinations (saved / restored independently). */
@@ -31,6 +33,7 @@ object Routes {
     const val ARG_SERVER = "server"
     const val ARG_ID = "id"
     const val ARG_POS = "pos"
+    const val ARG_TRAILER = "trailer"
     const val ARG_KIND = "kind"
     const val ARG_NAME = "name"
     const val ARG_ROLE = "role"
@@ -49,10 +52,12 @@ object Routes {
 
     /**
      * Play [item] (the chosen version) from [positionMs] (0 = from the start). Pass
-     * [POS_AUTO] to apply Settings → Resume to the saved position (may ask first).
+     * [POS_AUTO] to apply Settings → Resume to the saved position (may ask first). A trailer
+     * (Details' Trailer button: type [MediaType.OTHER]) plays as one: no reports, no resume memory.
      */
     fun player(item: MediaItem, positionMs: Long) =
-        "player/${Uri.encode(serverKey(item.server))}/${Uri.encode(item.id)}?pos=${positionMs.coerceAtLeast(POS_AUTO)}"
+        "player/${Uri.encode(serverKey(item.server))}/${Uri.encode(item.id)}?pos=${positionMs.coerceAtLeast(POS_AUTO)}" +
+            if (item.type == MediaType.OTHER) "&trailer=true" else ""
 
     /** Deep link targets (server key + item id from a validated lumenplay:// link). */
     fun details(serverKey: String, id: String) = "details/${Uri.encode(serverKey)}/${Uri.encode(id)}"

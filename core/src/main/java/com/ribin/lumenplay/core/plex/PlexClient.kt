@@ -147,6 +147,15 @@ class PlexClient(
     ) { PlexParser.metadata(it, session.server) ?: error("metadata: not found") }
 
     /**
+     * GET /library/metadata/{id}/extras → the title's first trailer extra (its ratingKey; null =
+     * none). For titles without a `primaryExtraKey` (local trailer files). Read-only.
+     */
+    suspend fun trailerExtra(session: PlexSession, ratingKey: String): Result<String?> = get(
+        url(session, "library/metadata/$ratingKey/extras"),
+        session.token,
+    ) { PlexParser.trailerExtraId(it) }
+
+    /**
      * GET /library/metadata/{id}/similar → PMS's "more like this": titles of the user's own
      * libraries that share genres / tags, with Guids (`includeGuids=1`) for cross-server
      * merging. Some PMS versions answer 404 or an empty container: callers treat a failure as

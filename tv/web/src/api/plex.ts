@@ -150,14 +150,21 @@ export class PlexApi implements MediaServerApi {
   }
 
   /**
-   * The title's trailer (its `primaryExtraKey` extra, as Android PlexParser.trailerId), playable
-   * like a movie (type "other"); null = none.
+   * The title's trailer (its `primaryExtraKey` extra, as Android PlexParser.trailerId; else its
+   * first trailer extra — extraType 1, e.g. a local `-trailer` file — as PlexLibrarySource.trailer),
+   * playable like a movie (type "other"); null = none.
    */
   async trailer(item: MediaItem): Promise<MediaItem | null> {
     const o = await this.get<Record<string, unknown>>(`/library/metadata/${item.id}`);
     const m = (((o.MediaContainer ?? {}) as Record<string, unknown>).Metadata ?? []) as Record<string, unknown>[];
     const key = m[0] && typeof m[0].primaryExtraKey === "string" ? m[0].primaryExtraKey : "";
-    const id = key.slice(key.lastIndexOf("/") + 1);
+    let id = key.slice(key.lastIndexOf("/") + 1);
+    if (!id) {
+      const e = await this.get<Record<string, unknown>>(`/library/metadata/${item.id}/extras`);
+      const extras = (((e.MediaContainer ?? {}) as Record<string, unknown>).Metadata ?? []) as Record<string, unknown>[];
+      const t = extras.find((x) => Number(x.extraType) === 1 || x.subtype === "trailer");
+      id = t && t.ratingKey != null ? String(t.ratingKey) : "";
+    }
     if (!id) return null;
     const x = await this.get<Record<string, unknown>>(`/library/metadata/${id}`);
     const t = (((x.MediaContainer ?? {}) as Record<string, unknown>).Metadata ?? []) as Record<string, unknown>[];

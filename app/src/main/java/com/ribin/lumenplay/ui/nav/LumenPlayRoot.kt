@@ -373,6 +373,7 @@ private fun AppNav(
                     navArgument(Routes.ARG_SERVER) { type = NavType.StringType },
                     navArgument(Routes.ARG_ID) { type = NavType.StringType },
                     navArgument(Routes.ARG_POS) { type = NavType.LongType; defaultValue = 0L },
+                    navArgument(Routes.ARG_TRAILER) { type = NavType.BoolType; defaultValue = false },
                 ),
                 // Details → Player: everything fades to black 180 ms (easeIn); no zoom
                 enterTransition = { fadeIn(tween(Motion.T_DIM, easing = Motion.EaseIn)) },

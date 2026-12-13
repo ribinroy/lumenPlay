@@ -87,6 +87,18 @@ object PlexParser {
     fun metadata(json: String, server: Server): MediaItem? =
         Js.parseObject(json).obj("MediaContainer")?.arr("Metadata")?.objects()?.firstOrNull()?.let { item(it, server) }
 
+    /**
+     * `/library/metadata/{id}/extras` → the first trailer's ratingKey (`extraType` 1, subtype
+     * "trailer": a local `-trailer` file or a downloaded one), null = none.
+     */
+    fun trailerExtraId(json: String): String? =
+        Js.parseObject(json).obj("MediaContainer")?.arr("Metadata")?.objects().orEmpty()
+            .firstOrNull { it.int("extraType") == EXTRA_TRAILER || it.str("subtype") == "trailer" }
+            ?.str("ratingKey")
+
+    /** Plex's extraType of a trailer. */
+    const val EXTRA_TRAILER = 1
+
     fun item(o: JsonObject, server: Server): MediaItem? {
         val id = o.str("ratingKey") ?: return null
         val type = when (o.str("type")) {

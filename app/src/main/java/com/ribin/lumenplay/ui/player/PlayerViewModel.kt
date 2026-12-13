@@ -76,6 +76,11 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     private val serverKey: String = handle[Routes.ARG_SERVER] ?: ""
     private val requestedItemId: String = handle[Routes.ARG_ID] ?: ""
     private val requestedPos: Long = handle.get<Long>(Routes.ARG_POS) ?: 0L
+    /**
+     * A title's trailer (Details' Trailer button): it never reports progress / watched to the
+     * server, never writes local resume memory and never falls back to another server's copy.
+     */
+    private val trailer: Boolean = handle.get<Boolean>(Routes.ARG_TRAILER) ?: false
 
     private val _ui = MutableStateFlow(PlayerUi())
     val ui: StateFlow<PlayerUi> = _ui.asStateFlow()
@@ -145,7 +150,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     fun loadShelf() = shelfLoader.ensure()
 
-    private val resume = ResumeRecorder { m, pos, d, ended -> graph.resume.record(m, pos, d, ended) }
+    private val resume = ResumeRecorder { m, pos, d, ended -> if (!trailer) graph.resume.record(m, pos, d, ended) }
     private var ticker: Job? = null
     private var noticeSeq = 0
 
@@ -165,7 +170,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         caps = DeviceCapsProbe.get(getApplication())
         val identity = graph.identity()
         client = StreamHttp.client(s, identity, plexSessionId = { opener.plexStreamSession })
-        progress.bind(ProgressReporter.sinkOf(repo!!.reporter(s, enabled = settings.servers.reportProgress && servers.config(s.server.kind)?.capabilities?.canWrite == true)))
+        progress.bind(ProgressReporter.sinkOf(repo!!.reporter(s, enabled = !trailer && settings.servers.reportProgress && servers.config(s.server.kind)?.capabilities?.canWrite == true)))
         PlayerLog.i { "caps: video=${caps.video.values.map { "${it.codec}:${it.maxWidth}x${it.maxHeight}${if (it.tenBit) "/10b" else ""}" }} hdr=${caps.displayHdr} dv=${caps.dolbyVisionProfiles} audio=${caps.audioDecoders} pt=${caps.passthrough} ch=${caps.maxPcmChannels}" }
         loadItem(requestedItemId, requestedPos, resumeMode = settings.playback.resume)
     }
@@ -611,7 +616,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
      */
     private fun fail(message: String) {
         val s = session
-        if (s == null || repo == null || fallbackJob?.isActive == true) return showError(message)
+        if (s == null || repo == null || trailer || fallbackJob?.isActive == true) return showError(message)
         triedServers += Routes.serverKey(s.server)
         val pos = ServerFallback.startAt(mediaPositionMs(), resume.everPlayed, loadingPos)
         val wasPlaying = resume.everPlayed

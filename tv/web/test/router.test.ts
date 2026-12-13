@@ -129,6 +129,7 @@ describe("routes", () => {
     const m = movie();
     expect(titleRoute(m)).toBe("movie/plex/pm0");
     expect(playRoute(m)).toBe("play/plex/pm0");
+    expect(playRoute({ ...m, type: "other" })).toBeNull(); // a trailer: the URL stays on Details
     expect(titleRoute({ ...m, serverId: "plex-watchlist" })).toBeNull();
     expect(titleRoute({ ...m, type: "collection" })).toBe("collection/plex/pm0");
   });
