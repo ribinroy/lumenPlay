@@ -6,6 +6,7 @@
  * preflight), many at once with a short timeout. Servers show up as they answer.
  */
 import { isEmby, type PublicInfo } from "./api/jellyfin";
+import { json } from "./http";
 import { platform, type Platform } from "./platform";
 
 export interface Found { url: string; host: string; info: PublicInfo; emby: boolean }
@@ -89,19 +90,16 @@ export function scanForServers(onFound: (f: Found) => void, onNoNetwork: () => v
     const probe = async (host: string) => {
       const ctl = new AbortController();
       controllers.add(ctl);
-      const t = setTimeout(() => ctl.abort(), timeoutMs);
       try {
         const url = `http://${host}:${port}`;
-        const r = await fetch(`${url}/System/Info/Public`, { signal: ctl.signal });
-        if (!r.ok) return;
-        const o = (await r.json()) as Record<string, unknown>;
+        // http.json: one deadline for answer + body, which is capped (a stray device can't stall or flood a probe)
+        const o = await json<Record<string, unknown>>(`${url}/System/Info/Public`, { signal: ctl.signal, timeoutMs });
         if (!o.Id && !o.ServerName) return;
         const info: PublicInfo = { id: String(o.Id ?? ""), name: String(o.ServerName ?? host), product: String(o.ProductName ?? ""), version: String(o.Version ?? ""), url };
         if (cancelled || seen.has(info.id || host)) return;
         seen.add(info.id || host);
         onFound({ url, host, info, emby: isEmby(info) });
       } catch { /* nothing there */ } finally {
-        clearTimeout(t);
         controllers.delete(ctl);
       }
     };

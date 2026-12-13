@@ -11,6 +11,7 @@
  * The newest wanted position wins; loads run one at a time; nothing here touches the DOM tree.
  */
 import type { Chapter } from "./chapters";
+import { cappedBytes, request } from "./http";
 
 // ── BIF (Roku index), pure ──────────────────────────────────────────────────────────────────
 export const BIF_HEADER = 64;
@@ -137,7 +138,8 @@ export class Thumbnails {
     private src: ThumbSource | null, private fetchFn: (url: string, init?: { headers?: Record<string, string> }) => Promise<Response>, private makeUrl: (b: Blob) => string, private freeUrl: (u: string) => void) {}
 
   static create(src: ThumbSource, info: TrickplayInfo | null, chapters: Chapter[],
-    fetchFn = (u: string, i?: { headers?: Record<string, string> }) => fetch(u, i),
+    // http.request: the cleartext guard (the URL carries the token), no redirects for it, a deadline
+    fetchFn = (u: string, i?: { headers?: Record<string, string> }) => request(u, { headers: i?.headers, timeoutMs: 15_000 }),
     makeUrl = (b: Blob) => URL.createObjectURL(b), freeUrl = (u: string) => URL.revokeObjectURL(u)): Thumbnails | null {
     if (info && info.type === "bif") return new Thumbnails({ t: "bif", path: info.path }, src, fetchFn, makeUrl, freeUrl);
     if (info && info.type === "tiles") return new Thumbnails({ t: "tiles", info }, src, fetchFn, makeUrl, freeUrl);
@@ -327,7 +329,8 @@ export class Thumbnails {
     const len = Number(res.headers.get("content-length") || 0);
     if (whole && (!wholeOk || len > BIF_WHOLE_MAX)) return null;
     if (!whole && len > BIF_CHUNK_MAX) return null;
-    const b = new Uint8Array(await res.arrayBuffer());
+    let b: Uint8Array;
+    try { b = await cappedBytes(res, whole ? BIF_WHOLE_MAX : BIF_CHUNK_MAX); } catch { return null; }
     if (whole) {
       if (b.length > BIF_WHOLE_MAX) return null;
       this.bifWhole = b;

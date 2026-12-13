@@ -91,7 +91,7 @@ export async function loadHome(sources: HomeSource[], keys: string[], opts: Load
   const row = (id: string, title: string, subtitle: string | undefined, items: MediaItem[], landscape = false): Row | null =>
     items.length ? { id, title, subtitle, items, style: landscape ? "landscape" : "portrait" } : null;
 
-  async function fetch(key: string): Promise<Row | null> {
+  async function loadRow(key: string): Promise<Row | null> {
     switch (key) {
       case K.CONTINUE: { const w = await watching!; return row(key, "Continue Watching", (await naming).labels.join(" + ") || undefined, mergeContinue(inProgressOf(w)), true); }
       case K.UP_NEXT: { const w = await watching!; return row(key, "Up Next", "Next episodes", mergeUpNext(w.map((x) => x.next), inProgressOf(w)), true); }
@@ -143,7 +143,7 @@ export async function loadHome(sources: HomeSource[], keys: string[], opts: Load
   const results: Array<Row | null> = [];
   const pending: Array<Promise<void>> = [];
   const ahead = Math.max(1, opts.ahead ?? 3);
-  const start = (i: number) => { pending[i] = fetch(keys[i]).catch(() => null).then((r) => { results[i] = r; }); };
+  const start = (i: number) => { pending[i] = loadRow(keys[i]).catch(() => null).then((r) => { results[i] = r; }); };
   for (let i = 0; i < Math.min(ahead, keys.length); i++) start(i);
   let rows: Row[] = [];
   /** The rows down to [upTo] (later rows that landed early wait for the ones above them). */

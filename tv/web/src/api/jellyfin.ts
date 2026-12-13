@@ -6,7 +6,7 @@ import { languageName } from "../engine";
 import { isImageCodec } from "../trackPicker";
 import { jellyfinChapters, type Chapter } from "../chapters";
 import { embyTrickplay, jellyfinTrickplay, type ThumbSource, type TrickplayInfo } from "../trickplay";
-import { allPages, CHILDREN_PAGE, HttpError, json, jsonAt, MAX_CHILDREN, qs, request } from "../http";
+import { allPages, CHILDREN_PAGE, HttpError, json, jsonAt, jsonStatus, MAX_CHILDREN, qs, request } from "../http";
 import { SHELF_MAX_CARDS, SHELF_SEASON_PAGE, shelfNextSeasonNeed, shelfSeasonStart } from "../episodeShelf";
 import { embyMarkers, jellyfinNextEpisode, jellyfinSegments, type Marker } from "../skip";
 import type { MediaInfo, MediaItem, MediaType, Person, ServerKind, ServerSubtitle } from "../model";
@@ -84,13 +84,16 @@ export function isEmby(info: Omit<PublicInfo, "url">): boolean {
 
 export interface QuickConnect { secret: string; code: string }
 
+/** Sign-in calls: answer and body within this (a slow NAS waking up still fits). */
+const SIGN_IN_TIMEOUT_MS = 15_000;
+
 export async function quickConnectInitiate(baseUrl: string, id: Identity): Promise<QuickConnect> {
   const headers = { "X-Emby-Authorization": authorization(id) };
-  let res = await request(`${baseUrl}/QuickConnect/Initiate`, { method: "POST", headers });
-  if (res.status === 404 || res.status === 405) res = await request(`${baseUrl}/QuickConnect/Initiate`, { headers }); // older servers: GET
+  let res = await jsonStatus<Record<string, unknown>>(`${baseUrl}/QuickConnect/Initiate`, { method: "POST", headers, timeoutMs: SIGN_IN_TIMEOUT_MS });
+  if (res.status === 404 || res.status === 405) res = await jsonStatus<Record<string, unknown>>(`${baseUrl}/QuickConnect/Initiate`, { headers, timeoutMs: SIGN_IN_TIMEOUT_MS }); // older servers: GET
   if (res.status === 401) throw new Error("Quick Connect is turned off on this server (Dashboard → Quick Connect).");
-  if (!res.ok) throw new Error(`Quick Connect failed (HTTP ${res.status}).`);
-  const o = (await res.json()) as Record<string, unknown>;
+  if (!res.ok || !res.data) throw new Error(`Quick Connect failed (HTTP ${res.status}).`);
+  const o = res.data;
   if (!o.Secret || !o.Code) throw new Error("Quick Connect: unexpected answer.");
   return { secret: String(o.Secret), code: String(o.Code) };
 }
@@ -125,15 +128,16 @@ export async function authenticateWithQuickConnect(baseUrl: string, id: Identity
 
 /** Emby (no Quick Connect): user name + password, used once and never stored. */
 export async function authenticateByName(baseUrl: string, id: Identity, user: string, password: string): Promise<SignIn> {
-  const res = await request(`${baseUrl}/Users/AuthenticateByName`, {
+  const res = await jsonStatus<Record<string, unknown>>(`${baseUrl}/Users/AuthenticateByName`, {
     method: "POST",
     headers: { "X-Emby-Authorization": authorization(id), "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({ Username: user, Pw: password }),
     secret: true, // a 307 / 308 would re-post the password to the redirect's host
+    timeoutMs: SIGN_IN_TIMEOUT_MS,
   });
   if (res.status === 401) throw new Error("Wrong user name or password.");
-  if (!res.ok) throw new Error(`Sign-in failed (HTTP ${res.status}).`);
-  return signInFrom((await res.json()) as Record<string, unknown>);
+  if (!res.ok || !res.data) throw new Error(`Sign-in failed (HTTP ${res.status}).`);
+  return signInFrom(res.data);
 }
 
 const FIELDS = "Overview,Genres,ProviderIds,MediaSources,OfficialRating,DateCreated,UserData,PrimaryImageAspectRatio";
