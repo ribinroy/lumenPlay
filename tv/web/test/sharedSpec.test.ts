@@ -12,7 +12,7 @@ import { CACHE_SIZE, END_FADE_MS, END_POLL_MS, FADE_IN_MS, FADE_OUT_MS, FADE_PLA
 import { LibraryPager, listStream } from "../src/browse";
 import { dedupe, mergeByRelease, mergeContinue, mergeInOrder, mergeRecent, mergeUpNext, ROW_LIMIT } from "../src/library";
 import { rowSubtitle, type MediaInfo, type MediaItem, type MediaType, type ServerKind } from "../src/model";
-import { finished, pickVersion, plexState, resumable, seekStepMs, seekSpeed, sleepExpired, sleepVolume, startDecision, stopState, versionScore } from "../src/policies";
+import { finished, pickVersion, plexState, resumable, seekStepMs, seekSpeed, sleepExpired, sleepVolume, startDecision, stopState, tapStepMs, TapStreak, versionScore } from "../src/policies";
 import type { ResumeMode } from "../src/prefs";
 import { externalIds, jellyfinProviderIds, plexGuidIds } from "../src/providerIds";
 import { mergeTitles, normalizeTitle, sameTitle, titleYearKey } from "../src/titleIdentity";
@@ -36,7 +36,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["delete", "episode-shelf", "favorites", "home-rows", "progress-sync", "provider-ids", "resume", "season-tabs", "seek-ramp", "server-marks", "server-offline", "similar", "sleep-timer", "theme-music", "title-identity", "title-logo", "title-normalisation", "tracks", "version-ranking", "weather"];
+const TOPICS = ["delete", "episode-shelf", "favorites", "home-rows", "progress-sync", "provider-ids", "resume", "season-tabs", "seek-ramp", "server-marks", "server-offline", "similar", "sleep-timer", "tap-seek", "theme-music", "title-identity", "title-logo", "title-normalisation", "tracks", "version-ranking", "weather"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -278,6 +278,19 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     const c = load("seek-ramp");
     for (const k of c.step) it(`step ${k.baseMs} held ${k.heldMs} of ${k.durationMs}`, () => expect(seekStepMs(k.baseMs, k.heldMs, k.durationMs)).toBe(k.expect));
     for (const k of c.speed) it(`speed ${k.baseMs} held ${k.heldMs} of ${k.durationMs}`, () => expect(Math.round(seekSpeed(k.baseMs, k.heldMs, k.durationMs) * 1000)).toBe(k.expectMsPerSec));
+  });
+
+  describe("tap-seek", () => {
+    const c = load("tap-seek");
+    for (const k of c.step) it(`step ${k.baseMs} press ${k.press}`, () => expect(tapStepMs(k.baseMs, k.press)).toBe(k.expect));
+    for (const k of c.streak) it(`streak: ${k.name}`, () => {
+      const streak = new TapStreak();
+      const got: number[] = [];
+      for (const p of k.presses as (string | [number, number])[]) {
+        if (typeof p === "string") streak.reset(); else got.push(streak.step(p[0], p[1], 10_000));
+      }
+      expect(got).toEqual(k.expect);
+    });
   });
 
   describe("sleep-timer", () => {

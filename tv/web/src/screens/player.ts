@@ -15,7 +15,7 @@ import type { MediaServerApi } from "../api/server";
 import { artUrl, demoNextEpisode } from "../demo";
 import { avplayApi, avplayEngine, html5Engine, type Engine, type EngineEvents, type Track } from "../engine";
 import { formatClock, type MediaItem } from "../model";
-import { capProblems, SeekHold, seekSpeed, sleepExpired, sleepVolume, startDecision } from "../policies";
+import { capProblems, SeekHold, seekSpeed, sleepExpired, sleepVolume, startDecision, TapStreak } from "../policies";
 import { desktopKeys, platform, type Action } from "../platform";
 import { conversionCaps, cueCss, formatTime, getBool, getNum, getStr, isLanUrl, P, pickAudio, allowDirectStream, preferHevc, resumeMode, showPlaybackStats, subtitlePosition, withCaps } from "../prefs";
 import { h } from "../ui/dom";
@@ -103,6 +103,8 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   let repeats = 0;
   /** Press vs hold of the seek keys (core SeekHold: one step per press; a hold glides, ramping after 3 s). */
   const seekHold = new SeekHold();
+  /** Rapid taps of a seek key seek further (core TapStreak / TapSeek). */
+  const tapStreak = new TapStreak();
   /** A held seek key: the per-frame glide (Android's scrub motor); its direction, last frame time. */
   let motor: { dir: number; last: number; labelAt: number; frame: number } | null = null;
   let lastSeekDownAt = 0;
@@ -469,8 +471,9 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   }
 
   /**
-   * Seek keys (Android KeyHandler.step): every press moves the scrub target by exactly the user's
-   * step, however quickly presses follow each other; a hold (key repeats, core SeekHold) glides
+   * Seek keys (Android KeyHandler.step): every press moves the scrub target by the user's step;
+   * rapid taps go further (core TapStreak: the step doubles every 4 presses — 5–8 twice it,
+   * 9–12 four times, … up to 5 min — while presses come ≤ 600 ms apart); a hold (key repeats, core SeekHold) glides
    * it every frame at SeekRamp.speed — steady for 3 s, then ramping. The video seeks once the
    * key is released ([seekKeyUp]): [TAP_COMMIT_MS] after a press, [RELEASE_COMMIT_MS] after a hold.
    */
@@ -483,8 +486,11 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     if (!holding) {
       stopMotor();
       repeats = 0;
-      pending = clampScrub(positionMs() + dir * 1000 * (dir > 0 ? SEEK_FWD_S : SEEK_BACK_S));
-    } else if (!motor) startMotor(dir, now);
+      pending = clampScrub(positionMs() + dir * tapStreak.step(dir, now, 1000 * (dir > 0 ? SEEK_FWD_S : SEEK_BACK_S)));
+    } else {
+      tapStreak.reset(); // a hold is not a tap: the next press starts a new streak
+      if (!motor) startMotor(dir, now);
+    }
     showOsd(true);
     // the commit waits for the key-up; if that never comes (a lost key-up, replayed keys) the
     // target still lands, as after a tap (each repeat pushes it back)
@@ -771,6 +777,9 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     el,
     playsVideo: true, // no Details theme music over the video (src/themeMusic.ts)
     action(a: Action, repeat: boolean) {
+      // any key but a seek key ends a rapid-tap streak (Left / Right along the controls row too:
+      // seeking again needs Up first)
+      if (a !== "left" && a !== "right" && a !== "rw" && a !== "ff") tapStreak.reset();
       // the error card: OK / Back leave (Android ErrorCard)
       if (status.errorShown()) { if ((a === "ok" || a === "back") && !repeat) app.pop(); return true; }
       if (panels.isOpen()) { panels.action(a); return true; }

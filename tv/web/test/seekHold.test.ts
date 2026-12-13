@@ -134,7 +134,7 @@ describe("Player seek keys (demo)", () => {
 
   const clock = (s: string): number => s.split(":").map(Number).reduce((a, n) => a * 60 + n, 0) * 1000;
 
-  it("ten presses 400 ms apart (3.6 s) move exactly ten steps (no acceleration from quick presses)", () => {
+  it("ten presses 400 ms apart: the rapid-tap streak speeds up (4 × 10 s, 4 × 20 s, then 40 s)", () => {
     vi.useFakeTimers();
     const root = document.createElement("div");
     document.body.appendChild(root);
@@ -148,8 +148,26 @@ describe("Player seek keys (demo)", () => {
     app.dispatch("right", false);
     const first = time();
     for (let i = 0; i < 9; i++) { vi.advanceTimersByTime(400); app.dispatch("right", false); }
-    const step = 10_000; // Settings → Playback default forward step
-    expect(time() - first).toBe(9 * step);
+    // Settings → Playback default forward step 10 s; presses 2–10 of the streak (core TapSeek)
+    expect(time() - first).toBe(3 * 10_000 + 4 * 20_000 + 2 * 40_000);
+    app.pop();
+  });
+
+  it("presses more than 600 ms apart stay at the user's step", () => {
+    vi.useFakeTimers();
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    const app = new App(root, "?demo");
+    app.reset({ el: document.createElement("div"), action: () => false });
+    const item = demoPlayable("paper-lanterns")!;
+    app.push(playerScreen(app, item, item.positionMs ?? 0));
+    vi.advanceTimersByTime(10);
+    app.dispatch("up", false); // the scrubber
+    const time = () => clock(root.querySelector(".sp-preview .sp-time")!.textContent!);
+    app.dispatch("right", false);
+    const first = time();
+    for (let i = 0; i < 6; i++) { vi.advanceTimersByTime(650); app.dispatch("right", false); }
+    expect(time() - first).toBe(6 * 10_000);
     app.pop();
   });
 });
