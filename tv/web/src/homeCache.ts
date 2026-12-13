@@ -3,7 +3,7 @@
  * at once, then refresh in place. Tagged with the servers they came from, so another sign-in
  * never shows someone else's rows. Size-capped: a big Home keeps fewer titles per row, and one
  * still too big isn't stored. Titles and artwork URLs without their tokens: Plex / Jellyfin /
- * Emby artwork URLs carry the server token in the query (`X-Plex-Token`, `api_key`), which is
+ * Emby artwork URLs carry the server token in the query (`X-Plex-Token`, `ApiKey`, `api_key`), which is
  * stored as a placeholder and filled in on read with the server's current token ([readHomeCache]
  * `tokens`); a snapshot that would still hold a token isn't written. Any read problem (old
  * format, corrupt JSON) just means "no cache".
@@ -31,9 +31,9 @@ function encodeSelf(this: unknown, key: string, value: unknown): unknown {
 
 /** Where a URL's token was: put back on read ([fillTokens]). */
 const TOKEN_MARK = "lp-token";
-const TOKEN_PARAM = /([?&](?:X-Plex-Token|api_key)=)[^&#]*/gi;
+const TOKEN_PARAM = /([?&](?:X-Plex-Token|api_key|ApiKey)=)[^&#]*/gi;
 
-/** [s] with the value of every `X-Plex-Token` / `api_key` query parameter replaced by [TOKEN_MARK]. Pure. */
+/** [s] with the value of every `X-Plex-Token` / `api_key` / `ApiKey` query parameter replaced by [TOKEN_MARK]. Pure. */
 export function stripTokens(s: string): string {
   return s.indexOf("=") < 0 ? s : s.replace(TOKEN_PARAM, `$1${TOKEN_MARK}`);
 }
