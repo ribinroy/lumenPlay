@@ -96,7 +96,7 @@ export function scanForServers(onFound: (f: Found) => void, onNoNetwork: () => v
         if (!r.ok) return;
         const o = (await r.json()) as Record<string, unknown>;
         if (!o.Id && !o.ServerName) return;
-        const info: PublicInfo = { id: String(o.Id ?? ""), name: String(o.ServerName ?? host), product: String(o.ProductName ?? ""), version: String(o.Version ?? "") };
+        const info: PublicInfo = { id: String(o.Id ?? ""), name: String(o.ServerName ?? host), product: String(o.ProductName ?? ""), version: String(o.Version ?? ""), url };
         if (cancelled || seen.has(info.id || host)) return;
         seen.add(info.id || host);
         onFound({ url, host, info, emby: isEmby(info) });

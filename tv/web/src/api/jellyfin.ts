@@ -6,7 +6,7 @@ import { languageName } from "../engine";
 import { isImageCodec } from "../trackPicker";
 import { jellyfinChapters, type Chapter } from "../chapters";
 import { embyTrickplay, jellyfinTrickplay, type ThumbSource, type TrickplayInfo } from "../trickplay";
-import { HttpError, json, qs, request } from "../http";
+import { HttpError, json, jsonAt, qs, request } from "../http";
 import { embyMarkers, jellyfinNextEpisode, jellyfinSegments, type Marker } from "../skip";
 import type { MediaInfo, MediaItem, MediaType, Person, ServerKind, ServerSubtitle } from "../model";
 import { idRecord, jellyfinProviderIds } from "../providerIds";
@@ -34,21 +34,48 @@ export function authorization(id: Identity, token?: string): string {
   return "MediaBrowser " + parts.join(", ");
 }
 
-export interface PublicInfo { id: string; name: string; product: string; version: string }
+export interface PublicInfo {
+  id: string; name: string; product: string; version: string;
+  /** The server's address: the one asked, or where it redirected to (sign in and save that one). */
+  url: string;
+}
 
-/** GET /System/Info/Public (no auth) → which server answered. */
+const PUBLIC_INFO = "/System/Info/Public";
+
+/**
+ * The base address [answered] (the response's final URL) stands for, when the request for
+ * [asked]'s public info was redirected (e.g. http → https by a reverse proxy); else [asked].
+ * Only an http(s) URL that still ends in the same path counts. Pure.
+ */
+export function answeredBase(asked: string, answered: string): string {
+  if (!answered || answered === asked + PUBLIC_INFO) return asked;
+  try {
+    const u = new URL(answered);
+    if ((u.protocol !== "http:" && u.protocol !== "https:") || u.username || u.password || u.search) return asked;
+    const path = u.pathname.replace(/\/+$/, "");
+    if (path.slice(-PUBLIC_INFO.length).toLowerCase() !== PUBLIC_INFO.toLowerCase()) return asked;
+    return (u.origin + path.slice(0, -PUBLIC_INFO.length)).replace(/\/+$/, "");
+  } catch { return asked; }
+}
+
+/**
+ * GET /System/Info/Public (no auth) → which server answered, and at which address. This is the
+ * one sign-in request that follows a redirect: it carries no token, and the address it ends at
+ * is the one signed in to and saved — token requests never follow one (http.redirectMode).
+ */
 export async function publicInfo(baseUrl: string, id: Identity): Promise<PublicInfo> {
-  const o = await json<Record<string, unknown>>(`${baseUrl}/System/Info/Public`, { headers: { "X-Emby-Authorization": authorization(id) }, timeoutMs: 6000 });
+  const { data: o, url } = await jsonAt<Record<string, unknown>>(`${baseUrl}${PUBLIC_INFO}`, { headers: { "X-Emby-Authorization": authorization(id) }, timeoutMs: 6000 });
   return {
     id: String(o.Id ?? ""),
     name: String(o.ServerName ?? "Server"),
     product: String(o.ProductName ?? ""),
     version: String(o.Version ?? ""),
+    url: answeredBase(baseUrl, url),
   };
 }
 
 /** Emby says "Emby Server"; Jellyfin says "Jellyfin Server" (older ones: no ProductName, version 10.x). */
-export function isEmby(info: PublicInfo): boolean {
+export function isEmby(info: Omit<PublicInfo, "url">): boolean {
   if (/jellyfin/i.test(info.product)) return false;
   if (/emby/i.test(info.product)) return true;
   return !/^10\./.test(info.version);
@@ -87,6 +114,7 @@ export async function authenticateWithQuickConnect(baseUrl: string, id: Identity
     method: "POST",
     headers: { "X-Emby-Authorization": authorization(id), "Content-Type": "application/json" },
     body: JSON.stringify({ Secret: secret }),
+    secret: true, // the secret buys a token: never re-posted to where a redirect points
   });
   return signInFrom(o);
 }
@@ -97,6 +125,7 @@ export async function authenticateByName(baseUrl: string, id: Identity, user: st
     method: "POST",
     headers: { "X-Emby-Authorization": authorization(id), "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({ Username: user, Pw: password }),
+    secret: true, // a 307 / 308 would re-post the password to the redirect's host
   });
   if (res.status === 401) throw new Error("Wrong user name or password.");
   if (!res.ok) throw new Error(`Sign-in failed (HTTP ${res.status}).`);

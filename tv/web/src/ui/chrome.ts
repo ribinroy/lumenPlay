@@ -4,6 +4,7 @@
  * the ambient colour glow behind the pages. Sizes are the Android dp values ×2.
  */
 import { BROWSER_BUILD } from "../buildTarget";
+import { request } from "../http";
 import { pageFullscreenSupported } from "../pageFullscreen";
 import { clockNow } from "../prefs";
 import { isOffline } from "../serverOffline";
@@ -55,7 +56,8 @@ export function avatarUrl(s: ServerConfig): Promise<string | null> {
   let p: Promise<string | null>;
   if (s.kind === "plex") {
     p = typeof fetch !== "function" ? Promise.resolve(null)
-      : fetch(`${base}/myplex/account`, { headers: { Accept: "application/json", "X-Plex-Token": s.token } })
+      // through http.request: the token header never follows a redirect (http.redirectMode)
+      : request(`${base}/myplex/account`, { headers: { Accept: "application/json", "X-Plex-Token": s.token } })
         .then((r) => (r.ok ? r.json() : null))
         .then((j: unknown) => {
           const o = (j && typeof j === "object" ? ((j as Record<string, unknown>).MyPlex ?? j) : null) as Record<string, unknown> | null;
