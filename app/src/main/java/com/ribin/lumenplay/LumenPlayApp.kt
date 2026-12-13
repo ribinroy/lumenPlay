@@ -72,9 +72,10 @@ class LumenPlayApp : Application(), SingletonImageLoader.Factory {
         .diskCache { DiskCache.Builder().directory(cacheDir.resolve("image_cache").toOkioPath()).maxSizeBytes(160L * 1024 * 1024).build() }
         // Coil 3 ignores Cache-Control by default (Coil 2 needed respectCacheHeaders(false))
         .components {
-            add(OkHttpNetworkFetcherFactory(callFactory = { Http.images }))
-            // debug demo mode: generated artwork for the fictional servers (release: compiled out)
+            // debug demo mode: generated artwork for the fictional servers (release: compiled out).
+            // Before the network fetcher: Coil asks fetchers in the order they were added.
             if (BuildConfig.DEMO_MODE) add(DemoArt.Factory(this@LumenPlayApp))
+            add(OkHttpNetworkFetcherFactory(callFactory = { Http.images }))
         }
         .build()
 
