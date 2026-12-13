@@ -95,7 +95,6 @@ import com.ribin.lumenplay.ui.components.drawIcon
 import com.ribin.lumenplay.ui.details.DetailsUiState
 import com.ribin.lumenplay.ui.details.DetailsViewModel
 import com.ribin.lumenplay.ui.nav.Routes
-import com.ribin.lumenplay.ui.settings.MarkTile
 import com.ribin.lumenplay.ui.settings.Spinner
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenTokens
