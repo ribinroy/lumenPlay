@@ -1,5 +1,6 @@
 package com.ribin.lumenplay
 
+import com.ribin.lumenplay.core.player.PlayerLog
 import android.app.Application
 import android.util.Log
 import coil.ImageLoader
@@ -35,6 +36,10 @@ class LumenPlayApp : Application(), ImageLoaderFactory {
         super.onCreate()
         // first: crashes anywhere after this point leave a scrubbed local report (Settings → About)
         CrashGuard.install(this)
+        if (BuildConfig.DEV_LOGS) PlayerLog.sink = object : PlayerLog.Sink {
+            override fun i(message: String) { Log.i(PlayerLog.TAG, message) }
+            override fun w(message: String, error: Throwable?) { Log.w(PlayerLog.TAG, message, error) }
+        }
         Thread({
             CrashGuard.recordExitReasons(this)
             Updater.cleanUpDownloads(this) // an installed (or half-downloaded) update APK leaves the cache

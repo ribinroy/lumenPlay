@@ -3,7 +3,9 @@ import { KRandom, khash } from "../src/demoArt";
 import type { MediaItem } from "../src/model";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { detailsContent, metaParts, pickColor, runtime, sub, timeLeft } from "../src/screens/home";
+import { pickColor } from "../src/screens/ambientColor";
+import { detailsContent } from "../src/screens/heroDetails";
+import { metaParts, runtime, sub, timeLeft } from "../src/screens/titleText";
 
 const item = (o: Partial<MediaItem>): MediaItem => ({ key: "k", kind: "plex", serverId: "s", serverName: "S", id: "1", type: "movie", title: "T", providerIds: {}, ...o });
 

@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.player
 
+import com.ribin.lumenplay.core.player.PlayerPhase
 import android.app.Activity
 import android.content.ContextWrapper
 import android.os.SystemClock
@@ -29,13 +30,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
-import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.playback.SeekHold
 import com.ribin.lumenplay.core.playback.TapStreak
@@ -79,20 +76,8 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
     val scope = rememberCoroutineScope()
     val view = LocalView.current
 
-    // ── Details theme music never plays over the video ───────────────────────────────
-    DisposableEffect(Unit) {
-        val theme = (ctx.applicationContext as LumenPlayApp).graph.themeMusic
-        theme.stopForPlayback(block = true)
-        onDispose { theme.unblock() }
-    }
-
-    // ── video layer: activate while this screen is up ────────────────────────────────
-    DisposableEffect(host) {
-        host?.active = true
-        onDispose { host?.player = null; host?.active = false }
-    }
-    LaunchedEffect(host, player) { host?.player = player }
-    LaunchedEffect(host, vm.settings.subtitles) { host?.subtitles = vm.settings.subtitles }
+    // ── theme music off, video layer up, background / foreground, end → exit ─────────
+    PlayerLifecycle(vm, ui.phase, onEnded = exitOnce)
 
     // ── Settings → Playback → Match resolution: ask for the display mode closest to the
     // video (same refresh rate; frame-rate matching is Media3's job). Window-scoped: the
@@ -123,21 +108,6 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
                 window?.let { it.attributes = it.attributes.apply { preferredDisplayModeId = original } }
             }
         }
-    }
-
-    // ── lifecycle: pause on background, release on stop, restore on start ────────────
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle) {
-        val obs = LifecycleEventObserver { _, e ->
-            when (e) {
-                Lifecycle.Event.ON_PAUSE -> vm.onPause()
-                Lifecycle.Event.ON_STOP -> vm.onStop()
-                Lifecycle.Event.ON_START -> vm.onStart()
-                else -> Unit
-            }
-        }
-        lifecycle.addObserver(obs)
-        onDispose { lifecycle.removeObserver(obs) }
     }
 
     // ── playback polling (cheap: 4 Hz while the OSD shows, 1 Hz otherwise) ────────────
@@ -174,10 +144,7 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
     }
 
     // keep the screen on while playing
-    DisposableEffect(playing) {
-        view.keepScreenOn = playing
-        onDispose { view.keepScreenOn = false }
-    }
+    KeepScreenOn(playing)
 
     // ── clock ─────────────────────────────────────────────────────────────────────────
     val now = remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -196,7 +163,6 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
     // first frame: show the OSD briefly with the title (then auto-hide)
     LaunchedEffect(ui.firstFrame) { if (ui.firstFrame) osd.show(Slot.PLAY) }
     // leaving the end / error → back
-    LaunchedEffect(ui.phase) { if (ui.phase == PlayerPhase.ENDED) exitOnce() }
     // sleep timer ran out (audio already faded, paused): back to Home so the device can idle
     LaunchedEffect(ui.sleepExpired) {
         if (!ui.sleepExpired) return@LaunchedEffect

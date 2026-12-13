@@ -22,7 +22,9 @@ import { holdOk } from "../ui/hold";
 import { scrolledBy, webPointer } from "../ui/pointer";
 import { horizontal, wheelMove } from "../ui/wheel";
 import { demoUsers, detailsScreen } from "./details";
-import { card, cardArt, detailsContent, dominantColor } from "./home";
+import { dominantColor } from "./ambientColor";
+import { card, cardArt } from "./cards";
+import { detailsContent } from "./heroDetails";
 import { playItem } from "./playItem";
 import { openTab } from "./tabs";
 

@@ -15,7 +15,7 @@ import { onAServer } from "../library";
 import { isInProgress } from "../policies";
 import { asWatched, type MediaItem } from "../model";
 import type { Action } from "../platform";
-import { cardTitle, sub } from "../screens/home";
+import { cardTitle, sub } from "../screens/titleText";
 import { setWatched } from "../watched";
 import type { MatchAction } from "../api/match";
 import { matchTargets } from "../matchPlan";

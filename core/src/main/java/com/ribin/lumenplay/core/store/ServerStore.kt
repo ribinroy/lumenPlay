@@ -1,15 +1,13 @@
 package com.ribin.lumenplay.core.store
 
+import com.ribin.lumenplay.core.kv.KvKey
+import com.ribin.lumenplay.core.kv.KvSnapshot
+import com.ribin.lumenplay.core.kv.MutableKvSnapshot
+import com.ribin.lumenplay.core.kv.stringKey
+import com.ribin.lumenplay.core.kv.booleanKey
 import kotlinx.coroutines.flow.onStart
 import java.util.concurrent.atomic.AtomicBoolean
 import com.ribin.lumenplay.core.security.LegacySecrets
-import android.content.Context
-import androidx.datastore.preferences.core.MutablePreferences
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.booleanPreferencesKey
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import com.ribin.lumenplay.core.model.Artwork
 import com.ribin.lumenplay.core.model.JellyfinSession
 import com.ribin.lumenplay.core.model.PlexSession
@@ -20,7 +18,8 @@ import com.ribin.lumenplay.core.model.ServerSession
 import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.core.net.trimUrl
 import com.ribin.lumenplay.core.profiles.Profile
-import com.ribin.lumenplay.core.security.SecretBox
+import com.ribin.lumenplay.core.kv.KeyValueStore
+import com.ribin.lumenplay.core.security.Secrets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -304,12 +303,10 @@ data class JellyfinOverride(val token: String, val userId: String, val userName:
 
 /**
  * DataStore-backed store for the configured servers (adapted from LumenTV's SettingsStore).
- * Tokens are AES-GCM encrypted with a Keystore key ([SecretBox]); everything else is plain.
+ * Tokens are AES-GCM encrypted with a Keystore key (core.platform.SecretBox on Android); everything else is plain.
  * Also owns the per-install device id used as Plex client identifier / Jellyfin DeviceId.
  */
-class ServerStore(context: Context) {
-    private val appContext = context.applicationContext
-    private val store get() = appContext.serverDataStore
+class ServerStore(private val store: KeyValueStore, private val secrets: Secrets) {
 
     /** Set once plaintext tokens from old builds were re-saved encrypted ([LegacySecrets]). */
     private val legacySealed = AtomicBoolean(false)
@@ -338,8 +335,8 @@ class ServerStore(context: Context) {
      */
     val signedInOwner: Flow<StoredServers> = combine(
         store.data
-            .onStart { LegacySecrets.sealOnce(legacySealed, store) { ServerPrefs.tokenKeys } }
-            .map { ServerPrefs.decode(it, SecretBox::decrypt) }.flowOn(Dispatchers.IO),
+            .onStart { LegacySecrets.sealOnce(legacySealed, store, secrets) { ServerPrefs.tokenKeys } }
+            .map { ServerPrefs.decode(it, secrets::decrypt) }.flowOn(Dispatchers.IO),
         memory,
     ) { disk, mem -> mem ?: disk }
         .distinctUntilChanged()
@@ -375,7 +372,7 @@ class ServerStore(context: Context) {
         store.edit { p ->
             val key = ServerPrefs.hiddenKey(kind)
             if (visible) { p.remove(key); return@edit }
-            if (ServerPrefs.decode(p, SecretBox::decrypt).canHide(kind)) p[key] = true else ok = false
+            if (ServerPrefs.decode(p, secrets::decrypt).canHide(kind)) p[key] = true else ok = false
         }
         return ok
     }
@@ -421,10 +418,10 @@ class ServerStore(context: Context) {
 
     suspend fun clearJellyfin() = clear(ServerKind.JELLYFIN)
 
-    private suspend fun encrypt(token: String) = withContext(Dispatchers.IO) { SecretBox.encrypt(token) }
+    private suspend fun encrypt(token: String) = withContext(Dispatchers.IO) { secrets.encrypt(token) }
 
     private companion object {
-        val DEVICE_ID = stringPreferencesKey("device_id")
+        val DEVICE_ID = stringKey("device_id")
     }
 }
 
@@ -438,26 +435,26 @@ internal object ServerPrefs {
     /**
      * One kind's keys + write / read. [hidden] is "Show in LumenPlay" off (absent = shown).
      */
-    abstract class Codec(val kind: ServerKind, val hidden: Preferences.Key<Boolean>, val keys: List<Preferences.Key<*>>) {
+    abstract class Codec(val kind: ServerKind, val hidden: KvKey<Boolean>, val keys: List<KvKey<*>>) {
         /** "Use favorites" off (absent = on); cleared with the sign-in. */
-        val favoritesOff: Preferences.Key<Boolean> = booleanPreferencesKey("${hidden.name.removeSuffix("_hidden")}_favorites_off")
+        val favoritesOff: KvKey<Boolean> = booleanKey("${hidden.name.removeSuffix("_hidden")}_favorites_off")
 
         /** Where the Keystore-encrypted token lives. */
-        abstract val tokenKey: Preferences.Key<String>
+        abstract val tokenKey: KvKey<String>
 
-        abstract fun write(p: MutablePreferences, c: ServerConfig, encryptedToken: String)
-        abstract fun read(p: Preferences, decrypt: (String) -> String): ServerConfig?
+        abstract fun write(p: MutableKvSnapshot, c: ServerConfig, encryptedToken: String)
+        abstract fun read(p: KvSnapshot, decrypt: (String) -> String): ServerConfig?
     }
 
-    private val PLEX_URL = stringPreferencesKey("plex_url")
-    private val PLEX_TOKEN = stringPreferencesKey("plex_token")
-    private val PLEX_MACHINE_ID = stringPreferencesKey("plex_machine_id")
-    private val PLEX_NAME = stringPreferencesKey("plex_server_name")
-    private val PLEX_USER_NAME = stringPreferencesKey("plex_user_name")
-    private val PLEX_USER_AVATAR = stringPreferencesKey("plex_user_avatar_url")
+    private val PLEX_URL = stringKey("plex_url")
+    private val PLEX_TOKEN = stringKey("plex_token")
+    private val PLEX_MACHINE_ID = stringKey("plex_machine_id")
+    private val PLEX_NAME = stringKey("plex_server_name")
+    private val PLEX_USER_NAME = stringKey("plex_user_name")
+    private val PLEX_USER_AVATAR = stringKey("plex_user_avatar_url")
     // written as false by releases before Plex sync; no longer written or read (cleared on sign-out)
-    private val PLEX_CAN_WRITE = booleanPreferencesKey("plex_can_write")
-    private val PLEX_HIDDEN = booleanPreferencesKey("plex_hidden")
+    private val PLEX_CAN_WRITE = booleanKey("plex_can_write")
+    private val PLEX_HIDDEN = booleanKey("plex_hidden")
 
     private object PlexCodec : Codec(
         ServerKind.PLEX, PLEX_HIDDEN,
@@ -465,7 +462,7 @@ internal object ServerPrefs {
     ) {
         override val tokenKey get() = PLEX_TOKEN
 
-        override fun write(p: MutablePreferences, c: ServerConfig, encryptedToken: String) {
+        override fun write(p: MutableKvSnapshot, c: ServerConfig, encryptedToken: String) {
             val config = c as PlexConfig
             p[PLEX_URL] = config.baseUrl.trimUrl()
             p[PLEX_TOKEN] = encryptedToken
@@ -475,12 +472,12 @@ internal object ServerPrefs {
             p.remove(PLEX_CAN_WRITE)
         }
 
-        fun writeUser(p: MutablePreferences, user: SignedInUser?) {
+        fun writeUser(p: MutableKvSnapshot, user: SignedInUser?) {
             p[PLEX_USER_NAME] = user?.name.orEmpty()
             p[PLEX_USER_AVATAR] = user?.avatarUrl.orEmpty()
         }
 
-        override fun read(p: Preferences, decrypt: (String) -> String): ServerConfig? = PlexConfig(
+        override fun read(p: KvSnapshot, decrypt: (String) -> String): ServerConfig? = PlexConfig(
             baseUrl = p[PLEX_URL].orEmpty(),
             token = decrypt(p[PLEX_TOKEN].orEmpty()),
             machineId = p[PLEX_MACHINE_ID].orEmpty(),
@@ -501,19 +498,19 @@ internal object ServerPrefs {
         val create: (baseUrl: String, token: String, userId: String, userName: String, serverId: String, serverName: String, avatarTag: String?) -> JellyfinApiConfig,
     ) : Codec(
         kind,
-        booleanPreferencesKey("${prefix}_hidden"),
-        listOf("url", "token", "user_id", "user_name", "server_id", "server_name", "user_avatar_tag").map { stringPreferencesKey("${prefix}_$it") },
+        booleanKey("${prefix}_hidden"),
+        listOf("url", "token", "user_id", "user_name", "server_id", "server_name", "user_avatar_tag").map { stringKey("${prefix}_$it") },
     ) {
-        val url = stringPreferencesKey("${prefix}_url")
-        val token = stringPreferencesKey("${prefix}_token")
-        val userId = stringPreferencesKey("${prefix}_user_id")
-        val userName = stringPreferencesKey("${prefix}_user_name")
-        val serverId = stringPreferencesKey("${prefix}_server_id")
-        val serverName = stringPreferencesKey("${prefix}_server_name")
-        val avatarTag = stringPreferencesKey("${prefix}_user_avatar_tag")
+        val url = stringKey("${prefix}_url")
+        val token = stringKey("${prefix}_token")
+        val userId = stringKey("${prefix}_user_id")
+        val userName = stringKey("${prefix}_user_name")
+        val serverId = stringKey("${prefix}_server_id")
+        val serverName = stringKey("${prefix}_server_name")
+        val avatarTag = stringKey("${prefix}_user_avatar_tag")
         override val tokenKey get() = token
 
-        override fun write(p: MutablePreferences, c: ServerConfig, encryptedToken: String) {
+        override fun write(p: MutableKvSnapshot, c: ServerConfig, encryptedToken: String) {
             val config = c as JellyfinApiConfig
             require(config.kind == kind) { "a ${config.kind} config in the $kind codec" }
             p[url] = config.baseUrl.trimUrl()
@@ -524,12 +521,12 @@ internal object ServerPrefs {
             writeUser(p, config.userName, config.avatarTag)
         }
 
-        fun writeUser(p: MutablePreferences, name: String, tag: String?) {
+        fun writeUser(p: MutableKvSnapshot, name: String, tag: String?) {
             p[userName] = name
             p[avatarTag] = tag.orEmpty()
         }
 
-        override fun read(p: Preferences, decrypt: (String) -> String): ServerConfig? = create(
+        override fun read(p: KvSnapshot, decrypt: (String) -> String): ServerConfig? = create(
             p[url].orEmpty(),
             decrypt(p[token].orEmpty()),
             p[userId].orEmpty(),
@@ -550,23 +547,23 @@ internal object ServerPrefs {
     private fun codec(kind: ServerKind): Codec = CODECS.first { it.kind == kind }
 
     /** Every kind's token key (re-sealing legacy plaintext tokens). */
-    val tokenKeys: List<Preferences.Key<String>> get() = CODECS.map { it.tokenKey }
+    val tokenKeys: List<KvKey<String>> get() = CODECS.map { it.tokenKey }
 
-    fun hiddenKey(kind: ServerKind): Preferences.Key<Boolean> = codec(kind).hidden
+    fun hiddenKey(kind: ServerKind): KvKey<Boolean> = codec(kind).hidden
 
-    fun favoritesOffKey(kind: ServerKind): Preferences.Key<Boolean> = codec(kind).favoritesOff
+    fun favoritesOffKey(kind: ServerKind): KvKey<Boolean> = codec(kind).favoritesOff
 
-    fun decode(p: Preferences, decrypt: (String) -> String): StoredServers {
+    fun decode(p: KvSnapshot, decrypt: (String) -> String): StoredServers {
         val configs = CODECS.mapNotNull { it.read(p, decrypt) }
         val hidden = configs.filter { p[codec(it.kind).hidden] == true }.map { it.kind }.toSet()
         val favoritesOff = configs.filter { p[codec(it.kind).favoritesOff] == true }.map { it.kind }.toSet()
         return StoredServers(configs, hidden = hidden, favoritesOff = favoritesOff)
     }
 
-    fun write(p: MutablePreferences, config: ServerConfig, encryptedToken: String) = codec(config.kind).write(p, config, encryptedToken)
+    fun write(p: MutableKvSnapshot, config: ServerConfig, encryptedToken: String) = codec(config.kind).write(p, config, encryptedToken)
 
     /** Removes [kind]'s sign-in and every server's "hidden" flag (all visible again). */
-    fun clear(p: MutablePreferences, kind: ServerKind) {
+    fun clear(p: MutableKvSnapshot, kind: ServerKind) {
         codec(kind).keys.forEach { p.remove(it) }
         p.remove(codec(kind).favoritesOff)
         CODECS.forEach { p.remove(it.hidden) }
@@ -574,4 +571,3 @@ internal object ServerPrefs {
 }
 
 // Single DataStore instance per process (DataStore forbids two for the same file).
-private val Context.serverDataStore by preferencesDataStore(name = "lumenplay_servers")

@@ -1,9 +1,10 @@
 package com.ribin.lumenplay.core.prefs
 
-import androidx.datastore.preferences.core.MutablePreferences
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.intPreferencesKey
-import androidx.datastore.preferences.core.stringPreferencesKey
+import com.ribin.lumenplay.core.kv.KvSnapshot
+import com.ribin.lumenplay.core.kv.MutableKvSnapshot
+import com.ribin.lumenplay.core.kv.stringKey
+import com.ribin.lumenplay.core.kv.intKey
+
 
 /**
  * Registry of every preference (one DataStore, one key per setting) and the codec between a
@@ -112,9 +113,9 @@ object Prefs {
 /** Snapshot ⇄ [AppSettings], plus the schema migration. Pure (JVM-testable). */
 object SettingsCodec {
     const val SCHEMA_VERSION = 2
-    val SCHEMA_KEY = intPreferencesKey("schema_version")
+    val SCHEMA_KEY = intKey("schema_version")
 
-    fun decode(p: Preferences): AppSettings = with(Prefs) {
+    fun decode(p: KvSnapshot): AppSettings = with(Prefs) {
         AppSettings(
             playback = PlaybackSettings(
                 qualityLocal = QUALITY_LOCAL.read(p),
@@ -197,17 +198,17 @@ object SettingsCodec {
     }
 
     /** Write every value of [s] (used by tests and by "import"); defaults are stored as absent. */
-    fun encode(s: AppSettings, into: MutablePreferences) {
+    fun encode(s: AppSettings, into: MutableKvSnapshot) {
         Prefs.ALL.forEach { pref -> writeOrRemove(pref, s, into) }
         into[SCHEMA_KEY] = SCHEMA_VERSION
     }
 
-    private fun <T> writeOrRemove(pref: Pref<T>, s: AppSettings, p: MutablePreferences) {
+    private fun <T> writeOrRemove(pref: Pref<T>, s: AppSettings, p: MutableKvSnapshot) {
         val v = pref.get(s)
         if (v == pref.default) pref.remove(p) else pref.write(p, v)
     }
 
-    fun needsMigration(p: Preferences): Boolean = (p[SCHEMA_KEY] ?: 0) < SCHEMA_VERSION
+    fun needsMigration(p: KvSnapshot): Boolean = (p[SCHEMA_KEY] ?: 0) < SCHEMA_VERSION
 
     /**
      * Bring a snapshot up to [SCHEMA_VERSION]. Steps run in order and are idempotent.
@@ -222,7 +223,7 @@ object SettingsCodec {
      * later pick of "Always" stays; one picked on v0.3.14 / v0.3.15 can't be told apart and goes
      * back to Preferred language once. Web: prefs.ts migrateSubtitleMode (same rule).
      */
-    fun migrate(p: MutablePreferences) {
+    fun migrate(p: MutableKvSnapshot) {
         val from = (p.asMap()[SCHEMA_KEY] as? Int) ?: 0
         if (from < 1) {
             Prefs.ALL.forEach { if (it.isInvalid(p)) it.remove(p) }
@@ -233,5 +234,5 @@ object SettingsCodec {
         p[SCHEMA_KEY] = SCHEMA_VERSION
     }
 
-    private val SUB_MODE_KEY = stringPreferencesKey(Prefs.SUB_MODE.key)
+    private val SUB_MODE_KEY = stringKey(Prefs.SUB_MODE.key)
 }

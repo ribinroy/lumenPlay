@@ -266,8 +266,12 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 /* the bar + time left never shrink; of the parts, a soft one (genre / episode name, with its
    dot) gives up its room first, then the line's end is cut (Android DetailsBlock fitMeta) */
 .hero-meta .parts { display: flex; flex: 0 1 auto; min-width: 0; overflow: hidden; }
-.hero-meta .part { flex: none; max-width: 520px; overflow: hidden; text-overflow: ellipsis; }
+.hero-meta .part { flex: none; display: flex; min-width: 0; }
 .hero-meta .part.soft { flex: 0 1 auto; min-width: 0; }
+.hero-meta .part .dot { flex: none; }
+/* the text ellipsizes (a soft part's when it shrinks; the line's last part when ui/metaFit.ts cuts it) */
+.hero-meta .part .t { flex: 0 1 auto; min-width: 0; max-width: 520px; overflow: hidden; text-overflow: ellipsis; }
+.hero-meta .parts.measure .part { flex: none; }
 .hero-meta .prog { position: relative; flex: none; width: 220px; height: 8px; margin-left: 20px; border-radius: 4px; overflow: hidden; background: rgba(255, 255, 255, .16); }
 .hero-meta .prog i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: linear-gradient(90deg, var(--c-accent-soft), var(--c-accent-deep)); }
 .hero-meta .left { flex: none; margin-left: 18px; font-size: 22px; font-weight: 600; }
@@ -412,6 +416,8 @@ html.lite .amb-layer { will-change: auto; }
 .det-title-sub { margin: 16px 0 0 6px; font-size: 24px; font-weight: 700; color: #f3e3cc; text-shadow: 0 4px 30px rgba(0, 0, 0, .45); white-space: nowrap; }
 .det-meta { margin-top: 24px; display: flex; align-items: center; font-size: var(--t-meta-size); font-weight: var(--t-meta-weight); color: var(--t-meta-color); white-space: nowrap; text-shadow: 0 1px 3px rgba(0, 0, 0, .45); }
 .det-meta .dot { padding: 0 12px; color: rgba(198, 205, 216, .6); }
+/* a part + the dot after it: never broken apart, so a wrapped line can't start with a dot (ui/metaFit.ts hides one ending a line) */
+.det-meta .mp { white-space: nowrap; max-width: 100%; }
 .det-chips { display: flex; margin-left: 8px; }
 .det-chips > * { margin-left: 12px; }
 /* "✓ Watched on Plex · Jellyfin" under the meta line (Android WatchedOnLine: 11 sp, 7 dp under) */

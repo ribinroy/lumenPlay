@@ -27,7 +27,7 @@ in-app updater prefers the versioned asset; both are identical.
 The keystore is decoded only for the Gradle step and deleted as soon as it exits.
 When the tagged commit contains the TV web app (`tv/web`), a separate job (`webos-ipk`, on a
 fresh runner that never sees the keystore, with a read-only token) then runs its tests and
-builds the LG webOS package with LG's CLI (pinned by `tv/tools/webos-cli/package-lock.json`);
+builds the LG webOS package with `tv/scripts/ipk.mjs` (our own packager, Node's standard library only);
 a small job that runs no npm code (`webos-ipk-attach`, the only other one with write access)
 attaches `lumenplay-<version>-lg-webos.ipk` to that release
 (install with Developer Mode: `ares-install -d <tv> lumenplay-<version>-lg-webos.ipk`).
@@ -136,8 +136,8 @@ is missing. Secrets are never available to pull requests from forks.
 **The repo is public:** never commit `local.properties`, `dev.properties`, `app/keystore/`
 or tokens (all git-ignored). No build embeds an API key: subtitle search goes through the
 user's own Plex / Jellyfin / Emby server. The `OPENSUBTITLES_API_KEY` repository secret earlier
-versions used is no longer read by any workflow — delete it (and revoke that OpenSubtitles
-consumer key: it shipped inside older APKs and LG packages).
+versions used was deleted on 2026-12-13. Revoke that OpenSubtitles consumer key on
+opensubtitles.com too: it shipped inside older APKs and LG packages.
 
 ## Updating on a device
 

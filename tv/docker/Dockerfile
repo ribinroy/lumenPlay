@@ -17,6 +17,8 @@ COPY tv/web/package.json tv/web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY tv/web/ ./
 COPY tv/samsung-tizen/icon.png ../samsung-tizen/icon.png
+# the LG .ipk packager, for its test (test/ipk.test.ts)
+COPY tv/scripts/ipk.mjs tv/scripts/ipk.d.mts ../scripts/
 # the shared spec cases (repo spec/) the parity tests replay: `npm test` reads ../../spec
 COPY spec/ /src/spec/
 # the release tag (vX.Y.Z, build arg from release.yml) sets the app's version, as for the other builds

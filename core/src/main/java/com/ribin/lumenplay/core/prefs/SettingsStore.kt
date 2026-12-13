@@ -1,14 +1,9 @@
 package com.ribin.lumenplay.core.prefs
 
-import android.content.Context
-import androidx.datastore.core.DataMigration
-import androidx.datastore.core.DataStore
-import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
-import androidx.datastore.preferences.core.MutablePreferences
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
-import androidx.datastore.preferences.preferencesDataStore
+import com.ribin.lumenplay.core.kv.KeyValueStore
+import com.ribin.lumenplay.core.kv.KvSnapshot
+import com.ribin.lumenplay.core.kv.MutableKvSnapshot
+import com.ribin.lumenplay.core.kv.emptyKv
 import com.ribin.lumenplay.core.util.CoreLog
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -37,20 +32,17 @@ import java.io.IOException
  *   frame), then persists in the background. Writes go to disk in issue order; disk emissions are
  *   ignored while writes are pending, so rapid toggling never flickers back.
  *
- * Create ONE instance per process (the app graph owns it).
+ * Create ONE instance per process (the app graph owns it; Android: core.platform.AndroidStores).
+ * The on-disk schema migration runs before the first read (SettingsCodec.migrate; Android wires it
+ * into DataStore).
  */
-class SettingsStore internal constructor(
-    private val dataStore: DataStore<Preferences>,
-    private val scope: CoroutineScope,
+class SettingsStore(
+    private val dataStore: KeyValueStore,
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
-    constructor(context: Context) : this(
-        context.applicationContext.settingsDataStore,
-        CoroutineScope(SupervisorJob() + Dispatchers.IO),
-    )
-
     private val lock = Any()
     @Volatile private var pending = 0
-    private var current: Preferences = emptyPreferences()
+    private var current: KvSnapshot = emptyKv()
     private val loadedSignal = CompletableDeferred<Unit>()
 
     private val _state = MutableStateFlow(AppSettings.DEFAULT)
@@ -68,7 +60,7 @@ class SettingsStore internal constructor(
                 .catch { e ->
                     if (e is IOException) {
                         CoreLog.w("SettingsStore", "settings read failed; using defaults", e)
-                        emit(emptyPreferences())
+                        emit(emptyKv())
                     } else throw e
                 }
                 .collect { p ->
@@ -122,9 +114,9 @@ class SettingsStore internal constructor(
         while (synchronized(lock) { pending } > 0) delay(FLUSH_POLL_MS)
     }
 
-    private fun mutate(change: (MutablePreferences) -> Unit) {
+    private fun mutate(change: (MutableKvSnapshot) -> Unit) {
         synchronized(lock) {
-            val next = current.toMutablePreferences().also(change)
+            val next = current.toMutable().also(change)
             current = next
             _state.value = SettingsCodec.decode(next)
             pending++
@@ -134,12 +126,12 @@ class SettingsStore internal constructor(
     }
 
     /** Unbounded FIFO of pending edits, drained by ONE coroutine so disk order == issue order. */
-    private val writes = Channel<(MutablePreferences) -> Unit>(Channel.UNLIMITED)
+    private val writes = Channel<(MutableKvSnapshot) -> Unit>(Channel.UNLIMITED)
 
     init {
         scope.launch {
             for (change in writes) {
-                var saved: Preferences? = null
+                var saved: KvSnapshot? = null
                 try {
                     saved = dataStore.edit { change(it) }
                 } catch (e: IOException) {
@@ -162,24 +154,7 @@ class SettingsStore internal constructor(
     }
 
     internal companion object {
-        /** Schema migration, run by DataStore before the first read. */
-        val MIGRATION = object : DataMigration<Preferences> {
-            override suspend fun shouldMigrate(currentData: Preferences) = SettingsCodec.needsMigration(currentData)
-            override suspend fun migrate(currentData: Preferences): Preferences =
-                currentData.toMutablePreferences().also(SettingsCodec::migrate).toPreferences()
-            override suspend fun cleanUp() = Unit
-        }
-
-        val CORRUPTION = ReplaceFileCorruptionHandler { emptyPreferences() }
-
         /** [flush] re-checks the pending-write count this often (writes take a few ms). */
         const val FLUSH_POLL_MS = 2L
     }
 }
-
-// Single DataStore instance per process (DataStore forbids two for the same file).
-private val Context.settingsDataStore by preferencesDataStore(
-    name = "lumenplay_settings",
-    corruptionHandler = SettingsStore.CORRUPTION,
-    produceMigrations = { listOf(SettingsStore.MIGRATION) },
-)

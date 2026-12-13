@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.link
 
+import com.ribin.lumenplay.core.platform.AndroidStores
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.pm.PackageManager
@@ -37,7 +38,7 @@ import java.security.MessageDigest
  */
 class ServerLinkProvider : ContentProvider() {
 
-    private val store: ServerStore? by lazy { context?.let { ServerStore(it.applicationContext) } }
+    private val store: ServerStore? by lazy { context?.let { AndroidStores.servers(it.applicationContext) } }
 
     override fun onCreate(): Boolean = true
 

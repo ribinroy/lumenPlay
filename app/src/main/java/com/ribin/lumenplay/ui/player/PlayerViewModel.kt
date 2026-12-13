@@ -1,5 +1,17 @@
 package com.ribin.lumenplay.ui.player
 
+import com.ribin.lumenplay.core.player.NetworkRecovery
+import com.ribin.lumenplay.core.player.NowPlaying
+import com.ribin.lumenplay.core.player.ResumeRecorder
+import com.ribin.lumenplay.core.player.SleepController
+import com.ribin.lumenplay.core.player.UpNextController
+import com.ribin.lumenplay.core.player.PlaybackSession
+import com.ribin.lumenplay.core.player.ProgressReporter
+import com.ribin.lumenplay.core.player.OnlineSubtitleSearch
+import com.ribin.lumenplay.core.player.PlayerUi
+import com.ribin.lumenplay.core.player.PlayerPhase
+import com.ribin.lumenplay.core.player.PlayerLog
+import com.ribin.lumenplay.core.player.Resolved
 import android.app.Application
 import android.os.SystemClock
 import androidx.annotation.OptIn
@@ -237,7 +249,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     private fun prepareNext(n: MediaItem) {
         val s = session ?: return
         val r = repo ?: return
-        prebuffer.prepare({ UpNextPrebuffer.plan(s, r, resolver, n, settings, caps, { opener.extraHeaders }, StreamOpener.Companion::newId) }) {
+        prebuffer.prepare({ UpNextPrebuffer.plan(s, r, resolver::resolve, n, settings, caps, { opener.extraHeaders }, StreamOpener.Companion::newId) }) {
             _ui.value.upNext != null && !upNext.dismissed
         }
     }

@@ -1,6 +1,8 @@
 **
 !tv/web/**
 !tv/samsung-tizen/icon.png
+!tv/scripts/ipk.mjs
+!tv/scripts/ipk.d.mts
 !tv/docker/**
 !spec/**
 tv/web/node_modules

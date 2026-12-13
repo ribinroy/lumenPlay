@@ -179,15 +179,19 @@ function showError(err: HTMLElement, e: string | HTMLElement): void {
   else { err.textContent = ""; err.appendChild(e); }
 }
 
-/** One text field + Connect / Cancel (manual server address). [onSubmit] → error or null. */
+/**
+ * One text field + Cancel / Connect (manual server address), Cancel first as in every confirm;
+ * Down from the field lands on Connect. [onSubmit] → error or null.
+ */
 export function addressSheet(host: HTMLElement, title: string, hint: string, onSubmit: (text: string) => Promise<SheetError>, onClose?: () => void): Sheet {
   return sideSheet(host, { title, subtitle: hint, width: 720, onClose }, (body, focus, close) => {
     const f = textField("192.168.0.20:8096", "f0");
     if (BROWSER_BUILD) applyFieldHints(f.input, fieldHints("Server address", "", false, true)); // phone keyboards
-    const go = pillButton("Connect", "actions");
     const cancel = pillButton("Cancel", "actions");
+    const go = pillButton("Connect", "actions", true);
     const err = h("div", { class: "sheet-error" });
-    body.append(f.wrap, h("div", { class: "sheet-actions" }, go, cancel), err);
+    body.append(f.wrap, h("div", { class: "sheet-actions" }, cancel, go), err);
+    focus.remember("actions", 1);
     let busy = false;
     const submit = () => {
       if (busy) return;

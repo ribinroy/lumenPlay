@@ -21,7 +21,7 @@ html.m .also-mark { width: 12px; height: 12px; margin: 0 4px 0 6px; }
 html.m .hero-title { margin-top: 4px; font-size: 28px; letter-spacing: -.4px; line-height: 36px; }
 html.m .hero-meta { margin-top: 2px; font-size: 14px; line-height: 20px; }
 html.m .hero-meta .dot { padding: 0 6px; }
-html.m .hero-meta .part { max-width: 45vw; }
+html.m .hero-meta .part .t { max-width: 45vw; }
 html.m .hero-meta .prog { width: 64px; height: 4px; margin-left: 10px; border-radius: 2px; }
 html.m .hero-meta .left { margin-left: 8px; font-size: 13px; }
 /* the overview wraps inside the gutter (never wider than the block; long words break too) */

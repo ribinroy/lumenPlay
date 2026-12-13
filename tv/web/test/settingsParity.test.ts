@@ -9,7 +9,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BUILT_IN, DEFAULT_ROWS, genreKey, libraryKey, OPTIONAL } from "../src/homeRows";
 import { CATALOG, get, P, type Item, type Pref } from "../src/prefs";
-import { ABOUT_LICENCES_TITLE, ABOUT_ROWS, SECTIONS } from "../src/screens/settings";
+import { SECTIONS } from "../src/screens/settings";
+import { ABOUT_LICENCES_TITLE, ABOUT_ROWS } from "../src/screens/settingsAbout";
 import type { Settings } from "../src/store";
 
 interface SpecValue { id: string | number; label: string }

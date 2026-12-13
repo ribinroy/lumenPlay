@@ -1,9 +1,7 @@
 package com.ribin.lumenplay.core.store
 
-import android.content.Context
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
+import com.ribin.lumenplay.core.kv.KeyValueStore
+import com.ribin.lumenplay.core.kv.stringKey
 import com.ribin.lumenplay.core.playback.SavedSubtitle
 import com.ribin.lumenplay.core.playback.SubtitleChoice
 import com.ribin.lumenplay.core.playback.SubtitleChoiceBook
@@ -20,9 +18,7 @@ import com.ribin.lumenplay.core.net.runSuspendCatching
  * device. Read when a title opens, written when the user picks a
  * subtitle (or turns them off) in the player.
  */
-class SubtitleChoiceStore(context: Context) {
-    private val appContext = context.applicationContext
-    private val store get() = appContext.subtitleDataStore
+class SubtitleChoiceStore(private val store: KeyValueStore) {
 
     val book: Flow<SubtitleChoiceBook> =
         store.data.map { SubtitleChoiceBook.decode(it[CHOICES]) }.flowOn(Dispatchers.IO)
@@ -43,11 +39,8 @@ class SubtitleChoiceStore(context: Context) {
     }
 
     private companion object {
-        val CHOICES = stringPreferencesKey("choices")
+        val CHOICES = stringKey("choices")
         /** The removed OpenSubtitles account (see [forgetOpenSubtitlesAccount]). */
-        val OPENSUBTITLES_ACCOUNT = stringPreferencesKey("opensubtitles")
+        val OPENSUBTITLES_ACCOUNT = stringKey("opensubtitles")
     }
 }
-
-/** Device-wide subtitle data: the per-title choices ([SubtitleChoiceStore]). */
-internal val Context.subtitleDataStore by preferencesDataStore(name = "lumenplay_subtitles")

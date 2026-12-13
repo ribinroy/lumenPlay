@@ -15,7 +15,7 @@ import type { MediaServerApi } from "../api/server";
 import { artUrl, demoNextEpisode } from "../demo";
 import { avplayApi, avplayEngine, html5Engine, type Engine, type EngineEvents, type Track } from "../engine";
 import { formatClock, type MediaItem } from "../model";
-import { capProblems, SeekHold, seekSpeed, sleepExpired, sleepVolume, startDecision, TapStreak } from "../policies";
+import { capProblems, sleepExpired, sleepVolume, startDecision } from "../policies";
 import { desktopKeys, platform, type Action } from "../platform";
 import { conversionCaps, cueCss, formatTime, getBool, getNum, getStr, isLanUrl, P, pickAudio, allowDirectStream, preferHevc, resumeMode, showPlaybackStats, subtitlePosition, withCaps } from "../prefs";
 import { h } from "../ui/dom";
@@ -35,6 +35,7 @@ import { playerPanels, type SleepOption } from "./playerPanels";
 import { episodeShelf } from "./playerShelf";
 import { episodeGrid, episodeGridWanted } from "./playerEpisodeGrid";
 import { playerSubtitles } from "./playerSubtitles";
+import { PlayerSeek, PREVIEW_HOLD_MS } from "./playerSeek";
 import { demoShowEpisodes } from "../demo";
 
 /** The stage's on-screen rectangle in real pixels (AVPlay draws on the video plane, unscaled). */
@@ -54,18 +55,6 @@ type Slot = "skip" | "upnext" | "scrub" | "audio" | "subs" | "sleep" | "back" | 
  *  the browser build's TV / desktop layout adds Fullscreen at the end ([row]). */
 const ROW: Slot[] = ["sleep", "back", "play", "fwd", "audio", "subs"];
 
-/** How long the preview stays at a committed seek (Android: ~1.2 s). */
-const PREVIEW_HOLD_MS = 1200;
-
-/**
- * After a seek-key press is released, the video seeks this late (another press meanwhile adds its
- * step to the same target and waits again: quick presses land as one seek). Android TAP_COMMIT_MS.
- */
-const TAP_COMMIT_MS = 700;
-/** After a real (key-repeat) hold is released, the video seeks this soon (Android RELEASE_COMMIT_MS). */
-const RELEASE_COMMIT_MS = 120;
-/** While gliding, the time labels / preview refresh at most this often (the bar every frame). */
-const LABEL_EVERY_MS = 50;
 /** Sleep timer ran out: the OSD fades, then Home (Android PlayerScreen: 400 ms). */
 const SLEEP_HOME_MS = 400;
 
@@ -100,28 +89,29 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   // ── playback state ────────────────────────────────────────────────────────────────────
   const api: MediaServerApi | undefined = app.demo ? undefined : app.apis().find((a) => a.kind === item.kind);
   let osdTimer: ReturnType<typeof setTimeout> | undefined;
-  let repeats = 0;
-  /** Press vs hold of the seek keys (core SeekHold: one step per press; a hold glides, ramping after 3 s). */
-  const seekHold = new SeekHold();
-  /** Rapid taps of a seek key seek further (core TapStreak / TapSeek). */
-  const tapStreak = new TapStreak();
-  /** A held seek key: the per-frame glide (Android's scrub motor); its direction, last frame time. */
-  let motor: { dir: number; last: number; labelAt: number; frame: number } | null = null;
-  let lastSeekDownAt = 0;
-  let lastSeekUpAt = 0;
-  /** While seeking: the target (the video catches up when the key is released). */
-  let pending: number | null = null;
-  let commitTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The seek keys, ⏪ / ⏩ and the scrub target (playerSeek.ts). */
+  const seeker = new PlayerSeek({
+    backMs: () => SEEK_BACK_S * 1000,
+    fwdMs: () => SEEK_FWD_S * 1000,
+    durationMs: () => durationMs(),
+    realPos: () => realPos(),
+    seekVideo: (ms) => { if (app.demo) demoPos = ms; else engine.seek(ms); },
+    afterSeek: (ms) => afterSeek(ms),
+    report: () => session.report("progress"),
+    focusScrub: () => setSlot("scrub"),
+    showOsd: (stay) => showOsd(stay),
+    paint: () => paint(),
+    paintBar: (ms, d) => view.paintBar(ms, d),
+    paintPreview: () => paintPreview(),
+    gone: () => destroyed,
+  });
   let sleep: SleepOption = "off";
   let sleepAt = 0;
   // chapters + trick-play (loaded once playback opens; the demo has its own)
   let chapters: Chapter[] = [];
   let thumbs: Thumbnails | null = null;
-  /** The last committed seek, shown in the preview for [PREVIEW_HOLD_MS]. */
-  let committed: { pos: number; at: number } | null = null;
   /** Magic Remote over the scrubber: the position under the pointer. */
   let hoverMs: number | null = null;
-  let previewTimer: ReturnType<typeof setTimeout> | undefined;
   let destroyed = false;
   setNavChimeQuiet(true); // moving between the controls stays quiet over the film (until destroy)
   // skip markers + Up Next (Settings → Playback → Episodes; loaded with the extras)
@@ -204,16 +194,13 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   const mp = BROWSER_BUILD ? playerTouch({
     el, osd, scrub, video: engine.el instanceof HTMLVideoElement ? engine.el : null, durationMs: () => durationMs(),
     scrubTo(ms, first) {
-      if (commitTimer) clearTimeout(commitTimer);
-      pending = ms;
-      repeats = 1; // the preview follows the finger exactly
+      seeker.scrubTo(ms);
       if (first) setSlot("scrub", true);
       showOsd(true);
     },
     scrubEnd(ok) {
-      if (ok) { commit(); return; }
-      pending = null;
-      repeats = 0;
+      if (ok) { seeker.commit(); return; }
+      seeker.dropScrub();
       showOsd();
     },
     fsChanged(on) { if (!destroyed) view.paintFullscreen(on); },
@@ -232,7 +219,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
 
   const durationMs = () => (app.demo ? item.durationMs ?? 0 : engine.durationMs() || item.durationMs || 0);
   const realPos = () => (app.demo ? demoPos : engine.positionMs());
-  const positionMs = () => pending ?? realPos();
+  const positionMs = () => seeker.positionMs();
   const paused = () => (app.demo ? !demoPlaying : engine.paused());
 
   function tick(): void {
@@ -259,7 +246,8 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
 
   /** Where the preview points: the scrub target, the committed seek for a moment, or the pointer. */
   function previewMs(): number | null {
-    if (pending !== null) return pending;
+    const committed = seeker.committed;
+    if (seeker.pending !== null) return seeker.pending;
     if (committed && Date.now() - committed.at < PREVIEW_HOLD_MS) return committed.pos;
     return hoverMs;
   }
@@ -268,7 +256,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     const p = previewMs();
     if (slot !== "scrub" || p === null || panels.isOpen() || !el.classList.contains("osd-on")) { preview.hide(); return; }
     // a held key moves every repeat: follow exactly; taps / the pointer glide
-    preview.show(p, durationMs(), chapters, thumbs, pending !== null && repeats > 0);
+    preview.show(p, durationMs(), chapters, thumbs, seeker.pending !== null && seeker.repeats > 0);
     if (BROWSER_BUILD && mp && isMobile()) mp.placePreview(preview.el, durationMs() > 0 ? p / durationMs() : 0);
   }
 
@@ -383,13 +371,13 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
   }
   /** Up with nothing above / Back (Android hide()): the OSD fades now, paused or not; a pending scrub still lands. */
   function dropOsd(): void {
-    committed = null;
+    seeker.committed = null;
     kbNav = false;
     if (osdTimer) clearTimeout(osdTimer);
     el.classList.remove("osd-on");
     setSlot("play", true);
   }
-  function hideOsd(): void { if (!paused() && !panels.isOpen() && !shelfOpen() && pending === null) { el.classList.remove("osd-on"); setSlot("play"); kbNav = false; } }
+  function hideOsd(): void { if (!paused() && !panels.isOpen() && !shelfOpen() && seeker.pending === null) { el.classList.remove("osd-on"); setSlot("play"); kbNav = false; } }
 
   // ── a computer keyboard (browser): ← / → seek until ↑ / ↓ move into the controls; M mutes ──
   function toggleMute(): void {
@@ -465,107 +453,9 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
 
   /** A jump (a click on the scrubber): at once. */
   function seekBy(deltaMs: number): void {
-    const target = clampScrub(realPos() + deltaMs);
+    const target = seeker.clamp(realPos() + deltaMs);
     if (app.demo) demoPos = target; else engine.seek(target);
     afterSeek(target);
-    session.report("progress");
-    showOsd();
-  }
-
-  /** [ms] kept inside the title (never its last second). */
-  function clampScrub(ms: number): number {
-    const d = durationMs();
-    return Math.max(0, Math.min(d > 0 ? d - 1000 : Infinity, ms));
-  }
-
-  /** ⏪ / ⏩ on the controls: their step added to the scrub target, one seek once the presses stop (Android). */
-  function stepBy(deltaMs: number): void {
-    pending = clampScrub(positionMs() + deltaMs);
-    repeats = 0;
-    showOsd(true);
-    scheduleCommit(TAP_COMMIT_MS);
-  }
-
-  /**
-   * Seek keys (Android KeyHandler.step): every press moves the scrub target by the user's step;
-   * rapid taps go further (core TapStreak: the step doubles every 4 presses — 5–8 twice it,
-   * 9–12 four times, … up to 5 min — while presses come ≤ 600 ms apart); a hold (key repeats, core SeekHold) glides
-   * it every frame at SeekRamp.speed — steady for 3 s, then ramping. The video seeks once the
-   * key is released ([seekKeyUp]): [TAP_COMMIT_MS] after a press, [RELEASE_COMMIT_MS] after a hold.
-   */
-  function seek(dir: number, repeat: boolean): void {
-    const now = Date.now();
-    const holding = seekHold.keyDown(dir, repeat, now);
-    lastSeekDownAt = now;
-    committed = null;
-    setSlot("scrub");
-    if (!holding) {
-      stopMotor();
-      repeats = 0;
-      pending = clampScrub(positionMs() + dir * tapStreak.step(dir, now, 1000 * (dir > 0 ? SEEK_FWD_S : SEEK_BACK_S)));
-    } else {
-      tapStreak.reset(); // a hold is not a tap: the next press starts a new streak
-      if (!motor) startMotor(dir, now);
-    }
-    showOsd(true);
-    // the commit waits for the key-up; if that never comes (a lost key-up, replayed keys) the
-    // target still lands, as after a tap (each repeat pushes it back)
-    scheduleCommit(TAP_COMMIT_MS);
-  }
-
-  /** A seek key came up: the hold ends; land soon after a hold, a moment later after a tap. */
-  function seekKeyUp(): void {
-    seekHold.keyUp();
-    lastSeekUpAt = Date.now();
-    if (pending === null) return;
-    scheduleCommit(motor ? RELEASE_COMMIT_MS : TAP_COMMIT_MS);
-  }
-
-  const frame: (f: () => void) => number = typeof requestAnimationFrame === "function"
-    ? (f) => requestAnimationFrame(f) : (f) => setTimeout(f, 16) as unknown as number;
-  const cancelFrame = (id: number) => { if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(id); clearTimeout(id); };
-
-  /** The held key's glide: the bar every frame, the labels / preview at most every [LABEL_EVERY_MS]. */
-  function startMotor(dir: number, now: number): void {
-    repeats = 1; // the preview follows the target exactly (no glide animation of its own)
-    if (pending === null) pending = clampScrub(positionMs());
-    motor = { dir, last: now, labelAt: 0, frame: 0 };
-    const run = () => {
-      const m = motor;
-      if (!m || destroyed) return;
-      const t = Date.now();
-      if (lastSeekUpAt > lastSeekDownAt) { stopMotor(); paint(); return; } // released: stop at once
-      const dt = Math.max(0, Math.min(50, t - m.last)); // a dropped frame never leaps
-      m.last = t;
-      const base = 1000 * (m.dir > 0 ? SEEK_FWD_S : SEEK_BACK_S);
-      pending = clampScrub((pending === null ? realPos() : pending) + m.dir * seekSpeed(base, seekHold.heldMs(t), durationMs()) * dt);
-      if (t - m.labelAt >= LABEL_EVERY_MS) { m.labelAt = t; paint(); } else view.paintBar(pending, durationMs());
-      m.frame = frame(run);
-    };
-    motor.frame = frame(run);
-  }
-
-  function stopMotor(): void {
-    if (motor) cancelFrame(motor.frame);
-    motor = null;
-  }
-
-  function scheduleCommit(ms: number): void {
-    if (commitTimer) clearTimeout(commitTimer);
-    commitTimer = setTimeout(commit, ms);
-  }
-
-  function commit(): void {
-    stopMotor();
-    if (commitTimer) { clearTimeout(commitTimer); commitTimer = undefined; }
-    if (pending === null) return;
-    if (app.demo) demoPos = pending; else engine.seek(pending);
-    afterSeek(pending);
-    committed = { pos: pending, at: Date.now() };
-    if (previewTimer) clearTimeout(previewTimer);
-    previewTimer = setTimeout(paintPreview, PREVIEW_HOLD_MS + 20);
-    pending = null;
-    repeats = 0;
     session.report("progress");
     showOsd();
   }
@@ -761,8 +651,8 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
 
   function activate(s: Slot): void {
     if (s === "play") togglePlay();
-    else if (s === "back") stepBy(-SEEK_BACK_S * 1000);
-    else if (s === "fwd") stepBy(SEEK_FWD_S * 1000);
+    else if (s === "back") seeker.stepBy(-SEEK_BACK_S * 1000);
+    else if (s === "fwd") seeker.stepBy(SEEK_FWD_S * 1000);
     else if (s === "audio") panels.openTracks(0);
     else if (s === "subs") panels.openTracks(1);
     else if (s === "sleep") panels.openSleep();
@@ -780,7 +670,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     action(a: Action, repeat: boolean) {
       // any key but a seek key ends a rapid-tap streak (Left / Right along the controls row too:
       // seeking again needs Up first)
-      if (a !== "left" && a !== "right" && a !== "rw" && a !== "ff") tapStreak.reset();
+      if (a !== "left" && a !== "right" && a !== "rw" && a !== "ff") seeker.endStreak();
       // the error card: OK / Back leave (Android ErrorCard)
       if (status.errorShown()) { if ((a === "ok" || a === "back") && !repeat) app.pop(); return true; }
       if (panels.isOpen()) { panels.action(a); return true; }
@@ -791,8 +681,8 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
         case "playpause": if (!repeat) togglePlay(); return true;
         case "play": if (paused()) togglePlay(); return true;
         case "pause": if (!paused()) togglePlay(); return true;
-        case "rw": seek(-1, repeat); return true;
-        case "ff": seek(1, repeat); return true;
+        case "rw": seeker.seek(-1, repeat); return true;
+        case "ff": seeker.seek(1, repeat); return true;
         case "next": if (!repeat) playNext(); return true; // the remote's Next key: the next episode (Android MEDIA_NEXT)
         // computer keyboard (browser, platform.ts playerKeyAction): M / F
         case "mute": if (!repeat) toggleMute(); return true;
@@ -809,13 +699,13 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
             return true;
           }
           // the scrubber: OK lands a pending scrub at once, else plays / pauses
-          if (!repeat) { if (slot === "scrub" && pending !== null) commit(); else activate(slot); }
-          if (!destroyed && !leaving && osdShown()) showOsd(paused() || pending !== null);
+          if (!repeat) { if (slot === "scrub" && seeker.pending !== null) seeker.commit(); else activate(slot); }
+          if (!destroyed && !leaving && osdShown()) showOsd(paused() || seeker.pending !== null);
           return true;
         case "left": case "right": {
           // hidden OSD or the scrubber focused: seek; else move along the controls (not from Skip / Up Next).
           // A computer keyboard seeks with the controls up too, until ↑ / ↓ moved into them.
-          if (!shown || slot === "scrub" || (desktopKeys && !kbNav)) { seek(a === "left" ? -1 : 1, repeat); return true; }
+          if (!shown || slot === "scrub" || (desktopKeys && !kbNav)) { seeker.seek(a === "left" ? -1 : 1, repeat); return true; }
           const r = row();
           const i = Math.max(0, r.indexOf(slot));
           if (slot !== "skip" && slot !== "upnext") setSlot(r[Math.max(0, Math.min(r.length - 1, i + (a === "left" ? -1 : 1)))]);
@@ -843,7 +733,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
           showOsd(paused());
           return true;
         case "back":
-          if (pending !== null) { stopMotor(); pending = null; repeats = 0; if (commitTimer) clearTimeout(commitTimer); showOsd(paused()); return true; }
+          if (seeker.pending !== null) { seeker.cancel(); showOsd(paused()); return true; }
           // Back cancels Up Next first, even with the OSD up: no auto-play into the next episode (Android)
           if (upNextVisible()) { dismissUpNext(); return true; }
           // the OSD shown (playing or paused, Android): it hides; the next Back leaves
@@ -862,7 +752,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     },
     // a seek key came up: the hold ends and the scrub lands (Android: TAP / RELEASE commit)
     keyUp(a: Action) {
-      if (a === "left" || a === "right" || a === "rw" || a === "ff") seekKeyUp();
+      if (a === "left" || a === "right" || a === "rw" || a === "ff") seeker.keyUp();
     },
     // Magic Remote: the panel's slots (data-slot) and the track picker's rows have their own
     // focus, so hover / click are mapped here; a click on the bare picture plays / pauses.
@@ -942,9 +832,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       if (shelf) shelf.destroy();
       clearInterval(skipTimer);
       if (osdTimer) clearTimeout(osdTimer);
-      if (commitTimer) clearTimeout(commitTimer);
-      stopMotor();
-      if (previewTimer) clearTimeout(previewTimer);
+      seeker.destroy();
       notice.destroy();
       if (thumbs) thumbs.close();
       if (demoTimer) clearInterval(demoTimer);

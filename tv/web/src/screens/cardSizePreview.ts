@@ -11,7 +11,7 @@ import { K } from "../homeRows";
 import type { Row } from "../library";
 import type { MediaItem } from "../model";
 import { h } from "../ui/dom";
-import { CARD_SCALE, card, isNew, LAND_H, PORT_H } from "./home";
+import { CARD_SCALE, card, isNew, LAND_H, PORT_H } from "./cards";
 
 /** Widest stage (px; Android 500 dp): what stays visible beside the picker sheet. */
 export const STAGE_W = 1000;

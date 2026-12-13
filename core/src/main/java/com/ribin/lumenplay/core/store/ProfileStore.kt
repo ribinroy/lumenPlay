@@ -1,16 +1,15 @@
 package com.ribin.lumenplay.core.store
 
+import com.ribin.lumenplay.core.kv.KvKey
+import com.ribin.lumenplay.core.kv.KvSnapshot
+import com.ribin.lumenplay.core.kv.stringKey
 import java.util.concurrent.atomic.AtomicBoolean
 import com.ribin.lumenplay.core.security.LegacySecrets
-import android.content.Context
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import com.ribin.lumenplay.core.profiles.Profile
 import com.ribin.lumenplay.core.profiles.ProfileJson
 import com.ribin.lumenplay.core.profiles.ProfileScope
-import com.ribin.lumenplay.core.security.SecretBox
+import com.ribin.lumenplay.core.kv.KeyValueStore
+import com.ribin.lumenplay.core.security.Secrets
 import com.ribin.lumenplay.core.util.Js
 import com.ribin.lumenplay.core.util.str
 import kotlinx.coroutines.Dispatchers
@@ -52,9 +51,7 @@ data class ProfileSecrets(
  * launch picker can show at once) and per-profile sign-ins (Keystore-encrypted, like the
  * servers' tokens).
  */
-class ProfileStore(context: Context) {
-    private val appContext = context.applicationContext
-    private val store get() = appContext.profileDataStore
+class ProfileStore(private val store: KeyValueStore, private val secretBox: Secrets) {
 
     suspend fun activeId(): String = store.data.first()[ACTIVE] ?: Profile.OWNER
 
@@ -66,29 +63,27 @@ class ProfileStore(context: Context) {
 
     /** Keystore work (decrypt, and sealing old plaintext once) runs on [Dispatchers.IO]. */
     suspend fun secrets(profileId: String): ProfileSecrets? = withContext(Dispatchers.IO) {
-        LegacySecrets.sealOnce(legacySealed, store, ::secretKeys)
-        store.data.first()[secretKey(profileId)]?.let { ProfileSecrets.decode(SecretBox.decrypt(it)) }
+        LegacySecrets.sealOnce(legacySealed, store, secretBox, ::secretKeys)
+        store.data.first()[secretKey(profileId)]?.let { ProfileSecrets.decode(secretBox.decrypt(it)) }
     }
 
     suspend fun saveSecrets(profileId: String, secrets: ProfileSecrets) {
-        val enc = withContext(Dispatchers.IO) { SecretBox.encrypt(secrets.encode()) }
+        val enc = withContext(Dispatchers.IO) { secretBox.encrypt(secrets.encode()) }
         store.edit { it[secretKey(profileId)] = enc }
     }
 
 
-    private fun secretKey(id: String): Preferences.Key<String> = stringPreferencesKey(ProfileScope.key(SECRET, id))
+    private fun secretKey(id: String): KvKey<String> = stringKey(ProfileScope.key(SECRET, id))
 
     private val legacySealed = AtomicBoolean(false)
 
     internal companion object {
         /** Every profile's sign-ins key present in [p] ("secret", "secret@<id>"). */
-        fun secretKeys(p: Preferences): List<Preferences.Key<String>> =
-            p.asMap().keys.map { it.name }.filter { it == SECRET || it.startsWith("$SECRET@") }.map { stringPreferencesKey(it) }
+        fun secretKeys(p: KvSnapshot): List<KvKey<String>> =
+            p.asMap().keys.map { it.name }.filter { it == SECRET || it.startsWith("$SECRET@") }.map { stringKey(it) }
 
         private const val SECRET = "secret"
-        private val ACTIVE = stringPreferencesKey("active_profile")
-        private val PROFILES = stringPreferencesKey("profiles")
+        private val ACTIVE = stringKey("active_profile")
+        private val PROFILES = stringKey("profiles")
     }
 }
-
-private val Context.profileDataStore by preferencesDataStore(name = "lumenplay_profiles")
