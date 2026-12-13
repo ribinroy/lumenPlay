@@ -117,7 +117,8 @@ const MAX_ERRORS = 3;
  */
 export class LibraryPager {
   private cursors: Cursor[];
-  private list: MediaItem[] = [];
+  /** One slot per Grouper group; null = folded into an earlier title. */
+  private list: (MediaItem | null)[] = [];
   private grouper = new Grouper();
   private chain: Promise<unknown> = Promise.resolve();
   titles: MediaItem[] = [];
@@ -156,7 +157,7 @@ export class LibraryPager {
     }
     this.exhausted = this.cursors.every((c) => c.done && !c.buffer.length);
     this.failedStreams = this.cursors.filter((c) => c.done && c.errors >= MAX_ERRORS).map((c) => c.stream.id);
-    this.titles = this.list.slice();
+    this.titles = this.snapshot();
     return this.titles;
   }
 
@@ -190,14 +191,20 @@ export class LibraryPager {
       cs[j] = fn(cs[j]);
       this.list[i] = asTitle(cs);
     });
-    this.titles = this.list.slice();
+    this.titles = this.snapshot();
+  }
+
+  private snapshot(): MediaItem[] {
+    return this.list.filter((t): t is MediaItem => t !== null);
   }
 
   /** Adds [item] as a new title (true) or as another version of an existing one (false) — TitleIdentity.Grouper. */
   private absorb(item: MediaItem): boolean {
     const p = this.grouper.place(item);
     if (p.kind === "duplicate") return false;
-    if (p.kind === "joined") {
+    if (p.kind === "joined" || p.kind === "merged") {
+      // merged: the item bridged later titles into this one; they leave the list
+      if (p.kind === "merged") for (const b of p.absorbed) this.list[b] = null;
       this.list[p.group] = asTitle(this.grouper.members[p.group]);
       this.revision++;
       return false;

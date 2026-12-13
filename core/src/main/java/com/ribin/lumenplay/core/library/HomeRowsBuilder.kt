@@ -109,9 +109,14 @@ object HomeRowsBuilder {
                 TitleIdentity.Grouper.Placement.Duplicate -> Unit
                 is TitleIdentity.Grouper.Placement.Created -> groups += mutableListOf(item)
                 is TitleIdentity.Grouper.Placement.Joined -> groups[p.group] += item
+                is TitleIdentity.Grouper.Placement.Merged -> {
+                    // an item bridged later groups into this one: fold them in, then the item
+                    for (b in p.absorbed) { groups[p.group] += groups[b]; groups[b].clear() }
+                    groups[p.group] += item
+                }
             }
         }
-        return groups.map { MergedTitle(it.first(), it.toList()) }
+        return groups.filter { it.isNotEmpty() }.map { MergedTitle(it.first(), it.toList()) }
     }
 
     /** Round-robin across servers so neither server's list buries the other's. */

@@ -88,6 +88,21 @@ describe("LibraryPager (k-way merge of server-sorted pages)", () => {
     expect(calls).toEqual([0, 2, 4]);
     expect(pager.exhausted).toBe(true);
   });
+  it("an item bridging two loaded titles folds the later one into the earlier", async () => {
+    const p = [item({ key: "p:dune", id: "p-dune", title: "Dune", addedAt: 900, providerIds: { tmdb: "438631" } })];
+    const j = [
+      item({ key: "j:dune", id: "j-dune", kind: "jellyfin", serverId: "j", title: "Dune", addedAt: 800, providerIds: { imdb: "tt1160419" } }),
+      item({ key: "j:heat", id: "j-heat", kind: "jellyfin", serverId: "j", title: "Heat", addedAt: 100 }),
+    ];
+    const q = [item({ key: "q:dune", id: "q-dune", serverId: "q", title: "Dune", addedAt: 500, providerIds: { imdb: "tt1160419", tmdb: "438631" } })];
+    const pager = new LibraryPager([page("p", p), page("j", j), page("q", q)], comparator("added"), 1);
+    expect((await pager.loadMore(2)).map((t) => t.id)).toEqual(["p-dune", "j-dune"]);
+    const all = await pager.loadMore(10);
+    expect(all.map((t) => t.id)).toEqual(["p-dune", "j-heat"]);
+    expect(all[0].versions?.map((v) => v.id)).toEqual(["p-dune", "j-dune", "q-dune"]);
+    pager.update("j:dune", (v) => ({ ...v, played: true }));
+    expect(pager.titles.map((t) => t.id)).toEqual(["p-dune", "j-heat"]);
+  });
   it("fetches a stream's next page only when its buffer runs dry", async () => {
     const calls: number[] = [];
     const items = Array.from({ length: 10 }, (_, i) => item({ key: `k${i}`, title: `T${i}` }));

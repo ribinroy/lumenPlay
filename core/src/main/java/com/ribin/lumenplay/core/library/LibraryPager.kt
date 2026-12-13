@@ -24,6 +24,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * (same IMDb / TMDb / TVDb id and type family) appear ONCE: the first one seen is the
  * card, later ones are appended to its [MergedTitle.versions] — even when they turn up pages
  * later (the earlier title is updated in place; its key never changes, so UI keys are stable).
+ * An item that bridges two loaded titles (IMDb id of one, TMDb id of the other) folds the
+ * later title into the earlier one, so the later card leaves the snapshot.
  *
  * Thread-safe: [loadMore] calls are serialised; [titles] is an immutable snapshot.
  * No Android, no UI — JVM-testable.
@@ -58,7 +60,8 @@ class LibraryPager(
 
     private val cursors = streams.mapIndexed { i, s -> Cursor(i, s) }
     private val mutex = Mutex()
-    private val list = ArrayList<MergedTitle>()
+    /** One slot per [TitleIdentity.Grouper] group; null = folded into an earlier title. */
+    private val list = ArrayList<MergedTitle?>()
     private val grouper = TitleIdentity.Grouper()
     private val headOrder = Comparator<Cursor> { a, b ->
         val c = comparator.compare(a.buffer.first(), b.buffer.first())
@@ -101,7 +104,7 @@ class LibraryPager(
         }
         exhausted = cursors.all { it.done && it.buffer.isEmpty() }
         failedStreams = cursors.filter { it.done && it.errors >= MAX_ERRORS }.mapTo(LinkedHashSet()) { it.stream.id }
-        titles = ArrayList(list)
+        titles = list.filterNotNull()
         titles
     }
 
@@ -112,11 +115,11 @@ class LibraryPager(
     suspend fun apply(change: WatchedChange): List<MergedTitle> = mutex.withLock {
         var changed = false
         for (i in list.indices) {
-            val t = list[i]
+            val t = list[i] ?: continue
             val u = WatchedEdit.apply(change, t)
             if (u !== t) { list[i] = u; changed = true }
         }
-        if (changed) titles = ArrayList(list)
+        if (changed) titles = list.filterNotNull()
         titles
     }
 
@@ -155,8 +158,16 @@ class LibraryPager(
     private fun absorb(item: MediaItem): Boolean = when (val p = grouper.place(item)) {
         TitleIdentity.Grouper.Placement.Duplicate -> false
         is TitleIdentity.Grouper.Placement.Joined -> {
-            val t = list[p.group]
+            val t = list[p.group]!!
             list[p.group] = t.copy(versions = t.versions + item)
+            false
+        }
+        is TitleIdentity.Grouper.Placement.Merged -> {
+            // the item bridged later titles into this one: they leave the list, their versions
+            // (then the item) join the earlier title, whose key stays the same
+            val t = list[p.group]!!
+            val folded = p.absorbed.flatMap { b -> list[b]?.versions.orEmpty().also { list[b] = null } }
+            list[p.group] = t.copy(versions = t.versions + folded + item)
             false
         }
         is TitleIdentity.Grouper.Placement.Created -> {
