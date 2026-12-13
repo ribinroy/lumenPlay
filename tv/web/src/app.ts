@@ -22,6 +22,13 @@ export interface Screen {
   action(a: Action, repeat: boolean): boolean;
   /** A remote key came up (only screens that tell a press from a hold: the player's seek keys). */
   keyUp?(a: Action): void;
+  /**
+   * Browser build: a page-level Back — the browser's Back button / phone Back gesture (src/router.ts)
+   * or the on-screen "‹ Back" button (src/mobile/index.ts) — where it must mean more than the Back
+   * key: the player leaves even with its controls up (the Back key hides them first, as a remote
+   * does). True = handled; unset / false = the same as the Back key ([action] "back").
+   */
+  pageBack?(): boolean;
   /** Shown (again): e.g. Home refreshes resume points after the player. */
   enter?(): void;
   /** Removed for good. */
@@ -244,6 +251,14 @@ export class App {
     if (!s) return;
     if (s.action(a, repeat)) return;
     if (a === "back" && !repeat) this.pop();
+  }
+
+  /** A page-level Back (browser Back button / on-screen Back): see [Screen.pageBack]. */
+  pageBack(): void {
+    const s = this.top;
+    if (!s) return;
+    if (s.pageBack && s.pageBack()) return;
+    this.dispatch("back", false);
   }
 
   /** A remote key came up (the player: a seek hold ends and lands). */
