@@ -1,7 +1,7 @@
 {
   "topic": "episode-shelf",
   "reference": "core/src/main/java/com/ribin/lumenplay/core/playback/EpisodeShelf.kt (order -> Cards(cards, playing), seasonLabels)",
-  "about": "The player's episode shelf: the show's episodes in series order (season, episode number; unnumbered last), across seasons, with the playing one where it falls (`playing` = its index: highlighted, focused on open). Seasons / non-episodes and duplicate ids are dropped; specials (season 0) only when a special is playing. The playing one is found by id (the caller's item takes its place), else by season + episode number; not found, it goes in where its numbers put it (without numbers: alone). At most `limit` cards (default 50): up to 15 before the playing one (at most limit - 1), the rest after; near the end the window slides back so it stays full. Labels: the season's name ('Season 2', 'Specials') on the first card and wherever the season changes.",
+  "about": "The player's episode shelf: the show's episodes in series order (season, episode number; unnumbered last), across seasons, with the playing one where it falls (`playing` = its index: highlighted, focused on open). Seasons / non-episodes and duplicate ids are dropped; specials (season 0) only when a special is playing. The playing one is found by id (the caller's item takes its place), else by season + episode number; not found, it goes in where its numbers put it (without numbers: alone). At most `limit` cards (default 50): up to 15 before the playing one (at most limit - 1), the rest after; near the end the window slides back so it stays full. Labels: the season's name ('Season 2', 'Specials') on the first card and wherever the season changes. seasonStart: where the player reads the playing episode's season listing from (its number - 1 - 15 - 10 slack, at least 0; never the whole season: a long-running show listed at once is over the body cap) — SEASON_PAGE (50 + 15 + 2 * 10 = 85) episodes from there. nextSeasonNeed: how many of the next season's first episodes the row still has room for after the read season (limit - 1 - min(before, 15) - after, at least 0).",
   "order": [
     {
       "name": "mid-season, crossing into the next season",
@@ -178,5 +178,40 @@
       "playing": 3,
       "labels": ["Season 1", null, null, null]
     }
+  ],
+  "seasonStart": [
+    {"name": "early in a season: from its start", "current": {"server": "plex:p", "ref": "x", "type": "episode", "season": 1, "episode": 20}, "expect": 0},
+    {"name": "episode 400 of a long season: 15 before it, less 10 slack", "current": {"server": "plex:p", "ref": "x", "type": "episode", "season": 1, "episode": 400}, "expect": 374},
+    {"name": "no episode number: from the start", "current": {"server": "plex:p", "ref": "x", "type": "episode", "season": 1}, "expect": 0}
+  ],
+  "nextSeasonNeed": [
+    {"name": "the season ends 6 after the playing one (3 before it): room for 40 of the next season",
+      "season": [
+        {"server": "plex:p", "ref": "a1", "type": "episode", "season": 1, "episode": 1},
+        {"server": "plex:p", "ref": "a2", "type": "episode", "season": 1, "episode": 2},
+        {"server": "plex:p", "ref": "a3", "type": "episode", "season": 1, "episode": 3},
+        {"server": "plex:p", "ref": "a4", "type": "episode", "season": 1, "episode": 4},
+        {"server": "plex:p", "ref": "a5", "type": "episode", "season": 1, "episode": 5},
+        {"server": "plex:p", "ref": "a6", "type": "episode", "season": 1, "episode": 6},
+        {"server": "plex:p", "ref": "a7", "type": "episode", "season": 1, "episode": 7},
+        {"server": "plex:p", "ref": "a8", "type": "episode", "season": 1, "episode": 8},
+        {"server": "plex:p", "ref": "a9", "type": "episode", "season": 1, "episode": 9},
+        {"server": "plex:p", "ref": "a10", "type": "episode", "season": 1, "episode": 10}
+      ],
+      "current": {"server": "plex:p", "ref": "a4", "type": "episode", "season": 1, "episode": 4}, "expect": 40},
+    {"name": "the season fills the row after the playing one: none",
+      "season": [
+        {"server": "plex:p", "ref": "a1", "type": "episode", "season": 1, "episode": 1},
+        {"server": "plex:p", "ref": "a2", "type": "episode", "season": 1, "episode": 2},
+        {"server": "plex:p", "ref": "a3", "type": "episode", "season": 1, "episode": 3},
+        {"server": "plex:p", "ref": "a4", "type": "episode", "season": 1, "episode": 4},
+        {"server": "plex:p", "ref": "a5", "type": "episode", "season": 1, "episode": 5},
+        {"server": "plex:p", "ref": "a6", "type": "episode", "season": 1, "episode": 6},
+        {"server": "plex:p", "ref": "a7", "type": "episode", "season": 1, "episode": 7},
+        {"server": "plex:p", "ref": "a8", "type": "episode", "season": 1, "episode": 8},
+        {"server": "plex:p", "ref": "a9", "type": "episode", "season": 1, "episode": 9},
+        {"server": "plex:p", "ref": "a10", "type": "episode", "season": 1, "episode": 10}
+      ],
+      "current": {"server": "plex:p", "ref": "a2", "type": "episode", "season": 1, "episode": 2}, "limit": 5, "expect": 0}
   ]
 }

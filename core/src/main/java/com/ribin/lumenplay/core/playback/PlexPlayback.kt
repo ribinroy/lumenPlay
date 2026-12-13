@@ -6,6 +6,7 @@ import com.ribin.lumenplay.core.model.PlexSession
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.net.Http
 import com.ribin.lumenplay.core.net.fetch
+import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.net.runSuspendCatching
 import com.ribin.lumenplay.core.plexHeaders
 import com.ribin.lumenplay.core.net.trimUrl
@@ -285,10 +286,32 @@ class PlexPlaybackApi(
     /** The episode after [ep] (GETs; never cached — the player wants the server's current state). */
     suspend fun nextEpisode(session: PlexSession, ep: MediaItem): Result<MediaItem?> = client.nextEpisode(session, ep)
 
-    /** Every episode of [ep]'s show (one GET: allLeaves); the episode shelf orders them ([EpisodeShelf]). */
-    suspend fun episodes(session: PlexSession, ep: MediaItem): Result<List<MediaItem>> {
-        val show = ep.seriesId ?: return Result.success(emptyList())
-        return client.allLeaves(session, show)
+    /**
+     * The episodes around [ep] for the episode shelf ([EpisodeShelf] orders and windows them):
+     * a page of its season from [EpisodeShelf.seasonStart], plus the next season's first ones
+     * when the season ends before the row is full. Never the whole show — a long-running one
+     * (700+ episodes) listed at once is over the body cap and left the shelf empty. Without a
+     * season id, the show's first page of episodes.
+     */
+    suspend fun episodes(session: PlexSession, ep: MediaItem): Result<List<MediaItem>> = runSuspendCatching {
+        val show = ep.seriesId
+        val seasonId = ep.seasonId
+            ?: return@runSuspendCatching show?.let { client.allLeaves(session, it, 0, EpisodeShelf.SEASON_PAGE).getOrThrow().items }.orEmpty()
+        var page = client.childrenPage(session, seasonId, EpisodeShelf.seasonStart(ep), EpisodeShelf.SEASON_PAGE).getOrThrow()
+        // the guess went past the season's end (numbering that doesn't start at 1): its last page
+        if (page.items.isEmpty() && page.start > 0 && page.total > 0) {
+            page = client.childrenPage(session, seasonId, (page.total - EpisodeShelf.SEASON_PAGE).coerceAtLeast(0), EpisodeShelf.SEASON_PAGE).getOrThrow()
+        }
+        val season = page.items.filter { it.type == MediaType.EPISODE }
+        val need = EpisodeShelf.nextSeasonNeed(season, ep)
+        val number = ep.seasonNumber
+        if (need == 0 || show == null || number == null || page.start + page.scanned < page.total) return@runSuspendCatching season
+        // the season ends inside the row: the next season's first episodes (a failure keeps the season)
+        val next = client.children(session, show).getOrNull().orEmpty()
+            .filter { it.type == MediaType.SEASON && (it.seasonNumber ?: -1) > number }
+            .minByOrNull { it.seasonNumber ?: Int.MAX_VALUE }
+            ?: return@runSuspendCatching season
+        season + client.childrenPage(session, next.id, 0, need).getOrNull()?.items.orEmpty().filter { it.type == MediaType.EPISODE }
     }
 
     private suspend fun <T> get(url: HttpUrl, session: PlexSession, extra: Map<String, String> = emptyMap(), parse: (String) -> T): Result<T> =

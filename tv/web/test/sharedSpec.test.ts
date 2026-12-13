@@ -25,7 +25,7 @@ import { matchLead, matchSummary, matchTargets, pickCandidate, planMatch, type P
 import { serverMarksVisible } from "../src/serverMarks";
 import { CHECK_TIMEOUT_MS, failed, HOME_CALL_TIMEOUT_MS, isServerOffline, onlineItems, PROBE_EVERY_MS, PROBE_TIMEOUT_MS, reachable, resetOffline } from "../src/serverOffline";
 import { HttpError, NetworkError } from "../src/http";
-import { shelfOrder, shelfSeasonLabels, SHELF_MAX_CARDS } from "../src/episodeShelf";
+import { shelfNextSeasonNeed, shelfOrder, shelfSeasonLabels, shelfSeasonStart, SHELF_MAX_CARDS } from "../src/episodeShelf";
 import { initialTab, playTarget, seasonTabs, showTabs } from "../src/seasonTabs";
 import { buildSimilar, SIMILAR_LIMIT } from "../src/similar";
 import { FavoritesBook, failureMessage, plexRatingKey, targets } from "../src/favorites";
@@ -256,6 +256,10 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
       expect(cards.map((x) => x.id)).toEqual(k.expect);
       expect(row.playing).toBe(k.playing);
       expect(shelfSeasonLabels(cards)).toEqual(k.labels);
+    });
+    for (const k of c.seasonStart) it(`seasonStart: ${k.name}`, () => expect(shelfSeasonStart(item(k.current))).toBe(k.expect));
+    for (const k of c.nextSeasonNeed) it(`nextSeasonNeed: ${k.name}`, () => {
+      expect(shelfNextSeasonNeed(items(k.season), item(k.current), k.limit ?? SHELF_MAX_CARDS)).toBe(k.expect);
     });
   });
 

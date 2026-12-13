@@ -175,3 +175,28 @@ export function qs(params: Record<string, string | number | boolean | undefined>
   }
   return parts.length ? "?" + parts.join("&") : "";
 }
+
+/**
+ * Every item of a paged server listing (core net/Pages.kt allPages): [fetch] (start, size) page
+ * after page of [pageSize] until the server's total is reached, a page comes back empty, or [max]
+ * items are in — a 700-episode season listed at once is over MAX_JSON_BYTES. A server that ignores
+ * the paging parameters answers everything at once and its total ends the loop after one call.
+ */
+export async function allPages<T>(pageSize: number, max: number, fetch: (start: number, size: number) => Promise<{ items: T[]; total: number; scanned?: number }>): Promise<T[]> {
+  let out: T[] = [];
+  let start = 0;
+  while (out.length < max) {
+    const page = await fetch(start, Math.min(pageSize, max - out.length));
+    out = out.concat(page.items);
+    const covered = page.scanned ?? page.items.length;
+    if (covered <= 0 || start + covered >= page.total) break;
+    start += covered;
+  }
+  return out.length > max ? out.slice(0, max) : out;
+}
+
+/** Children / episode listings are read this many at a time (core PlexClient / JellyfinClient.CHILDREN_PAGE). */
+export const CHILDREN_PAGE = 200;
+
+/** A listing stops here (no real season / show has more). */
+export const MAX_CHILDREN = 5000;

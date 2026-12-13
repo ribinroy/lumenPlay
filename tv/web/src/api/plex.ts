@@ -4,7 +4,8 @@
  * Android's PlexWrites / PlexReporter — plus Identify / Refresh metadata / Unmatch (api/plexMatch.ts).
  */
 import { ultraBlurList } from "../ambientHints";
-import { HttpError, json, qs, request } from "../http";
+import { allPages, CHILDREN_PAGE, HttpError, json, MAX_CHILDREN, qs, request } from "../http";
+import { SHELF_SEASON_PAGE, shelfNextSeasonNeed, shelfSeasonStart } from "../episodeShelf";
 import type { MediaItem, MediaType, Person, ServerSubtitle } from "../model";
 import type { PlexConfig } from "../store";
 import type { PlayMethod, ReportEvent, StreamOptions } from "./server";
@@ -190,9 +191,45 @@ export class PlexApi implements MediaServerApi {
     return eps.find((e) => !e.played) ?? eps[0] ?? null;
   }
 
-  /** Every episode of a show (Details' episodes row). */
+  /** Every episode of a show (Details' episodes row), read in pages (a long show at once is over the body cap). */
   async episodes(show: MediaItem): Promise<MediaItem[]> {
-    return this.items(await this.get(`/library/metadata/${encodeURIComponent(show.id)}/allLeaves`, { includeGuids: 1 }));
+    const path = `/library/metadata/${encodeURIComponent(show.id)}/allLeaves`;
+    return allPages(CHILDREN_PAGE, MAX_CHILDREN, (start, size) => this.listPage(path, start, size));
+  }
+
+  /** One page of a metadata listing (X-Plex-Container-Start / Size) and where the listing ends. */
+  private async listPage(path: string, start: number, size: number): Promise<{ items: MediaItem[]; start: number; total: number; scanned: number }> {
+    const o = await this.get<Record<string, unknown>>(path, {
+      includeGuids: 1, "X-Plex-Container-Start": Math.max(0, start), "X-Plex-Container-Size": Math.max(1, Math.min(CHILDREN_PAGE, size)),
+    });
+    const mc = (o.MediaContainer ?? {}) as Record<string, unknown>;
+    const items = this.items(o);
+    const scanned = ((mc.Metadata ?? []) as unknown[]).length;
+    const at = typeof mc.offset === "number" ? mc.offset : start;
+    return { items, start: at, total: Number(mc.totalSize ?? at + scanned), scanned };
+  }
+
+  /**
+   * The episodes around [ep] for the player's episode shelf (PlexPlaybackApi.episodes): a page of
+   * its season from shelfSeasonStart, plus the next season's first ones when the season ends before
+   * the row is full. Never the whole show — a 700-episode one at once is over the body cap.
+   */
+  async shelfEpisodes(ep: MediaItem): Promise<MediaItem[]> {
+    const show = ep.seriesId;
+    if (!ep.seasonId) return show ? (await this.listPage(`/library/metadata/${encodeURIComponent(show)}/allLeaves`, 0, SHELF_SEASON_PAGE)).items : [];
+    const path = `/library/metadata/${encodeURIComponent(ep.seasonId)}/children`;
+    let page = await this.listPage(path, shelfSeasonStart(ep), SHELF_SEASON_PAGE);
+    // the guess went past the season's end (numbering that doesn't start at 1): its last page
+    if (!page.items.length && page.start > 0 && page.total > 0) page = await this.listPage(path, Math.max(0, page.total - SHELF_SEASON_PAGE), SHELF_SEASON_PAGE);
+    const season = page.items.filter((e) => e.type === "episode");
+    const need = shelfNextSeasonNeed(season, ep);
+    if (!need || !show || ep.season == null || page.start + page.scanned < page.total) return season;
+    try {
+      const next = (await this.seasons(show)).filter((x) => x.index > (ep.season as number)).sort((a, b) => a.index - b.index)[0];
+      if (!next) return season;
+      const more = await this.listPage(`/library/metadata/${encodeURIComponent(next.id)}/children`, 0, need);
+      return season.concat(more.items.filter((e) => e.type === "episode"));
+    } catch { return season; } // the next season failing keeps the season
   }
 
   // ── Movies / Shows grids, Search (GETs) ──
@@ -271,9 +308,10 @@ export class PlexApi implements MediaServerApi {
 
   // ── Home rows: collections, Watchlist matching, Up Next follow-ups (GETs) ──
 
-  /** GET /library/metadata/{id}/children → a show's seasons, a season's episodes. */
+  /** GET /library/metadata/{id}/children → a show's seasons, a season's episodes (in pages: a long season at once is over the body cap). */
   async children(id: string): Promise<MediaItem[]> {
-    return this.items(await this.get(`/library/metadata/${encodeURIComponent(id)}/children`, { includeGuids: 1 }));
+    const path = `/library/metadata/${encodeURIComponent(id)}/children`;
+    return allPages(CHILDREN_PAGE, MAX_CHILDREN, (start, size) => this.listPage(path, start, size));
   }
 
   /** A show's seasons (id + number), from GET /library/metadata/{id}/children. */
@@ -338,7 +376,7 @@ export class PlexApi implements MediaServerApi {
       season = m && m.parentRatingKey != null ? String(m.parentRatingKey) : undefined;
     }
     if (!season) return null;
-    const same = nextInSeason(this.items(await this.get(`/library/metadata/${season}/children`)), ep.episode);
+    const same = nextInSeason(await this.children(season), ep.episode);
     if (same || !ep.seriesId || ep.season == null) return same;
     const nextSeason = plexNextSeasonKey(await this.get(`/library/metadata/${encodeURIComponent(ep.seriesId)}/children`), ep.season);
     return nextSeason ? firstEpisode(this.items(await this.get(`/library/metadata/${nextSeason}/children`))) : null;

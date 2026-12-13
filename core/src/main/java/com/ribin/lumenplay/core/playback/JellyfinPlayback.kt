@@ -334,16 +334,33 @@ class JellyfinPlaybackApi(
     }.onFailure { CoreLog.w(TAG, "nextEpisode failed", it) }
 
     /**
-     * Every episode of [ep]'s show (GET Shows/{seriesId}/Episodes, like Plex allLeaves): the
-     * episode shelf orders them and keeps a window around the playing one ([EpisodeShelf]).
+     * The episodes around [ep] for the episode shelf ([EpisodeShelf] orders and windows them),
+     * from GET Shows/{seriesId}/Episodes: a page of its season from [EpisodeShelf.seasonStart],
+     * plus — when the season ends before the row is full — the show's episodes from [ep] on
+     * (StartItemId: across the season boundary). Never the whole show — a long-running one
+     * (700+ episodes) listed at once is over the body cap and left the shelf empty.
      */
     suspend fun episodes(session: JellyfinSession, ep: MediaItem): Result<List<MediaItem>> = runSuspendCatching {
         val seriesId = ep.seriesId ?: return@runSuspendCatching emptyList()
-        val json = get(url(session, "Shows/$seriesId/Episodes") {
+        fun page(extra: HttpUrl.Builder.() -> Unit) = url(session, "Shows/$seriesId/Episodes") {
             addQueryParameter("UserId", session.userId)
             addQueryParameter("Fields", "PrimaryImageAspectRatio")
-        }, session)
-        JellyfinParser.items(json, session.server).items
+            extra()
+        }
+        val fromHere = page {
+            addQueryParameter("StartItemId", ep.id)
+            addQueryParameter("Limit", EpisodeShelf.MAX_CARDS.toString())
+        }
+        val seasonId = ep.seasonId
+            ?: return@runSuspendCatching JellyfinParser.items(get(fromHere, session), session.server).items
+        val season = JellyfinParser.items(get(page {
+            addQueryParameter("SeasonId", seasonId)
+            addQueryParameter("StartIndex", EpisodeShelf.seasonStart(ep).toString())
+            addQueryParameter("Limit", EpisodeShelf.SEASON_PAGE.toString())
+        }, session), session.server).items
+        if (EpisodeShelf.nextSeasonNeed(season, ep) == 0) return@runSuspendCatching season
+        // a failure here keeps the season
+        season + runSuspendCatching { JellyfinParser.items(get(fromHere, session), session.server).items }.getOrDefault(emptyList())
     }.onFailure { CoreLog.w(TAG, "episodes failed", it) }
 
     private fun url(session: JellyfinSession, path: String, extra: HttpUrl.Builder.() -> Unit = {}): HttpUrl =

@@ -11,6 +11,7 @@ import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.core.net.Http
+import com.ribin.lumenplay.core.net.allPages
 import com.ribin.lumenplay.core.net.apiUrl
 import com.ribin.lumenplay.core.net.fetch
 import com.ribin.lumenplay.core.net.runSuspendCatching
@@ -171,17 +172,33 @@ class PlexClient(
         extraHeaders = mapOf("X-Plex-Container-Start" to "0", "X-Plex-Container-Size" to size.coerceIn(1, 100).toString()),
     ) { PlexParser.items(it, session.server).items }
 
-    /** GET /library/metadata/{id}/children → seasons of a show / episodes of a season. */
-    suspend fun children(session: PlexSession, ratingKey: String): Result<List<MediaItem>> = get(
+    /**
+     * GET /library/metadata/{id}/children → seasons of a show / episodes of a season, read in
+     * pages of [CHILDREN_PAGE] (a long season at once is over the body cap), at most [MAX_CHILDREN].
+     */
+    suspend fun children(session: PlexSession, ratingKey: String): Result<List<MediaItem>> = runSuspendCatching {
+        allPages(CHILDREN_PAGE, MAX_CHILDREN) { start, size -> childrenPage(session, ratingKey, start, size).getOrThrow() }
+    }
+
+    /** One page of [children] (X-Plex-Container-Start / Size). */
+    suspend fun childrenPage(session: PlexSession, ratingKey: String, start: Int, size: Int): Result<Page<MediaItem>> = get(
         url(session, "library/metadata/$ratingKey/children") { addQueryParameter("includeGuids", "1") },
         session.token,
-    ) { PlexParser.items(it, session.server).items }
+        extraHeaders = mapOf(
+            "X-Plex-Container-Start" to start.coerceAtLeast(0).toString(),
+            "X-Plex-Container-Size" to size.coerceIn(1, CHILDREN_PAGE).toString(),
+        ),
+    ) { PlexParser.items(it, session.server, start) }
 
-    /** GET /library/metadata/{showId}/allLeaves → every episode of a show (the player's episode shelf). */
-    suspend fun allLeaves(session: PlexSession, showId: String): Result<List<MediaItem>> = get(
+    /** One page of GET /library/metadata/{showId}/allLeaves: a show's episodes in series order. */
+    suspend fun allLeaves(session: PlexSession, showId: String, start: Int, size: Int): Result<Page<MediaItem>> = get(
         url(session, "library/metadata/$showId/allLeaves"),
         session.token,
-    ) { PlexParser.items(it, session.server).items }
+        extraHeaders = mapOf(
+            "X-Plex-Container-Start" to start.coerceAtLeast(0).toString(),
+            "X-Plex-Container-Size" to size.coerceIn(1, CHILDREN_PAGE).toString(),
+        ),
+    ) { PlexParser.items(it, session.server, start) }
 
     /**
      * GET /myplex/account on the server → the signed-in Plex account. Only carries
@@ -292,6 +309,12 @@ class PlexClient(
 
     companion object {
         private const val TAG = "PlexClient"
+
+        /** Children listings are read this many at a time (well under the body cap). */
+        const val CHILDREN_PAGE = 200
+
+        /** A listing stops here (no real season / show has more). */
+        const val MAX_CHILDREN = 5_000
 
         // Libraries and show metadata change rarely; season listings carry watched state.
         const val LIBRARIES_TTL_MS = 5 * 60_000L

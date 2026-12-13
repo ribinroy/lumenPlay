@@ -761,7 +761,8 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     load() {
       if (app.demo) return Promise.resolve(demoShowEpisodes(item));
       const a = app.apis().filter((x) => x.kind === item.kind)[0];
-      return a && item.seriesId ? a.episodes({ ...item, id: item.seriesId, type: "show" }) : Promise.resolve([]);
+      // a window around the playing one (shelfEpisodes), never the whole show: a long-running one is over the body cap
+      return a && item.seriesId ? a.shelfEpisodes(item) : Promise.resolve([]);
     },
     positionMs: () => realPos(),
     durationMs: () => durationMs(),
