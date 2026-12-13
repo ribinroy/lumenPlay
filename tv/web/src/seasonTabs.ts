@@ -4,6 +4,7 @@
  * ones — one per id, and the tab the page opens on. One season (or none) = no tabs.
  */
 import type { MediaItem } from "./model";
+import { isInProgress } from "./policies";
 
 export const SPECIALS = 0;
 
@@ -75,7 +76,7 @@ export function initialTab(tabs: SeasonTab[], item: MediaItem): number {
  * skipped): the episode in progress, else the first unwatched one, else the first (core SeasonTabs.playTarget).
  */
 export function playTarget(episodes: MediaItem[]): MediaItem | null {
-  return episodes.filter((e) => (e.positionMs || 0) > 0 && !e.played)[0] || episodes.filter((e) => !e.played)[0] || episodes[0] || null;
+  return episodes.filter(isInProgress)[0] || episodes.filter((e) => !e.played)[0] || episodes[0] || null;
 }
 
 /** Tabs show for more than one season. */

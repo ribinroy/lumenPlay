@@ -59,7 +59,7 @@ object SeasonTabs {
      * else the first unwatched one, else the first. Null = no episodes.
      */
     fun playTarget(episodes: List<MediaItem>): MediaItem? =
-        episodes.firstOrNull { it.resumePositionMs > 0L && !it.played }
+        episodes.firstOrNull { HomeRowsBuilder.isInProgress(it) }
             ?: episodes.firstOrNull { !it.played } ?: episodes.firstOrNull()
 
     /** Tabs are shown only for more than one season. */

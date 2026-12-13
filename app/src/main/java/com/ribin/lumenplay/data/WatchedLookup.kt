@@ -29,8 +29,8 @@ import java.io.Serializable
 /**
  * "Watched on any server counts as watched": Continue Watching / Up Next only carry the copy
  * that is in progress (or next) on ONE server, so whether the same title is already watched
- * on the other server needs a lookup there ([LibrarySource.findSame] — GETs only, Plex is
- * never written to). Only those candidates are looked up, a few at a time, and the answers
+ * on the other server needs a lookup there ([LibrarySource.findSame] — GETs only; nothing is
+ * written by the lookup). Only those candidates are looked up, a few at a time, and the answers
  * are cached (in memory + a small file, per servers / profile) so the next Home load and a
  * cold start apply them at once. [found] = other-server copies by the looked-up item's key.
  */

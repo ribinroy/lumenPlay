@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.components
 
+import com.ribin.lumenplay.core.library.HomeRowsBuilder
 import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import com.ribin.lumenplay.core.delete.DeletePlanner
 import com.ribin.lumenplay.core.identify.MatchAction
@@ -59,7 +60,7 @@ object CardMenuRules {
         favorite: Boolean? = null,
     ): List<MenuEntry> {
         if (place == MenuPlace.HOME && !onAServer(item)) return listOf(MenuEntry(MenuId.OPEN, "Open"))
-        val resumable = item.resumePositionMs > 0L && !item.played
+        val resumable = HomeRowsBuilder.isInProgress(item)
         val playable = place == MenuPlace.HOME || item.type == MediaType.MOVIE || item.type == MediaType.EPISODE
         return buildList {
             if (playable) {

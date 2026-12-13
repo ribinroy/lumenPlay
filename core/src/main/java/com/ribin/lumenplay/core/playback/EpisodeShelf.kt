@@ -62,6 +62,30 @@ object EpisodeShelf {
         return Cards(all.subList(from, end), playing - from)
     }
 
+    /** Room around the playing episode's guessed place in its season listing (numbering gaps, specials). */
+    const val WINDOW_SLACK = 10
+
+    /** How many of the playing episode's season listing the shelf reads (from [seasonStart]). */
+    const val SEASON_PAGE = MAX_CARDS + MAX_BEFORE + 2 * WINDOW_SLACK
+
+    /**
+     * Where the shelf starts reading [current]'s season listing: its place guessed from its
+     * episode number, less [MAX_BEFORE] and [WINDOW_SLACK]. A 700-episode season is never read
+     * whole (a listing that large is over the body cap) — only [SEASON_PAGE] episodes from here.
+     */
+    fun seasonStart(current: MediaItem): Int = ((current.episodeNumber ?: 1) - 1 - MAX_BEFORE - WINDOW_SLACK).coerceAtLeast(0)
+
+    /**
+     * How many of the next season's first episodes the row still has room for after [season]
+     * (what was read of [current]'s season): the window wants up to [MAX_BEFORE] before the
+     * playing one and the rest after it. 0 = the season fills it (no next season read).
+     */
+    fun nextSeasonNeed(season: List<MediaItem>, current: MediaItem, limit: Int = MAX_CARDS): Int {
+        val all = order(season, current, season.size + 1)
+        val after = all.cards.size - 1 - all.playing
+        return (limit.coerceAtLeast(1) - 1 - minOf(all.playing, MAX_BEFORE) - after).coerceAtLeast(0)
+    }
+
     /** Per card: its season's name where a season starts in the row (the first card too), else null. */
     fun seasonLabels(cards: List<MediaItem>): List<String?> = cards.mapIndexed { i, e ->
         if (i > 0 && e.seasonNumber == cards[i - 1].seasonNumber) null else seasonName(e.seasonNumber)

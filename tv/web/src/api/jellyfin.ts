@@ -6,7 +6,8 @@ import { languageName } from "../engine";
 import { isImageCodec } from "../trackPicker";
 import { jellyfinChapters, type Chapter } from "../chapters";
 import { embyTrickplay, jellyfinTrickplay, type ThumbSource, type TrickplayInfo } from "../trickplay";
-import { HttpError, json, jsonAt, qs, request } from "../http";
+import { allPages, CHILDREN_PAGE, HttpError, json, jsonAt, MAX_CHILDREN, qs, request } from "../http";
+import { SHELF_MAX_CARDS, SHELF_SEASON_PAGE, shelfNextSeasonNeed, shelfSeasonStart } from "../episodeShelf";
 import { embyMarkers, jellyfinNextEpisode, jellyfinSegments, type Marker } from "../skip";
 import type { MediaInfo, MediaItem, MediaType, Person, ServerKind, ServerSubtitle } from "../model";
 import { idRecord, jellyfinProviderIds } from "../providerIds";
@@ -202,9 +203,31 @@ export class JellyfinApi implements MediaServerApi {
     return eps.find((e) => !e.played) ?? eps[0] ?? null;
   }
 
-  /** Every episode of a show (Details' episodes row). */
+  /** Every episode of a show (Details' episodes row), read in pages (a long show at once is over the body cap). */
   async episodes(show: MediaItem): Promise<MediaItem[]> {
-    return this.items(await this.get(`Shows/${encodeURIComponent(show.id)}/Episodes`, { UserId: this.cfg.userId, Fields: FIELDS, IsMissing: false }));
+    return allPages(CHILDREN_PAGE, MAX_CHILDREN, async (start, size) => {
+      const o = await this.get<Record<string, unknown>>(`Shows/${encodeURIComponent(show.id)}/Episodes`, {
+        UserId: this.cfg.userId, Fields: FIELDS, IsMissing: false, StartIndex: start, Limit: size,
+      });
+      const items = this.items(o);
+      const scanned = ((o.Items as unknown[]) ?? []).length;
+      return { items, total: Number(o.TotalRecordCount ?? start + scanned), scanned };
+    });
+  }
+
+  /**
+   * The episodes around [ep] for the player's episode shelf (JellyfinPlaybackApi.episodes): a page
+   * of its season from shelfSeasonStart, plus — when the season ends before the row is full — the
+   * show's episodes from [ep] on (StartItemId: across the season boundary). Never the whole show.
+   */
+  async shelfEpisodes(ep: MediaItem): Promise<MediaItem[]> {
+    if (!ep.seriesId) return [];
+    const path = `Shows/${encodeURIComponent(ep.seriesId)}/Episodes`;
+    const fromHere = () => this.get(path, { UserId: this.cfg.userId, Fields: FIELDS, StartItemId: ep.id, Limit: SHELF_MAX_CARDS }).then((o) => this.items(o));
+    if (!ep.seasonId) return fromHere();
+    const season = this.items(await this.get(path, { UserId: this.cfg.userId, Fields: FIELDS, SeasonId: ep.seasonId, StartIndex: shelfSeasonStart(ep), Limit: SHELF_SEASON_PAGE }));
+    if (!shelfNextSeasonNeed(season, ep)) return season;
+    return season.concat(await fromHere().catch(() => [] as MediaItem[])); // a failure keeps the season
   }
 
   // ── Movies / Shows grids, Search ──

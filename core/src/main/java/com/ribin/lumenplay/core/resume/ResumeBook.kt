@@ -176,11 +176,12 @@ class ResumeBook private constructor(
      * ([serverUp]) of other shows, minus finished ones.
      */
     private fun upNext(inProgress: List<MergedTitle>, serverUp: List<MergedTitle>): List<MergedTitle> {
-        val leads = HomeRowsBuilder.onePerShow(inProgress.filter { it.primary.type == MediaType.EPISODE })
-        val ledShows = leads.mapTo(HashSet()) { HomeRowsBuilder.showKey(it.primary) }
+        val episodes = inProgress.filter { it.primary.type == MediaType.EPISODE }
+        val leads = HomeRowsBuilder.onePerShow(episodes)
+        val ledShows = HomeRowsBuilder.Shows(episodes + serverUp).apply { leads.forEach(::add) }
         val ledKeys = leads.versionKeys()
         val rest = serverUp.filter { t ->
-            !t.primary.played && t.versions.none { it.key in ledKeys } && HomeRowsBuilder.showKey(t.primary) !in ledShows
+            !t.primary.played && t.versions.none { it.key in ledKeys } && !ledShows.contains(t)
         }
         return (leads + rest).take(HomeRowsBuilder.ROW_LIMIT)
     }

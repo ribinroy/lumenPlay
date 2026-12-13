@@ -404,6 +404,13 @@ class SharedSpecCasesTest {
             check(fail, "playing/${k.s("name")}", k["playing"], JsonPrimitive(row.playing))
             check(fail, "labels/${k.s("name")}", k["labels"], JsonArray(EpisodeShelf.seasonLabels(cards).map { JsonPrimitive(it) }))
         }
+        c.list("seasonStart").forEach { k ->
+            check(fail, "seasonStart/${k.s("name")}", k["expect"], JsonPrimitive(EpisodeShelf.seasonStart(item(k.o("current")))))
+        }
+        c.list("nextSeasonNeed").forEach { k ->
+            val need = EpisodeShelf.nextSeasonNeed(items(k.a("season")), item(k.o("current")), k.l("limit")?.toInt() ?: EpisodeShelf.MAX_CARDS)
+            check(fail, "nextSeasonNeed/${k.s("name")}", k["expect"], JsonPrimitive(need))
+        }
     }
 
     @Test fun seasonTabs() = topic("season-tabs") { c, fail ->

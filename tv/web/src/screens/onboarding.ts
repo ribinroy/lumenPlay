@@ -26,6 +26,7 @@ import { blockedNote, blockedNoteFor } from "../browserNotes";
 import { blockedByPage, blockedReason, pageAwareUrl, plexBlocked, reachableFromPage, type Blocked } from "../mixedContent";
 import { isMobile } from "../mobile/kit";
 import { siteConfig } from "../siteConfig";
+import { PollFailures } from "../signInPoll";
 
 // ── sign-in state (CodeState) ──────────────────────────────────────────────────────────────
 
@@ -127,13 +128,19 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
         if (run !== plexRun || !alive) return;
         const expiresAt = Date.now() + PIN_LIFETIME_MS;
         setPlex({ t: "code", code: pin.code, expiresAt });
+        const failures = new PollFailures();
         while (Date.now() < expiresAt) {
           await sleep(2000);
           if (run !== plexRun || !alive) return;
-          try {
-            const token = await plex.pinToken(app.identity, pin.id);
-            if (token) { plexToken = token; await plexAfterToken(run); return; }
-          } catch { /* keep polling */ }
+          let token: string | null;
+          try { token = await plex.pinToken(app.identity, pin.id); failures.ok(); } catch (e) {
+            // a blip is ridden out (signInPoll); the PIN gone → a new code; refused / no answer → say so
+            const next = failures.failed(e);
+            if (next === "expired") break;
+            if (next === "fatal") { if (run === plexRun) setPlex({ t: "error", message: "Couldn't reach plex.tv — check the connection.", retry: true }); return; }
+            continue;
+          }
+          if (token) { plexToken = token; await plexAfterToken(run); return; }
         }
         // expired: a new code, same screen
       }
@@ -198,19 +205,29 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
         if (run !== jfRun || !alive) return;
         const expiresAt = Date.now() + QC_LIFETIME_MS;
         setJf({ t: "code", code: qc.code, expiresAt });
+        const failures = new PollFailures();
         while (Date.now() < expiresAt) {
           await sleep(2000);
           if (run !== jfRun || !alive) return;
+          let approved: boolean;
+          try { approved = await jf.quickConnectApproved(base, app.identity, qc.secret); failures.ok(); } catch (e) {
+            // a blip is ridden out (signInPoll); the code gone → a new code; refused / no answer → say so
+            const next = failures.failed(e);
+            if (next === "expired") break;
+            if (next === "fatal") { if (run === jfRun) setJf({ t: "error", message: "Sign-in failed — try again.", retry: true }); return; }
+            continue;
+          }
+          if (!approved) continue;
+          setJf({ t: "loading" });
           try {
-            if (await jf.quickConnectApproved(base, app.identity, qc.secret)) {
-              setJf({ t: "loading" });
-              const s = await jf.authenticateWithQuickConnect(base, app.identity, qc.secret);
-              if (run !== jfRun) return;
-              app.store.save({ kind: "jellyfin", baseUrl: base, token: s.token, userId: s.userId, userName: s.userName, serverId: s.serverId || info.id, serverName: info.name });
-              setJf({ t: "success", user: s.userName, detail: `${info.name} · progress syncs` });
-              return;
-            }
-          } catch { /* keep polling */ }
+            const s = await jf.authenticateWithQuickConnect(base, app.identity, qc.secret);
+            if (run !== jfRun) return;
+            app.store.save({ kind: "jellyfin", baseUrl: base, token: s.token, userId: s.userId, userName: s.userName, serverId: s.serverId || info.id, serverName: info.name });
+            setJf({ t: "success", user: s.userName, detail: `${info.name} · progress syncs` });
+          } catch {
+            if (run === jfRun) setJf({ t: "error", message: "Sign-in failed — try again.", retry: true });
+          }
+          return;
         }
       }
     })();
