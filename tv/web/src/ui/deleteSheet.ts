@@ -168,8 +168,15 @@ export function deleteSheet(app: App, host: HTMLElement, item: MediaItem, done: 
       const btn = h("div", { class: "pill-btn del-hold", "data-row": "act" }, h("span", { class: "del-fill" }), h("span", { class: "del-label", text: DELETE_TEXT.hold }));
       const hold = holdToConfirm(btn, HOLD_MS, () => run(c));
       // remote: OK held while the button is focused (raw key events: the sheet only sees presses)
-      const down = (e: KeyboardEvent) => { if (isOkKey(e.keyCode) && focus.element === btn) hold.start(); };
-      const up = (e: KeyboardEvent) => { if (isOkKey(e.keyCode)) hold.stop(); };
+      // (the page under the sheet can go without closing it, e.g. back to Home from elsewhere: then
+      // the first key detaches these, so OK on another screen never starts a hold)
+      const detach = () => {
+        hold.dispose();
+        window.removeEventListener("keydown", down, true);
+        window.removeEventListener("keyup", up, true);
+      };
+      const down = (e: KeyboardEvent) => { if (!btn.isConnected) { detach(); return; } if (isOkKey(e.keyCode) && focus.element === btn) hold.start(); };
+      const up = (e: KeyboardEvent) => { if (!btn.isConnected) { detach(); return; } if (isOkKey(e.keyCode)) hold.stop(); };
       // touch / mouse: pressed on the button
       const press = (e: Event) => { e.preventDefault(); focus.set(btn); hold.start(); };
       const release = () => hold.stop();
@@ -178,11 +185,7 @@ export function deleteSheet(app: App, host: HTMLElement, item: MediaItem, done: 
       btn.addEventListener("touchstart", press);
       btn.addEventListener("mousedown", press);
       ["touchend", "touchcancel", "mouseup", "mouseleave"].forEach((t) => btn.addEventListener(t, release));
-      cleanup = () => {
-        hold.dispose();
-        window.removeEventListener("keydown", down, true);
-        window.removeEventListener("keyup", up, true);
-      };
+      cleanup = detach;
       on(btn, () => { /* a press is not a hold: nothing */ });
       const hint = h("div", { class: "sheet-hint del-hint", text: document.documentElement.classList.contains("m") ? DELETE_TEXT.holdTouch : DELETE_TEXT.holdTv });
       body.append(list, warn, h("div", { class: "sheet-actions end" }, cancel, btn), hint);
