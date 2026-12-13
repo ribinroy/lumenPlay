@@ -36,9 +36,9 @@ object CollectionRows {
         val sorted = perServer.flatten().distinctBy { it.key }.sortedBy { sortKey(it) }
         val groups = ArrayList<MutableList<MediaItem>>()
         for (c in sorted) {
-            val n = norm(c.title)
+            val n = TitleIdentity.collectionNameKey(c.title)
             val group = if (n.isEmpty()) null
-            else groups.firstOrNull { g -> norm(g.first().title) == n && g.none { it.server == c.server } }
+            else groups.firstOrNull { g -> TitleIdentity.collectionNameKey(g.first().title) == n && g.none { it.server == c.server } }
             if (group != null) group += c else groups += mutableListOf(c)
         }
         return groups.map { MergedTitle(it.first(), it.toList()) }.take(limit)
@@ -77,5 +77,4 @@ object CollectionRows {
 
     private fun sortKey(i: MediaItem) = (i.sortTitle ?: i.title).lowercase()
 
-    private fun norm(s: String) = TitleIdentity.normalize(s.lowercase().replace("collection", ""))
 }

@@ -3,6 +3,7 @@ package com.ribin.lumenplay.core.delete
 import com.ribin.lumenplay.core.library.HomeRepository
 import com.ribin.lumenplay.core.library.LibrarySource
 import com.ribin.lumenplay.core.library.MergedTitle
+import com.ribin.lumenplay.core.library.TitleIdentity
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.net.runSuspendCatching
@@ -16,7 +17,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * copies its row knew, but the pick-servers sheet lists them all (none pre-ticked):
  * - a movie / show: [HomeRepository.matchTargetsOf] (the lookup Identify uses);
  * - a season / episode: the show on every server the same way, then the same season number (and
- *   episode number) inside each one (a server without that season / episode has no copy).
+ *   episode number, its ids not contradicting [item]'s) inside each one (a server without that
+ *   season / episode has no copy).
  * Each copy is then read in full for its files' sizes. A lookup that fails keeps what is known;
  * [item]'s own copy is always first.
  */
@@ -46,7 +48,10 @@ class DeleteCopies(private val repo: HomeRepository, private val perCallTimeoutM
                     val s = seasons.firstOrNull { it.type == MediaType.SEASON && it.seasonNumber == season } ?: return@async null
                     val found = if (item.type == MediaType.SEASON) s else {
                         val ep = item.episodeNumber ?: return@async null
-                        call { src.children(s.id) }.orEmpty().firstOrNull { it.type == MediaType.EPISODE && it.episodeNumber == ep }
+                        // by number, then [TitleIdentity.sameEpisodes]: one whose own ids contradict
+                        // [item]'s is another episode (a different order / cut), not a copy
+                        val byNumber = call { src.children(s.id) }.orEmpty().filter { it.type == MediaType.EPISODE && it.episodeNumber == ep }
+                        TitleIdentity.sameEpisodes(byNumber, item).firstOrNull()
                     }
                     found?.let { f ->
                         f.copy(seriesId = f.seriesId ?: show.id, seriesTitle = f.seriesTitle ?: show.title, seasonNumber = f.seasonNumber ?: season)

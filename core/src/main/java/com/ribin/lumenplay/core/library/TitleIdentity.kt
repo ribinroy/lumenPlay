@@ -5,9 +5,10 @@ import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 
 /**
- * THE rule for "is this the same title?" across servers — used by Home rows, the merged
- * browse pager, search, collections and the Watchlist. Pure and table-tested (the web port
- * mirrors these cases), so keep it free of I/O and platform types.
+ * THE rule for "is this the same title / show / episode?" across servers. Pure and table-tested
+ * (spec/cases/title-identity.json; the web port titleIdentity.ts replays the same cases), so keep
+ * it free of I/O and platform types. Nothing else compares titles or their ids itself (people are
+ * matched by name in People.kt — not titles).
  *
  * Two items are the same title when they are of the same type family and:
  *  1. they share any provider id (IMDb / TMDb / TVDb) → same;
@@ -16,6 +17,19 @@ import com.ribin.lumenplay.core.model.MediaType
  *  3. otherwise (no ids on one side, or ids only of different providers, e.g. Plex knows the
  *     IMDb id and Jellyfin only the TMDb one) → the normalised title + year decide, and only
  *     across different servers (two entries on one server are two files, not one title).
+ *
+ * Used by:
+ * - [same] / [Grouper]: HomeRowsBuilder.merge (every Home row, search, person pages, the
+ *   Favorites screen, collection titles), the merged browse pager (LibraryPager), Similar
+ *   titles, the Watchlist row (CollectionRows.watchlist), Details' re-read after Identify, and
+ *   LibrarySource.findSame (the other servers' copies: Details versions, the player's other
+ *   copies, Mark as watched, Identify / Delete targets, "watched on any server");
+ * - [sameWithinServer] / [idKeys] / [titleYearKey]: FavoritesBook (hearts, removals);
+ * - [sameName] / [sameShows] / [sameEpisodes]: LibrarySource.findSame for episodes (Plex and
+ *   Jellyfin / Emby), DeleteCopies (a season's / episode's copy inside each server's show);
+ * - [nameKey]: HomeRowsBuilder.Shows (one show per Up Next), the screensaver's one slide per show;
+ * - [collectionNameKey]: CollectionRows.collections (a Plex collection = a Jellyfin box set);
+ * - [idVerdict] / [idsMatch]: MatchPlanner.pick (Identify's id lookups), the demo source.
  */
 object TitleIdentity {
 
@@ -52,6 +66,10 @@ object TitleIdentity {
     fun conflicts(a: MediaItem, b: MediaItem): Boolean =
         family(a.type) == family(b.type) && idVerdict(a.ids, b.ids) == IdVerdict.CONFLICT
 
+    /** Same family and a shared provider id (rule 1 only — no title fallback). */
+    fun idsMatch(a: MediaItem, b: MediaItem): Boolean =
+        family(a.type) == family(b.type) && idVerdict(a.ids, b.ids) == IdVerdict.MATCH
+
     /** The full rule (see the class doc). */
     fun same(a: MediaItem, b: MediaItem): Boolean {
         if (family(a.type) != family(b.type)) return false
@@ -61,6 +79,37 @@ object TitleIdentity {
             IdVerdict.UNKNOWN -> a.server != b.server && titleYearKey(a)?.let { it == titleYearKey(b) } == true
         }
     }
+
+    /**
+     * Two entries of ONE server's list (its favorites / Watchlist) that are one title: the same
+     * entry, or [same] without its "different servers" condition — rules 1–3 with title + year
+     * also deciding within a server (a list names each title once, so two entries alike are one).
+     */
+    fun sameWithinServer(a: MediaItem, b: MediaItem): Boolean {
+        if (a.key == b.key) return true
+        if (family(a.type) != family(b.type)) return false
+        return when (idVerdict(a.ids, b.ids)) {
+            IdVerdict.MATCH -> true
+            IdVerdict.CONFLICT -> false
+            IdVerdict.UNKNOWN -> titleYearKey(a)?.let { it == titleYearKey(b) } == true
+        }
+    }
+
+    /**
+     * Key for a show's (or any) name on its own — no year, no ids: [normalize]d, null when
+     * nothing is left. For places that only have a name (an episode's `seriesTitle`).
+     */
+    fun nameKey(name: String?): String? = normalize(name).takeIf { it.isNotEmpty() }
+
+    /** [a] and [b] are the same name ([nameKey]); two blank names are not. */
+    fun sameName(a: String?, b: String?): Boolean = nameKey(a)?.let { it == nameKey(b) } == true
+
+    /**
+     * Key for a collection's name: a Plex collection and a Jellyfin / Emby box set carry no
+     * provider ids, so "The Matrix Collection" and "The Matrix" are one by name ("collection"
+     * dropped, then [normalize]d). Empty = never pairs.
+     */
+    fun collectionNameKey(name: String): String = normalize(name.lowercase().replace("collection", ""))
 
     /**
      * Fallback key for movies / shows: family + normalised title + year ("0:t:theodyssey:2026").
