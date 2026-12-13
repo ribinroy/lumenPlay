@@ -238,11 +238,9 @@ jobs:
             tv/tools/webos-cli/package-lock.json
 
       # The same steps as release.yml's webos-ipk job, minus the tests (the web job runs them),
-      # the version bump and the OpenSubtitles secret: catches a packaging break before a tag does.
+      # and the version bump: catches a packaging break before a tag does.
       - name: Install + build the TV version
         working-directory: tv/web
-        env:
-          OPENSUBTITLES_API_KEY: ""
         run: |
           npm ci --ignore-scripts
           npm run build
