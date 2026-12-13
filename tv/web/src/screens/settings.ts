@@ -25,6 +25,7 @@ import {
   cardLookOf, get, getBool, getStr, isLanUrl, labelOf, resetSettings, setCardLook, setClockFormat, withPref, type Item, type Pref,
 } from "../prefs";
 import { checkServer, type Health } from "../serverHealth";
+import { isKindSignedOut, SIGNED_OUT_STATUS } from "../serverAuth";
 import { favoritesOn, withFavorites, type ServerConfig, type Settings } from "../store";
 import { switchSummary } from "../favorites";
 import { LICENCE_TITLES, licenceText, paragraphs, shippedComponents, summary, textsFor } from "../licences";
@@ -123,9 +124,10 @@ interface Page { el: HTMLElement; viewport: HTMLElement; scroller: HTMLElement; 
 /** How long a "press OK again" confirmation stays armed (Android SettingsSections / ServersSection: 3 s). */
 export const ARM_MS = 3000;
 
-export function settingsScreen(app: App, initial?: string): Screen {
+/** [serverTab]: Settings → Servers opens on that server's tab (Home's "sign in again" banner). */
+export function settingsScreen(app: App, initial?: string, serverTab?: ServerKind): Screen {
   let section: Section = (SECTIONS.filter((s) => s[0] === initial)[0] ?? SECTIONS[0])[0];
-  let tab: ServerKind = (app.demo ? "plex" : app.store.servers()[0]?.kind) ?? siteConfig().kinds[0];
+  let tab: ServerKind = serverTab ?? (app.demo ? "plex" : app.store.servers()[0]?.kind) ?? siteConfig().kinds[0];
   let sheet: Sheet | null = null;
   const lastRow: Partial<Record<Section, string>> = {};
   const health: Partial<Record<ServerKind, Health>> = {};
@@ -520,7 +522,7 @@ export function settingsScreen(app: App, initial?: string): Screen {
         markTile(k, 56),
         h("div", { class: "srv-tab-text" },
           h("div", { class: "srv-tab-name" }, h("b", { text: KIND_LABEL[k] }), h("i", { class: `dot ${cfg ? statusOf(k)[1] : "off"}` })),
-          h("span", { text: cfg ? cfg.userName || "Connected" : "Not connected" }))));
+          h("span", { text: cfg ? (isKindSignedOut(k) ? "Signed out" : cfg.userName || "Connected") : "Not connected" }))));
     }
     body.appendChild(tabs);
     const cfg = servers().filter((s) => s.kind === tab)[0];
@@ -534,6 +536,8 @@ export function settingsScreen(app: App, initial?: string): Screen {
   }
 
   function statusOf(k: ServerKind): [string, "on" | "wait" | "danger" | "off"] {
+    // signed out (serverAuth.ts: its sign-in was revoked): before the check's answer, which is a 401
+    if (isKindSignedOut(k)) return [SIGNED_OUT_STATUS, "wait"];
     const hl = health[k];
     if (!hl || hl.checking) return ["Checking", "wait"];
     return hl.reachable ? ["Connected", "on"] : ["Offline", "danger"];
@@ -587,11 +591,16 @@ export function settingsScreen(app: App, initial?: string): Screen {
     card.appendChild(favs);
     card.appendChild(h("div", { class: "srv-note2", text: sync ? `Playback progress and watched state sync back to ${KIND_LABEL[k]} as you watch.` : `Progress sync is off — ${KIND_LABEL[k]} keeps its own resume points.` }));
     card.appendChild(h("div", { class: "grow" }));
-    const change = pillButton("Change server", "actions");
+    // signed out: the first button signs in to it again (its code / form starts at once)
+    const out1 = isKindSignedOut(k);
+    const change = pillButton(out1 ? "Sign in again" : "Change server", "actions");
     const outId = "signout";
     const out = pillButton(armed === outId ? "Press again to sign out" : "Sign out", "actions");
     out.setAttribute("data-key", outId);
-    handlers.set(change, () => { if (!app.demo) app.push(welcomeScreen(app, true)); });
+    handlers.set(change, () => {
+      if (out1) app.push(welcomeScreen(app, true, k));
+      else if (!app.demo) app.push(welcomeScreen(app, true));
+    });
     handlers.set(out, () => {
       if (armed !== outId) { arm(outId, () => { out.textContent = "Sign out"; }); out.textContent = "Press again to sign out"; return; }
       armed = null;

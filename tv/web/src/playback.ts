@@ -8,13 +8,17 @@
 import type { MediaServerApi, PlayMethod, ReportEvent, StreamOptions } from "./api/server";
 import { KIND_LABEL, serverKey, type MediaItem } from "./model";
 import { isServerOffline } from "./serverOffline";
+import { isSignedOut, signedOutMessage } from "./serverAuth";
 
 /**
- * Why a title can't open without its server's API: the server was found offline (still signed
- * in: say so; it comes back by itself), else it was signed out / hidden meanwhile.
+ * Why a title can't open without its server's API: the server no longer accepts our sign-in
+ * (serverAuth.ts: sign in again), it was found offline (still signed in: say so; it comes back
+ * by itself), else it was signed out / hidden meanwhile.
  */
 export function noServerMessage(item: MediaItem): string {
-  return isServerOffline(serverKey(item.kind, item.serverId))
+  const key = serverKey(item.kind, item.serverId);
+  if (isSignedOut(key)) return signedOutMessage(item.serverName || KIND_LABEL[item.kind]);
+  return isServerOffline(key)
     ? `Can't reach ${item.serverName || KIND_LABEL[item.kind]} right now. Try again in a moment.`
     : "This server is no longer signed in.";
 }
