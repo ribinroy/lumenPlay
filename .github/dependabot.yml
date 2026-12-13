@@ -39,14 +39,6 @@ updates:
       - dependency-name: "@types/node"
         versions: [">=23"]
 
-  - package-ecosystem: npm
-    directory: /tv/tools/webos-cli
-    schedule:
-      interval: weekly
-    groups:
-      webos-cli:
-        patterns: ["*"]
-
   - package-ecosystem: docker
     directory: /tv/docker
     schedule:

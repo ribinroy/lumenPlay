@@ -166,8 +166,8 @@ jobs:
   # After the APK release, so a TV packaging problem never holds back the Android app.
   # Two jobs, so npm code never runs with a write token:
   #   * webos-ipk        — read-only token: tests + builds the web app and packs the .ipk with
-  #                        LG's CLI (pinned by tv/tools/webos-cli/package-lock.json), then hands
-  #                        it on as a workflow artifact. No keystore or signing secret here.
+  #                        tv/scripts/ipk.mjs (Node's standard library only), then hands it on
+  #                        as a workflow artifact. No keystore or signing secret here.
   #   * webos-ipk-attach — the only one with contents: write; runs no npm code, just downloads
   #                        the artifact and attaches it to the release.
   webos-ipk:
@@ -198,10 +198,8 @@ jobs:
         with:
           node-version: "22"
 
-      # --ignore-scripts (here and for the CLI below): no dependency's install script runs. None
-      # is needed: esbuild (vite) finds its platform binary through its optional @esbuild/*
-      # package, and the webOS CLI's postinstall only chmods its own config files (ares-package
-      # works without it).
+      # --ignore-scripts: no dependency's install script runs. None is needed: esbuild (vite) finds
+      # its platform binary through its optional @esbuild/* package.
       - name: Install the web app
         if: steps.web.outputs.present == 'true'
         working-directory: tv/web
@@ -223,12 +221,9 @@ jobs:
 
       - name: Package the .ipk
         if: steps.web.outputs.present == 'true'
-        # LG's packager from its own lockfile, in its own folder (not a dependency of the app: npm
-        # 10 crashes adding a package to the app's tree since vite 6, "Cannot read properties of
-        # null (reading 'edgesOut')"; the v0.5.3 release had no .ipk because of it).
+        # tv/scripts/ipk.mjs (Node's standard library only: no packager dependency to install)
         run: |
-          npm ci --ignore-scripts --no-audit --no-fund --prefix tv/tools/webos-cli
-          PATH="$PWD/tv/tools/webos-cli/node_modules/.bin:$PATH" node tv/scripts/package.mjs webos
+          node tv/scripts/package.mjs webos
           cp "tv/build/com.ribin.lumenplay_${VERSION_NAME}_all.ipk" "lumenplay-${VERSION_NAME}-lg-webos.ipk"
 
       - name: Hand the .ipk to the attach job
