@@ -16,6 +16,7 @@ import type { HomeSource } from "./homeLoad";
 import { BUILT_IN, type RowSetting } from "./homeRows";
 import { sameTitle, WATCHLIST_SERVER, type WatchlistEntry } from "./library";
 import type { MediaItem } from "./model";
+import type { ServerConfig } from "./store";
 
 type Kind = "plex" | "jellyfin";
 
@@ -139,5 +140,13 @@ export function demoUsers() {
   return [
     { kind: "plex" as const, baseUrl: "", token: "", machineId: "", serverName: "Home Server", userName: "Alex" },
     { kind: "jellyfin" as const, baseUrl: "", token: "", userId: "", serverId: "", serverName: "Media Room", userName: "Alex" },
+  ];
+}
+
+/** Settings' demo servers (addresses shown in Servers / Diagnostics). */
+export function demoServers(): ServerConfig[] {
+  return [
+    { kind: "plex", baseUrl: "http://media.local:32400", token: "", machineId: "demo-plex", serverName: "Home Server", userName: "Alex" },
+    { kind: "jellyfin", baseUrl: "http://media.local:8096", token: "", userId: "", serverId: "demo-jellyfin", serverName: "Media Room", userName: "Alex" },
   ];
 }

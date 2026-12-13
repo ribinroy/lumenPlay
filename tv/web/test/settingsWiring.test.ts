@@ -6,7 +6,7 @@ import {
 import { rowLandscape } from "../src/screens/home";
 import { card, watchedBadge, watchedKinds } from "../src/screens/cards";
 import { detailsContent } from "../src/screens/heroDetails";
-import { applyLook } from "../src/screens/settings";
+import { applyLook } from "../src/ui/look";
 import type { Settings } from "../src/store";
 
 const base: Settings = { syncProgress: true };
