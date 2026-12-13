@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.core.net
 
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Response
@@ -118,3 +120,7 @@ fun Response.limitedBody(max: Long = Http.MAX_JSON_BYTES): String {
 
 /** Normalise a base URL: strip surrounding whitespace and any trailing slash. */
 fun String.trimUrl(): String = trim().trimEnd('/')
+
+/** This base URL + [path] (segments, "a/b") + [extra] (query parameters, …); throws on a malformed base. */
+fun String.apiUrl(path: String, extra: HttpUrl.Builder.() -> Unit = {}): HttpUrl =
+    trimUrl().toHttpUrl().newBuilder().addPathSegments(path).apply(extra).build()

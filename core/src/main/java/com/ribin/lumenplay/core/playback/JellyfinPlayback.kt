@@ -8,6 +8,7 @@ import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.net.Http
+import com.ribin.lumenplay.core.net.apiUrl
 import com.ribin.lumenplay.core.jellyfinHeaders
 import com.ribin.lumenplay.core.net.fetch
 import com.ribin.lumenplay.core.net.runSuspendCatching
@@ -346,7 +347,7 @@ class JellyfinPlaybackApi(
     }.onFailure { CoreLog.w(TAG, "episodes failed", it) }
 
     private fun url(session: JellyfinSession, path: String, extra: HttpUrl.Builder.() -> Unit = {}): HttpUrl =
-        session.baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments(path).apply(extra).build()
+        session.baseUrl.apiUrl(path, extra)
 
     private suspend fun get(url: HttpUrl, session: JellyfinSession): String =
         http.fetch(Request.Builder().url(url).get().jellyfinHeaders(identity, session.token).build()) { it }
@@ -375,7 +376,7 @@ class JellyfinReporter(
     private suspend fun post(path: String, s: ReportState): Result<Unit> = runSuspendCatching {
         val body = body(s).toString().toRequestBody("application/json".toMediaType())
         val req = Request.Builder()
-            .url(session.baseUrl.trimUrl().toHttpUrl().newBuilder().addPathSegments(path).build())
+            .url(session.baseUrl.apiUrl(path))
             .post(body)
             .jellyfinHeaders(identity, session.token)
             .build()
