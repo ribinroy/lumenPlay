@@ -19,7 +19,7 @@ import { rowSubtitle, type MediaInfo, type MediaItem, type MediaType, type Serve
 import { finished, pickVersion, plexState, resumable, seekStepMs, seekSpeed, sleepExpired, sleepVolume, startDecision, stopState, tapStepMs, TapStreak, versionScore } from "../src/policies";
 import type { ResumeMode } from "../src/prefs";
 import { externalIds, jellyfinProviderIds, plexGuidIds } from "../src/providerIds";
-import { mergeTitles, normalizeTitle, sameTitle, titleYearKey } from "../src/titleIdentity";
+import { collectionNameKey, idsMatch, mergeTitles, nameKey, normalizeTitle, sameEpisodes, sameName, sameShows, sameTitle, sameWithinServer, titleYearKey } from "../src/titleIdentity";
 import { fitLogo, jellyfinLogo, pickLogo, plexLogo } from "../src/titleLogo";
 import { initialSubtitleTrack, isImageCodec, pickAudioTrack, pickSubtitleTrack, type SubtitleMode } from "../src/trackPicker";
 import { parseMatchQuery, prefillQuery, type MatchCandidate } from "../src/api/match";
@@ -107,6 +107,20 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
         expect(groups(await pager.loadMore(100))).toEqual(k.expect);
       });
     }
+    const both = (section: string, f: (a: MediaItem, b: MediaItem) => boolean) => {
+      for (const k of c[section]) it(`${section}: ${k.name}`, () => {
+        const a = item(k.a), b = item(k.b);
+        expect([f(a, b), f(b, a)]).toEqual([k.expect, k.expect]);
+      });
+    };
+    both("idsMatch", idsMatch);
+    both("sameWithinServer", sameWithinServer);
+    for (const k of c.sameName) it(`sameName: ${k.name}`, () => expect([sameName(k.a, k.b), sameName(k.b, k.a)]).toEqual([k.expect, k.expect]));
+    for (const k of c.nameKey) it(`nameKey: ${k.input}`, () => expect(nameKey(k.input)).toBe(k.expect));
+    for (const k of c.collectionNameKey) it(`collectionNameKey: ${k.input}`, () => expect(collectionNameKey(k.input)).toBe(k.expect));
+    const refs = (l: MediaItem[]) => l.map((x) => x.id);
+    for (const k of c.sameShows) it(`sameShows: ${k.name}`, () => expect(refs(sameShows(items(k.candidates), k.series ? item(k.series) : null))).toEqual(k.expect));
+    for (const k of c.sameEpisodes) it(`sameEpisodes: ${k.name}`, () => expect(refs(sameEpisodes(items(k.found), item(k.episode)))).toEqual(k.expect));
   });
 
   describe("title-normalisation", () => {

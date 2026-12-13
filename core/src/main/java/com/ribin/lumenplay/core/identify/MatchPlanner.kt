@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.core.identify
 
+import com.ribin.lumenplay.core.library.TitleIdentity
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.ExternalIds
 import com.ribin.lumenplay.core.model.MediaItem
@@ -73,7 +74,7 @@ object MatchPlanner {
      * differ is never picked — better a clear failure than the wrong film.
      */
     fun pick(wanted: ExternalIds, candidates: List<MatchCandidate>): MatchCandidate? =
-        candidates.firstOrNull { it.ids.matches(wanted) } ?: candidates.firstOrNull { it.ids.isEmpty }
+        candidates.firstOrNull { TitleIdentity.idVerdict(it.ids, wanted) == TitleIdentity.IdVerdict.MATCH } ?: candidates.firstOrNull { it.ids.isEmpty }
 
     /** "Plex ✓ · Jellyfin ✗" (servers in result order). */
     fun summary(results: List<ServerResult>): String =

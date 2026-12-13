@@ -121,6 +121,31 @@ class SharedSpecCasesTest {
         c.list("group").forEach { k ->
             check(fail, "group/${k.s("name")}", k["expect"], groups(HomeRowsBuilder.merge(items(k.a("items")))))
         }
+        fun bothWays(section: String, f: (MediaItem, MediaItem) -> Boolean) = c.list(section).forEach { k ->
+            val a = item(k.o("a")); val b = item(k.o("b"))
+            val want = k.bool("expect")
+            val ab = f(a, b); val ba = f(b, a)
+            if (ab != want || ba != want) fail("$section/${k.s("name")}: expected $want, got $ab / $ba (reversed)")
+        }
+        bothWays("idsMatch", TitleIdentity::idsMatch)
+        bothWays("sameWithinServer", TitleIdentity::sameWithinServer)
+        c.list("sameName").forEach { k ->
+            val want = k.bool("expect")
+            val ab = TitleIdentity.sameName(k.s("a"), k.s("b")); val ba = TitleIdentity.sameName(k.s("b"), k.s("a"))
+            if (ab != want || ba != want) fail("sameName/${k.s("name")}: expected $want, got $ab / $ba (reversed)")
+        }
+        c.list("nameKey").forEach { k -> check(fail, "nameKey/${k.s("input")}", k["expect"], JsonPrimitive(TitleIdentity.nameKey(k.s("input")))) }
+        c.list("collectionNameKey").forEach { k ->
+            check(fail, "collectionNameKey/${k.s("input")}", k["expect"], JsonPrimitive(TitleIdentity.collectionNameKey(k.s("input")!!)))
+        }
+        fun refs(list: List<MediaItem>) = JsonArray(list.map { JsonPrimitive(it.id) })
+        c.list("sameShows").forEach { k ->
+            val series = (k["series"] as? JsonObject)?.let { item(it) }
+            check(fail, "sameShows/${k.s("name")}", k["expect"], refs(TitleIdentity.sameShows(items(k.a("candidates")), series)))
+        }
+        c.list("sameEpisodes").forEach { k ->
+            check(fail, "sameEpisodes/${k.s("name")}", k["expect"], refs(TitleIdentity.sameEpisodes(items(k.a("found")), item(k.o("episode")))))
+        }
     }
 
     @Test fun titleNormalisation() = topic("title-normalisation") { c, fail ->

@@ -71,6 +71,20 @@ class DeleteCopiesTest {
         assertEquals(listOf("ps2", "js2"), DeleteCopies(HomeRepository()).resolve(season, emptyList(), sources).map { it.id })
     }
 
+    @Test fun anEpisodeWithTheSameNumberButOtherIdsIsNoCopy() = runTest {
+        val ep = MediaItem(plex, "pe", MediaType.EPISODE, "Lost", ids = ExternalIds(tvdb = "100"), seriesId = "ps", seriesTitle = "Dark", seasonNumber = 2, episodeNumber = 5)
+        val showP = MediaItem(plex, "ps", MediaType.SERIES, "Dark", ids = ids)
+        val showJ = MediaItem(jf, "js", MediaType.SERIES, "Dark", ids = ids)
+        val seasonJ = MediaItem(jf, "js2", MediaType.SEASON, "Season 2", seriesId = "js", seasonNumber = 2)
+        // another order on Jellyfin: its S2E5 is a different episode (tvdb 200)
+        val epJ = MediaItem(jf, "je", MediaType.EPISODE, "Other", ids = ExternalIds(tvdb = "200"), seriesId = "js", seasonId = "js2", seasonNumber = 2, episodeNumber = 5)
+        val sources = listOf(
+            Src(plex, byId = mapOf("ps" to showP)),
+            Src(jf, kids = mapOf("js" to listOf(seasonJ), "js2" to listOf(epJ)), same = listOf(showJ)),
+        )
+        assertEquals(listOf("pe"), DeleteCopies(HomeRepository()).resolve(ep, emptyList(), sources).map { it.id })
+    }
+
     @Test fun collectionsAreNotDeletable() = runTest {
         assertTrue(DeleteCopies(HomeRepository()).resolve(MediaItem(plex, "c", MediaType.COLLECTION, "Set"), emptyList(), emptyList()).isEmpty())
     }
