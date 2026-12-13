@@ -1,6 +1,5 @@
 plugins {
     alias(libs.plugins.android.library)
-    alias(libs.plugins.kotlin.android)
 }
 
 // UI-free shared core: server auth, encrypted storage, hardened HTTP, browse clients and the
@@ -21,7 +20,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
 
     testOptions {
         // JVM unit tests only touch pure code; any stray android.* stub returns defaults.
@@ -31,7 +29,7 @@ android {
     // The live smoke test (src/liveSmokeTest) TALKS TO A REAL PLEX SERVER (read-only GETs).
     // Tests never use the user's servers by default, so its sources are only compiled when
     // -PlivePlex=true is passed, and only the explicit :core:liveSmokeTest task runs them.
-    if (livePlex) sourceSets.getByName("test").java.srcDir("src/liveSmokeTest/java")
+    if (livePlex) sourceSets.getByName("test").kotlin.directories += "src/liveSmokeTest/java"
 }
 
 // Every ordinary unit-test task (:core:test, :core:testDebugUnitTest, ...) skips the live

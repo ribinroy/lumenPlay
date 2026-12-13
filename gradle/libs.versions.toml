@@ -1,7 +1,9 @@
 # One place for every Android dependency version (used by all build.gradle.kts files).
 [versions]
-agp = "8.5.2"
-kotlin = "2.0.21"
+agp = "9.5.3"
+# AGP 9 compiles Kotlin itself (built-in Kotlin, no kotlin-android plugin); this version, via the
+# compose compiler plugin declared in the root build file, picks the Kotlin Gradle plugin it uses.
+kotlin = "2.2.10"
 coroutines = "1.8.1"
 okhttp = "4.12.0"
 lifecycle = "2.8.6"
@@ -52,5 +54,4 @@ junit = { module = "junit:junit", version = "4.13.2" }
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

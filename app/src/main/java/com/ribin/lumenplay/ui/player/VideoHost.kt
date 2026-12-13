@@ -1,3 +1,7 @@
+// AGP 9's lint flags the unstable SubtitleView constant below even under a declaration-level
+// @OptIn (it is inlined into a top-level const): opt the file in instead.
+@file:OptIn(UnstableApi::class)
+
 package com.ribin.lumenplay.ui.player
 
 import android.animation.ValueAnimator
@@ -194,7 +198,6 @@ private class VideoHostView(context: Context) : FrameLayout(context), Player.Lis
 }
 
 /** Subtitle text height as a fraction of the video area at "Normal" (Media3's default ×0.85). */
-@OptIn(UnstableApi::class)
 private const val BASE_TEXT_FRACTION = SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 0.85f
 
 /**
