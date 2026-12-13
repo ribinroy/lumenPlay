@@ -71,8 +71,11 @@ export interface Screen {
   themeVolume?: number;
   /** The player: theme music stays silent while this screen is on top (src/themeMusic.ts). */
   playsVideo?: boolean;
-  /** Details: the keys of the title's copies ("More like this" pops back to an open page of the same title). */
-  titleKeys?: string[];
+  /**
+   * Details: the keys of the title's copies; a person page: its personPageKey. Opening such a
+   * page again pops back to it, and a run of them is capped (src/pageChain.ts).
+   */
+  pageKeys?: string[];
 }
 
 /** What [App.watch] hears: the stack / the top screen changed, the app went to / came back from the background. */
@@ -135,7 +138,11 @@ export class App {
 
   get top(): Screen | undefined { return this.stack[this.stack.length - 1]; }
 
-  push(s: Screen): void {
+  /** Push [s]; [drop]: first remove [drop.count] screens from index [drop.from] (src/pageChain.ts caps a run of pages). */
+  push(s: Screen, drop?: { from: number; count: number }): void {
+    if (drop && drop.count > 0 && drop.from > 0) {
+      for (const old of this.stack.splice(drop.from, drop.count)) old.destroy?.();
+    }
     this.stack.push(s);
     this.show();
   }

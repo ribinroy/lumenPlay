@@ -37,6 +37,7 @@ import { horizontal, wheelMove } from "../ui/wheel";
 import { detailsScreen } from "./details";
 import { card, cardArt, cardScale, demoReady, demoUsers, dominantColor } from "./home";
 import { personScreen } from "./person";
+import { openPage, personPageKey } from "../pageChain";
 import { playItem } from "./playItem";
 import { openTab } from "./tabs";
 import { onLibraryChanged } from "../libraryEvents";
@@ -402,7 +403,8 @@ export function searchScreen(app: App): Screen {
   /** A person in the People row: their page (who they are + their titles on every server). */
   function openPerson(p: PersonResult): void {
     commitRecent();
-    app.push(personScreen(app, p.refs[0], scale));
+    const ref = p.refs[0];
+    openPage(app, [personPageKey(ref)], () => personScreen(app, ref, scale));
   }
 
   // ── rows (buildRows) ──────────────────────────────────────────────────────────────────

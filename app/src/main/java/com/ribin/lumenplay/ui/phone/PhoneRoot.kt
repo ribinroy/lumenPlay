@@ -66,7 +66,8 @@ import com.ribin.lumenplay.ui.components.LocalProfileSwitch
 import com.ribin.lumenplay.ui.components.ProfileSwitch
 import com.ribin.lumenplay.ui.nav.ConsumeDeepLinks
 import com.ribin.lumenplay.ui.nav.Routes
-import com.ribin.lumenplay.ui.nav.openSimilarDetails
+import com.ribin.lumenplay.ui.nav.openDetailsPage
+import com.ribin.lumenplay.ui.nav.openPersonPage
 import com.ribin.lumenplay.ui.components.NavTab
 import com.ribin.lumenplay.ui.components.LocalHeaderTabs
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -241,7 +242,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
             ) { PhoneBrowse(viewModel(), onOpen = openDetails, onPlay = play) }
         }
         composable(Routes.SEARCH, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
-            PhoneSearch(viewModel(), onOpen = openDetails, onPlay = play, onOpenPerson = { nav.navigate(Routes.person(it)) })
+            PhoneSearch(viewModel(), onOpen = openDetails, onPlay = play, onOpenPerson = { nav.openPersonPage(it) })
         }
         composable(Routes.SETTINGS, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
             PhoneSettingsList(onSection = { s -> nav.navigate("psettings/${s.id}") { launchSingleTop = true } })
@@ -255,12 +256,12 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
             Routes.DETAILS,
             arguments = listOf(navArgument(Routes.ARG_SERVER) { type = NavType.StringType }, navArgument(Routes.ARG_ID) { type = NavType.StringType }),
         ) {
-            // "More like this": a new Details on top (no launchSingleTop: it would reuse this entry);
-            // a title already in the stack is popped back to instead
+            // "More like this" / a cast member: a new page on top (no launchSingleTop: it would reuse
+            // this entry); a page already in the stack is popped back to instead, the run is capped (ChainNav)
             PhoneDetails(viewModel(), onBack = { nav.popBackStack() }, onPlay = play, onOpen = { t ->
                 TitleIndex.put(t)
-                nav.openSimilarDetails(t)
-            }, onOpenPerson = { nav.navigate(Routes.person(it)) })
+                nav.openDetailsPage(t)
+            }, onOpenPerson = { nav.openPersonPage(it) })
         }
         composable(
             Routes.PERSON,
@@ -271,7 +272,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
                 navArgument(Routes.ARG_ROLE) { type = NavType.StringType; defaultValue = "" },
             ),
         ) {
-            PhonePerson(viewModel(), onOpen = openDetails, onPlay = play)
+            PhonePerson(viewModel(), onOpen = { nav.openDetailsPage(it) }, onPlay = play)
         }
         composable(
             Routes.COLLECTION,
