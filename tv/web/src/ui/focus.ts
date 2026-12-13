@@ -133,16 +133,24 @@ export class Focus {
     return null;
   }
 
-  /** Whether [el] is one of this engine's focusable elements now. */
-  has(el: HTMLElement): boolean { return this.elements().indexOf(el) >= 0; }
+  /**
+   * Whether [el] is one of this engine's focusable elements now: the same test as [elements],
+   * for one element (the pointer asks on every mouse move; no whole-screen query).
+   */
+  has(el: HTMLElement): boolean {
+    return el !== this.root && this.root.contains(el) && el.hasAttribute("data-row") && this.focusable(el);
+  }
 
   get element(): HTMLElement | null { return this.current && this.root.contains(this.current) ? this.current : null; }
 
   private elements(): HTMLElement[] {
     // a sheet / overlay inside the page traps its own focus: the page's engine skips it
-    const inLayer = this.root.closest(".sheet-layer") !== null;
-    return Array.prototype.slice.call(this.root.querySelectorAll("[data-row]")).filter((e: HTMLElement) =>
-      !e.hasAttribute("data-disabled") && (inLayer || e.closest(".sheet-layer") === null));
+    return Array.prototype.slice.call(this.root.querySelectorAll("[data-row]")).filter((e: HTMLElement) => this.focusable(e));
+  }
+
+  /** Not disabled, and not inside a sheet / overlay unless this engine is that layer's own. */
+  private focusable(e: HTMLElement): boolean {
+    return !e.hasAttribute("data-disabled") && (e.closest(".sheet-layer") === null || this.root.closest(".sheet-layer") !== null);
   }
 
   private nodeOf(el: HTMLElement, all: HTMLElement[]): Node {
@@ -184,8 +192,17 @@ export class Focus {
     const all = this.elements();
     const cur = this.element;
     if (!cur) { this.first(); return true; }
-    const nodes = all.map((e) => this.nodeOf(e, all));
-    const target = next(nodes, this.nodeOf(cur, all), dir, this.memory);
+    // one pass: each element's place in its row (nodeOf per element would be O(n²) per key)
+    const counts: Record<string, number> = Object.create(null);
+    const nodes = all.map((e): Node => {
+      const row = e.getAttribute("data-row") ?? "";
+      const index = counts[row] ?? 0;
+      counts[row] = index + 1;
+      const r = e.getBoundingClientRect();
+      return { row, index, x: r.left, w: r.width };
+    });
+    const at = all.indexOf(cur);
+    const target = next(nodes, at >= 0 ? nodes[at] : this.nodeOf(cur, all), dir, this.memory);
     if (!target) return false;
     const el = all.filter((e) => e.getAttribute("data-row") === target.row)[target.index];
     this.focusAt(el ?? null, false, target.index);
