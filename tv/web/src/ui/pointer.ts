@@ -132,9 +132,6 @@ let lastWheelAt = 0;
 let lastClickOk = 0;
 let lastKeyOk = 0;
 
-/** Whether the pointer is showing (webOS cursor visible, or the mouse moved since the last arrow key). */
-export function pointerVisible(): boolean { return visible; }
-
 function setVisible(v: boolean): void {
   if (v === visible) return;
   visible = v;

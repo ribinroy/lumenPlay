@@ -9,7 +9,7 @@
 import { deleteError, JellyfinDeleteService, PlexDeleteService, type DeleteService } from "./api/deleteMedia";
 import type { App } from "./app";
 import { demoLibrary } from "./demo";
-import { deletable, deleteMessage, deleteReason, isGone, mayOfferDelete, planDelete, withoutDeleted, type DeleteAccess, type DeleteCopy, type DeleteResult } from "./deletePlan";
+import { deletable, deleteMessage, deleteReason, mayOfferDelete, planDelete, withoutDeleted, type DeleteAccess, type DeleteCopy, type DeleteResult } from "./deletePlan";
 import { resolveMatchTargets } from "./identify";
 import { libraryChanged } from "./libraryEvents";
 import type { MediaItem } from "./model";
@@ -102,7 +102,8 @@ export async function runDelete(app: App, copies: DeleteCopy[], ticked: string[]
   return results;
 }
 
-/** Run [fn] with the copies of every delete (screens drop their cards). Returns the unsubscribe. */
+/** Run [fn] with the copies of every delete. Returns the unsubscribe. (Screens drop their cards via
+ * the delete sheet's `deleted` callback + [hideDeleted]; nothing subscribes here today.) */
 export function onMediaDeleted(fn: (deleted: MediaItem[]) => void): () => void {
   listeners.push(fn);
   return () => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); };
@@ -110,9 +111,6 @@ export function onMediaDeleted(fn: (deleted: MediaItem[]) => void): () => void {
 
 /** [cards] without anything deleted this session (a server's listing can lag behind). */
 export function hideDeleted(cards: MediaItem[]): MediaItem[] { return withoutDeleted(gone, cards); }
-
-/** Was [item] deleted this session (it, or its show / season)? */
-export function wasDeleted(item: MediaItem): boolean { return isGone(gone, item); }
 
 // ── resolving the copies ─────────────────────────────────────────────────────────────────
 

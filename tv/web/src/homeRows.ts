@@ -73,8 +73,6 @@ export function migrateHomeRows(s: Settings): Settings {
   return rows === s.homeRows ? s : { ...s, homeRows: rows };
 }
 
-export const defaultEnabled = (key: string): boolean => BUILT_IN.indexOf(key) >= 0;
-
 /** What the rows can be built from: the shown servers' kinds and libraries (unknown yet = keep stored rows). */
 export interface RowContext { kinds?: ServerKind[]; libraries?: Library[] }
 

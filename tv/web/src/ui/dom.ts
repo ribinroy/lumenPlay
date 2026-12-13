@@ -76,13 +76,6 @@ export function markTile(kind: "plex" | "jellyfin" | "emby", size: number): HTML
   return el;
 }
 
-/** Server marks (brand-coloured glyphs on a tile, as the Android app's MarkTile). */
-export function serverMark(kind: "plex" | "jellyfin" | "emby", cls = "mark"): HTMLElement {
-  const el = h("span", { class: `${cls} mark-${kind}` });
-  el.appendChild(serverGlyph(kind, "mark-svg"));
-  return el;
-}
-
 /**
  * Artwork that appears only once it is fully decoded, then fades / settles in (the box's `.in`
  * transition: opacity 0→1, scale 1.08→1, as Android's PosterCard). TV browsers decode an image

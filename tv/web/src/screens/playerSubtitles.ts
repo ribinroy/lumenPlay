@@ -40,8 +40,6 @@ export interface SubtitleHost {
   gone(): boolean;
 }
 
-export type PlayerSubtitles = ReturnType<typeof playerSubtitles>;
-
 export function playerSubtitles(host: SubtitleHost) {
   const { app, item, api, engine, prefs, session, cues, notice } = host;
   const realPos = () => host.realPos();
