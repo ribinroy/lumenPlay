@@ -2,6 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <!-- the origin only, never the page's path / query (Chrome 79 on the TVs defaults to the whole URL);
+       not "no-referrer": YouTube's embedded player refuses to play without a referrer (trailers) -->
+  <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="viewport" content="width=1920, initial-scale=1">
   <title>LumenPlay</title>
 </head>

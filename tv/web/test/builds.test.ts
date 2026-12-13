@@ -32,6 +32,7 @@ describe("builds", () => {
     expect(b.read("app.js")).not.toContain("hlsManifestParsed"); // hls.js itself is lazy
     const html = b.read("index.html");
     expect(html).toContain('<meta name="description"');
+    expect(html).toContain('<meta name="referrer" content="strict-origin-when-cross-origin">');
     expect(html).toContain('href="./favicon.svg"');
     expect(html).toContain('src="./app.js"');
     expect(b.files).toContain("favicon.svg");
@@ -50,6 +51,7 @@ describe("builds", () => {
     expect(b.files.filter((f) => f.endsWith(".js"))).toEqual(["app.js"]);
     expect(b.read("app.js")).not.toContain("hlsManifestParsed");
     expect(b.read("index.html")).toContain('<script defer src="./app.js">');
+    expect(b.read("index.html")).toContain('<meta name="referrer" content="strict-origin-when-cross-origin">');
     expect(b.read("style.css")).not.toContain("browser-note");
     expect(b.files).not.toContain("favicon.svg");
     expect(b.read("app.js")).not.toContain("pushState"); // the remote's Back alone drives the screens

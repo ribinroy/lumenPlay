@@ -25,6 +25,49 @@ export interface Req {
   keepalive?: boolean;
   /** Cancels the request (where the TV has AbortController): it then fails like a network error. */
   signal?: AbortSignal;
+  /**
+   * The body carries a credential (a password, a Quick Connect secret): never follow a redirect,
+   * as for a token in the headers ([redirectMode]).
+   */
+  secret?: boolean;
+}
+
+/**
+ * The headers carry a sign-in token: `X-Plex-Token`, `X-Emby-Token`, `Authorization`, or an
+ * `X-Emby-Authorization` with `Token="…"` (without one it only names the device). Pure.
+ */
+export function carriesToken(headers?: Record<string, string>): boolean {
+  if (!headers) return false;
+  for (const k of Object.keys(headers)) {
+    const n = k.toLowerCase();
+    if (!headers[k]) continue;
+    if (n === "x-plex-token" || n === "x-emby-token" || n === "authorization") return true;
+    if (n === "x-emby-authorization" && /(^|[\s,])Token=/i.test(headers[k])) return true;
+  }
+  return false;
+}
+
+/** plex.tv or one of its sub-domains (clients.plex.tv…): Plex's own account API, over https. Pure. */
+export function isPlexAccountHost(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && /(^|\.)plex\.tv$/i.test(u.hostname);
+  } catch { return false; }
+}
+
+/**
+ * How fetch treats a redirect for this request. A browser follows redirects itself and re-sends
+ * the request's own headers to the new host (only `Authorization` is dropped, and only by newer
+ * engines); `redirect: "manual"` gives an opaque answer without its Location, so a redirect can't
+ * be checked and followed by hand. So a request carrying a token (headers) or a credential (body)
+ * doesn't follow one at all: "error" — a sign-in token only ever reaches the configured server's
+ * own address, which never redirects its API (Jellyfin sign-in adopts a redirected address up
+ * front: api/jellyfin.ts publicInfo). Exception: Plex's account API (plex.tv over https): its
+ * redirects are Plex's own, and it issued the token. Everything else (no token) follows. Pure.
+ */
+export function redirectMode(url: string, req: Req): "follow" | "error" {
+  if (!req.secret && !carriesToken(req.headers)) return "follow";
+  return isPlexAccountHost(url) ? "follow" : "error";
 }
 
 /** The most JSON a response may carry (Android core Http.MAX_JSON_BYTES): bigger = an error. */
@@ -50,7 +93,11 @@ async function timed<T>(url: string, req: Req, run: (res: Response) => Promise<T
   };
   try {
     const res = await Promise.race([
-      fetch(url, { method: req.method ?? "GET", headers: req.headers, body: req.body, signal: ctrl?.signal, ...(req.keepalive ? { keepalive: true } : {}) }).catch(tag("connect")),
+      fetch(url, {
+        method: req.method ?? "GET", headers: req.headers, body: req.body, signal: ctrl?.signal,
+        ...(redirectMode(url, req) === "error" ? { redirect: "error" as const } : {}),
+        ...(req.keepalive ? { keepalive: true } : {}),
+      }).catch(tag("connect")),
       late,
     ]);
     return await Promise.race([run(res).catch(tag("read")), late]);
@@ -95,10 +142,15 @@ export async function cappedText(res: Response, max: number = MAX_JSON_BYTES): P
 
 /** GET / POST → parsed JSON; the timeout covers the body, which is capped at [MAX_JSON_BYTES]. */
 export function json<T = unknown>(url: string, req: Req = {}): Promise<T> {
+  return jsonAt<T>(url, req).then((r) => r.data);
+}
+
+/** [json], plus the URL that answered (after any redirect; "" where the browser doesn't say). */
+export function jsonAt<T = unknown>(url: string, req: Req = {}): Promise<{ data: T; url: string }> {
   return timed(url, { ...req, headers: { Accept: "application/json", ...(req.headers ?? {}) } }, async (res) => {
     if (!res.ok) throw new HttpError(res.status, `HTTP ${res.status}`);
     const text = await cappedText(res);
-    return (text ? JSON.parse(text) : {}) as T;
+    return { data: (text ? JSON.parse(text) : {}) as T, url: res.url || "" };
   });
 }
 

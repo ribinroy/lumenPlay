@@ -186,9 +186,10 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
       }
       if (run !== jfRun || !alive) return;
       if (jf.isEmby(info)) { setJf({ t: "error", message: "That's an Emby server — go back and choose Connect Emby.", retry: false }); return; }
+      const base = info.url; // where the server answered (a redirect followed): the sign-in token goes only there
       for (;;) {
         let qc: jf.QuickConnect;
-        try { qc = await jf.quickConnectInitiate(url, app.identity); } catch (e) {
+        try { qc = await jf.quickConnectInitiate(base, app.identity); } catch (e) {
           if (run !== jfRun) return;
           const off = e instanceof Error && /turned off/i.test(e.message);
           setJf({ t: "error", message: off ? "Quick Connect is off on this server — turn it on in Dashboard → General." : "Couldn't get a code from the server.", retry: true });
@@ -201,11 +202,11 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
           await sleep(2000);
           if (run !== jfRun || !alive) return;
           try {
-            if (await jf.quickConnectApproved(url, app.identity, qc.secret)) {
+            if (await jf.quickConnectApproved(base, app.identity, qc.secret)) {
               setJf({ t: "loading" });
-              const s = await jf.authenticateWithQuickConnect(url, app.identity, qc.secret);
+              const s = await jf.authenticateWithQuickConnect(base, app.identity, qc.secret);
               if (run !== jfRun) return;
-              app.store.save({ kind: "jellyfin", baseUrl: url, token: s.token, userId: s.userId, userName: s.userName, serverId: s.serverId || info.id, serverName: info.name });
+              app.store.save({ kind: "jellyfin", baseUrl: base, token: s.token, userId: s.userId, userName: s.userName, serverId: s.serverId || info.id, serverName: info.name });
               setJf({ t: "success", user: s.userName, detail: `${info.name} · progress syncs` });
               return;
             }
@@ -270,9 +271,9 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
     }
     if (jf.isEmby(info)) return "That's an Emby server — go back and choose Connect Emby.";
     try {
-      const s = await jf.authenticateByName(url, app.identity, user, password);
+      const s = await jf.authenticateByName(info.url, app.identity, user, password);
       jfRun++; // stop polling the code
-      app.store.save({ kind: "jellyfin", baseUrl: url, token: s.token, userId: s.userId, userName: s.userName, serverId: s.serverId || info.id, serverName: info.name });
+      app.store.save({ kind: "jellyfin", baseUrl: info.url, token: s.token, userId: s.userId, userName: s.userName, serverId: s.serverId || info.id, serverName: info.name });
       setJf({ t: "success", user: s.userName, detail: `${info.name} · progress syncs` });
       return null;
     } catch (e) { return e instanceof Error && e.message && !/^HTTP/.test(e.message) ? e.message : "Jellyfin sign-in failed."; }
@@ -291,8 +292,8 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
     }
     if (!jf.isEmby(info)) return "That's a Jellyfin server — go back and choose Connect Jellyfin.";
     try {
-      const s = await jf.authenticateByName(url, app.identity, v[1].trim(), v[2]);
-      app.store.save({ kind: "emby", baseUrl: url, token: s.token, userId: s.userId, userName: s.userName, serverId: s.serverId || info.id, serverName: info.name });
+      const s = await jf.authenticateByName(info.url, app.identity, v[1].trim(), v[2]);
+      app.store.save({ kind: "emby", baseUrl: info.url, token: s.token, userId: s.userId, userName: s.userName, serverId: s.serverId || info.id, serverName: info.name });
       return null;
     } catch (e) { return e instanceof Error && e.message && !/^HTTP/.test(e.message) ? e.message : "Emby sign-in failed."; }
   }

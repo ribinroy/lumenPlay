@@ -19,7 +19,9 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
 import com.ribin.lumenplay.core.ArtworkUrls
+import com.ribin.lumenplay.core.library.HomeRowsConfig
 import com.ribin.lumenplay.core.library.HomeSnapshot
+import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.link.HomeLink
 import com.ribin.lumenplay.core.resume.HomeView
 import java.security.MessageDigest
@@ -83,9 +85,23 @@ class ServerLinkProvider : ContentProvider() {
                 if (servers.isEmpty) return@withTimeoutOrNull HomeLink.encode(HomeSnapshot(emptyList())) { _, _, _, _ -> null }
                 val tag = servers.sessions.joinToString(",") { "${it.server.kind}:${it.server.id}" } + "|" + servers.profileId
                 val now = System.currentTimeMillis()
+                val configured = servers.sessions.map { it.server }
                 val cached = graph.homeCache.read(tag)?.takeIf { now - it.loadedAtMs in 0..maxAge }
-                val (raw, config) = if (cached != null) cached to graph.homeRowsStore.config.first()
-                else graph.homeRepository.load(graph.sources(servers), HomeLink.LIVE_CONFIG) to HomeLink.LIVE_CONFIG
+                val raw: HomeSnapshot
+                val config: HomeRowsConfig
+                val missing: List<Server>
+                if (cached != null) {
+                    raw = cached; config = graph.homeRowsStore.config.first()
+                    missing = HomeLink.missingServers(configured, configured, cached)
+                } else {
+                    // offline-marked servers are left out of the load (AppGraph.sources): they count as missing
+                    val sources = graph.sources(servers)
+                    raw = graph.homeRepository.load(sources, HomeLink.LIVE_CONFIG); config = HomeLink.LIVE_CONFIG
+                    missing = HomeLink.missingServers(configured, sources.map { it.server }, raw)
+                    // nothing could load: "couldn't load" (null, as on a timeout), never an empty Home,
+                    // which LumenTV would show as "nothing to watch" (and save over its cards)
+                    if (missing.size == configured.size) return@withTimeoutOrNull null
+                }
                 graph.resume.awaitLoaded()
                 val settings = graph.settingsStore.read()
                 if (settings.home.watchedAnywhere) graph.watchedLookup.use(tag)
@@ -94,7 +110,7 @@ class ServerLinkProvider : ContentProvider() {
                     graph.watchedLookup.found.value, servers.sessions.map { it.server },
                 )
                 val sessions = servers.sessions.associateBy { it.server.kind to it.server.id }
-                HomeLink.encode(snap) { item, art, w, h ->
+                HomeLink.encode(snap, missing) { item, art, w, h ->
                     sessions[item.server.kind to item.server.id]?.let { ArtworkUrls.request(it, art, w, h)?.url }
                 }
             }

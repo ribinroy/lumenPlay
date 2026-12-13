@@ -92,6 +92,41 @@ class HomeLinkTest {
         assertTrue(json.contains("\"continue\""))
     }
 
+    @Test fun noFailedFieldWhenEveryServerAnswered() {
+        assertFalse(encode().containsKey(HomeLink.KEY_FAILED))
+    }
+
+    @Test fun failedServersGoAlongWithThePartialRows() {
+        val o = Json.parseToJsonElement(HomeLink.encode(snapshot(), listOf(plex)) { _, _, _, _ -> null }).jsonObject
+        val f = o[HomeLink.KEY_FAILED]!!.jsonArray.single().jsonObject
+        assertEquals("plex", f["kind"]!!.jsonPrimitive.content)
+        assertEquals("machine1", f["serverId"]!!.jsonPrimitive.content)
+        assertEquals(1, o[HomeLink.ROW_CONTINUE]!!.jsonArray.size) // the rows that did load still go
+    }
+
+    @Test fun missingServers_failedDuringTheLoad() {
+        val loaded = HomeSnapshot(emptyList(), failedServers = listOf(jf))
+        assertEquals(listOf(jf), HomeLink.missingServers(listOf(plex, jf), listOf(plex, jf), loaded))
+    }
+
+    @Test fun missingServers_skippedAsOffline() {
+        // the load asked only Plex (Jellyfin was marked offline): Jellyfin's titles are missing
+        assertEquals(listOf(jf), HomeLink.missingServers(listOf(plex, jf), listOf(plex), HomeSnapshot(emptyList())))
+    }
+
+    @Test fun missingServers_allOfflineIsEveryServer_notAnEmptyHome() {
+        // after a reboot before Wi-Fi: both marked offline, nothing asked, no rows, no failures
+        // reported by the load — still every server is missing (the provider answers "couldn't load")
+        val none = HomeSnapshot(emptyList())
+        assertEquals(listOf(plex, jf), HomeLink.missingServers(listOf(plex, jf), emptyList(), none))
+        assertEquals(listOf(plex, jf), HomeLink.missingServers(listOf(plex, jf), listOf(plex, jf), HomeSnapshot(emptyList(), failedServers = listOf(plex, jf))))
+    }
+
+    @Test fun missingServers_noneWhenAllAnswered_evenWithNothingToWatch() {
+        // a real "nothing to watch" (every server answered, rows empty) stays an empty Home
+        assertTrue(HomeLink.missingServers(listOf(plex, jf), listOf(plex, jf), HomeSnapshot(emptyList())).isEmpty())
+    }
+
     @Test fun liveConfigFetchesJustTheTwoRows() {
         val keys = HomeLink.LIVE_CONFIG.enabledKeys(emptyList())
         assertEquals(listOf(HomeRowKeys.CONTINUE_WATCHING, HomeRowKeys.RECENTLY_ADDED), keys)
