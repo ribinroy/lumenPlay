@@ -4,7 +4,7 @@
  * Android's PlexWrites / PlexReporter — plus Identify / Refresh metadata / Unmatch (api/plexMatch.ts).
  */
 import { ultraBlurList } from "../ambientHints";
-import { HttpError, json, qs, request } from "../http";
+import { cleartextAllowed, HttpError, json, qs, request } from "../http";
 import type { MediaItem, MediaType, Person, ServerSubtitle } from "../model";
 import type { PlexConfig } from "../store";
 import type { PlayMethod, ReportEvent, StreamOptions } from "./server";
@@ -82,9 +82,14 @@ export async function servers(id: Identity, accountToken: string): Promise<PlexS
   return parseResources(list);
 }
 
-/** The first URI that answers GET /identity with the server token. */
+/**
+ * The first URI that answers GET /identity with the server token. Plain http ones only on the
+ * home network (http.ts cleartextAllowed, Android CleartextGuard): plex.tv also lists a server's
+ * public http address, and the token would cross the internet readable.
+ */
 export async function reachableUri(id: Identity, choice: PlexServerChoice): Promise<string | null> {
   for (const uri of choice.uris) {
+    if (!cleartextAllowed(uri)) continue;
     try {
       const res = await request(`${uri}/identity`, { headers: plexHeaders(id, choice.token || undefined), timeoutMs: 4000 });
       if (res.ok) return uri.replace(/\/+$/, "");

@@ -13,7 +13,7 @@ import type { App, Screen } from "../app";
 import * as jf from "../api/jellyfin";
 import * as plex from "../api/plex";
 import { scanForServers, type Scan } from "../discover";
-import { normalizeUrl } from "../http";
+import { CLEARTEXT_MESSAGE, CleartextBlocked, cleartextAllowed, normalizeUrl } from "../http";
 import type { ServerKind } from "../model";
 import type { Action } from "../platform";
 import { Ambient, headerLogo, headerStatus } from "../ui/chrome";
@@ -158,7 +158,11 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
     // browser build on https: http connections would be blocked — only the others are tried
     const uri = await plex.reachableUri(app.identity, BROWSER_BUILD ? { ...c, uris: reachableFromPage(c.uris) } : c);
     if (run !== plexRun) return;
-    if (!uri) { setPlex({ t: "error", message: "Signed in, but no Plex server answered.", retry: true, blocked: BROWSER_BUILD ? plexBlocked(c.uris) : null }); return; }
+    if (!uri) {
+      const insecure = c.uris.length > 0 && !c.uris.some(cleartextAllowed); // only public http addresses: never tried
+      setPlex({ t: "error", message: insecure ? CLEARTEXT_MESSAGE : "Signed in, but no Plex server answered.", retry: true, blocked: BROWSER_BUILD ? plexBlocked(c.uris) : null });
+      return;
+    }
     const userName = await plex.accountName(app.identity, plexToken);
     if (run !== plexRun) return;
     app.store.save({ kind: "plex", baseUrl: uri, token: c.token || plexToken, machineId: c.machineId, serverName: c.name, userName, accountToken: plexToken });
@@ -187,6 +191,7 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
       if (run !== jfRun || !alive) return;
       if (jf.isEmby(info)) { setJf({ t: "error", message: "That's an Emby server — go back and choose Connect Emby.", retry: false }); return; }
       const base = info.url; // where the server answered (a redirect followed): the sign-in token goes only there
+      if (!cleartextAllowed(base)) { setJf({ t: "error", message: CLEARTEXT_MESSAGE, retry: false }); return; }
       for (;;) {
         let qc: jf.QuickConnect;
         try { qc = await jf.quickConnectInitiate(base, app.identity); } catch (e) {
@@ -227,6 +232,7 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
     try {
       const info = await jf.publicInfo(url, app.identity);
       if (jf.isEmby(info)) return "That's an Emby server — go back and choose Connect Emby.";
+      if (!cleartextAllowed(info.url)) return CLEARTEXT_MESSAGE; // the sign-in would send a secret over plain http
       add({ name: info.name, url, address: url.replace(/^https?:\/\//, ""), emby: false });
       disc.selected = url;
       jfStart(url);
@@ -270,13 +276,14 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
       return (BROWSER_BUILD && blockedNoteFor(url, e)) || `No Jellyfin server answered at ${url}.`;
     }
     if (jf.isEmby(info)) return "That's an Emby server — go back and choose Connect Emby.";
+    if (!cleartextAllowed(info.url)) return CLEARTEXT_MESSAGE; // the password would cross the internet readable
     try {
       const s = await jf.authenticateByName(info.url, app.identity, user, password);
       jfRun++; // stop polling the code
       app.store.save({ kind: "jellyfin", baseUrl: info.url, token: s.token, userId: s.userId, userName: s.userName, serverId: s.serverId || info.id, serverName: info.name });
       setJf({ t: "success", user: s.userName, detail: `${info.name} · progress syncs` });
       return null;
-    } catch (e) { return e instanceof Error && e.message && !/^HTTP/.test(e.message) ? e.message : "Jellyfin sign-in failed."; }
+    } catch (e) { return e instanceof CleartextBlocked ? CLEARTEXT_MESSAGE : e instanceof Error && e.message && !/^HTTP/.test(e.message) ? e.message : "Jellyfin sign-in failed."; }
   }
 
   // ── Emby (no code: address + user + password) ─────────────────────────────────────────
@@ -291,11 +298,12 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
       return (BROWSER_BUILD && blockedNoteFor(url, e)) || `No Emby server answered at ${url}.`;
     }
     if (!jf.isEmby(info)) return "That's a Jellyfin server — go back and choose Connect Jellyfin.";
+    if (!cleartextAllowed(info.url)) return CLEARTEXT_MESSAGE; // the password would cross the internet readable
     try {
       const s = await jf.authenticateByName(info.url, app.identity, v[1].trim(), v[2]);
       app.store.save({ kind: "emby", baseUrl: info.url, token: s.token, userId: s.userId, userName: s.userName, serverId: s.serverId || info.id, serverName: info.name });
       return null;
-    } catch (e) { return e instanceof Error && e.message && !/^HTTP/.test(e.message) ? e.message : "Emby sign-in failed."; }
+    } catch (e) { return e instanceof CleartextBlocked ? CLEARTEXT_MESSAGE : e instanceof Error && e.message && !/^HTTP/.test(e.message) ? e.message : "Emby sign-in failed."; }
   }
 
   // ── pages ─────────────────────────────────────────────────────────────────────────────
