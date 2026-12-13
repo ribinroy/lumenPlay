@@ -3,6 +3,7 @@ package com.ribin.lumenplay.data
 import android.content.Context
 import android.util.Log
 import com.ribin.lumenplay.BuildConfig
+import com.ribin.lumenplay.core.net.CodeExpiredException
 import com.ribin.lumenplay.core.jellyfin.JellyfinAuth
 import com.ribin.lumenplay.core.model.Artwork
 import com.ribin.lumenplay.core.model.ServerKind
@@ -224,7 +225,7 @@ class ProfileManager(context: Context, private val graph: AppGraph, private val 
         if (demo) { delay(Long.MAX_VALUE); return SelectResult.Done }
         val base = graph.serverStore.readOwner().jellyfin?.baseUrl ?: return SelectResult.Failed("No Jellyfin server.")
         val s = JellyfinAuth(graph.identity()).poll(base, qc.secret, timeoutMs = 5 * 60_000L).getOrElse {
-            return SelectResult.Failed("The code expired. Try again.")
+            return SelectResult.Failed(if (it is CodeExpiredException) "The code expired. Try again." else "Jellyfin didn't answer. Try again.")
         }
         if (s.userId != want.id) {
             return SelectResult.Failed("That code was approved by ${s.userName}. Approve it signed in as ${want.name}.")

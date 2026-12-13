@@ -6,6 +6,7 @@ import com.ribin.lumenplay.core.model.JellyfinSession
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.model.SignedInUser
+import com.ribin.lumenplay.core.net.CodeExpiredException
 import com.ribin.lumenplay.core.net.trimUrl
 import com.ribin.lumenplay.core.plex.PlexAuth
 import com.ribin.lumenplay.core.store.EmbyConfig
@@ -72,9 +73,15 @@ class PlexConnect(private val graph: AppGraph, private val scope: CoroutineScope
                     }
                     val expiresAt = System.currentTimeMillis() + PIN_LIFETIME_MS
                     _state.value = CodeState.Code(pin.code, expiresAt)
-                    val t = auth.pollToken(pin.id, timeoutMs = PIN_LIFETIME_MS).getOrNull()
+                    val polled = auth.pollToken(pin.id, timeoutMs = PIN_LIFETIME_MS)
+                    val t = polled.getOrNull()
                     if (t != null) { token = t; afterToken(auth, t); return@launch }
-                    // expired (or a transient poll error): new code, same screen
+                    // expired: new code, same screen; plex.tv refusing / not answering: say so
+                    // (transient poll errors were already ridden out)
+                    if (polled.exceptionOrNull() !is CodeExpiredException) {
+                        _state.value = CodeState.Error("Couldn't reach plex.tv — check the connection.")
+                        return@launch
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -225,8 +232,15 @@ class JellyfinConnect(private val graph: AppGraph, private val scope: CoroutineS
                         return@launch
                     }
                     _state.value = CodeState.Code(qc.code, System.currentTimeMillis() + CODE_LIFETIME_MS)
-                    val session = auth.poll(url, qc.secret, timeoutMs = CODE_LIFETIME_MS).getOrNull()
+                    val polled = auth.poll(url, qc.secret, timeoutMs = CODE_LIFETIME_MS)
+                    val session = polled.getOrNull()
                     if (session != null) { save(url, info, session); return@launch }
+                    // expired: new code, same screen; the server refusing / gone: say so
+                    // (transient poll errors were already ridden out)
+                    if (polled.exceptionOrNull() !is CodeExpiredException) {
+                        _state.value = CodeState.Error("Sign-in failed — try again.")
+                        return@launch
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e

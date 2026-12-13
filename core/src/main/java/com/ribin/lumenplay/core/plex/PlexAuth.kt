@@ -3,6 +3,7 @@ package com.ribin.lumenplay.core.plex
 import com.ribin.lumenplay.core.ClientIdentity
 import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.core.net.Http
+import com.ribin.lumenplay.core.net.SignInPoll
 import com.ribin.lumenplay.core.net.exchange
 import com.ribin.lumenplay.core.net.fetch
 import com.ribin.lumenplay.core.net.runSuspendCatching
@@ -14,7 +15,6 @@ import com.ribin.lumenplay.core.util.str
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -57,18 +57,15 @@ class PlexAuth(
         }
     }.onFailure { CoreLog.w(TAG, "requestPin failed", it) }
 
-    /** Poll GET /api/v2/pins/{id} every ~2s until it carries an authToken or [timeoutMs] passes. */
+    /**
+     * Poll GET /api/v2/pins/{id} every ~2s until it carries an authToken. A transient failure
+     * (no answer, 5xx) is ridden out ([SignInPoll]); [CodeExpiredException] once [timeoutMs]
+     * passes or plex.tv no longer knows the PIN (404); other errors (401…) end it at once.
+     */
     suspend fun pollToken(pinId: Long, timeoutMs: Long = 120_000): Result<String> = runSuspendCatching {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        var token: String? = null
-        while (token == null) {
-            token = http.fetch(request("$plexTv/api/v2/pins/$pinId").get().build()) { Js.parseObject(it).str("authToken") }
-            if (token == null) {
-                if (System.currentTimeMillis() >= deadline) error("Timed out waiting for authorization")
-                delay(POLL_INTERVAL_MS)
-            }
+        SignInPoll.until(timeoutMs, POLL_INTERVAL_MS, "Timed out waiting for authorization") {
+            http.fetch(request("$plexTv/api/v2/pins/$pinId").get().build()) { Js.parseObject(it).str("authToken")?.takeIf { t -> t.isNotBlank() } }
         }
-        token
     }.onFailure { CoreLog.w(TAG, "pollToken failed", it) }
 
     /**
