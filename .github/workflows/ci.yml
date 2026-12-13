@@ -143,7 +143,7 @@ jobs:
           packages: platform-tools
 
       - name: Unit tests + lint + debug build
-        run: ./gradlew :core:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --no-daemon --configuration-cache
+        run: ./gradlew :core:testDebugUnitTest :player:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --no-daemon --configuration-cache
 
       - name: Upload the debug APK (main only)
         # The build above already made it: on main it is kept as the "lumenplay-debug-apk" artifact

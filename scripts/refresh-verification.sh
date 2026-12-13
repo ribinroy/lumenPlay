@@ -44,7 +44,7 @@ cd "$(git rev-parse --show-toplevel)"
 export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@17}"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 META=gradle/verification-metadata.xml
-TASKS=(help :core:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease)
+TASKS=(help :core:testDebugUnitTest :player:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease)
 
 git diff --quiet && git diff --cached --quiet || die "the working tree has changes; commit or set them aside first"
 

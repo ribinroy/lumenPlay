@@ -115,7 +115,7 @@ jobs:
 
       - name: Unit tests + lint (the same gates as CI)
         # Before the keystore exists on this runner. Same Gradle tasks as ci.yml, minus the debug build.
-        run: ./gradlew :core:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug --no-daemon
+        run: ./gradlew :core:testDebugUnitTest :player:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug --no-daemon
 
       - name: Decode keystore from secret
         env:
