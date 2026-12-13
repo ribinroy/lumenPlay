@@ -122,7 +122,7 @@ const URL_CACHE = 160;
 
 export class Thumbnails {
   private bif: BifIndex | null = null;
-  private bifWhole: Uint8Array | null = null;
+  private bifWhole: Uint8Array<ArrayBuffer> | null = null;
   private bifFailures = 0;
   private bifRetryAt = 0;
   private noRange = false;
@@ -290,7 +290,7 @@ export class Thumbnails {
     if (!win) return false;
     const first = bifRange(idx, win[0]), last = bifRange(idx, win[1]);
     if (!first || !last) return false;
-    let data: Uint8Array | null;
+    let data: Uint8Array<ArrayBuffer> | null;
     let base = first[0];
     if (this.bifWhole) { data = this.bifWhole; base = 0; }
     else {
@@ -312,7 +312,7 @@ export class Thumbnails {
    * answered with the whole file (200) is kept as the whole BIF only when [wholeOk] and it is
    * ≤ 8 MB; if the browser can't send the Range request at all (CORS), the whole file is fetched once.
    */
-  private async bytes(path: string, range: [number, number], wholeOk = false): Promise<Uint8Array | null> {
+  private async bytes(path: string, range: [number, number], wholeOk = false): Promise<Uint8Array<ArrayBuffer> | null> {
     const u = this.url(path);
     if (!u) return null;
     let res: Response | null = null;
@@ -329,7 +329,7 @@ export class Thumbnails {
     const len = Number(res.headers.get("content-length") || 0);
     if (whole && (!wholeOk || len > BIF_WHOLE_MAX)) return null;
     if (!whole && len > BIF_CHUNK_MAX) return null;
-    let b: Uint8Array;
+    let b: Uint8Array<ArrayBuffer>;
     try { b = await cappedBytes(res, whole ? BIF_WHOLE_MAX : BIF_CHUNK_MAX); } catch { return null; }
     if (whole) {
       if (b.length > BIF_WHOLE_MAX) return null;
