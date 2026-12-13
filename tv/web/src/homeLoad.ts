@@ -177,7 +177,7 @@ export async function loadHome(sources: HomeSource[], keys: string[], opts: Load
     // undefined = nobody answered (every server down, or the row failed): the old row stays
     return loadAsYouGo(keys, opts, opts.gate, async (k) => {
       const { live } = await libs;
-      return sources.length && !live.length ? undefined : fetch(k).catch(() => undefined);
+      return sources.length && !live.length ? undefined : loadRow(k).catch(() => undefined);
     }, onStep);
   }
 
