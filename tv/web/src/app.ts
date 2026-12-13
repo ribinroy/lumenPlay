@@ -2,7 +2,9 @@
 import { stageW } from "./ui/stage";
 import { invalidateServerMarks, setServerMarksSource } from "./serverMarks";
 import { checkServer } from "./serverHealth";
-import { isOffline, isServerOffline, offlineKinds, onOfflineChange, PROBE_EVERY_MS, PROBE_TIMEOUT_MS, retain } from "./serverOffline";
+import { isOffline, isServerOffline, onOfflineChange, PROBE_EVERY_MS, PROBE_TIMEOUT_MS, retain } from "./serverOffline";
+import { forceSignedOut, isSignedOut, onSignedOutChange, RECHECK_EVERY_MS, RECHECK_TIMEOUT_MS, setAuthServers, signedOutKeys } from "./serverAuth";
+import { onServersChanged } from "./libraryEvents";
 import type { Identity } from "./api/jellyfin";
 import { BROWSER_OR_TEST } from "./buildTarget";
 import { apiFor, type Api } from "./library";
@@ -103,17 +105,49 @@ export class App {
     this.identity = { product: "LumenPlay", version: VERSION, deviceName: deviceName(), deviceId: this.store.deviceId() };
     // per-title server marks only with 2+ servers connected (demo: Plex + Jellyfin; `&servers=jellyfin` previews one)
     const demoKinds = (new URLSearchParams(search).get("servers") || "plex,jellyfin").split(",") as ServerKind[];
-    setServerMarksSource(() => this.demo ? demoKinds : this.connectedKinds());
+    setServerMarksSource(() => this.demo ? demoKinds.filter((k) => !isOffline(k)) : this.connectedKinds());
     // a server found offline / back: the marks recount, and while one is offline a probe asks it
     // every 30 s (Android AppGraph): an answer brings it back, its titles return
     this.unwatchOffline = onOfflineChange(() => { invalidateServerMarks(); this.probe(); });
+    // a revoked sign-in (serverAuth.ts): the signed-in servers' addresses + tokens tell which
+    // answers are whose (a new token = signed in again); while one is signed out, one light
+    // re-check every few minutes (Settings → Servers' check counts too)
+    if (this.demo) {
+      // `?demo&signedout=jellyfin`: that demo server is signed out (Android `--es demo_signed_out jellyfin`)
+      const so = new URLSearchParams(search).get("signedout");
+      if (so) forceSignedOut(so.split(",").map((k) => `${k}:demo-${k}`));
+    } else {
+      this.syncAuth();
+      onServersChanged(() => this.syncAuth());
+    }
+    this.unwatchAuth = onSignedOutChange(() => this.recheck());
+    this.recheck();
   }
 
   /** Stops following server health (tests build many Apps). */
   readonly unwatchOffline: () => void;
+  /** Stops following sign-outs (tests). */
+  readonly unwatchAuth: () => void;
+
+  /** serverAuth.ts learns the signed-in servers (addresses, tokens). */
+  private syncAuth(): void {
+    setAuthServers(this.store.servers().map((c) => ({ key: configKey(c), kind: c.kind, baseUrl: c.baseUrl, token: c.token })));
+  }
+
+  private recheckTimer: ReturnType<typeof setTimeout> | null = null;
+  /** While a server is signed out: its libraries call every RECHECK_EVERY_MS (a 2xx brings it back). */
+  private recheck(): void {
+    if (this.recheckTimer || this.demo || !signedOutKeys().length) return;
+    this.recheckTimer = setTimeout(() => {
+      this.recheckTimer = null;
+      const out = this.store.servers().filter((c) => isSignedOut(configKey(c)));
+      void Promise.all(out.map((c) => checkServer(c, this.identity, RECHECK_TIMEOUT_MS))).then(() => this.recheck(), () => this.recheck());
+    }, RECHECK_EVERY_MS);
+  }
+
   private probeTimer: ReturnType<typeof setTimeout> | null = null;
   private probe(): void {
-    if (this.probeTimer || this.demo || !offlineKinds().length) return;
+    if (this.probeTimer || this.demo || !this.store.servers().some((c) => isServerOffline(configKey(c)))) return;
     this.probeTimer = setTimeout(() => {
       this.probeTimer = null;
       retain(this.store.servers().map(configKey));
@@ -136,8 +170,11 @@ export class App {
    */
   apis(): Api[] { return this.allApis().filter((a) => !isOffline(a.kind)); }
 
-  /** Shown servers, offline ones too: Home's load, which is how one is found offline / back. */
-  allApis(): Api[] { const hidden = this.store.settings().hidden ?? []; return this.store.servers().filter((c) => hidden.indexOf(c.kind) < 0).map((c) => apiFor(c, this.identity)); }
+  /**
+   * Shown servers, offline ones too: Home's load, which is how one is found offline / back. Not
+   * signed-out ones (serverAuth.ts): nothing polls them but the re-check / Settings' check.
+   */
+  allApis(): Api[] { const hidden = this.store.settings().hidden ?? []; return this.store.servers().filter((c) => hidden.indexOf(c.kind) < 0 && !isSignedOut(configKey(c))).map((c) => apiFor(c, this.identity)); }
 
   get configured(): boolean { return this.demo || this.store.servers().length > 0; }
 

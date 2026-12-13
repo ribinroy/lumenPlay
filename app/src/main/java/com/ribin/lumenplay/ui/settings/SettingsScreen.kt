@@ -98,7 +98,15 @@ fun SettingsScreen(onExit: () -> Unit) {
         vm.section = selected
         if (shown != selected) { delay(60); shown = selected }
     }
-    LaunchedEffect(Unit) { runCatching { navReq.getValue(selected).requestFocus() } }
+    LaunchedEffect(Unit) {
+        runCatching { navReq.getValue(selected).requestFocus() }
+        // opened from Home's signed-out banner: focus goes into the server's card (its sign-in runs)
+        if (vm.focusCardOnOpen) {
+            vm.focusCardOnOpen = false
+            delay(450) // (the card's sign-in flow fades in)
+            vm.focusContent(selected)
+        }
+    }
 
     // a closed sheet hands focus back to the row that opened it
     var hadSheet by remember { mutableStateOf(false) }

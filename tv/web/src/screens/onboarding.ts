@@ -48,8 +48,11 @@ const QC_LIFETIME_MS = 10 * 60_000;
 /** Demo mode: fictional servers and codes (screenshots), nothing on the network. */
 const DEMO_JF: FoundServer = { name: "Media Room", url: "http://192.168.0.20:8096", address: "192.168.0.20:8096", emby: false };
 
-/** [fromSettings]: opened from Settings → Add a server (Back returns there). */
-export function welcomeScreen(app: App, fromSettings = false): Screen {
+/**
+ * [fromSettings]: opened from Settings → Add a server (Back returns there). [signIn]: signing in
+ * to that server again (it was signed out, serverAuth.ts): its code / form starts at once.
+ */
+export function welcomeScreen(app: App, fromSettings = false, signIn?: ServerKind): Screen {
   const ambient = new Ambient("#c9891e");
   const pageHost = h("div", { class: "onb-page-host" });
   const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
@@ -553,8 +556,9 @@ export function welcomeScreen(app: App, fromSettings = false): Screen {
   }
 
   discover(false);
-  if (codesOnly) startCodes();
+  if (codesOnly || signIn === "plex" || signIn === "jellyfin") startCodes();
   else showPage("welcome");
+  if (signIn === "emby") setTimeout(() => { if (alive) openEmby(); }, 0);
 
   return {
     el,

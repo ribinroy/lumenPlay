@@ -27,6 +27,9 @@ import { IDLE_MS, TV_VISIBLE } from "../homeLoadWindow";
 import { lastInput, noteInput, watchInput } from "../idle";
 import { readHomeCache, writeHomeCache } from "../homeCache";
 import { isServerOffline, offlineKinds, onOfflineChange } from "../serverOffline";
+import { onSignedOutChange, SIGNED_OUT_BODY, signedOutKinds, signedOutTitle } from "../serverAuth";
+import type { ServerConfig } from "../store";
+import { welcomeScreen } from "./onboarding";
 import { isMobile, whenNear } from "../mobile/kit";
 import { HOME_DWELL_MS, HOME_VOLUME } from "../themeMusic";
 import { applyHomeRows, BUILT_IN, enabledKeys, K, type RowSetting } from "../homeRows";
@@ -87,7 +90,34 @@ export function homeScreen(app: App): Screen {
   const rowsInner = h("div", { class: "rows-inner" });
   const rowsArea = h("div", { class: "rows-area" }, rowsInner);
   const notice = h("div", { class: "home-notice" });
-  const el = h("div", { class: "screen home" }, ambient.el, backdrop.el, headerLogo(), nav.el, status.el, details, rowsArea, notice);
+  // a server whose sign-in was revoked (serverAuth.ts): "<server>: sign in again" + Sign in
+  const banner = h("div", { class: "signout-banner" });
+  const el = h("div", { class: "screen home" }, ambient.el, backdrop.el, headerLogo(), nav.el, status.el, banner, details, rowsArea, notice);
+  let bannerBtn: HTMLElement | null = null;
+  let bannerKind: ServerKind | null = null;
+  function renderBanner(): void {
+    const out = signedOutServers(app.demo ? demoUsers() : app.store.servers(), signedOutKinds());
+    const had = bannerBtn;
+    clear(banner);
+    bannerBtn = null;
+    bannerKind = out.length ? out[0].kind : null;
+    banner.classList.toggle("on", out.length > 0);
+    if (!out.length) {
+      if (had && focus.element === had) { const v = views[active]; if (v) focus.set(v.cards[Math.min(v.index, v.cards.length - 1)]); else focus.first("nav"); }
+      return;
+    }
+    bannerBtn = h("div", { class: "signout-btn", "data-row": "signout", text: "Sign in" });
+    banner.append(h("div", { class: "signout-icon", text: "!" }),
+      h("div", { class: "signout-text" }, h("b", { text: signedOutTitle(out.map((o) => o.name)) }), h("span", { text: SIGNED_OUT_BODY })),
+      bannerBtn);
+    if (had && focus.element === had) focus.set(bannerBtn);
+  }
+  /** The banner's button: Settings → Servers on that server's card, its sign-in started. */
+  function signInAgain(): void {
+    if (!bannerKind) return;
+    app.push(settingsScreen(app, "servers", bannerKind));
+    app.push(welcomeScreen(app, true, bannerKind));
+  }
 
   interface RowView { row: Row; el: HTMLElement; track: HTMLElement; cards: HTMLElement[]; widths: number[]; top: number; cardH: number; index: number; scrollX: number; hydrated: boolean; shownH: number }
   let rows: Row[] = [];
@@ -132,8 +162,11 @@ export function homeScreen(app: App): Screen {
   // Home's own load runs: that load is what reported it (its end already has the server, or
   // filters it out); one the probe brought back meanwhile is caught when the load ends (loadOnce)
   const unwatchOffline = onOfflineChange(() => { if (alive && (!loading || settled)) void load(true); });
+  // signed out / back: the banner and the avatar (the rows reload through onOfflineChange)
+  const unwatchAuth = onSignedOutChange(() => { if (alive) renderBanner(); });
 
   const focus = new Focus(el, (f, fromPointer) => onFocus(f, fromPointer));
+  renderBanner();
 
   // ── focus → rows, details, ambient ────────────────────────────────────────────────────
   let lastFocusAt = 0;
@@ -781,6 +814,14 @@ export function homeScreen(app: App): Screen {
         if (v) focus.set(v.cards[Math.min(v.index, v.cards.length - 1)]);
         return true;
       }
+      const onBanner = !!f && f === bannerBtn;
+      if (onBanner && a === "down") {
+        const v = views[active];
+        if (v) focus.set(v.cards[Math.min(v.index, v.cards.length - 1)]);
+        return true;
+      }
+      if (onBanner && a === "ok") { signInAgain(); return true; }
+      if (a === "up" && !onNav && active === 0 && bannerBtn && !onBanner) { focus.set(bannerBtn); return true; }
       if (a === "up" && !onNav && active === 0) {
         focus.set(Array.prototype.filter.call(nav.el.children, (p: HTMLElement) => p.classList.contains("active"))[0] as HTMLElement);
         return true;
@@ -828,6 +869,7 @@ export function homeScreen(app: App): Screen {
       poke(); // a lazy load waiting for input to rest stops now
       if (BROWSER_BUILD) unobserve.forEach((u) => u());
       unwatchOffline();
+      unwatchAuth();
       holdOk.cancel();
       status.destroy();
       ambient.destroy();
@@ -1211,6 +1253,14 @@ export function demoReady(): Promise<void> {
   const fonts = (document as Document & { fonts?: { load(f: string): Promise<unknown> } }).fonts;
   if (!fonts) return Promise.resolve();
   return Promise.all([fonts.load("800 20px Manrope"), fonts.load("600 20px Manrope")]).then(() => undefined, () => undefined);
+}
+
+/**
+ * The signed-out servers among [configs] (kinds in [out]), named for Home's banner: the server's
+ * name, else its kind ("Jellyfin"). Pure.
+ */
+export function signedOutServers(configs: readonly ServerConfig[], out: readonly ServerKind[]): Array<{ kind: ServerKind; name: string }> {
+  return configs.filter((c) => out.indexOf(c.kind) >= 0).map((c) => ({ kind: c.kind, name: c.serverName || KIND_LABEL[c.kind] }));
 }
 
 export function demoUsers() {

@@ -68,6 +68,7 @@ import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.settings.Avatar
 import com.ribin.lumenplay.ui.settings.MarkTile
 import com.ribin.lumenplay.ui.settings.ServerHealth
+import com.ribin.lumenplay.ui.components.SignedOutText
 import com.ribin.lumenplay.ui.settings.SettingsViewModel
 import com.ribin.lumenplay.ui.settings.SheetRequest
 import com.ribin.lumenplay.ui.settings.Toggle
@@ -303,7 +304,7 @@ private fun Servers(vm: SettingsViewModel, onAddServer: () -> Unit) {
                         Txt(k.label(), PT.Button.copy(color = LumenColors.Text))
                         Box(Modifier.padding(start = 6.dp).size(8.dp).background(dotColor(cfg != null, health[k]), CircleShape))
                     }
-                    Txt(cfg?.displayUser?.name ?: "Not connected", PT.Small.copy(color = LumenColors.Muted))
+                    Txt(if (cfg != null && health[k]?.signedOut == true) SignedOutText.TAB else cfg?.displayUser?.name ?: "Not connected", PT.Small.copy(color = LumenColors.Muted))
                 }
             }
         }
@@ -318,6 +319,7 @@ private fun Servers(vm: SettingsViewModel, onAddServer: () -> Unit) {
                 if (cfg != null) {
                     val h = health[kind]
                     val (t, c) = when {
+                        h?.signedOut == true -> SignedOutText.STATUS to LumenColors.Wait
                         h == null || h.checking -> "Checking" to LumenColors.Wait
                         h.reachable -> "Connected" to LumenColors.On
                         else -> "Unreachable" to LumenColors.Danger
@@ -333,7 +335,7 @@ private fun Servers(vm: SettingsViewModel, onAddServer: () -> Unit) {
                     Avatar(stored?.sessions?.firstOrNull { it.server.kind == kind }?.server, kind, cfg.displayUser, 36.dp)
                     Column(Modifier.padding(start = 12.dp)) {
                         Txt(cfg.displayUser.name, PT.Button.copy(color = LumenColors.Text))
-                        Txt("Signed in", PT.Small.copy(color = LumenColors.Muted))
+                        Txt(if (health[kind]?.signedOut == true) "Signed out" else "Signed in", PT.Small.copy(color = LumenColors.Muted))
                     }
                 }
                 InfoLine("Address", cfg.baseUrl.removePrefix("http://").removePrefix("https://"))
@@ -366,6 +368,8 @@ private fun Servers(vm: SettingsViewModel, onAddServer: () -> Unit) {
                     BigToggle(favOn, true)
                 }
                 Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // signed out (the server refuses our sign-in): sign in again, as when adding it
+                    if (health[kind]?.signedOut == true) PillBtn(SignedOutText.SIGN_IN_AGAIN, primary = true, onClick = onAddServer)
                     PillBtn("Sign out", accent = true, onClick = { vm.signOut(kind) })
                 }
             }
@@ -375,10 +379,13 @@ private fun Servers(vm: SettingsViewModel, onAddServer: () -> Unit) {
 
 private fun dotColor(configured: Boolean, h: ServerHealth?) = when {
     !configured -> LumenColors.Muted2
+    h.signedOutOrFalse() -> LumenColors.Wait
     h == null || h.checking -> LumenColors.Wait
     h.reachable -> LumenColors.On
     else -> LumenColors.Danger
 }
+
+private fun ServerHealth?.signedOutOrFalse() = this?.signedOut == true
 
 @Composable
 private fun InfoLine(label: String, value: String) {

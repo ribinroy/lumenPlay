@@ -43,12 +43,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Reachability + library count of a configured server (Settings → Servers). */
-data class ServerHealth(val checking: Boolean = true, val reachable: Boolean = false, val libraries: Int? = null)
+/**
+ * Reachability + library count of a configured server (Settings → Servers); [signedOut] = it
+ * refuses our sign-in (core ServerAuthState): "Signed out — sign in again".
+ */
+data class ServerHealth(val checking: Boolean = true, val reachable: Boolean = false, val libraries: Int? = null, val signedOut: Boolean = false)
 
 /** One row of the Home-screen editor. */
 data class HomeRowItem(
@@ -97,6 +101,13 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     /** Settings → Servers: the selected server tab (the card shown below the tabs). */
     var serversTab by mutableStateOf(ServerKind.PLEX)
     var section: SettingsSection = SettingsSection.SERVERS
+    /**
+     * Home's signed-out banner asked to sign in to this server: Servers shows its tab and starts
+     * its sign-in flow (Plex code, Jellyfin Quick Connect, Emby's sheet), then clears this.
+     */
+    var signInNow by mutableStateOf<ServerKind?>(null)
+    /** … and focus starts in that server's card, not the section list (read once by SettingsScreen). */
+    var focusCardOnOpen = false
     val lastFocusedKey = HashMap<SettingsSection, String>()
     /** Card size preview: its row has focus / the size highlighted in its open picker. */
     val cardSizeRowFocused = mutableStateOf(false)
@@ -132,6 +143,28 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     private var healthJob: Job? = null
 
+    init {
+        // Home's "Sign in" on the signed-out banner: open on Servers, that server's tab, sign-in started
+        viewModelScope.launch {
+            graph.signInRequest.collect { k ->
+                if (k == null) return@collect
+                section = SettingsSection.SERVERS
+                serversTab = k
+                signInNow = k
+                focusCardOnOpen = true
+                lastFocusedKey[SettingsSection.SERVERS] = if (k == ServerKind.PLEX) "card.plex" else "card.jellyfin" // (ServersSection KEY_PLEX / KEY_JF)
+                graph.signInRequest.value = null
+            }
+        }
+        // a server signed out / back while Settings is open: its card says so at once
+        viewModelScope.launch {
+            graph.serverHealth.signedOut.collect { out ->
+                val keys = servers.value?.sessions?.associate { it.server.kind to it.server.key }.orEmpty()
+                _health.update { m -> m.mapValues { (k, h) -> h.copy(signedOut = keys[k]?.let { it in out } == true) } }
+            }
+        }
+    }
+
     /** (Re)check both servers: GET /identity (Plex) or /System/Info/Public (Jellyfin) + libraries. */
     fun checkServers() {
         healthJob?.cancel()
@@ -140,8 +173,9 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             val s = graph.serverStore.readSignedIn()
             if (DemoMode.active) {
                 _health.value = buildMap {
-                    if (s.plex != null) put(ServerKind.PLEX, ServerHealth(checking = false, reachable = true, libraries = DemoMode.libraryCount(ServerKind.PLEX)))
-                    if (s.jellyfin != null) put(ServerKind.JELLYFIN, ServerHealth(checking = false, reachable = true, libraries = DemoMode.libraryCount(ServerKind.JELLYFIN)))
+                    fun out(k: ServerKind) = s.sessions.any { it.server.kind == k && graph.serverHealth.auth.isSignedOut(it.server) }
+                    if (s.plex != null) put(ServerKind.PLEX, ServerHealth(checking = false, reachable = true, libraries = DemoMode.libraryCount(ServerKind.PLEX), signedOut = out(ServerKind.PLEX)))
+                    if (s.jellyfin != null) put(ServerKind.JELLYFIN, ServerHealth(checking = false, reachable = true, libraries = DemoMode.libraryCount(ServerKind.JELLYFIN), signedOut = out(ServerKind.JELLYFIN)))
                 }
                 return@launch
             }
@@ -154,7 +188,8 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                     val libs = r?.getOrNull()
                     // an answer brings an offline server back, a network failure counts against it (as the probe)
                     if (libs != null) graph.serverHealth.reachable(src.server) else graph.serverHealth.failed(src.server, r?.exceptionOrNull())
-                    src.server.kind to ServerHealth(checking = false, reachable = libs != null, libraries = libs?.size)
+                    // (a 401 here signs it out at once: core ServerAuthWatch heard the answer)
+                    src.server.kind to ServerHealth(checking = false, reachable = libs != null, libraries = libs?.size, signedOut = graph.serverHealth.auth.isSignedOut(src.server))
                 }
             }
             _health.value = checks.map { it.await() }.toMap()

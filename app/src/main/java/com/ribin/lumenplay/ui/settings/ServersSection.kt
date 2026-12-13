@@ -15,6 +15,7 @@ import androidx.compose.ui.text.style.TextAlign
 import com.ribin.lumenplay.core.library.label
 import androidx.compose.foundation.layout.width
 import com.ribin.lumenplay.core.model.Server
+import com.ribin.lumenplay.ui.components.SignedOutText
 import com.ribin.lumenplay.ui.components.SkeletonBlock
 import com.ribin.lumenplay.ui.components.SkeletonCircle
 import com.ribin.lumenplay.ui.components.SkeletonLine
@@ -159,6 +160,18 @@ fun ServersSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
         if (active && tab == ServerKind.JELLYFIN && s != null && s.jellyfin == null) vm.jellyfinConnect.discover()
         if (tab != ServerKind.JELLYFIN && vm.jellyfinConnect.state.value !is CodeState.Success) { vm.jellyfinConnect.cancel(); changingJf = false }
     }
+    // Home's signed-out banner → "Sign in": this server's sign-in starts right away
+    LaunchedEffect(active, vm.signInNow, s != null) {
+        val k = vm.signInNow ?: return@LaunchedEffect
+        if (!active || s == null) return@LaunchedEffect
+        vm.signInNow = null
+        vm.serversTab = k
+        when (k) {
+            ServerKind.PLEX -> vm.plexConnect.start()
+            ServerKind.JELLYFIN -> { changingJf = true; vm.jellyfinConnect.discover() }
+            ServerKind.EMBY -> openSheet(embyConnectSheet(s.emby, vm))
+        }
+    }
     DisposableEffect(Unit) { onDispose { vm.plexConnect.cancel(); vm.jellyfinConnect.cancel() } }
     // After the success animation, show the connected card.
     LaunchedEffect(plexState) { if (plexState is CodeState.Success) { delay(2600); vm.plexConnect.cancel(); vm.checkServers() } }
@@ -183,7 +196,11 @@ fun ServersSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
                     }
                     ServerTab(
                         kind, selected = tab == kind, status = st,
-                        sub = if (connected) (s?.config(kind)?.displayUser?.name ?: "Connected") else "Not connected",
+                        sub = when {
+                            !connected -> "Not connected"
+                            health[kind]?.signedOut == true -> SignedOutText.TAB
+                            else -> s?.config(kind)?.displayUser?.name ?: "Connected"
+                        },
                         modifier = Modifier.focusKey(vm, SettingsSection.SERVERS, tabKey(kind)),
                         onFocus = { vm.serversTab = kind; vm.lastFocusedKey[SettingsSection.SERVERS] = tabKey(kind) },
                     )
@@ -234,16 +251,7 @@ fun ServersSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
 private fun ColumnScope.EmbyCard(config: EmbyConfig?, health: ServerHealth?, reportProgress: Boolean, vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
     val entry = Modifier.focusKey(vm, SettingsSection.SERVERS, KEY_EMBY)
     val onFocus: (Boolean) -> Unit = { if (it) vm.lastFocusedKey[SettingsSection.SERVERS] = KEY_EMBY }
-    val connect: () -> Unit = {
-        openSheet(
-            SheetRequest.Fields(
-                EmbyConnect.TITLE,
-                EmbyConnect.HINT,
-                EmbyConnect.fields(config?.baseUrl.orEmpty(), config?.userName.orEmpty()),
-                "Connect",
-            ) { v -> vm.connectEmby(v[0], v[1], v[2]) },
-        )
-    }
+    val connect: () -> Unit = { openSheet(embyConnectSheet(config, vm)) }
     if (config == null) {
         CardHeader(ServerKind.EMBY, "Sign in with your Emby user", "Not connected", Status.OFF)
         VSpace(18.dp)
@@ -280,6 +288,14 @@ private fun ColumnScope.EmbyCard(config: EmbyConfig?, health: ServerHealth?, rep
         }
     }
 }
+
+/** Emby's sign-in sheet (address, user name, password), prefilled from [config]. */
+private fun embyConnectSheet(config: EmbyConfig?, vm: SettingsViewModel) = SheetRequest.Fields(
+    EmbyConnect.TITLE,
+    EmbyConnect.HINT,
+    EmbyConnect.fields(config?.baseUrl.orEmpty(), config?.userName.orEmpty()),
+    "Connect",
+) { v -> vm.connectEmby(v[0], v[1], v[2]) }
 
 /** A server card before the stored servers are read: header, user row, info lines, buttons. */
 @Composable
@@ -337,6 +353,7 @@ private fun CardHeader(kind: ServerKind, sub: String, status: String, st: Status
 }
 
 private fun healthStatus(h: ServerHealth?): Pair<String, Status> = when {
+    h?.signedOut == true -> SignedOutText.STATUS to Status.WAIT
     h == null || h.checking -> "Checking" to Status.WAIT
     h.reachable -> "Connected" to Status.OK
     else -> "Offline" to Status.ERROR
@@ -392,6 +409,7 @@ private fun ColumnScope.PlexCard(
                     entryMod = entryMod, onFocus = onFocus,
                     onChange = { vm.plexConnect.changeServer() },
                     onSignOut = { vm.signOut(ServerKind.PLEX) },
+                    onSignInAgain = { vm.plexConnect.start() },
                 )
                 else -> PlexFlow(state, config != null, vm, entryMod, onFocus)
             }
@@ -586,7 +604,10 @@ private fun ColumnScope.ConnectedBody(
     onFocus: (Boolean) -> Unit,
     onChange: () -> Unit,
     onSignOut: () -> Unit,
+    /** Signed out (the server refuses our sign-in): the first button signs in again instead of "Change server". */
+    onSignInAgain: () -> Unit = onChange,
 ) {
+    val signedOut = health?.signedOut == true
     // the info lines between the user row and the toggle aren't focusable: Down goes
     // straight to this card's toggle, then its buttons (never across to the other card)
     val buttons = remember { FocusRequester() }
@@ -596,7 +617,7 @@ private fun ColumnScope.ConnectedBody(
         Avatar(server, kind, user, 32.dp)
         Column(Modifier.padding(start = 11.dp).weight(1f)) {
             Txt(user?.name ?: serverName, LumenType.style(14.sp, FontWeight.SemiBold, LumenColors.Text))
-            Txt("Signed in · $signedVia", SK.Summary, Modifier.padding(top = 1.dp))
+            Txt("${if (signedOut) "Signed out" else "Signed in"} · $signedVia", SK.Summary, Modifier.padding(top = 1.dp))
         }
     }
     VSpace(14.dp)
@@ -648,7 +669,8 @@ private fun ColumnScope.ConnectedBody(
     var confirm by remember { mutableStateOf(false) }
     LaunchedEffect(confirm) { if (confirm) { delay(3000); confirm = false } }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        PillButton("Change server", Modifier.focusRequester(buttons).focusProperties { up = FocusRequester.Default }, onFocus = onFocus, onClick = onChange)
+        if (signedOut) PillButton(SignedOutText.SIGN_IN_AGAIN, Modifier.focusRequester(buttons).focusProperties { up = FocusRequester.Default }, primary = true, onFocus = onFocus, onClick = onSignInAgain)
+        else PillButton("Change server", Modifier.focusRequester(buttons).focusProperties { up = FocusRequester.Default }, onFocus = onFocus, onClick = onChange)
         PillButton(if (confirm) "Press again to sign out" else "Sign out", onFocus = { onFocus(it); if (!it) confirm = false }) {
             if (confirm) onSignOut() else confirm = true
         }

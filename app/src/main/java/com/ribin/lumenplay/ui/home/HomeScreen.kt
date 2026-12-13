@@ -98,6 +98,8 @@ import com.ribin.lumenplay.ui.nav.Routes
 import com.ribin.lumenplay.ui.components.MenuId
 import com.ribin.lumenplay.ui.components.MenuPlace
 import com.ribin.lumenplay.ui.components.Notice
+import com.ribin.lumenplay.ui.components.LocalSignedOutServers
+import com.ribin.lumenplay.ui.components.SignedOutBanner
 import com.ribin.lumenplay.ui.components.menuOptions
 import com.ribin.lumenplay.ui.components.rememberNotice
 import com.ribin.lumenplay.ui.components.NavTab
@@ -264,6 +266,10 @@ fun HomeScreen(
 
     // ---- focus plumbing ---------------------------------------------------------------
     val navFocus = remember { FocusRequester() }
+    // signed-out servers: the "sign in again" banner (top right, under the header)
+    val signedOut = LocalSignedOutServers.current
+    val signedOutNow by rememberUpdatedState(signedOut)
+    val bannerFocus = remember { FocusRequester() }
     var rowsHaveFocus by remember { mutableStateOf(false) }
     var headerHasFocus by remember { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<MergedTitle?>(null) }
@@ -340,7 +346,8 @@ fun HomeScreen(
             KeyEvent.KEYCODE_DPAD_DOWN -> { if (r < rows.lastIndex) moveToRow(r + 1); true }
             KeyEvent.KEYCODE_DPAD_UP -> {
                 if (r > 0) moveToRow(r - 1)
-                else { sound.play(); runCatching { navFocus.requestFocus() } }
+                // the signed-out banner sits between the rows and the top nav
+                else { sound.play(); runCatching { (if (signedOutNow.isNotEmpty()) bannerFocus else navFocus).requestFocus() } }
                 true
             }
             // a carousel's ends are walls: 2-D focus search would otherwise escape
@@ -454,6 +461,15 @@ fun HomeScreen(
                 onFocused = onNavFocused,
             )
         }
+
+        SignedOutBanner(
+            signedOut,
+            onSignIn = { vm.requestSignIn(it.kind); onOpenSettings() },
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 58.dp, end = Grid.HeaderSide),
+            buttonModifier = Modifier.focusRequester(bannerFocus),
+            onUp = { sound.play(); runCatching { navFocus.requestFocus() }; true },
+            onDown = { moveToRow(activeRow); true },
+        )
 
         val emptyLoading = ui.loading && rows.all { it.key in pending }
         val offline = ui.offline

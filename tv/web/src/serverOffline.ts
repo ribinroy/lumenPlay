@@ -22,7 +22,12 @@ export const PROBE_EVERY_MS = 30_000;
 export const HOME_CALL_TIMEOUT_MS = 20_000;
 
 let offline: string[] = [];
+/** Servers signed out (serverAuth.ts): they leave the listings like offline ones. */
+let signedOut: string[] = [];
+/** Kinds left out of every listing: offline OR signed out (one server per kind on the web). */
 let kinds: ServerKind[] = [];
+/** Kinds found unreachable (network only: the header's crossed avatar). */
+let netKinds: ServerKind[] = [];
 const strikes: Record<string, number> = {};
 const listeners: Array<(now: readonly ServerKind[], back: boolean) => void> = [];
 
@@ -40,17 +45,27 @@ export function definite(e: unknown): boolean {
   return e instanceof NetworkError && e.stage === "connect";
 }
 
+/**
+ * The kinds every listing leaves out: offline servers and signed-out ones alike (spec
+ * server-auth `unavailable`; Android ServerHealth.unavailable).
+ */
 export function offlineKinds(): readonly ServerKind[] { return kinds; }
 
-/** Is a server of [kind] offline (one per kind on the web)? */
+/** Is a server of [kind] left out of the listings — offline or signed out (one per kind on the web)? */
 export function isOffline(kind: ServerKind): boolean { return kinds.indexOf(kind) >= 0; }
+
+/** Is a server of [kind] unreachable (network only, not signed out): the header's crossed avatar. */
+export function isUnreachable(kind: ServerKind): boolean { return netKinds.indexOf(kind) >= 0; }
 
 /** Is the server [key] ("kind:id") offline? */
 export function isServerOffline(key: string): boolean { return offline.indexOf(key) >= 0; }
 
+const uniqueKinds = (keys: string[]): ServerKind[] => keys.map(serverKind).filter((k, i, a) => a.indexOf(k) === i);
+
 function set(next: string[], back: boolean): void {
   offline = next;
-  kinds = next.map(serverKind).filter((k, i, a) => a.indexOf(k) === i);
+  netKinds = uniqueKinds(next);
+  kinds = uniqueKinds(next.concat(signedOut));
   serversChanged(); // results cached from the old set (Search, Movies / Shows) aren't reused
   for (const l of listeners.slice()) l(kinds, back);
 }
@@ -75,8 +90,17 @@ export function retain(keys: readonly string[]): void {
   if (next.length !== offline.length) set(next, false);
 }
 
+/**
+ * The signed-out servers (serverAuth.ts tells): they leave the listings too; [back] = one came
+ * back. Listeners hear it like an offline change (Home reloads, the marks recount).
+ */
+export function setSignedOutKeys(next: readonly string[], back: boolean): void {
+  signedOut = next.slice();
+  set(offline, back);
+}
+
 /** Tests. */
-export function resetOffline(): void { offline = []; kinds = []; for (const k of Object.keys(strikes)) delete strikes[k]; }
+export function resetOffline(): void { offline = []; signedOut = []; kinds = []; netKinds = []; for (const k of Object.keys(strikes)) delete strikes[k]; }
 
 /** Told on every change; [back] = a server came back. Returns the unsubscribe. */
 export function onOfflineChange(fn: (now: readonly ServerKind[], back: boolean) => void): () => void {

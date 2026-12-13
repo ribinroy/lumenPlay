@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.core.net
 
+import com.ribin.lumenplay.core.library.ServerAuthWatch
 import okhttp3.Dispatcher
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -32,7 +33,8 @@ object Http {
      * Default client: 8s connect/read timeouts, 15s overall per call. The cleartext guard
      * runs as an application interceptor (fail before connecting) AND a network
      * interceptor (also catches https -> http redirects). [TokenRedirectGuard] (network)
-     * keeps server tokens off redirect hops to other hosts. Every client in the app derives
+     * keeps server tokens off redirect hops to other hosts. [ServerAuthWatch] (application) notices a
+     * revoked sign-in (401s) on whichever call meets it. Every client in the app derives
      * from this one (API, stream / ExoPlayer, Coil images), so they all get both.
      */
     val client: OkHttpClient = OkHttpClient.Builder()
@@ -41,6 +43,7 @@ object Http {
         .readTimeout(8, TimeUnit.SECONDS)
         .callTimeout(15, TimeUnit.SECONDS)
         .addInterceptor(CleartextGuard)
+        .addInterceptor(ServerAuthWatch)
         .addNetworkInterceptor(CleartextGuard)
         .addNetworkInterceptor(TokenRedirectGuard)
         .build()

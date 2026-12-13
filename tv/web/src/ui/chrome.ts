@@ -7,7 +7,8 @@ import { BROWSER_BUILD } from "../buildTarget";
 import { json } from "../http";
 import { pageFullscreenSupported } from "../pageFullscreen";
 import { clockNow } from "../prefs";
-import { isOffline } from "../serverOffline";
+import { isUnreachable } from "../serverOffline";
+import { isKindSignedOut } from "../serverAuth";
 import type { Action } from "../platform";
 import type { ServerConfig } from "../store";
 import type { Focus } from "./focus";
@@ -84,7 +85,8 @@ function userChip(s: ServerConfig): HTMLElement {
   });
   return h("div", { class: `hdr-user hdr-user-${s.kind === "plex" ? "plex" : "jf"}` },
     face,
-    h("div", { class: "hdr-user-mark" }, serverGlyph(s.kind)));
+    h("div", { class: "hdr-user-mark" }, serverGlyph(s.kind)),
+    h("div", { class: "hdr-user-signout", text: "!" })); // shown while signed out (.signed-out)
 }
 
 export interface HeaderStatus {
@@ -110,8 +112,14 @@ export function headerStatus(users: ServerConfig[], tabs?: HeaderTabs): HeaderSt
   const tick = () => {
     clock.textContent = clockNow(); // Settings → Display → Clock format
     net.classList.toggle("off", typeof navigator.onLine === "boolean" && !navigator.onLine);
-    // a server found unreachable: its avatar dims, crossed (its titles left the listings)
-    chips.forEach((c, i) => c.classList.toggle("offline", isOffline(users[i].kind)));
+    // a server found unreachable: its avatar dims, crossed (its titles left the listings);
+    // signed out (serverAuth.ts): dimmed with an amber "!" instead
+    chips.forEach((c, i) => {
+      const out = isKindSignedOut(users[i].kind);
+      c.classList.toggle("offline", !out && isUnreachable(users[i].kind));
+      c.classList.toggle("signed-out", out);
+      if (out) c.setAttribute("aria-label", "signed out"); else c.removeAttribute("aria-label");
+    });
   };
   tick();
   const timer = setInterval(tick, 1000);

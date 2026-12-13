@@ -60,6 +60,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ribin.lumenplay.R
 import com.ribin.lumenplay.ui.components.HeaderUser
 import com.ribin.lumenplay.ui.components.HeaderTabList
@@ -72,6 +73,7 @@ import com.ribin.lumenplay.ui.components.NavTab
 import com.ribin.lumenplay.ui.components.drawGear
 import com.ribin.lumenplay.ui.components.ServerMark
 import com.ribin.lumenplay.ui.components.Txt
+import com.ribin.lumenplay.ui.components.LocalSignedOutServers
 import com.ribin.lumenplay.ui.settings.Avatar
 import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.ui.theme.LumenColors
@@ -266,9 +268,17 @@ private fun TopBarContent(users: List<HeaderUser>) {
             Modifier.align(Alignment.CenterEnd).then(if (switch != null && users.isNotEmpty()) Modifier.press(0.92f, onClick = switch.open) else Modifier),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            val signedOut = LocalSignedOutServers.current
             users.take(3).forEach { u ->
-                Box {
-                    Avatar(u.server, u.server.kind, u.user, 30.dp)
+                // a signed-out server: dimmed, amber "!" top-right (the TV header's mark)
+                val out = signedOut.any { it.key == u.server.key }
+                Box(if (out) Modifier.semantics { contentDescription = "${u.server.name}: signed out" } else Modifier) {
+                    Avatar(u.server, u.server.kind, u.user, 30.dp, Modifier.graphicsLayer { alpha = if (out) 0.55f else 1f })
+                    if (out) Box(
+                        Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-3).dp).size(12.dp)
+                            .border(1.dp, LumenColors.Bg, CircleShape).padding(1.dp).background(LumenColors.Wait, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) { Txt("!", LumenType.style(8.sp, FontWeight.ExtraBold, LumenColors.OnLight, lineHeight = 9.sp)) }
                     Box(Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 3.dp).size(14.dp).background(Color(0xFF0A0C12), RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
                         ServerMark(u.server.kind, size = 9.dp)
                     }
