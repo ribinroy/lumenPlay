@@ -205,6 +205,8 @@ export class Thumbnails {
   }
 
   private put(key: number, f: Frame): void {
+    // a load that finishes after close(): nothing will free it later
+    if (this.closed) { if (f.url.indexOf("blob:") === 0) this.freeUrl(f.url); return; }
     this.frames.delete(key);
     this.frames.set(key, f);
     while (this.frames.size > URL_CACHE) {
@@ -293,6 +295,7 @@ export class Thumbnails {
       data = await this.bytes(path, [first[0], last[1]]);
       if (!data || data.length !== last[1] - first[0] + 1) return false;
     }
+    if (this.closed) return false;
     for (let i = win[0]; i <= win[1]; i++) {
       const r = bifRange(idx, i);
       if (!r || this.frames.has(i)) continue;
