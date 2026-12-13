@@ -6,6 +6,7 @@ import com.ribin.lumenplay.core.model.PlexSession
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.model.ServerSession
 import com.ribin.lumenplay.core.net.Http
+import com.ribin.lumenplay.core.net.TokenRedirectGuard
 import com.ribin.lumenplay.core.net.trimUrl
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -84,7 +85,10 @@ object PlaybackAuth {
 
 /**
  * Adds the server's auth headers to requests for THAT server only (same scheme, host and
- * port), so a playlist or redirect pointing elsewhere never receives the token.
+ * port), so a playlist entry pointing elsewhere never receives the token. As an application
+ * interceptor it runs once per call, BEFORE OkHttp follows redirects (which copies these
+ * headers onto every hop): redirects to other hosts are covered by [TokenRedirectGuard],
+ * the network interceptor on [Http.client] this client derives from.
  */
 class ServerAuthInterceptor(baseUrl: String, private val headers: () -> Map<String, String>) : Interceptor {
     private val base = baseUrl.trimUrl().toHttpUrlOrNull()

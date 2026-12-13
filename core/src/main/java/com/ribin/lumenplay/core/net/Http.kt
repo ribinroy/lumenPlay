@@ -20,7 +20,9 @@ object Http {
     /**
      * Default client: 8s connect/read timeouts, 15s overall per call. The cleartext guard
      * runs as an application interceptor (fail before connecting) AND a network
-     * interceptor (also catches https -> http redirects).
+     * interceptor (also catches https -> http redirects). [TokenRedirectGuard] (network)
+     * keeps server tokens off redirect hops to other hosts. Every client in the app derives
+     * from this one (API, stream / ExoPlayer, Coil images), so they all get both.
      */
     val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
@@ -28,6 +30,7 @@ object Http {
         .callTimeout(15, TimeUnit.SECONDS)
         .addInterceptor(CleartextGuard)
         .addNetworkInterceptor(CleartextGuard)
+        .addNetworkInterceptor(TokenRedirectGuard)
         .build()
 
     /** Short-timeout probe for reachability checks; shares the pool + dispatcher. */
