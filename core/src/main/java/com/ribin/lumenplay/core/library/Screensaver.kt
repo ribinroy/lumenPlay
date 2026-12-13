@@ -59,7 +59,7 @@ object ScreensaverPlaylist {
     /** Same show = one slide (by series id per server, else series title). */
     private fun identity(i: MediaItem): String = when {
         i.type == MediaType.EPISODE && i.seriesId != null -> "${i.server.kind}:${i.server.id}:s:${i.seriesId}"
-        i.type == MediaType.EPISODE && i.seriesTitle != null -> "t:${i.seriesTitle.lowercase()}"
+        i.type == MediaType.EPISODE -> TitleIdentity.nameKey(i.seriesTitle)?.let { "t:$it" } ?: i.key
         else -> i.key
     }
 }

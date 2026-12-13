@@ -5,6 +5,7 @@ import com.ribin.lumenplay.core.library.LibrarySource
 import com.ribin.lumenplay.core.library.PersonRef
 import com.ribin.lumenplay.core.library.RowSort
 import com.ribin.lumenplay.core.library.SearchHits
+import com.ribin.lumenplay.core.library.TitleIdentity
 import com.ribin.lumenplay.core.library.WatchedEdit
 import com.ribin.lumenplay.core.library.Watching
 import com.ribin.lumenplay.core.model.Artwork
@@ -81,7 +82,7 @@ internal class DemoSource(
     }
 
     override suspend fun findSame(item: MediaItem, series: MediaItem?) = answer {
-        if (item.ids.isEmpty) emptyList() else data.all.filter { it.type == item.type && it.ids.matches(item.ids) }
+        if (item.ids.isEmpty) emptyList() else data.all.filter { TitleIdentity.idsMatch(it, item) }
     }
 
     override suspend fun trailer(item: MediaItem): Result<String?> = Result.success(null)

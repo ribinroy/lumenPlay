@@ -18,6 +18,7 @@ import { idleMs, IdleTimer } from "../idle";
 import { homeRows } from "../homeLoad";
 import type { Row } from "../library";
 import type { MediaItem } from "../model";
+import { nameKey } from "../titleIdentity";
 import { actionOf } from "../platform";
 import { formatTime, getBool, getStr, P } from "../prefs";
 import { h } from "../ui/dom";
@@ -88,7 +89,7 @@ function slideOf(it: MediaItem): Slide | null {
 
 function identity(i: MediaItem): string {
   if (i.type === "episode" && i.seriesId) return `${i.kind}:${i.serverId}:s:${i.seriesId}`;
-  if (i.type === "episode" && i.seriesTitle) return `t:${i.seriesTitle.toLowerCase()}`;
+  if (i.type === "episode") { const n = nameKey(i.seriesTitle); if (n !== null) return `t:${n}`; }
   return i.key;
 }
 
