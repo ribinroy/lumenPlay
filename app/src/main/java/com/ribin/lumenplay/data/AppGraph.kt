@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import com.ribin.lumenplay.core.library.ServerHealth
+import com.ribin.lumenplay.core.net.TokenHosts
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -81,6 +82,11 @@ class AppGraph(context: Context) {
                         }
                 }
             }
+        }
+        // the configured servers' addresses: a redirect between them keeps the token
+        // (any other host gets the request without it; see core TokenRedirectGuard)
+        appScope.launch {
+            runCatching { serverStore.signedInOwner.collect { s -> TokenHosts.setServerUrls(s.configs.map { it.baseUrl }) } }
         }
         // Settings → the app-wide UI flags (lightweight mode, nav chime), applied live.
         appScope.launch {
