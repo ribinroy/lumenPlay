@@ -51,6 +51,7 @@ import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.ui.components.AmbientGlow
 import com.ribin.lumenplay.ui.components.CardColors
 import com.ribin.lumenplay.ui.components.HeaderLogo
+import com.ribin.lumenplay.ui.components.HeaderTabs
 import com.ribin.lumenplay.ui.components.LocalArtwork
 import com.ribin.lumenplay.ui.components.Rail
 import com.ribin.lumenplay.ui.components.RowHeading
@@ -100,6 +101,8 @@ fun PersonScreen(vm: PersonViewModel, onOpenDetails: (MergedTitle) -> Unit) {
     Box(Modifier.fillMaxSize()) {
         AmbientGlow(ambient, Modifier.fillMaxSize())
         HeaderLogo()
+        // search · settings, left of the status cluster: Up from the first rail; Down returns to it
+        HeaderTabs(downTo = focusers[activeRow.coerceIn(0, 1)].takeIf { rows.isNotEmpty() })
         // unbounded height: the rails keep their full pitch below the block (bounded to the
         // screen, the second rail — Shows — was squashed to what was left, its cards ~67 dp tall)
         Column(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).offset(y = shift)) {

@@ -70,6 +70,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import com.ribin.lumenplay.link.YoutubeTrailer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -96,6 +97,7 @@ import com.ribin.lumenplay.ui.components.CardMenuRules
 import com.ribin.lumenplay.ui.components.Dot
 import com.ribin.lumenplay.ui.components.Format
 import com.ribin.lumenplay.ui.components.HeaderLogo
+import com.ribin.lumenplay.ui.components.HeaderTabs
 import com.ribin.lumenplay.ui.components.LocalArtwork
 import com.ribin.lumenplay.ui.components.LocalFavorites
 import com.ribin.lumenplay.ui.components.LocalNavSound
@@ -242,6 +244,8 @@ fun DetailsScreen(
             if (a > 0f) drawRect(RowsVeil, alpha = a)
         })
         HeaderLogo()
+        // search · settings, left of the status cluster: Up from the buttons; Down returns to Play
+        HeaderTabs(downTo = primaryFocus)
 
         // nothing known yet (opened by link, not from a card): the page's skeleton, fading
         // out in place once the title arrives
@@ -709,7 +713,8 @@ private fun Actions(
         }
         // one gap between every button: the primary's focus zoom grows at most 4 dp into it, the
         // reveal buttons don't zoom (their label slides out and moves the rest along)
-        LumenButton(playLabel, ButtonIcon.PLAY, Modifier.focusRequester(primaryFocus), maxGrow = 4.dp) // a fixed label: the time left sits by the progress bar {
+        // a fixed label: the time left sits by the progress bar
+        LumenButton(playLabel, ButtonIcon.PLAY, Modifier.focusRequester(primaryFocus), maxGrow = 4.dp) {
             onPlay(target, if (resumable) target.resumePositionMs else 0L)
         }
         Spacer(Modifier.width(ActionGap))
@@ -717,8 +722,16 @@ private fun Actions(
             LumenButton("Play from start", ButtonIcon.RESTART, reveal = true) { onPlay(target, 0L) }
             Spacer(Modifier.width(ActionGap))
         }
-        ui.trailerId?.let { tid ->
-            LumenButton("Trailer", ButtonIcon.TRAILER, maxGrow = 4.dp) { onPlay(item.copy(id = tid, type = MediaType.OTHER), 0L) }
+        // the best trailer, icon only (after Play from start, before ♡): the server's own in our
+        // player, else the best YouTube one in the YouTube app (none if nothing can open it)
+        val ctx = LocalContext.current
+        val youtube = remember(ui.trailerId, ui.youtubeTrailerId) {
+            if (ui.trailerId == null) ui.youtubeTrailerId?.let { YoutubeTrailer.intent(ctx, it) } else null
+        }
+        val playTrailer: (() -> Unit)? = ui.trailerId?.let { tid -> { onPlay(item.copy(id = tid, type = MediaType.OTHER), 0L) } }
+            ?: youtube?.let { intent -> { YoutubeTrailer.open(ctx, intent); Unit } }
+        if (playTrailer != null) {
+            LumenButton("Trailer", ButtonIcon.TRAILER, reveal = true, onClick = playTrailer)
             Spacer(Modifier.width(ActionGap))
         }
         if (favorite != null) {

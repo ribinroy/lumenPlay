@@ -81,6 +81,12 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .nav-dot { position: absolute; left: 50%; bottom: -16px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--accent); transition: opacity .11s linear; }
 .topnav.instant .nav-pill, .topnav.instant .nav-dot { transition: none; }
 .nav-pill.focused .nav-dot { opacity: 0; }
+/* pushed pages (Details, Person, Collection): search · settings in the header row, left of the
+   avatars (ui/chrome.ts headerTabs) — the nav's icon pills, a soft shadow over bright backdrops */
+.hdr-tabs { display: flex; align-items: center; margin-right: 4px; }
+.hdr-tabs > * + * { margin-left: 8px; }
+.hdr-tab { padding: 0 18px; color: rgba(var(--c-text2-rgb), .72); }
+.hdr-tab:not(.focused) .nav-icon { filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .55)); }
 
 /* ambient glow: drawn at ¼ resolution, scaled 4× */
 .amb { position: absolute; left: 0; top: 0; width: var(--s-canvas-w); height: var(--s-canvas-h); overflow: hidden; pointer-events: none; }
@@ -406,7 +412,7 @@ html.lite .amb-layer { will-change: auto; }
 /* one gap between every button (Android DetailsScreen ActionGap 14 dp): the primary's focus zoom
    grows at most ~8 px into it, the reveal buttons don't zoom (their label slides out instead) */
 .det-actions > * + * { margin-left: 28px; }
-.det-actions > [data-role="play"].focused, .det-actions > [data-role="trailer"].focused { transform: scale(1.024); }
+.det-actions > [data-role="play"].focused { transform: scale(1.024); }
 .det-actions > .lumen-btn.reveal.focused { transform: none; }
 /* loading: the episodes / cast rows' skeletons (Android SkeletonCardRow / CastSkeleton) */
 .det-skel .det-skel-line { display: block; height: 14px; margin-left: 96px; border-radius: 7px; background: rgba(255, 255, 255, .08); }

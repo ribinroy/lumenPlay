@@ -75,6 +75,12 @@ export interface MediaItem {
   partKey?: string;
   /** Jellyfin / Emby: the media source to play. */
   mediaSourceId?: string;
+  /**
+   * Browser build: the title's YouTube trailers from Jellyfin / Emby `RemoteTrailers`, the pick
+   * first (src/youtubeTrailer.ts); Details' Trailer button opens them when the server has no
+   * local trailer. Unset in the TV builds and for Plex.
+   */
+  youtubeTrailers?: Array<{ id: string; name: string }>;
 }
 
 export interface MediaInfo {

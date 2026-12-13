@@ -69,6 +69,7 @@ import com.ribin.lumenplay.ui.nav.ConsumeDeepLinks
 import com.ribin.lumenplay.ui.nav.Routes
 import com.ribin.lumenplay.ui.nav.openSimilarDetails
 import com.ribin.lumenplay.ui.components.NavTab
+import com.ribin.lumenplay.ui.components.LocalHeaderTabs
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.asPaddingValues
@@ -177,6 +178,15 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
             NavTab.SETTINGS -> tabRoute(Routes.SETTINGS)
         }
     }
+    // a pushed page's search / settings buttons: on top of the page, so Back returns to it
+    // (a tab switch pops to Home first)
+    val openFromHeader: (NavTab) -> Unit = { t ->
+        when (t) {
+            NavTab.SEARCH -> nav.navigate(Routes.SEARCH) { launchSingleTop = true }
+            NavTab.SETTINGS -> nav.navigate(Routes.SETTINGS) { launchSingleTop = true }
+            else -> openTab(t)
+        }
+    }
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
     val tab = when (route) {
         Routes.HOME -> NavTab.HOME
@@ -205,6 +215,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
     CompositionLocalProvider(
         LocalNavTabs provides navTabs(favoritesActive),
         LocalFavorites provides favoritesUi,
+        LocalHeaderTabs provides openFromHeader,
         LocalTabBarSpace provides if (tab != null) TAB_BAR_H + navInset else 0.dp,
         LocalTabReselect provides reselect,
         LocalOpenSheets provides openSheets,

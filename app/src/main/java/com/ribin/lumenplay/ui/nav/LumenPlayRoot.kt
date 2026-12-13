@@ -21,6 +21,7 @@ import com.ribin.lumenplay.ui.person.PersonScreen
 import com.ribin.lumenplay.ui.person.PersonViewModel
 import com.ribin.lumenplay.ui.collection.CollectionViewModel
 import com.ribin.lumenplay.ui.components.HeaderStatus
+import com.ribin.lumenplay.ui.components.LocalHeaderTabs
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -245,6 +246,15 @@ private fun AppNav(
         }
     }
 
+    // a pushed page's header icons (Details, Person, Collection): Search / Settings open on top
+    // of the page, so Back returns to it (the nav's tab switch pops to Home first)
+    val openFromHeader: (NavTab) -> Unit = { tab ->
+        when (tab) {
+            NavTab.SEARCH -> nav.navigate(Routes.SEARCH) { launchSingleTop = true }
+            else -> openTab(tab)
+        }
+    }
+
     // remote mic / search key: allowed everywhere but playback and onboarding; a recognised
     // query (or a device without a recogniser) opens the Search tab
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
@@ -259,7 +269,7 @@ private fun AppNav(
     val favoritesUi = rememberFavoritesUi(favorites)
     var covered by remember { mutableStateOf(false) }
 
-    CompositionLocalProvider(LocalNavTabs provides navTabs(favoritesActive), LocalFavorites provides favoritesUi) {
+    CompositionLocalProvider(LocalNavTabs provides navTabs(favoritesActive), LocalFavorites provides favoritesUi, LocalHeaderTabs provides openFromHeader) {
     Box(Modifier.fillMaxSize()) {
         // fully hidden under the screensaver: skip drawing the screens underneath
         Box(Modifier.fillMaxSize().drawWithContent { if (!covered) drawContent() }) {

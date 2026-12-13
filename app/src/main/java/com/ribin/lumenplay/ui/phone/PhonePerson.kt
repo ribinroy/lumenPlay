@@ -131,6 +131,8 @@ fun PhonePerson(vm: PersonViewModel, onOpen: (MediaItem) -> Unit, onPlay: (Media
                 }
                 if (ui.ref == null && ui.loading) Spinner(Modifier.align(Alignment.Center), size = 28.dp)
             }
+            // search · settings, top right (over the page, under its sheets)
+            PhoneHeaderTabs()
             PhoneCardMenu(menu, MenuPlace.GRID, onPlay = onPlay, onOpen = { TitleIndex.put(it); onOpen(it.primary) })
         }
     }
@@ -154,7 +156,7 @@ private fun Head(ui: PersonUiState) {
     }
     var bioOpen by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(14.dp)
-    Column(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = 28.dp, bottom = 6.dp).widthIn(max = 560.dp)) {
+    Column(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = TOP_BAR_H, bottom = 6.dp).widthIn(max = 560.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
             Box(
                 Modifier.size(112.dp).clip(shape).background(Brush.linearGradient(listOf(Color(0xFF2A3348), Color(0xFF161B26)))),

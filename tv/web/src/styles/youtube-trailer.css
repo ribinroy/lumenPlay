@@ -1,0 +1,113 @@
+/*
+ * Browser build only (imported by styles/browser.css, stubbed out of the TV builds): Details'
+ * YouTube trailer view (src/screens/youtubeTrailer.ts). YouTube's API policies: nothing of ours
+ * in front of the embedded player — the header sits above the video box, our control panel (the
+ * movie player's glass, scrubber, times, transport) and the trailer shelf below it. The script
+ * places the video box, the panel, the hint and the shelf (inline left / top / width / height:
+ * the video keeps 16:9 and shrinks when the shelf opens). Desktop canvas: --s-canvas-w / -h.
+ */
+.yt-screen { background: #000; animation: fade-in var(--d-ui) linear both; }
+.yt-video, .yt-panel, .yt-hint, .ytshelf { position: absolute; transition: left .25s var(--ease-out), top .25s var(--ease-out), width .25s var(--ease-out), height .25s var(--ease-out); }
+html.lite .yt-video, html.lite .yt-panel, html.lite .yt-hint, html.lite .ytshelf { transition: none; }
+
+/* header: [‹ Back] TRAILER · NAME / Title ………… clock */
+.yt-head { position: absolute; left: 256px; right: 96px; top: 34px; height: 72px; display: flex; align-items: center; white-space: nowrap; }
+.yt-titles { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+.yt-kicker { overflow: hidden; text-overflow: ellipsis; font-size: 17px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: rgba(var(--c-muted-rgb), .8); }
+.yt-title { margin-top: 2px; overflow: hidden; text-overflow: ellipsis; font-size: 32px; font-weight: 800; letter-spacing: -.2px; color: var(--c-text); }
+.yt-clock { flex: none; margin-left: 32px; font-size: 30px; font-weight: 500; color: var(--text2); }
+
+/* the video box: YouTube's iframe as it is; our card replaces it after an error */
+.yt-video { background: #0b0e15; } /* behind the player: its rectangle reads before the video paints */
+.yt-host, .yt-video iframe { display: block; width: 100%; height: 100%; border: 0; }
+.yt-failed .yt-video iframe, .yt-failed .yt-host { visibility: hidden; }
+.yt-fail { display: none; position: absolute; left: 50%; top: 50%; width: 720px; max-width: calc(100% - 48px); box-sizing: border-box; transform: translate(-50%, -50%);
+  padding: 32px 32px 28px; border-radius: 40px; background: linear-gradient(180deg, rgba(30, 38, 56, .9), rgba(17, 22, 31, .96)); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .14); text-align: center; }
+.yt-failed .yt-fail { display: block; }
+.yt-fail-row { display: flex; justify-content: center; margin-top: 24px; }
+.yt-fail-row > * + * { margin-left: 16px; }
+.yt-fail-btn { display: flex; align-items: center; height: 60px; padding: 0 24px 0 20px; border-radius: 30px; background: var(--c-fill); box-shadow: inset 0 0 0 2px rgba(var(--c-text-rgb), .1); color: var(--c-button); font-size: 22px; font-weight: 700; cursor: pointer;
+  transition: background-color var(--d-quick) linear, color var(--d-quick) linear, transform var(--spring-press-d) var(--spring-press-e); }
+.yt-fail-btn .pc-glyph { margin-right: 12px; }
+.yt-fail-btn:hover { background: var(--c-text); color: var(--on-light); transform: scale(1.04); }
+
+/* our control panel: the player's glass, laid out in flow */
+.yt-panel { box-sizing: border-box; padding: 22px 40px 0; border-radius: 40px; background: linear-gradient(180deg, rgba(11, 14, 21, .76), rgba(6, 8, 13, .92)); box-shadow: inset 0 0 0 2px rgba(var(--c-text-rgb), .14); }
+.yc-scrub { position: relative; height: 32px; cursor: pointer; }
+.yc-scrub .scrub-track { top: 12px; }
+.yc-scrub.focused .scrub-track { top: 10px; height: 12px; }
+.yc-scrub.focused .scrub-knob { transform: scale(1); }
+.yc-times { display: flex; align-items: center; justify-content: space-between; height: 32px; font-size: 22px; font-weight: 700; color: rgba(var(--c-text2-rgb), .85); font-variant-numeric: tabular-nums; }
+.yc-times .t-left { color: rgba(var(--c-muted-rgb), .9); }
+.yc-buf { display: flex; align-items: center; font-size: 18px; font-weight: 600; color: rgba(var(--c-muted-rgb), .9); opacity: 0; transition: opacity .18s linear; }
+.yc-buf.on { opacity: 1; transition: opacity .3s linear .35s; }
+.yc-buf i { width: 18px; height: 18px; margin-right: 10px; box-sizing: border-box; border: 3px solid rgba(255, 255, 255, .85); border-left-color: transparent; border-radius: 50%; animation: p-spin .9s linear infinite; }
+.yc-row { display: flex; align-items: center; height: 104px; }
+.yc-side { flex: 1; min-width: 0; display: flex; align-items: center; }
+.yc-right { justify-content: flex-end; }
+.yt-panel .ib, .yt-panel .pchip { cursor: pointer; }
+
+/* the shelf handle (TV / desktop): "⌄ N TRAILERS" under the panel */
+.yt-hint { display: flex; align-items: center; padding-left: 40px; box-sizing: border-box; cursor: pointer;
+  font-size: 15px; font-weight: 700; letter-spacing: 2px; color: rgba(var(--c-muted-rgb), .7); transition: opacity .2s linear, color .11s linear; }
+.yt-hint:hover { color: var(--c-text); }
+.yt-hint-glyph { width: 18px; height: 18px; margin-right: 6px; }
+.yt-screen.shelf-on .yt-hint { opacity: 0; pointer-events: none; }
+.yc-trailers { display: none; }
+
+/* the shelf: hidden until opened (the video box makes room for it — it never covers the video) */
+.ytshelf { opacity: 0; pointer-events: none; visibility: hidden; }
+.yt-screen.shelf-on .ytshelf { opacity: 1; pointer-events: auto; visibility: visible; }
+.yt-shelf-glass { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 28px; background: rgba(6, 8, 13, .92); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .08); }
+.yt-shelf-label { position: absolute; left: 48px; top: 18px; }
+.yt-clip { position: absolute; left: 0; top: 52px; right: 0; bottom: 0; overflow: hidden; }
+.yt-track { position: absolute; left: 48px; top: 6px; display: flex; will-change: transform; transition: transform var(--spring-row-d) var(--spring-row-e); }
+.yt-cell { flex: none; width: 256px; margin-right: 24px; cursor: pointer; }
+.yt-cell .pcard { transform-origin: 50% 50%; }
+.yt-playing { z-index: 1; }
+
+/* ── mobile mode (html.m): real px; video on top, our controls under it; the page scrolls if short ── */
+html.m .yt-screen { overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+html.m .yt-head { left: calc(var(--m-gutter) + 52px); right: var(--m-gutter); top: var(--m-safe-t); height: var(--m-head); }
+html.m .yt-kicker { font-size: 11px; letter-spacing: 1.4px; }
+html.m .yt-title { font-size: 17px; }
+html.m .yt-clock { display: none; }
+html.m .yt-fail { width: auto; left: 12px; right: 12px; max-width: none; transform: translateY(-50%); padding: 16px; border-radius: 20px; }
+html.m .yt-fail .pe-title { font-size: 18px; }
+html.m .yt-fail .pe-text { font-size: 14px; }
+html.m .yt-fail-row { margin-top: 12px; flex-wrap: wrap; }
+html.m .yt-fail-btn { height: 40px; padding: 0 14px 0 12px; font-size: 14px; }
+html.m .yt-fail-btn .pc-glyph { width: 18px; height: 18px; margin-right: 6px; }
+html.m .yt-panel { padding: 12px var(--m-gutter) 0; border-radius: 0; background: none; box-shadow: none; }
+html.m .yc-times { height: 24px; font-size: 13px; }
+html.m .yc-buf { font-size: 12px; }
+html.m .yc-buf i { width: 12px; height: 12px; border-width: 2px; margin-right: 6px; }
+html.m .yc-row { height: 72px; }
+html.m .yt-panel .ib { width: 48px; height: 48px; }
+html.m .yt-panel .ib .ib-glyph { width: 28px; height: 28px; }
+html.m .yt-panel .ib.big { width: 60px; height: 60px; }
+html.m .yt-panel .ib.big .ib-glyph { left: 17px; top: 17px; width: 26px; height: 26px; }
+html.m .yt-panel .osd-transport { position: static; transform: none; padding: 0 12px; } /* not the mobile player's centred transport */
+html.m .yt-panel .osd-transport > * + *, html.m.m-phone.m-landscape .yt-panel .osd-transport > * + * { margin-left: 20px; }
+/* phones: the side chips are icons (their names are aria-labels / titles) */
+html.m .yt-panel .pchip { width: 44px; height: 44px; padding: 0; justify-content: center; border-radius: 22px; }
+html.m .yt-panel .pc-glyph { width: 20px; height: 20px; }
+html.m .yt-panel .pc-label { display: none; }
+html.m .yt-hint { display: none; }
+html.m .yc-trailers { display: flex; }
+html.m:not(.m-kbd) .yt-panel .focused { transform: none; }
+html.m .yt-shelf-glass { border-radius: 18px 18px 0 0; }
+html.m .yt-shelf-label { left: var(--m-gutter); top: 12px; height: 20px; font-size: 11px; letter-spacing: 1.6px; }
+html.m .yt-clip { top: 36px; overflow: visible; }
+html.m .yt-track { left: 0; right: 0; top: 4px; padding: 0 var(--m-gutter) 8px; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; scrollbar-width: none; transform: none !important; }
+html.m .yt-track::-webkit-scrollbar { display: none; }
+html.m .yt-cell { width: 176px; margin-right: 10px; }
+html.m .yt-cell .pcard { width: 176px !important; height: 99px !important; }
+html.m .yt-cell .pc-text b { font-size: 12px; }
+html.m .yt-cell .pc-text span { font-size: 10px; margin-top: 1px; }
+html.m .yt-cell .pc-text { left: 8px; right: 8px; bottom: 7px; }
+html.m .yt-cell .pc-new { left: 6px; top: 6px; height: 18px; padding: 0 6px; font-size: 9px; }
+html.m:not(.m-kbd) .yt-cell .pcard.focused { transform: none; }
+html.m:not(.m-kbd) .yt-cell .pcard.focused::after { opacity: 0; }
+.yt-fail .pe-title { padding: 0; }
+.yt-fail .pe-text { padding: 0; margin: 0; }

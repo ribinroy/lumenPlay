@@ -15,15 +15,16 @@ import { loadCollection, sourcesFor } from "../homeLoad";
 import { isMobile } from "../mobile/kit";
 import { KIND_LABEL, type MediaItem } from "../model";
 import type { Action } from "../platform";
-import { Ambient, DEFAULT_AMBIENT, headerLogo } from "../ui/chrome";
+import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, headerTabs } from "../ui/chrome";
 import { h, serverGlyph } from "../ui/dom";
 import { Focus } from "../ui/focus";
 import { holdOk } from "../ui/hold";
 import { scrolledBy, webPointer } from "../ui/pointer";
 import { horizontal, wheelMove } from "../ui/wheel";
-import { detailsScreen } from "./details";
+import { demoUsers, detailsScreen } from "./details";
 import { card, cardArt, detailsContent, dominantColor } from "./home";
 import { playItem } from "./playItem";
+import { openTab } from "./tabs";
 
 const EDGE = 96;
 const GAP = 24;
@@ -43,7 +44,10 @@ export function collectionScreen(app: App, collection: MediaItem, scale = 1): Sc
   const track = h("div", { class: "track", style: `top:${(60 + cardH * 0.05).toFixed(1)}px;height:${shownH}px` });
   const msg = h("div", { class: "col-msg", text: "Loading the collection…" });
   const row = h("div", { class: "row active" }, head, track, msg);
-  const el = h("div", { class: "screen home collection-screen" }, ambient.el, headerLogo(), details, h("div", { class: "col-area" }, row));
+  // the header's search · settings · servers / clock / Wi-Fi, as on Details (Android: the app-wide header)
+  const hdr = headerTabs();
+  const status = headerStatus(app.demo ? demoUsers() : app.store.servers(), hdr);
+  const el = h("div", { class: "screen home collection-screen" }, ambient.el, headerLogo(), status.el, details, h("div", { class: "col-area" }, row));
   const focus = new Focus(el, (f, fromPointer) => onFocus(f, fromPointer));
   const cards: HTMLElement[] = [];
   let titles: MediaItem[] = [];
@@ -79,6 +83,7 @@ export function collectionScreen(app: App, collection: MediaItem, scale = 1): Sc
   }
 
   function onFocus(f: HTMLElement, fromPointer = false): void {
+    hdr.note(f);
     const i = cards.indexOf(f);
     if (i < 0 || i === index) return;
     // mobile mode, touch: a tap opens the title at once — the hero keeps the collection (the
@@ -132,13 +137,23 @@ export function collectionScreen(app: App, collection: MediaItem, scale = 1): Sc
     },
     longPress: (c: HTMLElement) => { const i = cards.indexOf(c); if (i < 0) return false; app.push(detailsScreen(app, titles[i], scale)); return true; },
     action(a: Action, repeat: boolean) {
-      const i = focus.element ? cards.indexOf(focus.element) : -1;
+      // the header's search · settings: Left / Right between them, Down back to the rail, OK opens
+      const f0 = focus.element;
+      const tab = f0 ? hdr.pills.get(f0) : undefined;
+      if (tab) {
+        if (a === "left" || a === "right") focus.move(a);
+        else if (a === "down") { if (cards.length) focus.set(cards[Math.max(0, Math.min(index, cards.length - 1))]); }
+        else if (a === "ok") openTab(app, tab);
+        return a === "left" || a === "right" || a === "up" || a === "down" || a === "ok";
+      }
+      const i = f0 ? cards.indexOf(f0) : -1;
       if (a === "left" || a === "right") {
         const next = cards[i + (a === "left" ? -1 : 1)];
         if (next) focus.set(next);
         return true;
       }
-      if (a === "up" || a === "down") return true;
+      if (a === "up") { focus.set(hdr.entry()); return true; }
+      if (a === "down") return true;
       if (a === "ok") {
         const f = focus.element;
         if (i >= 0 && f) holdOk.press(() => { if (focus.element === f) app.push(detailsScreen(app, titles[i], scale)); }, () => { app.push(detailsScreen(app, titles[i], scale)); }, repeat);
@@ -151,6 +166,7 @@ export function collectionScreen(app: App, collection: MediaItem, scale = 1): Sc
       alive = false;
       holdOk.cancel();
       ambient.destroy();
+      status.destroy();
       if (colorTimer) clearTimeout(colorTimer);
     },
   };

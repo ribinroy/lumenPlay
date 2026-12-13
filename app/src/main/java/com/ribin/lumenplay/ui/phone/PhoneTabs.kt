@@ -62,6 +62,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ribin.lumenplay.R
 import com.ribin.lumenplay.ui.components.HeaderUser
+import com.ribin.lumenplay.ui.components.HeaderTabList
+import com.ribin.lumenplay.ui.components.LocalHeaderTabs
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.ribin.lumenplay.ui.components.LocalProfileSwitch
 import com.ribin.lumenplay.ui.components.NavTab
 import com.ribin.lumenplay.ui.components.drawGear
@@ -268,6 +273,28 @@ private fun TopBarContent(users: List<HeaderUser>) {
                         ServerMark(u.server.kind, size = 9.dp)
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Search · settings on a pushed page (Details, Person, Collection), top right in the usual
+ * 56 dp band: the Back button's round glass buttons with the tab bar's glyphs (the web's
+ * mobile header icons). A tap opens the tab on top of the page; Back returns.
+ */
+@Composable
+fun BoxScope.PhoneHeaderTabs() {
+    val open = LocalHeaderTabs.current ?: return
+    Row(
+        Modifier.align(Alignment.TopEnd)
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .padding(end = 16.dp, top = (TOP_BAR_H - 36.dp) / 2),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        HeaderTabList.forEach { tab ->
+            CircleBtn(Modifier.semantics { contentDescription = if (tab == NavTab.SEARCH) "Search" else "Settings" }, size = 36.dp, onClick = { open(tab) }) {
+                Canvas(Modifier.size(20.dp)) { navIcon(tab, Color.White) }
             }
         }
     }

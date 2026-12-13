@@ -8,6 +8,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { JellyfinApi } from "../src/api/jellyfin";
 import { PlexApi } from "../src/api/plex";
 import type { MediaItem } from "../src/model";
+import { App } from "../src/app";
+import { demoLibrary } from "../src/demo";
+import { detailsScreen } from "../src/screens/details";
 
 const id = { deviceId: "dev-1", product: "LumenPlay", version: "1", deviceName: "TV" };
 const plexCfg = { kind: "plex" as const, baseUrl: "http://plex:32400", token: "ptok", machineId: "m1", serverName: "Home Server", userName: "u" };
@@ -66,5 +69,17 @@ describe("Trailer lookup", () => {
     expect(t && t.id).toBe("t1");
     expect(t && t.type).toBe("other");
     expect(await api.trailer(movie("jellyfin", "m2"))).toBeNull();
+  });
+
+  it("TV builds: a title with only YouTube trailers has no Trailer button (browser build only)", () => {
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    const app = new App(root, "?demo");
+    app.reset({ el: document.createElement("div"), action: () => false });
+    const kite = demoLibrary("jellyfin").movies.filter((m) => m.title === "Kite Season")[0];
+    app.push(detailsScreen(app, { ...kite, youtubeTrailers: [{ id: "final000001", name: "Final Trailer" }] }));
+    expect(root.querySelector('[data-role="play"]')).not.toBeNull();
+    expect(root.querySelector('[data-role="trailer"]')).toBeNull();
+    app.pop();
   });
 });

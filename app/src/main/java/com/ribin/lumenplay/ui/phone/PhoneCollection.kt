@@ -108,6 +108,8 @@ fun PhoneCollection(vm: CollectionViewModel, onOpen: (MediaItem) -> Unit, onPlay
                 }
                 if (ui.collection == null && ui.loading) Spinner(Modifier.align(Alignment.Center), size = 28.dp)
             }
+            // search · settings, top right (over the page, under its sheets)
+            PhoneHeaderTabs()
             PhoneCardMenu(menu, MenuPlace.GRID, onPlay = onPlay, onOpen = { TitleIndex.put(it); onOpen(it.primary) })
         }
     }
@@ -118,7 +120,7 @@ fun PhoneCollection(vm: CollectionViewModel, onOpen: (MediaItem) -> Unit, onPlay
 private fun Head(ui: CollectionUiState, onTint: (Color) -> Unit) {
     val c: MergedTitle = ui.collection ?: return
     val i = c.primary
-    Column(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = 28.dp, bottom = 14.dp).widthIn(max = 560.dp)) {
+    Column(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = TOP_BAR_H, bottom = 14.dp).widthIn(max = 560.dp)) {
         // the collection's art, loaded tiny and off-screen, only to tint the ambient glow (as Home)
         Box(Modifier.size(1.dp)) {
             PhoneArt(i, i.backdrop ?: i.poster, 48.dp, 27.dp, Modifier.size(1.dp)) { bmp ->
