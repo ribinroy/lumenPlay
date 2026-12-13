@@ -112,6 +112,10 @@ LumenPlay is young; this is where it stands, honestly:
 
 **Updates** install from inside the app: **Settings → About → Check for updates**.
 
+**Check a download** (optional): every release APK and `.ipk` has a signed build-provenance
+attestation, so `gh attestation verify lumenplay.apk -R ribinroy/lumenPlay` (GitHub CLI) confirms
+it was built by this repo's release workflow. See [RELEASING.md](RELEASING.md#verifying-a-download).
+
 ### LG / Samsung TVs, browser, home server
 - **LG**: download `lumenplay-<version>-lg-webos.ipk` from the
   [latest release](https://github.com/ribinroy/lumenPlay/releases/latest), then install it with

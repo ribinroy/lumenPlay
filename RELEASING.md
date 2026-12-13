@@ -31,6 +31,10 @@ builds the LG webOS package with LG's CLI (pinned by `tv/tools/webos-cli/package
 a small job that runs no npm code (`webos-ipk-attach`, the only other one with write access)
 attaches `lumenplay-<version>-lg-webos.ipk` to that release
 (install with Developer Mode: `ares-install -d <tv> lumenplay-<version>-lg-webos.ipk`).
+A last job (`provenance`, the only one with `id-token: write` + `attestations: write`, read-only
+contents) downloads the release's APKs and `.ipk` and attests them with
+`actions/attest-build-provenance` (signed SLSA build provenance; see
+[Verifying a download](#verifying-a-download)).
 The Docker image (`web-image`) is pushed only after the release job succeeded.
 Every push to `main` that changes the Android app also keeps CI's debug APK as the
 `lumenplay-debug-apk` artifact of that CI run (a test copy, no secrets, kept 90 days).
@@ -60,6 +64,20 @@ What that means:
   Never hand such an APK out or attach it anywhere; only CI's tagged release APK is published.
 - CI's debug builds (PRs, the `main` artifact) never have the keystore and use the debug key.
 - Without the keystore, debug builds use the debug key and can't replace a release install.
+
+## Verifying a download
+
+Every released APK and `.ipk` carries a signed build-provenance attestation: proof that the file
+was built by this repo's release workflow from the tagged commit (not uploaded by hand). Check a
+download with the GitHub CLI (logged in with `gh auth login`, any account):
+
+```bash
+gh attestation verify lumenplay-0.5.4.apk -R ribinroy/lumenPlay
+gh attestation verify lumenplay-0.5.4-lg-webos.ipk -R ribinroy/lumenPlay
+```
+
+It prints the workflow (`.github/workflows/release.yml`) and the tag it ran on; any other file
+fails. The attestations are also listed under the repo's **Actions → Attestations**.
 
 ## Keystore
 
