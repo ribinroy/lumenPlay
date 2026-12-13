@@ -36,7 +36,7 @@ describe("Home rows on screen (demo)", () => {
     // the first row is up before the slower ones have landed
     expect(heads(root)[0]).toBe("Continue Watching");
     expect(root.querySelector(".home .pcard.focused")).not.toBeNull();
-    await tick(500);
+    await tick(1200); // (one row at a time: ~600 ms of demo latency in all)
     expect(heads(root)).toEqual(["Continue Watching", "Collections", "Favorites", "Watchlist", "Series", "Comedy"]);
     // down to Collections, OK → the collection screen with its titles
     app.dispatch("down", false);

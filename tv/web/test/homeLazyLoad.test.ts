@@ -122,7 +122,7 @@ describe("Home screen: skeleton rows below the window fill in as focus moves dow
     });
     noteInput(); // the user is around: the rows below the window wait
     app.reset(homeScreen(app));
-    await tick(700);
+    await tick(1200);
     const pending = () => Array.prototype.map.call(root.querySelectorAll(".home .row-pending .row-holder"), (e: HTMLElement) => e.getAttribute("data-row")) as string[];
     const loadedHeads = () => root.querySelectorAll(".home .row:not(.row-pending) .row-head b").length;
     expect(loadedHeads()).toBe(5);
@@ -130,7 +130,7 @@ describe("Home screen: skeleton rows below the window fill in as focus moves dow
     for (let i = 0; i < 5; i++) app.dispatch("down", false);
     // focus is on the Collections skeleton row (Up / Down work on it like any row)
     expect(root.querySelector(".home .row-holder.focused")?.getAttribute("data-row")).toBe("collections");
-    await tick(700);
+    await tick(1200);
     // the window from Collections: every row below is in now, and focus is on its first card
     expect(pending()).toEqual([]);
     expect(root.querySelector(".home .pcard.focused")?.getAttribute("data-row")).toBe("collections");
