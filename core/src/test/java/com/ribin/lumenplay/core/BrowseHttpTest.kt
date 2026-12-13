@@ -41,6 +41,10 @@ class BrowseHttpTest {
                 val body = when {
                     path == "/library/sections/1/genre" -> Fixtures.read("plex_genres.json")
                     path == "/library/sections/1/all" -> Fixtures.read("plex_section_all.json")
+                    path == "/library/sections/2/all" -> """{"MediaContainer":{"size":3,"totalSize":3,"Metadata":[
+                        {"ratingKey":"10","type":"movie","title":"Alien"},
+                        {"ratingKey":"c1","type":"collection","title":"X-Men Collection"},
+                        {"ratingKey":"11","type":"movie","title":"Blade"}]}}"""
                     path == "/hubs/search" -> Fixtures.read("plex_hubs_search.json")
                     path == "/Persons" -> Fixtures.read("jf_persons.json")
                     path == "/Genres" -> """{"Items":[{"Name":"Action"},{"Name":"Drama"}]}"""
@@ -88,8 +92,18 @@ class BrowseHttpTest {
             assertEquals("30", r.getHeader("X-Plex-Container-Size"))
             assertEquals(TOKEN, r.getHeader("X-Plex-Token"))
             assertNull(r.requestUrl!!.queryParameter("genre"))
+            // titles, never collection cards (a section set to "hide items in collections")
+            assertEquals("1", r.requestUrl!!.queryParameter("type"))
+            assertEquals("0", r.requestUrl!!.queryParameter("includeCollections"))
         }
         assertReadOnlyWithHeaderToken()
+    }
+
+    @Test fun plexCollectionCardsAreDroppedButStillCountForPaging() = runTest {
+        val page = plexSource().browse(Library(Fixtures.PLEX, "2", "Films 2", LibraryKind.MOVIES), BrowseQuery(BrowseSort.TITLE), 0, 50).getOrThrow()
+        assertEquals(listOf("Alien", "Blade"), page.items.map { it.title })
+        assertEquals(3, page.scanned)
+        assertFalse(page.hasMore)
     }
 
     @Test fun plexGenreFilterUsesTheTagIdLookedUpOnce() = runTest {
@@ -150,6 +164,7 @@ class BrowseHttpTest {
         assertEquals("Drama", u.queryParameter("Genres"))
         assertEquals("40", u.queryParameter("StartIndex"))
         assertEquals("20", u.queryParameter("Limit"))
+        assertEquals("false", u.queryParameter("CollapseBoxSetItems"))
         assertTrue(u.queryParameter("Fields")!!.contains("SortName"))
         assertTrue(requests.single().getHeader("X-Emby-Authorization")!!.contains(TOKEN))
         assertReadOnlyWithHeaderToken()

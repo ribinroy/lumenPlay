@@ -219,8 +219,10 @@ data class Page<T>(
     val items: List<T>,
     val start: Int,
     val total: Int,
+    /** Server rows this page covered: more than [items] when some were dropped (e.g. collections). */
+    val scanned: Int = items.size,
 ) {
-    val hasMore: Boolean get() = start + items.size < total
+    val hasMore: Boolean get() = start + scanned < total
 }
 
 /**

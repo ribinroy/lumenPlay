@@ -187,7 +187,8 @@ export class JellyfinApi implements MediaServerApi {
   async browse(lib: Library, sort: BrowseSort, genre: string | null, start: number, size: number): Promise<Page> {
     const [sortBy, desc] = JF_SORT[sort];
     const o = await this.get<Record<string, unknown>>(`Users/${this.cfg.userId}/Items`, {
-      ParentId: lib.id, Genres: genre ?? undefined, Recursive: true,
+      // CollapseBoxSetItems=false: a user's "group movies into collections" never folds the grid
+      ParentId: lib.id, Genres: genre ?? undefined, Recursive: true, CollapseBoxSetItems: false,
       IncludeItemTypes: lib.type === "movies" ? "Movie" : lib.type === "shows" ? "Series" : "Movie,Series",
       Fields: FIELDS + ",SortName", SortBy: sortBy, SortOrder: desc ? "Descending" : "Ascending",
       StartIndex: Math.max(0, start), Limit: Math.max(1, Math.min(500, size)),
@@ -201,7 +202,7 @@ export class JellyfinApi implements MediaServerApi {
   /** A library's newest titles (Home's per-library and genre rows): [sortBy] descending. */
   async libraryRow(lib: Library, sortBy: string, limit = 30, genre?: string): Promise<MediaItem[]> {
     return this.items(await this.get(`Users/${this.cfg.userId}/Items`, {
-      ParentId: lib.id, Recursive: true, Genres: genre, IncludeItemTypes: lib.type === "movies" ? "Movie" : lib.type === "shows" ? "Series" : "Movie,Series",
+      ParentId: lib.id, Recursive: true, CollapseBoxSetItems: false, Genres: genre, IncludeItemTypes: lib.type === "movies" ? "Movie" : lib.type === "shows" ? "Series" : "Movie,Series",
       Fields: FIELDS + ",SortName", SortBy: sortBy, SortOrder: "Descending", Limit: Math.max(1, Math.min(500, limit)),
     }));
   }

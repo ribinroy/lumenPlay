@@ -101,6 +101,11 @@ export async function accountName(id: Identity, accountToken: string): Promise<s
 }
 
 /** A signed-in Plex server (browsing and playback: GETs). */
+/** The `type` filter for a section's /all (1 = movie, 2 = show): with it, PMS lists titles, not collections. */
+export function plexTypeFilter(libType?: Library["type"]): Record<string, string> {
+  return libType === "movies" ? { type: "1" } : libType === "shows" ? { type: "2" } : {};
+}
+
 export class PlexApi implements MediaServerApi {
   readonly kind = "plex" as const;
   constructor(readonly cfg: PlexConfig, private id: Identity) {}
@@ -181,13 +186,16 @@ export class PlexApi implements MediaServerApi {
   /** GET /library/sections/{id}/all, paged, server-side sorted, optional filters. */
   async libraryItems(sectionId: string, start: number, size: number, sort: string | undefined, filters: Record<string, string> = {}): Promise<Page> {
     const o = await this.get<Record<string, unknown>>(`/library/sections/${sectionId}/all`, {
-      includeGuids: 1, sort, ...filters,
+      // includeCollections=0 (+ the caller's `type`): a section set to "hide items in collections"
+      // still lists each film, not one collection card that can't be played
+      includeGuids: 1, includeCollections: 0, sort, ...filters,
       "X-Plex-Container-Start": Math.max(0, start), "X-Plex-Container-Size": Math.max(1, Math.min(500, size)),
     });
     const mc = (o.MediaContainer ?? {}) as Record<string, unknown>;
     // a section may list its collections among the titles: grids and rows show titles only
-    const items = this.items(o).filter((i) => i.type !== "collection");
-    return { items, total: Number(mc.totalSize ?? mc.size ?? start + items.length) };
+    const all = this.items(o);
+    const items = all.filter((i) => i.type !== "collection");
+    return { items, total: Number(mc.totalSize ?? mc.size ?? start + all.length), scanned: all.length };
   }
 
   private genreKeys: Record<string, Record<string, string>> = {};
@@ -201,13 +209,13 @@ export class PlexApi implements MediaServerApi {
   async genres(sectionId: string): Promise<string[]> { return Object.keys(await this.genreMap(sectionId)); }
 
   /** One grid page: a genre the section doesn't have → nothing (not "everything"). */
-  async browse(sectionId: string, sort: BrowseSort, genre: string | null, start: number, size: number): Promise<Page> {
-    let filters: Record<string, string> = {};
+  async browse(sectionId: string, sort: BrowseSort, genre: string | null, start: number, size: number, libType?: Library["type"]): Promise<Page> {
+    let filters: Record<string, string> = plexTypeFilter(libType);
     if (genre) {
       const keys = await this.genreMap(sectionId);
       const k = Object.keys(keys).filter((t) => t.toLowerCase() === genre.toLowerCase())[0];
       if (!k) return { items: [], total: 0 };
-      filters = { genre: keys[k] };
+      filters = { ...filters, genre: keys[k] };
     }
     return this.libraryItems(sectionId, start, size, PLEX_SORT[sort], filters);
   }

@@ -43,7 +43,10 @@ class PlexClient(
 
     /**
      * GET /library/sections/{id}/all, paged with X-Plex-Container-Start/Size headers,
-     * with provider Guids (includeGuids=1) for cross-server de-duplication.
+     * with provider Guids (includeGuids=1) for cross-server de-duplication. Titles only:
+     * includeCollections=0 (plus a `type` filter from the caller) keeps a section whose
+     * collection mode is "hide items in collections" from folding films into a collection card,
+     * and any collection the server still lists is dropped (it isn't playable in a grid).
      */
     suspend fun libraryItems(
         session: PlexSession,
@@ -57,6 +60,7 @@ class PlexClient(
     ): Result<Page<MediaItem>> = get(
         url(session, "library/sections/$sectionId/all") {
             addQueryParameter("includeGuids", "1")
+            addQueryParameter("includeCollections", "0")
             if (sort != null) addQueryParameter("sort", sort)
             filters.forEach { (k, v) -> addQueryParameter(k, v) }
         },
@@ -65,7 +69,7 @@ class PlexClient(
             "X-Plex-Container-Start" to start.coerceAtLeast(0).toString(),
             "X-Plex-Container-Size" to size.coerceIn(1, 500).toString(),
         ),
-    ) { PlexParser.items(it, session.server, start) }
+    ) { body -> PlexParser.items(body, session.server, start).let { p -> p.copy(items = p.items.filter { it.type != MediaType.COLLECTION }, scanned = p.items.size) } }
 
     /** GET /library/sections/{id}/collections → the section's collections (read-only listing). */
     suspend fun collections(session: PlexSession, sectionId: String, size: Int = 60): Result<List<MediaItem>> = get(
