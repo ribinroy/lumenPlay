@@ -1,9 +1,9 @@
 package com.ribin.lumenplay.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
+import coil3.BitmapImage
 import androidx.compose.foundation.layout.Row
 import android.graphics.Bitmap
-import android.graphics.drawable.BitmapDrawable
 import androidx.collection.LruCache
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -50,7 +50,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.palette.graphics.Palette
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.ribin.lumenplay.core.library.CardStyle
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
@@ -322,7 +322,7 @@ private fun CardContent(
                     scaleX = s; scaleY = s
                 },
                 onSuccess = { st ->
-                    (st.result.drawable as? BitmapDrawable)?.bitmap?.let { bmp ->
+                    (st.result.image as? BitmapImage)?.bitmap?.let { bmp ->
                         if (bmp.height > 0) {
                             val a = bmp.width.toFloat() / bmp.height
                             // adopt the real art ratio only when it clearly differs from the row's shape

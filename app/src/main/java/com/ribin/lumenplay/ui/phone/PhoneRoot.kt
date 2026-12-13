@@ -1,11 +1,11 @@
 package com.ribin.lumenplay.ui.phone
 
+import androidx.activity.compose.LocalActivity
 import com.ribin.lumenplay.ui.components.metaParts
 import com.ribin.lumenplay.ui.components.rememberFavoritesUi
 import com.ribin.lumenplay.ui.components.LocalFavorites
 import com.ribin.lumenplay.ui.components.navTabs
 import com.ribin.lumenplay.ui.components.LocalNavTabs
-import android.app.Activity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -35,7 +35,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
@@ -263,7 +262,7 @@ private fun DemoPlayer(start: MediaItem?, onExit: () -> Unit) {
     LaunchedEffect(item?.key) { val m = item; shelfLoader.reset(m, prefetchMs = 600L) { m?.let(DemoCatalog::showEpisodes) } }
     val shelf by shelfLoader.state.collectAsState()
     // `--ez demo_bright true`: a bright, near-white frame instead of the art (readability check)
-    val bright = (LocalContext.current as? Activity)?.intent?.getBooleanExtra("demo_bright", false) == true
+    val bright = LocalActivity.current?.intent?.getBooleanExtra("demo_bright", false) == true
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (bright) Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(LumenColors.Text, Color(0xFFE8EEF6), Color(0xFFFFF6E0)))))
         else if (item != null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -271,7 +270,7 @@ private fun DemoPlayer(start: MediaItem?, onExit: () -> Unit) {
             PhoneArt(item, item.backdrop ?: item.poster, w.toInt().let { Dp(it.toFloat()) }, Dp(w * 9f / 16f),
                 Modifier.fillMaxSize())
         }
-        val overlay = (LocalContext.current as? Activity)?.intent?.getStringExtra("demo_overlay")
+        val overlay = LocalActivity.current?.intent?.getStringExtra("demo_overlay")
         var playing by remember { mutableStateOf(true) }
         var zoom by remember { mutableStateOf(false) }
         // the Cast button as in the live player (demo devices: `--es demo_cast devices`)
@@ -306,7 +305,7 @@ private fun DemoPlayer(start: MediaItem?, onExit: () -> Unit) {
         CastSheet(cast) { item?.let { CastHub.cast(it, it.resumePositionMs) }; onExit() }
         if (dims.tablet) Unit
     }
-    val activity = LocalContext.current as? Activity
+    val activity = LocalActivity.current
     DisposableEffect(activity) {
         if (activity != null) PhoneWindow.player(activity, true)
         onDispose { if (activity != null) PhoneWindow.player(activity, false) }

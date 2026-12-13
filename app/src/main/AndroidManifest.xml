@@ -38,8 +38,13 @@
 
     <!-- usesCleartextTraffic=true as in LumenTV: Plex/Jellyfin on the LAN are usually plain
          http. Every request goes through :core's CleartextGuard, which refuses http:// to
-         any non-private host, so tokens never cross the internet unencrypted. -->
+         any non-private host, so tokens never cross the internet unencrypted.
+         enableOnBackInvokedCallback=false (targetSdk 36): on Android 16+ an app that targets 36
+         otherwise gets predictive back, and the system no longer dispatches KEYCODE_BACK, which the
+         TV player (PlayerKeys), the demo player and card menus read directly. Opting out keeps Back
+         a key event on every Android version. -->
     <application
+        android:enableOnBackInvokedCallback="false"
         android:name=".LumenPlayApp"
         android:allowBackup="false"
         android:fullBackupContent="false"

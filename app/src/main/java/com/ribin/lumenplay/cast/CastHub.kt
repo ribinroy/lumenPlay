@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.cast
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.util.Log
 import androidx.mediarouter.media.MediaRouteSelector
@@ -65,9 +66,11 @@ object CastHub {
     val sheetOpen = MutableStateFlow(false)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var graph: AppGraph? = null
-    private var castContext: CastContext? = null
-    private var router: MediaRouter? = null
+    // All three hold only the application context (AppGraph is the app's one graph, CastContext and
+    // MediaRouter are process singletons themselves): nothing Activity-scoped can leak through them.
+    @SuppressLint("StaticFieldLeak") private var graph: AppGraph? = null
+    @SuppressLint("StaticFieldLeak") private var castContext: CastContext? = null
+    @SuppressLint("StaticFieldLeak") private var router: MediaRouter? = null
     private var selector: MediaRouteSelector? = null
     private var discovering = false
     private var demo = false
@@ -324,7 +327,7 @@ object CastHub {
                 ours && st != RemoteState.IDLE -> CastNowPlaying(
                     title = md?.getString(MediaMetadata.KEY_TITLE) ?: current?.media?.title ?: "",
                     subtitle = md?.getString(MediaMetadata.KEY_SUBTITLE),
-                    kind = current?.item?.server?.kind ?: kindOf(meta?.serverKey),
+                    kind = current?.item?.server?.kind ?: kindOf(meta.serverKey),
                     positionMs = pos,
                     durationMs = dur ?: current?.media?.durationMs ?: 0L,
                     playing = st == RemoteState.PLAYING,

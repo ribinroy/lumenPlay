@@ -1,7 +1,7 @@
 package com.ribin.lumenplay.ui.phone
 
+import androidx.activity.compose.LocalActivity
 import com.ribin.lumenplay.ui.components.LocalServerMarks
-import android.app.Activity
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -14,7 +14,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import com.ribin.lumenplay.ui.player.ShelfKeys
@@ -440,7 +440,7 @@ fun PlayerChrome(
                 if (topEnd == null) ClockEndsAt(s.durationMs, position, Modifier.align(Alignment.TopEnd).padding(end = 20.dp, top = 22.dp))
                 else Row(Modifier.align(Alignment.TopEnd).padding(end = 20.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     // a narrow screen: the Cast button alone (the clock would run into the title)
-                    if (LocalConfiguration.current.screenWidthDp >= 700) ClockEndsAt(s.durationMs, position, Modifier.padding(end = 12.dp))
+                    if (with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } >= 700.dp) ClockEndsAt(s.durationMs, position, Modifier.padding(end = 12.dp))
                     topEnd()
                 }
                 // the transport in the middle of the picture on a phone (thumb reach), over a soft
@@ -633,7 +633,7 @@ fun clock(ms: Long): String = clockTime(ms)
 /** Landscape + hidden system bars while the player is open; restored on exit. */
 @Composable
 private fun ImmersivePlayer() {
-    val activity = LocalContext.current as? Activity ?: return
+    val activity = LocalActivity.current ?: return
     DisposableEffect(activity) {
         PhoneWindow.player(activity, true)
         onDispose { PhoneWindow.player(activity, false) }

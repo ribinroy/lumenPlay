@@ -2,7 +2,6 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
 
@@ -82,12 +81,13 @@ fun javaString(v: String?): String =
 
 android {
     namespace = "com.ribin.lumenplay"
-    compileSdk = 34
+    compileSdk = 37
+    compileSdkMinor = 1 // 37.1: Compose 1.13 requires it
 
     defaultConfig {
         applicationId = "com.ribin.lumenplay"
         minSdk = 28
-        targetSdk = 34
+        targetSdk = 36
         versionCode = appVersionCode
         versionName = appVersionName
         // Public repo the in-app updater checks for releases (owner/repo): this repo — CI
@@ -172,7 +172,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -226,6 +225,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.coil.compose)
+    // Coil 3 fetches over the network only with a network module: OkHttp, on :core's image client
+    implementation(libs.coil.network.okhttp)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.palette.ktx)
     implementation(libs.kotlinx.coroutines.android)
@@ -235,6 +236,7 @@ dependencies {
     // Cast button). Default Media Receiver: no receiver app of our own (cast/CastHub).
     implementation(libs.play.services.cast.framework)
     implementation(libs.androidx.mediarouter)
+    implementation(libs.androidx.fragment) // over the Cast SDK's Fragment 1.1.0 (see libs.versions.toml)
 
     // Player: the Media3 engine + device probe live in the shared :player module, which
     // also brings the Media3 libraries (exoplayer, hls, okhttp data source, session, ui).
