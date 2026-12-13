@@ -224,6 +224,7 @@ class PlexLibrarySource(
                 RowSort.NEWEST_ADDED -> "addedAt:desc"
                 RowSort.NEWEST_RELEASE -> "originallyAvailableAt:desc"
             },
+            filters = plexTypeFilter(library),
         ).map { it.items }
 
     override suspend fun details(id: String) = client.item(session, id)
@@ -248,7 +249,7 @@ class PlexLibrarySource(
     override suspend fun genreItems(library: Library, genre: String, limit: Int): Result<List<MediaItem>> = runSuspendCatching {
         val key = genreMap(library).getOrThrow().entries.firstOrNull { it.key.equals(genre, ignoreCase = true) }?.value
             ?: return@runSuspendCatching emptyList()
-        client.libraryItems(session, library.id, 0, limit, sort = "addedAt:desc", filters = mapOf("genre" to key)).getOrThrow().items
+        client.libraryItems(session, library.id, 0, limit, sort = "addedAt:desc", filters = plexTypeFilter(library) + ("genre" to key)).getOrThrow().items
     }
 
     /**
@@ -293,8 +294,15 @@ class PlexLibrarySource(
         return client.similar(session, item.id, limit).map { list -> list.filter { SimilarTitles.supports(it.type) } }
     }
 
+    /** `type` for a section's /all (1 = movie, 2 = show): with it PMS lists titles, not collections. */
+    private fun plexTypeFilter(library: Library): Map<String, String> = when (library.kind) {
+        LibraryKind.MOVIES -> mapOf("type" to "1")
+        LibraryKind.SHOWS -> mapOf("type" to "2")
+        else -> emptyMap()
+    }
+
     override suspend fun browse(library: Library, query: BrowseQuery, start: Int, size: Int): Result<Page<MediaItem>> {
-        val filters = when (val genre = query.genre) {
+        val filters = plexTypeFilter(library) + when (val genre = query.genre) {
             null -> emptyMap()
             else -> {
                 val keys = genreMap(library).getOrElse { return Result.failure(it) }

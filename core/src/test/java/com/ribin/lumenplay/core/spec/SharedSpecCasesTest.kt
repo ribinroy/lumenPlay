@@ -45,6 +45,8 @@ import com.ribin.lumenplay.core.playback.StartDecision
 import com.ribin.lumenplay.core.playback.SavedSubtitle
 import com.ribin.lumenplay.core.playback.SubtitleChoice
 import com.ribin.lumenplay.core.playback.SubtitleTrack
+import com.ribin.lumenplay.core.playback.TapSeek
+import com.ribin.lumenplay.core.playback.TapStreak
 import com.ribin.lumenplay.core.playback.ThemeController
 import com.ribin.lumenplay.core.playback.ThemeOutput
 import com.ribin.lumenplay.core.playback.ThemeSongs
@@ -81,6 +83,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
@@ -352,6 +355,21 @@ class SharedSpecCasesTest {
         c.list("speed").forEach { k ->
             val got = Math.round(SeekRamp.speed(k.l("baseMs")!!, k.l("heldMs")!!, k.l("durationMs")!!) * 1000.0)
             check(fail, "speed/${k.l("baseMs")}/${k.l("heldMs")}/${k.l("durationMs")}", k["expectMsPerSec"], JsonPrimitive(got))
+        }
+    }
+
+    @Test fun tapSeek() = topic("tap-seek") { c, fail ->
+        c.list("step").forEach { k ->
+            val got = TapSeek.stepMs(k.l("baseMs")!!, k.l("press")!!.toInt())
+            check(fail, "step/${k.l("baseMs")}/${k.l("press")}", k["expect"], JsonPrimitive(got))
+        }
+        c.list("streak").forEach { k ->
+            val streak = TapStreak()
+            val got = k.a("presses").mapNotNull { p ->
+                if (p is JsonPrimitive) { streak.reset(); null }
+                else p.jsonArray.let { streak.step(it[0].jsonPrimitive.int, it[1].jsonPrimitive.long, 10_000L) }
+            }
+            check(fail, "streak/${k.s("name")}", k["expect"], JsonArray(got.map { JsonPrimitive(it) }))
         }
     }
 
@@ -752,7 +770,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "theme-music", "weather")
+        val TOPICS = listOf("title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "tap-seek", "theme-music", "weather")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),

@@ -22,7 +22,8 @@ export type BrowseKind = "movies" | "shows";
 export interface Library { kind: ServerKind; serverId: string; serverName: string; id: string; title: string; type: BrowseKind | "other" }
 export const libraryKey = (l: Library): string => `${l.kind}:${l.serverId}:${l.id}`;
 
-export interface Page { items: MediaItem[]; total: number }
+/** [scanned]: server rows the page covered, when some were dropped (e.g. collections); default items.length. */
+export interface Page { items: MediaItem[]; total: number; scanned?: number }
 
 // ── ordering ────────────────────────────────────────────────────────────────────────────
 
@@ -175,9 +176,10 @@ export class LibraryPager {
     }
     c.errors = 0;
     c.buffer.push(...page.items);
-    c.next += page.items.length;
+    const scanned = page.scanned ?? page.items.length;
+    c.next += scanned;
     c.total = page.total;
-    if (!page.items.length || c.next >= page.total) c.done = true;
+    if (scanned <= 0 || c.next >= page.total) c.done = true;
   }
 
   /** A copy changed on its server (watched state from the card menu): its title re-derives. */

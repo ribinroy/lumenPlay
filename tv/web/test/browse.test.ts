@@ -74,6 +74,20 @@ describe("LibraryPager (k-way merge of server-sorted pages)", () => {
     expect(all.map((t) => t.title)).toEqual(["A", "B", "C", "D", "E"]);
     expect(pager.exhausted).toBe(true);
   });
+  it("a page that dropped rows (collections) still advances by the rows the server sent", async () => {
+    const rows = ["A", "X-Men Collection", "B", "C", "D"].map((t, i) => item({ key: `k${i}`, title: t, type: t.includes("Collection") ? "collection" : "movie" }));
+    const calls: number[] = [];
+    const s: Stream = { id: "p", fetch: (start, size) => {
+      calls.push(start);
+      const raw = rows.slice(start, start + size);
+      return Promise.resolve({ items: raw.filter((i) => i.type !== "collection"), total: rows.length, scanned: raw.length });
+    } };
+    const pager = new LibraryPager([s], comparator("title"), 2);
+    const all = await pager.loadMore(10);
+    expect(all.map((t) => t.title)).toEqual(["A", "B", "C", "D"]);
+    expect(calls).toEqual([0, 2, 4]);
+    expect(pager.exhausted).toBe(true);
+  });
   it("fetches a stream's next page only when its buffer runs dry", async () => {
     const calls: number[] = [];
     const items = Array.from({ length: 10 }, (_, i) => item({ key: `k${i}`, title: `T${i}` }));

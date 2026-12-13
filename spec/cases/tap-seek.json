@@ -1,0 +1,34 @@
+{
+  "topic": "tap-seek",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/playback/PlaybackPolicies.kt (TapSeek.stepMs, TapStreak)",
+  "about": "Rapid tapping of a seek key: presses 1-4 of a streak move the user's step, then every 4 further presses the step doubles (5-8 2x, 9-12 4x, 13-16 8x, 17-20 16x, ...), capped at 5 min (never below the user's step). A streak continues while each fresh press in the same direction comes within 600 ms (GAP_MS) of the previous one; the other direction, a longer pause, a hold or another key starts over. Holds are SeekRamp's.",
+  "step": [
+    {"baseMs": 10000, "press": 1, "expect": 10000},
+    {"baseMs": 10000, "press": 4, "expect": 10000},
+    {"baseMs": 10000, "press": 5, "expect": 20000},
+    {"baseMs": 10000, "press": 8, "expect": 20000},
+    {"baseMs": 10000, "press": 9, "expect": 40000},
+    {"baseMs": 10000, "press": 12, "expect": 40000},
+    {"baseMs": 10000, "press": 13, "expect": 80000},
+    {"baseMs": 10000, "press": 16, "expect": 80000},
+    {"baseMs": 10000, "press": 17, "expect": 160000},
+    {"baseMs": 10000, "press": 20, "expect": 160000},
+    {"baseMs": 10000, "press": 21, "expect": 300000},
+    {"baseMs": 10000, "press": 500, "expect": 300000},
+    {"baseMs": 30000, "press": 4, "expect": 30000},
+    {"baseMs": 30000, "press": 5, "expect": 60000},
+    {"baseMs": 30000, "press": 9, "expect": 120000},
+    {"baseMs": 30000, "press": 13, "expect": 240000},
+    {"baseMs": 30000, "press": 17, "expect": 300000},
+    {"baseMs": 90000, "press": 1, "expect": 90000},
+    {"baseMs": 90000, "press": 9, "expect": 300000}
+  ],
+  "streakAbout": "TapStreak: fresh presses as [dir, atMs], or \"reset\" (a hold / another key); expect = the steps moved (baseMs 10000).",
+  "streak": [
+    {"name": "ten quick taps", "presses": [[1, 0], [1, 300], [1, 600], [1, 900], [1, 1200], [1, 1500], [1, 1800], [1, 2100], [1, 2400], [1, 2700]], "expect": [10000, 10000, 10000, 10000, 20000, 20000, 20000, 20000, 40000, 40000]},
+    {"name": "exactly 600 ms apart continues", "presses": [[-1, 0], [-1, 600], [-1, 1200], [-1, 1800], [-1, 2400]], "expect": [10000, 10000, 10000, 10000, 20000]},
+    {"name": "a pause over 600 ms starts over", "presses": [[1, 0], [1, 200], [1, 400], [1, 600], [1, 800], [1, 1401], [1, 1600]], "expect": [10000, 10000, 10000, 10000, 20000, 10000, 10000]},
+    {"name": "the other direction starts over", "presses": [[1, 0], [1, 200], [1, 400], [1, 600], [1, 800], [-1, 1000], [-1, 1200]], "expect": [10000, 10000, 10000, 10000, 20000, 10000, 10000]},
+    {"name": "another key starts over", "presses": [[1, 0], [1, 200], [1, 400], [1, 600], "reset", [1, 800], [1, 1000]], "expect": [10000, 10000, 10000, 10000, 10000, 10000]}
+  ]
+}

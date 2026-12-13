@@ -117,8 +117,8 @@ Live reference: `motion-demo.html` (open in Chrome, it loops on its own).
   top title fades in 180 ms. **Hide**: after 4 s idle, fade out 300 ms (`easeIn`), no slide.
 - Scrubber focused: track height 4 → 6 dp, knob 0 → 16 dp (`springPress`); trick-play
   thumbnail fades in 120 ms and **follows the knob with `springRow`** (never clamped jumps).
-- Seek with Left/Right: one step per press (quick double/triple presses add up, never
-  accelerate); a held key repeats the step 4×/s, and only after **3 s of holding** accelerates
+- Seek with Left/Right: one step per press; rapid taps (≤ 600 ms apart, same direction) double
+  the step every 4 presses (10 s ×4, 20 s ×4, 40 s ×4, … up to 5 min; core `TapSeek`); a held key repeats the step 4×/s, and only after **3 s of holding** accelerates
   (30 s doubling every 1.25 s; core `SeekRamp` / `SeekHold`). Release or the other direction
   resets it. The knob moves with `springRow`; the video seeks only on release / 400 ms idle.
 - Play/Pause: icon morphs via cross-fade + rotate 90° over 160 ms. A centred translucent

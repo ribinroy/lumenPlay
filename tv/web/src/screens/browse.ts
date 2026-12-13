@@ -103,7 +103,7 @@ function sourceFor(app: App): Source {
     browse: (lib, sort, genre, start, size) => {
       const a = apiOf(lib);
       if (!a) return Promise.reject(new Error("no server"));
-      return a instanceof PlexApi ? a.browse(lib.id, sort, genre, start, size) : a.browse(lib, sort, genre, start, size);
+      return a instanceof PlexApi ? a.browse(lib.id, sort, genre, start, size, lib.type) : a.browse(lib, sort, genre, start, size);
     },
   };
 }

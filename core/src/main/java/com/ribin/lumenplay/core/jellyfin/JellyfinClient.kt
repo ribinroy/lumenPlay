@@ -75,6 +75,8 @@ class JellyfinClient(
             addQueryParameter("ParentId", parentId)
             if (genres != null) addQueryParameter("Genres", genres)
             addQueryParameter("Recursive", "true")
+            // a user's "group movies into collections" must never fold the grid into box sets
+            addQueryParameter("CollapseBoxSetItems", "false")
             addQueryParameter("IncludeItemTypes", types)
             addQueryParameter("Fields", FIELDS)
             addQueryParameter("SortBy", sortBy)

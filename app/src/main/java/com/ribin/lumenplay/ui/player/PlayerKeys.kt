@@ -49,6 +49,10 @@ internal class KeyHandler(
 
     fun handle(e: KeyEvent): Boolean {
         val code = keyboardAlias(e) ?: e.keyCode
+        // any key but a seek key ends a rapid-tap streak (a Left / Right that moves along the
+        // controls row ends it too: the next seek needs Up first)
+        if (e.action == KeyEvent.ACTION_DOWN && code != KeyEvent.KEYCODE_DPAD_LEFT && code != KeyEvent.KEYCODE_DPAD_RIGHT &&
+            code != KeyEvent.KEYCODE_MEDIA_FAST_FORWARD && code != KeyEvent.KEYCODE_MEDIA_REWIND) osd.tapStreak.reset()
         // a held Space / K plays or pauses once (J / L do glide, as a held ⏪ / ⏩)
         if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && e.keyCode != code && e.repeatCount > 0) return true
         if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
@@ -195,8 +199,9 @@ internal class KeyHandler(
     }
 
     /**
-     * Seek keys. Every press (repeatCount 0) moves the scrub target by exactly the user's step
-     * (the bar glides there), however quickly presses follow each other. A hold (key repeats,
+     * Seek keys. Every press (repeatCount 0) moves the scrub target by the user's step (the bar
+     * glides there); rapid taps go further ([TapStreak]: the step doubles every 4 presses — 5–8
+     * twice it, 9–12 four times, … up to 5 min — while presses come ≤ 600 ms apart). A hold (key repeats,
      * [SeekHold]) runs a per-frame motor ([SeekRamp.speed]): steady for the first
      * [SeekRamp.RAMP_AFTER_MS], then ramping up; the bar, times and preview move continuously.
      * The video seeks on release.
@@ -210,12 +215,13 @@ internal class KeyHandler(
         osd.touch()
         if (!holding) {
             stopMotor()
-            val base = baseStep(dir)
+            val base = osd.tapStreak.step(dir, now, baseStep(dir))
             val dur = vm.durationMs()
             val from = osd.scrubMs ?: osd.settleMs ?: vm.mediaPositionMs()
             osd.scrubMs = clampScrub(from + dir * base, dur)
             return
         }
+        osd.tapStreak.reset() // a hold is not a tap: the next press starts a new streak
         if (osd.motorJob?.isActive != true) startMotor(dir)
     }
 
