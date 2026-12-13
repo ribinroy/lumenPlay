@@ -76,7 +76,7 @@ object HomeRowsBuilder {
             t.versions.map { v -> v.seriesId?.let { "${v.server.kind}:${v.server.id}:$it" } ?: v.key }
 
         private fun name(t: MergedTitle): String? =
-            TitleIdentity.normalize(t.primary.seriesTitle).takeIf { it.isNotEmpty() && it !in ambiguous }
+            TitleIdentity.nameKey(t.primary.seriesTitle)?.takeIf { it !in ambiguous }
 
         fun contains(t: MergedTitle): Boolean = showIds(t).any { it in ids } || name(t)?.let { it in names } == true
 
