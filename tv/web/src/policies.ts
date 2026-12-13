@@ -69,6 +69,19 @@ export function finished(positionMs: number, durationMs: number | null | undefin
   return durationMs != null && durationMs > 0 && positionMs >= durationMs * FINISHED_FRACTION;
 }
 
+/**
+ * HomeRowsBuilder.isInProgress: started (a resume position) and not finished — Continue Watching,
+ * Up Next's leads and the Resume buttons. A title watched before (`played`) with a position again
+ * is being rewatched: in progress while below the [finished] threshold of a known runtime (servers
+ * clear the position when a title is marked watched, so without a runtime it stays "watched").
+ */
+export function isInProgress(i: { positionMs?: number; played?: boolean; durationMs?: number }): boolean {
+  const pos = i.positionMs ?? 0;
+  if (pos <= 0) return false;
+  if (!i.played) return true;
+  return i.durationMs != null && i.durationMs > 0 && !finished(pos, i.durationMs);
+}
+
 // ── held seek ───────────────────────────────────────────────────────────────────────────
 
 /** SeekRamp.RAMP_AFTER_MS: how long a seek key must be held continuously before the seek speeds up. */

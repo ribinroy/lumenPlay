@@ -34,7 +34,7 @@ import { card, runtime, watchedBadge, watchedKinds } from "./home";
 import { cardLook, spoilerArt, summaryHidden } from "../prefs";
 import { inLibrary, NOT_IN_LIBRARY } from "../library";
 import { playerScreen, START_AUTO } from "./player";
-import { pickVersion, serverChoiceKey, versionTitleKey } from "../policies";
+import { isInProgress, pickVersion, serverChoiceKey, versionTitleKey } from "../policies";
 import { rememberedVersion, rememberVersion } from "../versionChoices";
 import { canFavorite, isFavorite, onFavorites } from "../favoritesStore";
 import { heartSvg, toggleFromUi } from "../ui/favoriteUi";
@@ -200,7 +200,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
       text.appendChild(o);
     }
     const target = playTarget;
-    if (target && (target.positionMs ?? 0) > 0 && !target.played) {
+    if (target && isInProgress(target)) {
       const pos = runtime(target.positionMs) ?? "0m", total = runtime(target.durationMs);
       text.appendChild(h("div", { class: "det-progress" }, h("span", { class: "prog" }, h("i", { style: `width:${(progress(target) * 100).toFixed(2)}%` })),
         total ? h("span", { class: "det-pos", text: `${pos} of ${total}` }) : null));
@@ -230,7 +230,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     }
     const target = playTarget;
     if (!target) { row.appendChild(h("div", { class: "det-skel-btn" })); addFavorite(row); addMore(row); return row; }
-    const resumable = (target.positionMs ?? 0) > 0 && !target.played;
+    const resumable = isInProgress(target);
     const label = resumable ? "Resume" : item.type === "show" && target.type === "episode" ? `Play ${episodeCode(target) ?? ""}`.trim() : "Play";
     const primary = button(label, PLAY_ICON, null, "play"); // a fixed label: the time left sits by the progress bar
     handlers.set(primary, () => play(target, resumable ? target.positionMs ?? 0 : 0));
@@ -373,7 +373,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
       const src = artUrl(e.still ?? e.thumb ?? e.backdrop, w * 1.1, hh * 1.1);
       if (src) revealArt(art, src);
       // an episode tile is an implicit "play": Settings → Resume decides (may ask; Android POS_AUTO)
-      handlers.set(c, () => play(e, (e.positionMs ?? 0) > 0 && !e.played ? START_AUTO : 0));
+      handlers.set(c, () => play(e, isInProgress(e) ? START_AUTO : 0));
       epOf.set(c, e);
       track.appendChild(c);
     });

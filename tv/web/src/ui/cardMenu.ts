@@ -12,6 +12,7 @@
 import { serverMarks } from "../serverMarks";
 import type { App } from "../app";
 import { onAServer } from "../library";
+import { isInProgress } from "../policies";
 import { asWatched, type MediaItem } from "../model";
 import type { Action } from "../platform";
 import { cardTitle, sub } from "../screens/home";
@@ -60,7 +61,7 @@ export type MenuPlace = "home" | "grid" | "episodes";
  */
 export function menuOptions(item: MediaItem, place: MenuPlace, match = false, del = false, fav: boolean | null = null): MenuOption[] {
   if (place === "home" && !onAServer(item)) return [{ id: "open", label: "Open", enabled: true }];
-  const resumable = (item.positionMs ?? 0) > 0 && !item.played;
+  const resumable = isInProgress(item);
   const playable = place === "home" || item.type === "movie" || item.type === "episode";
   const out: MenuOption[] = [];
   if (playable) {

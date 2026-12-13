@@ -7,6 +7,7 @@
 import { JellyfinApi, type Identity } from "./api/jellyfin";
 import { PlexApi } from "./api/plex";
 import type { MediaItem } from "./model";
+import { isInProgress } from "./policies";
 import { asTitle, mergeTitles, normalizeTitle, sameTitle, serverOf, titleYearKey } from "./titleIdentity";
 import type { ServerConfig } from "./store";
 
@@ -48,8 +49,6 @@ const newestFirst = (x: number | undefined, y: number | undefined): number =>
 
 export { sameTitle, titleYearKey };
 
-/** HomeRowsBuilder.isInProgress: started (a resume position) and not finished. */
-const isInProgress = (i: MediaItem): boolean => (i.positionMs ?? 0) > 0 && !i.played;
 
 /**
  * HomeRowsBuilder.continueWatching: every server's titles in progress except episodes (shows
@@ -100,7 +99,7 @@ function onePerShow(titles: MediaItem[]): MediaItem[] {
 export function mergeUpNext(perServer: MediaItem[][], inProgress: MediaItem[][], limit = ROW_LIMIT): MediaItem[] {
   const episodesInProgress = ([] as MediaItem[]).concat(...inProgress).filter((i) => i.type === "episode" && isInProgress(i));
   episodesInProgress.sort((a, b) => newestFirst(a.lastPlayedAt, b.lastPlayedAt));
-  const candidates = episodesInProgress.concat(interleave(perServer)).filter((ep) => !ep.played);
+  const candidates = episodesInProgress.concat(interleave(perServer)).filter((ep) => !ep.played || isInProgress(ep));
   return onePerShow(dedupe(candidates)).slice(0, limit);
 }
 

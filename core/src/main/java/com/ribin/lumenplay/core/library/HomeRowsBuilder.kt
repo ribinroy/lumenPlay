@@ -2,6 +2,7 @@ package com.ribin.lumenplay.core.library
 
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.core.playback.ProgressSync
 
 /**
  * Pure row building: merge per-server lists, de-duplicate titles that exist on several
@@ -30,12 +31,24 @@ object HomeRowsBuilder {
      */
     fun upNext(perServer: List<List<MediaItem>>, inProgress: List<List<MediaItem>>, limit: Int = ROW_LIMIT): List<MergedTitle> {
         val episodesInProgress = inProgress.flatten().filter { it.type == MediaType.EPISODE && isInProgress(it) }
-        val candidates = (episodesInProgress.sortedWith(RECENTLY_PLAYED) + interleave(perServer)).filter { !it.played }
+        val candidates = (episodesInProgress.sortedWith(RECENTLY_PLAYED) + interleave(perServer)).filter { !it.played || isInProgress(it) }
         return onePerShow(merge(candidates)).take(limit)
     }
 
-    /** Started (a resume position) and not finished: what Continue Watching holds and Up Next leads with. */
-    fun isInProgress(item: MediaItem): Boolean = item.resumePositionMs > 0L && !item.played
+    /**
+     * Started (a resume position) and not finished: what Continue Watching holds, Up Next leads
+     * with and Details / the card menu offer to resume. A title watched before (`played`, Plex
+     * viewCount > 0) with a position again is being rewatched: in progress while the position
+     * is below [ProgressSync.finished]'s threshold of a known runtime (servers clear the
+     * position when a title is marked watched, so without a runtime it stays "watched").
+     */
+    fun isInProgress(item: MediaItem): Boolean {
+        val pos = item.resumePositionMs
+        if (pos <= 0L) return false
+        if (!item.played) return true
+        val d = item.durationMs?.takeIf { it > 0L } ?: return false
+        return !ProgressSync.finished(pos, d)
+    }
 
     /** The first of [titles] for each show ([showKey]); order is kept. */
     fun onePerShow(titles: List<MergedTitle>): List<MergedTitle> {
