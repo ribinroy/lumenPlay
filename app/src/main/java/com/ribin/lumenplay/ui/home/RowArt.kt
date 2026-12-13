@@ -20,6 +20,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.ceil
+import com.ribin.lumenplay.core.net.runSuspendCatching
 
 /**
  * Home's per-row "done" gate (see HomeRepository.loadProgressively): loads the artwork of a
@@ -37,7 +38,7 @@ class RowArt(private val context: Context) {
         val loader = context.imageLoader
         // on timeout the rest is cancelled: the cards then ask for it themselves
         withTimeoutOrNull(TIMEOUT_MS) {
-            coroutineScope { requests.map { r -> async { runCatching { loader.execute(r) } } }.awaitAll() }
+            coroutineScope { requests.map { r -> async { runSuspendCatching { loader.execute(r) } } }.awaitAll() }
         }
     }
 

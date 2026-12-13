@@ -133,7 +133,7 @@ class Favorites(private val graph: AppGraph) {
         if (!on) _book.value.entriesFor(item).forEach { e -> setRecorded(p, e, false) }
         scope.launch {
             val failed = try {
-                runCatching { write(title, on, before, p) }.getOrElse { listOf(item.server.kind) }
+                runSuspendCatching { write(title, on, before, p) }.getOrElse { listOf(item.server.kind) }
             } finally {
                 p.done = true
             }

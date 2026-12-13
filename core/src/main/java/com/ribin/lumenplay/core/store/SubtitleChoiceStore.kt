@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import com.ribin.lumenplay.core.net.runSuspendCatching
 
 /**
  * The subtitle picked for each title ([SubtitleChoiceBook]), in the same DataStore as the
@@ -26,7 +27,7 @@ class SubtitleChoiceStore(context: Context) {
         store.data.map { SubtitleChoiceBook.decode(it[CHOICES]) }.flowOn(Dispatchers.IO)
 
     suspend fun find(itemKey: String, sourceId: String?): SavedSubtitle? =
-        runCatching { book.first().find(itemKey, sourceId) }.getOrNull()
+        runSuspendCatching { book.first().find(itemKey, sourceId) }.getOrNull()
 
     suspend fun remember(itemKey: String, sourceId: String?, choice: SubtitleChoice) {
         store.edit { it[CHOICES] = SubtitleChoiceBook.decode(it[CHOICES]).with(itemKey, sourceId, choice).encode() }

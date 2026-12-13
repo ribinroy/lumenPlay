@@ -11,6 +11,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.ribin.lumenplay.core.net.runSuspendCatching
 
 /**
  * Subtitles → "Search online…": the title's server first (Jellyfin / Emby keep the file as an
@@ -36,7 +37,7 @@ class OnlineSubtitleSearch(
         job?.cancel()
         job = scope.launch {
             val search = searchFor(m)
-            val res = runCatching { search.search(languages) }
+            val res = runSuspendCatching { search.search(languages) }
             if (current()?.key != m.key) return@launch
             search.serverSkipped?.let { PlayerLog.i { "server subtitle search not used (${it.reason}): ${it.message}" } }
             ui.update { cur ->
@@ -64,7 +65,7 @@ class OnlineSubtitleSearch(
         if (s0.downloading != null) return
         ui.update { it.copy(subSearch = s0.copy(downloading = r.key, downloadError = null)) }
         job = scope.launch {
-            val res = runCatching { fetch(m, r) }
+            val res = runSuspendCatching { fetch(m, r) }
             if (current()?.key != m.key) return@launch
             res.onSuccess(onAdded).onFailure { e ->
                 PlayerLog.w(e) { "subtitle download failed" }

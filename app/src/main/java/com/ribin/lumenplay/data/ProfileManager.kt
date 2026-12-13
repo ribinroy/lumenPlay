@@ -30,6 +30,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import com.ribin.lumenplay.core.net.runSuspendCatching
 
 /** What picking a profile needs next. */
 sealed interface SelectResult {
@@ -122,7 +123,7 @@ class ProfileManager(context: Context, private val graph: AppGraph, private val 
         if (demo || DemoMode.active) return
         val owner = graph.serverStore.readOwner()
         if (owner.isEmpty) { _profiles.value = emptyList(); return }
-        val built = runCatching { build(owner) }.getOrNull() ?: return
+        val built = runSuspendCatching { build(owner) }.getOrNull() ?: return
         _profiles.value = built
         store.saveProfiles(built)
         if (BuildConfig.DEV_LOGS) Log.i(TAG, "profiles: ${built.size} (${built.map { it.kinds }})")

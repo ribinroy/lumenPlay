@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
+import com.ribin.lumenplay.core.net.runSuspendCatching
 
 /**
  * On-demand subtitles for the player: search / download through OpenSubtitles.com and keep
@@ -70,7 +71,7 @@ class OnlineSubtitles(context: Context, private val accounts: SubtitleAccountSto
 
     /** Check an account before saving it: null = fine, else a message. */
     suspend fun verify(a: OpenSubtitlesAccount): String? =
-        runCatching { OpenSubtitlesClient(effective(a), USER_AGENT).verify() }.exceptionOrNull()?.let { it.message ?: "Couldn't reach OpenSubtitles." }
+        runSuspendCatching { OpenSubtitlesClient(effective(a), USER_AGENT).verify() }.exceptionOrNull()?.let { it.message ?: "Couldn't reach OpenSubtitles." }
 
     private fun track(dir: File, id: String): SubtitleTrack? {
         val srt = File(dir, "$id.srt").takeIf { it.isFile } ?: return null

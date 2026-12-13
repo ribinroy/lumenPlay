@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import com.ribin.lumenplay.core.net.runSuspendCatching
 
 /**
  * The player's episode shelf (YouTube-on-TV style): Down from the controls slides a row of the
@@ -100,7 +101,7 @@ class EpisodeShelfLoader(private val scope: CoroutineScope) {
         if (s.loading || (s.cards.size > 1 && !s.failed) || job?.isActive == true) return
         _state.value = s.copy(loading = true, failed = false)
         job = scope.launch {
-            val eps = runCatching { f() }.getOrNull()
+            val eps = runSuspendCatching { f() }.getOrNull()
             if (item?.key != m.key) return@launch
             _state.value = if (eps == null) ShelfUi(listOf(m), EpisodeShelf.seasonLabels(listOf(m)), failed = true)
             else {

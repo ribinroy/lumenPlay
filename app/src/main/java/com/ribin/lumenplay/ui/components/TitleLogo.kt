@@ -53,6 +53,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+import com.ribin.lumenplay.core.net.runSuspendCatching
 
 /**
  * A title's name that turns into its logo (clear logo / title art) once the logo has loaded
@@ -182,7 +183,7 @@ private suspend fun decodeLogo(ctx: Context, request: ImageRequest, cacheKey: St
         val app = ctx.applicationContext
         LogoCache.scope.async {
             try {
-                val loaded = runCatching { app.imageLoader.execute(request) }.getOrNull() as? SuccessResult
+                val loaded = runSuspendCatching { app.imageLoader.execute(request) }.getOrNull() as? SuccessResult
                 val bmp = (loaded?.drawable as? BitmapDrawable)?.bitmap
                 bmp?.let { withContext(Dispatchers.Default) { LoadedLogo.of(it, density) } }?.also { LogoCache.put(cacheKey, it) }
             } finally {
