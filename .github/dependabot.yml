@@ -1,0 +1,51 @@
+# Dependabot version updates: weekly, one grouped PR per ecosystem/folder to keep the noise down.
+# (Security updates come on their own, as before.)
+#
+# Gradle: dependency verification is on (gradle/verification-metadata.xml) and Dependabot does not
+# update that file, so a Gradle PR fails CI until someone refreshes it on the PR branch:
+#   ./gradlew --write-verification-metadata sha256 help :core:testDebugUnitTest \
+#     :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease
+# and reviews the new entries.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      gradle-minor-patch:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: npm
+    directory: /tv/web
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      web-minor-patch:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: npm
+    directory: /tv/tools/webos-cli
+    schedule:
+      interval: weekly
+    groups:
+      webos-cli:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /tv/docker
+    schedule:
+      interval: weekly
+    groups:
+      docker:
+        patterns: ["*"]

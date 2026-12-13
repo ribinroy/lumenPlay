@@ -1,0 +1,8 @@
+{
+  "name": "lumenplay-webos-cli",
+  "private": true,
+  "description": "LG's webOS packager (ares-package), pinned with a lockfile for the release workflow. Not part of the app: install with `npm ci --ignore-scripts --prefix tv/tools/webos-cli`.",
+  "dependencies": {
+    "@webos-tools/cli": "3.2.6"
+  }
+}

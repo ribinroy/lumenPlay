@@ -16,7 +16,8 @@ git push origin v0.3.0
 
 CI ([`.github/workflows/release.yml`](.github/workflows/release.yml)) derives the version
 from the tag (`vMAJOR.MINOR.PATCH` → code `MAJOR·10000 + MINOR·100 + PATCH`; minor/patch
-≤ 99; malformed tags fail), runs the :core unit tests, builds the R8-minified release APK
+≤ 99; malformed tags fail), refuses a tag whose commit is not on `main`, runs the same
+unit tests + lint as CI (`:core` + `:app` unit tests, `:app:lintDebug`), builds the R8-minified release APK
 signed with the release key and publishes `lumenplay-<version>.apk` as this repo's GitHub
 Release (with the workflow's own `GITHUB_TOKEN`; only that job can write). The same APK is
 also attached as a fixed-name `lumenplay.apk`, so
@@ -25,9 +26,12 @@ the newest build (the README's install link and the Downloader short code point 
 in-app updater prefers the versioned asset; both are identical.
 The keystore is decoded only for the Gradle step and deleted as soon as it exits.
 When the tagged commit contains the TV web app (`tv/web`), a separate job (`webos-ipk`, on a
-fresh runner that never sees the keystore) then runs its tests, builds the LG webOS package
-and attaches `lumenplay-<version>-lg-webos.ipk` to that release
+fresh runner that never sees the keystore, with a read-only token) then runs its tests and
+builds the LG webOS package with LG's CLI (pinned by `tv/tools/webos-cli/package-lock.json`);
+a small job that runs no npm code (`webos-ipk-attach`, the only other one with write access)
+attaches `lumenplay-<version>-lg-webos.ipk` to that release
 (install with Developer Mode: `ares-install -d <tv> lumenplay-<version>-lg-webos.ipk`).
+The Docker image (`web-image`) is pushed only after the release job succeeded.
 Every push to `main` that changes the Android app also keeps CI's debug APK as the
 `lumenplay-debug-apk` artifact of that CI run (a test copy, no secrets, kept 90 days).
 
