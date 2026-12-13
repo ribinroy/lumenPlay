@@ -19,7 +19,7 @@ import coil.request.ImageRequest as CoilRequest
 
 /**
  * Turns server-relative artwork into Coil requests through :core's [ArtworkUrls]: the URL
- * carries no credentials, the token rides in a header (X-Plex-Token / X-Emby-Token), and
+ * carries no credentials, the token rides in a header (X-Plex-Token / Jellyfin `Authorization` + X-Emby-Token), and
  * the URL is pinned to the server's own host.
  */
 class ArtworkResolver(private val sessions: Map<String, ServerSession>) {

@@ -350,7 +350,7 @@ class JellyfinPlaybackApi(
         session.baseUrl.apiUrl(path, extra)
 
     private suspend fun get(url: HttpUrl, session: JellyfinSession): String =
-        http.fetch(Request.Builder().url(url).get().jellyfinHeaders(identity, session.token).build()) { it }
+        http.fetch(Request.Builder().url(url).get().jellyfinHeaders(identity, session.token, session.server.kind).build()) { it }
 
     private companion object {
         const val TAG = "JellyfinPlayback"
@@ -378,7 +378,7 @@ class JellyfinReporter(
         val req = Request.Builder()
             .url(session.baseUrl.apiUrl(path))
             .post(body)
-            .jellyfinHeaders(identity, session.token)
+            .jellyfinHeaders(identity, session.token, session.server.kind)
             .build()
         http.fetch(req) { }
     }.onFailure { CoreLog.w("JellyfinReporter", "POST $path failed", it) }

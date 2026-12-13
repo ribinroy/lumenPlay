@@ -6,6 +6,7 @@ import com.ribin.lumenplay.core.model.Library
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.Page
 import com.ribin.lumenplay.core.model.Server
+import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.core.net.Http
 import com.ribin.lumenplay.core.net.apiUrl
@@ -26,8 +27,9 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * Jellyfin browse client (GETs, plus the one write: [setPlayed]). The token travels in the
- * `X-Emby-Authorization` header (plus `X-Emby-Token` for older servers) — never in the URL.
+ * Jellyfin browse client (GETs, plus the one write: [setPlayed]). The token travels in headers
+ * ([com.ribin.lumenplay.core.jellyfinAuthHeaders]: `Authorization` for Jellyfin, the
+ * `X-Emby-*` ones for Emby / legacy servers) — never in the URL.
  */
 class JellyfinClient(
     private val identity: ClientIdentity,
@@ -50,11 +52,11 @@ class JellyfinClient(
 
     /** GET /Users/Me → the signed-in user (name + avatar). */
     suspend fun me(session: JellyfinSession): Result<SignedInUser> =
-        get(url(session, "Users/Me"), session.token) { JellyfinParser.user(it) ?: error("Users/Me: no Name") }
+        get(url(session, "Users/Me"), session) { JellyfinParser.user(it) ?: error("Users/Me: no Name") }
 
     /** GET /Users/{uid}/Views → libraries. */
     suspend fun libraries(session: JellyfinSession): Result<List<Library>> =
-        get(url(session, "Users/${session.userId}/Views"), session.token) { JellyfinParser.views(it, session.server) }
+        get(url(session, "Users/${session.userId}/Views"), session) { JellyfinParser.views(it, session.server) }
 
     /** Movies + series in a library, paged, with provider ids + overview. */
     suspend fun libraryItems(
@@ -83,7 +85,7 @@ class JellyfinClient(
             addQueryParameter("StartIndex", start.coerceAtLeast(0).toString())
             addQueryParameter("Limit", limit.coerceIn(1, 500).toString())
         },
-        session.token,
+        session,
     ) { JellyfinParser.items(it, session.server, start) }
 
     /** GET /Genres → genre names used in a library (movies + series). */
@@ -94,7 +96,7 @@ class JellyfinClient(
             addQueryParameter("IncludeItemTypes", "Movie,Series")
             addQueryParameter("SortBy", "SortName")
         },
-        session.token,
+        session,
     ) { JellyfinParser.genres(it) }
 
     /** Movies / series / episodes whose name matches [term] (GET /Users/{uid}/Items?searchTerm=…). */
@@ -106,7 +108,7 @@ class JellyfinClient(
             addQueryParameter("Fields", FIELDS)
             addQueryParameter("Limit", limit.coerceIn(1, 100).toString())
         },
-        session.token,
+        session,
     ) { JellyfinParser.items(it, session.server).items }
 
     /** People whose name matches [term] (GET /Persons?searchTerm=…). */
@@ -116,7 +118,7 @@ class JellyfinClient(
             addQueryParameter("userId", session.userId)
             addQueryParameter("limit", limit.coerceIn(1, 100).toString())
         },
-        session.token,
+        session,
     ) { JellyfinParser.persons(it, session.server) }
 
     /** Movies + series featuring a person, newest first. */
@@ -130,13 +132,13 @@ class JellyfinClient(
             addQueryParameter("SortOrder", "Descending")
             addQueryParameter("Limit", limit.coerceIn(1, 200).toString())
         },
-        session.token,
+        session,
     ) { JellyfinParser.items(it, session.server).items }
 
     /** GET /Users/{uid}/Items/{personId} → the person page header (bio, dates, birthplace, photo). */
     suspend fun person(session: JellyfinSession, personId: String): Result<PersonDetails?> = get(
         url(session, "Users/${session.userId}/Items/$personId") { addQueryParameter("Fields", PERSON_FIELDS) },
-        session.token,
+        session,
     ) { JellyfinParser.personDetails(it, session.server) }
 
     /** GET /Users/{uid}/Items/Resume → Continue Watching. */
@@ -146,7 +148,7 @@ class JellyfinClient(
             addQueryParameter("MediaTypes", "Video")
             addQueryParameter("Fields", FIELDS)
         },
-        session.token,
+        session,
     ) { JellyfinParser.items(it, session.server).items }
 
     /** GET /Shows/NextUp → the next unwatched episode of each show the user is watching. */
@@ -169,7 +171,7 @@ class JellyfinClient(
             addQueryParameter("EnableRewatching", rewatching.toString())
             addQueryParameter("DisableFirstEpisode", "false")
         },
-        session.token,
+        session,
     ) { JellyfinParser.items(it, session.server).items }
 
     /** GET /Users/{uid}/Items/Latest → newest additions (episodes grouped into their show). */
@@ -181,7 +183,7 @@ class JellyfinClient(
             addQueryParameter("GroupItems", "true")
             if (parentId != null) addQueryParameter("ParentId", parentId)
         },
-        session.token,
+        session,
     ) { JellyfinParser.itemArray(it, session.server) }
 
     /** Seasons of a series (parent = series) or episodes of a season (parent = season). */
@@ -191,7 +193,7 @@ class JellyfinClient(
             addQueryParameter("Fields", FIELDS)
             addQueryParameter("SortBy", "SortName")
         },
-        session.token,
+        session,
     ) { JellyfinParser.items(it, session.server).items }
 
     /** Movies / series carrying any of the given provider ids (cross-server version lookup). */
@@ -206,7 +208,7 @@ class JellyfinClient(
                 addQueryParameter("Fields", DETAIL_FIELDS)
                 addQueryParameter("Limit", "5")
             },
-            session.token,
+            session,
         ) { JellyfinParser.items(it, session.server).items }
     }
 
@@ -221,7 +223,7 @@ class JellyfinClient(
             addQueryParameter("SortOrder", "Ascending")
             addQueryParameter("Limit", limit.coerceIn(1, 200).toString())
         },
-        session.token,
+        session,
     ) { JellyfinParser.items(it, session.server).items }
 
     /** The movies + shows in a box set, oldest release first (the order collections are told in). */
@@ -235,7 +237,7 @@ class JellyfinClient(
             addQueryParameter("SortOrder", "Ascending")
             addQueryParameter("Limit", limit.coerceIn(1, 500).toString())
         },
-        session.token,
+        session,
     ) { JellyfinParser.items(it, session.server).items }
 
     /** The user's favorite movies + shows (`IsFavorite` = `UserData.IsFavorite`), newest added first. */
@@ -249,7 +251,7 @@ class JellyfinClient(
             addQueryParameter("SortOrder", "Descending")
             addQueryParameter("Limit", limit.coerceIn(1, 200).toString())
         },
-        session.token,
+        session,
     ) { JellyfinParser.items(it, session.server).items }
 
     /**
@@ -262,7 +264,7 @@ class JellyfinClient(
             addQueryParameter("Limit", limit.coerceIn(1, 100).toString())
             addQueryParameter("Fields", FIELDS)
         },
-        session.token,
+        session,
     ) { JellyfinParser.items(it, session.server).items }
 
     /**
@@ -280,20 +282,20 @@ class JellyfinClient(
                 addQueryParameter("Fields", FIELDS)
                 addQueryParameter("Limit", limit.coerceIn(1, 500).toString())
             },
-            session.token,
+            session,
         ) { JellyfinParser.items(it, session.server).items }
     }
 
     /** GET /Users/{uid}/Items/{id}/LocalTrailers → playable trailers. */
     suspend fun localTrailers(session: JellyfinSession, itemId: String): Result<List<MediaItem>> = get(
         url(session, "Users/${session.userId}/Items/$itemId/LocalTrailers"),
-        session.token,
+        session,
     ) { JellyfinParser.itemArray(it, session.server) }
 
     /** GET /Users/{uid}/Items/{id} → item details (with versions, people, trailers). */
     suspend fun item(session: JellyfinSession, itemId: String): Result<MediaItem> = get(
         url(session, "Users/${session.userId}/Items/$itemId") { addQueryParameter("Fields", DETAIL_FIELDS) },
-        session.token,
+        session,
     ) { JellyfinParser.itemDetails(it, session.server) ?: error("item: not found") }
 
     /**
@@ -306,7 +308,7 @@ class JellyfinClient(
         return runSuspendCatching {
             val req = Request.Builder().url(url)
                 .method(method, if (played) ByteArray(0).toRequestBody(null) else null)
-                .jellyfinHeaders(identity, session.token)
+                .jellyfinHeaders(identity, session.token, session.server.kind)
                 .build()
             http.fetch(req) { }
         }.onFailure { CoreLog.w(TAG, "$method ${url.encodedPath} failed", it) }
@@ -322,7 +324,7 @@ class JellyfinClient(
         return runSuspendCatching {
             val req = Request.Builder().url(url)
                 .method(method, if (favorite) ByteArray(0).toRequestBody(null) else null)
-                .jellyfinHeaders(identity, session.token)
+                .jellyfinHeaders(identity, session.token, session.server.kind)
                 .build()
             http.fetch(req) { }
         }.onFailure { CoreLog.w(TAG, "$method favorite failed", it) }
@@ -331,8 +333,10 @@ class JellyfinClient(
     private fun url(session: JellyfinSession, path: String, extra: HttpUrl.Builder.() -> Unit = {}): HttpUrl =
         session.baseUrl.apiUrl(path, extra)
 
-    private suspend fun <T> get(url: HttpUrl, token: String?, parse: (String) -> T): Result<T> = runSuspendCatching {
-        http.fetch(Request.Builder().url(url).get().jellyfinHeaders(identity, token).build(), parse = parse)
+    /** GET [url] as [session] (null: anonymous, e.g. public info before sign-in). */
+    private suspend fun <T> get(url: HttpUrl, session: JellyfinSession?, parse: (String) -> T): Result<T> = runSuspendCatching {
+        val kind = session?.server?.kind ?: ServerKind.JELLYFIN
+        http.fetch(Request.Builder().url(url).get().jellyfinHeaders(identity, session?.token, kind).build(), parse = parse)
     }.onFailure { CoreLog.w(TAG, "GET ${url.encodedPath} failed", it) }
 
     private companion object {

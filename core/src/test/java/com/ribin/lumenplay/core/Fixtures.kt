@@ -11,6 +11,7 @@ object Fixtures {
 
     val PLEX = Server(ServerKind.PLEX, "machine-abc", "Home Server")
     val JELLYFIN = Server(ServerKind.JELLYFIN, "server-xyz", "Den")
+    val EMBY = Server(ServerKind.EMBY, "emby-123", "Attic")
     const val TOKEN = "SECRET-TEST-TOKEN"
 
     fun plexSession(base: String = "http://192.168.1.20:32400") = PlexSession(PLEX, base, TOKEN)

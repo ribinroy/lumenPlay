@@ -4,6 +4,7 @@ import com.ribin.lumenplay.core.ClientIdentity
 import com.ribin.lumenplay.core.net.Http
 import com.ribin.lumenplay.core.net.apiUrl
 import com.ribin.lumenplay.core.jellyfinHeaders
+import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.net.exchange
 import com.ribin.lumenplay.core.net.fetch
 import com.ribin.lumenplay.core.net.runSuspendCatching
@@ -49,7 +50,7 @@ class JellyfinAuth(
     /** A server that answered LAN discovery. */
     data class DiscoveredServer(val url: String, val name: String, val id: String?)
 
-    private fun request(url: String): Request.Builder = Request.Builder().url(url).jellyfinHeaders(identity, token = null)
+    private fun request(url: String): Request.Builder = Request.Builder().url(url).jellyfinHeaders(identity, token = null, ServerKind.JELLYFIN)
 
     /** GET /QuickConnect/Enabled → whether the server allows Quick Connect. */
     suspend fun quickConnectEnabled(baseUrl: String): Boolean = runSuspendCatching {

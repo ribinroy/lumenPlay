@@ -4,6 +4,7 @@ import com.ribin.lumenplay.core.model.Artwork
 import com.ribin.lumenplay.core.model.ImageRequest
 import com.ribin.lumenplay.core.model.JellyfinSession
 import com.ribin.lumenplay.core.model.PlexSession
+import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.model.ServerSession
 import com.ribin.lumenplay.core.net.trimUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -11,7 +12,7 @@ import okhttp3.HttpUrl
 
 /**
  * Turns a server-relative [Artwork] into a fetchable [ImageRequest]. The token goes into a
- * HEADER (X-Plex-Token / X-Emby-Token) — never into the URL — and the resolved URL must stay
+ * HEADER (X-Plex-Token; Jellyfin `Authorization` + X-Emby-Token) — never into the URL — and the resolved URL must stay
  * on the session's own host, so a hostile metadata value can't redirect the token elsewhere.
  */
 object ArtworkUrls {
@@ -63,7 +64,16 @@ object ArtworkUrls {
             .setQueryParameter("quality", "90")
             .apply { art.tag?.let { setQueryParameter("tag", it) } }
             .build()
-        return ImageRequest(url.toString(), mapOf("X-Emby-Token" to session.token))
+        return ImageRequest(url.toString(), jellyfinImageHeaders(session))
+    }
+
+    /**
+     * Jellyfin: `Authorization: MediaBrowser Token="…"` (the only header Jellyfin reads with
+     * legacy authorization off) plus `X-Emby-Token`; Emby: `X-Emby-Token` only.
+     */
+    private fun jellyfinImageHeaders(session: JellyfinSession): Map<String, String> = buildMap {
+        if (session.server.kind == ServerKind.JELLYFIN) put("Authorization", "MediaBrowser Token=\"${session.token.replace("\"", "")}\"")
+        put("X-Emby-Token", session.token)
     }
 
     private fun stripTokens(url: HttpUrl): HttpUrl {
