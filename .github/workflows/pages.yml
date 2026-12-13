@@ -8,7 +8,8 @@ name: Pages
 #
 # One-time setup by the repo owner: Settings -> Pages -> Source: "GitHub Actions".
 #
-# Every action is pinned to a full commit SHA (tag in the trailing comment).
+# Every action is pinned to a full commit SHA, its exact version in the trailing comment; one
+# action = one version across all workflows (ci.yml, pages.yml, release.yml).
 
 on:
   push:

@@ -158,6 +158,10 @@ html.m-phone .qr { display: none; }
 
 /* ── sheets of Settings: info lines stacked, the language rank ── */
 html.m .glass-row.info-row { flex-direction: column; align-items: flex-start; min-height: 0; padding: 10px 14px; }
+html.m .glass-row.licence-row { min-height: 0; padding: 10px 14px; }
+html.m .licence-text .slab { padding-top: 20px; }
+html.m .licence-para { padding: 6px 8px; font-size: 13px; line-height: 19px; }
+html.m .licence-para.focused { background: none; box-shadow: none; color: var(--muted); }
 html.m .info-k { width: auto; font-size: 12px; }
 html.m .info-v { margin-top: 2px; font-size: 14px; line-height: 20px; word-break: break-word; }
 html.m .sheet-rank { font-size: 12px; }

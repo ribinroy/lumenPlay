@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BUILT_IN, DEFAULT_ROWS, genreKey, libraryKey, OPTIONAL } from "../src/homeRows";
 import { CATALOG, get, P, type Item, type Pref } from "../src/prefs";
-import { SECTIONS } from "../src/screens/settings";
+import { ABOUT_LICENCES_TITLE, ABOUT_ROWS, SECTIONS } from "../src/screens/settings";
 import type { Settings } from "../src/store";
 
 interface SpecValue { id: string | number; label: string }
@@ -132,6 +132,15 @@ describe("settings parity with Android (spec/settings.json)", () => {
       if (s.id in SECTION_SUBTITLE_DIFFS) continue;
       expect(SECTIONS.filter((x) => x[0] === s.id)[0][2], `${s.id} subtitle`).toBe(s.subtitle);
     }
+  });
+
+  it("About: the same info rows in the same order, Open-source licences included", () => {
+    // Android's aboutRows() (SettingsSections.kt): Triple("<id>", "<title>", …), shared by TV + phone
+    const src = readFileSync(join(process.cwd(), "..", "..", "app", "src", "main", "java", "com", "ribin", "lumenplay", "ui", "settings", "SettingsSections.kt"), "utf8");
+    const fn = src.slice(src.indexOf("fun aboutRows()"), src.indexOf(")\n)", src.indexOf("fun aboutRows()")));
+    const android = Array.from(fn.matchAll(/Triple\("([a-z]+)", "([^"]*)"/g)).map((m) => [m[1], m[2]]);
+    expect(android.map((r) => r[0])).toEqual([...ABOUT_ROWS]);
+    expect(android.filter((r) => r[0] === "licences")[0][1]).toBe(ABOUT_LICENCES_TITLE);
   });
 
   it("Home rows: same keys, defaults and order", () => {

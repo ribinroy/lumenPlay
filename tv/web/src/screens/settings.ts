@@ -27,6 +27,7 @@ import {
 import { checkServer, type Health } from "../serverHealth";
 import { favoritesOn, withFavorites, type ServerConfig, type Settings } from "../store";
 import { switchSummary } from "../favorites";
+import { LICENCE_TITLES, licenceText, paragraphs, shippedComponents, summary, textsFor } from "../licences";
 import { favoritesChanged } from "../favoritesStore";
 import { checkForUpdate, describe, type UpdateState } from "../update";
 import { headerLogo } from "../ui/chrome";
@@ -481,6 +482,29 @@ export function settingsScreen(app: App, initial?: string): Screen {
     });
   }
 
+  /**
+   * Settings → About → Open-source licences (Android's LicencesSheet): the components of this
+   * build, then each licence's full text. Paragraphs are focusable rows without glass (Down reads
+   * on; the sheet scrolls with focus), lit only while focused.
+   */
+  function openLicences(row: string): void {
+    const comps = shippedComponents(BROWSER_BUILD);
+    sheet = sideSheet(el, { title: ABOUT_LICENCES_TITLE, subtitle: "LumenPlay is built on these projects. Their licences follow the list.", width: 1120, onClose: back(row) }, (body) => {
+      const list = h("div", { class: "sheet-list info-list licence-list" });
+      comps.forEach((c, i) => list.appendChild(h("div", { class: "glass-row licence-row", "data-row": `lic${i}` }, rowText(c.name, summary(c)))));
+      body.appendChild(list);
+      let n = 0;
+      for (const id of textsFor(comps)) {
+        const block = h("div", { class: "licence-text" }, h("div", { class: "slab", text: LICENCE_TITLES[id].toUpperCase() }));
+        body.appendChild(block);
+        void licenceText(id).then((t) => {
+          for (const p of paragraphs(t)) block.appendChild(h("p", { class: "licence-para", "data-row": `para${n++}`, text: p }));
+        });
+      }
+      return { onOk() { /* read-only */ } };
+    });
+  }
+
   // ── Servers ─────────────────────────────────────────────────────────────────────────────
   function serversPane(body: HTMLElement): void {
     // every signed-in server is checked when the pane opens (the tabs show their status dots)
@@ -763,18 +787,19 @@ export function settingsScreen(app: App, initial?: string): Screen {
     body.appendChild(up);
     const ua = navigator.userAgent;
     const chrome = /Chrome\/(\d+)/.exec(ua);
-    const lines: Array<[string, string, string]> = [
-      ["version", `LumenPlay ${VERSION}`, `${tvName()} app · one home for Plex, Jellyfin and Emby`],
-      ["device", "This device", `${tvName()}${chrome ? ` · Chrome ${chrome[1]}` : ""}`],
-      ["licences", "Open-source licences", "Manrope, TypeScript, Vite"],
-      ["trademarks", "Trademarks", "Plex, Jellyfin and Emby are trademarks of their owners. LumenPlay is not affiliated with any of them."],
-      ["privacy", "Privacy", "Sign-in tokens stay in this TV app and are only ever sent to your own servers and plex.tv."],
-      ["diagnostics", "Diagnostics", "This TV, its video formats and your servers"],
-    ];
-    for (const [id, title, sub] of lines) {
+    const text: Record<AboutRow, [string, string]> = {
+      version: [ `LumenPlay ${VERSION}`, `${tvName()} app · one home for Plex, Jellyfin and Emby`],
+      device: ["This device", `${tvName()}${chrome ? ` · Chrome ${chrome[1]}` : ""}`],
+      licences: [ABOUT_LICENCES_TITLE, shippedComponents(BROWSER_BUILD).map((c) => c.name).join(", ")],
+      trademarks: ["Trademarks", "Plex, Jellyfin and Emby are trademarks of their owners. LumenPlay is not affiliated with any of them."],
+      privacy: ["Privacy", "Sign-in tokens stay in this TV app and are only ever sent to your own servers and plex.tv."],
+      diagnostics: ["Diagnostics", "This TV, its video formats and your servers"],
+    };
+    for (const id of ABOUT_ROWS) {
+      const [title, sub] = text[id];
       const r = glass(`about:${id}`);
       r.appendChild(rowText(title, sub));
-      if (id === "licences") { r.appendChild(valuePill("View")); handlers.set(r, () => openInfo("Open-source licences", "LumenPlay is built on these projects.", LICENCES, `about:${id}`)); }
+      if (id === "licences") { r.appendChild(valuePill("View")); handlers.set(r, () => openLicences(`about:${id}`)); }
       if (id === "diagnostics") { r.appendChild(valuePill("Open")); handlers.set(r, () => openDiagnostics(`about:${id}`)); }
       body.appendChild(r);
     }
@@ -982,11 +1007,10 @@ export function settingsScreen(app: App, initial?: string): Screen {
 
 function tvName(): string { return platform === "webos" ? "LG webOS" : platform === "tizen" ? "Samsung Tizen" : "Browser"; }
 
-const LICENCES: Array<[string, string]> = [
-  ["Manrope", "SIL Open Font License 1.1 — Mikhail Sharanda"],
-  ["TypeScript", "Apache License 2.0 — Microsoft (build tool)"],
-  ["Vite", "MIT License — VoidZero Inc. and Vite contributors (build tool)"],
-];
+/** Settings → About's rows after "Check for updates", in Android's order (aboutRows(), SettingsSections.kt). */
+export const ABOUT_ROWS = ["version", "device", "licences", "trademarks", "privacy", "diagnostics"] as const;
+type AboutRow = typeof ABOUT_ROWS[number];
+export const ABOUT_LICENCES_TITLE = "Open-source licences";
 
 function demoServers(): ServerConfig[] {
   return [

@@ -20,6 +20,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -39,7 +40,7 @@ import com.ribin.lumenplay.R
 import com.ribin.lumenplay.core.prefs.SettingItem
 import com.ribin.lumenplay.core.prefs.SettingsCatalog
 import com.ribin.lumenplay.ui.components.Txt
-import com.ribin.lumenplay.ui.settings.LICENCES
+import com.ribin.lumenplay.ui.settings.Licences
 import com.ribin.lumenplay.ui.settings.SITE_URL
 import com.ribin.lumenplay.ui.settings.SheetField
 import com.ribin.lumenplay.ui.settings.SheetRequest
@@ -117,7 +118,7 @@ internal fun PhoneAbout(openSheet: (SheetRequest) -> Unit) {
         PhoneUpdateRow()
         rows.forEach { (id, title, sub) ->
             val onClick: (() -> Unit)? = when (id) {
-                "licences" -> ({ openSheet(SheetRequest.Info("Open-source licences", "LumenPlay is built on these projects.", LICENCES)) })
+                "licences" -> ({ openSheet(SheetRequest.Licences) })
                 "diagnostics" -> ({
                     scope.launch {
                         openSheet(crashReportsSheet(ctx, scope) { next -> openSheet(next); scope.launch { crashes = crashReportsSummary(ctx) } })
@@ -256,6 +257,7 @@ internal fun PhoneRequestSheet(req: SheetRequest?, onClose: () -> Unit) {
         is SheetRequest.Info -> r.title
         is SheetRequest.Fields -> r.title
         is SheetRequest.Address -> r.title
+        SheetRequest.Licences -> "Open-source licences"
         // the weather row is TV-only (PhoneSettingsRules.HIDDEN_ITEMS): never asked for here
         SheetRequest.WeatherLocation, null -> ""
     }
@@ -284,9 +286,31 @@ internal fun PhoneRequestSheet(req: SheetRequest?, onClose: () -> Unit) {
                 SheetRequest.Fields(r.title, r.hint, listOf(SheetField("Address", "http://192.168.1.10:8096")), "Connect") { v -> r.onSubmit(v[0]) },
                 onClose,
             )
+            SheetRequest.Licences -> PhoneLicences(onClose)
             SheetRequest.WeatherLocation, null -> Unit
         }
     }
+}
+
+/** The TV's licences sheet as a phone page: the components in one glass card, then the texts. */
+@Composable
+private fun PhoneLicences(onClose: () -> Unit) {
+    val context = LocalContext.current
+    val texts by produceState(emptyList<Pair<Licences.Text, List<String>>>()) { value = Licences.load(context) }
+    Txt("LumenPlay is built on these projects. Their licences follow the list.", PT.Body, Modifier.padding(bottom = 6.dp), maxLines = 4)
+    Column(Modifier.padding(top = 6.dp).fillMaxWidth().glass(12.dp, base = LumenColors.Glass).padding(horizontal = 14.dp, vertical = 8.dp)) {
+        Licences.COMPONENTS.forEach { c ->
+            Column(Modifier.padding(vertical = 6.dp)) {
+                Txt(c.name, PT.Small.copy(color = LumenColors.Text), maxLines = 2)
+                Txt(Licences.summary(c), PT.Small.copy(color = LumenColors.Muted), Modifier.padding(top = 2.dp), maxLines = 4)
+            }
+        }
+    }
+    texts.forEach { (t, paras) ->
+        Txt(t.title.uppercase(), PT.Label, Modifier.padding(start = 6.dp, top = 18.dp, bottom = 6.dp))
+        paras.forEach { Txt(it, PT.Small.copy(color = LumenColors.Text2), Modifier.padding(horizontal = 6.dp, vertical = 4.dp), maxLines = Int.MAX_VALUE) }
+    }
+    PillBtn("Close", Modifier.padding(top = 16.dp).fillMaxWidth(), onClick = onClose)
 }
 
 @Composable
