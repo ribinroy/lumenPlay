@@ -2,10 +2,13 @@ package com.ribin.lumenplay
 
 import android.app.Application
 import android.util.Log
-import coil.ImageLoader
-import coil.ImageLoaderFactory
-import coil.disk.DiskCache
-import coil.memory.MemoryCache
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.disk.DiskCache
+import coil3.memory.MemoryCache
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import okio.Path.Companion.toOkioPath
 import com.ribin.lumenplay.data.AppGraph
 import com.ribin.lumenplay.data.CrashGuard
 import com.ribin.lumenplay.data.demo.DemoArt
@@ -23,7 +26,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
  * their own dispatcher (posters never hold up a Home row's call). Image requests
  * must carry server tokens as headers (see core ArtworkUrls → ImageRequest.headers).
  */
-class LumenPlayApp : Application(), ImageLoaderFactory {
+class LumenPlayApp : Application(), SingletonImageLoader.Factory {
     /** Process-wide singletons (stores, clients, repository, Home cache). */
     lateinit var graph: AppGraph
         private set
@@ -62,15 +65,17 @@ class LumenPlayApp : Application(), ImageLoaderFactory {
      * image tags), so a cold start reads posters from disk instead of re-transcoding them.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
-        .okHttpClient { Http.images }
-        .fetcherDispatcher(Dispatchers.IO.limitedParallelism(FETCH_PARALLELISM))
-        .decoderDispatcher(Dispatchers.IO.limitedParallelism(1))
-        .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.20).build() }
-        .diskCache { DiskCache.Builder().directory(cacheDir.resolve("image_cache")).maxSizeBytes(160L * 1024 * 1024).build() }
-        .respectCacheHeaders(false)
-        // debug demo mode: generated artwork for the fictional servers (release: compiled out)
-        .apply { if (BuildConfig.DEMO_MODE) components { add(DemoArt.Factory(this@LumenPlayApp)) } }
+    override fun newImageLoader(context: PlatformContext): ImageLoader = ImageLoader.Builder(this)
+        .fetcherCoroutineContext(Dispatchers.IO.limitedParallelism(FETCH_PARALLELISM))
+        .decoderCoroutineContext(Dispatchers.IO.limitedParallelism(1))
+        .memoryCache { MemoryCache.Builder().maxSizePercent(this, 0.20).build() }
+        .diskCache { DiskCache.Builder().directory(cacheDir.resolve("image_cache").toOkioPath()).maxSizeBytes(160L * 1024 * 1024).build() }
+        // Coil 3 ignores Cache-Control by default (Coil 2 needed respectCacheHeaders(false))
+        .components {
+            add(OkHttpNetworkFetcherFactory(callFactory = { Http.images }))
+            // debug demo mode: generated artwork for the fictional servers (release: compiled out)
+            if (BuildConfig.DEMO_MODE) add(DemoArt.Factory(this@LumenPlayApp))
+        }
         .build()
 
     private companion object {

@@ -1,6 +1,10 @@
 package com.ribin.lumenplay.ui.components
 
 import kotlin.math.roundToInt
+import coil3.request.crossfade
+import coil3.request.allowHardware
+import coil3.network.httpHeaders
+import coil3.network.NetworkHeaders
 import com.ribin.lumenplay.core.library.TitleLogo
 import android.content.Context
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -13,9 +17,9 @@ import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerSession
-import coil.request.CachePolicy
-import coil.size.Scale
-import coil.request.ImageRequest as CoilRequest
+import coil3.request.CachePolicy
+import coil3.size.Scale
+import coil3.request.ImageRequest as CoilRequest
 
 /**
  * Turns server-relative artwork into Coil requests through :core's [ArtworkUrls]: the URL
@@ -37,7 +41,7 @@ class ArtworkResolver(private val sessions: Map<String, ServerSession>) {
         val req = ArtworkUrls.request(s, art, widthPx, heightPx) ?: return null
         return CoilRequest.Builder(ctx)
             .data(req.url)
-            .apply { req.headers.forEach { (k, v) -> addHeader(k, v) } }
+            .httpHeaders(headers(req.headers))
             .size(widthPx, heightPx)
             // hardware bitmaps: uploaded to the GPU on the decoder thread, not on the
             // RenderThread at first draw (Palette copies the focused card's art down itself)
@@ -66,7 +70,7 @@ class ArtworkResolver(private val sessions: Map<String, ServerSession>) {
         }
         return CoilRequest.Builder(ctx)
             .data(req.url)
-            .apply { req.headers.forEach { (k, v) -> addHeader(k, v) } }
+            .httpHeaders(headers(req.headers))
             .size(widthPx, heightPx)
             .scale(Scale.FIT)
             .allowHardware(false)
@@ -80,6 +84,9 @@ class ArtworkResolver(private val sessions: Map<String, ServerSession>) {
         if (url == null || !url.startsWith("https://")) return null
         return CoilRequest.Builder(ctx).data(url).size(sizePx, sizePx).crossfade(false).build()
     }
+
+    private fun headers(h: Map<String, String>): NetworkHeaders =
+        NetworkHeaders.Builder().apply { h.forEach { (k, v) -> set(k, v) } }.build()
 
     companion object {
         fun keyOf(server: Server) = server.key

@@ -10,18 +10,19 @@ import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.Typeface
-import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import androidx.core.content.res.ResourcesCompat
-import coil.ImageLoader
-import coil.decode.DataSource
-import coil.fetch.DrawableResult
-import coil.fetch.FetchResult
-import coil.fetch.Fetcher
-import coil.request.Options
+import coil3.ImageLoader
+import coil3.Uri as CoilUri
+import coil3.asImage
+import coil3.toAndroidUri
+import coil3.decode.DataSource
+import coil3.fetch.ImageFetchResult
+import coil3.fetch.Fetcher
+import coil3.request.Options
 import com.ribin.lumenplay.R
 import kotlin.math.PI
 import kotlin.math.max
@@ -37,18 +38,20 @@ import kotlin.random.Random
 internal object DemoArt {
 
     /** Coil fetcher for `http://media.local…/demo/<kind>/<slug>` (demo mode only). */
-    class Factory(private val context: Context) : Fetcher.Factory<Uri> {
-        override fun create(data: Uri, options: Options, imageLoader: ImageLoader): Fetcher? {
-            if (!DemoMode.active || data.host != DemoCatalog.HOST) return null
+    class Factory(private val context: Context) : Fetcher.Factory<CoilUri> {
+        override fun create(data: CoilUri, options: Options, imageLoader: ImageLoader): Fetcher? {
+            // Coil 3 hands over its own Uri type
+            val u: Uri = data.toAndroidUri()
+            if (!DemoMode.active || u.host != DemoCatalog.HOST) return null
             // Plex: the art path rides in the transcoder's `url` parameter; Jellyfin: the path itself
-            val path = data.getQueryParameter("url") ?: data.path ?: return null
+            val path = u.getQueryParameter("url") ?: u.path ?: return null
             val parts = path.substringAfter("/demo/", "").split('/')
             if (parts.size < 2) return null
-            val w = (data.getQueryParameter("width") ?: data.getQueryParameter("maxWidth"))?.toIntOrNull() ?: 600
-            val h = (data.getQueryParameter("height") ?: data.getQueryParameter("maxHeight"))?.toIntOrNull() ?: 900
+            val w = (u.getQueryParameter("width") ?: u.getQueryParameter("maxWidth"))?.toIntOrNull() ?: 600
+            val h = (u.getQueryParameter("height") ?: u.getQueryParameter("maxHeight"))?.toIntOrNull() ?: 900
             return Fetcher {
                 val bmp = render(context, parts[0], parts[1], w, h)
-                DrawableResult(BitmapDrawable(context.resources, bmp), isSampled = false, dataSource = DataSource.MEMORY) as FetchResult
+                ImageFetchResult(bmp.asImage(), isSampled = false, dataSource = DataSource.MEMORY)
             }
         }
     }

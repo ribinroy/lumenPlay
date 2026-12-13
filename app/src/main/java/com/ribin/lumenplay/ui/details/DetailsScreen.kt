@@ -76,9 +76,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.Coil
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
+import coil3.SingletonImageLoader
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.library.HomeRowsBuilder
 import com.ribin.lumenplay.core.library.CardStyle
@@ -561,7 +561,7 @@ private fun Backdrop(item: MediaItem?, crossfading: MutableState<Boolean>, modif
         val switched = sw.seq != seq[0]
         seq[0] = sw.seq
         if (!switched || shown == null || request == null) { shown = request; return@LaunchedEffect }
-        runSuspendCatching { Coil.imageLoader(ctx).execute(request) } // into the memory cache
+        runSuspendCatching { SingletonImageLoader.get(ctx).execute(request) } // into the memory cache
         previous = shown
         shown = request
         crossfading.value = true

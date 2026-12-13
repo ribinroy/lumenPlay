@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.ui.components
 
 import androidx.compose.animation.core.Animatable
+import coil3.toBitmap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
@@ -29,9 +30,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.drawable.toBitmap
-import coil.imageLoader
-import coil.request.SuccessResult
+import coil3.imageLoader
+import coil3.request.SuccessResult
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.model.Artwork
 import com.ribin.lumenplay.core.model.MediaItem
@@ -178,7 +178,7 @@ fun TitleBackdrop(title: () -> MergedTitle?, modifier: Modifier = Modifier, trav
                 try {
                     stale = fades.launch { delay(BACKDROP_STALE_MS); fadeOutAll(move) }
                     val res = ctx.imageLoader.execute(req) as? SuccessResult
-                    val img = res?.let { runCatching { it.drawable.toBitmap().asImageBitmap() }.getOrNull() }
+                    val img = res?.let { runCatching { it.image.toBitmap().asImageBitmap() }.getOrNull() }
                     stale.cancel()
                     val from = if (light) 0 to 0 else backdropSlide(move, entering = true)
                     if (img == null) fadeOutAll(move) else show(Layer(req.data.toString(), img, from), move)

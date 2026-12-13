@@ -31,7 +31,7 @@
 -keepnames class okhttp3.internal.publicsuffix.PublicSuffixDatabase
 
 # --- Coil ---------------------------------------------------------------------
--dontwarn coil.**
+-dontwarn coil3.**
 
 # --- Kotlin coroutines ---------------------------------------------------------
 # (consumer rules ship with kotlinx-coroutines-android; kept for safety)

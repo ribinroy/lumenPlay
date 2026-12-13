@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.ui.identify
 
 import androidx.compose.foundation.background
+import coil3.request.crossfade
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,8 +41,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest as CoilRequest
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest as CoilRequest
 import com.ribin.lumenplay.core.identify.MatchAction
 import com.ribin.lumenplay.core.identify.MatchCandidate
 import com.ribin.lumenplay.core.identify.MatchOutcome

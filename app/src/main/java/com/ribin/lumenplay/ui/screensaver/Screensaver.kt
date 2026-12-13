@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.ui.screensaver
 
 import android.text.format.DateFormat
+import coil3.toBitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
@@ -49,11 +50,10 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import coil.imageLoader
-import coil.request.SuccessResult
+import coil3.imageLoader
+import coil3.request.SuccessResult
 import com.ribin.lumenplay.BuildConfig
 import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.library.KenBurns
@@ -272,7 +272,7 @@ private suspend fun load(
     val logo = logoOf(index) // in parallel with the backdrop
     val req = resolver.coil(ctx, slide.item.server, slide.art, 1920, 1080) ?: return null.also { logo?.cancel() }
     val res = ctx.imageLoader.execute(req) as? SuccessResult ?: return null.also { logo?.cancel() }
-    return runCatching { Prepared(slide, res.drawable.toBitmap().asImageBitmap(), logo) }.getOrNull()
+    return runCatching { Prepared(slide, res.image.toBitmap().asImageBitmap(), logo) }.getOrNull()
 }
 
 /**

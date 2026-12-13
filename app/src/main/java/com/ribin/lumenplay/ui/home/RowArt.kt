@@ -2,8 +2,8 @@ package com.ribin.lumenplay.ui.home
 
 import android.content.Context
 import androidx.compose.ui.unit.Density
-import coil.imageLoader
-import coil.request.ImageRequest
+import coil3.imageLoader
+import coil3.request.ImageRequest
 import com.ribin.lumenplay.core.library.CardStyle
 import com.ribin.lumenplay.core.library.HomeRow
 import com.ribin.lumenplay.core.library.HomeRowKind
