@@ -58,8 +58,8 @@ import kotlinx.coroutines.launch
 /*
  * The parts of the TV Settings the phone pages were missing, on the TV's own logic: About
  * (Check for updates through the in-app Updater, device, licences, Diagnostics → crash log,
- * the maker credit), the catalogue's action rows (OpenSubtitles key / sign-in, Diagnostics,
- * resets with a second-tap confirm) and a touch host for the TV's SheetRequests.
+ * the maker credit), the catalogue's action rows (Diagnostics, resets with a second-tap
+ * confirm) and a touch host for the TV's SheetRequests.
  */
 
 /** A glass settings row (the phone's catalogue row): title + summary, then [trailing]. */
@@ -211,7 +211,6 @@ internal fun PhoneActionRow(item: SettingItem.Action, vm: SettingsViewModel, ope
     var note by remember { mutableStateOf<String?>(null) }
     var armed by remember { mutableStateOf(false) }
     LaunchedEffect(note, armed) { if (note != null || armed) { delay(3000); note = null; armed = false } }
-    val account by vm.subtitleAccount.collectAsState()
     val danger = item.destructive
     SettingsRow(
         item.title,
@@ -226,24 +225,6 @@ internal fun PhoneActionRow(item: SettingItem.Action, vm: SettingsViewModel, ope
                 SettingsCatalog.ACTION_CLEAR_HOME_CACHE -> { vm.clearHomeCache(); note = "Cleared" }
                 SettingsCatalog.ACTION_RESET_HOME_ROWS -> { vm.resetRows(); note = "Reset" }
                 SettingsCatalog.ACTION_RESET_SETTINGS -> { vm.resetSettings(); note = "Reset" }
-                SettingsCatalog.ACTION_OPENSUBTITLES_REMOVE -> { vm.removeSubtitleAccount(); note = "Removed" }
-                SettingsCatalog.ACTION_OPENSUBTITLES_KEY -> openSheet(SheetRequest.Fields(
-                    "OpenSubtitles API key",
-                    if (vm.hasBuiltInSubtitleKey) "LumenPlay has its own key — only enter yours to use it instead. Leave empty for the built-in one."
-                    else "Create a free API consumer at opensubtitles.com (Profile → API consumers) and enter its key. It's stored encrypted on this device.",
-                    listOf(SheetField("API key", if (vm.hasBuiltInSubtitleKey) "Built-in key" else "32 characters", account.apiKey)),
-                    "Save",
-                ) { v -> vm.saveSubtitleAccount(account.copy(apiKey = v[0].trim())) })
-                SettingsCatalog.ACTION_OPENSUBTITLES_LOGIN -> openSheet(SheetRequest.Fields(
-                    "OpenSubtitles sign-in",
-                    if (account.configured || vm.hasBuiltInSubtitleKey) "Your opensubtitles.com account. Leave both empty to search without signing in."
-                    else "Add the API key first — the sign-in is checked with it.",
-                    listOf(SheetField("Username", "username", account.username.orEmpty()), SheetField("Password", "password", account.password.orEmpty(), secret = true)),
-                    "Sign in",
-                ) { v ->
-                    if (!account.configured && !vm.hasBuiltInSubtitleKey) "Add the API key first."
-                    else vm.saveSubtitleAccount(account.copy(username = v[0].trim().ifEmpty { null }, password = v[1].ifEmpty { null }))
-                })
                 SettingsCatalog.ACTION_DIAGNOSTICS -> scope.launch {
                     openSheet(SheetRequest.Info("Diagnostics", "This device and your servers, as LumenPlay sees them.", diagnostics(ctx, vm)))
                 }
@@ -253,9 +234,6 @@ internal fun PhoneActionRow(item: SettingItem.Action, vm: SettingsViewModel, ope
         when {
             note != null -> StatusBadge(note!!, LumenColors.On)
             armed -> StatusBadge("Confirm", LumenColors.Danger)
-            item.id == SettingsCatalog.ACTION_OPENSUBTITLES_KEY ->
-                ValuePill(when { account.configured -> "Your key"; vm.hasBuiltInSubtitleKey -> "Built in"; else -> "Not set" })
-            item.id == SettingsCatalog.ACTION_OPENSUBTITLES_LOGIN -> ValuePill(account.username?.takeIf { account.signsIn } ?: "Not signed in")
             item.id == SettingsCatalog.ACTION_DIAGNOSTICS -> ValuePill("Open")
             else -> ValuePill("Run", chevron = false)
         }

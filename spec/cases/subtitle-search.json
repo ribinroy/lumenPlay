@@ -1,0 +1,75 @@
+{
+  "topic": "subtitle-search",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/subtitles/ServerSubtitles.kt (ServerSubtitlesParser, SubtitleSearchText, SubtitleSearch.via)",
+  "about": "Player → Subtitles → Search online… asks the server that owns the playing version (never a subtitle site directly). Jellyfin / Emby: GET /Items/{id}/RemoteSearch/Subtitles/{ISO 639-2}; Plex: GET /library/metadata/{ratingKey}/subtitles?language={ISO 639-1}&hearingImpaired=0&forced=0. A result is downloaded by the server (Jellyfin / Emby POST …/RemoteSearch/Subtitles/{Id}; Plex PUT …/subtitles?key={key}) and becomes an external stream of the title. `rank`: the answers of every searched language parsed (server = jellyfin | plex), duplicates by id dropped, then ordered: searched-language order, exact file match first, human before machine translation, most downloads, best Plex score; `expect` = the result ids in that order.",
+  "rank": [
+    {
+      "name": "jellyfin: hash match first, machine translation last",
+      "server": "jellyfin",
+      "languages": ["eng"],
+      "answers": [[
+        {"ThreeLetterISOLanguageName": "eng", "Id": "os-111", "ProviderName": "Open Subtitles", "Name": "Movie.WEB", "Format": "srt", "DownloadCount": 120},
+        {"ThreeLetterISOLanguageName": "eng", "Id": "os-222", "ProviderName": "Open Subtitles", "Name": "Movie.BluRay", "Format": "srt", "DownloadCount": 40, "IsHashMatch": true},
+        {"ThreeLetterISOLanguageName": "eng", "Id": "os-333", "ProviderName": "Open Subtitles", "Name": "Movie AI", "DownloadCount": 900, "MachineTranslated": true},
+        {"ThreeLetterISOLanguageName": "eng", "ProviderName": "no id: dropped"}
+      ]],
+      "expect": ["os-222", "os-111", "os-333"]
+    },
+    {
+      "name": "jellyfin: the preferred language's results first, duplicates once",
+      "server": "jellyfin",
+      "languages": ["ger", "eng"],
+      "answers": [
+        [{"ThreeLetterISOLanguageName": "ger", "Id": "g1", "Name": "G", "DownloadCount": 3}],
+        [{"ThreeLetterISOLanguageName": "eng", "Id": "e1", "Name": "E", "DownloadCount": 999}, {"ThreeLetterISOLanguageName": "ger", "Id": "g1", "Name": "G"}]
+      ],
+      "expect": ["g1", "e1"]
+    },
+    {
+      "name": "plex: perfect match first, then score; entries without a key dropped",
+      "server": "plex",
+      "languages": ["eng"],
+      "answers": [
+        {"MediaContainer": {"size": 3, "Stream": [
+          {"id": 901, "key": "/library/streams/901", "streamType": 3, "codec": "srt", "languageCode": "eng", "title": "Movie.WEB", "providerTitle": "OpenSubtitles", "score": 80},
+          {"id": 902, "key": "/library/streams/902", "streamType": 3, "codec": "srt", "languageCode": "eng", "title": "Movie.BluRay", "providerTitle": "OpenSubtitles", "score": 40, "perfectMatch": true},
+          {"id": 904, "key": "/library/streams/904", "streamType": 3, "codec": "srt", "languageCode": "eng", "title": "Movie.HDTV", "providerTitle": "OpenSubtitles", "score": 95},
+          {"id": 903, "streamType": 3, "codec": "srt", "languageCode": "eng"}
+        ]}}
+      ],
+      "expect": ["/library/streams/902", "/library/streams/904", "/library/streams/901"]
+    },
+    {
+      "name": "plex: nothing found",
+      "server": "plex",
+      "languages": ["eng"],
+      "answers": [{"MediaContainer": {"size": 0}}],
+      "expect": []
+    }
+  ],
+  "languagesAbout": "The language codes each server is asked for, from the preferred subtitle languages (each once, in order): Jellyfin / Emby ISO 639-2/B, Plex ISO 639-1 where known (unknown codes as given).",
+  "languages": [
+    {"name": "jellyfin", "server": "jellyfin", "input": ["en", "deu", "eng", "por"], "expect": ["eng", "ger", "por"]},
+    {"name": "plex", "server": "plex", "input": ["eng", "ger", "en", "por", "chi"], "expect": ["en", "de", "pt", "zh"]}
+  ],
+  "textAbout": "What the sheet says when a search can't help (`languages`: the searched languages' names). Jellyfin / Emby find nothing without a subtitle plugin, so they add the hint; Plex searches on its own.",
+  "text": [
+    {"name": "jellyfin nothing found", "what": "nothingFound", "kind": "jellyfin", "server": "Den", "languages": "English · German",
+      "expect": "Nothing found on Den in English · German. If no title ever finds any, install the OpenSubtitles plugin on the server."},
+    {"name": "emby nothing found", "what": "nothingFound", "kind": "emby", "server": "Emby", "languages": "English",
+      "expect": "Nothing found on Emby in English. If no title ever finds any, install the OpenSubtitles plugin on the server."},
+    {"name": "plex nothing found", "what": "nothingFound", "kind": "plex", "server": "Home", "languages": "English",
+      "expect": "Nothing found on Home in English."},
+    {"name": "jellyfin no permission", "what": "noPermission", "kind": "jellyfin", "server": "Den",
+      "expect": "Your account on Den isn't allowed to manage subtitles. An administrator can allow it in the server's user settings."},
+    {"name": "plex no permission", "what": "noPermission", "kind": "plex", "server": "Home",
+      "expect": "Your account on Home isn't allowed to add subtitles. The server's owner can."},
+    {"name": "not listed yet", "what": "notListedYet", "kind": "plex", "server": "Home",
+      "expect": "Home saved the subtitle but doesn't list it yet. Play the title again in a moment."}
+  ],
+  "via": [
+    {"kind": "plex", "expect": "Plex"},
+    {"kind": "jellyfin", "expect": "Jellyfin"},
+    {"kind": "emby", "expect": "Emby"}
+  ]
+}

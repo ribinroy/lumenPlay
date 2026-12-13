@@ -53,7 +53,7 @@ class TitleResolver(private val graph: AppGraph) {
 
     /** [src] plus the subtitles downloaded earlier for this title (files on this device). */
     private fun withDownloaded(src: PlaybackSource, m: MediaItem): PlaybackSource {
-        val saved = runCatching { graph.onlineSubtitles.saved(m) }.getOrNull().orEmpty()
+        val saved = runCatching { graph.savedSubtitles.saved(m) }.getOrNull().orEmpty()
         return if (saved.isEmpty()) src else src.copy(subtitles = src.subtitles + saved.filter { s -> src.subtitles.none { it.id == s.id } })
     }
 

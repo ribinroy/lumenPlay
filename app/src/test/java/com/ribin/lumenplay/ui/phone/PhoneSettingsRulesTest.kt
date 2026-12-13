@@ -39,9 +39,7 @@ class PhoneSettingsRulesTest {
         assertTrue(Prefs.FRAME_RATE_MATCH.key in ids(SettingsSection.PLAYBACK))
     }
 
-    @Test fun onlineSubtitleAndDiagnosticsActionsAreOnPhones() {
-        assertTrue(SettingsCatalog.ACTION_OPENSUBTITLES_KEY in ids(SettingsSection.SUBTITLES))
-        assertTrue(SettingsCatalog.ACTION_OPENSUBTITLES_LOGIN in ids(SettingsSection.SUBTITLES))
+    @Test fun diagnosticsActionIsOnPhones() {
         assertTrue(SettingsCatalog.ACTION_DIAGNOSTICS in ids(SettingsSection.ADVANCED))
     }
 

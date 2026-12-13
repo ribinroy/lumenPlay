@@ -24,7 +24,6 @@ import com.ribin.lumenplay.core.prefs.SettingItem
 import com.ribin.lumenplay.core.prefs.SettingsCatalog
 import com.ribin.lumenplay.core.prefs.SettingsSection
 import com.ribin.lumenplay.core.store.StoredServers
-import com.ribin.lumenplay.core.subtitles.OpenSubtitlesAccount
 import com.ribin.lumenplay.core.weather.Place
 import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.data.demo.DemoMode
@@ -78,22 +77,6 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     /** Every signed-in server, hidden ones included (the server cards). */
     val servers: StateFlow<StoredServers?> = graph.serverStore.signedInServers
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
-
-    /** OpenSubtitles key / sign-in (Settings → Subtitles → Online subtitles). */
-    val subtitleAccount: StateFlow<OpenSubtitlesAccount> = graph.subtitleAccounts.account
-        .stateIn(viewModelScope, SharingStarted.Eagerly, OpenSubtitlesAccount(""))
-
-    /** Check with OpenSubtitles, then save. Null = saved, else what went wrong. */
-    suspend fun saveSubtitleAccount(a: OpenSubtitlesAccount): String? {
-        if (a.apiKey.isBlank() && !graph.onlineSubtitles.hasBuiltInKey) return "Enter the API key."
-        graph.onlineSubtitles.verify(a)?.let { return it }
-        graph.subtitleAccounts.save(a)
-        return null
-    }
-
-    val hasBuiltInSubtitleKey: Boolean get() = graph.onlineSubtitles.hasBuiltInKey
-
-    fun removeSubtitleAccount() { viewModelScope.launch { graph.subtitleAccounts.clear() } }
 
     /** Settings → Display → Weather location: the saved place (null = Automatic, from the network). */
     val weatherPlace: StateFlow<Place?> get() = graph.weather.savedPlace

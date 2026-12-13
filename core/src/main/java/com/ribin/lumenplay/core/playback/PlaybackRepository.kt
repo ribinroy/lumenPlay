@@ -16,6 +16,7 @@ import com.ribin.lumenplay.core.subtitles.OnlineSubtitle
 import com.ribin.lumenplay.core.subtitles.ServerSubtitles
 import com.ribin.lumenplay.core.subtitles.ServerSubtitlesUnavailable
 import com.ribin.lumenplay.core.subtitles.SubtitleSearch
+import com.ribin.lumenplay.core.subtitles.SubtitleSearchText
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 
@@ -116,39 +117,26 @@ class PlaybackRepository(
         } else emptyMap()
 
     /**
-     * Subtitles → "Search online…" for [source] of [item]: the server's own search first
-     * (Jellyfin / Emby), [openSubtitles] when it has none (Plex) or can't be used.
+     * Subtitles → "Search online…" for [source] of [item]: the search of [session], the server
+     * that owns the playing version (Jellyfin / Emby RemoteSearch, Plex on-demand subtitles).
      */
-    fun subtitleSearch(
-        session: ServerSession,
-        item: MediaItem,
-        source: PlaybackSource,
-        openSubtitles: suspend (List<String>) -> List<OnlineSubtitle>,
-    ): SubtitleSearch = SubtitleSearch(
-        serverLabel = session.server.kind.label(),
-        server = (session as? JellyfinSession)?.let { s -> { langs -> serverSubtitles.search(s, item.id, source.id, langs) } },
-        openSubtitles = openSubtitles,
-    )
+    fun subtitleSearch(session: ServerSession, item: MediaItem, source: PlaybackSource): SubtitleSearch =
+        SubtitleSearch(session.server.kind) { langs -> serverSubtitles.search(session, item.id, source.id, langs) }
 
     /**
-     * Have the server download [r] (a result of [subtitleSearch]'s server side) for [source],
-     * then wait for the item to list it: the new external stream, ready to select.
+     * Have the server download [r] (a result of [subtitleSearch]) for [source], then wait for
+     * the item to list it: the new external stream, ready to select.
      */
     suspend fun downloadServerSubtitle(session: ServerSession, item: MediaItem, source: PlaybackSource, r: OnlineSubtitle): ServerSubtitleAdded {
-        val s = session as? JellyfinSession ?: error("This server has no subtitle downloads.")
-        val id = r.serverId ?: error("Not a server result.")
-        serverSubtitles.download(s, item.id, source.id, id)
+        serverSubtitles.download(session, item.id, source.id, r.id)
         var latest = source.subtitles
         val added = ServerSubtitles.awaitNewTrack(source.subtitles, r.language ?: r.languageCode) {
-            val loaded = jellyfin.load(s, item.id).getOrThrow()
+            val loaded = load(session, item.id).getOrThrow()
             (loaded.sources.firstOrNull { it.id == source.id } ?: loaded.sources.firstOrNull())?.subtitles.orEmpty().also { latest = it }
         }
         // the refreshed list (a new sidecar may shift other external streams' indexes) + files on this device
         if (added != null) return ServerSubtitleAdded(added, latest + source.subtitles.filter { it.isLocal })
-        throw ServerSubtitlesUnavailable(
-            "${session.server.name} saved the subtitle but doesn't list it yet. Play the title again in a moment.",
-            ServerSubtitlesUnavailable.Reason.FAILED,
-        )
+        throw ServerSubtitlesUnavailable(SubtitleSearchText.notListedYet(session.server.name), ServerSubtitlesUnavailable.Reason.FAILED)
     }
 
     /** The reports for [session] while it plays; null when [enabled] is false (sync off / no write access). */

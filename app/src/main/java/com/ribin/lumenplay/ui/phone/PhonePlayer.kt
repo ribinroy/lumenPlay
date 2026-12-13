@@ -250,7 +250,7 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
                 val (a, b) = TrackPicker.subtitleLabel(t)
                 OptionRow(a, b, t.id == ui.subtitleTrack?.id) { vm.selectSubtitle(t); sheet = null }
             }
-            // the TV's "Search online…" (OpenSubtitles; the file stays on this device)
+            // the TV's "Search online…" (the playing version's server keeps the file next to the video)
             OptionRow("Search online…", ui.subSearchVia, false) { sheet = null; vm.openSubtitleSearch() }
         }
         PhoneSubtitleSearch(ui.subSearch, onRetry = vm::openSubtitleSearch, onPick = vm::downloadSubtitle, onClose = vm::closeSubtitleSearch)
