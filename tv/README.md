@@ -45,7 +45,7 @@ VITE_TARGET=browser npm run build   # the browser version (GitHub Pages), see be
 Preview options (demo only): `?demo&screen=welcome` (first run), `?demo&keys=down,right,ok`
 (replays remote keys), `?still` (no transitions, for screenshots), `?nointro` (no launch intro;
 `?introt=0.8` freezes it at 0.8 s), `?demo&screen=player&title=paper-lanterns`
-(the player on a demo title: chapters, previews and a fictional OpenSubtitles search). A show
+(the player on a demo title: chapters, previews and a fictional server subtitle search). A show
 plays an episode with recap / intro / credits markers and a next episode:
 `title=northern-static` (its episode in progress, on Up Next), `title=northern-static:s1e2` (that one),
 `title=northern-static:s1e2@3022` (from 50:22, the credits: Up Next),
@@ -55,10 +55,8 @@ Theme music (Settings → Display, on by default; demo titles have none, as on A
 `?demo&theme=<audio url>` turns it on and gives every demo title that theme (Home's focused card
 after 1 s, Details after 0.9 s; it waits for a first key / click, as browsers require).
 
-OpenSubtitles key: the build bakes in `OPENSUBTITLES_API_KEY` from the environment (release CI:
-the repository secret; locally e.g. `OPENSUBTITLES_API_KEY=$(grep ^OPENSUBTITLES_API_KEY= ../../local.properties | cut -d= -f2-) npm run build`).
-Without it the player asks for the user's own key (Settings → Subtitles → Online subtitles);
-`openSubtitlesKey()` in `src/opensubtitles.ts` decides. Never commit the key.
+No build embeds an API key: subtitle search goes through the user's own server
+(`src/serverSubtitles.ts`).
 
 ## Package and install
 
@@ -122,10 +120,11 @@ generated artwork, so web and Android screenshots compare one to one.
   seeking (or under the Magic Remote pointer) with the time and "Chapter 2 · Name" — Jellyfin
   tile sheets (CSS-cropped), Plex / Emby BIF (index + ranged windows of frames; a server or
   browser without Range: the whole file once, ≤ 8 MB), else chapter images. Subtitles → **Search
-  online… (OpenSubtitles)**: results in your subtitle languages, download → "Subtitles added".
-  LG: the SRT becomes a WebVTT `<track>`; Samsung: AVPlay takes external subtitles only from a
-  local file path, so the app draws those cues itself (same look). Downloads are kept for the
-  next time (the last 8, web storage).
+  online…** asks the server that owns the playing version (Plex's on-demand subtitles; Jellyfin /
+  Emby RemoteSearch, which needs their OpenSubtitles plugin): results in your subtitle languages;
+  the server downloads the pick and keeps it next to the video, and the new external stream is
+  selected ("Subtitles saved on <server>"), drawn by the app (or burned in, like any server
+  subtitle). Subtitle files earlier versions downloaded to the TV are still offered.
 - Skip intro / credits / recap and Up Next (as on Android): markers from Plex
   (`includeMarkers=1`), Jellyfin `/MediaSegments/{id}` (10.10+) and Emby's chapter `MarkerType`s.
   The "Skip intro" pill shows for the first 15 s of its marker (the whole marker with the OSD,
@@ -211,11 +210,10 @@ release notes: RELEASING.md → "Browser version"). Open it, connect your own se
   Tailscale Serve…), use the TV / Android apps, or self-host `dist/` over http on the same
   network. Plex usually just works: its `*.plex.direct` connections are https (http ones are
   skipped). There is no network scan in the browser: type the server address.
-- **Subtitle search needs your own OpenSubtitles key** (free at opensubtitles.com), entered in
-  Settings → Subtitles. The browser build never contains a built-in key (the build fails if one
-  slips in).
+- **Subtitle search goes through your server** (Plex; Jellyfin / Emby with their OpenSubtitles
+  plugin): nothing to set up in the app, no key in the page.
 - **Tokens stay in your browser** (localStorage of the Pages origin); there is no backend, and
-  requests go straight from the browser to your servers, plex.tv and opensubtitles.com.
+  requests go straight from the browser to your servers and plex.tv.
 - **Desktop: the TV layout scaled to the window** (the 1920×1080 stage, letterboxed): best on a
   16:9 window or full screen (F11).
 - **Phones and tablets get a mobile layout** (work in progress, see below): a real responsive
@@ -264,9 +262,6 @@ Mobile screenshots (real phone / tablet emulation via the DevTools protocol; hea
 - Tokens are in the app's web storage (no Keystore on TV web runtimes); the packaged app's
   origin is private to it.
 - Image and stream URLs carry the token in the query (`<img>` / `<video>` can't send headers).
-- CORS: api.opensubtitles.com (search, download — preflight with `Api-Key` / `X-User-Agent`
-  passes) and its file host answer `Access-Control-Allow-Origin: *`, checked from the packaged
-  app on webOS 6 (2026-11-29). Browsers can't set `User-Agent`: the app sends `X-User-Agent`.
 - CORS: Jellyfin / Emby / Plex servers and plex.tv answer cross-origin requests from the
   packaged app (file:// origin); a reverse proxy in front of a server must pass CORS headers.
 
@@ -282,7 +277,7 @@ ghcr.io/ribinroy/lumenplay-web help`, from `tv/docker/help.txt`) are in the main
   `http://<server-ip>:8095`. New release: open the stack → **Pull and redeploy**.
 - Served over plain http on your own network, the app can reach `http://` Plex / Jellyfin / Emby
   addresses (no mixed-content block, unlike an https site).
-- No OpenSubtitles key is built in: enter your own in Settings → Subtitles (kept in that browser).
+- Subtitle search goes through your servers (Jellyfin / Emby: with their OpenSubtitles plugin).
 - Limit the sign-ins (compose `environment:`, read at every container start — no rebuild):
   `LUMENPLAY_SERVERS` = any of `plex,jellyfin,emby` (empty = all three); `JELLYFIN_URL` = one
   fixed Jellyfin server (no picker or typed address). With `LUMENPLAY_SERVERS: jellyfin` and a

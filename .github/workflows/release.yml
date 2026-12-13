@@ -43,7 +43,6 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
         run: |
           missing=""
           for s in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
@@ -52,9 +51,6 @@ jobs:
           if [ -n "$missing" ]; then
             echo "::error::Missing repository secret(s):$missing — see RELEASING.md"
             exit 1
-          fi
-          if [ -z "$OPENSUBTITLES_API_KEY" ]; then
-            echo "::warning::OPENSUBTITLES_API_KEY not set — this build has no built-in subtitle search key (users must add one in Settings)"
           fi
 
       - name: Checkout
@@ -117,7 +113,6 @@ jobs:
           LUMEN_KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
           LUMEN_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           LUMEN_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
-          OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
         # The keystore is deleted as soon as Gradle exits (pass or fail); the always() step
         # at the end of the job is only a backstop.
         run: |
@@ -181,8 +176,6 @@ jobs:
       - name: Build the LG webOS package
         if: steps.web.outputs.present == 'true'
         working-directory: tv/web
-        env:
-          OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
         # --ignore-scripts: no dependency's install script runs. None is needed: esbuild (vite)
         # finds its platform binary through its optional @esbuild/* package, and the webOS
         # CLI's postinstall only chmods its own config files (ares-package works without it).
@@ -267,7 +260,7 @@ jobs:
           password: ${{ github.token }}
 
       - name: Build and push
-        # no secrets go into the image: the browser build never embeds an OpenSubtitles key
+        # no secrets go into the image (no build embeds any key)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .

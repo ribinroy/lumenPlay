@@ -113,7 +113,7 @@ builds; landscape, the 960×540 canvas scaled to the screen). The phone layout: 
 
 ## Not done yet / differences
 
-- Settings actions not on phones yet: OpenSubtitles key / sign-in, Diagnostics, Change Plex
+- Settings actions not on phones yet: Diagnostics, Change Plex
   server, adding a genre row (they say so and point to the TV app). The "Who's watching?" profile
   rows are hidden on phones.
 - Collections still open nothing on phones.

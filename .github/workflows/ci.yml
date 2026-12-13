@@ -165,12 +165,9 @@ jobs:
         run: npm test
 
       - name: Build the TV version (LG / Samsung)
-        env:
-          OPENSUBTITLES_API_KEY: ""
         run: npm run build # tsc --noEmit && vite build
 
       - name: Build the browser version
         env:
           VITE_TARGET: browser
-          OPENSUBTITLES_API_KEY: ""
         run: npm run build
