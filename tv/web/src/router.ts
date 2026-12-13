@@ -29,7 +29,7 @@ import { detailsScreen } from "./screens/details";
 import { settingsScreen } from "./screens/settings";
 import { openTab } from "./screens/tabs";
 import type { MediaItem } from "./model";
-import { formatRoute, parseRoute, routeHref, type Route } from "./routes";
+import { APP_NAME, formatRoute, parseRoute, routeHref, tabTitle, type Route } from "./routes";
 
 /** Open overlay layers on a screen (the ".in" ones: a closing layer fades out without it). */
 const OPEN_LAYERS = ".sheet-layer.in, .pp-layer.in";
@@ -104,9 +104,21 @@ export function installRouter(app: App, deps: RouterDeps = { history, location }
     if (push) h.pushState(stateFor(d), "", url); else h.replaceState(stateFor(d), "", url);
   }
 
+  /** The tab title follows the top screen (the nearest one with a route: a sign-in pane keeps the one below). */
+  function retitle(): void {
+    const stack = app.stackView();
+    let t = APP_NAME;
+    for (let j = stack.length - 1; j >= 0; j--) {
+      const s = stack[j];
+      if (s.route != null) { t = tabTitle(s.route, s.tabName); break; }
+    }
+    if (document.title !== t) document.title = t;
+  }
+
   /** Bring the history in step with the stack. */
   function sync(): void {
     queued = false;
+    retitle();
     if (!booted || going !== null) return;
     const want = wanted();
     let p = 0;
@@ -238,6 +250,7 @@ export function installRouter(app: App, deps: RouterDeps = { history, location }
       window.removeEventListener("popstate", onPop);
       if (observer) observer.disconnect();
       if (app.changed === queue) app.changed = undefined;
+      document.title = APP_NAME;
     },
   };
 }
