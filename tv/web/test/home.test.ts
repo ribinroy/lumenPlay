@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { KRandom, khash } from "../src/demoArt";
 import type { MediaItem } from "../src/model";
-import { pickColor, runtime, sub, timeLeft } from "../src/screens/home";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { detailsContent, metaParts, pickColor, runtime, sub, timeLeft } from "../src/screens/home";
 
 const item = (o: Partial<MediaItem>): MediaItem => ({ key: "k", kind: "plex", serverId: "s", serverName: "S", id: "1", type: "movie", title: "T", providerIds: {}, ...o });
 
@@ -16,6 +18,9 @@ describe("Format (as components/Format.kt)", () => {
     expect(timeLeft(item({ durationMs: 124 * 60_000, positionMs: 57 * 60_000 }))).toBe("1h 07m left");
     expect(timeLeft(item({ durationMs: 50 * 60_000, positionMs: 16 * 60_000 }))).toBe("34m left");
     expect(timeLeft(item({ durationMs: 50 * 60_000 }))).toBeNull();
+    // the last minute still has a time left (the bar never stands alone); at / past the end: none
+    expect(timeLeft(item({ durationMs: 50 * 60_000, positionMs: 50 * 60_000 - 20_000 }))).toBe("1m left");
+    expect(timeLeft(item({ durationMs: 50 * 60_000, positionMs: 51 * 60_000 }))).toBeNull();
   });
   it("card second line", () => {
     expect(sub(item({ durationMs: 108 * 60_000 }), true)).toBe("Movie · 1h 48m");
@@ -23,6 +28,36 @@ describe("Format (as components/Format.kt)", () => {
     expect(sub(item({ type: "episode", season: 2, episode: 4, title: "Driftwood" }), true)).toBe("S2 · E4 · Driftwood");
     expect(sub(item({ type: "show", unwatched: 13 }), false)).toBe("13 unwatched");
     expect(sub(item({ type: "show" }), false)).toBe("Series");
+  });
+});
+
+describe("Home hero meta line (Android DetailsBlock)", () => {
+  const long = item({ year: 2025, durationMs: 172 * 60_000, positionMs: 66 * 60_000, genres: ["Adventure", "Action"], rating: "PG-13", score: 7.4 });
+  it("parts: year · runtime · genre (soft) · age rating · ★ score", () => {
+    expect(metaParts(long)).toEqual([{ text: "2025" }, { text: "2h 52m" }, { text: "Adventure", soft: true }, { text: "PG-13" }, { text: "★ 7.4" }]);
+    expect(metaParts({ ...long, score: 0 }).map((p) => p.text)).toEqual(["2025", "2h 52m", "Adventure", "PG-13"]);
+    const ep = item({ type: "episode", season: 3, episode: 12, title: "A Long Episode Name", durationMs: 52 * 60_000, rating: "TV-MA", score: 8.26 });
+    expect(metaParts(ep)).toEqual([{ text: "S3 · E12" }, { text: "A Long Episode Name", soft: true }, { text: "52m" }, { text: "TV-MA" }, { text: "★ 8.3" }]);
+  });
+  it("the bar shows exactly when the time left does, outside the shrinking parts", () => {
+    const meta = detailsContent(long).querySelector(".hero-meta")!;
+    expect(meta.querySelector(".parts")!.textContent).toBe("2025·2h 52m·Adventure·PG-13·★ 7.4");
+    expect(meta.querySelector(".parts .prog, .parts .left")).toBeNull();
+    expect(meta.querySelector(":scope > .prog")).not.toBeNull();
+    expect(meta.querySelector(":scope > .left")!.textContent).toBe("1h 46m left");
+    for (const x of [{ positionMs: 172 * 60_000 }, { played: true }, { positionMs: undefined }]) {
+      const m = detailsContent({ ...long, ...x }).querySelector(".hero-meta")!;
+      expect(m.querySelector(".prog")).toBeNull();
+      expect(m.querySelector(".left")).toBeNull();
+    }
+  });
+  it("styles: bar + time left never shrink; only the soft part and the parts box do", () => {
+    const css = readFileSync(join(__dirname, "../src/styles.css"), "utf8");
+    expect(css).toMatch(/\.hero-meta \.parts \{[^}]*flex: 0 1 auto;[^}]*min-width: 0;[^}]*overflow: hidden/);
+    expect(css).toMatch(/\.hero-meta \.part \{[^}]*flex: none/);
+    expect(css).toMatch(/\.hero-meta \.part\.soft \{[^}]*flex: 0 1 auto;[^}]*min-width: 0/);
+    expect(css).toMatch(/\.hero-meta \.prog \{[^}]*flex: none/);
+    expect(css).toMatch(/\.hero-meta \.left \{[^}]*flex: none/);
   });
 });
 

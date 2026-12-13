@@ -1,6 +1,8 @@
 package com.ribin.lumenplay.ui.phone
 
 import com.ribin.lumenplay.ui.components.LocalServerMarks
+import com.ribin.lumenplay.ui.components.FittedMeta
+import com.ribin.lumenplay.ui.components.metaParts
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -229,10 +231,11 @@ private fun DetailsBlock(t: MergedTitle, dims: Dims, onTint: (Color) -> Unit) {
             }
         }
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Txt(metaParts(i).joinToString("  ·  "), PT.HeroMeta, Modifier.weight(1f, fill = false))
-            if (i.progress > 0f && !i.played) {
+            // the bar + time left are measured first and keep their room; the genre gives way first
+            FittedMeta(metaParts(i), PT.HeroMeta, "  ·  ", Modifier.weight(1f, fill = false))
+            (if (i.played) null else Format.timeLeft(i))?.let { left ->
                 ProgressBar(i.progress, 56.dp, Modifier.padding(start = 10.dp))
-                Format.timeLeft(i)?.let { Txt(it, PT.HeroMeta.copy(color = LumenColors.Text2), Modifier.padding(start = 8.dp)) }
+                Txt(left, PT.HeroMeta.copy(color = LumenColors.Text2), Modifier.padding(start = 8.dp))
             }
         }
         if (dims.heroOverview) i.overview?.takeIf { it.isNotBlank() }?.let {
