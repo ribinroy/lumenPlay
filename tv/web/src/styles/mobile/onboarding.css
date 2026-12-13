@@ -121,7 +121,7 @@ html.m .pane-state .blocked-note { margin-top: 0; }
 html.m .sheet-error .blocked-note { margin-top: 0; }
 
 /* ── sheets with fields (sign-in, address, keys): above an iOS keyboard (src/mobile/keyboard.ts) ── */
-html.m.m-kb-open .sheet-panel { bottom: var(--m-kb, 0px); max-height: calc(var(--m-vvh, 100%) - 12px); padding-bottom: 12px; }
+html.m.m-kb-open .sheet-panel { bottom: var(--m-kb, 0px); max-height: calc(var(--m-vvh, 100%) - var(--m-safe-t) - 12px); padding-bottom: 12px; }
 html.m .sheet-field input { -webkit-user-select: text; user-select: text; }
 html.m .sheet-actions .pill-btn { cursor: pointer; }
 html.m .sheet-actions.end .pill-btn { flex: 1; max-width: 220px; }

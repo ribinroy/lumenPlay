@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.ui.components
 
 import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.library.TitleMeta
 import com.ribin.lumenplay.core.library.inLibrary
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.MediaVersion
@@ -20,13 +21,14 @@ object Format {
         }
     }
 
-    /** "1h 01m left" / "34m left". */
-    fun timeLeft(item: MediaItem): String? {
-        val d = item.durationMs ?: return null
-        val left = ((d - item.resumePositionMs) / 60_000L).toInt()
-        if (left <= 0 || item.resumePositionMs <= 0L) return null
-        return if (left >= 60) "${left / 60}h ${(left % 60).toString().padStart(2, '0')}m left" else "${left}m left"
-    }
+    /**
+     * "1h 01m left" / "34m left" (core TitleMeta.timeLeft; spec/cases/title-meta.json). Null =
+     * the Home hero shows no progress bar either: the bar never stands without its time left.
+     */
+    fun timeLeft(item: MediaItem): String? = TitleMeta.timeLeft(item.durationMs, item.resumePositionMs)
+
+    /** "★ 7.4": the community / audience rating (core TitleMeta.score), null when there is none. */
+    fun score(item: MediaItem): String? = TitleMeta.score(item.rating)
 
     /** "1h 45m of 2h 46m". */
     fun positionOf(item: MediaItem): String? {

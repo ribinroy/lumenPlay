@@ -67,5 +67,20 @@ class PlayerHttpRedirectTest {
         assertNull(r.getHeader("X-Emby-Authorization"))
     }
 
+    @Test fun jellyfinStreamRedirectToTheSameServerKeepsAuthorization() {
+        // OkHttp drops Authorization when the port (or scheme) changes; legacy-off Jellyfin needs it
+        val sameServer = b.url("/Videos/1/stream").newBuilder().host("localhost").build()
+        a.enqueue(MockResponse().setResponseCode(302).setHeader("Location", sameServer.toString()))
+        b.enqueue(MockResponse().setBody("ok"))
+        val session = JellyfinSession(Server(ServerKind.JELLYFIN, "j", "J"), base(), TOKEN, "u")
+        val client = StreamHttp.client(session, identity).newBuilder()
+            .addInterceptor(PlayerHttp.headersFor({ session.baseUrl }, { emptyMap() }))
+            .build()
+        client.newCall(Request.Builder().url(aUrl("/Videos/1/stream")).build()).execute().close()
+        a.takeRequest()
+        val r = requireNotNull(b.takeRequest(2, TimeUnit.SECONDS))
+        assertEquals(true, r.getHeader("Authorization")?.contains("Token=\"$TOKEN\""))
+    }
+
     private companion object { const val TOKEN = "SECRET-PLAYER-TOKEN" }
 }

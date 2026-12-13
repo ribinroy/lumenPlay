@@ -37,6 +37,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -122,7 +127,14 @@ fun PhoneSheet(visible: Boolean, title: String, onDismiss: () -> Unit, content: 
             }
         }
     }
-    Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.BottomCenter) {
+    // the window is edge-to-edge: a tall sheet stops 24 dp below the status bar (web: .sheet-panel's
+    // max-height, 100% - safe-area-inset-top - 24px), so its rounded top and title stay clear of it
+    Box(
+        Modifier.fillMaxSize().imePadding()
+            .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top))
+            .padding(top = 24.dp),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
         AnimatedVisibility(
             visible,
             enter = slideInVertically(tween(240, easing = Motion.EaseOut)) { it / 3 } + fadeIn(tween(Motion.T_UI)),

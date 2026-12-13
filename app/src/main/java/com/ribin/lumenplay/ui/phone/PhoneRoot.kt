@@ -4,6 +4,7 @@ import com.ribin.lumenplay.core.library.ServerMarks
 import com.ribin.lumenplay.ui.components.LocalOfflineServers
 import com.ribin.lumenplay.ui.components.LocalSignedOutServers
 import com.ribin.lumenplay.ui.components.LocalServerMarks
+import com.ribin.lumenplay.ui.components.metaParts
 import com.ribin.lumenplay.ui.components.rememberFavoritesUi
 import com.ribin.lumenplay.ui.components.LocalFavorites
 import com.ribin.lumenplay.ui.components.navTabs
@@ -359,7 +360,7 @@ private fun DemoPlayer(start: MediaItem?, onExit: () -> Unit) {
             ChromeState(
                 kind = item?.server?.kind ?: ServerKind.JELLYFIN,
                 title = item?.let { Format.cardTitle(it) } ?: "Demo",
-                sub = item?.let { metaParts(it).take(2).joinToString(" · ") },
+                sub = item?.let { metaParts(it).take(2).joinToString(" · ") { p -> p.text } },
                 playing = playing,
                 positionMs = item?.resumePositionMs?.takeIf { it > 0 } ?: 1_432_000L,
                 durationMs = item?.durationMs ?: 6_480_000L,

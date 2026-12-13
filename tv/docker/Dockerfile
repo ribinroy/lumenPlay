@@ -10,7 +10,7 @@
 # Base images are pinned by digest (multi-arch index) so a rebuild of the same tag uses the same bytes;
 # the tag stays in front for readers and Dependabot (docker, weekly) moves both together.
 # node:22-alpine
-FROM --platform=$BUILDPLATFORM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS build
+FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS build
 # same layout as the repo: the build reads ../samsung-tizen/icon.png (favicon / touch icon)
 WORKDIR /src/tv/web
 COPY tv/web/package.json tv/web/package-lock.json ./
@@ -26,7 +26,7 @@ RUN npm test && VITE_TARGET=browser npm run build
 
 # ── serve ──
 # nginx:1.30-alpine — the current stable line (same image as nginx:stable-alpine)
-FROM nginx:1.30-alpine@sha256:f0727776f9401cbf050049551a438f4a5343b007220b14c9432af54a0bb9a849
+FROM nginx:1.31-alpine@sha256:15306c4d74667b1bc983f3683fd35331b2eceb1325c860df6905b568b3a0ebbb
 COPY tv/docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /src/tv/web/dist /usr/share/nginx/html
 # site settings from the environment (LUMENPLAY_SERVERS, JELLYFIN_URL), written at start-up
