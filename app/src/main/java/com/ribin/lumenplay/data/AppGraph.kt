@@ -57,7 +57,7 @@ class AppGraph(context: Context) {
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    /** Local resume memory written by LumenPlay's player (Plex is never written to). */
+    /** Local resume memory written by LumenPlay's player (the servers get progress reports only with sync on). */
     val resume = ResumeStore(app, appScope)
 
     /** Profiles across the servers + switching ("Who's watching?"). */
@@ -124,7 +124,7 @@ class AppGraph(context: Context) {
     /** Same store (the player reads playback / audio / subtitle prefs through this name). */
     val settings: SettingsStore get() = settingsStore
 
-    /** Player: stream resolution for both servers (GET-only for Plex). */
+    /** Player: stream resolution for every server (lookups only; progress goes through the reporters). */
     suspend fun playback(): PlaybackRepository =
         playback ?: PlaybackRepository(identity(), plexClient()).also { playback = it } // stateless: a rare double init is harmless
     @Volatile private var playback: PlaybackRepository? = null

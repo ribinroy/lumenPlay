@@ -261,8 +261,9 @@ object PlexStreams {
 data class PlexDecision(val ok: Boolean, val message: String?)
 
 /**
- * GET-only Plex playback API: details with markers + chapters, the next episode, and the
- * transcoder decision. Never writes (no timeline / scrobble / stream selection PUTs).
+ * Plex playback lookups (GETs): details with markers + chapters, the next episode, the episode
+ * shelf and the transcoder decision. Progress (timeline / scrobble) is not sent from here but by
+ * [PlexReporter], when progress sync is on.
  */
 class PlexPlaybackApi(
     private val identity: ClientIdentity,

@@ -5,10 +5,11 @@ import kotlin.math.abs
 import kotlin.math.roundToLong
 
 /**
- * Cross-server resume for a title on both servers. Plex gets no progress reports (it never
- * learns what was watched on Jellyfin or in LumenPlay), so every copy takes the watch state of the copy
- * played most recently — local resume memory already applied, then Jellyfin's and Plex's
- * own last-played times compared. Used the same way on Home cards, Details and the player.
+ * Cross-server resume for a title on several servers. Progress is reported only to the server
+ * that played the copy (and only with Settings → Servers "Sync progress & watched" on), so the
+ * other copies don't learn it: every copy takes the watch state of the copy played most
+ * recently — local resume memory already applied, then the servers' own last-played times
+ * compared. Used the same way on Home cards, Details and the player.
  */
 object CrossResume {
     /** The copy with the newest last-played time (null when none was ever played). */

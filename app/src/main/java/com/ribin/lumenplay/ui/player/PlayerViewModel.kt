@@ -60,12 +60,13 @@ import java.util.Locale
 /**
  * The player's brain: resolves the title on its server, picks version + tracks, decides
  * direct play / stream / transcode (with fallbacks), owns the Media3 engine, and runs skip
- * markers, Up Next, Jellyfin progress reports (only if enabled) and lifecycle (pause on
- * background, release on stop, restore on return). Plex is never written to.
+ * markers, Up Next, progress reports to the playing server (Plex timeline / scrobble, Jellyfin /
+ * Emby sessions — only with "Sync progress & watched" on) and lifecycle (pause on background,
+ * release on stop, restore on return).
  *
  * The rules live in plain collaborators (most JVM-tested): [PlaybackSession] (engine
  * lifecycle, the one open in flight, seeks while opening, stop / start), [ProgressReporter]
- * (Jellyfin started / progress / stopped), [UpNextController] + [UpNextPrebuffer],
+ * (started / progress / stopped to Plex, Jellyfin or Emby), [UpNextController] + [UpNextPrebuffer],
  * [SleepController], [NetworkRecovery] (reconnect backoff), [ResumeRecorder] (local resume
  * memory), [TitleResolver] (version, tracks, resume point), [OtherCopies] (cross-server
  * fallback, borrowed seek previews), [OnlineSubtitleSearch] and [PlayerText] (wording).
@@ -92,7 +93,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     /** Trick-play previews for the scrubber (null until loaded / if the server has none). */
     val thumbnails: Thumbnails? get() = previews.current
 
-    // Jellyfin progress reports (sent from the process scope: the last one outlives this ViewModel)
+    // progress reports to the playing server (sent from the process scope: the last one outlives this ViewModel)
     private val progress = ProgressReporter()
 
     /** The server, title, version and tracks (shared with [opener]). */
