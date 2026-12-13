@@ -8,6 +8,7 @@
  * kept in sessionStorage only: gone when the tab closes, the server token is used meanwhile.
  */
 import { BROWSER_BUILD } from "./buildTarget";
+import { serversChanged } from "./libraryEvents";
 import { invalidateServerMarks } from "./serverMarks";
 import { serverKey, type ServerKind } from "./model";
 
@@ -103,12 +104,14 @@ export class Store {
     }
     this.persist([...rest, config]);
     invalidateServerMarks();
+    serversChanged();
   }
 
   remove(kind: ServerKind): void {
     this.persist(this.servers().filter((s) => s.kind !== kind));
     if (this.session && kind === "plex") this.session.removeItem(KEY_PLEX_ACCOUNT);
     invalidateServerMarks();
+    serversChanged();
     // its "Use favorites" switch goes with the sign-in (a new sign-in starts on)
     const s = this.settings();
     if ((s.favoritesOff ?? []).indexOf(kind) >= 0) this.setSettings(withFavorites(s, kind, true));
@@ -139,7 +142,17 @@ export class Store {
     this.kv.setItem(KEY_SERVERS, JSON.stringify(out));
   }
 
-  setSettings(s: Settings): void { this.kv.setItem(KEY_SETTINGS, JSON.stringify(s)); invalidateServerMarks(); }
+  setSettings(s: Settings): void {
+    const before = this.hiddenKey();
+    this.kv.setItem(KEY_SETTINGS, JSON.stringify(s));
+    invalidateServerMarks();
+    if (this.hiddenKey() !== before) serversChanged(); // a server shown / hidden
+  }
+
+  /** The stored "Show in LumenPlay" off list, as is (no migration: [settings] may call [setSettings]). */
+  private hiddenKey(): string {
+    try { const h = (JSON.parse(this.kv.getItem(KEY_SETTINGS) ?? "{}") as Settings).hidden; return Array.isArray(h) ? h.slice().sort().join(",") : ""; } catch { return ""; }
+  }
 
   /** A stable random id for this TV (servers list it under their devices). */
   deviceId(): string {
