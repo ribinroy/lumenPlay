@@ -84,10 +84,11 @@ class AppGraph(context: Context) {
                 }
             }
         }
-        // the configured servers' addresses: a redirect between them keeps the token
-        // (any other host gets the request without it; see core TokenRedirectGuard)
+        // the configured servers' addresses, per server: a redirect keeps a token only to a host
+        // of its own server (Plex: also plex.direct / plex.tv); any other host gets the request
+        // without it (see core TokenHosts / TokenRedirectGuard)
         appScope.launch {
-            runSuspendCatching { serverStore.signedInOwner.collect { s -> TokenHosts.setServerUrls(s.configs.map { it.baseUrl }) } }
+            runSuspendCatching { serverStore.signedInOwner.collect { s -> TokenHosts.setServers(s.configs.map { it.kind to it.baseUrl }) } }
         }
         // Settings → the app-wide UI flags (lightweight mode, nav chime), applied live.
         appScope.launch {

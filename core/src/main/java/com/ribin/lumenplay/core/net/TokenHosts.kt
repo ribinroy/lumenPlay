@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.core.net
 
+import com.ribin.lumenplay.core.model.ServerKind
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
@@ -8,16 +9,26 @@ import okhttp3.Response
 /**
  * Which hosts may receive a server / account token, beyond the host a request was sent to.
  *
- * The app sets [setServerUrls] to every configured server address; Plex tokens may also go
- * to Plex's own `*.plex.direct` server names (a LAN `http://192.168.x.x:32400` is commonly
- * redirected to `https://192-168-x-x.<hash>.plex.direct:32400`) and to plex.tv's account hosts.
+ * The app registers every configured server ([setServers]), each with its own hosts: a token
+ * only follows a redirect to a host of a server of its own family, never to another server's.
+ *  - Jellyfin / Emby: only to the hosts of the server the request was sent to (the origin).
+ *  - Plex: to the configured Plex server's hosts, Plex's own `*.plex.direct` server names (a LAN
+ *    `http://192.168.x.x:32400` is commonly redirected to
+ *    `https://192-168-x-x.<hash>.plex.direct:32400`) and plex.tv's account hosts — from the Plex
+ *    server itself or from a Plex-run host, not from another server's address.
  */
 object TokenHosts {
-    @Volatile private var serverHosts: Set<String> = emptySet()
+    /** One configured server: whose tokens it takes and the hosts it answers on. */
+    private class Scope(val family: TokenFamily, val hosts: Set<String>)
 
-    /** Every configured server address (base URLs); replaces the previous set. */
-    fun setServerUrls(urls: Collection<String>) {
-        serverHosts = urls.mapNotNullTo(HashSet()) { it.trimUrl().toHttpUrlOrNull()?.host?.lowercase() }
+    @Volatile private var scopes: List<Scope> = emptyList()
+
+    /** Every configured server ([ServerKind] + base URL); replaces the previous set. */
+    fun setServers(servers: Collection<Pair<ServerKind, String>>) {
+        scopes = servers.mapNotNull { (kind, url) ->
+            val host = url.trimUrl().toHttpUrlOrNull()?.host?.lowercase()?.trimEnd('.') ?: return@mapNotNull null
+            Scope(familyOf(kind), setOf(host))
+        }
     }
 
     /**
@@ -26,9 +37,13 @@ object TokenHosts {
      */
     fun allows(family: TokenFamily, host: String, originHost: String): Boolean {
         val h = host.lowercase().trimEnd('.')
-        if (h == originHost.lowercase().trimEnd('.')) return true
-        if (h in serverHosts) return true
-        return family == TokenFamily.PLEX && isPlexHost(h)
+        val o = originHost.lowercase().trimEnd('.')
+        if (h == o) return true
+        return when (family) {
+            TokenFamily.JELLYFIN -> scopes.any { it.family == family && h in it.hosts && o in it.hosts }
+            TokenFamily.PLEX -> isPlexHost(h) ||
+                scopes.any { it.family == family && h in it.hosts && (o in it.hosts || isPlexHost(o)) }
+        }
     }
 
     /** Plex-run hosts: `<address>.<hash>.plex.direct` server names, plex.tv and its subdomains. */
@@ -36,9 +51,14 @@ object TokenHosts {
         val h = host.lowercase().trimEnd('.')
         return plexDirectAddress(h) != null || h == "plex.tv" || h.endsWith(".plex.tv")
     }
+
+    private fun familyOf(kind: ServerKind): TokenFamily = when (kind) {
+        ServerKind.PLEX -> TokenFamily.PLEX
+        ServerKind.JELLYFIN, ServerKind.EMBY -> TokenFamily.JELLYFIN
+    }
 }
 
-/** Whose token a header / query parameter carries (decides which extra hosts may get it). */
+/** Whose token a header / query parameter carries (decides which extra hosts may get it); Emby uses JELLYFIN. */
 enum class TokenFamily { PLEX, JELLYFIN }
 
 /**
