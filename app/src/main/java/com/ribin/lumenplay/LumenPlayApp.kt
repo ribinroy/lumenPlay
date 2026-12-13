@@ -9,6 +9,7 @@ import coil.memory.MemoryCache
 import com.ribin.lumenplay.data.AppGraph
 import com.ribin.lumenplay.data.CrashGuard
 import com.ribin.lumenplay.data.demo.DemoArt
+import com.ribin.lumenplay.ui.components.trimTitleLogoCache
 import com.ribin.lumenplay.update.Updater
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +44,12 @@ class LumenPlayApp : Application(), ImageLoaderFactory {
         // for AOT speed, so DEV_LOGS marks them). Never logs tokens either way.
         CoreLog.enabled = BuildConfig.DEBUG || BuildConfig.DEV_LOGS
         CoreLog.sink = { tag, msg, err -> Log.w(tag, msg, err) }
+    }
+
+    /** The system wants memory back: drop the decoded title logos (Coil trims its own cache). */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        trimTitleLogoCache(level)
     }
 
     /**
