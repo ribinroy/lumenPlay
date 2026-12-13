@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.data
 
+import com.ribin.lumenplay.core.platform.AndroidStores
 import android.content.Context
 import com.ribin.lumenplay.BuildConfig
 import com.ribin.lumenplay.core.ClientIdentity
@@ -14,11 +15,8 @@ import com.ribin.lumenplay.core.plex.PlexClient
 import com.ribin.lumenplay.core.plex.PlexDiscover
 import com.ribin.lumenplay.core.prefs.SettingsStore
 import com.ribin.lumenplay.core.profiles.Profile
-import com.ribin.lumenplay.core.store.HomeRowsStore
 import com.ribin.lumenplay.core.store.PlexConfig
-import com.ribin.lumenplay.core.store.ServerStore
 import com.ribin.lumenplay.core.store.StoredServers
-import com.ribin.lumenplay.core.store.SubtitleChoiceStore
 import com.ribin.lumenplay.core.playback.SubtitleChoice
 import com.ribin.lumenplay.data.demo.DemoMode
 import kotlinx.coroutines.CoroutineScope
@@ -48,11 +46,11 @@ class AppGraph(context: Context) {
     /** The application context (debug-only helpers such as DevSeed read files with it). */
     val appContext: Context get() = app
 
-    val serverStore = ServerStore(app)
+    val serverStore = AndroidStores.servers(app)
 
     /** The active "Who's watching?" profile (scopes Home rows + resume memory); see [profiles]. */
     val profileId = MutableStateFlow(Profile.OWNER)
-    val homeRowsStore = HomeRowsStore(app, profileId)
+    val homeRowsStore = AndroidStores.homeRows(app, profileId)
     /**
      * Servers found unreachable ([ServerHealth.offline]) or signed out ([ServerHealth.signedOut]:
      * the server refuses our sign-in): their titles leave every listing ([ServerHealth.unavailable])
@@ -69,7 +67,7 @@ class AppGraph(context: Context) {
     val homeCache = HomeCache(app)
 
     /** All user preferences (one DataStore, optimistic writes); Settings edits it. */
-    val settingsStore = SettingsStore(app)
+    val settingsStore = AndroidStores.settings(app)
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -153,7 +151,7 @@ class AppGraph(context: Context) {
     val weather: WeatherSource by lazy { WeatherSource(app) }
 
     /** The subtitle picked for each title (restored when it opens again). */
-    val subtitleChoices = SubtitleChoiceStore(app).also { s ->
+    val subtitleChoices = AndroidStores.subtitleChoices(app).also { s ->
         // subtitle search goes through the servers now: an OpenSubtitles key / sign-in an older version kept is deleted
         appScope.launch { s.forgetOpenSubtitlesAccount() }
     }

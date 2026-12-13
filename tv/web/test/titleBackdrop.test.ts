@@ -108,7 +108,7 @@ describe("TitleBackdrop", () => {
     settle();
     await load(made[0]);
     const [a] = layers(bd);
-    expect(a.style.transform).toBe(`translate3d(${SHIFT}px, 0px, 0)`); // starts on the right…
+    expect(a.style.transform).toBe(`translate3d(${SHIFT}px, 0px, 0px)`); // starts on the right…
     vi.advanceTimersByTime(1); // (two animation frames)
     expect(a.classList.contains("in")).toBe(true);
     expect(a.style.transform).toBe(""); // …and slides home
@@ -117,16 +117,16 @@ describe("TitleBackdrop", () => {
     settle();
     await load(made[1]);
     const b = layers(bd).filter((l) => l !== a)[0];
-    expect(b.style.transform).toBe(`translate3d(${-SHIFT}px, 0px, 0)`); // in from the left
+    expect(b.style.transform).toBe(`translate3d(${-SHIFT}px, 0px, 0px)`); // in from the left
     expect(a.classList.contains("out")).toBe(true);
-    expect(a.style.transform).toBe(`translate3d(${SHIFT}px, 0px, 0)`); // the old one leaves right
+    expect(a.style.transform).toBe(`translate3d(${SHIFT}px, 0px, 0px)`); // the old one leaves right
 
     bd.set(item({ key: "c", backdrop: "http://x/c.jpg" }), [0, 1]); // a row down
     settle();
     await load(made[2]);
     const c = layers(bd).filter((l) => l !== a && l !== b)[0];
-    expect(c.style.transform).toBe(`translate3d(0px, ${SHIFT}px, 0)`);
-    expect(b.style.transform).toBe(`translate3d(0px, ${-SHIFT}px, 0)`);
+    expect(c.style.transform).toBe(`translate3d(0px, ${SHIFT}px, 0px)`);
+    expect(b.style.transform).toBe(`translate3d(0px, ${-SHIFT}px, 0px)`);
     bd.destroy();
   });
 

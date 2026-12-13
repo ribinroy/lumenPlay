@@ -1,11 +1,12 @@
 package com.ribin.lumenplay.core.prefs
 
+import com.ribin.lumenplay.core.kv.mutableKvOf
+import com.ribin.lumenplay.core.kv.emptyKv
+import com.ribin.lumenplay.core.kv.stringKey
+import com.ribin.lumenplay.core.kv.booleanKey
+import com.ribin.lumenplay.core.kv.intKey
+import com.ribin.lumenplay.core.platform.DataStoreKeyValueStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import androidx.datastore.preferences.core.booleanPreferencesKey
-import androidx.datastore.preferences.core.emptyPreferences
-import androidx.datastore.preferences.core.intPreferencesKey
-import androidx.datastore.preferences.core.mutablePreferencesOf
-import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,11 +28,11 @@ class SettingsPrefsTest {
     // ── Defaults ──────────────────────────────────────────────────────────────────────
 
     @Test fun emptyStoreDecodesToDefaults() {
-        assertEquals(AppSettings.DEFAULT, SettingsCodec.decode(emptyPreferences()))
+        assertEquals(AppSettings.DEFAULT, SettingsCodec.decode(emptyKv()))
     }
 
     @Test fun everyPrefReadsItsDefaultFromAnEmptyStore() {
-        Prefs.ALL.forEach { assertEquals(it.key, it.default, it.read(emptyPreferences())) }
+        Prefs.ALL.forEach { assertEquals(it.key, it.default, it.read(emptyKv())) }
     }
 
     @Test fun defaultsMatchOfficialClients() {
@@ -56,10 +57,10 @@ class SettingsPrefsTest {
 
     @Test fun lightweightModeIsOffByDefaultAndRoundTrips() {
         assertFalse(AppSettings.DEFAULT.display.lightweightMode)
-        val p = mutablePreferencesOf()
+        val p = mutableKvOf()
         Prefs.LIGHTWEIGHT.write(p, true)
         assertTrue(SettingsCodec.decode(p).display.lightweightMode)
-        assertTrue(p.asMap().containsKey(booleanPreferencesKey("display.lightweight")))
+        assertTrue(p.asMap().containsKey(booleanKey("display.lightweight")))
     }
 
     // ── Registry / catalogue integrity ────────────────────────────────────────────────
@@ -111,7 +112,7 @@ class SettingsPrefsTest {
     private fun <T> roundTrip(pref: Pref<T>) {
         val value = nonDefault(pref)
         assertNotEquals(pref.key, pref.default, value)
-        val p = mutablePreferencesOf()
+        val p = mutableKvOf()
         pref.write(p, value)
         assertEquals(pref.key, value, pref.read(p))
         assertEquals(pref.key, value, pref.get(SettingsCodec.decode(p)))
@@ -130,9 +131,9 @@ class SettingsPrefsTest {
     } as T
 
     @Test fun choicesAreStoredByStableIdNotName() {
-        val p = mutablePreferencesOf()
+        val p = mutableKvOf()
         Prefs.QUALITY_LOCAL.write(p, VideoQuality.FHD_8)
-        assertEquals("1080p-8", p[stringPreferencesKey("playback.quality_local")])
+        assertEquals("1080p-8", p[stringKey("playback.quality_local")])
     }
 
     @Test fun wholeSettingsEncodeDecodeRoundTrip() {
@@ -144,11 +145,11 @@ class SettingsPrefsTest {
             sound = SoundSettings(navSound = false, volume = SoundVolume.HIGH),
             servers = ServerSettings(reportProgress = false, plexConnection = ConnectionPolicy.LOCAL_ONLY),
         )
-        val p = mutablePreferencesOf()
+        val p = mutableKvOf()
         SettingsCodec.encode(s, p)
         assertEquals(s, SettingsCodec.decode(p))
         // Defaults are not written (small file, defaults can evolve).
-        assertFalse(p.asMap().containsKey(stringPreferencesKey("playback.quality_local")))
+        assertFalse(p.asMap().containsKey(stringKey("playback.quality_local")))
     }
 
     @Test fun languagesNormaliseAndDropUnknown() {
@@ -163,11 +164,11 @@ class SettingsPrefsTest {
     // ── Robustness / migration ────────────────────────────────────────────────────────
 
     @Test fun invalidStoredValuesFallBackSafely() {
-        val p = mutablePreferencesOf(
-            stringPreferencesKey("playback.quality_local") to "8k-500",   // unknown id (e.g. from a newer build)
-            intPreferencesKey("playback.seek_back") to 12,                 // not a choice → nearest (10 or 15)
-            intPreferencesKey("playback.seek_forward") to 9_999,           // → 90
-            stringPreferencesKey("display.ambient") to "yes",              // wrong type
+        val p = mutableKvOf(
+            stringKey("playback.quality_local") to "8k-500",   // unknown id (e.g. from a newer build)
+            intKey("playback.seek_back") to 12,                 // not a choice → nearest (10 or 15)
+            intKey("playback.seek_forward") to 9_999,           // → 90
+            stringKey("display.ambient") to "yes",              // wrong type
         )
         val s = SettingsCodec.decode(p)
         assertEquals(VideoQuality.ORIGINAL, s.playback.qualityLocal)
@@ -178,11 +179,11 @@ class SettingsPrefsTest {
 
     @Test fun migrationV2SubtitleModeKeepsWhatExistingUsersHad() {
         fun migrated(mode: String?, schema: Int?): Pair<String?, SubtitleMode> {
-            val p = mutablePreferencesOf()
-            mode?.let { p[stringPreferencesKey("subs.mode")] = it }
+            val p = mutableKvOf()
+            mode?.let { p[stringKey("subs.mode")] = it }
             schema?.let { p[SettingsCodec.SCHEMA_KEY] = it }
             if (SettingsCodec.needsMigration(p)) SettingsCodec.migrate(p)
-            return p[stringPreferencesKey("subs.mode")] to SettingsCodec.decode(p).subtitles.mode
+            return p[stringKey("subs.mode")] to SettingsCodec.decode(p).subtitles.mode
         }
         // an old "Always" → Preferred language (what it did before v0.3.14), stored as absent
         assertEquals(null to SubtitleMode.PREFERRED, migrated("always", 1))
@@ -196,24 +197,24 @@ class SettingsPrefsTest {
     }
 
     @Test fun migrationV0DropsInvalidKeepsValidAndStampsVersion() {
-        val p = mutablePreferencesOf(
-            stringPreferencesKey("playback.quality_local") to "nope",
-            stringPreferencesKey("display.ambient") to "yes",
-            intPreferencesKey("playback.seek_back") to 7,
-            stringPreferencesKey("subs.mode") to "always",
-            booleanPreferencesKey("display.lightweight") to true,
-            stringPreferencesKey("unrelated.future_key") to "kept",
+        val p = mutableKvOf(
+            stringKey("playback.quality_local") to "nope",
+            stringKey("display.ambient") to "yes",
+            intKey("playback.seek_back") to 7,
+            stringKey("subs.mode") to "always",
+            booleanKey("display.lightweight") to true,
+            stringKey("unrelated.future_key") to "kept",
         )
         assertTrue(SettingsCodec.needsMigration(p))
         SettingsCodec.migrate(p)
         val map = p.asMap()
-        assertFalse(map.containsKey(stringPreferencesKey("playback.quality_local")))
-        assertFalse(map.containsKey(stringPreferencesKey("display.ambient")))
-        assertFalse(map.containsKey(intPreferencesKey("playback.seek_back")))
+        assertFalse(map.containsKey(stringKey("playback.quality_local")))
+        assertFalse(map.containsKey(stringKey("display.ambient")))
+        assertFalse(map.containsKey(intKey("playback.seek_back")))
         // v1 → v2: an old "Always" (= today's Preferred language, the default) → absent
-        assertFalse(p.asMap().containsKey(stringPreferencesKey("subs.mode")))
-        assertEquals(true, p[booleanPreferencesKey("display.lightweight")])
-        assertEquals("kept", p[stringPreferencesKey("unrelated.future_key")])
+        assertFalse(p.asMap().containsKey(stringKey("subs.mode")))
+        assertEquals(true, p[booleanKey("display.lightweight")])
+        assertEquals("kept", p[stringKey("unrelated.future_key")])
         assertEquals(SettingsCodec.SCHEMA_VERSION, p[SettingsCodec.SCHEMA_KEY])
         assertFalse(SettingsCodec.needsMigration(p))
 
@@ -228,9 +229,9 @@ class SettingsPrefsTest {
         val file = tmp.newFolder().resolve("settings.preferences_pb")
         val scope1 = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val ds1 = PreferenceDataStoreFactory.create(
-            migrations = listOf(SettingsStore.MIGRATION), scope = scope1, produceFile = { file },
+            migrations = listOf(DataStoreKeyValueStore.SETTINGS_MIGRATION), scope = scope1, produceFile = { file },
         )
-        val store = SettingsStore(ds1, scope1)
+        val store = SettingsStore(DataStoreKeyValueStore(ds1), scope1)
         withTimeout(5_000) { store.read() }
         assertEquals(AppSettings.DEFAULT, store.state.value)
 
@@ -246,9 +247,9 @@ class SettingsPrefsTest {
 
         val scope2 = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val ds2 = PreferenceDataStoreFactory.create(
-            migrations = listOf(SettingsStore.MIGRATION), scope = scope2, produceFile = { file },
+            migrations = listOf(DataStoreKeyValueStore.SETTINGS_MIGRATION), scope = scope2, produceFile = { file },
         )
-        val reopened = SettingsStore(ds2, scope2)
+        val reopened = SettingsStore(DataStoreKeyValueStore(ds2), scope2)
         val s = withTimeout(5_000) { reopened.read() }
         assertTrue(s.display.lightweightMode)
         assertTrue(s.sound.navSound)

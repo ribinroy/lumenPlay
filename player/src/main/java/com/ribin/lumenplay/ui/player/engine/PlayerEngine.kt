@@ -101,8 +101,7 @@ class PlayerEngine(
     init {
         val renderers = object : DefaultRenderersFactory(context) {
             override fun buildAudioSink(ctx: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
-                DefaultAudioSink.Builder(ctx)
-                    .setAudioCapabilities(audioCapabilities())
+                audioSinkBuilder(ctx)
                     .setEnableFloatOutput(false)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     .build()
@@ -287,20 +286,25 @@ class PlayerEngine(
         }.getOrNull()
     }
 
-    /** Passthrough encodings allowed by Settings ∩ what the HDMI sink takes. */
-    private fun audioCapabilities(): AudioCapabilities {
-        val sink = runCatching { AudioCapabilities.getCapabilities(context) }.getOrDefault(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
-        if (settings.audio.passthrough == PassthroughMode.OFF || passthrough.isEmpty()) return AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES
-        val enc = buildList {
-            add(C.ENCODING_PCM_16BIT)
-            if ("ac3" in passthrough) add(C.ENCODING_AC3)
-            if ("eac3" in passthrough) { add(C.ENCODING_E_AC3); add(C.ENCODING_E_AC3_JOC) }
-            if ("dts" in passthrough) add(C.ENCODING_DTS)
-            if ("dtshd" in passthrough) add(C.ENCODING_DTS_HD)
-            if ("truehd" in passthrough) add(C.ENCODING_DOLBY_TRUEHD)
-        }.filter { it == C.ENCODING_PCM_16BIT || sink.supportsEncoding(it) }
+    /**
+     * The audio sink builder honouring Settings → Audio passthrough. A Context-built
+     * DefaultAudioSink ignores setAudioCapabilities() (it reads and tracks the device's own
+     * capabilities), so:
+     *  - when the user's choices allow everything the device bitstreams ("Auto", nothing
+     *    switched off): the Context builder, so HDMI hot-plug changes are still tracked;
+     *  - otherwise: a Context-less builder with the filtered capabilities, fixed for this
+     *    engine (one playback; a new title builds a new engine and re-reads the device).
+     */
+    private fun audioSinkBuilder(ctx: Context): DefaultAudioSink.Builder {
+        val device = runCatching { AudioCapabilities.getCapabilities(ctx) }.getOrDefault(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
+        val allowed = PassthroughCaps.allowedEncodings(
+            off = settings.audio.passthrough == PassthroughMode.OFF,
+            passthrough = passthrough,
+            deviceSupports = device::supportsEncoding,
+        ) ?: return DefaultAudioSink.Builder(ctx)
         @Suppress("DEPRECATION")
-        return AudioCapabilities(enc.toIntArray(), sink.maxChannelCount)
+        val caps = AudioCapabilities(allowed, device.maxChannelCount)
+        return DefaultAudioSink.Builder().setAudioCapabilities(caps)
     }
 
     companion object {

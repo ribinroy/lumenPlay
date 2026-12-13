@@ -3,6 +3,8 @@
  * titles, servers ("Home Server" on Plex, "Media Room" on Jellyfin), resume points and rows —
  * with the same generated artwork (demoArt.ts), so web and Android demo screenshots compare
  * one to one. Image fields hold `demo:<kind>/<slug>` and are drawn on demand (see artUrl).
+ * Android's demo is the reference: its key facts are exported to spec/demo.json
+ * (app DemoSpecExportTest) and test/demoParity.test.ts holds this copy to them.
  */
 import { dedupe, type Row } from "./library";
 import { asWatched, chipsOf, type MediaInfo, type MediaItem, type Person, type ServerKind } from "./model";
@@ -58,6 +60,16 @@ const EPISODE_LINES = [
   "a long-buried recording surfaces at the worst possible moment.", "everyone keeps a secret for one more night.",
   "a deal is struck that will cost more than anyone admits.", "the town gathers for a festival while something waits offshore.",
 ];
+
+/** DemoCatalog's community ratings (Title.rating): movies and shows, not episodes. */
+const SCORES: Record<string, number> = {
+  "glass-orchard": 8.1, northbound: 7.6, "paper-lanterns": 7.9, "quiet-meridian": 8.4, "cobalt-summer": 7.2, "saltwater-hymn": 7.4,
+  "ember-and-ash": 6.9, "low-tide-motel": 7.0, "small-hours": 7.8, "last-lighthouse": 7.5, "static-bloom": 7.3, "velvet-circuit": 6.8,
+  "marrow-hill": 7.1, "kite-season": 7.7, "iron-orchids": 6.7, "midnight-atlas": 8.0, "cartographers-daughter": 7.6, "copper-moon": 7.4,
+  "northern-static": 8.3, "harbor-line": 7.9, "fable-and-fern": 7.6, "starfall-academy": 7.8, ridgeline: 7.5, "night-bakery": 7.7,
+  "ninth-signal": 8.0, "driftwood-county": 7.4, "glasswater-bay": 7.3, "orbit-diaries": 7.5, lanternfall: 8.1, "quiet-frequencies": 7.7,
+  "salt-and-cedar": 7.2, coldharbour: 7.9,
+};
 
 for (const t of MOVIES.concat(SHOWS)) demoTitles[t.slug] = [t.name, t.year];
 
@@ -118,7 +130,10 @@ const FAV_SEED: Record<"plex" | "jellyfin", string[]> = {
 };
 const FAV: Partial<Record<ServerKind, MediaItem[]>> = {};
 
-/** A demo server's favorites (movies + shows), newest first. */
+/**
+ * A demo server's favorites (movies + shows), newest added first as a Jellyfin server sends them
+ * (Android DemoSource.favourites: the same order).
+ */
 export function demoFavorites(kind: ServerKind): MediaItem[] {
   if (kind !== "plex" && kind !== "jellyfin") return [];
   let list = FAV[kind];
@@ -127,7 +142,7 @@ export function demoFavorites(kind: ServerKind): MediaItem[] {
     const all = d.movies.concat(d.shows);
     list = FAV[kind] = FAV_SEED[kind].map((slug) => all.filter((t) => t.poster === `demo:poster/${slug}`)[0]).filter((x): x is MediaItem => !!x);
   }
-  return list.map(demoWatched);
+  return list.slice().sort((a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0)).map(demoWatched);
 }
 
 /** `?demo&nofav`: no demo favorites (the empty Favorites grid). */
@@ -172,7 +187,7 @@ function build(kind: "plex" | "jellyfin", now: number) {
   MOVIES.forEach((t, i) => {
     if (t.on.indexOf(c) < 0) return;
     movies.push({
-      ...base(kind, t, `${c}m${i}`),
+      ...base(kind, t, `${c}m${i}`), score: SCORES[t.slug],
       providerIds: { imdb: `tt9${String(i + 100).padStart(6, "0")}`, tmdb: String(990_000 + i) },
       plexGuid: kind === "plex" ? `plex://movie/demo${t.slug.replace(/-/g, "")}` : undefined,
       releaseDate: `${t.year}-${pad(1 + (i % 12))}-${pad(3 + (i % 25))}`,
@@ -186,7 +201,7 @@ function build(kind: "plex" | "jellyfin", now: number) {
     if (t.on.indexOf(c) < 0) return;
     const seasons = t.seasons ?? [];
     const sh: MediaItem = {
-      ...base(kind, t, `${c}s${i}`), type: "show", durationMs: undefined,
+      ...base(kind, t, `${c}s${i}`), type: "show", durationMs: undefined, score: SCORES[t.slug],
       providerIds: { imdb: `tt9${String(i + 500).padStart(6, "0")}`, tmdb: String(990_000 + i + 500) },
       plexGuid: kind === "plex" ? `plex://show/demo${t.slug.replace(/-/g, "")}` : undefined,
       releaseDate: `${t.year}-${pad(1 + (i % 12))}-${pad(5 + (i % 20))}`,

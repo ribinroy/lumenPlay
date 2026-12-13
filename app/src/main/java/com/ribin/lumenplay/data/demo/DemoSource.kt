@@ -162,9 +162,12 @@ internal class DemoSource(
 
     override suspend fun collections(libraries: List<Library>) = answer { emptyList<MediaItem>() }
 
-    /** Demo favorites ([DemoFavorites]: in memory; Plex's stand for its Watchlist). */
+    /**
+     * Demo favorites ([DemoFavorites]: in memory; Plex's stand for its Watchlist), newest added
+     * first as a Jellyfin server sends them (web: demo.ts demoFavorites, the same order).
+     */
     override suspend fun favourites() = answer {
-        if (!favoritesOn) emptyList() else data.all.filter { DemoFavorites.isOn(it) }.map(::w)
+        if (!favoritesOn) emptyList() else data.all.filter { DemoFavorites.isOn(it) }.sortedByDescending { it.addedAtMs ?: 0L }.map(::w)
     }
 
     override suspend fun setFavorite(item: MediaItem, favorite: Boolean): Result<Unit> {

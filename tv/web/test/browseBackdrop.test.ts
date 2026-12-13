@@ -65,17 +65,17 @@ describe("Movies / Shows / Favorites grids (demo): Home's title backdrop", () =>
     expect(right).toHaveLength(1);
     expect((right[0].firstChild as HTMLImageElement).src).not.toBe(first);
     // in from the right, the details block's side (caught before its first frame)
-    expect(right[0].style.transform).toBe("translate3d(24px, 0px, 0)");
+    expect(right[0].style.transform).toBe("translate3d(24px, 0px, 0px)");
 
     app.dispatch("left", false);
     await tick(260);
     await loadLast();
     const left = live(root);
     expect((left[0].firstChild as HTMLImageElement).src).toBe(first);
-    expect(left[0].style.transform).toBe("translate3d(-24px, 0px, 0)");
+    expect(left[0].style.transform).toBe("translate3d(-24px, 0px, 0px)");
     // the one we left slides out to the right
     expect(right[0].classList.contains("out")).toBe(true);
-    expect(right[0].style.transform).toBe("translate3d(24px, 0px, 0)");
+    expect(right[0].style.transform).toBe("translate3d(24px, 0px, 0px)");
 
     // Up to the chips: the details fall back to the summary and the backdrop leaves too
     app.dispatch("up", false);
@@ -98,10 +98,10 @@ describe("Movies / Shows / Favorites grids (demo): Home's title backdrop", () =>
     const now = homeLive();
     expect(now).toHaveLength(1);
     expect(now[0]).not.toBe(before[0]);
-    expect(now[0].style.transform).toBe("translate3d(24px, 0px, 0)");
+    expect(now[0].style.transform).toBe("translate3d(24px, 0px, 0px)");
     app.dispatch("left", false);
     await tick(260);
     await loadLast();
-    expect(homeLive()[0].style.transform).toBe("translate3d(-24px, 0px, 0)");
+    expect(homeLive()[0].style.transform).toBe("translate3d(-24px, 0px, 0px)");
   });
 });

@@ -189,18 +189,6 @@ fun PhoneChip(text: String, modifier: Modifier = Modifier) {
     ) { Txt(text, PT.Chip) }
 }
 
-/** "2024 · 2h 4m · Drama · PG-13" (episodes: S·E · name). Same parts as the TV details block. */
-fun metaParts(item: MediaItem): List<String> = buildList {
-    if (item.type == MediaType.COLLECTION) { add(Format.collectionSize(item)); return@buildList }
-    if (item.type == MediaType.EPISODE) {
-        Format.episodeCode(item)?.let(::add)
-        item.title.takeIf { it.isNotBlank() }?.let(::add)
-    } else item.year?.let { add(it.toString()) }
-    Format.runtime(item.durationMs)?.let(::add)
-    if (item.type != MediaType.EPISODE) item.genres.firstOrNull()?.let(::add)
-    item.contentRating?.let(::add)
-}
-
 /**
  * One line of card text. When it doesn't fit and [marquee] is on (and Lightweight mode is
  * off), it scrolls smoothly — 1.2 s before the first pass, ~34 dp/s, a 1.6 s rest at the start

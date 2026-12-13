@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.data
 
+import com.ribin.lumenplay.core.platform.AndroidStores
 import android.content.Context
 import android.util.Log
 import com.ribin.lumenplay.BuildConfig
@@ -16,7 +17,6 @@ import com.ribin.lumenplay.core.store.JellyfinOverride
 import com.ribin.lumenplay.core.store.PlexOverride
 import com.ribin.lumenplay.core.store.ProfileOverlay
 import com.ribin.lumenplay.core.store.ProfileSecrets
-import com.ribin.lumenplay.core.store.ProfileStore
 import com.ribin.lumenplay.core.store.StoredServers
 import com.ribin.lumenplay.data.demo.DemoMode
 import kotlinx.coroutines.CoroutineScope
@@ -54,7 +54,7 @@ sealed interface SelectResult {
  * profile). Nothing is ever written to the media servers.
  */
 class ProfileManager(context: Context, private val graph: AppGraph, private val scope: CoroutineScope) {
-    private val store = ProfileStore(context)
+    private val store = AndroidStores.profiles(context)
     private val lock = Mutex()
 
     private val _profiles = MutableStateFlow<List<Profile>>(emptyList())

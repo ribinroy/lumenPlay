@@ -1,10 +1,7 @@
 package com.ribin.lumenplay.ui.phone
 
 import androidx.activity.compose.LocalActivity
-import com.ribin.lumenplay.core.library.ServerMarks
-import com.ribin.lumenplay.ui.components.LocalOfflineServers
-import com.ribin.lumenplay.ui.components.LocalSignedOutServers
-import com.ribin.lumenplay.ui.components.LocalServerMarks
+import com.ribin.lumenplay.ui.components.metaParts
 import com.ribin.lumenplay.ui.components.rememberFavoritesUi
 import com.ribin.lumenplay.ui.components.LocalFavorites
 import com.ribin.lumenplay.ui.components.navTabs
@@ -49,22 +46,20 @@ import com.ribin.lumenplay.DevFlags
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.data.TitleIndex
-import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.playback.Chapter
 import com.ribin.lumenplay.core.playback.PlayMethod
 import com.ribin.lumenplay.core.playback.TechLine
 import com.ribin.lumenplay.core.prefs.SettingsSection
 import com.ribin.lumenplay.data.AppGraph
-import com.ribin.lumenplay.data.DevSeed
 import com.ribin.lumenplay.data.demo.DemoCatalog
 import com.ribin.lumenplay.data.demo.DemoMode
-import com.ribin.lumenplay.ui.components.ArtworkResolver
 import com.ribin.lumenplay.ui.components.Format
-import com.ribin.lumenplay.ui.components.LocalArtwork
-import com.ribin.lumenplay.ui.components.LocalProfileSwitch
-import com.ribin.lumenplay.ui.components.ProfileSwitch
-import com.ribin.lumenplay.ui.nav.ConsumeDeepLinks
+import com.ribin.lumenplay.ui.nav.AppNavEffects
+import com.ribin.lumenplay.ui.nav.AppRootHost
+import com.ribin.lumenplay.ui.nav.NavArgs
+import com.ribin.lumenplay.ui.nav.rememberAppNavActions
+import com.ribin.lumenplay.ui.nav.rememberStartRoute
 import com.ribin.lumenplay.ui.nav.Routes
 import com.ribin.lumenplay.ui.nav.openDetailsPage
 import com.ribin.lumenplay.ui.nav.openPersonPage
@@ -77,11 +72,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.graphicsLayer
 import com.ribin.lumenplay.ui.player.EpisodeShelfLoader
-import com.ribin.lumenplay.ui.player.LocalVideoHost
-import com.ribin.lumenplay.ui.player.UpNextUi
-import com.ribin.lumenplay.ui.player.VideoHostState
+import com.ribin.lumenplay.core.player.UpNextUi
 import com.ribin.lumenplay.ui.player.VideoSurface
-import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.Motion
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -93,60 +85,18 @@ import kotlinx.coroutines.flow.MutableSharedFlow
  */
 @Composable
 fun PhoneRoot(graph: AppGraph) {
-    var seeded by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { DevSeed.seedIfNeeded(graph); seeded = true }
-    val servers by graph.serverStore.servers.collectAsState(initial = null)
-    val signedIn by graph.serverStore.signedInServers.collectAsState(initial = null)
-    val settings by graph.settingsStore.state.collectAsState()
-    val settingsLoaded by graph.settingsStore.isLoaded.collectAsState()
-    val resolver = remember(signedIn) { ArtworkResolver(signedIn?.sessions.orEmpty().associateBy { ArtworkResolver.keyOf(it.server) }) }
-    val videoHost = remember { VideoHostState() }
-
-    // "Who's watching?" (as the TV root): restore / gate once servers + settings are known
-    val profilesReady by graph.profiles.ready.collectAsState()
-    val pickerOpen by graph.profiles.pickerOpen.collectAsState()
-    val launchGate by graph.profiles.launchGate.collectAsState()
-    val profileList by graph.profiles.profiles.collectAsState()
-    val activeProfile by graph.profileId.collectAsState()
-    val ownerServers by graph.serverStore.ownerServers.collectAsState(initial = null)
-    LaunchedEffect(seeded, settingsLoaded, servers != null) {
-        if (seeded && settingsLoaded && servers != null) graph.profiles.start(settings.home.profileOnLaunch)
-    }
-    // the top bar's avatars open the picker (only with more than one profile)
-    val profileSwitch = remember(profileList.size > 1) {
-        if (profileList.size > 1) ProfileSwitch(FocusRequester()) { graph.profiles.openPicker() } else null
-    }
-
-    // per-title server marks only with 2+ servers connected (one: every title is evidently from it);
-    // an offline or signed-out server doesn't count (its titles are gone from every listing)
-    val offlineServers by graph.serverHealth.offline.collectAsState()
-    val unavailable by graph.serverHealth.unavailable.collectAsState()
-    val signedOutKeys by graph.serverHealth.signedOut.collectAsState()
-    val serverMarks = ServerMarks.visible(
-        servers?.configs?.filter { it.toSession().server.key !in unavailable }?.map { it.kind }.orEmpty(),
-    )
-    // signed-out servers (they refuse our sign-in): header avatar mark + Home's "sign in again"
-    val signedOut = remember(servers, signedOutKeys) {
-        if (signedOutKeys.isEmpty()) emptyList() else servers?.sessions?.map { it.server }?.filter { it.key in signedOutKeys }.orEmpty()
-    }
-    CompositionLocalProvider(
-        LocalServerMarks provides serverMarks,
-        LocalOfflineServers provides offlineServers,
-        LocalSignedOutServers provides signedOut,
-        LocalArtwork provides resolver,
-        LocalAppSettings provides settings,
-        LocalVideoHost provides videoHost,
-        LocalProfileSwitch provides profileSwitch,
-    ) {
+    val switchFocus = remember { FocusRequester() }
+    AppRootHost(graph, switchFocus) { root ->
+        val videoHost = root.videoHost
         Box(Modifier.fillMaxSize().background(if (videoHost.active) Color.Black else LumenColors.Bg)) {
             VideoSurface(videoHost)
-            val s = servers
-            if (seeded && s != null && settingsLoaded && profilesReady) {
+            val s = root.servers
+            if (root.ready && s != null) {
                 // a new profile gets a fresh navigation graph; at launch Home waits behind the picker
-                if (!launchGate) androidx.compose.runtime.key(activeProfile) {
+                if (!root.launchGate) androidx.compose.runtime.key(root.activeProfile) {
                     PhoneNav(graph, configured = !s.isEmpty, serverKeys = s.sessions.map { Routes.serverKey(it.server) }.toSet())
                 }
-                if (pickerOpen && !s.isEmpty) PhoneWhoIsWatching(graph.profiles, ownerServers)
+                if (root.pickerOpen && !s.isEmpty) PhoneWhoIsWatching(graph.profiles, root.ownerServers)
                 // a play link from another app: "Play <title>?" first
                 PhonePlayLinkAsk(graph)
             }
@@ -157,45 +107,15 @@ fun PhoneRoot(graph: AppGraph) {
 @Composable
 private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<String>) {
     val nav = rememberNavController()
-    val activity = LocalActivity.current
-    val start = remember { if (configured && !DevFlags.forceOnboarding) Routes.HOME else Routes.ONBOARDING }
-    // every server signed out → back to sign-in
-    LaunchedEffect(configured) {
-        if (!configured && nav.currentDestination?.route != Routes.ONBOARDING) nav.navigate(Routes.ONBOARDING) { popUpTo(0) { inclusive = true } }
-    }
-    // lumenplay:// links (LumenTV's cards), as on the TV: the target becomes the only entry
-    ConsumeDeepLinks(nav, serverKeys)
-    val openDetails: (MediaItem) -> Unit = {
-        val route = if (it.type == MediaType.COLLECTION) Routes.collection(it) else Routes.details(it)
-        nav.navigate(route) { launchSingleTop = true }
-    }
-    val play: (MediaItem, Long) -> Unit = { item, pos -> nav.navigate(Routes.player(item, pos)) { launchSingleTop = true } }
-    // bottom tabs (web phone mode): Movies / Shows / Search / Settings sit one level above Home;
-    // switching saves the tab being left and restores the one opened (as the TV's top nav does)
-    val openTab: (NavTab) -> Unit = { tab ->
-        fun tabRoute(route: String) = nav.navigate(route) {
-            popUpTo(Routes.HOME) { saveState = true }
-            launchSingleTop = true
-            restoreState = true
-        }
-        when (tab) {
-            NavTab.HOME -> nav.popBackStack(Routes.HOME, inclusive = false)
-            NavTab.MOVIES -> tabRoute(Routes.MOVIES)
-            NavTab.SHOWS -> tabRoute(Routes.SHOWS)
-            NavTab.FAVORITES -> tabRoute(Routes.FAVORITES)
-            NavTab.SEARCH -> tabRoute(Routes.SEARCH)
-            NavTab.SETTINGS -> tabRoute(Routes.SETTINGS)
-        }
-    }
-    // a pushed page's search / settings buttons: on top of the page, so Back returns to it
-    // (a tab switch pops to Home first)
-    val openFromHeader: (NavTab) -> Unit = { t ->
-        when (t) {
-            NavTab.SEARCH -> nav.navigate(Routes.SEARCH) { launchSingleTop = true }
-            NavTab.SETTINGS -> nav.navigate(Routes.SETTINGS) { launchSingleTop = true }
-            else -> openTab(t)
-        }
-    }
+    val start = rememberStartRoute(configured, DevFlags.forceOnboarding)
+    // every server signed out → back to sign-in; lumenplay:// links (LumenTV's cards), as on the TV
+    AppNavEffects(nav, configured, serverKeys)
+    // bottom tabs (web phone mode): Movies / Shows / Search / Settings sit one level above Home
+    val actions = rememberAppNavActions(nav, settingsTab = true)
+    val openDetails = actions.openDetails
+    val play = actions.play
+    val openTab = actions.openTab
+    val openFromHeader = actions.openFromHeader
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
     val tab = when (route) {
         Routes.HOME -> NavTab.HOME
@@ -238,7 +158,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
         popExitTransition = { fadeOut(tween(Motion.T_FADE)) + slideOutHorizontally(tween(Motion.T_UI, easing = Motion.EaseIn)) { it / 12 } },
     ) {
         composable(Routes.ONBOARDING) {
-            PhoneSignIn(onDone = { nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } } })
+            PhoneSignIn(onDone = actions.onboardingDone)
         }
         composable(Routes.HOME, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
             PhoneHome(viewModel(), onOpen = openDetails, onPlay = play, onOpenServers = { nav.navigate("psettings/${SettingsSection.SERVERS.id}") { launchSingleTop = true } })
@@ -246,7 +166,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
         listOf(Routes.MOVIES, Routes.SHOWS, Routes.FAVORITES).forEach { r ->
             composable(
                 r,
-                arguments = listOf(navArgument(Routes.ARG_KIND) { type = NavType.StringType; defaultValue = r }),
+                arguments = NavArgs.browseKind(r),
                 enterTransition = { fadeIn(tween(Motion.T_DIM)) }, exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) },
             ) { PhoneBrowse(viewModel(), onOpen = openDetails, onPlay = play) }
         }
@@ -263,7 +183,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
         }
         composable(
             Routes.DETAILS,
-            arguments = listOf(navArgument(Routes.ARG_SERVER) { type = NavType.StringType }, navArgument(Routes.ARG_ID) { type = NavType.StringType }),
+            arguments = NavArgs.details,
         ) {
             // "More like this" / a cast member: a new page on top (no launchSingleTop: it would reuse
             // this entry); a page already in the stack is popped back to instead, the run is capped (ChainNav)
@@ -274,32 +194,22 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
         }
         composable(
             Routes.PERSON,
-            arguments = listOf(
-                navArgument(Routes.ARG_SERVER) { type = NavType.StringType },
-                navArgument(Routes.ARG_ID) { type = NavType.StringType },
-                navArgument(Routes.ARG_NAME) { type = NavType.StringType; defaultValue = "" },
-                navArgument(Routes.ARG_ROLE) { type = NavType.StringType; defaultValue = "" },
-            ),
+            arguments = NavArgs.person,
         ) {
             PhonePerson(viewModel(), onOpen = { nav.openDetailsPage(it) }, onPlay = play)
         }
         composable(
             Routes.COLLECTION,
-            arguments = listOf(navArgument(Routes.ARG_SERVER) { type = NavType.StringType }, navArgument(Routes.ARG_ID) { type = NavType.StringType }),
+            arguments = NavArgs.collection,
         ) {
             PhoneCollection(viewModel(), onOpen = openDetails, onPlay = play)
         }
         composable(
             Routes.PLAYER,
-            arguments = listOf(
-                navArgument(Routes.ARG_SERVER) { type = NavType.StringType },
-                navArgument(Routes.ARG_ID) { type = NavType.StringType },
-                navArgument(Routes.ARG_POS) { type = NavType.LongType; defaultValue = 0L },
-                navArgument(Routes.ARG_TRAILER) { type = NavType.BoolType; defaultValue = false },
-            ),
+            arguments = NavArgs.player,
             enterTransition = { fadeIn(tween(Motion.T_DIM, easing = Motion.EaseIn)) },
         ) { entry ->
-            val exit: () -> Unit = { if (nav.previousBackStackEntry == null) activity?.finish() else nav.popBackStack() }
+            val exit = actions.exitPlayer
             if (DemoMode.active) {
                 // demo mode has no media: the chrome over the title's art (screenshots)
                 val key = "${entry.arguments?.getString(Routes.ARG_SERVER)}:${entry.arguments?.getString(Routes.ARG_ID)}"
@@ -358,7 +268,7 @@ private fun DemoPlayer(start: MediaItem?, onExit: () -> Unit) {
             ChromeState(
                 kind = item?.server?.kind ?: ServerKind.JELLYFIN,
                 title = item?.let { Format.cardTitle(it) } ?: "Demo",
-                sub = item?.let { metaParts(it).take(2).joinToString(" · ") },
+                sub = item?.let { metaParts(it).take(2).joinToString(" · ") { p -> p.text } },
                 playing = playing,
                 positionMs = item?.resumePositionMs?.takeIf { it > 0 } ?: 1_432_000L,
                 durationMs = item?.durationMs ?: 6_480_000L,

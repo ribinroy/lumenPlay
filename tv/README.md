@@ -12,12 +12,13 @@ tv/
 │   ├── src/api/     Plex (PIN) · Jellyfin / Emby (Quick Connect / password) · progress sync
 │   ├── src/library.ts   merged Home rows, de-duplicated by IMDb / TMDb / TVDb ids
 │   ├── src/homeLoad.ts  loads the enabled Home rows from every server, a few rows ahead at a time
+│   ├── src/signIn.ts    the sign-in flows (Plex PIN, Quick Connect, password, Emby) — no DOM
 │   ├── src/screens/     first run · Home · player · Settings
 │   ├── src/engine.ts    playback: HTML5 <video> (LG, browsers) / AVPlay (Samsung)
 │   └── test/        vitest (parsers, merge, focus, keys, store, prefs, Home rows, updates, idle)
 ├── lg-webos/        appinfo.json + icons
 ├── samsung-tizen/   config.xml + icon
-└── scripts/package.mjs   stages tv/build/<tv>/ and calls the TV's CLI when installed
+└── scripts/package.mjs   stages tv/build/<tv>/, builds the .ipk (scripts/ipk.mjs) / calls the Tizen CLI
 ```
 
 ## Why this layout (and not `android/ lg/ samsung/`)
@@ -61,11 +62,13 @@ No build embeds an API key: subtitle search goes through the user's own server
 ## Package and install
 
 **LG (webOS 5+, 2020 TVs on):**
-1. `npm i -g @webos-tools/cli` (LG's `ares-*` tools).
+1. `npm i -g @webos-tools/cli` (LG's `ares-*` tools, to install on the TV; the `.ipk` itself is built by
+   `tv/scripts/ipk.mjs`, no LG tool needed).
 2. On the TV: install **Developer Mode** from the LG Content Store, sign in with an LG developer
    account, turn on Dev Mode + Key Server (the session lasts ~50 h, then renew in the app).
 3. `ares-setup-device` (add the TV's IP, passphrase from the Dev Mode app).
-4. `cd tv/web && npm run package:webos` → `tv/build/com.ribin.lumenplay_<version>_all.ipk` (the version
+4. `cd tv/web && npm run package:webos` → `tv/build/com.ribin.lumenplay_<version>_all.ipk` (built by
+   `tv/scripts/ipk.mjs`, the same layout as LG's `ares-package` but without its JS re-minification; the version
    is the latest release tag `vX.Y.Z`, as for the Android app: `vite.config.ts` reads it, and the packaging
    script writes it into `appinfo.json` / `config.xml`; `tv/web/package.json`'s is only the fallback without git)
 5. `ares-install -d <tv> tv/build/com.ribin.lumenplay_<version>_all.ipk && ares-launch -d <tv> com.ribin.lumenplay`

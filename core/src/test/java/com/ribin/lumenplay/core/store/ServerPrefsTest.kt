@@ -1,8 +1,8 @@
 package com.ribin.lumenplay.core.store
 
-import androidx.datastore.preferences.core.booleanPreferencesKey
-import androidx.datastore.preferences.core.mutablePreferencesOf
-import androidx.datastore.preferences.core.stringPreferencesKey
+import com.ribin.lumenplay.core.kv.mutableKvOf
+import com.ribin.lumenplay.core.kv.stringKey
+import com.ribin.lumenplay.core.kv.booleanKey
 import com.ribin.lumenplay.core.model.ServerCapabilities
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.model.SignedInUser
@@ -17,29 +17,29 @@ class ServerPrefsTest {
     private val decrypt: (String) -> String = { it.removePrefix("enc:") }
 
     /** Exactly what releases up to v0.3.x wrote: these key names must keep decoding. */
-    private fun storedByOldRelease() = mutablePreferencesOf(
-        stringPreferencesKey("plex_url") to "https://192-168-0-5.abc.plex.direct:32400",
-        stringPreferencesKey("plex_token") to "enc:P",
-        stringPreferencesKey("plex_machine_id") to "m1",
-        stringPreferencesKey("plex_server_name") to "Den",
-        stringPreferencesKey("plex_user_name") to "Ribin",
-        stringPreferencesKey("plex_user_avatar_url") to "https://plex.tv/a.png",
-        booleanPreferencesKey("plex_can_write") to false,
-        stringPreferencesKey("jellyfin_url") to "http://192.168.0.6:8096",
-        stringPreferencesKey("jellyfin_token") to "enc:J",
-        stringPreferencesKey("jellyfin_user_id") to "u1",
-        stringPreferencesKey("jellyfin_user_name") to "Anna",
-        stringPreferencesKey("jellyfin_server_id") to "s1",
-        stringPreferencesKey("jellyfin_server_name") to "Media",
-        stringPreferencesKey("jellyfin_user_avatar_tag") to "tag1",
-        booleanPreferencesKey("jellyfin_hidden") to true,
-        stringPreferencesKey("emby_url") to "http://192.168.0.7:8096",
-        stringPreferencesKey("emby_token") to "enc:E",
-        stringPreferencesKey("emby_user_id") to "u2",
-        stringPreferencesKey("emby_user_name") to "Ben",
-        stringPreferencesKey("emby_server_id") to "s2",
-        stringPreferencesKey("emby_server_name") to "Attic",
-        stringPreferencesKey("emby_user_avatar_tag") to "",
+    private fun storedByOldRelease() = mutableKvOf(
+        stringKey("plex_url") to "https://192-168-0-5.abc.plex.direct:32400",
+        stringKey("plex_token") to "enc:P",
+        stringKey("plex_machine_id") to "m1",
+        stringKey("plex_server_name") to "Den",
+        stringKey("plex_user_name") to "Ribin",
+        stringKey("plex_user_avatar_url") to "https://plex.tv/a.png",
+        booleanKey("plex_can_write") to false,
+        stringKey("jellyfin_url") to "http://192.168.0.6:8096",
+        stringKey("jellyfin_token") to "enc:J",
+        stringKey("jellyfin_user_id") to "u1",
+        stringKey("jellyfin_user_name") to "Anna",
+        stringKey("jellyfin_server_id") to "s1",
+        stringKey("jellyfin_server_name") to "Media",
+        stringKey("jellyfin_user_avatar_tag") to "tag1",
+        booleanKey("jellyfin_hidden") to true,
+        stringKey("emby_url") to "http://192.168.0.7:8096",
+        stringKey("emby_token") to "enc:E",
+        stringKey("emby_user_id") to "u2",
+        stringKey("emby_user_name") to "Ben",
+        stringKey("emby_server_id") to "s2",
+        stringKey("emby_server_name") to "Attic",
+        stringKey("emby_user_avatar_tag") to "",
     )
 
     @Test fun oldStoredLayoutStillDecodes() {
@@ -57,7 +57,7 @@ class ServerPrefsTest {
     }
 
     @Test fun writeThenDecodeRoundTripsEveryKind() {
-        val p = mutablePreferencesOf()
+        val p = mutableKvOf()
         val configs = listOf(
             PlexConfig("http://192.168.0.5:32400/", "P", "m1", "Den", capabilities = ServerCapabilities(canWrite = true)),
             JellyfinConfig("http://192.168.0.6:8096", "J", "u1", "Anna", "s1", "Media", "t"),
@@ -70,8 +70,8 @@ class ServerPrefsTest {
         assertEquals(configs[1], back.jellyfin)
         assertEquals(configs[2], back.emby)
         // the Emby codec writes only emby_* keys
-        assertEquals("u2", p[stringPreferencesKey("emby_user_id")])
-        assertEquals("u1", p[stringPreferencesKey("jellyfin_user_id")])
+        assertEquals("u2", p[stringKey("emby_user_id")])
+        assertEquals("u1", p[stringKey("jellyfin_user_id")])
     }
 
     @Test fun clearRemovesOneKindAndUnhidesAll() {
@@ -118,8 +118,8 @@ class ServerPrefsTest {
         val p = storedByOldRelease()
         assertTrue(ServerPrefs.decode(p, decrypt).favoritesOff.isEmpty())
         p[ServerPrefs.favoritesOffKey(ServerKind.PLEX)] = true
-        assertEquals(booleanPreferencesKey("plex_favorites_off"), ServerPrefs.favoritesOffKey(ServerKind.PLEX))
-        assertEquals(booleanPreferencesKey("emby_favorites_off"), ServerPrefs.favoritesOffKey(ServerKind.EMBY))
+        assertEquals(booleanKey("plex_favorites_off"), ServerPrefs.favoritesOffKey(ServerKind.PLEX))
+        assertEquals(booleanKey("emby_favorites_off"), ServerPrefs.favoritesOffKey(ServerKind.EMBY))
         val s = ServerPrefs.decode(p, decrypt)
         assertEquals(setOf(ServerKind.PLEX), s.favoritesOff)
         assertFalse(s.usesFavorites(ServerKind.PLEX))

@@ -22,7 +22,7 @@ import { platform, type Action } from "../platform";
 import {
   ACTION_DIAGNOSTICS,
   ACTION_RESET_HOME_ROWS, ACTION_RESET_SETTINGS, ACTION_WEATHER_LOCATION, CATALOG, LANGUAGES, P, PROFILE_ITEMS,
-  cardLookOf, get, getBool, getStr, isLanUrl, labelOf, resetSettings, setCardLook, setClockFormat, withPref, type Item, type Pref,
+  get, getBool, getStr, isLanUrl, labelOf, resetSettings, withPref, type Item, type Pref,
 } from "../prefs";
 import { checkServer, type Health } from "../serverHealth";
 import { isKindSignedOut, SIGNED_OUT_STATUS } from "../serverAuth";
@@ -37,18 +37,23 @@ import { Focus } from "../ui/focus";
 import { holdOk } from "../ui/hold";
 import { focusableAt, scrolledBy } from "../ui/pointer";
 import { wheelMove } from "../ui/wheel";
+import { demoServers } from "../demoHome";
+import { ABOUT_LICENCES_TITLE, ABOUT_ROWS, diagnosticsLines, KEY_UPDATE_CHECK, qr, tvName, UPDATE_EXT, type AboutRow } from "./settingsAbout";
+import { CHECK, GRIP, ICONS, LOCK, PLUS, svg, UP_DOWN } from "./settingsIcons";
+import { flipLast, keycap, moveKeys, tiles } from "./settingsRowsEditor";
 import { glassRow, optionSheet, pillButton, sideSheet, type Sheet } from "../ui/sheet";
 import { savedPlace, setSavedPlace, weatherLocationValue } from "../weather";
 import { weatherLocationSheet } from "../ui/weatherSheet";
 import { welcomeScreen } from "./onboarding";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { settingsRoute } from "../routes";
-import { configureNavSound, previewChime } from "../navSound";
+import { previewChime } from "../navSound";
+import { applyLook } from "../ui/look";
 import { isMobile } from "../mobile/kit";
 import { allowedKind, siteConfig } from "../siteConfig";
-import { moveButtons, settingsBack, settingsLayout, touchMove, type SettingsView } from "../mobile/settingsNav";
+import { settingsBack, settingsLayout, touchMove, type SettingsView } from "../mobile/settingsNav";
 
-type Section = "servers" | "home" | "playback" | "audio" | "subtitles" | "display" | "sound" | "advanced" | "about";
+export type Section = "servers" | "home" | "playback" | "audio" | "subtitles" | "display" | "sound" | "advanced" | "about";
 export const SECTIONS: Array<[Section, string, string]> = [
   ["servers", "Servers", "Sign in once — both libraries merge into one Home."],
   ["home", "Home screen", "Choose which rows appear on Home, and in what order."],
@@ -64,59 +69,6 @@ const KINDS: ServerKind[] = ["plex", "jellyfin", "emby"];
 const NAV_TOP = 306;
 const NAV_PITCH = 76;
 
-/** Minimal stroke icons for the nav (SettingsScreen.drawSectionIcon, 16-unit box). */
-const ICONS: Record<Section, string> = {
-  servers: '<g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="2" y="2.5" width="12" height="4.5" rx="2"/><rect x="2" y="9" width="12" height="4.5" rx="2"/></g><circle cx="4.5" cy="4.75" r=".8" fill="currentColor"/><circle cx="4.5" cy="11.25" r=".8" fill="currentColor"/>',
-  home: '<g fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2" width="12" height="3" rx="1"/><rect x="2" y="6.5" width="12" height="3" rx="1"/><rect x="2" y="11" width="12" height="3" rx="1"/></g>',
-  playback: '<rect x="1.5" y="2.5" width="13" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6.5 5.5V10.5L10.5 8Z" fill="currentColor"/>',
-  audio: '<g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 6H4.5L8 3V13L4.5 10H1.5Z"/><path d="M11.5 5.5V10.5M14 4V12"/></g>',
-  subtitles: '<g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M4 8.5H9M4 11H12"/></g>',
-  display: '<g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="1.5" y="2" width="13" height="9" rx="2"/><path d="M5 14h6"/></g>',
-  sound: '<g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 6h2.5l3-2.5v9l-3-2.5H1.5z"/><path d="M10.5 6a3 3 0 0 1 0 4"/><path d="M12.4 3.9a6 6 0 0 1 0 8.2"/></g>',
-  advanced: '<g stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2 4H14M2 8H14M2 12H14"/></g><g fill="#0b0f18" stroke="currentColor" stroke-width="1.4"><circle cx="5" cy="4" r="1.9"/><circle cx="10.5" cy="8" r="1.9"/><circle cx="7" cy="12" r="1.9"/></g>',
-  about: '<g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.3v4.2"/></g><circle cx="8" cy="4.9" r=".9" fill="currentColor"/>',
-};
-
-const svg = (viewBox: string, cls: string, inner: string): SVGSVGElement => {
-  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  s.setAttribute("viewBox", viewBox);
-  s.setAttribute("class", cls);
-  s.innerHTML = inner;
-  return s;
-};
-const GRIP = '<g fill="currentColor"><circle cx="9" cy="6" r="1.9"/><circle cx="15" cy="6" r="1.9"/><circle cx="9" cy="12" r="1.9"/><circle cx="15" cy="12" r="1.9"/><circle cx="9" cy="18" r="1.9"/><circle cx="15" cy="18" r="1.9"/></g>';
-const UP_DOWN = '<g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9L12 4L17 9"/><path d="M7 15L12 20L17 15"/></g>';
-const PLUS = '<g stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5V19M5 12H19"/></g>';
-const CHECK = '<path d="M4.5 12.5L9.5 17.5L19.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>';
-const CHEV_UP = '<path d="M6 15L12 9L18 15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>';
-const LOCK = '<g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2"/><rect x="1.5" y="7" width="13" height="8.5" rx="2.2"/></g>';
-
-/** QR code of https://ribinroy.com (ECC M, 25×25), encoded offline: TVs rarely have a browser. */
-const SITE_QR = [
-  "1111111010101111101111111", "1000001001001100001000001", "1011101011101101001011101", "1011101010001110101011101",
-  "1011101010100000001011101", "1000001010110110001000001", "1111111010101010101111111", "0000000001011010000000000",
-  "0011111101000000010111101", "0101110011101010101010101", "1111011001001110000010001", "1001010000101000001110000",
-  "1111011010110101101001011", "0101110011000111000001110", "0011011110110010100101101", "0100010100100010100011010",
-  "1010011011110100111111110", "0000000000011000100011001", "1111111010011010101011001", "1000001011001111100010011",
-  "1011101010101011111111011", "1011101010100110010101111", "1011101010001000101011101", "1000001001101110001011001",
-  "1111111000111011001111111",
-];
-
-/** Settings → Display classes on <html> (ambient glow, Details backdrops, header clock) + the clock format. */
-export function applyLook(s: Settings): void {
-  configureNavSound(getBool(s, P.NAV_SOUND), getStr(s, P.NAV_VOLUME)); // Settings → Sound, read live
-  const c = document.documentElement.classList;
-  c.toggle("no-ambient", !getBool(s, P.AMBIENT));
-  c.toggle("blur", BROWSER_BUILD && getBool(s, P.BLUR)); // browser: frosted glass (styles/browser.css)
-  c.toggle("no-backdrops", !getBool(s, P.BACKDROPS));
-  c.toggle("no-clock", !getBool(s, P.SHOW_CLOCK));
-  c.toggle("lite", getBool(s, P.LIGHTWEIGHT)); // Lightweight mode: no ambient drift, card reveals or long fades (styles.css)
-  setClockFormat(getStr(s, P.CLOCK));
-  setCardLook(cardLookOf(s)); // Card artwork, Watched badges, Spoilers (read by the cards)
-}
-
-const UPDATE_EXT = platform === "tizen" ? "wgt" : "ipk";
-const KEY_UPDATE_CHECK = "lumenplay.updateCheck";
 let updateState: UpdateState = { kind: "idle" };
 
 interface Page { el: HTMLElement; viewport: HTMLElement; scroller: HTMLElement; scroll: number }
@@ -732,47 +684,13 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
     pel.appendChild(h("div", { class: "hr-cols" }, viewport, side));
   }
 
-  /** Mobile mode: ▲ / ▼ buttons of a Home row (the touch way to reorder; see pointerClick). */
-  function moveKeys(rows: RowSetting[], key: string): HTMLElement {
-    const can = moveButtons(rows, key);
-    const btn = (dir: "up" | "down", on: boolean) => {
-      const b = h("span", { class: `hr-mv ${dir}${on ? "" : " off"}`, "data-mv": dir, role: "button", "aria-label": dir === "up" ? "Move up" : "Move down" });
-      b.appendChild(svg("0 0 24 24", "hr-mv-glyph", CHEV_UP));
-      return b;
-    };
-    return h("span", { class: "hr-moves" }, btn("up", can.up), btn("down", can.down));
-  }
-
-  function tiles(landscape: boolean, accent: boolean): HTMLElement {
-    const strip = h("div", { class: `hp-tiles${accent ? " accent" : ""}` });
-    const w = landscape ? 63 : 24.5;
-    for (let x = 0; x < 420; x += w + 5) strip.appendChild(h("i", { style: `width:${w}px` }));
-    return strip;
-  }
-  const keycap = (t: string) => h("span", { class: "keycap", text: t });
-
-  /** FLIP: rows that moved slide from their old place (Android's animateItem placement spring). */
+  /** FLIP, first half: where the rows were (settingsRowsEditor.flipLast slides them from there). */
   function flipFirst(scroller: HTMLElement): Record<string, number> {
     const out: Record<string, number> = {};
     const old = page && page.el !== scroller ? pane.querySelector(".sec-home .set-scroller") : null;
     if (old) Array.prototype.forEach.call(old.querySelectorAll(".home-row[data-key]"), (n: HTMLElement) => { out[n.getAttribute("data-key") ?? ""] = n.offsetTop; });
     return out;
   }
-  function flipLast(scroller: HTMLElement, before: Record<string, number>): void {
-    if (!Object.keys(before).length) return;
-    setTimeout(() => {
-      Array.prototype.forEach.call(scroller.querySelectorAll(".home-row[data-key]"), (n: HTMLElement) => {
-        const b = before[n.getAttribute("data-key") ?? ""];
-        if (b === undefined || b === n.offsetTop) return;
-        n.classList.add("flip");
-        n.style.top = `${b - n.offsetTop}px`;
-        void n.offsetWidth;
-        n.classList.remove("flip");
-        n.style.top = "";
-      });
-    }, 0);
-  }
-
   // ── About ───────────────────────────────────────────────────────────────────────────────
   function aboutPane(body: HTMLElement): void {
     const up = glass("about:update");
@@ -836,48 +754,10 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
     if (alive && section === "about" && page) render(0, focus.element && page.el.contains(focus.element) ? focus.element.getAttribute("data-row") : null, true);
   }
 
-  function qr(): HTMLElement {
-    const n = SITE_QR.length;
-    let rects = "";
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (SITE_QR[y].charAt(x) === "1") rects += `M${x} ${y}h1.02v1.02h-1.02z`;
-    const box = h("div", { class: "qr" });
-    box.appendChild(svg(`0 0 ${n} ${n}`, "qr-svg", `<path d="${rects}" fill="#0b0f18"/>`));
-    return box;
-  }
-
   /** Diagnostics: the servers are checked first (a second or so), then the sheet opens. */
   function openDiagnostics(row: string): void {
     const pending = servers().filter((c) => !health[c.kind]).map((c) => runHealth(c));
-    void Promise.all(pending).then(() => { if (!sheet) openInfo("Diagnostics", "This TV and your servers, as LumenPlay sees them.", diagnostics(), row); });
-  }
-
-  function diagnostics(): Array<[string, string]> {
-    const out: Array<[string, string]> = [];
-    const chrome = /Chrome\/([\d.]+)/.exec(navigator.userAgent);
-    out.push(["App", `LumenPlay ${VERSION} (TV web app)`], ["TV", tvName()], ["Browser engine", chrome ? `Chrome ${chrome[1]}` : navigator.userAgent.slice(0, 80)]);
-    out.push(["Screen", `${screen.width}×${screen.height}${window.devicePixelRatio && window.devicePixelRatio !== 1 ? ` @ ${window.devicePixelRatio}×` : ""} · app canvas 1920×1080`]);
-    const v = document.createElement("video");
-    const can = (type: string) => {
-      try {
-        const ms = (window as unknown as { MediaSource?: { isTypeSupported(t: string): boolean } }).MediaSource;
-        return (ms && ms.isTypeSupported(type)) || v.canPlayType(type) !== "";
-      } catch { return false; }
-    };
-    const video = ([["H.264", 'video/mp4; codecs="avc1.640028"'], ["HEVC", 'video/mp4; codecs="hev1.1.6.L150.B0"'], ["VP9", 'video/webm; codecs="vp9"'], ["AV1", 'video/mp4; codecs="av01.0.08M.08"'], ["Dolby Vision", 'video/mp4; codecs="dvh1.05.06"']] as Array<[string, string]>)
-      .filter((x) => can(x[1])).map((x) => x[0]);
-    const audio = ([["AAC", 'audio/mp4; codecs="mp4a.40.2"'], ["AC3", 'audio/mp4; codecs="ac-3"'], ["E-AC3", 'audio/mp4; codecs="ec-3"'], ["Opus", 'audio/webm; codecs="opus"']] as Array<[string, string]>)
-      .filter((x) => can(x[1])).map((x) => x[0]);
-    out.push(["Video formats", video.join(", ") || "—"], ["Audio formats", audio.join(", ") || "—"]);
-    out.push(["Player", platform === "tizen" ? "Samsung AVPlay" : "HTML5 <video> (the TV's pipeline)"]);
-    const hidden = settings().hidden ?? [];
-    for (const c of servers()) {
-      const hl = health[c.kind];
-      const state = !hl || hl.checking ? "checking…" : hl.reachable ? `reachable${hl.libraries != null ? ` · ${hl.libraries} libraries` : ""}` : "not reachable";
-      out.push([KIND_LABEL[c.kind], `${c.serverName} · ${c.baseUrl} · ${state}${hidden.indexOf(c.kind) >= 0 ? " · hidden" : ""}`]);
-    }
-    if (!servers().length) out.push(["Servers", "None connected"]);
-    out.push(["Screensaver", labelOf(settings(), P.SCREENSAVER)]);
-    return out;
+    void Promise.all(pending).then(() => { if (!sheet) openInfo("Diagnostics", "This TV and your servers, as LumenPlay sees them.", diagnosticsLines(servers(), health, settings()), row); });
   }
 
   // ── focus + keys ────────────────────────────────────────────────────────────────────────
@@ -1012,19 +892,5 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
   };
   if (BROWSER_OR_TEST) { me = routed; routed.route = routeNow(); }
   return routed;
-}
-
-function tvName(): string { return platform === "webos" ? "LG webOS" : platform === "tizen" ? "Samsung Tizen" : "Browser"; }
-
-/** Settings → About's rows after "Check for updates", in Android's order (aboutRows(), SettingsSections.kt). */
-export const ABOUT_ROWS = ["version", "device", "licences", "trademarks", "privacy", "diagnostics"] as const;
-type AboutRow = typeof ABOUT_ROWS[number];
-export const ABOUT_LICENCES_TITLE = "Open-source licences";
-
-function demoServers(): ServerConfig[] {
-  return [
-    { kind: "plex", baseUrl: "http://media.local:32400", token: "", machineId: "demo-plex", serverName: "Home Server", userName: "Alex" },
-    { kind: "jellyfin", baseUrl: "http://media.local:8096", token: "", userId: "", serverId: "demo-jellyfin", serverName: "Media Room", userName: "Alex" },
-  ];
 }
 

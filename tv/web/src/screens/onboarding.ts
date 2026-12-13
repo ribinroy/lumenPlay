@@ -8,12 +8,12 @@
  *   Jellyfin Quick Connect code on the server found on the network (server chip → pick another
  *   or type an address). Signed in → "Continue to Home".
  * - Emby → the address / user / password sheet (the password is used once, never stored).
+ *
+ * The flows themselves (codes, polling, server checks, saving the sign-in) are signIn.ts's: this
+ * screen renders their state and turns keys into their actions.
  */
 import type { App, Screen } from "../app";
-import * as jf from "../api/jellyfin";
 import * as plex from "../api/plex";
-import { scanForServers, type Scan } from "../discover";
-import { CLEARTEXT_MESSAGE, CleartextBlocked, cleartextAllowed, normalizeUrl } from "../http";
 import type { ServerKind } from "../model";
 import type { Action } from "../platform";
 import { Ambient, headerLogo, headerStatus } from "../ui/chrome";
@@ -22,31 +22,10 @@ import { Focus } from "../ui/focus";
 import { addressSheet, fieldsSheet, glassRow, optionSheet, pillButton, type Sheet, type SheetError } from "../ui/sheet";
 import { homeScreen } from "./home";
 import { BROWSER_BUILD } from "../buildTarget";
-import { blockedNote, blockedNoteFor } from "../browserNotes";
-import { blockedByPage, blockedReason, pageAwareUrl, plexBlocked, reachableFromPage, type Blocked } from "../mixedContent";
+import { blockedNote } from "../browserNotes";
 import { isMobile } from "../mobile/kit";
 import { siteConfig } from "../siteConfig";
-import { PollFailures } from "../signInPoll";
-
-// ── sign-in state (CodeState) ──────────────────────────────────────────────────────────────
-
-type CodeState =
-  | { t: "idle" }
-  | { t: "loading" }
-  | { t: "code"; code: string; expiresAt: number }
-  | { t: "pick"; servers: plex.PlexServerChoice[] }
-  | { t: "success"; user: string; detail: string }
-  // [blocked] (browser build): the browser's security stopped it — the pane explains instead of [message]
-  | { t: "error"; message: string; retry: boolean; blocked?: Blocked | null };
-
-interface FoundServer { name: string; url: string; address: string; emby: boolean }
-interface Discovery { searching: boolean; servers: FoundServer[]; selected: string | null }
-
-const PIN_LIFETIME_MS = 15 * 60_000;
-const QC_LIFETIME_MS = 10 * 60_000;
-
-/** Demo mode: fictional servers and codes (screenshots), nothing on the network. */
-const DEMO_JF: FoundServer = { name: "Media Room", url: "http://192.168.0.20:8096", address: "192.168.0.20:8096", emby: false };
+import { SignIn, type CodeState, type SignInError } from "../signIn";
 
 /**
  * [fromSettings]: opened from Settings → Add a server (Back returns there). [signIn]: signing in
@@ -73,258 +52,11 @@ export function welcomeScreen(app: App, fromSettings = false, signIn?: ServerKin
   /** One fixed Jellyfin server: no network search, no picker, no typed address. */
   const fixedJf = offerJf ? site.jellyfinUrl : null;
 
-  // ── discovery (Jellyfin / Emby on the LAN) ─────────────────────────────────────────────
-  const disc: Discovery = { searching: false, servers: [], selected: null };
-  let scan: Scan | null = null;
-  let autoStartWanted = false;
-  function discover(autoStart: boolean): void {
-    if (autoStart) autoStartWanted = true;
-    if (fixedJf) {
-      add({ name: "Jellyfin", url: fixedJf, address: fixedJf.replace(/^https?:\/\//, ""), emby: false });
-      disc.selected = fixedJf;
-      if (autoStartWanted && jfState.t === "idle") jfStart(fixedJf);
-      return;
-    }
-    if (!offerJf && !offers("emby")) return;
-    if (disc.searching) return;
-    disc.searching = true;
-    const finish = () => {
-      disc.searching = false;
-      if (!disc.selected) disc.selected = firstJf()?.url ?? null;
-      if (autoStartWanted && disc.selected && jfState.t === "idle") jfStart(disc.selected);
-      refresh();
-    };
-    if (app.demo) { setTimeout(() => { if (!alive) return; add(DEMO_JF); finish(); }, 500); return; }
-    scan = scanForServers((f) => {
-      add({ name: f.info.name, url: f.url, address: `${f.host}:${f.url.split(":").pop()}`, emby: f.emby });
-      // the first Jellyfin server found is picked (and its code started) straight away
-      if (!disc.selected && !f.emby) {
-        disc.selected = f.url;
-        if ((page === "codes" || autoStartWanted) && jfState.t === "idle") jfStart(f.url);
-      }
-      refresh();
-    }, () => { /* no LAN address: type it */ });
-    void scan.done.then(() => { if (alive) finish(); });
-  }
-  function add(s: FoundServer): void { if (!disc.servers.some((x) => x.url === s.url)) disc.servers.push(s); }
-  const firstJf = () => disc.servers.filter((s) => !s.emby)[0];
-  const jfServers = () => disc.servers.filter((s) => !s.emby);
-
-  // ── Plex flow (PlexConnect) ───────────────────────────────────────────────────────────
-  let plexState: CodeState = { t: "idle" };
-  let plexRun = 0;
-  let plexToken = "";
-  const setPlex = (s: CodeState) => { plexState = s; refresh(); };
-
-  function plexStart(): void {
-    const run = ++plexRun;
-    plexToken = "";
-    setPlex({ t: "loading" });
-    if (app.demo) { setTimeout(() => { if (run === plexRun && alive) setPlex({ t: "code", code: "N687", expiresAt: Date.now() + PIN_LIFETIME_MS }); }, 400); return; }
-    void (async () => {
-      for (;;) {
-        let pin: plex.Pin;
-        try { pin = await plex.createPin(app.identity); } catch {
-          if (run === plexRun) setPlex({ t: "error", message: "Couldn't reach plex.tv — check the connection.", retry: true });
-          return;
-        }
-        if (run !== plexRun || !alive) return;
-        const expiresAt = Date.now() + PIN_LIFETIME_MS;
-        setPlex({ t: "code", code: pin.code, expiresAt });
-        const failures = new PollFailures();
-        while (Date.now() < expiresAt) {
-          await sleep(2000);
-          if (run !== plexRun || !alive) return;
-          let token: string | null;
-          try { token = await plex.pinToken(app.identity, pin.id); failures.ok(); } catch (e) {
-            // a blip is ridden out (signInPoll); the PIN gone → a new code; refused / no answer → say so
-            const next = failures.failed(e);
-            if (next === "expired") break;
-            if (next === "fatal") { if (run === plexRun) setPlex({ t: "error", message: "Couldn't reach plex.tv — check the connection.", retry: true }); return; }
-            continue;
-          }
-          if (token) { plexToken = token; await plexAfterToken(run); return; }
-        }
-        // expired: a new code, same screen
-      }
-    })();
-  }
-
-  async function plexAfterToken(run: number): Promise<void> {
-    setPlex({ t: "loading" });
-    let list: plex.PlexServerChoice[];
-    try { list = await plex.servers(app.identity, plexToken); } catch {
-      if (run === plexRun) setPlex({ t: "error", message: "Signed in, but no Plex server answered.", retry: true });
-      return;
-    }
-    if (run !== plexRun) return;
-    if (!list.length) setPlex({ t: "error", message: "Signed in, but no reachable Plex server was found.", retry: true });
-    else if (list.length === 1) await plexSave(run, list[0]);
-    else setPlex({ t: "pick", servers: list });
-  }
-
-  async function plexSave(run: number, c: plex.PlexServerChoice): Promise<void> {
-    setPlex({ t: "loading" });
-    // browser build on https: http connections would be blocked — only the others are tried
-    const uri = await plex.reachableUri(app.identity, BROWSER_BUILD ? { ...c, uris: reachableFromPage(c.uris) } : c);
-    if (run !== plexRun) return;
-    if (!uri) {
-      const insecure = c.uris.length > 0 && !c.uris.some(cleartextAllowed); // only public http addresses: never tried
-      setPlex({ t: "error", message: insecure ? CLEARTEXT_MESSAGE : "Signed in, but no Plex server answered.", retry: true, blocked: BROWSER_BUILD ? plexBlocked(c.uris) : null });
-      return;
-    }
-    const userName = await plex.accountName(app.identity, plexToken);
-    if (run !== plexRun) return;
-    app.store.save({ kind: "plex", baseUrl: uri, token: c.token || plexToken, machineId: c.machineId, serverName: c.name, userName, accountToken: plexToken });
-    setPlex({ t: "success", user: userName, detail: c.name });
-  }
-
-  function plexCancel(): void { plexRun++; plexState = { t: "idle" }; }
-
-  // ── Jellyfin flow (JellyfinConnect) ───────────────────────────────────────────────────
-  let jfState: CodeState = { t: "idle" };
-  let jfRun = 0;
-  const setJf = (s: CodeState) => { jfState = s; refresh(); };
-
-  function jfStart(url: string | null = disc.selected): void {
-    if (!url) return;
-    const run = ++jfRun;
-    setJf({ t: "loading" });
-    if (app.demo) { setTimeout(() => { if (run === jfRun && alive) setJf({ t: "code", code: "427143", expiresAt: Date.now() + QC_LIFETIME_MS }); }, 500); return; }
-    if (BROWSER_BUILD && blockedByPage(url)) { setJf({ t: "error", message: "", retry: false, blocked: "http" }); return; }
-    void (async () => {
-      let info: jf.PublicInfo;
-      try { info = await jf.publicInfo(url, app.identity); } catch (e) {
-        if (run === jfRun) setJf({ t: "error", message: "This server isn't answering.", retry: true, blocked: BROWSER_BUILD ? blockedReason(url, e) : null });
-        return;
-      }
-      if (run !== jfRun || !alive) return;
-      if (jf.isEmby(info)) { setJf({ t: "error", message: "That's an Emby server — go back and choose Connect Emby.", retry: false }); return; }
-      const base = info.url; // where the server answered (a redirect followed): the sign-in token goes only there
-      if (!cleartextAllowed(base)) { setJf({ t: "error", message: CLEARTEXT_MESSAGE, retry: false }); return; }
-      for (;;) {
-        let qc: jf.QuickConnect;
-        try { qc = await jf.quickConnectInitiate(base, app.identity); } catch (e) {
-          if (run !== jfRun) return;
-          const off = e instanceof Error && /turned off/i.test(e.message);
-          setJf({ t: "error", message: off ? "Quick Connect is off on this server — turn it on in Dashboard → General." : "Couldn't get a code from the server.", retry: true });
-          return;
-        }
-        if (run !== jfRun || !alive) return;
-        const expiresAt = Date.now() + QC_LIFETIME_MS;
-        setJf({ t: "code", code: qc.code, expiresAt });
-        const failures = new PollFailures();
-        while (Date.now() < expiresAt) {
-          await sleep(2000);
-          if (run !== jfRun || !alive) return;
-          let approved: boolean;
-          try { approved = await jf.quickConnectApproved(base, app.identity, qc.secret); failures.ok(); } catch (e) {
-            // a blip is ridden out (signInPoll); the code gone → a new code; refused / no answer → say so
-            const next = failures.failed(e);
-            if (next === "expired") break;
-            if (next === "fatal") { if (run === jfRun) setJf({ t: "error", message: "Sign-in failed — try again.", retry: true }); return; }
-            continue;
-          }
-          if (!approved) continue;
-          setJf({ t: "loading" });
-          try {
-            const s = await jf.authenticateWithQuickConnect(base, app.identity, qc.secret);
-            if (run !== jfRun) return;
-            app.store.save({ kind: "jellyfin", baseUrl: base, token: s.token, userId: s.userId, userName: s.userName, serverId: s.serverId || info.id, serverName: info.name });
-            setJf({ t: "success", user: s.userName, detail: `${info.name} · progress syncs` });
-          } catch {
-            if (run === jfRun) setJf({ t: "error", message: "Sign-in failed — try again.", retry: true });
-          }
-          return;
-        }
-      }
-    })();
-  }
-
-  function jfCancel(): void { jfRun++; autoStartWanted = false; jfState = { t: "idle" }; }
-
-  /** A typed address: validated (GET /System/Info/Public), added, selected, code started. */
-  async function jfAddManual(raw: string): Promise<SheetError> {
-    const url = BROWSER_BUILD ? pageAwareUrl(raw) : normalizeUrl(raw);
-    if (!url) return "That doesn't look like a server address.";
-    if (app.demo) { add({ name: "Server", url, address: url.replace(/^https?:\/\//, ""), emby: false }); disc.selected = url; jfStart(url); return null; }
-    if (BROWSER_BUILD && blockedByPage(url)) return blockedNote("http");
-    try {
-      const info = await jf.publicInfo(url, app.identity);
-      if (jf.isEmby(info)) return "That's an Emby server — go back and choose Connect Emby.";
-      if (!cleartextAllowed(info.url)) return CLEARTEXT_MESSAGE; // the sign-in would send a secret over plain http
-      add({ name: info.name, url, address: url.replace(/^https?:\/\//, ""), emby: false });
-      disc.selected = url;
-      jfStart(url);
-      return null;
-    } catch (e) {
-      return (BROWSER_BUILD && blockedNoteFor(url, e)) || `No Jellyfin server answered at ${url}.`;
-    }
-  }
-
-  /**
-   * Jellyfin user name + password instead of the code (used once, never stored): for the fixed /
-   * selected server, or — none known yet — with its address too.
-   */
-  function openJfPassword(): void {
-    const known = fixedJf || disc.selected;
-    const hint = "Sign in with your Jellyfin user. The password is used once to get a sign-in token and is never stored.";
-    const fields = [
-      { label: "User name", placeholder: "user" },
-      { label: "Password", placeholder: "password", secret: true },
-    ];
-    const finish = (e: SheetError) => { if (e == null && codesOnly) setTimeout(done, 0); return e; };
-    if (known) {
-      openSheet(fieldsSheet(el, "Sign in to Jellyfin", hint, fields, "Sign in",
-        async (v) => finish(await jfPasswordSignIn(known, v[0].trim(), v[1])), sheetClosed));
-      return;
-    }
-    openSheet(fieldsSheet(el, "Sign in to Jellyfin", hint,
-      [{ label: "Server address", placeholder: "192.168.0.20:8096" }].concat(fields), "Sign in", async (v) => {
-        const url = BROWSER_BUILD ? pageAwareUrl(v[0]) : normalizeUrl(v[0]);
-        if (!url) return "Enter the server address, e.g. 192.168.0.20:8096.";
-        return finish(await jfPasswordSignIn(url, v[1].trim(), v[2]));
-      }, sheetClosed));
-  }
-
-  async function jfPasswordSignIn(url: string, user: string, password: string): Promise<SheetError> {
-    if (!user) return "Enter your Jellyfin user name.";
-    if (app.demo) return "Demo mode: nothing is signed in.";
-    if (BROWSER_BUILD && blockedByPage(url)) return blockedNote("http");
-    let info: jf.PublicInfo;
-    try { info = await jf.publicInfo(url, app.identity); } catch (e) {
-      return (BROWSER_BUILD && blockedNoteFor(url, e)) || `No Jellyfin server answered at ${url}.`;
-    }
-    if (jf.isEmby(info)) return "That's an Emby server — go back and choose Connect Emby.";
-    if (!cleartextAllowed(info.url)) return CLEARTEXT_MESSAGE; // the password would cross the internet readable
-    try {
-      const s = await jf.authenticateByName("jellyfin", info.url, app.identity, user, password);
-      jfRun++; // stop polling the code
-      app.store.save({ kind: "jellyfin", baseUrl: info.url, token: s.token, userId: s.userId, userName: s.userName, serverId: s.serverId || info.id, serverName: info.name });
-      setJf({ t: "success", user: s.userName, detail: `${info.name} · progress syncs` });
-      return null;
-    } catch (e) { return e instanceof CleartextBlocked ? CLEARTEXT_MESSAGE : e instanceof Error && e.message && !/^HTTP/.test(e.message) ? e.message : "Jellyfin sign-in failed."; }
-  }
-
-  // ── Emby (no code: address + user + password) ─────────────────────────────────────────
-  async function embyConnect(v: string[]): Promise<SheetError> {
-    const url = BROWSER_BUILD ? pageAwareUrl(v[0]) : normalizeUrl(v[0]);
-    if (!url) return "Enter the server address, e.g. 192.168.0.20:8096.";
-    if (!v[1].trim()) return "Enter your Emby user name.";
-    if (app.demo) return "Demo mode: nothing is signed in.";
-    if (BROWSER_BUILD && blockedByPage(url)) return blockedNote("http");
-    let info: jf.PublicInfo;
-    try { info = await jf.publicInfo(url, app.identity); } catch (e) {
-      return (BROWSER_BUILD && blockedNoteFor(url, e)) || `No Emby server answered at ${url}.`;
-    }
-    if (!jf.isEmby(info)) return "That's a Jellyfin server — go back and choose Connect Jellyfin.";
-    if (!cleartextAllowed(info.url)) return CLEARTEXT_MESSAGE; // the password would cross the internet readable
-    try {
-      const s = await jf.authenticateByName("emby", info.url, app.identity, v[1].trim(), v[2]);
-      app.store.save({ kind: "emby", baseUrl: info.url, token: s.token, userId: s.userId, userName: s.userName, serverId: s.serverId || info.id, serverName: info.name });
-      return null;
-    } catch (e) { return e instanceof CleartextBlocked ? CLEARTEXT_MESSAGE : e instanceof Error && e.message && !/^HTTP/.test(e.message) ? e.message : "Emby sign-in failed."; }
-  }
+  // ── the sign-in flows (signIn.ts): the panes render from their state ──────────────────
+  const flows = new SignIn(app, { offerPlex, offerJf, offerEmby: offers("emby"), fixedJf }, () => refresh());
+  const disc = flows.disc;
+  /** A flow's answer as a sheet shows it (the browser's blocked-server note is a block). */
+  const sheetError = (e: SignInError): SheetError => (e != null && typeof e === "object" ? blockedNote(e.blocked) : e);
 
   // ── pages ─────────────────────────────────────────────────────────────────────────────
   let foundPill: HTMLElement | null = null;
@@ -333,6 +65,7 @@ export function welcomeScreen(app: App, fromSettings = false, signIn?: ServerKin
 
   function showPage(p: "welcome" | "codes"): void {
     page = p;
+    flows.codesShown = p === "codes";
     clear(pageHost);
     panes = null;
     foundPill = null;
@@ -387,17 +120,17 @@ export function welcomeScreen(app: App, fromSettings = false, signIn?: ServerKin
   function refresh(): void {
     if (!alive) return;
     if (foundPill) {
-      const n = jfServers().length;
+      const n = flows.jfServers().length;
       foundPill.lastElementChild!.textContent = n ? `${n} server${n === 1 ? "" : "s"} found` : "";
       foundPill.classList.toggle("shown", n > 0);
     }
     if (!panes) return;
     const had = focus.element;
     const role = had ? had.getAttribute("data-role") : null;
-    if (panes.plex) renderPane(panes.plex, "plex", plexState);
-    if (panes.jf) renderPane(panes.jf, "jellyfin", jfState);
-    const plexDone = offerPlex && plexState.t === "success";
-    const jfDone = offerJf && jfState.t === "success";
+    if (panes.plex) renderPane(panes.plex, "plex", flows.plex);
+    if (panes.jf) renderPane(panes.jf, "jellyfin", flows.jf);
+    const plexDone = offerPlex && flows.plex.t === "success";
+    const jfDone = offerJf && flows.jf.t === "success";
     const anyDone = plexDone || jfDone;
     const bothDone = (plexDone || !offerPlex) && (jfDone || !offerJf);
     clear(panes.bottom);
@@ -463,14 +196,14 @@ export function welcomeScreen(app: App, fromSettings = false, signIn?: ServerKin
       st.servers.slice(0, 4).forEach((c, i) => {
         const r = roled(glassRow(c.name, c.uris[0] ? c.uris[0].replace(/^https?:\/\//, "") : null, "plex-pick"), `pick-${i}`);
         r.classList.add("pick-row");
-        r.addEventListener("lp-ok", () => void plexSave(plexRun, c));
+        r.addEventListener("lp-ok", () => void flows.plexPick(c));
         inner.appendChild(r);
       });
     } else if (st.t === "error") {
       inner.appendChild(BROWSER_BUILD && st.blocked ? blockedNote(st.blocked) : h("div", { class: "pane-msg error", text: st.message }));
       if (st.retry) {
         const b = roled(pillButton("Try again", `${kind}-retry`), `${kind}-retry`);
-        b.addEventListener("lp-ok", () => (kind === "plex" ? plexStart() : jfStart()));
+        b.addEventListener("lp-ok", () => (kind === "plex" ? flows.plexStart() : flows.jfStart()));
         inner.appendChild(b);
       }
     } else inner.appendChild(waitingLine(null, "Getting a code…", true));
@@ -497,28 +230,47 @@ export function welcomeScreen(app: App, fromSettings = false, signIn?: ServerKin
   }
 
   function openServers(): void {
-    const opts = jfServers().map((s) => ({ id: s.url, label: s.name, sub: s.address }));
+    const opts = flows.jfServers().map((s) => ({ id: s.url, label: s.name, sub: s.address }));
     opts.push({ id: "manual", label: "Enter address manually", sub: "" });
     openSheet(optionSheet(el, "Jellyfin server", "Servers that answered on your network.", opts, disc.selected ? [disc.selected] : [], (id) => {
       if (id === "manual") { setTimeout(openAddress, 0); return; }
-      disc.selected = id;
-      jfStart(id);
+      flows.select(id);
     }, sheetClosed));
   }
 
   function openAddress(): void {
     openSheet(addressSheet(el, "Jellyfin server address",
-      "Type the address of your Jellyfin server, e.g. 192.168.0.20:8096 or https://jellyfin.example.com.", jfAddManual, sheetClosed));
+      "Type the address of your Jellyfin server, e.g. 192.168.0.20:8096 or https://jellyfin.example.com.",
+      async (raw) => sheetError(await flows.jfAddManual(raw)), sheetClosed));
+  }
+
+  /**
+   * Jellyfin user name + password instead of the code (used once, never stored): for the fixed /
+   * selected server, or — none known yet — with its address too.
+   */
+  function openJfPassword(): void {
+    const hint = "Sign in with your Jellyfin user. The password is used once to get a sign-in token and is never stored.";
+    const fields = [
+      { label: "User name", placeholder: "user" },
+      { label: "Password", placeholder: "password", secret: true },
+    ];
+    const submit = async (v: string[]): Promise<SheetError> => {
+      const e = sheetError(await flows.jfPasswordForm(v));
+      if (e == null && codesOnly) setTimeout(done, 0);
+      return e;
+    };
+    openSheet(fieldsSheet(el, "Sign in to Jellyfin", hint,
+      flows.knownJf() ? fields : [{ label: "Server address", placeholder: "192.168.0.20:8096" }].concat(fields), "Sign in", submit, sheetClosed));
   }
 
   function openEmby(): void {
-    const found = disc.servers.filter((s) => s.emby)[0];
+    const found = flows.firstEmby();
     openSheet(fieldsSheet(el, "Connect Emby", "Sign in with your Emby user. The password is used once to get a sign-in token and is never stored.", [
       { label: "Server address", placeholder: "192.168.0.20:8096", initial: found ? found.address : "" },
       { label: "User name", placeholder: "user" },
       { label: "Password", placeholder: "password", secret: true },
     ], "Connect", async (v) => {
-      const e = await embyConnect(v);
+      const e = sheetError(await flows.embyConnect(v));
       if (e == null) setTimeout(done, 0);
       return e;
     }, sheetClosed));
@@ -544,18 +296,16 @@ export function welcomeScreen(app: App, fromSettings = false, signIn?: ServerKin
   }
 
   function newCodes(): void {
-    if (offerPlex && plexState.t !== "success") plexStart();
-    if (offerJf && jfState.t !== "success") { if (disc.selected) jfStart(disc.selected); else discover(true); }
+    flows.newCodes();
   }
 
   function backToWelcome(): void {
-    if (plexState.t !== "success") plexCancel();
-    if (jfState.t !== "success") jfCancel();
+    flows.cancelUnfinished();
     if (codesOnly) { if (fromSettings) app.pop(); return; }
     showPage("welcome");
   }
 
-  discover(false);
+  flows.discover(false);
   if (codesOnly || signIn === "plex" || signIn === "jellyfin") startCodes();
   else showPage("welcome");
   if (signIn === "emby") setTimeout(() => { if (alive) openEmby(); }, 0);
@@ -590,8 +340,7 @@ export function welcomeScreen(app: App, fromSettings = false, signIn?: ServerKin
     },
     destroy() {
       alive = false;
-      plexRun++; jfRun++;
-      scan?.cancel();
+      flows.destroy();
       status.destroy();
       ambient.destroy();
       if (countdown) clearInterval(countdown);
@@ -608,8 +357,6 @@ function welcomeLead(kinds: ServerKind[]): string {
   if (names.length === 2) return `Sign in to ${names[0]} or ${names[1]} — or both. Everything lands in one Home, with one player.`;
   return `Sign in to ${names[0]} to see your library here, with one player.`;
 }
-
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 function demoUsers() {
   return [

@@ -9,16 +9,6 @@ import type { MediaItem } from "./model";
 import type { PersonDetails, PersonSource } from "./person";
 import type { PersonRef, SearchHits, SearchSource } from "./search";
 
-/** DemoCatalog's community ratings (the "Rating" sort). */
-const SCORES: Record<string, number> = {
-  "glass-orchard": 8.1, northbound: 7.6, "paper-lanterns": 7.9, "quiet-meridian": 8.4, "cobalt-summer": 7.2, "saltwater-hymn": 7.4,
-  "ember-and-ash": 6.9, "low-tide-motel": 7.0, "small-hours": 7.8, "last-lighthouse": 7.5, "static-bloom": 7.3, "velvet-circuit": 6.8,
-  "marrow-hill": 7.1, "kite-season": 7.7, "iron-orchids": 6.7, "midnight-atlas": 8.0, "cartographers-daughter": 7.6, "copper-moon": 7.4,
-  "northern-static": 8.3, "harbor-line": 7.9, "fable-and-fern": 7.6, "starfall-academy": 7.8, ridgeline: 7.5, "night-bakery": 7.7,
-  "ninth-signal": 8.0, "driftwood-county": 7.4, "glasswater-bay": 7.3, "orbit-diaries": 7.5, lanternfall: 8.1, "quiet-frequencies": 7.7,
-  "salt-and-cedar": 7.2, coldharbour: 7.9,
-};
-
 /** DemoCatalog.PEOPLE (Search → People). */
 const PEOPLE = ["Mara Ellison", "Theo Vance", "Ines Okafor", "Jonah Pryce", "Lena Hart", "Ravi Castell", "Saoirse Lund", "Mateo Brandt",
   "Yuki Haldane", "Corin Ashby", "Priya Nolan", "Elias Mercer", "Noor Calloway", "Felix Arden", "Hana Rowe", "Dmitri Vale"];
@@ -32,11 +22,10 @@ function data(kind: "plex" | "jellyfin"): DemoData {
   const hit = cache[kind];
   if (hit) return hit;
   const lib = demoLibrary(kind);
-  const scored = (i: MediaItem): MediaItem => ({ ...i, score: SCORES[(i.poster ?? "").replace("demo:poster/", "")] });
   const seasons = Object.keys(lib.episodes).map((k) => lib.episodes[k]).filter((l) => l.length > 0);
   // DemoCatalog keeps seasons in a java.util.HashMap ("<showId>-s<n>"): search walks them in its order
   const eps = ([] as MediaItem[]).concat(...javaHashMapOrder(seasons.map((l) => `${l[0].seriesId}-s${l[0].season}`)).map((i) => seasons[i]));
-  return (cache[kind] = { movies: lib.movies.map(scored), shows: lib.shows.map(scored), episodes: eps });
+  return (cache[kind] = { movies: lib.movies, shows: lib.shows, episodes: eps });
 }
 
 /**

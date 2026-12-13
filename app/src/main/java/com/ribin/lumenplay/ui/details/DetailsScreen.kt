@@ -5,41 +5,27 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -49,82 +35,42 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import com.ribin.lumenplay.link.YoutubeTrailer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.SingletonImageLoader
-import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
 import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.library.HomeRowsBuilder
-import com.ribin.lumenplay.core.library.CardStyle
 import com.ribin.lumenplay.core.library.MergedTitle
-import com.ribin.lumenplay.core.library.PersonPageBuilder
 import com.ribin.lumenplay.core.library.PersonRef
-import com.ribin.lumenplay.core.library.inLibrary
-import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Person
-import com.ribin.lumenplay.core.model.ServerKind
-import com.ribin.lumenplay.core.prefs.CardArt
-import com.ribin.lumenplay.ui.components.ButtonIcon
 import com.ribin.lumenplay.ui.components.CardMenu
 import com.ribin.lumenplay.ui.components.CardMenuRules
-import com.ribin.lumenplay.ui.components.Dot
 import com.ribin.lumenplay.ui.components.Format
 import com.ribin.lumenplay.ui.components.HeaderLogo
 import com.ribin.lumenplay.ui.components.HeaderTabs
-import com.ribin.lumenplay.ui.components.LocalArtwork
 import com.ribin.lumenplay.ui.components.LocalFavorites
-import com.ribin.lumenplay.ui.components.LocalNavSound
-import com.ribin.lumenplay.ui.components.LocalServerMarks
-import com.ribin.lumenplay.ui.components.LumenButton
 import com.ribin.lumenplay.ui.components.MenuId
 import com.ribin.lumenplay.ui.components.MenuPlace
 import com.ribin.lumenplay.ui.components.NavInput
 import com.ribin.lumenplay.ui.components.Notice
-import com.ribin.lumenplay.ui.components.PosterCard
 import com.ribin.lumenplay.ui.components.ProgressBar
-import com.ribin.lumenplay.ui.components.ReadOnlyHint
-import com.ribin.lumenplay.ui.components.SelectKeyState
-import com.ribin.lumenplay.ui.components.ServerMark
-import com.ribin.lumenplay.ui.components.SkeletonBlock
-import com.ribin.lumenplay.ui.components.SkeletonCardRow
-import com.ribin.lumenplay.ui.components.SkeletonCircle
 import com.ribin.lumenplay.ui.components.SkeletonFade
-import com.ribin.lumenplay.ui.components.SkeletonLine
-import com.ribin.lumenplay.ui.components.TechChip
-import com.ribin.lumenplay.ui.components.TitleOrLogo
 import com.ribin.lumenplay.ui.components.Txt
-import com.ribin.lumenplay.ui.components.VersionChip
-import com.ribin.lumenplay.ui.components.WatchedBadge
-import com.ribin.lumenplay.ui.components.cardHeight
-import com.ribin.lumenplay.ui.components.cardScale
 import com.ribin.lumenplay.ui.components.menuOptions
 import com.ribin.lumenplay.ui.components.rememberNotice
 import com.ribin.lumenplay.ui.components.requestWhenAttached
@@ -140,11 +86,10 @@ import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
-import java.util.Locale
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import com.ribin.lumenplay.core.net.runSuspendCatching
+
 
 /**
  * Details (mock/details.png): full-bleed backdrop with left + bottom scrims, source line
@@ -434,68 +379,6 @@ fun DetailsScreen(
 
 private fun MediaType.hasEpisodes() = this == MediaType.SERIES || this == MediaType.EPISODE || this == MediaType.SEASON
 
-/** Hero column (source · title · meta · overview · buttons) at the real column's place. */
-@Composable
-private fun HeroSkeleton() {
-    Column(Modifier.padding(start = Grid.EdgeX, top = 66.dp)) {
-        SkeletonLine(46.dp, 7.dp, 14.dp)
-        SkeletonLine(330.dp, 34.dp, 44.dp, Modifier.padding(top = 10.dp))
-        SkeletonLine(230.dp, 9.dp, 18.dp, Modifier.padding(top = 12.dp))
-        Column(Modifier.padding(top = 8.dp)) {
-            SkeletonLine(440.dp, 8.dp, 18.6.dp)
-            SkeletonLine(420.dp, 8.dp, 18.6.dp)
-            SkeletonLine(280.dp, 8.dp, 18.6.dp)
-        }
-        ButtonsSkeleton(Modifier.padding(top = 19.dp))
-        Box(Modifier.padding(top = 16.dp).offset(x = -Grid.EdgeX)) { CastSkeleton(Modifier) }
-    }
-}
-
-/** Primary + secondary action pills (LumenButton: 38 dp tall, 10 dp radius). */
-@Composable
-private fun ButtonsSkeleton(modifier: Modifier) {
-    Row(modifier) {
-        SkeletonBlock(Modifier.width(118.dp).height(38.dp), radius = 10.dp)
-        Spacer(Modifier.width(22.dp))
-        SkeletonBlock(Modifier.width(150.dp).height(38.dp), radius = 10.dp)
-    }
-}
-
-/**
- * Episode tiles: 80 dp tall at card size L (72 in the mock, ~10 % bigger like every card),
- * scaled with Settings → Display → Card size.
- */
-private val EPISODE_H = 80.dp
-@Composable
-private fun episodeH() = EPISODE_H * cardScale()
-
-/** Episodes row: label + landscape tiles at the real row's size. */
-@Composable
-private fun EpisodesSkeleton(modifier: Modifier) {
-    Column(modifier) {
-        SkeletonLine(110.dp, 7.dp, 13.dp, Modifier.padding(start = Grid.EdgeX))
-        val h = episodeH()
-        SkeletonCardRow(7, h * (16f / 9f), h, 18.dp, Modifier.padding(start = Grid.EdgeX, top = 20.dp, bottom = 10.dp))
-    }
-}
-
-/** Cast row: label + 64 dp round faces with name / role bars (PersonTile: 80 wide, 10 apart). */
-@Composable
-private fun CastSkeleton(modifier: Modifier) {
-    Column(modifier) {
-        SkeletonLine(90.dp, 7.dp, 13.dp, Modifier.padding(start = Grid.EdgeX))
-        Row(Modifier.padding(start = Grid.EdgeX, top = 10.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            repeat(10) {
-                Column(Modifier.width(80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    SkeletonCircle(FaceSize)
-                    SkeletonLine(52.dp, 6.dp, 13.dp, Modifier.padding(top = 6.dp))
-                    SkeletonLine(38.dp, 5.dp, 12.dp)
-                }
-            }
-        }
-    }
-}
-
 /**
  * Back to the page's top, at a priority the focus's own bring-into-view (which lands right after,
  * and would stop a plain animateScrollTo short — the title left half under the header) can't
@@ -538,411 +421,3 @@ private val RowsVeil = Brush.verticalGradient(
 private val ScrimBottom = Brush.verticalGradient(
     0f to Color(0x8C05070D), 0.22f to Color(0x0005070D), 0.5f to Color(0x0005070D), 0.82f to Color(0xEB05070D), 1f to LumenColors.Bg,
 )
-
-/** A downscaled backdrop (no runtime blur), cropped to fill. */
-@Composable
-private fun Backdrop(item: MediaItem?, crossfading: MutableState<Boolean>, modifier: Modifier) {
-    val ctx = LocalContext.current
-    val resolver = LocalArtwork.current
-    val art = item?.backdrop ?: item?.poster
-    val request = remember(item?.server, art) { item?.let { resolver.coil(ctx, it.server, art, 1280, 720) } }
-    val sw = LocalSwitch.current
-    val light = LocalLightweight.current
-    // Version switch: the new backdrop is loaded first (no blank frame), then the old one fades
-    // and zooms out slightly while the new one fades in with a gentle 1.04 → 1.0 settle. Data
-    // arriving without a switch swaps in place. Both layers are plain images driven by one
-    // Animatable read in graphicsLayer (no recomposition per frame).
-    var shown by remember { mutableStateOf(request) }
-    var previous by remember { mutableStateOf<ImageRequest?>(null) }
-    val t = remember { Animatable(1f) }
-    val seq = remember { intArrayOf(sw.seq) }
-    LaunchedEffect(request) {
-        if (request == shown) return@LaunchedEffect
-        val switched = sw.seq != seq[0]
-        seq[0] = sw.seq
-        if (!switched || shown == null || request == null) { shown = request; return@LaunchedEffect }
-        runSuspendCatching { SingletonImageLoader.get(ctx).execute(request) } // into the memory cache
-        previous = shown
-        shown = request
-        crossfading.value = true
-        try {
-            t.snapTo(0f)
-            t.animateTo(1f, tween(if (light) 160 else 380, easing = Motion.EaseOut))
-        } finally {
-            previous = null
-            crossfading.value = false
-        }
-    }
-    Box(modifier) {
-        previous?.let { old ->
-            AsyncImage(old, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer {
-                alpha = 1f - t.value
-                if (!light) { val sc = 1f + 0.02f * t.value; scaleX = sc; scaleY = sc }
-            })
-        }
-        shown?.let { cur ->
-            AsyncImage(cur, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer {
-                alpha = t.value
-                if (!light) { val sc = 1.04f - 0.04f * t.value; scaleX = sc; scaleY = sc }
-            })
-        }
-    }
-}
-
-/** The servers with this title, the shown copy's first (Details' meta line ends with their marks). */
-private fun serverKinds(ui: DetailsUiState): List<ServerKind> {
-    val item = ui.item ?: return emptyList()
-    return (listOf(item.server.kind) + ui.versions.map { it.server.kind }).distinct()
-}
-
-/**
- * The title set like the mock's "DUNE / PART TWO": the main part large and letter-spaced,
- * the part after ':' (or the episode line) small-caps underneath. Long titles step down in
- * size so they never overflow the 480 dp column.
- */
-@Composable
-private fun TitleBlock(item: MediaItem, versions: List<MediaItem>, modifier: Modifier = Modifier) {
-    val (main, sub) = when (item.type) {
-        MediaType.EPISODE -> (item.seriesTitle ?: item.title) to listOfNotNull(Format.episodeCode(item), item.title).joinToString(" · ") // evenly spaced: "S2 · E4 · TITLE" (web)
-        else -> {
-            val i = item.title.indexOf(": ")
-            if (i > 0) item.title.substring(0, i) to item.title.substring(i + 2) else item.title to null
-        }
-    }
-    val upper = main.uppercase(Locale.getDefault())
-    val (size, spacing) = when {
-        upper.length <= 6 -> 50.sp to 13.sp
-        upper.length <= 10 -> 42.sp to 6.sp
-        upper.length <= 16 -> 34.sp to 2.sp
-        else -> 28.sp to 0.sp
-    }
-    val shadow = Shadow(Color(0x73000000), Offset(0f, 4f), 30f)
-    Column(modifier) {
-        // a copy whose server names the title differently swaps it like the other fields
-        // the title's logo (the shown copy's, else another copy's) replaces the name once loaded;
-        // the name's box keeps the layout (Home's details block does the same)
-        TitleOrLogo(
-            versions = remember(item, versions) { listOf(item) + versions.filter { it !== item } },
-            name = main, maxWidth = 480.dp, lineHeight = with(LocalDensity.current) { size.toDp() },
-        ) {
-            Swap(upper, line = 1) { Txt(it, LumenType.style(size, FontWeight.ExtraBold, Color.White, letterSpacing = spacing, shadow = shadow, lineHeight = size * 0.95f), maxLines = 2) }
-        }
-        if (!sub.isNullOrBlank()) {
-            // the mock's wide 9 sp tracking suits short subtitles ("PART TWO"); longer ones tighten
-            val track = when { sub.length <= 12 -> 9.sp; sub.length <= 24 -> 4.sp; else -> 1.5.sp }
-            Swap(sub.uppercase(Locale.getDefault()), line = 1, Modifier.padding(top = 8.dp, start = 3.dp)) {
-                Txt(it, LumenType.style(12.sp, FontWeight.Bold, Color(0xFFF3E3CC), letterSpacing = track, shadow = shadow))
-            }
-        }
-    }
-}
-
-@Composable
-private fun Meta(item: MediaItem, kinds: List<ServerKind>, modifier: Modifier) {
-    val parts = buildList {
-        item.year?.let { add(it.toString()) }
-        Format.runtime(item.durationMs)?.let(::add)
-        item.contentRating?.let(::add)
-        item.genres.take(2).takeIf { it.isNotEmpty() }?.let { add(it.joinToString(", ")) }
-    }
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        // each field animates on its own when a version switch changes it (unchanged ones stay still)
-        parts.forEachIndexed { i, p -> if (i > 0) Dot(); Swap(p, line = 2) { Txt(it, LumenType.Meta) } }
-        // · the servers' marks (after the genre: the title keeps the top line's room)
-        if (kinds.isNotEmpty() && LocalServerMarks.current) Swap(kinds, line = 2) { ks ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (parts.isNotEmpty()) Dot()
-                ks.forEachIndexed { i, k -> ServerMark(k, Modifier.padding(start = if (i > 0) 5.dp else 0.dp), size = 11.dp) }
-            }
-        }
-        val chips = Format.chips(item.versions.firstOrNull()).ifEmpty { listOfNotNull(item.versions.firstOrNull()?.resolution) }
-        Spacer(Modifier.width(4.dp))
-        SwapChips(chips) { c -> TechChip(c, Modifier.padding(start = 6.dp)) }
-    }
-}
-
-/** "✓ Watched on Plex · Jellyfin" under the meta line (marks + names, alphabetical). */
-@Composable
-private fun WatchedOnLine(kinds: List<ServerKind>, modifier: Modifier) {
-    Swap(kinds, line = 3) { ks ->
-        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-            WatchedBadge(watched = true, unwatched = null, size = 13.dp)
-            val st = LumenType.style(11.sp, FontWeight.SemiBold, LumenColors.Muted, letterSpacing = 0.2.sp)
-            // one server: just "Watched" (where is evident)
-            if (!LocalServerMarks.current) Txt("Watched", st, Modifier.padding(start = 7.dp))
-            else {
-                Txt("Watched on", st, Modifier.padding(start = 7.dp))
-                ks.forEachIndexed { i, k ->
-                    if (i > 0) Txt("·", st, Modifier.padding(start = 6.dp))
-                    ServerMark(k, Modifier.padding(start = 6.dp, end = 4.dp), size = 10.dp)
-                    Txt(k.label(), st)
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalComposeUiApi::class)
-@Composable
-private fun Actions(
-    ui: DetailsUiState,
-    primaryFocus: FocusRequester,
-    onPlay: (MediaItem, Long) -> Unit,
-    modifier: Modifier,
-    /** Opens the Fix Match menu; null = no server lets the user change this title's match. */
-    more: (() -> Unit)?,
-    moreFocus: FocusRequester,
-    /** The title's ♡ (null = no button: favorites off / not a movie or show). */
-    favorite: Boolean? = null,
-    onFavorite: () -> Unit = {},
-) {
-    val item = ui.item ?: return
-    // a Watchlist title none of the user's servers has: nothing to play
-    if (!item.inLibrary) { ReadOnlyHint(Format.NOT_IN_LIBRARY, "On your Plex Watchlist", modifier); return }
-    val target = ui.playTarget ?: return
-    val resumable = HomeRowsBuilder.isInProgress(target)
-    // Left / Right never leave the buttons (Right on the last one jumped to a version chip; web stays)
-    Row(
-        modifier
-            .focusProperties { exit = { d -> if (d == FocusDirection.Left || d == FocusDirection.Right) FocusRequester.Cancel else FocusRequester.Default } }
-            .focusGroup(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val playLabel = when {
-            resumable -> "Resume"
-            item.type == MediaType.SERIES && target.type == MediaType.EPISODE -> "Play ${Format.episodeCode(target) ?: ""}".trim()
-            else -> "Play"
-        }
-        // one gap between every button: the primary's focus zoom grows at most 4 dp into it, the
-        // reveal buttons don't zoom (their label slides out and moves the rest along)
-        // a fixed label: the time left sits by the progress bar
-        LumenButton(playLabel, ButtonIcon.PLAY, Modifier.focusRequester(primaryFocus), maxGrow = 4.dp) {
-            onPlay(target, if (resumable) target.resumePositionMs else 0L)
-        }
-        Spacer(Modifier.width(ActionGap))
-        if (resumable) {
-            LumenButton("Play from start", ButtonIcon.RESTART, reveal = true) { onPlay(target, 0L) }
-            Spacer(Modifier.width(ActionGap))
-        }
-        // the best trailer, icon only (after Play from start, before ♡): the server's own in our
-        // player, else the best YouTube one in the YouTube app (none if nothing can open it)
-        val ctx = LocalContext.current
-        val youtube = remember(ui.trailerId, ui.youtubeTrailerId) {
-            if (ui.trailerId == null) ui.youtubeTrailerId?.let { YoutubeTrailer.intent(ctx, it) } else null
-        }
-        val playTrailer: (() -> Unit)? = ui.trailerId?.let { tid -> { onPlay(item.copy(id = tid, type = MediaType.OTHER), 0L) } }
-            ?: youtube?.let { intent -> { YoutubeTrailer.open(ctx, intent); Unit } }
-        if (playTrailer != null) {
-            LumenButton("Trailer", ButtonIcon.TRAILER, reveal = true, onClick = playTrailer)
-            Spacer(Modifier.width(ActionGap))
-        }
-        if (favorite != null) {
-            LumenButton(if (favorite) "Favorited" else "Favorite", if (favorite) ButtonIcon.HEART_ON else ButtonIcon.HEART, reveal = true, onClick = onFavorite)
-            Spacer(Modifier.width(ActionGap))
-        }
-        if (more != null) LumenButton("More", ButtonIcon.MORE, Modifier.focusRequester(moreFocus), reveal = true, onClick = more)
-    }
-}
-
-/** The gap between Details' action buttons (web `.det-actions`: 28 px). */
-private val ActionGap = 14.dp
-
-@Composable
-private fun Versions(ui: DetailsUiState, vm: DetailsViewModel, modifier: Modifier) {
-    Column(modifier) {
-        Txt("Version · ${ui.versions.size} available".uppercase(Locale.ROOT), LumenType.Label)
-        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ui.versions.forEachIndexed { i, v ->
-                val ver = v.versions.firstOrNull()
-                val sub = listOfNotNull(v.server.kind.label(), ver?.container?.uppercase(Locale.ROOT), Format.size(ver?.sizeBytes)).joinToString(" · ")
-                VersionChip(v.server.kind, Format.versionTitle(ver), sub, selected = i == ui.selected) { vm.select(i) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Txt(text.uppercase(Locale.ROOT), LumenType.Label.copy(color = Color.White), modifier.padding(start = Grid.EdgeX))
-}
-
-@OptIn(ExperimentalComposeUiApi::class)
-@Composable
-private fun Episodes(
-    ui: DetailsUiState,
-    onPlay: (MediaItem, Long) -> Unit,
-    onLongPress: (MediaItem) -> Unit,
-    /** The card the menu was opened on, and the requester that brings focus back to it. */
-    menuFromKey: String?,
-    menuReturn: FocusRequester,
-    /** A season tab picked (more than one season). */
-    onSeason: (Int) -> Unit,
-    modifier: Modifier,
-) {
-    // open the row at the episode being looked at / played next
-    val current = ui.playTarget?.takeIf { it.type == MediaType.EPISODE } ?: ui.item
-    val epH = episodeH()
-    Column(modifier) {
-        if (ui.seasonTabs) {
-            // more than one season: "EPISODES" then the seasons as tabs (they switch the row)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionLabel("Episodes", Modifier.padding(bottom = 8.dp))
-                SeasonTabsRow(ui.seasons, ui.seasonIndex, onSeason, Modifier.padding(start = 8.dp))
-            }
-        } else {
-            SectionLabel(listOfNotNull("Episodes", ui.seasonLabel).joinToString(" · "))
-        }
-        if (ui.episodesLoading || ui.episodes.isEmpty()) {
-            // a season switched to, still loading
-            SkeletonCardRow(7, epH * (16f / 9f), epH, 18.dp, Modifier.padding(start = Grid.EdgeX, top = if (ui.seasonTabs) 12.dp else 20.dp, bottom = 10.dp))
-            return@Column
-        }
-        // a new season = a new row (scrolled to its own start / to the episode being looked at)
-        key(ui.seasonIndex) {
-        val start = ui.episodes.indexOfFirst { it.key == current?.key }.coerceAtLeast(0)
-        val listState = rememberLazyListState(initialFirstVisibleItemIndex = start)
-        val currentReq = remember { FocusRequester() }
-        LazyRow(
-            // entering the row (Down from the buttons) lands on the episode being looked at,
-            // not on whichever card happens to sit under the Play button
-            Modifier
-                .fillMaxWidth()
-                .focusProperties { enter = { if (current != null && ui.episodes.any { it.key == current.key }) currentReq else FocusRequester.Default } }
-                .focusGroup(),
-            state = listState,
-            // roomier than the other rows: a focused card scales up 1.1× and the 12 dp felt cramped
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
-            contentPadding = PaddingValues(start = Grid.EdgeX, end = Grid.EdgeX, top = if (ui.seasonTabs) 12.dp else 20.dp, bottom = 10.dp),
-        ) {
-            items(ui.episodes, key = { it.key }) { e ->
-                PosterCard(
-                    item = e, style = CardStyle.LANDSCAPE, height = epH, showBadge = false,
-                    watchedOn = ui.episodeWatchedOn[e.key].orEmpty(),
-                    modifier = (if (e.key == current?.key) Modifier.focusRequester(currentReq) else Modifier)
-                        .then(if (e.key == menuFromKey) Modifier.focusRequester(menuReturn) else Modifier),
-                    label = e.title.ifBlank { Format.episodeCode(e) ?: "" },
-                    subLabel = listOfNotNull(Format.episodeCode(e), Format.runtime(e.durationMs)).joinToString(" · "),
-                    // an episode tile is an implicit "play": Settings → Resume decides (may ask)
-                    onClick = { onPlay(e, if (HomeRowsBuilder.isInProgress(e)) Routes.POS_AUTO else 0L) },
-                    // hold OK: the card menu (Resume / Play / Play from start / Mark as watched)
-                    onLongPress = { onLongPress(e) },
-                )
-            }
-        }
-        }
-    }
-}
-
-@Composable
-private fun Cast(
-    item: MediaItem,
-    people: List<Person>,
-    /** The tile opened last (back on this page: focus returns to it) and its requester. */
-    returnKey: String?,
-    returnReq: FocusRequester,
-    onOpen: (Person, PersonRef) -> Unit,
-    modifier: Modifier,
-) {
-    Column(modifier) {
-        SectionLabel("Cast & Crew")
-        LazyRow(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(start = Grid.EdgeX, end = Grid.EdgeX, top = 10.dp, bottom = 6.dp),
-        ) {
-            items(people, key = ::castKey) { p ->
-                // a person the server gave an id: OK opens their page
-                val ref = remember(p) { PersonPageBuilder.ref(p, item.server) }
-                PersonTile(
-                    item, p,
-                    if (castKey(p) == returnKey) Modifier.focusRequester(returnReq) else Modifier,
-                    onOpen = ref?.let { r -> { onOpen(p, r) } },
-                )
-            }
-        }
-    }
-}
-
-/**
- * "More like this": the servers' similar titles as Home's poster cards (portrait, or landscape
- * with Settings → Display → Card artwork), merged across servers (stacked source marks). OK
- * opens the title's Details; hold OK opens the card menu.
- */
-@Composable
-private fun Similar(
-    titles: List<MergedTitle>,
-    /** The card opened last (back on this page: focus returns to it) and its requester. */
-    returnKey: String?,
-    returnReq: FocusRequester,
-    /** The card the menu was opened on, and the requester that brings focus back to it. */
-    menuFromKey: String?,
-    menuReturn: FocusRequester,
-    onOpen: (MergedTitle) -> Unit,
-    onLongPress: (MergedTitle) -> Unit,
-    modifier: Modifier,
-) {
-    val style = if (LocalAppSettings.current.display.cardArt == CardArt.LANDSCAPE) CardStyle.LANDSCAPE else CardStyle.PORTRAIT
-    val h = cardHeight(style, cardScale())
-    Column(modifier) {
-        SectionLabel("More like this")
-        LazyRow(
-            Modifier.fillMaxWidth().focusGroup(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            // room above / below for the focused card's 1.1× zoom
-            contentPadding = PaddingValues(start = Grid.EdgeX, end = Grid.EdgeX, top = 14.dp, bottom = 16.dp),
-        ) {
-            items(titles, key = { it.key }) { t ->
-                PosterCard(
-                    item = t.primary, style = style, height = h,
-                    alsoOn = t.alsoOnKinds, watchedOn = t.watchedOn,
-                    modifier = (if (t.key == returnKey) Modifier.focusRequester(returnReq) else Modifier)
-                        .then(if (t.key == menuFromKey) Modifier.focusRequester(menuReturn) else Modifier),
-                    onClick = { onOpen(t) },
-                    onLongPress = { onLongPress(t) },
-                )
-            }
-        }
-    }
-}
-
-/** A cast face: a circle (web `.face`: 128 px). */
-private val FaceSize = 64.dp
-
-/** Cast tile: 64 dp round face, name + role; focus zooms the face 1.1× with the white rim. */
-@Composable
-private fun PersonTile(item: MediaItem, p: Person, modifier: Modifier = Modifier, onOpen: (() -> Unit)? = null) {
-    val keys = remember { SelectKeyState() }
-    val ctx = LocalContext.current
-    val resolver = LocalArtwork.current
-    val sound = LocalNavSound.current
-    var focused by remember { mutableStateOf(false) }
-    val zoom by animateFloatAsState(if (focused) 1.1f else 1f, Motion.springFocus(), label = "face")
-    val rim by animateFloatAsState(if (focused) 1f else 0f, tween(Motion.T_FAST), label = "faceRim")
-    val request = remember(p) {
-        resolver.public(ctx, p.photoUrl, 160) ?: p.photo?.let { resolver.coil(ctx, item.server, it, 160, 160) }
-    }
-    val shape = CircleShape
-    Column(
-        modifier.width(80.dp).onFocusChanged { val f = it.isFocused; if (f && !focused) sound.play(); focused = f }
-            .then(if (onOpen != null) Modifier.onKeyEvent { keys.handle(it.nativeKeyEvent, onOpen) } else Modifier)
-            .focusable(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            Modifier.size(FaceSize).graphicsLayer { scaleX = zoom; scaleY = zoom }.clip(shape)
-                .background(Brush.linearGradient(listOf(Color(0xFF2A3348), Color(0xFF161B26)))),
-            contentAlignment = Alignment.Center,
-        ) {
-            Txt(p.name.take(1).uppercase(Locale.getDefault()), LumenType.style(20.sp, FontWeight.ExtraBold, Color(0x99FFFFFF)))
-            if (request != null) AsyncImage(request, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
-            Box(Modifier.matchParentSize().border(1.dp, LumenColors.Border, shape))
-            if (rim > 0.001f) Box(Modifier.matchParentSize().graphicsLayer { alpha = rim }.border(1.5.dp, LumenColors.Rim, shape))
-        }
-        Txt(p.name, LumenType.style(9.5.sp, FontWeight.Bold, Color.White, ).copy(textAlign = TextAlign.Center), Modifier.padding(top = 6.dp).fillMaxWidth())
-        p.role?.let { Txt(it, LumenType.style(8.5.sp, FontWeight.Medium, LumenColors.Muted2).copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth()) }
-    }
-    Spacer(Modifier.height(0.dp))
-}
-
-/** A cast / crew entry's key in the row (and for focus return). */
-private fun castKey(p: Person): String = "${p.name}|${p.role}|${p.kind}"

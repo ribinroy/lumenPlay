@@ -27,7 +27,7 @@ in-app updater prefers the versioned asset; both are identical.
 The keystore is decoded only for the Gradle step and deleted as soon as it exits.
 When the tagged commit contains the TV web app (`tv/web`), a separate job (`webos-ipk`, on a
 fresh runner that never sees the keystore, with a read-only token) then runs its tests and
-builds the LG webOS package with LG's CLI (pinned by `tv/tools/webos-cli/package-lock.json`);
+builds the LG webOS package with `tv/scripts/ipk.mjs` (our own packager, Node's standard library only);
 a small job that runs no npm code (`webos-ipk-attach`, the only other one with write access)
 attaches `lumenplay-<version>-lg-webos.ipk` to that release
 (install with Developer Mode: `ares-install -d <tv> lumenplay-<version>-lg-webos.ipk`).
@@ -88,6 +88,28 @@ gh attestation verify lumenplay-0.5.4-lg-webos.ipk -R ribinroy/lumenPlay
 It prints the workflow (`.github/workflows/release.yml`) and the tag it ran on; any other file
 fails. The attestations are also listed under the repo's **Actions → Attestations**.
 
+## Dependency checksums (Gradle)
+
+Gradle verifies every dependency's sha256 against
+[`gradle/verification-metadata.xml`](gradle/verification-metadata.xml), so a changed or new
+dependency fails the build until its checksums are added. Dependabot doesn't update that file:
+a Gradle Dependabot PR fails CI until someone refreshes it on the PR branch, locally:
+
+```bash
+scripts/refresh-verification.sh <pr-number|branch>            # refresh + cross-check, no commit
+scripts/refresh-verification.sh <pr-number|branch> --commit --push
+```
+
+It checks out the branch, runs `./gradlew --refresh-dependencies --write-verification-metadata
+sha256 help :core:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+:app:assembleRelease` (the tasks CI and the release run; existing entries stay), adds the linux /
+windows aapt2 jars for a new AGP version (Gradle only fetches the one for the OS it runs on;
+sha1 cross-checked with Google Maven), then downloads every **new** entry's artifact straight from
+Google Maven / Maven Central / the Plugin Portal and prints a table: its sha256 against the entry,
+its sha1 against the repository's published `.sha1`. Any mismatch stops it. `--commit` commits the
+file, `--push` (needs `--commit`) pushes the branch. There is deliberately no CI job doing this:
+it would run new, unverified dependencies with write access to the repo.
+
 ## Keystore
 
 `app/keystore/lumenplay-release.jks` + the untracked `app/keystore/signing.properties`
@@ -114,8 +136,8 @@ is missing. Secrets are never available to pull requests from forks.
 **The repo is public:** never commit `local.properties`, `dev.properties`, `app/keystore/`
 or tokens (all git-ignored). No build embeds an API key: subtitle search goes through the
 user's own Plex / Jellyfin / Emby server. The `OPENSUBTITLES_API_KEY` repository secret earlier
-versions used is no longer read by any workflow — delete it (and revoke that OpenSubtitles
-consumer key: it shipped inside older APKs and LG packages).
+versions used was deleted on 2026-12-13. Revoke that OpenSubtitles consumer key on
+opensubtitles.com too: it shipped inside older APKs and LG packages.
 
 ## Updating on a device
 

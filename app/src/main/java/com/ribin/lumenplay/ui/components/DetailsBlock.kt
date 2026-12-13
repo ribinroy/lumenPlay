@@ -132,6 +132,8 @@ private val META_PART_W = 260.dp
 private val OVERVIEW_W = 520.dp
 private val DOT_PAD = 6.dp
 private val PROGRESS_W = 110.dp
+/** A meta part squeezed below this is dropped (with its dot) instead of showing "D…". */
+private val MIN_PART = 28.dp
 
 /**
  * Every text of the details block, measured exactly as [Txt] would (single line, ellipsis,
@@ -159,27 +161,25 @@ private class PreparedDetails(
             val block = BLOCK_W.roundToPx()
             val alsoStyle = LumenType.Source.copy(color = LumenType.Meta.color, letterSpacing = LumenType.Chip.letterSpacing)
             val other = t.alsoOn.firstOrNull()
-            // meta row: each part ≤ 260 dp and never more than what the Row has left
+            // meta row: the progress bar + time left first (they never shrink: a bar without its
+            // time left was the bug), then the parts (each ≤ 260 dp) fitted into what is left —
+            // the genre / episode name gives up its room first (MetaFit; web `.hero-meta .parts`)
+            val timeLeftText = if (item.played) null else Format.timeLeft(item)
+            val timeLeft = timeLeftText?.let { line(it, TimeLeftStyle, block) }
+            val progressW = if (timeLeft != null) (PROGRESS_W + 10.dp + 9.dp).roundToPx() + timeLeft.size.width else 0
             val parts = metaParts(item)
-            var left = block
-            val meta = ArrayList<TextLayoutResult>(parts.size)
             val dotStyle = LumenType.Meta.copy(color = LumenType.Meta.color.copy(alpha = LumenType.Meta.color.alpha * 0.6f))
-            var dot: TextLayoutResult? = null
-            parts.forEachIndexed { i, p ->
-                if (i > 0) {
-                    val pad = (DOT_PAD * 2).roundToPx()
-                    val dl = line("·", dotStyle, left - pad)
-                    if (dot == null) dot = dl
-                    left -= dl.size.width + pad
+            val dot = if (parts.size > 1) line("·", dotStyle, block) else null
+            val dotW = (dot?.size?.width ?: 0) + (DOT_PAD * 2).roundToPx()
+            val natural = parts.map { line(it.text, LumenType.Meta, META_PART_W.roundToPx()) }
+            val widths = MetaFit.fit(natural.map { it.size.width }, parts.map { it.soft }, dotW, block - progressW, MIN_PART.roundToPx())
+            val meta = natural.mapIndexedNotNull { i, r ->
+                when {
+                    widths[i] <= 0 -> null
+                    widths[i] >= r.size.width -> r
+                    else -> line(parts[i].text, LumenType.Meta, widths[i])
                 }
-                val r = line(p, LumenType.Meta, minOf(META_PART_W.roundToPx(), left))
-                meta += r
-                left -= r.size.width
             }
-            val timeLeft = if (item.progress > 0f && !item.played) {
-                left -= (PROGRESS_W + 10.dp).roundToPx()
-                Format.timeLeft(item)?.let { line(it, TimeLeftStyle, left - 9.dp.roundToPx()) }
-            } else null
             val overview = item.overview?.replace('\n', ' ')?.trim().orEmpty()
                 .takeUnless { Format.summaryHidden(item, display) }.orEmpty()
             PreparedDetails(
@@ -269,26 +269,31 @@ private fun DetailsContent(p: PreparedDetails, active: Boolean) {
                 if (i > 0) p.dot?.let { Laid(it, Modifier.padding(horizontal = DOT_PAD)) }
                 Laid(r)
             }
-            if (item.progress > 0f && !item.played) {
+            // the bar shows exactly when its time left does
+            p.timeLeft?.let {
                 ProgressBar(item.progress, PROGRESS_W, Modifier.padding(start = 10.dp))
-                p.timeLeft?.let { Laid(it, Modifier.padding(start = 9.dp)) }
+                Laid(it, Modifier.padding(start = 9.dp))
             }
         }
         p.overview?.let { Laid(it, Modifier.padding(top = 7.dp)) }
     }
 }
 
-/** Meta parts: "2024 · 2h 46m · Sci-Fi · PG-13" (episodes lead with S·E · name). */
-private fun metaParts(item: MediaItem): List<String> = buildList {
-    if (item.type == MediaType.COLLECTION) { add(Format.collectionSize(item)); return@buildList }
+/**
+ * Meta parts: "2024 · 2h 46m · Sci-Fi · PG-13 · ★ 7.4" (episodes lead with S·E · name; the
+ * genre / episode name is the soft part). Same parts as the web hero (home.ts metaParts).
+ */
+internal fun metaParts(item: MediaItem): List<MetaPart> = buildList {
+    if (item.type == MediaType.COLLECTION) { add(MetaPart(Format.collectionSize(item))); return@buildList }
     if (item.type == MediaType.EPISODE) {
-        Format.episodeCode(item)?.let(::add)
-        item.title.takeIf { it.isNotBlank() }?.let(::add)
-    } else item.year?.let { add(it.toString()) }
-    Format.runtime(item.durationMs)?.let(::add)
-    if (item.type != MediaType.EPISODE) item.genres.firstOrNull()?.let(::add)
-    item.contentRating?.let(::add)
-    if (!item.inLibrary) add(Format.NOT_IN_LIBRARY)
+        Format.episodeCode(item)?.let { add(MetaPart(it)) }
+        item.title.takeIf { it.isNotBlank() }?.let { add(MetaPart(it, soft = true)) }
+    } else item.year?.let { add(MetaPart(it.toString())) }
+    Format.runtime(item.durationMs)?.let { add(MetaPart(it)) }
+    if (item.type != MediaType.EPISODE) item.genres.firstOrNull()?.let { add(MetaPart(it, soft = true)) }
+    item.contentRating?.let { add(MetaPart(it)) }
+    Format.score(item)?.let { add(MetaPart(it)) }
+    if (!item.inLibrary) add(MetaPart(Format.NOT_IN_LIBRARY))
 }
 
 private val Int.sp get() = TextUnit(this.toFloat(), TextUnitType.Sp)

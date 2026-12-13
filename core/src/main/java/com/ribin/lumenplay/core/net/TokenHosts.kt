@@ -1,10 +1,13 @@
 package com.ribin.lumenplay.core.net
 
 import com.ribin.lumenplay.core.model.ServerKind
+import okhttp3.Call
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.Response
+import java.util.Collections
+import java.util.WeakHashMap
 
 /**
  * Which hosts may receive a server / account token, beyond the host a request was sent to.
@@ -125,4 +128,44 @@ object TokenRedirectGuard : Interceptor {
         if (drop.isEmpty()) return null
         return url.newBuilder().apply { drop.forEach { removeAllQueryParameters(it) } }.build()
     }
+}
+
+/**
+ * Network interceptor that puts Jellyfin's `Authorization: MediaBrowser …, Token="…"` back on a
+ * redirect hop where OkHttp dropped it.
+ *
+ * OkHttp removes `Authorization` from a followed redirect whenever scheme, host or port change
+ * (`http://jf:8096` → `https://jf:8920`, a reverse proxy's http → https), but keeps every other
+ * header. Jellyfin with legacy authorization off reads ONLY `Authorization`, so that hop was
+ * anonymous (401) although `X-Emby-Authorization` / `X-Emby-Token` still rode along.
+ *
+ * Per call, the first hop's Jellyfin `Authorization` is remembered (Emby requests never carry
+ * one, so they are never touched). On a later hop of the same call without `Authorization` it is
+ * re-added only when ALL hold: the hop still carries the same token in `X-Emby-Authorization` /
+ * `X-Emby-Token` (i.e. [TokenRedirectGuard], which runs before this, let it through), the hop's
+ * host is allowed for Jellyfin tokens by [TokenHosts.allows], and the hop isn't cleartext to a
+ * public host. Must be added AFTER [CleartextGuard] and [TokenRedirectGuard].
+ */
+object JellyfinAuthRedirect : Interceptor {
+    private val seen: MutableMap<Call, String> = Collections.synchronizedMap(WeakHashMap())
+    private val TOKEN = Regex("""Token="([^"]+)"""")
+
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val req = chain.request()
+        val call = chain.call()
+        val auth = req.header("Authorization")
+        if (auth != null) {
+            if (TokenRedirectGuard.isJellyfinAuthorization(auth) && tokenOf(auth) != null) seen.putIfAbsent(call, auth)
+            return chain.proceed(req)
+        }
+        val remembered = seen[call] ?: return chain.proceed(req)
+        val hopToken = req.header("X-Emby-Authorization")?.let(::tokenOf) ?: req.header("X-Emby-Token")
+        val url = req.url
+        val ok = hopToken != null && hopToken == tokenOf(remembered) &&
+            TokenHosts.allows(TokenFamily.JELLYFIN, url.host, call.request().url.host) &&
+            (url.isHttps || isPrivateHost(url.host))
+        return chain.proceed(if (ok) req.newBuilder().header("Authorization", remembered).build() else req)
+    }
+
+    private fun tokenOf(value: String): String? = TOKEN.find(value)?.groupValues?.get(1)?.takeIf { it.isNotBlank() }
 }

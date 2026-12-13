@@ -1,0 +1,30 @@
+{
+  "topic": "title-meta",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/library/TitleMeta.kt (TitleMeta.score, TitleMeta.timeLeft)",
+  "about": "Texts of a title's meta line. score: the community / audience rating (Jellyfin / Emby CommunityRating, Plex audienceRating else rating, 0–10) as \"★ 7.4\" — one decimal always (\"★ 8.0\"), rounded half up on the tenths; none when absent or 0 and below. Shown after the age rating on the Home hero (year · runtime · genre · age rating · score) and on Details (year · runtime · age rating · score · genres). timeLeft: whole minutes left after the resume point (the last minute still reads \"1m left\"); none when nothing was watched or the resume point is at / past the end. The Home hero draws its progress bar exactly when timeLeft is non-null, and the bar + time left keep their room: the other meta parts shrink first.",
+  "score": [
+    {"name": "one decimal", "rating": 7.4, "expect": "★ 7.4"},
+    {"name": "whole number keeps .0", "rating": 8, "expect": "★ 8.0"},
+    {"name": "rounds half up", "rating": 7.45, "expect": "★ 7.5"},
+    {"name": "rounds down", "rating": 6.04, "expect": "★ 6.0"},
+    {"name": "two decimals from Plex", "rating": 8.26, "expect": "★ 8.3"},
+    {"name": "ten", "rating": 10, "expect": "★ 10.0"},
+    {"name": "small", "rating": 0.15, "expect": "★ 0.2"},
+    {"name": "rounds to zero", "rating": 0.04, "expect": null},
+    {"name": "zero = no rating", "rating": 0, "expect": null},
+    {"name": "negative", "rating": -1, "expect": null},
+    {"name": "absent", "rating": null, "expect": null}
+  ],
+  "timeLeft": [
+    {"name": "hours", "durationMs": 7440000, "positionMs": 3420000, "expect": "1h 07m left"},
+    {"name": "minutes", "durationMs": 3000000, "positionMs": 960000, "expect": "34m left"},
+    {"name": "exact hour pads minutes", "durationMs": 10320000, "positionMs": 6720000, "expect": "1h 00m left"},
+    {"name": "long movie", "durationMs": 10320000, "positionMs": 3960000, "expect": "1h 46m left"},
+    {"name": "partial minute floors", "durationMs": 3000000, "positionMs": 960001, "expect": "33m left"},
+    {"name": "last minute", "durationMs": 7440000, "positionMs": 7410000, "expect": "1m left"},
+    {"name": "not started", "durationMs": 7440000, "positionMs": 0, "expect": null},
+    {"name": "at the end", "durationMs": 7440000, "positionMs": 7440000, "expect": null},
+    {"name": "past the end", "durationMs": 7440000, "positionMs": 7500000, "expect": null},
+    {"name": "no runtime", "durationMs": null, "positionMs": 960000, "expect": null}
+  ]
+}

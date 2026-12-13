@@ -22,7 +22,8 @@ import { navChime } from "../navSound";
 import type { Action } from "../platform";
 import { cardLook, spoilerArt } from "../prefs";
 import { h, icon, revealArt } from "../ui/dom";
-import { runtime, watchedBadge } from "./home";
+import { watchedBadge } from "./cards";
+import { runtime } from "./titleText";
 
 /** Card size (72 × 128 dp), the gap between cards (12 dp). */
 export const SHELF_CARD_H = 144;

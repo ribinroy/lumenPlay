@@ -77,11 +77,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.Player
-import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
@@ -93,8 +89,10 @@ import com.ribin.lumenplay.core.playback.TechLine
 import com.ribin.lumenplay.core.playback.TrackPicker
 import com.ribin.lumenplay.ui.components.ServerMark
 import com.ribin.lumenplay.ui.components.Txt
+import com.ribin.lumenplay.ui.player.KeepScreenOn
 import com.ribin.lumenplay.ui.player.LocalVideoHost
-import com.ribin.lumenplay.ui.player.PlayerPhase
+import com.ribin.lumenplay.ui.player.PlayerLifecycle
+import com.ribin.lumenplay.core.player.PlayerPhase
 import com.ribin.lumenplay.ui.player.PlayerViewModel
 import com.ribin.lumenplay.ui.settings.Spinner
 import com.ribin.lumenplay.ui.theme.LumenColors
@@ -145,30 +143,8 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
     ImmersivePlayer()
     // phones: no on-screen Back; the system Back gesture leaves the player the same way
     BackHandler(onBack = onExit)
-    DisposableEffect(host) {
-        host?.active = true
-        onDispose { host?.player = null; host?.active = false; host?.zoom = false }
-    }
-    LaunchedEffect(host, player) { host?.player = player }
-    LaunchedEffect(host, vm.settings.subtitles) { host?.subtitles = vm.settings.subtitles }
-    DisposableEffect(Unit) {
-        val theme = (ctx.applicationContext as LumenPlayApp).graph.themeMusic
-        theme.stopForPlayback(block = true)
-        onDispose { theme.unblock() }
-    }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle) {
-        val obs = LifecycleEventObserver { _, e ->
-            when (e) {
-                Lifecycle.Event.ON_PAUSE -> vm.onPause()
-                Lifecycle.Event.ON_STOP -> vm.onStop()
-                Lifecycle.Event.ON_START -> vm.onStart()
-                else -> Unit
-            }
-        }
-        lifecycle.addObserver(obs)
-        onDispose { lifecycle.removeObserver(obs) }
-    }
+    // theme music off, video layer up, background / foreground, end → exit (as on the TV)
+    PlayerLifecycle(vm, ui.phase, onEnded = onExit)
     // ── playback polling (4 Hz while the controls show, 1 Hz otherwise), as on the TV ──────
     // (a state object, not a delegate: only the scrubber / time labels read it — reading it
     // here would recompose the whole player at the poll rate)
@@ -193,8 +169,7 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
             p.removeListener(l)
         }
     }
-    DisposableEffect(playing) { view.keepScreenOn = playing; onDispose { view.keepScreenOn = false } }
-    LaunchedEffect(ui.phase) { if (ui.phase == PlayerPhase.ENDED) onExit() }
+    KeepScreenOn(playing)
 
     var sheet by remember { mutableStateOf<String?>(null) }
     val shelf by vm.shelf.collectAsState()

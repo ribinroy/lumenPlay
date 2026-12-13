@@ -2,7 +2,6 @@ package com.ribin.lumenplay.ui.player
 
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.ServerSession
-import com.ribin.lumenplay.core.playback.AudioTrack
 import com.ribin.lumenplay.core.playback.DecisionInput
 import com.ribin.lumenplay.core.playback.DeviceCaps
 import com.ribin.lumenplay.core.playback.PlayMethod
@@ -10,18 +9,15 @@ import com.ribin.lumenplay.core.playback.PlaybackDecider
 import com.ribin.lumenplay.core.playback.PlaybackItem
 import com.ribin.lumenplay.core.playback.PlaybackRepository
 import com.ribin.lumenplay.core.playback.PlaybackSource
-import com.ribin.lumenplay.core.playback.SubtitleTrack
 import com.ribin.lumenplay.core.playback.TrackPicker
 import com.ribin.lumenplay.core.prefs.AppSettings
 import com.ribin.lumenplay.core.resume.CrossResume
 import com.ribin.lumenplay.core.resume.WatchedAnywhere
+import com.ribin.lumenplay.core.player.Resolved
 import com.ribin.lumenplay.data.AppGraph
 import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.ui.nav.Routes
 import java.util.Locale
-
-/** A loaded title with its version and tracks picked. */
-class Resolved(val loaded: PlaybackItem, val src: PlaybackSource, val audio: AudioTrack?, val subtitle: SubtitleTrack?)
 
 /**
  * Turns a title loaded from its server into what to play: the newest resume point (local

@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.ui.player
 
+import com.ribin.lumenplay.core.player.UpNextUi
+import com.ribin.lumenplay.core.player.SubtitleSearchUi
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable

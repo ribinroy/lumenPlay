@@ -237,6 +237,7 @@ private fun Head(ui: DetailsUiState, item: MediaItem, dims: Dims) {
             item.year?.let { add(it.toString()) }
             Format.runtime(item.durationMs)?.let(::add)
             item.contentRating?.let(::add)
+            Format.score(item)?.let(::add)
             item.genres.take(2).takeIf { it.isNotEmpty() }?.let { add(it.joinToString(", ")) }
         }
         val servers = (listOf(item.server.kind) + kinds).distinct()

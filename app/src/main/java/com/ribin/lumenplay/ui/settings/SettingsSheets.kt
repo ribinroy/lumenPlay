@@ -165,7 +165,10 @@ fun BoxScope.OptionSheet(
     }
 }
 
-/** A text entry sheet (manual server address). The TV keyboard opens on focus. */
+/**
+ * A text entry sheet (manual server address). The TV keyboard opens on focus. Cancel · Connect,
+ * Cancel first as in every confirm; Down from the field lands on Connect.
+ */
 @Composable
 fun BoxScope.AddressSheet(
     title: String,
@@ -178,6 +181,7 @@ fun BoxScope.AddressSheet(
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val field = remember { FocusRequester() }
+    val connect = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { field.requestFocus() } }
     val submit: () -> Unit = {
         if (!busy) {
@@ -201,6 +205,7 @@ fun BoxScope.AddressSheet(
             keyboardActions = KeyboardActions(onGo = { submit() }, onDone = { submit() }),
             modifier = Modifier
                 .focusRequester(field)
+                .focusProperties { down = connect }
                 .fillMaxWidth()
                 .height(40.dp)
                 .background(Color(0x14FFFFFF), shape)
@@ -214,8 +219,8 @@ fun BoxScope.AddressSheet(
         )
         VSpace(12.dp)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PillButton(if (busy) "Checking…" else "Connect", onClick = submit)
             PillButton("Cancel", onClick = onClose)
+            PillButton(if (busy) "Checking…" else "Connect", Modifier.focusRequester(connect), primary = true, onClick = submit)
         }
         if (error != null) Txt(error!!, SK.Body.copy(color = SK.Danger), Modifier.padding(top = 12.dp), maxLines = 3)
     }

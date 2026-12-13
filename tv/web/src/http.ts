@@ -199,7 +199,7 @@ export function request(url: string, req: Req = {}): Promise<Response> {
  * [res]'s body as bytes, refusing more than [max] (read as a stream where the TV has one, so a
  * huge reply is never buffered whole). Pure enough to test.
  */
-export async function cappedBytes(res: Response, max: number): Promise<Uint8Array> {
+export async function cappedBytes(res: Response, max: number): Promise<Uint8Array<ArrayBuffer>> {
   const tooLarge = () => new HttpError(res.status, "Response too large");
   const declared = Number(res.headers.get("Content-Length"));
   if (declared > max) { try { void res.body?.cancel(); } catch { /* */ } throw tooLarge(); }

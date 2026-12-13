@@ -1,10 +1,12 @@
 package com.ribin.lumenplay.core.prefs
 
-import androidx.datastore.preferences.core.MutablePreferences
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.booleanPreferencesKey
-import androidx.datastore.preferences.core.intPreferencesKey
-import androidx.datastore.preferences.core.stringPreferencesKey
+import com.ribin.lumenplay.core.kv.KvKey
+import com.ribin.lumenplay.core.kv.KvSnapshot
+import com.ribin.lumenplay.core.kv.MutableKvSnapshot
+import com.ribin.lumenplay.core.kv.stringKey
+import com.ribin.lumenplay.core.kv.booleanKey
+import com.ribin.lumenplay.core.kv.intKey
+
 
 /**
  * One typed preference stored in the single settings DataStore. [default] always equals the
@@ -20,22 +22,22 @@ sealed class Pref<T>(
 ) {
     val default: T get() = get(AppSettings.DEFAULT)
 
-    abstract fun read(p: Preferences): T
-    abstract fun write(p: MutablePreferences, value: T)
-    abstract fun remove(p: MutablePreferences)
+    abstract fun read(p: KvSnapshot): T
+    abstract fun write(p: MutableKvSnapshot, value: T)
+    abstract fun remove(p: MutableKvSnapshot)
 
     /** True when a value is stored but can't be read back as-is (wrong type / unknown / out of range). */
-    abstract fun isInvalid(p: Preferences): Boolean
+    abstract fun isInvalid(p: KvSnapshot): Boolean
 
     override fun toString() = "Pref($key)"
 }
 
 class BoolPref(key: String, get: (AppSettings) -> Boolean) : Pref<Boolean>(key, get) {
-    private val k = booleanPreferencesKey(key)
-    override fun read(p: Preferences): Boolean = p.typed<Boolean>(k) ?: default
-    override fun write(p: MutablePreferences, value: Boolean) { p[k] = value }
-    override fun remove(p: MutablePreferences) { p.remove(k) }
-    override fun isInvalid(p: Preferences) = p.asMap().containsKey(k) && p.typed<Boolean>(k) == null
+    private val k = booleanKey(key)
+    override fun read(p: KvSnapshot): Boolean = p.typed<Boolean>(k) ?: default
+    override fun write(p: MutableKvSnapshot, value: Boolean) { p[k] = value }
+    override fun remove(p: MutableKvSnapshot) { p.remove(k) }
+    override fun isInvalid(p: KvSnapshot) = p.asMap().containsKey(k) && p.typed<Boolean>(k) == null
 }
 
 /** An int restricted to [choices]; a stored value outside them snaps to the nearest choice. */
@@ -46,14 +48,14 @@ class IntPref(
     val format: (Int) -> String,
     get: (AppSettings) -> Int,
 ) : Pref<Int>(key, get) {
-    private val k = intPreferencesKey(key)
-    override fun read(p: Preferences): Int {
+    private val k = intKey(key)
+    override fun read(p: KvSnapshot): Int {
         val v = p.typed<Int>(k) ?: return default
         return if (v in choices) v else choices.minBy { kotlin.math.abs(it.toLong() - v) }
     }
-    override fun write(p: MutablePreferences, value: Int) { p[k] = value }
-    override fun remove(p: MutablePreferences) { p.remove(k) }
-    override fun isInvalid(p: Preferences): Boolean {
+    override fun write(p: MutableKvSnapshot, value: Int) { p[k] = value }
+    override fun remove(p: MutableKvSnapshot) { p.remove(k) }
+    override fun isInvalid(p: KvSnapshot): Boolean {
         if (!p.asMap().containsKey(k)) return false
         val v = p.typed<Int>(k) ?: return true
         return v !in choices
@@ -66,22 +68,22 @@ class ChoicePref<E>(
     val values: List<E>,
     get: (AppSettings) -> E,
 ) : Pref<E>(key, get) where E : Enum<E>, E : Choice {
-    private val k = stringPreferencesKey(key)
+    private val k = stringKey(key)
     private val byId = values.associateBy { it.id }
-    override fun read(p: Preferences): E = p.typed<String>(k)?.let(byId::get) ?: default
-    override fun write(p: MutablePreferences, value: E) { p[k] = value.id }
-    override fun remove(p: MutablePreferences) { p.remove(k) }
-    override fun isInvalid(p: Preferences): Boolean =
+    override fun read(p: KvSnapshot): E = p.typed<String>(k)?.let(byId::get) ?: default
+    override fun write(p: MutableKvSnapshot, value: E) { p[k] = value.id }
+    override fun remove(p: MutableKvSnapshot) { p.remove(k) }
+    override fun isInvalid(p: KvSnapshot): Boolean =
         p.asMap().containsKey(k) && p.typed<String>(k)?.let(byId::get) == null
 }
 
 /** Ordered language list (ISO 639-2/B), stored as "eng,ger". Unknown codes are dropped. */
 class LanguagesPref(key: String, get: (AppSettings) -> List<String>) : Pref<List<String>>(key, get) {
-    private val k = stringPreferencesKey(key)
-    override fun read(p: Preferences): List<String> = p.typed<String>(k)?.let(::decode) ?: default
-    override fun write(p: MutablePreferences, value: List<String>) { p[k] = encode(value) }
-    override fun remove(p: MutablePreferences) { p.remove(k) }
-    override fun isInvalid(p: Preferences) = p.asMap().containsKey(k) && p.typed<String>(k) == null
+    private val k = stringKey(key)
+    override fun read(p: KvSnapshot): List<String> = p.typed<String>(k)?.let(::decode) ?: default
+    override fun write(p: MutableKvSnapshot, value: List<String>) { p[k] = encode(value) }
+    override fun remove(p: MutableKvSnapshot) { p.remove(k) }
+    override fun isInvalid(p: KvSnapshot) = p.asMap().containsKey(k) && p.typed<String>(k) == null
 
     companion object {
         fun encode(codes: List<String>): String =
@@ -93,4 +95,4 @@ class LanguagesPref(key: String, get: (AppSettings) -> List<String>) : Pref<List
 }
 
 /** Type-checked read: a value stored with another type reads as absent (never a ClassCastException). */
-private inline fun <reified T> Preferences.typed(k: Preferences.Key<*>): T? = asMap()[k] as? T
+private inline fun <reified T> KvSnapshot.typed(k: KvKey<*>): T? = asMap()[k] as? T

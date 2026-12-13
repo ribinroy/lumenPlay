@@ -73,8 +73,8 @@
         errorLine1="    val upper = main.uppercase(Locale.getDefault())"
         errorLine2="                               ~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/ribin/lumenplay/ui/details/DetailsScreen.kt"
-            line="612"
+            file="src/main/java/com/ribin/lumenplay/ui/details/DetailsHero.kt"
+            line="137"
             column="32"/>
     </issue>
 
@@ -84,8 +84,8 @@
         errorLine1="            Swap(sub.uppercase(Locale.getDefault()), line = 1, Modifier.padding(top = 8.dp, start = 3.dp)) {"
         errorLine2="                               ~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/ribin/lumenplay/ui/details/DetailsScreen.kt"
-            line="633"
+            file="src/main/java/com/ribin/lumenplay/ui/details/DetailsHero.kt"
+            line="158"
             column="32"/>
     </issue>
 
@@ -95,8 +95,8 @@
         errorLine1="            Txt(p.name.take(1).uppercase(Locale.getDefault()), LumenType.style(20.sp, FontWeight.ExtraBold, Color(0x99FFFFFF)))"
         errorLine2="                                         ~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/ribin/lumenplay/ui/details/DetailsScreen.kt"
-            line="936"
+            file="src/main/java/com/ribin/lumenplay/ui/details/DetailsRows.kt"
+            line="263"
             column="42"/>
     </issue>
 
@@ -151,7 +151,7 @@
         errorLine2="                                                     ~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/phone/PhoneDetails.kt"
-            line="403"
+            line="404"
             column="54"/>
     </issue>
 
@@ -195,7 +195,7 @@
         errorLine2="                                               ~~~~~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/home/HomeScreen.kt"
-            line="262"
+            line="244"
             column="48"/>
     </issue>
 
@@ -283,7 +283,7 @@
         errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/phone/PhoneHome.kt"
-            line="215"
+            line="217"
             column="25"/>
     </issue>
 
@@ -294,7 +294,7 @@
         errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/phone/PhoneRoot.kt"
-            line="350"
+            line="260"
             column="21"/>
     </issue>
 
@@ -360,7 +360,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/player/PlayerOverlays.kt"
-            line="241"
+            line="243"
             column="5"/>
     </issue>
 
@@ -370,8 +370,41 @@
         errorLine1="    entryMod: Modifier,"
         errorLine2="    ~~~~~~~~">
         <location
-            file="src/main/java/com/ribin/lumenplay/ui/settings/ServersSection.kt"
-            line="376"
+            file="src/main/java/com/ribin/lumenplay/ui/settings/ServerCardParts.kt"
+            line="138"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be named modifier"
+        errorLine1="internal fun ColumnScope.ErrorBody(message: String, entryMod: Modifier, onFocus: (Boolean) -> Unit, retry: () -> Unit, cancel: (() -> Unit)?) {"
+        errorLine2="                                                    ~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/settings/ServerCardParts.kt"
+            line="257"
+            column="53"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be named modifier"
+        errorLine1="internal fun ColumnScope.LoadingBody(entryMod: Modifier, onFocus: (Boolean) -> Unit, cancel: () -> Unit) {"
+        errorLine2="                                     ~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/settings/ServerCardParts.kt"
+            line="267"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be named modifier"
+        errorLine1="    entryMod: Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/main/java/com/ribin/lumenplay/ui/settings/ServerCards.kt"
+            line="106"
             column="5"/>
     </issue>
 
@@ -381,8 +414,8 @@
         errorLine1="private fun ColumnScope.PlexFlow(state: CodeState, changing: Boolean, vm: SettingsViewModel, entryMod: Modifier, onFocus: (Boolean) -> Unit) {"
         errorLine2="                                                                                             ~~~~~~~~">
         <location
-            file="src/main/java/com/ribin/lumenplay/ui/settings/ServersSection.kt"
-            line="421"
+            file="src/main/java/com/ribin/lumenplay/ui/settings/ServerCards.kt"
+            line="151"
             column="94"/>
     </issue>
 
@@ -392,8 +425,8 @@
         errorLine1="    entryMod: Modifier,"
         errorLine2="    ~~~~~~~~">
         <location
-            file="src/main/java/com/ribin/lumenplay/ui/settings/ServersSection.kt"
-            line="470"
+            file="src/main/java/com/ribin/lumenplay/ui/settings/ServerCards.kt"
+            line="200"
             column="5"/>
     </issue>
 
@@ -403,42 +436,9 @@
         errorLine1="    entryMod: Modifier,"
         errorLine2="    ~~~~~~~~">
         <location
-            file="src/main/java/com/ribin/lumenplay/ui/settings/ServersSection.kt"
-            line="522"
+            file="src/main/java/com/ribin/lumenplay/ui/settings/ServerCards.kt"
+            line="252"
             column="5"/>
-    </issue>
-
-    <issue
-        id="ModifierParameter"
-        message="Modifier parameter should be named modifier"
-        errorLine1="    entryMod: Modifier,"
-        errorLine2="    ~~~~~~~~">
-        <location
-            file="src/main/java/com/ribin/lumenplay/ui/settings/ServersSection.kt"
-            line="603"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="ModifierParameter"
-        message="Modifier parameter should be named modifier"
-        errorLine1="private fun ColumnScope.ErrorBody(message: String, entryMod: Modifier, onFocus: (Boolean) -> Unit, retry: () -> Unit, cancel: (() -> Unit)?) {"
-        errorLine2="                                                   ~~~~~~~~">
-        <location
-            file="src/main/java/com/ribin/lumenplay/ui/settings/ServersSection.kt"
-            line="722"
-            column="52"/>
-    </issue>
-
-    <issue
-        id="ModifierParameter"
-        message="Modifier parameter should be named modifier"
-        errorLine1="private fun ColumnScope.LoadingBody(entryMod: Modifier, onFocus: (Boolean) -> Unit, cancel: () -> Unit) {"
-        errorLine2="                                    ~~~~~~~~">
-        <location
-            file="src/main/java/com/ribin/lumenplay/ui/settings/ServersSection.kt"
-            line="732"
-            column="37"/>
     </issue>
 
     <issue
@@ -532,7 +532,7 @@
         errorLine2="                                                              ~~~~~~">
         <location
             file="src/main/java/com/ribin/lumenplay/ui/player/PlayerOverlays.kt"
-            line="140"
+            line="142"
             column="63"/>
     </issue>
 

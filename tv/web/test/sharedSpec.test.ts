@@ -27,6 +27,7 @@ import { parsePlexMatches } from "../src/api/plexMatch";
 import { parseRemoteSearch } from "../src/api/jellyfinMatch";
 import { matchLead, matchSummary, matchTargets, pickCandidate, planMatch, type PlanStep } from "../src/matchPlan";
 import { serverMarksVisible } from "../src/serverMarks";
+import { scoreText, timeLeftText } from "../src/titleMeta";
 import { CHECK_TIMEOUT_MS, failed, HOME_CALL_TIMEOUT_MS, isServerOffline, offlineKinds, onlineItems, PROBE_EVERY_MS, PROBE_TIMEOUT_MS, reachable, resetOffline } from "../src/serverOffline";
 import { HttpError, isPrivateHost, NetworkError } from "../src/http";
 import { classify, forceSignedOut, isSignedOut, observe, RECHECK_EVERY_MS, RECHECK_TIMEOUT_MS, resetAuth, signedIn } from "../src/serverAuth";
@@ -42,7 +43,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "progress-sync", "provider-ids", "resume", "season-tabs", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "tap-seek", "theme-music", "title-identity", "title-logo", "title-normalisation", "tracks", "version-ranking", "weather"];
+const TOPICS = ["cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "progress-sync", "provider-ids", "resume", "season-tabs", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "version-ranking", "weather"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -370,6 +371,12 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     const c = load("server-marks");
     for (const k of c.visible) it(`visible ${k.name}`, () => expect(serverMarksVisible(k.servers)).toBe(k.expect));
     for (const k of c.rowSubtitle) it(`rowSubtitle ${k.name}`, () => expect(rowSubtitle(k.kinds, k.named) ?? null).toBe(k.expect));
+  });
+
+  describe("title-meta", () => {
+    const c = load("title-meta");
+    for (const k of c.score) it(`score ${k.name}`, () => expect(scoreText(k.rating)).toBe(k.expect));
+    for (const k of c.timeLeft) it(`timeLeft ${k.name}`, () => expect(timeLeftText(k.durationMs, k.positionMs)).toBe(k.expect));
   });
 
   describe("server-offline", () => {

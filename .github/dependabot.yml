@@ -2,10 +2,10 @@
 # (Security updates come on their own, as before.)
 #
 # Gradle: dependency verification is on (gradle/verification-metadata.xml) and Dependabot does not
-# update that file, so a Gradle PR fails CI until someone refreshes it on the PR branch:
-#   ./gradlew --write-verification-metadata sha256 help :core:testDebugUnitTest \
-#     :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease
-# and reviews the new entries.
+# update that file, so a Gradle PR fails CI until someone refreshes it on the PR branch, locally:
+#   scripts/refresh-verification.sh <pr-number|branch> [--commit [--push]]
+# (writes the new checksums and cross-checks each against its repository; see RELEASING.md).
+# Deliberately not a CI job: that would run new, unverified dependencies with write access.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -33,14 +33,11 @@ updates:
     groups:
       web-minor-patch:
         update-types: ["minor", "patch"]
-
-  - package-ecosystem: npm
-    directory: /tv/tools/webos-cli
-    schedule:
-      interval: weekly
-    groups:
-      webos-cli:
-        patterns: ["*"]
+    ignore:
+      # @types/node tracks the Node major CI builds with (node-version "22" in .github/workflows):
+      # raise this together with node-version
+      - dependency-name: "@types/node"
+        versions: [">=23"]
 
   - package-ecosystem: docker
     directory: /tv/docker
