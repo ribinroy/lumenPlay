@@ -66,6 +66,22 @@ class LibraryPagerTest {
         assertEquals(listOf("p-dune", "j-dune", "q-dune"), all.first().versions.map { it.id })
     }
 
+    @Test fun advancesByTheRowsTheServerSentNotTheItemsParsed() = runTest {
+        // the server's rows 1 and 3 can't be parsed: each page yields fewer items than it covered
+        val rows = (0 until 5).map { "Row$it" }
+        val calls = Collections.synchronizedList(mutableListOf<Int>())
+        val stream = LibraryPager.Stream("p") { start, size ->
+            calls += start
+            val raw = rows.drop(start).take(size)
+            val items = raw.filterIndexed { i, _ -> (start + i) % 2 == 0 }.map { item(plex, it) }
+            Result.success(Page(items, start, rows.size, scanned = raw.size))
+        }
+        val pager = LibraryPager(listOf(stream), BrowseSort.TITLE.comparator, fetchSize = 2)
+        assertEquals(listOf("Row0", "Row2", "Row4"), pager.loadMore(10).map { it.primary.id })
+        assertEquals(listOf(0, 2, 4), calls)
+        assertTrue(pager.exhausted)
+    }
+
     @Test fun onlyFetchesAStreamWhenItsBufferRunsDry() = runTest {
         val a = FakeStream("a", titles("A1", "A2", "A3", "A4", "A5", "A6"))
         val b = FakeStream("b", titles("Z1", "Z2", "Z3", "Z4", server = jf))

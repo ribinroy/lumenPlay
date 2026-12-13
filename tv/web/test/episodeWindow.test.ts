@@ -60,6 +60,21 @@ describe("paged listings", () => {
     expect(got.length).toBe(450);
     expect(calls.map((u) => u.searchParams.get("StartIndex"))).toEqual(["0", "200", "400"]);
   });
+
+  it("browse pages count rows the client dropped (Plex: keyless row + collection; Jellyfin: no Id)", async () => {
+    stub({
+      "/library/sections/1/all": () => ({ MediaContainer: { offset: 0, totalSize: 10, Metadata: [
+        { ratingKey: "a", type: "movie", title: "A" }, { type: "movie", title: "no key" }, { ratingKey: "c", type: "collection", title: "C" },
+      ] } }),
+      "/Users/u/Items": () => ({ Items: [{ Id: "a", Type: "Movie", Name: "A" }, { Type: "Movie", Name: "no id" }], TotalRecordCount: 10 }),
+    });
+    const p = await plex().browse("1", "title", null, 0, 3);
+    expect(p.items.map((i) => i.id)).toEqual(["a"]);
+    expect(p.scanned).toBe(3);
+    const j = await jf().browse({ id: "lib", type: "movies" } as Parameters<JellyfinApi["browse"]>[0], "title", null, 0, 2);
+    expect(j.items.map((i) => i.id)).toEqual(["a"]);
+    expect(j.scanned).toBe(2);
+  });
 });
 
 describe("the player's episode shelf reads a window", () => {

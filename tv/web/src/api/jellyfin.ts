@@ -251,7 +251,9 @@ export class JellyfinApi implements MediaServerApi {
       StartIndex: Math.max(0, start), Limit: Math.max(1, Math.min(500, size)),
     });
     const items = this.items(o);
-    return { items, total: Number(o.TotalRecordCount ?? start + items.length) };
+    // scanned = rows the server sent, even ones the parser dropped: the pager advances by it
+    const scanned = ((o.Items as unknown[]) ?? []).length;
+    return { items, total: Number(o.TotalRecordCount ?? start + scanned), scanned };
   }
 
   // ── Home rows: library / genre rows, box sets, favourites, Watchlist matching (GETs) ──
