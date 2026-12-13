@@ -28,7 +28,7 @@ import { OPENSUBTITLES } from "../serverSubtitles";
 import { Thumbnails } from "../trickplay";
 import { navChime, setNavChimeQuiet } from "../navSound";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
-import { playRoute } from "../routes";
+import { itemTabName, playRoute } from "../routes";
 import { isMobile } from "../mobile/kit";
 import { mobileCueCss, playerTouch } from "../mobile/player"; // browser build only (calls behind BROWSER_BUILD)
 import { PlaybackSession } from "../playback";
@@ -844,6 +844,14 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
         default: return false;
       }
     },
+    // browser: the browser's Back button / the on-screen "‹ Back" leave the player (with its
+    // controls up too: unlike the Back key, they never just hide them); an open panel (its own
+    // history entry, src/router.ts) closes first
+    pageBack() {
+      if (!status.errorShown() && panels.isOpen()) { panels.action("back"); return true; }
+      if (!destroyed && app.top === screen) app.pop();
+      return true;
+    },
     // a seek key came up: the hold ends and the scrub lands (Android: TAP / RELEASE commit)
     keyUp(a: Action) {
       if (a === "left" || a === "right" || a === "rw" || a === "ff") seekKeyUp();
@@ -934,7 +942,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       if (BROWSER_BUILD && mp) mp.destroy();
     },
   };
-  if (BROWSER_OR_TEST) screen.route = playRoute(item) ?? undefined;
+  if (BROWSER_OR_TEST) { screen.route = playRoute(item) ?? undefined; screen.tabName = itemTabName(item); }
   // browser: the wheel / trackpad opens the episode grid from the controls and scrolls it
   if (BROWSER_OR_TEST && shelf && shelf.wheel) screen.wheel = (_dx, dy, t) => !panels.isOpen() && shelf.wheel!(dy, t);
   return screen;

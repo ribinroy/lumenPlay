@@ -10,7 +10,8 @@
  *   top (tabs, Up Next, a Settings section), ONE history.go(-n) for screens that left (several
  *   pops, reset()); nothing else runs while that traversal is in flight;
  * - history → app: browser Back (popstate to a lower entry) = the in-app Back, once per entry
- *   left — the screen's own Back runs first (closing a sheet, hiding the OSD); if it didn't pop,
+ *   left — the screen's own Back runs first (closing a sheet; the player leaves even with its
+ *   controls up: Screen.pageBack); if it didn't pop,
  *   the reconcile pushes the entry again, so Back never leaves the site from a pushed screen.
  *   Forward (or a hash typed in the address bar) opens that entry's route on top;
  * - reload / a shared link: the route opens over Home (Details for a title — the player's route
@@ -29,7 +30,7 @@ import { detailsScreen } from "./screens/details";
 import { settingsScreen } from "./screens/settings";
 import { openTab } from "./screens/tabs";
 import type { MediaItem } from "./model";
-import { formatRoute, parseRoute, routeHref, type Route } from "./routes";
+import { APP_NAME, formatRoute, parseRoute, routeHref, tabTitle, type Route } from "./routes";
 
 /** Open overlay layers on a screen (the ".in" ones: a closing layer fades out without it). */
 const OPEN_LAYERS = ".sheet-layer.in, .pp-layer.in";
@@ -104,9 +105,21 @@ export function installRouter(app: App, deps: RouterDeps = { history, location }
     if (push) h.pushState(stateFor(d), "", url); else h.replaceState(stateFor(d), "", url);
   }
 
+  /** The tab title follows the top screen (the nearest one with a route: a sign-in pane keeps the one below). */
+  function retitle(): void {
+    const stack = app.stackView();
+    let t = APP_NAME;
+    for (let j = stack.length - 1; j >= 0; j--) {
+      const s = stack[j];
+      if (s.route != null) { t = tabTitle(s.route, s.tabName); break; }
+    }
+    if (document.title !== t) document.title = t;
+  }
+
   /** Bring the history in step with the stack. */
   function sync(): void {
     queued = false;
+    retitle();
     if (!booted || going !== null) return;
     const want = wanted();
     let p = 0;
@@ -189,7 +202,8 @@ export function installRouter(app: App, deps: RouterDeps = { history, location }
     if (ours && st!.d < cur) {
       // Back (one or more entries): the in-app Back, once per entry left
       levels.length = st!.d + 1;
-      for (let i = 0; i < cur - st!.d; i++) app.dispatch("back", false);
+      // (a page-level Back: the player leaves even with its controls up, app.ts Screen.pageBack)
+      for (let i = 0; i < cur - st!.d; i++) app.pageBack();
       queue();
       return;
     }
@@ -238,6 +252,7 @@ export function installRouter(app: App, deps: RouterDeps = { history, location }
       window.removeEventListener("popstate", onPop);
       if (observer) observer.disconnect();
       if (app.changed === queue) app.changed = undefined;
+      document.title = APP_NAME;
     },
   };
 }
