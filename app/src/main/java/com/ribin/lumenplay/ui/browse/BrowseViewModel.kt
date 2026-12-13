@@ -103,10 +103,7 @@ class BrowseViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         val from = mappedFrom
         if (from == null || from.first !== s.titles || from.second !== b || mappedAnywhere != anywhere) {
             // local memory, then (setting on) a title watched on either server is watched
-            mapped = s.titles.map { t ->
-                val r = if (b.isEmpty) t else b.apply(t)
-                if (anywhere) WatchedAnywhere.title(r, emptyList(), b) else r
-            }
+            mapped = s.titles.map { t -> WatchedAnywhere.withLocal(t, b, anywhere) }
             mappedFrom = s.titles to b
             mappedAnywhere = anywhere
         }
