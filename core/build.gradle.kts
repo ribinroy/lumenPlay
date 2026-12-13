@@ -9,7 +9,7 @@ val livePlex = providers.gradleProperty("livePlex").orNull == "true"
 
 android {
     namespace = "com.ribin.lumenplay.core"
-    compileSdk = 34
+    compileSdk = 37
 
     defaultConfig {
         minSdk = 28

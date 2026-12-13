@@ -81,12 +81,12 @@ fun javaString(v: String?): String =
 
 android {
     namespace = "com.ribin.lumenplay"
-    compileSdk = 34
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.ribin.lumenplay"
         minSdk = 28
-        targetSdk = 34
+        targetSdk = 36
         versionCode = appVersionCode
         versionName = appVersionName
         // Public repo the in-app updater checks for releases (owner/repo): this repo — CI

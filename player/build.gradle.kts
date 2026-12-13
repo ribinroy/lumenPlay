@@ -8,7 +8,7 @@ plugins {
 // player UI on top of this.
 android {
     namespace = "com.ribin.lumenplay.player"
-    compileSdk = 34
+    compileSdk = 37
 
     defaultConfig {
         minSdk = 28
