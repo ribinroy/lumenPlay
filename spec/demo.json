@@ -1,0 +1,86 @@
+{
+  "generatedBy": "app/src/test/java/com/ribin/lumenplay/data/demo/DemoSpecExportTest.kt",
+  "servers": [
+    {
+      "kind": "plex", "id": "demo-plex", "name": "Home Server",
+      "movies": [
+        {"id": "pm0", "title": "The Glass Orchard", "year": 2024, "minutes": 124, "imdb": "tt9000100", "tmdb": "990000", "genres": ["Drama", "Mystery"], "cert": "PG-13", "logo": true, "addedDaysAgo": 1},
+        {"id": "pm1", "title": "Northbound", "year": 2023, "minutes": 112, "imdb": "tt9000101", "tmdb": "990001", "genres": ["Adventure", "Thriller"], "cert": "R", "logo": false, "addedDaysAgo": 3},
+        {"id": "pm2", "title": "Paper Lanterns", "year": 2022, "minutes": 108, "imdb": "tt9000102", "tmdb": "990002", "genres": ["Romance", "Drama"], "cert": "PG", "logo": true, "addedDaysAgo": 5},
+        {"id": "pm3", "title": "The Quiet Meridian", "year": 2025, "minutes": 131, "imdb": "tt9000103", "tmdb": "990003", "genres": ["Sci-Fi", "Drama"], "cert": "PG-13", "logo": false, "addedDaysAgo": 7},
+        {"id": "pm4", "title": "Cobalt Summer", "year": 2024, "minutes": 98, "imdb": "tt9000104", "tmdb": "990004", "genres": ["Comedy", "Drama"], "cert": "PG-13", "logo": true, "addedDaysAgo": 9},
+        {"id": "pm5", "title": "Saltwater Hymn", "year": 2021, "minutes": 117, "imdb": "tt9000105", "tmdb": "990005", "genres": ["Drama"], "cert": "PG", "logo": true, "addedDaysAgo": 11},
+        {"id": "pm6", "title": "Ember & Ash", "year": 2019, "minutes": 126, "imdb": "tt9000106", "tmdb": "990006", "genres": ["Fantasy", "Action"], "cert": "PG-13", "logo": true, "addedDaysAgo": 13},
+        {"id": "pm7", "title": "Low Tide Motel", "year": 2020, "minutes": 101, "imdb": "tt9000107", "tmdb": "990007", "genres": ["Thriller", "Comedy"], "cert": "R", "logo": true, "addedDaysAgo": 15},
+        {"id": "pm8", "title": "A Map of Small Hours", "year": 2023, "minutes": 113, "imdb": "tt9000108", "tmdb": "990008", "genres": ["Drama"], "cert": "PG-13", "logo": false, "addedDaysAgo": 17},
+        {"id": "pm9", "title": "The Last Lighthouse Keeper", "year": 2018, "minutes": 119, "imdb": "tt9000109", "tmdb": "990009", "genres": ["Drama", "History"], "cert": "PG", "logo": true, "addedDaysAgo": 19},
+        {"id": "pm10", "title": "Static Bloom", "year": 2025, "minutes": 109, "imdb": "tt9000110", "tmdb": "990010", "genres": ["Sci-Fi", "Thriller"], "cert": "PG-13", "logo": true, "addedDaysAgo": 21},
+        {"id": "pm11", "title": "Velvet Circuit", "year": 2021, "minutes": 104, "imdb": "tt9000111", "tmdb": "990011", "genres": ["Action", "Sci-Fi"], "cert": "R", "logo": true, "addedDaysAgo": 23},
+        {"id": "pm12", "title": "Wolves of Marrow Hill", "year": 2022, "minutes": 115, "imdb": "tt9000112", "tmdb": "990012", "genres": ["Thriller", "Mystery"], "cert": "R", "logo": true, "addedDaysAgo": 25}
+      ],
+      "shows": [
+        {"id": "ps0", "title": "Northern Static", "year": 2022, "seasons": [8, 8], "imdb": "tt9000500", "tmdb": "990500", "genres": ["Sci-Fi", "Mystery"], "cert": "TV-14", "logo": true, "addedDaysAgo": 2},
+        {"id": "ps1", "title": "The Harbor Line", "year": 2021, "seasons": [8, 8, 6], "imdb": "tt9000501", "tmdb": "990501", "genres": ["Drama"], "cert": "TV-14", "logo": false, "addedDaysAgo": 5},
+        {"id": "ps2", "title": "Fable & Fern", "year": 2023, "seasons": [10], "imdb": "tt9000502", "tmdb": "990502", "genres": ["Comedy"], "cert": "TV-PG", "logo": true, "addedDaysAgo": 8},
+        {"id": "ps3", "title": "Starfall Academy", "year": 2024, "seasons": [8], "imdb": "tt9000503", "tmdb": "990503", "genres": ["Fantasy", "Adventure"], "cert": "TV-PG", "logo": true, "addedDaysAgo": 11},
+        {"id": "ps4", "title": "Ridgeline", "year": 2020, "seasons": [6, 6], "imdb": "tt9000504", "tmdb": "990504", "genres": ["Thriller"], "cert": "TV-MA", "logo": false, "addedDaysAgo": 14},
+        {"id": "ps5", "title": "The Night Bakery", "year": 2023, "seasons": [8], "imdb": "tt9000505", "tmdb": "990505", "genres": ["Comedy", "Drama"], "cert": "TV-14", "logo": true, "addedDaysAgo": 17},
+        {"id": "ps8", "title": "Glasswater Bay", "year": 2021, "seasons": [6], "imdb": "tt9000508", "tmdb": "990508", "genres": ["Drama"], "cert": "TV-PG", "logo": true, "addedDaysAgo": 26},
+        {"id": "ps10", "title": "Lanternfall", "year": 2022, "seasons": [6, 6], "imdb": "tt9000510", "tmdb": "990510", "genres": ["Fantasy", "Adventure"], "cert": "TV-PG", "logo": true, "addedDaysAgo": 32},
+        {"id": "ps11", "title": "Quiet Frequencies", "year": 2023, "seasons": [8], "imdb": "tt9000511", "tmdb": "990511", "genres": ["Mystery"], "cert": "TV-14", "logo": true, "addedDaysAgo": 35},
+        {"id": "ps13", "title": "Coldharbour", "year": 2025, "seasons": [6], "imdb": "tt9000513", "tmdb": "990513", "genres": ["Crime", "Thriller"], "cert": "TV-MA", "logo": true, "addedDaysAgo": 41}
+      ],
+      "continueWatching": [
+        {"id": "pm0", "title": "The Glass Orchard", "resumeMs": 3422400, "hoursAgo": 2},
+        {"id": "ps0-s2-e4", "title": "Northern Static", "season": 2, "episode": 4, "resumeMs": 967200, "hoursAgo": 5},
+        {"id": "ps1-s3-e2", "title": "The Harbor Line", "season": 3, "episode": 2, "resumeMs": 1785600, "hoursAgo": 20},
+        {"id": "pm8", "title": "A Map of Small Hours", "resumeMs": 1220400, "hoursAgo": 30},
+        {"id": "pm3", "title": "The Quiet Meridian", "resumeMs": 4323000, "hoursAgo": 44}
+      ],
+      "upNext": [
+        {"id": "ps4-s1-e3", "title": "Ridgeline", "season": 1, "episode": 3, "resumeMs": 0},
+        {"id": "ps3-s1-e2", "title": "Starfall Academy", "season": 1, "episode": 2, "resumeMs": 0},
+        {"id": "ps5-s1-e5", "title": "The Night Bakery", "season": 1, "episode": 5, "resumeMs": 0},
+        {"id": "ps2-s1-e6", "title": "Fable & Fern", "season": 1, "episode": 6, "resumeMs": 0}
+      ],
+      "favorites": ["pm0", "pm2"]
+    },
+    {
+      "kind": "jellyfin", "id": "demo-jellyfin", "name": "Media Room",
+      "movies": [
+        {"id": "jm0", "title": "The Glass Orchard", "year": 2024, "minutes": 124, "imdb": "tt9000100", "tmdb": "990000", "genres": ["Drama", "Mystery"], "cert": "PG-13", "logo": true, "addedDaysAgo": 3},
+        {"id": "jm1", "title": "Northbound", "year": 2023, "minutes": 112, "imdb": "tt9000101", "tmdb": "990001", "genres": ["Adventure", "Thriller"], "cert": "R", "logo": false, "addedDaysAgo": 5},
+        {"id": "jm2", "title": "Paper Lanterns", "year": 2022, "minutes": 108, "imdb": "tt9000102", "tmdb": "990002", "genres": ["Romance", "Drama"], "cert": "PG", "logo": true, "addedDaysAgo": 7},
+        {"id": "jm3", "title": "The Quiet Meridian", "year": 2025, "minutes": 131, "imdb": "tt9000103", "tmdb": "990003", "genres": ["Sci-Fi", "Drama"], "cert": "PG-13", "logo": true, "addedDaysAgo": 9},
+        {"id": "jm4", "title": "Cobalt Summer", "year": 2024, "minutes": 98, "imdb": "tt9000104", "tmdb": "990004", "genres": ["Comedy", "Drama"], "cert": "PG-13", "logo": true, "addedDaysAgo": 11},
+        {"id": "jm13", "title": "Kite Season", "year": 2020, "minutes": 94, "imdb": "tt9000113", "tmdb": "990013", "genres": ["Family", "Comedy"], "cert": "G", "logo": false, "addedDaysAgo": 29},
+        {"id": "jm14", "title": "Iron Orchids", "year": 2024, "minutes": 107, "imdb": "tt9000114", "tmdb": "990014", "genres": ["Action", "Drama"], "cert": "PG-13", "logo": true, "addedDaysAgo": 31},
+        {"id": "jm15", "title": "Midnight Atlas", "year": 2023, "minutes": 96, "imdb": "tt9000115", "tmdb": "990015", "genres": ["Animation", "Adventure"], "cert": "PG", "logo": true, "addedDaysAgo": 33},
+        {"id": "jm16", "title": "The Cartographer's Daughter", "year": 2019, "minutes": 128, "imdb": "tt9000116", "tmdb": "990016", "genres": ["Drama", "History"], "cert": "PG-13", "logo": true, "addedDaysAgo": 35},
+        {"id": "jm17", "title": "Under a Copper Moon", "year": 2025, "minutes": 118, "imdb": "tt9000117", "tmdb": "990017", "genres": ["Western", "Drama"], "cert": "PG-13", "logo": true, "addedDaysAgo": 37}
+      ],
+      "shows": [
+        {"id": "js0", "title": "Northern Static", "year": 2022, "seasons": [8, 8], "imdb": "tt9000500", "tmdb": "990500", "genres": ["Sci-Fi", "Mystery"], "cert": "TV-14", "logo": true, "addedDaysAgo": 4},
+        {"id": "js2", "title": "Fable & Fern", "year": 2023, "seasons": [10], "imdb": "tt9000502", "tmdb": "990502", "genres": ["Comedy"], "cert": "TV-PG", "logo": true, "addedDaysAgo": 10},
+        {"id": "js6", "title": "Ninth Signal", "year": 2025, "seasons": [6], "imdb": "tt9000506", "tmdb": "990506", "genres": ["Mystery", "Sci-Fi"], "cert": "TV-14", "logo": true, "addedDaysAgo": 22},
+        {"id": "js7", "title": "Driftwood County", "year": 2019, "seasons": [8, 8], "imdb": "tt9000507", "tmdb": "990507", "genres": ["Drama", "Crime"], "cert": "TV-MA", "logo": true, "addedDaysAgo": 25},
+        {"id": "js9", "title": "The Orbit Diaries", "year": 2024, "seasons": [8], "imdb": "tt9000509", "tmdb": "990509", "genres": ["Comedy", "Sci-Fi"], "cert": "TV-14", "logo": true, "addedDaysAgo": 31},
+        {"id": "js10", "title": "Lanternfall", "year": 2022, "seasons": [6, 6], "imdb": "tt9000510", "tmdb": "990510", "genres": ["Fantasy", "Adventure"], "cert": "TV-PG", "logo": true, "addedDaysAgo": 34},
+        {"id": "js12", "title": "Salt & Cedar", "year": 2020, "seasons": [10], "imdb": "tt9000512", "tmdb": "990512", "genres": ["Drama", "Romance"], "cert": "TV-PG", "logo": false, "addedDaysAgo": 40},
+        {"id": "js13", "title": "Coldharbour", "year": 2025, "seasons": [6], "imdb": "tt9000513", "tmdb": "990513", "genres": ["Crime", "Thriller"], "cert": "TV-MA", "logo": true, "addedDaysAgo": 43}
+      ],
+      "continueWatching": [
+        {"id": "jm2", "title": "Paper Lanterns", "resumeMs": 1425600, "hoursAgo": 3},
+        {"id": "js2-s1-e5", "title": "Fable & Fern", "season": 1, "episode": 5, "resumeMs": 672000, "hoursAgo": 9},
+        {"id": "jm15", "title": "Midnight Atlas", "resumeMs": 4089600, "hoursAgo": 26},
+        {"id": "jm3", "title": "The Quiet Meridian", "resumeMs": 4323000, "hoursAgo": 44}
+      ],
+      "upNext": [
+        {"id": "js6-s1-e2", "title": "Ninth Signal", "season": 1, "episode": 2, "resumeMs": 0},
+        {"id": "js7-s2-e1", "title": "Driftwood County", "season": 2, "episode": 1, "resumeMs": 0},
+        {"id": "js0-s2-e5", "title": "Northern Static", "season": 2, "episode": 5, "resumeMs": 0}
+      ],
+      "favorites": ["jm0", "js0", "jm13"]
+    }
+  ]
+}
