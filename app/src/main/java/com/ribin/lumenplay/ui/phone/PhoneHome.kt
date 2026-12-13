@@ -4,6 +4,7 @@ import com.ribin.lumenplay.ui.components.LocalServerMarks
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import androidx.compose.animation.AnimatedContent
@@ -130,6 +131,16 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
                     // the rows scroll under the block; a short fade at the top edge (TV rows area mask)
                     val list = rememberLazyListState()
                     ScrollToTopOnReselect(NavTab.HOME) { list.animateScrollToItem(0) }
+                    // what Home's lazy load follows here: the top row on screen and how many rows fit
+                    // (rows further down load as they scroll near, the rest once touches rest)
+                    LaunchedEffect(list) {
+                        snapshotFlow { list.layoutInfo.visibleItemsInfo.mapNotNull { (it.key as? String)?.takeIf { k -> k != "offline" } } }
+                            .distinctUntilChanged()
+                            .collect { keys ->
+                                vm.visibleRows = keys.size.coerceAtLeast(1)
+                                vm.focusedRowKey = keys.firstOrNull()
+                            }
+                    }
                     Box(Modifier.weight(1f).fillMaxWidth().nestedScroll(pull.connection)) {
                     LazyColumn(
                         state = list,

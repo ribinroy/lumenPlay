@@ -127,6 +127,9 @@ object Idle {
     }
 
     fun wake() { asleep.value = false }
+
+    /** Input that never wakes anything (phone touches / keys): only Home's lazy load reads it. */
+    fun noteInput() { lastInputAt = SystemClock.uptimeMillis() }
 }
 
 /**
