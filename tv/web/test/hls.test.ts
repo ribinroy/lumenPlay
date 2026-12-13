@@ -32,6 +32,9 @@ describe("hls.js wiring (browser build)", () => {
       .toBe("http://s:32400/video/:/transcode/universal/session/abc/base/index.m3u8?X-Plex-Token=tok&X-Plex-Client-Identifier=dev");
     expect(withAuth("http://s:32400/seg.ts?X-Plex-Token=other", start)).toContain("X-Plex-Token=other");
     expect(withAuth("http://cdn.example/seg.ts", start)).toBe("http://cdn.example/seg.ts");
+    // Jellyfin (legacy authorization off) reads only ApiKey
+    const jf = "http://j:8096/Videos/1/master.m3u8?MediaSourceId=1&ApiKey=tok";
+    expect(withAuth("http://j:8096/Videos/1/main.m3u8?MediaSourceId=1", jf)).toBe("http://j:8096/Videos/1/main.m3u8?MediaSourceId=1&ApiKey=tok");
   });
 
   it("returns null (play normally) when hls.js isn't needed", () => {

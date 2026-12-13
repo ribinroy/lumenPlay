@@ -94,11 +94,11 @@ class JellyfinMatchService(
     private fun url(path: String, extra: HttpUrl.Builder.() -> Unit = {}): HttpUrl =
         session.baseUrl.apiUrl(path, extra)
 
-    private fun get(url: HttpUrl): Request = Request.Builder().url(url).get().jellyfinHeaders(identity, session.token).build()
+    private fun get(url: HttpUrl): Request = Request.Builder().url(url).get().jellyfinHeaders(identity, session.token, session.server.kind).build()
 
     private fun post(url: HttpUrl, json: String?): Request = Request.Builder().url(url)
         .post((json ?: "").toRequestBody(if (json != null) JSON else null))
-        .jellyfinHeaders(identity, session.token)
+        .jellyfinHeaders(identity, session.token, session.server.kind)
         .build()
 
     private suspend fun <T> send(req: Request, parse: (String) -> T): Result<T> = runSuspendCatching {

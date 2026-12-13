@@ -36,7 +36,7 @@ describe("Jellyfin sign-in reads its answer through http.ts (deadline + body cap
   it("password sign-in: a body that never finishes times out instead of hanging", async () => {
     vi.useFakeTimers();
     vi.stubGlobal("fetch", async () => stalled('{"AccessToken":'));
-    const p = authenticateByName("http://192.168.0.3:8096", id, "me", "pw");
+    const p = authenticateByName("jellyfin", "http://192.168.0.3:8096", id, "me", "pw");
     const seen = p.then(() => null, (e: unknown) => e);
     await vi.advanceTimersByTimeAsync(16_000);
     const e = await seen;
@@ -46,9 +46,9 @@ describe("Jellyfin sign-in reads its answer through http.ts (deadline + body cap
 
   it("password sign-in: a too-large answer is refused; 401 is still a wrong password", async () => {
     vi.stubGlobal("fetch", async () => huge());
-    await expect(authenticateByName("http://192.168.0.3:8096", id, "me", "pw")).rejects.toThrow(/too large/i);
+    await expect(authenticateByName("jellyfin", "http://192.168.0.3:8096", id, "me", "pw")).rejects.toThrow(/too large/i);
     vi.stubGlobal("fetch", async () => new Response("", { status: 401 }));
-    await expect(authenticateByName("http://192.168.0.3:8096", id, "me", "pw")).rejects.toThrow("Wrong user name or password.");
+    await expect(authenticateByName("jellyfin", "http://192.168.0.3:8096", id, "me", "pw")).rejects.toThrow("Wrong user name or password.");
   });
 });
 

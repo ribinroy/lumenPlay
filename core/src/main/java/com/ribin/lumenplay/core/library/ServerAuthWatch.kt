@@ -1,6 +1,7 @@
 package com.ribin.lumenplay.core.library
 
 import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.net.TokenRedirectGuard
 import com.ribin.lumenplay.core.net.trimUrl
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -59,6 +60,8 @@ object ServerAuthWatch : Interceptor {
         r.header("X-Plex-Token") != null || r.url.queryParameter("X-Plex-Token") != null ||
             r.header("X-Emby-Token") != null || r.header("X-MediaBrowser-Token") != null ||
             r.header("X-Emby-Authorization")?.let { TOKEN.containsMatchIn(it) } == true ||
+            // Jellyfin's standard header (the only one read with legacy authorization off)
+            r.header("Authorization")?.let { TokenRedirectGuard.isJellyfinAuthorization(it) && TOKEN.containsMatchIn(it) } == true ||
             r.url.queryParameter("api_key") != null || r.url.queryParameter("ApiKey") != null
 
     private val TOKEN = Regex("(^|[\\s,])Token=", RegexOption.IGNORE_CASE)

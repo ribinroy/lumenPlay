@@ -62,7 +62,10 @@ describe("Home disk cache (Android HomeCache)", () => {
       poster: "http://nas:32400/photo/:/transcode?width=280&url=%2Flibrary%2F1&X-Plex-Token=plexsecret",
       logo: "http://nas:32400/photo/:/transcode?format=png&X-Plex-Token=plexsecret&upscale=1",
     });
-    const jfItem = movie("j1", { poster: "http://jf:8096/Items/j1/Images/Primary?maxHeight=420&api_key=jfsecret" });
+    const jfItem = movie("j1", {
+      poster: "http://jf:8096/Items/j1/Images/Primary?maxHeight=420&api_key=jfsecret",
+      logo: "http://jf:8096/Items/j1/Images/Logo?ApiKey=jfsecret&maxHeight=90", // Jellyfin's modern parameter
+    });
     const merged = asTitle([plexItem, jfItem]);
     const rows: Row[] = [{ ...row("continue_watching", 0), items: [merged, jfItem] }];
     expect(writeHomeCache("t", rows, ["plexsecret", "jfsecret"])).toBe(true); // Plex Home is cached now
@@ -77,6 +80,7 @@ describe("Home disk cache (Android HomeCache)", () => {
     expect(t.versions![0]).toBe(t);
     expect(t.versions![1].poster).toBe("http://jf:8096/Items/j1/Images/Primary?maxHeight=420&api_key=jf2"); // each copy: its own server's token
     expect(j.poster).toBe("http://jf:8096/Items/j1/Images/Primary?maxHeight=420&api_key=jf2");
+    expect(j.logo).toBe("http://jf:8096/Items/j1/Images/Logo?ApiKey=jf2&maxHeight=90");
     // no token known for a server: the URL keeps an empty one (until Home refreshes)
     expect(readHomeCache("t")![0].items[1].poster).toBe("http://jf:8096/Items/j1/Images/Primary?maxHeight=420&api_key=");
   });
