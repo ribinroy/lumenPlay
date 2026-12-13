@@ -4,6 +4,7 @@ import android.util.Log
 import com.ribin.lumenplay.BuildConfig
 import com.ribin.lumenplay.core.plex.PlexAuth
 import com.ribin.lumenplay.core.store.PlexConfig
+import com.ribin.lumenplay.core.net.runSuspendCatching
 
 /**
  * DEBUG builds only: if the gitignored dev.properties provided a Plex test server and no
@@ -19,7 +20,7 @@ object DevSeed {
         val url = BuildConfig.DEV_PLEX_URL
         val token = BuildConfig.DEV_PLEX_TOKEN
         if (url.isBlank() || token.isBlank()) return
-        runCatching {
+        runSuspendCatching {
             if (graph.serverStore.read().plex != null) return
             val server = graph.plexClient().identify(url, token, "Plex").getOrThrow()
             val user = PlexAuth(graph.identity()).account(token).getOrNull()

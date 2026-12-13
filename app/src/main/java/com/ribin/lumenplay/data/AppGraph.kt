@@ -33,6 +33,7 @@ import com.ribin.lumenplay.core.library.ServerHealth
 import com.ribin.lumenplay.core.net.TokenHosts
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.ribin.lumenplay.core.net.runSuspendCatching
 
 /**
  * Process-wide singletons (a tiny manual DI graph). Everything here is cheap to create;
@@ -70,9 +71,9 @@ class AppGraph(context: Context) {
                 if (off.isEmpty() || DemoMode.active) return@collectLatest
                 while (true) {
                     delay(ServerHealth.PROBE_EVERY_MS)
-                    val servers = runCatching { serverStore.read() }.getOrNull() ?: continue
+                    val servers = runSuspendCatching { serverStore.read() }.getOrNull() ?: continue
                     serverHealth.retain(servers.sessions.map { it.server })
-                    runCatching { allSources(servers) }.getOrDefault(emptyList())
+                    runSuspendCatching { allSources(servers) }.getOrDefault(emptyList())
                         .filter { serverHealth.isOffline(it.server) }
                         .forEach { src ->
                             val r = withTimeoutOrNull(ServerHealth.PROBE_TIMEOUT_MS) { src.libraries() }
@@ -82,10 +83,11 @@ class AppGraph(context: Context) {
                 }
             }
         }
-        // the configured servers' addresses: a redirect between them keeps the token
-        // (any other host gets the request without it; see core TokenRedirectGuard)
+        // the configured servers' addresses, per server: a redirect keeps a token only to a host
+        // of its own server (Plex: also plex.direct / plex.tv); any other host gets the request
+        // without it (see core TokenHosts / TokenRedirectGuard)
         appScope.launch {
-            runCatching { serverStore.signedInOwner.collect { s -> TokenHosts.setServerUrls(s.configs.map { it.baseUrl }) } }
+            runSuspendCatching { serverStore.signedInOwner.collect { s -> TokenHosts.setServers(s.configs.map { it.kind to it.baseUrl }) } }
         }
         // Settings → the app-wide UI flags (lightweight mode, nav chime), applied live.
         appScope.launch {
@@ -117,7 +119,7 @@ class AppGraph(context: Context) {
 
     /** Save a subtitle pick for [itemKey]'s [sourceId] (outlives the player screen). */
     fun rememberSubtitle(itemKey: String, sourceId: String?, choice: SubtitleChoice) {
-        appScope.launch { runCatching { subtitleChoices.remember(itemKey, sourceId, choice) } }
+        appScope.launch { runSuspendCatching { subtitleChoices.remember(itemKey, sourceId, choice) } }
     }
     /** Subtitle files earlier versions downloaded to this device (still offered for their titles). */
     val savedSubtitles: SavedSubtitles by lazy { SavedSubtitles(app) }

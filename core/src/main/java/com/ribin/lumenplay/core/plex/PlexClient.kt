@@ -71,7 +71,7 @@ class PlexClient(
             "X-Plex-Container-Start" to start.coerceAtLeast(0).toString(),
             "X-Plex-Container-Size" to size.coerceIn(1, 500).toString(),
         ),
-    ) { body -> PlexParser.items(body, session.server, start).let { p -> p.copy(items = p.items.filter { it.type != MediaType.COLLECTION }, scanned = p.items.size) } }
+    ) { body -> PlexParser.items(body, session.server, start).let { p -> p.copy(items = p.items.filter { it.type != MediaType.COLLECTION }) } }
 
     /** GET /library/sections/{id}/collections → the section's collections (read-only listing). */
     suspend fun collections(session: PlexSession, sectionId: String, size: Int = 60): Result<List<MediaItem>> = get(

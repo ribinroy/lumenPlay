@@ -69,6 +69,18 @@
       {"ref": "p", "server": "plex:p", "title": "Dune", "year": 2021},
       {"ref": "j", "server": "jellyfin:j", "title": "Dune", "year": 2021, "ids": {"imdb": "tt1160419"}},
       {"ref": "e", "server": "emby:e", "title": "Dune: Part One", "year": 2021, "ids": {"imdb": "tt1160419"}}
-    ], "expect": [["p", "j", "e"]]}
+    ], "expect": [["p", "j", "e"]]},
+    {"name": "an item sharing one id with each of two groups merges them (earliest group first)", "items": [
+      {"ref": "p", "server": "plex:p", "title": "Dune", "ids": {"tmdb": "438631"}},
+      {"ref": "x", "server": "plex:p", "title": "Heat", "ids": {"imdb": "tt0113277"}},
+      {"ref": "j", "server": "jellyfin:j", "title": "Dune: Part One", "ids": {"imdb": "tt1160419"}},
+      {"ref": "e", "server": "emby:e", "title": "Dune", "ids": {"imdb": "tt1160419", "tmdb": "438631"}},
+      {"ref": "j2", "server": "jellyfin:j", "title": "Dune (4K)", "ids": {"imdb": "tt1160419"}}
+    ], "expect": [["p", "j", "e", "j2"], ["x"]]},
+    {"name": "a bridging item never merges groups whose ids contradict", "items": [
+      {"ref": "p", "server": "plex:p", "title": "Dune", "ids": {"imdb": "tt1160419", "tmdb": "1"}},
+      {"ref": "j", "server": "jellyfin:j", "title": "Dune", "ids": {"imdb": "tt0087182", "tmdb": "438631"}},
+      {"ref": "e", "server": "emby:e", "title": "Dune", "ids": {"imdb": "tt1160419", "tmdb": "438631"}}
+    ], "expect": [["p", "e"], ["j"]]}
   ]
 }

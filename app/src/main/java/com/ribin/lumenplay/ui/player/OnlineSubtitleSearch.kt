@@ -11,6 +11,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.ribin.lumenplay.core.net.runSuspendCatching
 
 /**
  * Subtitles → "Search online…": the playing version's own server searches ([SubtitleSearch]:
@@ -36,7 +37,7 @@ class OnlineSubtitleSearch(
         job?.cancel()
         job = scope.launch {
             val search = searchFor(m)
-            val res = if (search == null) Result.failure(IllegalStateException("Nothing is playing from a server.")) else runCatching { search.search(languages) }
+            val res = if (search == null) Result.failure(IllegalStateException("Nothing is playing from a server.")) else runSuspendCatching { search.search(languages) }
             if (current()?.key != m.key) return@launch
             ui.update { cur ->
                 val s = cur.subSearch ?: return@update cur
@@ -63,7 +64,7 @@ class OnlineSubtitleSearch(
         if (s0.downloading != null) return
         ui.update { it.copy(subSearch = s0.copy(downloading = r.key, downloadError = null)) }
         job = scope.launch {
-            val res = runCatching { fetch(m, r) }
+            val res = runSuspendCatching { fetch(m, r) }
             if (current()?.key != m.key) return@launch
             res.onSuccess(onAdded).onFailure { e ->
                 PlayerLog.w(e) { "subtitle download failed" }

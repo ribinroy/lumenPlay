@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import com.ribin.lumenplay.core.net.runSuspendCatching
 
 data class PersonUiState(
     /** The person as opened (name, face) — shown at once, before the servers answer. */
@@ -102,8 +103,7 @@ class PersonViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         if (start == null || start.name.isBlank()) { _state.update { it.copy(loading = false, error = true) }; return }
         _state.update { it.copy(ref = start) }
         // (a failed load says so, as on web: "Couldn't load their titles", not "No titles with …")
-        val page = runCatching { withContext(Dispatchers.IO) { repo.load(sources, start) } }
-            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+        val page = runSuspendCatching { withContext(Dispatchers.IO) { repo.load(sources, start) } }.getOrNull()
         _state.update { it.copy(page = page, loading = false, error = page == null) }
     }
 }

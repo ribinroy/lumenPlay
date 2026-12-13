@@ -28,6 +28,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
+import com.ribin.lumenplay.core.net.runSuspendCatching
 
 /**
  * Subtitle search through the title's own server: the server finds the file (Jellyfin / Emby: its
@@ -297,7 +298,7 @@ class ServerSubtitles(
         ): SubtitleTrack? {
             for (d in listOf(0L) + delaysMs) {
                 if (d > 0) delay(d)
-                val after = runCatching { load() }.getOrElse { if (it is CancellationException) throw it; null } ?: continue
+                val after = runSuspendCatching { load() }.getOrNull() ?: continue
                 ServerSubtitlesParser.newTrack(before, after, language)?.let { return it }
             }
             return null

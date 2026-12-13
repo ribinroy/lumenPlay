@@ -144,6 +144,7 @@ import java.util.Locale
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.ribin.lumenplay.core.net.runSuspendCatching
 
 /**
  * Details (mock/details.png): full-bleed backdrop with left + bottom scrims, source line
@@ -560,7 +561,7 @@ private fun Backdrop(item: MediaItem?, crossfading: MutableState<Boolean>, modif
         val switched = sw.seq != seq[0]
         seq[0] = sw.seq
         if (!switched || shown == null || request == null) { shown = request; return@LaunchedEffect }
-        runCatching { Coil.imageLoader(ctx).execute(request) } // into the memory cache
+        runSuspendCatching { Coil.imageLoader(ctx).execute(request) } // into the memory cache
         previous = shown
         shown = request
         crossfading.value = true

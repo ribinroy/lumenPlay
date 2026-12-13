@@ -1,5 +1,6 @@
-package com.ribin.lumenplay.core
+package com.ribin.lumenplay.core.live
 
+import com.ribin.lumenplay.core.Fixtures
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.model.PlexSession
 import com.ribin.lumenplay.core.plex.PlexAuth
@@ -9,9 +10,11 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /**
- * Optional READ-ONLY smoke test against a real Plex server. Skipped unless both env vars
- * are set — credentials never live in source:
- *   LUMENPLAY_PLEX_URL=http://<lan-ip>:32400 LUMENPLAY_PLEX_TOKEN=<token> ./gradlew :core:testDebugUnitTest
+ * Optional READ-ONLY smoke test that TOUCHES A REAL PLEX SERVER. Not part of any `:core:test*`
+ * run: this source folder is only compiled with `-PlivePlex=true`, and only the explicit
+ * `:core:liveSmokeTest` task runs it. Credentials come from env vars, never from source:
+ *   LUMENPLAY_PLEX_URL=http://<lan-ip>:32400 LUMENPLAY_PLEX_TOKEN=<token> \
+ *     ./gradlew :core:liveSmokeTest -PlivePlex=true
  * Only GETs are issued (identity, sections, a 5-item page, onDeck, one metadata, server account, plex.tv user).
  */
 class PlexLiveSmokeTest {

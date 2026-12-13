@@ -258,9 +258,10 @@ export class PlexApi implements MediaServerApi {
     });
     const mc = (o.MediaContainer ?? {}) as Record<string, unknown>;
     // a section may list its collections among the titles: grids and rows show titles only
-    const all = this.items(o);
-    const items = all.filter((i) => i.type !== "collection");
-    return { items, total: Number(mc.totalSize ?? mc.size ?? start + all.length), scanned: all.length };
+    const items = this.items(o).filter((i) => i.type !== "collection");
+    // scanned = rows the server sent, even ones dropped here: the pager advances by it
+    const scanned = ((mc.Metadata ?? []) as unknown[]).length;
+    return { items, total: Number(mc.totalSize ?? mc.size ?? start + scanned), scanned };
   }
 
   private genreKeys: Record<string, Record<string, string>> = {};

@@ -37,6 +37,16 @@ class JellyfinParserTest {
         assertFalse(m.played)
     }
 
+    @Test fun pageCountsRowsTheParserDropped() {
+        // a row without an Id is dropped, but the server did send it: pagers must step past it
+        val json = """{"Items":[{"Id":"a","Name":"A","Type":"Movie"},{"Name":"no id","Type":"Movie"},{"Id":"c","Name":"C","Type":"Movie"}],"StartIndex":0}"""
+        val page = JellyfinParser.items(json, JELLYFIN)
+        assertEquals(listOf("a", "c"), page.items.map { it.id })
+        assertEquals(3, page.scanned)
+        assertEquals(3, page.total)
+        assertFalse(page.hasMore)
+    }
+
     @Test fun providerIdsCaseInsensitiveAndValidated() {
         val s = JellyfinParser.items(Fixtures.read("jf_items.json"), JELLYFIN).items[1]
         assertEquals(MediaType.SERIES, s.type)

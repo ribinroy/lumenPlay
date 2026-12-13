@@ -54,6 +54,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.util.Locale
+import com.ribin.lumenplay.core.net.runSuspendCatching
 
 /**
  * The player's brain: resolves the title on its server, picks version + tracks, decides
@@ -618,7 +619,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         val wasPlaying = resume.everPlayed
         _ui.update { it.copy(buffering = true) }
         fallbackJob = viewModelScope.launch {
-            val alt = runCatching { otherCopies.fallback(s, loadingId, item?.item, triedServers) }.getOrNull()
+            val alt = runSuspendCatching { otherCopies.fallback(s, loadingId, item?.item, triedServers) }.getOrNull()
             val servers = graph.serverStore.read()
             val s2 = alt?.let { a -> servers.sessions.firstOrNull { it.server == a.server } }
             if (alt == null || s2 == null) return@launch showError(message)

@@ -73,10 +73,12 @@ object JellyfinParser {
     /** A BaseItemDtoQueryResult (Items + TotalRecordCount + StartIndex). */
     fun items(json: String, server: Server, requestedStart: Int = 0): Page<MediaItem> {
         val o = Js.parseObject(json)
-        val items = o.arr("Items")?.objects().orEmpty().mapNotNull { item(it, server) }
+        val rows = o.arr("Items")?.objects().orEmpty()
+        val items = rows.mapNotNull { item(it, server) }
         val start = o.int("StartIndex") ?: requestedStart
-        val total = o.int("TotalRecordCount") ?: (start + items.size)
-        return Page(items, start, total)
+        val total = o.int("TotalRecordCount") ?: (start + rows.size)
+        // scanned = rows the server sent, even ones the parser dropped: pagers advance by it
+        return Page(items, start, total, scanned = rows.size)
     }
 
     /** A single BaseItemDto (item details). */

@@ -13,6 +13,7 @@ import com.ribin.lumenplay.ui.nav.Routes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
+import com.ribin.lumenplay.core.net.runSuspendCatching
 
 /**
  * The same title on the other server — found through Home's merge, the title index, then a
@@ -43,7 +44,7 @@ class OtherCopies(private val graph: AppGraph) {
         val known = graph.snapshot.value?.find(key) ?: TitleIndex.find(key)
         val servers = graph.serverStore.read()
         val sources = graph.sources(servers)
-        val versions = runCatching { withContext(Dispatchers.IO) { graph.homeRepository.versionsOf(cur, known, sources) } }.getOrNull().orEmpty()
+        val versions = runSuspendCatching { withContext(Dispatchers.IO) { graph.homeRepository.versionsOf(cur, known, sources) } }.getOrNull().orEmpty()
             .let { ServerHealth.onlineVersions(it, graph.serverHealth.offline.value) }
         for (v in versions) {
             if (v.server == s.server) continue
