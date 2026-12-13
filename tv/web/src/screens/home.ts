@@ -42,6 +42,7 @@ import type { Action } from "../platform";
 import { Ambient, DEFAULT_AMBIENT, headerLogo, headerStatus, topNav } from "../ui/chrome";
 import { clear, h, serverGlyph, revealArt } from "../ui/dom";
 import { prefetchLogos, titleOrLogo } from "../ui/titleLogo";
+import { fitHeroParts, keepFitted } from "../ui/metaFit";
 import { openCardMenu, type CardMenu } from "../ui/cardMenu";
 import { hideDeleted } from "../mediaDelete";
 import { Focus } from "../ui/focus";
@@ -1072,12 +1073,14 @@ export function detailsContent(item: MediaItem): HTMLElement {
   const other = (item.alsoOn ?? [])[0];
   if (other) src.appendChild(h("span", { class: "also" }, "also on", serverGlyph(other, "also-mark"), KIND_LABEL[other]));
   const meta = h("div", { class: "hero-meta" });
-  // each part carries its leading dot, so a part squeezed to nothing takes its dot with it
+  // each part carries its leading dot, so a part squeezed to nothing takes its dot with it; a
+  // line too long for its room is cut at its end like Android's (no lone "·", ui/metaFit.ts)
   const parts = h("span", { class: "parts" });
   metaParts(item).forEach((p, i) => {
-    parts.appendChild(h("span", { class: p.soft ? "part soft" : "part" }, i > 0 ? h("span", { class: "dot", text: "·" }) : null, p.text));
+    parts.appendChild(h("span", { class: p.soft ? "part soft" : "part" }, i > 0 ? h("span", { class: "dot", text: "·" }) : null, h("span", { class: "t", text: p.text })));
   });
   meta.appendChild(parts);
+  keepFitted(meta, () => fitHeroParts(parts));
   // the bar shows exactly when there is a time left to show; both keep their room (styles.css)
   const tl = item.played ? null : timeLeft(item);
   if (tl) {
