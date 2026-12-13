@@ -1,6 +1,6 @@
 # One place for every Android dependency version (used by all build.gradle.kts files).
 [versions]
-agp = "8.5.2"
+agp = "9.5.3"
 kotlin = "2.0.21"
 coroutines = "1.8.1"
 okhttp = "4.12.0"
