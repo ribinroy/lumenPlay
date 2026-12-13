@@ -1,7 +1,7 @@
 {
   "topic": "title-identity",
   "reference": "core/src/main/java/com/ribin/lumenplay/core/library/TitleIdentity.kt",
-  "about": "Is this the same title on two servers? 'same': TitleIdentity.same, checked both ways round. 'group': HomeRowsBuilder.merge (the Grouper every merged list uses) — groups as [primary, other versions…] by ref. Items: ref = item id; server = '<kind>:<serverId>'; type defaults to movie; ids are already normalised.",
+  "about": "Is this the same title on two servers? 'same': TitleIdentity.same, checked both ways round. 'group': HomeRowsBuilder.merge (the Grouper every merged list uses) — groups as [primary, other versions…] by ref. Items: ref = item id; server = '<kind>:<serverId>'; type defaults to movie; ids are already normalised. 'idsMatch': a shared provider id of one family (no title fallback), both ways round. 'sameWithinServer': two entries of one server's list (favorites / Watchlist) — same key, shared id, or title + year without conflict, also on one server; both ways round. 'sameName': two names alike once normalised (a show's name for an episode lookup); blank never matches. 'nameKey': a name's key (null when nothing is left). 'collectionNameKey': a collection's name key ('collection' dropped). 'sameShows': which [candidates] (same-named shows on one server) are [series] (the show on the other server; null = unknown) → refs. 'sameEpisodes': which [found] (episodes with the right show + numbers) can be [episode] → refs.",
   "same": [
     {"name": "shared imdb id", "a": {"ref": "a", "server": "plex:p", "title": "Dune", "year": 2021, "ids": {"imdb": "tt1160419"}}, "b": {"ref": "b", "server": "jellyfin:j", "title": "Dune: Part One", "year": 2021, "ids": {"imdb": "tt1160419"}}, "expect": true},
     {"name": "shared tmdb id, other ids differ in kind", "a": {"ref": "a", "server": "plex:p", "title": "Dune", "ids": {"imdb": "tt1160419", "tmdb": "438631"}}, "b": {"ref": "b", "server": "jellyfin:j", "title": "Dune", "ids": {"tmdb": "438631", "tvdb": "1"}}, "expect": true},
@@ -82,5 +82,57 @@
       {"ref": "j", "server": "jellyfin:j", "title": "Dune", "ids": {"imdb": "tt0087182", "tmdb": "438631"}},
       {"ref": "e", "server": "emby:e", "title": "Dune", "ids": {"imdb": "tt1160419", "tmdb": "438631"}}
     ], "expect": [["p", "e"], ["j"]]}
+  ],
+  "idsMatch": [
+    {"name": "shared tmdb id", "a": {"ref": "a", "server": "plex:p", "title": "Heat", "ids": {"tmdb": "949"}}, "b": {"ref": "b", "server": "jellyfin:j", "title": "Heat (1995)", "ids": {"tmdb": "949", "imdb": "tt0113277"}}, "expect": true},
+    {"name": "title + year alone is not an id match", "a": {"ref": "a", "server": "plex:p", "title": "Heat", "year": 1995}, "b": {"ref": "b", "server": "jellyfin:j", "title": "Heat", "year": 1995}, "expect": false},
+    {"name": "a movie and a show sharing an id are not one title", "a": {"ref": "a", "server": "plex:p", "title": "Fargo", "ids": {"imdb": "tt0116282"}}, "b": {"ref": "b", "server": "jellyfin:j", "type": "show", "title": "Fargo", "ids": {"imdb": "tt0116282"}}, "expect": false},
+    {"name": "conflicting ids", "a": {"ref": "a", "server": "plex:p", "title": "Dune", "ids": {"imdb": "tt0087182"}}, "b": {"ref": "b", "server": "jellyfin:j", "title": "Dune", "ids": {"imdb": "tt1160419"}}, "expect": false}
+  ],
+  "sameWithinServer": [
+    {"name": "the same entry", "a": {"ref": "a", "server": "plex:p", "title": "Heat"}, "b": {"ref": "a", "server": "plex:p", "title": "Heat"}, "expect": true},
+    {"name": "two entries on one server with title + year and no ids", "a": {"ref": "a", "server": "plex:p", "title": "Heat", "year": 1995}, "b": {"ref": "b", "server": "plex:p", "title": "Heat", "year": 1995}, "expect": true},
+    {"name": "title + year but conflicting ids: two titles", "a": {"ref": "a", "server": "plex:p", "title": "Dune", "year": 2021, "ids": {"imdb": "tt1160419"}}, "b": {"ref": "b", "server": "plex:p", "title": "Dune", "year": 2021, "ids": {"imdb": "tt0000002"}}, "expect": false},
+    {"name": "a shared id on one server", "a": {"ref": "a", "server": "plex:p", "title": "Dune", "ids": {"tmdb": "438631"}}, "b": {"ref": "b", "server": "plex:p", "title": "Dune: Part One", "ids": {"tmdb": "438631"}}, "expect": true},
+    {"name": "other year: two titles", "a": {"ref": "a", "server": "plex:p", "title": "Dune", "year": 1984}, "b": {"ref": "b", "server": "plex:p", "title": "Dune", "year": 2021}, "expect": false},
+    {"name": "across servers works as same", "a": {"ref": "a", "server": "plex:p", "title": "Heat", "year": 1995}, "b": {"ref": "b", "server": "jellyfin:j", "title": "Heat", "year": 1995}, "expect": true}
+  ],
+  "sameName": [
+    {"name": "punctuation and case don't matter", "a": "Spider-Man: No Way Home", "b": "spider man no way home", "expect": true},
+    {"name": "other letters", "a": "The Office", "b": "The Offices", "expect": false},
+    {"name": "blank never matches", "a": "", "b": "", "expect": false},
+    {"name": "punctuation only is blank", "a": "!!!", "b": "?", "expect": false},
+    {"name": "missing name", "a": null, "b": "Dark", "expect": false},
+    {"name": "non-Latin letters kept", "a": "君の名は。", "b": "君の名は", "expect": true}
+  ],
+  "nameKey": [
+    {"input": "The Office (US)", "expect": "theofficeus"},
+    {"input": "V", "expect": "v"},
+    {"input": " — ", "expect": null},
+    {"input": null, "expect": null}
+  ],
+  "collectionNameKey": [
+    {"input": "The Matrix Collection", "expect": "thematrix"},
+    {"input": "Alien Collection", "expect": "alien"},
+    {"input": "Collection", "expect": ""}
+  ],
+  "sameShows": [
+    {"name": "a shared id picks the show", "candidates": [{"ref": "uk", "server": "plex:p", "type": "show", "title": "The Office", "year": 2001, "ids": {"tvdb": "78107"}}, {"ref": "us", "server": "plex:p", "type": "show", "title": "The Office", "year": 2005, "ids": {"tvdb": "73244"}}], "series": {"ref": "x", "server": "jellyfin:j", "type": "show", "title": "The Office", "year": 2005, "ids": {"tvdb": "73244"}}, "expect": ["us"]},
+    {"name": "no shared id: the year tells them apart", "candidates": [{"ref": "uk", "server": "plex:p", "type": "show", "title": "The Office", "year": 2001, "ids": {"tvdb": "78107"}}, {"ref": "us", "server": "plex:p", "type": "show", "title": "The Office", "year": 2005, "ids": {"tvdb": "73244"}}], "series": {"ref": "x", "server": "jellyfin:j", "type": "show", "title": "The Office", "year": 2001}, "expect": ["uk"]},
+    {"name": "nothing to tell them apart: none", "candidates": [{"ref": "uk", "server": "plex:p", "type": "show", "title": "The Office", "year": 2001, "ids": {"tvdb": "78107"}}, {"ref": "us", "server": "plex:p", "type": "show", "title": "The Office", "year": 2005, "ids": {"tvdb": "73244"}}], "series": {"ref": "x", "server": "jellyfin:j", "type": "show", "title": "The Office"}, "expect": []},
+    {"name": "no show to compare with and two candidates: none", "candidates": [{"ref": "uk", "server": "plex:p", "type": "show", "title": "The Office", "year": 2001, "ids": {"tvdb": "78107"}}, {"ref": "us", "server": "plex:p", "type": "show", "title": "The Office", "year": 2005, "ids": {"tvdb": "73244"}}], "series": null, "expect": []},
+    {"name": "no show to compare with and one candidate: that one", "candidates": [{"ref": "uk", "server": "plex:p", "type": "show", "title": "The Office", "year": 2001, "ids": {"tvdb": "78107"}}], "series": null, "expect": ["uk"]},
+    {"name": "the only candidate's ids contradict: none", "candidates": [{"ref": "uk", "server": "plex:p", "type": "show", "title": "The Office", "year": 2001, "ids": {"tvdb": "78107"}}], "series": {"ref": "x", "server": "jellyfin:j", "type": "show", "title": "The Office", "year": 2005, "ids": {"tvdb": "73244"}}, "expect": []},
+    {"name": "a year off by one still counts", "candidates": [{"ref": "a", "server": "plex:p", "type": "show", "title": "The Office", "year": 2004}], "series": {"ref": "x", "server": "jellyfin:j", "type": "show", "title": "The Office", "year": 2005}, "expect": ["a"]},
+    {"name": "more than a year off: not the show", "candidates": [{"ref": "a", "server": "plex:p", "type": "show", "title": "The Office", "year": 2001}], "series": {"ref": "x", "server": "jellyfin:j", "type": "show", "title": "The Office", "year": 2005}, "expect": []},
+    {"name": "several with unknown ids: the exact year singles one out", "candidates": [{"ref": "a", "server": "plex:p", "type": "show", "title": "The Office", "year": 2004}, {"ref": "b", "server": "plex:p", "type": "show", "title": "The Office", "year": 2005}], "series": {"ref": "x", "server": "jellyfin:j", "type": "show", "title": "The Office", "year": 2005}, "expect": ["b"]},
+    {"name": "non-shows are ignored", "candidates": [{"ref": "m", "server": "plex:p", "title": "The Office", "year": 2005}, {"ref": "uk", "server": "plex:p", "type": "show", "title": "The Office", "year": 2001, "ids": {"tvdb": "78107"}}], "series": null, "expect": ["uk"]}
+  ],
+  "sameEpisodes": [
+    {"name": "a contradicting episode is dropped, a shared id wins", "found": [{"ref": "wrong", "server": "plex:p", "type": "episode", "title": "Pilot", "seriesTitle": "Dark", "season": 1, "episode": 1, "ids": {"tvdb": "999"}}, {"ref": "bare", "server": "plex:p", "type": "episode", "title": "Pilot", "seriesTitle": "Dark", "season": 1, "episode": 1}, {"ref": "right", "server": "plex:p", "type": "episode", "title": "Pilot", "seriesTitle": "Dark", "season": 1, "episode": 1, "ids": {"tvdb": "100"}}], "episode": {"ref": "mine", "server": "jellyfin:j", "type": "episode", "title": "Pilot", "seriesTitle": "Dark", "season": 1, "episode": 1, "ids": {"tvdb": "100"}}, "expect": ["right"]},
+    {"name": "no shared id: the ones without a contradiction", "found": [{"ref": "wrong", "server": "plex:p", "type": "episode", "title": "Pilot", "seriesTitle": "Dark", "season": 1, "episode": 1, "ids": {"tvdb": "999"}}, {"ref": "bare", "server": "plex:p", "type": "episode", "title": "Pilot", "seriesTitle": "Dark", "season": 1, "episode": 1}], "episode": {"ref": "mine", "server": "jellyfin:j", "type": "episode", "title": "Pilot", "seriesTitle": "Dark", "season": 1, "episode": 1, "ids": {"tvdb": "100"}}, "expect": ["bare"]},
+    {"name": "only a contradiction: none", "found": [{"ref": "wrong", "server": "plex:p", "type": "episode", "title": "Pilot", "seriesTitle": "Dark", "season": 1, "episode": 1, "ids": {"tvdb": "999"}}], "episode": {"ref": "mine", "server": "jellyfin:j", "type": "episode", "title": "Pilot", "seriesTitle": "Dark", "season": 1, "episode": 1, "ids": {"tvdb": "100"}}, "expect": []},
+    {"name": "an episode without ids takes every one found", "found": [{"ref": "a", "server": "plex:p", "type": "episode", "title": "Pilot", "seriesTitle": "Dark", "season": 1, "episode": 1, "ids": {"tvdb": "999"}}, {"ref": "b", "server": "plex:p", "type": "episode", "title": "Pilot", "seriesTitle": "Dark", "season": 1, "episode": 1}], "episode": {"ref": "mine", "server": "jellyfin:j", "type": "episode", "title": "Pilot", "seriesTitle": "Dark", "season": 1, "episode": 1}, "expect": ["a", "b"]},
+    {"name": "non-episodes are ignored", "found": [{"ref": "s", "server": "plex:p", "type": "season", "title": "Season 1"}, {"ref": "bare", "server": "plex:p", "type": "episode", "title": "Pilot", "seriesTitle": "Dark", "season": 1, "episode": 1}], "episode": {"ref": "mine", "server": "jellyfin:j", "type": "episode", "title": "Pilot", "seriesTitle": "Dark", "season": 1, "episode": 1, "ids": {"tvdb": "100"}}, "expect": ["bare"]}
   ]
 }

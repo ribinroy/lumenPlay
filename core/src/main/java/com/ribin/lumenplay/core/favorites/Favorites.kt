@@ -141,7 +141,7 @@ class FavoritesBook private constructor(private val byServer: Map<String, List<M
             if (list.any { it.key == item.key }) return this
             listOf(item) + list
         } else {
-            val kept = list.filterNot { sameOnServer(it, item) }
+            val kept = list.filterNot { TitleIdentity.sameWithinServer(it, item) }
             if (kept.size == list.size) return this
             kept
         }
@@ -150,7 +150,7 @@ class FavoritesBook private constructor(private val byServer: Map<String, List<M
 
     /** Is [item]'s server's own copy in the book (a write's previous state, for rollback). */
     fun has(item: MediaItem): Boolean =
-        byServer[FavoritesPlan.serverKey(item.server)].orEmpty().any { sameOnServer(it, item) }
+        byServer[FavoritesPlan.serverKey(item.server)].orEmpty().any { TitleIdentity.sameWithinServer(it, item) }
 
     /** A favorite on any server of the book (this copy, or the same title elsewhere). */
     fun isFavorite(item: MediaItem): Boolean {
@@ -165,7 +165,7 @@ class FavoritesBook private constructor(private val byServer: Map<String, List<M
 
     /** The book's entries that are [item]'s title (on any server) — what a removal must clear. */
     fun entriesFor(item: MediaItem): List<MediaItem> =
-        items.filter { it.key == item.key || TitleIdentity.same(it, item) || (it.server == item.server && sameOnServer(it, item)) }
+        items.filter { it.key == item.key || TitleIdentity.same(it, item) || (it.server == item.server && TitleIdentity.sameWithinServer(it, item)) }
 
     /**
      * The Favorites screen: every favorite merged across servers (one card per title, every
@@ -185,16 +185,5 @@ class FavoritesBook private constructor(private val byServer: Map<String, List<M
 
         /** The grids' A–Z key ([BrowseSort.sortKey]: sort title, leading article dropped). */
         private fun sortKey(i: MediaItem) = BrowseSort.sortKey(i)
-
-        /** Two entries of ONE server that are the same title (same id, a shared provider id, or title + year without conflict). */
-        private fun sameOnServer(a: MediaItem, b: MediaItem): Boolean {
-            if (a.key == b.key) return true
-            if (TitleIdentity.family(a.type) != TitleIdentity.family(b.type)) return false
-            return when (TitleIdentity.idVerdict(a.ids, b.ids)) {
-                TitleIdentity.IdVerdict.MATCH -> true
-                TitleIdentity.IdVerdict.CONFLICT -> false
-                TitleIdentity.IdVerdict.UNKNOWN -> TitleIdentity.titleYearKey(a)?.let { it == TitleIdentity.titleYearKey(b) } == true
-            }
-        }
     }
 }

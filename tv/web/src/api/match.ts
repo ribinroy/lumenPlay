@@ -101,10 +101,6 @@ export function byId(q: MatchQuery): boolean { return !!(q.ids.imdb || q.ids.tmd
 /** Nothing to search for. */
 export function isBlankQuery(q: MatchQuery): boolean { return !byId(q) && !(q.title && q.title.trim()); }
 
-/** Do two id sets name the same title (a shared IMDb / TMDb / TVDb id)? */
-export function sameIds(a: Record<string, string>, b: Record<string, string>): boolean {
-  return (["imdb", "tmdb", "tvdb"] as const).some((k) => !!a[k] && a[k] === b[k]);
-}
 
 /** "plex:abc" → "plex". */
 export function kindOf(server: string): ServerKind { return server.slice(0, server.indexOf(":")) as ServerKind; }

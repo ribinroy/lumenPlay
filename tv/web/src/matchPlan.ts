@@ -12,11 +12,11 @@
  * - [pickCandidate]: which of a server's id-lookup results is the chosen title.
  */
 import {
-  errorMessage, kindOf, MatchNotFound, sameIds, skipMessage,
+  errorMessage, kindOf, MatchNotFound, skipMessage,
   type MatchAction, type MatchCandidate, type MatchService, type SkipReason,
 } from "./api/match";
 import { KIND_LABEL, type MediaItem, type ServerKind } from "./model";
-import { serverOf } from "./titleIdentity";
+import { idVerdictOf, serverOf } from "./titleIdentity";
 
 /** One server's part of an action, decided before anything is sent. */
 export type PlanStep =
@@ -91,7 +91,7 @@ export function planMatch(action: MatchAction, targets: MediaItem[], editable: (
  * answers without ids, so its top hit is trusted). A candidate whose ids differ is never picked.
  */
 export function pickCandidate(wanted: Record<string, string>, cands: MatchCandidate[]): MatchCandidate | null {
-  return cands.filter((c) => sameIds(c.ids, wanted))[0] ?? cands.filter((c) => !Object.keys(c.ids).length)[0] ?? null;
+  return cands.filter((c) => idVerdictOf(c.ids, wanted) === "match")[0] ?? cands.filter((c) => !Object.keys(c.ids).length)[0] ?? null;
 }
 
 /** "Plex ✓ · Jellyfin ✗" (servers in result order). */

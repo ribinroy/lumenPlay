@@ -282,8 +282,7 @@ class PlexLibrarySource(
         // year — the episode's ids aren't the show's), then season / episode numbers
         val season = item.seasonNumber ?: return@runSuspendCatching emptyList()
         val episode = item.episodeNumber ?: return@runSuspendCatching emptyList()
-        val name = TitleIdentity.normalize(query)
-        val shows = TitleIdentity.sameShows(hits.filter { it.type == MediaType.SERIES && TitleIdentity.normalize(it.title) == name }, series)
+        val shows = TitleIdentity.sameShows(hits.filter { it.type == MediaType.SERIES && TitleIdentity.sameName(it.title, query) }, series)
         val found = shows.flatMap { show ->
             client.children(session, show.id).getOrNull().orEmpty()
                 .firstOrNull { it.type == MediaType.SEASON && it.seasonNumber == season }
@@ -481,11 +480,11 @@ class JellyfinLibrarySource(
             // episode by its show (title, told apart from same-named shows by [series]) +
             // season / episode numbers
             if (item.type == MediaType.EPISODE) {
-                val name = TitleIdentity.normalize(item.seriesTitle).takeIf { it.length >= TitleIdentity.MIN_TITLE_CHARS }
+                val show = item.seriesTitle?.takeIf { TitleIdentity.normalize(it).length >= TitleIdentity.MIN_TITLE_CHARS }
                     ?: return@mapSuspendCatching emptyList()
                 val q = item.title.trim().takeIf { it.length >= TitleIdentity.MIN_TITLE_CHARS } ?: return@mapSuspendCatching emptyList()
                 val hits = client.search(session, q, types, LibrarySource.FIND_SAME_HITS).getOrThrow().filter {
-                    it.type == MediaType.EPISODE && TitleIdentity.normalize(it.seriesTitle) == name &&
+                    it.type == MediaType.EPISODE && TitleIdentity.sameName(it.seriesTitle, show) &&
                         it.seasonNumber == item.seasonNumber && it.episodeNumber == item.episodeNumber
                 }
                 val showIds = hits.map { it.seriesId }.distinct()
