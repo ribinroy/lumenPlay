@@ -53,6 +53,9 @@ import kotlinx.coroutines.delay
 import com.ribin.lumenplay.ui.theme.Motion
 
 
+/** The card's index in the pane's list (after the tabs). */
+private const val CARD_ITEM = 1
+
 private const val KEY_PLEX = "card.plex"
 private const val KEY_JF = "card.jellyfin"
 internal const val KEY_EMBY = "card.emby"
@@ -164,19 +167,24 @@ fun ServersSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
         tab, compact, s?.config(tab) != null, changingJf, health[tab]?.signedOut == true,
         plexState::class, jfState::class, discovery.servers.isEmpty(),
     )
+    val listState = remember { vm.listState(SettingsSection.SERVERS) }
     val focusWasInCard = cardFocused[0]
     LaunchedEffect(cardMode) {
         if (!focusWasInCard || !active) return@LaunchedEffect
         val key = when (tab) { ServerKind.PLEX -> KEY_PLEX; ServerKind.JELLYFIN -> KEY_JF; ServerKind.EMBY -> KEY_EMBY }
+        // once the new content is composed: its first control, and the card's top in view (the
+        // whole step, e.g. Change server's server list, not only the buttons at its bottom)
+        withFrameNanos { }
+        withFrameNanos { }
+        vm.requestFocus(SettingsSection.SERVERS, key)
+        listState.animateScrollToItem(CARD_ITEM)
         // until the old content has faded out (it can still hold focus, then drop it)
-        val until = System.nanoTime() + 700_000_000L
+        val until = System.nanoTime() + 500_000_000L
         while (System.nanoTime() < until) {
             withFrameNanos { }
             if (!cardFocused[0]) vm.requestFocus(SettingsSection.SERVERS, key)
         }
     }
-
-    val listState = remember { vm.listState(SettingsSection.SERVERS) }
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
