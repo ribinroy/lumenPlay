@@ -1,5 +1,9 @@
 package com.ribin.lumenplay.ui.phone
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import com.ribin.lumenplay.ui.settings.connect.JellyfinConnect
+import com.ribin.lumenplay.core.store.RecentServers
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -114,6 +118,10 @@ interface SignInModel {
     fun back()
     fun pickPlex(c: ServerChoice)
     fun selectJellyfin(url: String)
+    /** The newest recent Emby server's address ("" = none): pre-fills the Emby form. */
+    val lastEmbyAddress: String
+    /** Takes [url] off the recent Jellyfin servers (JellyfinConnect.forgetRecent). */
+    fun forgetRecent(url: String)
     suspend fun addJellyfinAddress(raw: String): String?
     /** Jellyfin user name + password on the selected server (JellyfinConnect.signInWithPassword). Null = signed in. */
     suspend fun jellyfinPassword(user: String, password: String): String?
@@ -131,6 +139,8 @@ class VmSignIn(private val vm: OnboardingViewModel) : SignInModel {
     override fun back() = vm.back()
     override fun pickPlex(c: ServerChoice) = vm.plex.pick(c)
     override fun selectJellyfin(url: String) = vm.jellyfin.select(url)
+    override fun forgetRecent(url: String) = vm.jellyfin.forgetRecent(url)
+    override val lastEmbyAddress get() = vm.lastEmbyAddress()
     override suspend fun addJellyfinAddress(raw: String) = vm.jellyfin.addManual(raw)
     override suspend fun jellyfinPassword(user: String, password: String) = vm.jellyfin.signInWithPassword(user, password)
     override suspend fun connectEmby(address: String, user: String, password: String) = vm.connectEmby(listOf(address, user, password))
@@ -143,7 +153,11 @@ class DemoSignIn : SignInModel {
     private val at = System.currentTimeMillis()
     override val plex = MutableStateFlow<CodeState>(CodeState.Idle)
     override val jellyfin = MutableStateFlow<CodeState>(CodeState.Idle)
-    override val discovery = MutableStateFlow(Discovery(servers = listOf(ServerChoice("Media Room", "http://192.168.0.20:8096", "demo-jellyfin")), selected = "http://192.168.0.20:8096"))
+    override val discovery = MutableStateFlow(Discovery(
+        servers = JellyfinConnect.DEMO_RECENTS.map { ServerChoice(it.name, it.url, it.id, recent = true) } +
+            ServerChoice("Media Room", "http://192.168.0.20:8096", "demo-jellyfin"),
+        selected = "http://192.168.0.20:8096",
+    ))
     override fun startCodes() { codes = true; newCodes() }
     override fun newCodes() {
         plex.value = CodeState.Code("N687", at + 15 * 60_000L)
@@ -152,6 +166,8 @@ class DemoSignIn : SignInModel {
     override fun back() { codes = false }
     override fun pickPlex(c: ServerChoice) = Unit
     override fun selectJellyfin(url: String) = Unit
+    override val lastEmbyAddress = ""
+    override fun forgetRecent(url: String) { discovery.value = discovery.value.let { d -> d.copy(servers = d.servers.filterNot { it.recent && it.url == url }) } }
     override suspend fun addJellyfinAddress(raw: String): String? = "Demo mode: no server is contacted."
     override suspend fun jellyfinPassword(user: String, password: String): String? = JellyfinAuth.WRONG_CREDENTIALS
     override suspend fun connectEmby(address: String, user: String, password: String): String? = JellyfinAuth.WRONG_CREDENTIALS
@@ -442,17 +458,22 @@ private fun ServerChip(d: Discovery, st: CodeState, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PickRow(s: ServerChoice, onClick: () -> Unit) {
+private fun PickRow(s: ServerChoice, onForget: (() -> Unit)? = null, onClick: () -> Unit) {
     Row(
         Modifier.padding(top = 10.dp).fillMaxWidth().press(0.98f, onClick = onClick).heightIn(min = 52.dp)
-            .glass(14.dp, base = LumenColors.Glass).padding(horizontal = 16.dp),
+            .glass(14.dp, base = LumenColors.Glass).padding(start = 16.dp, end = if (onForget != null) 4.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Txt(s.name, PT.Button.copy(color = LumenColors.Text, fontSize = 15.sp))
-            Txt(s.address, PT.Small)
+            Txt(s.name, PT.Button.copy(color = LumenColors.Text, fontSize = 15.sp), maxLines = 1)
+            Txt(if (s.recent) "${s.address} · ${RecentServers.TAG}" else s.address, PT.Small, maxLines = 1)
         }
-        GlyphIcon(Glyph.CHEVRON, LumenColors.Muted, size = 16.dp)
+        // a recent server: × takes it off the list (it stays while it answers on the network)
+        if (onForget != null) {
+            Box(Modifier.size(44.dp).press(0.9f, onClick = onForget).semantics { contentDescription = "${RecentServers.FORGET_TITLE}: ${s.name}" }, contentAlignment = Alignment.Center) {
+                GlyphIcon(Glyph.CLOSE, LumenColors.Muted, size = 16.dp)
+            }
+        } else GlyphIcon(Glyph.CHEVRON, LumenColors.Muted, size = 16.dp)
     }
 }
 
@@ -470,7 +491,7 @@ private fun Sheets(
     val close = { set(Sheet.NONE) }
 
     // Emby: address, user, password (used once)
-    var eAddr by rememberSaveable { mutableStateOf("") }
+    var eAddr by rememberSaveable { mutableStateOf(vm.lastEmbyAddress) }
     var eUser by rememberSaveable { mutableStateOf("") }
     var ePass by remember { mutableStateOf("") }
     var eErr by remember { mutableStateOf<String?>(null) }
@@ -527,7 +548,9 @@ private fun Sheets(
             Spinner(size = 16.dp)
             Txt("Looking for servers on this network…", PT.Body, Modifier.padding(start = 10.dp))
         }
-        discovery.servers.forEach { s -> PickRow(s) { vm.selectJellyfin(s.url); close() } }
+        discovery.servers.forEach { s ->
+            PickRow(s, onForget = if (s.recent) ({ vm.forgetRecent(s.url) }) else null) { vm.selectJellyfin(s.url); close() }
+        }
         PillBtn("Enter an address", Modifier.fillMaxWidth().padding(top = 16.dp), onClick = { set(Sheet.JF_ADDRESS) })
     }
 

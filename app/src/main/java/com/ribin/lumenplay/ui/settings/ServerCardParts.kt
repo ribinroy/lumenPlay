@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.store.RecentServers
 import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.core.net.isLanHost
 import com.ribin.lumenplay.ui.components.Txt
@@ -235,8 +236,9 @@ internal fun RadioRow(c: ServerChoice, selected: Boolean, modifier: Modifier, on
             Modifier.size(13.dp).border(1.5.dp, if (selected) LumenColors.Accent else Color(0x66AEB6C4), CircleShape),
             contentAlignment = Alignment.Center,
         ) { if (selected) Box(Modifier.size(6.dp).background(LumenColors.Accent, CircleShape)) }
-        Txt(c.name, SK.Title.copy(fontSize = 12.5.sp), Modifier.padding(start = 10.dp).weight(1f))
-        Txt(c.address, LumenType.style(10.sp, FontWeight.SemiBold, LumenColors.Muted2))
+        Txt(c.name, SK.Title.copy(fontSize = 12.5.sp), Modifier.padding(start = 10.dp).weight(1f), maxLines = 1)
+        if (c.recent) Txt(RecentServers.TAG, LumenType.style(9.5.sp, FontWeight.Bold, LumenColors.Accent), Modifier.padding(end = 8.dp))
+        Txt(c.address, LumenType.style(10.sp, FontWeight.SemiBold, LumenColors.Muted2), maxLines = 1)
     }
 }
 

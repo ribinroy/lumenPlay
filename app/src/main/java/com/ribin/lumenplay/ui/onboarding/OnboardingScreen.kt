@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.onboarding
 
+import com.ribin.lumenplay.core.store.RecentServers
 import com.ribin.lumenplay.core.library.label
 import android.app.Application
 import androidx.activity.compose.BackHandler
@@ -115,6 +116,9 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
     // debug demo mode: fictional codes and server (no plex.tv, no LAN discovery, no Quick Connect)
     init { if (DemoMode.active) jellyfin.demo(DEMO_JF) else jellyfin.discover(autoStart = false) }
 
+    /** The newest recent Emby server's address ("" = none): pre-fills the Emby form. */
+    fun lastEmbyAddress(): String = if (DemoMode.active) "" else EmbyConnect.lastAddress(graph)
+
     /** Emby: address + user name + password (no link code on Emby). Null = signed in. */
     suspend fun connectEmby(v: List<String>): String? =
         EmbyConnect.connect(graph, v[0], v[1], v[2])
@@ -144,9 +148,10 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
 private const val DEMO_PLEX = "N687"
 private const val DEMO_JF = "427143"
 
-private enum class OnbSheet { SERVERS, ADDRESS, EMBY, JF_PASSWORD }
+private enum class OnbSheet { SERVERS, ADDRESS, EMBY, JF_PASSWORD, FORGET }
 
 private const val MANUAL = "manual"
+private const val FORGET = "forget"
 
 /**
  * First run (mock/onboarding*.png): Plex + Jellyfin + Emby marks → "Connect Plex" / "Connect
@@ -181,12 +186,31 @@ fun OnboardingScreen(onDone: () -> Unit) {
         when (sheet) {
             OnbSheet.SERVERS -> {
                 val d by vm.jellyfin.discovery.collectAsState()
+                val anyRecent = d.servers.any { it.recent }
                 OptionSheet(
-                    "Jellyfin server", "Servers that answered on your network.",
-                    d.servers.map { SheetOption(it.url, it.name, it.address) } + SheetOption(MANUAL, "Enter address manually"),
+                    "Jellyfin server", if (anyRecent) "Recent servers and the ones answering on your network." else "Servers that answered on your network.",
+                    d.servers.map { SheetOption(it.url, it.name, if (it.recent) "${it.address} · ${RecentServers.TAG}" else it.address) } +
+                        SheetOption(MANUAL, "Enter address manually") +
+                        listOfNotNull(if (anyRecent) SheetOption(FORGET, RecentServers.FORGET) else null),
                     listOfNotNull(d.selected),
-                    onPick = { id -> if (id == MANUAL) sheet = OnbSheet.ADDRESS else vm.jellyfin.select(id) },
+                    onPick = { id ->
+                        when (id) {
+                            MANUAL -> sheet = OnbSheet.ADDRESS
+                            FORGET -> sheet = OnbSheet.FORGET
+                            else -> vm.jellyfin.select(id)
+                        }
+                    },
                     onClose = { if (sheet == OnbSheet.SERVERS) sheet = null },
+                )
+            }
+            OnbSheet.FORGET -> {
+                val d by vm.jellyfin.discovery.collectAsState()
+                OptionSheet(
+                    RecentServers.FORGET_TITLE, RecentServers.FORGET_HINT,
+                    d.servers.filter { it.recent }.map { SheetOption(it.url, it.name, it.address) },
+                    emptyList(),
+                    onPick = { url -> vm.jellyfin.forgetRecent(url) },
+                    onClose = { if (sheet == OnbSheet.FORGET) sheet = null },
                 )
             }
             OnbSheet.ADDRESS -> AddressSheet(
@@ -198,7 +222,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
             OnbSheet.EMBY -> FieldsSheet(
                 EmbyConnect.TITLE,
                 EmbyConnect.HINT,
-                EmbyConnect.fields(),
+                EmbyConnect.fields(vm.lastEmbyAddress()),
                 "Connect",
                 onSubmit = { v -> vm.connectEmby(v).also { if (it == null) onDone() } },
                 onClose = { sheet = null },

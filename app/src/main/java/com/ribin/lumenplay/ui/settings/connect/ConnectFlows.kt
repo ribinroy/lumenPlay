@@ -12,6 +12,8 @@ import com.ribin.lumenplay.core.plex.PlexAuth
 import com.ribin.lumenplay.core.store.EmbyConfig
 import com.ribin.lumenplay.core.store.JellyfinConfig
 import com.ribin.lumenplay.core.store.PlexConfig
+import com.ribin.lumenplay.core.store.RecentServer
+import com.ribin.lumenplay.core.store.RecentServers
 import com.ribin.lumenplay.data.AppGraph
 import com.ribin.lumenplay.data.demo.DemoMode
 import com.ribin.lumenplay.ui.settings.SheetField
@@ -45,8 +47,11 @@ sealed interface CodeState {
     data class Error(val message: String, val retry: Boolean = true) : CodeState
 }
 
-/** A server the user can pick (Plex resource or discovered / manually entered Jellyfin). */
-data class ServerChoice(val name: String, val url: String, val id: String?) {
+/**
+ * A server the user can pick (Plex resource or discovered / manually entered Jellyfin).
+ * [recent]: one of the last servers connected to (RecentServers), listed first and forgettable.
+ */
+data class ServerChoice(val name: String, val url: String, val id: String?, val recent: Boolean = false) {
     /** "192.168.0.20:8096" — host:port shown next to the name. */
     val address: String get() = url.toHttpUrlOrNull()?.let { "${it.host}:${it.port}" } ?: url
 }
@@ -171,25 +176,63 @@ class JellyfinConnect(private val graph: AppGraph, private val scope: CoroutineS
     val state: StateFlow<CodeState> = _state.asStateFlow()
     private var job: Job? = null
     private var discoverJob: Job? = null
+    /** Servers answering on the LAN or typed in this time (the list = recent ones first, then these). */
+    private var found: List<ServerChoice> = emptyList()
+    private var recents: List<RecentServer> = emptyList()
+
+    /** Recent Jellyfin servers first (newest first), then the ones found / typed that aren't among them. */
+    private fun publish(searching: Boolean = _discovery.value.searching, selected: String? = _discovery.value.selected) {
+        val rec = recents.filter { it.kind == ServerKind.JELLYFIN }.map { ServerChoice(it.name.ifBlank { it.address }, it.url, it.id, recent = true) }
+        val rest = found.filterNot { f -> rec.any { r -> (r.id != null && r.id == f.id) || RecentServers.key(r.url) == RecentServers.key(f.url) } }
+        _discovery.value = Discovery(searching = searching, servers = rec + rest, selected = selected)
+    }
+
+    private suspend fun loadRecents() {
+        recents = graph.recentServers.list()
+    }
+
+    /** Takes [url] off the recent servers (it stays in the list while it answers on the LAN). */
+    fun forgetRecent(url: String) {
+        recents = RecentServers.remove(recents, ServerKind.JELLYFIN, url)
+        publish()
+        val d = _discovery.value
+        if (d.selected != null && d.servers.none { it.url == d.selected }) { cancel(); _discovery.value = d.copy(selected = null) }
+        if (!DemoMode.active) scope.launch { graph.recentServers.forget(ServerKind.JELLYFIN, url) }
+    }
 
     /** Debug demo mode: a fictional server and code; no LAN discovery, no Quick Connect request. */
     fun demo(code: String) {
         job?.cancel(); job = null
         val url = "http://192.168.0.20:8096"
-        _discovery.value = Discovery(servers = listOf(ServerChoice("Media Room", url, "demo-jellyfin")), selected = url)
+        found = listOf(ServerChoice("Media Room", url, "demo-jellyfin"))
+        recents = DEMO_RECENTS
+        publish(searching = false, selected = url)
         _state.value = CodeState.Code(code, System.currentTimeMillis() + CODE_LIFETIME_MS)
     }
 
     /** LAN discovery; auto-selects (and starts Quick Connect on) the first server found. */
     fun discover(autoStart: Boolean = true) {
         if (discoverJob?.isActive == true) return
+        if (DemoMode.active) { // debug demo: fictional recent + LAN servers, no network
+            if (found.isEmpty()) found = listOf(ServerChoice("Media Room", "http://192.168.0.20:8096", "demo-jellyfin"))
+            if (recents.isEmpty()) recents = DEMO_RECENTS
+            publish(searching = false)
+            val sel = _discovery.value.selected ?: _discovery.value.servers.first().url
+            publish(searching = false, selected = sel)
+            if (autoStart && _state.value == CodeState.Idle) _state.value = CodeState.Code("427143", System.currentTimeMillis() + CODE_LIFETIME_MS)
+            return
+        }
         _discovery.value = _discovery.value.copy(searching = true)
         discoverJob = scope.launch {
+            // the recent servers show at once; the LAN search adds the others
+            loadRecents()
+            publish(searching = true)
             val auth = JellyfinAuth(graph.identity())
-            val found = auth.discoverServers().map { ServerChoice(it.name, it.url.trimUrl(), it.id) }
-            val merged = (_discovery.value.servers + found).distinctBy { it.url }
-            val sel = _discovery.value.selected ?: merged.firstOrNull()?.url
-            _discovery.value = Discovery(searching = false, servers = merged, selected = sel)
+            val lan = auth.discoverServers().map { ServerChoice(it.name, it.url.trimUrl(), it.id) }
+            found = (found + lan).distinctBy { it.url }
+            publish(searching = false)
+            val sel = _discovery.value.selected ?: _discovery.value.servers.firstOrNull()?.url
+            publish(searching = false, selected = sel)
             if (autoStart && sel != null && _state.value == CodeState.Idle) start(sel)
         }
     }
@@ -199,7 +242,10 @@ class JellyfinConnect(private val graph: AppGraph, private val scope: CoroutineS
         val url = normalize(raw) ?: return "That doesn't look like a server address."
         val server = graph.jellyfinClient().publicInfo(url).getOrNull() ?: return "No Jellyfin server answered at $url."
         val choice = ServerChoice(server.name, url, server.id)
-        _discovery.value = _discovery.value.let { d -> d.copy(servers = (d.servers + choice).distinctBy { it.url }, selected = url) }
+        found = (found + choice).distinctBy { it.url }
+        // typed in and answering: offered again next time
+        remember(RecentServer(ServerKind.JELLYFIN, url, server.name, server.id))
+        publish(selected = url)
         start(url)
         return null
     }
@@ -267,6 +313,7 @@ class JellyfinConnect(private val graph: AppGraph, private val scope: CoroutineS
                 avatarTag = me?.avatar?.tag,
             ),
         )
+        remember(RecentServer(ServerKind.JELLYFIN, url, info.name, info.id))
         val user = SignedInUser(name = me?.name ?: s.userName, avatar = me?.avatar)
         _state.value = CodeState.Success(user, info, listOfNotNull(info.name, libs?.let { plural(it, "library", "libraries") }, "progress syncs").joinToString(" · "))
     }
@@ -299,7 +346,19 @@ class JellyfinConnect(private val graph: AppGraph, private val scope: CoroutineS
 
     fun cancel() { job?.cancel(); job = null; _state.value = CodeState.Idle }
 
+    /** Adds [server] to the recent servers (the list on screen keeps its order until the next search). */
+    private suspend fun remember(server: RecentServer) {
+        recents = RecentServers.add(recents, server)
+        graph.recentServers.remember(server)
+    }
+
     companion object {
+        /** Debug demo mode: fictional recent servers (screenshots). */
+        val DEMO_RECENTS = listOf(
+            RecentServer(ServerKind.JELLYFIN, "https://jellyfin.example.com", "Cloud Library", "demo-cloud"),
+            RecentServer(ServerKind.JELLYFIN, "http://192.168.0.31:8096", "Grandma's House", "demo-grandma"),
+        )
+
         /** Jellyfin keeps Quick Connect requests for 10 minutes. */
         const val CODE_LIFETIME_MS = 10 * 60_000L
 
@@ -352,9 +411,14 @@ object EmbyConnect {
                 serverId = session.serverId ?: server.id, serverName = server.name, avatarTag = session.avatarTag,
             ),
         )
+        graph.recentServers.remember(RecentServer(ServerKind.EMBY, url, server.name, session.serverId ?: server.id))
         graph.homeCache.clear()
         return null
     }
+
+    /** The newest recent Emby server's address (pre-fills the form when nothing is signed in), or "". */
+    fun lastAddress(graph: AppGraph): String =
+        graph.recentServerList.value.firstOrNull { it.kind == ServerKind.EMBY }?.url.orEmpty()
 
     /** The sign-in sheet's fields (address, user, password), pre-filled from [address] / [user]. */
     fun fields(address: String = "", user: String = "") = listOf(

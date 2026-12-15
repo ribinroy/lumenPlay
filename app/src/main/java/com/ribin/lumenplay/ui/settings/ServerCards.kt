@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.settings
 
+import com.ribin.lumenplay.core.store.RecentServers
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.model.Server
 import androidx.compose.animation.AnimatedContent
@@ -85,11 +86,11 @@ internal fun ColumnScope.EmbyCard(config: EmbyConfig?, health: ServerHealth?, re
     }
 }
 
-/** Emby's sign-in sheet (address, user name, password), prefilled from [config]. */
+/** Emby's sign-in sheet (address, user name, password), prefilled from [config] or the newest recent Emby server. */
 internal fun embyConnectSheet(config: EmbyConfig?, vm: SettingsViewModel) = SheetRequest.Fields(
     EmbyConnect.TITLE,
     EmbyConnect.HINT,
-    EmbyConnect.fields(config?.baseUrl.orEmpty(), config?.userName.orEmpty()),
+    EmbyConnect.fields(config?.baseUrl ?: EmbyConnect.lastAddress(vm.graph), config?.userName.orEmpty()),
     "Connect",
 ) { v -> vm.connectEmby(v[0], v[1], v[2]) }
 
@@ -255,8 +256,14 @@ private fun ColumnScope.JellyfinFlow(
     openSheet: (SheetRequest) -> Unit,
     onCancel: (() -> Unit)?,
 ) {
+    val anyRecent = discovery.servers.any { it.recent }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        StepLabel(1, if (discovery.searching) "Server · searching your network" else if (discovery.servers.isEmpty()) "Server · none found" else "Server · found on your network")
+        StepLabel(1, when {
+            discovery.searching -> "Server · searching your network"
+            discovery.servers.isEmpty() -> "Server · none found"
+            anyRecent -> "Server · recent and on your network"
+            else -> "Server · found on your network"
+        })
         if (discovery.searching) { HSpace(8.dp); Spinner(size = 10.dp) }
     }
     VSpace(8.dp)
@@ -264,17 +271,18 @@ private fun ColumnScope.JellyfinFlow(
     shown.forEachIndexed { i, c ->
         RadioRow(c, c.url == discovery.selected, (if (i == 0) entryMod else Modifier).padding(bottom = 6.dp), onFocus) { vm.jellyfinConnect.select(c.url) }
     }
+    val address = SheetRequest.Address("Jellyfin server address", "Type the address of your Jellyfin server, e.g. 192.168.0.20:8096 or https://jellyfin.example.com.") { raw ->
+        vm.jellyfinConnect.addManual(raw)
+    }
+    // more servers than fit, or recent ones (forgettable): every server + the address in one sheet
+    val more = discovery.servers.size > shown.size || anyRecent
     GlassRow(
         modifier = if (shown.isEmpty()) entryMod else Modifier,
         radius = 10.dp, minHeight = 32.dp, onFocus = onFocus,
-        onClick = {
-            openSheet(SheetRequest.Address("Jellyfin server address", "Type the address of your Jellyfin server, e.g. 192.168.0.20:8096 or https://jellyfin.example.com.") { raw ->
-                vm.jellyfinConnect.addManual(raw)
-            })
-        },
+        onClick = { openSheet(if (more) jellyfinServersSheet(discovery, vm, address, openSheet) else address) },
     ) {
         GlyphIcon(Glyph.PLUS, LumenColors.Accent, Modifier.size(12.dp))
-        Txt("Enter address manually", SK.Title.copy(fontSize = 12.5.sp), Modifier.padding(start = 10.dp))
+        Txt(if (more) "All servers · enter an address" else "Enter address manually", SK.Title.copy(fontSize = 12.5.sp), Modifier.padding(start = 10.dp))
     }
     VSpace(14.dp)
     StepLabel(2, "Quick Connect code")
@@ -315,3 +323,29 @@ private fun ColumnScope.JellyfinFlow(
         }
     }
 }
+
+/**
+ * "All servers": recent ones (tagged) and the ones on the network, then "Enter address
+ * manually" and — with recent ones — "Forget a recent server…" (a second list; picking one takes
+ * it off the recent servers).
+ */
+private fun jellyfinServersSheet(discovery: Discovery, vm: SettingsViewModel, address: SheetRequest, openSheet: (SheetRequest) -> Unit): SheetRequest {
+    val recent = discovery.servers.filter { it.recent }
+    val options = discovery.servers.map { SheetOption(it.url, it.name, if (it.recent) "${it.address} · ${RecentServers.TAG}" else it.address) } +
+        SheetOption(MANUAL, "Enter address manually") +
+        listOfNotNull(if (recent.isNotEmpty()) SheetOption(FORGET, RecentServers.FORGET) else null)
+    return SheetRequest.Options("Jellyfin server", "Recent servers and the ones answering on your network.", options, listOfNotNull(discovery.selected)) { id ->
+        when (id) {
+            MANUAL -> openSheet(address)
+            FORGET -> openSheet(
+                SheetRequest.Options(RecentServers.FORGET_TITLE, RecentServers.FORGET_HINT, recent.map { SheetOption(it.url, it.name, it.address) }, emptyList()) { url ->
+                    vm.jellyfinConnect.forgetRecent(url)
+                },
+            )
+            else -> vm.jellyfinConnect.select(id)
+        }
+    }
+}
+
+private const val MANUAL = "manual"
+private const val FORGET = "forget"
