@@ -5,6 +5,7 @@ import com.ribin.lumenplay.core.net.Http
 import com.ribin.lumenplay.core.net.SignInPoll
 import com.ribin.lumenplay.core.net.apiUrl
 import com.ribin.lumenplay.core.jellyfinHeaders
+import com.ribin.lumenplay.core.model.JellyfinSession
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.net.exchange
 import com.ribin.lumenplay.core.net.fetch
@@ -91,6 +92,37 @@ class JellyfinAuth(
         val body = buildJsonObject { put("Secret", secret) }.toString().toRequestBody(JSON)
         http.fetch(request("$base/Users/AuthenticateWithQuickConnect").post(body).build(), parse = ::parseSession)
     }.onFailure { CoreLog.w(TAG, "poll failed", it) }
+
+    /**
+     * Approve ANOTHER device's Quick Connect [code] as [session]'s user
+     * (`POST /QuickConnect/Authorize?code=…`, with the user's token). The user's own access is
+     * implied by the token (no `userId`). Rules and messages: [QuickConnectApproval]. A 401 is
+     * told apart (Quick Connect off vs. a revoked sign-in) by `GET /QuickConnect/Enabled`.
+     */
+    suspend fun approveQuickConnect(session: JellyfinSession, code: String): QuickConnectApproval.Result {
+        val clean = QuickConnectApproval.normalize(code)
+        if (clean.isEmpty()) return QuickConnectApproval.Result(QuickConnectApproval.Outcome.EMPTY)
+        val r = runSuspendCatching {
+            val url = session.baseUrl.apiUrl("QuickConnect/Authorize") { addQueryParameter("code", clean) }
+            http.exchange(
+                Request.Builder().url(url).jellyfinHeaders(identity, session.token, session.server.kind)
+                    .post(ByteArray(0).toRequestBody(null)).build(),
+            )
+        }.getOrElse {
+            CoreLog.w(TAG, "approveQuickConnect: no answer", it)
+            return QuickConnectApproval.Result(QuickConnectApproval.Outcome.NETWORK)
+        }
+        val enabled = if (r.code == 401) quickConnectEnabledOrNull(session.baseUrl) else null
+        val outcome = QuickConnectApproval.classify(r.code, r.text, enabled)
+        if (outcome != QuickConnectApproval.Outcome.APPROVED) CoreLog.w(TAG, "approveQuickConnect: HTTP ${r.code} → $outcome")
+        return QuickConnectApproval.Result(outcome, r.code)
+    }
+
+    /** [quickConnectEnabled], but null when the server didn't answer it. */
+    private suspend fun quickConnectEnabledOrNull(baseUrl: String): Boolean? = runSuspendCatching {
+        val r = http.exchange(request("${baseUrl.trimUrl()}/QuickConnect/Enabled").get().build())
+        if (r.isSuccessful) r.text.trim().equals("true", ignoreCase = true) else null
+    }.getOrNull()
 
     /**
      * Sign in with a Jellyfin user name + password (`POST /Users/AuthenticateByName`) — the

@@ -21,6 +21,7 @@ import com.ribin.lumenplay.core.identify.ServerResult
 import com.ribin.lumenplay.core.favorites.FavoritesBook
 import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import com.ribin.lumenplay.core.jellyfin.JellyfinParser
+import com.ribin.lumenplay.core.jellyfin.QuickConnectApproval
 import com.ribin.lumenplay.core.library.HomeLoadWindow
 import com.ribin.lumenplay.core.library.HomeRowsBuilder
 import com.ribin.lumenplay.core.library.MergedTitle
@@ -635,6 +636,27 @@ class SharedSpecCasesTest {
         }
     }
 
+    @Test fun quickConnectApprove() = topic("quick-connect-approve") { c, fail ->
+        c.list("normalize").forEach { k ->
+            check(fail, "normalize/${k.s("name")}", k["expect"], JsonPrimitive(QuickConnectApproval.normalize(k.s("raw")!!)))
+        }
+        c.list("classify").forEach { k ->
+            val enabled = (k["enabled"] as? JsonPrimitive)?.booleanOrNull
+            val got = QuickConnectApproval.classify(k.l("status")!!.toInt(), k.s("body").orEmpty(), enabled)
+            check(fail, "classify/${k.s("name")}", k["expect"], JsonPrimitive(got.name.lowercase()))
+        }
+        c.list("messages").forEach { k ->
+            val outcome = QuickConnectApproval.Outcome.valueOf(k.s("outcome")!!.uppercase())
+            check(fail, "messages/${k.s("outcome")}", k["expect"], JsonPrimitive(QuickConnectApproval.message(outcome, k.l("status")?.toInt())))
+        }
+        val copy = c.o("copy")
+        mapOf(
+            "action" to QuickConnectApproval.ACTION, "title" to QuickConnectApproval.TITLE, "hint" to QuickConnectApproval.HINT,
+            "field" to QuickConnectApproval.FIELD, "placeholder" to QuickConnectApproval.PLACEHOLDER, "submit" to QuickConnectApproval.SUBMIT,
+            "busy" to QuickConnectApproval.BUSY, "doneTitle" to QuickConnectApproval.DONE_TITLE, "doneText" to QuickConnectApproval.DONE_TEXT,
+        ).forEach { (k, v) -> check(fail, "copy/$k", copy[k], JsonPrimitive(v)) }
+    }
+
     @Test fun castStream() = topic("cast-stream") { c, fail ->
         c.list("decide").forEach { k ->
             val sub = when (k.s("subtitle")) { "text" -> CastSubtitleKind.TEXT; "image" -> CastSubtitleKind.IMAGE; else -> CastSubtitleKind.NONE }
@@ -934,7 +956,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream")
+        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),
