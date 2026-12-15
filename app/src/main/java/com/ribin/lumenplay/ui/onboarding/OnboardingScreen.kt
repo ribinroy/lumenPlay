@@ -261,7 +261,7 @@ private fun BoxScope.WelcomePage(vm: OnboardingViewModel, openEmby: () -> Unit) 
             ServerKind.PLEX, "Connect Plex", "Enter a short code at\nplex.tv/link — no typing on the TV.",
             LumenColors.Plex, null, Modifier.focusRequester(first),
         ) { vm.startCodes() }
-        val found = discovery.servers.size
+        val found = discovery.servers.count { !it.recent } // on the network: recent ones aren't "found"
         OptionCard(
             ServerKind.JELLYFIN, "Connect Jellyfin", "Approve a Quick Connect code\nfrom any signed-in device.",
             Color(0xFF7A5CD0), if (found > 0) "$found server${if (found == 1) "" else "s"} found" else null, Modifier,
