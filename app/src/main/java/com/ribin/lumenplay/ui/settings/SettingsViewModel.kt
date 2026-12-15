@@ -121,6 +121,10 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun registerFocus(id: String, fr: FocusRequester) { focusTargets[id] = fr }
     fun unregisterFocus(id: String, fr: FocusRequester) { if (focusTargets[id] === fr) focusTargets.remove(id) }
 
+    /** Focus [section]'s row [key], if it is on screen; true when the request went through. */
+    fun requestFocus(section: SettingsSection, key: String): Boolean =
+        focusTargets["${section.id}/$key"]?.let { runCatching { it.requestFocus() }.isSuccess } == true
+
     /** Focus [section]'s pane at the row last focused there (else its first row). */
     fun focusContent(section: SettingsSection): Boolean {
         fun tryKey(k: String?) = k != null && focusTargets["${section.id}/$k"]?.let { runCatching { it.requestFocus() }.isSuccess } == true
