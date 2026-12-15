@@ -142,7 +142,8 @@ generated artwork, so web and Android screenshots compare one to one.
   toggle, default on; failed reports are logged, never shown), and Mark as watched / unwatched on
   every server that has the title.
 - Settings (Android's sections, values in web storage): Servers (a tab per server: account,
-  address, libraries, access badge, Show in LumenPlay, change server / sign out; sync toggle),
+  address, libraries, access badge, Show in LumenPlay, change server / sign out, Jellyfin's "Sign in a
+  device" — approve another device's Quick Connect code; sync toggle),
   Home screen (switch rows on / off, hold OK to pick a row up and move it with ▲▼, Add row with the
   libraries and genres, live mini preview; Home follows it; Up Next look-back, Include rewatches,
   Hide watched, Watched on any server counts as watched), Playback (direct play, conversion + its quality caps, skip
