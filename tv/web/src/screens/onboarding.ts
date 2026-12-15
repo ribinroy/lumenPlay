@@ -12,6 +12,7 @@
  * The flows themselves (codes, polling, server checks, saving the sign-in) are signIn.ts's: this
  * screen renders their state and turns keys into their actions.
  */
+import { RECENT_COPY } from "../recentServers";
 import type { App, Screen } from "../app";
 import * as plex from "../api/plex";
 import type { ServerKind } from "../model";
@@ -120,7 +121,7 @@ export function welcomeScreen(app: App, fromSettings = false, signIn?: ServerKin
   function refresh(): void {
     if (!alive) return;
     if (foundPill) {
-      const n = flows.jfServers().length;
+      const n = flows.jfServers().filter((x) => !x.recent).length; // on the network: recent ones aren't "found"
       foundPill.lastElementChild!.textContent = n ? `${n} server${n === 1 ? "" : "s"} found` : "";
       foundPill.classList.toggle("shown", n > 0);
     }
@@ -229,13 +230,28 @@ export function welcomeScreen(app: App, fromSettings = false, signIn?: ServerKin
     return chip;
   }
 
+  /**
+   * The Jellyfin servers: recent ones first (tagged), then the ones on the network; "Enter
+   * address manually"; with recent ones, "Forget a recent server…" (a second list).
+   */
   function openServers(): void {
-    const opts = flows.jfServers().map((s) => ({ id: s.url, label: s.name, sub: s.address }));
+    const list = flows.jfServers();
+    const recent = list.filter((s) => s.recent);
+    const opts = list.map((s) => ({ id: s.url, label: s.name, sub: s.recent ? `${s.address} · ${RECENT_COPY.tag}` : s.address }));
     opts.push({ id: "manual", label: "Enter address manually", sub: "" });
-    openSheet(optionSheet(el, "Jellyfin server", "Servers that answered on your network.", opts, disc.selected ? [disc.selected] : [], (id) => {
+    if (recent.length) opts.push({ id: "forget", label: RECENT_COPY.forget, sub: "" });
+    const sub = recent.length ? "Recent servers and the ones answering on your network." : "Servers that answered on your network.";
+    openSheet(optionSheet(el, "Jellyfin server", sub, opts, disc.selected ? [disc.selected] : [], (id) => {
       if (id === "manual") { setTimeout(openAddress, 0); return; }
+      if (id === "forget") { setTimeout(openForget, 0); return; }
       flows.select(id);
     }, sheetClosed));
+  }
+
+  /** "Forget a recent server": picking one takes it off the list (nothing changes on the server). */
+  function openForget(): void {
+    const opts = flows.jfServers().filter((s) => s.recent).map((s) => ({ id: s.url, label: s.name, sub: s.address }));
+    openSheet(optionSheet(el, RECENT_COPY.forgetTitle, RECENT_COPY.forgetHint, opts, [], (url) => flows.forgetRecent(url), sheetClosed));
   }
 
   function openAddress(): void {
@@ -266,7 +282,8 @@ export function welcomeScreen(app: App, fromSettings = false, signIn?: ServerKin
   function openEmby(): void {
     const found = flows.firstEmby();
     openSheet(fieldsSheet(el, "Connect Emby", "Sign in with your Emby user. The password is used once to get a sign-in token and is never stored.", [
-      { label: "Server address", placeholder: "192.168.0.20:8096", initial: found ? found.address : "" },
+      // a recent server keeps its scheme (https); one found on the network is host:port
+      { label: "Server address", placeholder: "192.168.0.20:8096", initial: found ? (found.recent ? found.url : found.address) : "" },
       { label: "User name", placeholder: "user" },
       { label: "Password", placeholder: "password", secret: true },
     ], "Connect", async (v) => {

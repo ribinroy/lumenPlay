@@ -11,6 +11,7 @@ import { BROWSER_BUILD } from "./buildTarget";
 import { serversChanged } from "./libraryEvents";
 import { invalidateServerMarks } from "./serverMarks";
 import { serverKey, type ServerKind } from "./model";
+import { addRecent, decodeRecent, removeRecent, type RecentServer } from "./recentServers";
 
 export interface PlexConfig {
   kind: "plex"; baseUrl: string; token: string; machineId: string; serverName: string; userName: string;
@@ -43,6 +44,8 @@ export interface Settings {
 const KEY_SERVERS = "lumenplay.servers.v1";
 const KEY_SETTINGS = "lumenplay.settings.v1";
 const KEY_DEVICE = "lumenplay.deviceId";
+/** The last Jellyfin / Emby servers connected to (recentServers.ts): addresses and names only. */
+const KEY_RECENT = "lumenplay.recentServers.v1";
 /** Browser build: the plex.tv account token, in sessionStorage ([Store] `session`). */
 const KEY_PLEX_ACCOUNT = "lumenplay.plexAccountToken";
 
@@ -148,6 +151,19 @@ export class Store {
   /** The stored "Show in LumenPlay" off list, as is (no migration: [settings] may call [setSettings]). */
   private hiddenKey(): string {
     try { const h = (JSON.parse(this.kv.getItem(KEY_SETTINGS) ?? "{}") as Settings).hidden; return Array.isArray(h) ? h.slice().sort().join(",") : ""; } catch { return ""; }
+  }
+
+  /** The recent servers, newest first (kept when a server is signed out of). */
+  recentServers(): RecentServer[] { return decodeRecent(this.kv.getItem(KEY_RECENT)); }
+
+  /** Remembers a server connected to (Jellyfin / Emby; anything else is ignored). */
+  rememberServer(server: { kind: string; url: string; name: string; id?: string | null }): void {
+    this.kv.setItem(KEY_RECENT, JSON.stringify(addRecent(this.recentServers(), server)));
+  }
+
+  /** Takes [kind]'s server at [url] off the recent servers. */
+  forgetServer(kind: string, url: string): void {
+    this.kv.setItem(KEY_RECENT, JSON.stringify(removeRecent(this.recentServers(), kind, url)));
   }
 
   /** A stable random id for this TV (servers list it under their devices). */

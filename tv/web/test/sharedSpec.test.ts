@@ -3,6 +3,7 @@
  * :core by core SharedSpecCasesTest — Android is the reference) replayed against the web port.
  * A case failing here is a web bug; a case failing on Android is a wrong case.
  */
+import { addRecent, decodeRecent, RECENT_COPY, removeRecent } from "../src/recentServers";
 import {
   distinctResults, parsePlexSubtitleSearch, parseRemoteSubtitles, plexSearchLanguages, rankRemoteSubtitles, remoteSearchLanguages, searchVia,
   subtitleSearchText, type OnlineSubtitle,
@@ -45,7 +46,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "progress-sync", "provider-ids", "quick-connect-approve", "resume", "season-tabs", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "version-ranking", "weather"];
+const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "resume", "season-tabs", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "version-ranking", "weather"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -244,6 +245,14 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     for (const k of c.messages) it(`messages: ${k.outcome}`, () => expect(approveMessage(k.outcome as ApproveOutcome, k.status ?? null)).toBe(k.expect));
     for (const k of c.hint) it(`hint: ${k.name}`, () => expect(approveHint(k.user)).toBe(k.expect));
     it("copy", () => expect({ ...APPROVE_COPY }).toEqual(c.copy));
+  });
+
+  describe("recent-servers", () => {
+    const c = load("recent-servers");
+    for (const k of c.add) it(`add: ${k.name}`, () => expect(addRecent(k.start, k.server)).toEqual(k.expect));
+    for (const k of c.remove) it(`remove: ${k.name}`, () => expect(removeRecent(k.start, k.kind, k.url)).toEqual(k.expect));
+    for (const k of c.decode) it(`decode: ${k.name}`, () => expect(decodeRecent(k.text)).toEqual(k.expect));
+    it("copy", () => expect({ ...RECENT_COPY }).toEqual(c.copy));
   });
 
   describe("cast-stream", () => {
