@@ -332,7 +332,7 @@ private fun CodesPage(
                 if (st is CodeState.Code) Instr(buildAnnotatedString {
                     append("On a signed-in device open ")
                     withStyle(SpanStyle(color = LumenColors.Text, fontWeight = FontWeight.Bold)) { append("Jellyfin → Settings → Quick Connect") }
-                    append(" and enter this code.")
+                    append(" (or LumenPlay → Settings → Servers → Sign in a device) and enter this code.")
                 })
                 if (st == CodeState.Idle && !discovery.searching && discovery.servers.isEmpty()) {
                     Txt("No Jellyfin server found on this network.", PT.Body.copy(textAlign = TextAlign.Center), Modifier.padding(top = 8.dp), maxLines = 2)

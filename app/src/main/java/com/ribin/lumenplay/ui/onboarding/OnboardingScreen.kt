@@ -443,7 +443,7 @@ private fun BoxScope.CodesPage(vm: OnboardingViewModel, onDone: () -> Unit, pass
                 WaitingLine(null, text = "Waiting for a server…")
             } else PaneBody(
                 jf, ServerKind.JELLYFIN,
-                instructions = { Instr("On a signed-in device open ", "Jellyfin → Settings → Quick Connect", " and enter this code.", accent = false) },
+                instructions = { Instr("On a signed-in device open ", "Jellyfin → Settings → Quick Connect", " (or LumenPlay → Settings → Servers → Sign in a device) and enter this code.", accent = false) },
                 onPick = {},
                 onRetry = { vm.jellyfin.start() },
             )

@@ -188,7 +188,7 @@ export function welcomeScreen(app: App, fromSettings = false, signIn?: ServerKin
       inner.append(h("div", { class: "code-label", text: "YOUR CODE" }), codeTiles(st.code),
         kind === "plex"
           ? h("p", { class: "instr" }, "On your phone or computer go to ", h("b", { class: "accent", text: plex.LINK_URL }), " and enter this code.")
-          : h("p", { class: "instr" }, "On a signed-in device open ", h("b", { text: "Jellyfin → Settings → Quick Connect" }), " and enter this code."));
+          : h("p", { class: "instr" }, "On a signed-in device open ", h("b", { text: "Jellyfin → Settings → Quick Connect" }), " (or LumenPlay → Settings → Servers → Sign in a device) and enter this code."));
       // phones: plex.tv/link is one tap away (a new tab; this page keeps polling for the approval)
       if (BROWSER_BUILD && kind === "plex" && isMobile()) inner.appendChild(plexLink());
     } else if (st.t === "success") inner.appendChild(successMark(kind, st.user, st.detail));
