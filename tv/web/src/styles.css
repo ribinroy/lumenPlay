@@ -238,6 +238,14 @@ body { font-family: Manrope, "Segoe UI", Roboto, sans-serif; color: var(--text);
 .sheet-error.top { margin: 0 0 20px; }
 .sheet-error:empty { display: none; }
 .sheet-hint { margin-top: 28px; font-size: 21px; font-weight: 500; color: var(--muted2); }
+/* "Sign in another device" (ui/sheet.ts quickConnectApproveSheet; Android QuickConnectApproveSheet) */
+.qc-code input { font-size: 40px; font-weight: 700; letter-spacing: 8px; }
+.qc-code input::placeholder { letter-spacing: 8px; }
+.qc-done { margin-top: 12px; display: flex; flex-direction: column; align-items: flex-start; }
+.qc-done-mark { width: 88px; height: 88px; border-radius: 50%; background: var(--on); color: var(--on-light); display: flex; align-items: center; justify-content: center; margin-bottom: 28px; }
+.qc-done-mark svg { width: 44px; height: 44px; }
+.qc-done b { font-size: 32px; font-weight: 800; }
+.qc-done span { margin-top: 8px; font-size: 23px; font-weight: 500; line-height: 30px; color: var(--muted2); }
 /* Settings → Weather location (ui/weatherSheet.ts; Android WeatherLocationSheet: SK.Body + Spinner) */
 .wl-status { display: flex; align-items: center; margin: 20px 0 0 4px; font-size: 23px; font-weight: 500; line-height: 30px; color: var(--muted); }
 .wl-status .spinner { margin-right: 16px; }

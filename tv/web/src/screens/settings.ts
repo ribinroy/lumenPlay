@@ -26,7 +26,7 @@ import {
 } from "../prefs";
 import { checkServer, type Health } from "../serverHealth";
 import { isKindSignedOut, SIGNED_OUT_STATUS } from "../serverAuth";
-import { favoritesOn, withFavorites, type ServerConfig, type Settings } from "../store";
+import { favoritesOn, withFavorites, type JellyfinLikeConfig, type ServerConfig, type Settings } from "../store";
 import { switchSummary } from "../favorites";
 import { LICENCE_TITLES, licenceText, paragraphs, shippedComponents, summary, textsFor } from "../licences";
 import { favoritesChanged } from "../favoritesStore";
@@ -41,7 +41,9 @@ import { demoServers } from "../demoHome";
 import { ABOUT_LICENCES_TITLE, ABOUT_ROWS, diagnosticsLines, KEY_UPDATE_CHECK, qr, tvName, UPDATE_EXT, type AboutRow } from "./settingsAbout";
 import { CHECK, GRIP, ICONS, LOCK, PLUS, svg, UP_DOWN } from "./settingsIcons";
 import { flipLast, keycap, moveKeys, tiles } from "./settingsRowsEditor";
-import { glassRow, optionSheet, pillButton, sideSheet, type Sheet } from "../ui/sheet";
+import { glassRow, optionSheet, pillButton, quickConnectApproveSheet, sideSheet, type Sheet } from "../ui/sheet";
+import { approveQuickConnect } from "../api/jellyfin";
+import { APPROVE_COPY, normalizeApproveCode, type ApproveResult } from "../quickConnectApproval";
 import { savedPlace, setSavedPlace, weatherLocationValue } from "../weather";
 import { weatherLocationSheet } from "../ui/weatherSheet";
 import { welcomeScreen } from "./onboarding";
@@ -563,7 +565,21 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
       if (!app.store.servers().length) { app.reset(welcomeScreen(app)); return; }
       render(0, "tabs");
     });
-    card.appendChild(h("div", { class: "srv-actions2" }, change, out));
+    // Jellyfin: approve another device's Quick Connect code as this user (hidden while signed out)
+    const approve = cfg.kind === "jellyfin" && !out1 ? pillButton(APPROVE_COPY.action, "actions") : null;
+    if (approve) approve.classList.add("srv-approve");
+    if (approve && cfg.kind === "jellyfin") {
+      handlers.set(approve, () => {
+        sheet = quickConnectApproveSheet(el, cfg.userName || null, (code) => approveCode(cfg, code), back("actions"));
+      });
+    }
+    card.appendChild(h("div", { class: "srv-actions2" }, change, approve, out));
+  }
+
+  /** "Sign in a device": the demo approves any code without network. */
+  function approveCode(cfg: JellyfinLikeConfig, code: string): Promise<ApproveResult> {
+    if (app.demo) return new Promise((res) => setTimeout(() => res({ outcome: normalizeApproveCode(code) ? "approved" : "empty" }), 500));
+    return approveQuickConnect(cfg.baseUrl, app.identity, cfg.token, code);
   }
 
   function emptyCard(card: HTMLElement): void {

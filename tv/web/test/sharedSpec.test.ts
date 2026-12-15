@@ -37,6 +37,7 @@ import { initialTab, playTarget, seasonTabs, showTabs } from "../src/seasonTabs"
 import { buildSimilar, SIMILAR_LIMIT } from "../src/similar";
 import { FavoritesBook, failureMessage, plexRatingKey, targets } from "../src/favorites";
 import { AHEAD, IDLE_MS, loadDone, nextRow, TV_VISIBLE, type WindowRow } from "../src/homeLoadWindow";
+import { APPROVE_COPY, approveHint, approveMessage, classifyApprove, normalizeApproveCode, type ApproveOutcome } from "../src/quickConnectApproval";
 import { copyLabel, deleteAccess, deleteMessage, deleteName, deleteReason, deleteSummary, deleteTotal, jellyfinDeleteAccess, mayOfferDelete, planDelete, plexAllowsDeletion, withoutDeleted, type DeleteAccess, type DeleteCopy } from "../src/deletePlan";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -44,7 +45,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "progress-sync", "provider-ids", "resume", "season-tabs", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "version-ranking", "weather"];
+const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "progress-sync", "provider-ids", "quick-connect-approve", "resume", "season-tabs", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "version-ranking", "weather"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -234,6 +235,15 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     for (const k of c.resumable) it(`resumable ${k.savedMs} of ${k.durationMs}`, () => expect(resumable(k.savedMs, k.durationMs)).toBe(k.expect));
     for (const k of c.start) it(`start: ${k.name}`, () => expect(startDecision(k.requestedMs, k.savedMs, k.durationMs, k.mode as ResumeMode)).toEqual(k.expect));
     for (const k of c.record) it(`record ${k.positionMs} of ${k.durationMs}${k.ended ? " (ended)" : ""}`, () => expect(stopState(k.positionMs, k.durationMs, k.ended)).toEqual(k.expect));
+  });
+
+  describe("quick-connect-approve", () => {
+    const c = load("quick-connect-approve");
+    for (const k of c.normalize) it(`normalize: ${k.name}`, () => expect(normalizeApproveCode(k.raw)).toBe(k.expect));
+    for (const k of c.classify) it(`classify: ${k.name}`, () => expect(classifyApprove(k.status, k.body ?? "", k.enabled ?? null)).toBe(k.expect));
+    for (const k of c.messages) it(`messages: ${k.outcome}`, () => expect(approveMessage(k.outcome as ApproveOutcome, k.status ?? null)).toBe(k.expect));
+    for (const k of c.hint) it(`hint: ${k.name}`, () => expect(approveHint(k.user)).toBe(k.expect));
+    it("copy", () => expect({ ...APPROVE_COPY }).toEqual(c.copy));
   });
 
   describe("cast-stream", () => {

@@ -158,6 +158,11 @@ html.m .sheet-label { margin: 16px 0 8px; font-size: 12px; letter-spacing: 1.6px
 html.m .sheet-actions { margin-top: 16px; flex-wrap: wrap; }
 html.m .sheet-actions > * + * { margin-left: 12px; }
 html.m .sheet-error, html.m .sheet-hint { margin-top: 14px; font-size: 14px; line-height: 20px; }
+html.m .qc-code input, html.m .qc-code input::placeholder { font-size: 20px; letter-spacing: 4px; }
+html.m .qc-done-mark { width: 44px; height: 44px; margin-bottom: 14px; }
+html.m .qc-done-mark svg { width: 22px; height: 22px; }
+html.m .qc-done b { font-size: 17px; }
+html.m .qc-done span { margin-top: 4px; font-size: 14px; line-height: 20px; }
 html.m .pill-btn { height: 44px; padding: 0 20px; border-radius: 14px; font-size: 15px; }
 html.m .lumen-btn { height: 48px; padding: 0 22px; border-radius: 14px; font-size: 16px; }
 html.m:not(.m-kbd) .glass-row.focused { background: rgba(255, 255, 255, .04); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .07); transform: none; }
