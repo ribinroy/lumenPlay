@@ -649,6 +649,9 @@ class SharedSpecCasesTest {
             val outcome = QuickConnectApproval.Outcome.valueOf(k.s("outcome")!!.uppercase())
             check(fail, "messages/${k.s("outcome")}", k["expect"], JsonPrimitive(QuickConnectApproval.message(outcome, k.l("status")?.toInt())))
         }
+        c.list("hint").forEach { k ->
+            check(fail, "hint/${k.s("name")}", k["expect"], JsonPrimitive(QuickConnectApproval.hint(k.s("user"))))
+        }
         val copy = c.o("copy")
         mapOf(
             "action" to QuickConnectApproval.ACTION, "title" to QuickConnectApproval.TITLE, "hint" to QuickConnectApproval.HINT,

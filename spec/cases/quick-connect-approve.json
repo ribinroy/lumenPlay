@@ -148,10 +148,28 @@
       "expect": "Jellyfin couldn't approve the code (HTTP 500). If it was approved already, the other device is signed in."
     }
   ],
+  "hintAbout": "The sheet's subtitle: copy.hint + who the device signs in as (the signed-in Jellyfin user's name; none or blank = 'your Jellyfin user').",
+  "hint": [
+    {
+      "name": "with the user",
+      "user": "Alex",
+      "expect": "On the other device choose Quick Connect, then type the code it shows. It signs in as Alex."
+    },
+    {
+      "name": "no user",
+      "user": null,
+      "expect": "On the other device choose Quick Connect, then type the code it shows. It signs in as your Jellyfin user."
+    },
+    {
+      "name": "blank user",
+      "user": " ",
+      "expect": "On the other device choose Quick Connect, then type the code it shows. It signs in as your Jellyfin user."
+    }
+  ],
   "copy": {
     "action": "Sign in a device",
     "title": "Sign in another device",
-    "hint": "On the other device choose Quick Connect, then type the code it shows. It signs in as your Jellyfin user.",
+    "hint": "On the other device choose Quick Connect, then type the code it shows.",
     "field": "Quick Connect code",
     "placeholder": "123456",
     "submit": "Approve",

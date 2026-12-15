@@ -30,13 +30,16 @@ object QuickConnectApproval {
     /** "Sign in a device": the action on a signed-in Jellyfin server. */
     const val ACTION = "Sign in a device"
     const val TITLE = "Sign in another device"
-    const val HINT = "On the other device choose Quick Connect, then type the code it shows. It signs in as your Jellyfin user."
+    const val HINT = "On the other device choose Quick Connect, then type the code it shows."
     const val FIELD = "Quick Connect code"
     const val PLACEHOLDER = "123456"
     const val SUBMIT = "Approve"
     const val BUSY = "Approving…"
     const val DONE_TITLE = "Device signed in"
     const val DONE_TEXT = "The other device is now signed in to Jellyfin as you."
+
+    /** The sheet's subtitle: [HINT] + who the device signs in as ([user] = the signed-in Jellyfin user's name). */
+    fun hint(user: String?): String = "$HINT It signs in as ${user?.takeIf { it.isNotBlank() } ?: "your Jellyfin user"}."
 
     /** The code as sent: whitespace and dashes dropped, letters upper-cased ("482 913" → "482913"). */
     fun normalize(raw: String): String = raw.filterNot { it.isWhitespace() || it == '-' }.uppercase()
