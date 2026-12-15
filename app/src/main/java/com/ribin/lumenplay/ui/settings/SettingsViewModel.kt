@@ -14,6 +14,9 @@ import com.ribin.lumenplay.core.library.HomeRowKeys
 import com.ribin.lumenplay.core.library.HomeRowsConfig
 import com.ribin.lumenplay.core.library.RowSetting
 import com.ribin.lumenplay.core.library.label
+import com.ribin.lumenplay.core.jellyfin.JellyfinAuth
+import com.ribin.lumenplay.core.jellyfin.QuickConnectApproval
+import com.ribin.lumenplay.core.model.JellyfinSession
 import com.ribin.lumenplay.core.model.Library
 import com.ribin.lumenplay.core.model.LibraryKind
 import com.ribin.lumenplay.core.model.ServerKind
@@ -204,6 +207,21 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun connectEmby(address: String, user: String, password: String): String? =
         EmbyConnect.connect(graph, address, user, password)
             .also { if (it == null) checkServers() }
+
+    /**
+     * Settings → Servers → Jellyfin → "Sign in a device": approve the Quick Connect [code] another
+     * device shows, as the signed-in Jellyfin user. Debug demo: any code is approved, no network.
+     */
+    suspend fun approveQuickConnect(code: String): QuickConnectApproval.Result {
+        if (DemoMode.active) {
+            delay(700)
+            val empty = QuickConnectApproval.normalize(code).isEmpty()
+            return QuickConnectApproval.Result(if (empty) QuickConnectApproval.Outcome.EMPTY else QuickConnectApproval.Outcome.APPROVED)
+        }
+        val session = servers.value?.jellyfin?.toSession() as? JellyfinSession
+            ?: return QuickConnectApproval.Result(QuickConnectApproval.Outcome.SIGNED_OUT)
+        return JellyfinAuth(graph.identity()).approveQuickConnect(session, code)
+    }
 
     fun signOut(kind: ServerKind) {
         viewModelScope.launch {

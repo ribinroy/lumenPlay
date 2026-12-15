@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.settings
 
+import com.ribin.lumenplay.core.jellyfin.QuickConnectApproval
 import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.text.SpanStyle
@@ -141,6 +142,8 @@ internal fun ColumnScope.ConnectedBody(
     onSignOut: () -> Unit,
     /** Signed out (the server refuses our sign-in): the first button signs in again instead of "Change server". */
     onSignInAgain: () -> Unit = onChange,
+    /** Jellyfin: "Sign in a device" (approve another device's Quick Connect code); null = no button. */
+    onSignInDevice: (() -> Unit)? = null,
 ) {
     val signedOut = health?.signedOut == true
     // the info lines between the user row and the toggle aren't focusable: Down goes
@@ -206,6 +209,7 @@ internal fun ColumnScope.ConnectedBody(
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (signedOut) PillButton(SignedOutText.SIGN_IN_AGAIN, Modifier.focusRequester(buttons).focusProperties { up = FocusRequester.Default }, primary = true, onFocus = onFocus, onClick = onSignInAgain)
         else PillButton("Change server", Modifier.focusRequester(buttons).focusProperties { up = FocusRequester.Default }, onFocus = onFocus, onClick = onChange)
+        if (!signedOut && onSignInDevice != null) PillButton(QuickConnectApproval.ACTION, onFocus = onFocus, onClick = onSignInDevice)
         PillButton(if (confirm) "Press again to sign out" else "Sign out", onFocus = { onFocus(it); if (!it) confirm = false }) {
             if (confirm) onSignOut() else confirm = true
         }

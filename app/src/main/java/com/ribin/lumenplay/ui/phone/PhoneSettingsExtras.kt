@@ -1,7 +1,9 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.core.jellyfin.QuickConnectApproval
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -257,6 +259,7 @@ internal fun PhoneRequestSheet(req: SheetRequest?, onClose: () -> Unit) {
         is SheetRequest.Info -> r.title
         is SheetRequest.Fields -> r.title
         is SheetRequest.Address -> r.title
+        is SheetRequest.ApproveQuickConnect -> QuickConnectApproval.TITLE
         SheetRequest.Licences -> "Open-source licences"
         // the weather row is TV-only (PhoneSettingsRules.HIDDEN_ITEMS): never asked for here
         SheetRequest.WeatherLocation, null -> ""
@@ -286,6 +289,7 @@ internal fun PhoneRequestSheet(req: SheetRequest?, onClose: () -> Unit) {
                 SheetRequest.Fields(r.title, r.hint, listOf(SheetField("Address", "http://192.168.1.10:8096")), "Connect") { v -> r.onSubmit(v[0]) },
                 onClose,
             )
+            is SheetRequest.ApproveQuickConnect -> ApproveQuickConnectBody(r, onClose)
             SheetRequest.Licences -> PhoneLicences(onClose)
             SheetRequest.WeatherLocation, null -> Unit
         }
@@ -311,6 +315,47 @@ private fun PhoneLicences(onClose: () -> Unit) {
         paras.forEach { Txt(it, PT.Small.copy(color = LumenColors.Text2), Modifier.padding(horizontal = 6.dp, vertical = 4.dp), maxLines = Int.MAX_VALUE) }
     }
     PillBtn("Close", Modifier.padding(top = 16.dp).fillMaxWidth(), onClick = onClose)
+}
+
+/** "Sign in another device" on touch: the code field, Cancel | Approve, then "Device signed in". */
+@Composable
+private fun ApproveQuickConnectBody(r: SheetRequest.ApproveQuickConnect, onClose: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var code by remember(r) { mutableStateOf("") }
+    var busy by remember(r) { mutableStateOf(false) }
+    var error by remember(r) { mutableStateOf<String?>(null) }
+    var done by remember(r) { mutableStateOf(false) }
+    if (done) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).background(LumenColors.On, CircleShape), contentAlignment = Alignment.Center) {
+                Txt("✓", PT.Button.copy(color = LumenColors.OnLight, fontWeight = FontWeight.ExtraBold))
+            }
+            Column(Modifier.padding(start = 14.dp)) {
+                Txt(QuickConnectApproval.DONE_TITLE, PT.Button.copy(color = LumenColors.Text))
+                Txt(QuickConnectApproval.DONE_TEXT, PT.Small.copy(color = LumenColors.Muted), maxLines = 3)
+            }
+        }
+        PillBtn("Done", Modifier.padding(top = 22.dp).fillMaxWidth(), primary = true, onClick = onClose)
+        return
+    }
+    val submit: () -> Unit = {
+        if (!busy) {
+            busy = true; error = null
+            scope.launch {
+                val res = r.approve(code)
+                busy = false
+                if (res.approved) done = true else error = res.message
+            }
+        }
+    }
+    Txt(QuickConnectApproval.hint(r.user), PT.Body, maxLines = 5)
+    PhoneField(
+        QuickConnectApproval.FIELD, code, { code = it.take(16); error = null }, QuickConnectApproval.PLACEHOLDER,
+        keyboard = androidx.compose.ui.text.input.KeyboardType.Number,
+        ime = androidx.compose.ui.text.input.ImeAction.Done, onIme = submit,
+    )
+    SheetError(error)
+    SheetActions(QuickConnectApproval.SUBMIT, busy, busyLabel = QuickConnectApproval.BUSY, onCancel = onClose, onPrimary = submit)
 }
 
 @Composable

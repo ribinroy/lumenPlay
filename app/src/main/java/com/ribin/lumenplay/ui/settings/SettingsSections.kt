@@ -85,6 +85,15 @@ sealed interface SheetRequest {
         val onSubmit: suspend (List<String>) -> String?,
     ) : SheetRequest
 
+    /**
+     * Settings → Servers → Jellyfin → "Sign in a device": type another device's Quick Connect code
+     * and approve it ([QuickConnectApproveSheet]). [user] = who the device signs in as.
+     */
+    data class ApproveQuickConnect(
+        val user: String?,
+        val approve: suspend (String) -> com.ribin.lumenplay.core.jellyfin.QuickConnectApproval.Result,
+    ) : SheetRequest
+
     /** Settings → Display → Weather location (WeatherLocationSheet). */
     data object WeatherLocation : SheetRequest
 
@@ -106,6 +115,7 @@ fun BoxScope.SheetHost(req: SheetRequest, vm: SettingsViewModel, onClose: () -> 
         is SheetRequest.Address -> AddressSheet(req.title, req.hint, req.onSubmit, onClose)
         is SheetRequest.Info -> InfoSheet(req.title, req.subtitle, req.lines, onClose)
         is SheetRequest.Fields -> FieldsSheet(req.title, req.hint, req.fields, req.submitLabel, req.onSubmit, onClose)
+        is SheetRequest.ApproveQuickConnect -> QuickConnectApproveSheet(req.user, req.approve, onClose)
         SheetRequest.WeatherLocation -> WeatherLocationSheet(vm, onClose)
         SheetRequest.Licences -> LicencesSheet(onClose)
     }

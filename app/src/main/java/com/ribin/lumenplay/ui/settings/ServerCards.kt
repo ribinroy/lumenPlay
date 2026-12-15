@@ -234,6 +234,7 @@ internal fun ColumnScope.JellyfinCard(
                     entryMod = entryMod, onFocus = onFocus,
                     onChange = onChange,
                     onSignOut = { vm.signOut(ServerKind.JELLYFIN) },
+                    onSignInDevice = { openSheet(SheetRequest.ApproveQuickConnect(config.user?.name) { vm.approveQuickConnect(it) }) },
                 )
                 "success" -> if (state is CodeState.Success) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     SuccessMark(state, ServerKind.JELLYFIN, 64.dp)

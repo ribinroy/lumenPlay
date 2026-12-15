@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.core.jellyfin.QuickConnectApproval
 import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
@@ -118,7 +119,7 @@ fun PhoneSettingsSection(vm: SettingsViewModel, section: SettingsSection, onAddS
     Box(Modifier.fillMaxSize()) {
         Page(title = section.title, subtitle = section.subtitle) {
             when (section) {
-                SettingsSection.SERVERS -> item(key = "servers") { Servers(vm, onAddServer) }
+                SettingsSection.SERVERS -> item(key = "servers") { Servers(vm, onAddServer, openSheet = { request = it }) }
                 SettingsSection.HOME -> item(key = "rows") { HomeRows(vm) }
                 SettingsSection.ABOUT -> item(key = "about") { PhoneAbout(openSheet = { request = it }) }
                 else -> Unit
@@ -282,7 +283,7 @@ private fun titleOf(p: Pref<*>): String =
 
 /** The TV server tabs + the selected server's card (web phone mode layout). */
 @Composable
-private fun Servers(vm: SettingsViewModel, onAddServer: () -> Unit) {
+private fun Servers(vm: SettingsViewModel, onAddServer: () -> Unit, openSheet: (SheetRequest) -> Unit) {
     val toggleTick = rememberToggleTick()
     val stored by vm.servers.collectAsState()
     val health by vm.health.collectAsState()
@@ -370,6 +371,12 @@ private fun Servers(vm: SettingsViewModel, onAddServer: () -> Unit) {
                 Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     // signed out (the server refuses our sign-in): sign in again, as when adding it
                     if (health[kind]?.signedOut == true) PillBtn(SignedOutText.SIGN_IN_AGAIN, primary = true, onClick = onAddServer)
+                    // Jellyfin: approve another device's Quick Connect code as this user
+                    if (kind == ServerKind.JELLYFIN && health[kind]?.signedOut != true) {
+                        PillBtn(QuickConnectApproval.ACTION) {
+                            openSheet(SheetRequest.ApproveQuickConnect(cfg.displayUser.name) { vm.approveQuickConnect(it) })
+                        }
+                    }
                     PillBtn("Sign out", accent = true, onClick = { vm.signOut(kind) })
                 }
             }
