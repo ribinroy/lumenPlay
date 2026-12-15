@@ -22,6 +22,8 @@ import com.ribin.lumenplay.core.favorites.FavoritesBook
 import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import com.ribin.lumenplay.core.jellyfin.JellyfinParser
 import com.ribin.lumenplay.core.jellyfin.QuickConnectApproval
+import com.ribin.lumenplay.core.store.RecentServer
+import com.ribin.lumenplay.core.store.RecentServers
 import com.ribin.lumenplay.core.library.HomeLoadWindow
 import com.ribin.lumenplay.core.library.HomeRowsBuilder
 import com.ribin.lumenplay.core.library.MergedTitle
@@ -660,6 +662,25 @@ class SharedSpecCasesTest {
         ).forEach { (k, v) -> check(fail, "copy/$k", copy[k], JsonPrimitive(v)) }
     }
 
+    @Test fun recentServers() = topic("recent-servers") { c, fail ->
+        fun kind(s: String?) = ServerKind.valueOf(s!!.uppercase())
+        fun server(o: JsonObject) = RecentServer(kind(o.s("kind")), o.s("url")!!, o.s("name").orEmpty(), o.s("id"))
+        fun servers(e: JsonElement?) = (e as JsonArray).map { server(it as JsonObject) }
+        fun json(list: List<RecentServer>): JsonElement = Json.parseToJsonElement(RecentServers.encode(list))
+        c.list("add").forEach { k ->
+            check(fail, "add/${k.s("name")}", k["expect"], json(RecentServers.add(servers(k["start"]), server(k.o("server")))))
+        }
+        c.list("remove").forEach { k ->
+            check(fail, "remove/${k.s("name")}", k["expect"], json(RecentServers.remove(servers(k["start"]), kind(k.s("kind")), k.s("url")!!)))
+        }
+        c.list("decode").forEach { k ->
+            check(fail, "decode/${k.s("name")}", k["expect"], json(RecentServers.decode(k.s("text"))))
+        }
+        val copy = c.o("copy")
+        mapOf("tag" to RecentServers.TAG, "forget" to RecentServers.FORGET, "forgetTitle" to RecentServers.FORGET_TITLE, "forgetHint" to RecentServers.FORGET_HINT)
+            .forEach { (k, v) -> check(fail, "copy/$k", copy[k], JsonPrimitive(v)) }
+    }
+
     @Test fun castStream() = topic("cast-stream") { c, fail ->
         c.list("decide").forEach { k ->
             val sub = when (k.s("subtitle")) { "text" -> CastSubtitleKind.TEXT; "image" -> CastSubtitleKind.IMAGE; else -> CastSubtitleKind.NONE }
@@ -959,7 +980,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve")
+        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve", "recent-servers")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),

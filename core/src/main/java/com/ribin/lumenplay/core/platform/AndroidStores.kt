@@ -6,6 +6,7 @@ import com.ribin.lumenplay.core.prefs.SettingsStore
 import com.ribin.lumenplay.core.profiles.Profile
 import com.ribin.lumenplay.core.store.HomeRowsStore
 import com.ribin.lumenplay.core.store.ProfileStore
+import com.ribin.lumenplay.core.store.RecentServersStore
 import com.ribin.lumenplay.core.store.ServerStore
 import com.ribin.lumenplay.core.store.SubtitleChoiceStore
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +27,8 @@ object AndroidStores {
         HomeRowsStore(DataStoreKeyValueStore(context.applicationContext.homeRowsDataStore), profile)
 
     fun subtitleChoices(context: Context) = SubtitleChoiceStore(DataStoreKeyValueStore(context.applicationContext.subtitleDataStore))
+
+    fun recentServers(context: Context) = RecentServersStore(DataStoreKeyValueStore(context.applicationContext.recentServersDataStore))
 }
 
 // One DataStore instance per file and process (DataStore forbids two for the same file).
@@ -38,3 +41,4 @@ private val Context.serverDataStore by preferencesDataStore(name = "lumenplay_se
 private val Context.profileDataStore by preferencesDataStore(name = "lumenplay_profiles")
 private val Context.homeRowsDataStore by preferencesDataStore(name = "lumenplay_home_rows")
 private val Context.subtitleDataStore by preferencesDataStore(name = "lumenplay_subtitles")
+private val Context.recentServersDataStore by preferencesDataStore(name = "lumenplay_recent_servers")
