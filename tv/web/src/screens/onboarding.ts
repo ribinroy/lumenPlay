@@ -20,7 +20,7 @@ import type { Action } from "../platform";
 import { Ambient, headerLogo, headerStatus } from "../ui/chrome";
 import { clear, h, markTile } from "../ui/dom";
 import { Focus } from "../ui/focus";
-import { addressSheet, fieldsSheet, glassRow, optionSheet, pillButton, type Sheet, type SheetError } from "../ui/sheet";
+import { addressSheet, fieldsSheet, glassRow, optionSheet, pillButton, type Sheet, type SheetError, type SheetOption } from "../ui/sheet";
 import { homeScreen } from "./home";
 import { BROWSER_BUILD } from "../buildTarget";
 import { blockedNote } from "../browserNotes";
@@ -237,9 +237,14 @@ export function welcomeScreen(app: App, fromSettings = false, signIn?: ServerKin
   function openServers(): void {
     const list = flows.jfServers();
     const recent = list.filter((s) => s.recent);
-    const opts = list.map((s) => ({ id: s.url, label: s.name, sub: s.recent ? `${s.address} · ${RECENT_COPY.tag}` : s.address }));
+    // phone / tablet (Android PhoneSignIn): a × on each recent row; the TV: a second list
+    const touch = BROWSER_BUILD && isMobile();
+    const opts: SheetOption[] = list.map((s) => ({
+      id: s.url, label: s.name, sub: s.recent ? `${s.address} · ${RECENT_COPY.tag}` : s.address,
+      remove: touch && s.recent ? { label: `${RECENT_COPY.forgetTitle}: ${s.name}`, run: () => { flows.forgetRecent(s.url); setTimeout(openServers, 0); } } : undefined,
+    }));
     opts.push({ id: "manual", label: "Enter address manually", sub: "" });
-    if (recent.length) opts.push({ id: "forget", label: RECENT_COPY.forget, sub: "" });
+    if (recent.length && !touch) opts.push({ id: "forget", label: RECENT_COPY.forget, sub: "" });
     const sub = recent.length ? "Recent servers and the ones answering on your network." : "Servers that answered on your network.";
     openSheet(optionSheet(el, "Jellyfin server", sub, opts, disc.selected ? [disc.selected] : [], (id) => {
       if (id === "manual") { setTimeout(openAddress, 0); return; }

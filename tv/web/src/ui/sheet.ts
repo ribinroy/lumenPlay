@@ -90,6 +90,7 @@ function keepInView(body: HTMLElement, el: HTMLElement): void {
 
 // ── shared bits ────────────────────────────────────────────────────────────────────────────
 
+const REMOVE = '<svg viewBox="0 0 24 24" class="sheet-remove-glyph"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
 const CHECK = '<svg viewBox="0 0 24 24" class="sheet-check-glyph"><path d="M4.5 12.5L9.5 17.5L19.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 /** GlassRow with a title + summary (RowText). */
@@ -144,7 +145,11 @@ export function wireFields(el: HTMLElement, inputs: HTMLInputElement[], focus: F
 
 // ── sheets ─────────────────────────────────────────────────────────────────────────────────
 
-export interface SheetOption { id: string; label: string; sub?: string }
+/**
+ * [remove]: a trailing × on the row (mobile mode only — the TV has no second target in a row; it
+ * offers a separate list instead): a tap closes the sheet and calls it, never picks the option.
+ */
+export interface SheetOption { id: string; label: string; sub?: string; remove?: { label: string; run: () => void } }
 
 /** Single-select option list: OK picks and closes. */
 /**
@@ -163,6 +168,15 @@ export function optionSheet(host: HTMLElement, title: string, subtitle: string |
       // one focus row per option: Up / Down step through the list
       const r = glassRow(o.label, o.sub, `opt${i}`, selected.indexOf(o.id) >= 0);
       ids.set(r, o.id);
+      const rm = o.remove;
+      if (rm) {
+        const b = h("button", { class: "sheet-remove", type: "button", "aria-label": rm.label });
+        b.innerHTML = REMOVE;
+        // its own listener runs before the document's tap = OK (ui/pointer.ts): no pick
+        b.addEventListener("click", (e) => { e.stopPropagation(); close(); rm.run(); });
+        r.classList.add("has-remove");
+        r.appendChild(b);
+      }
       if (!start && selected.indexOf(o.id) >= 0) start = r;
       list.appendChild(r);
     });

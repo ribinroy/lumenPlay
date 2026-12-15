@@ -152,6 +152,11 @@ html.m .row-text b { font-size: 16px; }
 html.m .row-text span { margin-top: 2px; font-size: 13px; }
 html.m .sheet-check { width: 24px; height: 24px; }
 html.m .sheet-check-glyph { width: 15px; height: 15px; }
+/* a recent server's × (onboarding's server list): 44 px target, like Android PhoneSignIn's PickRow */
+html.m .glass-row.has-remove { padding-right: 4px; }
+html.m .sheet-remove { flex: none; margin-left: auto; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border: 0; padding: 0; background: none; color: var(--c-text2); border-radius: 12px; cursor: pointer; }
+html.m .sheet-remove:active { background: rgba(255, 255, 255, .12); }
+html.m .sheet-remove-glyph { width: 20px; height: 20px; }
 html.m .sheet-field { height: 50px; border-radius: 14px; }
 html.m .sheet-field input { height: 50px; padding: 0 14px; font-size: 16px; } /* ≥ 16 px: iOS doesn't zoom into the field */
 html.m .sheet-label { margin: 16px 0 8px; font-size: 12px; letter-spacing: 1.6px; }
