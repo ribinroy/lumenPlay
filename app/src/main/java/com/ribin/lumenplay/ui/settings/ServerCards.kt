@@ -121,7 +121,7 @@ internal fun ColumnScope.PlexCard(
     AnimatedContent(
         targetState = if (connected) "connected" else state::class.simpleName.orEmpty(),
         transitionSpec = { fadeIn(tween(Motion.T_DIM)) togetherWith fadeOut(tween(Motion.T_FAST)) },
-        modifier = Modifier.weight(1f),
+        modifier = if (LocalCompactCard.current) Modifier else Modifier.weight(1f),
         label = "plexCard",
     ) { mode ->
         Column(Modifier.fillMaxSize()) {
@@ -157,7 +157,7 @@ private fun ColumnScope.PlexFlow(state: CodeState, changing: Boolean, vm: Settin
             CodeTiles(state.code, TilesSmall.copy(w = 40.dp, h = 52.dp, font = 28.sp), Modifier.align(Alignment.CenterHorizontally))
             VSpace(14.dp)
             Instructions("On your phone or computer go to ", "plex.tv/link", " and enter this code.")
-            Spacer(Modifier.weight(1f))
+            CardGap()
             WaitingLine(state.expiresAtMs)
             VSpace(12.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -171,7 +171,7 @@ private fun ColumnScope.PlexFlow(state: CodeState, changing: Boolean, vm: Settin
             state.servers.take(4).forEachIndexed { i, c ->
                 RadioRow(c, selected = false, modifier = (if (i == 0) entryMod else Modifier).padding(bottom = 6.dp), onFocus = onFocus) { vm.plexConnect.pick(c) }
             }
-            Spacer(Modifier.weight(1f))
+            CardGap()
             PillButton("Cancel", onFocus = onFocus) { vm.plexConnect.cancel() }
         }
         is CodeState.Success -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -181,7 +181,7 @@ private fun ColumnScope.PlexFlow(state: CodeState, changing: Boolean, vm: Settin
         CodeState.Loading -> LoadingBody(entryMod, onFocus) { vm.plexConnect.cancel() }
         CodeState.Idle -> {
             Txt("Sign in with a short code at plex.tv/link — no typing on the TV.", SK.Body, maxLines = 3)
-            Spacer(Modifier.weight(1f))
+            CardGap()
             PillButton("Get a code", entryMod, onFocus = onFocus) { vm.plexConnect.start() }
         }
     }
@@ -216,7 +216,7 @@ internal fun ColumnScope.JellyfinCard(
     AnimatedContent(
         targetState = if (connected) "connected" else if (state is CodeState.Success) "success" else "flow",
         transitionSpec = { fadeIn(tween(Motion.T_DIM)) togetherWith fadeOut(tween(Motion.T_FAST)) },
-        modifier = Modifier.weight(1f),
+        modifier = if (LocalCompactCard.current) Modifier else Modifier.weight(1f),
         label = "jfCard",
     ) { mode ->
         Column(Modifier.fillMaxSize()) {
@@ -291,18 +291,18 @@ private fun ColumnScope.JellyfinFlow(
         is CodeState.Code -> {
             CodeTiles(state.code, TilesSmall)
             VSpace(10.dp)
-            Instructions("On your phone open ", "Jellyfin → Settings → Quick Connect", " and enter this code.", center = false)
-            Spacer(Modifier.weight(1f))
+            Instructions("On your phone open ", "Jellyfin → Settings → Quick Connect", " (or LumenPlay → Settings → Servers → Sign in a device) and enter this code.", center = false)
+            CardGap()
             WaitingLine(state.expiresAtMs)
         }
         is CodeState.Error -> {
             Txt(state.message, SK.Body.copy(color = SK.Danger), maxLines = 3)
-            Spacer(Modifier.weight(1f))
+            CardGap()
         }
-        CodeState.Loading -> { WaitingLine(null, text = "Getting a code…"); Spacer(Modifier.weight(1f)) }
+        CodeState.Loading -> { WaitingLine(null, text = "Getting a code…"); CardGap() }
         else -> {
             Txt(if (discovery.selected == null) "Pick a server above, or enter its address." else "Select the server to get a code.", SK.Body)
-            Spacer(Modifier.weight(1f))
+            CardGap()
         }
     }
     // one action row: retry, the user name + password alternative (for the selected server), cancel

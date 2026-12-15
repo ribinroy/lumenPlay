@@ -480,7 +480,8 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
     }
     body.appendChild(tabs);
     const cfg = servers().filter((s) => s.kind === tab)[0];
-    const card = h("div", { class: "srv-card srv-card2" });
+    // not connected: the card wraps its short content (Android: a sign-in step's compact card)
+    const card = h("div", { class: cfg ? "srv-card srv-card2" : "srv-card srv-card2 compact" });
     if (cfg) connectedCard(card, cfg);
     else emptyCard(card);
     body.appendChild(card);

@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -91,6 +93,19 @@ internal fun ColumnScope.ServerCardSkeleton() {
         SkeletonBlock(Modifier.width(118.dp).height(30.dp), radius = 15.dp)
         SkeletonBlock(Modifier.width(80.dp).height(30.dp), radius = 15.dp)
     }
+}
+
+/**
+ * True while the card shows a sign-in step (nothing connected, or changing server): the card then
+ * wraps its content instead of filling the fixed connected-card height, so a short step has no
+ * empty gap. [CardGap] is the flexible gap of those steps.
+ */
+internal val LocalCompactCard = compositionLocalOf { false }
+
+/** A sign-in step's gap before its bottom row: pushes it to the card's bottom, or [min] in a compact card. */
+@Composable
+internal fun ColumnScope.CardGap(min: Dp = 14.dp) {
+    if (LocalCompactCard.current) VSpace(min) else Spacer(Modifier.weight(1f))
 }
 
 @Composable
@@ -262,7 +277,7 @@ internal fun Instructions(pre: String, bold: String, post: String, center: Boole
 @Composable
 internal fun ColumnScope.ErrorBody(message: String, entryMod: Modifier, onFocus: (Boolean) -> Unit, retry: () -> Unit, cancel: (() -> Unit)?) {
     Txt(message, SK.Body.copy(color = SK.Danger), maxLines = 3)
-    Spacer(Modifier.weight(1f))
+    CardGap()
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         PillButton("Try again", entryMod, onFocus = onFocus, onClick = retry)
         if (cancel != null) PillButton("Cancel", onFocus = onFocus, onClick = cancel)
@@ -272,7 +287,7 @@ internal fun ColumnScope.ErrorBody(message: String, entryMod: Modifier, onFocus:
 @Composable
 internal fun ColumnScope.LoadingBody(entryMod: Modifier, onFocus: (Boolean) -> Unit, cancel: () -> Unit) {
     WaitingLine(null, text = "Contacting plex.tv…")
-    Spacer(Modifier.weight(1f))
+    CardGap()
     PillButton("Cancel", entryMod, onFocus = onFocus, onClick = cancel)
 }
 
