@@ -6,7 +6,8 @@ import { languageName } from "../engine";
 import { isImageCodec } from "../trackPicker";
 import { jellyfinChapters, type Chapter } from "../chapters";
 import { embyTrickplay, jellyfinTrickplay, type ThumbSource, type TrickplayInfo } from "../trickplay";
-import { allPages, CHILDREN_PAGE, HttpError, json, jsonAt, jsonStatus, MAX_CHILDREN, qs, request } from "../http";
+import { allPages, cappedText, CHILDREN_PAGE, HttpError, json, jsonAt, jsonStatus, MAX_CHILDREN, qs, request } from "../http";
+import { classifyApprove, normalizeApproveCode, type ApproveResult } from "../quickConnectApproval";
 import { SHELF_MAX_CARDS, SHELF_SEASON_PAGE, shelfNextSeasonNeed, shelfSeasonStart } from "../episodeShelf";
 import { embyMarkers, jellyfinNextEpisode, jellyfinSegments, type Marker } from "../skip";
 import type { MediaInfo, MediaItem, MediaType, Person, ServerKind, ServerSubtitle } from "../model";
@@ -133,6 +134,39 @@ export async function quickConnectApproved(baseUrl: string, id: Identity, secret
     secret: true, // the secret (query string) buys a token: https or the home network only, no redirect
   });
   return o.Authenticated === true;
+}
+
+/** GET /QuickConnect/Enabled → true / false; null when the server didn't answer it. */
+async function quickConnectEnabled(baseUrl: string, id: Identity): Promise<boolean | null> {
+  try {
+    const res = await request(`${baseUrl}/QuickConnect/Enabled`, { headers: authHeaders("jellyfin", id), timeoutMs: SIGN_IN_TIMEOUT_MS });
+    if (!res.ok) { try { void res.body?.cancel(); } catch { /* */ } return null; }
+    return (await cappedText(res)).trim().toLowerCase() === "true";
+  } catch { return null; }
+}
+
+/**
+ * Approve ANOTHER device's Quick Connect [code] as the signed-in user ([token]):
+ * `POST /QuickConnect/Authorize?code=…` (the token's own user: no userId). Rules + messages:
+ * quickConnectApproval.ts (Android core JellyfinAuth.approveQuickConnect). Never throws.
+ */
+export async function approveQuickConnect(baseUrl: string, id: Identity, token: string, code: string): Promise<ApproveResult> {
+  const clean = normalizeApproveCode(code);
+  if (!clean) return { outcome: "empty" };
+  let status: number;
+  let body = "";
+  try {
+    const res = await request(`${baseUrl}/QuickConnect/Authorize${qs({ code: clean })}`, {
+      method: "POST", headers: authHeaders("jellyfin", id, token), timeoutMs: SIGN_IN_TIMEOUT_MS,
+    });
+    status = res.status;
+    if (res.ok) body = await cappedText(res);
+    else { try { void res.body?.cancel(); } catch { /* */ } }
+  } catch {
+    return { outcome: "network" };
+  }
+  const enabled = status === 401 ? await quickConnectEnabled(baseUrl, id) : null;
+  return { outcome: classifyApprove(status, body, enabled), status };
 }
 
 export interface SignIn { token: string; userId: string; userName: string; serverId: string }

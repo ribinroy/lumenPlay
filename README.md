@@ -41,6 +41,8 @@ web app does and its known gaps.
   page offers a **version picker** ("4K HDR · Plex" / "1080p · Jellyfin") with an animated switch and remembers your choice.
 - Resume positions follow you across servers; if one copy can't play, LumenPlay **falls back to the other server** and tells you.
 - **Show / hide a server** (Settings → Servers): a hidden server stays signed in but nothing from it is loaded or shown.
+- **Sign in another device** (Settings → Servers → Jellyfin → Sign in a device): type the Quick Connect code another
+  device shows (Jellyfin web, a TV app, another LumenPlay) and it signs in as your Jellyfin user — no password typed there.
 - Hold OK on any card for a menu: play from start, details, **mark as watched / unwatched** (Jellyfin / Emby).
 
 **Home**

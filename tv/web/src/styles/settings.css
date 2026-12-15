@@ -53,7 +53,8 @@ html.lite .cs-stage { transition: none; }
 .srv-tab-name .dot.wait { background: var(--wait); }
 .srv-tab-name .dot.danger { background: var(--danger); }
 .srv-tab-name .dot.off { background: var(--muted2); }
-.srv-card2 { display: flex; flex-direction: column; height: 880px; } /* Android: a fixed 440 dp box, so the tabs never jump */
+.srv-card2 { display: flex; flex-direction: column; height: 880px; } /* Android: a fixed 440 dp box, for a connected server */
+.srv-card2.compact { height: auto; } /* not connected: no tall, mostly empty card */
 .status-pill.wait { color: var(--wait); background: rgba(var(--c-wait-rgb), .10); }
 .status-pill.wait i { background: var(--wait); }
 .status-pill.danger { color: var(--danger); background: rgba(var(--c-danger-rgb), .10); }

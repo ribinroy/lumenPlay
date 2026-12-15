@@ -56,6 +56,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ribin.lumenplay.core.jellyfin.QuickConnectApproval
 import com.ribin.lumenplay.ui.components.HeaderModal
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.theme.LocalLightweight
@@ -221,6 +222,85 @@ fun BoxScope.AddressSheet(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PillButton("Cancel", onClick = onClose)
             PillButton(if (busy) "Checking…" else "Connect", Modifier.focusRequester(connect), primary = true, onClick = submit)
+        }
+        if (error != null) Txt(error!!, SK.Body.copy(color = SK.Danger), Modifier.padding(top = 12.dp), maxLines = 3)
+    }
+}
+
+/**
+ * "Sign in another device": the Quick Connect code another device shows (Jellyfin web, a TV app,
+ * another LumenPlay), approved as the signed-in Jellyfin user. Laid out like [AddressSheet]: the
+ * TV keyboard (digits) opens on the field, Down lands on Approve, Cancel · Approve. Once approved
+ * the sheet shows "Device signed in" with Done focused.
+ */
+@Composable
+fun BoxScope.QuickConnectApproveSheet(
+    user: String?,
+    approve: suspend (String) -> QuickConnectApproval.Result,
+    onClose: () -> Unit,
+) {
+    var text by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var done by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val field = remember { FocusRequester() }
+    val submitBtn = remember { FocusRequester() }
+    val doneBtn = remember { FocusRequester() }
+    LaunchedEffect(done) { runCatching { if (done) doneBtn.requestFocus() else field.requestFocus() } }
+    val submit: () -> Unit = {
+        if (!busy) {
+            busy = true; error = null
+            scope.launch {
+                val r = approve(text)
+                busy = false
+                if (r.approved) done = true else error = r.message
+            }
+        }
+    }
+    val hint = QuickConnectApproval.hint(user)
+    SideSheet(QuickConnectApproval.TITLE, if (done) null else hint, onClose, width = 360.dp) {
+        if (done) {
+            VSpace(18.dp)
+            Box(Modifier.size(44.dp).background(LumenColors.On, CircleShape), contentAlignment = Alignment.Center) {
+                GlyphIcon(Glyph.CHECK, LumenColors.OnLight, Modifier.size(22.dp))
+            }
+            VSpace(14.dp)
+            Txt(QuickConnectApproval.DONE_TITLE, SK.H2.copy(fontSize = 16.sp))
+            Txt(QuickConnectApproval.DONE_TEXT, SK.Body, Modifier.padding(top = 4.dp), maxLines = 3)
+            VSpace(18.dp)
+            PillButton("Done", Modifier.focusRequester(doneBtn), primary = true, onClick = onClose)
+            return@SideSheet
+        }
+        val shape = RoundedCornerShape(10.dp)
+        Txt(QuickConnectApproval.FIELD.uppercase(), LumenType.Label, Modifier.padding(start = 2.dp, bottom = 6.dp))
+        BasicTextField(
+            value = text,
+            onValueChange = { text = it.take(16); error = null },
+            singleLine = true,
+            textStyle = LumenType.style(20.sp, FontWeight.Bold, LumenColors.Text).copy(letterSpacing = 4.sp),
+            cursorBrush = SolidColor(LumenColors.Accent),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go, autoCorrect = false),
+            keyboardActions = KeyboardActions(onGo = { submit() }, onDone = { submit() }),
+            modifier = Modifier
+                .focusRequester(field)
+                .focusProperties { down = submitBtn }
+                .fillMaxWidth()
+                .height(48.dp)
+                .background(Color(0x14FFFFFF), shape)
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            decorationBox = { inner ->
+                Box {
+                    if (text.isEmpty()) Txt(QuickConnectApproval.PLACEHOLDER, LumenType.style(20.sp, FontWeight.Medium, Color(0x668A93A6)).copy(letterSpacing = 4.sp))
+                    inner()
+                }
+            },
+        )
+        VSpace(12.dp)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PillButton("Cancel", onClick = onClose)
+            PillButton(if (busy) QuickConnectApproval.BUSY else QuickConnectApproval.SUBMIT, Modifier.focusRequester(submitBtn), primary = true, onClick = submit)
+            if (busy) Spinner(size = 12.dp)
         }
         if (error != null) Txt(error!!, SK.Body.copy(color = SK.Danger), Modifier.padding(top = 12.dp), maxLines = 3)
     }

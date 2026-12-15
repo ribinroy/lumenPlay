@@ -13,6 +13,7 @@ import { scanForServers, type Scan } from "./discover";
 import { CLEARTEXT_MESSAGE, CleartextBlocked, cleartextAllowed, normalizeUrl } from "./http";
 import { blockedByPage, blockedReason, pageAwareUrl, plexBlocked, reachableFromPage, type Blocked } from "./mixedContent";
 import { PollFailures } from "./signInPoll";
+import { recentAddress, recentKey, type RecentServer } from "./recentServers";
 
 /** One pane's sign-in state (CodeState). */
 export type CodeState =
@@ -24,7 +25,8 @@ export type CodeState =
   // [blocked] (browser build): the browser's security stopped it — the pane explains instead of [message]
   | { t: "error"; message: string; retry: boolean; blocked?: Blocked | null };
 
-export interface FoundServer { name: string; url: string; address: string; emby: boolean }
+/** A server in the list: found on the network, typed in, or [recent] (one of the last connected to; listed first, forgettable). */
+export interface FoundServer { name: string; url: string; address: string; emby: boolean; id?: string; recent?: boolean }
 export interface Discovery { searching: boolean; servers: FoundServer[]; selected: string | null }
 
 /**
@@ -39,6 +41,11 @@ const POLL_MS = 2000;
 
 /** Demo mode: fictional servers and codes (screenshots), nothing on the network. */
 const DEMO_JF: FoundServer = { name: "Media Room", url: "http://192.168.0.20:8096", address: "192.168.0.20:8096", emby: false };
+/** Demo mode's recent servers (Android JellyfinConnect.DEMO_RECENTS). */
+export const DEMO_RECENTS: RecentServer[] = [
+  { kind: "jellyfin", url: "https://jellyfin.example.com", name: "Cloud Library", id: "demo-cloud" },
+  { kind: "jellyfin", url: "http://192.168.0.31:8096", name: "Grandma's House", id: "demo-grandma" },
+];
 const DEMO_PLEX_CODE = "N687";
 const DEMO_JF_CODE = "427143";
 
@@ -97,6 +104,13 @@ export class SignIn {
     if (!this.opts.offerJf && !this.opts.offerEmby) return;
     const disc = this.disc;
     if (disc.searching) return;
+    this.seedRecents();
+    // the newest recent Jellyfin server is picked (as on Android) until the user picks another;
+    // the demo keeps its "Media Room" (Android's demo too)
+    if (!disc.selected && !this.app.demo) {
+      disc.selected = this.jfServers().filter((x) => x.recent)[0]?.url ?? null;
+      if (disc.selected && (this.codesShown || this.autoStartWanted) && this.jf.t === "idle") this.jfStart(disc.selected);
+    }
     disc.searching = true;
     const finish = () => {
       disc.searching = false;
@@ -104,9 +118,9 @@ export class SignIn {
       if (this.autoStartWanted && disc.selected && this.jf.t === "idle") this.jfStart(disc.selected);
       this.changed();
     };
-    if (this.app.demo) { setTimeout(() => { if (!this.alive) return; this.add(DEMO_JF); finish(); }, 500); return; }
+    if (this.app.demo) { setTimeout(() => { if (!this.alive) return; this.add(DEMO_JF); if (!disc.selected) disc.selected = DEMO_JF.url; finish(); }, 500); return; }
     this.scan = scanForServers((f) => {
-      this.add({ name: f.info.name, url: f.url, address: `${f.host}:${f.url.split(":").pop()}`, emby: f.emby });
+      this.add({ name: f.info.name, url: f.url, address: `${f.host}:${f.url.split(":").pop()}`, emby: f.emby, id: f.info.id || undefined });
       // the first Jellyfin server found is picked (and its code started) straight away
       if (!disc.selected && !f.emby) {
         disc.selected = f.url;
@@ -117,7 +131,38 @@ export class SignIn {
     void this.scan.done.then(() => { if (this.alive) finish(); });
   }
 
-  private add(s: FoundServer): void { if (!this.disc.servers.some((x) => x.url === s.url)) this.disc.servers.push(s); }
+  /** Adds [s] unless the list has it already (same address, or the same server id and kind). */
+  private add(s: FoundServer): void {
+    const dup = this.disc.servers.some((x) => recentKey(x.url) === recentKey(s.url) || (!!s.id && x.id === s.id && x.emby === s.emby));
+    if (!dup) this.disc.servers.push(s);
+  }
+
+  /** The recent servers go first in the list (newest first), before the network search adds the others. */
+  private seedRecents(): void {
+    if (this.opts.fixedJf) return;
+    const recents = this.app.demo ? DEMO_RECENTS : this.app.store.recentServers();
+    const seeded: FoundServer[] = recents
+      .filter((r) => (r.kind === "jellyfin" ? this.opts.offerJf : this.opts.offerEmby))
+      .map((r) => ({ name: r.name || recentAddress(r.url), url: r.url, address: recentAddress(r.url), emby: r.kind === "emby", id: r.id, recent: true }));
+    const rest = this.disc.servers.filter((x) => !x.recent && !seeded.some((r) => recentKey(r.url) === recentKey(x.url) || (!!r.id && r.id === x.id && r.emby === x.emby)));
+    this.disc.servers.splice(0, this.disc.servers.length, ...seeded, ...rest);
+  }
+
+  /** Takes a recent Jellyfin server off the list (and off storage); a server still answering on the network comes back with the next search. */
+  forgetRecent(url: string): void {
+    if (!this.app.demo) this.app.store.forgetServer("jellyfin", url);
+    const k = recentKey(url);
+    const keep = this.disc.servers.filter((s) => !(s.recent && !s.emby && recentKey(s.url) === k));
+    this.disc.servers.splice(0, this.disc.servers.length, ...keep);
+    if (this.disc.selected && !keep.some((s) => s.url === this.disc.selected)) { this.jfCancel(); this.disc.selected = null; }
+    this.changed();
+  }
+
+  /** Remembers a server signed in to / typed in and answering (not in demo mode, not the site's fixed server). */
+  private remember(kind: "jellyfin" | "emby", url: string, name: string, id: string | undefined): void {
+    if (this.app.demo || this.opts.fixedJf) return;
+    this.app.store.rememberServer({ kind, url, name, id });
+  }
 
   /** A server picked in the list: its code starts. */
   select(url: string): void {
@@ -266,6 +311,7 @@ export class SignIn {
             const s = await jf.authenticateWithQuickConnect(base, id, qc.secret);
             if (run !== this.jfRun) return;
             this.app.store.save({ kind: "jellyfin", baseUrl: base, token: s.token, userId: s.userId, userName: s.userName, serverId: s.serverId || info.id, serverName: info.name });
+            this.remember("jellyfin", base, info.name, s.serverId || info.id);
             this.setJf({ t: "success", user: s.userName, detail: `${info.name} · progress syncs` });
           } catch {
             if (run === this.jfRun) this.setJf({ t: "error", message: "Sign-in failed — try again.", retry: true });
@@ -288,7 +334,8 @@ export class SignIn {
       const info = await jf.publicInfo(url, this.app.identity);
       if (jf.isEmby(info)) return "That's an Emby server — go back and choose Connect Emby.";
       if (!cleartextAllowed(info.url)) return CLEARTEXT_MESSAGE; // the sign-in would send a secret over plain http
-      this.add({ name: info.name, url, address: url.replace(/^https?:\/\//, ""), emby: false });
+      this.add({ name: info.name, url, address: url.replace(/^https?:\/\//, ""), emby: false, id: info.id || undefined });
+      this.remember("jellyfin", url, info.name, info.id || undefined); // typed in and answering: offered again next time
       this.disc.selected = url;
       this.jfStart(url);
       return null;
@@ -323,6 +370,7 @@ export class SignIn {
       const s = await jf.authenticateByName("jellyfin", info.url, this.app.identity, user, password);
       this.jfRun++; // stop polling the code
       this.app.store.save({ kind: "jellyfin", baseUrl: info.url, token: s.token, userId: s.userId, userName: s.userName, serverId: s.serverId || info.id, serverName: info.name });
+      this.remember("jellyfin", info.url, info.name, s.serverId || info.id);
       this.setJf({ t: "success", user: s.userName, detail: `${info.name} · progress syncs` });
       return null;
     } catch (e) { return failure(e, "Jellyfin sign-in failed."); }
@@ -346,6 +394,7 @@ export class SignIn {
     try {
       const s = await jf.authenticateByName("emby", info.url, this.app.identity, values[1].trim(), values[2]);
       this.app.store.save({ kind: "emby", baseUrl: info.url, token: s.token, userId: s.userId, userName: s.userName, serverId: s.serverId || info.id, serverName: info.name });
+      if (!this.app.demo) this.app.store.rememberServer({ kind: "emby", url: info.url, name: info.name, id: s.serverId || info.id });
       return null;
     } catch (e) { return failure(e, "Emby sign-in failed."); }
   }

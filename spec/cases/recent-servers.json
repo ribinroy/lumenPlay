@@ -1,0 +1,111 @@
+{
+  "topic": "recent-servers",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/store/RecentServers.kt (add, remove, decode, copy); tv/web/src/recentServers.ts",
+  "about": "The last 5 Jellyfin / Emby servers the user connected to (signed in to, or typed in and reached), newest first, offered again in the connect flow's server list ('Change server'). Only kind, address, name and server id are kept — never a token or user. One server = same kind and the same id (when both have one) or the same address (scheme + host compared case-insensitively, a trailing slash ignored). Remembering one again moves it to the top with the newer address and name; past 5 the oldest drops. Plex is never kept (its servers come from the plex.tv account). Unreadable stored text reads as no recent servers.",
+  "add": [
+    {
+      "name": "first one",
+      "start": [],
+      "server": { "kind": "jellyfin", "url": "http://192.168.0.20:8096", "name": "Den", "id": "a" },
+      "expect": [{ "kind": "jellyfin", "url": "http://192.168.0.20:8096", "name": "Den", "id": "a" }]
+    },
+    {
+      "name": "newest first",
+      "start": [{ "kind": "jellyfin", "url": "http://192.168.0.20:8096", "name": "Den", "id": "a" }],
+      "server": { "kind": "jellyfin", "url": "https://jf.example.com", "name": "Cloud", "id": "b" },
+      "expect": [
+        { "kind": "jellyfin", "url": "https://jf.example.com", "name": "Cloud", "id": "b" },
+        { "kind": "jellyfin", "url": "http://192.168.0.20:8096", "name": "Den", "id": "a" }
+      ]
+    },
+    {
+      "name": "same id moves to the top with the new address and name",
+      "start": [
+        { "kind": "jellyfin", "url": "https://jf.example.com", "name": "Cloud", "id": "b" },
+        { "kind": "jellyfin", "url": "http://192.168.0.20:8096", "name": "Den", "id": "a" }
+      ],
+      "server": { "kind": "jellyfin", "url": "http://192.168.0.21:8096", "name": "Den (new box)", "id": "a" },
+      "expect": [
+        { "kind": "jellyfin", "url": "http://192.168.0.21:8096", "name": "Den (new box)", "id": "a" },
+        { "kind": "jellyfin", "url": "https://jf.example.com", "name": "Cloud", "id": "b" }
+      ]
+    },
+    {
+      "name": "same address without an id, trailing slash and host case ignored",
+      "start": [{ "kind": "jellyfin", "url": "https://JF.example.com", "name": "Cloud" }],
+      "server": { "kind": "jellyfin", "url": "https://jf.example.com/", "name": "Cloud", "id": "b" },
+      "expect": [{ "kind": "jellyfin", "url": "https://jf.example.com", "name": "Cloud", "id": "b" }]
+    },
+    {
+      "name": "same address, other kind: both kept",
+      "start": [{ "kind": "emby", "url": "http://192.168.0.30:8096", "name": "Attic", "id": "e" }],
+      "server": { "kind": "jellyfin", "url": "http://192.168.0.30:8096", "name": "Den", "id": "a" },
+      "expect": [
+        { "kind": "jellyfin", "url": "http://192.168.0.30:8096", "name": "Den", "id": "a" },
+        { "kind": "emby", "url": "http://192.168.0.30:8096", "name": "Attic", "id": "e" }
+      ]
+    },
+    {
+      "name": "at most five: the oldest drops",
+      "start": [
+        { "kind": "jellyfin", "url": "http://10.0.0.5:8096", "name": "Five", "id": "5" },
+        { "kind": "jellyfin", "url": "http://10.0.0.4:8096", "name": "Four", "id": "4" },
+        { "kind": "emby", "url": "http://10.0.0.3:8096", "name": "Three", "id": "3" },
+        { "kind": "jellyfin", "url": "http://10.0.0.2:8096", "name": "Two", "id": "2" },
+        { "kind": "jellyfin", "url": "http://10.0.0.1:8096", "name": "One", "id": "1" }
+      ],
+      "server": { "kind": "jellyfin", "url": "http://10.0.0.6:8096", "name": "Six", "id": "6" },
+      "expect": [
+        { "kind": "jellyfin", "url": "http://10.0.0.6:8096", "name": "Six", "id": "6" },
+        { "kind": "jellyfin", "url": "http://10.0.0.5:8096", "name": "Five", "id": "5" },
+        { "kind": "jellyfin", "url": "http://10.0.0.4:8096", "name": "Four", "id": "4" },
+        { "kind": "emby", "url": "http://10.0.0.3:8096", "name": "Three", "id": "3" },
+        { "kind": "jellyfin", "url": "http://10.0.0.2:8096", "name": "Two", "id": "2" }
+      ]
+    },
+    {
+      "name": "plex is never kept",
+      "start": [{ "kind": "jellyfin", "url": "http://192.168.0.20:8096", "name": "Den", "id": "a" }],
+      "server": { "kind": "plex", "url": "http://192.168.0.10:32400", "name": "Plex", "id": "p" },
+      "expect": [{ "kind": "jellyfin", "url": "http://192.168.0.20:8096", "name": "Den", "id": "a" }]
+    }
+  ],
+  "remove": [
+    {
+      "name": "by kind and address",
+      "start": [
+        { "kind": "jellyfin", "url": "https://jf.example.com", "name": "Cloud", "id": "b" },
+        { "kind": "emby", "url": "http://192.168.0.30:8096", "name": "Attic", "id": "e" },
+        { "kind": "jellyfin", "url": "http://192.168.0.30:8096", "name": "Den", "id": "a" }
+      ],
+      "kind": "jellyfin",
+      "url": "http://192.168.0.30:8096/",
+      "expect": [
+        { "kind": "jellyfin", "url": "https://jf.example.com", "name": "Cloud", "id": "b" },
+        { "kind": "emby", "url": "http://192.168.0.30:8096", "name": "Attic", "id": "e" }
+      ]
+    },
+    {
+      "name": "not there: unchanged",
+      "start": [{ "kind": "jellyfin", "url": "https://jf.example.com", "name": "Cloud", "id": "b" }],
+      "kind": "jellyfin",
+      "url": "http://192.168.0.99:8096",
+      "expect": [{ "kind": "jellyfin", "url": "https://jf.example.com", "name": "Cloud", "id": "b" }]
+    }
+  ],
+  "decode": [
+    { "name": "nothing stored", "text": null, "expect": [] },
+    { "name": "unreadable", "text": "{not json", "expect": [] },
+    {
+      "name": "plex, unknown kinds and entries without an address are skipped",
+      "text": "[{\"kind\":\"plex\",\"url\":\"http://a:32400\",\"name\":\"P\"},{\"kind\":\"kodi\",\"url\":\"http://b\",\"name\":\"K\"},{\"kind\":\"emby\",\"name\":\"no url\"},{\"kind\":\"emby\",\"url\":\"http://192.168.0.30:8096\",\"name\":\"Attic\",\"id\":\"e\"}]",
+      "expect": [{ "kind": "emby", "url": "http://192.168.0.30:8096", "name": "Attic", "id": "e" }]
+    }
+  ],
+  "copy": {
+    "tag": "Recent",
+    "forget": "Forget a recent server…",
+    "forgetTitle": "Forget a recent server",
+    "forgetHint": "It's only taken off this list — nothing changes on the server."
+  }
+}

@@ -8,6 +8,7 @@ import { h } from "./dom";
 import { Focus } from "./focus";
 import { BROWSER_BUILD } from "../buildTarget";
 import { applyFieldHints, fieldHints } from "../mobile/settingsNav";
+import { APPROVE_COPY, approveHint, approveMessage, type ApproveResult } from "../quickConnectApproval";
 
 export interface Sheet {
   el: HTMLElement;
@@ -89,6 +90,7 @@ function keepInView(body: HTMLElement, el: HTMLElement): void {
 
 // ── shared bits ────────────────────────────────────────────────────────────────────────────
 
+const REMOVE = '<svg viewBox="0 0 24 24" class="sheet-remove-glyph"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
 const CHECK = '<svg viewBox="0 0 24 24" class="sheet-check-glyph"><path d="M4.5 12.5L9.5 17.5L19.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 /** GlassRow with a title + summary (RowText). */
@@ -143,7 +145,11 @@ export function wireFields(el: HTMLElement, inputs: HTMLInputElement[], focus: F
 
 // ── sheets ─────────────────────────────────────────────────────────────────────────────────
 
-export interface SheetOption { id: string; label: string; sub?: string }
+/**
+ * [remove]: a trailing × on the row (mobile mode only — the TV has no second target in a row; it
+ * offers a separate list instead): a tap closes the sheet and calls it, never picks the option.
+ */
+export interface SheetOption { id: string; label: string; sub?: string; remove?: { label: string; run: () => void } }
 
 /** Single-select option list: OK picks and closes. */
 /**
@@ -162,6 +168,15 @@ export function optionSheet(host: HTMLElement, title: string, subtitle: string |
       // one focus row per option: Up / Down step through the list
       const r = glassRow(o.label, o.sub, `opt${i}`, selected.indexOf(o.id) >= 0);
       ids.set(r, o.id);
+      const rm = o.remove;
+      if (rm) {
+        const b = h("button", { class: "sheet-remove", type: "button", "aria-label": rm.label });
+        b.innerHTML = REMOVE;
+        // its own listener runs before the document's tap = OK (ui/pointer.ts): no pick
+        b.addEventListener("click", (e) => { e.stopPropagation(); close(); rm.run(); });
+        r.classList.add("has-remove");
+        r.appendChild(b);
+      }
       if (!start && selected.indexOf(o.id) >= 0) start = r;
       list.appendChild(r);
     });
@@ -239,5 +254,50 @@ export function fieldsSheet(host: HTMLElement, title: string, hint: string, fiel
     wireFields(body, inputs, focus, submit);
     focus.set(inputs[0].parentElement as HTMLElement);
     return { onOk(el) { if (el === go) submit(); else if (el === cancel) close(); } };
+  });
+}
+
+/**
+ * "Sign in another device" (Settings → Servers → Jellyfin → Sign in a device; Android
+ * QuickConnectApproveSheet): the Quick Connect code another device shows, Cancel · Approve (Down
+ * from the field lands on Approve), the error under the buttons; once approved "Device signed in"
+ * with Done focused. [user] = who the device signs in as.
+ */
+export function quickConnectApproveSheet(host: HTMLElement, user: string | null, approve: (code: string) => Promise<ApproveResult>, onClose?: () => void): Sheet {
+  return sideSheet(host, { title: APPROVE_COPY.title, subtitle: approveHint(user), width: 720, onClose }, (body, focus, close) => {
+    const f = textField(APPROVE_COPY.placeholder, "f0");
+    f.wrap.classList.add("qc-code");
+    // digits keyboard where the TV / phone has one (Jellyfin codes are 6 digits)
+    applyFieldHints(f.input, { type: "text", inputmode: "numeric", autocomplete: "off", enterkeyhint: "go" });
+    const cancel = pillButton("Cancel", "actions");
+    const go = pillButton(APPROVE_COPY.submit, "actions", true);
+    const err = h("div", { class: "sheet-error" });
+    body.append(h("div", { class: "sheet-label first", text: APPROVE_COPY.field.toUpperCase() }), f.wrap, h("div", { class: "sheet-actions" }, cancel, go), err);
+    focus.remember("actions", 1);
+    let busy = false;
+    let done: HTMLElement | null = null;
+    const showDone = () => {
+      const sub = body.parentElement?.querySelector(".sheet-sub");
+      if (sub) sub.parentElement?.removeChild(sub);
+      body.textContent = "";
+      const mark = h("div", { class: "qc-done-mark" });
+      mark.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4.5 12.5L9.5 17.5L19.5 6.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      done = pillButton("Done", "done", true);
+      body.append(h("div", { class: "qc-done" }, mark, h("b", { text: APPROVE_COPY.doneTitle }), h("span", { text: APPROVE_COPY.doneText })),
+        h("div", { class: "sheet-actions" }, done));
+      focus.set(done);
+    };
+    const submit = () => {
+      if (busy) return;
+      busy = true; err.textContent = ""; go.textContent = APPROVE_COPY.busy;
+      void approve(f.input.value).then((r) => {
+        busy = false; go.textContent = APPROVE_COPY.submit;
+        if (r.outcome === "approved") showDone();
+        else showError(err, approveMessage(r.outcome, r.status) ?? "");
+      });
+    };
+    wireFields(body, [f.input], focus, submit);
+    focus.set(f.wrap);
+    return { onOk(el) { if (el === done) close(); else if (el === go) submit(); else if (el === cancel) close(); } };
   });
 }

@@ -423,9 +423,9 @@ private fun QuickConnectPanel(
             Txt("Sign in as $jfName on Jellyfin", LumenType.style(15.sp, FontWeight.Bold, Color.White), Modifier.padding(start = 8.dp))
         }
         Txt(
-            "Open Jellyfin signed in as $jfName, go to Settings → Quick Connect and enter this code.",
+            "Open Jellyfin (Settings → Quick Connect) or LumenPlay (Settings → Servers → Sign in a device) signed in as $jfName and enter this code.",
             LumenType.style(11.5.sp, FontWeight.Medium, LumenColors.Muted, lineHeight = 16.sp).copy(textAlign = TextAlign.Center),
-            Modifier.padding(top = 8.dp).width(330.dp), maxLines = 3,
+            Modifier.padding(top = 8.dp).width(330.dp), maxLines = 4,
         )
         Box(Modifier.padding(top = 16.dp).height(58.dp), contentAlignment = Alignment.Center) {
             val code = step.code

@@ -272,8 +272,8 @@ private fun QuickConnect(
             Txt("as $jfName", PT.OptTitle, Modifier.padding(start = 8.dp))
         }
         Txt(
-            "Open Jellyfin signed in as $jfName, go to Settings → Quick Connect and enter this code.",
-            PT.Instr.copy(textAlign = TextAlign.Center), Modifier.padding(top = 8.dp), maxLines = 3,
+            "Open Jellyfin (Settings → Quick Connect) or LumenPlay (Settings → Servers → Sign in a device) signed in as $jfName and enter this code.",
+            PT.Instr.copy(textAlign = TextAlign.Center), Modifier.padding(top = 8.dp), maxLines = 4,
         )
         Box(Modifier.padding(top = 14.dp).height(58.dp), contentAlignment = Alignment.Center) {
             step.code?.takeIf { it.isNotEmpty() }?.let { CodeTiles(it, TilesPhone) }

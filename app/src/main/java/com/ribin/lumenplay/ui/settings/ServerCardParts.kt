@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.settings
 
+import com.ribin.lumenplay.core.jellyfin.QuickConnectApproval
 import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.text.SpanStyle
@@ -27,6 +28,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -43,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.store.RecentServers
 import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.core.net.isLanHost
 import com.ribin.lumenplay.ui.components.Txt
@@ -89,6 +93,19 @@ internal fun ColumnScope.ServerCardSkeleton() {
         SkeletonBlock(Modifier.width(118.dp).height(30.dp), radius = 15.dp)
         SkeletonBlock(Modifier.width(80.dp).height(30.dp), radius = 15.dp)
     }
+}
+
+/**
+ * True while the card shows a sign-in step (nothing connected, or changing server): the card then
+ * wraps its content instead of filling the fixed connected-card height, so a short step has no
+ * empty gap. [CardGap] is the flexible gap of those steps.
+ */
+internal val LocalCompactCard = compositionLocalOf { false }
+
+/** A sign-in step's gap before its bottom row: pushes it to the card's bottom, or [min] in a compact card. */
+@Composable
+internal fun ColumnScope.CardGap(min: Dp = 14.dp) {
+    if (LocalCompactCard.current) VSpace(min) else Spacer(Modifier.weight(1f))
 }
 
 @Composable
@@ -141,6 +158,8 @@ internal fun ColumnScope.ConnectedBody(
     onSignOut: () -> Unit,
     /** Signed out (the server refuses our sign-in): the first button signs in again instead of "Change server". */
     onSignInAgain: () -> Unit = onChange,
+    /** Jellyfin: "Sign in a device" (approve another device's Quick Connect code); null = no button. */
+    onSignInDevice: (() -> Unit)? = null,
 ) {
     val signedOut = health?.signedOut == true
     // the info lines between the user row and the toggle aren't focusable: Down goes
@@ -206,6 +225,7 @@ internal fun ColumnScope.ConnectedBody(
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (signedOut) PillButton(SignedOutText.SIGN_IN_AGAIN, Modifier.focusRequester(buttons).focusProperties { up = FocusRequester.Default }, primary = true, onFocus = onFocus, onClick = onSignInAgain)
         else PillButton("Change server", Modifier.focusRequester(buttons).focusProperties { up = FocusRequester.Default }, onFocus = onFocus, onClick = onChange)
+        if (!signedOut && onSignInDevice != null) PillButton(QuickConnectApproval.ACTION, onFocus = onFocus, onClick = onSignInDevice)
         PillButton(if (confirm) "Press again to sign out" else "Sign out", onFocus = { onFocus(it); if (!it) confirm = false }) {
             if (confirm) onSignOut() else confirm = true
         }
@@ -231,8 +251,9 @@ internal fun RadioRow(c: ServerChoice, selected: Boolean, modifier: Modifier, on
             Modifier.size(13.dp).border(1.5.dp, if (selected) LumenColors.Accent else Color(0x66AEB6C4), CircleShape),
             contentAlignment = Alignment.Center,
         ) { if (selected) Box(Modifier.size(6.dp).background(LumenColors.Accent, CircleShape)) }
-        Txt(c.name, SK.Title.copy(fontSize = 12.5.sp), Modifier.padding(start = 10.dp).weight(1f))
-        Txt(c.address, LumenType.style(10.sp, FontWeight.SemiBold, LumenColors.Muted2))
+        Txt(c.name, SK.Title.copy(fontSize = 12.5.sp), Modifier.padding(start = 10.dp).weight(1f), maxLines = 1)
+        if (c.recent) Txt(RecentServers.TAG, LumenType.style(9.5.sp, FontWeight.Bold, LumenColors.Accent), Modifier.padding(end = 8.dp))
+        Txt(c.address, LumenType.style(10.sp, FontWeight.SemiBold, LumenColors.Muted2), maxLines = 1)
     }
 }
 
@@ -256,7 +277,7 @@ internal fun Instructions(pre: String, bold: String, post: String, center: Boole
 @Composable
 internal fun ColumnScope.ErrorBody(message: String, entryMod: Modifier, onFocus: (Boolean) -> Unit, retry: () -> Unit, cancel: (() -> Unit)?) {
     Txt(message, SK.Body.copy(color = SK.Danger), maxLines = 3)
-    Spacer(Modifier.weight(1f))
+    CardGap()
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         PillButton("Try again", entryMod, onFocus = onFocus, onClick = retry)
         if (cancel != null) PillButton("Cancel", onFocus = onFocus, onClick = cancel)
@@ -266,7 +287,7 @@ internal fun ColumnScope.ErrorBody(message: String, entryMod: Modifier, onFocus:
 @Composable
 internal fun ColumnScope.LoadingBody(entryMod: Modifier, onFocus: (Boolean) -> Unit, cancel: () -> Unit) {
     WaitingLine(null, text = "Contacting plex.tv…")
-    Spacer(Modifier.weight(1f))
+    CardGap()
     PillButton("Cancel", entryMod, onFocus = onFocus, onClick = cancel)
 }
 

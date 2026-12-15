@@ -14,6 +14,9 @@ import com.ribin.lumenplay.core.library.HomeRowKeys
 import com.ribin.lumenplay.core.library.HomeRowsConfig
 import com.ribin.lumenplay.core.library.RowSetting
 import com.ribin.lumenplay.core.library.label
+import com.ribin.lumenplay.core.jellyfin.JellyfinAuth
+import com.ribin.lumenplay.core.jellyfin.QuickConnectApproval
+import com.ribin.lumenplay.core.model.JellyfinSession
 import com.ribin.lumenplay.core.model.Library
 import com.ribin.lumenplay.core.model.LibraryKind
 import com.ribin.lumenplay.core.model.ServerKind
@@ -118,6 +121,10 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun registerFocus(id: String, fr: FocusRequester) { focusTargets[id] = fr }
     fun unregisterFocus(id: String, fr: FocusRequester) { if (focusTargets[id] === fr) focusTargets.remove(id) }
 
+    /** Focus [section]'s row [key], if it is on screen; true when the request went through. */
+    fun requestFocus(section: SettingsSection, key: String): Boolean =
+        focusTargets["${section.id}/$key"]?.let { runCatching { it.requestFocus() }.isSuccess } == true
+
     /** Focus [section]'s pane at the row last focused there (else its first row). */
     fun focusContent(section: SettingsSection): Boolean {
         fun tryKey(k: String?) = k != null && focusTargets["${section.id}/$k"]?.let { runCatching { it.requestFocus() }.isSuccess } == true
@@ -204,6 +211,21 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun connectEmby(address: String, user: String, password: String): String? =
         EmbyConnect.connect(graph, address, user, password)
             .also { if (it == null) checkServers() }
+
+    /**
+     * Settings → Servers → Jellyfin → "Sign in a device": approve the Quick Connect [code] another
+     * device shows, as the signed-in Jellyfin user. Debug demo: any code is approved, no network.
+     */
+    suspend fun approveQuickConnect(code: String): QuickConnectApproval.Result {
+        if (DemoMode.active) {
+            delay(700)
+            val empty = QuickConnectApproval.normalize(code).isEmpty()
+            return QuickConnectApproval.Result(if (empty) QuickConnectApproval.Outcome.EMPTY else QuickConnectApproval.Outcome.APPROVED)
+        }
+        val session = servers.value?.jellyfin?.toSession() as? JellyfinSession
+            ?: return QuickConnectApproval.Result(QuickConnectApproval.Outcome.SIGNED_OUT)
+        return JellyfinAuth(graph.identity()).approveQuickConnect(session, code)
+    }
 
     fun signOut(kind: ServerKind) {
         viewModelScope.launch {

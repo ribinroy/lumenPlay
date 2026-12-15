@@ -25,7 +25,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.animation.animateContentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -49,6 +52,9 @@ import com.ribin.lumenplay.ui.theme.LumenType
 import kotlinx.coroutines.delay
 import com.ribin.lumenplay.ui.theme.Motion
 
+
+/** The card's index in the pane's list (after the tabs). */
+private const val CARD_ITEM = 1
 
 private const val KEY_PLEX = "card.plex"
 private const val KEY_JF = "card.jellyfin"
@@ -146,7 +152,39 @@ fun ServersSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
     LaunchedEffect(plexState) { if (plexState is CodeState.Success) { delay(2600); vm.plexConnect.cancel(); vm.checkServers() } }
     LaunchedEffect(jfState) { if (jfState is CodeState.Success) { delay(2600); vm.jellyfinConnect.cancel(); changingJf = false; vm.checkServers() } }
 
+    // A connected server's card keeps the fixed height its body is laid out for; a sign-in step
+    // (nothing connected, or changing server) wraps its content: no tall, mostly empty card.
+    val compact = s != null && when (tab) {
+        ServerKind.PLEX -> !(s.plex != null && plexState == CodeState.Idle)
+        ServerKind.JELLYFIN -> !(s.jellyfin != null && !changingJf && jfState !is CodeState.Success)
+        ServerKind.EMBY -> s.emby == null
+    }
+    // The card swaps its content (Change server, Cancel, Sign out, the next sign-in step): the
+    // focused button goes away and TV focus would fall back to the tabs. If focus was in the card,
+    // put it on the new content's first control (its entry: KEY_PLEX / KEY_JF / KEY_EMBY).
+    val cardFocused = remember { booleanArrayOf(false) }
+    val cardMode = listOf(
+        tab, compact, s?.config(tab) != null, changingJf, health[tab]?.signedOut == true,
+        plexState::class, jfState::class, discovery.servers.isEmpty(),
+    )
     val listState = remember { vm.listState(SettingsSection.SERVERS) }
+    val focusWasInCard = cardFocused[0]
+    LaunchedEffect(cardMode) {
+        if (!focusWasInCard || !active) return@LaunchedEffect
+        val key = when (tab) { ServerKind.PLEX -> KEY_PLEX; ServerKind.JELLYFIN -> KEY_JF; ServerKind.EMBY -> KEY_EMBY }
+        // once the new content is composed: its first control, and the card's top in view (the
+        // whole step, e.g. Change server's server list, not only the buttons at its bottom)
+        withFrameNanos { }
+        withFrameNanos { }
+        vm.requestFocus(SettingsSection.SERVERS, key)
+        listState.animateScrollToItem(CARD_ITEM)
+        // until the old content has faded out (it can still hold focus, then drop it)
+        val until = System.nanoTime() + 500_000_000L
+        while (System.nanoTime() < until) {
+            withFrameNanos { }
+            if (!cardFocused[0]) vm.requestFocus(SettingsSection.SERVERS, key)
+        }
+    }
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
@@ -177,10 +215,16 @@ fun ServersSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
             }
         }
         item(key = "card") {
-            // fixed so the tabs never jump; fits a connected card (+ Show in LumenPlay + Use favorites)
-            Box(Modifier.fillMaxWidth().height(440.dp)) {
+            // connected: fixed, fits a connected card (+ Show in LumenPlay + Use favorites); a
+            // sign-in step wraps its content (the rows below move up, animated)
+            Box(
+                Modifier.fillMaxWidth()
+                    .onFocusChanged { cardFocused[0] = it.hasFocus }
+                    .animateContentSize(tween(Motion.T_DIM))
+                    .then(if (compact) Modifier else Modifier.height(440.dp)),
+            ) { CompositionLocalProvider(LocalCompactCard provides compact) {
                 // stored servers not read yet: the card's skeleton (never a flash of "sign in")
-                if (s == null) { ServerCard(Modifier) { ServerCardSkeleton() }; return@Box }
+                if (s == null) ServerCard(Modifier) { ServerCardSkeleton() } else
                 when (tab) {
                     ServerKind.PLEX -> ServerCard(Modifier) {
                         val entry = Modifier.focusKey(vm, SettingsSection.SERVERS, KEY_PLEX)
@@ -200,7 +244,7 @@ fun ServersSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
                         EmbyCard(s.emby, health[ServerKind.EMBY], settings.value.servers.reportProgress, vm, openSheet)
                     }
                 }
-            }
+            } }
         }
         item(key = "note") {
             Row(Modifier.padding(start = 2.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {

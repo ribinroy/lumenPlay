@@ -16,6 +16,7 @@ import com.ribin.lumenplay.core.plex.PlexDiscover
 import com.ribin.lumenplay.core.prefs.SettingsStore
 import com.ribin.lumenplay.core.profiles.Profile
 import com.ribin.lumenplay.core.store.PlexConfig
+import com.ribin.lumenplay.core.store.RecentServer
 import com.ribin.lumenplay.core.store.StoredServers
 import com.ribin.lumenplay.core.playback.SubtitleChoice
 import com.ribin.lumenplay.data.demo.DemoMode
@@ -24,6 +25,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -149,6 +153,13 @@ class AppGraph(context: Context) {
 
     /** Screensaver weather (IP location + Open-Meteo; cached). */
     val weather: WeatherSource by lazy { WeatherSource(app) }
+
+    /** The last 5 Jellyfin / Emby servers connected to (offered again in the connect flow). */
+    val recentServers = AndroidStores.recentServers(app)
+
+    /** [recentServers]' list, newest first (read at start: a few hundred bytes; empty until then). */
+    val recentServerList: StateFlow<List<RecentServer>> =
+        recentServers.recents.stateIn(appScope, SharingStarted.Eagerly, emptyList())
 
     /** The subtitle picked for each title (restored when it opens again). */
     val subtitleChoices = AndroidStores.subtitleChoices(app).also { s ->

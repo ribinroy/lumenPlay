@@ -1,0 +1,180 @@
+{
+  "topic": "quick-connect-approve",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/jellyfin/QuickConnectApproval.kt (normalize, classify, message; the call: JellyfinAuth.approveQuickConnect)",
+  "about": "Settings → Servers → Jellyfin → 'Sign in a device': the user types the Quick Connect code another device shows and LumenPlay approves it as its own Jellyfin user (POST /QuickConnect/Authorize?code=…, with the user's token, no userId). Jellyfin only (Emby has no Quick Connect). The code is sent with whitespace and dashes dropped and letters upper-cased, nothing else checked (Jellyfin's codes are 6 digits); an empty code sends nothing. A 401 is followed by GET /QuickConnect/Enabled: false = Quick Connect is off, anything else = the sign-in was revoked.",
+  "normalize": [
+    {
+      "name": "plain",
+      "raw": "482913",
+      "expect": "482913"
+    },
+    {
+      "name": "spaces and newline",
+      "raw": " 482 913\n",
+      "expect": "482913"
+    },
+    {
+      "name": "dashes",
+      "raw": "482-913",
+      "expect": "482913"
+    },
+    {
+      "name": "tab",
+      "raw": "48\t2913",
+      "expect": "482913"
+    },
+    {
+      "name": "letters upper-cased",
+      "raw": "ab12cd",
+      "expect": "AB12CD"
+    },
+    {
+      "name": "other lengths are sent as typed",
+      "raw": "1234",
+      "expect": "1234"
+    },
+    {
+      "name": "empty",
+      "raw": "  - ",
+      "expect": ""
+    }
+  ],
+  "classifyAbout": "status + body of POST /QuickConnect/Authorize (+ enabled: the /QuickConnect/Enabled answer after a 401, null when not asked or unanswered) → outcome.",
+  "classify": [
+    {
+      "name": "approved",
+      "status": 200,
+      "body": "true",
+      "enabled": null,
+      "expect": "approved"
+    },
+    {
+      "name": "approved, spaced body",
+      "status": 200,
+      "body": " True\n",
+      "enabled": null,
+      "expect": "approved"
+    },
+    {
+      "name": "200 false",
+      "status": 200,
+      "body": "false",
+      "enabled": null,
+      "expect": "unknown_code"
+    },
+    {
+      "name": "unknown or expired code",
+      "status": 404,
+      "body": "",
+      "enabled": null,
+      "expect": "unknown_code"
+    },
+    {
+      "name": "401, Quick Connect off",
+      "status": 401,
+      "body": "Quick connect is disabled",
+      "enabled": false,
+      "expect": "disabled"
+    },
+    {
+      "name": "401, Quick Connect on: revoked sign-in",
+      "status": 401,
+      "body": "",
+      "enabled": true,
+      "expect": "signed_out"
+    },
+    {
+      "name": "401, Enabled unanswered",
+      "status": 401,
+      "body": "",
+      "enabled": null,
+      "expect": "signed_out"
+    },
+    {
+      "name": "no access to the user",
+      "status": 403,
+      "body": "",
+      "enabled": null,
+      "expect": "not_allowed"
+    },
+    {
+      "name": "already approved (server error)",
+      "status": 500,
+      "body": "Error processing request.",
+      "enabled": null,
+      "expect": "failed"
+    },
+    {
+      "name": "bad request",
+      "status": 400,
+      "body": "",
+      "enabled": null,
+      "expect": "failed"
+    }
+  ],
+  "messagesAbout": "What the sheet shows per outcome; {status} = the HTTP status (failed only). approved shows the done state instead (null).",
+  "messages": [
+    {
+      "outcome": "approved",
+      "expect": null
+    },
+    {
+      "outcome": "empty",
+      "expect": "Type the code the other device shows."
+    },
+    {
+      "outcome": "unknown_code",
+      "expect": "That code isn't valid or has expired. Check it, or get a new one on the other device."
+    },
+    {
+      "outcome": "disabled",
+      "expect": "Quick Connect is turned off on this Jellyfin server. An admin can turn it on in Dashboard → General."
+    },
+    {
+      "outcome": "signed_out",
+      "expect": "Jellyfin no longer accepts LumenPlay's sign-in. Sign in again, then try once more."
+    },
+    {
+      "outcome": "not_allowed",
+      "expect": "Your Jellyfin user isn't allowed to approve this code."
+    },
+    {
+      "outcome": "network",
+      "expect": "Couldn't reach the Jellyfin server."
+    },
+    {
+      "outcome": "failed",
+      "status": 500,
+      "expect": "Jellyfin couldn't approve the code (HTTP 500). If it was approved already, the other device is signed in."
+    }
+  ],
+  "hintAbout": "The sheet's subtitle: copy.hint + who the device signs in as (the signed-in Jellyfin user's name; none or blank = 'your Jellyfin user').",
+  "hint": [
+    {
+      "name": "with the user",
+      "user": "Alex",
+      "expect": "On the other device choose Quick Connect, then type the code it shows. It signs in as Alex."
+    },
+    {
+      "name": "no user",
+      "user": null,
+      "expect": "On the other device choose Quick Connect, then type the code it shows. It signs in as your Jellyfin user."
+    },
+    {
+      "name": "blank user",
+      "user": " ",
+      "expect": "On the other device choose Quick Connect, then type the code it shows. It signs in as your Jellyfin user."
+    }
+  ],
+  "copy": {
+    "action": "Sign in a device",
+    "title": "Sign in another device",
+    "hint": "On the other device choose Quick Connect, then type the code it shows.",
+    "field": "Quick Connect code",
+    "placeholder": "123456",
+    "submit": "Approve",
+    "busy": "Approving…",
+    "doneTitle": "Device signed in",
+    "doneText": "The other device is now signed in to Jellyfin as you."
+  }
+}

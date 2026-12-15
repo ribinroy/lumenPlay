@@ -12,6 +12,7 @@
  * The flows themselves (codes, polling, server checks, saving the sign-in) are signIn.ts's: this
  * screen renders their state and turns keys into their actions.
  */
+import { RECENT_COPY } from "../recentServers";
 import type { App, Screen } from "../app";
 import * as plex from "../api/plex";
 import type { ServerKind } from "../model";
@@ -19,7 +20,7 @@ import type { Action } from "../platform";
 import { Ambient, headerLogo, headerStatus } from "../ui/chrome";
 import { clear, h, markTile } from "../ui/dom";
 import { Focus } from "../ui/focus";
-import { addressSheet, fieldsSheet, glassRow, optionSheet, pillButton, type Sheet, type SheetError } from "../ui/sheet";
+import { addressSheet, fieldsSheet, glassRow, optionSheet, pillButton, type Sheet, type SheetError, type SheetOption } from "../ui/sheet";
 import { homeScreen } from "./home";
 import { BROWSER_BUILD } from "../buildTarget";
 import { blockedNote } from "../browserNotes";
@@ -120,7 +121,7 @@ export function welcomeScreen(app: App, fromSettings = false, signIn?: ServerKin
   function refresh(): void {
     if (!alive) return;
     if (foundPill) {
-      const n = flows.jfServers().length;
+      const n = flows.jfServers().filter((x) => !x.recent).length; // on the network: recent ones aren't "found"
       foundPill.lastElementChild!.textContent = n ? `${n} server${n === 1 ? "" : "s"} found` : "";
       foundPill.classList.toggle("shown", n > 0);
     }
@@ -187,7 +188,7 @@ export function welcomeScreen(app: App, fromSettings = false, signIn?: ServerKin
       inner.append(h("div", { class: "code-label", text: "YOUR CODE" }), codeTiles(st.code),
         kind === "plex"
           ? h("p", { class: "instr" }, "On your phone or computer go to ", h("b", { class: "accent", text: plex.LINK_URL }), " and enter this code.")
-          : h("p", { class: "instr" }, "On a signed-in device open ", h("b", { text: "Jellyfin → Settings → Quick Connect" }), " and enter this code."));
+          : h("p", { class: "instr" }, "On a signed-in device open ", h("b", { text: "Jellyfin → Settings → Quick Connect" }), " (or LumenPlay → Settings → Servers → Sign in a device) and enter this code."));
       // phones: plex.tv/link is one tap away (a new tab; this page keeps polling for the approval)
       if (BROWSER_BUILD && kind === "plex" && isMobile()) inner.appendChild(plexLink());
     } else if (st.t === "success") inner.appendChild(successMark(kind, st.user, st.detail));
@@ -229,13 +230,33 @@ export function welcomeScreen(app: App, fromSettings = false, signIn?: ServerKin
     return chip;
   }
 
+  /**
+   * The Jellyfin servers: recent ones first (tagged), then the ones on the network; "Enter
+   * address manually"; with recent ones, "Forget a recent server…" (a second list).
+   */
   function openServers(): void {
-    const opts = flows.jfServers().map((s) => ({ id: s.url, label: s.name, sub: s.address }));
+    const list = flows.jfServers();
+    const recent = list.filter((s) => s.recent);
+    // phone / tablet (Android PhoneSignIn): a × on each recent row; the TV: a second list
+    const touch = BROWSER_BUILD && isMobile();
+    const opts: SheetOption[] = list.map((s) => ({
+      id: s.url, label: s.name, sub: s.recent ? `${s.address} · ${RECENT_COPY.tag}` : s.address,
+      remove: touch && s.recent ? { label: `${RECENT_COPY.forgetTitle}: ${s.name}`, run: () => { flows.forgetRecent(s.url); setTimeout(openServers, 0); } } : undefined,
+    }));
     opts.push({ id: "manual", label: "Enter address manually", sub: "" });
-    openSheet(optionSheet(el, "Jellyfin server", "Servers that answered on your network.", opts, disc.selected ? [disc.selected] : [], (id) => {
+    if (recent.length && !touch) opts.push({ id: "forget", label: RECENT_COPY.forget, sub: "" });
+    const sub = recent.length ? "Recent servers and the ones answering on your network." : "Servers that answered on your network.";
+    openSheet(optionSheet(el, "Jellyfin server", sub, opts, disc.selected ? [disc.selected] : [], (id) => {
       if (id === "manual") { setTimeout(openAddress, 0); return; }
+      if (id === "forget") { setTimeout(openForget, 0); return; }
       flows.select(id);
     }, sheetClosed));
+  }
+
+  /** "Forget a recent server": picking one takes it off the list (nothing changes on the server). */
+  function openForget(): void {
+    const opts = flows.jfServers().filter((s) => s.recent).map((s) => ({ id: s.url, label: s.name, sub: s.address }));
+    openSheet(optionSheet(el, RECENT_COPY.forgetTitle, RECENT_COPY.forgetHint, opts, [], (url) => flows.forgetRecent(url), sheetClosed));
   }
 
   function openAddress(): void {
@@ -266,7 +287,8 @@ export function welcomeScreen(app: App, fromSettings = false, signIn?: ServerKin
   function openEmby(): void {
     const found = flows.firstEmby();
     openSheet(fieldsSheet(el, "Connect Emby", "Sign in with your Emby user. The password is used once to get a sign-in token and is never stored.", [
-      { label: "Server address", placeholder: "192.168.0.20:8096", initial: found ? found.address : "" },
+      // a recent server keeps its scheme (https); one found on the network is host:port
+      { label: "Server address", placeholder: "192.168.0.20:8096", initial: found ? (found.recent ? found.url : found.address) : "" },
       { label: "User name", placeholder: "user" },
       { label: "Password", placeholder: "password", secret: true },
     ], "Connect", async (v) => {

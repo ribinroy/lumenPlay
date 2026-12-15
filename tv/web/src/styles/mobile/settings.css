@@ -110,6 +110,9 @@ html.m .srv-actions2 { margin-top: 16px; }
 html.m .srv-actions2.top { margin-top: 18px; }
 html.m .srv-actions2 > * { flex: 1; cursor: pointer; }
 html.m .srv-actions2 > * + * { margin-left: 10px; }
+/* Jellyfin's third button ("Sign in a device") gets its own line under Change server · Sign out */
+html.m .srv-actions2 { flex-wrap: wrap; }
+html.m .srv-actions2 > .srv-approve { order: 9; flex-basis: 100%; margin: 10px 0 0; }
 html.m .srv-lock-note { padding: 10px 0 0 4px; align-items: flex-start; }
 html.m .srv-lock-note .lock { width: 13px; height: 13px; margin-top: 3px; }
 html.m .srv-lock-note span { margin-left: 8px; font-size: 12.5px; line-height: 18px; }

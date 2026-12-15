@@ -138,7 +138,8 @@ fun SettingsScreen(onExit: () -> Unit) {
             onFocusChange = { contentFocused = it },
             openSheet = { sheet = it },
         )
-        sheet?.let { req -> SheetHost(req, vm) { sheet = null } }
+        // a pick may open the next sheet (server list → address / forget): only the sheet closing clears it
+        sheet?.let { req -> key(req) { SheetHost(req, vm) { if (sheet === req) sheet = null } } }
     }
 }
 

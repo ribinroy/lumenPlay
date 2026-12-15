@@ -13,17 +13,23 @@ import * as plex from "../src/api/plex";
 import * as jf from "../src/api/jellyfin";
 import { SignIn, type SignInOptions } from "../src/signIn";
 import { HttpError } from "../src/http";
+import { addRecent, removeRecent, type RecentServer } from "../src/recentServers";
 
 const m = <T extends (...a: never[]) => unknown>(f: T) => f as unknown as ReturnType<typeof vi.fn>;
 const JF_INFO = { id: "srv1", name: "Thia", product: "Jellyfin Server", version: "10.10.0", url: "http://192.168.0.20:8096" };
 const EMBY_INFO = { id: "e1", name: "Den", product: "Emby Server", version: "4.8.0", url: "http://192.168.0.30:8096" };
 const ALL: SignInOptions = { offerPlex: true, offerJf: true, offerEmby: true, fixedJf: null };
 
-function flows(opts: Partial<SignInOptions> = {}, demo = false) {
+function flows(opts: Partial<SignInOptions> = {}, demo = false, recents: RecentServer[] = []) {
   const save = vi.fn();
   const changes = vi.fn();
-  const s = new SignIn({ identity: { product: "LumenPlay", version: "t", deviceName: "t", deviceId: "d" }, store: { save } as never, demo }, { ...ALL, ...opts }, changes);
-  return { s, save, changes };
+  // the recent servers as the Store keeps them (recentServers.ts)
+  let list = recents.slice();
+  const rememberServer = vi.fn((x: RecentServer) => { list = addRecent(list, x); });
+  const forgetServer = vi.fn((k: string, u: string) => { list = removeRecent(list, k, u); });
+  const store = { save, rememberServer, forgetServer, recentServers: () => list };
+  const s = new SignIn({ identity: { product: "LumenPlay", version: "t", deviceName: "t", deviceId: "d" }, store: store as never, demo }, { ...ALL, ...opts }, changes);
+  return { s, save, changes, rememberServer, forgetServer, recents: () => list };
 }
 const flush = async (ms = 0) => { await vi.advanceTimersByTimeAsync(ms); };
 
@@ -183,7 +189,15 @@ describe("SignIn: discovery, codes, demo", () => {
     const { s } = flows({}, true);
     s.discover(false);
     await flush(500);
-    expect(s.disc).toEqual({ searching: false, servers: [{ name: "Media Room", url: "http://192.168.0.20:8096", address: "192.168.0.20:8096", emby: false }], selected: "http://192.168.0.20:8096" });
+    expect(s.disc).toEqual({
+      searching: false,
+      servers: [
+        { name: "Cloud Library", url: "https://jellyfin.example.com", address: "jellyfin.example.com", emby: false, id: "demo-cloud", recent: true },
+        { name: "Grandma's House", url: "http://192.168.0.31:8096", address: "192.168.0.31:8096", emby: false, id: "demo-grandma", recent: true },
+        { name: "Media Room", url: "http://192.168.0.20:8096", address: "192.168.0.20:8096", emby: false },
+      ],
+      selected: "http://192.168.0.20:8096",
+    });
     expect(s.jf.t).toBe("idle"); // not asked to start
     s.newCodes();
     await flush(500);
@@ -215,5 +229,67 @@ describe("SignIn: discovery, codes, demo", () => {
     await flush(1000);
     expect(changes.mock.calls.length).toBe(n);
     expect(s.plex.t).toBe("loading");
+  });
+});
+
+describe("SignIn: recent servers", () => {
+  const CLOUD: RecentServer = { kind: "jellyfin", url: "https://jf.example.com", name: "Cloud", id: "c1" };
+  const ATTIC: RecentServer = { kind: "emby", url: "http://192.168.0.30:8096", name: "Attic", id: "e1" };
+
+  it("listed first (tagged recent), the newest picked; Emby ones pre-fill the Emby form", async () => {
+    const { s } = flows({}, false, [CLOUD, ATTIC]);
+    s.discover(false);
+    expect(s.jfServers()).toEqual([{ name: "Cloud", url: "https://jf.example.com", address: "jf.example.com", emby: false, id: "c1", recent: true }]);
+    expect(s.disc.selected).toBe("https://jf.example.com");
+    expect(s.jf.t).toBe("idle"); // not asked to start
+    expect(s.firstEmby()).toMatchObject({ name: "Attic", url: "http://192.168.0.30:8096", recent: true });
+    s.destroy();
+  });
+
+  it("a fixed server: no recent ones", () => {
+    const { s } = flows({ fixedJf: "http://jf.example:8096" }, false, [CLOUD]);
+    s.discover(false);
+    expect(s.jfServers().map((x) => x.url)).toEqual(["http://jf.example:8096"]);
+  });
+
+  it("remembered when signed in, and when a typed address answers — never the token", async () => {
+    const { s, recents } = flows();
+    m(jf.publicInfo).mockResolvedValue(JF_INFO);
+    m(jf.quickConnectInitiate).mockResolvedValue({ code: "654321", secret: "s" });
+    m(jf.quickConnectApproved).mockResolvedValue(false);
+    expect(await s.jfAddManual("192.168.0.20:8096")).toBeNull();
+    expect(recents()).toEqual([{ kind: "jellyfin", url: "http://192.168.0.20:8096", name: "Thia", id: "srv1" }]);
+    s.destroy();
+    const f = flows({}, false, [CLOUD]);
+    m(jf.authenticateByName).mockResolvedValue({ token: "tok", userId: "u1", userName: "Ribin", serverId: "srv1" });
+    expect(await f.s.jfPasswordForm(["192.168.0.20:8096", "ribin", "secret"])).toBeNull();
+    expect(f.recents().map((x) => x.name)).toEqual(["Thia", "Cloud"]);
+    expect(JSON.stringify(f.recents())).not.toMatch(/tok|secret|ribin/i);
+    m(jf.publicInfo).mockResolvedValue(EMBY_INFO);
+    m(jf.authenticateByName).mockResolvedValue({ token: "et", userId: "eu", userName: "Ribin", serverId: "" });
+    expect(await f.s.embyConnect(["192.168.0.30:8096", "ribin", "pw"])).toBeNull();
+    expect(f.recents()[0]).toEqual({ kind: "emby", url: "http://192.168.0.30:8096", name: "Den", id: "e1" });
+  });
+
+  it("forget: off the list and storage; the picked one is let go", async () => {
+    const { s, forgetServer, recents } = flows({}, false, [CLOUD, { kind: "jellyfin", url: "http://10.0.0.9:8096", name: "Old", id: "o" }]);
+    s.discover(false);
+    expect(s.disc.selected).toBe("https://jf.example.com");
+    s.forgetRecent("https://jf.example.com/");
+    expect(forgetServer).toHaveBeenCalledWith("jellyfin", "https://jf.example.com/");
+    expect(recents().map((x) => x.name)).toEqual(["Old"]);
+    expect(s.jfServers().map((x) => x.name)).toEqual(["Old"]);
+    expect(s.disc.selected).toBeNull();
+    s.destroy();
+  });
+
+  it("demo: fictional recent servers, nothing stored", async () => {
+    const { s, forgetServer, rememberServer } = flows({}, true);
+    s.discover(false);
+    await flush(500);
+    s.forgetRecent("https://jellyfin.example.com");
+    expect(s.jfServers().map((x) => x.name)).toEqual(["Grandma's House", "Media Room"]);
+    expect(forgetServer).not.toHaveBeenCalled();
+    expect(rememberServer).not.toHaveBeenCalled();
   });
 });
