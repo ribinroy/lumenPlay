@@ -28,7 +28,7 @@ RUN npm test && VITE_TARGET=browser npm run build
 
 # ── serve ──
 # nginx:1.30-alpine — the current stable line (same image as nginx:stable-alpine)
-FROM nginx:1.31-alpine@sha256:15306c4d74667b1bc983f3683fd35331b2eceb1325c860df6905b568b3a0ebbb
+FROM nginx:1.31-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
 COPY tv/docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /src/tv/web/dist /usr/share/nginx/html
 # site settings from the environment (LUMENPLAY_SERVERS, JELLYFIN_URL), written at start-up
