@@ -201,12 +201,12 @@ private fun Tile(profile: Profile, index: Int, active: Boolean, jellyfinServer: 
         ) { ProfileAvatar(profile.avatarUser, profile.name, AVATAR, jellyfinServer) }
         Spacer(Modifier.height(14.dp))
         Txt(profile.name, LumenType.style(TvScale.sp(13.5f), FontWeight.Bold, if (active) Color.White else Color(0xD9EEF1F6), shadow = TextShadowSoft))
-        Row(Modifier.padding(top = 6.dp).height(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(Modifier.padding(top = 3.dp).height(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             profile.kinds.forEach { ServerMark(it, size = 11.dp) }
             kids.age?.let { Txt(it, PT.Small.copy(color = LumenColors.Muted)) }
             if (profile.needsPin || kids.locked) LockGlyph(Modifier.size(11.dp))
         }
-        Box(Modifier.padding(top = 8.dp).size(5.dp).graphicsLayer { alpha = if (active) 1f else 0f }.background(LumenColors.Accent, CircleShape))
+        Box(Modifier.padding(top = 5.dp).size(5.dp).graphicsLayer { alpha = if (active) 1f else 0f }.background(LumenColors.Accent, CircleShape))
     }
 }
 
