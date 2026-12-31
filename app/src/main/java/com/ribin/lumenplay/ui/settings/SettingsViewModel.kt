@@ -307,6 +307,11 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         publishRows()
     }
 
+    /** "On now" is a choice only while a server offers Live TV. */
+    private fun offered(key: String) = key != HomeRowKeys.ON_NOW || graph.liveTv.active.value
+
+    init { viewModelScope.launch { graph.liveTv.active.collect { publishRows() } } }
+
     private fun publishRows() {
         val libs = _libraries.value
         val servers = servers.value?.visibleOnly() ?: StoredServers()
@@ -316,7 +321,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             kinds.size == 2 -> "Both servers"
             else -> kinds.firstOrNull()?.label() ?: "Your servers"
         }
-        _homeRows.value = working.map { r ->
+        _homeRows.value = working.filter { offered(it.key) }.map { r ->
             when (r.key) {
                 HomeRowKeys.CONTINUE_WATCHING -> HomeRowItem(r.key, "Continue Watching", both, kinds, r.enabled, true)
                 HomeRowKeys.UP_NEXT -> HomeRowItem(r.key, "Up Next", "Next episodes", kinds, r.enabled, true)
@@ -325,6 +330,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                 HomeRowKeys.SHOWS -> HomeRowItem(r.key, "Shows", if (kinds.size > 1) "Merged" else "All show libraries", kinds, r.enabled, false)
                 HomeRowKeys.COLLECTIONS -> HomeRowItem(r.key, "Collections", if (kinds.size > 1) "Collections · box sets" else "Collections", kinds, r.enabled, false)
                 HomeRowKeys.WATCHLIST -> HomeRowItem(r.key, "Watchlist", "Plex Watchlist", listOf(ServerKind.PLEX), r.enabled, false)
+                HomeRowKeys.ON_NOW -> kinds.filter { it.jellyfinApi }.let { live -> HomeRowItem(r.key, "On now", "Live TV", live, r.enabled, false) }
                 HomeRowKeys.FAVOURITES -> {
                     // the servers whose "Use favorites" is on (Plex: its Watchlist)
                     val favKinds = kinds.filter { servers.usesFavorites(it) }.ifEmpty { kinds }
@@ -349,7 +355,8 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     /** Live reorder (move mode): swap [key] with its neighbour; committed when placed. */
     fun moveRow(key: String, delta: Int): Boolean {
         val i = working.indexOfFirst { it.key == key }
-        val j = i + delta
+        var j = i + delta
+        while (j in working.indices && !offered(working[j].key)) j += delta // (a row the list doesn't show)
         if (i < 0 || j !in working.indices) return false
         val l = working.toMutableList()
         l[i] = l[j].also { l[j] = l[i] }

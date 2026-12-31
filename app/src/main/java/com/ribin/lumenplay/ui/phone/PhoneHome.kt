@@ -63,6 +63,7 @@ import com.ribin.lumenplay.core.library.CardStyle
 import com.ribin.lumenplay.core.library.HomeRow
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.label
+import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.ui.components.CardColors
 import com.ribin.lumenplay.ui.components.LocalSignedOutServers
@@ -171,7 +172,7 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
                         }
                         items(rows, key = { it.key }) { row ->
                             if (row.key in ui.pending) SkeletonRail(row, dims)
-                            else Rail(row, dims, onFollow = { k -> follow(row.key, k) }, onLongPress = { t -> follow(row.key, t.key); menu.open(t) }) { t ->
+                            else Rail(row, dims, onFollow = { k -> follow(row.key, k) }, onLongPress = { t -> follow(row.key, t.key); if (t.primary.type != MediaType.CHANNEL) menu.open(t) }) { t ->
                                 follow(row.key, t.key)
                                 onOpen(t.primary)
                             }
