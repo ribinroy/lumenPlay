@@ -405,7 +405,7 @@ describe("server subtitle search (Jellyfin / Emby RemoteSearch)", () => {
     const api = new JellyfinApi(cfg, clientId);
     vi.stubGlobal("fetch", async () => reply([]));
     await expect(api.remoteSubtitles(item, ["eng"])).rejects.toMatchObject({
-      reason: "NO_PROVIDER", message: "Nothing found on Thia in English. If no title ever finds any, install the OpenSubtitles plugin on the server.",
+      reason: "NO_PROVIDER", message: "Nothing found on Thia in English. If no title ever finds any, check that the OpenSubtitles plugin is installed and signed in on the server.",
     });
     let calls = 0;
     vi.stubGlobal("fetch", async () => { calls++; return reply({}, 403); });

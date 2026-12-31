@@ -99,7 +99,7 @@ describe("player: subtitles through the server", () => {
     app.dispatch("ok", false);
     await wait(30);
     expect(root.querySelector(".os-langs")!.textContent).toContain("· Jellyfin");
-    expect(root.querySelector(".os-msg")!.textContent).toContain("install the OpenSubtitles plugin on the server");
+    expect(root.querySelector(".os-msg")!.textContent).toContain("check that the OpenSubtitles plugin is installed and signed in on the server");
     expect(root.querySelector(".os-panel .sheet-row")!.textContent).toBe("Search again");
     const before = searches;
     app.dispatch("ok", false);

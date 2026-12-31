@@ -127,7 +127,7 @@ export class ServerSubtitlesError extends Error {
 export const subtitleSearchText = {
   nothingFound(kind: ServerKind, serverName: string, languages: string): string {
     return kind === "plex" ? `Nothing found on ${serverName} in ${languages}.`
-      : `Nothing found on ${serverName} in ${languages}. If no title ever finds any, install the OpenSubtitles plugin on the server.`;
+      : `Nothing found on ${serverName} in ${languages}. If no title ever finds any, check that the OpenSubtitles plugin is installed and signed in on the server.`;
   },
   noPermission(kind: ServerKind, serverName: string): string {
     return kind === "plex" ? `Your account on ${serverName} isn't allowed to add subtitles. The server's owner can.`
