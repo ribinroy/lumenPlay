@@ -1,0 +1,65 @@
+{
+  "topic": "playback-speed",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/playback/PlaybackSpeed.kt (+ SkipPlanner.buttonVisible, UpNextPolicy.triggerAt, SleepTimer.remainingMs)",
+  "about": "The player's speed control: the choices and labels, one step slower / faster (< and >), media time <-> the clock, which title keeps the speed (the same title, the next episode of the same show; anything else starts at 1x), and the windows that are clock time: the Skip button's 15 s, the Up Next point, the end-of-title sleep fade. Positions stay media time.",
+  "options": [
+    {"speed": 0.75, "label": "0.75×", "row": "0.75×"},
+    {"speed": 1, "label": "1×", "row": "1× (Normal)"},
+    {"speed": 1.25, "label": "1.25×", "row": "1.25×"},
+    {"speed": 1.5, "label": "1.5×", "row": "1.5×"},
+    {"speed": 1.75, "label": "1.75×", "row": "1.75×"},
+    {"speed": 2, "label": "2×", "row": "2×"}
+  ],
+  "step": [
+    {"from": 1, "dir": 1, "expect": 1.25},
+    {"from": 1, "dir": -1, "expect": 0.75},
+    {"from": 0.75, "dir": -1, "expect": 0.75},
+    {"from": 2, "dir": 1, "expect": 2},
+    {"from": 1.75, "dir": 1, "expect": 2},
+    {"from": 1.5, "dir": -1, "expect": 1.25}
+  ],
+  "wall": [
+    {"mediaMs": 3600000, "speed": 1, "expect": 3600000},
+    {"mediaMs": 3600000, "speed": 1.5, "expect": 2400000},
+    {"mediaMs": 3600000, "speed": 2, "expect": 1800000},
+    {"mediaMs": 3600000, "speed": 0.75, "expect": 4800000},
+    {"mediaMs": 1000, "speed": 1.75, "expect": 571},
+    {"mediaMs": 0, "speed": 2, "expect": 0}
+  ],
+  "media": [
+    {"wallMs": 15000, "speed": 1, "expect": 15000},
+    {"wallMs": 15000, "speed": 2, "expect": 30000},
+    {"wallMs": 15000, "speed": 0.75, "expect": 11250}
+  ],
+  "carry": [
+    {"name": "nothing played before", "speed": 1.5, "current": null, "next": {"server": "plex:p", "ref": "1", "title": "A"}, "expect": 1},
+    {"name": "the same title", "speed": 1.5, "current": {"server": "plex:p", "ref": "1", "title": "A"}, "next": {"server": "plex:p", "ref": "1", "title": "A"}, "expect": 1.5},
+    {"name": "the same film on another server (fallback)", "speed": 1.5, "current": {"server": "plex:p", "ref": "1", "title": "A", "year": 2020, "ids": {"imdb": "tt1"}}, "next": {"server": "jellyfin:j", "ref": "9", "title": "A", "year": 2020, "ids": {"imdb": "tt1"}}, "expect": 1.5},
+    {"name": "another film", "speed": 1.5, "current": {"server": "plex:p", "ref": "1", "title": "A", "year": 2020}, "next": {"server": "plex:p", "ref": "2", "title": "B", "year": 2021}, "expect": 1},
+    {"name": "the next episode", "speed": 2, "current": {"server": "plex:p", "ref": "e1", "type": "episode", "title": "One", "seriesTitle": "Show", "seriesRef": "s", "season": 1, "episode": 1}, "next": {"server": "plex:p", "ref": "e2", "type": "episode", "title": "Two", "seriesTitle": "Show", "seriesRef": "s", "season": 1, "episode": 2}, "expect": 2},
+    {"name": "the next episode, its show id missing", "speed": 2, "current": {"server": "plex:p", "ref": "e1", "type": "episode", "title": "One", "seriesTitle": "Show", "seriesRef": "s"}, "next": {"server": "plex:p", "ref": "e2", "type": "episode", "title": "Two", "seriesTitle": "Show"}, "expect": 2},
+    {"name": "another show of the same name", "speed": 2, "current": {"server": "plex:p", "ref": "e1", "type": "episode", "title": "One", "seriesTitle": "Show", "seriesRef": "s"}, "next": {"server": "plex:p", "ref": "x1", "type": "episode", "title": "One", "seriesTitle": "Show", "seriesRef": "t"}, "expect": 1},
+    {"name": "an episode of another show", "speed": 2, "current": {"server": "plex:p", "ref": "e1", "type": "episode", "title": "One", "seriesTitle": "Show"}, "next": {"server": "plex:p", "ref": "x1", "type": "episode", "title": "One", "seriesTitle": "Other"}, "expect": 1},
+    {"name": "a film after an episode", "speed": 2, "current": {"server": "plex:p", "ref": "e1", "type": "episode", "title": "One", "seriesTitle": "Show"}, "next": {"server": "plex:p", "ref": "m", "title": "Show"}, "expect": 1}
+  ],
+  "skipWindow": [
+    {"sinceStartMs": 14999, "speed": 1, "expect": true},
+    {"sinceStartMs": 15000, "speed": 1, "expect": false},
+    {"sinceStartMs": 29999, "speed": 2, "expect": true},
+    {"sinceStartMs": 30000, "speed": 2, "expect": false},
+    {"sinceStartMs": 11250, "speed": 0.75, "expect": false}
+  ],
+  "upNextAt": [
+    {"name": "no credits, 1x", "durationMs": 3600000, "countdownSec": 10, "speed": 1, "creditsMs": null, "expect": 3570000},
+    {"name": "no credits, 2x: still 30 s on the clock", "durationMs": 3600000, "countdownSec": 10, "speed": 2, "creditsMs": null, "expect": 3540000},
+    {"name": "no credits, slower", "durationMs": 3600000, "countdownSec": 20, "speed": 0.75, "creditsMs": null, "expect": 3570000},
+    {"name": "marked credits don't move", "durationMs": 3600000, "countdownSec": 10, "speed": 2, "creditsMs": 3480000, "expect": 3480000},
+    {"name": "never in the first half", "durationMs": 80000, "countdownSec": 10, "speed": 2, "creditsMs": null, "expect": 40000}
+  ],
+  "sleepAtEnd": [
+    {"positionMs": 3580000, "durationMs": 3600000, "speed": 1, "expect": 20000},
+    {"positionMs": 3580000, "durationMs": 3600000, "speed": 2, "expect": 10000},
+    {"positionMs": 3594000, "durationMs": 3600000, "speed": 0.75, "expect": 8000},
+    {"positionMs": 1000, "durationMs": 0, "speed": 2, "expect": null}
+  ]
+}

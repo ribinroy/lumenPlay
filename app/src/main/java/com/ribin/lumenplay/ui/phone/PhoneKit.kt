@@ -232,7 +232,7 @@ fun CircleBtn(modifier: Modifier = Modifier, size: Dp = 44.dp, onClick: () -> Un
 }
 
 /** Line glyphs drawn like the web's SVG icons (2 px strokes, round caps). */
-enum class Glyph { BACK, CHEVRON, CHEVRON_DOWN, CHEVRON_UP, EXTERNAL, PLAY, PAUSE, REPLAY, BACK10, FWD30, KEY, CHECK, CLOSE, AUDIO, SUBS, MOON, ZOOM, STACK, CAST, CAST_ON, STOP }
+enum class Glyph { BACK, CHEVRON, CHEVRON_DOWN, CHEVRON_UP, EXTERNAL, PLAY, PAUSE, REPLAY, BACK10, FWD30, KEY, CHECK, CLOSE, AUDIO, SUBS, MOON, SPEED, ZOOM, STACK, CAST, CAST_ON, STOP, MINUS, PLUS }
 
 @Composable
 fun GlyphIcon(g: Glyph, color: Color, modifier: Modifier = Modifier, size: Dp = 20.dp, stroke: Dp = 2.2.dp) {
@@ -253,6 +253,8 @@ fun GlyphIcon(g: Glyph, color: Color, modifier: Modifier = Modifier, size: Dp = 
             Glyph.CHEVRON_UP -> line(6f, 15f, 12f, 9f, 18f, 15f)
             Glyph.EXTERNAL -> { line(8f, 16f, 17f, 7f); line(9f, 7f, 17f, 7f, 17f, 15f) }
             Glyph.CHECK -> line(5f, 12.5f, 10f, 17.5f, 19f, 7f)
+            Glyph.MINUS -> line(5f, 12f, 19f, 12f)
+            Glyph.PLUS -> { line(5f, 12f, 19f, 12f); line(12f, 5f, 12f, 19f) }
             Glyph.CLOSE -> { line(6f, 6f, 18f, 18f); line(18f, 6f, 6f, 18f) }
             Glyph.PLAY -> {
                 val p = Path().apply { moveTo(7f * u, 4.5f * u); lineTo(19.5f * u, 12f * u); lineTo(7f * u, 19.5f * u); close() }
@@ -283,6 +285,10 @@ fun GlyphIcon(g: Glyph, color: Color, modifier: Modifier = Modifier, size: Dp = 
                     cubicTo(10.5f * u, 20.5f * u, 16.5f * u, 19.5f * u, 19f * u, 14.5f * u); close()
                 }
                 drawPath(p, color, style = st)
+            }
+            Glyph.SPEED -> {
+                drawArc(color, 135f, 270f, false, topLeft = Offset(3.5f * u, 3.5f * u), size = Size(17f * u, 17f * u), style = st)
+                line(12f, 12f, 15.5f, 8.5f)
             }
             Glyph.ZOOM -> { line(4f, 9f, 4f, 4f, 9f, 4f); line(15f, 4f, 20f, 4f, 20f, 9f); line(20f, 15f, 20f, 20f, 15f, 20f); line(9f, 20f, 4f, 20f, 4f, 15f) }
             Glyph.STACK -> {

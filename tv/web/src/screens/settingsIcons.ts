@@ -5,6 +5,7 @@ import type { Section } from "./settings";
 export const ICONS: Record<Section, string> = {
   servers: '<g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="2" y="2.5" width="12" height="4.5" rx="2"/><rect x="2" y="9" width="12" height="4.5" rx="2"/></g><circle cx="4.5" cy="4.75" r=".8" fill="currentColor"/><circle cx="4.5" cy="11.25" r=".8" fill="currentColor"/>',
   home: '<g fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2" width="12" height="3" rx="1"/><rect x="2" y="6.5" width="12" height="3" rx="1"/><rect x="2" y="11" width="12" height="3" rx="1"/></g>',
+  kids: '<g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="6.5"/><path d="M5.1 9.4a3.2 3.2 0 0 0 5.8 0"/></g><circle cx="5.8" cy="6.6" r=".9" fill="currentColor"/><circle cx="10.2" cy="6.6" r=".9" fill="currentColor"/>',
   playback: '<rect x="1.5" y="2.5" width="13" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6.5 5.5V10.5L10.5 8Z" fill="currentColor"/>',
   audio: '<g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 6H4.5L8 3V13L4.5 10H1.5Z"/><path d="M11.5 5.5V10.5M14 4V12"/></g>',
   subtitles: '<g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M4 8.5H9M4 11H12"/></g>',

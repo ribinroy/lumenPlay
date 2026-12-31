@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.nav
 
+import com.ribin.lumenplay.ui.kids.KidsSettingsGate
 import com.ribin.lumenplay.ui.components.SilentNavSound
 import com.ribin.lumenplay.ui.components.rememberFavoritesUi
 import com.ribin.lumenplay.ui.components.LocalFavorites
@@ -176,7 +177,9 @@ private fun AppNav(
     // ambient screensaver: only on the browsing screens, never with video up
     val screensaverOk = !videoActive && (route == Routes.HOME || route == Routes.MOVIES || route == Routes.SHOWS || route == Routes.FAVORITES)
     // the Favorites nav item shows while some server takes part in favorites
-    val favorites = (LocalContext.current.applicationContext as LumenPlayApp).graph.favorites
+    val graph = (LocalContext.current.applicationContext as LumenPlayApp).graph
+    val favorites = graph.favorites
+    LockKidsSettings(graph, inSettings = route == null || route == Routes.SETTINGS)
     val favoritesActive by favorites.active.collectAsState()
     val favoritesUi = rememberFavoritesUi(favorites)
     // the Live TV item while a server offers it
@@ -294,7 +297,7 @@ private fun AppNav(
                 // Settings enters from the right: cross-fade 200 ms + 24 dp slide
                 enterTransition = { fadeIn(tween(Motion.T_UI)) + slideInHorizontally(tween(Motion.T_UI)) { slidePx } },
                 popExitTransition = { fadeOut(tween(160)) + slideOutHorizontally(tween(160)) { slidePx } },
-            ) { SettingsScreen(onExit = { nav.popBackStack() }) }
+            ) { KidsSettingsGate(graph, onExit = { nav.popBackStack() }) { SettingsScreen(onExit = { nav.popBackStack() }) } }
             composable(
                 Routes.PLAYER,
                 arguments = NavArgs.player,

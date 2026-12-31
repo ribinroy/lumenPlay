@@ -12,6 +12,7 @@ import { classifyApprove, normalizeApproveCode, type ApproveResult } from "../qu
 import { SHELF_MAX_CARDS, SHELF_SEASON_PAGE, shelfNextSeasonNeed, shelfSeasonStart } from "../episodeShelf";
 import { embyMarkers, jellyfinNextEpisode, jellyfinSegments, type Marker } from "../skip";
 import type { MediaInfo, MediaItem, MediaType, Person, ServerKind, ServerSubtitle } from "../model";
+import type { KnownSeason, MissingEpisode } from "../missingEpisodes";
 import { idRecord, jellyfinProviderIds } from "../providerIds";
 import { jellyfinLogo, LOGO_MAX_H, LOGO_MAX_W } from "../titleLogo";
 import type { ReportStreams, StreamOptions, PlayMethod } from "./server";
@@ -203,6 +204,7 @@ export async function authenticateByName(kind: "jellyfin" | "emby", baseUrl: str
   return signInFrom(res.data);
 }
 
+const MISSING_FIELDS = "Overview,PremiereDate,ParentBackdropItemId,ParentBackdropImageTags";
 const FIELDS = "Overview,Genres,ProviderIds,MediaSources,OfficialRating,DateCreated,UserData,PrimaryImageAspectRatio";
 
 /** A signed-in Jellyfin / Emby server. */
@@ -220,7 +222,9 @@ export class JellyfinApi implements MediaServerApi {
 
   private items(o: unknown): MediaItem[] {
     const arr = Array.isArray(o) ? o : ((o as Record<string, unknown>)?.Items as unknown[]) ?? [];
-    return arr.map((x) => parseItem(x as Record<string, unknown>, this.cfg)).filter((x): x is MediaItem => x !== null);
+    // episodes without a file never pass: servers mix them into ordinary listings when the user
+    // displays missing episodes, and nothing that plays, counts or marks episodes may see one
+    return arr.filter((x) => !isMissingEpisode(x as Record<string, unknown>)).map((x) => parseItem(x as Record<string, unknown>, this.cfg)).filter((x): x is MediaItem => x !== null);
   }
 
   async resume(limit = 24): Promise<MediaItem[]> {
@@ -285,6 +289,29 @@ export class JellyfinApi implements MediaServerApi {
     });
   }
 
+  /** The show's seasons as the server lists them (missing ones only while the user displays missing episodes). */
+  async knownSeasons(showId: string): Promise<KnownSeason[]> {
+    const o = await this.get<Record<string, unknown>>(`Shows/${encodeURIComponent(showId)}/Seasons`, { UserId: this.cfg.userId });
+    return ((o.Items as Record<string, unknown>[] | undefined) ?? []).filter((s) => !!s.Id && s.Type === "Season")
+      .map((s) => ({ id: String(s.Id), number: s.IndexNumber == null ? null : Number(s.IndexNumber), virtual: isVirtual(s) }));
+  }
+
+  /**
+   * The episodes of a season the server has no file for (Details only). `/Items` under a season
+   * answers them whatever the user's "Display missing episodes" says; `/Shows/{id}/Episodes`
+   * would hide them when it is off. Only `LocationType: Virtual` rows are kept, so a server that
+   * ignores the filters adds nothing wrong (core JellyfinClient.missingEpisodes).
+   */
+  async missingEpisodes(seasonId: string): Promise<MissingEpisode[]> {
+    return allPages(CHILDREN_PAGE, MAX_CHILDREN, async (start, size) => {
+      const o = await this.get<Record<string, unknown>>(`Users/${encodeURIComponent(this.cfg.userId)}/Items`, {
+        ParentId: seasonId, LocationTypes: "Virtual", IsMissing: true, Fields: MISSING_FIELDS, SortBy: "SortName", StartIndex: start, Limit: size,
+      });
+      const rows = (o.Items as Record<string, unknown>[] | undefined) ?? [];
+      return { items: parseMissing(rows, this.cfg), total: Number(o.TotalRecordCount ?? start + rows.length), scanned: rows.length };
+    });
+  }
+
   /**
    * The episodes around [ep] for the player's episode shelf (JellyfinPlaybackApi.episodes): a page
    * of its season from shelfSeasonStart, plus — when the season ends before the row is full — the
@@ -293,9 +320,9 @@ export class JellyfinApi implements MediaServerApi {
   async shelfEpisodes(ep: MediaItem): Promise<MediaItem[]> {
     if (!ep.seriesId) return [];
     const path = `Shows/${encodeURIComponent(ep.seriesId)}/Episodes`;
-    const fromHere = () => this.get(path, { UserId: this.cfg.userId, Fields: FIELDS, StartItemId: ep.id, Limit: SHELF_MAX_CARDS }).then((o) => this.items(o));
+    const fromHere = () => this.get(path, { UserId: this.cfg.userId, Fields: FIELDS, IsMissing: false, StartItemId: ep.id, Limit: SHELF_MAX_CARDS }).then((o) => this.items(o));
     if (!ep.seasonId) return fromHere();
-    const season = this.items(await this.get(path, { UserId: this.cfg.userId, Fields: FIELDS, SeasonId: ep.seasonId, StartIndex: shelfSeasonStart(ep), Limit: SHELF_SEASON_PAGE }));
+    const season = this.items(await this.get(path, { UserId: this.cfg.userId, Fields: FIELDS, IsMissing: false, SeasonId: ep.seasonId, StartIndex: shelfSeasonStart(ep), Limit: SHELF_SEASON_PAGE }));
     if (!shelfNextSeasonNeed(season, ep)) return season;
     return season.concat(await fromHere().catch(() => [] as MediaItem[])); // a failure keeps the season
   }
@@ -425,7 +452,7 @@ export class JellyfinApi implements MediaServerApi {
   /** The episode after [ep] in its show (GET Shows/{seriesId}/Episodes from [ep], two items). */
   async nextEpisode(ep: MediaItem): Promise<MediaItem | null> {
     if (ep.type !== "episode" || !ep.seriesId) return null;
-    const items = this.items(await this.get(`Shows/${encodeURIComponent(ep.seriesId)}/Episodes`, { UserId: this.cfg.userId, StartItemId: ep.id, Limit: 2, Fields: FIELDS }));
+    const items = this.items(await this.get(`Shows/${encodeURIComponent(ep.seriesId)}/Episodes`, { UserId: this.cfg.userId, StartItemId: ep.id, IsMissing: false, Limit: 2, Fields: FIELDS }));
     return jellyfinNextEpisode(items, ep.id);
   }
 
@@ -639,6 +666,24 @@ export function parsePersons(o: unknown, cfg: Pick<JellyfinLikeConfig, "kind" | 
   });
 }
 
+const isVirtual = (o: Record<string, unknown>): boolean => String(o.LocationType ?? "").toLowerCase() === "virtual";
+const isMissingEpisode = (o: Record<string, unknown>): boolean => o.Type === "Episode" && isVirtual(o);
+
+/** A listing's episodes without a file (numbered ones: others can't be told from the real ones). */
+export function parseMissing(rows: Record<string, unknown>[], cfg: Pick<JellyfinLikeConfig, "kind" | "baseUrl" | "serverId" | "serverName">): MissingEpisode[] {
+  const out: MissingEpisode[] = [];
+  for (const o of rows) {
+    const e = isMissingEpisode(o) ? parseItem(o, cfg) : null;
+    if (!e || e.season == null || e.episode == null) continue;
+    out.push({
+      key: `missing:${e.key}`, kind: e.kind, serverId: e.serverId, id: e.id, title: e.title, seriesTitle: e.seriesTitle,
+      season: e.season, episode: e.episode, episodeEnd: e.episodeEnd, overview: e.overview,
+      premiere: typeof o.PremiereDate === "string" ? o.PremiereDate : undefined, art: e.thumb ?? e.backdrop,
+    });
+  }
+  return out;
+}
+
 /** BaseItemDto → MediaItem (null for types the TV app doesn't show). Pure: unit-tested. */
 export function parseItem(o: Record<string, unknown>, cfg: Pick<JellyfinLikeConfig, "kind" | "baseUrl" | "serverId" | "serverName">): MediaItem | null {
   const id = o.Id as string | undefined;
@@ -677,6 +722,7 @@ export function parseItem(o: Record<string, unknown>, cfg: Pick<JellyfinLikeConf
     seasonId: type === "episode" ? (o.SeasonId as string | undefined) ?? undefined : undefined,
     season: (o.ParentIndexNumber as number | undefined) ?? undefined,
     episode: (o.IndexNumber as number | undefined) ?? undefined,
+    episodeEnd: type === "episode" ? (o.IndexNumberEnd as number | undefined) ?? undefined : undefined,
     year: (o.ProductionYear as number | undefined) ?? undefined,
     overview: (o.Overview as string | undefined) ?? undefined,
     rating: (o.OfficialRating as string | undefined) ?? undefined,

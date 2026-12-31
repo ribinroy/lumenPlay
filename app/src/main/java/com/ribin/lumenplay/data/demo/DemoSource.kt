@@ -76,6 +76,10 @@ internal class DemoSource(
         (data.seasons[parentId] ?: data.episodes[parentId].orEmpty()).map { w(resumed(it)) }
     }
 
+    override val knowsMissing: Boolean get() = server.kind != ServerKind.PLEX
+
+    override suspend fun missingEpisodes(seasonId: String) = answer { DemoCatalog.missingEpisodes(server.kind, seasonId) }
+
     private fun resumed(item: MediaItem): MediaItem {
         val cw = data.continueWatching.firstOrNull { it.id == item.id } ?: return item
         return item.copy(resumePositionMs = cw.resumePositionMs, lastPlayedAtMs = cw.lastPlayedAtMs)

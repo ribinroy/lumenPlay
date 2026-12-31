@@ -121,6 +121,7 @@ export const P = {
   WATCHED_BADGES: bool("display.watched_badges", true),
   BLUR_UNWATCHED: bool("display.blur_unwatched", false),
   HIDE_SUMMARIES: bool("display.hide_unwatched_summaries", false),
+  MISSING_EPISODES: bool("display.missing_episodes", true),
   THEME_MUSIC: bool("display.theme_music", true),
   SHOW_CLOCK: bool("display.show_clock", true),
   CLOCK: choice("display.clock", "system", [["system", "Follow system"], ["12", "12-hour"], ["24", "24-hour"]]),
@@ -301,6 +302,7 @@ export const CATALOG: Record<string, Item[]> = {
     st(P.BLUR_UNWATCHED, "Blur unwatched episode images"),
     st(P.HIDE_SUMMARIES, "Hide unwatched episode summaries"),
     hd("extras", "Extras"),
+    st(P.MISSING_EPISODES, "Show missing episodes", "On a show's page: episodes your server knows about but doesn't have, and upcoming ones. Jellyfin and Emby only."),
     st(P.THEME_MUSIC, "Theme music", "Play a title's theme on Home (focused card) and its Details page."),
     st(P.SHOW_CLOCK, "Clock"),
     st(P.CLOCK, "Clock format", undefined, (s) => getBool(s, P.SHOW_CLOCK)),
@@ -357,6 +359,8 @@ export const allowDirectStream = (s: Settings): boolean => getBool(s, P.DIRECT_S
 export const preferHevc = (s: Settings): boolean => getBool(s, P.TRANSCODE) && getBool(s, P.PREFER_HEVC);
 /** Playback → Playback info overlay. */
 export const showPlaybackStats = (s: Settings): boolean => getBool(s, P.PLAYBACK_STATS);
+/** Display → Show missing episodes (Details' episode row: src/missingEpisodes.ts). */
+export const showMissingEpisodes = (s: Settings): boolean => getBool(s, P.MISSING_EPISODES);
 /** Display → Theme music (Details + Home's focused card: src/themeMusic.ts, src/api/themeSongs.ts). */
 export const themeMusic = (s: Settings): boolean => getBool(s, P.THEME_MUSIC);
 

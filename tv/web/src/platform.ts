@@ -27,7 +27,7 @@ export type Action =
   | "left" | "right" | "up" | "down" | "ok" | "back"
   | "play" | "pause" | "playpause" | "stop" | "ff" | "rw" | "next"
   /** Computer keyboard in the browser player only (see [playerKeyAction]). */
-  | "mute" | "fullscreen"
+  | "mute" | "fullscreen" | "slower" | "faster"
   /** CH + / CH − / last channel: only on Live TV's screens ([channelAction]). */
   | "chup" | "chdown" | "chlast";
 
@@ -74,7 +74,7 @@ export function channelAction(keyCode: number): Action | null {
 }
 
 /** Letter keys of a computer keyboard (key codes). */
-export const KB = { SPACE: 32, J: 74, K: 75, L: 76, M: 77, F: 70, N: 78 } as const;
+export const KB = { SPACE: 32, J: 74, K: 75, L: 76, M: 77, F: 70, N: 78, COMMA: 188, PERIOD: 190 } as const;
 
 /**
  * The browser player's keyboard shortcuts (a computer keyboard, YouTube-style), or null when the
@@ -82,7 +82,7 @@ export const KB = { SPACE: 32, J: 74, K: 75, L: 76, M: 77, F: 70, N: 78 } as con
  * browser's own shortcuts):
  *   Space / K  play / pause       J / L      back / forward one seek step (hold: glide)
  *   M          mute               F          full screen
- *   Shift+N    next episode
+ *   Shift+N    next episode       < / >      playback speed down / up (Shift+, / Shift+.)
  * ← / → keep their remote meaning; on a computer they seek too (player.ts, [desktopKeys]).
  */
 export function playerKeyAction(keyCode: number, mods: { shift?: boolean; ctrl?: boolean; meta?: boolean; alt?: boolean } = {}): Action | null {
@@ -94,6 +94,8 @@ export function playerKeyAction(keyCode: number, mods: { shift?: boolean; ctrl?:
     case KB.M: return "mute";
     case KB.F: return "fullscreen";
     case KB.N: return mods.shift ? "next" : null;
+    case KB.COMMA: return mods.shift ? "slower" : null;
+    case KB.PERIOD: return mods.shift ? "faster" : null;
     default: return null;
   }
 }

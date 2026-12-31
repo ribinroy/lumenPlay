@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.player
 
+import com.ribin.lumenplay.LumenPlayApp
 import androidx.compose.runtime.mutableIntStateOf
 import android.text.format.DateFormat
 import android.view.KeyEvent
@@ -38,7 +39,8 @@ import java.util.Date
  */
 @Composable
 fun DemoTvPlayer(serverKey: String, id: String, onExit: () -> Unit) {
-    var item by remember { mutableStateOf<MediaItem?>(DemoCatalog.playable(serverKey, id)) }
+    val graph = (LocalContext.current.applicationContext as LumenPlayApp).graph
+    var item by remember { mutableStateOf<MediaItem?>(DemoCatalog.playable(serverKey, id)?.takeIf { graph.kids.gateNow()?.allows(it) != false }) }
     val m = item
     val scope = rememberCoroutineScope()
     val loader = remember { EpisodeShelfLoader(scope) }
@@ -77,7 +79,7 @@ fun DemoTvPlayer(serverKey: String, id: String, onExit: () -> Unit) {
             stats = null, seekBackSec = 10, seekFwdSec = 10, sleepLabel = "Sleep", sleepOn = false,
         )
     }
-    val row = listOf(Slot.SLEEP, Slot.BACK, Slot.PLAY, Slot.FWD, Slot.AUDIO, Slot.SUBS)
+    val row = listOf(Slot.SLEEP, Slot.SPEED, Slot.BACK, Slot.PLAY, Slot.FWD, Slot.AUDIO, Slot.SUBS)
     fun key(code: Int) {
         val at = shelfAt
         if (at != null) {

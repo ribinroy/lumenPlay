@@ -34,6 +34,7 @@ import "../styles/mobile/live.css"; // Live TV and its player
 import "../styles/mobile/shelf.css"; // the player's episode shelf
 import "../styles/mobile/identify.css";
 import "../styles/mobile/delete.css";
+import "../styles/mobile/kids.css";
 
 const html = document.documentElement;
 

@@ -26,6 +26,8 @@ data class SubtitleChoice(
     val hearingImpaired: Boolean = false,
     /** When it was made (newest wins; the book keeps the most recent [SubtitleChoiceBook.MAX]). */
     val at: Long = 0L,
+    /** The title's tracks shifted by the user (player → Subtitles → Timing), each with its own offset. */
+    val offsets: List<SubtitleOffset> = emptyList(),
 ) {
     companion object {
         val OFF = SubtitleChoice(off = true)
@@ -78,6 +80,7 @@ class SubtitleChoiceBook private constructor(private val entries: Map<String, Su
                 if (c.forced) put("forced", true)
                 if (c.hearingImpaired) put("hi", true)
                 put("at", c.at)
+                if (c.offsets.isNotEmpty()) put("offsets", SubtitleOffset.encode(c.offsets))
             })
         }
     }.toString()
@@ -97,6 +100,7 @@ class SubtitleChoiceBook private constructor(private val entries: Map<String, Su
                 k to SubtitleChoice(
                     off = c.bool("off") == true, id = c.str("id"), language = c.str("lang"), codec = c.str("codec"), title = c.str("title"),
                     forced = c.bool("forced") == true, hearingImpaired = c.bool("hi") == true, at = c.long("at") ?: 0L,
+                    offsets = SubtitleOffset.decode(c),
                 )
             }.toMap())
         }

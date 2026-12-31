@@ -1,9 +1,12 @@
 package com.ribin.lumenplay.ui.player
 
+import com.ribin.lumenplay.core.kids.KidsCopy
+import com.ribin.lumenplay.core.kids.KidsBlockedException
 import com.ribin.lumenplay.core.player.NetworkRecovery
 import com.ribin.lumenplay.core.player.NowPlaying
 import com.ribin.lumenplay.core.player.ResumeRecorder
 import com.ribin.lumenplay.core.player.SleepController
+import com.ribin.lumenplay.core.player.SubtitleTimingController
 import com.ribin.lumenplay.core.player.UpNextController
 import com.ribin.lumenplay.core.player.PlaybackSession
 import com.ribin.lumenplay.core.player.ProgressReporter
@@ -22,6 +25,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
+import com.ribin.lumenplay.core.playback.PlaybackSpeed
+import com.ribin.lumenplay.core.playback.PlaybackDecider
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
@@ -45,15 +51,14 @@ import com.ribin.lumenplay.core.playback.SleepOption
 import com.ribin.lumenplay.core.playback.StartDecision
 import com.ribin.lumenplay.core.playback.StreamHttp
 import com.ribin.lumenplay.core.playback.StreamSpec
-import com.ribin.lumenplay.core.playback.SubtitleChoice
 import com.ribin.lumenplay.core.playback.SubtitleTrack
 import com.ribin.lumenplay.core.playback.TechLines
 import com.ribin.lumenplay.core.playback.TrackPicker
 import com.ribin.lumenplay.core.playback.UpNextPolicy
 import com.ribin.lumenplay.core.prefs.AppSettings
-import com.ribin.lumenplay.core.prefs.Languages
 import com.ribin.lumenplay.core.prefs.ResumeMode
 import com.ribin.lumenplay.core.subtitles.OnlineSubtitle
+import com.ribin.lumenplay.core.subtitles.SearchLanguages
 import com.ribin.lumenplay.core.subtitles.SubtitleSearch
 import com.ribin.lumenplay.ui.nav.Routes
 import com.ribin.lumenplay.ui.player.engine.DeviceCapsProbe
@@ -145,6 +150,8 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     private val otherCopies = OtherCopies(graph)
     private val previews = SeekPreviews(viewModelScope, otherCopies)
     private val subSearch = OnlineSubtitleSearch(viewModelScope, ::subtitleSearchFor, ::fetchSubtitle, _ui) { item?.item }
+    /** The language picked on the search sheet: this title's searches only (null: Settings' languages). */
+    private var searchLanguage: String? = null
 
     /** Cross-server fallback: servers already tried for this title, and what was asked for. */
     private val triedServers = HashSet<String>()
@@ -153,10 +160,18 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     private var loadingMode: ResumeMode = ResumeMode.RESUME
     private var fallbackJob: Job? = null
 
+    /** Subtitles → Timing: each track's offset, applied to the engine and remembered. */
+    private val timing = SubtitleTimingController(
+        viewModelScope, tracks = { source?.subtitles.orEmpty() },
+        apply = { ms -> engine?.setSubtitleOffset(ms); _ui.update { it.copy(subtitleOffsetMs = ms) } },
+        save = { key, src, choice -> graph.rememberSubtitle(key, src, choice) },
+    )
+
     private val upNext = UpNextController<MediaItem>()
     private val next: MediaItem? get() = upNext.next
     private val timeline = PlaybackTimeline(_ui, now, upNext, TimelineHost(), SystemClock::elapsedRealtime)
     private val prebuffer = UpNextPrebuffer(viewModelScope) { engine }
+    private val speed = SpeedControl(_ui, trailer, apply = { engine?.setSpeed(it) }, notice = ::notice, changed = { upNext.retrigger(upNextAt()) })
     private val shelfLoader = EpisodeShelfLoader(viewModelScope)
 
     /** The episode shelf (null = not an episode): prefetched after a title starts, or loaded by [loadShelf]. */
@@ -193,6 +208,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         val s = session ?: return
         val r = repo ?: return
         if (id != loadingId) triedServers.clear() // a new title (next episode): every server is fair game again
+        if (id != loadingId) searchLanguage = null
         loadingId = id
         loadingPos = routePos
         loadingMode = resumeMode
@@ -202,7 +218,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         _ui.update { it.copy(phase = PlayerPhase.LOADING, buffering = true, error = null, upNext = null, skip = null, firstFrame = false) }
         val fromServer = r.load(s, id).getOrElse { e ->
             // a 401: the server refuses our sign-in (core ServerAuthState) — say how to fix it
-            return fail(if ((e as? HttpStatusException)?.code == 401) SignedOutText.play(s.server.name) else "Couldn't load this title from ${s.server.name}.")
+            return fail(if (e is KidsBlockedException) KidsCopy.BLOCKED else if ((e as? HttpStatusException)?.code == 401) SignedOutText.play(s.server.name) else "Couldn't load this title from ${s.server.name}.")
         }
         val res = resolver.resolve(s, id, fromServer, settings, caps) ?: return fail("This title has no playable file.")
         val duration = applyResolved(s, r, res)
@@ -224,12 +240,14 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         resume.reset()
         timeline.newTitle()
         val m = loaded.item
+        timing.title(m.key, src.id, res.subtitleOffsets, subtitle)
         val duration = src.durationMs ?: m.durationMs ?: 0L
-        upNext.reset(if (duration > 0) UpNextPolicy.triggerAt(duration, loaded.markers, settings.playback.autoPlayCountdownSec) else Long.MAX_VALUE)
+        speed.newTitle(m)
+        upNext.reset(upNextAt())
         _ui.update {
             it.copy(
                 item = m, title = PlayerText.title(m), subtitle = PlayerText.subtitle(m),
-                audioTracks = src.audio, subtitleTracks = src.subtitles, audio = audio, subtitleTrack = subtitle,
+                audioTracks = src.audio, subtitleTracks = src.subtitles, audio = audio, subtitleTrack = subtitle, subtitleBurned = false,
                 chapters = loaded.chapters, durationMs = duration, subSearch = null,
                 subSearchVia = SubtitleSearch.via(s.server.kind),
             )
@@ -241,6 +259,13 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         }
         shelfLoader.reset(m) { r.episodes(s, m).getOrNull() }
         return duration
+    }
+
+    /** Where this title's Up Next card opens (at the playback speed). */
+    private fun upNextAt(): Long {
+        val it0 = item ?: return Long.MAX_VALUE
+        val duration = source?.durationMs ?: it0.item.durationMs ?: 0L
+        return if (duration > 0) UpNextPolicy.triggerAt(duration, it0.markers, settings.playback.autoPlayCountdownSec, _ui.value.speed) else Long.MAX_VALUE
     }
 
     // ── Up Next pre-buffer ────────────────────────────────────────────────────────────
@@ -274,6 +299,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         loadingId = p.id
         loadingPos = p.startMs
         triedServers.clear()
+        searchLanguage = null
         applyResolved(s, r, p.res)
         val first = opener.adopt(p)
         e.trackPrefs(opener.subtitleFor(first), audio)
@@ -309,8 +335,10 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     private fun newEngine(): PlayerEngine {
         val c = client!!.newBuilder().addInterceptor(opener.headersInterceptor()).build()
         val e = PlayerEngine(getApplication(), c, emptyMap(), settings, PlayerEngine.passthroughFor(settings, caps.passthrough))
+        e.setSpeed(speed.effective)
         e.player.addListener(listener)
         e.onNetworkTrouble = opener::onNetworkTrouble
+        e.setSubtitleOffset(timing.offsetMs)
         player = e.player
         return e
     }
@@ -323,8 +351,13 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     private val listener = object : Player.Listener {
         override fun onTracksChanged(tracks: Tracks) {
-            engine?.let { opener.onTracksChanged(it, tracks) }
+            engine?.let {
+                opener.onTracksChanged(it, tracks)
+                if (!tracks.isEmpty) speed.onTracks(if (it.speedBlocked(tracks)) PlaybackSpeed.blockedReason(PlaybackDecider.label(audio?.codec)) else null)
+            }
         }
+
+        override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) = speed.onActual(playbackParameters.speed)
 
         override fun onRenderedFirstFrame() {
             _ui.update { it.copy(firstFrame = true) }
@@ -484,20 +517,31 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     /** The user picked [t] (null = off): play it, and remember it for this title. */
     fun selectSubtitle(t: SubtitleTrack?) {
-        val m = item?.item
-        val src = source
         // an explicit pick (re-confirming the current track too): restored when the title opens again
-        if (m != null && src != null) graph.rememberSubtitle(m.key, src.id, SubtitleChoice.of(t, System.currentTimeMillis()))
+        timing.pick(t)
         if (t?.id == subtitle?.id) return
         subtitle = t
         _ui.update { it.copy(subtitleTrack = t) }
         applyOrReload()
     }
 
-    /** Subtitles → "Search online…": search in the preferred subtitle languages. */
+    /** Subtitles → Timing: show the subtitle [ms] later (negative = earlier). */
+    fun setSubtitleOffset(ms: Int) = timing.set(ms)
+
+    /** Subtitles → "Search online…": search in the preferred subtitle languages, or the one picked for this title. */
     fun openSubtitleSearch() {
         val m = item?.item ?: return
-        subSearch.open(m, Languages.effective(settings.subtitles.languages, Locale.getDefault().language).ifEmpty { listOf("eng") })
+        val src = source
+        subSearch.open(m, SearchLanguages.of(
+            settings.subtitles.languages, src?.audio.orEmpty().map { it.language }, src?.subtitles.orEmpty().map { it.language },
+            Locale.getDefault().language, searchLanguage,
+        ))
+    }
+
+    /** The search sheet's language list: search again in [language] (null: the preferred ones). Never changes Settings. */
+    fun searchSubtitlesIn(language: String?) {
+        searchLanguage = language
+        openSubtitleSearch()
     }
 
     fun closeSubtitleSearch() = subSearch.close()
@@ -565,6 +609,18 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     fun setSleep(option: SleepOption) = timeline.setSleep(option, mediaPositionMs())
 
+    /** OSD → Speed. */
+    fun setSpeed(s: Float) = speed.set(s)
+
+    /** Keyboard < / >: one choice slower / faster. */
+    fun stepSpeed(dir: Int) = speed.step(dir)
+
+    /** The Speed control was pressed while dimmed: says why. True = it can't change now. */
+    fun speedRefused(): Boolean = speed.refused()
+
+    /** Phone: 2× while a finger is held on the picture. False = not with this audio / a trailer. */
+    fun holdFast(on: Boolean): Boolean = speed.hold(on)
+
     private fun sleepExpire() {
         player?.pause()
         recordResume()
@@ -608,6 +664,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         // the session keeps where playback was — or was going
         playback.stop(::mediaPositionMs)
         prebuffer.forget()
+        timing.flush()
         // (a running server fallback is left to finish: cancelling it half-way would leave the
         // new server's session with the old server's title; its open is held back meanwhile)
         if (engine == null) return
@@ -674,6 +731,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     }
 
     override fun onCleared() {
+        timing.flush()
         progress.stop(reportState())
         progress.close() // (the queue still delivers that last report)
         if (engine != null) recordResume()

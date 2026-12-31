@@ -12,6 +12,11 @@
             "subtitle": "Choose which rows appear on Home, and in what order."
         },
         {
+            "id": "kids",
+            "title": "Kids",
+            "subtitle": "A profile that only shows titles up to an age you choose."
+        },
+        {
             "id": "playback",
             "title": "Playback",
             "subtitle": "Quality, direct play and what happens between episodes."
@@ -1187,6 +1192,16 @@
             "order": 7
         },
         {
+            "id": "display.missing_episodes",
+            "type": "bool",
+            "default": true,
+            "label": "Show missing episodes",
+            "summary": "On a show's page: episodes your server knows about but doesn't have, and upcoming ones. Jellyfin and Emby only.",
+            "section": "display",
+            "group": "Extras",
+            "order": 8
+        },
+        {
             "id": "display.theme_music",
             "type": "bool",
             "default": true,
@@ -1194,7 +1209,7 @@
             "summary": "Play a title's theme on Home (focused card) and its Details page.",
             "section": "display",
             "group": "Extras",
-            "order": 8
+            "order": 9
         },
         {
             "id": "display.show_clock",
@@ -1204,7 +1219,7 @@
             "summary": null,
             "section": "display",
             "group": "Extras",
-            "order": 9
+            "order": 10
         },
         {
             "id": "display.clock",
@@ -1214,7 +1229,7 @@
             "summary": null,
             "section": "display",
             "group": "Extras",
-            "order": 10,
+            "order": 11,
             "values": [
                 {
                     "id": "system",
@@ -1238,7 +1253,7 @@
             "summary": "Backdrops from your libraries with the clock when Home sits idle. Never during playback.",
             "section": "display",
             "group": "Extras",
-            "order": 11,
+            "order": 12,
             "values": [
                 {
                     "id": "off",

@@ -109,7 +109,7 @@ class ServerLinkProvider : ContentProvider() {
                 val snap = HomeView.compose(
                     raw, graph.resume.book.value, config, settings.home.watchedAnywhere,
                     graph.watchedLookup.found.value, servers.sessions.map { it.server },
-                )
+                ).let { graph.kids.awaitGate()?.home(it) ?: it } // Kids: LumenTV gets no card Kids wouldn't show
                 val sessions = servers.sessions.associateBy { it.server.kind to it.server.id }
                 HomeLink.encode(snap, missing) { item, art, w, h ->
                     sessions[item.server.kind to item.server.id]?.let { ArtworkUrls.request(it, art, w, h)?.url }

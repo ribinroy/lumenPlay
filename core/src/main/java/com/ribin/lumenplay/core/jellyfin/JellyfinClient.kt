@@ -19,6 +19,7 @@ import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import com.ribin.lumenplay.core.library.MissingEpisode
 import com.ribin.lumenplay.core.library.PersonDetails
 import com.ribin.lumenplay.core.livetv.LiveTvClient
 import com.ribin.lumenplay.core.library.PersonRef
@@ -210,6 +211,57 @@ class JellyfinClient(
         }
     }
 
+    /**
+     * The episodes of a season the server has no file for (Details only). `/Items` under a season
+     * answers them whatever the user's "Display missing episodes" says; `/Shows/{id}/Episodes`
+     * would hide them when it is off. The parser keeps only `LocationType: Virtual` ones, so a
+     * server that ignores the filters adds nothing wrong.
+     */
+    suspend fun missingEpisodes(session: JellyfinSession, seasonId: String): Result<List<MissingEpisode>> = runSuspendCatching {
+        allPages(CHILDREN_PAGE, MAX_CHILDREN) { start, size ->
+            get(
+                url(session, "Users/${session.userId}/Items") {
+                    addQueryParameter("ParentId", seasonId)
+                    addQueryParameter("LocationTypes", "Virtual")
+                    addQueryParameter("IsMissing", "true")
+                    addQueryParameter("Fields", MISSING_FIELDS)
+                    addQueryParameter("SortBy", "SortName")
+                    addQueryParameter("StartIndex", start.toString())
+                    addQueryParameter("Limit", size.toString())
+                },
+                session,
+            ) { JellyfinParser.missingEpisodes(it, session.server, start) }.getOrThrow()
+        }
+    }
+
+    /**
+     * The seasons the server lists although it has none of their episodes (it lists them only when
+     * the user's "Display missing episodes" is on). A season without a folder of its own is
+     * "Virtual" too, so each candidate is checked for one real episode.
+     */
+    suspend fun missingSeasons(session: JellyfinSession, seriesId: String): Result<List<MediaItem>> = runSuspendCatching {
+        suspend fun seasons(isMissing: Boolean?) = get(
+            url(session, "Shows/$seriesId/Seasons") {
+                addQueryParameter("UserId", session.userId)
+                if (isMissing != null) addQueryParameter("IsMissing", isMissing.toString())
+            },
+            session,
+        ) { if (isMissing == null) JellyfinParser.virtualSeasons(it, session.server) else JellyfinParser.items(it, session.server).items }.getOrThrow()
+        val virtual = seasons(null)
+        if (virtual.isEmpty()) return@runSuspendCatching virtual
+        val real = seasons(false).map { it.id }.toSet()
+        virtual.filter { s -> s.id !in real && !hasEpisodes(session, s.id) }
+    }
+
+    private suspend fun hasEpisodes(session: JellyfinSession, seasonId: String): Boolean = get(
+        url(session, "Users/${session.userId}/Items") {
+            addQueryParameter("ParentId", seasonId)
+            addQueryParameter("ExcludeLocationTypes", "Virtual")
+            addQueryParameter("Limit", "1")
+        },
+        session,
+    ) { JellyfinParser.items(it, session.server).items.isNotEmpty() }.getOrThrow()
+
     /** Movies / series carrying any of the given provider ids (cross-server version lookup). */
     suspend fun byProviderIds(session: JellyfinSession, ids: ExternalIds, types: String): Result<List<MediaItem>> {
         val any = listOfNotNull(ids.imdb?.let { "Imdb.$it" }, ids.tmdb?.let { "Tmdb.$it" }, ids.tvdb?.let { "Tvdb.$it" })
@@ -364,6 +416,7 @@ class JellyfinClient(
 
         private const val FIELDS = "ProviderIds,Overview,ProductionYear,ParentBackdropItemId,ParentBackdropImageTags," +
             "Genres,OfficialRating,PremiereDate,DateCreated,SortName"
+        private const val MISSING_FIELDS = "Overview,PremiereDate,ParentBackdropItemId,ParentBackdropImageTags"
         private const val PERSON_FIELDS = "Overview,ProductionLocations,ProviderIds,PremiereDate,EndDate"
         private const val DETAIL_FIELDS = "$FIELDS,MediaSources,People,LocalTrailerCount,RemoteTrailers"
     }

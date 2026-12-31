@@ -7,6 +7,7 @@ import type { Chapter } from "./chapters";
 import { normalizeChapters } from "./chapters";
 import { demoArt } from "./demoArt";
 import type { MediaItem } from "./model";
+import { LANGUAGES, normalizeLang } from "./prefs";
 import type { OnlineSubtitle } from "./serverSubtitles";
 import type { Marker } from "./skip";
 import { Thumbnails } from "./trickplay";
@@ -62,21 +63,30 @@ export function demoSrt(durationMs: number): string {
   return out.join("\n");
 }
 
+/** The demo server's English results. */
 const RESULTS: Array<[string, string, number, boolean, boolean]> = [
   ["en", "Paper.Lanterns.2022.1080p.WEB.EN", 18234, true, false],
   ["en", "Paper.Lanterns.2022.SDH.EN", 6120, false, true],
-  ["de", "Paper.Lanterns.2022.German.WEB", 4410, false, false],
-  ["es", "Paper.Lanterns.2022.ES", 2988, false, false],
-  ["fr", "Paper.Lanterns.2022.FR.HDR", 1874, false, false],
+  ["en", "Paper.Lanterns.2022.2160p.WEB.EN", 4410, false, false],
+  ["en", "Paper.Lanterns.2022.720p.EN", 2988, false, false],
+  ["en", "Paper.Lanterns.2022.HDR.EN", 1874, false, false],
 ];
-const ISO2: Record<string, string> = { en: "eng", de: "ger", es: "spa", fr: "fre" };
 
-/** The demo server's subtitle search results (its OpenSubtitles plugin; release names follow the title). */
-export function demoSearch(item: MediaItem): OnlineSubtitle[] {
+/** What it finds in [language] (ISO 639-2): two releases, nothing in Thai (to try the empty sheet). */
+function demoResultsIn(language: string): typeof RESULTS {
+  const l = LANGUAGES.filter((x) => x[0] === language)[0];
+  if (!l || language === "tha") return [];
+  if (language === "eng") return RESULTS;
+  return [[l[2], `Paper.Lanterns.2022.1080p.WEB.${l[1]}`, 4410, true, false], [l[2], `Paper.Lanterns.2022.SDH.${l[1]}`, 1874, false, true]];
+}
+
+/** The demo server's subtitle search results in [languages] (its OpenSubtitles plugin; release names follow the title). */
+export function demoSearch(item: MediaItem, languages: string[]): OnlineSubtitle[] {
   const name = (item.type === "episode" ? item.seriesTitle ?? item.title : item.title).replace(/[^A-Za-z0-9]+/g, ".").replace(/^\.|\.$/g, "");
   const year = item.year ?? 2022;
-  return RESULTS.map(([code, rel, dl, match, sdh], i) => ({
-    id: `open-subtitles-${7_000_000 + i}`, languageCode: code, language: ISO2[code] ?? null,
+  const found = languages.reduce((all, l) => all.concat(demoResultsIn(l)), [] as typeof RESULTS);
+  return found.map(([code, rel, dl, match, sdh], i) => ({
+    id: `open-subtitles-${code}-${i}`, languageCode: code, language: normalizeLang(code),
     release: rel.replace("Paper.Lanterns.2022", `${name}.${year}`), downloads: dl, hearingImpaired: sdh,
     machineTranslated: false, foreignPartsOnly: false, fps: 24, provider: "Open Subtitles", hashMatch: match,
   }));

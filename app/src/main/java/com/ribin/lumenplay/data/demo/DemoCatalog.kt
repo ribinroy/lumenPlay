@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.data.demo
 
+import com.ribin.lumenplay.core.library.MissingEpisode
 import com.ribin.lumenplay.core.library.PersonDetails
 import com.ribin.lumenplay.core.model.Artwork
 import com.ribin.lumenplay.core.model.ExternalIds
@@ -16,6 +17,7 @@ import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.core.store.JellyfinConfig
 import com.ribin.lumenplay.core.store.PlexConfig
 import com.ribin.lumenplay.core.store.StoredServers
+import java.time.LocalDate
 
 /**
  * Debug demo mode's made-up library (README screenshots): fictional titles, people, servers
@@ -439,6 +441,24 @@ internal object DemoCatalog {
             }
             DemoWatched.apply(marked)
         }
+    }
+
+    /**
+     * What the demo's Jellyfin knows about but doesn't have (Details' missing / upcoming cards; the
+     * web demo's `demoMissing`): after "Fable & Fern"'s ten episodes one that aired five days
+     * ago and one that airs in nine — always relative to today.
+     */
+    fun missingEpisodes(kind: ServerKind, seasonId: String, today: LocalDate = LocalDate.now()): List<MissingEpisode> {
+        val d = data[kind]?.takeIf { kind != ServerKind.PLEX } ?: return emptyList()
+        val show = d.shows.firstOrNull { it.poster?.path?.endsWith("/fable-and-fern") == true && seasonId == "${it.id}-s1" } ?: return emptyList()
+        fun ep(n: Int, title: String, overview: String, airs: LocalDate) = MissingEpisode(
+            server = show.server, id = "$seasonId-e$n", title = title, seriesTitle = show.title, seasonNumber = 1, episodeNumber = n,
+            overview = overview, premiere = airs.toString(), still = art("still", "fable-and-fern-1-$n"), backdrop = show.backdrop,
+        )
+        return listOf(
+            ep(11, "The Borrowed Ending", "A customer returns a novel with its last chapter rewritten — in both booksellers' handwriting.", today.minusDays(5)),
+            ep(12, "Last Page First", "With the lease up for renewal, the shop opens for one night only, and the shelves run backwards.", today.plusDays(9)),
+        )
     }
 
     /** Fictional person refs for Search. */

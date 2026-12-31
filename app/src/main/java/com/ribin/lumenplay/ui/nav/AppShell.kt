@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.ui.nav
 
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
 import android.app.Activity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -89,6 +91,9 @@ fun AppRootHost(
     val launchGate by graph.profiles.launchGate.collectAsState()
     val profileList by graph.profiles.profiles.collectAsState()
     val activeProfile by graph.profileId.collectAsState()
+    // Kids: another filter means other screens; the PIN for Settings doesn't outlast the app's time on screen
+    val kidsEpoch by graph.kids.epoch.collectAsState()
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { graph.kids.lockSettings() }
     val ownerServers by graph.serverStore.ownerServers.collectAsState(initial = null)
     LaunchedEffect(seeded, settingsLoaded, servers != null) {
         if (seeded && settingsLoaded && servers != null) graph.profiles.start(settings.home.profileOnLaunch)
@@ -113,7 +118,7 @@ fun AppRootHost(
     val root = AppRoot(
         graph, servers, settings,
         ready = seeded && servers != null && settingsLoaded && profilesReady,
-        pickerOpen = pickerOpen, launchGate = launchGate, activeProfile = activeProfile,
+        pickerOpen = pickerOpen, launchGate = launchGate, activeProfile = "$activeProfile#$kidsEpoch",
         ownerServers = ownerServers, videoHost = videoHost,
     )
     CompositionLocalProvider(
@@ -222,6 +227,12 @@ fun AppNavEffects(nav: NavHostController, configured: Boolean, serverKeys: Set<S
         }
     }
     ConsumeDeepLinks(nav, serverKeys)
+}
+
+/** The Kids PIN given for Settings counts until Settings is left ([inSettings]). */
+@Composable
+fun LockKidsSettings(graph: AppGraph, inSettings: Boolean) {
+    LaunchedEffect(inSettings) { if (!inSettings) graph.kids.lockSettings() }
 }
 
 /** Route arguments, shared by both layouts' nav graphs. */

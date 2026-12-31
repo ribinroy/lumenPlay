@@ -1,5 +1,10 @@
 package com.ribin.lumenplay.data
 
+import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.ServerSession
+import com.ribin.lumenplay.core.kids.TitleGuard
+import com.ribin.lumenplay.core.kids.KidsLibrarySource
+import com.ribin.lumenplay.core.kids.KidsManager
 import com.ribin.lumenplay.core.platform.AndroidStores
 import android.content.Context
 import com.ribin.lumenplay.BuildConfig
@@ -78,10 +83,15 @@ class AppGraph(context: Context) {
     /** Local resume memory written by LumenPlay's player (the servers get progress reports only with sync on). */
     val resume = ResumeStore(app, appScope)
 
+    /** The Kids profile: its setup, PIN and the filter every source and the player ask (see [allSources], [playback]). */
+    val kids = KidsManager(AndroidStores.kids(app))
+
     /** Profiles across the servers + switching ("Who's watching?"). */
     val profiles = ProfileManager(app, this, appScope)
 
     init {
+        // read before anything can be shown: sources wait for it ([KidsManager.awaitGate])
+        appScope.launch { kids.load() }
         // while a server is offline: ask it every [PROBE_MS] whether it is back (Home's own
         // reloads find out too); back → its titles return to every listing
         appScope.launch {
@@ -179,8 +189,20 @@ class AppGraph(context: Context) {
 
     /** Player: stream resolution for every server (lookups only; progress goes through the reporters). */
     suspend fun playback(): PlaybackRepository =
-        playback ?: PlaybackRepository(identity(), plexClient()).also { playback = it } // stateless: a rare double init is harmless
+        playback ?: PlaybackRepository(identity(), plexClient(), guard = ::titleGuard).also { playback = it } // stateless: a rare double init is harmless
     @Volatile private var playback: PlaybackRepository? = null
+
+    /** Kids' last word on what may play, cast or follow (null = Kids is off). */
+    private suspend fun titleGuard(): TitleGuard? {
+        val gate = kids.awaitGate() ?: return null
+        return object : TitleGuard {
+            override suspend fun allowed(session: ServerSession, items: List<MediaItem>): List<MediaItem> {
+                // (the plain source: a blocked show must still tell its rating)
+                val source = plainSources(serverStore.read(), kids = true).firstOrNull { it.server == session.server }
+                return gate.allowed(items) { id -> source?.details(id)?.getOrNull() }
+            }
+        }
+    }
 
     /** Card menu "Mark as watched / unwatched" (every server that has the title) + the change feed screens patch from. */
     val watched = WatchedWrites(this)
@@ -242,7 +264,15 @@ class AppGraph(context: Context) {
 
     /** One read-only browse source per configured server, reachable or not. */
     suspend fun allSources(servers: StoredServers): List<LibrarySource> {
+        // Kids: every source is wrapped, so no screen ever holds an unfiltered one
+        val gate = kids.awaitGate()
+        val all = plainSources(servers, gate != null)
+        return if (gate == null) all else all.map { KidsLibrarySource(it, gate) }
+    }
+
+    private suspend fun plainSources(servers: StoredServers, kids: Boolean): List<LibrarySource> {
         if (DemoMode.active) return DemoMode.sources(servers)
+        val watching = if (kids) KIDS_WATCHING else LibrarySource.WATCHING_FETCH
         val (plex, jf) = clients()
         val home = settingsStore.state.value.home
         val nextUp = NextUpOptions(home.nextUpMaxDays, home.nextUpRewatching)
@@ -251,9 +281,14 @@ class AppGraph(context: Context) {
             when (c) {
                 // Watchlist (plex.tv: the Watchlist row + Plex favorites) uses the account token
                 is PlexConfig ->
-                    librarySourceFor(c.toSession(), servers.capabilitiesOf(c), plex, jf, plexDiscover = discover, plexAccountToken = c.plexTvToken)
-                else -> librarySourceFor(c.toSession(), servers.capabilitiesOf(c), plex, jf, nextUp)
+                    librarySourceFor(c.toSession(), servers.capabilitiesOf(c), plex, jf, plexDiscover = discover, plexAccountToken = c.plexTvToken, watchingFetch = watching)
+                else -> librarySourceFor(c.toSession(), servers.capabilitiesOf(c), plex, jf, nextUp, watchingFetch = watching)
             }
         }
+    }
+
+    private companion object {
+        /** Kids: what is in progress on a shared account is mostly not for kids; ask for more. */
+        const val KIDS_WATCHING = 100
     }
 }

@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.cast
 
+import com.ribin.lumenplay.core.kids.KidsCopy
+import com.ribin.lumenplay.core.kids.KidsBlockedException
 import com.ribin.lumenplay.core.cast.CastMedia
 import com.ribin.lumenplay.core.cast.CastPlan
 import com.ribin.lumenplay.core.cast.CastStreams
@@ -49,7 +51,7 @@ class CastLauncher(private val graph: AppGraph) {
         val s = servers.sessions.firstOrNull { it.server.key == item.server.key }
             ?: throw CastFailure("This server isn't set up any more.")
         val repo = graph.playback()
-        val loaded = repo.load(s, item.id).getOrElse { throw CastFailure("Couldn't load this title from ${s.server.name}.") }
+        val loaded = repo.load(s, item.id).getOrElse { throw CastFailure(if (it is KidsBlockedException) KidsCopy.BLOCKED else "Couldn't load this title from ${s.server.name}.") }
         val settings = graph.settings.read()
         val res = TitleResolver(graph).resolve(s, item.id, loaded, settings, RECEIVER) ?: throw CastFailure("This title has no playable file.")
         val src = res.src

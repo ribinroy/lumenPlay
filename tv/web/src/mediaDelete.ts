@@ -6,6 +6,7 @@
  * for the session so Home / grids / Search / Details drop them at once and keep them out of
  * later loads. `?demo`: fake servers — nothing is sent, nothing on any disk changes.
  */
+import { kidsActive } from "./kidsState";
 import { deleteError, JellyfinDeleteService, PlexDeleteService, type DeleteService } from "./api/deleteMedia";
 import type { App } from "./app";
 import { demoLibrary } from "./demo";
@@ -26,6 +27,7 @@ const listeners: Array<(deleted: MediaItem[]) => void> = [];
 
 /** The delete services of the signed-in, shown servers (demo: the two fictional servers). */
 export function deleteServices(app: App): DeleteService[] {
+  if (kidsActive()) return []; // not in Kids
   if (app.demo) return DEMO_SERVICES;
   const hidden = app.store.settings().hidden ?? [];
   const cfgs = app.store.servers().filter((c) => hidden.indexOf(c.kind) < 0);
@@ -62,7 +64,7 @@ export function resetDeletes(): void {
 
 /** Offer Delete for [item] (a card / Details title: any copy at its level on a server that lets the user delete)? */
 export function canDeleteTitle(item: MediaItem): boolean {
-  if (!deletable(item.type)) return false;
+  if (kidsActive() || !deletable(item.type)) return false;
   const copies = (item.versions && item.versions.length ? item.versions : [item]).filter((v) => v.type === item.type);
   return copies.some((v) => mayOfferDelete(known[serverOf(v)], null));
 }

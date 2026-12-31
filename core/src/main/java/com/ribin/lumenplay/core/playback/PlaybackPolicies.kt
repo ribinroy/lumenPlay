@@ -82,9 +82,9 @@ object SkipPlanner {
         }
     }
 
-    /** The button stays up for the first [BUTTON_WINDOW_MS] of the marker (OSD shows it longer). */
-    fun buttonVisible(prompt: SkipPrompt, positionMs: Long): Boolean =
-        !prompt.auto && positionMs - prompt.marker.startMs < BUTTON_WINDOW_MS
+    /** The button stays up for the first [BUTTON_WINDOW_MS] (on the clock, at [speed]) of the marker (OSD shows it longer). */
+    fun buttonVisible(prompt: SkipPrompt, positionMs: Long, speed: Float = 1f): Boolean =
+        !prompt.auto && positionMs - prompt.marker.startMs < PlaybackSpeed.mediaMs(BUTTON_WINDOW_MS, speed)
 
     fun runsToEnd(m: Marker, durationMs: Long?): Boolean =
         m.final || (durationMs != null && durationMs - m.endMs < 15_000L)
@@ -95,13 +95,14 @@ object SkipPlanner {
 
 /**
  * When the "Up Next" countdown appears: at the start of end credits if the server marks them,
- * else [countdownSec] + 20 s before the end (at least 30 s), never in the first half.
+ * else [countdownSec] + 20 s before the end (at least 30 s), never in the first half. Those
+ * seconds are the clock's: at a playback speed other than 1× the card's point moves with it.
  */
 object UpNextPolicy {
-    fun triggerAt(durationMs: Long, markers: List<Marker>, countdownSec: Int): Long {
+    fun triggerAt(durationMs: Long, markers: List<Marker>, countdownSec: Int, speed: Float = 1f): Long {
         val credits = markers.filter { it.kind == MarkerKind.CREDITS && SkipPlanner.runsToEnd(it, durationMs) }
             .minByOrNull { it.startMs }
-        val fallback = durationMs - maxOf(30_000L, (countdownSec + 20) * 1000L)
+        val fallback = durationMs - PlaybackSpeed.mediaMs(maxOf(30_000L, (countdownSec + 20) * 1000L), speed)
         val at = credits?.startMs ?: fallback
         return at.coerceIn(durationMs / 2, (durationMs - 1_000L).coerceAtLeast(0L))
     }

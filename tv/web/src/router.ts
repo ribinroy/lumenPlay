@@ -21,6 +21,9 @@
  * Each entry's state carries its depth and the routes below it, so a reload knows which entries
  * the history already holds (they are reused when they match, else rewound).
  */
+import { isKidsBlocked, KidsBlockedError } from "./kidsGate";
+import { kidsActive } from "./kidsState";
+import { kidsBlockedScreen } from "./screens/kids";
 import type { App, Screen } from "./app";
 import { demoLibrary } from "./demo";
 import { cardScale } from "./screens/cards";
@@ -181,7 +184,9 @@ export function installRouter(app: App, deps: RouterDeps = { history, location }
       default: {
         const from = app.top;
         let item: MediaItem | null = null;
-        try { item = await loadTitle(app, r); } catch { item = null; }
+        let blocked = false;
+        try { item = await loadTitle(app, r); } catch (e) { item = null; blocked = isKidsBlocked(e); }
+        if (blocked && app.top === from) { app.push(kidsBlockedScreen(app)); return; }
         if (!item || app.top !== from) return; // not reachable, or the user moved on meanwhile
         const scale = cardScale(app);
         app.push(item.type === "collection" ? collectionScreen(app, item, scale) : detailsScreen(app, item, scale));
@@ -265,7 +270,7 @@ function formatOrEmpty(hash: string): string {
 
 /** A title by its server id: the demo catalogue, else the signed-in server of that kind. */
 async function defaultLoadTitle(app: App, r: Extract<Route, { kind: unknown }>): Promise<MediaItem | null> {
-  if (app.demo) return demoTitle(r.kind, r.id);
+  if (app.demo) { const t = demoTitle(r.kind, r.id); if (!t && kidsActive()) throw new KidsBlockedError(); return t; }
   const api = app.apis().find((a) => a.kind === r.kind);
   return api ? api.item(r.id) : null;
 }

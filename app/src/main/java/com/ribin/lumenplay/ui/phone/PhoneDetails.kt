@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.core.kids.KidsCopy
 import com.ribin.lumenplay.ui.components.LocalServerMarks
 import com.ribin.lumenplay.ui.components.SkeletonCardRow
 import androidx.compose.foundation.rememberScrollState
@@ -96,6 +97,10 @@ import androidx.compose.ui.unit.coerceAtMost
 import com.ribin.lumenplay.ui.components.drawIcon
 import com.ribin.lumenplay.ui.details.DetailsUiState
 import com.ribin.lumenplay.ui.details.DetailsViewModel
+import com.ribin.lumenplay.ui.details.NO_EPISODES
+import com.ribin.lumenplay.core.library.EpisodeCell
+import com.ribin.lumenplay.core.library.MissingEpisode
+import com.ribin.lumenplay.core.library.MissingEpisodes
 import com.ribin.lumenplay.ui.nav.Routes
 import com.ribin.lumenplay.ui.settings.Spinner
 import com.ribin.lumenplay.ui.theme.LumenColors
@@ -129,6 +134,8 @@ fun PhoneDetails(
     val display = LocalAppSettings.current.display
     // long-press on an episode card: the TV card menu (Resume / Play from start / watched / Delete)
     val menu = rememberPhoneCardMenu()
+    // a tap on an episode no server has: what is known about it
+    var missingInfo by remember { mutableStateOf<MissingEpisode?>(null) }
     // … and on a "More like this" card: the grids' menu (movies play, every title opens)
     val similarMenu = rememberPhoneCardMenu()
     val favs = LocalFavorites.current
@@ -173,14 +180,14 @@ fun PhoneDetails(
                             }
                             item(key = "actions") { Actions(ui, item, dims, onPlay, more, favs.state(title)) { title?.let { t -> favs.toggle(t, favs.state(t) != true) { notice = it } } } }
                             if (ui.versions.size > 1) item(key = "versions") { Versions(ui, dims, vm::select) }
-                            if (ui.episodes.isNotEmpty() || ui.seasonTabs) item(key = "episodes") { Episodes(ui, item, dims, onPlay, vm::selectSeason) { e -> menu.open(MergedTitle(e)) } }
+                            if (ui.episodes.isNotEmpty() || ui.missing.isNotEmpty() || ui.seasonTabs) item(key = "episodes") { Episodes(ui, item, dims, onPlay, vm::selectSeason, { missingInfo = it }) { e -> menu.open(MergedTitle(e)) } }
                             if (item.people.isNotEmpty()) item(key = "cast") { Cast(item.people, item, dims, onOpenPerson) }
                             // loaded after the rest; nothing found → no row (no empty header)
                             if (ui.similar.isNotEmpty()) item(key = "similar") { Similar(ui.similar, dims, onOpen) { t -> similarMenu.open(t) } }
                             item(key = "bottom") { Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) }
                         }
                     }
-                    ui.error -> Txt("Couldn't load this title", PT.Body, Modifier.align(Alignment.Center))
+                    ui.error -> Txt(if (ui.blocked) KidsCopy.BLOCKED else "Couldn't load this title", PT.Body, Modifier.align(Alignment.Center))
                     else -> Spinner(Modifier.align(Alignment.Center), size = 28.dp)
                 }
             }
@@ -198,6 +205,7 @@ fun PhoneDetails(
             PhoneFixMatch(fix)
             PhoneDelete(del)
             PhoneNotice(notice)
+            PhoneMissingInfo(missingInfo) { missingInfo = null }
             PhoneCardMenu(menu, MenuPlace.EPISODES, onPlay = onPlay, onOpen = {})
             PhoneCardMenu(similarMenu, MenuPlace.GRID, onPlay = onPlay, onOpen = onOpen)
         }
@@ -348,7 +356,7 @@ private fun Versions(ui: DetailsUiState, dims: Dims, onSelect: (Int) -> Unit) {
  * one season: "EPISODES" over a sideways row of season chips (the TV's tabs); a tap shows that season.
  */
 @Composable
-private fun Episodes(ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (MediaItem, Long) -> Unit, onSeason: (Int) -> Unit, onLongPress: (MediaItem) -> Unit) {
+private fun Episodes(ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (MediaItem, Long) -> Unit, onSeason: (Int) -> Unit, onMissing: (MissingEpisode) -> Unit, onLongPress: (MediaItem) -> Unit) {
     val current = ui.playTarget?.takeIf { it.type == MediaType.EPISODE } ?: item
     Column(Modifier.padding(top = 18.dp)) {
         if (ui.seasonTabs) {
@@ -363,16 +371,26 @@ private fun Episodes(ui: DetailsUiState, item: MediaItem, dims: Dims, onPlay: (M
         } else {
             Txt(listOfNotNull("Episodes", ui.seasonLabel).joinToString(" · ").uppercase(Locale.ROOT), PT.Label.copy(color = Color.White), Modifier.padding(start = dims.gutter))
         }
-        if (ui.episodesLoading || ui.episodes.isEmpty()) {
+        val cells = remember(ui.episodes, ui.missing) { MissingEpisodes.row(ui.episodes, ui.missing) }
+        if (!ui.episodesLoading && !ui.missingLoading && cells.isEmpty()) {
+            Txt(NO_EPISODES, PT.HeroMeta, Modifier.padding(start = dims.gutter, top = 14.dp, bottom = 10.dp))
+            return@Column
+        }
+        if (ui.episodesLoading || cells.isEmpty()) {
             SkeletonCardRow(4, dims.landW * 0.86f, dims.landH * 0.86f, 12.dp, Modifier.padding(start = dims.gutter, top = 10.dp, bottom = 10.dp))
             return@Column
         }
         // a new season = a new row, from its start (or the episode being looked at)
         key(ui.seasonIndex) {
-        val start = ui.episodes.indexOfFirst { it.key == current.key }.coerceAtLeast(0)
+        val start = cells.indexOfFirst { it.key == current.key }.coerceAtLeast(0)
         val state = rememberLazyListState(initialFirstVisibleItemIndex = start)
         LazyRow(state = state, contentPadding = PaddingValues(horizontal = dims.gutter, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(ui.episodes, key = { it.key }) { e ->
+            items(cells, key = { it.key }) { cell ->
+                if (cell is EpisodeCell.Missing) {
+                    PhoneMissingCard(cell.episode, dims.landW * 0.86f, dims.landH * 0.86f) { onMissing(cell.episode) }
+                    return@items
+                }
+                val e = (cell as EpisodeCell.Real).item
                 PhoneCard(
                     MergedTitle(e), CardStyle.LANDSCAPE, dims.landW * 0.86f, dims.landH * 0.86f,
                     onClick = { onPlay(e, if (HomeRowsBuilder.isInProgress(e)) Routes.POS_AUTO else 0L) },

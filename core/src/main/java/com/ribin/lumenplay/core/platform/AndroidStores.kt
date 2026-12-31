@@ -5,6 +5,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.ribin.lumenplay.core.prefs.SettingsStore
 import com.ribin.lumenplay.core.profiles.Profile
 import com.ribin.lumenplay.core.store.HomeRowsStore
+import com.ribin.lumenplay.core.store.KidsStore
 import com.ribin.lumenplay.core.store.ProfileStore
 import com.ribin.lumenplay.core.store.RecentServersStore
 import com.ribin.lumenplay.core.store.ServerStore
@@ -22,6 +23,9 @@ object AndroidStores {
     fun servers(context: Context) = ServerStore(DataStoreKeyValueStore(context.applicationContext.serverDataStore), SecretBox)
 
     fun profiles(context: Context) = ProfileStore(DataStoreKeyValueStore(context.applicationContext.profileDataStore), SecretBox)
+
+    /** The Kids profile's setup (the profiles' file). */
+    fun kids(context: Context) = KidsStore(DataStoreKeyValueStore(context.applicationContext.profileDataStore), SecretBox)
 
     fun homeRows(context: Context, profile: StateFlow<String> = MutableStateFlow(Profile.OWNER)) =
         HomeRowsStore(DataStoreKeyValueStore(context.applicationContext.homeRowsDataStore), profile)

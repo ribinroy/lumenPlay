@@ -10,6 +10,7 @@
  * backdrop ([gentleZoom]: one GPU-composited scale), opacity cross-fades of two image layers and
  * the caption's small fade / rise; the clock text changes once a minute.
  */
+import { onServersChanged } from "../libraryEvents";
 import type { App } from "../app";
 import { BROWSER_BUILD } from "../buildTarget";
 import { isMobile } from "../mobile/kit";
@@ -306,6 +307,7 @@ export function installScreensaver(app: App, host: HTMLElement): void {
   let shown: { stop(): void } | null = null;
   const swallowing = new WakeKeys();
   let cache: { at: number; rows: Promise<Row[]> } | null = null;
+  onServersChanged(() => { cache = null; }); // other servers, Kids on / off: other titles
   const params = new URLSearchParams(location.search);
   const debugSeconds = app.demo ? parseInt(params.get("ss") ?? "0", 10) || 0 : 0;
 
