@@ -52,13 +52,17 @@ export function jellyfinChapters(item: Record<string, unknown>, durationMs?: num
   return normalizeChapters(raw.sort((a, b) => a.startMs - b.startMs), durationMs);
 }
 
-/** Scrubber segments as [from, to] fractions of the duration (one full segment without chapters). */
+/**
+ * Scrubber segments as [from, to] fractions of the duration (one full segment without chapters).
+ * They always cover the whole bar: chapters only say where it is cut, so a first chapter that
+ * starts late (or a hole between two) never leaves a part of the film without a bar.
+ */
 export function segments(chapters: Chapter[], durationMs: number): Array<[number, number]> {
   const d = Math.max(1, durationMs);
   if (chapters.length < 2) return [[0, 1]];
-  const clamp = (x: number) => Math.max(0, Math.min(1, x));
-  const out = chapters.map((c) => [clamp(c.startMs / d), clamp(c.endMs / d)] as [number, number]).filter((s) => s[1] > s[0]);
-  return out.length ? out : [[0, 1]];
+  const cuts = chapters.map((c) => c.startMs / d).filter((x) => x > 0 && x < 1).sort((a, b) => a - b);
+  const edges = [0, ...cuts.filter((x, i) => x !== cuts[i - 1]), 1];
+  return edges.slice(1).map((to, i) => [edges[i], to] as [number, number]);
 }
 
 /** "Chapter 2 · Paper and Flame" ("Chapter 3" when the name is just "Chapter 3"); null without chapters. */

@@ -176,6 +176,18 @@ fun normalizeChapters(raw: List<Chapter>, durationMs: Long?): List<Chapter> {
     return if (out.size < 2) emptyList() else out
 }
 
+/**
+ * Scrubber segments as (from, to) fractions of the duration (one full segment without chapters).
+ * They always cover the whole bar: chapters only say where it is cut, so a first chapter that
+ * starts late (or a hole between two) never leaves a part of the film without a bar.
+ */
+fun scrubberSegments(chapters: List<Chapter>, durationMs: Long): List<Pair<Float, Float>> {
+    val d = durationMs.coerceAtLeast(1L)
+    if (chapters.size < 2) return listOf(0f to 1f)
+    val cuts = chapters.map { it.startMs.toFloat() / d }.filter { it > 0f && it < 1f }.distinct().sorted()
+    return (listOf(0f) + cuts + 1f).zipWithNext()
+}
+
 /** Token-free Plex stream URLs. */
 object PlexStreams {
 

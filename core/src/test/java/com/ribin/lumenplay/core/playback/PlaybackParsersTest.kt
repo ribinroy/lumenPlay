@@ -112,6 +112,15 @@ class PlaybackParsersTest {
         assertFalse(SubtitleFormat.SRT.isImage)
     }
 
+    @Test fun scrubberSegmentsCoverTheWholeBar() {
+        fun segs(d: Long, vararg c: Pair<Long, Long>) = scrubberSegments(c.map { Chapter(null, it.first, it.second) }, d)
+        assertEquals(listOf(0f to 1f), segs(1000))
+        assertEquals(listOf(0f to .15f, .15f to .3f, .3f to 1f), segs(1000, 150L to 300L, 300L to 500L)) // a late first chapter
+        assertEquals(listOf(0f to .4f, .4f to 1f), segs(1000, 0L to 100L, 400L to 600L)) // a hole
+        assertEquals(listOf(0f to .25f, .25f to 1f), segs(1000, 250L to 500L, 250L to 600L, 1200L to 1300L))
+        assertEquals(listOf(0f to 1f), segs(0, 0L to 5L, 5L to 9L)) // no duration yet
+    }
+
     @Test fun singleChapterIsNoSegmentation() {
         assertTrue(normalizeChapters(listOf(Chapter("x", 0, -1)), 1000L).isEmpty())
     }
