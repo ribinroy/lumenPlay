@@ -84,7 +84,7 @@ export function homeScreen(app: App): Screen {
   const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
   const details = h("div", { class: "details" });
   const rowsInner = h("div", { class: "rows-inner" });
-  const rowsArea = h("div", { class: "rows-area" }, rowsInner);
+  const rowsArea = h("div", { class: `rows-area${BROWSER_OR_TEST && webPointer() ? " fade-tracks" : ""}` }, rowsInner);
   const notice = h("div", { class: "home-notice" });
   // a server whose sign-in was revoked (serverAuth.ts): "<server>: sign in again" + Sign in
   const banner = h("div", { class: "signout-banner" });
@@ -499,7 +499,13 @@ export function homeScreen(app: App): Screen {
     if (BROWSER_BUILD) track.classList.toggle("land", land); // mobile CSS sizes landscape vs poster cards
     const head = h("div", { class: "row-head" }, h("b", { text: row.title }), row.subtitle ? h("span", { text: row.subtitle }) : null);
     const rowEl = h("div", { class: "row below", style: `top:${ANCHOR + y}px;height:${rowPitch(cardH).toFixed(1)}px` }, head, track);
-    // browser, mouse: ‹ › on the row's ends while hovered (a plain wheel only scrolls down)
+    // browser, mouse: ‹ › on the row's ends while hovered (a plain wheel only scrolls down). The
+    // left-edge fade then sits on the cards alone (.track-fade), so it never covers the ‹ button
+    if (BROWSER_OR_TEST && webPointer()) {
+      const fade = h("div", { class: "track-fade" });
+      rowEl.replaceChild(fade, track);
+      fade.appendChild(track);
+    }
     if (BROWSER_OR_TEST && webPointer()) for (const d of ["prev", "next"]) {
       rowEl.appendChild(h("div", { class: `row-arrow ${d}`, "data-dir": d, style: `top:${cardTop(cardH).toFixed(1)}px;height:${shownH}px` },
         h("i", { text: d === "prev" ? "\u2039" : "\u203a" })));

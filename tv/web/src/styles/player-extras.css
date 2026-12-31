@@ -63,11 +63,17 @@
 
 /* ── subtitle cues, all drawn by the app (Android LumenCueView): 82 % of the width, centred, 8 % of the
    height from the bottom; lifted above the control panel while it shows (Android: 280 px, 220 ms decelerate) ── */
-.sub-cues { position: absolute; left: 173px; bottom: 84px; width: 1574px; text-align: center; pointer-events: none; transition: transform .22s cubic-bezier(0, 0, .2, 1); }
+.sub-cues { position: absolute; left: 173px; bottom: 84px; width: 1574px; text-align: center; pointer-events: none; transition: transform .22s cubic-bezier(0, 0, .2, 1), opacity var(--d-fast) linear; }
 .osd-on .sub-cues { transform: translateY(-196px); }
+/* the seek preview (picture, time, chapter) takes the same strip above the panel: the subtitles
+   step aside while it shows (Android VideoHost.subtitlesHidden); at the top they stay */
+.player.osd-on.previewing:not(.sub-top) .sub-cues { opacity: 0; }
 /* line spacing ×1.05 of Manrope's own; the background (Subtitles → Background) per line, .25 em wide, .15 em round */
-.sub-cues .cue-line { display: inline; white-space: pre-line; line-height: 1.43; padding: 0 .25em; border-radius: .15em;
+.sub-cues .cue-line { display: inline; white-space: pre-line; line-height: 1.43; padding: .032em .25em; border-radius: .15em; /* (.032: the lines' backgrounds touch) */
   -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+/* two cues at once: a gap between them (Android: .25 em over the last line's missing line spacing) */
+.sub-cues .cue { line-height: 1.43; }
+.sub-cues .cue + .cue { margin-top: .2em; }
 /* Subtitles → Position (Android VideoHost: raised = 20 % of the height from the bottom; top = 6 % from the top) */
 .player.sub-raised .sub-cues { bottom: 216px; }
 .player.sub-raised.osd-on .sub-cues { transform: translateY(-64px); }

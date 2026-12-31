@@ -88,7 +88,7 @@ data class OnlineSubtitle(
 object SubtitleSearchText {
     fun nothingFound(kind: ServerKind, serverName: String, languages: String): String = when (kind) {
         ServerKind.PLEX -> "Nothing found on $serverName in $languages."
-        else -> "Nothing found on $serverName in $languages. If no title ever finds any, install the OpenSubtitles plugin on the server."
+        else -> "Nothing found on $serverName in $languages. If no title ever finds any, check that the OpenSubtitles plugin is installed and signed in on the server."
     }
 
     fun noPermission(kind: ServerKind, serverName: String): String = when (kind) {

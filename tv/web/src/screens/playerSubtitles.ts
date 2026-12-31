@@ -8,7 +8,7 @@
 import type { App } from "../app";
 import type { MediaServerApi } from "../api/server";
 import type { Engine, Track } from "../engine";
-import type { MediaItem, ServerSubtitle } from "../model";
+import type { MediaItem, ServerSubtitle, ServerAudio } from "../model";
 import type { PlaybackSession } from "../playback";
 import { needsBurn } from "../policies";
 import { burnInPolicy, choiceOf, getBool, getLangs, getStr, langName, normalizeLang, P, pickSubtitle, restoreSubtitleOn } from "../prefs";
@@ -23,6 +23,8 @@ import type { OsdView } from "./playerOsd";
 export interface OnlineTrack { id: string; label: string; lang: string; cues: Cue[]; vtt: string; hi: boolean; engineId?: string }
 
 export interface SubtitleHost {
+  /** The server's audio streams, from the same answer as its subtitles. */
+  gotAudio(streams: ServerAudio[] | undefined): void;
   app: App;
   item: MediaItem;
   api: MediaServerApi | undefined;
@@ -111,10 +113,8 @@ export function playerSubtitles(host: SubtitleHost) {
     return serverSubs.filter((s) => listed(s, own)).map((s) => {
       const { label, tag } = serverTrackLabel(s);
       const canDraw = drawable(s);
-      // drawn by the server: said on the row ("Burned in"; conversion off: it can't be shown)
-      const how = canDraw ? null : getBool(prefs, P.TRANSCODE) ? "Burned in" : "Needs conversion";
       return {
-        id: SERVER_TRACK_PREFIX + s.id, label, tag: [tag, how].filter(Boolean).join(" · "), lang: s.language,
+        id: SERVER_TRACK_PREFIX + s.id, label, tag: tag || undefined, lang: s.language,
         selected: canDraw ? srvSel === s.id : burned === s.id,
         isDefault: !!s.isDefault, isForced: !!s.isForced, isHearingImpaired: !!s.isHearingImpaired, isImage: isImageCodec(s.codec),
       };
@@ -168,13 +168,16 @@ export function playerSubtitles(host: SubtitleHost) {
 
   /** A listing's item has no stream list (Plex): one GET for it, at most a few seconds. */
   function loadServerSubs(): Promise<void> {
-    if (!useServerSubs || !api || !api.item || (item.media && item.media.subtitles !== undefined)) return Promise.resolve();
+    // (Samsung lists the file's own subtitles itself: there the answer is for the audio streams)
+    const m0 = item.media;
+    if (app.demo || !api || !api.item || (m0 && (m0.subtitles !== undefined || (!useServerSubs && m0.audioStreams !== undefined)))) return Promise.resolve();
     const get = api.item(item.id).then((full) => {
       const m = full && full.media;
       if (!full || !m) return;
       // the same file: Jellyfin / Emby list per media source (Plex: the item's first part)
       if (item.mediaSourceId && full.mediaSourceId && full.mediaSourceId !== item.mediaSourceId) return;
       serverSubs = m.subtitles || [];
+      host.gotAudio(m.audioStreams);
       freshList = true;
       if (m.audioLanguage) audioLanguage = m.audioLanguage;
     }, () => undefined);

@@ -16,7 +16,7 @@ import { needsBurn } from "../src/policies";
 import { P, pickSubtitle, withPref } from "../src/prefs";
 import { playerScreen } from "../src/screens/player";
 import {
-  awaitNewServerSubtitle, codecLabel, loadCues, newServerSubtitle, parseRemoteSubtitles, rankRemoteSubtitles, resultKey, resultTags,
+  awaitNewServerSubtitle, loadCues, newServerSubtitle, parseRemoteSubtitles, rankRemoteSubtitles, resultKey, resultTags,
   searchSubtitles, serverTrackLabel, ServerSubtitlesError, textUrl, type OnlineSubtitle,
 } from "../src/serverSubtitles";
 import { rememberChoice, savedChoice } from "../src/savedSubtitles";
@@ -61,13 +61,13 @@ describe("server subtitle URLs (Android JellyfinStreams.subtitle / PlexStreams.e
 });
 
 describe("server subtitle rows and burn-in", () => {
-  it("labels: language, then title / Forced / SDH / format / External", () => {
+  it("labels as Android's (TrackPicker.subtitleLabel): language, one tag", () => {
     expect(serverTrackLabel({ id: "1", codec: "subrip", language: "eng" })).toEqual({ label: "English", tag: "SRT" });
-    expect(serverTrackLabel({ id: "2", codec: "pgssub", language: "ger", isForced: true })).toEqual({ label: "German", tag: "Forced · PGS" });
-    expect(serverTrackLabel({ id: "3", codec: "srt", language: "eng", isHearingImpaired: true, external: true })).toEqual({ label: "English", tag: "SDH · SRT · External" });
+    expect(serverTrackLabel({ id: "2", codec: "pgssub", language: "ger", isForced: true })).toEqual({ label: "German", tag: "Forced" });
+    expect(serverTrackLabel({ id: "3", codec: "srt", language: "eng", isHearingImpaired: true, external: true })).toEqual({ label: "English", tag: "SDH" });
     expect(serverTrackLabel({ id: "4", codec: "ass", title: "Signs & Songs" })).toEqual({ label: "Signs & Songs", tag: "ASS" });
-    expect(serverTrackLabel({ id: "5", codec: "ass", language: "eng", title: "Commentary" }).tag).toBe("Commentary · ASS");
-    expect(codecLabel("hdmv_pgs_subtitle")).toBe("PGS");
+    expect(serverTrackLabel({ id: "5", codec: "ass", language: "eng", title: "Commentary" }).tag).toBe("ASS");
+    expect(serverTrackLabel({ id: "6", codec: "hdmv_pgs_subtitle" })).toEqual({ label: "Subtitles", tag: "PGS" });
   });
 
   it("burned when the app can't draw it (PlaybackDecider.canRenderLocally), else by policy", () => {
@@ -224,7 +224,7 @@ describe("the player on the TV (<video>): the file's subtitles from the server",
     t.app.dispatch("ok", false);
     for (let i = 0; i < 3; i++) t.app.dispatch("right", false); // Play → ⏩ → Audio → Subtitles
     t.app.dispatch("ok", false);
-    expect(subRows(t.root).slice(0, 3)).toEqual(["Off", "English  SRT", "German  PGS · Burned in"]);
+    expect(subRows(t.root).slice(0, 3)).toEqual(["Off", "English  SRT", "German  PGS"]);
     t.app.pop();
   });
 
@@ -280,7 +280,7 @@ describe("the player on the TV (<video>): the file's subtitles from the server",
     t.app.dispatch("ok", false);
     for (let i = 0; i < 3; i++) t.app.dispatch("right", false); // Play → ⏩ → Audio → Subtitles
     t.app.dispatch("ok", false);
-    expect(subRows(t.root)[1]).toBe("English  Forced · SRT · Burned in");
+    expect(subRows(t.root)[1]).toBe("English  Forced");
     expect(t.root.querySelectorAll(".track-panel .tp-col:last-child .sheet-row")[1].querySelector(".sr-check.on")).not.toBeNull();
     t.app.pop();
   });
@@ -355,7 +355,7 @@ describe("the player on the TV (<video>): the file's subtitles from the server",
       t.app.dispatch("ok", false);
       for (let i = 0; i < 3; i++) t.app.dispatch("right", false); // Play → ⏩ → Audio → Subtitles
       t.app.dispatch("ok", false);
-      expect(subRows(t.root).filter((r) => r.indexOf("French") === 0)).toEqual(["French  SRT · External"]);
+      expect(subRows(t.root).filter((r) => r.indexOf("French") === 0)).toEqual(["French  SRT"]);
       t.app.pop();
     });
   });
@@ -405,7 +405,7 @@ describe("server subtitle search (Jellyfin / Emby RemoteSearch)", () => {
     const api = new JellyfinApi(cfg, clientId);
     vi.stubGlobal("fetch", async () => reply([]));
     await expect(api.remoteSubtitles(item, ["eng"])).rejects.toMatchObject({
-      reason: "NO_PROVIDER", message: "Nothing found on Thia in English. If no title ever finds any, install the OpenSubtitles plugin on the server.",
+      reason: "NO_PROVIDER", message: "Nothing found on Thia in English. If no title ever finds any, check that the OpenSubtitles plugin is installed and signed in on the server.",
     });
     let calls = 0;
     vi.stubGlobal("fetch", async () => { calls++; return reply({}, 403); });
