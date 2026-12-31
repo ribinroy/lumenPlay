@@ -45,36 +45,59 @@ function sameShow(a: MediaItem, b: MediaItem): boolean {
  * Whether to offer the control for this engine at all:
  * - Samsung AVPlay: no. `setSpeed` takes whole trick-play factors only (±1, 2, 4, 8, 16) and is a
  *   "repeated seek" for plain http files (Samsung's AVPlay API reference): fast-forward, not playback.
- * - the LG webOS package: no. LG's specification lists "Playback speed other than 1.0: Not
- *   supported" for apps (the TV's own browser is another matter: it honours the rate).
- * - a <video> in a browser (a TV's too): yes where the element has `playbackRate`; [RateCheck]
- *   takes it back where a TV ignores it.
+ * - a <video> in a browser (a TV's too) and in the LG webOS package: yes where the element has
+ *   `playbackRate`; [RateCheck] takes it back where a TV ignores it.
+ * - in the LG package only below 4K. LG's specification lists "Playback speed other than 1.0: Not
+ *   supported"; a webOS 6 TV drops its buffer and loads again on every change: about 2 s at 1080p,
+ *   but 4K stands still for 3 – 10 s and may never come back. [SpeedStall] is the way out.
  * - trailers: never (always 1×).
  */
-export function speedOffered(e: { engine: "html5" | "avplay"; platform: Platform; browserBuild: boolean; hasRate: boolean; trailer: boolean }): boolean {
+export function speedOffered(e: { engine: "html5" | "avplay"; platform: Platform; browserBuild: boolean; hasRate: boolean; trailer: boolean; media?: { resolution?: string; height?: number } }): boolean {
   if (e.trailer || e.engine === "avplay" || !e.hasRate) return false;
-  return e.platform === "browser" || e.browserBuild;
+  if (e.platform === "browser" || e.browserBuild) return true;
+  if (e.platform !== "webos") return false;
+  const m = e.media;
+  if (m?.resolution === "4K") return false;
+  const height = m?.height ?? (m?.resolution ? parseInt(m.resolution, 10) || undefined : undefined);
+  return height !== undefined && height <= 1080; // not known: not offered
+}
+
+/**
+ * A TV that stands still at another speed: [MS] of waiting without a break = play on at 1×
+ * (which revives the pipeline). A change of speed alone may take a couple of seconds.
+ */
+export class SpeedStall {
+  static readonly MS = 6000;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  waiting(on: boolean, speed: number, giveUp: () => void): void {
+    if (this.timer) { clearTimeout(this.timer); this.timer = undefined; }
+    if (on && speed !== 1) this.timer = setTimeout(() => { this.timer = undefined; giveUp(); }, SpeedStall.MS);
+  }
 }
 
 /**
  * Does the picture really run at the rate it was given? Some TV pipelines take `playbackRate` and
  * play on at 1×. Fed with every position update while playing, it answers once [WINDOW_MS] went
- * by without a pause, stall or seek (each starts the window again): false = the rate is ignored.
+ * by without a pause, stall or seek (each starts the window again): false = the rate is ignored,
+ * said only after two such windows in a row (an LG TV loses a second or two when the speed changes).
  */
 export class RateCheck {
   static readonly WINDOW_MS = 3000;
   private from: { pos: number; at: number } | null = null;
+  private misses = 0;
 
-  reset(): void { this.from = null; }
+  reset(): void { this.from = null; this.misses = 0; }
 
   tick(posMs: number, nowMs: number, speed: number, steady: boolean): boolean | null {
-    if (speed === 1 || !steady) { this.from = null; return null; }
+    if (speed === 1 || !steady) { this.reset(); return null; }
     if (!this.from || posMs < this.from.pos) { this.from = { pos: posMs, at: nowMs }; return null; }
     const wall = nowMs - this.from.at;
     if (wall < RateCheck.WINDOW_MS) return null;
     const rate = (posMs - this.from.pos) / wall;
     this.from = null;
     // nearer to 1× than to what was asked for
-    return Math.abs(rate - 1) >= Math.abs(rate - speed);
+    if (Math.abs(rate - 1) >= Math.abs(rate - speed)) { this.misses = 0; return true; }
+    return ++this.misses >= 2 ? false : null;
   }
 }

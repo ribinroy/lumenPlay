@@ -7,9 +7,9 @@
  */
 import { BROWSER_BUILD } from "../buildTarget";
 import type { Engine } from "../engine";
-import type { MediaItem } from "../model";
+import type { MediaInfo, MediaItem } from "../model";
 import { platform } from "../platform";
-import { RateCheck, speedLabel, speedOffered, speedStep } from "../playbackSpeed";
+import { RateCheck, speedLabel, speedOffered, SpeedStall, speedStep } from "../playbackSpeed";
 import type { Chip } from "./playerOsd";
 
 export interface SpeedHost {
@@ -31,13 +31,16 @@ export type PlayerSpeed = ReturnType<typeof playerSpeed>;
 
 export function playerSpeed(host: SpeedHost) {
   const { engine, chip } = host;
-  let offered = host.demo ? host.item.type !== "other" : speedOffered({
+  const can = (media: MediaInfo | undefined) => host.demo ? host.item.type !== "other" : speedOffered({
     engine: engine.name, platform, browserBuild: BROWSER_BUILD, trailer: host.item.type === "other",
-    hasRate: !!engine.setSpeed && "playbackRate" in engine.el,
+    hasRate: !!engine.setSpeed && "playbackRate" in engine.el, media,
   });
+  let offered = can(host.item.media);
+  let refused = false;
   let speed = 1;
   let group = false;
   const check = new RateCheck();
+  const stall = new SpeedStall();
 
   /** Dimmed: say why. True = the speed can't change now. */
   function refused(): boolean {
@@ -56,13 +59,28 @@ export function playerSpeed(host: SpeedHost) {
     if (engine.setSpeed) engine.setSpeed(1);
     speed = 1;
     offered = false;
+    refused = true;
     host.notice("This device can't change the playback speed");
     host.changed();
+  }
+  /** Stuck at this speed (TV pipelines): 1× and a seek to where it stands get it going again. */
+  function giveUp(): void {
+    set(1);
+    engine.seek(engine.positionMs());
+    host.notice("Back to 1×: this video can't play at another speed here");
   }
   if (host.start !== 1) set(host.start);
 
   return {
     offered: () => offered,
+    /** The first frames: a title that came without its picture's size (an LG TV asks) has one now. */
+    playing(): void {
+      const height = (engine.el as Partial<HTMLVideoElement>).videoHeight;
+      if (offered || refused || !height || host.item.media?.height || host.item.media?.resolution === "4K") return;
+      offered = can({ height });
+      if (!offered) return;
+      if (host.start !== 1) set(host.start); else host.changed();
+    },
     now: () => speed,
     set,
     refused,
@@ -95,5 +113,7 @@ export function playerSpeed(host: SpeedHost) {
     },
     /** The position jumped (a seek) or stood still (buffering). */
     unsteady(): void { check.reset(); },
+    /** Waiting for data, or playing again; false on leaving. */
+    waiting(on: boolean): void { stall.waiting(on && platform !== "browser" && !host.demo, speed, giveUp); },
   };
 }
