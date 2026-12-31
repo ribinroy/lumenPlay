@@ -19,7 +19,14 @@ html.m .wide .kpin-row { flex-direction: column-reverse; align-self: stretch; ma
 html.m .wide .kpin-key + .kpin-key { margin: 0 0 10px; }
 html.m:not(.m-kbd) .kpin-key.focused { background: rgba(255, 255, 255, .08); color: #e6eaf2; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); transform: none; }
 html.m .kpin-key:active { background: #fff !important; color: var(--on-light) !important; }
-html.m-landscape.m-phone .kpin-panel { top: 8px; transform: none; margin-bottom: 12px; }
+html.m-landscape.m-phone .kpin-panel { top: var(--m-top); transform: none; margin-bottom: 8px; padding: 10px 20px; }
+html.m-landscape.m-phone .kpin-title { font-size: 15px; line-height: 20px; }
+html.m-landscape.m-phone .kpin-sub { margin-top: 0; }
+html.m-landscape.m-phone .kpin-dots { margin-top: 6px; }
+html.m-landscape.m-phone .kpin-pad { margin-top: 10px; }
+html.m-landscape.m-phone .kpin-row + .kpin-row { margin-top: 6px; }
+html.m-landscape.m-phone .kpin-key { height: 40px; }
+html.m-landscape.m-phone .kpin-key.forgot { height: 36px; margin-top: 8px; }
 html.m .who-title { top: 120px; font-size: 28px; line-height: 36px; letter-spacing: -.4px; }
 html.m .who-sub { top: 160px; font-size: 14px; }
 html.m .who-row { top: 214px; }
@@ -42,3 +49,6 @@ html.m-landscape.m-phone .who-row { top: 128px; }
 html.m .kids-honest { margin: 14px 6px 0; font-size: 13px; line-height: 18px; }
 html.m .nav-pill.kids-on .nav-kids { display: none; }
 html.m .nav-pill.kids-on { color: var(--accent); }
+/* seven tabs: the icons give the words room */
+html.m-phone .with-kids .nav-pill { font-size: 12px; letter-spacing: 0; }
+html.m-phone .with-kids .nav-pill[data-tab="search"], html.m-phone .with-kids .nav-pill[data-tab="settings"], html.m-phone .with-kids .nav-pill[data-tab="profiles"] { flex: 0 0 42px; }

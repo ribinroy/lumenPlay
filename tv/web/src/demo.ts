@@ -158,11 +158,13 @@ export function demoSetFavorite(item: MediaItem, on: boolean): void {
 
 /** Episodes per show and season ("<item key of the show>|<season>"), for Details. */
 const EPISODES: Record<string, MediaItem[]> = {};
+/** A season's episodes ([show key]|[season]), the allowed ones in Kids (one show = one rating, so places stay). */
+const eps = (key: string): MediaItem[] => { const g = kidsGate(); return (EPISODES[key] ?? []).filter((e) => !g || g.allows(e)); };
 
 /** Details' episodes row in demo mode: a show's first season, an episode's own season. */
 export function demoEpisodes(item: MediaItem): MediaItem[] {
   const show = item.type === "show" ? item.key : `${item.kind}:demo-${item.kind}:${item.seriesId}`;
-  return (EPISODES[`${show}|${item.type === "episode" ? item.season : 1}`] ?? []).map(demoWatched);
+  return eps(`${show}|${item.type === "episode" ? item.season : 1}`).map(demoWatched);
 }
 
 /**
@@ -242,7 +244,6 @@ function build(kind: "plex" | "jellyfin", now: number, gated = true) {
   const g = gated ? kidsGate() : null;
   if (!g) return { movies, shows, cw, next, episodes };
   const ok = (l: MediaItem[]) => l.filter((x) => g.allows(x));
-  for (const k of Object.keys(EPISODES)) if (k.indexOf(`${kind}:`) === 0) EPISODES[k] = ok(EPISODES[k]);
   for (const k of Object.keys(episodes)) episodes[k] = ok(episodes[k]);
   return { movies: ok(movies), shows: ok(shows), cw: ok(cw), next: ok(next), episodes };
 }
@@ -305,9 +306,9 @@ export function demoPlayable(slug: string): MediaItem | undefined {
   if (movie) return at(movie);
   const show = all.filter((m) => m.backdrop === `demo:backdrop/${name}` && m.type === "show")[0];
   if (!show) return undefined;
-  if (parsed[2]) return at((EPISODES[`${show.key}|${Number(parsed[2])}`] ?? [])[Number(parsed[3]) - 1]);
+  if (parsed[2]) return at(eps(`${show.key}|${Number(parsed[2])}`)[Number(parsed[3]) - 1]);
   const cw = rows[0].items.filter((m) => m.type === "episode" && m.kind === show.kind && m.seriesId === show.id)[0];
-  return at(cw ?? (EPISODES[`${show.key}|1`] ?? [])[0]);
+  return at(cw ?? eps(`${show.key}|1`)[0]);
 }
 
 /**
@@ -318,7 +319,7 @@ export function demoPlayable(slug: string): MediaItem | undefined {
 export function demoShowEpisodes(item: MediaItem): MediaItem[] {
   const show = `${item.kind}:demo-${item.kind}:${item.seriesId}`;
   const all: MediaItem[] = [];
-  for (let s = 1; EPISODES[`${show}|${s}`]; s++) all.push(...EPISODES[`${show}|${s}`]);
+  for (let s = 1; EPISODES[`${show}|${s}`]; s++) all.push(...eps(`${show}|${s}`));
   const cw = demoRows()[0].items.filter((m) => m.type === "episode" && m.kind === item.kind && m.seriesId === item.seriesId)[0];
   return all.map((e) => {
     if (!cw || cw.season == null || cw.episode == null || e.season == null || e.episode == null) return demoWatched(e);
@@ -331,7 +332,7 @@ export function demoShowEpisodes(item: MediaItem): MediaItem[] {
 export function demoNextEpisode(item: MediaItem): MediaItem | null {
   if (item.type !== "episode" || item.season == null || item.episode == null) return null;
   const show = `${item.kind}:demo-${item.kind}:${item.seriesId}`;
-  const next = (EPISODES[`${show}|${item.season}`] ?? [])[item.episode] ?? (EPISODES[`${show}|${item.season + 1}`] ?? [])[0];
+  const next = eps(`${show}|${item.season}`)[item.episode] ?? eps(`${show}|${item.season + 1}`)[0];
   return next ? demoWatched(next) : null;
 }
 

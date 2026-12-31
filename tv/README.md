@@ -56,6 +56,10 @@ Theme music (Settings → Display, on by default; demo titles have none, as on A
 `?demo&theme=<audio url>` turns it on and gives every demo title that theme (Home's focused card
 after 1 s, Details after 0.9 s; it waits for a first key / click, as browsers require).
 
+Kids (PIN 1234): `?demo&kids=12` (watching, up to 12), `?demo&kids=12&kidsoff` (set up, not
+watching), `&unrated` (titles without a rating too), `&screen=who` ("Who's watching?"),
+`&screen=settings&section=kids`.
+
 No build embeds an API key: subtitle search goes through the user's own server
 (`src/serverSubtitles.ts`).
 
@@ -151,6 +155,11 @@ generated artwork, so web and Android screenshots compare one to one.
   tracks), Display (ambient, backdrops, card size, clock + format, screensaver), Advanced (resets,
   diagnostics), About (Check for updates reads the latest GitHub release for a newer `.ipk` /
   `.wgt` — TV apps can't install themselves; credit with a QR code).
+- Kids profile (Settings → Kids; the face in the nav opens "Who's watching?"): every server API is
+  wrapped in one place (`App.apiOf` → `src/kidsGate.ts`), an API method without a rule answers with
+  a failure, and Details, collections, the player and casting check once more. The PIN is kept as a
+  salted PBKDF2 hash; over plain http (no Web Crypto) it is computed in JS with fewer rounds.
+  Clearing the browser's or TV app's storage removes Kids (and the sign-ins).
 - Screensaver after the chosen idle time on Home: backdrops from the shown servers' Home rows,
   cross-fading every 12 s (no Ken Burns drift on TVs), title + year · genre, clock, weather from
   the network's location (ipapi.co + Open-Meteo, keyless, as on Android). Any key (swallowed),

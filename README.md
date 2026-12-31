@@ -61,6 +61,9 @@ web app does and its known gaps.
 
 **Everything else**
 - **Voice search** from the remote's mic key, "Who's watching?" profiles (Plex Home / Jellyfin users), theme music on Details.
+- **Kids profile**: Settings → Kids adds "Kids" to "Who's watching?". It shows only titles up to the
+  age rating you choose (titles without a rating stay hidden unless you allow them), and leaving it
+  needs a 4-digit PIN. It is a filter inside LumenPlay, not a lock on your server or on other apps.
 - ~60 settings mirroring what Plex and Jellyfin offer, in Lumen's UI; a **Lightweight mode** for low-power devices.
 - Works hand in hand with LumenTV: LumenTV picks up the servers you signed in to here, and its Continue Watching cards open straight into LumenPlay.
 

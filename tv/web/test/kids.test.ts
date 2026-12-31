@@ -259,6 +259,15 @@ describe("every way in (demo: Kids up to 12)", () => {
   const bad = () => it0("x", "R");
   const text = (s: Screen | undefined) => (s ? s.el.textContent ?? "" : "");
   const allowedOnly = (l: MediaItem[]) => { for (const i of l) expect([i.title, (minAge(i.rating) ?? 99) <= 12]).toEqual([i.title, true]); };
+  /** A demo title Kids hides, as the grown-ups' profile finds it. */
+  function hidden(type: "movie" | "show"): MediaItem {
+    setKidsActive(false);
+    const l = demoLibrary("plex");
+    const t = (type === "movie" ? l.movies : l.shows).filter((x) => (minAge(x.rating) ?? 99) > 12 && (type === "movie" || demoEpisodes(x).length > 0))[0];
+    setKidsActive(true);
+    expect(t).toBeTruthy();
+    return t;
+  }
   async function pin(p: string): Promise<void> {
     for (const c of p.split("")) window.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 48 + Number(c), cancelable: true } as KeyboardEventInit));
     await vi.waitFor(() => { expect(document.querySelector(".kpin-pad.shut")).toBeNull(); });
@@ -302,9 +311,9 @@ describe("every way in (demo: Kids up to 12)", () => {
     }
     const lib = demoLibrary("plex");
     allowedOnly(demoSimilar(lib.movies[0], 20));
-    const blocked = { ...lib.shows[0], id: "ps0", key: "plex:demo-plex:ps0", type: "show" as const };
-    allowedOnly(demoEpisodes(blocked));
-    allowedOnly(demoShowEpisodes({ ...blocked, type: "episode", seriesId: "ps0" }));
+    const blocked = hidden("show");
+    expect(demoEpisodes(blocked)).toEqual([]);
+    expect(demoShowEpisodes({ ...blocked, type: "episode", seriesId: blocked.id })).toEqual([]);
     expect(demoPlayable("glass-orchard")).toBeUndefined();
     expect(demoRemoteTrailers({ ...bad(), backdrop: "demo:backdrop/kite-season" })).toEqual([]);
   });
@@ -318,7 +327,12 @@ describe("every way in (demo: Kids up to 12)", () => {
     expect(text(d)).not.toContain(KIDS_COPY.BLOCKED);
     d.destroy?.();
   });
-  it("a link by id", () => { expect(demoTitle("plex", "pm0")).toBeNull(); });
+  it("a link by id", () => {
+    const m = hidden("movie");
+    expect(demoTitle("plex", m.id)).toBeNull();
+    setKidsActive(false);
+    expect(demoTitle("plex", m.id)!.title).toBe(m.title);
+  });
   it("casting and theme music", async () => {
     await castTitle(bad(), 0, undefined, false);
     expect(castState().error).toBe(KIDS_COPY.BLOCKED);

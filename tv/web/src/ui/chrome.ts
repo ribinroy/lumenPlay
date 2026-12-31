@@ -189,6 +189,7 @@ export function syncNavKids(root: Element): void {
   const p = root.querySelector('.nav-pill[data-tab="profiles"]') as HTMLElement | null;
   if (!p) return;
   offPill(p, !kidsConfig());
+  if (p.parentElement) p.parentElement.classList.toggle("with-kids", !!kidsConfig());
   p.classList.toggle("kids-on", kidsActive());
 }
 
