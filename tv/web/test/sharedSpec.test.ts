@@ -37,7 +37,8 @@ import { CHECK_TIMEOUT_MS, failed, HOME_CALL_TIMEOUT_MS, isServerOffline, offlin
 import { HttpError, isPrivateHost, NetworkError } from "../src/http";
 import { classify, forceSignedOut, isSignedOut, observe, RECHECK_EVERY_MS, RECHECK_TIMEOUT_MS, resetAuth, signedIn } from "../src/serverAuth";
 import { shelfNextSeasonNeed, shelfOrder, shelfSeasonLabels, shelfSeasonStart, SHELF_MAX_CARDS } from "../src/episodeShelf";
-import { initialTab, playTarget, seasonTabs, showTabs } from "../src/seasonTabs";
+import { airOf, episodeCells, selectMissing, withMissingSeasons, type MissingEpisode } from "../src/missingEpisodes";
+import { initialTab, playTarget, seasonLabel, seasonTabs, showTabs } from "../src/seasonTabs";
 import { buildSimilar, SIMILAR_LIMIT } from "../src/similar";
 import { FavoritesBook, failureMessage, plexRatingKey, targets } from "../src/favorites";
 import { AHEAD, IDLE_MS, loadDone, nextRow, TV_VISIBLE, type WindowRow } from "../src/homeLoadWindow";
@@ -49,7 +50,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "playback-speed", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "resume", "season-tabs", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "version-ranking", "weather"];
+const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "missing-episodes", "playback-speed", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "resume", "season-tabs", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "version-ranking", "weather"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -75,6 +76,7 @@ function item(o: J): MediaItem {
   if (o.seriesTitle != null) it.seriesTitle = o.seriesTitle;
   if (o.season != null) it.season = o.season;
   if (o.episode != null) it.episode = o.episode;
+  if (o.episodeEnd != null) it.episodeEnd = o.episodeEnd;
   if (o.durationMs != null) it.durationMs = o.durationMs;
   if (o.seriesRef != null) it.seriesId = o.seriesRef;
   if (o.seasonRef != null) it.seasonId = o.seasonRef;
@@ -326,6 +328,23 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     for (const k of c.playTarget) it(`playTarget: ${k.name}`, () => {
       const t = playTarget(items(k.episodes));
       expect(t ? t.id : null).toBe(k.expect);
+    });
+  });
+
+  describe("missing-episodes", () => {
+    const c = load("missing-episodes");
+    const missing = (a: J[]): MissingEpisode[] => a.map((o) => {
+      const [kind, serverId] = String(o.server).split(":") as [ServerKind, string];
+      return { key: `missing:${o.server}:${o.ref}`, kind, serverId, id: o.ref, title: o.ref, season: o.season, episode: o.episode, episodeEnd: o.end };
+    });
+    const tab = (n: number) => ({ id: `s${n}`, number: n, label: seasonLabel(n), unwatched: true });
+    for (const k of c.select) it(`select: ${k.name}`, () => expect(selectMissing(missing(k.candidates), items(k.present), k.season).map((m) => m.id)).toEqual(k.expect));
+    for (const k of c.row) it(`row: ${k.name}`, () => expect(episodeCells(items(k.real), missing(k.missing)).map((x) => (x.missing ?? x.real).id)).toEqual(k.expect));
+    for (const k of c.air) it(`air: ${k.name}`, () => expect(airOf(k.premiere, k.nowMs, () => k.offsetMin)).toEqual(k.expect));
+    for (const k of c.tabs) it(`tabs: ${k.name}`, () => {
+      const out = withMissingSeasons(k.tabs.map(tab), k.missing.map(tab));
+      expect(out.map((t) => t.label)).toEqual(k.expect);
+      expect(out.filter((t) => t.unwatched).map((t) => t.number)).toEqual(out.map((t) => t.number).filter((n) => k.tabs.indexOf(n) >= 0));
     });
   });
 

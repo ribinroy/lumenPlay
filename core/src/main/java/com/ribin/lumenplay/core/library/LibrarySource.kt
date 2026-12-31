@@ -51,6 +51,16 @@ interface LibrarySource {
     suspend fun details(id: String): Result<MediaItem>
     /** Seasons of a show, or episodes of a season. */
     suspend fun children(parentId: String): Result<List<MediaItem>>
+
+    /** The server can list episodes it has no file for (Jellyfin / Emby; Plex has no such data). */
+    val knowsMissing: Boolean get() = false
+
+    /** Details only: the episodes of [seasonId] this server knows but has no file for. */
+    suspend fun missingEpisodes(seasonId: String): Result<List<MissingEpisode>> = Result.success(emptyList())
+
+    /** Details only: the seasons of [showId] this server lists without having any of their episodes. */
+    suspend fun missingSeasons(showId: String): Result<List<MediaItem>> = Result.success(emptyList())
+
     /**
      * The same title on this server (by provider ids), if the server can search for it. For an
      * episode, [series] is its show on [item]'s own server read in full (provider ids, year):
@@ -458,6 +468,12 @@ class JellyfinLibrarySource(
     override suspend fun details(id: String) = client.item(session, id)
 
     override suspend fun children(parentId: String) = client.children(session, parentId)
+
+    override val knowsMissing: Boolean get() = true
+
+    override suspend fun missingEpisodes(seasonId: String) = client.missingEpisodes(session, seasonId)
+
+    override suspend fun missingSeasons(showId: String) = client.missingSeasons(session, showId)
 
     override suspend fun setPlayed(item: MediaItem, played: Boolean): Result<Unit> {
         if (!capabilities.canWrite) return Result.failure(WriteDisabledException("${server.kind} writes are off"))

@@ -54,6 +54,26 @@ object SeasonTabs {
     }
 
     /**
+     * [initial], checked against the seasons' real [episodes] (null = the server failed): a server
+     * set to display missing episodes counts them as unwatched, and lists seasons it has nothing
+     * of. A show never opens on a season without episodes, nor on a watched one while another has
+     * something left.
+     */
+    suspend fun opened(tabs: List<Tab>, item: MediaItem, episodes: suspend (Tab) -> List<MediaItem>?): Int {
+        val left = tabs.toMutableList()
+        var at = initial(left, item)
+        if (item.type == MediaType.EPISODE) return at
+        while (at >= 0) {
+            val eps = episodes(tabs[at]) ?: return at
+            if (eps.any { !it.played }) return at
+            if (!left[at].unwatched) break
+            left[at] = left[at].copy(unwatched = false)
+            at = initial(left, item)
+        }
+        return tabs.indexOfFirst { t -> episodes(t)?.isNotEmpty() ?: true }.coerceAtLeast(minOf(0, tabs.lastIndex))
+    }
+
+    /**
      * What a show's Play plays, out of [episodes] — the season the page opened on ([initial]: the
      * first regular season with something left, so Specials are skipped): the episode in progress,
      * else the first unwatched one, else the first. Null = no episodes.

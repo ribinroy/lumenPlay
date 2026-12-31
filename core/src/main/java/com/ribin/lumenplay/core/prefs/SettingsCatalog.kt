@@ -168,6 +168,8 @@ object SettingsCatalog {
             "Plex “Hide spoilers: thumbnails” · Jellyfin “Blur unplayed episode images”"),
         s(Prefs.HIDE_SUMMARIES, "Hide unwatched episode summaries", null, "Plex “Hide spoilers: summaries”"),
         h("extras", "Extras"),
+        s(Prefs.MISSING_EPISODES, "Show missing episodes", "On a show's page: episodes your server knows about but doesn't have, and upcoming ones. Jellyfin and Emby only.",
+            "Jellyfin “Display missing episodes within seasons”"),
         s(Prefs.THEME_MUSIC, "Theme music", "Play a title's theme on Home (focused card) and its Details page.",
             "Plex “Play theme music” · Jellyfin “Theme songs”"),
         s(Prefs.SHOW_CLOCK, "Clock", null, "LumenTV clock"),

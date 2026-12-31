@@ -26,7 +26,11 @@ import com.ribin.lumenplay.core.store.RecentServer
 import com.ribin.lumenplay.core.store.RecentServers
 import com.ribin.lumenplay.core.library.HomeLoadWindow
 import com.ribin.lumenplay.core.library.HomeRowsBuilder
+import com.ribin.lumenplay.core.library.EpisodeCell
 import com.ribin.lumenplay.core.library.MergedTitle
+import com.ribin.lumenplay.core.library.MissingEpisode
+import com.ribin.lumenplay.core.library.MissingEpisodes
+import com.ribin.lumenplay.core.library.MissingEpisodesLoader
 import com.ribin.lumenplay.core.library.ServerAuthState
 import com.ribin.lumenplay.core.library.ServerHealth
 import com.ribin.lumenplay.core.library.ServerMarks
@@ -110,6 +114,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.time.ZoneOffset
 
 /**
  * The behaviour contract shared with the web app: every `spec/cases/<topic>.json` replayed
@@ -555,6 +560,32 @@ class SharedSpecCasesTest {
         }
     }
 
+    @Test fun missingEpisodes() = topic("missing-episodes") { c, fail ->
+        fun missing(a: JsonArray) = a.map { it.jsonObject }.map { o ->
+            MissingEpisode(SERVERS.getValue(o.s("server")!!), o.s("ref")!!, o.s("ref")!!, null, o.l("season")!!.toInt(), o.l("episode")!!.toInt(), o.l("end")?.toInt())
+        }
+        c.list("select").forEach { k ->
+            val got = MissingEpisodes.select(missing(k.a("candidates")), items(k.a("present")), k.l("season")!!.toInt())
+            check(fail, "select/${k.s("name")}", k["expect"], JsonArray(got.map { JsonPrimitive(it.id) }))
+        }
+        c.list("row").forEach { k ->
+            val got = MissingEpisodes.row(items(k.a("real")), missing(k.a("missing")))
+            check(fail, "row/${k.s("name")}", k["expect"], JsonArray(got.map { JsonPrimitive(when (it) { is EpisodeCell.Real -> it.item.id; is EpisodeCell.Missing -> it.episode.id }) }))
+        }
+        c.list("air").forEach { k ->
+            val a = MissingEpisodes.air(k.s("premiere"), k.l("nowMs")!!, ZoneOffset.ofTotalSeconds(k.l("offsetMin")!!.toInt() * 60))
+            check(fail, "air/${k.s("name")}", k["expect"], buildJsonObject { put("upcoming", a.upcoming); put("date", a.date?.toString()); put("today", a.today) })
+        }
+        c.list("tabs").forEach { k ->
+            fun season(n: Int) = MediaItem(SERVERS.getValue("jellyfin:j"), "s$n", MediaType.SEASON, "", seasonNumber = n, unwatchedCount = 3)
+            val real = SeasonTabs.tabs(k.a("tabs").map { season(it.jsonPrimitive.int) })
+            val gone = k.a("missing").map { season(it.jsonPrimitive.int).copy(id = "m${it.jsonPrimitive.int}") }
+            val got = MissingEpisodesLoader.Seasons(gone, gone.map { it.id }.toSet()).tabs(real, show = true)
+            check(fail, "tabs/${k.s("name")}", k["expect"], JsonArray(got.map { JsonPrimitive(it.label) }))
+            if (got.filter { it.unwatched }.map { it.id } != got.map { it.id }.filter { it.startsWith("s") }) fail("tabs/${k.s("name")}: a missing season counts as unwatched")
+        }
+    }
+
     @Test fun serverOffline() = topic("server-offline") { c, fail ->
         val off = { k: JsonObject -> k.strings("offline").map { ServerHealth.key(SERVERS.getValue(it)) }.toSet() }
         c.list("online").forEach { k ->
@@ -989,6 +1020,7 @@ class SharedSpecCasesTest {
             versions = listOfNotNull((o["version"] as? JsonObject)?.let { version(it) }),
             seasonNumber = o.l("season")?.toInt(),
             episodeNumber = o.l("episode")?.toInt(),
+            episodeNumberEnd = o.l("episodeEnd")?.toInt(),
             durationMs = o.l("durationMs"),
             plexGuid = o.s("plexGuid"),
             sortTitle = o.s("sortTitle"),
@@ -1027,7 +1059,7 @@ class SharedSpecCasesTest {
     }
 
     private companion object {
-        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "playback-speed", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve", "recent-servers")
+        val TOPICS = listOf("cleartext-hosts", "title-identity", "title-normalisation", "provider-ids", "resume", "tracks", "version-ranking", "seek-ramp", "home-rows", "identify", "progress-sync", "delete", "episode-shelf", "title-logo", "similar", "favorites", "server-marks", "season-tabs", "server-offline", "sleep-timer", "missing-episodes", "playback-speed", "tap-seek", "theme-music", "weather", "subtitle-search", "home-load-window", "server-auth", "title-meta", "cast-stream", "quick-connect-approve", "recent-servers")
         val SERVERS = mapOf(
             "plex:p" to Server(ServerKind.PLEX, "p", "Plex"),
             "plex:q" to Server(ServerKind.PLEX, "q", "Plex 2"),

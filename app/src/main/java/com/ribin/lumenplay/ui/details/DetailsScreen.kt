@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import com.ribin.lumenplay.LumenPlayApp
 import com.ribin.lumenplay.core.library.HomeRowsBuilder
 import com.ribin.lumenplay.core.library.MergedTitle
+import com.ribin.lumenplay.core.library.MissingEpisode
 import com.ribin.lumenplay.core.library.PersonRef
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
@@ -127,6 +128,9 @@ fun DetailsScreen(
     val menuReturn = remember { FocusRequester() }
     var notice by rememberNotice()
     val favs = LocalFavorites.current
+    // an episode no server has: OK shows what is known about it (nothing to play or mark)
+    var missingInfo by remember { mutableStateOf<MissingEpisode?>(null) }
+    val onMissing = remember { { e: MissingEpisode -> menuFromKey = e.key; missingInfo = e } }
     val onEpisodeLongPress = remember { { e: MediaItem -> menuFromKey = e.key; menuFor = e } }
     // "More like this": a card opens that title's Details; back here, focus returns to that card
     // (saved with the page, like its scroll position); hold OK → the grids' card menu
@@ -269,7 +273,7 @@ fun DetailsScreen(
                 }, more = if (moreEntries.isNotEmpty()) ({ moreOpen = true }) else null, moreFocus = moreFocus,
                 favorite = favs.state(title), onFavorite = { title?.let { t -> favs.toggle(t, favs.state(t) != true) { notice = it } } })
             if (ui.versions.size > 1) Versions(ui, vm, Modifier.padding(start = Grid.EdgeX, top = 20.dp))
-            if (ui.episodes.isNotEmpty() || ui.seasonTabs) Episodes(ui, play, onEpisodeLongPress, menuFromKey, menuReturn, vm::selectSeason, Modifier.padding(top = 18.dp))
+            if (ui.episodes.isNotEmpty() || ui.missing.isNotEmpty() || ui.seasonTabs) Episodes(ui, play, onEpisodeLongPress, menuFromKey, menuReturn, vm::selectSeason, onMissing, Modifier.padding(top = 18.dp))
             else if (ui.loading && item.type.hasEpisodes()) EpisodesSkeleton(Modifier.padding(top = 18.dp))
             val cast = item.people.take(16)
             if (cast.isNotEmpty()) Cast(item, cast, castReturnKey, castReturn, onCastOpen, Modifier.padding(top = 16.dp))
@@ -298,6 +302,8 @@ fun DetailsScreen(
             }
             CardMenu(remember(e) { MergedTitle(e) }, options, onDismiss = { menuFor = null })
         }
+
+        missingInfo?.let { e -> MissingEpisodeInfo(e, onDismiss = { missingInfo = null }) }
 
         // long press on a "More like this" card: the grids' card menu (movies play, shows open)
         similarMenu?.let { t ->
@@ -334,6 +340,7 @@ fun DetailsScreen(
         DeleteSheets(del)
     }
     BackHandler(enabled = menuFor != null) { menuFor = null }
+    BackHandler(enabled = missingInfo != null) { missingInfo = null }
     BackHandler(enabled = moreOpen) { moreOpen = false }
     BackHandler(enabled = similarMenu != null) { similarMenu = null }
     // the More menu / Fix Match sheets closed: focus goes back to the More button
@@ -352,7 +359,7 @@ fun DetailsScreen(
     }
     // the menu closed: focus goes back to the episode / similar card it was opened on
     var menuWasOpen by remember { mutableStateOf(false) }
-    val cardMenuOpen = menuFor != null || similarMenu != null
+    val cardMenuOpen = menuFor != null || similarMenu != null || missingInfo != null
     LaunchedEffect(cardMenuOpen) {
         if (cardMenuOpen) { menuWasOpen = true; return@LaunchedEffect }
         if (!menuWasOpen) return@LaunchedEffect

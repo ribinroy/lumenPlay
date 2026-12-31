@@ -49,6 +49,8 @@ web app does and its known gaps.
 - Separate rows for **Continue Watching** (movies in progress), **Up Next** (one card per show: the episode in
   progress, else the next one), Recently Added, Movies, Shows, per-library and genre rows,
   plus opt-in **Collections**, Plex **Watchlist** and Jellyfin **Favourites** — choose and order them in Settings.
+- **Missing and upcoming episodes** on a show's page (Jellyfin / Emby): greyed out among the real ones, "Not on your server"
+  or "Airs 14 Jan"; never played, counted or marked. Settings → Display → Show missing episodes.
 - A details block that follows focus, ambient colour from the focused poster, 1.1× focus zoom, skeleton loaders while content arrives.
 - **Screensaver** with slow Ken-Burns backdrops from your library.
 
