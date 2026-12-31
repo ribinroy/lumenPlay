@@ -1,4 +1,4 @@
-package com.ribin.lumenplay.core.live
+package com.ribin.lumenplay.core.livetv
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow

@@ -1,4 +1,4 @@
-package com.ribin.lumenplay.core.live
+package com.ribin.lumenplay.core.livetv
 
 import com.ribin.lumenplay.core.model.Artwork
 import com.ribin.lumenplay.core.model.JellyfinSession

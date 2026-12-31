@@ -20,7 +20,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import com.ribin.lumenplay.core.library.PersonDetails
-import com.ribin.lumenplay.core.live.LiveTvClient
+import com.ribin.lumenplay.core.livetv.LiveTvClient
 import com.ribin.lumenplay.core.library.PersonRef
 import com.ribin.lumenplay.core.model.ExternalIds
 import com.ribin.lumenplay.core.profiles.ProfileJson

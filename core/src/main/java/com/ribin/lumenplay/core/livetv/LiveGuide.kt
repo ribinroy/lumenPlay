@@ -1,4 +1,4 @@
-package com.ribin.lumenplay.core.live
+package com.ribin.lumenplay.core.livetv
 
 /** A stretch of one channel's row; [program] null = nothing known (a gap, or not loaded yet). */
 data class GuideCell(val startMs: Long, val endMs: Long, val program: LiveProgram?)
