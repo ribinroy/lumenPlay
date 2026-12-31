@@ -208,7 +208,7 @@ const FIELDS = "Overview,Genres,ProviderIds,MediaSources,OfficialRating,DateCrea
 /** A signed-in Jellyfin / Emby server. */
 export class JellyfinApi implements MediaServerApi {
   readonly kind: ServerKind;
-  constructor(readonly cfg: JellyfinLikeConfig, private id: Identity) { this.kind = cfg.kind; }
+  constructor(readonly cfg: JellyfinLikeConfig, readonly id: Identity) { this.kind = cfg.kind; }
 
   private headers(extra: Record<string, string> = {}): Record<string, string> {
     return { ...authHeaders(this.cfg.kind, this.id, this.cfg.token), ...extra };

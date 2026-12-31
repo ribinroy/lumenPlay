@@ -13,7 +13,7 @@ import { isKindSignedOut } from "../serverAuth";
 import type { Action } from "../platform";
 import type { ServerConfig } from "../store";
 import type { Focus } from "./focus";
-import { h, logoMark, serverGlyph } from "./dom";
+import { h, icon, logoMark, serverGlyph } from "./dom";
 
 /** LumenColors.DefaultAmbient. */
 export const DEFAULT_AMBIENT = "#2f6fb0";
@@ -133,14 +133,16 @@ export function headerStatus(users: ServerConfig[], tabs?: HeaderTabs): HeaderSt
 
 // ── top nav ────────────────────────────────────────────────────────────────────────────────
 
-export type NavTab = "home" | "movies" | "shows" | "favorites" | "search" | "settings" | "fullscreen";
+export type NavTab = "home" | "movies" | "shows" | "live" | "favorites" | "search" | "settings" | "fullscreen";
 /** "fullscreen": browser build only (the whole page fullscreen, src/pageFullscreen.ts). */
-const NAV: Array<[NavTab, string | null]> = [["home", "Home"], ["movies", "Movies"], ["shows", "Shows"], ["favorites", "Favorites"], ["search", null], ["settings", null],
+const NAV: Array<[NavTab, string | null]> = [["home", "Home"], ["movies", "Movies"], ["shows", "Shows"], ["live", "Live TV"], ["favorites", "Favorites"], ["search", null], ["settings", null],
   ...(BROWSER_BUILD ? [["fullscreen", null] as [NavTab, null]] : [])];
 const FS_ICON = !BROWSER_BUILD ? "" : '<g class="nfs-in" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></g>' +
   '<g class="nfs-out" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></g>';
 
 const SEARCH_ICON = '<circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/><line x1="15.4" y1="15.4" x2="20" y2="20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>';
+/** Live TV on phones' tab bar: a TV set (seven labels don't fit). */
+const TV_ICON = '<rect x="3" y="7" width="18" height="12.5" rx="2.6" fill="none" stroke="currentColor" stroke-width="2.1"/><path d="M8 3L12 7L16 3" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>';
 function gearIcon(): string {
   // the settings cog: an 8-toothed outline around a centre hole (the old circle with rays read
   // as a brightness / sun icon); the same shape as Android's drawGear (ui/components/Header.kt)
@@ -158,10 +160,10 @@ function gearIcon(): string {
 
 /**
  * Top nav (Home · Movies · Shows · Favorites · search · settings), centred at y = 22 dp. Focus row
- * "nav". Favorites shows while any signed-in, shown server has "Use favorites" on ([favorites];
+ * "nav". Live TV shows while a server offers it ([live]; [syncNavLive]). Favorites shows while any signed-in, shown server has "Use favorites" on ([favorites];
  * [syncNavFavorites] follows a change on every nav in the DOM).
  */
-export function topNav(active: NavTab, favorites = false): { el: HTMLElement; pills: Map<HTMLElement, NavTab> } {
+export function topNav(active: NavTab, favorites = false, live = false): { el: HTMLElement; pills: Map<HTMLElement, NavTab> } {
   const pills = new Map<HTMLElement, NavTab>();
   // a tab switch builds a new nav: its pills take their focus / active look without
   // animating, so the nav doesn't blink; normal transitions return after the first frames
@@ -171,9 +173,10 @@ export function topNav(active: NavTab, favorites = false): { el: HTMLElement; pi
   for (const [tab, label] of NAV) {
     const p = h("div", { class: `nav-pill${tab === active ? " active" : ""}`, "data-row": "nav", "data-tab": tab });
     if (label) p.appendChild(h("span", { text: label }));
-    else iconPill(p, tab);
+    if (BROWSER_BUILD && tab === "live") { p.appendChild(icon(TV_ICON, "nav-icon nav-tv")); p.setAttribute("aria-label", "Live TV"); }
+    if (!label) iconPill(p, tab);
     if (tab === active) p.appendChild(h("i", { class: "nav-dot" }));
-    if (tab === "favorites" && !favorites && tab !== active) offPill(p, true);
+    if ((tab === "favorites" && !favorites || tab === "live" && !live) && tab !== active) offPill(p, true);
     pills.set(p, tab);
     el.appendChild(p);
   }
@@ -246,8 +249,13 @@ function offPill(p: HTMLElement, off: boolean): void {
 }
 
 /** Favorites turned on / off: every nav's Favorites tab shows / hides. */
-export function syncNavFavorites(on: boolean): void {
-  const pills = document.querySelectorAll('.nav-pill[data-tab="favorites"]');
+export function syncNavFavorites(on: boolean): void { syncNav("favorites", on); }
+
+/** A server offers Live TV / no longer does: every nav's Live TV tab shows / hides. */
+export function syncNavLive(on: boolean): void { syncNav("live", on); }
+
+function syncNav(tab: NavTab, on: boolean): void {
+  const pills = document.querySelectorAll(`.nav-pill[data-tab="${tab}"]`);
   for (let i = 0; i < pills.length; i++) offPill(pills[i] as HTMLElement, !on && !pills[i].classList.contains("active"));
 }
 

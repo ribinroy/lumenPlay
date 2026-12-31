@@ -25,7 +25,12 @@ export interface EngineEvents {
 export interface Engine {
   readonly el: HTMLElement;
   readonly name: "html5" | "avplay";
-  load(url: string, startMs: number): void;
+  /** [live]: a TV channel ([liveEndMs] tells how far it can be played). */
+  load(url: string, startMs: number, live?: boolean): void;
+  /** Let go of the stream; the engine stays for the next [load] (Live TV between two channels). */
+  stop(): void;
+  /** A live stream's newest playable moment, on [positionMs]'s scale; 0 = not known yet. */
+  liveEndMs(): number;
   play(): void;
   pause(): void;
   seek(ms: number): void;
@@ -103,6 +108,7 @@ export function html5Engine(events: EngineEvents): Engine {
   v.preload = "auto";
   let started = false;
   let startAt = 0;
+  let stopped = false; // [stop]: what the emptied element still reports is nobody's error
   const sidecars: string[] = [];
   let hls: HlsSession | null = null; // browser build: hls.js for HLS the browser can't play itself
   v.addEventListener("loadedmetadata", () => {
@@ -115,19 +121,29 @@ export function html5Engine(events: EngineEvents): Engine {
   v.addEventListener("pause", () => ev.onPause());
   v.addEventListener("timeupdate", () => ev.onTime());
   v.addEventListener("ended", () => ev.onEnded());
-  v.addEventListener("error", () => ev.onError(!started));
+  v.addEventListener("error", () => { if (!stopped) ev.onError(!started); });
   return {
     el: v,
     name: "html5",
     switchesAudio: "audioTracks" in v,
-    load(url, startMs) {
-      startAt = startMs; started = false;
+    load(url, startMs, live) {
+      startAt = startMs; started = false; stopped = false;
       if (BROWSER_BUILD) {
         if (hls) hls.destroy();
-        hls = hlsSession(v, url, () => ev.onError(!started));
+        hls = hlsSession(v, url, () => ev.onError(!started), live);
         if (hls) return void v.play().catch(() => undefined);
       }
       v.src = url; v.load(); void v.play().catch(() => undefined);
+    },
+    stop() {
+      stopped = true;
+      if (BROWSER_BUILD && hls) { hls.destroy(); hls = null; }
+      v.pause(); v.removeAttribute("src"); v.load();
+    },
+    liveEndMs() {
+      const s = v.seekable;
+      const end = s && s.length ? s.end(s.length - 1) : NaN;
+      return isFinite(end) ? end * 1000 : isFinite(v.duration) ? v.duration * 1000 : 0;
     },
     play() { void v.play().catch(() => undefined); },
     pause() { v.pause(); },
@@ -216,6 +232,8 @@ export interface AvPlay {
   suspend?(): void;
   /** … and take it back at [resumeTime] ([prepare]: ready to play). */
   restore?(url: string, resumeTime?: number, prepare?: boolean): void;
+  /** "GET_LIVE_DURATION": "start|end", what a live stream lets one seek in (Tizen 2.4+). */
+  getStreamingProperty?(name: string): string;
 }
 
 export function avplayApi(win: unknown = window): AvPlay | null {
@@ -286,6 +304,21 @@ export function avplayEngine(av: AvPlay, events: EngineEvents, rect: () => [numb
       url = u;
       try { av.stop(); av.close(); } catch { /* fresh player */ }
       try { av.open(u); av.setListener(listener); start(startMs); } catch { ev.onError(true); }
+    },
+    stop() {
+      generation++; // (callbacks of the stream that goes are stale from here on)
+      started = false;
+      pos = 0;
+      url = "";
+      if (ticker) { clearInterval(ticker); ticker = undefined; }
+      try { av.stop(); av.close(); } catch { /* nothing open */ }
+    },
+    liveEndMs() {
+      try {
+        const end = Number((av.getStreamingProperty?.("GET_LIVE_DURATION") || "").split("|")[1]);
+        if (end > 0) return end;
+      } catch { /* not a live stream to this model */ }
+      try { return av.getDuration() || 0; } catch { return 0; }
     },
     play() { try { av.play(); isPaused = false; ev.onPlaying(); } catch { /* */ } },
     pause() { try { av.pause(); isPaused = true; ev.onPause(); } catch { /* */ } },

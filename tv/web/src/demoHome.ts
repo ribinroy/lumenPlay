@@ -13,6 +13,8 @@ import { demoFavorites, demoLibrary, demoWatched } from "./demo";
 import { demoTitles } from "./demoArt";
 import { demoGenres, demoLibraries } from "./demoBrowse";
 import type { HomeSource } from "./homeLoad";
+import { demoOnNow } from "./live/demo";
+import { channelItem } from "./live/guide";
 import { BUILT_IN, type RowSetting } from "./homeRows";
 import { sameTitle, WATCHLIST_SERVER, type WatchlistEntry } from "./library";
 import type { MediaItem } from "./model";
@@ -96,6 +98,7 @@ function source(kind: Kind): HomeSource {
       return def ? def[2].map(bySlug).filter((x): x is MediaItem => !!x) : [];
     }),
     favourites: () => wait(70, () => demoFavorites(kind)),
+    onNow: () => wait(60, () => (kind === "jellyfin" ? demoOnNow(Date.now()).map((c) => channelItem(c, Date.now())) : [])),
     watchlist: () => wait(110, () => (kind === "plex" ? WATCHLIST.map(watchlistEntry) : [])),
     matchWatchlist: (entries: WatchlistEntry[]) => wait(50, () => {
       const all = titles();

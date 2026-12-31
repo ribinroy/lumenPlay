@@ -1,0 +1,88 @@
+/* ════ Mobile mode — Live TV and its player (browser build only, see base.css; Android
+   ui/phone/PhoneLiveTv.kt, PhoneLivePlayer.kt). One native scroller for the list and the guide:
+   the ruler sticks to its top, the channels to its left. ════ */
+
+/* seven tabs: Live TV as a TV set, the words a little smaller */
+html.m .nav-pill .nav-tv { display: block; }
+.nav-tv { display: none; }
+html.m .nav-pill[data-tab="live"] span { display: none; }
+html.m-phone .topnav .nav-pill { font-size: 12.5px; letter-spacing: .1px; }
+html.m-phone .topnav .nav-pill[data-tab="live"], html.m-phone .topnav .nav-pill[data-tab="search"], html.m-phone .topnav .nav-pill[data-tab="settings"], html.m-phone .topnav .nav-pill[data-tab="fullscreen"] { flex: .7; }
+html.m-phone .topnav .nav-pill[data-tab="favorites"] { flex: 1.15; }
+
+html.m .lt-details { display: none; }
+html.m .lt-title { display: block; position: absolute; left: var(--m-gutter); top: calc(var(--m-top) + 4px); font-size: 28px; line-height: 44px; font-weight: 800; letter-spacing: -.4px; }
+html.m .lt-chips { right: var(--m-gutter); top: calc(var(--m-top) + 6px); }
+html.m .lt-chips > * + * { margin-left: 8px; }
+html.m .lt-chips .fchip { height: 40px; }
+html.m .lt-hint { left: var(--m-gutter); right: var(--m-gutter); top: calc(var(--m-top) + 66px); font-size: 15px; }
+html.m .lt-hint .sk { width: auto; height: 98px; border-radius: 12px; }
+html.m .lt-body { left: 0; right: 0; top: calc(var(--m-top) + 58px); bottom: var(--m-bottom); width: auto; height: auto; overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; scrollbar-width: none; }
+html.m .lt-body::-webkit-scrollbar { display: none; }
+html.m .lt-size { position: relative; height: auto; }
+html.m .live:not(.lt-guide) .lt-size { margin: 0 var(--m-gutter); width: auto; }
+html.m .lt-list, html.m .lg-heads, html.m .lg-ruler, html.m .lg-cells { transform: none !important; transition: none; will-change: auto; }
+
+html.m .lt-row { width: 100%; height: 98px; padding: 8px 12px; border-radius: 12px; background: var(--c-card); display: block; }
+html.m .lt-row::before, html.m .lg-cell::before { border-width: 2px; }
+html.m:not(.m-kbd) .lt-row::before, html.m:not(.m-kbd) .lg-cell::before { display: none; }
+html.m .lt-row:active { transform: scale(.98); }
+html.m .lt-row .ch-num { display: none; }
+html.m .lt-row .ch-logo { position: absolute; left: 12px; top: 31px; width: 56px; height: 36px; font-size: 15px; }
+html.m .ch-name { width: auto; margin-left: 68px; font-size: 12.5px; line-height: 17px; font-weight: 600; color: var(--muted); }
+html.m .ch-name i { margin-left: 6px; font-size: 12px; }
+html.m .ch-on { margin-left: 68px; }
+html.m .ch-t { font-size: 16px; line-height: 22px; }
+html.m .ch-until { margin-top: 2px; font-size: 12px; line-height: 16px; }
+html.m .ch-until span { margin-left: 9px; }
+html.m .ch-prog { width: 84px; height: 3px; }
+html.m .ch-next { margin: 3px 0 0 68px; display: flex; font-size: 12px; line-height: 16px; }
+html.m .ch-next b, html.m .ch-next span { margin: 0; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--muted2); }
+html.m .ch-next b { flex: none; margin-right: 7px; }
+
+/* the guide: sticky ruler and channels over the cells */
+html.m .lt-guide .lt-body { padding-left: 0; }
+html.m .lg-ruler-clip { position: -webkit-sticky; position: sticky; left: 0; top: 0; width: 100%; height: 24px; overflow: visible; z-index: 3; background: var(--bg); }
+html.m .lg-ruler { left: 76px; }
+html.m .lg-ruler span { padding-left: 2px; font-size: 12px; line-height: 20px; }
+html.m .lg-day { position: -webkit-sticky; position: sticky; left: 0; top: 0; width: 76px; height: 24px; margin-top: -24px; padding-left: 12px; font-size: 12px; line-height: 20px; z-index: 5; background: var(--bg); white-space: nowrap; overflow: hidden; }
+html.m .lg-heads-clip { position: -webkit-sticky; position: sticky; left: 0; top: auto; bottom: auto; width: 76px; height: calc(100% - 24px); overflow: visible; z-index: 2; background: var(--bg); }
+html.m .lg-head { width: 72px; height: 58px; flex-direction: column; justify-content: center; font-size: 11px; color: var(--muted); }
+html.m .lg-head .ch-logo { width: 48px; height: 28px; font-size: 15px; }
+html.m .lg-head b { order: 2; width: auto; margin-top: 2px; font-weight: 600; }
+html.m .lg-head > span { display: none; }
+html.m .lg-cells-clip { left: 76px; top: 24px; right: 0; bottom: 0; overflow: visible; z-index: 1; }
+html.m .lg-row, html.m .lg-cell { height: 58px; }
+html.m .lg-cell { border-radius: 10px; overflow: visible; }
+html.m .lg-cell:active { background: var(--c-card-focus); }
+html.m .lg-label { position: -webkit-sticky; position: sticky; left: 76px; width: auto; max-width: 100%; display: inline-flex; padding: 0 9px; vertical-align: top; }
+html.m .lg-label b { font-size: 13px; line-height: 18px; }
+html.m .lg-label span { font-size: 11px; line-height: 15px; }
+html.m .lg-now { width: 2px; transition: none; }
+/* a programme's sheet */
+html.m .sheet-body .lt-meta { font-size: 14px; }
+html.m .sheet-body .lt-text { width: auto; max-height: none; margin: 8px 0 18px; font-size: 15px; line-height: 21px; -webkit-line-clamp: 8; }
+html.m .sheet-body .lt-meta + .lumen-btn { margin-top: 18px; }
+html.m .sheet-body .lumen-btn[data-row="watch"] { height: 48px; padding: 0 22px; border-radius: 14px; font-size: 16px; justify-content: center; background: #fff; color: var(--on-light); box-shadow: none; transform: none; }
+
+html.m .pc-channel .pc-art { left: 18%; right: 18%; top: 12%; bottom: 37%; }
+
+/* ── the live player ── */
+html.m .lp-head { top: calc(var(--m-safe-t) + 8px); width: auto; }
+html.m .lp-logo .ch-logo { width: 56px; height: 36px; font-size: 16px; }
+html.m .lp-names { margin-left: 12px; }
+html.m .lp-head .osd-name { margin-top: 0; }
+html.m .player .lp-bar { left: calc(var(--m-gutter) + 0px); right: var(--m-gutter); top: auto; bottom: calc(var(--m-safe-b) + 84px); width: auto; height: 32px; touch-action: none; }
+html.m .lp-track { top: 13px; height: 5px; }
+html.m .lp-pos { top: 15.5px; }
+html.m .lp-edge { left: -5px; top: -5px; width: 10px; height: 10px; }
+html.m .lp-knob { left: -9px; top: -9px; width: 18px; height: 18px; }
+html.m .live-player .osd-times { height: 20px; bottom: calc(var(--m-safe-b) + 64px); }
+html.m .live-player .osd-times .lp-next { margin-left: 20px; }
+html.m .live-player .osd-chips { overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; left: 0; right: 0; padding: 0 var(--m-gutter); }
+html.m .live-player .osd-chips::-webkit-scrollbar { display: none; }
+html.m .live-player .osd-chips .pchip { flex: none; }
+html.m .lp-dot { width: 8px; height: 8px; }
+html.m .lp-overlay { width: 100%; height: 100%; pointer-events: none; }
+html.m .lp-overlay .pp-layer { pointer-events: auto; }
+html.m .player .lp-list { max-height: 60vh; overflow-y: auto; }

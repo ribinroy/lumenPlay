@@ -42,6 +42,7 @@ import { personScreen } from "./person";
 import { openPage, personPageKey } from "../pageChain";
 import { playItem } from "./playItem";
 import { openTab } from "./tabs";
+import { liveActive } from "../live/store";
 import { onLibraryChanged, onServersChanged, serversEpoch } from "../libraryEvents";
 import { hideDeleted } from "../mediaDelete";
 
@@ -131,7 +132,7 @@ export function searchScreen(app: App): Screen {
   const scale = cardScale(app);
   const sources = sourcesFor(app);
   const ambient = new Ambient(DEFAULT_AMBIENT);
-  const nav = topNav("search", favoritesActive(app));
+  const nav = topNav("search", favoritesActive(app), liveActive(app));
   const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
 
   // ── left panel: query line, keyboard, recents ─────────────────────────────────────────

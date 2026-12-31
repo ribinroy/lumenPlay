@@ -26,6 +26,7 @@ export function cardTitle(item: MediaItem): string { return item.type === "episo
 export function sub(item: MediaItem, long: boolean): string | null {
   if (!inLibrary(item)) return NOT_IN_LIBRARY;
   if (item.type === "collection") return collectionSize(item);
+  if (item.type === "channel") return item.seriesTitle ?? null;
   if (item.type === "episode") return [episodeCode(item), long && item.title ? item.title : null].filter(Boolean).join(" · ") || null;
   if (item.type === "movie") return ["Movie", long ? runtime(item.durationMs) : null].filter(Boolean).join(" · ");
   if (item.type === "show") return item.unwatched && item.unwatched > 0 ? `${item.unwatched} unwatched` : "Series";
@@ -45,6 +46,7 @@ export interface MetaPart { text: string; soft?: boolean }
 export function metaParts(item: MediaItem): MetaPart[] {
   const out: MetaPart[] = [];
   if (item.type === "collection") return [{ text: collectionSize(item) }];
+  if (item.type === "channel") return [{ text: item.seriesTitle ?? item.title }];
   if (item.type === "episode") {
     const code = episodeCode(item);
     if (code) out.push({ text: code });

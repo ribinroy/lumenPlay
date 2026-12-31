@@ -52,6 +52,8 @@ plays an episode with recap / intro / credits markers and a next episode:
 `title=northern-static:s1e2@3022` (from 50:22, the credits: Up Next),
 `?demo&rows=continue,collections,watchlist,favourites,lib:jellyfin:demo-jellyfin:jm,genre:Mystery` (a Home row
 set, the built-in rows not listed off; nothing is stored).
+Live TV: `?demo&screen=live` (channels), `?demo&screen=live&view=guide`, `?demo&screen=liveplayer&channel=2`
+(made-up channels and guide; nothing streams), `?demo&rows=on_now` (Home's "On now" row).
 Theme music (Settings → Display, on by default; demo titles have none, as on Android):
 `?demo&theme=<audio url>` turns it on and gives every demo title that theme (Home's focused card
 after 1 s, Details after 0.9 s; it waits for a first key / click, as browsers require).
@@ -175,6 +177,14 @@ generated artwork, so web and Android screenshots compare one to one.
   listing every server's copy (none ticked, non-deletable ones greyed with the reason), a confirm
   whose Delete must be held 2 s (remote OK, touch or mouse), per-server results. Deleted copies
   leave Home / grids / Search / Details at once. `?demo` fakes it (nothing is sent).
+- Live TV (`src/live/*`, `src/screens/live.ts`, `livePlayer.ts` — Android's core `livetv/`, the same
+  `spec/cases/live-guide.json` and `live-tuner.json`): only when a Jellyfin / Emby server gives this user Live TV
+  and has channels. The guide is read in windows of a few channels × hours, only the rows and cells near the
+  screen are in the DOM. A channel always plays as the server's HLS (opened by `PlaybackInfo` with
+  `AutoOpenLiveStream`); `LiveTuner` holds at most one stream and closes each exactly once — Back, Home, channel
+  change, error, sleep timer, background, page closed (`LiveStreams/Close` with keepalive). Session reports
+  always say "paused": then the server itself ends the stream about a minute after an app was killed. CH keys:
+  Samsung ChannelUp / ChannelDown / PreviousChannel, LG Page Up / Page Down.
 - Identify / Fix Match (src/api/match.ts, plexMatch.ts, jellyfinMatch.ts, src/matchPlan.ts,
   src/identify.ts, src/ui/identifySheet.ts — Android's MatchPlanner, the same
   `spec/cases/identify.json`): a sheet with the search field ("Title (Year)", or a pasted IMDb /
@@ -268,6 +278,9 @@ Mobile screenshots (real phone / tablet emulation via the DevTools protocol; hea
   open. Track switching works only where the TV's pipeline exposes tracks.
 - Tokens are in the app's web storage (no Keystore on TV web runtimes); the packaged app's
   origin is private to it.
+- Live TV: not yet run on a real TV, nor against Emby. A Jellyfin M3U source doesn't list its audio and
+  subtitle tracks, so nothing can be picked there. A channel opened in the very seconds the app is killed
+  can stay tuned on the server.
 - Image and stream URLs carry the token in the query (`<img>` / `<video>` can't send headers).
 - CORS: Jellyfin / Emby / Plex servers and plex.tv answer cross-origin requests from the
   packaged app (file:// origin); a reverse proxy in front of a server must pass CORS headers.

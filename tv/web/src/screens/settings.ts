@@ -12,7 +12,7 @@
  * the preferences the web app can honour (prefs.ts; the rows it omits: settingsParity.test.ts).
  */
 import { VERSION, type App, type Screen } from "../app";
-import { addRow, genreKey, moveRow, resolveRows, rowInfo, toggleRow, type RowContext, type RowSetting } from "../homeRows";
+import { addRow, genreKey, K, moveShownRow, resolveRows, rowInfo, toggleRow, type RowContext, type RowSetting } from "../homeRows";
 import { fetchGenres, fetchLibraries, homeRows, knownLibraries, sourcesFor, type HomeSource } from "../homeLoad";
 import { demoRows } from "../demo";
 import type { Row } from "../library";
@@ -52,8 +52,9 @@ import { settingsRoute } from "../routes";
 import { previewChime } from "../navSound";
 import { applyLook } from "../ui/look";
 import { isMobile } from "../mobile/kit";
+import { liveActive } from "../live/store";
 import { allowedKind, siteConfig } from "../siteConfig";
-import { settingsBack, settingsLayout, touchMove, type SettingsView } from "../mobile/settingsNav";
+import { settingsBack, settingsLayout, type SettingsView } from "../mobile/settingsNav";
 
 export type Section = "servers" | "home" | "playback" | "audio" | "subtitles" | "display" | "sound" | "advanced" | "about";
 export const SECTIONS: Array<[Section, string, string]> = [
@@ -619,6 +620,8 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
     return { kinds, libraries: knownLibraries(homeSources) ?? undefined };
   }
   const rowsNow = () => resolveRows(settings().homeRows, rowCtx());
+  /** "On now" is listed only while a server has Live TV (it keeps its place and state meanwhile). */
+  const offered = (key: string) => key !== K.ON_NOW || liveActive(app);
 
   /** Libraries (a row each) and genres (Add row) load once per visit, GETs only; the pane redraws when they land. */
   function loadHomeExtras(): void {
@@ -633,7 +636,7 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
 
   function homePane(pel: HTMLElement, viewport: HTMLElement, scroller: HTMLElement): void {
     const ctx = rowCtx();
-    const rows = resolveRows(settings().homeRows, ctx);
+    const rows = resolveRows(settings().homeRows, ctx).filter((r) => offered(r.key));
     const kinds = ctx.kinds;
     const libs = ctx.libraries ?? [];
     loadHomeExtras();
@@ -664,7 +667,7 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
     handlers.set(add, () => {
       const now = rowsNow();
       const c = rowCtx();
-      const off = now.filter((r) => !r.enabled).map((r) => { const d = rowInfo(r.key, c.kinds, c.libraries ?? [], settings().favoritesOff ?? []); return { id: r.key, label: d.title, sub: d.source }; });
+      const off = now.filter((r) => !r.enabled && offered(r.key)).map((r) => { const d = rowInfo(r.key, c.kinds, c.libraries ?? [], settings().favoritesOff ?? []); return { id: r.key, label: d.title, sub: d.source }; });
       const genreOpts = (genres ?? []).map((g) => ({ id: genreKey(g), label: g, sub: "Genre · movies and shows" })).filter((o) => !now.some((r) => r.key === o.id));
       const all = off.concat(genreOpts);
       if (!all.length) {
@@ -795,7 +798,7 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
     if (!moving) return false;
     if (a === "up" || a === "down") {
       const cur = rowsNow();
-      const next = moveRow(cur, moving, a === "up" ? -1 : 1);
+      const next = moveShownRow(cur, moving, a === "up" ? -1 : 1, offered);
       if (next !== cur) { save({ ...settings(), homeRows: next }); render(0, `hr:${moving}`, true); const f = focus.element; if (f) reveal(f, false); }
       return true;
     }
@@ -850,8 +853,9 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
         const row = mv ? mv.closest(".home-row") : null;
         if (mv && row) {
           const key = row.getAttribute("data-key");
-          const next = key && !moving ? touchMove(rowsNow(), key, mv.getAttribute("data-mv") === "up" ? -1 : 1) : null;
-          if (key && next) { save({ ...settings(), homeRows: next }); render(0, `hr:${key}`, true); }
+          const cur = rowsNow();
+          const next = key && !moving ? moveShownRow(cur, key, mv.getAttribute("data-mv") === "up" ? -1 : 1, offered) : null;
+          if (key && next && next !== cur) { save({ ...settings(), homeRows: next }); render(0, `hr:${key}`, true); }
           return true;
         }
       }

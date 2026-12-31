@@ -30,7 +30,7 @@ export class LiveTuner<W, S> {
     this.set(w === null ? { at: "idle" } : { at: "tuning", want: w });
     if (this.running) return;
     this.running = true;
-    void this.settle().then(() => { this.running = false; }, () => { this.running = false; });
+    void this.settle();
   }
 
   /** The open stream changed (another audio track: the same tuner, a new playlist). */
@@ -71,5 +71,6 @@ export class LiveTuner<W, S> {
       }
       done = mine;
     }
+    this.running = false; // (at once: a want right after must start a new round)
   }
 }

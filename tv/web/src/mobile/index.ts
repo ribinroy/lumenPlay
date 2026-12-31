@@ -30,6 +30,7 @@ import "../styles/mobile/collection.css";
 import "../styles/mobile/person.css";
 import "./keyboard"; import "../styles/mobile/onboarding.css"; import "../styles/mobile/settings.css"; // first run, Settings, phone keyboards
 import "../styles/mobile/player.css";
+import "../styles/mobile/live.css"; // Live TV and its player
 import "../styles/mobile/shelf.css"; // the player's episode shelf
 import "../styles/mobile/identify.css";
 import "../styles/mobile/delete.css";

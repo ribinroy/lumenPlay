@@ -190,6 +190,7 @@ function fake(kind: ServerKind, data: Partial<{ watching: Watching; recent: Medi
     collections: () => ans("collections", () => data.cols ?? []),
     collectionItems: () => ans("collectionItems", () => []),
     favourites: () => ans("favourites", () => data.favs ?? []),
+    onNow: () => ans("onNow", () => []),
     watchlist: () => ans("watchlist", () => []),
     matchWatchlist: () => ans("match", () => []),
   };

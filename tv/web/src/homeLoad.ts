@@ -20,6 +20,8 @@ import { plexTypeFilter, type PlexApi } from "./api/plex";
 import type { App } from "./app";
 import type { Library } from "./browse";
 import { demoSources } from "./demoHome";
+import { LiveTvApi } from "./live/api";
+import { channelItem } from "./live/guide";
 import { genreName, isGenreKey, isLibraryKey, K, libraryKey } from "./homeRows";
 import {
   collectionTitles, interleave, mergeByRelease, mergeCollections, mergeContinue, mergeInOrder, mergeRecent, mergeUpNext,
@@ -49,6 +51,8 @@ export interface HomeSource {
   favourites(): Promise<MediaItem[]>;
   /** plex.tv Watchlist (Plex only; a failure never counts against the server). */
   watchlist(): Promise<WatchlistEntry[]>;
+  /** The channels with what they show now, favourites first (none without Live TV). */
+  onNow(): Promise<MediaItem[]>;
   /** This server's titles matching the Watchlist entries. */
   matchWatchlist(entries: WatchlistEntry[]): Promise<MediaItem[]>;
 }
@@ -145,6 +149,11 @@ export async function loadHome(sources: HomeSource[], keys: string[], opts: Load
         const items = mergeInOrder(interleave(await Promise.all(sources.map((s) => s.favourites().catch(() => [])))));
         // the servers the favorites come from
         return row(key, "Favorites", rowSubtitle(kindsOf(items), (await naming).named), items);
+      }
+      case K.ON_NOW: {
+        // each server's channels stay together, in their own order
+        const lists = await Promise.all(sources.map((s) => s.onNow().catch(() => [])));
+        return row(key, "On now", "Live TV", ([] as MediaItem[]).concat(...lists).slice(0, ROW_LIMIT), true);
       }
       case K.WATCHLIST: {
         const entries: WatchlistEntry[] = [];
@@ -437,6 +446,7 @@ function plexSource(api: PlexApi): HomeSource {
     /** Plex has no server-side favorite: the Watchlist titles in this server's libraries. */
     favourites: () => api.favorites(),
     watchlist: () => api.watchlist(),
+    onNow: () => Promise.resolve([]), // Plex Live TV: not supported
     async matchWatchlist(entries) {
       const guids = entries.map((e) => e.guid).filter((g, i, a): g is string => !!g && a.indexOf(g) === i);
       return ([] as MediaItem[]).concat(...await Promise.all(chunks(guids, 20).map((c) => api.byGuids(c))));
@@ -472,6 +482,7 @@ function jellyfinSource(api: JellyfinApi): HomeSource {
       return direct.length ? direct : api.boxSetItems(c.id, true).catch(() => [] as MediaItem[]);
     },
     favourites: () => api.favourites(200),
+    onNow: () => new LiveTvApi(api.cfg, api.id).onNow().then((l) => l.map((c) => channelItem(c, Date.now()))),
     watchlist: () => Promise.resolve([]),
     async matchWatchlist(entries) {
       const ids = entries.map((e) => e.item.providerIds).filter((p) => !!(p.imdb || p.tmdb || p.tvdb));

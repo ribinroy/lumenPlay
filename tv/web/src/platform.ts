@@ -27,7 +27,9 @@ export type Action =
   | "left" | "right" | "up" | "down" | "ok" | "back"
   | "play" | "pause" | "playpause" | "stop" | "ff" | "rw" | "next"
   /** Computer keyboard in the browser player only (see [playerKeyAction]). */
-  | "mute" | "fullscreen";
+  | "mute" | "fullscreen"
+  /** CH + / CH − / last channel: only on Live TV's screens ([channelAction]). */
+  | "chup" | "chdown" | "chlast";
 
 /** Key codes: arrows / OK are standard; Back and media keys differ per TV. */
 export const KEY = {
@@ -36,6 +38,8 @@ export const KEY = {
   PLAY: 415, PAUSE: 19, PLAY_PAUSE: 10252, STOP: 413, FF: 417, RW: 412,
   /** Next track: Tizen MediaTrackNext, webOS / HbbTV VK_TRACK_NEXT, a keyboard's media key. */
   NEXT_TIZEN: 10233, NEXT_WEBOS: 425, NEXT_KEYBOARD: 176,
+  /** Tizen ChannelUp / ChannelDown / PreviousChannel; LG sends its CH keys as Page Up / Page Down. */
+  CH_UP: 427, CH_DOWN: 428, CH_LAST: 10190, PAGE_UP: 33, PAGE_DOWN: 34,
 } as const;
 
 /** The remote action for a key event (null = not ours). [typing] = a text field has focus. */
@@ -55,6 +59,16 @@ export function actionOf(keyCode: number, typing = false): Action | null {
     case KEY.FF: return "ff";
     case KEY.RW: return "rw";
     case KEY.NEXT_TIZEN: case KEY.NEXT_WEBOS: case KEY.NEXT_KEYBOARD: return "next";
+    default: return null;
+  }
+}
+
+/** The channel keys, for the screens that take them ([Screen.channelKeys]; Page Up / Down scroll elsewhere). */
+export function channelAction(keyCode: number): Action | null {
+  switch (keyCode) {
+    case KEY.CH_UP: case KEY.PAGE_UP: return "chup";
+    case KEY.CH_DOWN: case KEY.PAGE_DOWN: return "chdown";
+    case KEY.CH_LAST: return "chlast";
     default: return null;
   }
 }
@@ -96,7 +110,7 @@ export function setDesktopKeys(on: boolean): void { desktopKeys = on; }
 export function registerMediaKeys(): void {
   const input = w.tizen?.tvinputdevice;
   if (!input) return;
-  for (const k of ["MediaPlay", "MediaPause", "MediaPlayPause", "MediaStop", "MediaFastForward", "MediaRewind", "MediaTrackNext"]) {
+  for (const k of ["MediaPlay", "MediaPause", "MediaPlayPause", "MediaStop", "MediaFastForward", "MediaRewind", "MediaTrackNext", "ChannelUp", "ChannelDown", "PreviousChannel"]) {
     try { input.registerKey(k); } catch { /* not on this model */ }
   }
 }
