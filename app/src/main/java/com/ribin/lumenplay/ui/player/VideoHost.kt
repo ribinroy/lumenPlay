@@ -60,6 +60,11 @@ class VideoHostState {
     /** Screen-height fraction subtitles must clear at the bottom (the OSD's control panel), 0 = none. */
     var subtitleLift by mutableFloatStateOf(0f)
     /**
+     * The seek preview (picture, time, chapter) is up, in the strip the lifted subtitles use:
+     * they step aside while it shows (subtitles at the top stay).
+     */
+    var subtitlesHidden by mutableStateOf(false)
+    /**
      * Fill the screen, cropping the picture's edges (phone layout: pinch / the Zoom chip, for a
      * 16:9 or 2.39:1 picture on a ~20:9 phone). False = fit, the whole picture (the TV's only mode).
      */
@@ -78,6 +83,7 @@ fun VideoSurface(state: VideoHostState) {
             v.bind(state.player)
             v.style(state.subtitles)
             v.lift(state.subtitleLift)
+            v.hideSubtitles(state.subtitlesHidden && state.subtitles.position != SubtitlePosition.TOP)
             v.zoom(state.zoom)
         },
         onRelease = { it.bind(null) },
@@ -152,6 +158,15 @@ private class VideoHostView(context: Context) : FrameLayout(context), Player.Lis
             }
             start()
         }
+    }
+
+    private var subtitlesHidden = false
+
+    /** Fade the subtitles out / back in (120 ms, with the seek preview). */
+    fun hideSubtitles(hide: Boolean) {
+        if (hide == subtitlesHidden) return
+        subtitlesHidden = hide
+        for (v in listOf(textCues, subtitleView)) v.animate().alpha(if (hide) 0f else 1f).setDuration(120).start()
     }
 
     private fun basePadding() = if (position == SubtitlePosition.RAISED) 0.2f else SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION

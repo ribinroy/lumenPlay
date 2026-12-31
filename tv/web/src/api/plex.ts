@@ -3,10 +3,11 @@
  * writes: progress reports (/:/timeline) and watched / unwatched (/:/scrobble, /:/unscrobble) —
  * Android's PlexWrites / PlexReporter — plus Identify / Refresh metadata / Unmatch (api/plexMatch.ts).
  */
+import { plexAudioStreams } from "../audioTracks";
 import { ultraBlurList } from "../ambientHints";
 import { allPages, CHILDREN_PAGE, cleartextAllowed, HttpError, json, MAX_CHILDREN, qs, request } from "../http";
 import { SHELF_SEASON_PAGE, shelfNextSeasonNeed, shelfSeasonStart } from "../episodeShelf";
-import type { MediaItem, MediaType, Person, ServerSubtitle } from "../model";
+import type { MediaItem, MediaType, Person, ServerAudio, ServerSubtitle } from "../model";
 import type { PlexConfig } from "../store";
 import type { PlayMethod, ReportEvent, StreamOptions } from "./server";
 import { finished, plexState } from "../policies";
@@ -419,6 +420,7 @@ export class PlexApi implements MediaServerApi {
       protocol: "hls",
       directPlay: 0,
       directStream: opts.directStream === false ? 0 : 1, // Settings → Direct stream
+      audioStreamID: opts.audioStream,
       subtitleStreamID: opts.burnSubtitle,
       subtitles: opts.burnSubtitle !== undefined ? "burn" : undefined, // Subtitles → Burn in
       fastSeek: 1,
@@ -667,17 +669,17 @@ export function isPlexTextSubtitle(codec: string | null | undefined): boolean {
 }
 
 /** A Part's subtitle streams + the playing audio's language (detail answers list Stream; listings don't). */
-function plexStreams(part: Record<string, unknown> | undefined): { subtitles?: ServerSubtitle[]; audioLanguage?: string } {
+function plexStreams(part: Record<string, unknown> | undefined): { subtitles?: ServerSubtitle[]; audioLanguage?: string; audioStreams?: ServerAudio[] } {
   const streams = ((part?.Stream ?? []) as Record<string, unknown>[]);
   if (!streams.length) return {};
   const audio = streams.filter((s) => s.streamType === 2 && s.selected)[0] ?? streams.filter((s) => s.streamType === 2 && s.default)[0];
   const subs = streams.filter((s) => s.streamType === 3 && s.id != null).map((s) => ({
     id: String(s.id), codec: String(s.codec ?? "").toLowerCase(), language: (s.languageCode as string | undefined) || undefined,
-    isForced: !!s.forced, isDefault: !!s.default, isSelected: !!s.selected, isHearingImpaired: !!s.hearingImpaired, external: !!s.key,
+    isForced: !!s.forced || /forced/i.test(String(s.title ?? "")), isDefault: !!s.default, isSelected: !!s.selected, isHearingImpaired: !!s.hearingImpaired || /SDH/.test(String(s.title ?? "")) || /hearing/i.test(String(s.title ?? "")), external: !!s.key,
     title: (s.title as string | undefined) || undefined,
     path: typeof s.key === "string" && s.key.charAt(0) === "/" && s.key.charAt(1) !== "/" ? s.key : undefined,
   }));
-  return { subtitles: subs.length ? subs : undefined, audioLanguage: audio && audio.languageCode ? String(audio.languageCode) : undefined };
+  return { subtitles: subs.length ? subs : undefined, audioStreams: plexAudioStreams(streams), audioLanguage: audio && audio.languageCode ? String(audio.languageCode) : undefined };
 }
 
 /** A metadata answer's subtitle streams of the part [partKey] (else the first part). */
