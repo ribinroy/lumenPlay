@@ -55,7 +55,7 @@ import { playItem } from "./playItem";
 import { settingsScreen } from "./settings";
 import { openTab } from "./tabs";
 import { livePlayerScreen } from "./livePlayer";
-import { liveActive } from "../live/store";
+import { liveActive, liveTvBlocked } from "../live/store";
 import { primeMatchCaps } from "../identify";
 
 // Geometry (px = dp × 2), HomeScreen.kt / Rail.kt
@@ -640,7 +640,7 @@ export function homeScreen(app: App): Screen {
     const tracked = trackFailures(sourcesFor(app, true));
     const sources = tracked.sources;
     const offAtStart = app.demo ? [] : app.store.servers().map(configKey).filter(isServerOffline);
-    const keys = enabledKeys(s.homeRows, { kinds: sources.map((x) => x.kind) });
+    const keys = enabledKeys(s.homeRows, { kinds: sources.map((x) => x.kind), liveTv: !liveTvBlocked() });
     const tag = cacheTag(sources);
     // first load: the rows from the last visit (disk cache) show at once, then refresh in place
     if (!rows.length && !cacheTried && !app.demo) {

@@ -113,10 +113,12 @@ class LivePlayerViewModel(app: Application, saved: SavedStateHandle) : AndroidVi
                 combine(live.channels, live.failed) { c, failed -> if (failed && c == null) emptyList() else c }.first { it != null }
             }
             val c = list?.firstOrNull { it.key == wantedKey }
-            if (c == null) _ui.update { it.copy(phase = LivePhase.ERROR, buffering = false, error = "This channel isn't available any more.") }
+            if (c == null) _ui.update { it.copy(phase = LivePhase.ERROR, buffering = false, error = UNAVAILABLE) }
             else tune(c)
         }
         viewModelScope.launch { live.tuner.state.collect(::onTuner) }
+        // Kids took over (its screens replace this one): the picture and the sound end with the tuner
+        viewModelScope.launch { live.allowed.first { !it }; fail(UNAVAILABLE) }
         viewModelScope.launch { while (true) { delay(1000L); sleepTick() } }
     }
 
@@ -156,6 +158,7 @@ class LivePlayerViewModel(app: Application, saved: SavedStateHandle) : AndroidVi
 
     private fun tune(c: LiveChannel, notice: String? = null) {
         zapJob?.cancel()
+        if (!live.allowed.value) return fail(UNAVAILABLE)
         show(c)
         if (stopped) return
         stopPlaying()
@@ -374,6 +377,7 @@ class LivePlayerViewModel(app: Application, saved: SavedStateHandle) : AndroidVi
         const val SIGN_MS = 10_000L
         const val NO_PICTURE_MS = 45_000L
         const val RETRY_AGAIN_MS = 60_000L
+        const val UNAVAILABLE = "This channel isn't available any more."
         const val CHANNELS_WAIT_MS = 25_000L
         const val DEMO_KEPT_MS = 8 * 60_000L
     }

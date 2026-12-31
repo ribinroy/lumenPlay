@@ -689,7 +689,7 @@ export function parseItem(o: Record<string, unknown>, cfg: Pick<JellyfinLikeConf
   const id = o.Id as string | undefined;
   if (!id) return null;
   const t = String(o.Type ?? "");
-  const type: MediaType = t === "Movie" ? "movie" : t === "Episode" ? "episode" : t === "Series" ? "show" : t === "Season" ? "season" : t === "BoxSet" ? "collection" : "other";
+  const type: MediaType = t === "Movie" ? "movie" : t === "Episode" ? "episode" : t === "Series" ? "show" : t === "Season" ? "season" : t === "BoxSet" ? "collection" : t === "TvChannel" || t === "LiveTvChannel" || t === "Program" || t === "LiveTvProgram" ? "channel" : "other";
   if (type === "other" || type === "season") return null;
   const tags = (o.ImageTags ?? {}) as Record<string, string>;
   const backdrops = (o.BackdropImageTags ?? []) as string[];

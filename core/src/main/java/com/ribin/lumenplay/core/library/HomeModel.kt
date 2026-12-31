@@ -193,6 +193,9 @@ data class HomeRowsConfig(val rows: List<RowSetting> = DEFAULT) {
         return known.distinctBy { it.key } + added
     }
 
+    /** As stored, but [key] is off (Live TV's row in Kids: not even its skeleton shows). */
+    fun without(key: String) = HomeRowsConfig(rows.filter { it.key != key })
+
     /** Ordered keys of the rows to show. */
     fun enabledKeys(libraries: List<Library>): List<String> = resolve(libraries).filter { it.enabled }.map { it.key }
 

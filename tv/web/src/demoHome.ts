@@ -15,6 +15,7 @@ import { demoTitles } from "./demoArt";
 import { demoGenres, demoLibraries } from "./demoBrowse";
 import type { HomeSource } from "./homeLoad";
 import { demoOnNow } from "./live/demo";
+import { onNowChannels } from "./live/store";
 import { channelItem } from "./live/guide";
 import { BUILT_IN, type RowSetting } from "./homeRows";
 import { sameTitle, WATCHLIST_SERVER, type WatchlistEntry } from "./library";
@@ -104,7 +105,7 @@ function source(kind: Kind): HomeSource {
       return def ? def[2].map(bySlug).filter((x): x is MediaItem => !!x) : [];
     }),
     favourites: () => wait(70, () => demoFavorites(kind)),
-    onNow: () => wait(60, () => (kind === "jellyfin" ? demoOnNow(Date.now()).map((c) => channelItem(c, Date.now())) : [])),
+    onNow: () => onNowChannels(() => wait(60, () => (kind === "jellyfin" ? demoOnNow(Date.now()) : []))).then((l) => l.map((c) => channelItem(c, Date.now()))),
     watchlist: () => wait(110, () => {
       const g = kidsGate();
       const l = kind === "plex" ? WATCHLIST.map(watchlistEntry) : [];

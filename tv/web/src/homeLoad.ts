@@ -22,6 +22,7 @@ import type { Library } from "./browse";
 import { demoSources } from "./demoHome";
 import { LiveTvApi } from "./live/api";
 import { channelItem } from "./live/guide";
+import { onNowChannels } from "./live/store";
 import { genreName, isGenreKey, isLibraryKey, K, libraryKey } from "./homeRows";
 import {
   collectionTitles, interleave, mergeByRelease, mergeCollections, mergeContinue, mergeInOrder, mergeRecent, mergeUpNext,
@@ -482,7 +483,7 @@ function jellyfinSource(api: JellyfinApi): HomeSource {
       return direct.length ? direct : api.boxSetItems(c.id, true).catch(() => [] as MediaItem[]);
     },
     favourites: () => api.favourites(200),
-    onNow: () => new LiveTvApi(api.cfg, api.id).onNow().then((l) => l.map((c) => channelItem(c, Date.now()))),
+    onNow: () => onNowChannels(() => new LiveTvApi(api.cfg, api.id).onNow()).then((l) => l.map((c) => channelItem(c, Date.now()))),
     watchlist: () => Promise.resolve([]),
     async matchWatchlist(entries) {
       const ids = entries.map((e) => e.item.providerIds).filter((p) => !!(p.imdb || p.tmdb || p.tvdb));

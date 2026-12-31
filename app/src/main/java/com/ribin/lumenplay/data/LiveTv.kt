@@ -21,6 +21,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -41,12 +42,35 @@ import java.util.TimeZone
  *
  * Main thread only.
  */
-class LiveTv(private val graph: AppGraph) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+class LiveTv(
+    private val scope: CoroutineScope,
+    /** The signed-in, reachable Jellyfin / Emby servers. */
+    servers: Flow<List<JellyfinSession>>,
+    /**
+     * THE Live TV switch ([com.ribin.lumenplay.core.kids.KidsManager.liveTv]: off in Kids). Off =
+     * nothing is offered, listed or tuned, and what is on ends; the screens only reflect it.
+     */
+    val allowed: StateFlow<Boolean>,
+    private val client: suspend () -> LiveTvClient,
+    private val caps: suspend () -> LiveCaps,
+) {
+    constructor(graph: AppGraph) : this(
+        CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+        combine(graph.serverStore.servers, graph.serverHealth.unavailable) { s, off ->
+            s.sessions.filterIsInstance<JellyfinSession>().filter { it.server.key !in off }
+        },
+        graph.kids.liveTv,
+        { graph.jellyfinClient().live },
+        {
+            val caps = DeviceCapsProbe.get(graph.appContext)
+            val audio = caps.audioDecoders + caps.passthrough
+            LiveCaps(hevc = caps.decoder("hevc") != null, eac3 = "eac3" in audio, ac3 = "ac3" in audio)
+        },
+    )
 
     /** The servers that offer Live TV to their signed-in user. */
     private val sessions = MutableStateFlow<List<JellyfinSession>>(emptyList())
-    val active: StateFlow<Boolean> = sessions.map { it.isNotEmpty() }.stateIn(scope, SharingStarted.Eagerly, false)
+    val active: StateFlow<Boolean> = combine(sessions, allowed) { s, ok -> ok && s.isNotEmpty() }.stateIn(scope, SharingStarted.Eagerly, false)
 
     /** null = not loaded yet. */
     private val _channels = MutableStateFlow<List<LiveChannel>?>(null)
@@ -70,14 +94,16 @@ class LiveTv(private val graph: AppGraph) {
     var previous: String? = null
         private set
 
+    /** The player holding the tuner: one that closes late can't take it from the next. */
+    private var owner: Any? = null
+
     private var loadJob: Job? = null
     private var loadedAt = 0L
 
     init {
+        scope.launch { allowed.collect { if (!it) shut() } }
         scope.launch {
-            combine(graph.serverStore.servers, graph.serverHealth.unavailable) { s, off ->
-                s.sessions.filterIsInstance<JellyfinSession>().filter { it.server.key !in off }
-            }.distinctUntilChanged().collectLatest { list ->
+            combine(servers, allowed) { list, ok -> if (ok) list else emptyList() }.distinctUntilChanged().collectLatest { list ->
                 // a server that left takes its channels with it at once
                 sessions.value = sessions.value.filter { it in list }
                 _channels.value = _channels.value?.filter { c -> list.any { it.server == c.server } }?.takeIf { it.isNotEmpty() }
@@ -94,14 +120,25 @@ class LiveTv(private val graph: AppGraph) {
         }
     }
 
-    private suspend fun client(): LiveTvClient = graph.jellyfinClient().live
+    /** Live TV went away: what plays gives its tuner back, and nothing of it is remembered. */
+    private fun shut() {
+        owner = null
+        tuner.want(null)
+        loadJob?.cancel()
+        sessions.value = emptyList()
+        _channels.value = null
+        _failed.value = false
+        guide.setChannels(emptyList())
+        current = null
+        previous = null
+    }
 
     private suspend fun offers(s: JellyfinSession): Boolean? =
         if (DemoMode.active) DemoLive.on(s.server) else client().available(s).getOrNull()
 
     /** Read the channels (again, when they are older than a few minutes or [force]). */
     fun refresh(force: Boolean = false) {
-        if (loadJob?.isActive == true) return
+        if (!allowed.value || loadJob?.isActive == true) return
         if (!force && _channels.value != null && System.currentTimeMillis() - loadedAt < CHANNELS_FRESH_MS) return
         loadJob = scope.launch {
             _failed.value = false
@@ -151,10 +188,11 @@ class LiveTv(private val graph: AppGraph) {
         current = key
     }
 
-    /** The player holding the tuner: one that closes late can't take it from the next. */
-    private var owner: Any? = null
-
-    fun tune(by: Any, c: LiveChannel) { owner = by; tuner.want(c) }
+    fun tune(by: Any, c: LiveChannel) {
+        if (!allowed.value) return
+        owner = by
+        tuner.want(c)
+    }
 
     fun release(by: Any) {
         if (owner !== by) return
@@ -164,9 +202,9 @@ class LiveTv(private val graph: AppGraph) {
 
     private suspend fun openStream(c: LiveChannel): Result<LiveStream> = runSuspendCatching {
         val s = sessions.value.firstOrNull { it.server == c.server } ?: error("This server isn't set up any more.")
-        val caps = DeviceCapsProbe.get(graph.appContext)
-        val audio = caps.audioDecoders + caps.passthrough
-        client().open(s, c, LiveCaps(hevc = caps.decoder("hevc") != null, eac3 = "eac3" in audio, ac3 = "ac3" in audio)).getOrThrow()
+        val can = caps()
+        check(allowed.value)
+        client().open(s, c, can).getOrThrow()
     }
 
     private suspend fun closeStream(s: LiveStream) = client().release(s)

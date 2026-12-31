@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.core.kids
 
+import com.ribin.lumenplay.core.library.HomeRowKind
 import com.ribin.lumenplay.core.library.HomeSnapshot
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.WatchlistEntry
@@ -62,6 +63,8 @@ class KidsGate(val filter: KidsFilter) {
 
     /** The last-line check without any lookup: by the rating [item] carries (or its known show's), or a vouched trailer. */
     fun allows(item: MediaItem): Boolean = when {
+        // a channel shows whatever comes next: no Live TV in Kids ([KidsManager.liveTv])
+        item.type == MediaType.CHANNEL -> false
         item.key in trailers -> true
         // a collection has no say of its own: KidsLibrarySource looks inside; here a known rating still counts
         item.type == MediaType.COLLECTION -> collections[item.key] == true && (KidsRating.minAge(item.contentRating) ?: 0) <= filter.maxAge
@@ -78,6 +81,7 @@ class KidsGate(val filter: KidsFilter) {
     /** Home rows from somewhere other than a source: the saved Home, the local resume memory. [pending] rows stay (skeletons). */
     fun home(s: HomeSnapshot, pending: Set<String> = emptySet()): HomeSnapshot = s.copy(
         rows = s.rows.mapNotNull { r ->
+            if (r.kind == HomeRowKind.ON_NOW) return@mapNotNull null
             val items = r.items.mapNotNull(::title)
             if (items.isEmpty() && r.key !in pending) null else if (items == r.items) r else r.copy(items = items)
         },

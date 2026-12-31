@@ -16,7 +16,7 @@ import {
   BLOCK_MS, cellAt, cells, channelLabel, guideStart, moveFocus, nowNext, PAGE_MS, progress, STEP_MS, topRow, windows,
   type GuideCell, type GuideFocus, type LiveChannel, type LiveProgram,
 } from "../live/guide";
-import { liveActive, liveTv } from "../live/store";
+import { liveActive, liveTv, liveTvBlocked } from "../live/store";
 import { channelLogo, channelName, dayText, metaText, progressBar, rangeText } from "../live/text";
 import { isMobile } from "../mobile/kit";
 import { navChime } from "../navSound";
@@ -27,6 +27,7 @@ import { clear, h } from "../ui/dom";
 import { Focus } from "../ui/focus";
 import { sideSheet, type Sheet } from "../ui/sheet";
 import { stageH, stageW } from "../ui/stage";
+import { kidsBlockedScreen } from "./kids";
 import { livePlayerScreen } from "./livePlayer";
 import { openTab } from "./tabs";
 
@@ -48,6 +49,7 @@ interface RowEls { el: HTMLElement; head: HTMLElement | null; sig: string; cells
 
 /** [stayOnNav] (browser, opened from the top nav): the nav pill keeps focus. */
 export function liveScreen(app: App, stayOnNav = false, view: LiveView = "channels"): Screen {
+  if (liveTvBlocked()) return kidsBlockedScreen(app);
   const live = liveTv(app);
   const ambient = new Ambient(DEFAULT_AMBIENT);
   const nav = topNav("live", favoritesActive(app), liveActive(app));

@@ -3,6 +3,7 @@
  * the status cluster top-right (signed-in avatar chips · clock · Wi-Fi), the top nav, and
  * the ambient colour glow behind the pages. Sizes are the Android dp values ×2.
  */
+import { HEART_PATH } from "./favoriteUi";
 import { KIDS_COPY } from "../kids";
 import { kidsActive, kidsConfig } from "../kidsState";
 import { BROWSER_BUILD } from "../buildTarget";
@@ -145,6 +146,7 @@ const FS_ICON = !BROWSER_BUILD ? "" : '<g class="nfs-in" fill="none" stroke="cur
 const KIDS_ICON = '<g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="12" cy="12" r="9.2"/><path d="M7.8 14a4.6 4.6 0 0 0 8.4 0"/></g><circle cx="8.8" cy="9.8" r="1.35" fill="currentColor"/><circle cx="15.2" cy="9.8" r="1.35" fill="currentColor"/>';
 const SEARCH_ICON = '<circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/><line x1="15.4" y1="15.4" x2="20" y2="20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>';
 /** Live TV on phones' tab bar: a TV set (seven labels don't fit). */
+const heartIcon = () => `<path d="${HEART_PATH}" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/>`;
 const TV_ICON = '<rect x="3" y="7" width="18" height="12.5" rx="2.6" fill="none" stroke="currentColor" stroke-width="2.1"/><path d="M8 3L12 7L16 3" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>';
 function gearIcon(): string {
   // the settings cog: an 8-toothed outline around a centre hole (the old circle with rays read
@@ -177,6 +179,8 @@ export function topNav(active: NavTab, favorites = false, live = false): { el: H
     const p = h("div", { class: `nav-pill${tab === active ? " active" : ""}`, "data-row": "nav", "data-tab": tab });
     if (label) p.appendChild(h("span", { text: label }));
     if (BROWSER_BUILD && tab === "live") { p.appendChild(icon(TV_ICON, "nav-icon nav-tv")); p.setAttribute("aria-label", "Live TV"); }
+    // (a phone with eight tabs shows the heart instead of the word: styles/mobile/live.css)
+    if (BROWSER_BUILD && tab === "favorites") { p.appendChild(icon(heartIcon(), "nav-icon nav-heart")); p.setAttribute("aria-label", "Favorites"); }
     if (!label) iconPill(p, tab);
     if (tab === active) p.appendChild(h("i", { class: "nav-dot" }));
     if ((tab === "favorites" && !favorites || tab === "live" && !live) && tab !== active) offPill(p, true);

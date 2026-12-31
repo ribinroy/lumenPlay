@@ -6,6 +6,7 @@
 import type { App } from "../app";
 import { JellyfinApi } from "../api/jellyfin";
 import { onServersChanged } from "../libraryEvents";
+import { kidsActive } from "../kidsState";
 import { serverKey } from "../model";
 import { LiveTvApi, type LiveStream } from "./api";
 import { demoChannels, demoPrograms } from "./demo";
@@ -25,6 +26,18 @@ const MAX_AHEAD_MS = 7 * DAY_MS;
 export type LiveEvent = "active" | "channels" | "guide" | "tuner";
 
 const serverOf = (c: LiveChannel): string => serverKey(c.kind, c.serverId);
+
+/**
+ * THE Live TV switch: none while Kids is watching — a channel changes programme while it plays, and
+ * guides often have no ratings. [LiveTv] offers, lists and tunes nothing then, and ends what is on;
+ * the tab, the screens, the routes and the Home row only reflect it.
+ */
+export function liveTvBlocked(): boolean { return kidsActive(); }
+
+/** Home's "On now" of one server (homeLoad.ts, the demo's): nothing while Live TV is [liveTvBlocked]. */
+export function onNowChannels(read: () => Promise<LiveChannel[]>): Promise<LiveChannel[]> {
+  return liveTvBlocked() ? Promise.resolve([]) : read().then((l) => (liveTvBlocked() ? [] : l));
+}
 
 export class LiveTv {
   /** null = not loaded yet. */
@@ -58,7 +71,10 @@ export class LiveTv {
     this.tuner = new LiveTuner<LiveChannel, LiveStream>((c) => this.openStream(c), (s) => this.api(s.channel)!.release(s), () => this.tell("tuner"));
   }
 
-  get active(): boolean { return this.demo || this.sessions.length > 0; }
+  /** What was last told of [active]. */
+  private told = false;
+
+  get active(): boolean { return !liveTvBlocked() && (this.demo || this.sessions.length > 0); }
 
   listen(fn: (e: LiveEvent) => void): () => void {
     this.listeners.push(fn);
@@ -72,9 +88,10 @@ export class LiveTv {
 
   /** Ask the servers (again: they, or a sign-in, changed). A server that didn't answer is asked again later. */
   check(): void {
-    if (this.demo) return;
     const mine = ++this.generation;
     if (this.retry) clearTimeout(this.retry);
+    if (liveTvBlocked()) { this.shut(); return; }
+    if (this.demo) { this.tellActive(false); return; }
     const list = this.app.apis().filter((a): a is JellyfinApi => a instanceof JellyfinApi).map((a) => new LiveTvApi(a.cfg, this.app.identity));
     const keyOf = (a: LiveTvApi) => serverKey(a.cfg.kind, a.cfg.serverId);
     const same = (a: LiveTvApi, b: LiveTvApi) => keyOf(a) === keyOf(b) && a.cfg.userId === b.cfg.userId;
@@ -99,14 +116,34 @@ export class LiveTv {
   private setSessions(next: LiveTvApi[]): void {
     const was = this.sessions;
     this.sessions = next;
-    if (was.length !== next.length || next.some((a, i) => a !== was[i])) this.tell("active");
+    this.tellActive(was.length !== next.length || next.some((a, i) => a !== was[i]));
+  }
+
+  private tellActive(changed: boolean): void {
+    const on = this.active;
+    if (!changed && on === this.told) return;
+    this.told = on;
+    this.tell("active");
+  }
+
+  /** Kids is watching now: what plays gives its tuner back, and nothing of it is remembered. */
+  private shut(): void {
+    this.owner = null;
+    this.tuner.want(null);
+    this.sessions = [];
+    this.channels = null;
+    this.failed = false;
+    this.loadedAt = 0;
+    this.current = this.previous = null;
+    this.guide.setChannels([]);
+    this.tellActive(true);
   }
 
   // ── channels and guide ──
 
   /** Read the channels (again, when they are older than a few minutes or [force]). */
   refresh(force = false): void {
-    if (this.loading) return;
+    if (this.loading || liveTvBlocked()) return;
     const now = Date.now();
     if (!force && this.channels && now - this.loadedAt < CHANNELS_FRESH_MS) return;
     if (this.demo) {
@@ -123,6 +160,7 @@ export class LiveTv {
     const ends = Promise.all(from.map((a) => a.guideEnd()));
     void Promise.all([lists, ends]).then(([ls, es]) => {
       this.loading = false;
+      if (liveTvBlocked()) return;
       const known = es.filter((x): x is number => x !== null);
       const end = known.length ? Math.max(...known) : now + DEFAULT_AHEAD_MS;
       this.guideEndMs = Math.max(now + MIN_AHEAD_MS, Math.min(now + MAX_AHEAD_MS, end));
@@ -178,7 +216,11 @@ export class LiveTv {
     this.current = key;
   }
 
-  tune(by: unknown, c: LiveChannel): void { this.owner = by; this.tuner.want(c); }
+  tune(by: unknown, c: LiveChannel): void {
+    if (liveTvBlocked()) return;
+    this.owner = by;
+    this.tuner.want(c);
+  }
 
   release(by: unknown): void {
     if (this.owner !== by) return;
@@ -187,7 +229,7 @@ export class LiveTv {
   }
 
   private openStream(c: LiveChannel): Promise<LiveStream> {
-    const api = this.api(c);
+    const api = liveTvBlocked() ? undefined : this.api(c);
     return api ? api.open(c) : Promise.reject(new Error("This server isn't set up any more."));
   }
 

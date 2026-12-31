@@ -10,6 +10,7 @@ import { togglePageFullscreen } from "../pageFullscreen";
 import type { NavTab } from "../ui/chrome";
 import { highlightHidden, revealHighlight } from "../ui/focus";
 import { browseScreen } from "./browse";
+import { liveTvBlocked } from "../live/store";
 import { liveScreen } from "./live";
 import { searchScreen } from "./search";
 import { settingsScreen } from "./settings";
@@ -25,6 +26,7 @@ export function openTab(app: App, tab: NavTab): void {
   // highlight the user could see (keyboard, mouse) stays visible there. TV: unchanged.
   const keep = BROWSER_OR_TEST && tab !== "search" && !highlightHidden();
   // Movies / Shows / Favorites share the browse grid
+  if (tab === "live" && liveTvBlocked()) { openTab(app, "home"); return; } // a stale tab, #/live
   const s = tab === "search" ? searchScreen(app) : tab === "live" ? liveScreen(app, BROWSER_OR_TEST) : browseScreen(app, tab, BROWSER_OR_TEST);
   tabScreens.add(s);
   const top = app.top;

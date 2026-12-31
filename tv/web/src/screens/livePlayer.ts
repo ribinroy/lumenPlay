@@ -19,7 +19,8 @@ import { avplayApi, avplayEngine, html5Engine, type Engine, type EngineEvents } 
 import { serverTrackLabel } from "../serverSubtitles";
 import { LiveTvError, type LiveStream } from "../live/api";
 import { airedAt, barTarget, channelLabel, clampSeek, EDGE_MS, isLive, liveBar, nowNext, seekLive, zap, type LiveChannel, type NowNext } from "../live/guide";
-import { liveTv } from "../live/store";
+import { liveTv, liveTvBlocked } from "../live/store";
+import { kidsBlockedScreen } from "./kids";
 import { channelLogo, rangeText } from "../live/text";
 import { isMobile } from "../mobile/kit";
 import { playerTouch, type PlayerTouch } from "../mobile/player";
@@ -58,6 +59,7 @@ interface Panel { el: HTMLElement; rows: HTMLElement[]; picks: Array<() => void>
 
 /** The server's stream for [key] ([LiveChannel.key]). */
 export function livePlayerScreen(app: App, key: string, makeEngine?: (ev: EngineEvents) => Engine): Screen {
+  if (liveTvBlocked()) return kidsBlockedScreen(app);
   const live = liveTv(app);
   const prefs = app.store.settings();
   const backMs = getNum(prefs, P.SEEK_BACK) * 1000, fwdMs = getNum(prefs, P.SEEK_FORWARD) * 1000;
@@ -242,6 +244,7 @@ export function livePlayerScreen(app: App, key: string, makeEngine?: (ev: Engine
 
   function tune(c: LiveChannel, say?: string): void {
     if (zapTimer) clearTimeout(zapTimer);
+    if (liveTvBlocked()) { noChannel(); return; }
     show(c);
     if (gone || destroyed || leaving) return;
     stopPlaying();
@@ -536,6 +539,7 @@ export function livePlayerScreen(app: App, key: string, makeEngine?: (ev: Engine
   const unlisten = live.listen((e) => {
     if (destroyed) return;
     if (e === "tuner") onTuner();
+    else if (liveTvBlocked()) noChannel(); // Kids took over (its Home replaces this page): picture and sound end with the tuner
     else if (e === "active") live.refresh();
     else if (e === "channels") { if (channel) { row = (live.channels || []).map((x) => x.key).indexOf(channel.key); live.needAround(row, Date.now()); } else onChannels(); }
     else if (e === "guide" && osdShown()) paint();

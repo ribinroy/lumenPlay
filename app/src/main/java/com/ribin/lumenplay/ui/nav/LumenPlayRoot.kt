@@ -183,7 +183,7 @@ private fun AppNav(
     val favoritesActive by favorites.active.collectAsState()
     val favoritesUi = rememberFavoritesUi(favorites)
     // the Live TV item while a server offers it
-    val liveActive by (LocalContext.current.applicationContext as LumenPlayApp).graph.liveTv.active.collectAsState()
+    val liveActive by graph.liveTv.active.collectAsState()
     var covered by remember { mutableStateOf(false) }
 
     CompositionLocalProvider(LocalNavTabs provides navTabs(favoritesActive, liveActive), LocalFavorites provides favoritesUi, LocalHeaderTabs provides openFromHeader) {
@@ -235,14 +235,14 @@ private fun AppNav(
                 enterTransition = { fadeIn(tween(Motion.T_DIM)) },
                 exitTransition = { fadeOut(tween(150)) },
                 popEnterTransition = { fadeIn(tween(184)) },
-            ) { LiveTvScreen(viewModel(), onWatch = actions.watchLive, onOpenTab = openTab) }
+            ) { LiveTvOnly(graph, nav) { LiveTvScreen(viewModel(), onWatch = actions.watchLive, onOpenTab = openTab) } }
             composable(
                 Routes.LIVE_PLAYER,
                 arguments = NavArgs.details,
                 enterTransition = { fadeIn(tween(Motion.T_DIM, easing = Motion.EaseIn)) },
             ) {
                 CompositionLocalProvider(LocalNavSound provides SilentNavSound) {
-                    LivePlayerScreen(viewModel(), onExit = actions.exitPlayer, onHome = actions.playerHome)
+                    LiveTvOnly(graph, nav) { LivePlayerScreen(viewModel(), onExit = actions.exitPlayer, onHome = actions.playerHome) }
                 }
             }
             composable(

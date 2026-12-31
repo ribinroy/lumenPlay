@@ -178,7 +178,9 @@ generated artwork, so web and Android screenshots compare one to one.
   wrapped in one place (`App.apiOf` → `src/kidsGate.ts`), an API method without a rule answers with
   a failure, and Details, collections, the player and casting check once more. The PIN is kept as a
   salted PBKDF2 hash; over plain http (no Web Crypto) it is computed in JS with fewer rounds.
-  Clearing the browser's or TV app's storage removes Kids (and the sign-ins).
+  Clearing the browser's or TV app's storage removes Kids (and the sign-ins). Live TV doesn't exist in Kids
+  (`liveTvBlocked` in `src/live/store.ts`): no tab, page, row or URL, and a channel that is on stops and gives
+  its tuner back.
 - Screensaver after the chosen idle time on Home: backdrops from the shown servers' Home rows,
   cross-fading every 12 s (no Ken Burns drift on TVs), title + year · genre, clock, weather from
   the network's location (ipapi.co + Open-Meteo, keyless, as on Android). Any key (swallowed),

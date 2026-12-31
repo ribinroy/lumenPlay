@@ -76,7 +76,8 @@ export function migrateHomeRows(s: Settings): Settings {
 }
 
 /** What the rows can be built from: the shown servers' kinds and libraries (unknown yet = keep stored rows). */
-export interface RowContext { kinds?: ServerKind[]; libraries?: Library[] }
+/** [liveTv] false: there is no Live TV (Kids), so its row isn't built, nor its skeleton. */
+export interface RowContext { kinds?: ServerKind[]; libraries?: Library[]; liveTv?: boolean }
 
 export const DEFAULT_ROWS: RowSetting[] = BUILT_IN.map((key) => ({ key, enabled: true }));
 
@@ -111,7 +112,7 @@ export function resolveRows(saved: RowSetting[] | undefined, ctx: RowContext = {
 
 /** Ordered keys of the rows Home shows. */
 export function enabledKeys(saved: RowSetting[] | undefined, ctx: RowContext = {}): string[] {
-  return resolveRows(saved, ctx).filter((r) => r.enabled).map((r) => r.key);
+  return resolveRows(saved, ctx).filter((r) => r.enabled && !(r.key === K.ON_NOW && ctx.liveTv === false)).map((r) => r.key);
 }
 
 export function toggleRow(rows: RowSetting[], key: string): RowSetting[] {

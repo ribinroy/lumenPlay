@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.delay
+import com.ribin.lumenplay.core.library.HomeRowKeys
 import com.ribin.lumenplay.core.library.HomeRowKind
 import com.ribin.lumenplay.core.resume.HomeView
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -117,7 +118,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 val old = servers
                 val serversChanged = old?.let { tag(it) } != tag(s)
                 servers = s
-                config = c
+                config = if (graph.kids.liveTv.value) c else c.without(HomeRowKeys.ON_NOW)
                 shown.value = s.sessions.map { it.server }
                 _state.update { it.copy(users = users(s), writable = writable(s)) }
                 if (first || serversChanged) {

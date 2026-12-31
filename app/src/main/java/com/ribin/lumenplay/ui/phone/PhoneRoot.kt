@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.ui.nav.LiveTvOnly
 import com.ribin.lumenplay.ui.nav.LockKidsSettings
 import androidx.activity.compose.LocalActivity
 import com.ribin.lumenplay.ui.components.metaParts
@@ -182,10 +183,10 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
             ) { PhoneBrowse(viewModel(), onOpen = openDetails, onPlay = play) }
         }
         composable(Routes.LIVE, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
-            PhoneLiveTv(viewModel(), onWatch = actions.watchLive)
+            LiveTvOnly(graph, nav) { PhoneLiveTv(viewModel(), onWatch = actions.watchLive) }
         }
         composable(Routes.LIVE_PLAYER, arguments = NavArgs.details, enterTransition = { fadeIn(tween(Motion.T_DIM, easing = Motion.EaseIn)) }) {
-            PhoneLivePlayer(viewModel(), onExit = actions.exitPlayer, onHome = actions.playerHome)
+            LiveTvOnly(graph, nav) { PhoneLivePlayer(viewModel(), onExit = actions.exitPlayer, onHome = actions.playerHome) }
         }
         composable(Routes.SEARCH, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
             PhoneSearch(viewModel(), onOpen = openDetails, onPlay = play, onOpenPerson = { nav.openPersonPage(it) })

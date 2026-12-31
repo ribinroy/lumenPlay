@@ -68,6 +68,8 @@ export class KidsGate {
 
   /** The last-line check, without any lookup. */
   allows(i: MediaItem): boolean {
+    // a channel shows whatever comes next: no Live TV in Kids (live/store.ts liveTvBlocked)
+    if (i.type === "channel") return false;
     if (this.trailers.has(i.key)) return true;
     // a collection has no say of its own: [guardApi] looks inside; a known rating still counts
     if (i.type === "collection") return this.collections.get(i.key) === true && (minAge(i.rating) ?? 0) <= this.filter.maxAge;

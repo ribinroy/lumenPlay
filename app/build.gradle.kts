@@ -243,5 +243,6 @@ dependencies {
     implementation(project(":player"))
 
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
 }

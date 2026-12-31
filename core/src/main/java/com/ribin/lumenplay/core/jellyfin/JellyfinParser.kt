@@ -124,6 +124,7 @@ object JellyfinParser {
             "Season" -> MediaType.SEASON
             "Episode" -> MediaType.EPISODE
             "BoxSet" -> MediaType.COLLECTION
+            "TvChannel", "LiveTvChannel", "Program", "LiveTvProgram" -> MediaType.CHANNEL
             else -> MediaType.OTHER
         }
         val isEpisode = type == MediaType.EPISODE

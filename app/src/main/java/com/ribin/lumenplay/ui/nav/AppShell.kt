@@ -229,6 +229,22 @@ fun AppNavEffects(nav: NavHostController, configured: Boolean, serverKeys: Set<S
     ConsumeDeepLinks(nav, serverKeys)
 }
 
+/**
+ * A Live TV page only exists while there is Live TV ([com.ribin.lumenplay.data.LiveTv.allowed]):
+ * in Kids whatever led here — a restored back stack, a stale card — ends on Home, and [content]
+ * (its ViewModel, the tuner) is never made.
+ */
+@Composable
+fun LiveTvOnly(graph: AppGraph, nav: NavHostController, content: @Composable () -> Unit) {
+    val kids by graph.kids.state.collectAsState()
+    val allowed by graph.liveTv.allowed.collectAsState()
+    if (allowed) content()
+    else LaunchedEffect(kids != null) {
+        // (not read from disk yet: nothing shows, and nobody is sent away)
+        if (kids != null && !nav.popBackStack(Routes.HOME, inclusive = false)) nav.navigate(Routes.HOME) { popUpTo(0) { inclusive = true } }
+    }
+}
+
 /** The Kids PIN given for Settings counts until Settings is left ([inSettings]). */
 @Composable
 fun LockKidsSettings(graph: AppGraph, inSettings: Boolean) {
