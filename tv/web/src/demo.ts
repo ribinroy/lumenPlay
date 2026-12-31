@@ -6,6 +6,7 @@
  * Android's demo is the reference: its key facts are exported to spec/demo.json
  * (app DemoSpecExportTest) and test/demoParity.test.ts holds this copy to them.
  */
+import type { MissingEpisode, MissingSource } from "./missingEpisodes";
 import { dedupe, type Row } from "./library";
 import { asWatched, chipsOf, type MediaInfo, type MediaItem, type Person, type ServerKind } from "./model";
 import { demoArt, demoTitles } from "./demoArt";
@@ -317,6 +318,38 @@ export function demoShowEpisodes(item: MediaItem): MediaItem[] {
     if (e.season < cw.season || (e.season === cw.season && e.episode < cw.episode)) return demoWatched({ ...e, played: true });
     return demoWatched(e.key === cw.key ? { ...e, positionMs: cw.positionMs } : e);
   });
+}
+
+/**
+ * What the demo's Jellyfin knows about but doesn't have (Android DemoCatalog.missingEpisodes, the
+ * same two): after "Fable & Fern"'s ten episodes one that aired five days ago and one that
+ * airs in nine — always relative to today.
+ */
+export function demoMissing(seasonId: string): MissingEpisode[] {
+  const show = demoLibrary("jellyfin").shows.filter((s) => s.poster === "demo:poster/fable-and-fern" && seasonId === `${s.id}-s1`)[0];
+  if (!show) return [];
+  const day = (n: number): string => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+  const ep = (n: number, title: string, overview: string, premiere: string): MissingEpisode => ({
+    key: `missing:${show.key}-s1-e${n}`, kind: "jellyfin", serverId: show.serverId, id: `${seasonId}-e${n}`, title, seriesTitle: show.title,
+    season: 1, episode: n, overview, premiere, art: `demo:still/fable-and-fern-1-${n}`,
+  });
+  return [
+    ep(11, "The Borrowed Ending", "A customer returns a novel with its last chapter rewritten — in both booksellers' handwriting.", day(-5)),
+    ep(12, "Last Page First", "With the lease up for renewal, the shop opens for one night only, and the shelves run backwards.", day(9)),
+  ];
+}
+
+/** The demo's two servers as MissingLoader asks them (only the Jellyfin one knows about missing episodes). */
+export function demoMissingSources(): MissingSource[] {
+  const all = (show: MediaItem): MediaItem[] => demoShowEpisodes({ ...show, seriesId: show.id });
+  return [
+    { kind: "plex", episodes: (show) => Promise.resolve(all(show)) },
+    {
+      kind: "jellyfin", episodes: (show) => Promise.resolve(all(show)),
+      knownSeasons: (id) => { const n: number[] = []; for (let s = 1; EPISODES[`jellyfin:demo-jellyfin:${id}|${s}`]; s++) n.push(s); return Promise.resolve(n.map((s) => ({ id: `${id}-s${s}`, number: s, virtual: false }))); },
+      missingEpisodes: (id) => Promise.resolve(demoMissing(id)),
+    },
+  ];
 }
 
 /** The episode after [item] in demo mode: the next in its season, else the next season's first. */

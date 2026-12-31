@@ -11,7 +11,9 @@ import { serverMarks } from "../serverMarks";
 import type { App, Screen } from "../app";
 import { BROWSER_BUILD, BROWSER_OR_TEST } from "../buildTarget";
 import { itemTabName, titleRoute } from "../routes";
-import { artUrl, demoEpisodes, demoRemoteTrailers, demoSimilar } from "../demo";
+import { artUrl, demoEpisodes, demoMissingSources, demoRemoteTrailers, demoSimilar } from "../demo";
+import { episodeCells, missingCode, missingStatus, missingTitle, MissingLoader, NO_EPISODES, withMissingSeasons, type MissingEpisode, type MissingSource } from "../missingEpisodes";
+import { missingInfo } from "../ui/missingInfo";
 import { rankYouTubeTrailers, type YouTubeTrailer } from "../youtubeTrailer";
 import { youtubeTrailerScreen } from "./youtubeTrailer";
 import { loadSimilar, similarSupported, type SimilarSource } from "../similar";
@@ -34,7 +36,7 @@ import { scrolledBy } from "../ui/pointer";
 import { contentWidth, horizontal, wheelMove } from "../ui/wheel";
 import { card, watchedBadge, watchedKinds } from "./cards";
 import { runtime } from "./titleText";
-import { cardLook, spoilerArt, summaryHidden } from "../prefs";
+import { cardLook, showMissingEpisodes, spoilerArt, summaryHidden } from "../prefs";
 import { inLibrary, NOT_IN_LIBRARY } from "../library";
 import { playerScreen, START_AUTO } from "./player";
 import { isInProgress, pickVersion, serverChoiceKey, versionTitleKey } from "../policies";
@@ -89,6 +91,13 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
   const handlers = new Map<HTMLElement, () => void>();
   /** Episode cards → their episode (hold OK opens the card menu on them). */
   const epOf = new Map<HTMLElement, MediaItem>();
+  /** The shown season's episodes no server has (Display → Show missing episodes): shown only, never in [episodes]. */
+  let missing: MissingEpisode[] = [];
+  let missingFrom: MissingLoader | null = null;
+  /** [missing] isn't known yet (a season with nothing else shows its skeleton). */
+  let missingLoading = false;
+  let missingShown = showMissingEpisodes(app.store.settings());
+  const missOf = new Map<HTMLElement, MissingEpisode>();
   /** "More like this" (movies / shows): every server's similar titles, merged; loaded after the page. */
   let similar: MediaItem[] = [];
   /** Similar cards → their title (OK opens its Details, hold OK the card menu). */
@@ -187,6 +196,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
   function render(keepRole?: string | null): void {
     handlers.clear();
     epOf.clear();
+    missOf.clear();
     simOf.clear();
     clear(column);
     const text = h("div", { class: "det-text" });
@@ -215,7 +225,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     column.appendChild(actions());
     if (versions.length > 1) column.appendChild(versionPicker());
     // still loading: skeletons hold the rows' places (Android EpisodesSkeleton / CastSkeleton)
-    if (episodes.length) column.appendChild(episodeRow());
+    if (episodes.length || missing.length || (allEps.length && showTabs(tabs))) column.appendChild(episodeRow());
     else if (loading && (item.type === "show" || item.type === "episode") && inLibrary(item)) column.appendChild(episodesSkeleton());
     if (item.people && item.people.length) column.appendChild(castRow(item.people.slice(0, 16)));
     else if (loading && !app.demo && inLibrary(item)) column.appendChild(castSkeleton());
@@ -383,7 +393,12 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     const hh = Math.round(EPISODE_H * cardScale), w = Math.round(hh * 16 / 9);
     const track = h("div", { class: "det-track", "data-x": "0" });
     const current = playTarget && playTarget.type === "episode" ? playTarget : item;
-    episodes.forEach((e, i) => {
+    const cells = episodeCells(episodes, missing);
+    let i = -1; // the episode's place among the real ones: its role survives missing cards arriving
+    cells.forEach((cell) => {
+      if (cell.missing) { track.appendChild(missingCard(cell.missing, w, hh)); return; }
+      const e = cell.real;
+      i++;
       const art = h("div", { class: "pc-art" });
       const c = h("div", { class: "pcard", "data-row": "episodes", "data-role": e.key === current.key ? "ep-current" : `ep${i}`, style: `width:${w}px;height:${hh}px` },
         art, h("div", { class: "pc-scrim" }),
@@ -400,17 +415,91 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     });
     // open the row at the episode being looked at / played next (Android: initialFirstVisibleItemIndex),
     // and Down from the buttons lands on it (Android: the row's focus `enter`)
-    const at = episodes.findIndex((e) => e.key === current.key);
+    const at = cells.findIndex((c) => !!c.real && c.real.key === current.key);
     if (at > 0 && !(BROWSER_BUILD && isMobile())) {
-      const nx = Math.max(0, Math.min(at * (w + 36), EDGE * 2 + episodes.length * w + 36 * (episodes.length - 1) - stageW()));
+      const nx = Math.max(0, Math.min(at * (w + 36), EDGE * 2 + cells.length * w + 36 * (cells.length - 1) - stageW()));
       track.setAttribute("data-x", String(nx));
       track.style.transform = `translate3d(${-nx}px, 0, 0)`;
     }
     if (!epVisited && at >= 0) focus.remember("episodes", at);
-    const season = current.type === "episode" && current.season != null ? `Season ${current.season}` : episodes[0] && episodes[0].season != null ? `Season ${episodes[0].season}` : null;
+    const season = current.type === "episode" && current.season != null ? `Season ${current.season}` : episodes[0] && episodes[0].season != null ? `Season ${episodes[0].season}` : missing[0] ? `Season ${missing[0].season}` : null;
     const head: HTMLElement = showTabs(tabs) ? seasonTabsHead()
       : h("div", { class: "det-section", text: ["EPISODES", season ? season.toUpperCase() : null].filter(Boolean).join(" · ") });
-    return h("div", { class: `det-episodes${showTabs(tabs) ? " tabbed" : ""}` }, head, h("div", { class: "det-track-wrap" }, track));
+    const cls = `det-episodes${showTabs(tabs) ? " tabbed" : ""}`;
+    if (!cells.length) return h("div", { class: cls }, head, missingLoading ? skeletonTrack() : h("div", { class: "det-ep-none", text: NO_EPISODES }));
+    return h("div", { class: cls }, head, h("div", { class: "det-track-wrap" }, track));
+  }
+
+  /** An episode no server has: greyed out; OK / a click shows what is known about it — nothing plays. */
+  function missingCard(e: MissingEpisode, w: number, hh: number): HTMLElement {
+    const art = h("div", { class: "pc-art" });
+    const c = h("div", { class: `pcard pc-missing${cardLook().blurUnwatched ? " pc-spoiler" : ""}`, "data-row": "episodes", "data-role": e.key, style: `width:${w}px;height:${hh}px` },
+      art, h("div", { class: "pc-scrim" }),
+      h("div", { class: "pc-text" }, h("b", { text: missingTitle(e) }), h("span", { text: `${missingCode(e)} · ${missingStatus(e)}` })));
+    const src = artUrl(e.art, w * 1.1, hh * 1.1);
+    if (src) revealArt(art, src);
+    handlers.set(c, () => { openMissing(c, e); });
+    missOf.set(c, e);
+    return c;
+  }
+  function openMissing(c: HTMLElement, e: MissingEpisode): boolean {
+    if (menu) return false;
+    menu = missingInfo(el, e, c, () => { menu = null; });
+    return true;
+  }
+
+  /** The row alone drawn again (missing cards arrived), where the user left it. */
+  function redrawEpisodes(): void {
+    const old = column.querySelector(".det-episodes") as HTMLElement | null;
+    if (!old || old.classList.contains("det-skel") || menu) { render(moved && focus.element ? focus.element.getAttribute("data-role") : null); return; }
+    const f = focus.element;
+    const role = f && old.contains(f) ? f.getAttribute("data-role") : null;
+    const next = episodeRow();
+    const was = old.querySelector(".det-track") as HTMLElement | null, track = next.querySelector(".det-track") as HTMLElement | null;
+    const strip = old.querySelector(".season-tabs"), scrolledTo = [was ? was.scrollLeft : 0, strip ? strip.scrollLeft : 0];
+    if (was && track && epVisited) { track.setAttribute("data-x", was.getAttribute("data-x") || "0"); track.style.transform = was.style.transform; }
+    column.replaceChild(next, old);
+    if (track) track.scrollLeft = scrolledTo[0];
+    const tabsNow = next.querySelector(".season-tabs");
+    if (tabsNow) tabsNow.scrollLeft = scrolledTo[1];
+    if (role) focus.set((next.querySelector(`[data-role="${role}"]`) ?? next.querySelector("[data-row]") ?? column.querySelector("[data-row]")) as HTMLElement | null);
+  }
+
+  /** The missing / upcoming episodes, once the page's own are up: the season tabs' first, then the shown season's. */
+  async function loadMissing(): Promise<void> {
+    missingShown = showMissingEpisodes(app.store.settings());
+    const copies = versions.indexOf(item) >= 0 ? versions : [item].concat(versions);
+    const from = new MissingLoader(copies, app.demo ? demoMissingSources() : app.apis() as MissingSource[]);
+    missingFrom = from;
+    if (!missingShown || !allEps.length) {
+      if (missing.length || missingLoading) { missing = []; missingLoading = false; redrawEpisodes(); }
+      return;
+    }
+    from.know(item, allEps);
+    const extra = await from.seasons();
+    if (!alive || missingFrom !== from) return;
+    const shown = tabs[tabIndex];
+    const all = extra.length ? withMissingSeasons(tabs, extra) : tabs;
+    if (all.length !== tabs.length) {
+      tabs = all;
+      tabIndex = shown ? tabs.indexOf(shown) : -1;
+      if (tabIndex < 0 && shown) tabIndex = tabs.findIndex((t) => t.number === shown.number);
+      focus.remember("seasons", tabIndex);
+      redrawEpisodes();
+    }
+    await loadMissingOf();
+  }
+  async function loadMissingOf(): Promise<void> {
+    const from = missingFrom;
+    const n = tabs[tabIndex] ? tabs[tabIndex].number : episodes[0] ? episodes[0].season : item.season;
+    if (!from || !missingShown || n == null) return;
+    const at = tabIndex;
+    const found = await from.episodes(n);
+    if (!alive || missingFrom !== from || tabIndex !== at) return;
+    const changed = missingLoading || found.length > 0 || missing.length > 0;
+    missingLoading = false;
+    missing = found;
+    if (changed) redrawEpisodes();
   }
 
   // ── season tabs (more than one season; Android SeasonTabsRow): the top nav's pills ──────
@@ -429,6 +518,8 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     if (i === tabIndex || !tabs[i]) return;
     tabIndex = i;
     episodes = seasonEpisodes(allEps, tabs[i]);
+    missing = [];
+    missingLoading = missingShown;
     // down into the row: the episode being looked at when it is in this season, else the first
     const current = playTarget && playTarget.type === "episode" ? playTarget : item;
     focus.remember("episodes", Math.max(0, episodes.findIndex((e) => e.key === current.key)));
@@ -436,13 +527,17 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     const strip = column.querySelector(".season-tabs") as HTMLElement | null;
     const on = column.querySelector(`[data-role="season${i}"]`) as HTMLElement | null;
     if (strip && on && BROWSER_BUILD && isMobile()) strip.scrollLeft = Math.max(0, on.offsetLeft - 16);
+    void loadMissingOf();
   }
 
-  function episodesSkeleton(): HTMLElement {
+  function skeletonTrack(): HTMLElement {
     const hh = Math.round(EPISODE_H * cardScale), w = Math.round(hh * 16 / 9);
     const track = h("div", { class: "det-track det-skel-track" });
     for (let i = 0; i < 7; i++) track.appendChild(h("i", { class: "det-skel-card", style: `width:${w}px;height:${hh}px` }));
-    return h("div", { class: "det-episodes det-skel" }, h("i", { class: "det-skel-line", style: "width:220px" }), h("div", { class: "det-track-wrap" }, track));
+    return h("div", { class: "det-track-wrap" }, track);
+  }
+  function episodesSkeleton(): HTMLElement {
+    return h("div", { class: "det-episodes det-skel" }, h("i", { class: "det-skel-line", style: "width:220px" }), skeletonTrack());
   }
   function castSkeleton(): HTMLElement {
     const track = h("div", { class: "det-track det-cast-track det-skel-track" });
@@ -550,6 +645,8 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     tabIndex = tabs.findIndex((t) => t.number === anchor.season);
     if (tabIndex < 0) tabIndex = initialTab(tabs, item);
     episodes = eps;
+    missing = [];
+    void loadMissing();
     // the primary button appears once a show's episodes are known: it takes focus unless the
     // user has already moved on this page
     render(moved && focus.element ? focus.element.getAttribute("data-role") : null);
@@ -601,6 +698,8 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
   function openMenu(c: HTMLElement): boolean {
     const s = simOf.get(c);
     if (s) return openSimilarMenu(c, s);
+    const gone = missOf.get(c);
+    if (gone) return openMissing(c, gone);
     const e = epOf.get(c);
     if (!e || menu) return false;
     menu = openCardMenu({
@@ -663,6 +762,8 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
     enter() {
       if (BROWSER_BUILD && isMobile()) el.scrollTop = pageY; // back from the player
       if (!focus.element) render();
+      // Settings → Show missing episodes switched meanwhile
+      if (missingFrom && missingShown !== showMissingEpisodes(app.store.settings())) void loadEpisodes();
     },
     longPress: (c: HTMLElement) => openMenu(c),
     themeItem: () => item, // Settings → Theme music (src/themeMusic.ts)
@@ -677,7 +778,7 @@ export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Scree
         if (tab) { if (a === "ok") openTab(app, tab); return true; }
         // an episode card: OK plays on key-up, held >= 450 ms opens the card menu
         // (a "More like this" card: OK opens its Details, held opens the card menu)
-        if (a === "ok" && (epOf.has(f) || simOf.has(f))) { holdOk.press(() => { if (focus.element === f && !menu) handlers.get(f)?.(); }, () => { openMenu(f); }, repeat); return true; }
+        if (a === "ok" && (epOf.has(f) || simOf.has(f) || missOf.has(f))) { holdOk.press(() => { if (focus.element === f && !menu) handlers.get(f)?.(); }, () => { openMenu(f); }, repeat); return true; }
         handlers.get(f)?.();
         return true;
       }

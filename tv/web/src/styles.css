@@ -491,6 +491,12 @@ html.lite .lumen-btn.reveal .btn-label { transition-duration: .12s; }
 /* the episodes row: roomier (Android Episodes: 20 dp under the label, 18 dp apart) — a focused card scales up */
 .det-episodes .det-track { padding-top: 40px; }
 .det-episodes .det-track > * + * { margin-left: 36px; }
+/* an episode no server has (Details; Android MissingEpisodeCard): its still grey and faint */
+.pc-missing { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .08); }
+.pc-missing .art-img { filter: grayscale(1); opacity: .38; }
+.pc-missing.pc-spoiler .art-img { filter: grayscale(1) blur(14px); }
+.pc-missing .pc-text b { color: var(--muted); }
+.det-ep-none { margin: 28px 96px 20px; font-size: 24px; font-weight: 500; color: var(--muted); }
 /* season tabs (more than one season; Android SeasonTabsRow): the top nav's pills after "EPISODES" */
 .det-ep-head { display: flex; align-items: center; padding-bottom: 16px; }
 .det-ep-head .det-section { flex: none; }

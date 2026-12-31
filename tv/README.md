@@ -102,7 +102,10 @@ generated artwork, so web and Android screenshots compare one to one.
   and **genre rows** (every movie + show library). Rows load lazily: the first rows paint while later
   ones load, and rows far below the focused one get their artwork when focus nears.
 - Details: backdrop, set title, meta + chips, Resume / Play from start, "⋯ More" (Identify…,
-  Refresh metadata, Unmatch — see below), version picker (every copy Home knows), episodes row, cast & crew, then **More like this**
+  Refresh metadata, Unmatch — see below), version picker (every copy Home knows), episodes row (with the
+  **missing and upcoming episodes** Jellyfin / Emby know about, greyed out: "Not on your server" / "Airs 14 Jan"; OK
+  shows their overview, nothing plays or counts them; Settings → Display → Show missing episodes;
+  `src/missingEpisodes.ts`), cast & crew, then **More like this**
   (movies / shows: Plex `/library/metadata/{id}/similar` + Jellyfin / Emby `/Items/{id}/Similar`
   from every server that has the title, merged across servers, loaded after the page, hidden when
   empty; `src/similar.ts`). OK on a card opens it (Back returns to that card); the
