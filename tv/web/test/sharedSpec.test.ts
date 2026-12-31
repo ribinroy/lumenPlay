@@ -46,7 +46,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "resume", "season-tabs", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "version-ranking", "weather"];
+const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "resume", "season-tabs", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "version-ranking", "watch-together", "weather"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from

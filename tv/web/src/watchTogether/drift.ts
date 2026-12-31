@@ -1,0 +1,105 @@
+/**
+ * Keeping this player on the group's timeline (Android core watch/Drift.kt, the same
+ * spec/cases/watch-together.json). A sample is how far behind (+) or ahead (−) of the group we
+ * are, ms. The middle of the last five decides, so one odd reading never moves the picture:
+ * up to 50 ms is in sync; more is made up by playing up to 8 % faster / slower; from 600 ms a
+ * seek, which also learns how long a seek takes here. Where the speed can't change (Android's
+ * audio passthrough, Samsung's AVPlay — or a TV that ignores it, found out by trying) only a
+ * seek helps, from 400 ms. Pure.
+ */
+export const IN_SYNC_MS = 50;
+export const SPEED_MAX_MS = 600;
+export const SKIP_MS = 400;
+export const RATE_MAX = 0.08;
+const SPEED_OVER_MS = 3000;
+const SAMPLES = 5;
+const LEAD_MAX_MS = 4000;
+const START_LEAD_MAX_MS = 500;
+const SEEK_TRIES = 3;
+const SEEK_REST_MS = 30_000;
+/** After any correction / start: let the player settle before measuring. */
+export const SETTLE_MS = 1000;
+
+export type Correction = { kind: "rate"; rate: number } | { kind: "seek"; leadMs: number };
+
+export class DriftMonitor {
+  private samples: number[] = [];
+  private holdUntil = 0;
+  /** A speed change runs until then. */
+  rateUntil: number | null = null;
+  private rateFrom: number | null = null;
+  private rateFailures = 0;
+  private seekMeasured = true;
+  private seeks = 0;
+  private lastSeek = 0;
+  /** How long this device takes to play on after a seek (learnt): seeks aim that much ahead. */
+  leadMs = 0;
+  /** How late play() really starts here (learnt): a scheduled start calls it that much earlier. */
+  startLeadMs = 0;
+  private startMeasured = true;
+
+  /** A new start / command: old samples mean nothing; nothing is measured for [holdMs]. */
+  restart(now: number, holdMs: number = SETTLE_MS): void {
+    this.samples = [];
+    this.holdUntil = now + holdMs;
+    this.rateUntil = null;
+    this.rateFrom = null;
+  }
+
+  /** The speed is known not to work here (tried twice, the gap stayed). */
+  get rateBroken(): boolean { return this.rateFailures >= 2; }
+
+  /** The speed change ran its time: back to normal. */
+  rateOver(now: number): boolean {
+    if (this.rateUntil === null || now < this.rateUntil) return false;
+    const from = this.rateFrom;
+    this.restart(now, 500);
+    this.rateFrom = from;
+    return true;
+  }
+
+  sample(now: number, behindMs: number, canRate: boolean): Correction | null {
+    if (now < this.holdUntil || this.rateUntil !== null) return null;
+    this.samples.push(behindMs);
+    if (this.samples.length > SAMPLES) this.samples.shift();
+    if (this.samples.length < SAMPLES) return null;
+    const mid = this.samples.slice().sort((a, b) => a - b)[2];
+    const gap = Math.abs(mid);
+    if (!this.seekMeasured) {
+      this.seekMeasured = true;
+      this.leadMs = Math.max(0, Math.min(LEAD_MAX_MS, Math.round(this.leadMs + mid)));
+    }
+    if (!this.startMeasured) {
+      this.startMeasured = true;
+      this.startLeadMs = Math.max(0, Math.min(START_LEAD_MAX_MS, Math.round(this.startLeadMs + mid)));
+    }
+    if (this.rateFrom !== null) {
+      this.rateFailures = gap > Math.abs(this.rateFrom) * 0.7 ? this.rateFailures + 1 : 0;
+      this.rateFrom = null;
+    }
+    if (gap <= IN_SYNC_MS) { this.seeks = 0; return null; }
+    const rate = canRate && !this.rateBroken;
+    if (gap >= (rate ? SPEED_MAX_MS : SKIP_MS)) {
+      if (this.seeks >= SEEK_TRIES) {
+        if (now - this.lastSeek < SEEK_REST_MS) return null; // it doesn't help here: leave the picture alone for a while
+        this.seeks = 0;
+      }
+      this.seeks++;
+      this.lastSeek = now;
+      this.restart(now);
+      this.seekMeasured = false;
+      return { kind: "seek", leadMs: this.leadMs };
+    }
+    if (!rate) return null;
+    const r = Math.round((1 + Math.max(-RATE_MAX, Math.min(RATE_MAX, mid / SPEED_OVER_MS))) * 1000) / 1000;
+    this.restart(now, 0);
+    this.rateFrom = mid;
+    this.rateUntil = now + Math.round(gap / Math.abs(r - 1));
+    return { kind: "rate", rate: r };
+  }
+
+  /** We seeked for the group itself (joined late): its cost counts as measured by the next samples. */
+  seeked(): void { this.seekMeasured = false; this.startMeasured = true; }
+  /** We started from a standstill, in time: the next samples say how late play() is here. */
+  started(): void { this.startMeasured = false; this.seekMeasured = true; }
+}
