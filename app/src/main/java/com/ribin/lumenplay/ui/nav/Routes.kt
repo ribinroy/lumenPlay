@@ -27,6 +27,9 @@ object Routes {
     /** Every participating server's favorites, merged (the Movies / Shows grid). */
     const val FAVORITES = "favorites"
     const val SEARCH = "search"
+    /** Live TV (Jellyfin / Emby): channels + guide, and the player for one channel. */
+    const val LIVE = "live"
+    const val LIVE_PLAYER = "live/{server}/{id}"
 
     const val ARG_SERVER = "server"
     const val ARG_ID = "id"
@@ -51,6 +54,8 @@ object Routes {
     /** A person route from its parts (re-pushing a kept page, see ChainNav). */
     fun person(serverKey: String, id: String, name: String, role: String) =
         "person/${Uri.encode(serverKey)}/${Uri.encode(id)}?name=${Uri.encode(name)}&role=${Uri.encode(role)}"
+
+    fun livePlayer(server: Server, channelId: String) = "live/${Uri.encode(serverKey(server))}/${Uri.encode(channelId)}"
 
     fun collection(item: MediaItem) = "collection/${Uri.encode(serverKey(item.server))}/${Uri.encode(item.id)}"
 

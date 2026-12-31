@@ -52,6 +52,8 @@ plays an episode with recap / intro / credits markers and a next episode:
 `title=northern-static:s1e2@3022` (from 50:22, the credits: Up Next),
 `?demo&rows=continue,collections,watchlist,favourites,lib:jellyfin:demo-jellyfin:jm,genre:Mystery` (a Home row
 set, the built-in rows not listed off; nothing is stored).
+Live TV: `?demo&screen=live` (channels), `?demo&screen=live&view=guide`, `?demo&screen=liveplayer&channel=2`
+(made-up channels and guide; nothing streams), `?demo&rows=on_now` (Home's "On now" row).
 Theme music (Settings → Display, on by default; demo titles have none, as on Android):
 `?demo&theme=<audio url>` turns it on and gives every demo title that theme (Home's focused card
 after 1 s, Details after 0.9 s; it waits for a first key / click, as browsers require).
@@ -178,7 +180,9 @@ generated artwork, so web and Android screenshots compare one to one.
   wrapped in one place (`App.apiOf` → `src/kidsGate.ts`), an API method without a rule answers with
   a failure, and Details, collections, the player and casting check once more. The PIN is kept as a
   salted PBKDF2 hash; over plain http (no Web Crypto) it is computed in JS with fewer rounds.
-  Clearing the browser's or TV app's storage removes Kids (and the sign-ins).
+  Clearing the browser's or TV app's storage removes Kids (and the sign-ins). Live TV doesn't exist in Kids
+  (`liveTvBlocked` in `src/live/store.ts`): no tab, page, row or URL, and a channel that is on stops and gives
+  its tuner back.
 - Screensaver after the chosen idle time on Home: backdrops from the shown servers' Home rows,
   cross-fading every 12 s (no Ken Burns drift on TVs), title + year · genre, clock, weather from
   the network's location (ipapi.co + Open-Meteo, keyless, as on Android). Any key (swallowed),
@@ -220,6 +224,14 @@ generated artwork, so web and Android screenshots compare one to one.
     Jellyfin's own web client does: **a reverse proxy that logs full addresses logs it**. The app never logs it.
     Android sends it in the `Authorization` header.
   - `?demo` shows a made-up group; `?demo&together=1` has it open at start (Android: `--ez demo_together true`).
+- Live TV (`src/live/*`, `src/screens/live.ts`, `livePlayer.ts` — Android's core `livetv/`, the same
+  `spec/cases/live-guide.json` and `live-tuner.json`): only when a Jellyfin / Emby server gives this user Live TV
+  and has channels. The guide is read in windows of a few channels × hours, only the rows and cells near the
+  screen are in the DOM. A channel always plays as the server's HLS (opened by `PlaybackInfo` with
+  `AutoOpenLiveStream`); `LiveTuner` holds at most one stream and closes each exactly once — Back, Home, channel
+  change, error, sleep timer, background, page closed (`LiveStreams/Close` with keepalive). Session reports
+  always say "paused": then the server itself ends the stream about a minute after an app was killed. CH keys:
+  Samsung ChannelUp / ChannelDown / PreviousChannel, LG Page Up / Page Down.
 - Identify / Fix Match (src/api/match.ts, plexMatch.ts, jellyfinMatch.ts, src/matchPlan.ts,
   src/identify.ts, src/ui/identifySheet.ts — Android's MatchPlanner, the same
   `spec/cases/identify.json`): a sheet with the search field ("Title (Year)", or a pasted IMDb /
@@ -313,6 +325,9 @@ Mobile screenshots (real phone / tablet emulation via the DevTools protocol; hea
   open. Track switching works only where the TV's pipeline exposes tracks.
 - Tokens are in the app's web storage (no Keystore on TV web runtimes); the packaged app's
   origin is private to it.
+- Live TV: not yet run on a real TV, nor against Emby. A Jellyfin M3U source doesn't list its audio and
+  subtitle tracks, so nothing can be picked there. A channel opened in the very seconds the app is killed
+  can stay tuned on the server.
 - Image and stream URLs carry the token in the query (`<img>` / `<video>` can't send headers).
 - CORS: Jellyfin / Emby / Plex servers and plex.tv answer cross-origin requests from the
   packaged app (file:// origin); a reverse proxy in front of a server must pass CORS headers.

@@ -291,6 +291,7 @@ private fun CardContent(
     val resolver = LocalArtwork.current
     val display = LocalAppSettings.current.display
     Box(Modifier.fillMaxSize()) {
+        val channel = item.type == MediaType.CHANNEL
         val request = remember(item.key, style, spoiler) {
             val art = cardArt(item, style)
             val (w, h) = with(density) {
@@ -314,8 +315,9 @@ private fun CardContent(
             AsyncImage(
                 model = request,
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().graphicsLayer {
+                // a channel's logo stays whole, above the text; everything else fills the card
+                contentScale = if (channel) ContentScale.Fit else ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().then(if (channel) LogoInset else Modifier).graphicsLayer {
                     val r = reveal.value
                     alpha = r
                     val s = if (lightweight) 1f else 1.08f - 0.08f * r
@@ -323,7 +325,7 @@ private fun CardContent(
                 },
                 onSuccess = { st ->
                     (st.result.image as? BitmapImage)?.bitmap?.let { bmp ->
-                        if (bmp.height > 0) {
+                        if (bmp.height > 0 && !channel) {
                             val a = bmp.width.toFloat() / bmp.height
                             // adopt the real art ratio only when it clearly differs from the row's shape
                             if (abs(a - styleAspect(style)) / styleAspect(style) > 0.15f) onAspect(a.coerceIn(0.6f, 1.85f))
@@ -366,6 +368,9 @@ private fun CardContent(
         }
     }
 }
+
+/** Where a channel's logo sits in its card. */
+private val LogoInset = Modifier.padding(start = 36.dp, end = 36.dp, top = 14.dp, bottom = 42.dp)
 
 /** Focus must rest this long before Palette runs for a card. */
 private const val PALETTE_DEBOUNCE_MS = 120L

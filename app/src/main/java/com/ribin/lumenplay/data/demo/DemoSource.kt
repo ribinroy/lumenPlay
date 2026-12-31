@@ -89,6 +89,11 @@ internal class DemoSource(
         if (item.ids.isEmpty) emptyList() else data.all.filter { TitleIdentity.idsMatch(it, item) }
     }
 
+    override suspend fun onNow() = answer {
+        val now = System.currentTimeMillis()
+        if (DemoLive.on(server)) DemoLive.onNow(server, now).map { it.toItem(now) } else emptyList()
+    }
+
     override suspend fun trailer(item: MediaItem): Result<String?> = Result.success(null)
 
     /**

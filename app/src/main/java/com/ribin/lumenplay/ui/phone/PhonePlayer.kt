@@ -619,7 +619,7 @@ private fun ClockEndsAt(durationMs: Long, position: () -> Long, modifier: Modifi
 
 /** TV `.pc` chip: 30 dp glass pill, glyph + label (+ a muted tag), at phone scale. */
 @Composable
-private fun OsdChip(glyph: Glyph, label: String, tag: String?, accent: Boolean = false, onClick: () -> Unit) {
+internal fun OsdChip(glyph: Glyph, label: String, tag: String?, accent: Boolean = false, onClick: () -> Unit) {
     val fg = if (accent) LumenColors.Accent else LumenColors.Text2
     val shape = RoundedCornerShape(TvScale.dp(15f))
     Row(
@@ -636,7 +636,7 @@ private fun OsdChip(glyph: Glyph, label: String, tag: String?, accent: Boolean =
 
 /** TV transport button (`.ib` / `.ib.big`: 36 / 44 dp) at phone scale; the big one is glass. */
 @Composable
-private fun RoundIcon(g: Glyph, number: String?, big: Boolean, onClick: () -> Unit) {
+internal fun RoundIcon(g: Glyph, number: String?, big: Boolean, onClick: () -> Unit) {
     val size: Dp = TvScale.dp(if (big) 48f else 40f)
     // dark glass discs (55–62 % black) with the TV's fine light rim and a soft drop shadow, so
     // they read over a bright frame; play / pause is the bigger, brighter-rimmed one
@@ -710,7 +710,7 @@ fun clock(ms: Long): String = clockTime(ms)
 
 /** Landscape + hidden system bars while the player is open; restored on exit. */
 @Composable
-private fun ImmersivePlayer() {
+internal fun ImmersivePlayer() {
     val activity = LocalActivity.current ?: return
     DisposableEffect(activity) {
         PhoneWindow.player(activity, true)

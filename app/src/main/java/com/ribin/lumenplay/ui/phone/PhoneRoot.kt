@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.ui.nav.LiveTvOnly
 import com.ribin.lumenplay.ui.nav.LockKidsSettings
 import androidx.activity.compose.LocalActivity
 import com.ribin.lumenplay.ui.components.metaParts
@@ -46,6 +47,7 @@ import androidx.navigation.navArgument
 import com.ribin.lumenplay.DevFlags
 import com.ribin.lumenplay.cast.CastHub
 import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.core.model.ServerKind
@@ -123,7 +125,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
     val cast by CastHub.state.collectAsState()
     val castingNow = cast.connected
     val play: (MediaItem, Long) -> Unit = remember(actions, castingNow) {
-        if (castingNow) { m, pos -> if (CastHub.castable(m)) CastHub.cast(m, pos) else actions.play(m, pos) } else actions.play
+        if (castingNow) { m, pos -> if (m.type == MediaType.CHANNEL) actions.play(m, pos) else if (CastHub.castable(m)) CastHub.cast(m, pos) else actions.play(m, pos) } else actions.play
     }
     val openTab = actions.openTab
     val openFromHeader = actions.openFromHeader
@@ -133,6 +135,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
         Routes.HOME -> NavTab.HOME
         Routes.MOVIES -> NavTab.MOVIES
         Routes.SHOWS -> NavTab.SHOWS
+        Routes.LIVE -> NavTab.LIVE
         Routes.FAVORITES -> NavTab.FAVORITES
         Routes.SEARCH -> NavTab.SEARCH
         Routes.SETTINGS, SETTINGS_SECTION -> NavTab.SETTINGS
@@ -153,8 +156,9 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
     Box(Modifier.fillMaxSize()) {
     val favoritesActive by graph.favorites.active.collectAsState()
     val favoritesUi = rememberFavoritesUi(graph.favorites)
+    val liveActive by graph.liveTv.active.collectAsState()
     CompositionLocalProvider(
-        LocalNavTabs provides navTabs(favoritesActive),
+        LocalNavTabs provides navTabs(favoritesActive, liveActive),
         LocalFavorites provides favoritesUi,
         LocalHeaderTabs provides openFromHeader,
         LocalTabBarSpace provides if (tab != null) TAB_BAR_H + navInset else 0.dp,
@@ -181,6 +185,12 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
                 arguments = NavArgs.browseKind(r),
                 enterTransition = { fadeIn(tween(Motion.T_DIM)) }, exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) },
             ) { PhoneBrowse(viewModel(), onOpen = openDetails, onPlay = play) }
+        }
+        composable(Routes.LIVE, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
+            LiveTvOnly(graph, nav) { PhoneLiveTv(viewModel(), onWatch = actions.watchLive) }
+        }
+        composable(Routes.LIVE_PLAYER, arguments = NavArgs.details, enterTransition = { fadeIn(tween(Motion.T_DIM, easing = Motion.EaseIn)) }) {
+            LiveTvOnly(graph, nav) { PhoneLivePlayer(viewModel(), onExit = actions.exitPlayer, onHome = actions.playerHome) }
         }
         composable(Routes.SEARCH, enterTransition = { fadeIn(tween(Motion.T_DIM)) }, exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(Motion.T_DIM)) }) {
             PhoneSearch(viewModel(), onOpen = openDetails, onPlay = play, onOpenPerson = { nav.openPersonPage(it) })
@@ -241,13 +251,13 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
     }
     TogetherHostEffects(nav, touch = true)
     // "Casting to …" above the tab bar (not over the player: it has its own Cast button)
-    if (route != Routes.PLAYER) CastMiniController(cast, bottom = (if (tab != null) TAB_BAR_H + 8.dp else 12.dp) + navInset)
-    if (route != Routes.PLAYER) CastSheet(cast)
+    if (route != Routes.PLAYER && route != Routes.LIVE_PLAYER) CastMiniController(cast, bottom = (if (tab != null) TAB_BAR_H + 8.dp else 12.dp) + navInset)
+    if (route != Routes.PLAYER && route != Routes.LIVE_PLAYER) CastSheet(cast)
     AnimatedVisibility(
         tab != null, Modifier.align(Alignment.BottomCenter),
         enter = fadeIn(tween(Motion.T_FADE)), exit = fadeOut(tween(Motion.T_FAST)),
     ) {
-        CompositionLocalProvider(LocalNavTabs provides navTabs(favoritesActive)) {
+        CompositionLocalProvider(LocalNavTabs provides navTabs(favoritesActive, liveActive)) {
             TabBar(
                 tab, root,
                 onTab = { t -> if (t == tab) { barScroll.hidden = false; reselect.tryEmit(t) } else openTab(t) },

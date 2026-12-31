@@ -210,7 +210,7 @@ const FIELDS = "Overview,Genres,ProviderIds,MediaSources,OfficialRating,DateCrea
 /** A signed-in Jellyfin / Emby server. */
 export class JellyfinApi implements MediaServerApi {
   readonly kind: ServerKind;
-  constructor(readonly cfg: JellyfinLikeConfig, private id: Identity) { this.kind = cfg.kind; }
+  constructor(readonly cfg: JellyfinLikeConfig, readonly id: Identity) { this.kind = cfg.kind; }
 
   private headers(extra: Record<string, string> = {}): Record<string, string> {
     return { ...authHeaders(this.cfg.kind, this.id, this.cfg.token), ...extra };
@@ -689,7 +689,7 @@ export function parseItem(o: Record<string, unknown>, cfg: Pick<JellyfinLikeConf
   const id = o.Id as string | undefined;
   if (!id) return null;
   const t = String(o.Type ?? "");
-  const type: MediaType = t === "Movie" ? "movie" : t === "Episode" ? "episode" : t === "Series" ? "show" : t === "Season" ? "season" : t === "BoxSet" ? "collection" : "other";
+  const type: MediaType = t === "Movie" ? "movie" : t === "Episode" ? "episode" : t === "Series" ? "show" : t === "Season" ? "season" : t === "BoxSet" ? "collection" : t === "TvChannel" || t === "LiveTvChannel" || t === "Program" || t === "LiveTvProgram" ? "channel" : "other";
   if (type === "other" || type === "season") return null;
   const tags = (o.ImageTags ?? {}) as Record<string, string>;
   const backdrops = (o.BackdropImageTags ?? []) as string[];
@@ -767,7 +767,7 @@ function youTubeList(o: unknown): MediaItem["youtubeTrailers"] {
 }
 
 /** A MediaSource's subtitle streams (undefined: none listed). */
-function subtitleStreams(streams: Record<string, unknown>[]): ServerSubtitle[] | undefined {
+export function subtitleStreams(streams: Record<string, unknown>[]): ServerSubtitle[] | undefined {
   const out = streams.filter((x) => x.Type === "Subtitle" && x.Index != null).map((x) => ({
     id: String(x.Index), codec: String(x.Codec ?? "").toLowerCase(), language: (x.Language as string | undefined) || undefined,
     title: (x.Title as string | undefined) || undefined,

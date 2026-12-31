@@ -58,6 +58,8 @@ import { TitleBackdrop } from "../ui/titleBackdrop";
 import { playItem } from "./playItem";
 import { settingsScreen } from "./settings";
 import { openTab } from "./tabs";
+import { livePlayerScreen } from "./livePlayer";
+import { liveActive, liveTvBlocked } from "../live/store";
 import { primeMatchCaps } from "../identify";
 
 // Geometry (px = dp × 2), HomeScreen.kt / Rail.kt
@@ -85,7 +87,7 @@ export function homeScreen(app: App): Screen {
   const ambient = new Ambient(DEFAULT_AMBIENT);
   // the focused title's fanart, top right behind the details block, sliding with the move (ui/titleBackdrop.ts)
   const backdrop = new TitleBackdrop();
-  const nav = topNav("home", favoritesActive(app));
+  const nav = topNav("home", favoritesActive(app), liveActive(app));
   const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
   const details = h("div", { class: "details" });
   const rowsInner = h("div", { class: "rows-inner" });
@@ -598,7 +600,7 @@ export function homeScreen(app: App): Screen {
     if (!pending.length) return real;
     const out: Row[] = [];
     for (const k of keys) {
-      if (pending.indexOf(k) >= 0) out.push(skeletonRows[k] || (skeletonRows[k] = { id: k, title: "", items: [], style: k === K.CONTINUE || k === K.UP_NEXT ? "landscape" : "portrait" }));
+      if (pending.indexOf(k) >= 0) out.push(skeletonRows[k] || (skeletonRows[k] = { id: k, title: "", items: [], style: k === K.CONTINUE || k === K.UP_NEXT || k === K.ON_NOW ? "landscape" : "portrait" }));
       else { const r = real.filter((x) => x.id === k)[0]; if (r) out.push(r); }
     }
     for (const r of real) if (keys.indexOf(r.id) < 0) out.push(r);
@@ -672,7 +674,7 @@ export function homeScreen(app: App): Screen {
     const tracked = trackFailures(sourcesFor(app, true));
     const sources = tracked.sources;
     const offAtStart = app.demo ? [] : app.store.servers().map(configKey).filter(isServerOffline);
-    const keys = enabledKeys(s.homeRows, { kinds: sources.map((x) => x.kind) });
+    const keys = enabledKeys(s.homeRows, { kinds: sources.map((x) => x.kind), liveTv: !liveTvBlocked() });
     const tag = cacheTag(sources);
     // first load: the rows from the last visit (disk cache) show at once, then refresh in place
     if (!rows.length && !cacheTried && !app.demo) {
@@ -754,12 +756,13 @@ export function homeScreen(app: App): Screen {
   /** OK on a card: a collection opens the collection, anything else its Details. */
   function open(item: MediaItem): void {
     if (item.type === "collection") app.push(collectionScreen(app, item, scale));
+    else if (item.type === "channel") app.push(livePlayerScreen(app, item.key)); // it has no page: it is watched
     else app.push(detailsScreen(app, withVersions(item), scale));
   }
 
   async function play(item: MediaItem, startMs?: number): Promise<void> {
     // nothing to play on a collection or a Watchlist title in no library: open it instead
-    if (!onAServer(item)) { open(item); return; }
+    if (!onAServer(item) || item.type === "channel") { open(item); return; }
     await playItem(app, item, routed, undefined, startMs);
   }
 
@@ -775,7 +778,7 @@ export function homeScreen(app: App): Screen {
   let menu: CardMenu | null = null;
   function openMenu(c: HTMLElement): boolean {
     const it = items.get(c);
-    if (!it || menu) return false;
+    if (!it || menu || it.item.type === "channel") return false;
     menu = openCardMenu({
       app, host: el, item: it.item, place: "home", card: c,
       play: (target, startMs) => { void play(target, startMs); },
@@ -812,7 +815,7 @@ export function homeScreen(app: App): Screen {
     el,
     screensaver: true,
     offersGroups: true,
-    themeItem: () => themeFocused,
+    themeItem: () => (themeFocused && themeFocused.type === "channel" ? null : themeFocused),
     themeDelayMs: HOME_DWELL_MS,
     themeVolume: HOME_VOLUME,
     enter() {

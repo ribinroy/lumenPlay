@@ -148,7 +148,7 @@ fun HeaderModal() {
     }
 }
 
-private fun clockFormatter(ctx: Context, f: ClockFormat): java.text.DateFormat = when (f) {
+internal fun clockFormatter(ctx: Context, f: ClockFormat): java.text.DateFormat = when (f) {
     // Settings → Display → Clock format (default: follow the system 12/24 h setting)
     ClockFormat.SYSTEM -> android.text.format.DateFormat.getTimeFormat(ctx)
     ClockFormat.H12 -> SimpleDateFormat("h:mm a", Locale.getDefault())
@@ -289,16 +289,17 @@ fun WifiIcon(status: NetStatus, modifier: Modifier = Modifier) {
     }
 }
 
-enum class NavTab(val label: String?) { HOME("Home"), MOVIES("Movies"), SHOWS("Shows"), FAVORITES("Favorites"), SEARCH(null), SETTINGS(null) }
+enum class NavTab(val label: String?) { HOME("Home"), MOVIES("Movies"), SHOWS("Shows"), LIVE("Live TV"), FAVORITES("Favorites"), SEARCH(null), SETTINGS(null) }
 
 /**
  * The nav items shown (TV top nav, phone tab bar): Favorites only while a server takes part
  * in favorites (Settings → Servers "Use favorites"), like the web nav.
  */
-val LocalNavTabs = compositionLocalOf { NavTab.entries.filter { it != NavTab.FAVORITES } }
+val LocalNavTabs = compositionLocalOf { navTabs(false) }
 
-/** [LocalNavTabs] for whether favorites are [active]. */
-fun navTabs(active: Boolean): List<NavTab> = if (active) NavTab.entries.toList() else NavTab.entries.filter { it != NavTab.FAVORITES }
+/** [LocalNavTabs] for whether favorites are [active] and a server offers Live TV ([live]). */
+fun navTabs(active: Boolean, live: Boolean = false): List<NavTab> =
+    NavTab.entries.filter { (it != NavTab.FAVORITES || active) && (it != NavTab.LIVE || live) }
 
 /**
  * Top nav (mock `.nav`): Home · Movies · Shows · search · settings, centred at y = 22.

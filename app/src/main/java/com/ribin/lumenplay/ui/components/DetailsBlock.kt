@@ -285,6 +285,8 @@ private fun DetailsContent(p: PreparedDetails, active: Boolean) {
  */
 internal fun metaParts(item: MediaItem): List<MetaPart> = buildList {
     if (item.type == MediaType.COLLECTION) { add(MetaPart(Format.collectionSize(item))); return@buildList }
+    // Live TV: the channel, then the programme's length
+    if (item.type == MediaType.CHANNEL) item.seriesTitle?.let { add(MetaPart(it)) }
     if (item.type == MediaType.EPISODE) {
         Format.episodeCode(item)?.let { add(MetaPart(it)) }
         item.title.takeIf { it.isNotBlank() }?.let { add(MetaPart(it, soft = true)) }

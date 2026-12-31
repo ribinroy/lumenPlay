@@ -2,7 +2,7 @@
  * Settings → Home screen (Android HomeRowsSection.kt / HomeRowsConfig / HomeRowKeys): which Home
  * rows show, in what order. The config is a list of { key, enabled } in display order:
  * - built-in rows (Continue Watching, Up Next, Recently Added, Movies, Shows) — on by default;
- * - optional rows (Collections, Watchlist, Favourites) — off until added, offered when a server
+ * - optional rows (Collections, Watchlist, Favourites, On now) — off until added, offered when a server
  *   that has them is signed in;
  * - a row per library ("lib:<kind>:<serverId>:<libraryId>") — off by default;
  * - genre rows ("genre:<Name>") — only once the user adds one (Add row).
@@ -20,14 +20,14 @@ export interface RowSetting { key: string; enabled: boolean }
 /** Row keys — Android's HomeRowKeys (spec/settings.json `homeRows`; test/settingsParity.test.ts). */
 export const K = {
   CONTINUE: "continue_watching", UP_NEXT: "up_next", RECENT: "recently_added", MOVIES: "movies", SHOWS: "shows",
-  COLLECTIONS: "collections", WATCHLIST: "watchlist", FAVOURITES: "favourites",
+  COLLECTIONS: "collections", WATCHLIST: "watchlist", FAVOURITES: "favourites", ON_NOW: "on_now",
 } as const;
 const LIB = "lib:";
 const GENRE = "genre:";
 
 export const BUILT_IN = [K.CONTINUE, K.UP_NEXT, K.RECENT, K.MOVIES, K.SHOWS] as string[];
 /** Off until the user adds them (Settings → Home screen). */
-export const OPTIONAL = [K.COLLECTIONS, K.WATCHLIST, K.FAVOURITES] as string[];
+export const OPTIONAL = [K.COLLECTIONS, K.WATCHLIST, K.FAVOURITES, K.ON_NOW] as string[];
 
 export const libraryKey = (l: Pick<Library, "kind" | "serverId" | "id">): string => `${LIB}${l.kind}:${l.serverId}:${l.id}`;
 export const isLibraryKey = (k: string): boolean => k.indexOf(LIB) === 0;
@@ -43,6 +43,8 @@ export function optionalFor(kinds: ServerKind[]): string[] {
   if (kinds.indexOf("plex") >= 0) out.push(K.WATCHLIST);
   // every server: Jellyfin / Emby favorites, Plex's Watchlist titles in the library
   if (kinds.length) out.push(K.FAVOURITES);
+  // Live TV (Settings lists it only while a server really offers it)
+  if (kinds.some((k) => k !== "plex")) out.push(K.ON_NOW);
   return out;
 }
 
@@ -74,7 +76,8 @@ export function migrateHomeRows(s: Settings): Settings {
 }
 
 /** What the rows can be built from: the shown servers' kinds and libraries (unknown yet = keep stored rows). */
-export interface RowContext { kinds?: ServerKind[]; libraries?: Library[] }
+/** [liveTv] false: there is no Live TV (Kids), so its row isn't built, nor its skeleton. */
+export interface RowContext { kinds?: ServerKind[]; libraries?: Library[]; liveTv?: boolean }
 
 export const DEFAULT_ROWS: RowSetting[] = BUILT_IN.map((key) => ({ key, enabled: true }));
 
@@ -109,7 +112,7 @@ export function resolveRows(saved: RowSetting[] | undefined, ctx: RowContext = {
 
 /** Ordered keys of the rows Home shows. */
 export function enabledKeys(saved: RowSetting[] | undefined, ctx: RowContext = {}): string[] {
-  return resolveRows(saved, ctx).filter((r) => r.enabled).map((r) => r.key);
+  return resolveRows(saved, ctx).filter((r) => r.enabled && !(r.key === K.ON_NOW && ctx.liveTv === false)).map((r) => r.key);
 }
 
 export function toggleRow(rows: RowSetting[], key: string): RowSetting[] {
@@ -124,6 +127,18 @@ export function moveRow(rows: RowSetting[], key: string, delta: number): RowSett
   const out = rows.slice();
   const t = out[i]; out[i] = out[j]; out[j] = t;
   return out;
+}
+
+/** [moveRow] in a list that doesn't show every row: past the ones [shown] leaves out; unchanged at an end. */
+export function moveShownRow(rows: RowSetting[], key: string, delta: number, shown: (key: string) => boolean): RowSetting[] {
+  let out = rows;
+  for (;;) {
+    const i = out.findIndex((r) => r.key === key);
+    const passed = out[i + delta];
+    if (i < 0 || !passed) return rows;
+    out = moveRow(out, key, delta);
+    if (shown(passed.key)) return out;
+  }
 }
 
 /** "Add row": switch [key] on (adding it if it is a new genre row) and place it after the last enabled row. */
@@ -155,6 +170,7 @@ export function rowInfo(key: string, kinds: ServerKind[], libraries: Library[] =
     case K.SHOWS: return info("Shows", kinds.length > 1 ? "Merged" : "All show libraries", kinds);
     case K.COLLECTIONS: return info("Collections", kinds.length > 1 ? "Collections · box sets" : "Collections", kinds);
     case K.WATCHLIST: return info("Watchlist", "Plex Watchlist", ["plex"]);
+    case K.ON_NOW: return info("On now", "Live TV", kinds.filter((k) => k !== "plex"), true);
     case K.FAVOURITES: {
       // the servers whose "Use favorites" is on (Plex: its Watchlist)
       const on = kinds.filter((k) => favoritesOff.indexOf(k) < 0);

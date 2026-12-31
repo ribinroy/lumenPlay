@@ -556,3 +556,5 @@ const pad = (n: number) => (n < 10 ? "0" : "") + n;
 let clockFormat = "system";
 export function setClockFormat(f: string): void { clockFormat = f; }
 export function clockNow(): string { return formatTime(new Date(), clockFormat); }
+/** The time of day of [ms], as the header clock shows it (the TV guide). */
+export function clockAt(ms: number): string { return formatTime(new Date(ms), clockFormat); }

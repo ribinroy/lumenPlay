@@ -88,7 +88,7 @@ export interface PlayerPanels {
   destroy(): void;
 }
 
-function sheetRow(label: string, tag: string | null, selected: boolean | null): HTMLElement {
+export function sheetRow(label: string, tag: string | null, selected: boolean | null): HTMLElement {
   const r = h("div", { class: "sheet-row" });
   if (selected !== null) r.appendChild(h("span", { class: `sr-check${selected ? " on" : ""}` }, icon(G.check, "sr-check-glyph")));
   r.appendChild(h("span", { class: "sr-label", text: label }));

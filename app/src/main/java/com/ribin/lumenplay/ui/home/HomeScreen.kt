@@ -65,6 +65,7 @@ import com.ribin.lumenplay.core.library.HomeRow
 import com.ribin.lumenplay.ui.theme.LocalAppSettings
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.ui.details.HomeThemeMusicEffect
+import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.ui.components.AmbientGlow
 import com.ribin.lumenplay.ui.components.LocalArtwork
@@ -388,7 +389,7 @@ fun HomeScreen(
     val onRowFocus = remember { { r: Int, row: HomeRow, i: Int, t: MergedTitle -> rowFocusImpl(r, row, i, t) } }
     val onCardColor = remember { { k: String, c: Color -> if (k == focusedTitle?.key) ambientWanted = c; Unit } }
     val onCardClick = remember { { t: MergedTitle -> openDetailsNow(t) } }
-    val onCardLongPress = remember { { t: MergedTitle -> menuFor = t } }
+    val onCardLongPress = remember { { t: MergedTitle -> if (t.primary.type == MediaType.CHANNEL) openDetailsNow(t) else menuFor = t } }
     val onPendingFocus = remember { { row: HomeRow -> activeRowKey = row.key; vm.focusedRowKey = row.key } }
 
     BackHandler(enabled = menuFor != null) { menuFor = null }

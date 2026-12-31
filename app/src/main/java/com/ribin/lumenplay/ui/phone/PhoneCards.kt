@@ -86,12 +86,13 @@ fun PhoneArt(item: MediaItem, art: Artwork?, w: Dp, h: Dp, modifier: Modifier = 
         if (req != null) AsyncImage(
             model = req,
             contentDescription = null,
-            contentScale = ContentScale.Crop,
+            // a channel's logo stays whole, above the text (the TV card's place for it)
+            contentScale = if (item.type == MediaType.CHANNEL) ContentScale.Fit else ContentScale.Crop,
             onSuccess = { s ->
                 loaded = true
                 if (onBitmap != null) (s.result.image as? BitmapImage)?.bitmap?.let(onBitmap)
             },
-            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = k; val z = 1.08f - 0.08f * k; scaleX = z; scaleY = z },
+            modifier = Modifier.fillMaxSize().then(if (item.type == MediaType.CHANNEL) Modifier.padding(start = w * 0.18f, end = w * 0.18f, top = h * 0.12f, bottom = h * 0.37f) else Modifier).graphicsLayer { alpha = k; val z = 1.08f - 0.08f * k; scaleX = z; scaleY = z },
         )
     }
 }

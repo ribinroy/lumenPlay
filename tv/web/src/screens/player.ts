@@ -49,7 +49,7 @@ import { PlayerSeek, PREVIEW_HOLD_MS } from "./playerSeek";
 import { demoShowEpisodes } from "../demo";
 
 /** The stage's on-screen rectangle in real pixels (AVPlay draws on the video plane, unscaled). */
-function screenRect(): [number, number, number, number] {
+export function screenRect(): [number, number, number, number] {
   const stage = document.getElementById("stage");
   const r = stage ? stage.getBoundingClientRect() : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
   return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)];

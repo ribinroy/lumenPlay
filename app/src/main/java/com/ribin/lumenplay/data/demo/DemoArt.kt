@@ -88,6 +88,7 @@ internal object DemoArt {
 
     fun render(ctx: Context, kind: String, slug: String, reqW: Int, reqH: Int): Bitmap {
         if (kind == "logo") return logo(ctx, slug, reqW, reqH)
+        if (kind == "channel") return DemoLive.logo(slug, reqW, reqH)
         val (aw, ah) = when (kind) {
             "poster" -> 2f to 3f
             "person" -> 1f to 1f

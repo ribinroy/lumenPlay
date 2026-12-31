@@ -233,7 +233,7 @@ fun CircleBtn(modifier: Modifier = Modifier, size: Dp = 44.dp, onClick: () -> Un
 }
 
 /** Line glyphs drawn like the web's SVG icons (2 px strokes, round caps). */
-enum class Glyph { BACK, CHEVRON, CHEVRON_DOWN, EXTERNAL, PLAY, PAUSE, REPLAY, BACK10, FWD30, KEY, CHECK, CLOSE, AUDIO, SUBS, MOON, SPEED, ZOOM, STACK, CAST, CAST_ON, STOP, MINUS, PLUS, PEOPLE }
+enum class Glyph { BACK, CHEVRON, CHEVRON_DOWN, CHEVRON_UP, EXTERNAL, PLAY, PAUSE, REPLAY, BACK10, FWD30, KEY, CHECK, CLOSE, AUDIO, SUBS, MOON, SPEED, ZOOM, STACK, CAST, CAST_ON, STOP, MINUS, PLUS, PEOPLE }
 
 @Composable
 fun GlyphIcon(g: Glyph, color: Color, modifier: Modifier = Modifier, size: Dp = 20.dp, stroke: Dp = 2.2.dp) {
@@ -251,6 +251,7 @@ fun GlyphIcon(g: Glyph, color: Color, modifier: Modifier = Modifier, size: Dp = 
             Glyph.BACK -> line(15f, 5f, 8f, 12f, 15f, 19f)
             Glyph.CHEVRON -> line(9f, 5f, 16f, 12f, 9f, 19f)
             Glyph.CHEVRON_DOWN -> line(6f, 9f, 12f, 15f, 18f, 9f)
+            Glyph.CHEVRON_UP -> line(6f, 15f, 12f, 9f, 18f, 15f)
             Glyph.EXTERNAL -> { line(8f, 16f, 17f, 7f); line(9f, 7f, 17f, 7f, 17f, 15f) }
             Glyph.CHECK -> line(5f, 12.5f, 10f, 17.5f, 19f, 7f)
             Glyph.MINUS -> line(5f, 12f, 19f, 12f)

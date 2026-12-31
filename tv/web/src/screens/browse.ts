@@ -42,6 +42,7 @@ import { card, cardArt, cardScale } from "./cards";
 import { detailsContent } from "./heroDetails";
 import { playItem } from "./playItem";
 import { openTab } from "./tabs";
+import { liveActive } from "../live/store";
 import { onLibraryChanged, onServersChanged } from "../libraryEvents";
 import { hideDeleted } from "../mediaDelete";
 import { FAV_EMPTY, sortFavorites } from "../favorites";
@@ -130,7 +131,7 @@ export function browseScreen(app: App, kind: GridKind, stayOnNav = false): Scree
   // Home's backdrop (ui/titleBackdrop.ts): the focused poster's fanart, top right behind the details
   // block, sliding with the move; it leaves with the details (chips / nav focused)
   const backdrop = new TitleBackdrop();
-  const nav = topNav(K.tab, favoritesActive(app));
+  const nav = topNav(K.tab, favoritesActive(app), liveActive(app));
   const status = headerStatus(app.demo ? demoUsers() : app.store.servers());
   const details = h("div", { class: "details" });
   const chips = h("div", { class: "bchips" });

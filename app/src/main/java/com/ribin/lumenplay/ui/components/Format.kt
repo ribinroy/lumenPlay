@@ -61,6 +61,7 @@ object Format {
         MediaType.MOVIE -> listOfNotNull("Movie", runtime(item.durationMs).takeIf { long }).joinToString(" · ")
         MediaType.SERIES -> item.unwatchedCount?.takeIf { it > 0 }?.let { "$it unwatched" } ?: "Series"
         MediaType.COLLECTION -> collectionSize(item)
+        MediaType.CHANNEL -> item.seriesTitle
         else -> null
     }
 

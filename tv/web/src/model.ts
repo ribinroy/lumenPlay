@@ -2,7 +2,7 @@
 export type ServerKind = "plex" | "jellyfin" | "emby";
 
 /** "collection" = a Plex collection / Jellyfin box set (Home's Collections row). */
-export type MediaType = "movie" | "episode" | "show" | "season" | "collection" | "other";
+export type MediaType = "movie" | "episode" | "show" | "season" | "collection" | "channel" | "other";
 
 export interface MediaItem {
   /** "<kind>:<serverId>:<itemId>" — unique across servers. */

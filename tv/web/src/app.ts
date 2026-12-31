@@ -80,6 +80,8 @@ export interface Screen {
   themeVolume?: number;
   /** Home / Details: an open Watch together group may be offered here (src/watchTogether). */
   offersGroups?: boolean;
+  /** Live TV's screens: CH + / CH − / last channel (and Page Up / Down) reach [action]. */
+  channelKeys?: boolean;
   /** The player: theme music stays silent while this screen is on top (src/themeMusic.ts). */
   playsVideo?: boolean;
   /**

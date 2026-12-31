@@ -19,6 +19,14 @@ export function needsHlsJs(url: string, canPlayNative: string, hasMse: boolean):
   return isHlsUrl(url) && !canPlayNative && hasMse;
 }
 
+/**
+ * canPlayType's answer for a live playlist: only Safari's is taken. Newer Chrome says "maybe" too,
+ * but can't parse a channel's growing MPEG-TS playlist (DEMUXER_ERROR_COULD_NOT_PARSE). Pure.
+ */
+export function liveNative(canPlayNative: string, vendor: string): string {
+  return /Apple/.test(vendor) ? canPlayNative : "";
+}
+
 type TypeSupport = { isTypeSupported(t: string): boolean };
 
 function mse(win: unknown = window): TypeSupport | null {
@@ -69,11 +77,12 @@ export interface HlsSession { destroy(): void }
 /**
  * Plays [url] on [v] through hls.js when the browser needs it; null = play it the normal way
  * (not HLS, native HLS, or no MSE). [onFatal] = the stream can't be played (the player's "can't
- * play" path). A media error gets one recovery attempt first.
+ * play" path). A media error gets one recovery attempt first. [live]: a channel, watched for hours —
+ * what was played long ago leaves the browser's memory (a rewind loads it again).
  */
-export function hlsSession(v: HTMLVideoElement, url: string, onFatal: () => void): HlsSession | null {
+export function hlsSession(v: HTMLVideoElement, url: string, onFatal: () => void, live = false): HlsSession | null {
   const ms = mse();
-  if (!ms || !needsHlsJs(url, v.canPlayType(HLS_MIME), true)) return null;
+  if (!ms || !needsHlsJs(url, live ? liveNative(v.canPlayType(HLS_MIME), navigator.vendor) : v.canPlayType(HLS_MIME), true)) return null;
   let dead = false;
   let hls: HlsType | null = null;
   const src = browserCodecs(url, (t) => ms.isTypeSupported(t));
@@ -88,6 +97,7 @@ export function hlsSession(v: HTMLVideoElement, url: string, onFatal: () => void
     if (!Hls.isSupported()) { fail(); return; }
     const h = new Hls({
       enableWorker: true,
+      ...(live ? { backBufferLength: 90 } : {}),
       // the token rides along to sub-playlists / segments (Plex)
       xhrSetup: (xhr, reqUrl) => { xhr.open("GET", withAuth(reqUrl, src), true); },
     });

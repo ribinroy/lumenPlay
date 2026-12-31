@@ -171,7 +171,7 @@ export function installRouter(app: App, deps: RouterDeps = { history, location }
     if (!r) return;
     switch (r.name) {
       case "home": if (app.depth > 1) openTab(app, "home"); return;
-      case "movies": case "shows": case "favorites": case "search": openTab(app, r.name); return;
+      case "movies": case "shows": case "live": case "favorites": case "search": openTab(app, r.name); return;
       case "settings": app.push(settingsScreen(app, r.section)); return;
       case "person": {
         // the server's person id + the name; the page finds the rest (and the face) itself

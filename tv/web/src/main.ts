@@ -14,6 +14,7 @@ import "./styles/homeskel.css";
 import "./styles/person.css";
 import "./styles/identify.css";
 import "./styles/delete.css";
+import "./styles/live.css";
 import "./styles/kids.css";
 import "./styles/together.css";
 import "./styles/browser.css"; // browser build only (stubbed out of the TV builds)
@@ -26,7 +27,7 @@ import { castTitle, installCast, setCastStateForDemo } from "./cast";
 import { installCastMini } from "./ui/castUi";
 import { App } from "./app";
 import type { ServerKind } from "./model";
-import { actionOf, platform, playerKeyAction, registerMediaKeys, setDesktopKeys } from "./platform";
+import { actionOf, channelAction, platform, playerKeyAction, registerMediaKeys, setDesktopKeys } from "./platform";
 import { homeScreen } from "./screens/home";
 import { openTab } from "./screens/tabs";
 import { settingsScreen } from "./screens/settings";
@@ -45,6 +46,10 @@ import { demoClearFavorites, demoPlayable } from "./demo";
 import { markUserMove } from "./navSound";
 import { introWanted, launchIntro } from "./launchIntro";
 import { installThemeMusic } from "./themeMusic";
+import { installLiveTv } from "./live/store";
+import { syncNavLive } from "./ui/chrome";
+import { liveScreen } from "./screens/live";
+import { livePlayerScreen } from "./screens/livePlayer";
 
 const stage = document.getElementById("stage") as HTMLElement;
 const root = document.getElementById("app") as HTMLElement;
@@ -83,6 +88,8 @@ registerMediaKeys();
 // browser: no focus highlight until the user navigates with the keyboard (ui/focus.ts)
 if (BROWSER_BUILD) enableHighlightGate();
 const app = new App(root);
+// Live TV: asks the servers whether they offer it; the nav tab follows
+installLiveTv(app, syncNavLive);
 // Settings → Display → Theme music: a Details page's theme, quietly (src/themeMusic.ts)
 installThemeMusic(app);
 if (BROWSER_BUILD) { installMobile(app, stage, root, fit); fit(); installPageFullscreen(); }
@@ -121,7 +128,7 @@ function keyAction(e: KeyboardEvent, typing: boolean) {
     const k = playerKeyAction(e.keyCode, { shift: e.shiftKey, ctrl: e.ctrlKey, meta: e.metaKey, alt: e.altKey });
     if (k) return k;
   }
-  return actionOf(e.keyCode, typing);
+  return actionOf(e.keyCode, typing) || (!typing && app.top && app.top.channelKeys ? channelAction(e.keyCode) : null);
 }
 
 document.addEventListener("keydown", (e) => {
@@ -178,6 +185,11 @@ if (app.demo && params.get("screen") === "who") openTab(app, "profiles");
 // `?demo&screen=favorites` opens the Favorites grid (the demo favorites; `&nofav`: none, the empty grid)
 if (app.demo && params.has("nofav")) demoClearFavorites();
 if (app.demo && params.get("screen") === "favorites") openTab(app, "favorites");
+// `?demo&screen=live` opens Live TV (`&view=guide`: the guide); `?demo&screen=liveplayer&channel=2` a channel
+if (app.demo && params.get("screen") === "live") {
+  app.push(liveScreen(app, false, params.get("view") === "guide" ? "guide" : "channels"));
+}
+if (app.demo && params.get("screen") === "liveplayer") app.push(livePlayerScreen(app, `jellyfin:demo-jellyfin:live-${params.get("channel") || "2"}`));
 // `?demo&screen=player&title=paper-lanterns` opens the player on a demo title (fictional media)
 if (app.demo && params.get("screen") === "player") {
   const item = demoPlayable(params.get("title") ?? "paper-lanterns");

@@ -1,0 +1,90 @@
+{
+  "topic": "live-guide",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/livetv/LiveGuide.kt",
+  "about": "The Live TV guide's rules. Times are minutes since the epoch (floorStep: ISO instants); a programme is [start, end, title], a cell [start, end, title or null for a gap]. Overlaps: the later programme starts on time and cuts the earlier. The grid works on instants, so a DST change never adds or loses an hour in it. move: rows of cells, the focus is [row, moment, left edge of the view]; null = the edge of the guide.",
+  "sortChannels": [
+    {"name": "favourites first, then by number, then by name", "channels": [["12.1", "Beta", false], ["2", "Gamma", false], ["12", "Alpha", false], ["30", "Fav Late", true], ["3", "Fav Early", true], [null, "zulu", false], [null, "Yankee", false], ["2", "Another Two", false]],
+      "expect": ["Fav Early", "Fav Late", "Another Two", "Gamma", "Alpha", "Beta", "Yankee", "zulu"]},
+    {"name": "a dash splits like a dot; text without digits counts as no number", "channels": [["7-2", "B", false], ["7-1", "A", false], ["HD", "C", false], ["10", "D", false]], "expect": ["A", "B", "D", "C"]}
+  ],
+  "cells": [
+    {"name": "clipped at both ends", "programs": [[60, 100, "A"], [100, 200, "B"]], "from": 90, "to": 180, "expect": [[90, 100, "A"], [100, 180, "B"]]},
+    {"name": "gaps before, between and after", "programs": [[30, 60, "A"], [90, 120, "B"]], "from": 0, "to": 180, "expect": [[0, 30, null], [30, 60, "A"], [60, 90, null], [90, 120, "B"], [120, 180, null]]},
+    {"name": "the later start cuts an overlap", "programs": [[0, 70, "A"], [60, 120, "B"]], "from": 0, "to": 120, "expect": [[0, 60, "A"], [60, 120, "B"]]},
+    {"name": "a programme inside another leaves a gap after it", "programs": [[0, 120, "A"], [30, 60, "B"]], "from": 0, "to": 120, "expect": [[0, 30, "A"], [30, 60, "B"], [60, 120, null]]},
+    {"name": "same start: the longer one stays", "programs": [[0, 60, "Long"], [0, 30, "Short"]], "from": 0, "to": 60, "expect": [[0, 60, "Long"]]},
+    {"name": "unsorted input, empty and backward entries dropped", "programs": [[60, 90, "B"], [30, 30, "Zero"], [50, 40, "Back"], [0, 60, "A"]], "from": 0, "to": 90, "expect": [[0, 60, "A"], [60, 90, "B"]]},
+    {"name": "nothing known is one gap", "programs": [], "from": 0, "to": 90, "expect": [[0, 90, null]]}
+  ],
+  "nowNext": [
+    {"name": "on air and next", "programs": [[0, 60, "A"], [60, 90, "B"], [90, 120, "C"]], "now": 30, "expect": ["A", "B"]},
+    {"name": "at the change the new one is on", "programs": [[0, 60, "A"], [60, 90, "B"]], "now": 60, "expect": ["B", null]},
+    {"name": "in a gap", "programs": [[0, 30, "A"], [60, 90, "B"]], "now": 45, "expect": [null, "B"]},
+    {"name": "overlap: the one that started last", "programs": [[0, 60, "A"], [30, 90, "B"], [90, 100, "C"]], "now": 40, "expect": ["B", "C"]},
+    {"name": "guide has run out", "programs": [[0, 30, "A"]], "now": 45, "expect": [null, null]}
+  ],
+  "floorStep": [
+    {"name": "UTC", "at": "2026-12-31T20:47:00Z", "offsetMin": 0, "expect": "2026-12-31T20:30:00Z"},
+    {"name": "on the half hour", "at": "2026-12-31T20:30:00Z", "offsetMin": 60, "expect": "2026-12-31T20:30:00Z"},
+    {"name": "Nepal (+5:45): local half hours", "at": "2026-12-31T20:10:00Z", "offsetMin": 345, "expect": "2026-12-31T19:45:00Z"},
+    {"name": "Newfoundland (-3:30)", "at": "2026-12-31T20:10:00Z", "offsetMin": -210, "expect": "2026-12-31T20:00:00Z"},
+    {"name": "Berlin, minutes after the clocks went back (offset then: +1)", "at": "2026-10-25T01:10:00Z", "offsetMin": 60, "expect": "2026-10-25T01:00:00Z"},
+    {"name": "before 1970", "at": "1969-12-31T23:50:00Z", "offsetMin": 0, "expect": "1969-12-31T23:30:00Z"}
+  ],
+  "windows": [
+    {"name": "one page, one block: the next hours come along", "firstRow": 0, "lastRow": 6, "from": 0, "to": 180, "rows": 15, "expect": ["0/0", "0/1"]},
+    {"name": "between two blocks; the next channels too", "firstRow": 3, "lastRow": 9, "from": 90, "to": 270, "rows": 100, "expect": ["0/0", "0/1", "0/2", "1/0", "1/1"]},
+    {"name": "between two pages", "firstRow": 17, "lastRow": 23, "from": 180, "to": 360, "rows": 60, "expect": ["0/1", "1/1", "0/2", "1/2", "2/1"]},
+    {"name": "the last page: the ones before it", "firstRow": 40, "lastRow": 44, "from": 180, "to": 360, "rows": 45, "expect": ["2/1", "2/2", "1/1"]},
+    {"name": "no channels", "firstRow": 0, "lastRow": 6, "from": 0, "to": 180, "rows": 0, "expect": []}
+  ],
+  "move": {
+    "min": 1200, "max": 2640, "span": 180,
+    "rows": [
+      [[1190, 1230, "A"], [1230, 1290, "B"], [1290, 1500, "C, longer than the view"], [1500, 1530, "D"]],
+      [[1200, 1260, "X"]],
+      []
+    ],
+    "cases": [
+      {"name": "right: the next programme", "focus": [0, 1205, 1200], "move": "right", "expect": [0, 1230, 1200]},
+      {"name": "right again", "focus": [0, 1230, 1200], "move": "right", "expect": [0, 1290, 1200]},
+      {"name": "right on a long programme moves the view through it", "focus": [0, 1290, 1200], "move": "right", "expect": [0, 1290, 1290]},
+      {"name": "right: its end is near, on to the next one", "focus": [0, 1290, 1290], "move": "right", "expect": [0, 1500, 1380]},
+      {"name": "left: back onto the long one, at the edge of the view", "focus": [0, 1500, 1380], "move": "left", "expect": [0, 1380, 1380]},
+      {"name": "left moves the view back through it", "focus": [0, 1380, 1380], "move": "left", "expect": [0, 1290, 1290]},
+      {"name": "left: the programme before", "focus": [0, 1290, 1290], "move": "left", "expect": [0, 1230, 1200]},
+      {"name": "left at now: the edge", "focus": [0, 1205, 1200], "move": "left", "expect": null},
+      {"name": "up from the first channel: the edge", "focus": [0, 1205, 1200], "move": "up", "expect": null},
+      {"name": "down keeps the moment", "focus": [0, 1290, 1200], "move": "down", "expect": [1, 1290, 1200]},
+      {"name": "down at the last channel: the edge", "focus": [2, 1290, 1200], "move": "down", "expect": null},
+      {"name": "right through a stretch without information", "focus": [2, 1210, 1200], "move": "right", "expect": [2, 1290, 1290]},
+      {"name": "right at the end of the guide: the edge", "focus": [2, 2460, 2460], "move": "right", "expect": null}
+    ]
+  },
+  "topRow": [
+    {"name": "stays while there is a row to spare", "row": 3, "top": 0, "visible": 7, "rows": 40, "expect": 0},
+    {"name": "down near the edge", "row": 6, "top": 0, "visible": 7, "rows": 40, "expect": 1},
+    {"name": "up near the edge", "row": 5, "top": 5, "visible": 7, "rows": 40, "expect": 4},
+    {"name": "the last row", "row": 39, "top": 32, "visible": 7, "rows": 40, "expect": 33},
+    {"name": "fewer channels than rows", "row": 2, "top": 0, "visible": 7, "rows": 3, "expect": 0}
+  ],
+  "zap": [
+    {"name": "next", "index": 3, "step": 1, "rows": 10, "expect": 4},
+    {"name": "past the end", "index": 9, "step": 1, "rows": 10, "expect": 0},
+    {"name": "before the start", "index": 0, "step": -1, "rows": 10, "expect": 9},
+    {"name": "no channels", "index": 0, "step": 1, "rows": 0, "expect": -1}
+  ],
+  "buffer": [
+    {"name": "just tuned in: live, nothing to go back to", "position": 3000, "end": 9000, "delta": -10000, "isLive": true, "seek": 0},
+    {"name": "back within what the server kept", "position": 60000, "end": 70000, "delta": -10000, "isLive": true, "seek": 50000},
+    {"name": "forward stops at the live edge", "position": 50000, "end": 70000, "delta": 30000, "isLive": true, "seek": 61000},
+    {"name": "after a long pause", "position": 20000, "end": 620000, "delta": 30000, "isLive": false, "seek": 50000}
+  ],
+  "bar": [
+    {"name": "live, ten minutes in, tuned in five minutes ago", "program": [0, 1200000], "position": 291000, "end": 300000, "now": 600000, "from": 0.25, "pos": 0.5, "live": 0.5, "touch": 0.375, "target": 150000},
+    {"name": "paused two minutes ago", "program": [0, 1200000], "position": 180000, "end": 300000, "now": 600000, "from": 0.25, "pos": 0.4, "live": 0.5, "touch": 0.9, "target": 291000},
+    {"name": "tuned in before the programme began: back to its start only by touch", "program": [500000, 1500000], "position": 591000, "end": 600000, "now": 700000, "from": 0, "pos": 0.2, "live": 0.2, "touch": 0, "target": 400000},
+    {"name": "nothing in the guide: the whole kept stream", "program": null, "position": 150000, "end": 600000, "now": 700000, "from": 0, "pos": 0.25, "live": 1, "touch": 0.5, "target": 300000},
+    {"name": "just opened, no length yet", "program": null, "position": 0, "end": 0, "now": 700000, "from": 0, "pos": 0, "live": 1, "touch": 1, "target": 0}
+  ]
+}

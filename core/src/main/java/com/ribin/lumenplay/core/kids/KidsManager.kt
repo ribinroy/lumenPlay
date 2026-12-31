@@ -36,6 +36,13 @@ class KidsManager(@Volatile private var store: KidsStore, private val clock: () 
 
     @Volatile private var gate: KidsGate? = null
 
+    /**
+     * Whether there is Live TV at all: a channel changes programme while it plays and guides often
+     * have no ratings, so Kids has none; nor before the setup is read.
+     */
+    private val _liveTv = MutableStateFlow(false)
+    val liveTv: StateFlow<Boolean> = _liveTv.asStateFlow()
+
     /** The PIN was given for Settings; [lockSettings] takes it back (left Settings, app in the background). */
     private val _settingsOpen = MutableStateFlow(false)
     val settingsOpen: StateFlow<Boolean> = _settingsOpen.asStateFlow()
@@ -59,6 +66,7 @@ class KidsManager(@Volatile private var store: KidsStore, private val clock: () 
     private fun publish(s: KidsState) {
         val filter = s.config?.filter?.takeIf { s.active }
         gate = if (filter == null) null else gate?.takeIf { it.filter == filter } ?: KidsGate(filter)
+        _liveTv.value = !s.active
         _state.value = s
     }
 
