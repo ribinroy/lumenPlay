@@ -369,7 +369,7 @@ private fun chapterLabel(chapters: List<Chapter>, pos: Long): String? {
 
 /** Audio / subtitle chip (`.pc`): focus → 1.06 (springPress), fill → white, text → near-black (110 ms). */
 @Composable
-private fun Chip(glyph: PlayerGlyph, label: String, tag: String?, focused: Boolean, pressed: Boolean, accent: Boolean = false) {
+internal fun Chip(glyph: PlayerGlyph, label: String, tag: String?, focused: Boolean, pressed: Boolean, accent: Boolean = false) {
     val fill by animateFloatAsState(if (focused) 1f else 0f, tween(Motion.T_QUICK), label = "chipF")
     val scale by animateFloatAsState(if (pressed) 0.96f else if (focused) 1.06f else 1f, if (pressed) tween(Motion.T_PRESS) else Motion.springPress(), label = "chipS")
     val fg = lerp(if (accent) LumenColors.Accent else TextMain, LumenColors.OnLight, fill)
@@ -391,7 +391,7 @@ private fun Chip(glyph: PlayerGlyph, label: String, tag: String?, focused: Boole
 
 /** Transport button (`.ib` / `.ib.big`). */
 @Composable
-private fun RoundIcon(glyph: PlayerGlyph, number: String?, big: Boolean, focused: Boolean, pressed: Boolean) {
+internal fun RoundIcon(glyph: PlayerGlyph, number: String?, big: Boolean, focused: Boolean, pressed: Boolean) {
     val fill by animateFloatAsState(if (focused) 1f else 0f, tween(Motion.T_QUICK), label = "ibF")
     val scale by animateFloatAsState(if (pressed) 0.96f else if (focused) 1.06f else 1f, if (pressed) tween(Motion.T_PRESS) else Motion.springPress(), label = "ibS")
     val size = if (big) 44.dp else 36.dp

@@ -166,7 +166,10 @@ fun TabBar(active: NavTab?, backdrop: Backdrop?, onTab: (NavTab) -> Unit, modifi
 
 /** Slot widths: equal, except that with six tabs (Favorites shown) the icon tabs give room to the labels. */
 internal fun tabWeights(tabs: List<NavTab>): List<Float> =
-    tabs.map { if (tabs.size > 5 && it.label == null) 0.62f else 1f }
+    tabs.map { if (tabs.size > 5 && it.phoneLabel == null) (if (tabs.size > 6) 0.55f else 0.62f) else 1f }
+
+/** A phone's bar has no room for "Live TV" beside the other names: there it is an icon. */
+private val NavTab.phoneLabel: String? get() = label.takeIf { this != NavTab.LIVE }
 
 @Composable
 private fun TabItem(tab: NavTab, active: Boolean, light: Boolean, modifier: Modifier, onClick: () -> Unit) {
@@ -182,8 +185,9 @@ private fun TabItem(tab: NavTab, active: Boolean, light: Boolean, modifier: Modi
     val fg = lerp(Color(0x8CEEF1F6), Color.White, a)
     Box(modifier.fillMaxHeight().press(0.86f, onClick = onClick), contentAlignment = Alignment.Center) {
         Box(Modifier.graphicsLayer { scaleX = bounce.value; scaleY = bounce.value }, contentAlignment = Alignment.Center) {
-            if (tab.label != null) Txt(tab.label, LumenType.style(TvScale.sp(11.5f), FontWeight.Bold, fg))
-            else Canvas(Modifier.size(22.dp)) { navIcon(tab, fg) }
+            val crowded = LocalNavTabs.current.size > 6
+            tab.phoneLabel?.let { Txt(it, LumenType.style(TvScale.sp(if (crowded) 10.6f else 11.5f), FontWeight.Bold, fg)) }
+                ?: Canvas(Modifier.size(22.dp).semantics { contentDescription = tab.label ?: tab.name.lowercase() }) { navIcon(tab, fg) }
         }
         // the TV nav's accent dot, under the active tab's capsule
         Box(Modifier.align(Alignment.BottomCenter).offset(y = (-6).dp).size(4.dp).graphicsLayer { alpha = a; scaleX = a; scaleY = a }.background(LumenColors.Accent, CircleShape))
@@ -221,6 +225,11 @@ fun DrawScope.navIcon(tab: NavTab, fg: Color) {
     if (tab == NavTab.SEARCH) {
         drawCircle(fg, radius = 6.5f * s, center = Offset(10.5f * s, 10.5f * s), style = stroke)
         drawLine(fg, Offset(15.4f * s, 15.4f * s), Offset(20f * s, 20f * s), strokeWidth = 2.4f * s, cap = StrokeCap.Round)
+    } else if (tab == NavTab.LIVE) {
+        // a TV set with its aerial
+        drawRoundRect(fg, Offset(3.5f * s, 8f * s), Size(17f * s, 11.5f * s), CornerRadius(2.6f * s), style = stroke)
+        drawLine(fg, Offset(12f * s, 8f * s), Offset(8f * s, 3.8f * s), strokeWidth = 2.1f * s, cap = StrokeCap.Round)
+        drawLine(fg, Offset(12f * s, 8f * s), Offset(16f * s, 3.8f * s), strokeWidth = 2.1f * s, cap = StrokeCap.Round)
     } else {
         drawGear(fg, s)
     }

@@ -188,6 +188,9 @@ class AppGraph(context: Context) {
     /** Favorites (♡) across the participating servers: the book every screen reads + the toggle. */
     val favorites: Favorites by lazy { Favorites(this) }
 
+    /** Live TV (Jellyfin / Emby): the channels, the guide and the one tuner. */
+    val liveTv: LiveTv by lazy { LiveTv(this) }
+
     /** Identify / Refresh / Unmatch on the servers + the change feed Home / Details reload from. */
     val matchFixes = MatchFixes(this)
 

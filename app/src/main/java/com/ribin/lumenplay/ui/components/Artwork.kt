@@ -98,7 +98,7 @@ val LocalArtwork = staticCompositionLocalOf { ArtworkResolver(emptyMap()) }
 /** Which artwork a card of [style] shows for [item]. */
 fun cardArt(item: MediaItem, style: CardStyle): Artwork? = when (style) {
     CardStyle.LANDSCAPE -> when (item.type) {
-        MediaType.EPISODE -> item.still ?: item.backdrop ?: item.poster
+        MediaType.EPISODE, MediaType.CHANNEL -> item.still ?: item.backdrop ?: item.poster
         else -> item.backdrop ?: item.poster
     }
     CardStyle.PORTRAIT -> item.poster ?: item.backdrop

@@ -18,6 +18,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import com.ribin.lumenplay.core.library.ServerMarks
+import com.ribin.lumenplay.core.livetv.LiveChannel
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.prefs.AppSettings
@@ -135,11 +136,20 @@ fun AppRootHost(
 class AppNavActions(private val nav: NavHostController, private val activity: Activity?, private val settingsTab: Boolean) {
     /** A card: its Details page (a collection's own page). */
     val openDetails: (MediaItem) -> Unit = {
-        val route = if (it.type == MediaType.COLLECTION) Routes.collection(it) else Routes.details(it)
+        val route = when (it.type) {
+            MediaType.COLLECTION -> Routes.collection(it)
+            // a channel (Home's "On now") has no page: it is watched
+            MediaType.CHANNEL -> Routes.livePlayer(it.server, it.id)
+            else -> Routes.details(it)
+        }
         nav.navigate(route) { launchSingleTop = true }
     }
 
-    val play: (MediaItem, Long) -> Unit = { item, pos -> nav.navigate(Routes.player(item, pos)) { launchSingleTop = true } }
+    val play: (MediaItem, Long) -> Unit = { item, pos ->
+        nav.navigate(if (item.type == MediaType.CHANNEL) Routes.livePlayer(item.server, item.id) else Routes.player(item, pos)) { launchSingleTop = true }
+    }
+
+    val watchLive: (LiveChannel) -> Unit = { nav.navigate(Routes.livePlayer(it.server, it.id)) { launchSingleTop = true } }
 
     /**
      * Movies / Shows / Favorites / Search sit one level above Home (Back returns Home);
@@ -155,6 +165,7 @@ class AppNavActions(private val nav: NavHostController, private val activity: Ac
             NavTab.HOME -> nav.popBackStack(Routes.HOME, inclusive = false)
             NavTab.MOVIES -> tabRoute(Routes.MOVIES)
             NavTab.SHOWS -> tabRoute(Routes.SHOWS)
+            NavTab.LIVE -> tabRoute(Routes.LIVE)
             NavTab.FAVORITES -> tabRoute(Routes.FAVORITES)
             NavTab.SEARCH -> tabRoute(Routes.SEARCH)
             NavTab.SETTINGS -> if (settingsTab) tabRoute(Routes.SETTINGS) else nav.navigate(Routes.SETTINGS) { launchSingleTop = true }

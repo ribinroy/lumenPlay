@@ -16,6 +16,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.float
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -81,6 +82,17 @@ class LiveSpecCasesTest {
     @Test fun buffer() = each(guide, "buffer") { k ->
         val pos = k.i("position").toLong(); val end = k.i("end").toLong()
         assertEquals(k.name, k.getValue("isLive").jsonPrimitive.boolean to k.i("seek").toLong(), LiveBuffer.isLive(pos, end) to LiveBuffer.seek(pos, k.i("delta").toLong(), end))
+    }
+
+    @Test fun bar() = each(guide, "bar") { k ->
+        val p = (k.getValue("program") as? JsonArray)?.map { it.jsonPrimitive.long }?.let { (a, b) -> LiveProgram("p", "c", "P", a, b) }
+        val end = k.i("end").toLong(); val now = k.i("now").toLong()
+        fun f(key: String) = k.getValue(key).jsonPrimitive.float
+        val b = LiveBuffer.bar(p, k.i("position").toLong(), end, now)
+        assertEquals("${k.name}: from", f("from"), b.from, 0.001f)
+        assertEquals("${k.name}: position", f("pos"), b.position, 0.001f)
+        assertEquals("${k.name}: live", f("live"), b.live, 0.001f)
+        assertEquals("${k.name}: touch", k.i("target").toDouble(), LiveBuffer.barTarget(p, f("touch"), end, now).toDouble(), 50.0)
     }
 
     @Test fun tuner() = each(tuner, "cases") { k ->

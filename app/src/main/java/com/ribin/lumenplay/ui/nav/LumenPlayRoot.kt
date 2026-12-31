@@ -12,6 +12,8 @@ import androidx.compose.ui.focus.FocusRequester
 import com.ribin.lumenplay.DevFlags
 import com.ribin.lumenplay.data.TitleIndex
 import com.ribin.lumenplay.ui.collection.CollectionScreen
+import com.ribin.lumenplay.ui.live.LivePlayerScreen
+import com.ribin.lumenplay.ui.live.LiveTvScreen
 import com.ribin.lumenplay.ui.person.PersonScreen
 import com.ribin.lumenplay.ui.person.PersonViewModel
 import com.ribin.lumenplay.ui.collection.CollectionViewModel
@@ -168,7 +170,7 @@ private fun AppNav(
     // remote mic / search key: allowed everywhere but playback and onboarding; a recognised
     // query (or a device without a recogniser) opens the Search tab
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
-    LaunchedEffect(route) { VoiceSearch.keyEnabled = route != null && route != Routes.PLAYER && route != Routes.ONBOARDING }
+    LaunchedEffect(route) { VoiceSearch.keyEnabled = route != null && route != Routes.PLAYER && route != Routes.LIVE_PLAYER && route != Routes.ONBOARDING }
     LaunchedEffect(Unit) { VoiceSearch.openRequests.collect { openTab(NavTab.SEARCH) } }
 
     // ambient screensaver: only on the browsing screens, never with video up
@@ -177,9 +179,11 @@ private fun AppNav(
     val favorites = (LocalContext.current.applicationContext as LumenPlayApp).graph.favorites
     val favoritesActive by favorites.active.collectAsState()
     val favoritesUi = rememberFavoritesUi(favorites)
+    // the Live TV item while a server offers it
+    val liveActive by (LocalContext.current.applicationContext as LumenPlayApp).graph.liveTv.active.collectAsState()
     var covered by remember { mutableStateOf(false) }
 
-    CompositionLocalProvider(LocalNavTabs provides navTabs(favoritesActive), LocalFavorites provides favoritesUi, LocalHeaderTabs provides openFromHeader) {
+    CompositionLocalProvider(LocalNavTabs provides navTabs(favoritesActive, liveActive), LocalFavorites provides favoritesUi, LocalHeaderTabs provides openFromHeader) {
     Box(Modifier.fillMaxSize()) {
         // fully hidden under the screensaver: skip drawing the screens underneath
         Box(Modifier.fillMaxSize().drawWithContent { if (!covered) drawContent() }) {
@@ -221,6 +225,21 @@ private fun AppNav(
                 ) {
                     val vm: BrowseViewModel = viewModel()
                     BrowseScreen(vm, onOpenDetails = { openDetails(it.primary) }, onPlay = play, onOpenTab = openTab)
+                }
+            }
+            composable(
+                Routes.LIVE,
+                enterTransition = { fadeIn(tween(Motion.T_DIM)) },
+                exitTransition = { fadeOut(tween(150)) },
+                popEnterTransition = { fadeIn(tween(184)) },
+            ) { LiveTvScreen(viewModel(), onWatch = actions.watchLive, onOpenTab = openTab) }
+            composable(
+                Routes.LIVE_PLAYER,
+                arguments = NavArgs.details,
+                enterTransition = { fadeIn(tween(Motion.T_DIM, easing = Motion.EaseIn)) },
+            ) {
+                CompositionLocalProvider(LocalNavSound provides SilentNavSound) {
+                    LivePlayerScreen(viewModel(), onExit = actions.exitPlayer, onHome = actions.playerHome)
                 }
             }
             composable(
@@ -319,5 +338,5 @@ private fun AppNav(
 
 /** Screens that show the app-wide status header (not Settings, not the player). */
 private val HEADER_ROUTES = setOf(
-    Routes.HOME, Routes.MOVIES, Routes.SHOWS, Routes.FAVORITES, Routes.SEARCH, Routes.DETAILS, Routes.COLLECTION, Routes.PERSON, Routes.ONBOARDING,
+    Routes.HOME, Routes.MOVIES, Routes.SHOWS, Routes.LIVE, Routes.FAVORITES, Routes.SEARCH, Routes.DETAILS, Routes.COLLECTION, Routes.PERSON, Routes.ONBOARDING,
 )

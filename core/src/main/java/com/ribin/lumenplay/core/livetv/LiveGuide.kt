@@ -150,4 +150,25 @@ object LiveBuffer {
 
     /** The moment [positionMs] was on air (for "what am I watching" after a pause). */
     fun airedAt(positionMs: Long, endMs: Long, nowMs: Long): Long = nowMs - (endMs - positionMs).coerceAtLeast(0L).let { if (it <= LIVE_MS) 0L else it }
+
+    /**
+     * The player's bar: the programme on air at the position from its start to its end, or, with
+     * nothing in the guide, everything since tuning in.
+     */
+    fun bar(p: LiveProgram?, positionMs: Long, endMs: Long, nowMs: Long): LiveBar {
+        val end = maxOf(endMs, 1L)
+        if (p == null || p.endMs <= p.startMs) return LiveBar(0f, (positionMs.toDouble() / end).toFloat().coerceIn(0f, 1f), 1f)
+        fun at(ms: Long) = ((ms - p.startMs).toDouble() / (p.endMs - p.startMs)).toFloat().coerceIn(0f, 1f)
+        return LiveBar(at(nowMs - endMs), at(airedAt(positionMs, endMs, nowMs)), at(nowMs))
+    }
+
+    /** Where a touch at [fraction] of [bar] seeks to. */
+    fun barTarget(p: LiveProgram?, fraction: Float, endMs: Long, nowMs: Long): Long {
+        if (p == null || p.endMs <= p.startMs) return clamp((fraction.toDouble() * endMs).toLong(), endMs)
+        val moment = p.startMs + (fraction.toDouble() * (p.endMs - p.startMs)).toLong()
+        return clamp(endMs - (nowMs - moment), endMs)
+    }
 }
+
+/** Fractions of the player's bar: where the kept stream begins, the position, and the live edge. */
+data class LiveBar(val from: Float, val position: Float, val live: Float)

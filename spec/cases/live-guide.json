@@ -79,5 +79,12 @@
     {"name": "back within what the server kept", "position": 60000, "end": 70000, "delta": -10000, "isLive": true, "seek": 50000},
     {"name": "forward stops at the live edge", "position": 50000, "end": 70000, "delta": 30000, "isLive": true, "seek": 61000},
     {"name": "after a long pause", "position": 20000, "end": 620000, "delta": 30000, "isLive": false, "seek": 50000}
+  ],
+  "bar": [
+    {"name": "live, ten minutes in, tuned in five minutes ago", "program": [0, 1200000], "position": 291000, "end": 300000, "now": 600000, "from": 0.25, "pos": 0.5, "live": 0.5, "touch": 0.375, "target": 150000},
+    {"name": "paused two minutes ago", "program": [0, 1200000], "position": 180000, "end": 300000, "now": 600000, "from": 0.25, "pos": 0.4, "live": 0.5, "touch": 0.9, "target": 291000},
+    {"name": "tuned in before the programme began: back to its start only by touch", "program": [500000, 1500000], "position": 591000, "end": 600000, "now": 700000, "from": 0, "pos": 0.2, "live": 0.2, "touch": 0, "target": 400000},
+    {"name": "nothing in the guide: the whole kept stream", "program": null, "position": 150000, "end": 600000, "now": 700000, "from": 0, "pos": 0.25, "live": 1, "touch": 0.5, "target": 300000},
+    {"name": "just opened, no length yet", "program": null, "position": 0, "end": 0, "now": 700000, "from": 0, "pos": 0, "live": 1, "touch": 1, "target": 0}
   ]
 }
