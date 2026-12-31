@@ -113,6 +113,9 @@ interface LibrarySource {
     /** This server's titles that match any of [entries] (GUID / provider ids); any order. */
     suspend fun matchWatchlist(entries: List<WatchlistEntry>): Result<List<MediaItem>> = Result.success(emptyList())
 
+    /** Live TV channels with what they show right now (Home's "On now" row); empty without Live TV. */
+    suspend fun onNow(): Result<List<MediaItem>> = Result.success(emptyList())
+
     // ---- the one write: watched state (card menu) --------------------------------------
 
     /**
@@ -580,6 +583,9 @@ class JellyfinLibrarySource(
         return client.setFavorite(session, item.id, favorite)
     }
 
+    override suspend fun onNow(): Result<List<MediaItem>> =
+        client.live.onNow(session).map { l -> System.currentTimeMillis().let { now -> l.map { it.toItem(now) } } }
+
     override suspend fun matchWatchlist(entries: List<WatchlistEntry>): Result<List<MediaItem>> = runSuspendCatching {
         coroutineScope {
             entries.map { it.item.ids }.filter { !it.isEmpty }.chunked(ID_CHUNK)
@@ -624,7 +630,7 @@ fun foldIntoShows(items: List<MediaItem>): List<MediaItem> {
                 )
             }
             MediaType.MOVIE, MediaType.SERIES -> it
-            MediaType.COLLECTION, MediaType.OTHER -> continue
+            MediaType.COLLECTION, MediaType.OTHER, MediaType.CHANNEL -> continue
         }
         if (seen.add(folded.key)) out += folded
     }

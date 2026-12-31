@@ -44,6 +44,7 @@ object TitleIdentity {
         MediaType.EPISODE -> 3
         MediaType.OTHER -> 4
         MediaType.COLLECTION -> 5
+        MediaType.CHANNEL -> 6
     }
 
     /**

@@ -1304,7 +1304,8 @@
         "optional": [
             "collections",
             "watchlist",
-            "favourites"
+            "favourites",
+            "on_now"
         ],
         "default": [
             {

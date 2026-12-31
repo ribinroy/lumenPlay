@@ -47,7 +47,7 @@ data class MergedTitle(
 enum class CardStyle { LANDSCAPE, PORTRAIT }
 
 /** The kinds of Home row. Library rows carry the library they show. */
-enum class HomeRowKind { CONTINUE_WATCHING, UP_NEXT, RECENTLY_ADDED, MOVIES, SHOWS, LIBRARY, GENRE, COLLECTIONS, WATCHLIST, FAVOURITES }
+enum class HomeRowKind { CONTINUE_WATCHING, UP_NEXT, RECENTLY_ADDED, MOVIES, SHOWS, LIBRARY, GENRE, COLLECTIONS, WATCHLIST, FAVOURITES, ON_NOW }
 
 /** A built Home row, ready to render. */
 data class HomeRow(
@@ -117,13 +117,15 @@ object HomeRowKeys {
     const val WATCHLIST = "watchlist"
     /** Favorites of every server with "Use favorites" on (Plex: its Watchlist titles in the library; opt-in). */
     const val FAVOURITES = "favourites"
+    /** Live TV: what the channels show right now (opt-in; only with a server that has Live TV). */
+    const val ON_NOW = "on_now"
     private const val LIBRARY_PREFIX = "lib:"
     private const val GENRE_PREFIX = "genre:"
 
     val BUILT_IN = listOf(CONTINUE_WATCHING, UP_NEXT, RECENTLY_ADDED, MOVIES, SHOWS)
 
     /** Off until the user adds them (Settings → Home screen). */
-    val OPTIONAL = listOf(COLLECTIONS, WATCHLIST, FAVOURITES)
+    val OPTIONAL = listOf(COLLECTIONS, WATCHLIST, FAVOURITES, ON_NOW)
 
     /** The optional rows that make sense for the servers [libraries] come from. */
     fun optionalFor(libraries: List<Library>): List<String> {
@@ -132,6 +134,8 @@ object HomeRowKeys {
             if (libraries.isNotEmpty()) add(COLLECTIONS)
             if (ServerKind.PLEX in kinds) add(WATCHLIST)
             if (libraries.isNotEmpty()) add(FAVOURITES)
+            // (Settings leaves it out until a server turns out to have channels)
+            if (kinds.any { it.jellyfinApi }) add(ON_NOW)
         }
     }
 
@@ -156,6 +160,7 @@ object HomeRowKeys {
         COLLECTIONS -> HomeRowKind.COLLECTIONS
         WATCHLIST -> HomeRowKind.WATCHLIST
         FAVOURITES -> HomeRowKind.FAVOURITES
+        ON_NOW -> HomeRowKind.ON_NOW
         else -> when {
             isLibrary(key) -> HomeRowKind.LIBRARY
             isGenre(key) -> HomeRowKind.GENRE

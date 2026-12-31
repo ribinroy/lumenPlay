@@ -196,6 +196,8 @@ class HomeRepository(
                     .let { (r, ok) -> Fetched(CollectionRows.collections(r.map { it.orEmpty() }), ok) }
                 HomeRowKeys.FAVOURITES -> perSource("favourites") { s, f -> call(s, "favourites", f) { s.favourites() } }
                     .let { (r, ok) -> Fetched(HomeRowsBuilder.library(HomeRowsBuilder.interleave(r.map { it.orEmpty() })), ok) }
+                HomeRowKeys.ON_NOW -> perSource("on now") { s, _ -> soft(s, "on now") { s.onNow() } }
+                    .let { (r, _) -> Fetched(HomeRowsBuilder.interleave(r.map { it.orEmpty() }).map(::MergedTitle), true) }
                 HomeRowKeys.WATCHLIST -> {
                     // plex.tv being unreachable must not mark the (LAN) server as failed: soft calls
                     val entries = live.map { s -> async { soft(s, "watchlist") { s.watchlist() }.orEmpty() } }
@@ -240,6 +242,7 @@ class HomeRepository(
                 HomeRowKeys.FAVOURITES -> HomeRow(key, HomeRowKind.FAVOURITES, "Favorites",
                     // the servers the favorites come from
                     ServerMarks.rowSubtitle(kindsOf(items), named), CardStyle.PORTRAIT, items)
+                HomeRowKeys.ON_NOW -> HomeRow(key, HomeRowKind.ON_NOW, "On now", "Live TV", CardStyle.LANDSCAPE, items)
                 else -> if (HomeRowKeys.isGenre(key)) {
                     HomeRow(key, HomeRowKind.GENRE, HomeRowKeys.genreName(key).orEmpty(), "Genre", CardStyle.PORTRAIT, items)
                 } else libraries.firstOrNull { HomeRowKeys.library(it) == key }?.let { lib ->

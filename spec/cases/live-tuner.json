@@ -1,0 +1,19 @@
+{
+  "topic": "live-tuner",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/live/LiveTuner.kt",
+  "about": "Who holds the tuner. want: [time, channel or null to leave]; opening a channel takes openMs, closing closeMs; channels in fails don't open. log: every open / close with the time it starts. An open is never cancelled, an unwanted one is closed when it answers; the old channel closes before the next opens; every opened stream is closed exactly once.",
+  "openMs": 3000, "closeMs": 1000,
+  "cases": [
+    {"name": "watch and leave", "want": [[0, "A"], [10000, null]], "log": ["0 open A", "10000 close A"], "end": "idle"},
+    {"name": "leave while it is still tuning", "want": [[0, "A"], [1000, null]], "log": ["0 open A", "3000 close A"], "end": "idle"},
+    {"name": "change the channel: close first, then open", "want": [[0, "A"], [10000, "B"]], "log": ["0 open A", "10000 close A", "11000 open B"], "end": "open B"},
+    {"name": "surfing: channels passed over are never opened", "want": [[0, "A"], [1000, "B"], [2000, "C"]], "log": ["0 open A", "3000 close A", "4000 open C"], "end": "open C"},
+    {"name": "another channel while the old one closes", "want": [[0, "A"], [10000, "B"], [10500, "C"]], "log": ["0 open A", "10000 close A", "11000 open C"], "end": "open C"},
+    {"name": "leave while the old one closes", "want": [[0, "A"], [10000, "B"], [10500, null]], "log": ["0 open A", "10000 close A"], "end": "idle"},
+    {"name": "back to the first channel while it is still tuning: tuned afresh", "want": [[0, "A"], [1000, "B"], [2000, "A"]], "log": ["0 open A", "3000 close A", "4000 open A"], "end": "open A"},
+    {"name": "tune again to the same channel (after a playback error)", "want": [[0, "A"], [10000, "A"]], "log": ["0 open A", "10000 close A", "11000 open A"], "end": "open A"},
+    {"name": "it doesn't open", "fails": ["A"], "want": [[0, "A"]], "log": ["0 open A"], "end": "failed A"},
+    {"name": "it doesn't open and nobody waits for it: nothing to close", "fails": ["A"], "want": [[0, "A"], [1000, "B"]], "log": ["0 open A", "3000 open B"], "end": "open B"},
+    {"name": "leaving twice closes once", "want": [[0, "A"], [10000, null], [10200, null], [20000, null]], "log": ["0 open A", "10000 close A"], "end": "idle"}
+  ]
+}

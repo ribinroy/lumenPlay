@@ -20,6 +20,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import com.ribin.lumenplay.core.library.PersonDetails
+import com.ribin.lumenplay.core.live.LiveTvClient
 import com.ribin.lumenplay.core.library.PersonRef
 import com.ribin.lumenplay.core.model.ExternalIds
 import com.ribin.lumenplay.core.profiles.ProfileJson
@@ -36,6 +37,9 @@ class JellyfinClient(
     private val identity: ClientIdentity,
     private val http: OkHttpClient = Http.client,
 ) {
+    /** Live TV on the same servers: channels, guide, streams. */
+    val live by lazy { LiveTvClient(identity, http) }
+
     /** GET /System/Info/Public → server id + name (no auth needed; validates the URL). */
     suspend fun publicInfo(baseUrl: String): Result<Server> =
         get(baseUrl.apiUrl("System/Info/Public"), null) {

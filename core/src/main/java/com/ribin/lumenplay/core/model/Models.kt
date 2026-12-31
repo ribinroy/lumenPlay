@@ -59,8 +59,11 @@ data class Library(
     val kind: LibraryKind,
 ) : Serializable
 
-/** [COLLECTION] = a Plex collection / Jellyfin box set (its titles are its children). */
-enum class MediaType { MOVIE, SERIES, SEASON, EPISODE, COLLECTION, OTHER }
+/**
+ * [COLLECTION] = a Plex collection / Jellyfin box set (its titles are its children).
+ * [CHANNEL] = a Live TV channel (Home's "On now" row): tuned to, never resumed or marked watched.
+ */
+enum class MediaType { MOVIE, SERIES, SEASON, EPISODE, COLLECTION, OTHER, CHANNEL }
 
 /** Cross-server identifiers used to de-duplicate titles between Plex and Jellyfin. */
 data class ExternalIds(
