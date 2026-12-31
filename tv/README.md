@@ -46,7 +46,7 @@ VITE_TARGET=browser npm run build   # the browser version (GitHub Pages), see be
 Preview options (demo only): `?demo&screen=welcome` (first run), `?demo&keys=down,right,ok`
 (replays remote keys), `?still` (no transitions, for screenshots), `?nointro` (no launch intro;
 `?introt=0.8` freezes it at 0.8 s), `?demo&screen=player&title=paper-lanterns`
-(the player on a demo title: chapters, previews and a fictional server subtitle search). A show
+(the player on a demo title: chapters, previews and a fictional server subtitle search in every language but Thai, which finds nothing). A show
 plays an episode with recap / intro / credits markers and a next episode:
 `title=northern-static` (its episode in progress, on Up Next), `title=northern-static:s1e2` (that one),
 `title=northern-static:s1e2@3022` (from 50:22, the credits: Up Next),
@@ -124,7 +124,9 @@ generated artwork, so web and Android screenshots compare one to one.
   tile sheets (CSS-cropped), Plex / Emby BIF (index + ranged windows of frames; a server or
   browser without Range: the whole file once, ≤ 8 MB), else chapter images. Subtitles → **Search
   online…** asks the server that owns the playing version (Plex's on-demand subtitles; Jellyfin /
-  Emby RemoteSearch, which needs their OpenSubtitles plugin): results in your subtitle languages;
+  Emby RemoteSearch, which needs their OpenSubtitles plugin): results in your subtitle languages,
+  or in another one picked from the language button in the sheet's header (src/searchLanguages.ts:
+  likely languages first; this title only, Settings stay as they are);
   the server downloads the pick and keeps it next to the video, and the new external stream is
   selected ("Subtitles saved on <server>"), drawn by the app (or burned in, like any server
   subtitle). Subtitle files earlier versions downloaded to the TV are still offered.
