@@ -10,12 +10,14 @@ import type { Track } from "../engine";
 import type { MediaItem, ServerKind } from "../model";
 import { resultKey, searchSubtitles, searchVia, type OnlineSubtitle, type SubtitleSearchResult } from "../serverSubtitles";
 import type { Action } from "../platform";
-import { effectiveLangs, getLangs, langName, P } from "../prefs";
+import { getLangs, langName, P } from "../prefs";
+import { searchLanguages, type SearchLanguages } from "../searchLanguages";
 import type { Settings } from "../store";
 import { h, icon } from "../ui/dom";
 import { demoSearch, demoSrt } from "../demoPlayer";
 import { renderSearch, scrollResults, type SearchState } from "./playerExtras";
 import { G } from "./playerOsd";
+import { keepInView, languageSheet } from "./playerSearchLanguage";
 
 export type SleepOption = "off" | "end" | 30 | 60 | 90;
 export const SLEEP: SleepOption[] = ["off", "end", 30, 60, 90];
@@ -127,10 +129,15 @@ export function playerPanels(host: PanelHost): PlayerPanels {
   // ── Subtitles → "Search online…" (the playing version's server) ──────────────────────────
   let search: SearchState | null = null;
   let searchSeq = 0;
+  /** The language picked on the search sheet: this title's searches only (null: Settings' languages). */
+  let chosenLang: string | null = null;
+  /** The user is on the language control (not just there while searching): results don't take the focus. */
+  let onLang = false;
+  /** The language list is up in the search sheet's place. */
+  let langOpen = false;
 
-  function searchLangs(): string[] {
-    const l = effectiveLangs(getLangs(prefs, P.SUB_LANGUAGES), navigator.language);
-    return l.length ? l : ["eng"];
+  function searchLangs(): SearchLanguages {
+    return searchLanguages(getLangs(prefs, P.SUB_LANGUAGES), host.audioTracks().map((t) => t.lang), host.textTracks().map((t) => t.lang), navigator.language, chosenLang);
   }
 
   /** The current panel slides away (another takes its place). */
@@ -143,8 +150,15 @@ export function playerPanels(host: PanelHost): PlayerPanels {
   }
 
   function openSearch(): void {
-    const langs = searchLangs();
+    const langs = searchLangs().searched;
     search = { languages: langs.map(langName).join(" · "), loading: true, results: [] };
+    onLang = false;
+    showSearch();
+    runSearch(langs);
+  }
+
+  function showSearch(): void {
+    langOpen = false;
     // the track sheet slides away, the search sheet takes its place
     dropPanel();
     const box = h("div", { class: "os-panel" });
@@ -152,7 +166,18 @@ export function playerPanels(host: PanelHost): PlayerPanels {
     const opened = panel as Panel | null;
     if (opened) opened.onBack = closeSearch;
     paintSearch();
-    runSearch(langs);
+  }
+
+  /** The search sheet's language control: the list; a pick searches again at once, Back returns to the search. */
+  function openLanguages(): void {
+    const langs = searchLangs();
+    dropPanel();
+    langOpen = true;
+    const s = languageSheet(langs, sheetRow);
+    openPanel(s.box, [{ rows: s.rows, pick: (i) => { chosenLang = i > 0 ? langs.choices[i - 1] : null; openSearch(); return true; } }], 0, langs.selectedRow);
+    const opened = panel as Panel | null;
+    if (opened) opened.onBack = () => { onLang = true; showSearch(); };
+    keepInView(s.list, s.rows[langs.selectedRow]);
   }
 
   function runSearch(langs: string[]): void {
@@ -164,30 +189,32 @@ export function playerPanels(host: PanelHost): PlayerPanels {
       else search = { ...search, loading: false, source: searchVia(host.serverKind), error: e instanceof Error ? e.message : "Couldn't search for subtitles." };
       paintSearch();
     };
-    if (app.demo) { setTimeout(() => done({ label: searchVia(host.serverKind), results: demoSearch(item) }), 700); return; }
+    if (app.demo) { setTimeout(() => done({ label: searchVia(host.serverKind), results: demoSearch(item, langs) }), 700); return; }
     const server = host.serverSearch;
     if (!server) { done(null, new Error("This server can't search for subtitles.")); return; }
     searchSubtitles(host.serverKind, server, langs).then((r) => done(r), (e) => done(null, e));
   }
 
   function paintSearch(): void {
-    if (!panel || !search) return;
+    if (!panel || !search || langOpen) return;
     const box = panel.el.querySelector(".os-panel") as HTMLElement | null;
     if (!box) return;
     const r = renderSearch(box, search, (label) => sheetRow(label, null, null));
     panel.cols[0].rows = r.rows;
     panel.list = r.list;
     panel.first = 0;
-    panel.row = Math.min(panel.row, Math.max(0, r.rows.length - 1));
-    if (r.list) panel.first = scrollResults(r.list, panel.row, 0);
+    // row 0 = the language control: focused while there is nothing else, or when the user went there
+    panel.row = onLang || r.rows.length === 1 ? 0 : Math.max(1, Math.min(panel.row, r.rows.length - 1));
     paintPanel();
   }
 
   function searchPick(i: number): boolean {
     const s = search;
-    if (!s || s.loading) return true;
-    if (!s.results.length) { search = { ...s, loading: true, error: undefined }; paintSearch(); runSearch(searchLangs()); return true; }
-    const r = s.results[i];
+    if (!s) return true;
+    if (i === 0) { if (s.downloading === undefined) openLanguages(); return true; }
+    if (s.loading) return true;
+    if (!s.results.length) { search = { ...s, loading: true, error: undefined }; paintSearch(); runSearch(searchLangs().searched); return true; }
+    const r = s.results[i - 1];
     if (r && s.downloading === undefined) download(r);
     return true;
   }
@@ -256,7 +283,7 @@ export function playerPanels(host: PanelHost): PlayerPanels {
   function paintPanel(): void {
     if (!panel) return;
     panel.cols.forEach((c, ci) => c.rows.forEach((r, ri) => r.classList.toggle("focused", ci === panel!.col && ri === panel!.row)));
-    if (panel.list) panel.first = scrollResults(panel.list, panel.row, panel.first ?? 0);
+    if (panel.list) panel.first = scrollResults(panel.list, Math.max(0, panel.row - 1), panel.first ?? 0); // (row 0: the language control)
   }
   function closePanel(): void {
     if (!panel) return;
@@ -279,6 +306,7 @@ export function playerPanels(host: PanelHost): PlayerPanels {
       closePanel();
       return;
     } else if (a === "back") { if (p.onBack) p.onBack(); else closePanel(); return; }
+    if (langOpen) { const r = rows[p.row]; if (r.parentElement) keepInView(r.parentElement, r); } else if (a === "up" || a === "down") onLang = a === "up" && p.row === 0;
     paintPanel();
   }
 
@@ -299,7 +327,7 @@ export function playerPanels(host: PanelHost): PlayerPanels {
     action,
     pointerMove(t) {
       const at = hit(t);
-      if (panel && at) { panel.col = at[0]; panel.row = at[1]; paintPanel(); }
+      if (panel && at) { panel.col = at[0]; panel.row = at[1]; if (search && !langOpen) onLang = at[1] === 0; paintPanel(); }
     },
     pointerClick(t) {
       const at = hit(t);

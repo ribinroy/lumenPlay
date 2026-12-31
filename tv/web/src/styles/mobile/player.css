@@ -162,12 +162,20 @@ html.m .player .sr-glyph svg { width: 20px; height: 20px; }
 html.m .player .sr-label { font-size: 16px; }
 html.m .player .sr-tag { font-size: 13px; }
 html.m:not(.m-kbd) .player .sheet-row.focused { background: transparent; color: var(--c-button); }
+html.m:not(.m-kbd) .player .sheet-row.focused .sr-tag { color: rgba(174, 182, 196, .95); }
 html.m:not(.m-kbd) .player .sheet-row.focused .sr-check { background: var(--accent); color: var(--on-light); }
 html.m .player .sheet-row:active, html.m .player .os-row:active { background: var(--c-card-focus); }
 /* Find subtitles: the results scroll by touch (keyboards: revealInScrollers keeps the row in view) */
 html.m .player .os-panel { display: flex; flex-direction: column; }
 html.m .player .os-head { flex: none; padding: 0 12px; margin-bottom: 8px; }
-html.m .player .os-langs { min-width: 0; margin-left: 12px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+html.m .player .os-head .tp-label { padding-left: 0; margin-bottom: 0; white-space: nowrap; }
+html.m .player .os-source { margin: 0 10px; font-size: 12px; }
+html.m .player .os-chip { height: 44px; padding: 0 12px 0 16px; border-radius: 22px; box-shadow: inset 0 0 0 1px rgba(var(--c-text-rgb), .10); }
+html.m .player .os-chip-label { font-size: 14px; }
+html.m .player .os-chip-glyph { width: 16px; height: 16px; margin-left: 6px; }
+html.m:not(.m-kbd) .player .os-chip.focused { background: var(--c-fill); box-shadow: inset 0 0 0 1px rgba(var(--c-text-rgb), .10); color: var(--c-button); }
+html.m .player .os-chip:active { background: var(--c-card-focus); }
+html.m .player .ol-list { flex: 1 1 auto; height: auto; min-height: 0; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 html.m .player .os-error { padding: 0 12px 8px; font-size: 13px; }
 html.m .player .os-msg { padding: 4px 12px 12px; font-size: 14px; line-height: 20px; }
 html.m .player .os-loading { padding: 8px 12px 12px; font-size: 14px; }

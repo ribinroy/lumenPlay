@@ -73,7 +73,7 @@ describe("player: subtitles through the server", () => {
     for (let i = 0; i < 3; i++) app.dispatch("down", false);
     app.dispatch("ok", false);
     await wait(30);
-    expect(root.querySelector(".os-langs")!.textContent).toContain("· Jellyfin");
+    expect(root.querySelector(".os-source")!.textContent).toBe("Jellyfin");
     expect(root.querySelectorAll(".os-row")).toHaveLength(1);
     expect(root.querySelector(".os-row .os-tags")!.textContent).toContain("Open Subtitles");
     app.dispatch("ok", false);
@@ -98,7 +98,7 @@ describe("player: subtitles through the server", () => {
     for (let i = 0; i < 3; i++) app.dispatch("down", false);
     app.dispatch("ok", false);
     await wait(30);
-    expect(root.querySelector(".os-langs")!.textContent).toContain("· Jellyfin");
+    expect(root.querySelector(".os-source")!.textContent).toBe("Jellyfin");
     expect(root.querySelector(".os-msg")!.textContent).toContain("check that the OpenSubtitles plugin is installed and signed in on the server");
     expect(root.querySelector(".os-panel .sheet-row")!.textContent).toBe("Search again");
     const before = searches;
@@ -146,13 +146,145 @@ describe("player: subtitles through the server", () => {
     for (let i = 0; i < 3; i++) app.dispatch("down", false);
     app.dispatch("ok", false);
     await wait(30);
-    expect(root.querySelector(".os-langs")!.textContent).toContain("· Plex");
+    expect(root.querySelector(".os-source")!.textContent).toBe("Plex");
     expect(root.querySelector(".os-row .os-tags")!.textContent).toBe("  OpenSubtitles · Matches this file");
     app.dispatch("ok", false);
     await wait(700);
     expect(puts[0]).toBe(`${PLEX}/library/metadata/123/subtitles?key=%2Flibrary%2Fstreams%2F901%3Fprovider%3Dos`);
     expect(root.querySelector(".p-notice")!.textContent).toBe("Subtitles saved on Home — English");
     expect(root.querySelector(".pchip[data-slot=subs] .pc-label")!.textContent).toBe("English");
+    app.pop();
+  });
+
+  // ── the search sheet's language control ──────────────────────────────────────────────────
+
+  const focused = (root: HTMLElement) => root.querySelector(".pp-layer.in .focused")!.textContent!;
+  const chip = (root: HTMLElement) => root.querySelector(".pp-layer.in .os-chip-label")!.textContent;
+  /** A Jellyfin whose searches answer when told to; [asked] = the languages asked for, in order. */
+  function jellyfin(answer: (lang: string) => Promise<Response> | Response) {
+    const asked: string[] = [];
+    const state = { downloaded: "" };
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const m = /\/RemoteSearch\/Subtitles\/([^?]+)/.exec(url);
+      if (m && init?.method === "POST") { state.downloaded = "ger"; return new Response(null, { status: 204 }); }
+      if (m) { asked.push(m[1]); return answer(m[1]); }
+      if (url.indexOf("/Users/u1/Items/item-9") > 0) {
+        return reply({ MediaSources: [{ Id: "src-1", MediaStreams: state.downloaded ? [{ Type: "Subtitle", Index: 3, Codec: "srt", Language: state.downloaded, IsExternal: true }] : [] }] });
+      }
+      if (url.indexOf("/Subtitles/3/0/Stream.vtt") > 0) return new Response("WEBVTT\n\n00:00:01.000 --> 00:00:04.000\nHallo\n", { status: 200 });
+      return reply({}, 404);
+    });
+    return asked;
+  }
+  const hit = (lang: string) => reply([{ ThreeLetterISOLanguageName: lang, Id: `os-${lang}`, ProviderName: "Open Subtitles", Name: `Movie.${lang}` }]);
+  /** The search, opened from the sheet. */
+  async function search(app: App, root: HTMLElement): Promise<void> {
+    await wait(20);
+    openSearchRow(app, root);
+    for (let i = 0; i < 3; i++) app.dispatch("down", false);
+    app.dispatch("ok", false);
+  }
+  /** From the language control: the list, down to [name], OK. */
+  function pick(app: App, root: HTMLElement, name: string): void {
+    app.dispatch("ok", false);
+    for (let i = 0; i < 40 && focused(root) !== name; i++) app.dispatch("down", false);
+    expect(focused(root)).toBe(name);
+    app.dispatch("ok", false);
+  }
+
+  it("another language: searched at once, downloaded, selected and remembered; Settings stay as they are", async () => {
+    const asked = jellyfin(hit);
+    const { app, root } = mount();
+    const before = JSON.stringify(app.store.settings());
+    await search(app, root);
+    await wait(30);
+    expect(chip(root)).toBe("English");
+    expect(focused(root)).toContain("Movie.eng");
+    app.dispatch("up", false);
+    expect(focused(root)).toBe("English");
+    app.dispatch("ok", false);
+    expect(root.querySelectorAll(".pp-layer.in .ol-list .sheet-row")).toHaveLength(33);
+    expect(focused(root)).toContain("Preferred languages"); // the row in effect
+    app.dispatch("back", false); // Back: the search, its results still there
+    expect(root.querySelectorAll(".pp-layer.in .os-row")).toHaveLength(1);
+    expect(focused(root)).toBe("English");
+    pick(app, root, "German");
+    expect(chip(root)).toBe("German");
+    await wait(30);
+    expect(asked).toEqual(["eng", "ger"]);
+    expect(focused(root)).toContain("Movie.ger");
+    app.dispatch("ok", false);
+    await wait(700);
+    expect(root.querySelector(".p-notice")!.textContent).toBe("Subtitles saved on Thia — German");
+    expect(root.querySelector(".pchip[data-slot=subs] .pc-label")!.textContent).toBe("German");
+    expect(JSON.stringify(app.store.settings())).toBe(before);
+    expect(Object.keys(localStorage).map((k) => localStorage.getItem(k)).join()).toMatch(/jellyfin:s1:item-9.*ger/);
+    app.pop();
+  });
+
+  it("the choice stays while the title plays (first row: back to Settings' languages); a new player starts from Settings", async () => {
+    const asked = jellyfin(() => reply([]));
+    const a = mount();
+    await search(a.app, a.root);
+    await wait(30);
+    expect(focused(a.root)).toBe("Search again");
+    a.app.dispatch("up", false);
+    pick(a.app, a.root, "French");
+    await wait(30);
+    expect(a.root.querySelector(".pp-layer.in .os-msg")!.textContent).toContain("Nothing found on Thia in French.");
+    a.app.dispatch("ok", false); // Search again: still French
+    await wait(30);
+    a.app.dispatch("back", false); // the track sheet, on "Search online…"
+    a.app.dispatch("ok", false);
+    await wait(30);
+    expect(asked).toEqual(["eng", "fre", "fre", "fre"]);
+    a.app.dispatch("up", false);
+    a.app.dispatch("ok", false);
+    for (let i = 0; i < 40; i++) a.app.dispatch("up", false);
+    expect(focused(a.root)).toBe("Preferred languages  English");
+    a.app.dispatch("ok", false);
+    await wait(30);
+    expect(asked[4]).toBe("eng");
+    a.app.pop();
+    const b = mount();
+    await search(b.app, b.root);
+    expect(chip(b.root)).toBe("English");
+    b.app.pop();
+  });
+
+  it("while loading: the control is reachable, a new pick replaces the search, the old one's late answer is dropped", async () => {
+    let late: (r: Response) => void = () => undefined;
+    jellyfin((lang) => (lang === "eng" ? new Promise<Response>((r) => { late = r; }) : hit(lang)));
+    const { app, root } = mount();
+    await search(app, root);
+    expect(root.querySelector(".pp-layer.in .os-loading")).not.toBeNull();
+    expect(focused(root)).toBe("English");
+    pick(app, root, "Spanish");
+    await wait(30);
+    expect(focused(root)).toContain("Movie.spa");
+    late(hit("eng"));
+    await wait(30);
+    expect(chip(root)).toBe("Spanish");
+    expect(root.querySelector(".pp-layer.in .os-row")!.textContent).toContain("Movie.spa");
+    app.pop();
+  });
+
+  it("results that arrive under the open language list wait there; no permission keeps the control", async () => {
+    let answer: (r: Response) => void = () => undefined;
+    jellyfin(() => new Promise<Response>((r) => { answer = r; }));
+    const { app, root } = mount();
+    await search(app, root);
+    app.dispatch("ok", false); // the list, while searching
+    answer(reply({}, 403));
+    await wait(30);
+    expect(root.querySelector(".pp-layer.in .ol-list")).not.toBeNull();
+    app.dispatch("back", false);
+    expect(root.querySelector(".pp-layer.in .os-msg")!.textContent).toContain("isn't allowed to manage subtitles");
+    expect(focused(root)).toBe("English");
+    // mouse: the control, then a language
+    app.click(root.querySelector(".pp-layer.in .os-chip"));
+    app.click(root.querySelectorAll(".pp-layer.in .ol-list .sheet-row")[2]);
+    expect(chip(root)).toBe("Arabic");
     app.pop();
   });
 });

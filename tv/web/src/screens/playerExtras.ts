@@ -13,6 +13,7 @@ import { cuesAt, plainCue, type Cue } from "../subtitleText";
 import type { Frame, Thumbnails } from "../trickplay";
 import { h } from "../ui/dom";
 import { BROWSER_BUILD } from "../buildTarget";
+import { languageChip } from "./playerSearchLanguage";
 
 export const TRACK_X = 96;
 export const TRACK_W = 1728;
@@ -170,23 +171,21 @@ export interface SearchState {
   downloading?: string;
 }
 
-/** The sheet's header line: "English · Jellyfin" (SubtitleSearchUi.header). */
-export function searchHeader(s: SearchState): string { return s.source ? `${s.languages} · ${s.source}` : s.languages; }
-
-/** The sheet's body for [s]; returns the focusable rows (results, or the one action row). */
+/** The sheet's body for [s]; returns the focusable rows: the language control, then the results (or the one action row). */
 export function renderSearch(box: HTMLElement, s: SearchState, sheetRow: (label: string) => HTMLElement): { rows: HTMLElement[]; list: HTMLElement | null } {
   while (box.firstChild) box.removeChild(box.firstChild);
-  box.appendChild(h("div", { class: "os-head" }, h("div", { class: "tp-label", text: "FIND SUBTITLES" }), h("div", { class: "os-langs", text: searchHeader(s) })));
+  const chip = languageChip(s.languages);
+  box.appendChild(h("div", { class: "os-head" }, h("div", { class: "tp-label", text: "FIND SUBTITLES" }), h("div", { class: "os-source", text: s.source ?? "" }), chip));
   if (s.downloadError) box.appendChild(h("div", { class: "os-error", text: s.downloadError }));
   if (s.loading) {
     box.appendChild(h("div", { class: "os-loading" }, h("i", { class: "os-spin" }), h("span", { text: "Searching…" })));
-    return { rows: [], list: null };
+    return { rows: [chip], list: null };
   }
   if (!s.results.length) {
     box.appendChild(h("div", { class: "os-msg", text: s.error ?? "Nothing found." }));
     const r = sheetRow("Search again");
     box.appendChild(r);
-    return { rows: [r], list: null };
+    return { rows: [chip, r], list: null };
   }
   const rows = s.results.map((r, i) => {
     const lang = r.language ? langName(r.language) : r.languageCode;
@@ -196,7 +195,7 @@ export function renderSearch(box: HTMLElement, s: SearchState, sheetRow: (label:
   });
   const list = h("div", { class: "os-list" }, ...rows);
   box.appendChild(h("div", { class: "os-viewport" }, list));
-  return { rows, list };
+  return { rows: [chip].concat(rows), list };
 }
 
 /** Keep [row] of the results visible (5 per view, 92 px rows + 4 px gaps): returns the new first row. */
