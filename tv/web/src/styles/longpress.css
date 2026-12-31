@@ -26,3 +26,6 @@
 .cmenu-row.off { color: rgba(230, 234, 242, .4); }
 .cmenu-label { font-size: 26px; font-weight: 600; }
 .cmenu-hint { font-size: 22px; font-weight: 500; white-space: pre; opacity: .8; }
+
+/* an episode no server has: its overview above Close (src/ui/missingInfo.ts) */
+.cmenu-body { padding: 0 16px 24px; font-size: 24px; line-height: 35px; font-weight: 500; color: rgba(214, 220, 230, .86); max-height: 350px; overflow: hidden; white-space: normal; }

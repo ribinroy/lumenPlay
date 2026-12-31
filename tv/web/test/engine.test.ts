@@ -60,6 +60,26 @@ describe("AVPlay engine (Samsung)", () => {
     e.destroy();
   });
 
+  it("subtitle timing: AVPlay's own subtitle delay, told again to every new stream", () => {
+    const { av, calls } = fakeAvPlay();
+    expect(avplayEngine(av, events().ev, () => [0, 0, 1920, 1080]).shiftsSubtitles).toBe(false);
+    av.setSubtitlePosition = (ms) => calls.push(`sub ${ms}`);
+    const e = avplayEngine(av, events().ev, () => [0, 0, 1920, 1080]);
+    expect(e.shiftsSubtitles).toBe(true);
+    const subs = () => calls.filter((c) => c.indexOf("sub ") === 0);
+    e.setSubtitleOffset(500); // not playing yet: AVPlay would refuse
+    expect(subs()).toEqual([]);
+    e.load("u", 0);
+    e.setSubtitleOffset(-300);
+    e.setSubtitleOffset(-300);
+    e.load("v", 0);
+    e.setSubtitleOffset(0);
+    expect(subs()).toEqual(["sub 500", "sub -300", "sub -300", "sub 0"]);
+    av.setSubtitlePosition = () => { throw new Error("NotSupportedError"); };
+    expect(() => e.setSubtitleOffset(100)).not.toThrow();
+    e.destroy();
+  });
+
   it("is only used where webapis.avplay exists", () => {
     expect(avplayApi({})).toBeNull();
     const { av } = fakeAvPlay();

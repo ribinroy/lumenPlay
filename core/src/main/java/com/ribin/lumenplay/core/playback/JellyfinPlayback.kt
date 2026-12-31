@@ -326,6 +326,7 @@ class JellyfinPlaybackApi(
         val json = get(url(session, "Shows/$seriesId/Episodes") {
             addQueryParameter("UserId", session.userId)
             addQueryParameter("StartItemId", ep.id)
+            addQueryParameter("IsMissing", "false") // (the user may display missing episodes)
             addQueryParameter("Limit", "2")
             addQueryParameter("Fields", "Overview,PrimaryImageAspectRatio")
         }, session)
@@ -345,6 +346,7 @@ class JellyfinPlaybackApi(
         fun page(extra: HttpUrl.Builder.() -> Unit) = url(session, "Shows/$seriesId/Episodes") {
             addQueryParameter("UserId", session.userId)
             addQueryParameter("Fields", "PrimaryImageAspectRatio")
+            addQueryParameter("IsMissing", "false")
             extra()
         }
         val fromHere = page {

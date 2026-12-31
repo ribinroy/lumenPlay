@@ -58,6 +58,7 @@ import com.ribin.lumenplay.ui.theme.LumenTokens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import com.ribin.lumenplay.core.model.ServerKind
+import com.ribin.lumenplay.core.playback.PlaybackSpeed
 import com.ribin.lumenplay.core.playback.Chapter
 import com.ribin.lumenplay.core.playback.PlayMethod
 import com.ribin.lumenplay.core.playback.TechLine
@@ -70,7 +71,7 @@ import com.ribin.lumenplay.ui.theme.Motion
 import com.ribin.lumenplay.ui.theme.TextShadowSoft
 
 /** Focus targets of the OSD (driven by one key handler, see PlayerScreen). */
-enum class Slot { SKIP, UPNEXT, SCRUB, AUDIO, SUBS, SLEEP, BACK, PLAY, FWD }
+enum class Slot { SKIP, UPNEXT, SCRUB, AUDIO, SUBS, SLEEP, SPEED, BACK, PLAY, FWD }
 
 /**
  * Bottom control panel (960 × 540 dp canvas): a dark-glass sheet attached to the bottom edge —
@@ -144,6 +145,9 @@ class OsdFrame(
     /** Sleep chip value ("Off", "End", "28 min"); highlighted when a timer runs. */
     val sleepLabel: String,
     val sleepOn: Boolean,
+    /** Speed chip (highlighted when not 1×); null = none (trailers). [speedBlocked]: dimmed, the audio can't change speed. */
+    val speed: Float? = PlaybackSpeed.NORMAL,
+    val speedBlocked: Boolean = false,
 )
 
 /**
@@ -163,15 +167,18 @@ fun BoxScope.Osd(f: OsdFrame, shown: () -> Float, rise: () -> Float, slot: Slot?
     Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(170.dp).graphicsLayer { alpha = shown() }
         .background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color(0x8C000000))))
 
-    // title block (48, 28): no server label — the controls' tech line carries the server mark
+    // title block (48, 28): no server label — the tech line under the clock carries the server mark
     Column(Modifier.offset(x = 48.dp, y = 28.dp).width(560.dp).graphicsLayer { alpha = shown() }) {
         Txt(f.title, LumenType.style(22.sp, FontWeight.ExtraBold, Color.White, letterSpacing = (-0.2).sp, shadow = TitleShadow))
         f.subtitle?.let { Txt(it, LumenType.style(12.sp, FontWeight.SemiBold, Color(0xC7EEF1F6), shadow = TextShadowSoft), Modifier.padding(top = 3.dp)) }
         f.stats?.let { Txt(it, LumenType.style(9.5.sp, FontWeight.Medium, LumenTokens.Colors.Label, shadow = TextShadowSoft), Modifier.padding(top = 8.dp), maxLines = 2) }
     }
 
-    // clock · ends at (right 36, top 22, height 26)
-    ClockRow(f, Modifier.align(Alignment.TopEnd).padding(end = 36.dp, top = 22.dp).height(26.dp).graphicsLayer { alpha = shown() })
+    // clock · ends at (right 36, top 22, height 26), the tech line right under it
+    Column(Modifier.align(Alignment.TopEnd).padding(end = 36.dp, top = 22.dp).graphicsLayer { alpha = shown() }, horizontalAlignment = Alignment.End) {
+        ClockRow(f, Modifier.height(26.dp))
+        f.tech?.let { Tech(it, f.kind) }
+    }
 
     val bottom = Modifier.graphicsLayer { alpha = shown(); translationY = rise() * density }
     val scrubFocused = slot == Slot.SCRUB
@@ -190,7 +197,7 @@ fun BoxScope.Osd(f: OsdFrame, shown: () -> Float, rise: () -> Float, slot: Slot?
     Times(f, bottom)
 
 
-    // controls row: sleep + tech | transport (always centred) | audio + subtitles — equal side
+    // controls row: sleep + speed | transport (always centred) | audio + subtitles — equal side
     // zones, so long chip labels shorten instead of running into the transport. The remote's
     // Left / Right walk them in this order (PlayerScreen, DemoTvPlayer: the row list).
     Row(
@@ -199,7 +206,11 @@ fun BoxScope.Osd(f: OsdFrame, shown: () -> Float, rise: () -> Float, slot: Slot?
     ) {
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Chip(PlayerGlyph.MOON, if (f.sleepOn) f.sleepLabel else "Sleep", null, slot == Slot.SLEEP, pressed == Slot.SLEEP, accent = f.sleepOn)
-            f.tech?.let { Tech(it, f.kind, Modifier.weight(1f, fill = false)) }
+            f.speed?.let {
+                Box(Modifier.graphicsLayer { alpha = if (f.speedBlocked) 0.45f else 1f }) {
+                    Chip(PlayerGlyph.SPEED, PlaybackSpeed.label(it), null, slot == Slot.SPEED, pressed == Slot.SPEED, accent = it != PlaybackSpeed.NORMAL)
+                }
+            }
         }
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundIcon(PlayerGlyph.SKIP_BACK, f.seekBackSec.toString(), big = false, focused = slot == Slot.BACK, pressed = pressed == Slot.BACK)
@@ -422,9 +433,9 @@ private fun RoundIcon(glyph: PlayerGlyph, number: String?, big: Boolean, focused
 
 /** "[server mark] Direct Play · 4K HEVC · HDR10": the server only as its mark (the top bar names it). */
 @Composable
-private fun Tech(t: TechLine, kind: ServerKind?, modifier: Modifier) {
-    val muted = LumenType.style(9.sp, FontWeight.SemiBold, Color(0xE6AEB6C4))
-    Row(modifier.height(30.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun Tech(t: TechLine, kind: ServerKind?) {
+    val muted = LumenType.style(9.sp, FontWeight.SemiBold, Color(0xE6AEB6C4), shadow = TextShadowSoft)
+    Row(Modifier.height(16.dp), verticalAlignment = Alignment.CenterVertically) {
         // one server connected: no mark / name at all (the source is evident)
         if (!LocalServerMarks.current) Unit
         else if (kind != null) { ServerMark(kind, size = 9.dp); Box(Modifier.width(6.dp)) }

@@ -15,6 +15,7 @@ import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.model.SignedInUser
 import com.ribin.lumenplay.core.util.Js
 import com.ribin.lumenplay.core.util.arr
+import com.ribin.lumenplay.core.library.MissingEpisode
 import com.ribin.lumenplay.core.library.PersonDetails
 import com.ribin.lumenplay.core.library.PersonRef
 import com.ribin.lumenplay.core.library.RemoteTrailer
@@ -74,12 +75,43 @@ object JellyfinParser {
     fun items(json: String, server: Server, requestedStart: Int = 0): Page<MediaItem> {
         val o = Js.parseObject(json)
         val rows = o.arr("Items")?.objects().orEmpty()
-        val items = rows.mapNotNull { item(it, server) }
+        val items = rows.mapNotNull { listed(it, server) }
         val start = o.int("StartIndex") ?: requestedStart
         val total = o.int("TotalRecordCount") ?: (start + rows.size)
         // scanned = rows the server sent, even ones the parser dropped: pagers advance by it
         return Page(items, start, total, scanned = rows.size)
     }
+
+    /**
+     * A listing's row. Episodes without a file never pass: servers mix them into ordinary listings
+     * (a season's `/Items` always, others when the user displays missing episodes), and nothing
+     * that plays, counts or marks episodes may see one.
+     */
+    private fun listed(o: JsonObject, server: Server): MediaItem? = if (isMissingEpisode(o)) null else item(o, server)
+
+    private fun isVirtual(o: JsonObject) = o.str("LocationType").equals("Virtual", ignoreCase = true)
+    private fun isMissingEpisode(o: JsonObject) = o.str("Type") == "Episode" && isVirtual(o)
+
+    /** A listing's episodes without a file (numbered ones: others can't be told from the real ones). */
+    fun missingEpisodes(json: String, server: Server, requestedStart: Int = 0): Page<MissingEpisode> {
+        val o = Js.parseObject(json)
+        val rows = o.arr("Items")?.objects().orEmpty()
+        val found = rows.filter(::isMissingEpisode).mapNotNull { r ->
+            val e = item(r, server) ?: return@mapNotNull null
+            MissingEpisode(
+                server = server, id = e.id, title = e.title, seriesTitle = e.seriesTitle,
+                seasonNumber = e.seasonNumber ?: return@mapNotNull null, episodeNumber = e.episodeNumber ?: return@mapNotNull null,
+                episodeNumberEnd = e.episodeNumberEnd, overview = e.overview, premiere = r.str("PremiereDate"),
+                still = e.still, backdrop = e.backdrop,
+            )
+        }
+        val start = o.int("StartIndex") ?: requestedStart
+        return Page(found, start, o.int("TotalRecordCount") ?: (start + rows.size), scanned = rows.size)
+    }
+
+    /** `/Shows/{id}/Seasons` → the seasons without a folder (missing, or just not in one). */
+    fun virtualSeasons(json: String, server: Server): List<MediaItem> =
+        Js.parseObject(json).arr("Items")?.objects().orEmpty().filter(::isVirtual).mapNotNull { item(it, server) }.filter { it.type == MediaType.SEASON }
 
     /** A single BaseItemDto (item details). */
     fun itemDetails(json: String, server: Server): MediaItem? = item(Js.parseObject(json), server)
@@ -128,6 +160,7 @@ object JellyfinParser {
                 else -> null
             },
             episodeNumber = if (isEpisode) o.int("IndexNumber") else null,
+            episodeNumberEnd = if (isEpisode) o.int("IndexNumberEnd") else null,
             seasonId = if (isEpisode) o.str("SeasonId") else null,
             genres = o.arr("Genres")?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf { g -> g.isNotBlank() } }.orEmpty(),
             contentRating = o.str("OfficialRating"),
@@ -275,7 +308,7 @@ object JellyfinParser {
 
     /** A bare BaseItemDto array (e.g. /Users/{uid}/Items/Latest). */
     fun itemArray(json: String, server: Server): List<MediaItem> =
-        Js.parseArray(json).objects().mapNotNull { item(it, server) }
+        Js.parseArray(json).objects().mapNotNull { listed(it, server) }
 
     /** `ProviderIds` ({"Imdb": "tt…", "Tmdb": "…", "Tvdb": "…"}), keys case-insensitive. */
     fun externalIds(o: JsonObject): ExternalIds {

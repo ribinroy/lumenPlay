@@ -149,7 +149,7 @@ describe("player keys (Android KeyHandler)", () => {
     const t = mount("paper-lanterns", 0);
     const video = t.root.querySelector("video") as HTMLVideoElement;
     // Sleep chip → the sheet → "30 minutes"
-    for (let i = 0; i < 2; i++) t.app.dispatch("left", false); // Play → ⏪ → Sleep
+    for (let i = 0; i < 3; i++) t.app.dispatch("left", false); // Play → ⏪ → Speed → Sleep
     expect(t.focused()).toBe("sleep");
     t.app.dispatch("ok", false);
     t.app.dispatch("down", false);
@@ -162,6 +162,56 @@ describe("player keys (Android KeyHandler)", () => {
     vi.advanceTimersByTime(5_000); // run out: paused, the OSD fades, then Home (400 ms)
     expect(t.app.depth).toBe(2);
     vi.advanceTimersByTime(1_500);
+    expect(t.app.depth).toBe(1);
+  });
+});
+
+describe("playback speed (OSD → Speed)", () => {
+  afterEach(() => { vi.useRealTimers(); document.body.innerHTML = ""; });
+  const chip = (t: ReturnType<typeof mount>) => t.root.querySelector('[data-slot="speed"]') as HTMLElement;
+  const label = (t: ReturnType<typeof mount>) => chip(t).querySelector(".pc-label")!.textContent;
+
+  it("the chip opens the sheet on the current speed; a choice applies at once and shows on the chip", () => {
+    const t = mount("paper-lanterns", 0);
+    expect(label(t)).toBe("1×");
+    expect(chip(t).classList.contains("accent")).toBe(false);
+    for (let i = 0; i < 2; i++) t.app.dispatch("left", false); // Play → ⏪ → Speed
+    expect(t.focused()).toBe("speed");
+    t.app.dispatch("ok", false);
+    const rows = Array.from(t.root.querySelectorAll(".sleep-panel .sheet-row"));
+    expect(rows.map((r) => r.querySelector(".sr-check.on") ? 1 : 0)).toEqual([0, 1, 0, 0, 0, 0]);
+    for (let i = 0; i < 4; i++) t.app.dispatch("down", false); // → 2×
+    t.app.dispatch("ok", false);
+    expect(label(t)).toBe("2×");
+    expect(chip(t).classList.contains("accent")).toBe(true);
+    const p0 = t.pos();
+    vi.advanceTimersByTime(10_000);
+    t.app.dispatch("down", false); // the OSD again (its times only move while it shows)
+    expect(t.pos() - p0).toBeGreaterThanOrEqual(19_000);
+    t.app.pop();
+  });
+
+  it("< / > step it, say so, and stop at the ends", () => {
+    const t = mount("paper-lanterns", 0);
+    t.app.dispatch("faster", false);
+    expect(label(t)).toBe("1.25×");
+    expect(t.root.querySelector(".p-notice")!.textContent).toBe("Speed 1.25×");
+    t.app.dispatch("faster", true); // held: one step
+    expect(label(t)).toBe("1.25×");
+    for (let i = 0; i < 5; i++) t.app.dispatch("slower", false);
+    expect(label(t)).toBe("0.75×");
+    t.app.pop();
+  });
+
+  it("the end-of-title sleep timer runs out with the title, not later", () => {
+    const t = mount("paper-lanterns", 0);
+    for (let i = 0; i < 4; i++) t.app.dispatch("faster", false); // 2×
+    expect(label(t)).toBe("2×");
+    for (let i = 0; i < 3; i++) t.app.dispatch("left", false);
+    t.app.dispatch("ok", false);
+    for (let i = 0; i < 6; i++) t.app.dispatch("down", false); // the last row: end of this title
+    t.app.dispatch("ok", false);
+    vi.advanceTimersByTime(t.item.durationMs! / 2 + 5_000);
     expect(t.app.depth).toBe(1);
   });
 });
@@ -201,6 +251,10 @@ describe("computer keyboard in the browser player (platform.ts playerKeyAction)"
     expect(playerKeyAction(KB.F)).toBe("fullscreen");
     expect(playerKeyAction(KB.N)).toBeNull();
     expect(playerKeyAction(KB.N, { shift: true })).toBe("next");
+    expect(playerKeyAction(KB.COMMA, { shift: true })).toBe("slower");
+    expect(playerKeyAction(KB.PERIOD, { shift: true })).toBe("faster");
+    expect(playerKeyAction(KB.COMMA)).toBeNull();
+    expect(playerKeyAction(KB.PERIOD, { shift: true, ctrl: true })).toBeNull();
     expect(playerKeyAction(KB.SPACE, { ctrl: true })).toBeNull();
     expect(playerKeyAction(KB.L, { meta: true })).toBeNull();
     expect(playerKeyAction(KB.K, { alt: true })).toBeNull();

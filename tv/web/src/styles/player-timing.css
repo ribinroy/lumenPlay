@@ -1,0 +1,51 @@
+/*
+ * Subtitles → Timing (screens/playerTiming.ts; Android SubtitleTimingPanel ×2): a small glass control
+ * where the player's controls are, no scrim; the controls step aside and the app's subtitles rise
+ * just above it.
+ */
+.sheet-row.off { opacity: .5; }
+/* a long track list stays inside the sheet (playerPanels scrolls the column to the focused row) */
+.track-panel .tp-col { overflow: hidden; }
+.timing-panel { position: absolute; left: 50%; bottom: 56px; width: 600px; margin-left: -300px; box-sizing: border-box; padding: 28px; border-radius: 40px;
+  background: linear-gradient(180deg, rgba(11, 14, 21, .76), rgba(6, 8, 13, .92)); opacity: 0; transform: translateY(48px);
+  transition: opacity var(--d-ui) var(--ease-out), transform var(--d-ui) var(--ease-out); }
+.timing-panel::before { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 40px; border: 2px solid rgba(var(--c-text-rgb), .18); pointer-events: none;
+  -webkit-mask-image: linear-gradient(180deg, #000 0, rgba(0, 0, 0, .22) 45%, rgba(0, 0, 0, .33) 100%); }
+.pp-layer.in .timing-panel { opacity: 1; transform: none; }
+/* in the scrim's place: nothing dims or blurs the subtitle; a click on it closes the control */
+.pp-layer > .pp-clear { position: absolute; left: 0; top: 0; right: 0; bottom: 0; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.timing-panel .tp-label { margin-bottom: 16px; }
+.st-stepper { display: flex; align-items: center; height: 88px; padding: 0 14px; border-radius: 30px; background: rgba(var(--c-text-rgb), .05); color: var(--c-button);
+  transition: background-color var(--d-quick) linear, color var(--d-quick) linear; }
+.st-stepper.focused { background: var(--c-text); color: var(--on-light); }
+.st-btn { flex: none; position: relative; width: 60px; height: 60px; display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: none; -webkit-user-select: none; user-select: none; }
+.st-btn::before { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 50%; background: currentColor; opacity: .08; transition: opacity var(--d-quick) linear; }
+.st-btn.lit::before { opacity: .22; }
+.st-glyph { width: 30px; height: 30px; }
+.st-value { flex: 1; min-width: 0; text-align: center; white-space: pre; }
+.st-num { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.st-dir { font-size: 22px; font-weight: 600; opacity: .7; }
+.timing-panel .st-reset { margin-top: 12px; cursor: pointer; }
+
+/* the controls make room; the subtitles sit just above the control (at the top they stay) */
+.player.timing-on .osd { opacity: 0 !important; pointer-events: none; }
+.player.timing-on .sub-cues, .player.osd-on.timing-on .sub-cues { transform: translateY(-292px); }
+.player.sub-raised.timing-on .sub-cues, .player.sub-raised.osd-on.timing-on .sub-cues { transform: translateY(-160px); }
+.player.sub-top.timing-on .sub-cues, .player.sub-top.osd-on.timing-on .sub-cues { transform: none; }
+
+/* phones / tablets: a card over the bottom edge */
+html.m .player .timing-panel { left: 12px; right: 12px; bottom: calc(var(--m-safe-b) + 12px); width: auto; max-width: 400px; margin: 0 auto; padding: 14px; border-radius: 22px; }
+html.m .player .timing-panel::before { border-radius: 22px; border-width: 1px; }
+html.m .player .timing-panel .tp-label { padding-left: 4px; margin-bottom: 10px; }
+html.m .player .st-stepper { height: 64px; padding: 0 4px; border-radius: 18px; }
+html.m .player .st-btn { width: 56px; height: 56px; }
+html.m .player .st-glyph { width: 22px; height: 22px; }
+html.m .player .st-num { font-size: 20px; }
+html.m .player .st-dir { font-size: 13px; }
+html.m .player .timing-panel .st-reset { margin-top: 8px; justify-content: center; }
+html.m:not(.m-kbd) .player .timing-panel .st-reset .sr-label { color: var(--accent); }
+html.m:not(.m-kbd) .player .timing-panel.zero .st-reset { opacity: .4; }
+html.m:not(.m-kbd) .player .sheet-row.focused .sr-tag { color: rgba(174, 182, 196, .95); } /* (no focus look by touch) */
+html.m:not(.m-kbd) .player .st-stepper.focused { background: rgba(var(--c-text-rgb), .05); color: var(--c-button); }
+html.m .player.timing-on .sub-cues, html.m .player.osd-on.timing-on .sub-cues { transform: translateY(-196px); }
+html.m .player.sub-top.timing-on .sub-cues, html.m .player.sub-top.osd-on.timing-on .sub-cues { transform: none; }

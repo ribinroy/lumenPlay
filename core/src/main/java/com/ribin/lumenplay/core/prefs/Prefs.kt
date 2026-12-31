@@ -68,6 +68,7 @@ object Prefs {
     val WATCHED_BADGES = BoolPref("display.watched_badges") { it.display.watchedBadges }
     val BLUR_UNWATCHED = BoolPref("display.blur_unwatched") { it.display.blurUnwatchedThumbs }
     val HIDE_SUMMARIES = BoolPref("display.hide_unwatched_summaries") { it.display.hideUnwatchedSummaries }
+    val MISSING_EPISODES = BoolPref("display.missing_episodes") { it.display.missingEpisodes }
     val THEME_MUSIC = BoolPref("display.theme_music") { it.display.themeMusic }
     val SHOW_CLOCK = BoolPref("display.show_clock") { it.display.showClock }
     val CLOCK = ChoicePref("display.clock", ClockFormat.entries) { it.display.clock }
@@ -102,7 +103,7 @@ object Prefs {
         PASSTHROUGH, PT_AC3, PT_EAC3, PT_DTS, PT_DTS_HD, PT_TRUEHD, CHANNELS, AUDIO_LANGUAGES,
         PLAY_DEFAULT_TRACK, NIGHT_MODE, BOOST,
         SUB_MODE, SUB_LANGUAGES, SUB_SIZE, SUB_COLOR, SUB_BACKGROUND, SUB_EDGE, SUB_BOLD, SUB_POSITION, SUB_BURN_IN,
-        AMBIENT, BACKDROPS, CARD_ART, CARD_SIZE, WATCHED_BADGES, BLUR_UNWATCHED, HIDE_SUMMARIES, THEME_MUSIC,
+        AMBIENT, BACKDROPS, CARD_ART, CARD_SIZE, WATCHED_BADGES, BLUR_UNWATCHED, HIDE_SUMMARIES, MISSING_EPISODES, THEME_MUSIC,
         SHOW_CLOCK, CLOCK, LIGHTWEIGHT, SCREENSAVER,
         NEXT_UP_DAYS, NEXT_UP_REWATCH, HIDE_WATCHED, WATCHED_ANYWHERE, PROFILE_ON_LAUNCH,
         NAV_SOUND, NAV_VOLUME,
@@ -171,6 +172,7 @@ object SettingsCodec {
                 watchedBadges = WATCHED_BADGES.read(p),
                 blurUnwatchedThumbs = BLUR_UNWATCHED.read(p),
                 hideUnwatchedSummaries = HIDE_SUMMARIES.read(p),
+                missingEpisodes = MISSING_EPISODES.read(p),
                 themeMusic = THEME_MUSIC.read(p),
                 showClock = SHOW_CLOCK.read(p),
                 clock = CLOCK.read(p),

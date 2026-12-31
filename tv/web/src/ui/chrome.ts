@@ -3,6 +3,8 @@
  * the status cluster top-right (signed-in avatar chips · clock · Wi-Fi), the top nav, and
  * the ambient colour glow behind the pages. Sizes are the Android dp values ×2.
  */
+import { KIDS_COPY } from "../kids";
+import { kidsActive, kidsConfig } from "../kidsState";
 import { BROWSER_BUILD } from "../buildTarget";
 import { withToken } from "../api/jellyfin";
 import { json } from "../http";
@@ -133,13 +135,14 @@ export function headerStatus(users: ServerConfig[], tabs?: HeaderTabs): HeaderSt
 
 // ── top nav ────────────────────────────────────────────────────────────────────────────────
 
-export type NavTab = "home" | "movies" | "shows" | "favorites" | "search" | "settings" | "fullscreen";
+export type NavTab = "home" | "movies" | "shows" | "favorites" | "search" | "settings" | "profiles" | "fullscreen";
 /** "fullscreen": browser build only (the whole page fullscreen, src/pageFullscreen.ts). */
-const NAV: Array<[NavTab, string | null]> = [["home", "Home"], ["movies", "Movies"], ["shows", "Shows"], ["favorites", "Favorites"], ["search", null], ["settings", null],
+const NAV: Array<[NavTab, string | null]> = [["home", "Home"], ["movies", "Movies"], ["shows", "Shows"], ["favorites", "Favorites"], ["search", null], ["settings", null], ["profiles", null],
   ...(BROWSER_BUILD ? [["fullscreen", null] as [NavTab, null]] : [])];
 const FS_ICON = !BROWSER_BUILD ? "" : '<g class="nfs-in" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></g>' +
   '<g class="nfs-out" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></g>';
 
+const KIDS_ICON = '<g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="12" cy="12" r="9.2"/><path d="M7.8 14a4.6 4.6 0 0 0 8.4 0"/></g><circle cx="8.8" cy="9.8" r="1.35" fill="currentColor"/><circle cx="15.2" cy="9.8" r="1.35" fill="currentColor"/>';
 const SEARCH_ICON = '<circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/><line x1="15.4" y1="15.4" x2="20" y2="20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>';
 function gearIcon(): string {
   // the settings cog: an 8-toothed outline around a centre hole (the old circle with rays read
@@ -177,7 +180,17 @@ export function topNav(active: NavTab, favorites = false): { el: HTMLElement; pi
     pills.set(p, tab);
     el.appendChild(p);
   }
+  syncNavKids(el);
   return { el, pills };
+}
+
+/** "Who's watching?" in the navs under [root]: once Kids is set up; named while Kids is watching. */
+export function syncNavKids(root: Element): void {
+  const p = root.querySelector('.nav-pill[data-tab="profiles"]') as HTMLElement | null;
+  if (!p) return;
+  offPill(p, !kidsConfig());
+  if (p.parentElement) p.parentElement.classList.toggle("with-kids", !!kidsConfig());
+  p.classList.toggle("kids-on", kidsActive());
 }
 
 /** An icon-only nav pill's glyph (search · settings cog · fullscreen) + its accessible name. */
@@ -185,11 +198,12 @@ function iconPill(p: HTMLElement, tab: NavTab): void {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("class", "nav-icon");
-  svg.innerHTML = tab === "search" ? SEARCH_ICON : tab === "fullscreen" ? FS_ICON : gearIcon();
+  svg.innerHTML = tab === "search" ? SEARCH_ICON : tab === "fullscreen" ? FS_ICON : tab === "profiles" ? KIDS_ICON : gearIcon();
   p.setAttribute("role", "button");
-  p.setAttribute("aria-label", tab === "search" ? "Search" : tab === "settings" ? "Settings" : "Fullscreen");
+  p.setAttribute("aria-label", tab === "search" ? "Search" : tab === "settings" ? "Settings" : tab === "profiles" ? "Who's watching?" : "Fullscreen");
   if (BROWSER_BUILD && tab === "fullscreen" && !pageFullscreenSupported()) p.setAttribute("data-disabled", ""); // hidden (browser.css): focus skips it
   p.appendChild(svg);
+  if (tab === "profiles") p.appendChild(h("span", { class: "nav-kids", text: KIDS_COPY.NAME }));
 }
 
 /** The header icons on pushed pages: search · settings (· fullscreen, browser build only). */

@@ -6,6 +6,7 @@
  * a change — the caches dropped and the title read again from every server so its copies merge
  * (or split). `?demo`: fake services, so the flow is clickable with no server.
  */
+import { kidsActive } from "./kidsState";
 import { JellyfinApi } from "./api/jellyfin";
 import { JellyfinMatchService } from "./api/jellyfinMatch";
 import { errorMessage, isBlankQuery, parseMatchQuery, type MatchAction, type MatchCandidate, type MatchService } from "./api/match";
@@ -29,6 +30,7 @@ let services: { sig: string; list: MatchService[] } | null = null;
 
 /** The match services of the signed-in, shown servers (demo: the two fictional servers). Kept while the sign-ins don't change. */
 export function matchServices(app: App): MatchService[] {
+  if (kidsActive()) return []; // not in Kids
   if (app.demo) return DEMO_SERVICES;
   const hidden = app.store.settings().hidden ?? [];
   const cfgs = app.store.servers().filter((c) => hidden.indexOf(c.kind) < 0);
@@ -75,6 +77,7 @@ export function matchLeadFor(app: App, targets: MediaItem[]): MediaItem | null {
 
 /** Show Identify / Refresh metadata / Unmatch for [title]? A movie / show (or an episode's show) the user may change somewhere. */
 export function canMatchTitle(app: App, title: MediaItem): boolean {
+  if (kidsActive()) return false;
   return onAServer(title) && !!matchLeadFor(app, matchTargetsFor(title));
 }
 

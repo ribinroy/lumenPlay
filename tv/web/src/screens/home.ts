@@ -13,6 +13,7 @@
  * A collection card opens the collection; a Watchlist title in no library opens Details
  * (nothing to play).
  */
+import { kidsTag } from "../kidsState";
 import { stageW } from "../ui/stage";
 import { favoritesActive, loadFavorites } from "../favoritesStore";
 import type { App, Screen } from "../app";
@@ -73,7 +74,7 @@ export const REFRESH_EVERY_MS = 5 * 60_000;
 const REFRESH_MIN_AGE_MS = 60_000;
 
 /** Which servers a Home snapshot came from (the disk cache's tag; Android HomeViewModel.tag). */
-const cacheTag = (sources: HomeSource[]) => sources.map((s) => `${s.kind}:${s.serverId}`).join(",");
+const cacheTag = (sources: HomeSource[]) => sources.map((s) => `${s.kind}:${s.serverId}`).join(",") + kidsTag();
 
 export function homeScreen(app: App): Screen {
   const scale = cardScale(app);

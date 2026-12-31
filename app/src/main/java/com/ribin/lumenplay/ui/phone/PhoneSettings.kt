@@ -1,5 +1,8 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.data.AppGraph
+import com.ribin.lumenplay.ui.kids.KidsPinTouch
+import com.ribin.lumenplay.ui.kids.PhoneKidsRows
 import com.ribin.lumenplay.core.jellyfin.QuickConnectApproval
 import com.ribin.lumenplay.core.favorites.FavoritesPlan
 import androidx.compose.animation.AnimatedVisibility
@@ -103,6 +106,17 @@ fun PhoneSettingsList(onSection: (SettingsSection) -> Unit) {
     }
 }
 
+/** Settings in Kids: the PIN page first (asked again each time Settings opens or the app comes back). */
+@Composable
+fun PhoneKidsGate(graph: AppGraph, onExit: () -> Unit, content: @Composable () -> Unit) {
+    val state by graph.kids.state.collectAsState()
+    val open by graph.kids.settingsOpen.collectAsState()
+    if (state?.active != true || open) content()
+    else Page(title = "Settings", subtitle = "Kids is watching") {
+        item(key = "pin") { Box(Modifier.padding(top = 24.dp)) { KidsPinTouch(graph, choose = false, onCancel = onExit) { graph.kids.openSettings() } } }
+    }
+}
+
 /** One section's page. Servers and Home get their editors above the catalogue rows. */
 @Composable
 fun PhoneSettingsSection(vm: SettingsViewModel, section: SettingsSection, onAddServer: () -> Unit) {
@@ -121,6 +135,7 @@ fun PhoneSettingsSection(vm: SettingsViewModel, section: SettingsSection, onAddS
             when (section) {
                 SettingsSection.SERVERS -> item(key = "servers") { Servers(vm, onAddServer, openSheet = { request = it }) }
                 SettingsSection.HOME -> item(key = "rows") { HomeRows(vm) }
+                SettingsSection.KIDS -> item(key = "kids") { PhoneKidsRows(vm, openSheet = { request = it }) }
                 SettingsSection.ABOUT -> item(key = "about") { PhoneAbout(openSheet = { request = it }) }
                 else -> Unit
             }
@@ -217,7 +232,7 @@ private fun Item(item: SettingItem, s: AppSettings, onPick: (Pref<*>) -> Unit, o
 
 /** The TV toggle at phone scale. */
 @Composable
-private fun BigToggle(on: Boolean, enabled: Boolean) {
+internal fun BigToggle(on: Boolean, enabled: Boolean) {
     Box(Modifier.size(55.dp, 28.dp), contentAlignment = Alignment.Center) {
         Box(Modifier.graphicsLayer { scaleX = 1.25f; scaleY = 1.25f }) { Toggle(on, enabled) }
     }
@@ -463,6 +478,11 @@ private fun DrawScope.sectionIcon(s: SettingsSection, c: Color) {
     when (s) {
         SettingsSection.SERVERS -> { rr(3f, 4f, 18f, 7f, 2.5f); rr(3f, 13f, 18f, 7f, 2.5f); drawCircle(c, 1.2f * u, Offset(7f * u, 7.5f * u)); drawCircle(c, 1.2f * u, Offset(7f * u, 16.5f * u)) }
         SettingsSection.HOME -> { rr(3f, 3.5f, 18f, 5f, 2f); rr(3f, 9.5f, 18f, 5f, 2f); rr(3f, 15.5f, 18f, 5f, 2f) }
+        SettingsSection.KIDS -> {
+            drawCircle(c, 9f * u, Offset(12f * u, 12f * u), style = st)
+            drawCircle(c, 1.3f * u, Offset(9f * u, 10f * u)); drawCircle(c, 1.3f * u, Offset(15f * u, 10f * u))
+            drawArc(c, 25f, 130f, false, Offset(7.5f * u, 7.5f * u), Size(9f * u, 9f * u), style = st)
+        }
         SettingsSection.PLAYBACK -> { rr(3f, 4f, 18f, 16f, 3f); drawPath(Path().apply { moveTo(10f * u, 8.5f * u); lineTo(15.5f * u, 12f * u); lineTo(10f * u, 15.5f * u); close() }, c) }
         SettingsSection.AUDIO, SettingsSection.SOUND -> {
             drawPath(Path().apply { moveTo(4f * u, 9.5f * u); lineTo(8f * u, 9.5f * u); lineTo(12.5f * u, 5.5f * u); lineTo(12.5f * u, 18.5f * u); lineTo(8f * u, 14.5f * u); lineTo(4f * u, 14.5f * u); close() }, c, style = st)
