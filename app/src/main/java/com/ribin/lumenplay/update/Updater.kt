@@ -40,6 +40,8 @@ import java.util.concurrent.TimeUnit
 object Updater {
     private const val TAG = "Updater"
     private const val DAY_MS = 24 * 60 * 60 * 1000L
+    /** [verifyApk]: the downloaded APK isn't newer than the installed app. */
+    private const val NOT_NEWER = "Already up to date"
     private const val ACTION_INSTALL_RESULT = "com.ribin.lumenplay.UPDATE_INSTALL_RESULT"
     private const val MAX_APK_BYTES = 200L * 1024 * 1024
 
@@ -179,7 +181,8 @@ object Updater {
             }
             verifyApk(app, file)?.let { problem ->
                 file.delete()
-                _state.value = State.Failed(problem, release)
+                // not newer than what's installed: nothing to retry (a retry would fetch the same file)
+                _state.value = if (problem == NOT_NEWER) State.UpToDate else State.Failed(problem, release)
                 return
             }
             _state.value = State.Installing
@@ -247,7 +250,7 @@ object Updater {
             ?: return "Downloaded file isn't a valid APK"
         if (archive.packageName != context.packageName) return "Downloaded APK is for a different app"
         val installed = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
-        if (archive.longVersionCode <= installed.longVersionCode) return "Already up to date"
+        if (archive.longVersionCode <= installed.longVersionCode) return NOT_NEWER
         // The current signer(s), as in ServerLinkProvider.signerDigests (GET_SIGNATURES is
         // deprecated and only reports the first signer of a rotated / multi-signer APK).
         val a = archive.signingInfo?.apkContentsSigners.orEmpty().toSet()
@@ -350,7 +353,13 @@ object Updater {
             is State.NeedsPermission ->
                 if (context.packageManager.canRequestPackageInstalls()) downloadAndInstall(context, s.release)
                 else openUnknownSourcesSettings(context)
-            is State.Failed -> if (s.release != null) downloadAndInstall(context, s.release) else check(context, true)
+            // a retry asks GitHub again first: the release that failed may have been replaced by a
+            // newer one since (the app can stay alive for days on a TV), so never re-fetch it blindly
+            is State.Failed -> {
+                check(context, userInitiated = true)
+                val fresh = _state.value
+                if (s.release != null && fresh is State.Available) downloadAndInstall(context, fresh.release)
+            }
             State.Checking, is State.Downloading, State.Installing -> Unit
             else -> check(context, userInitiated = true)
         }
