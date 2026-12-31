@@ -3,6 +3,7 @@ import type { App, Screen } from "../app";
 import { JellyfinApi } from "../api/jellyfin";
 import { demoPlayable } from "../demo";
 import type { MediaItem } from "../model";
+import { kidsActive, onKidsChange } from "../kidsState";
 import { platform } from "../platform";
 import type { JellyfinLikeConfig } from "../store";
 import { h } from "../ui/dom";
@@ -50,10 +51,12 @@ export function togetherOf(app: App): TogetherHub {
     item: (cfg, id) => demo ? Promise.resolve(demoItem(id)) : new JellyfinApi(cfg, app.identity).item(id),
     openPlayer: (item, startMs) => { if (playerFor) app.push(playerFor(app, item, startMs)); },
     say: (text) => say(app, text),
+    blocked: kidsActive, // (read before the first screen; a setup that can't be read counts as on)
   };
   const hub = new TogetherHub(host);
   hubs.set(app, hub);
   let left = false;
+  onKidsChange(() => { left = false; hub.blockChanged(); });
   const follow = () => { const t = app.top; hub.watch(!!t && !!t.offersGroups); };
   app.watch((e) => {
     if (e === "stack") follow();

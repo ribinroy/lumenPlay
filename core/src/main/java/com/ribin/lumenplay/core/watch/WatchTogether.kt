@@ -16,6 +16,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -78,6 +79,9 @@ interface TogetherHost {
 
     /** A notice while no player is up. */
     fun say(text: String)
+
+    /** Kids is who's watching (or it isn't known yet): there is no Watch together. */
+    fun blocked(): Boolean
 }
 
 /**
@@ -87,6 +91,9 @@ interface TogetherHost {
  *
  * Leaving the player leaves the group (unless the group itself changes or ends the title); so
  * does the app going to the background. A dropped connection joins again by itself.
+ *
+ * THE Kids choke point: someone else picks what a group plays, so while [TogetherHost.blocked]
+ * nothing here is offered, asked for, joined or kept ([shut]).
  *
  * Everything runs on [scope]'s one thread (the app: Main); [now] is this device's clock, ms.
  */
@@ -122,6 +129,27 @@ class WatchTogether(private val host: TogetherHost, private val scope: Coroutine
 
     val active: Boolean get() = link != GroupLink.OFF
 
+    /** Not blocked, as last told by [blockChanged]: what [follow] and [primeWhenOpen] wait for. */
+    private val open = MutableStateFlow(!host.blocked())
+
+    /** Kids is on: out of the group and nothing known is kept. True = don't go on. Asked before anything is done. */
+    private fun shut(): Boolean {
+        if (!host.blocked()) return false
+        val had = groups.isNotEmpty() || known.isNotEmpty() || active
+        known.clear()
+        groups = emptyList()
+        if (active) leave()
+        if (had) changed()
+        return true
+    }
+
+    /** Kids was started or left (or is known now): out at once; back again only as an offer, never in the old group. */
+    fun blockChanged() {
+        lastList = -1e12
+        open.value = !shut()
+        changed()
+    }
+
     private fun changed() {
         val s = run?.session
         _state.value = TogetherState(
@@ -134,14 +162,18 @@ class WatchTogether(private val host: TogetherHost, private val scope: Coroutine
     // ── what may be offered ──────────────────────────────────────────────────────────────
     /** Ask every Jellyfin server what this user may do (remembered for half an hour). */
     suspend fun prime() {
+        if (shut()) return
         host.clients().forEach { c ->
             val key = c.serverId
             val had = known[key]
             if (had != null && now() - had.first < ACCESS_TTL_MS) return@forEach
             runSuspendCatching { c.access() }.onSuccess { known[key] = now() to it }
         }
-        changed()
+        if (!shut()) changed() // (started meanwhile)
     }
+
+    /** [prime] now, or as soon as it isn't blocked. */
+    suspend fun primeWhenOpen() { open.first { it }; prime() }
 
     /** Another user is signed in (a profile switch, a new sign-in): nothing known holds. */
     fun forget() { known.clear(); groups = emptyList(); lastList = -1e12; if (active) leave() else changed() }
@@ -149,10 +181,11 @@ class WatchTogether(private val host: TogetherHost, private val scope: Coroutine
     /** While a page that offers groups is in front: looks the open groups up now and then (until cancelled). */
     suspend fun follow() {
         delay((lastList + LIST_EVERY_MS / 3 - now()).toLong().coerceAtLeast(0))
-        while (true) { refresh(); delay(LIST_EVERY_MS) }
+        while (true) { open.first { it }; refresh(); delay(LIST_EVERY_MS) }
     }
 
     suspend fun refresh() {
+        if (shut()) return
         lastList = now()
         prime()
         val clients = host.clients().filter { known[it.serverId]?.second?.join == true }
@@ -164,7 +197,7 @@ class WatchTogether(private val host: TogetherHost, private val scope: Coroutine
                 }
             }.awaitAll().flatten()
         }
-        changed()
+        if (!shut()) changed() // (started meanwhile)
     }
 
     // ── starting, joining, leaving ───────────────────────────────────────────────────────
@@ -186,12 +219,12 @@ class WatchTogether(private val host: TogetherHost, private val scope: Coroutine
     }
 
     private fun begin(serverId: String, failed: String, start: suspend (Run) -> Unit) {
-        if (active) return
+        if (shut() || active) return
         link = GroupLink.STARTING
         changed()
         scope.launch {
             val client = runSuspendCatching { host.clients() }.getOrDefault(emptyList()).firstOrNull { it.serverId == serverId }
-            if (client == null || link != GroupLink.STARTING || run != null) {
+            if (shut() || client == null || link != GroupLink.STARTING || run != null) {
                 if (run == null) { link = GroupLink.OFF; changed() }
                 return@launch
             }
@@ -262,6 +295,7 @@ class WatchTogether(private val host: TogetherHost, private val scope: Coroutine
 
     /** [ask] and wait until the server says we're in. */
     private suspend fun joining(r: Run, ask: suspend () -> Unit) {
+        if (shut() || run !== r) throw NoConnection() // left while the socket came up
         val inside = CompletableDeferred<Unit>()
         r.joined = inside
         try {
@@ -292,6 +326,7 @@ class WatchTogether(private val host: TogetherHost, private val scope: Coroutine
             var i = 0
             while (run === r) {
                 delay(BACKOFF_MS[min(i++, BACKOFF_MS.size - 1)])
+                if (shut()) return@launch
                 val again = runSuspendCatching { connect(r); joining(r) { r.client.join(r.groupId) } }
                 if (run !== r) return@launch
                 if (again.isSuccess) { say(BACK); return@launch }
@@ -303,6 +338,7 @@ class WatchTogether(private val host: TogetherHost, private val scope: Coroutine
     }
 
     private fun message(r: Run, m: GroupMessage) {
+        if (shut()) return
         if (m is GroupMessage.Error || m == GroupMessage.Left) {
             if (r.joined?.completeExceptionally(GroupGone()) != true) end(ENDED, tellServer = false)
             return
@@ -335,7 +371,7 @@ class WatchTogether(private val host: TogetherHost, private val scope: Coroutine
         if (run !== r) return
         r.tick?.cancel()
         r.tick = scope.launch {
-            while (run === r) {
+            while (!shut() && run === r) {
                 val at = now()
                 val p = port
                 val item = p?.item
@@ -382,7 +418,7 @@ class WatchTogether(private val host: TogetherHost, private val scope: Coroutine
         r.opening = itemId
         r.jobs += scope.launch {
             val item = runSuspendCatching { host.item(r.client.serverId, itemId) }.getOrNull()
-            if (run !== r || r.opening != itemId) return@launch // left, or the group moved on
+            if (shut() || run !== r || r.opening != itemId) return@launch // left, or the group moved on
             if (item == null) { leave(NO_TITLE); return@launch }
             port?.open(item, startMs) ?: host.openPlayer(item, startMs)
         }
@@ -390,6 +426,7 @@ class WatchTogether(private val host: TogetherHost, private val scope: Coroutine
 
     // ── what the user does in the player acts on the group (true: handled here) ──────────
     private fun request(what: GroupSession.Asked, go: suspend GroupClient.() -> Unit): Boolean {
+        if (shut()) return false
         val r = run ?: return false
         // (no title in the group: this player is on its own)
         if (link == GroupLink.STARTING || r.session.phase == GroupSession.Phase.IDLE) return false

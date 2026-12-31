@@ -57,6 +57,9 @@ import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Person
 import com.ribin.lumenplay.core.prefs.CardArt
 import com.ribin.lumenplay.ui.components.Format
+import com.ribin.lumenplay.core.library.EpisodeCell
+import com.ribin.lumenplay.core.library.MissingEpisode
+import com.ribin.lumenplay.core.library.MissingEpisodes
 import com.ribin.lumenplay.ui.components.LocalArtwork
 import com.ribin.lumenplay.ui.components.LocalNavSound
 import com.ribin.lumenplay.ui.components.PosterCard
@@ -104,6 +107,8 @@ internal fun Episodes(
     menuReturn: FocusRequester,
     /** A season tab picked (more than one season). */
     onSeason: (Int) -> Unit,
+    /** OK (or held OK) on an episode no server has: what is known about it. */
+    onMissing: (MissingEpisode) -> Unit,
     modifier: Modifier,
 ) {
     // open the row at the episode being looked at / played next
@@ -119,14 +124,19 @@ internal fun Episodes(
         } else {
             SectionLabel(listOfNotNull("Episodes", ui.seasonLabel).joinToString(" · "))
         }
-        if (ui.episodesLoading || ui.episodes.isEmpty()) {
+        val cells = remember(ui.episodes, ui.missing) { MissingEpisodes.row(ui.episodes, ui.missing) }
+        if (!ui.episodesLoading && !ui.missingLoading && cells.isEmpty()) {
+            Txt(NO_EPISODES, LumenType.Meta, Modifier.padding(start = Grid.EdgeX, top = 14.dp, bottom = 10.dp))
+            return@Column
+        }
+        if (ui.episodesLoading || cells.isEmpty()) {
             // a season switched to, still loading
             SkeletonCardRow(7, epH * (16f / 9f), epH, 18.dp, Modifier.padding(start = Grid.EdgeX, top = if (ui.seasonTabs) 12.dp else 20.dp, bottom = 10.dp))
             return@Column
         }
         // a new season = a new row (scrolled to its own start / to the episode being looked at)
         key(ui.seasonIndex) {
-        val start = ui.episodes.indexOfFirst { it.key == current?.key }.coerceAtLeast(0)
+        val start = cells.indexOfFirst { it.key == current?.key }.coerceAtLeast(0)
         val listState = rememberLazyListState(initialFirstVisibleItemIndex = start)
         val currentReq = remember { FocusRequester() }
         LazyRow(
@@ -141,7 +151,13 @@ internal fun Episodes(
             horizontalArrangement = Arrangement.spacedBy(18.dp),
             contentPadding = PaddingValues(start = Grid.EdgeX, end = Grid.EdgeX, top = if (ui.seasonTabs) 12.dp else 20.dp, bottom = 10.dp),
         ) {
-            items(ui.episodes, key = { it.key }) { e ->
+            items(cells, key = { it.key }) { cell ->
+                if (cell is EpisodeCell.Missing) {
+                    val open = { onMissing(cell.episode) }
+                    MissingEpisodeCard(cell.episode, epH, if (cell.key == menuFromKey) Modifier.focusRequester(menuReturn) else Modifier, open)
+                    return@items
+                }
+                val e = (cell as EpisodeCell.Real).item
                 PosterCard(
                     item = e, style = CardStyle.LANDSCAPE, height = epH, showBadge = false,
                     watchedOn = ui.episodeWatchedOn[e.key].orEmpty(),

@@ -4,19 +4,23 @@
  * rows), opened over the OSD, sliding in and out. (ui/optionSheet.ts is a different, centred
  * sheet: these keep Android's player look.)
  */
+import { SPEEDS, speedRowLabel } from "../playbackSpeed";
 import type { App } from "../app";
 import { audioCodecName } from "../audioTracks";
 import type { Track } from "../engine";
 import type { MediaItem, ServerKind } from "../model";
 import { resultKey, searchSubtitles, searchVia, type OnlineSubtitle, type SubtitleSearchResult } from "../serverSubtitles";
 import type { Action } from "../platform";
-import { effectiveLangs, getLangs, langName, P } from "../prefs";
+import { getLangs, langName, P } from "../prefs";
+import { searchLanguages, type SearchLanguages } from "../searchLanguages";
 import type { Settings } from "../store";
 import { h, icon } from "../ui/dom";
 import { demoSearch, demoSrt } from "../demoPlayer";
 import { renderSearch, scrollResults, type SearchState } from "./playerExtras";
 import { G } from "./playerOsd";
 import type { TogetherRow } from "./playerTogether";
+import { keepInView, languageSheet } from "./playerSearchLanguage";
+import { timingControl, timingSheetRow, type TimingControl, type TimingHost } from "./playerTiming";
 
 export type SleepOption = "off" | "end" | 30 | 60 | 90;
 export const SLEEP: SleepOption[] = ["off", "end", 30, 60, 90];
@@ -32,11 +36,15 @@ export interface PanelHost {
   /** The pipeline's subtitle tracks and the downloaded ones. */
   textTracks(): Track[];
   selectText(id: string | null): void;
+  /** Subtitles → Timing. */
+  timing: TimingHost;
   durationMs(): number;
   /** The player is gone (late downloads are dropped). */
   gone(): boolean;
   sleep(): SleepOption;
   setSleep(o: SleepOption): void;
+  speed(): number;
+  setSpeed(s: number): void;
   /** A panel took the focus (the OSD's slot loses it, the OSD stays up). */
   opened(): void;
   /** The last panel closed (the OSD comes back with its focus). */
@@ -57,6 +65,8 @@ export interface PanelHost {
 interface Panel {
   el: HTMLElement; cols: Array<{ rows: HTMLElement[]; pick: (i: number) => boolean | void; selected?: number }>; col: number; row: number;
   onBack?: () => void; list?: HTMLElement | null; first?: number;
+  /** Subtitles → Timing: it has its own keys and pointer. */
+  timing?: TimingControl;
 }
 
 export interface PlayerPanels {
@@ -65,12 +75,13 @@ export interface PlayerPanels {
   openSleep(): void;
   /** Watch together: start / join / who's here / leave (playerTogether.ts); [again]: only repaint an open one. */
   openTogether(rows: TogetherRow[], again?: boolean): void;
+  openSpeed(): void;
   /**
    * The resume prompt (Settings → Resume = Ask; Android ResumePrompt): [resumeLabel] ("Resume from
    * 37:57") or "Start from the beginning"; Back leaves the player.
    */
   openResume(title: string, resumeLabel: string, answer: (resume: boolean) => void, leave: () => void): void;
-  action(a: Action): void;
+  action(a: Action, repeat?: boolean): void;
   /** Magic Remote over a row: focus it. */
   pointerMove(t: Element | null): void;
   pointerClick(t: Element): void;
@@ -89,7 +100,7 @@ export function playerPanels(host: PanelHost): PlayerPanels {
   const { app, item, prefs } = host;
   let panel: Panel | null = null;
 
-  function openTracks(col: 0 | 1, atSearch = false): void {
+  function openTracks(col: 0 | 1, at?: "search" | "timing"): void {
     const audio = host.audioTracks();
     const text = host.textTracks();
     const audioRows: Array<[string, string | null, boolean]> = audio.length
@@ -105,7 +116,8 @@ export function playerPanels(host: PanelHost): PlayerPanels {
     };
     const a = column("AUDIO", audioRows, (i) => { if (audio[i]) host.selectAudio(audio[i].id); });
     const s = column("SUBTITLES", subRows, (i) => {
-      if (i === subRows.length) { openSearch(); return true; } // "Search online…"
+      if (s.rows[i] === searchRow) { openSearch(); return true; } // "Search online…"
+      if (s.rows[i] === timingRow) { openTiming(); return true; }
       host.selectText(i === 0 ? null : text[i - 1].id);
       return false;
     });
@@ -114,40 +126,66 @@ export function playerPanels(host: PanelHost): PlayerPanels {
       h("span", { class: "sr-glyph" }, icon(G.search, "sr-search-glyph")),
       h("span", { class: "sr-label", text: "Search online…" }),
       h("span", { class: "sr-tag", text: `  ${searchVia(host.serverKind)}` }));
+    // "Timing +0.5 s" before it, with a subtitle on (disabled with the reason when it can't be shifted)
+    const timingRow = timingSheetRow(host.timing);
+    if (timingRow) { s.c.appendChild(timingRow); s.rows.push(timingRow); }
     s.c.appendChild(searchRow);
     s.rows.push(searchRow);
     const none = s.c.querySelector(".tp-none");
     if (none && none.parentNode) none.parentNode.removeChild(none);
     const box = h("div", { class: "track-panel" }, a.c, h("div", { class: "tp-divider" }), s.c);
-    const start = col === 0 && a.rows.length && !atSearch ? 0 : 1;
+    const start = col === 0 && a.rows.length && !at ? 0 : 1;
     // each column's selected row: where its focus lands (opening it, Left / Right: Android's selectedRow)
     const audioSel = Math.max(0, audioRows.findIndex((r) => r[2]));
     const subSel = Math.max(0, subRows.findIndex((r) => r[2]));
     openPanel(box, [{ rows: a.rows, pick: a.pick, selected: audioSel }, { rows: s.rows, pick: s.pick, selected: subSel }], start,
-      atSearch ? s.rows.length - 1 : start === 0 ? audioSel : subSel);
+      at === "search" ? s.rows.length - 1 : at === "timing" && timingRow ? s.rows.indexOf(timingRow) : start === 0 ? audioSel : subSel);
   }
 
   // ── Subtitles → "Search online…" (the playing version's server) ──────────────────────────
   let search: SearchState | null = null;
   let searchSeq = 0;
+  /** The language picked on the search sheet: this title's searches only (null: Settings' languages). */
+  let chosenLang: string | null = null;
+  /** The user is on the language control (not just there while searching): results don't take the focus. */
+  let onLang = false;
+  /** The language list is up in the search sheet's place. */
+  let langOpen = false;
 
-  function searchLangs(): string[] {
-    const l = effectiveLangs(getLangs(prefs, P.SUB_LANGUAGES), navigator.language);
-    return l.length ? l : ["eng"];
+  function searchLangs(): SearchLanguages {
+    return searchLanguages(getLangs(prefs, P.SUB_LANGUAGES), host.audioTracks().map((t) => t.lang), host.textTracks().map((t) => t.lang), navigator.language, chosenLang);
   }
 
   /** The current panel slides away (another takes its place). */
   function dropPanel(): void {
     if (!panel) return;
     const old = panel.el;
+    if (panel.timing) panel.timing.destroy();
     old.classList.remove("in");
     setTimeout(() => old.parentNode && old.parentNode.removeChild(old), 180);
     panel = null;
   }
 
+  // ── Subtitles → "Timing" (playerTiming.ts) ─────────────────────────────────────────────────
+  function openTiming(): void {
+    if (host.timing.blocked() !== null) return; // disabled: the row says why
+    dropPanel();
+    const t = timingControl(host.timing);
+    openPanel(t.el, [{ rows: [], pick: () => true }], 0, 0);
+    const p = panel as Panel | null;
+    if (p) { p.timing = t; p.el.querySelector(".pp-scrim")!.className = "pp-clear"; p.onBack = () => openTracks(1, "timing"); }
+  }
+
   function openSearch(): void {
-    const langs = searchLangs();
+    const langs = searchLangs().searched;
     search = { languages: langs.map(langName).join(" · "), loading: true, results: [] };
+    onLang = false;
+    showSearch();
+    runSearch(langs);
+  }
+
+  function showSearch(): void {
+    langOpen = false;
     // the track sheet slides away, the search sheet takes its place
     dropPanel();
     const box = h("div", { class: "os-panel" });
@@ -155,7 +193,18 @@ export function playerPanels(host: PanelHost): PlayerPanels {
     const opened = panel as Panel | null;
     if (opened) opened.onBack = closeSearch;
     paintSearch();
-    runSearch(langs);
+  }
+
+  /** The search sheet's language control: the list; a pick searches again at once, Back returns to the search. */
+  function openLanguages(): void {
+    const langs = searchLangs();
+    dropPanel();
+    langOpen = true;
+    const s = languageSheet(langs, sheetRow);
+    openPanel(s.box, [{ rows: s.rows, pick: (i) => { chosenLang = i > 0 ? langs.choices[i - 1] : null; openSearch(); return true; } }], 0, langs.selectedRow);
+    const opened = panel as Panel | null;
+    if (opened) opened.onBack = () => { onLang = true; showSearch(); };
+    keepInView(s.list, s.rows[langs.selectedRow]);
   }
 
   function runSearch(langs: string[]): void {
@@ -167,30 +216,32 @@ export function playerPanels(host: PanelHost): PlayerPanels {
       else search = { ...search, loading: false, source: searchVia(host.serverKind), error: e instanceof Error ? e.message : "Couldn't search for subtitles." };
       paintSearch();
     };
-    if (app.demo) { setTimeout(() => done({ label: searchVia(host.serverKind), results: demoSearch(item) }), 700); return; }
+    if (app.demo) { setTimeout(() => done({ label: searchVia(host.serverKind), results: demoSearch(item, langs) }), 700); return; }
     const server = host.serverSearch;
     if (!server) { done(null, new Error("This server can't search for subtitles.")); return; }
     searchSubtitles(host.serverKind, server, langs).then((r) => done(r), (e) => done(null, e));
   }
 
   function paintSearch(): void {
-    if (!panel || !search) return;
+    if (!panel || !search || langOpen) return;
     const box = panel.el.querySelector(".os-panel") as HTMLElement | null;
     if (!box) return;
     const r = renderSearch(box, search, (label) => sheetRow(label, null, null));
     panel.cols[0].rows = r.rows;
     panel.list = r.list;
     panel.first = 0;
-    panel.row = Math.min(panel.row, Math.max(0, r.rows.length - 1));
-    if (r.list) panel.first = scrollResults(r.list, panel.row, 0);
+    // row 0 = the language control: focused while there is nothing else, or when the user went there
+    panel.row = onLang || r.rows.length === 1 ? 0 : Math.max(1, Math.min(panel.row, r.rows.length - 1));
     paintPanel();
   }
 
   function searchPick(i: number): boolean {
     const s = search;
-    if (!s || s.loading) return true;
-    if (!s.results.length) { search = { ...s, loading: true, error: undefined }; paintSearch(); runSearch(searchLangs()); return true; }
-    const r = s.results[i];
+    if (!s) return true;
+    if (i === 0) { if (s.downloading === undefined) openLanguages(); return true; }
+    if (s.loading) return true;
+    if (!s.results.length) { search = { ...s, loading: true, error: undefined }; paintSearch(); runSearch(searchLangs().searched); return true; }
+    const r = s.results[i - 1];
     if (r && s.downloading === undefined) download(r);
     return true;
   }
@@ -227,7 +278,7 @@ export function playerPanels(host: PanelHost): PlayerPanels {
     search = null;
     searchSeq++;
     dropPanel();
-    openTracks(1, true);
+    openTracks(1, "search");
   }
 
   function openSleep(): void {
@@ -261,6 +312,12 @@ export function playerPanels(host: PanelHost): PlayerPanels {
     together = box;
     openPanel(box, cols, 0, 0);
   }
+  /** OSD → Speed: the sleep timer's sheet with the speeds (Android SleepPanel). */
+  function openSpeed(): void {
+    const rows = SPEEDS.map((s) => sheetRow(speedRowLabel(s), null, s === host.speed()));
+    const box = h("div", { class: "sleep-panel" }, h("div", { class: "tp-label", text: "PLAYBACK SPEED" }), ...rows);
+    openPanel(box, [{ rows, pick: (i) => { host.setSpeed(SPEEDS[i]); } }], 0, Math.max(0, SPEEDS.indexOf(host.speed())));
+  }
 
   function openResume(title: string, resumeLabel: string, answer: (resume: boolean) => void, leave: () => void): void {
     const rows = [sheetRow(resumeLabel, null, null), sheetRow("Start from the beginning", null, null)];
@@ -283,16 +340,30 @@ export function playerPanels(host: PanelHost): PlayerPanels {
   function paintPanel(): void {
     if (!panel) return;
     panel.cols.forEach((c, ci) => c.rows.forEach((r, ri) => r.classList.toggle("focused", ci === panel!.col && ri === panel!.row)));
-    if (panel.list) panel.first = scrollResults(panel.list, panel.row, panel.first ?? 0);
+    // a long track list: the column scrolls to keep the focused row in view (as Android's)
+    const cur = panel.cols[panel.col].rows[panel.row], box = cur && (cur.closest(".tp-col") as HTMLElement | null);
+    if (cur && box) {
+      const a = box.getBoundingClientRect(), b = cur.getBoundingClientRect();
+      const k = a.height > 0 && box.offsetHeight > 0 ? a.height / box.offsetHeight : 1; // the stage is scaled
+      if (b.top < a.top) box.scrollTop -= (a.top - b.top) / k;
+      else if (b.bottom > a.bottom) box.scrollTop += (b.bottom - a.bottom) / k;
+    }
+    if (panel.list) panel.first = scrollResults(panel.list, Math.max(0, panel.row - 1), panel.first ?? 0); // (row 0: the language control)
   }
   function closePanel(): void {
     if (!panel) return;
     dropPanel();
     host.closed();
   }
-  function action(a: Action): void {
+  function action(a: Action, repeat = false): void {
     const p = panel;
     if (!p) return;
+    if (p.timing) {
+      const r = p.timing.action(a, repeat);
+      if (r === "done") closePanel();
+      else if (r === "back") { dropPanel(); p.onBack!(); }
+      return;
+    }
     const rows = p.cols[p.col].rows;
     if (a === "up") p.row = Math.max(0, p.row - 1);
     else if (a === "down") p.row = Math.min(rows.length - 1, p.row + 1);
@@ -306,6 +377,7 @@ export function playerPanels(host: PanelHost): PlayerPanels {
       closePanel();
       return;
     } else if (a === "back") { if (p.onBack) p.onBack(); else closePanel(); return; }
+    if (langOpen) { const r = rows[p.row]; if (r.parentElement) keepInView(r.parentElement, r); } else if (a === "up" || a === "down") onLang = a === "up" && p.row === 0;
     paintPanel();
   }
 
@@ -323,16 +395,19 @@ export function playerPanels(host: PanelHost): PlayerPanels {
     openTracks: (col) => openTracks(col),
     openSleep,
     openTogether,
+    openSpeed,
     openResume,
     action,
     pointerMove(t) {
+      if (panel && panel.timing) { panel.timing.hover(t); return; }
       const at = hit(t);
-      if (panel && at) { panel.col = at[0]; panel.row = at[1]; paintPanel(); }
+      if (panel && at) { panel.col = at[0]; panel.row = at[1]; if (search && !langOpen) onLang = at[1] === 0; paintPanel(); }
     },
     pointerClick(t) {
+      if (panel && panel.timing) { if (!panel.timing.click(t)) closePanel(); return; }
       const at = hit(t);
       if (panel && at) { panel.col = at[0]; panel.row = at[1]; action("ok"); } else if (t.closest(".pp-scrim")) action("back");
     },
-    destroy() { searchSeq++; },
+    destroy() { searchSeq++; if (panel && panel.timing) panel.timing.destroy(); },
   };
 }

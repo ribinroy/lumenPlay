@@ -49,7 +49,7 @@ data class SearchUiState(
 class SearchViewModel(app: Application) : AndroidViewModel(app) {
     private val graph = (app as LumenPlayApp).graph
     private val repo = SearchRepository()
-    private val recentStore = RecentSearches(app)
+    private val recentStore = RecentSearches(app, kids = graph.kids.active)
     private val _state = MutableStateFlow(SearchUiState(recent = recentStore.read()))
     val state: StateFlow<SearchUiState> = _state.asStateFlow()
 
@@ -172,17 +172,20 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
 }
 
 /** Recent searches, newest first (max 8, case-insensitive de-dup). Plain app-private prefs. */
-class RecentSearches(context: Context) {
+class RecentSearches(context: Context, kids: Boolean = false) {
+    /** What the grown-ups searched for is not offered in Kids (nor the other way round). */
+    private val key = if (kids) "recent_kids" else KEY
+
     private val prefs = context.applicationContext.getSharedPreferences("search", Context.MODE_PRIVATE)
 
     fun read(): List<String> = if (DemoMode.active) emptyList() else
-        prefs.getString(KEY, null)?.split('\n')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty().take(MAX)
+        prefs.getString(key, null)?.split('\n')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty().take(MAX)
 
     fun add(query: String): List<String> {
         val q = query.trim().replace('\n', ' ')
         val list = (listOf(q) + read().filterNot { it.equals(q, ignoreCase = true) }).take(MAX)
         if (DemoMode.active) return list
-        prefs.edit().putString(KEY, list.joinToString("\n")).apply()
+        prefs.edit().putString(key, list.joinToString("\n")).apply()
         return list
     }
 

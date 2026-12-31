@@ -96,7 +96,7 @@ describe("the socket", () => {
 
 describe("the hub", () => {
   afterEach(() => { vi.useRealTimers(); });
-  function setup(o: { access?: J; joinFails?: boolean } = {}) {
+  function setup(o: { access?: J; joinFails?: boolean; blocked?: () => boolean; onList?: () => void } = {}) {
     vi.useFakeTimers();
     const calls: string[] = [], said: string[] = [];
     let ev!: SocketEvents;
@@ -104,7 +104,7 @@ describe("the hub", () => {
     const joined = () => say({ type: "joined", info: { id: "g", name: "n", state: "Idle", people: ["mia"], updatedAt: Date.now() - 1 } });
     const ok = (s: string) => { calls.push(s); return Promise.resolve(); };
     const client: GroupClient = {
-      cfg: CFG, access: () => Promise.resolve(o.access ?? { create: true, join: true }), list: () => { calls.push("list"); return Promise.resolve([{ id: "g", name: "n", state: "Playing", people: ["jo"], updatedAt: 0 }]); },
+      cfg: CFG, access: () => Promise.resolve(o.access ?? { create: true, join: true }), list: () => { calls.push("list"); if (o.onList) o.onList(); return Promise.resolve([{ id: "g", name: "n", state: "Playing", people: ["jo"], updatedAt: 0 }]); },
       time: () => Promise.resolve([Date.now(), Date.now()]), create: (n) => { joined(); return ok(`create ${n}`); },
       join: (id) => { if (o.joinFails) say({ type: "error", error: "gone" }); else joined(); return ok(`join ${id}`); },
       leave: () => ok("leave"), setQueue: (ids, ms) => ok(`queue ${ids} ${ms}`), setItem: (i) => ok(`item ${i}`), next: (i) => ok(`next ${i}`), pause: () => ok("pause"), unpause: () => ok("unpause"),
@@ -116,7 +116,7 @@ describe("the hub", () => {
       item: movie, view: () => ({ ...view }), play: () => { view.playing = true; calls.push("▶"); }, pause: () => { view.playing = false; calls.push("‖"); },
       seek: (ms) => { view.posMs = ms; calls.push(`→${ms}`); }, rate: (r) => calls.push(`×${r}`), notice: (t) => said.push(t), open: (i) => calls.push(`open ${i.id}`), close: () => calls.push("close player"),
     };
-    const hub = new TogetherHub({ identity: ID, servers: () => [CFG], client: () => client, item: (_c, id) => Promise.resolve({ ...movie, id }), openPlayer: (i, ms) => calls.push(`player ${i.id} ${ms}`), say: (t) => said.push(t) }, () => Date.now());
+    const hub = new TogetherHub({ identity: ID, servers: () => [CFG], client: () => client, item: (_c, id) => Promise.resolve({ ...movie, id }), openPlayer: (i, ms) => calls.push(`player ${i.id} ${ms}`), say: (t) => said.push(t), blocked: o.blocked ?? (() => false) }, () => Date.now());
     const queue = (i = 0) => say({ type: "queue", queue: { reason: "NewPlaylist", updatedAt: Date.now(), items: [{ itemId: "a1", playlistItemId: "p1" }, { itemId: "a2", playlistItemId: "p2" }], index: i, startMs: 5000 } });
     const go = (ms: number) => vi.advanceTimersByTimeAsync(ms);
     return { hub, calls, said, port, view, say, queue, go, down: () => ev.down() };
@@ -212,6 +212,93 @@ describe("the hub", () => {
     t.queue();
     await t.go(300);
     expect(t.hub.seek(1000)).toBe(true);
+  });
+
+  // ── Kids ──
+  const OPEN = { cfg: CFG, info: { id: "g", name: "n", state: "Playing" as const, people: [], updatedAt: 0 } };
+
+  it("in Kids there is no Watch together: nothing is asked for or connected, whatever is tried", async () => {
+    const t = setup({ blocked: () => true });
+    await t.hub.prime();
+    await t.hub.refresh();
+    t.hub.watch(true);
+    void t.hub.create(movie, () => 0);
+    void t.hub.join(OPEN);
+    t.hub.attach(t.port);
+    expect([t.hub.toggle(), t.hub.seek(1), t.hub.next(), t.hub.playItem({ ...movie, id: "a2" })]).toEqual([false, false, false, false]);
+    await t.go(120_000);
+    t.hub.watch(false);
+    t.hub.detach(t.port);
+    await t.go(10);
+    expect(t.calls).toEqual([]);
+    expect(t.said).toEqual([]);
+    expect([t.hub.active, t.hub.groups, t.hub.people, t.hub.access("s")]).toEqual([false, [], [], { create: false, join: false }]);
+  });
+
+  it("switching to Kids leaves the group; leaving Kids offers groups again, but doesn't go back in", async () => {
+    let on = false;
+    const t = setup({ blocked: () => on });
+    t.hub.attach(t.port);
+    await t.hub.refresh();
+    void t.hub.join(t.hub.groups[0]);
+    await t.go(10);
+    t.queue();
+    await t.go(300);
+    expect(t.hub.active).toBe(true);
+    t.calls.length = 0;
+    on = true;
+    t.hub.blockChanged();
+    await t.go(10);
+    expect(t.calls.filter((x) => x !== "‖")).toEqual(["leave", "×1", "close"]);
+    expect([t.hub.active, t.hub.groups]).toEqual([false, []]);
+    t.calls.length = 0;
+    t.queue(); // a late word from the server
+    t.down();
+    await t.go(200_000);
+    on = false;
+    t.hub.blockChanged();
+    await t.go(200_000);
+    expect(t.calls).toEqual([]);
+    expect(t.hub.active).toBe(false);
+    await t.hub.refresh();
+    expect(t.hub.groups.length).toBe(1);
+  });
+
+  it("Kids starting before anyone says so stops the next step; during a rejoin, while starting and while the list is asked for too", async () => {
+    let on = false;
+    const a = setup({ blocked: () => on });
+    void a.hub.join(OPEN);
+    await a.go(10);
+    a.calls.length = 0;
+    on = true; // (no blockChanged: the check itself holds)
+    a.queue();
+    await a.go(10);
+    expect(a.calls).toEqual(["leave", "close"]);
+
+    on = false;
+    const b = setup({ blocked: () => on });
+    void b.hub.join(OPEN);
+    await b.go(10);
+    b.down();
+    await b.go(100);
+    b.calls.length = 0;
+    on = true;
+    b.hub.blockChanged();
+    await b.go(200_000);
+    expect(b.calls.filter((x) => x === "connect" || /^join/.test(x))).toEqual([]);
+
+    on = false;
+    const c2 = setup({ blocked: () => on });
+    void c2.hub.create(movie, () => 0);
+    on = true;
+    c2.hub.blockChanged();
+    await c2.go(20_000);
+    expect(c2.calls.filter((x) => /^(create|queue)/.test(x))).toEqual([]);
+
+    on = false;
+    const d = setup({ blocked: () => on, onList: () => { on = true; } });
+    await d.hub.refresh();
+    expect(d.hub.groups).toEqual([]);
   });
 
   it("names the group after who and what, clipped", () => {

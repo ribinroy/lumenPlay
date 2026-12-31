@@ -43,7 +43,7 @@ export function playerTogether(o: { app: App; item: MediaItem; port: PlayerPort;
       if (nextFor !== id) {
         nextFor = id;
         nextItem = null;
-        const api = o.app.apis().filter((a) => a.kind === "jellyfin")[0];
+        const api = o.app.apis().filter((a) => a.kind === "jellyfin" && a.cfg.serverId === o.item.serverId)[0];
         if (api instanceof JellyfinApi) api.item(id).then((i) => { if (nextFor === id) nextItem = i; }, () => undefined);
       }
       return nextItem;

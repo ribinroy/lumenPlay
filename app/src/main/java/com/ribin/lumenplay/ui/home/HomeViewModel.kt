@@ -143,7 +143,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             val online = combine(shown, graph.serverHealth.unavailable) { sh, off -> sh?.let { ServerHealth.online(it, off) } }
             combine(raw, graph.resume.book, online, graph.watchedLookup.found, watchedAnywhere) { r, b, sh, found, anywhere ->
                 // (copies deleted this session stay out, even while a server's listing lags behind)
-                r.snap?.let { HomeView.compose(graph.mediaDeletes.hide(it), b, config, anywhere, found, sh) } to r.pending
+                // Kids: saved rows and the local resume memory don't come through a (filtered) source
+                r.snap?.let { HomeView.compose(graph.mediaDeletes.hide(it), b, config, anywhere, found, sh) }
+                    ?.let { graph.kids.gateNow()?.home(it, r.pending) ?: it } to r.pending
             }
                 // composing the rows walks every row: off the main thread. The player records
                 // resume memory every 10 s, so this runs during playback too (it must: the player

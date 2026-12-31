@@ -28,6 +28,8 @@ export const G = {
   // fullscreen enter / leave (browser build: the TV / desktop controls row, mobile/player.ts's button)
   fsIn: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
   fsOut: '<path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+  /** Playback speed: a dial with its needle. */
+  speed: '<g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.99 18.01A8.5 8.5 0 1 1 18.01 18.01"/><path d="M12 12L15.5 8.5"/></g>',
   search: '<g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/></g>',
 };
 
@@ -54,6 +56,7 @@ export function playerOsd(item: MediaItem, seekBackS: number, seekFwdS: number) 
   const audioChip = chip(G.audio, "audio");
   const subsChip = chip(G.subs, "subs");
   const sleepChip = chip(G.moon, "sleep");
+  const speedChip = chip(G.speed, "speed");
   const togetherChip = chip(G.people, "together");
   togetherChip.el.style.display = "none";
   const back = roundIcon(G.back, String(seekBackS), false, "back");
@@ -69,18 +72,19 @@ export function playerOsd(item: MediaItem, seekBackS: number, seekFwdS: number) 
   const subtitleLine = item.type === "episode"
     ? [item.season != null && item.episode != null ? `S${item.season} · E${item.episode}` : null, item.title].filter(Boolean).join(" · ")
     : [item.year, item.rating].filter(Boolean).join(" · ");
-  // TV: Sleep + tech | transport | Audio + Subtitles (Android PlayerOsd); the remote's
+  // TV: Sleep + Speed + tech | transport | Audio + Subtitles (Android PlayerOsd); the remote's
   // Left / Right walk them in that order (player.ts ROW). Phones keep one chip row at the
   // bottom (Android PhonePlayer) with the tech line on the right (tablets): [arrange].
   const controls = h("div", { class: "osd-controls" });
   const osd = h("div", { class: "osd" },
     h("div", { class: "osd-grad-top" }), h("div", { class: "osd-grad-bottom" }),
     h("div", { class: "osd-title" },
-      // no server label: the controls' tech line carries the server mark (Android PlayerOsd)
+      // no server label: the tech line under the clock carries the server mark (Android PlayerOsd)
       h("div", { class: "osd-name", text: item.type === "episode" ? item.seriesTitle ?? item.title : item.title }),
       subtitleLine ? h("div", { class: "osd-sub", text: subtitleLine }) : null,
       stats),
     h("div", { class: "osd-time" }, clock, ends),
+    tech,
     h("div", { class: "osd-bottom" },
       h("div", { class: "osd-panel" }),
       scrub,
@@ -92,12 +96,11 @@ export function playerOsd(item: MediaItem, seekBackS: number, seekFwdS: number) 
     while (controls.firstChild) controls.removeChild(controls.firstChild);
     if (mobile) {
       controls.append(
-        h("div", { class: "osd-chips" }, audioChip.el, subsChip.el, sleepChip.el, togetherChip.el),
-        h("div", { class: "osd-transport" }, back, playBtn, fwd),
-        h("div", { class: "osd-right" }, tech));
+        h("div", { class: "osd-chips" }, audioChip.el, subsChip.el, sleepChip.el, speedChip.el, togetherChip.el),
+        h("div", { class: "osd-transport" }, back, playBtn, fwd));
     } else {
       controls.append(
-        h("div", { class: "osd-left" }, sleepChip.el, togetherChip.el, tech),
+        h("div", { class: "osd-left" }, sleepChip.el, speedChip.el, togetherChip.el),
         h("div", { class: "osd-transport" }, back, playBtn, fwd),
         h("div", { class: "osd-chips osd-chips-r" }, audioChip.el, subsChip.el, ...(fsBtn ? [fsBtn.el] : [])));
     }
@@ -108,7 +111,7 @@ export function playerOsd(item: MediaItem, seekBackS: number, seekFwdS: number) 
   let techFor: string | null = null;
 
   return {
-    osd, scrub, preview, notice, cues, audioChip, subsChip, sleepChip, togetherChip, back, playBtn, fwd,
+    osd, scrub, preview, notice, cues, audioChip, subsChip, sleepChip, speedChip, togetherChip, back, playBtn, fwd,
     /** The Fullscreen button (browser build, TV / desktop layout; else null). */
     fsBtn: fsBtn ? fsBtn.el : null,
     /** Browser build: the window crossed the mobile threshold (html.m flipped): re-arrange the controls. */
@@ -160,6 +163,7 @@ export function playerOsd(item: MediaItem, seekBackS: number, seekFwdS: number) 
         ...video.map((x) => h("span", { text: ` · ${x}` })));
       // Settings → Playback info overlay (the title block)
       stats.textContent = statsLine ?? "";
+      tech.classList.toggle("has-stats", !!statsLine); // (phones: no room for both)
     },
   };
 }
@@ -207,7 +211,7 @@ export function resolutionLabel(height: number | undefined): string {
   return x >= 1600 ? "4K" : x >= 800 ? "1080p" : x >= 600 ? "720p" : x > 0 ? "SD" : "";
 }
 
-/** Audio / subtitle / sleep chip (`.pc`). */
+/** Audio / subtitle / sleep / speed chip (`.pc`). */
 function chip(glyph: string, slot: string): Chip {
   const label = h("span", { class: "pc-label" });
   const tag = h("span", { class: "pc-tag" });

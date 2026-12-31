@@ -52,12 +52,22 @@ export interface Engine {
    * (the player draws those cues from the text it loads itself).
    */
   activeCueText?(): string[];
-  /** Watch together: play this much faster / slower (1 = normal). Unset: this pipeline can't by a few percent (AVPlay). */
+  /** Watch together's catching up: this much faster / slower for a moment (1 = normal; not the user's speed, which is [setSpeed]). Unset: this pipeline can't by a few percent (AVPlay). */
   setRate?(r: number): void;
   /** Frames are there: opened, no seek running, not waiting for data. */
   ready(): boolean;
+  /** The pipeline's own subtitle tracks can be shifted (Subtitles → Timing). */
+  readonly shiftsSubtitles: boolean;
+  /** Show the pipeline's subtitle [ms] later (negative = earlier): <video> through [activeCueText], AVPlay by itself. */
+  setSubtitleOffset(ms: number): void;
   /** The player's own volume 0…1 (the sleep timer's fade-out). AVPlay has none: the TV's volume is the user's. */
   setVolume?(v: number): void;
+  /**
+   * Play at [rate] (1 = normal), the pitch kept, from now on and for every [load] after it. False
+   * when the pipeline refuses it. Absent: the engine has no playback speed (Samsung AVPlay's
+   * setSpeed is trick play: whole factors only; playbackSpeed.ts speedOffered).
+   */
+  setSpeed?(rate: number): boolean;
   /** The app went to the background: give the TV's decoder back (Samsung AVPlay); [restore] takes it again. */
   suspend?(): void;
   restore?(): void;
@@ -108,6 +118,7 @@ export function html5Engine(events: EngineEvents): Engine {
   let started = false;
   let startAt = 0;
   const sidecars: string[] = [];
+  let subOffset = 0; // ms, + = later
   let hls: HlsSession | null = null; // browser build: hls.js for HLS the browser can't play itself
   v.addEventListener("loadedmetadata", () => {
     const d = v.duration * 1000;
@@ -123,6 +134,8 @@ export function html5Engine(events: EngineEvents): Engine {
   return {
     el: v,
     name: "html5",
+    shiftsSubtitles: true,
+    setSubtitleOffset(ms) { subOffset = ms; ev.onCues?.(); },
     switchesAudio: "audioTracks" in v,
     load(url, startMs) {
       startAt = startMs; started = false;
@@ -136,6 +149,13 @@ export function html5Engine(events: EngineEvents): Engine {
     play() { void v.play().catch(() => undefined); },
     pause() { v.pause(); },
     seek(ms) { v.currentTime = ms / 1000; },
+    setSpeed(rate) {
+      const p = v as HTMLVideoElement & { preservesPitch?: boolean; webkitPreservesPitch?: boolean; mozPreservesPitch?: boolean };
+      p.preservesPitch = p.webkitPreservesPitch = p.mozPreservesPitch = true;
+      // the default too: a new source (another stream, a reconnect) starts at it
+      try { v.defaultPlaybackRate = rate; v.playbackRate = rate; } catch { return false; /* NotSupportedError */ }
+      return Math.abs(v.playbackRate - rate) < 0.01;
+    },
     setVolume(x) { v.volume = Math.max(0, Math.min(1, x)); },
     setRate(r) { v.playbackRate = r; },
     ready() { return !v.seeking && v.readyState >= 3; },
@@ -173,8 +193,13 @@ export function html5Engine(events: EngineEvents): Engine {
         const t = v.textTracks[i];
         if (t.mode !== "hidden" || !t.activeCues) continue;
         const out: string[] = [];
-        for (let j = 0; j < t.activeCues.length; j++) {
-          const c = t.activeCues[j] as TextTrackCue & { text?: string };
+        // shifted: the browser's active cues are the unshifted ones, so look the due ones up (the
+        // track's cues are in start order)
+        const list = (subOffset && t.cues) || t.activeCues;
+        const at = v.currentTime - subOffset / 1000;
+        for (let j = 0; j < list.length; j++) {
+          const c = list[j] as TextTrackCue & { text?: string };
+          if (subOffset) { if (c.startTime > at) break; if (c.endTime <= at) continue; }
           if (c.text) out.push(plainCue(c.text));
         }
         return out;
@@ -218,6 +243,8 @@ export interface AvPlay {
   getTotalTrackInfo?(): Array<{ type: string; index: number; extra_info: string }>;
   setSelectTrack?(type: string, index: number): void;
   setSilentSubtitle?(on: boolean): void;
+  /** The subtitle's delay in ms (+ = later, − = sooner); while playing or paused. */
+  setSubtitlePosition?(ms: number): void;
   /** Multitasking (Tizen 2.4+): release the player while the app is in the background … */
   suspend?(): void;
   /** … and take it back at [resumeTime] ([prepare]: ready to play). */
@@ -248,6 +275,13 @@ export function avplayEngine(av: AvPlay, events: EngineEvents, rect: () => [numb
   let suspended = false;
   let waiting = false; // for data
   let seeks = 0; // running
+  let subOffset = 0; // ms, + = later
+  /** What this stream was last told (a new one starts in sync). */
+  let subApplied = 0;
+  function syncSubtitle(): void {
+    if (subOffset === subApplied || !started || !av.setSubtitlePosition) return;
+    try { av.setSubtitlePosition(subOffset); subApplied = subOffset; } catch { /* not now: again when it plays */ }
+  }
 
   const listener = {
     onbufferingstart: () => { waiting = true; ev.onBuffering!(true); },
@@ -275,7 +309,7 @@ export function avplayEngine(av: AvPlay, events: EngineEvents, rect: () => [numb
         const [x, y, w, h] = rect();
         av.setDisplayRect(x, y, w, h);
         av.setDisplayMethod?.("PLAYER_DISPLAY_MODE_LETTER_BOX");
-        const go = () => { if (stale()) return; av.play(); started = true; isPaused = false; ev.onPlaying(); };
+        const go = () => { if (stale()) return; av.play(); started = true; isPaused = false; syncSubtitle(); ev.onPlaying(); };
         if (startMs > 0) av.seekTo(startMs, go, go); else go();
         if (ticker) clearInterval(ticker);
         ticker = setInterval(() => ev.onTime(), 500);
@@ -286,18 +320,21 @@ export function avplayEngine(av: AvPlay, events: EngineEvents, rect: () => [numb
   return {
     el: obj,
     name: "avplay",
+    shiftsSubtitles: !!av.setSubtitlePosition,
+    setSubtitleOffset(ms) { if (ms !== subOffset) { subOffset = ms; syncSubtitle(); } },
     switchesAudio: true,
     load(u, startMs) {
       generation++;
       started = false;
       waiting = false;
       seeks = 0;
+      subApplied = 0;
       pos = startMs;
       url = u;
       try { av.stop(); av.close(); } catch { /* fresh player */ }
       try { av.open(u); av.setListener(listener); start(startMs); } catch { ev.onError(true); }
     },
-    play() { try { av.play(); isPaused = false; ev.onPlaying(); } catch { /* */ } },
+    play() { try { av.play(); isPaused = false; syncSubtitle(); ev.onPlaying(); } catch { /* */ } },
     pause() { try { av.pause(); isPaused = true; ev.onPause(); } catch { /* */ } },
     seek(ms) {
       pos = ms;
@@ -340,6 +377,7 @@ export function avplayEngine(av: AvPlay, events: EngineEvents, rect: () => [numb
       suspended = false;
       try {
         av.restore(url, Math.round(pos), true);
+        subApplied = 0; // (reopened: told again when it plays)
         const [x, y, w, h] = rect();
         av.setDisplayRect(x, y, w, h);
         if (!ticker) ticker = setInterval(() => ev.onTime(), 500);

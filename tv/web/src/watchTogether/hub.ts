@@ -5,6 +5,9 @@
  *
  * Leaving the player leaves the group (unless the group itself changes or ends the title); so
  * does the TV app going to the background. A dropped connection joins again by itself.
+ *
+ * THE Kids choke point: someone else picks what a group plays, so while [HubHost.blocked] (Kids is
+ * who's watching) nothing here is offered, asked for, joined or kept — see [TogetherHub.shut].
  */
 import type { Identity } from "../api/jellyfin";
 import { HttpError } from "../http";
@@ -43,6 +46,8 @@ export interface HubHost {
   openPlayer(item: MediaItem, startMs: number): void;
   /** A notice while no player is up. */
   say(text: string): void;
+  /** Kids is who's watching: there is no Watch together. */
+  blocked(): boolean;
 }
 
 export const TOGETHER = {
@@ -101,20 +106,39 @@ export class TogetherHub {
   /** For the tests: where the group is now. */
   expected(): number | null { return this.run && this.run.session.current ? this.run.session.expected(this.now()) : null; }
 
+  /** Kids is on: out of the group and nothing known is kept. True = don't go on. Asked before anything is done. */
+  private shut(): boolean {
+    if (!this.host.blocked()) return false;
+    const had = this.groups.length > 0 || Object.keys(this.known).length > 0;
+    this.known = {};
+    this.groups = [];
+    if (this.run) this.end(null, true); else if (had) this.changed();
+    return true;
+  }
+  /** Kids was started or left: out at once; back again only as an offer, never in the old group. */
+  blockChanged(): void {
+    if (this.shut()) { this.changed(); return; }
+    if (this.watching) void this.refresh();
+    this.changed();
+  }
+
   private key(c: JellyfinLikeConfig): string { return `${c.baseUrl}|${c.userId}`; }
   /** What the user may do on [serverId]'s server, as last heard (nothing until [prime] asked). */
   access(serverId: string): GroupAccess {
+    if (this.host.blocked()) return NONE;
     const c = this.host.servers().filter((s) => s.serverId === serverId)[0];
     const k = c ? this.known[this.key(c)] : undefined;
     return k ? k.access : NONE;
   }
   /** Ask every Jellyfin server what this user may do (remembered for half an hour). */
   async prime(): Promise<void> {
+    if (this.shut()) return;
     await Promise.all(this.host.servers().map(async (c) => {
       const k = this.key(c), had = this.known[k];
       if (had && this.now() - had.at < ACCESS_TTL_MS) return;
       try { this.known[k] = { at: this.now(), access: await this.host.client(c).access() }; } catch { /* asked again next time */ }
     }));
+    this.shut(); // (started meanwhile)
   }
 
   /** Home / Details are in front: the open groups are looked up now and then. */
@@ -127,6 +151,7 @@ export class TogetherHub {
     this.poll = setTimeout(() => { void this.refresh().then(() => { if (this.watching) this.schedule(LIST_EVERY_MS); else this.poll = null; }); }, ms);
   }
   async refresh(): Promise<void> {
+    if (this.shut()) return;
     this.lastList = this.now();
     await this.prime();
     const found: OpenGroup[] = [];
@@ -136,6 +161,7 @@ export class TogetherHub {
         if (e instanceof HttpError && e.status === 403) delete this.known[this.key(cfg)];
       }
     }));
+    if (this.shut()) return; // (started meanwhile)
     const text = (g: OpenGroup[]) => g.map((x) => `${x.info.id}${x.info.name}${x.info.people.join()}`).join("|");
     const was = text(this.groups);
     this.groups = found;
@@ -145,6 +171,7 @@ export class TogetherHub {
   // ── starting, joining, leaving ────────────────────────────────────────────────────────
   /** Start a group on [item]'s server, playing [item] (and, an episode, the ones after it) from [startMs]. */
   async create(item: MediaItem, startMs: () => number): Promise<void> {
+    if (this.shut()) return;
     const cfg = this.host.servers().filter((c) => c.serverId === item.serverId)[0];
     if (!cfg || this.active) return;
     const run = this.begin(cfg);
@@ -159,7 +186,7 @@ export class TogetherHub {
   }
 
   async join(g: OpenGroup): Promise<void> {
-    if (this.active) return;
+    if (this.shut() || this.active) return;
     const run = this.begin(g.cfg);
     run.groupId = g.info.id;
     try {
@@ -218,6 +245,7 @@ export class TogetherHub {
 
   /** [ask] and wait until the server says we're in. */
   private joining(run: Run, ask: () => Promise<void>): Promise<void> {
+    if (this.shut() || this.run !== run) return Promise.reject(new Error("left")); // (while the socket came up)
     return new Promise<void>((ok, no) => {
       const t = setTimeout(() => { run.joined = null; no(new Error("no answer")); }, JOIN_WAIT_MS);
       run.joined = (yes, why) => {
@@ -255,7 +283,7 @@ export class TogetherHub {
     const since = this.now();
     for (let i = 0; this.run === run; i++) {
       await new Promise((r) => setTimeout(r, BACKOFF_MS[Math.min(i, BACKOFF_MS.length - 1)]));
-      if (this.run !== run) return;
+      if (this.shut() || this.run !== run) return;
       try {
         await this.connect(run);
         if (this.run !== run) return;
@@ -272,7 +300,7 @@ export class TogetherHub {
   }
 
   private message(run: Run, m: GroupMessage): void {
-    if (this.run !== run) return;
+    if (this.shut() || this.run !== run) return;
     if (m.type === "error" || m.type === "left") {
       if (run.joined) run.joined(false, m.type === "error" ? m.error : undefined);
       else this.end(TOGETHER.ended, false);
@@ -298,7 +326,7 @@ export class TogetherHub {
   }
 
   private tick(run: Run): void {
-    if (this.run !== run) return;
+    if (this.shut() || this.run !== run) return;
     if (run.tick) clearTimeout(run.tick);
     const now = this.now();
     const p = this.port;
@@ -340,14 +368,14 @@ export class TogetherHub {
     run.opening = itemId;
     let item: MediaItem | null = null;
     try { item = await this.host.item(run.client.cfg, itemId); } catch { /* below */ }
-    if (this.run !== run || run.opening !== itemId) return; // left, or the group moved on
+    if (this.shut() || this.run !== run || run.opening !== itemId) return; // left, or the group moved on
     if (!item) { this.leave(TOGETHER.noTitle); return; }
     if (this.port) { this.swapping = true; this.port.open(item, startMs); this.swapping = false; } else this.host.openPlayer(item, startMs);
   }
 
   // ── what the user does in the player acts on the group (true: handled here) ───────────
   private ready(): Run | null {
-    if (!this.run || this.link === "starting") return null;
+    if (this.shut() || !this.run || this.link === "starting") return null;
     return this.run;
   }
   private request(what: string, go: (r: Run) => Promise<void>): boolean {

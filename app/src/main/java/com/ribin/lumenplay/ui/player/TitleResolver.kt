@@ -44,7 +44,7 @@ class TitleResolver(private val graph: AppGraph) {
         // the subtitle picked for this title last time (off included) wins over Settings
         val saved = graph.subtitleChoices.find(loaded.item.key, src.id)
         val sub = TrackPicker.initialSubtitle(src.subtitles, a, settings.subtitles, Locale.getDefault().language, saved)
-        return Resolved(loaded, src, a, sub)
+        return Resolved(loaded, src, a, sub, saved?.takeIf { it.sameSource }?.choice?.offsets.orEmpty())
     }
 
     /** [src] plus the subtitles downloaded earlier for this title (files on this device). */

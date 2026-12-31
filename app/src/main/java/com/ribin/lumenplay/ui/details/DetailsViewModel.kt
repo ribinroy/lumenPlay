@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.details
 
+import com.ribin.lumenplay.core.kids.KidsBlockedException
 import android.app.Application
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
@@ -20,6 +21,8 @@ import com.ribin.lumenplay.core.library.SimilarRepository
 import com.ribin.lumenplay.core.library.SimilarTitles
 import com.ribin.lumenplay.core.library.TitleIdentity
 import com.ribin.lumenplay.core.library.LibrarySource
+import com.ribin.lumenplay.core.library.MissingEpisode
+import com.ribin.lumenplay.core.library.MissingEpisodesLoader
 import com.ribin.lumenplay.core.library.SeasonTabs
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
@@ -32,6 +35,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import com.ribin.lumenplay.core.resume.WatchedAnywhere
 import com.ribin.lumenplay.core.library.WatchedEdit
@@ -55,6 +59,10 @@ data class DetailsUiState(
     val playEpisodes: List<MediaItem> = emptyList(),
     /** A season switched to is loading (the row shows its skeleton). */
     val episodesLoading: Boolean = false,
+    /** The shown season's episodes no server has (Settings → Display); display only, never in [episodes]. */
+    val missing: List<MissingEpisode> = emptyList(),
+    /** [missing] is being asked for (a season with nothing else shows its skeleton). */
+    val missingLoading: Boolean = false,
     /** Trailer item id on the selected version's server, if any. */
     val trailerId: String? = null,
     /**
@@ -65,6 +73,8 @@ data class DetailsUiState(
     val writable: Set<String> = emptySet(),
     val loading: Boolean = true,
     val error: Boolean = false,
+    /** [error] because the Kids profile doesn't show this title. */
+    val blocked: Boolean = false,
     /** Bumps on every version switch the user makes (drives the switch animation) … */
     val switchSeq: Int = 0,
     /** … and its direction: +1 = picked a version to the right (content moves left), -1 = left. */
@@ -97,6 +107,9 @@ data class DetailsUiState(
 
     /** Season tabs show for more than one season. */
     val seasonTabs: Boolean get() = SeasonTabs.show(seasons)
+
+    /** The shown tab's season id. */
+    val seasonId: String? get() = seasons.getOrNull(seasonIndex)?.id
 }
 
 /**
@@ -121,16 +134,24 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
     /** Seasons already loaded (by season id): switching back to one is instant. */
     private val seasonCache = HashMap<String, List<MediaItem>>()
     private var seasonJob: Job? = null
+    /** Missing episodes by season number (every server's, so a version switch keeps them). */
+    private val missingCache = HashMap<Int, List<MissingEpisode>>()
+    /** Season tabs without a single episode on any server: nothing to ask the shown server for. */
+    private var missingSeasonIds: Set<String> = emptySet()
+    private var missingJob: Job? = null
 
     init {
         val known = graph.snapshot.value?.find("$serverKey:$itemId") ?: TitleIndex.find("$serverKey:$itemId")
-        known?.let { t ->
+        // Kids: opened by a link or a stale card, nothing of a blocked title shows even before the load refuses it
+        known?.let { t -> graph.kids.gateNow().let { g -> if (g == null) t else g.title(t) } }?.let { t ->
             val opened = t.versions.firstOrNull { "${it.server.kind}:${it.server.id}" == serverKey && it.id == itemId } ?: t.primary
             // (copies on an offline server aren't offered: as if it weren't connected)
             val versions = listOf(opened) + ServerHealth.onlineVersions(t.versions.filter { v -> v.key != opened.key }, graph.serverHealth.unavailable.value)
             _state.update { it.copy(versions = versions, selected = defaultIndex(versions)) }
         }
         viewModelScope.launch { load() }
+        // Settings → Show missing episodes switched while this page is open
+        viewModelScope.launch { showMissing().drop(1).collect { episodesFrom?.let { (_, item) -> loadMissing(item) } } }
         graph.matchFixes.prime()
         graph.mediaDeletes.prime()
         // copies deleted here or from a card menu: they leave the page at once
@@ -174,6 +195,8 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
     val state: StateFlow<DetailsUiState> = combine(_state, graph.resume.book, anywhere(), ::withResume)
         .stateIn(viewModelScope, SharingStarted.Eagerly, withResume(_state.value, graph.resume.book.value, graph.settingsStore.state.value.home.watchedAnywhere))
 
+    private fun showMissing() = graph.settingsStore.state.map { it.display.missingEpisodes }.distinctUntilChanged()
+
     private fun anywhere() = graph.settingsStore.state.map { it.home.watchedAnywhere }.distinctUntilChanged()
 
     private fun withResume(s: DetailsUiState, b: ResumeBook, anywhere: Boolean): DetailsUiState {
@@ -203,7 +226,12 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
         val writable = servers.writable.map { Routes.serverKey(it) }.toSet()
         val src = sources.firstOrNull { Routes.serverKey(it.server) == serverKey }
         if (src == null) { _state.update { it.copy(loading = false, error = it.versions.isEmpty(), writable = writable) }; return }
-        val detail = src.details(itemId).getOrNull()
+        val loaded = src.details(itemId)
+        if (loaded.exceptionOrNull() is KidsBlockedException) {
+            _state.update { DetailsUiState(loading = false, error = true, blocked = true, writable = writable) }
+            return
+        }
+        val detail = loaded.getOrNull()
         if (detail == null) { _state.update { it.copy(loading = false, error = it.versions.isEmpty(), writable = writable) }; return }
         val cached = _state.value.versions.firstOrNull()
         val merged = fixed?.let { c -> MergedTitle(detail, listOf(detail) + c.refreshed.filter { it.key != detail.key && TitleIdentity.same(detail, it) }) }
@@ -255,7 +283,7 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
             else -> null
         }
         val tabs = showId?.let { src.children(it).getOrNull() }?.let(SeasonTabs::tabs).orEmpty()
-        val start = SeasonTabs.initial(tabs, item)
+        val start = SeasonTabs.opened(tabs, item) { seasonEpisodes(src, item, it.id) }
         val (seasonId, label) = when {
             start >= 0 -> tabs[start].id to tabs[start].label
             item.type == MediaType.EPISODE -> item.seasonId to item.seasonNumber?.let { "Season $it" }
@@ -264,16 +292,64 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
         if (seasonId == null) return
         val eps = seasonEpisodes(src, item, seasonId) ?: emptyList()
         _state.update {
-            it.copy(episodes = eps, seasonLabel = label, seasons = tabs, seasonIndex = start, playSeasonIndex = start, playEpisodes = eps)
+            it.copy(episodes = eps, seasonLabel = label, seasons = tabs, seasonIndex = start, playSeasonIndex = start, playEpisodes = eps, missing = emptyList())
         }
+        missingCache.clear()
+        loadMissing(item)
         if (graph.settingsStore.state.value.home.watchedAnywhere) {
             val season = eps.firstOrNull()?.seasonNumber ?: item.seasonNumber
             if (season != null) loadEpisodesElsewhere(item, season)
         }
     }
 
+    /**
+     * The episodes no server has, once the page's own are up (GETs; nothing for Plex-only titles):
+     * first the season tabs — empty seasons go, entirely missing ones join when the setting is on —
+     * then the shown season's cards.
+     */
+    private fun loadMissing(item: MediaItem) {
+        missingJob?.cancel()
+        missingJob = viewModelScope.launch {
+            val show = graph.settingsStore.state.value.display.missingEpisodes
+            _state.update { it.copy(missing = emptyList(), missingLoading = show) }
+            val seasons = MissingEpisodesLoader.seasons(copies(item), sources)
+            missingSeasonIds = seasons.missing.map { it.id }.toSet()
+            _state.update { s ->
+                val play = s.seasons.getOrNull(s.playSeasonIndex)?.id
+                val tabs = seasons.tabs(s.seasons, show)
+                val at = tabs.indexOfFirst { it.id == s.seasonId }
+                val playAt = tabs.indexOfFirst { it.id == play }
+                when {
+                    at >= 0 -> s.copy(seasons = tabs, seasonIndex = at, playSeasonIndex = playAt)
+                    // the shown season itself went (nothing in it): back to Play's
+                    playAt >= 0 -> s.copy(
+                        seasons = tabs, seasonIndex = playAt, playSeasonIndex = playAt, seasonLabel = tabs[playAt].label,
+                        episodes = s.playEpisodes, episodesLoading = false, episodesElsewhere = emptyList(),
+                    )
+                    else -> s
+                }
+            }
+            loadMissingOfShown(item)
+        }
+    }
+
+    private suspend fun loadMissingOfShown(item: MediaItem): Unit {
+        val s = _state.value
+        val id = s.seasonId
+        val season = s.seasons.getOrNull(s.seasonIndex)?.number ?: item.seasonNumber
+        val found = if (season == null || !graph.settingsStore.state.value.display.missingEpisodes) emptyList()
+        else missingCache[season] ?: MissingEpisodesLoader.episodes(season, copies(item), sources).also { missingCache[season] = it }
+        _state.update { if (it.seasonId == id) it.copy(missing = found, missingLoading = false) else it }
+        // another tab was picked meanwhile: its cards
+        if (_state.value.seasonId != id) loadMissingOfShown(item)
+    }
+
+    /** Every server's copy of the title, [item]'s first. */
+    private fun copies(item: MediaItem): List<MediaItem> = listOf(item) + _state.value.versions.filter { it.key != item.key }
+
     /** A season's episodes (cached; GET once), in order, without deleted ones; null = the server failed. */
     private suspend fun seasonEpisodes(src: LibrarySource, item: MediaItem, seasonId: String): List<MediaItem>? {
+        if (seasonId in missingSeasonIds) return emptyList()
         val eps = synchronized(seasonCache) { seasonCache[seasonId] } ?: src.children(seasonId).getOrNull()
             ?.filter { it.type == MediaType.EPISODE }
             ?.sortedBy { it.episodeNumber ?: Int.MAX_VALUE }
@@ -299,19 +375,22 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
                 seasonIndex = index, seasonLabel = tab.label,
                 episodes = cached ?: emptyList(),
                 episodesLoading = cached == null, episodesElsewhere = emptyList(),
+                missing = emptyList(), missingLoading = true,
             )
         }
+        // (the tabs' own load, still under way, goes on to the season shown by then)
+        if (missingJob?.isActive != true) missingJob = viewModelScope.launch { loadMissingOfShown(item) }
         seasonJob = viewModelScope.launch {
             val eps = cached ?: (seasonEpisodes(src, item, tab.id) ?: emptyList()).also { loaded ->
-                _state.update { if (it.seasonIndex == index) it.copy(episodes = loaded, episodesLoading = false) else it }
+                _state.update { if (it.seasonId == tab.id) it.copy(episodes = loaded, episodesLoading = false) else it }
             }
             val season = eps.firstOrNull()?.seasonNumber ?: tab.number
-            if (season != null && graph.settingsStore.state.value.home.watchedAnywhere) loadEpisodesElsewhere(item, season, index)
+            if (season != null && graph.settingsStore.state.value.home.watchedAnywhere) loadEpisodesElsewhere(item, season, tab.id)
         }
     }
 
     /** The same season on the other servers' copies (GETs), so episodes watched there count here. */
-    private suspend fun loadEpisodesElsewhere(item: MediaItem, season: Int, tab: Int = _state.value.seasonIndex) {
+    private suspend fun loadEpisodesElsewhere(item: MediaItem, season: Int, tab: String? = _state.value.seasonId) {
         val others = _state.value.versions.filter { it.server != item.server }.distinctBy { it.server }
         val found = others.map { v ->
             viewModelScope.async {
@@ -326,7 +405,7 @@ class DetailsViewModel(app: Application, handle: SavedStateHandle) : AndroidView
             }
         }.awaitAll().flatten()
         // (only for the season still shown: episode numbers repeat across seasons)
-        if (found.isNotEmpty()) _state.update { if (it.seasonIndex == tab) it.copy(episodesElsewhere = found) else it }
+        if (found.isNotEmpty()) _state.update { if (it.seasonId == tab) it.copy(episodesElsewhere = found) else it }
     }
 
     private suspend fun loadTrailer() {

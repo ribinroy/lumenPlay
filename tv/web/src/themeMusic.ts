@@ -21,6 +21,7 @@
  * came first) and a refused play() is dropped quietly. Where a page can't set an audio element's
  * volume (iOS Safari), there is no theme at all rather than one at full volume.
  */
+import { kidsGate } from "./kidsState";
 import type { App } from "./app";
 import type { MediaItem } from "./model";
 import { resolveTheme, themeKey } from "./api/themeSongs";
@@ -84,6 +85,8 @@ export class ThemeMusic {
 
   /** A screen shows [item]: play (or keep playing) its theme, starting after [delayMs]. */
   want(item: MediaItem, delayMs: number = SETTLE_MS, volume: number = TARGET_VOLUME): void {
+    const g = kidsGate();
+    if (g && !g.allows(item)) return;
     if (this.blocked) { this.pending = { item, delayMs, volume }; return; }
     this.pending = null;
     this.volume = volume;

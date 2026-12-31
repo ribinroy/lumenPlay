@@ -13,6 +13,16 @@ import com.ribin.lumenplay.core.watch.TogetherState
 import com.ribin.lumenplay.ui.details.DetailsUiState
 import com.ribin.lumenplay.ui.player.speedCanChange
 import com.ribin.lumenplay.ui.player.togetherHeading
+import com.ribin.lumenplay.core.watch.GroupClient
+import com.ribin.lumenplay.core.watch.TogetherHost
+import com.ribin.lumenplay.core.watch.WatchTogether
+import com.ribin.lumenplay.data.demo.DemoCatalog
+import com.ribin.lumenplay.data.demo.DemoGroupClient
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -53,5 +63,43 @@ class TogetherRulesTest {
         assertFalse(speedCanChange("audio/eac3-joc", setOf("eac3")))
         assertTrue(speedCanChange("audio/mp4a-latm", setOf("ac3", "eac3", "dts")))
         assertFalse(speedCanChange("audio/true-hd", setOf("truehd")))
+    }
+
+    /** What every screen shows comes from the hub's state: with a group open and Kids on there is nothing to show. */
+    @Test fun inKidsNoScreenOffersIt() = runBlocking {
+        var kids = false
+        val movie = movie(DemoCatalog.jellyfinServer)
+        val scope = CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
+        val client = object : GroupClient by DemoGroupClient(scope) {
+            override suspend fun groups() = listOf(GroupInfo("g", "mia", GroupState.Playing, listOf("mia"), 0.0))
+        }
+        val hub = WatchTogether(object : TogetherHost {
+            override suspend fun clients(): List<GroupClient> = listOf(client)
+            override suspend fun item(serverId: String, id: String): MediaItem? = null
+            override fun openPlayer(item: MediaItem, startMs: Long) = Unit
+            override fun say(text: String) = Unit
+            override fun blocked() = kids
+        }, scope)
+        val details = DetailsUiState(versions = listOf(movie))
+        fun shown(): List<Boolean> {
+            val s = hub.state.value
+            return listOf(
+                TogetherRules.banner(s) != null, // Home
+                TogetherRules.target(details, s) != null, // Details
+                TogetherRules.rows(s, movie, hub) { 0L }.isNotEmpty(), // the player's chip and sheet
+                s.groups.isNotEmpty(), // the list
+            )
+        }
+        hub.refresh()
+        assertEquals(listOf(true, true, true, true), shown())
+        kids = true
+        hub.blockChanged()
+        hub.refresh()
+        assertEquals(listOf(false, false, false, false), shown())
+        kids = false
+        hub.blockChanged()
+        hub.refresh()
+        assertEquals(listOf(true, true, true, true), shown())
+        scope.cancel()
     }
 }

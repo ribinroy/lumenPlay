@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.player
 
+import com.ribin.lumenplay.core.playback.SubtitleTiming
 import com.ribin.lumenplay.core.player.UpNextUi
 import com.ribin.lumenplay.core.player.SubtitleSearchUi
 import androidx.compose.animation.AnimatedVisibility
@@ -287,6 +288,8 @@ fun BoxScope.TrackPanel(
     subtitleList: LazyListState,
     /** The "Search online…" row's tag: the playing version's server ("Plex", "Jellyfin", "Emby"). */
     searchVia: String = "",
+    /** The "Timing" row before it (null: subtitles are off). */
+    timing: TimingRow? = null,
 ) {
     val p by animateFloatAsState(if (open) 1f else 0f, tween(if (open) 200 else 160, easing = if (open) Motion.EaseOut else Motion.EaseIn), label = "panel")
     if (p <= 0.001f) return
@@ -300,7 +303,7 @@ fun BoxScope.TrackPanel(
     ) {
         TrackColumn("Audio", audioRows, selectedAudio, if (column == 0) row else -1, pressed && column == 0, audioList, Modifier.weight(1f))
         Box(Modifier.width(1.dp).fillMaxHeight().background(LumenColors.Fill))
-        TrackColumn("Subtitles", subtitleRows, selectedSubtitle, if (column == 1) row else -1, pressed && column == 1, subtitleList, Modifier.weight(1f), footer = "Search online…", footerTag = searchVia)
+        TrackColumn("Subtitles", subtitleRows, selectedSubtitle, if (column == 1) row else -1, pressed && column == 1, subtitleList, Modifier.weight(1f), footer = "Search online…", footerTag = searchVia, timing = timing)
     }
 }
 
@@ -311,6 +314,8 @@ private fun TrackColumn(
     /** An action row after the tracks (Subtitles → "Search online…"); focused as row [rows].size. */
     footer: String? = null,
     footerTag: String? = null,
+    /** Subtitles → "Timing", between the tracks and [footer]. */
+    timing: TimingRow? = null,
 ) {
     Column(modifier) {
         Txt(title.uppercase(), LumenType.Label, Modifier.padding(start = 8.dp, bottom = 10.dp))
@@ -321,8 +326,15 @@ private fun TrackColumn(
             itemsIndexed(rows) { i, r ->
                 SheetRow(r.first, r.second, focused = i == focusedRow, selected = i == selected, pressed = pressed && i == focusedRow)
             }
-            if (footer != null) item {
+            if (timing != null) item {
                 val i = rows.size
+                SheetRow(
+                    SubtitleTiming.ROW, timing.tag, focused = i == focusedRow, pressed = pressed && timing.enabled && i == focusedRow, glyph = PlayerGlyph.CLOCK,
+                    modifier = Modifier.graphicsLayer { alpha = if (timing.enabled) 1f else 0.5f },
+                )
+            }
+            if (footer != null) item {
+                val i = rows.size + (if (timing != null) 1 else 0)
                 SheetRow(footer, footerTag, focused = i == focusedRow, pressed = pressed && i == focusedRow, glyph = PlayerGlyph.SEARCH)
             }
         }
@@ -402,9 +414,9 @@ fun BoxScope.ReconnectingPill(show: Boolean) {
     }
 }
 
-/** Sleep timer sheet (OSD → Sleep): same glass sheet + rows as the track picker, rising from the chip row. */
+/** Sleep timer sheet (OSD → Sleep), and the speeds (OSD → Speed) under their [title]: same glass sheet + rows as the track picker, rising from the chip row. */
 @Composable
-fun BoxScope.SleepPanel(open: Boolean, rows: List<String>, selected: Int, row: Int, pressed: Boolean) {
+fun BoxScope.SleepPanel(open: Boolean, rows: List<String>, selected: Int, row: Int, pressed: Boolean, title: String = "SLEEP TIMER") {
     val p by animateFloatAsState(if (open) 1f else 0f, tween(if (open) 200 else 160, easing = if (open) Motion.EaseOut else Motion.EaseIn), label = "sleepPanel")
     if (p <= 0.001f) return
     Box(Modifier.matchParentSize().graphicsLayer { alpha = p }.background(OsdGlass.Scrim))
@@ -415,17 +427,21 @@ fun BoxScope.SleepPanel(open: Boolean, rows: List<String>, selected: Int, row: I
             .padding(horizontal = 14.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Txt("SLEEP TIMER", LumenType.Label, Modifier.padding(start = 8.dp, bottom = 8.dp))
+        Txt(title, LumenType.Label, Modifier.padding(start = 8.dp, bottom = 8.dp))
         rows.forEachIndexed { i, label ->
             SheetRow(label, focused = i == row, selected = i == selected, pressed = pressed && i == row)
         }
     }
 }
 
+/** [SubtitleSearchPanel]'s row for the language control in its header (the results are 0…). */
+internal const val LANGUAGE_CONTROL = -1
+
 /**
  * Subtitles → "Search online…" (the playing version's server): the track sheet's glass, same place and size.
  * Results show language + tags on top, the release name below (to match the file's version).
- * [row] = focused result (or the single action row when there are none).
+ * [row] = focused result (or the single action row when there are none), or [LANGUAGE_CONTROL]
+ * (the only one while searching).
  */
 @Composable
 fun BoxScope.SubtitleSearchPanel(state: SubtitleSearchUi?, row: Int, pressed: Boolean, list: LazyListState) {
@@ -441,10 +457,13 @@ fun BoxScope.SubtitleSearchPanel(state: SubtitleSearchUi?, row: Int, pressed: Bo
             .background(SheetBrush, SheetShape).border(1.dp, OsdGlass.Rim, SheetShape)
             .padding(horizontal = 14.dp, vertical = 16.dp),
     ) {
-        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Txt("FIND SUBTITLES", LumenType.Label)
-            Spacer(Modifier.weight(1f))
-            Txt(s.header, LumenType.style(10.5.sp, FontWeight.SemiBold, LumenColors.Muted2))
+            Row(Modifier.weight(1f).padding(start = 10.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                Txt(s.source, LumenType.style(10.5.sp, FontWeight.SemiBold, LumenColors.Muted2), Modifier.padding(end = 10.dp))
+                val on = s.loading || row == LANGUAGE_CONTROL
+                SearchLanguageChip(s.languages, focused = on, pressed = pressed && on, Modifier.weight(1f, fill = false))
+            }
         }
         s.downloadError?.let {
             Txt(it, LumenType.style(11.sp, FontWeight.SemiBold, Color(0xFFE5866B)), Modifier.padding(start = 8.dp, bottom = 8.dp), maxLines = 2)
@@ -463,9 +482,9 @@ fun BoxScope.SubtitleSearchPanel(state: SubtitleSearchUi?, row: Int, pressed: Bo
                 Txt(
                     s.error ?: "Nothing found.",
                     LumenType.style(12.sp, FontWeight.Medium, LumenColors.Muted, lineHeight = 17.sp),
-                    Modifier.padding(start = 8.dp, end = 8.dp, bottom = 14.dp), maxLines = 3,
+                    Modifier.padding(start = 8.dp, end = 8.dp, top = 5.dp, bottom = 14.dp), maxLines = 3,
                 )
-                SheetRow("Search again", focused = true, pressed = pressed)
+                SheetRow("Search again", focused = row >= 0, pressed = pressed && row >= 0)
             }
             else -> LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(2.dp), userScrollEnabled = false) {
                 itemsIndexed(s.results, key = { _, r -> r.key }) { i, r ->

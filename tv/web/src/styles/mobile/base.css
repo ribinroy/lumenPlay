@@ -186,3 +186,4 @@ html.m .intro { position: fixed; left: 0; top: 0; right: 0; bottom: 0; width: au
   background: var(--c-bg) radial-gradient(circle 60vmax at 50% 50%, #141b33, var(--c-bg)); }
 html.m .intro-mark { left: 50%; top: 50%; margin: -150px 0 0 -150px; transform: scale(.5); }
 html.m-tablet .intro-mark { transform: scale(.7); }
+html.m .cmenu-body { padding: 0 8px 12px; font-size: 15px; line-height: 22px; max-height: 50vh; overflow-y: auto; }

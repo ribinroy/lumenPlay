@@ -44,6 +44,8 @@ data class Profile(
     val jellyfin: ProfileUser? = null,
 ) {
     val isOwner: Boolean get() = id == OWNER
+    /** LumenPlay's own Kids profile (core `kids`), not a person on a server. */
+    val isKids: Boolean get() = id == KIDS
     val needsPin: Boolean get() = plex?.needsPin == true
     val kinds: List<ServerKind> get() = listOfNotNull(plex?.kind, jellyfin?.kind)
     /** Avatar source: the Plex picture if any (plex.tv), else the Jellyfin one. */
@@ -51,6 +53,7 @@ data class Profile(
 
     companion object {
         const val OWNER = "owner"
+        const val KIDS = "kids"
     }
 }
 

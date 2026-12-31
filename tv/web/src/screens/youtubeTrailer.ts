@@ -27,6 +27,8 @@
  * YouTube" opens it in a new tab, the shelf offers the others. No progress reports, no resume,
  * no theme music (playsVideo).
  */
+import { kidsActive } from "../kidsState";
+import { kidsBlockedScreen } from "./kids";
 import type { App, PointerAt, Screen } from "../app";
 import type { MediaItem } from "../model";
 import { formatClock } from "../model";
@@ -91,6 +93,7 @@ type Slot = "scrub" | "rw" | "play" | "ff" | "yt";
 const ROW: Slot[] = ["rw", "play", "ff", "yt"];
 
 export function youtubeTrailerScreen(app: App, title: MediaItem, trailers: YouTubeTrailer[]): Screen {
+  if (kidsActive()) return kidsBlockedScreen(app); // YouTube suggests more: outside the filter
   const list = trailers.slice();
   const many = list.length > 1;
   const prefs = app.store.settings();

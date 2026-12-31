@@ -1,9 +1,11 @@
 /** Boot: scale the 1920×1080 stage to the screen, wire the remote, open Home or first run. */
+import { demoKids, installKids } from "./screens/kids";
 import "./styles.css";
 import "./styles/browse.css";
 import "./styles/settings.css";
 import "./styles/longpress.css";
 import "./styles/player-extras.css";
+import "./styles/player-timing.css";
 import "./styles/intro.css";
 import "./styles/skip.css";
 import "./styles/shelf.css";
@@ -12,6 +14,7 @@ import "./styles/homeskel.css";
 import "./styles/person.css";
 import "./styles/identify.css";
 import "./styles/delete.css";
+import "./styles/kids.css";
 import "./styles/together.css";
 import "./styles/browser.css"; // browser build only (stubbed out of the TV builds)
 import { installMobile, mobileFit } from "./mobile/index";
@@ -165,9 +168,13 @@ window.addEventListener("pagehide", (e) => { if ((e as PageTransitionEvent).pers
 const params = new URLSearchParams(location.search);
 // screenshots: `?still` turns transitions off so a capture shows the settled state
 if (params.has("still")) document.documentElement.classList.add("still");
+if (app.demo) demoKids(params);
+installKids(app);
 app.reset(app.configured && params.get("screen") !== "welcome" ? homeScreen(app) : welcomeScreen(app));
 // demo previews: `?demo&screen=settings&section=home` opens Settings at a section (`&tab=jellyfin`: Servers on that tab)
 if (app.demo && params.get("screen") === "settings") app.push(settingsScreen(app, params.get("section") ?? undefined, (params.get("tab") as ServerKind | null) ?? undefined));
+// `?demo&kids=12&screen=who` opens "Who's watching?"
+if (app.demo && params.get("screen") === "who") openTab(app, "profiles");
 // `?demo&screen=favorites` opens the Favorites grid (the demo favorites; `&nofav`: none, the empty grid)
 if (app.demo && params.has("nofav")) demoClearFavorites();
 if (app.demo && params.get("screen") === "favorites") openTab(app, "favorites");

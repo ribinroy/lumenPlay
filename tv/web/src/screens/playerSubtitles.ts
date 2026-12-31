@@ -17,6 +17,7 @@ import { awaitNewServerSubtitle, loadCues, SERVER_TRACK_PREFIX, serverTrackLabel
 import type { Settings } from "../store";
 import { parseCues, srtToVtt, type Cue } from "../subtitleText";
 import { initialSubtitleTrack, isImageCodec, type SubtitleMode } from "../trackPicker";
+import { findOffset, timingBlocked, withOffset, type OffsetTrack, type SubtitleOffset } from "../subtitleTiming";
 import type { OsdView } from "./playerOsd";
 
 /** A subtitle file of this TV (an earlier version's download; the demo's). The server's own streams: serverTracks. */
@@ -44,6 +45,8 @@ export interface SubtitleHost {
 export function playerSubtitles(host: SubtitleHost) {
   const { app, item, api, engine, prefs, session, cues, notice } = host;
   const realPos = () => host.realPos();
+  /** Where the app's own cues are: media time less the subtitle's offset (right at any speed). */
+  const cuePos = () => host.realPos() - offsetMs;
   const paintChips = () => host.paintChips();
   const gone = () => host.gone();
 
@@ -142,7 +145,7 @@ export function playerSubtitles(host: SubtitleHost) {
     clearOwnSubs();
     if (session.burnedSubtitle !== undefined && !auto) session.reopen(realPos(), undefined); // the file again, without the burned one
     srvSel = id;
-    const show = (c: Cue[]) => { if (srvSel === id && !gone()) { cues.set(c); cues.paint(realPos()); paintChips(); } };
+    const show = (c: Cue[]) => { if (srvSel === id && !gone()) { cues.set(c); cues.paint(cuePos()); paintChips(); } };
     if (srvCues[id]) { show(srvCues[id]); return true; }
     paintChips();
     loadCues(url, undefined, api && api.subtitleHeaders ? api.subtitleHeaders() : undefined).then((c) => { srvCues[id] = c; show(c); }, () => {
@@ -213,7 +216,7 @@ export function playerSubtitles(host: SubtitleHost) {
       const o = id ? online.filter((x) => x.id === id)[0] : undefined;
       extSel = o ? o.id : null;
       cues.set(o ? o.cues : null);
-      if (o) { engine.selectTrack("text", null); cues.paint(realPos()); return true; }
+      if (o) { engine.selectTrack("text", null); cues.paint(cuePos()); return true; }
     }
     engine.selectTrack("text", id);
     return true;
@@ -239,11 +242,63 @@ export function playerSubtitles(host: SubtitleHost) {
     if (!selectText(id)) { paintChips(); return; }
     userPicked = true;
     restorePending = false;
+    syncOffset();
     const ids = textTracks().map((t) => t.id);
     const t = id === null ? null : choiceTracks()[ids.indexOf(id)] ?? null;
-    if (!app.demo) rememberChoice(item.key, choiceSource, choiceOf(t, Date.now()));
+    remember(t);
     if (session.started) session.report("progress");
   }
+
+  // ── Timing: each track's own offset (subtitleTiming.ts), kept with the title's choice ──────
+  let offsets: SubtitleOffset[] = (savedSub && savedSub.sameSource && savedSub.choice.offsets) || [];
+  let offsetMs = 0;
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  const offsetTrack = (t: Track): OffsetTrack => {
+    const c = choiceOf(t, 0);
+    return { id: t.id, language: c.language, title: c.title, isForced: c.forced, isHearingImpaired: c.hearingImpaired };
+  };
+  /** The subtitle on screen and the title's subtitles, as offsets are kept. */
+  function offsetTracks(): { sel: OffsetTrack | null; all: OffsetTrack[] } {
+    const all = choiceTracks();
+    const sel = all.filter((t) => t.selected)[0];
+    return { sel: sel ? offsetTrack(sel) : null, all: all.map(offsetTrack) };
+  }
+  function applyOffset(ms: number): void {
+    offsetMs = ms;
+    engine.setSubtitleOffset(ms);
+    if (drawing()) cues.paint(cuePos());
+  }
+  /** Another subtitle shows: its own offset. */
+  function syncOffset(): void { const { sel, all } = offsetTracks(); applyOffset(findOffset(offsets, sel, all)); }
+  /** Subtitles → Timing: [ms] later (negative = earlier), at once; saved shortly after the last change. */
+  function setOffset(ms: number): void {
+    const { sel, all } = offsetTracks();
+    if (!sel) return;
+    offsets = withOffset(offsets, sel, ms, all);
+    applyOffset(ms);
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(flushOffset, 600);
+  }
+  /** Save a change still waiting (the player closes). Shifting a subtitle also makes it the title's choice. */
+  function flushOffset(): void {
+    if (saveTimer) remember(choiceTracks().filter((t) => t.selected)[0] ?? null);
+  }
+  /** Remember [t] (null = off) for this title, with every track's offset. */
+  function remember(t: Track | null): void {
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = undefined; }
+    if (app.demo) return;
+    const c = choiceOf(t, Date.now());
+    rememberChoice(item.key, choiceSource, offsets.length ? { ...c, offsets } : c);
+  }
+  /** Why the subtitle on screen can't be shifted (null: it can); undefined: subtitles are off. */
+  function timing(): string | null | undefined {
+    const sel = choiceTracks().filter((t) => t.selected)[0];
+    if (session.burned) return timingBlocked(true, null);
+    if (!sel) return undefined;
+    return timingBlocked(false, null, drawing() || engine.shiftsSubtitles);
+  }
+  /** The app draws the cues itself now (a server subtitle / a download in drawCues mode). */
+  const drawing = () => !!(extSel || srvSel);
 
   /** A track just added for the user (a download): chosen — unless the pipeline couldn't take it (never remembered as "off"). */
   function chooseAdded(o: OnlineTrack): void {
@@ -275,6 +330,7 @@ export function playerSubtitles(host: SubtitleHost) {
     restorePending = false;
     // not [auto]: a saved subtitle the server must burn in may start that conversion
     if (!r.track.selected) selectText(selectIdOf(r.track.id));
+    syncOffset();
     paintChips();
     if (session.started) session.report("progress");
   }
@@ -357,12 +413,12 @@ export function playerSubtitles(host: SubtitleHost) {
     else if (session.burned) { if (engine.tracks("text").some((t) => t.selected)) engine.selectTrack("text", null); } // burned in: already in the picture
     else if (sub === null) { if (textTracks().some((t) => t.selected)) selectText(null, true); }
     else if (!sub.selected) selectText(selectIdOf(sub.id), true);
+    syncOffset();
   }
 
   return {
     textTracks, choose, demoAdded, serverDownload, subtitleIndex, loadServerSubs, burnTarget, refreshServerSubs, restoreSaved, applyPrefs,
-    /** The app draws the cues itself now (a server subtitle / a download in drawCues mode). */
-    drawing: () => !!(extSel || srvSel),
+    drawing, cuePos, offset: () => offsetMs, setOffset, flushOffset, timing,
     /** The server subtitle shown now (drawn by the app or burned in), for a Cast hand-over; null = none. */
     serverShown: (): ServerSubtitle | null => {
       const id = srvSel !== null ? srvSel : session.burnedSubtitle;

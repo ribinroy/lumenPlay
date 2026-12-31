@@ -38,6 +38,8 @@ class AppTogether(private val graph: AppGraph) : TogetherHost {
     private var left = false
 
     init {
+        // Kids started / left, or its setup has been read
+        scope.launch { graph.kids.state.map { blocked() }.distinctUntilChanged().collect { left = false; hub.blockChanged() } }
         // another profile / sign-in: what the user before could do or see is no longer true
         scope.launch {
             runSuspendCatching {
@@ -64,8 +66,11 @@ class AppTogether(private val graph: AppGraph) : TogetherHost {
     override fun openPlayer(item: MediaItem, startMs: Long) { opens.tryEmit(Open(item, startMs, start = false)) }
     override fun say(text: String) { notices.tryEmit(text) }
 
+    /** Kids is on; until its setup has been read from disk it counts as on, as everywhere. */
+    override fun blocked(): Boolean = graph.kids.activeOrUnknown
+
     /** Details → Watch together: play [item] and invite the others. */
-    fun start(item: MediaItem, startMs: Long) { opens.tryEmit(Open(item, startMs, start = true)) }
+    fun start(item: MediaItem, startMs: Long) { if (!blocked()) opens.tryEmit(Open(item, startMs, start = true)) }
 
     /** The app is no longer on the screen: nothing plays, so out of the group. */
     fun background() { if (hub.active) { left = true; hub.leave() } }

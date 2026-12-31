@@ -298,6 +298,8 @@ data class DisplaySettings(
     val watchedBadges: Boolean = true,
     val blurUnwatchedThumbs: Boolean = false,
     val hideUnwatchedSummaries: Boolean = false,
+    /** Details: episodes the server knows but doesn't have, and upcoming ones, in the episode row. */
+    val missingEpisodes: Boolean = true,
     val themeMusic: Boolean = true,
     val showClock: Boolean = true,
     val clock: ClockFormat = ClockFormat.SYSTEM,

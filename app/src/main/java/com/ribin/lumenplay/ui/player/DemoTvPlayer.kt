@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.player
 
+import com.ribin.lumenplay.LumenPlayApp
 import androidx.compose.runtime.mutableIntStateOf
 import android.text.format.DateFormat
 import android.view.KeyEvent
@@ -42,7 +43,8 @@ import kotlinx.coroutines.delay
  */
 @Composable
 fun DemoTvPlayer(serverKey: String, id: String, onExit: () -> Unit, together: Boolean = false) {
-    var item by remember { mutableStateOf<MediaItem?>(DemoCatalog.playable(serverKey, id)) }
+    val graph = (LocalContext.current.applicationContext as LumenPlayApp).graph
+    var item by remember { mutableStateOf<MediaItem?>(DemoCatalog.playable(serverKey, id)?.takeIf { graph.kids.gateNow()?.allows(it) != false }) }
     val m = item
     val scope = rememberCoroutineScope()
     val loader = remember { EpisodeShelfLoader(scope) }
@@ -90,10 +92,10 @@ fun DemoTvPlayer(serverKey: String, id: String, onExit: () -> Unit, together: Bo
             audioLabel = "English 5.1" to "AC3", subtitleLabel = "Off" to null,
             tech = TechLine(m?.server?.kind?.label() ?: "Plex", PlayMethod.DIRECT_PLAY, "1080p H.264", null),
             stats = null, seekBackSec = 10, seekFwdSec = 10, sleepLabel = "Sleep", sleepOn = false,
-            together = TogetherRules.chip(group).takeIf { groupRows.isNotEmpty() }, togetherOn = group.active,
+            together = TogetherRules.chip(group).takeIf { groupRows.isNotEmpty() }, togetherOn = group.active, speedBlocked = group.active,
         )
     }
-    val row = listOfNotNull(Slot.SLEEP, Slot.TOGETHER.takeIf { groupRows.isNotEmpty() }, Slot.BACK, Slot.PLAY, Slot.FWD, Slot.AUDIO, Slot.SUBS)
+    val row = listOfNotNull(Slot.SLEEP, Slot.SPEED, Slot.TOGETHER.takeIf { groupRows.isNotEmpty() }, Slot.BACK, Slot.PLAY, Slot.FWD, Slot.AUDIO, Slot.SUBS)
     fun key(code: Int) {
         groupAt?.let { g ->
             val acts = groupRows.filter { it.pick != null }

@@ -1,5 +1,10 @@
 package com.ribin.lumenplay.core.watch
 
+import com.ribin.lumenplay.core.kids.KidsFilter
+import com.ribin.lumenplay.core.kids.KidsManager
+import com.ribin.lumenplay.core.kv.InMemoryKeyValueStore
+import com.ribin.lumenplay.core.store.KidsStore
+import com.ribin.lumenplay.core.security.Secrets
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.core.model.Server
@@ -26,10 +31,11 @@ class WatchTogetherTest {
     private val server = Server(ServerKind.JELLYFIN, "s", "Den")
     private val movie = MediaItem(server = server, id = "a1", type = MediaType.MOVIE, title = "Paper Lanterns")
 
-    private inner class Rig(test: TestScope, access: GroupAccess = GroupAccess(true, true), joinFails: Boolean = false) {
+    private inner class Rig(test: TestScope, access: GroupAccess = GroupAccess(true, true), joinFails: Boolean = false, blocked: () -> Boolean = { false }) {
         val calls = ArrayList<String>()
         val said = ArrayList<String>()
         lateinit var events: SocketEvents
+        var onList: () -> Unit = {}
         val scope = CoroutineScope(StandardTestDispatcher(test.testScheduler) + SupervisorJob())
         val clock = { test.testScheduler.currentTime.toDouble() + 1_000_000 }
         fun joined(state: GroupState = GroupState.Playing) =
@@ -38,7 +44,7 @@ class WatchTogetherTest {
             override val serverId = "s"
             override val userName = "mia"
             override suspend fun access() = access
-            override suspend fun groups(): List<GroupInfo> { calls += "list"; return listOf(GroupInfo("g", "n", GroupState.Playing, listOf("jo"), 0.0)) }
+            override suspend fun groups(): List<GroupInfo> { calls += "list"; onList(); return listOf(GroupInfo("g", "n", GroupState.Playing, listOf("jo"), 0.0)) }
             override suspend fun time() = clock() to clock()
             override suspend fun create(name: String) { calls += "create $name"; joined(GroupState.Idle) }
             override suspend fun join(groupId: String) {
@@ -84,6 +90,7 @@ class WatchTogetherTest {
             override suspend fun item(serverId: String, id: String) = movie.copy(id = id)
             override fun openPlayer(item: MediaItem, startMs: Long) { calls += "player ${item.id} $startMs" }
             override fun say(text: String) { said += text }
+            override fun blocked() = blocked()
         }, scope, clock)
 
         fun queue() = events.message(
@@ -93,8 +100,8 @@ class WatchTogetherTest {
         fun took(): List<String> = calls.toList().also { calls.clear() }
     }
 
-    private fun rig(access: GroupAccess = GroupAccess(true, true), joinFails: Boolean = false, block: suspend TestScope.(Rig) -> Unit) = runTest {
-        val r = Rig(this, access, joinFails)
+    private fun rig(access: GroupAccess = GroupAccess(true, true), joinFails: Boolean = false, blocked: () -> Boolean = { false }, block: suspend TestScope.(Rig) -> Unit) = runTest {
+        val r = Rig(this, access, joinFails, blocked)
         try { block(r) } finally { r.scope.cancel() }
     }
 
@@ -214,6 +221,127 @@ class WatchTogetherTest {
         r.view = r.view.copy(ready = true)
         go(500)
         assertEquals(listOf("queue a1 5000"), r.took())
+    }
+
+    // ── Kids ─────────────────────────────────────────────────────────────────────────────
+
+    /** Nothing is asked for or connected, whatever is tried. */
+    private suspend fun TestScope.nothingHappens(r: Rig) {
+        r.hub.prime()
+        r.hub.refresh()
+        val follow = launch { r.hub.follow() }
+        r.hub.create(movie) { 0 }
+        r.hub.join(open)
+        r.hub.attach(r.port)
+        assertFalse(r.hub.toggle())
+        assertFalse(r.hub.seek(1))
+        assertFalse(r.hub.next())
+        assertFalse(r.hub.playItem(movie.copy(id = "a2"), 0))
+        go(120_000)
+        follow.cancel()
+        r.hub.detach(r.port)
+        go(10)
+        assertEquals(emptyList<String>(), r.took())
+        assertEquals(emptyList<String>(), r.said)
+        assertEquals(TogetherState(), r.hub.state.value)
+        assertNull(r.hub.state.value.offer(listOf(movie)))
+    }
+
+    private fun kids() = KidsManager(KidsStore(InMemoryKeyValueStore(), object : Secrets {
+        override fun isEncrypted(value: String) = true
+        override fun encrypt(plain: String) = plain
+        override fun decrypt(stored: String) = stored
+    }))
+
+    @Test fun inKidsThereIsNoWatchTogether() = rig(blocked = { true }) { r -> nothingHappens(r) }
+
+    @Test fun untilTheKidsSetupIsKnownItCountsAsOn() {
+        val kids = kids()
+        rig(blocked = { kids.activeOrUnknown }) { r ->
+            nothingHappens(r)
+            val follow = launch { r.hub.follow() }
+            val prime = launch { r.hub.primeWhenOpen() }
+            go(5_000)
+            assertEquals(emptyList<String>(), r.took())
+            kids.load() // no Kids here
+            r.hub.blockChanged()
+            go(1)
+            assertEquals(listOf("list"), r.took()) // looked up at once, not at the next half minute
+            assertTrue(r.hub.state.value.mayCreate("s"))
+            assertTrue(prime.isCompleted)
+            follow.cancel()
+        }
+    }
+
+    @Test fun switchingToKidsLeavesTheGroupAndLeavingKidsDoesNotRejoin() {
+        val kids = kids()
+        rig(blocked = { kids.activeOrUnknown }) { r ->
+            kids.load()
+            kids.setUp(KidsFilter.STRICTEST, "4711", "p")
+            r.hub.blockChanged()
+            r.hub.refresh()
+            r.hub.attach(r.port)
+            r.hub.join(r.hub.state.value.groups[0])
+            go(10)
+            r.queue()
+            go(300)
+            assertTrue(r.hub.active)
+            r.took()
+            kids.setActive(true)
+            r.hub.blockChanged()
+            go(10)
+            assertEquals(listOf("×1.0", "leave", "close"), r.took().filter { it != "‖" })
+            assertEquals(TogetherState(), r.hub.state.value)
+            r.queue() // a late word from the server
+            r.events.down()
+            go(200_000)
+            assertEquals(emptyList<String>(), r.took())
+            kids.setActive(false)
+            r.hub.blockChanged()
+            go(200_000)
+            assertFalse(r.hub.active)
+            assertEquals(emptyList<String>(), r.took())
+            r.hub.refresh()
+            assertEquals(1, r.hub.state.value.groups.size) // on offer again
+        }
+    }
+
+    @Test fun kidsStartingBeforeAnyoneSaysSoStopsTheNextStep() {
+        var on = false
+        rig(blocked = { on }) { r -> // (no blockChanged: the check itself holds)
+            r.hub.join(open)
+            go(10)
+            r.took()
+            on = true
+            r.events.message(GroupMessage.Joined(open.info))
+            go(10)
+            assertEquals(listOf("leave", "close"), r.took())
+        }
+    }
+
+    @Test fun kidsStartingDuringARejoinEndsIt() {
+        var on = false
+        rig(blocked = { on }) { r ->
+            r.hub.join(open)
+            go(10)
+            r.events.down()
+            go(100)
+            r.took()
+            on = true
+            r.hub.blockChanged()
+            go(200_000)
+            assertFalse(r.took().any { it == "connect" || it.startsWith("join") })
+            assertFalse(r.hub.active)
+        }
+    }
+
+    @Test fun kidsStartingWhileTheListIsAskedForDropsTheAnswer() {
+        var on = false
+        rig(blocked = { on }) { r ->
+            r.onList = { on = true }
+            r.hub.refresh()
+            assertEquals(TogetherState(), r.hub.state.value)
+        }
     }
 
     @Test fun groupNames() {

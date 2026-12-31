@@ -44,7 +44,7 @@
 /* ── mobile mode: a bottom sheet over the controls (portrait: under the picture; landscape: under the title) ── */
 html.m .player.eg.shelf-on.osd-on .osd-bottom { transform: none; }
 html.m .player.eg.shelf-on .osd-chips, html.m .player.eg.shelf-on .osd-transport, html.m .player.eg.shelf-on .scrub,
-html.m .player.eg.shelf-on .osd-times, html.m .player.eg.shelf-on .osd-right { opacity: 0; pointer-events: none; }
+html.m .player.eg.shelf-on .osd-times { opacity: 0; pointer-events: none; }
 html.m .egrid { left: 0; width: 100%; top: min(calc(50% + 28.125vw + 8px), calc(100% - 340px)); height: auto; bottom: 0; transform: translateY(100%); }
 html.m.m-landscape .egrid { top: calc(var(--m-top) + 8px); }
 html.m .player.eg.shelf-on .egrid { transform: none; }

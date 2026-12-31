@@ -113,6 +113,10 @@ OS_RESULTS = [
     ("es", "Paper.Lanterns.2022.ES", 2988, False, False),
     ("fr", "Paper.Lanterns.2022.FR.HDR", 1874, False, False),
 ]
+# every other language (the search sheet's language list) finds one release; Thai none (the empty sheet)
+for _c in "ita por dut swe nor dan fin pol cze hun gre tur rus ukr ara heb hin mal tam tel kan ben jpn kor chi vie ind".split():
+    ISO2[_c] = _c
+    OS_RESULTS.append((_c, f"Paper.Lanterns.2022.{_c.upper()}.WEB", 1200, False, False))
 
 
 class H(BaseHTTPRequestHandler):
