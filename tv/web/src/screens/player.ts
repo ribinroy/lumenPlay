@@ -274,7 +274,9 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
 
   function paintPreview(): void {
     const p = previewMs();
-    if (slot !== "scrub" || p === null || panels.isOpen() || !el.classList.contains("osd-on")) { preview.hide(); return; }
+    const on = slot === "scrub" && p !== null && !panels.isOpen() && el.classList.contains("osd-on");
+    el.classList.toggle("previewing", on); // the subtitles make room for it (player-extras.css)
+    if (!on || p === null) { preview.hide(); return; }
     // a held key moves every repeat: follow exactly; taps / the pointer glide
     preview.show(p, durationMs(), chapters, thumbs, seeker.pending !== null && seeker.repeats > 0);
     if (BROWSER_BUILD && mp && isMobile()) mp.placePreview(preview.el, durationMs() > 0 ? p / durationMs() : 0);
