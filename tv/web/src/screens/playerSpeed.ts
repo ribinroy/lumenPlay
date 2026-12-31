@@ -36,9 +36,11 @@ export function playerSpeed(host: SpeedHost) {
     hasRate: !!engine.setSpeed && "playbackRate" in engine.el, media,
   });
   let offered = can(host.item.media);
-  let refused = false;
+  let givenUp = false; // tried: this pipeline ignores the speed
   let speed = 1;
   let group = false;
+  // not on LG: every change of speed makes the TV drop its buffer and load again (seconds at 4K)
+  const canTrim = !!engine.setRate && platform !== "webos";
   const check = new RateCheck();
   const stall = new SpeedStall();
 
@@ -59,7 +61,7 @@ export function playerSpeed(host: SpeedHost) {
     if (engine.setSpeed) engine.setSpeed(1);
     speed = 1;
     offered = false;
-    refused = true;
+    givenUp = true;
     host.notice("This device can't change the playback speed");
     host.changed();
   }
@@ -76,10 +78,10 @@ export function playerSpeed(host: SpeedHost) {
     /** The first frames: a title that came without its picture's size (an LG TV asks) has one now. */
     playing(): void {
       const height = (engine.el as Partial<HTMLVideoElement>).videoHeight;
-      if (offered || refused || !height || host.item.media?.height || host.item.media?.resolution === "4K") return;
+      if (offered || givenUp || !height || host.item.media?.height || host.item.media?.resolution === "4K") return;
       offered = can({ height });
       if (!offered) return;
-      if (host.start !== 1) set(host.start); else host.changed();
+      if (host.start !== 1 && !group) set(host.start); else host.changed();
     },
     now: () => speed,
     set,
@@ -88,13 +90,15 @@ export function playerSpeed(host: SpeedHost) {
     inGroup(on: boolean): void {
       if (on === group) return;
       group = on;
-      if (!host.demo) { if (speed !== 1 && engine.setSpeed) engine.setSpeed(1); else if (engine.setRate) engine.setRate(1); }
+      if (!host.demo) { if (speed !== 1 && engine.setSpeed) engine.setSpeed(1); else if (canTrim) engine.setRate!(1); }
       speed = 1;
       check.reset();
       host.changed();
     },
     /** The group catches up / slows down by a few percent. */
-    trim(rate: number): void { if (group && !host.demo && engine.setRate) engine.setRate(rate); },
+    trim(rate: number): void { if (group && !host.demo && canTrim) engine.setRate!(rate); },
+    /** Whether [trim] works here; if not, the group is caught up with by a seek. */
+    canTrim,
     /** < / >: one step, said on screen (the chip may be hidden). */
     step(dir: number): void {
       if (!offered || refused()) return;
