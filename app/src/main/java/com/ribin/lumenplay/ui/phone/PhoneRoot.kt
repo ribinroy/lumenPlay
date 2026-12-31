@@ -76,6 +76,10 @@ import com.ribin.lumenplay.ui.player.EpisodeShelfLoader
 import com.ribin.lumenplay.core.player.UpNextUi
 import com.ribin.lumenplay.ui.player.VideoSurface
 import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.ui.together.TogetherHostEffects
+import com.ribin.lumenplay.ui.together.TogetherRules
+import com.ribin.lumenplay.ui.together.rememberTogether
+import com.ribin.lumenplay.ui.player.rememberDemoPort
 import com.ribin.lumenplay.ui.theme.Motion
 import kotlinx.coroutines.flow.MutableSharedFlow
 
@@ -223,12 +227,13 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
                     graph.snapshot.value?.find(key)?.primary
                         ?: DemoCatalog.playable(entry.arguments?.getString(Routes.ARG_SERVER).orEmpty(), entry.arguments?.getString(Routes.ARG_ID).orEmpty())
                 }
-                DemoPlayer(title, exit)
+                DemoPlayer(title, exit, together = entry.arguments?.getBoolean(Routes.ARG_TOGETHER) == true)
             } else PhonePlayer(viewModel(), onExit = exit)
         }
     }
     }
     }
+    TogetherHostEffects(nav, touch = true)
     // "Casting to …" above the tab bar (not over the player: it has its own Cast button)
     if (route != Routes.PLAYER) CastMiniController(cast, bottom = (if (tab != null) TAB_BAR_H + 8.dp else 12.dp) + navInset)
     if (route != Routes.PLAYER) CastSheet(cast)
@@ -252,7 +257,7 @@ private const val SETTINGS_SECTION = "psettings/{section}"
 
 /** Debug demo mode only: the player chrome over the title's backdrop (nothing plays). */
 @Composable
-private fun DemoPlayer(start: MediaItem?, onExit: () -> Unit) {
+private fun DemoPlayer(start: MediaItem?, onExit: () -> Unit, together: Boolean = false) {
     val dims = rememberDims()
     // the episode shelf from the demo catalogue (a pick switches the shown title)
     var current by remember(start) { mutableStateOf(start) }
@@ -273,6 +278,15 @@ private fun DemoPlayer(start: MediaItem?, onExit: () -> Unit) {
         val overlay = LocalActivity.current?.intent?.getStringExtra("demo_overlay")
         var playing by remember { mutableStateOf(true) }
         var zoom by remember { mutableStateOf(false) }
+        // Watch together: a fictional group drives a pretend player (chip, sheet, notices)
+        val hub = rememberTogether().hub
+        val group by hub.state.collectAsState()
+        var notice by remember { mutableStateOf<String?>(null) }
+        var noticeId by remember { mutableIntStateOf(0) }
+        val port = rememberDemoPort(item, together, { playing = it }, { notice = it; noticeId++ }, onExit)
+        LaunchedEffect(Unit) { hub.refresh() }
+        val groupRows = TogetherRules.rows(group, item, hub, port::positionMs)
+        var groupOpen by remember { mutableStateOf(false) }
         // the Cast button as in the live player (demo devices: `--es demo_cast devices`)
         val cast by CastHub.state.collectAsState()
         PlayerChrome(
@@ -290,8 +304,9 @@ private fun DemoPlayer(start: MediaItem?, onExit: () -> Unit) {
                     PlayMethod.DIRECT_PLAY, "4K HEVC", "HDR10",
                 ),
                 zoom = zoom,
+                together = TogetherRules.chip(group).takeIf { groupRows.isNotEmpty() }, togetherOn = group.active,
             ),
-            onBack = onExit, onToggle = { playing = !playing }, onSeek = {}, onAudio = {}, onSubtitles = {}, onSleep = {},
+            onBack = onExit, onToggle = { if (!hub.toggle()) playing = !playing }, onSeek = { hub.seek(it) }, onTogether = { groupOpen = true }, onAudio = {}, onSubtitles = {}, onSleep = {},
             onZoom = { zoom = it }, pinned = true,
             shelf = shelf, onShelfOpen = shelfLoader::ensure, onEpisode = { current = it },
             topEnd = if (cast.buttonVisible) { { CastRound(cast) } } else null,
@@ -302,6 +317,8 @@ private fun DemoPlayer(start: MediaItem?, onExit: () -> Unit) {
                 "next" -> if (item != null) PhoneUpNextCard(UpNextUi(item, 10_000L, 6_000L, true), lift, {}, {})
             }
         }
+        PhoneNotice(notice, noticeId)
+        PhoneTogetherSheet(groupOpen && groupRows.isNotEmpty(), groupRows) { groupOpen = false }
         CastSheet(cast) { item?.let { CastHub.cast(it, it.resumePositionMs) }; onExit() }
         if (dims.tablet) Unit
     }

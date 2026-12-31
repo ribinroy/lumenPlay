@@ -18,7 +18,7 @@ object Routes {
     /** A Plex collection / Jellyfin box set: its titles (merged across servers). */
     const val COLLECTION = "collection/{server}/{id}"
     /** [ARG_TRAILER]: a title's trailer — nothing is reported to the server or remembered locally. */
-    const val PLAYER = "player/{server}/{id}?pos={pos}&trailer={trailer}"
+    const val PLAYER = "player/{server}/{id}?pos={pos}&trailer={trailer}&together={together}"
     /** A cast / crew member: who they are + their titles on every server ([person]). */
     const val PERSON = "person/{server}/{id}?name={name}&role={role}"
     /** Top-nav tabs. Movies and Shows are separate destinations (saved / restored independently). */
@@ -32,6 +32,8 @@ object Routes {
     const val ARG_ID = "id"
     const val ARG_POS = "pos"
     const val ARG_TRAILER = "trailer"
+    /** Start a Watch together group with this title. */
+    const val ARG_TOGETHER = "together"
     const val ARG_KIND = "kind"
     const val ARG_NAME = "name"
     const val ARG_ROLE = "role"

@@ -101,6 +101,9 @@ import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenTokens
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.TextShadowSoft
+import com.ribin.lumenplay.core.watch.WatchTogether
+import com.ribin.lumenplay.ui.together.TogetherRow
+import com.ribin.lumenplay.ui.together.TogetherRules
 import java.util.Date
 import kotlinx.coroutines.delay
 
@@ -125,6 +128,9 @@ data class ChromeState(
     val fwdSec: Int = 30,
     /** Settings → Playback info overlay: the TV's stats line under the title. */
     val stats: String? = null,
+    /** Watch together chip (null = none); highlighted in a group. */
+    val together: String? = null,
+    val togetherOn: Boolean = false,
 )
 
 /**
@@ -174,9 +180,12 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
     KeepScreenOn(playing)
 
     var sheet by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     val shelf by vm.shelf.collectAsState()
     val item = ui.item
     val episode = item?.type == MediaType.EPISODE
+    val group by vm.together.state.collectAsState()
+    val togetherRows = remember(group, item) { vm.togetherRows(group) }
     val state = ChromeState(
         kind = item?.server?.kind ?: ServerKind.PLEX,
         title = ui.title,
@@ -194,6 +203,8 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
         backSec = vm.settings.playback.seekBackSec,
         fwdSec = vm.settings.playback.seekForwardSec,
         stats = ui.stats,
+        together = TogetherRules.chip(group).takeIf { togetherRows.isNotEmpty() },
+        togetherOn = group.active,
     )
     // Google Cast: a device picked here takes the title over where it is (same tracks); the
     // phone's player then closes (its stop report goes first, the receiver starts a new session)
@@ -215,6 +226,7 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
             onSubtitles = { sheet = "subs" },
             onSleep = { sheet = "sleep" },
             onZoom = { z -> host?.zoom = z },
+            onTogether = { sheet = "together"; scope.launch { vm.together.refresh() } },
             pinned = ui.phase != PlayerPhase.PLAYING || sheet != null || ui.subSearch != null,
             thumbnails = vm.thumbnails,
             onSpeed = { sp -> vm.player?.setPlaybackSpeed(sp) },
@@ -262,6 +274,18 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
         PhoneSheet(sheet == "sleep", "Sleep timer", { sheet = null }) {
             SleepOption.entries.forEach { o -> OptionRow(o.label(episode), null, o == ui.sleep) { vm.setSleep(o); sheet = null } }
         }
+        PhoneTogetherSheet(sheet == "together" && togetherRows.isNotEmpty(), togetherRows) { sheet = null }
+    }
+}
+
+/** Who's in the group + leave, or start / join (TV TogetherPanel). */
+@Composable
+internal fun PhoneTogetherSheet(open: Boolean, rows: List<TogetherRow>, onClose: () -> Unit) {
+    val people = rows.filter { it.pick == null }
+    PhoneSheet(open, WatchTogether.TITLE, onClose) {
+        people.forEach { Txt(it.label, PT.Button.copy(color = LumenColors.Text.copy(alpha = 0.78f)), Modifier.padding(horizontal = 16.dp, vertical = 7.dp)) }
+        rows.forEach { r -> r.pick?.let { pick -> OptionRow(r.label, r.tag, false) { onClose(); pick() } } }
+        if (people.isEmpty()) Txt(TogetherRules.HINT, PT.Small.copy(color = LumenColors.Muted), Modifier.padding(start = 4.dp, top = 14.dp), maxLines = 4)
     }
 }
 
@@ -297,10 +321,11 @@ fun PlayerChrome(
     onSubtitles: () -> Unit,
     onSleep: () -> Unit,
     onZoom: (Boolean) -> Unit = {},
+    onTogether: () -> Unit = {},
     pinned: Boolean = false,
     /** The scrubber's trick-play frames (null: the time label only). */
     thumbnails: Thumbnails? = null,
-    /** Long-press: 2× while held, back to 1× on release. */
+    /** Long-press: 2× while held, back to 1× on release (not in a Watch together group: it stays in step). */
     onSpeed: (Float) -> Unit = {},
     /** The episode shelf (null = a movie: no Episodes chip); opening it calls [onShelfOpen]. */
     shelf: ShelfUi? = null,
@@ -364,7 +389,7 @@ fun PlayerChrome(
                             onSeek(to)
                         }
                     },
-                    onLongPress = { fast = true; haptic.performHapticFeedback(HapticFeedbackType.LongPress); onSpeed(2f) },
+                    onLongPress = { if (!now0.togetherOn) { fast = true; haptic.performHapticFeedback(HapticFeedbackType.LongPress); onSpeed(2f) } },
                     onPress = { tryAwaitRelease(); if (fast) { fast = false; onSpeed(1f) } },
                 )
             }
@@ -489,6 +514,7 @@ fun PlayerChrome(
                         s.audio?.let { OsdChip(Glyph.AUDIO, it.first, it.second, onClick = onAudio) }
                         OsdChip(Glyph.SUBS, s.subtitles.first, s.subtitles.second, onClick = onSubtitles)
                         OsdChip(Glyph.MOON, s.sleep ?: "Sleep", null, accent = s.sleep != null, onClick = onSleep)
+                        s.together?.let { OsdChip(Glyph.PEOPLE, it, null, accent = s.togetherOn, onClick = onTogether) }
                         OsdChip(Glyph.ZOOM, if (s.zoom) "Fill" else "Fit", null, accent = s.zoom) { onZoom(!s.zoom) }
                         // the episode shelf's handle (episodes only); swiping the panel up works too
                         if (shelf != null) OsdChip(Glyph.STACK, "Episodes", null, accent = shelfOpen) { if (shelfOpen) shelfOpen = false else openShelf() }

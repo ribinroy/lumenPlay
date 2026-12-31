@@ -86,6 +86,12 @@ import com.ribin.lumenplay.ui.components.MenuPlace
 import com.ribin.lumenplay.ui.components.Notice
 import com.ribin.lumenplay.ui.components.LocalSignedOutServers
 import com.ribin.lumenplay.ui.components.SignedOutBanner
+import com.ribin.lumenplay.ui.together.TogetherBanner
+import com.ribin.lumenplay.ui.together.TogetherRules
+import com.ribin.lumenplay.ui.together.TogetherSheet
+import com.ribin.lumenplay.ui.together.bannerAction
+import com.ribin.lumenplay.ui.together.joinRows
+import com.ribin.lumenplay.ui.together.rememberTogether
 import com.ribin.lumenplay.ui.components.menuOptions
 import com.ribin.lumenplay.ui.components.rememberNotice
 import com.ribin.lumenplay.ui.components.NavTab
@@ -252,6 +258,10 @@ fun HomeScreen(
     val signedOut = LocalSignedOutServers.current
     val signedOutNow by rememberUpdatedState(signedOut)
     val bannerFocus = remember { FocusRequester() }
+    val together = rememberTogether()
+    val group by together.hub.state.collectAsState()
+    val groupNow by rememberUpdatedState(TogetherRules.banner(group) != null)
+    var groupsOpen by remember { mutableStateOf(false) }
     var rowsHaveFocus by remember { mutableStateOf(false) }
     var headerHasFocus by remember { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<MergedTitle?>(null) }
@@ -259,7 +269,7 @@ fun HomeScreen(
     val fix = rememberFixMatch()
     // Delete… (admins only): pick servers → held confirm → result
     val del = rememberDelete()
-    val menuOpen = menuFor != null || fix.step != null || del.step != null
+    val menuOpen = menuFor != null || fix.step != null || del.step != null || groupsOpen
     var notice by rememberNotice()
     val favs = LocalFavorites.current
 
@@ -329,7 +339,7 @@ fun HomeScreen(
             KeyEvent.KEYCODE_DPAD_UP -> {
                 if (r > 0) moveToRow(r - 1)
                 // the signed-out banner sits between the rows and the top nav
-                else { sound.play(); runCatching { (if (signedOutNow.isNotEmpty()) bannerFocus else navFocus).requestFocus() } }
+                else { sound.play(); runCatching { (if (signedOutNow.isNotEmpty() || groupNow) bannerFocus else navFocus).requestFocus() } }
                 true
             }
             // a carousel's ends are walls: 2-D focus search would otherwise escape
@@ -383,6 +393,8 @@ fun HomeScreen(
 
     BackHandler(enabled = menuFor != null) { menuFor = null }
     LaunchedEffect(menuOpen) { if (!menuOpen && vm.hasFocused) focusActiveRow() }
+    // the group's banner went away under the focus (joined, ended)
+    LaunchedEffect(groupNow) { if (!groupNow && !menuOpen && !rowsHaveFocus && !headerHasFocus && vm.hasFocused) focusActiveRow() }
 
     // Focus entering Home from nowhere (a D-pad press that beats the restore after Back)
     // goes to the active row's card, never to the top nav.
@@ -447,6 +459,15 @@ fun HomeScreen(
         SignedOutBanner(
             signedOut,
             onSignIn = { vm.requestSignIn(it.kind); onOpenSettings() },
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 58.dp, end = Grid.HeaderSide),
+            buttonModifier = Modifier.focusRequester(bannerFocus),
+            onUp = { sound.play(); runCatching { navFocus.requestFocus() }; true },
+            onDown = { moveToRow(activeRow); true },
+        )
+
+        // a Watch together group is open on a Jellyfin server (same place; signing in goes first)
+        if (signedOut.isEmpty()) TogetherBanner(
+            group, { bannerAction(together, group) { groupsOpen = true } },
             modifier = Modifier.align(Alignment.TopEnd).padding(top = 58.dp, end = Grid.HeaderSide),
             buttonModifier = Modifier.focusRequester(bannerFocus),
             onUp = { sound.play(); runCatching { navFocus.requestFocus() }; true },
@@ -587,5 +608,6 @@ fun HomeScreen(
         }
         FixMatchSheets(fix)
         DeleteSheets(del)
+        TogetherSheet(groupsOpen, joinRows(together, group), touch = false) { groupsOpen = false }
     }
 }

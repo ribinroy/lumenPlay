@@ -72,6 +72,7 @@ import com.ribin.lumenplay.ui.player.DemoTvPlayer
 import com.ribin.lumenplay.ui.player.PlayerScreen
 import com.ribin.lumenplay.ui.player.VideoSurface
 import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.ui.together.TogetherHostEffects
 import androidx.compose.ui.graphics.Color
 import com.ribin.lumenplay.ui.settings.SettingsScreen
 import com.ribin.lumenplay.ui.theme.LocalLightweight
@@ -289,6 +290,7 @@ private fun AppNav(
                     DemoTvPlayer(
                         entry.arguments?.getString(Routes.ARG_SERVER).orEmpty(), entry.arguments?.getString(Routes.ARG_ID).orEmpty(),
                         onExit = actions.exitPlayer,
+                        together = entry.arguments?.getBoolean(Routes.ARG_TOGETHER) == true,
                     )
                 } else {
                 // a deep-linked player is the only entry: leaving it returns to LumenTV
@@ -312,6 +314,7 @@ private fun AppNav(
         if (headerA > 0.001f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = headerA }.drawWithContent { if (!covered) drawContent() }) {
             HeaderStatus(headerUsers)
         }
+        TogetherHostEffects(nav, touch = false)
         ScreensaverHost(enabled = screensaverOk, onCovered = { covered = it })
     }
     }

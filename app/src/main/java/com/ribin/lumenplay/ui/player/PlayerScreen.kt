@@ -42,6 +42,7 @@ import com.ribin.lumenplay.core.playback.TrackPicker
 import com.ribin.lumenplay.ui.components.LocalNavSound
 import com.ribin.lumenplay.ui.theme.LocalLightweight
 import com.ribin.lumenplay.ui.theme.Motion
+import com.ribin.lumenplay.ui.together.TogetherRules
 import kotlin.math.abs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -155,8 +156,8 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
     // (scrubbing is read as a derived flag: the motor moves scrubMs every frame and must not
     // recompose the whole screen — only the scrubber / times / preview read the live value)
     val scrubbing by remember { derivedStateOf { osd.scrubMs != null } }
-    LaunchedEffect(osd.visible, osd.touchedAt, playing, osd.panel, osd.sleepRow, osd.searchRow, osd.shelf, scrubbing, ui.phase) {
-        if (!osd.visible || !playing || osd.panel != null || osd.sleepRow != null || osd.searchRow != null || osd.shelf != null || scrubbing || ui.phase != PlayerPhase.PLAYING) return@LaunchedEffect
+    LaunchedEffect(osd.visible, osd.touchedAt, playing, osd.panel, osd.sleepRow, osd.togetherRow, osd.searchRow, osd.shelf, scrubbing, ui.phase) {
+        if (!osd.visible || !playing || osd.panel != null || osd.sleepRow != null || osd.togetherRow != null || osd.searchRow != null || osd.shelf != null || scrubbing || ui.phase != PlayerPhase.PLAYING) return@LaunchedEffect
         delay(4000)
         osd.visible = false
     }
@@ -209,13 +210,23 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
+    // Watch together: who's in the group, what can be started / joined / left
+    val group by vm.together.state.collectAsState()
+    val togetherRows = remember(group, ui.item) { vm.togetherRows(group) }
+    val togetherNow = rememberUpdatedState(togetherRows)
+    LaunchedEffect(togetherRows) {
+        val n = togetherRows.count { it.pick != null }
+        if (n == 0) osd.togetherRow = null else osd.togetherRow = osd.togetherRow?.coerceAtMost(n - 1)
+        if (n == 0 && osd.slot == Slot.TOGETHER) osd.slot = Slot.PLAY
+    }
+
     // one handler for the screen's life: it reads the latest ui / play state through these
     // (re-creating it — and its lambdas — on every recomposition was pure garbage)
     val uiNow = rememberUpdatedState(ui)
     val playWhenReadyNow = rememberUpdatedState(playWhenReady)
     val exitNow = rememberUpdatedState(exitOnce)
     val keys = remember(vm, osd, sound, scope) {
-        KeyHandler(vm, { uiNow.value }, osd, { playWhenReadyNow.value }, sound::play, { exitNow.value() }, scope, audioList, subList, searchList)
+        KeyHandler(vm, { uiNow.value }, osd, { playWhenReadyNow.value }, sound::play, { exitNow.value() }, scope, audioList, subList, searchList) { togetherNow.value }
     }
     BackHandler { keys.back() }
 
@@ -240,7 +251,7 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
         val playback = vm.settings.playback
         val frame = remember(
             ui.item?.server?.kind, ui.title, ui.subtitle, ui.chapters, ui.audio, ui.subtitleTrack, ui.tech, ui.stats,
-            ui.sleep, ui.sleepLeftMs, osd.scrubLive, playWhenReady, playback.seekBackSec, playback.seekForwardSec, timeFmt,
+            ui.sleep, ui.sleepLeftMs, osd.scrubLive, playWhenReady, playback.seekBackSec, playback.seekForwardSec, timeFmt, group, togetherRows,
         ) {
             OsdFrame(
                 kind = ui.item?.server?.kind,
@@ -271,13 +282,15 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
                 seekFwdSec = playback.seekForwardSec,
                 sleepLabel = SleepTimer.chipLabel(ui.sleep, ui.sleepLeftMs),
                 sleepOn = ui.sleep != SleepOption.OFF,
+                together = TogetherRules.chip(group).takeIf { togetherRows.isNotEmpty() },
+                togetherOn = group.active,
             )
         }
         val osdOn = ui.phase == PlayerPhase.PLAYING || ui.phase == PlayerPhase.LOADING
         // bottom subtitles rise above the control panel while it shows
         val lift = if (osdOn && osd.visible) SUBTITLE_LIFT + (if (osd.shelf != null) ShelfDims.LIFT / 540f else 0f) else 0f
         LaunchedEffect(host, lift) { host?.subtitleLift = lift }
-        val sheetOpen = osd.panel != null || osd.sleepRow != null || osd.searchRow != null || osd.shelf != null
+        val sheetOpen = osd.panel != null || osd.sleepRow != null || osd.togetherRow != null || osd.searchRow != null || osd.shelf != null
         // the seek preview sits where the lifted subtitles are: they step aside while it shows
         val previewing by remember(osd) { derivedStateOf { osd.slot == Slot.SCRUB && (osd.scrubLabelMs ?: osd.previewMs) != null } }
         val hideSubs = osdOn && osd.visible && !sheetOpen && previewing
@@ -338,6 +351,7 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
             row = osd.sleepRow ?: 0,
             pressed = osd.pressed != null && osd.sleepRow != null,
         )
+        TogetherPanel(osd.togetherRow != null, togetherRows, osd.togetherRow ?: 0, pressed = osd.pressed != null && osd.togetherRow != null)
         ResumePrompt(ui.title, ui.resumeAskMs.takeIf { ui.phase == PlayerPhase.ASK_RESUME }, osd.promptRow, osd.pressed != null)
         ErrorCard(ui.error.takeIf { ui.phase == PlayerPhase.ERROR }, osd.pressed != null)
     }
@@ -375,6 +389,8 @@ class OsdState {
     var panel by mutableStateOf<Int?>(null)
     /** Sleep sheet focused row (null = closed). */
     var sleepRow by mutableStateOf<Int?>(null)
+    /** Watch together sheet focused action (null = closed). */
+    var togetherRow by mutableStateOf<Int?>(null)
     /** Subtitle search sheet focused row (null = closed). */
     var searchRow by mutableStateOf<Int?>(null)
     /** Episode shelf focused card (null = closed; [ShelfUi.playing] = the playing episode). */

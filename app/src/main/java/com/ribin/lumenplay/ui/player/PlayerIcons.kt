@@ -11,9 +11,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import com.ribin.lumenplay.ui.components.drawPeople
 
 /** Player glyphs, drawn from the mock's 24×24 SVG paths (no icon fonts / vector assets). */
-enum class PlayerGlyph { PLAY, PAUSE, SKIP_BACK, SKIP_FWD, AUDIO, SUBTITLES, CHECK, NEXT, MOON, SEARCH }
+enum class PlayerGlyph { PLAY, PAUSE, SKIP_BACK, SKIP_FWD, AUDIO, SUBTITLES, CHECK, NEXT, MOON, SEARCH, PEOPLE }
 
 fun DrawScope.drawGlyph(g: PlayerGlyph, c: Color) {
     val s = size.width / 24f
@@ -52,6 +53,7 @@ fun DrawScope.drawGlyph(g: PlayerGlyph, c: Color) {
             Path().apply { moveTo(4.5f * s, 12.5f * s); lineTo(9f * s, 17f * s); lineTo(19.5f * s, 6.5f * s) }, c,
             style = Stroke(2.6f * s, cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
+        PlayerGlyph.PEOPLE -> drawPeople(c)
         // crescent: a disc with an offset disc cut out
         PlayerGlyph.MOON -> {
             val disc = Path().apply { addOval(Rect(Offset(12f * s, 12.5f * s), 8.5f * s)) }

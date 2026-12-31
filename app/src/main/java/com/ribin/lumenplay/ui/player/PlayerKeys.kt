@@ -10,6 +10,7 @@ import com.ribin.lumenplay.core.playback.SeekRamp
 import com.ribin.lumenplay.core.playback.SubtitleTrack
 import com.ribin.lumenplay.ui.components.NavInput
 import com.ribin.lumenplay.ui.components.isSelectKey
+import com.ribin.lumenplay.ui.together.TogetherRow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -41,6 +42,7 @@ internal class KeyHandler(
     private val audioList: LazyListState,
     private val subList: LazyListState,
     private val searchList: LazyListState,
+    private val togetherRows: () -> List<TogetherRow>,
 ) {
     // (read at each key: the handler outlives recompositions)
     private val ui get() = uiNow()
@@ -109,6 +111,13 @@ internal class KeyHandler(
             }
             return true
         }
+        osd.togetherRow?.let { r ->
+            when (code) {
+                KeyEvent.KEYCODE_DPAD_UP -> if (r > 0) { osd.togetherRow = r - 1; chime() }
+                KeyEvent.KEYCODE_DPAD_DOWN -> if (r < togetherActions().lastIndex) { osd.togetherRow = r + 1; chime() }
+            }
+            return true
+        }
         osd.shelf?.let { i -> shelfKey(code, i); return true }
         if (!osd.visible) {
             when (code) {
@@ -141,7 +150,7 @@ internal class KeyHandler(
                 KeyEvent.KEYCODE_DPAD_UP -> hide()
             }
             else -> {
-                val row = listOfNotNull(Slot.SLEEP, Slot.BACK, Slot.PLAY, Slot.FWD, Slot.AUDIO.takeIf { ui.audioTracks.isNotEmpty() }, Slot.SUBS)
+                val row = listOfNotNull(Slot.SLEEP, Slot.TOGETHER.takeIf { togetherRows().isNotEmpty() }, Slot.BACK, Slot.PLAY, Slot.FWD, Slot.AUDIO.takeIf { ui.audioTracks.isNotEmpty() }, Slot.SUBS)
                 val i = row.indexOf(osd.slot).coerceAtLeast(0)
                 when (code) {
                     KeyEvent.KEYCODE_DPAD_LEFT -> if (i > 0) move(row[i - 1])
@@ -153,6 +162,9 @@ internal class KeyHandler(
         }
         return true
     }
+
+    /** The Together sheet's focusable rows (people are none). */
+    private fun togetherActions() = togetherRows().filter { it.pick != null }
 
     // ── episode shelf (episodes only: a movie's Down does nothing, as before) ────────────
 
@@ -195,7 +207,7 @@ internal class KeyHandler(
 
     private fun pressedTarget(): Slot? = when {
         ui.phase != PlayerPhase.PLAYING -> Slot.PLAY
-        osd.panel != null || osd.sleepRow != null || osd.searchRow != null -> Slot.PLAY
+        osd.panel != null || osd.sleepRow != null || osd.togetherRow != null || osd.searchRow != null -> Slot.PLAY
         osd.visible -> osd.slot
         else -> null
     }
@@ -318,6 +330,13 @@ internal class KeyHandler(
             scope.launch { delay(320); osd.sleepRow = null; osd.touch() }
             return
         }
+        osd.togetherRow?.let { r ->
+            val pick = togetherActions().getOrNull(r)?.pick
+            osd.togetherRow = null
+            osd.touch()
+            pick?.invoke()
+            return
+        }
         osd.shelf?.let { i ->
             val e = ShelfKeys.choose(vm.shelf.value, i)
             closeShelf()
@@ -341,6 +360,7 @@ internal class KeyHandler(
             Slot.AUDIO -> openPanel(0)
             Slot.SUBS -> openPanel(1)
             Slot.SLEEP -> { osd.sleepRow = SLEEP_OPTIONS.indexOf(ui.sleep).coerceAtLeast(0); chime() }
+            Slot.TOGETHER -> { osd.togetherRow = 0; scope.launch { vm.together.refresh() }; chime() }
             Slot.PLAY -> toggle()
             Slot.BACK, Slot.FWD -> {
                 val sec = if (osd.slot == Slot.FWD) vm.settings.playback.seekForwardSec else -vm.settings.playback.seekBackSec
@@ -374,6 +394,7 @@ internal class KeyHandler(
             osd.searchRow != null -> closeSearch()
             osd.panel != null -> { osd.panel = null; osd.touch() }
             osd.sleepRow != null -> { osd.sleepRow = null; osd.touch() }
+            osd.togetherRow != null -> { osd.togetherRow = null; osd.touch() }
             osd.shelf != null -> closeShelf()
             osd.scrubMs != null -> { stopMotor(); osd.commitJob?.cancel(); osd.scrubMs = null; osd.clearPreview(); osd.touch() }
             // Back cancels Up Next first (even with the controls up): no auto-play into the next episode

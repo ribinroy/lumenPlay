@@ -67,6 +67,11 @@ import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.ui.components.CardColors
 import com.ribin.lumenplay.ui.components.LocalSignedOutServers
 import com.ribin.lumenplay.ui.components.SignedOutBanner
+import com.ribin.lumenplay.ui.together.TogetherBanner
+import com.ribin.lumenplay.ui.together.TogetherSheet
+import com.ribin.lumenplay.ui.together.bannerAction
+import com.ribin.lumenplay.ui.together.joinRows
+import com.ribin.lumenplay.ui.together.rememberTogether
 import com.ribin.lumenplay.ui.components.Format
 import com.ribin.lumenplay.ui.components.MenuPlace
 import com.ribin.lumenplay.ui.components.NavTab
@@ -109,6 +114,9 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
     val menu = rememberPhoneCardMenu()
     val follow: (String, String) -> Unit = { r, k -> selRow = r; selKey = k }
     val pull = rememberPullRefresh(ui.loading, vm::refresh)
+    val together = rememberTogether()
+    val group by together.hub.state.collectAsState()
+    var groupsOpen by remember { mutableStateOf(false) }
 
     val amb = rememberBackdrop()
     val page = rememberBackdrop()
@@ -124,6 +132,12 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
                     SignedOutBanner(
                         LocalSignedOutServers.current,
                         onSignIn = { vm.requestSignIn(it.kind); onOpenServers() },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = dims.gutter).padding(top = 4.dp, bottom = 8.dp),
+                        touch = true,
+                    )
+                    // a Watch together group is open on a Jellyfin server
+                    if (LocalSignedOutServers.current.isEmpty()) TogetherBanner(
+                        group, { bannerAction(together, group) { groupsOpen = true } },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = dims.gutter).padding(top = 4.dp, bottom = 8.dp),
                         touch = true,
                     )
@@ -182,6 +196,7 @@ fun PhoneHome(vm: HomeViewModel, onOpen: (MediaItem) -> Unit, onPlay: (MediaItem
                 }
             }
             TopBar(ui.users)
+            TogetherSheet(groupsOpen, joinRows(together, group), touch = true) { groupsOpen = false }
             PhoneCardMenu(menu, MenuPlace.HOME, onPlay = onPlay, onOpen = { onOpen(it.primary) })
         }
     }

@@ -70,7 +70,7 @@ import com.ribin.lumenplay.ui.theme.Motion
 import com.ribin.lumenplay.ui.theme.TextShadowSoft
 
 /** Focus targets of the OSD (driven by one key handler, see PlayerScreen). */
-enum class Slot { SKIP, UPNEXT, SCRUB, AUDIO, SUBS, SLEEP, BACK, PLAY, FWD }
+enum class Slot { SKIP, UPNEXT, SCRUB, AUDIO, SUBS, SLEEP, TOGETHER, BACK, PLAY, FWD }
 
 /**
  * Bottom control panel (960 × 540 dp canvas): a dark-glass sheet attached to the bottom edge —
@@ -144,6 +144,9 @@ class OsdFrame(
     /** Sleep chip value ("Off", "End", "28 min"); highlighted when a timer runs. */
     val sleepLabel: String,
     val sleepOn: Boolean,
+    /** Watch together chip ("Together", "3 watching"); null = none. Highlighted in a group. */
+    val together: String? = null,
+    val togetherOn: Boolean = false,
 )
 
 /**
@@ -190,7 +193,7 @@ fun BoxScope.Osd(f: OsdFrame, shown: () -> Float, rise: () -> Float, slot: Slot?
     Times(f, bottom)
 
 
-    // controls row: sleep + tech | transport (always centred) | audio + subtitles — equal side
+    // controls row: sleep + watch together + tech | transport (always centred) | audio + subtitles — equal side
     // zones, so long chip labels shorten instead of running into the transport. The remote's
     // Left / Right walk them in this order (PlayerScreen, DemoTvPlayer: the row list).
     Row(
@@ -199,6 +202,7 @@ fun BoxScope.Osd(f: OsdFrame, shown: () -> Float, rise: () -> Float, slot: Slot?
     ) {
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Chip(PlayerGlyph.MOON, if (f.sleepOn) f.sleepLabel else "Sleep", null, slot == Slot.SLEEP, pressed == Slot.SLEEP, accent = f.sleepOn)
+            f.together?.let { Chip(PlayerGlyph.PEOPLE, it, null, slot == Slot.TOGETHER, pressed == Slot.TOGETHER, accent = f.togetherOn) }
             f.tech?.let { Tech(it, f.kind, Modifier.weight(1f, fill = false)) }
         }
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {

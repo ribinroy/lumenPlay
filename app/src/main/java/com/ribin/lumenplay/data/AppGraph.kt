@@ -174,6 +174,9 @@ class AppGraph(context: Context) {
     /** Subtitle files earlier versions downloaded to this device (still offered for their titles). */
     val savedSubtitles: SavedSubtitles by lazy { SavedSubtitles(app) }
 
+    /** Watch together (Jellyfin SyncPlay): the group this app is in, the open ones it can offer. */
+    val together: com.ribin.lumenplay.together.AppTogether by lazy { com.ribin.lumenplay.together.AppTogether(this) }
+
     /** Same store (the player reads playback / audio / subtitle prefs through this name). */
     val settings: SettingsStore get() = settingsStore
 

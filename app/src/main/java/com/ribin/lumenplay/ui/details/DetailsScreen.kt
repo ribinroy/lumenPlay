@@ -87,6 +87,10 @@ import com.ribin.lumenplay.ui.theme.LumenColors
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
 import kotlinx.coroutines.Job
+import com.ribin.lumenplay.core.watch.WatchTogether
+import com.ribin.lumenplay.ui.together.TogetherRules
+import com.ribin.lumenplay.ui.together.TogetherSheet
+import com.ribin.lumenplay.ui.together.rememberTogether
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -151,6 +155,22 @@ fun DetailsScreen(
     val del = rememberDelete()
     val season = remember(ui.episodes, item) { DetailsDeletes.season(item, ui.episodes) }
     val moreEntries = DetailsDeletes.moreEntries(canFix, item?.takeIf { title != null && del.canDelete(title) }, season?.takeIf(del::canDelete))
+
+    // Watch together: the title's Jellyfin copy, whichever is shown
+    val together = rememberTogether()
+    val group by together.hub.state.collectAsState()
+    val togetherCopy = remember(ui, group) { TogetherRules.target(ui, group) }
+    var togetherOpen by remember { mutableStateOf(false) }
+    val togetherFocus = remember { FocusRequester() }
+    val onTogether: (() -> Unit)? = togetherCopy?.let { copy ->
+        {
+            when {
+                group.active -> together.hub.leave(WatchTogether.LEFT) // (a group without a title)
+                group.groupsOn(copy.server.id).isEmpty() -> { theme.stopForPlayback(block = false); together.start(copy, TogetherRules.startAt(copy)) }
+                else -> togetherOpen = true
+            }
+        }
+    }
 
     val backdropIn = remember { Animatable(0f) }
     val crossfading = remember { mutableStateOf(false) }
@@ -267,7 +287,8 @@ fun DetailsScreen(
                     if (!it.hasFocus) { topJob?.cancel(); topJob = null }
                     else if (scroll.value > 0 && topJob?.isActive != true) topJob = pageScope.launch { scrollToTop(scroll) }
                 }, more = if (moreEntries.isNotEmpty()) ({ moreOpen = true }) else null, moreFocus = moreFocus,
-                favorite = favs.state(title), onFavorite = { title?.let { t -> favs.toggle(t, favs.state(t) != true) { notice = it } } })
+                favorite = favs.state(title), onFavorite = { title?.let { t -> favs.toggle(t, favs.state(t) != true) { notice = it } } },
+                together = onTogether, togetherFocus = togetherFocus)
             if (ui.versions.size > 1) Versions(ui, vm, Modifier.padding(start = Grid.EdgeX, top = 20.dp))
             if (ui.episodes.isNotEmpty() || ui.seasonTabs) Episodes(ui, play, onEpisodeLongPress, menuFromKey, menuReturn, vm::selectSeason, Modifier.padding(top = 18.dp))
             else if (ui.loading && item.type.hasEpisodes()) EpisodesSkeleton(Modifier.padding(top = 18.dp))
@@ -332,6 +353,10 @@ fun DetailsScreen(
         }
         FixMatchSheets(fix)
         DeleteSheets(del)
+        if (togetherCopy != null) TogetherSheet(togetherOpen, TogetherRules.detailsRows(together, group, togetherCopy), touch = false) {
+            togetherOpen = false
+            pageScope.launch { togetherFocus.requestWhenAttached() }
+        }
     }
     BackHandler(enabled = menuFor != null) { menuFor = null }
     BackHandler(enabled = moreOpen) { moreOpen = false }

@@ -28,6 +28,7 @@ import com.ribin.lumenplay.data.AppGraph
  * Extras: `demo_skeleton_s` holds the first Home load that long (skeleton loaders);
  * `demo_screensaver_s` starts the screensaver after that many idle seconds; `demo_rows` = Home's
  * rows, comma-separated keys (the built-in rows not listed are off; the web demo's `?rows=`);
+ * `demo_together` = a Watch together group with fictional members is open (Home's banner);
  * `demo_signed_out` (plex / jellyfin) shows that server signed out (Home's banner, the header mark, Settings).
  */
 object DemoMode {
@@ -36,6 +37,10 @@ object DemoMode {
 
     /** Idle time before the screensaver (null = the user's setting). */
     @Volatile var screensaverMs: Long? = null
+        private set
+
+    /** `demo_together`: a Watch together group is open (Home offers it). */
+    @Volatile var openGroup = false
         private set
 
     private var slowUntil = 0L
@@ -49,6 +54,7 @@ object DemoMode {
         active = true
         intent.getIntExtra("demo_skeleton_s", 0).takeIf { it > 0 }?.let { slowUntil = SystemClock.elapsedRealtime() + it * 1000L }
         intent.getIntExtra("demo_screensaver_s", 0).takeIf { it > 0 }?.let { screensaverMs = it * 1000L }
+        openGroup = intent.getBooleanExtra("demo_together", false)
         graph.serverStore.useInMemory(DemoCatalog.servers)
         graph.homeRowsStore.useInMemory(rowsOf(intent.getStringExtra("demo_rows")))
         graph.resume.useInMemory()
