@@ -1,6 +1,6 @@
 {
   "topic": "live-guide",
-  "reference": "core/src/main/java/com/ribin/lumenplay/core/live/LiveGuide.kt",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/livetv/LiveGuide.kt",
   "about": "The Live TV guide's rules. Times are minutes since the epoch (floorStep: ISO instants); a programme is [start, end, title], a cell [start, end, title or null for a gap]. Overlaps: the later programme starts on time and cuts the earlier. The grid works on instants, so a DST change never adds or loses an hour in it. move: rows of cells, the focus is [row, moment, left edge of the view]; null = the edge of the guide.",
   "sortChannels": [
     {"name": "favourites first, then by number, then by name", "channels": [["12.1", "Beta", false], ["2", "Gamma", false], ["12", "Alpha", false], ["30", "Fav Late", true], ["3", "Fav Early", true], [null, "zulu", false], [null, "Yankee", false], ["2", "Another Two", false]],

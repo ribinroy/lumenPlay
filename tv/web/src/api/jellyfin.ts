@@ -721,7 +721,7 @@ function youTubeList(o: unknown): MediaItem["youtubeTrailers"] {
 }
 
 /** A MediaSource's subtitle streams (undefined: none listed). */
-function subtitleStreams(streams: Record<string, unknown>[]): ServerSubtitle[] | undefined {
+export function subtitleStreams(streams: Record<string, unknown>[]): ServerSubtitle[] | undefined {
   const out = streams.filter((x) => x.Type === "Subtitle" && x.Index != null).map((x) => ({
     id: String(x.Index), codec: String(x.Codec ?? "").toLowerCase(), language: (x.Language as string | undefined) || undefined,
     title: (x.Title as string | undefined) || undefined,

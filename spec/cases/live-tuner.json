@@ -1,6 +1,6 @@
 {
   "topic": "live-tuner",
-  "reference": "core/src/main/java/com/ribin/lumenplay/core/live/LiveTuner.kt",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/livetv/LiveTuner.kt",
   "about": "Who holds the tuner. want: [time, channel or null to leave]; opening a channel takes openMs, closing closeMs; channels in fails don't open. log: every open / close with the time it starts. An open is never cancelled, an unwanted one is closed when it answers; the old channel closes before the next opens; every opened stream is closed exactly once.",
   "openMs": 3000, "closeMs": 1000,
   "cases": [
