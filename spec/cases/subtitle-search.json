@@ -55,9 +55,9 @@
   "textAbout": "What the sheet says when a search can't help (`languages`: the searched languages' names). Jellyfin / Emby find nothing without a subtitle plugin, so they add the hint; Plex searches on its own.",
   "text": [
     {"name": "jellyfin nothing found", "what": "nothingFound", "kind": "jellyfin", "server": "Den", "languages": "English · German",
-      "expect": "Nothing found on Den in English · German. If no title ever finds any, install the OpenSubtitles plugin on the server."},
+      "expect": "Nothing found on Den in English · German. If no title ever finds any, check that the OpenSubtitles plugin is installed and signed in on the server."},
     {"name": "emby nothing found", "what": "nothingFound", "kind": "emby", "server": "Emby", "languages": "English",
-      "expect": "Nothing found on Emby in English. If no title ever finds any, install the OpenSubtitles plugin on the server."},
+      "expect": "Nothing found on Emby in English. If no title ever finds any, check that the OpenSubtitles plugin is installed and signed in on the server."},
     {"name": "plex nothing found", "what": "nothingFound", "kind": "plex", "server": "Home", "languages": "English",
       "expect": "Nothing found on Home in English."},
     {"name": "jellyfin no permission", "what": "noPermission", "kind": "jellyfin", "server": "Den",

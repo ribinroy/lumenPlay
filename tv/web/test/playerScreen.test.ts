@@ -28,10 +28,12 @@ describe("Player extras (demo)", () => {
     app.dispatch("right", false);
     const pv = root.querySelector(".sp-preview") as HTMLElement;
     expect(pv.classList.contains("on")).toBe(true);
+    expect(root.querySelector(".player")!.classList.contains("previewing")).toBe(true); // the subtitles step aside
     expect(pv.querySelector(".sp-chap")!.textContent).toBe("Chapter 2 · Paper and Flame");
     expect(pv.querySelector(".sp-time")!.textContent).toMatch(/^2\d:\d\d$/);
     // Subtitles chip → the sheet → "Search online…" → results → download
     app.dispatch("down", false);
+    expect(root.querySelector(".player")!.classList.contains("previewing")).toBe(false);
     for (let i = 0; i < 3; i++) app.dispatch("right", false); // Play → ⏩ → Audio → Subtitles
     app.dispatch("ok", false);
     const sheetRows = root.querySelectorAll(".track-panel .tp-col:last-child .sheet-row");
