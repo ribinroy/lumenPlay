@@ -54,6 +54,12 @@ export interface Engine {
   activeCueText?(): string[];
   /** The player's own volume 0…1 (the sleep timer's fade-out). AVPlay has none: the TV's volume is the user's. */
   setVolume?(v: number): void;
+  /**
+   * Play at [rate] (1 = normal), the pitch kept, from now on and for every [load] after it. False
+   * when the pipeline refuses it. Absent: the engine has no playback speed (Samsung AVPlay's
+   * setSpeed is trick play: whole factors only; playbackSpeed.ts speedOffered).
+   */
+  setSpeed?(rate: number): boolean;
   /** The app went to the background: give the TV's decoder back (Samsung AVPlay); [restore] takes it again. */
   suspend?(): void;
   restore?(): void;
@@ -132,6 +138,13 @@ export function html5Engine(events: EngineEvents): Engine {
     play() { void v.play().catch(() => undefined); },
     pause() { v.pause(); },
     seek(ms) { v.currentTime = ms / 1000; },
+    setSpeed(rate) {
+      const p = v as HTMLVideoElement & { preservesPitch?: boolean; webkitPreservesPitch?: boolean; mozPreservesPitch?: boolean };
+      p.preservesPitch = p.webkitPreservesPitch = p.mozPreservesPitch = true;
+      // the default too: a new source (another stream, a reconnect) starts at it
+      try { v.defaultPlaybackRate = rate; v.playbackRate = rate; } catch { return false; /* NotSupportedError */ }
+      return Math.abs(v.playbackRate - rate) < 0.01;
+    },
     setVolume(x) { v.volume = Math.max(0, Math.min(1, x)); },
     positionMs() { return v.currentTime * 1000; },
     durationMs() { return isFinite(v.duration) ? v.duration * 1000 : 0; },
