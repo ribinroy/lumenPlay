@@ -54,6 +54,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -87,6 +88,7 @@ import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.playback.Chapter
 import com.ribin.lumenplay.core.playback.PlayMethod
 import com.ribin.lumenplay.core.playback.SleepOption
+import com.ribin.lumenplay.core.playback.SubtitleTiming
 import com.ribin.lumenplay.core.playback.TechLine
 import com.ribin.lumenplay.core.playback.TrackPicker
 import com.ribin.lumenplay.ui.components.ServerMark
@@ -94,6 +96,7 @@ import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.player.KeepScreenOn
 import com.ribin.lumenplay.ui.player.LocalVideoHost
 import com.ribin.lumenplay.ui.player.PlayerLifecycle
+import com.ribin.lumenplay.ui.player.timingRow
 import com.ribin.lumenplay.core.player.PlayerPhase
 import com.ribin.lumenplay.ui.player.PlayerViewModel
 import com.ribin.lumenplay.ui.settings.Spinner
@@ -174,6 +177,13 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
     KeepScreenOn(playing)
 
     var sheet by remember { mutableStateOf<String?>(null) }
+    // Subtitles → Timing: the subtitles rise above its control; another title / subtitle closes it
+    var timingLift by remember { mutableFloatStateOf(0f) }
+    val lift = if (sheet == "timing") timingLift else 0f
+    LaunchedEffect(host, lift) { host?.subtitleLift = lift }
+    DisposableEffect(host) { onDispose { host?.subtitleLift = 0f } }
+    val canTime = timingRow(ui)?.enabled == true
+    LaunchedEffect(ui.item?.key, canTime) { if (sheet == "timing" && !canTime) sheet = null }
     val shelf by vm.shelf.collectAsState()
     val item = ui.item
     val episode = item?.type == MediaType.EPISODE
@@ -215,6 +225,7 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
             onSubtitles = { sheet = "subs" },
             onSleep = { sheet = "sleep" },
             onZoom = { z -> host?.zoom = z },
+            hidden = sheet == "timing",
             pinned = ui.phase != PlayerPhase.PLAYING || sheet != null || ui.subSearch != null,
             thumbnails = vm.thumbnails,
             onSpeed = { sp -> vm.player?.setPlaybackSpeed(sp) },
@@ -255,9 +266,14 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
                 val (a, b) = TrackPicker.subtitleLabel(t)
                 OptionRow(a, b, t.id == ui.subtitleTrack?.id) { vm.selectSubtitle(t); sheet = null }
             }
+            timingRow(ui)?.let { t -> OptionRow(SubtitleTiming.ROW, t.tag, false, enabled = t.enabled) { sheet = "timing" } }
             // the TV's "Search online…" (the playing version's server keeps the file next to the video)
             OptionRow("Search online…", ui.subSearchVia, false) { sheet = null; vm.openSubtitleSearch() }
         }
+        PhoneSubtitleTiming(
+            open = sheet == "timing", offsetMs = ui.subtitleOffsetMs, onChange = vm::setSubtitleOffset,
+            onLift = { timingLift = it }, onClose = { sheet = null },
+        )
         PhoneSubtitleSearch(ui.subSearch, onRetry = vm::openSubtitleSearch, onPick = vm::downloadSubtitle, onClose = vm::closeSubtitleSearch)
         PhoneSheet(sheet == "sleep", "Sleep timer", { sheet = null }) {
             SleepOption.entries.forEach { o -> OptionRow(o.label(episode), null, o == ui.sleep) { vm.setSleep(o); sheet = null } }
@@ -266,9 +282,9 @@ fun PhonePlayer(vm: PlayerViewModel, onExit: () -> Unit) {
 }
 
 @Composable
-private fun OptionRow(title: String, detail: String?, selected: Boolean, onClick: () -> Unit) {
+private fun OptionRow(title: String, detail: String?, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
     Row(
-        Modifier.padding(top = 8.dp).fillMaxWidth().press(0.98f, onClick = onClick).height(TvScale.dp(42f))
+        Modifier.padding(top = 8.dp).fillMaxWidth().graphicsLayer { alpha = if (enabled) 1f else 0.5f }.press(0.98f, enabled = enabled, onClick = onClick).height(TvScale.dp(42f))
             .glass(12.dp, base = if (selected) Color(0x1A8FB9FF) else LumenColors.Glass).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -298,6 +314,8 @@ fun PlayerChrome(
     onSleep: () -> Unit,
     onZoom: (Boolean) -> Unit = {},
     pinned: Boolean = false,
+    /** The controls stay away (Subtitles → Timing has their place), whatever else is on. */
+    hidden: Boolean = false,
     /** The scrubber's trick-play frames (null: the time label only). */
     thumbnails: Thumbnails? = null,
     /** Long-press: 2× while held, back to 1× on release. */
@@ -335,7 +353,7 @@ fun PlayerChrome(
     // the latest state for the long-lived gesture handlers
     val now0 by rememberUpdatedState(s)
     val positionNow by rememberUpdatedState(position)
-    val show = visible || pinned || !s.playing || scrubMs != null || shelfOpen
+    val show = !hidden && (visible || pinned || !s.playing || scrubMs != null || shelfOpen)
     val shownChanged by rememberUpdatedState(onShownChange)
     LaunchedEffect(show) { shownChanged(show) }
     val scrubbing = scrubMs != null

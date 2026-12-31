@@ -134,7 +134,7 @@ class StreamOpener<E : StreamEngine>(
             extraHeaders = r.streamHeaders(s, req)
             tracksApplied = false
             e.open(sp, posMs - sp.startOffsetMs, playWhenReady, subtitleFor(attempt), now.audio)
-            ui.update { it.copy(tech = TechLines.describe(s.server.kind, src, attempt, now.caps), stats = statsLine(src, attempt)) }
+            ui.update { it.copy(tech = TechLines.describe(s.server.kind, src, attempt, now.caps), stats = statsLine(src, attempt), subtitleBurned = attempt.burnSubtitle != null) }
             if (attemptIndex > 0 && lastFailure != null) {
                 notice(if (attempt.bestEffort) "Playing the original file — ${lastFailure!!.removeSuffix(".")}" else "Switched to ${attempt.method.label}")
             }

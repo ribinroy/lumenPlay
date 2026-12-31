@@ -13,7 +13,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 
 /** Player glyphs, drawn from the mock's 24×24 SVG paths (no icon fonts / vector assets). */
-enum class PlayerGlyph { PLAY, PAUSE, SKIP_BACK, SKIP_FWD, AUDIO, SUBTITLES, CHECK, NEXT, MOON, SEARCH }
+enum class PlayerGlyph { PLAY, PAUSE, SKIP_BACK, SKIP_FWD, AUDIO, SUBTITLES, CHECK, NEXT, MOON, SEARCH, CLOCK, MINUS, PLUS }
 
 fun DrawScope.drawGlyph(g: PlayerGlyph, c: Color) {
     val s = size.width / 24f
@@ -63,6 +63,17 @@ fun DrawScope.drawGlyph(g: PlayerGlyph, c: Color) {
             val st = Stroke(2.4f * s, cap = StrokeCap.Round)
             drawCircle(c, 6.5f * s, Offset(10.5f * s, 10.5f * s), style = st)
             drawLine(c, Offset(15.5f * s, 15.5f * s), Offset(20f * s, 20f * s), st.width, StrokeCap.Round)
+        }
+        // circle c(12,12) r8.5 + "M12 7.5v4.5l3 2"
+        PlayerGlyph.CLOCK -> {
+            val st = Stroke(2.2f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            drawCircle(c, 8.5f * s, Offset(12f * s, 12f * s), style = st)
+            drawPath(Path().apply { moveTo(12f * s, 7.5f * s); lineTo(12f * s, 12f * s); lineTo(15f * s, 14f * s) }, c, style = st)
+        }
+        PlayerGlyph.MINUS -> drawLine(c, Offset(5f * s, 12f * s), Offset(19f * s, 12f * s), 2.6f * s, StrokeCap.Round)
+        PlayerGlyph.PLUS -> {
+            drawLine(c, Offset(5f * s, 12f * s), Offset(19f * s, 12f * s), 2.6f * s, StrokeCap.Round)
+            drawLine(c, Offset(12f * s, 5f * s), Offset(12f * s, 19f * s), 2.6f * s, StrokeCap.Round)
         }
         PlayerGlyph.NEXT -> {
             drawPath(Path().apply { moveTo(5f * s, 5f * s); lineTo(5f * s, 19f * s); lineTo(16f * s, 12f * s); close() }, c)

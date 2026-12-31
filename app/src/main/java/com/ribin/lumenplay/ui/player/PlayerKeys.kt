@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.withFrameNanos
 import com.ribin.lumenplay.core.playback.SeekRamp
 import com.ribin.lumenplay.core.playback.SubtitleTrack
+import com.ribin.lumenplay.core.playback.TimingHold
 import com.ribin.lumenplay.ui.components.NavInput
 import com.ribin.lumenplay.ui.components.isSelectKey
 import kotlinx.coroutines.CoroutineScope
@@ -101,6 +102,7 @@ internal class KeyHandler(
             else -> Unit
         }
         osd.searchRow?.let { r -> searchKey(code, r); return true }
+        osd.timingRow?.let { r -> timingKey(code, r, e); return true }
         osd.panel?.let { col -> panelKey(code, col); return true }
         osd.sleepRow?.let { r ->
             when (code) {
@@ -195,7 +197,7 @@ internal class KeyHandler(
 
     private fun pressedTarget(): Slot? = when {
         ui.phase != PlayerPhase.PLAYING -> Slot.PLAY
-        osd.panel != null || osd.sleepRow != null || osd.searchRow != null -> Slot.PLAY
+        osd.panel != null || osd.sleepRow != null || osd.searchRow != null || osd.timingRow != null -> Slot.PLAY
         osd.visible -> osd.slot
         else -> null
     }
@@ -312,6 +314,7 @@ internal class KeyHandler(
             PlayerPhase.PLAYING -> Unit
         }
         osd.searchRow?.let { r -> searchSelect(r); return }
+        osd.timingRow?.let { r -> if (r == TimingKeys.RESET) vm.setSubtitleOffset(0) else { osd.timingRow = null; osd.show(Slot.SUBS) }; return }
         osd.panel?.let { col -> panelSelect(col); return }
         osd.sleepRow?.let { r ->
             vm.setSleep(SLEEP_OPTIONS[r])
@@ -372,6 +375,7 @@ internal class KeyHandler(
         when {
             ui.phase == PlayerPhase.ASK_RESUME || ui.phase == PlayerPhase.ERROR || ui.phase == PlayerPhase.ENDED -> exit()
             osd.searchRow != null -> closeSearch()
+            osd.timingRow != null -> closeTiming()
             osd.panel != null -> { osd.panel = null; osd.touch() }
             osd.sleepRow != null -> { osd.sleepRow = null; osd.touch() }
             osd.shelf != null -> closeShelf()
@@ -385,10 +389,11 @@ internal class KeyHandler(
 
     // ── track sheet ───────────────────────────────────────────────────────────────────
 
-    /** Subtitles: "Off", the tracks, then "Search online…". */
-    private fun rows(col: Int) = if (col == 0) ui.audioTracks.size else ui.subtitleTracks.size + 2
+    /** Subtitles: "Off", the tracks, "Timing" (with a subtitle on), then "Search online…". */
+    private fun rows(col: Int) = if (col == 0) ui.audioTracks.size else searchOnlineRow + 1
 
-    private val searchOnlineRow get() = ui.subtitleTracks.size + 1
+    private val timingSheetRow get() = if (ui.subtitleTrack != null) ui.subtitleTracks.size + 1 else -1
+    private val searchOnlineRow get() = ui.subtitleTracks.size + 1 + (if (timingSheetRow > 0) 1 else 0)
 
     private fun selectedRow(col: Int) =
         if (col == 0) ui.audioTracks.indexOfFirst { it.id == ui.audio?.id }.coerceAtLeast(0)
@@ -427,12 +432,42 @@ internal class KeyHandler(
             scope.launch { searchList.scrollToItem(0) }
             chime()
             return
+        } else if (osd.panelRow == timingSheetRow) {
+            openTiming()
+            return
         } else {
             val t: SubtitleTrack? = if (osd.panelRow == 0) null else ui.subtitleTracks.getOrNull(osd.panelRow - 1)
             vm.selectSubtitle(t)
         }
         // let the check mark animate, then close
         scope.launch { delay(320); osd.panel = null; osd.touch() }
+    }
+
+    // ── subtitle timing (SubtitleTimingPanel.kt) ──────────────────────────────────────
+
+    private val timingHold = TimingHold()
+
+    private fun openTiming() {
+        if (timingRow(ui)?.enabled != true) return
+        osd.panel = null
+        osd.visible = false // its control takes the controls' place, the subtitle just above
+        osd.timingRow = TimingKeys.STEPPER
+        chime()
+    }
+
+    private fun timingKey(code: Int, r: Int, e: KeyEvent) {
+        if (r == TimingKeys.STEPPER) TimingKeys.shifted(code, e.repeatCount > 0, e.eventTime, ui.subtitleOffsetMs, timingHold)?.let(vm::setSubtitleOffset)
+        val to = TimingKeys.move(code, r)
+        if (to != r) { osd.timingRow = to; chime() }
+    }
+
+    /** Back from Timing: to the track sheet, on its row. */
+    private fun closeTiming() {
+        osd.timingRow = null
+        osd.show(Slot.SUBS)
+        osd.panel = 1
+        osd.panelRow = timingSheetRow.coerceAtLeast(0)
+        scroll(1, osd.panelRow, animate = false)
     }
 
     // ── subtitle search sheet ─────────────────────────────────────────────────────────
