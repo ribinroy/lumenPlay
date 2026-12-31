@@ -195,6 +195,12 @@ describe("chapters", () => {
     expect(plexChapters({}, 100)).toEqual([]);
     expect(segments([], 1000)).toEqual([[0, 1]]);
   });
+  it("segments cover the whole bar: a late first chapter, holes, an early end, starts past the end", () => {
+    expect(segments([{ startMs: 150, endMs: 300 }, { startMs: 300, endMs: 500 }], 1000)).toEqual([[0, 0.15], [0.15, 0.3], [0.3, 1]]);
+    expect(segments([{ startMs: 0, endMs: 100 }, { startMs: 400, endMs: 600 }], 1000)).toEqual([[0, 0.4], [0.4, 1]]);
+    expect(segments([{ startMs: 250, endMs: 500 }, { startMs: 250, endMs: 600 }, { startMs: 1200, endMs: 1300 }], 1000)).toEqual([[0, 0.25], [0.25, 1]]);
+    expect(segments([{ startMs: 0, endMs: 5 }, { startMs: 5, endMs: 9 }], 0)).toEqual([[0, 1]]);
+  });
   it("segments as fractions; labels with names", () => {
     const c = normalizeChapters([{ title: "The Pier", startMs: 0, endMs: -1 }, { title: "Chapter 2", startMs: 250, endMs: -1 }, { title: "Low Tide", startMs: 500, endMs: -1 }], 1000);
     expect(segments(c, 1000)).toEqual([[0, 0.25], [0.25, 0.5], [0.5, 1]]);

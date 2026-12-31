@@ -62,6 +62,7 @@ import com.ribin.lumenplay.core.playback.PlaybackSpeed
 import com.ribin.lumenplay.core.playback.Chapter
 import com.ribin.lumenplay.core.playback.PlayMethod
 import com.ribin.lumenplay.core.playback.TechLine
+import com.ribin.lumenplay.core.playback.scrubberSegments
 import com.ribin.lumenplay.ui.components.ServerMark
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.theme.LocalLightweight
@@ -265,7 +266,7 @@ private fun Scrubber(f: OsdFrame, focused: Boolean, layer: Modifier) {
     Canvas(Modifier.offset(x = TRACK_X.dp, y = (TRACK_Y - 5f).dp).size(TRACK_W.dp, 16.dp).then(layer)) {
         // position / buffer ticks redraw this canvas only (read here, in the draw phase)
         val d = f.durationMs().coerceAtLeast(1L)
-        val segs = segCache[0]?.takeIf { it.first == d }?.second ?: segments(f.chapters, d).also { segCache[0] = d to it }
+        val segs = segCache[0]?.takeIf { it.first == d }?.second ?: scrubberSegments(f.chapters, d).also { segCache[0] = d to it }
         val w = size.width
         val h = (4f + 2f * grow).dp.toPx()
         val cy = size.height / 2f
@@ -292,13 +293,6 @@ private fun Scrubber(f: OsdFrame, focused: Boolean, layer: Modifier) {
             drawCircle(Color.White, kr, Offset(kx, cy))
         }
     }
-}
-
-private fun segments(chapters: List<Chapter>, d: Long): List<Pair<Float, Float>> {
-    if (chapters.size < 2) return listOf(0f to 1f)
-    return chapters.map { (it.startMs.toFloat() / d).coerceIn(0f, 1f) to (it.endMs.toFloat() / d).coerceIn(0f, 1f) }
-        .filter { it.second > it.first }
-        .ifEmpty { listOf(0f to 1f) }
 }
 
 /**
