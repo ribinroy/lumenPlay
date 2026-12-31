@@ -4,6 +4,7 @@
  * A case failing here is a web bug; a case failing on Android is a wrong case.
  */
 import { addRecent, decodeRecent, RECENT_COPY, removeRecent } from "../src/recentServers";
+import { searchLanguages } from "../src/searchLanguages";
 import {
   distinctResults, parsePlexSubtitleSearch, parseRemoteSubtitles, plexSearchLanguages, rankRemoteSubtitles, remoteSearchLanguages, searchVia,
   subtitleSearchText, type OnlineSubtitle,
@@ -385,6 +386,14 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     });
     for (const k of c.languages) it(`languages: ${k.name}`, () => {
       expect(k.server === "plex" ? plexSearchLanguages(k.input) : remoteSearchLanguages(k.input)).toEqual(k.expect);
+    });
+    for (const k of c.searchLanguages) it(`searchLanguages: ${k.name}`, () => {
+      const got = searchLanguages(k.preferred, k.audio, k.subtitles, k.device, k.chosen);
+      expect(got.searched).toEqual(k.searched);
+      expect(got.choices.slice(0, k.first.length)).toEqual(k.first);
+      expect(new Set(got.choices).size).toBe(k.count);
+      expect(got.choices).toHaveLength(k.count);
+      expect(got.selectedRow).toBe(k.row);
     });
     for (const k of c.text) it(`text: ${k.name}`, () => {
       const got = k.what === "nothingFound" ? subtitleSearchText.nothingFound(k.kind, k.server, k.languages)

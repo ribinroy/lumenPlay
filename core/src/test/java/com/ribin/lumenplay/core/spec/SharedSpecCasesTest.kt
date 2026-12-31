@@ -44,6 +44,7 @@ import com.ribin.lumenplay.core.model.Server
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.net.isPrivateHost
 import com.ribin.lumenplay.core.subtitles.ServerSubtitlesParser
+import com.ribin.lumenplay.core.subtitles.SearchLanguages
 import com.ribin.lumenplay.core.subtitles.SubtitleSearch
 import com.ribin.lumenplay.core.subtitles.SubtitleSearchText
 import com.ribin.lumenplay.core.playback.AudioTrack
@@ -461,6 +462,15 @@ class SharedSpecCasesTest {
             val input = k.strings("input")
             val got = if (k.s("server") == "plex") ServerSubtitlesParser.plexLanguages(input) else ServerSubtitlesParser.jellyfinLanguages(input)
             check(fail, "languages/${k.s("name")}", k["expect"], JsonArray(got.map { JsonPrimitive(it) }))
+        }
+        c.list("searchLanguages").forEach { k ->
+            fun codes(key: String) = k.a(key).map { it.jsonPrimitive.contentOrNull }
+            val got = SearchLanguages.of(k.strings("preferred"), codes("audio"), codes("subtitles"), k.s("device"), k.s("chosen"))
+            val name = "searchLanguages/${k.s("name")}"
+            check(fail, name, k["searched"], JsonArray(got.searched.map { JsonPrimitive(it) }))
+            check(fail, "$name/first", k["first"], JsonArray(got.choices.take(k.a("first").size).map { JsonPrimitive(it) }))
+            check(fail, "$name/count", k["count"], JsonPrimitive(got.choices.distinct().size))
+            check(fail, "$name/row", k["row"], JsonPrimitive(got.selectedRow))
         }
         c.list("text").forEach { k ->
             val kind = ServerKind.valueOf(k.s("kind")!!.uppercase())
