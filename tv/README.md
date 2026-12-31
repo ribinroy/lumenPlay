@@ -175,6 +175,18 @@ generated artwork, so web and Android screenshots compare one to one.
   listing every server's copy (none ticked, non-deletable ones greyed with the reason), a confirm
   whose Delete must be held 2 s (remote OK, touch or mouse), per-server results. Deleted copies
   leave Home / grids / Search / Details at once. `?demo` fakes it (nothing is sent).
+- Watch together (src/watchTogether — Android's core `watch/`, the same `spec/cases/watch-together.json`):
+  Jellyfin SyncPlay, in one group with Jellyfin's own clients. Pure parts: messages (`protocol.ts`), server
+  clock (`timeSync.ts`), drift (`drift.ts`: up to 50 ms is left alone, up to 600 ms by an 8 % speed change, more
+  by a seek; Android with audio passthrough can't change speed and seeks from 400 ms) and the group's state
+  (`session.ts`). `hub.ts` owns the group: connection, rejoining after a drop, leaving with the player / app.
+  Offered only where the user's `SyncPlayAccess` allows (join-only: only with a group open). Plex has no public
+  API for its Watch Together and Emby has nothing compatible, so neither is offered.
+  - In a group (`hub.active`) nothing else may change the playback speed; auto-skip becomes the button.
+  - A browser WebSocket can't send headers, so web, LG and Samsung pass the token as `/socket?ApiKey=…`, as
+    Jellyfin's own web client does: **a reverse proxy that logs full addresses logs it**. The app never logs it.
+    Android sends it in the `Authorization` header.
+  - `?demo` shows a made-up group; `?demo&together=1` has it open at start (Android: `--ez demo_together true`).
 - Identify / Fix Match (src/api/match.ts, plexMatch.ts, jellyfinMatch.ts, src/matchPlan.ts,
   src/identify.ts, src/ui/identifySheet.ts — Android's MatchPlanner, the same
   `spec/cases/identify.json`): a sheet with the search field ("Title (Year)", or a pasted IMDb /

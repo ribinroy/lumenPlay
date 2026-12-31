@@ -58,6 +58,10 @@ web app does and its known gaps.
 - Sleep timer, night mode, automatic reconnect after a network hiccup.
 - **Online subtitles**: search from the player and add them without leaving it — your own server
   finds and keeps them (Plex's on-demand subtitles; Jellyfin / Emby with their OpenSubtitles plugin).
+- **Watch together** (Jellyfin): start a group from Details or the player, or join one from the Home banner;
+  play, pause, seek and the next episode act for everyone. Uses Jellyfin's SyncPlay, so Jellyfin's own apps can be
+  in the same group. A title on both servers plays from its Jellyfin copy. Not for Plex (its Watch Together has no
+  public API) or Emby (nothing compatible). Your Jellyfin user needs SyncPlay access (Dashboard → Users).
 
 **Everything else**
 - **Voice search** from the remote's mic key, "Who's watching?" profiles (Plex Home / Jellyfin users), theme music on Details.
