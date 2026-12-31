@@ -266,13 +266,13 @@ private fun ProfileTile(
         Spacer(Modifier.height(14.dp))
         val nameColor = lerp(Color(0xB3EEF1F6), Color.White, rim)
         Txt(profile.name, LumenType.style(13.5.sp, FontWeight.Bold, nameColor, shadow = TextShadowSoft))
-        Row(Modifier.padding(top = 5.dp).height(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.padding(top = 3.dp).height(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             profile.kinds.forEach { ServerMark(it, size = 9.dp) }
             kids.age?.let { Txt(it, LumenType.style(9.5.sp, FontWeight.SemiBold, LumenColors.Muted)) }
             if (profile.needsPin || kids.locked) LockGlyph(Modifier.size(9.dp))
         }
         // the active profile: TopNav's 4 dp accent dot
-        Box(Modifier.padding(top = 7.dp).size(4.dp).graphicsLayer { alpha = if (active) 1f else 0f }.background(LumenColors.Accent, CircleShape))
+        Box(Modifier.padding(top = 5.dp).size(4.dp).graphicsLayer { alpha = if (active) 1f else 0f }.background(LumenColors.Accent, CircleShape))
     }
 }
 
