@@ -59,6 +59,8 @@ web app does and its known gaps.
 - **Seek previews** (Plex / Emby BIF, Jellyfin trickplay), skip intro / credits / recap, Up Next countdown with the next episode **pre-buffered**.
 - Playback speed from 0.75× to 2× with the pitch kept; it stays for the next episode of the show.
 - Sleep timer, night mode, automatic reconnect after a network hiccup.
+- **Subtitle timing**: shift a subtitle that doesn't line up, earlier or later in 0.1 s steps (Player →
+  Subtitles → Timing); remembered per title and per subtitle track.
 - **Online subtitles**: search from the player and add them without leaving it — your own server
   finds and keeps them (Plex's on-demand subtitles; Jellyfin / Emby with their OpenSubtitles plugin).
   Nothing in your language? Pick another one on the search sheet, just for this title.

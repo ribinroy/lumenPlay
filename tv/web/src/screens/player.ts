@@ -149,6 +149,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     tick();
   }, 500) : undefined;
   const skipTimer = setInterval(skipTick, 250);
+  const cueTimer = setInterval(paintCues, 100);
   const clockTimer = setInterval(() => { if (el.classList.contains("osd-on")) paintClock(); checkSleep(); }, 1000);
 
   const events: EngineEvents = {
@@ -255,10 +256,16 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
 
   function tick(): void {
     if (el.classList.contains("osd-on")) paint();
-    if (subs.drawing()) cues.paint(realPos());
+    if (subs.drawing()) cues.paint(subs.cuePos());
     session.tick();
     speed.tick(realPos(), !paused() && !waiting && seeker.pending === null);
     checkSleep();
+  }
+
+  /** Between time updates (4 a second at best): the cues the app times itself, to a tenth of a second. */
+  function paintCues(): void {
+    if (subs.drawing()) cues.paint(subs.cuePos());
+    else if (subs.offset() !== 0) events.onCues!();
   }
 
   function paintClock(): void {
@@ -644,6 +651,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     app, item, prefs, overlay,
     audioTracks: () => audio.tracks(),
     selectAudio: (id) => audio.select(id),
+    timing: { offset: subs.offset, setOffset: subs.setOffset, blocked: subs.timing, showing: (on) => el.classList.toggle("timing-on", on) },
     textTracks: subs.textTracks, selectText: subs.choose,
     durationMs: () => durationMs(),
     gone: () => destroyed,
@@ -713,7 +721,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       if (a !== "left" && a !== "right" && a !== "rw" && a !== "ff") seeker.endStreak();
       // the error card: OK / Back leave (Android ErrorCard)
       if (status.errorShown()) { if ((a === "ok" || a === "back") && !repeat) app.pop(); return true; }
-      if (panels.isOpen()) { panels.action(a); return true; }
+      if (panels.isOpen()) { panels.action(a, repeat); return true; }
       if (shelf && shelf.action(a, repeat)) return true; // the episode shelf has focus
       const shown = el.classList.contains("osd-on");
       hoverOver = null;
@@ -872,6 +880,8 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       destroyed = true;
       setNavChimeQuiet(false);
       panels.destroy();
+      subs.flushOffset();
+      clearInterval(cueTimer);
       if (shelf) shelf.destroy();
       clearInterval(skipTimer);
       if (osdTimer) clearTimeout(osdTimer);

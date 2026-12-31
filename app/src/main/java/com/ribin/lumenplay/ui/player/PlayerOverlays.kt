@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.player
 
+import com.ribin.lumenplay.core.playback.SubtitleTiming
 import com.ribin.lumenplay.core.player.UpNextUi
 import com.ribin.lumenplay.core.player.SubtitleSearchUi
 import androidx.compose.animation.AnimatedVisibility
@@ -287,6 +288,8 @@ fun BoxScope.TrackPanel(
     subtitleList: LazyListState,
     /** The "Search online…" row's tag: the playing version's server ("Plex", "Jellyfin", "Emby"). */
     searchVia: String = "",
+    /** The "Timing" row before it (null: subtitles are off). */
+    timing: TimingRow? = null,
 ) {
     val p by animateFloatAsState(if (open) 1f else 0f, tween(if (open) 200 else 160, easing = if (open) Motion.EaseOut else Motion.EaseIn), label = "panel")
     if (p <= 0.001f) return
@@ -300,7 +303,7 @@ fun BoxScope.TrackPanel(
     ) {
         TrackColumn("Audio", audioRows, selectedAudio, if (column == 0) row else -1, pressed && column == 0, audioList, Modifier.weight(1f))
         Box(Modifier.width(1.dp).fillMaxHeight().background(LumenColors.Fill))
-        TrackColumn("Subtitles", subtitleRows, selectedSubtitle, if (column == 1) row else -1, pressed && column == 1, subtitleList, Modifier.weight(1f), footer = "Search online…", footerTag = searchVia)
+        TrackColumn("Subtitles", subtitleRows, selectedSubtitle, if (column == 1) row else -1, pressed && column == 1, subtitleList, Modifier.weight(1f), footer = "Search online…", footerTag = searchVia, timing = timing)
     }
 }
 
@@ -311,6 +314,8 @@ private fun TrackColumn(
     /** An action row after the tracks (Subtitles → "Search online…"); focused as row [rows].size. */
     footer: String? = null,
     footerTag: String? = null,
+    /** Subtitles → "Timing", between the tracks and [footer]. */
+    timing: TimingRow? = null,
 ) {
     Column(modifier) {
         Txt(title.uppercase(), LumenType.Label, Modifier.padding(start = 8.dp, bottom = 10.dp))
@@ -321,8 +326,15 @@ private fun TrackColumn(
             itemsIndexed(rows) { i, r ->
                 SheetRow(r.first, r.second, focused = i == focusedRow, selected = i == selected, pressed = pressed && i == focusedRow)
             }
-            if (footer != null) item {
+            if (timing != null) item {
                 val i = rows.size
+                SheetRow(
+                    SubtitleTiming.ROW, timing.tag, focused = i == focusedRow, pressed = pressed && timing.enabled && i == focusedRow, glyph = PlayerGlyph.CLOCK,
+                    modifier = Modifier.graphicsLayer { alpha = if (timing.enabled) 1f else 0.5f },
+                )
+            }
+            if (footer != null) item {
+                val i = rows.size + (if (timing != null) 1 else 0)
                 SheetRow(footer, footerTag, focused = i == focusedRow, pressed = pressed && i == focusedRow, glyph = PlayerGlyph.SEARCH)
             }
         }

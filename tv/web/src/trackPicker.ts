@@ -10,6 +10,7 @@
  *    forced / off. [initialSubtitleTrack] puts a title's saved pick first.
  */
 import { effectiveLangs, normalizeLang } from "./prefs";
+import type { SubtitleOffset } from "./subtitleTiming";
 
 export interface AudioCandidate {
   language?: string | null;
@@ -67,6 +68,8 @@ export function pickAudioTrack<T extends AudioCandidate>(tracks: T[], playDefaul
 export interface SubtitleChoice {
   off?: boolean; id?: string | null; language?: string | null; codec?: string | null; title?: string | null;
   forced?: boolean; hearingImpaired?: boolean; at?: number;
+  /** The title's tracks shifted by the user (Subtitles → Timing), each with its own offset. */
+  offsets?: SubtitleOffset[];
 }
 /** A saved choice found for a title: [sameSource] = made on this very version (its ids are valid). */
 export interface SavedChoice { choice: SubtitleChoice; sameSource: boolean }

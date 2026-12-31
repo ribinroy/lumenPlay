@@ -5,6 +5,7 @@ import android.content.Context
 import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
+import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -19,12 +20,13 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioCapabilities
-import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.text.TextOutput
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.session.MediaSession
 import com.ribin.lumenplay.core.playback.AudioTrack
@@ -63,6 +65,9 @@ class PlayerEngine(
     val player: ExoPlayer
     private val session: MediaSession
     private val trackSelector = DefaultTrackSelector(context)
+    private val sidecarCues = SidecarCues()
+    private var timedText: TimedTextRenderer? = null
+    private var mediaItems = 0
     private var boost: LoudnessEnhancer? = null
     private var night: DynamicsProcessing? = null
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
@@ -118,6 +123,12 @@ class PlayerEngine(
             ) {
                 out += SpeedAudioRenderer(ctx, codecAdapterFactory, mediaCodecSelector, enableDecoderFallback, eventHandler, eventListener, audioSink)
             }
+
+            // subtitles with an offset (Timing); Media3's own renderer after it for TV captions
+            override fun buildTextRenderers(ctx: Context, output: TextOutput, outputLooper: Looper, extensionRendererMode: Int, out: ArrayList<Renderer>) {
+                out.add(TimedTextRenderer(output, outputLooper, sidecarCues).also { timedText = it })
+                super.buildTextRenderers(ctx, output, outputLooper, extensionRendererMode, out)
+            }
         }.setEnableDecoderFallback(true)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
 
@@ -135,7 +146,7 @@ class PlayerEngine(
         player = ExoPlayer.Builder(context, renderers)
             .setTrackSelector(trackSelector)
             .setLoadControl(load)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource).setLoadErrorHandlingPolicy(loadPolicy))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource).setSubtitleParserFactory(sidecarCues).setLoadErrorHandlingPolicy(loadPolicy))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setHandleAudioBecomingNoisy(true)
             .setVideoChangeFrameRateStrategy(
@@ -195,13 +206,21 @@ class PlayerEngine(
         if (cur > 0) player.removeMediaItems(0, cur)
     }
 
+    /** Show subtitles [ms] later (negative = earlier), at once and without re-buffering. */
+    fun setSubtitleOffset(ms: Int) {
+        val r = timedText ?: return
+        player.createMessage(r).setType(TimedTextRenderer.MSG_SET_OFFSET).setPayload(ms * 1000L).send()
+    }
+
     private fun mediaItem(spec: StreamSpec): MediaItem {
+        // the queued next episode's subtitle may have the same stream index as this one's
+        val n = mediaItems++
         return MediaItem.Builder()
             .setUri(Uri.parse(spec.url))
             .apply { if (spec.isHls) setMimeType(MimeTypes.APPLICATION_M3U8) }
             .setSubtitleConfigurations(spec.sidecars.map { sc ->
                 MediaItem.SubtitleConfiguration.Builder(Uri.parse(sc.url))
-                    .setId(sidecarId(sc.trackId))
+                    .setId("${sidecarId(sc.trackId)}@$n")
                     .setMimeType(sc.mimeType)
                     .setLanguage(sc.language)
                     .setLabel(sc.label)
@@ -240,7 +259,7 @@ class PlayerEngine(
         if (subtitle == null) {
             b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
         } else {
-            val sidecar = textGroups.firstOrNull { g -> (0 until g.length).any { g.getTrackFormat(it).id?.contains(sidecarId(subtitle.id)) == true } }
+            val sidecar = textGroups.firstOrNull { g -> (0 until g.length).any { g.getTrackFormat(it).id?.contains("${sidecarId(subtitle.id)}@") == true } }
             val embedded = textGroups.filter { g -> (0 until g.length).none { g.getTrackFormat(it).id?.contains(SIDECAR) == true } }
             val g = if (subtitle.external) sidecar else (sidecar ?: embedded.getOrNull(subtitle.ordinal))
             if (g != null) {

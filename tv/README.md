@@ -139,6 +139,12 @@ generated artwork, so web and Android screenshots compare one to one.
   the server downloads the pick and keeps it next to the video, and the new external stream is
   selected ("Subtitles saved on <server>"), drawn by the app (or burned in, like any server
   subtitle). Subtitle files earlier versions downloaded to the TV are still offered.
+- Subtitle timing (as on Android): Subtitles → **Timing** shifts the subtitle shown by up to 30 s either
+  way in 0.1 s steps (held: faster), in media time; each track keeps its own offset with the title's
+  subtitle choice (`src/subtitleTiming.ts`, `src/screens/playerTiming.ts`). Cues the app draws and
+  `<video>` text tracks are looked up at the shifted time; AVPlay's own tracks use
+  `setSubtitlePosition` (not yet tried on a Samsung TV). A burned-in subtitle can't be shifted: the row
+  says so.
 - Skip intro / credits / recap and Up Next (as on Android): markers from Plex
   (`includeMarkers=1`), Jellyfin `/MediaSegments/{id}` (10.10+) and Emby's chapter `MarkerType`s.
   The "Skip intro" pill shows for the first 15 s of its marker (the whole marker with the OSD,

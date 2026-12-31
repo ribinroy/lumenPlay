@@ -3,6 +3,7 @@
  * :core by core SharedSpecCasesTest — Android is the reference) replayed against the web port.
  * A case failing here is a web bug; a case failing on Android is a wrong case.
  */
+import { clampOffset, findOffset, HOLD_DELAY_MS, HOLD_EVERY_MS, holdStepMs, MAX_OFFSET_MS, offsetDirection, offsetLabel, STEP_MS as TIMING_STEP_MS, timingBlocked, TIMING_TEXT, TimingHold, withOffset, type SubtitleOffset } from "../src/subtitleTiming";
 import { addRecent, decodeRecent, RECENT_COPY, removeRecent } from "../src/recentServers";
 import { searchLanguages } from "../src/searchLanguages";
 import {
@@ -50,7 +51,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "missing-episodes", "playback-speed", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "resume", "season-tabs", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "version-ranking", "weather"];
+const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "missing-episodes", "playback-speed", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "resume", "season-tabs", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "subtitle-timing", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "version-ranking", "weather"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -352,6 +353,29 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     const c = load("seek-ramp");
     for (const k of c.step) it(`step ${k.baseMs} held ${k.heldMs} of ${k.durationMs}`, () => expect(seekStepMs(k.baseMs, k.heldMs, k.durationMs)).toBe(k.expect));
     for (const k of c.speed) it(`speed ${k.baseMs} held ${k.heldMs} of ${k.durationMs}`, () => expect(Math.round(seekSpeed(k.baseMs, k.heldMs, k.durationMs) * 1000)).toBe(k.expectMsPerSec));
+  });
+
+  describe("subtitle-timing", () => {
+    const c = load("subtitle-timing");
+    it("constants", () => expect({ stepMs: TIMING_STEP_MS, maxMs: MAX_OFFSET_MS, holdEveryMs: HOLD_EVERY_MS, holdDelayMs: HOLD_DELAY_MS }).toEqual(c.constants));
+    it("text", () => expect({ row: TIMING_TEXT.row, title: TIMING_TEXT.title, reset: TIMING_TEXT.reset }).toEqual(c.text));
+    for (const k of c.label) it(`label ${k.ms}`, () => { expect(offsetLabel(k.ms)).toBe(k.expect); expect(offsetDirection(k.ms)).toBe(k.direction); });
+    for (const k of c.clamp) it(`clamp ${k.ms}`, () => expect(clampOffset(k.ms)).toBe(k.expect));
+    for (const k of c.holdStep) it(`hold step ${k.nth}`, () => expect(holdStepMs(k.nth)).toBe(k.expect));
+    for (const k of c.hold) it(`hold: ${k.name}`, () => {
+      const hold = new TimingHold();
+      expect(k.keys.map((p: [boolean, number]) => hold.step(p[0], p[1]))).toEqual(k.expect);
+    });
+    for (const k of c.blocked) it(`blocked: ${k.name}`, () => expect(timingBlocked(k.burned, k.codec, k.supported)).toBe(k.expect));
+    for (const k of c.offsets) it(`offsets: ${k.name}`, () => {
+      const tracks = (l: J[]) => l.map((o) => ({ id: o.id, language: o.language, title: o.title, isForced: !!o.forced, isHearingImpaired: !!o.sdh }));
+      const now = tracks(k.tracks);
+      let all: SubtitleOffset[] = [];
+      for (const [i, ms] of k.set as [number, number][]) all = withOffset(all, now[i], ms, now);
+      const back = JSON.parse(JSON.stringify(all)) as SubtitleOffset[]; // through storage
+      const later = k.later ? tracks(k.later) : now;
+      expect(later.map((t) => findOffset(back, t, later))).toEqual(k.expect);
+    });
   });
 
   describe("tap-seek", () => {

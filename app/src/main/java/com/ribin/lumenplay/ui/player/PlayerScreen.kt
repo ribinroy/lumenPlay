@@ -61,6 +61,7 @@ import java.util.Date
  *  - Episodes: ↓ from the chips / transport opens the episode shelf ([EpisodeShelfTv]):
  *    ←/→ cards, OK play, ↑ / Back return to the controls; the OSD stays up meanwhile.
  *  - Track sheet: ↑/↓ rows, ←/→ Audio ↔ Subtitles, OK select, Back close.
+ *  - Subtitles → Timing: ←/→ shift the subtitle (hold: faster), ↓ Reset, OK done, Back to the sheet.
  * Media keys: play/pause, ff/rew, next, stop.
  */
 @Composable
@@ -177,6 +178,8 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
     }
     // another title (the episode ran out into the next one): the shelf closes
     LaunchedEffect(ui.item?.key) { osd.shelf = null }
+    val timing = timingRow(ui)
+    LaunchedEffect(ui.item?.key, timing?.enabled) { if (timing?.enabled != true) osd.timingRow = null }
     // a skip button / up-next card that disappears can't keep focus
     LaunchedEffect(ui.skip, ui.upNext != null) {
         if (osd.slot == Slot.SKIP && ui.skip == null) osd.slot = Slot.SCRUB
@@ -279,7 +282,7 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
         }
         val osdOn = ui.phase == PlayerPhase.PLAYING || ui.phase == PlayerPhase.LOADING
         // bottom subtitles rise above the control panel while it shows
-        val lift = if (osdOn && osd.visible) SUBTITLE_LIFT + (if (osd.shelf != null) ShelfDims.LIFT / 540f else 0f) else 0f
+        val lift = if (osd.timingRow != null) TIMING_LIFT else if (osdOn && osd.visible) SUBTITLE_LIFT + (if (osd.shelf != null) ShelfDims.LIFT / 540f else 0f) else 0f
         LaunchedEffect(host, lift) { host?.subtitleLift = lift }
         val sheetOpen = osd.panel != null || osd.sleepRow != null || osd.speedRow != null || osd.searchRow != null || osd.shelf != null
         // the seek preview sits where the lifted subtitles are: they step aside while it shows
@@ -287,7 +290,7 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
         val hideSubs = osdOn && osd.visible && !sheetOpen && previewing
         LaunchedEffect(host, hideSubs) { host?.subtitlesHidden = hideSubs }
         DisposableEffect(host) { onDispose { host?.subtitlesHidden = false } }
-        if (osdOn && osdDrawn) Osd(frame, shownOf, riseOf, osd.slot.takeIf { osd.visible && !sheetOpen }, osd.pressed.takeIf { !sheetOpen }, vm.thumbnails)
+        if (osdOn && osdDrawn && osd.timingRow == null) Osd(frame, shownOf, riseOf, osd.slot.takeIf { osd.visible && !sheetOpen }, osd.pressed.takeIf { !sheetOpen }, vm.thumbnails)
         val shelf by vm.shelf.collectAsState()
         // loaded while open: the focus follows the playing card to its place in the full row
         var shelfPlaying by remember { mutableIntStateOf(0) }
@@ -328,7 +331,9 @@ fun PlayerScreen(vm: PlayerViewModel, onExit: () -> Unit, onHome: () -> Unit = o
             audioList = audioList,
             subtitleList = subList,
             searchVia = ui.subSearchVia,
+            timing = timing,
         )
+        SubtitleTimingPanel(osd.timingRow != null, ui.subtitleOffsetMs, osd.timingRow ?: 0, osd.pressed != null && osd.timingRow != null)
         SubtitleSearchPanel(
             state = ui.subSearch.takeIf { osd.searchRow != null && osd.languageRow == null },
             row = osd.searchRow ?: 0,
@@ -395,6 +400,8 @@ class OsdState {
     var searchRow by mutableStateOf<Int?>(null)
     /** The search's language list, over the search sheet: focused row (null = closed). */
     var languageRow by mutableStateOf<Int?>(null)
+    /** Subtitles → Timing: the focused row ([TimingKeys]; null = closed). The controls are away meanwhile. */
+    var timingRow by mutableStateOf<Int?>(null)
     /** Episode shelf focused card (null = closed; [ShelfUi.playing] = the playing episode). */
     var shelf by mutableStateOf<Int?>(null)
     var panelRow by mutableIntStateOf(0)

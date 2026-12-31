@@ -4,6 +4,7 @@ import com.ribin.lumenplay.core.player.NetworkRecovery
 import com.ribin.lumenplay.core.player.NowPlaying
 import com.ribin.lumenplay.core.player.ResumeRecorder
 import com.ribin.lumenplay.core.player.SleepController
+import com.ribin.lumenplay.core.player.SubtitleTimingController
 import com.ribin.lumenplay.core.player.UpNextController
 import com.ribin.lumenplay.core.player.PlaybackSession
 import com.ribin.lumenplay.core.player.ProgressReporter
@@ -48,7 +49,6 @@ import com.ribin.lumenplay.core.playback.SleepOption
 import com.ribin.lumenplay.core.playback.StartDecision
 import com.ribin.lumenplay.core.playback.StreamHttp
 import com.ribin.lumenplay.core.playback.StreamSpec
-import com.ribin.lumenplay.core.playback.SubtitleChoice
 import com.ribin.lumenplay.core.playback.SubtitleTrack
 import com.ribin.lumenplay.core.playback.TechLines
 import com.ribin.lumenplay.core.playback.TrackPicker
@@ -158,6 +158,13 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     private var loadingMode: ResumeMode = ResumeMode.RESUME
     private var fallbackJob: Job? = null
 
+    /** Subtitles → Timing: each track's offset, applied to the engine and remembered. */
+    private val timing = SubtitleTimingController(
+        viewModelScope, tracks = { source?.subtitles.orEmpty() },
+        apply = { ms -> engine?.setSubtitleOffset(ms); _ui.update { it.copy(subtitleOffsetMs = ms) } },
+        save = { key, src, choice -> graph.rememberSubtitle(key, src, choice) },
+    )
+
     private val upNext = UpNextController<MediaItem>()
     private val next: MediaItem? get() = upNext.next
     private val timeline = PlaybackTimeline(_ui, now, upNext, TimelineHost(), SystemClock::elapsedRealtime)
@@ -231,13 +238,14 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         resume.reset()
         timeline.newTitle()
         val m = loaded.item
+        timing.title(m.key, src.id, res.subtitleOffsets, subtitle)
         val duration = src.durationMs ?: m.durationMs ?: 0L
         speed.newTitle(m)
         upNext.reset(upNextAt())
         _ui.update {
             it.copy(
                 item = m, title = PlayerText.title(m), subtitle = PlayerText.subtitle(m),
-                audioTracks = src.audio, subtitleTracks = src.subtitles, audio = audio, subtitleTrack = subtitle,
+                audioTracks = src.audio, subtitleTracks = src.subtitles, audio = audio, subtitleTrack = subtitle, subtitleBurned = false,
                 chapters = loaded.chapters, durationMs = duration, subSearch = null,
                 subSearchVia = SubtitleSearch.via(s.server.kind),
             )
@@ -328,6 +336,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         e.setSpeed(speed.effective)
         e.player.addListener(listener)
         e.onNetworkTrouble = opener::onNetworkTrouble
+        e.setSubtitleOffset(timing.offsetMs)
         player = e.player
         return e
     }
@@ -506,15 +515,16 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
 
     /** The user picked [t] (null = off): play it, and remember it for this title. */
     fun selectSubtitle(t: SubtitleTrack?) {
-        val m = item?.item
-        val src = source
         // an explicit pick (re-confirming the current track too): restored when the title opens again
-        if (m != null && src != null) graph.rememberSubtitle(m.key, src.id, SubtitleChoice.of(t, System.currentTimeMillis()))
+        timing.pick(t)
         if (t?.id == subtitle?.id) return
         subtitle = t
         _ui.update { it.copy(subtitleTrack = t) }
         applyOrReload()
     }
+
+    /** Subtitles → Timing: show the subtitle [ms] later (negative = earlier). */
+    fun setSubtitleOffset(ms: Int) = timing.set(ms)
 
     /** Subtitles → "Search online…": search in the preferred subtitle languages, or the one picked for this title. */
     fun openSubtitleSearch() {
@@ -652,6 +662,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         // the session keeps where playback was — or was going
         playback.stop(::mediaPositionMs)
         prebuffer.forget()
+        timing.flush()
         // (a running server fallback is left to finish: cancelling it half-way would leave the
         // new server's session with the old server's title; its open is held back meanwhile)
         if (engine == null) return
@@ -718,6 +729,7 @@ class PlayerViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     }
 
     override fun onCleared() {
+        timing.flush()
         progress.stop(reportState())
         progress.close() // (the queue still delivers that last report)
         if (engine != null) recordResume()
