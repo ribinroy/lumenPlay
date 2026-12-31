@@ -128,8 +128,11 @@ generated artwork, so web and Android screenshots compare one to one.
 - Playback speed (`src/playbackSpeed.ts`, `src/screens/playerSpeed.ts`): 0.75× – 2×, pitch kept, for
   this title and the show's next episodes, in browsers and the LG package (`playbackRate` +
   `preservesPitch`). LG's app specification says speeds other than 1.0 are not supported, but a
-  webOS 6 TV plays them exactly. Not on Samsung: AVPlay's `setSpeed` takes only whole trick-play
-  factors (2, 4, 8, 16). If a TV's pipeline plays on at 1× the player notices after a few seconds and takes the chip away. Trailers and Google Cast play at 1×.
+  webOS 6 TV plays them up to 1080p (a ~2 s pause at each change). 4K freezes there, so 4K gets no
+  chip, and any video that stands still for 6 s at another speed goes back to 1×. Not on Samsung:
+  AVPlay's `setSpeed` takes only whole trick-play factors (2, 4, 8, 16). If a TV's pipeline plays
+  on at 1× the player notices after a few seconds and takes the chip away. Trailers and Google
+  Cast play at 1×.
 - Player extras (as on Android): the scrubber split into chapters (Plex chapters, Jellyfin / Emby
   `Chapters` — Emby's non-"Chapter" markers skipped); a trick-play preview above the knob while
   seeking (or under the Magic Remote pointer) with the time and "Chapter 2 · Name" — Jellyfin

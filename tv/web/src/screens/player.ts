@@ -165,6 +165,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       if (!session.started && !destroyed) applyTrackPrefs();
       else if (!destroyed) { audio.apply(); paintChips(); } // reopened: the file starts on its own default track
       session.playing();
+      speed.playing();
       buffering(false);
       showOsd();
     },
@@ -441,6 +442,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
     if (destroyed) return;
     waiting = on;
     speed.unsteady();
+    speed.waiting(on && session.started);
     status.spinner(on && !status.errorShown());
     if (stallTimer) { clearTimeout(stallTimer); stallTimer = undefined; }
     if (!on) { status.reconnecting(false); return; }
@@ -895,6 +897,7 @@ export function playerScreen(app: App, item: MediaItem, startMs: number = START_
       if (demoTimer) clearInterval(demoTimer);
       clearInterval(clockTimer);
       if (stallTimer) clearTimeout(stallTimer);
+      speed.waiting(false);
       // the stop report (where it is), the server's transcode ended, the decoder released
       session.destroy();
       document.documentElement.classList.remove("video-plane");
