@@ -1,0 +1,48 @@
+{
+  "topic": "subtitle-timing",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/playback/SubtitleTiming.kt (SubtitleTiming, TimingHold, SubtitleOffset)",
+  "about": "Player → Subtitles → Timing: a subtitle shifted in media time, + = later, up to 30 s either way in 0.1 s steps; a held key goes faster. Each track of a title keeps its own offset, next to the title's subtitle choice.",
+  "constants": {"stepMs": 100, "maxMs": 30000, "holdEveryMs": 100, "holdDelayMs": 400},
+  "text": {"row": "Timing", "title": "SUBTITLE TIMING", "reset": "Reset"},
+  "label": [
+    {"ms": 0, "expect": "In sync", "direction": null},
+    {"ms": 100, "expect": "+0.1 s", "direction": "later"},
+    {"ms": 500, "expect": "+0.5 s", "direction": "later"},
+    {"ms": -1200, "expect": "−1.2 s", "direction": "earlier"},
+    {"ms": 10000, "expect": "+10.0 s", "direction": "later"},
+    {"ms": -30000, "expect": "−30.0 s", "direction": "earlier"}
+  ],
+  "clamp": [
+    {"ms": 30100, "expect": 30000}, {"ms": -30500, "expect": -30000}, {"ms": 29900, "expect": 29900}
+  ],
+  "holdAbout": "keys: [repeat, atMs]; expect = ms moved by each (0 = too soon after the last step).",
+  "hold": [
+    {"name": "single presses", "keys": [[false, 0], [false, 60], [false, 120]], "expect": [100, 100, 100]},
+    {"name": "repeats every 50 ms step every 100 ms", "keys": [[false, 0], [true, 400], [true, 450], [true, 500], [true, 550], [true, 600]], "expect": [100, 100, 0, 100, 0, 100]},
+    {"name": "a fresh press starts slow again", "keys": [[false, 0], [true, 400], [true, 500], [false, 520]], "expect": [100, 100, 100, 100]}
+  ],
+  "holdStep": [
+    {"nth": 0, "expect": 100}, {"nth": 15, "expect": 100}, {"nth": 16, "expect": 200}, {"nth": 35, "expect": 200}, {"nth": 36, "expect": 500}, {"nth": 500, "expect": 500}
+  ],
+  "blocked": [
+    {"name": "text", "burned": false, "codec": "subrip", "supported": true, "expect": null},
+    {"name": "a picture format the device draws", "burned": false, "codec": "hdmv_pgs_subtitle", "supported": true, "expect": null},
+    {"name": "burned in", "burned": true, "codec": "pgs", "supported": true, "expect": "Part of the picture"},
+    {"name": "text burned in", "burned": true, "codec": "srt", "supported": true, "expect": "Part of the picture"},
+    {"name": "TV captions", "burned": false, "codec": "eia_608", "supported": true, "expect": "Not for TV captions"},
+    {"name": "no subtitle sync on this TV", "burned": false, "codec": "srt", "supported": false, "expect": "Not on this TV"},
+    {"name": "codec unknown", "burned": false, "codec": null, "supported": true, "expect": null}
+  ],
+  "offsetsAbout": "tracks = the title's subtitles; set = [track index, ms] in order; then find for every track (on `later` when given: the title's tracks another day).",
+  "offsets": [
+    {"name": "nothing saved", "tracks": [{"id": "2", "language": "eng"}], "set": [], "expect": [0]},
+    {"name": "each track its own", "tracks": [{"id": "2", "language": "eng"}, {"id": "3", "language": "ger"}], "set": [[0, 500], [1, -300]], "expect": [500, -300]},
+    {"name": "look-alike tracks don't share one", "tracks": [{"id": "2", "language": "eng"}, {"id": "3", "language": "eng"}], "set": [[0, 500]], "expect": [500, 0]},
+    {"name": "the last one set wins", "tracks": [{"id": "2", "language": "eng"}], "set": [[0, 500], [0, 700]], "expect": [700]},
+    {"name": "back in sync is forgotten", "tracks": [{"id": "2", "language": "eng"}, {"id": "3", "language": "ger"}], "set": [[0, 500], [1, 200], [0, 0]], "expect": [0, 200]},
+    {"name": "clamped", "tracks": [{"id": "2", "language": "eng"}], "set": [[0, 45000]], "expect": [30000]},
+    {"name": "indexes shifted: found by its look", "tracks": [{"id": "2", "language": "eng", "title": "Full"}, {"id": "3", "language": "eng", "title": "SDH", "sdh": true}], "set": [[1, 900]],
+     "later": [{"id": "3", "language": "eng", "title": "Full"}, {"id": "4", "language": "eng", "title": "SDH", "sdh": true}], "expect": [0, 900]},
+    {"name": "forced is another track", "tracks": [{"id": "2", "language": "eng"}], "set": [[0, 400]], "later": [{"id": "9", "language": "eng", "forced": true}], "expect": [0]}
+  ]
+}

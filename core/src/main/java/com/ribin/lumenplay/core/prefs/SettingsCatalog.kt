@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.core.prefs
 
+import com.ribin.lumenplay.core.kids.KidsCopy
 import com.ribin.lumenplay.core.weather.WeatherLocationCopy
 
 /**
@@ -10,6 +11,8 @@ import com.ribin.lumenplay.core.weather.WeatherLocationCopy
 enum class SettingsSection(val id: String, val title: String, val subtitle: String) {
     SERVERS("servers", "Servers", "Sign in once — both libraries merge into one Home."),
     HOME("home", "Home screen", "Choose which rows appear on Home, and in what order."),
+    /** Its rows aren't [Pref]s: they are kept encrypted and PIN-guarded (core KidsManager). */
+    KIDS("kids", "Kids", KidsCopy.SECTION),
     PLAYBACK("playback", "Playback", "Quality, direct play and what happens between episodes."),
     AUDIO("audio", "Audio", "Surround passthrough, languages and loudness."),
     SUBTITLES("subtitles", "Subtitles", "When subtitles appear and how they look."),
@@ -168,6 +171,8 @@ object SettingsCatalog {
             "Plex “Hide spoilers: thumbnails” · Jellyfin “Blur unplayed episode images”"),
         s(Prefs.HIDE_SUMMARIES, "Hide unwatched episode summaries", null, "Plex “Hide spoilers: summaries”"),
         h("extras", "Extras"),
+        s(Prefs.MISSING_EPISODES, "Show missing episodes", "On a show's page: episodes your server knows about but doesn't have, and upcoming ones. Jellyfin and Emby only.",
+            "Jellyfin “Display missing episodes within seasons”"),
         s(Prefs.THEME_MUSIC, "Theme music", "Play a title's theme on Home (focused card) and its Details page.",
             "Plex “Play theme music” · Jellyfin “Theme songs”"),
         s(Prefs.SHOW_CLOCK, "Clock", null, "LumenTV clock"),
@@ -235,7 +240,7 @@ object SettingsCatalog {
         SettingsSection.DISPLAY -> DISPLAY
         SettingsSection.SOUND -> SOUND
         SettingsSection.ADVANCED -> ADVANCED
-        SettingsSection.ABOUT -> emptyList()
+        SettingsSection.KIDS, SettingsSection.ABOUT -> emptyList()
     }
 
     /** Every pref shown in [section] (for "reset this section"). */

@@ -6,6 +6,7 @@ import com.ribin.lumenplay.core.prefs.SettingsStore
 import com.ribin.lumenplay.core.profiles.Profile
 import com.ribin.lumenplay.core.requests.RequestStore
 import com.ribin.lumenplay.core.store.HomeRowsStore
+import com.ribin.lumenplay.core.store.KidsStore
 import com.ribin.lumenplay.core.store.ProfileStore
 import com.ribin.lumenplay.core.store.RecentServersStore
 import com.ribin.lumenplay.core.store.ServerStore
@@ -24,13 +25,16 @@ object AndroidStores {
 
     fun profiles(context: Context) = ProfileStore(DataStoreKeyValueStore(context.applicationContext.profileDataStore), SecretBox)
 
+    /** The Kids profile's setup (the profiles' file). */
+    fun kids(context: Context) = KidsStore(DataStoreKeyValueStore(context.applicationContext.profileDataStore), SecretBox)
+
     fun homeRows(context: Context, profile: StateFlow<String> = MutableStateFlow(Profile.OWNER)) =
         HomeRowsStore(DataStoreKeyValueStore(context.applicationContext.homeRowsDataStore), profile)
 
     fun subtitleChoices(context: Context) = SubtitleChoiceStore(DataStoreKeyValueStore(context.applicationContext.subtitleDataStore))
 
-    fun requests(context: Context, profile: StateFlow<String> = MutableStateFlow(Profile.OWNER)) =
-        RequestStore(DataStoreKeyValueStore(context.applicationContext.requestsDataStore), SecretBox, profile)
+    fun requests(context: Context, profile: StateFlow<String> = MutableStateFlow(Profile.OWNER), owner: (String) -> String = { it }) =
+        RequestStore(DataStoreKeyValueStore(context.applicationContext.requestsDataStore), SecretBox, profile, owner)
 
     fun recentServers(context: Context) = RecentServersStore(DataStoreKeyValueStore(context.applicationContext.recentServersDataStore))
 }

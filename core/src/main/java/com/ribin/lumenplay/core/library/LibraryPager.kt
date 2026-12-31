@@ -92,8 +92,13 @@ class LibraryPager(
         cursors.forEach { it.failedThisRound = false }
         var added = 0
         while (added < count) {
-            val dry = cursors.filter { it.buffer.isEmpty() && !it.done && !it.failedThisRound }
-            if (dry.isNotEmpty()) coroutineScope { dry.map { c -> async { fill(c) } }.awaitAll() }
+            // again while a page came back with nothing left to show (Kids filter, dropped collections):
+            // that stream may still hold the next item in order; each fill moves on or ends it
+            while (true) {
+                val dry = cursors.filter { it.buffer.isEmpty() && !it.done && !it.failedThisRound }
+                if (dry.isEmpty()) break
+                coroutineScope { dry.map { c -> async { fill(c) } }.awaitAll() }
+            }
             // a stream that failed this round and isn't done could hold the next item in
             // order: stop here rather than emit out of order; the next call retries it
             if (cursors.any { it.failedThisRound && !it.done && it.buffer.isEmpty() }) break

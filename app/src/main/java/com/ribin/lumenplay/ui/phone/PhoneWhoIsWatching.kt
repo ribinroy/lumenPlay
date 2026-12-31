@@ -1,5 +1,8 @@
 package com.ribin.lumenplay.ui.phone
 
+import com.ribin.lumenplay.data.KidsTile
+import com.ribin.lumenplay.ui.kids.KidsPinTouch
+import com.ribin.lumenplay.core.kids.KidsCopy
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -75,6 +78,7 @@ private sealed interface PStep {
     data object Pick : PStep
     data class Working(val profile: Profile) : PStep
     data class Pin(val profile: Profile, val error: String? = null) : PStep
+    data class KidsPin(val profile: Profile) : PStep
     data class QuickConnect(val profile: Profile, val code: String? = null, val error: String? = null) : PStep
 }
 
@@ -103,17 +107,21 @@ fun PhoneWhoIsWatching(manager: ProfileManager, owner: StoredServers?) {
             SelectResult.NeedPin -> PStep.Pin(p)
             SelectResult.WrongPin -> PStep.Pin(p, "Wrong PIN — try again")
             SelectResult.NeedQuickConnect -> PStep.QuickConnect(p)
+            SelectResult.NeedKidsPin -> PStep.KidsPin(p)
             is SelectResult.Failed -> if (step is PStep.QuickConnect) PStep.QuickConnect(p, null, r.message) else PStep.Pick.also { lastError = r.message }
         }
     }
 
+    // the Kids PIN was given for this pick (a Plex PIN may still be asked after it)
+    var leaveKids by remember { mutableStateOf(false) }
+    LaunchedEffect(step) { if (step == PStep.Pick) leaveKids = false } // given up: asked again next time
     fun pick(p: Profile, pin: String? = null) {
         lastError = null
         step = PStep.Working(p)
-        scope.launch { handle(p, manager.select(p, pin)) }
+        scope.launch { handle(p, manager.select(p, pin, leaveKids)) }
     }
 
-    BackHandler(enabled = step !is PStep.Pin && step !is PStep.QuickConnect) { manager.closePicker() }
+    BackHandler(enabled = step !is PStep.Pin && step !is PStep.QuickConnect && step !is PStep.KidsPin) { manager.closePicker() }
 
     CompositionLocalProvider(LocalArtwork provides resolver) {
         val page = rememberBackdrop()
@@ -140,15 +148,18 @@ fun PhoneWhoIsWatching(manager: ProfileManager, owner: StoredServers?) {
                             verticalArrangement = Arrangement.spacedBy(28.dp),
                         ) {
                             profiles.forEachIndexed { i, p ->
-                                Tile(p, i, active = p.id == activeId, jellyfinServer = jellyfinServer, enabled = step == PStep.Pick) { pick(p) }
+                                Tile(p, i, active = p.id == activeId, jellyfinServer = jellyfinServer, kids = manager.kidsTile(p), enabled = step == PStep.Pick) { pick(p) }
                             }
                         }
                     }
                 }
                 TopBar(emptyList())
                 val s = step
-                PhoneSheet(s is PStep.Pin, "Enter PIN", onDismiss = { step = PStep.Pick }) {
-                    if (s is PStep.Pin) PinPad(s, jellyfinServer, onCancel = { step = PStep.Pick }) { pin -> pick(s.profile, pin) }
+                PhoneSheet(s is PStep.KidsPin, KidsCopy.NAME, onDismiss = { step = PStep.Pick }) {
+                    if (s is PStep.KidsPin) KidsPinTouch(manager.graph, choose = false, onCancel = { step = PStep.Pick }) { leaveKids = true; pick(s.profile) }
+                }
+                PhoneSheet(s is PStep.Pin, "Enter PIN", onDismiss = { step = PStep.Pick; leaveKids = false }) {
+                    if (s is PStep.Pin) PinPad(s, jellyfinServer, onCancel = { step = PStep.Pick; leaveKids = false }) { pin -> pick(s.profile, pin) }
                 }
                 PhoneSheet(s is PStep.QuickConnect, "Sign in on Jellyfin", onDismiss = { step = PStep.Pick }) {
                     if (s is PStep.QuickConnect) QuickConnect(
@@ -164,12 +175,12 @@ fun PhoneWhoIsWatching(manager: ProfileManager, owner: StoredServers?) {
     }
 }
 
-private val PinError = Color(0xFFFF9C8A)
+internal val PinError = Color(0xFFFF9C8A)
 private val AVATAR = 96.dp
 
 /** A TV profile tile for touch: avatar (press 0.94×), name, marks + lock, the active accent dot. */
 @Composable
-private fun Tile(profile: Profile, index: Int, active: Boolean, jellyfinServer: Server?, enabled: Boolean, onClick: () -> Unit) {
+private fun Tile(profile: Profile, index: Int, active: Boolean, jellyfinServer: Server?, kids: KidsTile, enabled: Boolean, onClick: () -> Unit) {
     val enter = remember { Animatable(0f) }
     LaunchedEffect(Unit) { delay(60L + 40L * index); enter.animateTo(1f, tween(Motion.T_ENTER, easing = Motion.EaseOut)) }
     val density = LocalDensity.current
@@ -190,11 +201,12 @@ private fun Tile(profile: Profile, index: Int, active: Boolean, jellyfinServer: 
         ) { ProfileAvatar(profile.avatarUser, profile.name, AVATAR, jellyfinServer) }
         Spacer(Modifier.height(14.dp))
         Txt(profile.name, LumenType.style(TvScale.sp(13.5f), FontWeight.Bold, if (active) Color.White else Color(0xD9EEF1F6), shadow = TextShadowSoft))
-        Row(Modifier.padding(top = 6.dp).height(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(Modifier.padding(top = 3.dp).height(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             profile.kinds.forEach { ServerMark(it, size = 11.dp) }
-            if (profile.needsPin) LockGlyph(Modifier.size(11.dp))
+            kids.age?.let { Txt(it, PT.Small.copy(color = LumenColors.Muted)) }
+            if (profile.needsPin || kids.locked) LockGlyph(Modifier.size(11.dp))
         }
-        Box(Modifier.padding(top = 8.dp).size(5.dp).graphicsLayer { alpha = if (active) 1f else 0f }.background(LumenColors.Accent, CircleShape))
+        Box(Modifier.padding(top = 5.dp).size(5.dp).graphicsLayer { alpha = if (active) 1f else 0f }.background(LumenColors.Accent, CircleShape))
     }
 }
 
@@ -237,7 +249,7 @@ private fun PinPad(step: PStep.Pin, jellyfinServer: Server?, onCancel: () -> Uni
 
 /** A keypad key: the TV's glass key at touch size. */
 @Composable
-private fun PadKey(label: String, onClick: () -> Unit) {
+internal fun PadKey(label: String, onClick: () -> Unit) {
     val shape = RoundedCornerShape(TvScale.dp(10f))
     Box(
         Modifier.press(0.92f, onClick = onClick).size(84.dp, 52.dp)

@@ -178,6 +178,12 @@ object CastHub {
         }
     }
 
+    /** Kids: what a parent left playing on the receiver isn't shown (it plays on). */
+    private fun shown(): Boolean = graph?.kids?.gateNow()?.let { g -> current?.item?.let(g::allows) == true } != false
+
+    /** Kids just started watching ([com.ribin.lumenplay.data.ProfileManager]). */
+    fun kidsStarted() { scope.launch { if (!shown()) _state.update { it.copy(now = null) } } }
+
     /** True when [cast] would go to a receiver now (Play / Resume cast instead of opening the player). */
     val castsNow: Boolean get() = _state.value.connected
 
@@ -324,6 +330,7 @@ object CastHub {
         _state.update { s ->
             val md = info?.metadata
             s.copy(now = when {
+                !shown() -> null
                 ours && st != RemoteState.IDLE -> CastNowPlaying(
                     title = md?.getString(MediaMetadata.KEY_TITLE) ?: current?.media?.title ?: "",
                     subtitle = md?.getString(MediaMetadata.KEY_SUBTITLE),

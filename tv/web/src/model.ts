@@ -24,6 +24,8 @@ export interface MediaItem {
   seasonId?: string;
   season?: number;
   episode?: number;
+  /** A file holding several episodes: the last one's number (Jellyfin / Emby `IndexNumberEnd`). */
+  episodeEnd?: number;
   year?: number;
   overview?: string;
   rating?: string;

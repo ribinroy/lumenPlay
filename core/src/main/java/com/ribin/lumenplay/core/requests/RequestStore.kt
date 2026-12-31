@@ -26,6 +26,8 @@ class RequestStore(
     private val store: KeyValueStore,
     private val secrets: Secrets,
     private val profile: StateFlow<String> = MutableStateFlow(Profile.OWNER),
+    /** Whose connection a profile uses: Kids keeps the one of the profile it was set up from (for Settings; RequestsHub sends nothing in Kids). */
+    private val owner: (String) -> String = { it },
 ) {
     val connection: Flow<RequestConnection?> = combine(store.data, profile) { p, id ->
         p[key(id)]?.takeIf(secrets::isEncrypted)?.let { decode(secrets.decrypt(it)) }
@@ -41,7 +43,13 @@ class RequestStore(
         store.edit { it.remove(k) }
     }
 
-    private fun key(id: String) = stringKey(ProfileScope.key("request_server", id))
+    /** Every sign-in of [profiles], not only the active one's ("Forgot PIN?"). */
+    suspend fun clearAll(profiles: Collection<String>) {
+        val keys = (profiles + profile.value).map(::key)
+        store.edit { e -> keys.forEach { e.remove(it) } }
+    }
+
+    private fun key(id: String) = stringKey(ProfileScope.key("request_server", owner(id)))
 
     internal companion object {
         fun encode(c: RequestConnection): String = buildJsonObject {

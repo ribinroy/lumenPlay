@@ -148,6 +148,8 @@ export class LibraryPager {
       // a stream that failed this round could hold the next item in order: stop rather than emit out of order
       if (this.cursors.some((c) => c.failedThisRound && !c.done && !c.buffer.length)) break;
       const live = this.cursors.filter((c) => c.buffer.length > 0);
+      // a page whose titles were all left out (Kids): on to the next one, it is not the end
+      if (this.cursors.some((c) => !c.done && !c.buffer.length)) continue;
       if (!live.length) break;
       let best = live[0];
       for (const c of live) {

@@ -1,0 +1,47 @@
+/* Kids: the PIN pad, "Who's watching?" (Android ui/kids, ui/profiles; dp x2) and Settings' note */
+.kpin-panel { position: absolute; left: 50%; top: 50%; width: 600px; margin-left: -300px; padding: 40px 44px; border-radius: 36px; background: rgba(16, 21, 32, .9); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .16); display: flex; flex-direction: column; align-items: center; transform: translateY(-50%); }
+.kpin-panel.wide { width: 760px; margin-left: -380px; }
+.kpin-title { font-size: 30px; font-weight: 700; line-height: 38px; text-align: center; }
+.kpin-sub { margin-top: 8px; font-size: 22px; font-weight: 500; line-height: 30px; min-height: 30px; color: var(--muted); text-align: center; }
+.kpin-sub.bad { color: #ff9c8a; }
+.kpin-text { margin-top: 16px; font-size: 23px; font-weight: 500; line-height: 32px; color: var(--muted); text-align: center; }
+.kpin-dots { display: flex; margin-top: 28px; }
+.kpin-dots i { width: 22px; height: 22px; border-radius: 50%; box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .4); }
+.kpin-dots i + i { margin-left: 24px; }
+.kpin-dots i.on { background: #fff; box-shadow: none; }
+.kpin-dots.shake { animation: kpin-shake .27s linear; }
+@keyframes kpin-shake { 0%, 100% { transform: translateX(0); } 17% { transform: translateX(20px); } 34% { transform: translateX(-16px); } 51% { transform: translateX(12px); } 68% { transform: translateX(-8px); } 85% { transform: translateX(4px); } }
+.kpin-pad { margin-top: 32px; }
+.kpin-pad.shut { opacity: .45; }
+.kpin-row { display: flex; justify-content: center; }
+.kpin-row + .kpin-row { margin-top: 16px; }
+.kpin-key { width: 128px; height: 72px; border-radius: 20px; display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 700; color: #e6eaf2; background: rgba(255, 255, 255, .08); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .1); transition: background-color .11s linear, color .11s linear, transform .16s ease-out; cursor: pointer; user-select: none; -webkit-user-select: none; }
+.kpin-key + .kpin-key { margin-left: 16px; }
+.kpin-key.small, .kpin-key.act { font-size: 23px; }
+.kpin-key.act { width: auto; padding: 0 36px; }
+.kpin-text + .kpin-row, .kpin-title + .kpin-row { margin-top: 36px; }
+.kpin-key.forgot { width: 416px; margin-top: 24px; }
+.kpin-key.focused { background: #fff; color: var(--on-light); box-shadow: none; transform: scale(1.06); }
+
+.who-title { position: absolute; left: 0; right: 0; top: 256px; font-size: 60px; line-height: 72px; font-weight: 800; letter-spacing: -.8px; text-align: center; }
+.who-sub { position: absolute; left: 0; right: 0; top: 346px; font-size: 25px; font-weight: 500; color: var(--muted); text-align: center; }
+.who-row { position: absolute; left: 0; right: 0; top: 466px; display: flex; justify-content: center; }
+.who-tile { width: 224px; display: flex; flex-direction: column; align-items: center; cursor: pointer; }
+.who-tile + .who-tile { margin-left: 56px; }
+.who-face { position: relative; width: 168px; height: 168px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 67px; font-weight: 800; color: #e8eef8; background: linear-gradient(135deg, #3b4f7a, #1c2540); transition: transform .22s ease-out, box-shadow .15s linear; }
+.who-face.kids { background: linear-gradient(135deg, #3f6e52, #1b3a28); }
+.who-face img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.who-kids { width: 84px; height: 84px; }
+.who-tile.focused .who-face { transform: scale(1.1); box-shadow: 0 0 0 3px #fff; }
+.who-name { margin-top: 28px; font-size: 27px; font-weight: 700; color: rgba(238, 241, 246, .7); }
+.who-tile.focused .who-name { color: #fff; }
+.who-marks { display: flex; align-items: center; height: 24px; margin-top: 8px; font-size: 19px; font-weight: 600; color: var(--muted); }
+.who-marks > * + * { margin-left: 8px; }
+.who-mark { width: 18px; height: 18px; }
+.who-lock { width: 20px; height: 20px; color: rgba(174, 182, 196, .8); }
+.who-dot { width: 8px; height: 8px; margin-top: 12px; border-radius: 50%; background: var(--accent); opacity: 0; }
+.who-tile.active .who-dot { opacity: 1; }
+
+.kids-honest { margin: 18px 4px 0; font-size: 22px; line-height: 31px; font-weight: 500; color: var(--muted2); }
+.nav-kids { display: none; margin-left: 10px; }
+.nav-pill.kids-on .nav-kids { display: inline; }

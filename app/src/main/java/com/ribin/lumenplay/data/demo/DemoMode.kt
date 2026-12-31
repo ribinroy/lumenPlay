@@ -1,5 +1,12 @@
 package com.ribin.lumenplay.data.demo
 
+import kotlinx.coroutines.runBlocking
+import com.ribin.lumenplay.core.store.KidsStore
+import com.ribin.lumenplay.core.store.KidsConfig
+import com.ribin.lumenplay.core.security.Secrets
+import com.ribin.lumenplay.core.kv.InMemoryKeyValueStore
+import com.ribin.lumenplay.core.kids.KidsPin
+import com.ribin.lumenplay.core.kids.KidsFilter
 import android.content.Intent
 import android.os.SystemClock
 import android.util.Log
@@ -29,6 +36,7 @@ import com.ribin.lumenplay.data.AppGraph
  * `demo_screensaver_s` starts the screensaver after that many idle seconds; `demo_rows` = Home's
  * rows, comma-separated keys (the built-in rows not listed are off; the web demo's `?rows=`);
  * `demo_requests` false = no request server connected (on by default: [DemoRequests]);
+ * `demo_kids` (an age) starts in the Kids profile, PIN 1234 (`demo_kids_picker`: on "Who's watching?" instead);
  * `demo_signed_out` (plex / jellyfin) shows that server signed out (Home's banner, the header mark, Settings).
  */
 object DemoMode {
@@ -61,6 +69,19 @@ object DemoMode {
             "plex" -> graph.serverHealth.auth.force(setOf(DemoCatalog.plexServer.key))
             "jellyfin" -> graph.serverHealth.auth.force(setOf(DemoCatalog.jellyfinServer.key))
         }
+        // `--ei demo_kids 12`: Kids set up (PIN 1234) and watching; with `--ez demo_kids_picker true`
+        // set up only, "Who's watching?" open. Without it Kids is off and can be set up (in memory).
+        val kidsAge = intent.getIntExtra("demo_kids", -1)
+        val picker = intent.getBooleanExtra("demo_kids_picker", false)
+        val kidsStore = KidsStore(InMemoryKeyValueStore(), DemoSecrets)
+        runBlocking {
+            if (kidsAge >= 0) {
+                kidsStore.save(KidsConfig(KidsFilter(kidsAge), KidsPin.hash("1234", iterations = 1_000)))
+                kidsStore.setActive(!picker)
+            }
+            graph.kids.use(kidsStore)
+        }
+        if (picker && kidsAge >= 0) graph.profiles.openAtLaunch = true
         graph.snapshot.value = null
         if (BuildConfig.DEV_LOGS) Log.i("LumenDemo", "demo mode on")
     }
@@ -77,4 +98,11 @@ object DemoMode {
 
     /** Settings → Servers status for the fake servers: connected, with their library counts. */
     fun libraryCount(kind: ServerKind): Int = DemoCatalog.libraries.getValue(kind).size
+}
+
+/** Demo mode keeps nothing on disk: nothing to encrypt. */
+private object DemoSecrets : Secrets {
+    override fun isEncrypted(value: String) = true
+    override fun encrypt(plain: String) = plain
+    override fun decrypt(stored: String) = stored
 }

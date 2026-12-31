@@ -46,7 +46,7 @@ VITE_TARGET=browser npm run build   # the browser version (GitHub Pages), see be
 Preview options (demo only): `?demo&screen=welcome` (first run), `?demo&keys=down,right,ok`
 (replays remote keys), `?still` (no transitions, for screenshots), `?nointro` (no launch intro;
 `?introt=0.8` freezes it at 0.8 s), `?demo&screen=player&title=paper-lanterns`
-(the player on a demo title: chapters, previews and a fictional server subtitle search). A show
+(the player on a demo title: chapters, previews and a fictional server subtitle search in every language but Thai, which finds nothing). A show
 plays an episode with recap / intro / credits markers and a next episode:
 `title=northern-static` (its episode in progress, on Up Next), `title=northern-static:s1e2` (that one),
 `title=northern-static:s1e2@3022` (from 50:22, the credits: Up Next),
@@ -55,6 +55,10 @@ set, the built-in rows not listed off; nothing is stored).
 Theme music (Settings → Display, on by default; demo titles have none, as on Android):
 `?demo&theme=<audio url>` turns it on and gives every demo title that theme (Home's focused card
 after 1 s, Details after 0.9 s; it waits for a first key / click, as browsers require).
+
+Kids (PIN 1234): `?demo&kids=12` (watching, up to 12), `?demo&kids=12&kidsoff` (set up, not
+watching), `&unrated` (titles without a rating too), `&screen=who` ("Who's watching?"),
+`&screen=settings&section=kids`.
 
 No build embeds an API key: subtitle search goes through the user's own server
 (`src/serverSubtitles.ts`).
@@ -102,7 +106,10 @@ generated artwork, so web and Android screenshots compare one to one.
   and **genre rows** (every movie + show library). Rows load lazily: the first rows paint while later
   ones load, and rows far below the focused one get their artwork when focus nears.
 - Details: backdrop, set title, meta + chips, Resume / Play from start, "⋯ More" (Identify…,
-  Refresh metadata, Unmatch — see below), version picker (every copy Home knows), episodes row, cast & crew, then **More like this**
+  Refresh metadata, Unmatch — see below), version picker (every copy Home knows), episodes row (with the
+  **missing and upcoming episodes** Jellyfin / Emby know about, greyed out: "Not on your server" / "Airs 14 Jan"; OK
+  shows their overview, nothing plays or counts them; Settings → Display → Show missing episodes;
+  `src/missingEpisodes.ts`), cast & crew, then **More like this**
   (movies / shows: Plex `/library/metadata/{id}/similar` + Jellyfin / Emby `/Items/{id}/Similar`
   from every server that has the title, merged across servers, loaded after the page, hidden when
   empty; `src/similar.ts`). OK on a card opens it (Back returns to that card); the
@@ -117,7 +124,7 @@ generated artwork, so web and Android screenshots compare one to one.
 - Player: the TV's own pipeline — `<video>` on LG, AVPlay on Samsung (the Tizen package loads
   `$WEBAPIS/webapis/webapis.js`; the page turns transparent over AVPlay's video plane) — HEVC /
   HDR / Dolby audio decoded by the TV. Direct play first; if the TV can't open the file, the
-  server's HLS transcode. Android's control panel: scrubber, times, audio / subtitle / sleep chips,
+  server's HLS transcode. Android's control panel: scrubber, times, audio / subtitle / sleep / speed chips,
   −10 · play / pause · +30, "Playing from …"; Audio | Subtitles picker and the sleep timer. `<video>`
   never exposes the subtitles inside an MKV / MP4, so on LG and in browsers the picker lists the
   server's subtitle streams (src/serverSubtitles.ts): text ones are fetched (Jellyfin / Emby:
@@ -125,16 +132,30 @@ generated artwork, so web and Android screenshots compare one to one.
   `/library/streams/{id}`) and drawn by the app; picture formats (PGS / VobSub) and Plex's text
   streams inside the file are burned in by a server conversion (picked mid-film: it reopens there).
   Samsung AVPlay keeps the file's own tracks.
+- Playback speed (`src/playbackSpeed.ts`, `src/screens/playerSpeed.ts`): 0.75× – 2×, pitch kept, for
+  this title and the show's next episodes, in the browser build (`playbackRate` + `preservesPitch`).
+  The Speed chip isn't shown in the LG and Samsung packages: LG's app specification says speeds
+  other than 1.0 are not supported, and AVPlay's `setSpeed` takes only whole trick-play factors
+  (2, 4, 8, 16). A TV's own browser gets the chip; if its pipeline plays on at 1× the player
+  notices after a few seconds and takes the chip away. Trailers and Google Cast play at 1×.
 - Player extras (as on Android): the scrubber split into chapters (Plex chapters, Jellyfin / Emby
   `Chapters` — Emby's non-"Chapter" markers skipped); a trick-play preview above the knob while
   seeking (or under the Magic Remote pointer) with the time and "Chapter 2 · Name" — Jellyfin
   tile sheets (CSS-cropped), Plex / Emby BIF (index + ranged windows of frames; a server or
   browser without Range: the whole file once, ≤ 8 MB), else chapter images. Subtitles → **Search
   online…** asks the server that owns the playing version (Plex's on-demand subtitles; Jellyfin /
-  Emby RemoteSearch, which needs their OpenSubtitles plugin): results in your subtitle languages;
+  Emby RemoteSearch, which needs their OpenSubtitles plugin): results in your subtitle languages,
+  or in another one picked from the language button in the sheet's header (src/searchLanguages.ts:
+  likely languages first; this title only, Settings stay as they are);
   the server downloads the pick and keeps it next to the video, and the new external stream is
   selected ("Subtitles saved on <server>"), drawn by the app (or burned in, like any server
   subtitle). Subtitle files earlier versions downloaded to the TV are still offered.
+- Subtitle timing (as on Android): Subtitles → **Timing** shifts the subtitle shown by up to 30 s either
+  way in 0.1 s steps (held: faster), in media time; each track keeps its own offset with the title's
+  subtitle choice (`src/subtitleTiming.ts`, `src/screens/playerTiming.ts`). Cues the app draws and
+  `<video>` text tracks are looked up at the shifted time; AVPlay's own tracks use
+  `setSubtitlePosition` (not yet tried on a Samsung TV). A burned-in subtitle can't be shifted: the row
+  says so.
 - Skip intro / credits / recap and Up Next (as on Android): markers from Plex
   (`includeMarkers=1`), Jellyfin `/MediaSegments/{id}` (10.10+) and Emby's chapter `MarkerType`s.
   The "Skip intro" pill shows for the first 15 s of its marker (the whole marker with the OSD,
@@ -158,6 +179,13 @@ generated artwork, so web and Android screenshots compare one to one.
   tracks), Display (ambient, backdrops, card size, clock + format, screensaver), Advanced (resets,
   diagnostics), About (Check for updates reads the latest GitHub release for a newer `.ipk` /
   `.wgt` — TV apps can't install themselves; credit with a QR code).
+- Kids profile (Settings → Kids; the face in the nav opens "Who's watching?"): every server API is
+  wrapped in one place (`App.apiOf` → `src/kidsGate.ts`), an API method without a rule answers with
+  a failure, and Details, collections, the player and casting check once more. The PIN is kept as a
+  salted PBKDF2 hash; over plain http (no Web Crypto) it is computed in JS with fewer rounds.
+  Requests are off in Kids at one place too (`RequestsHub`; Android `data/RequestsHub.kt`): it answers
+  as if no server were connected and refuses every call; only Settings reads the saved connection.
+  Clearing the browser's or TV app's storage removes Kids (and the sign-ins).
 - Screensaver after the chosen idle time on Home: backdrops from the shown servers' Home rows,
   cross-fading every 12 s (no Ken Burns drift on TVs), title + year · genre, clock, weather from
   the network's location (ipapi.co + Open-Meteo, keyless, as on Android). Any key (swallowed),
@@ -208,8 +236,8 @@ release notes: RELEASING.md → "Browser version"). Open it, connect your own se
   Keyboard (arrows, Enter, Esc / Backspace) and mouse both drive it. In the player, YouTube-style
   keys too (`platform.ts` `playerKeyAction`): Space / K play / pause, ← / → or J / L seek (hold
   to glide; ← / → seek even with the controls up until ↑ / ↓ move into them), M mute, F full
-  screen, Shift+N next episode. Ignored with Ctrl / Cmd / Alt (the browser's own shortcuts).
-  Android takes Space / K, J / L and Shift+N from a hardware keyboard as well. Files the browser can't
+  screen, Shift+N next episode, < / > (Shift+, / Shift+.) slower / faster. Ignored with Ctrl / Cmd / Alt (the browser's own shortcuts).
+  Android takes Space / K, J / L, Shift+N and < / > from a hardware keyboard as well. Files the browser can't
   open fall back to the server's HLS transcode; browsers without built-in HLS (Firefox, older
   Chrome) play it through **hls.js**, loaded only then. Safari and newer Chrome play HLS
   natively; codecs follow the browser (Jellyfin is asked for HEVC / Dolby audio only where MSE

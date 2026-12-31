@@ -10,6 +10,7 @@
  * <input>) right under the top nav, recent searches as chips under it while it's empty, and the
  * results across the whole width below. The webOS / Tizen packages keep the keyboard layout.
  */
+import { kidsActive } from "../kidsState";
 import { stageW } from "../ui/stage";
 import { requestsHub } from "../requests/hub";
 import { NOT_IN_YOUR_LIBRARY, notOwned } from "../requests/rules";
@@ -90,11 +91,13 @@ function cachePut(q: string, g: SearchGroups): void {
 
 /** Demo mode keeps its recent searches for the tab's session only (never the real list). */
 function recentStorage(app: App): Storage { return app.demo ? sessionStorage : localStorage; }
+/** What the grown-ups searched for is not offered in Kids (nor the other way round). */
+const recentKey = (): string => RECENT_KEY + (kidsActive() ? ".kids" : "");
 function readRecent(app: App): string[] {
-  try { const v = JSON.parse(recentStorage(app).getItem(RECENT_KEY) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string").slice(0, 8) : []; } catch { return []; }
+  try { const v = JSON.parse(recentStorage(app).getItem(recentKey()) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string").slice(0, 8) : []; } catch { return []; }
 }
 function writeRecent(app: App, list: string[]): void {
-  try { recentStorage(app).setItem(RECENT_KEY, JSON.stringify(list)); } catch { /* storage off */ }
+  try { recentStorage(app).setItem(recentKey(), JSON.stringify(list)); } catch { /* storage off */ }
 }
 
 /** The signed-in servers (or the demo ones) as search sources. */
@@ -419,7 +422,7 @@ export function searchScreen(app: App): Screen {
   }
   /** Its row: nothing until the library results are in (they say what is owned already). */
   function notOwnedNow(): MediaItem[] {
-    if (searching || wanted.query !== groups.query) return NONE_WANTED;
+    if (!requests.connected || searching || wanted.query !== groups.query) return NONE_WANTED;
     const owned = groups.movies.concat(groups.shows);
     if (shownWanted.from !== wanted.items || shownWanted.owned !== groups) shownWanted = { from: wanted.items, owned: groups, items: notOwned(wanted.items, owned) };
     return shownWanted.items;

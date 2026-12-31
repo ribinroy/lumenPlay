@@ -30,10 +30,10 @@ class RequestsConnect(
 
     /** The row in Settings was picked. */
     fun open() {
-        val c = hub.connection.value
+        val c = hub.stored.value
         if (c == null) { openSheet(address()); return }
         val options = listOfNotNull(
-            SheetOption(MINE, "My requests", "What you asked for, and where it stands."),
+            SheetOption(MINE, "My requests", "What you asked for, and where it stands.").takeIf { hub.connected }, // (not in Kids)
             SheetOption(AGAIN, "Sign in again", c.info.url).takeIf { hub.signedOut.value },
             SheetOption(OTHER, "Connect another server"),
             SheetOption(FORGET, "Disconnect", "Your requests stay on the server."),

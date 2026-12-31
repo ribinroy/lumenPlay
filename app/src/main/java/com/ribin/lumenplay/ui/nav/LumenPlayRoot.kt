@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.nav
 
+import com.ribin.lumenplay.ui.kids.KidsSettingsGate
 import com.ribin.lumenplay.ui.components.SilentNavSound
 import com.ribin.lumenplay.ui.components.rememberFavoritesUi
 import com.ribin.lumenplay.ui.components.LocalFavorites
@@ -59,6 +60,7 @@ import com.ribin.lumenplay.ui.profiles.WhoIsWatching
 import com.ribin.lumenplay.ui.search.SearchScreen
 import com.ribin.lumenplay.ui.search.SearchViewModel
 import com.ribin.lumenplay.ui.requests.RequestTitleScreen
+import com.ribin.lumenplay.ui.requests.RequestsGate
 import com.ribin.lumenplay.ui.requests.RequestsScreen
 import com.ribin.lumenplay.ui.search.VoiceSearch
 import com.ribin.lumenplay.ui.screensaver.ScreensaverHost
@@ -176,7 +178,9 @@ private fun AppNav(
     // ambient screensaver: only on the browsing screens, never with video up
     val screensaverOk = !videoActive && (route == Routes.HOME || route == Routes.MOVIES || route == Routes.SHOWS || route == Routes.FAVORITES)
     // the Favorites nav item shows while some server takes part in favorites
-    val favorites = (LocalContext.current.applicationContext as LumenPlayApp).graph.favorites
+    val graph = (LocalContext.current.applicationContext as LumenPlayApp).graph
+    val favorites = graph.favorites
+    LockKidsSettings(graph, inSettings = route == null || route == Routes.SETTINGS)
     val favoritesActive by favorites.active.collectAsState()
     val favoritesUi = rememberFavoritesUi(favorites)
     var covered by remember { mutableStateOf(false) }
@@ -278,19 +282,19 @@ private fun AppNav(
                 enterTransition = { fadeIn(tween(1)) },
                 exitTransition = { fadeOut(tween(Motion.T_DIM, easing = Motion.EaseIn)) },
                 popExitTransition = { fadeOut(tween(184)) },
-            ) { RequestTitleScreen(viewModel(), onOpenOwned = { TitleIndex.put(it); nav.openDetailsPage(it) }, onOpenRequests = actions.openRequests) }
+            ) { RequestsGate(graph) { RequestTitleScreen(viewModel(), onOpenOwned = { TitleIndex.put(it); nav.openDetailsPage(it) }, onOpenRequests = actions.openRequests) } }
             composable(
                 Routes.REQUESTS,
                 enterTransition = { fadeIn(tween(Motion.T_DIM)) },
                 exitTransition = { fadeOut(tween(150)) },
                 popEnterTransition = { fadeIn(tween(184)) },
-            ) { RequestsScreen(viewModel(), onOpen = openDetails) }
+            ) { RequestsGate(graph) { RequestsScreen(viewModel(), onOpen = openDetails) } }
             composable(
                 Routes.SETTINGS,
                 // Settings enters from the right: cross-fade 200 ms + 24 dp slide
                 enterTransition = { fadeIn(tween(Motion.T_UI)) + slideInHorizontally(tween(Motion.T_UI)) { slidePx } },
                 popExitTransition = { fadeOut(tween(160)) + slideOutHorizontally(tween(160)) { slidePx } },
-            ) { SettingsScreen(onExit = { nav.popBackStack() }, onOpenRequests = actions.openRequests) }
+            ) { KidsSettingsGate(graph, onExit = { nav.popBackStack() }) { SettingsScreen(onExit = { nav.popBackStack() }, onOpenRequests = actions.openRequests) } }
             composable(
                 Routes.PLAYER,
                 arguments = NavArgs.player,

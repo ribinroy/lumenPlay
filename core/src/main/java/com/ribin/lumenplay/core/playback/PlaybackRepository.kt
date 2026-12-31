@@ -2,11 +2,14 @@ package com.ribin.lumenplay.core.playback
 
 import com.ribin.lumenplay.core.library.label
 import com.ribin.lumenplay.core.ClientIdentity
+import com.ribin.lumenplay.core.kids.KidsBlockedException
+import com.ribin.lumenplay.core.kids.TitleGuard
 import com.ribin.lumenplay.core.model.JellyfinSession
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.PlexSession
 import com.ribin.lumenplay.core.model.ServerKind
 import com.ribin.lumenplay.core.model.ServerSession
+import com.ribin.lumenplay.core.net.mapSuspendCatching
 import com.ribin.lumenplay.core.net.Http
 import com.ribin.lumenplay.core.net.isLanHost
 import com.ribin.lumenplay.core.net.trimUrl
@@ -67,6 +70,8 @@ class PlaybackRepository(
     private val identity: ClientIdentity,
     plexClient: PlexClient,
     http: OkHttpClient = Http.client,
+    /** The Kids profile's last word on what may play (null = no restriction right now). */
+    private val guard: suspend () -> TitleGuard? = { null },
 ) {
     private val plex = PlexPlaybackApi(identity, plexClient, http)
     private val jellyfin = JellyfinPlaybackApi(identity, http)
@@ -75,18 +80,25 @@ class PlaybackRepository(
     suspend fun load(session: ServerSession, id: String): Result<PlaybackItem> = when (session) {
         is PlexSession -> plex.load(session, id)
         is JellyfinSession -> jellyfin.load(session, id)
+    }.mapSuspendCatching { loaded ->
+        val g = guard()
+        if (g != null && g.allowed(session, listOf(loaded.item)).isEmpty()) throw KidsBlockedException()
+        loaded
     }
 
     suspend fun nextEpisode(session: ServerSession, item: MediaItem): Result<MediaItem?> = when (session) {
         is PlexSession -> plex.nextEpisode(session, item)
         is JellyfinSession -> jellyfin.nextEpisode(session, item)
+    }.mapSuspendCatching { next ->
+        val g = guard()
+        if (g == null || next == null) next else g.allowed(session, listOf(next)).firstOrNull()
     }
 
     /** The episodes for [item]'s episode shelf (unordered: [EpisodeShelf.order] picks and orders). */
     suspend fun episodes(session: ServerSession, item: MediaItem): Result<List<MediaItem>> = when (session) {
         is PlexSession -> plex.episodes(session, item)
         is JellyfinSession -> jellyfin.episodes(session, item)
-    }
+    }.mapSuspendCatching { eps -> guard()?.allowed(session, eps) ?: eps }
 
     /**
      * Before a Plex stream/transcode: ask the transcoder (GET …/decision) so a server that can't

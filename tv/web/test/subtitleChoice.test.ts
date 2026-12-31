@@ -58,7 +58,7 @@ const item = {
   media: { audioLanguage: "eng", subtitles: [{ id: "2", codec: "srt", language: "eng" }, { id: "3", codec: "srt", language: "ger" }] },
 } as unknown as MediaItem;
 
-interface FakeTrack { kind: string; label: string; language: string; mode: string; oncuechange?: unknown }
+interface FakeTrack { kind: string; label: string; language: string; mode: string; oncuechange?: unknown; cues?: unknown[]; activeCues?: unknown[] }
 
 beforeEach(() => {
   vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
@@ -95,7 +95,7 @@ async function open(): Promise<{ app: App; root: HTMLElement; tracks: FakeTrack[
   return { app, root, tracks, reports };
 }
 
-/** OSD → Subtitles chip → the sheet; returns its rows ("Off", tracks…, "Search online…"). */
+/** OSD → Subtitles chip → the sheet; returns its rows ("Off", tracks…, "Timing" with one on, "Search online…"). */
 function sheet(app: App, root: HTMLElement): HTMLElement[] {
   app.dispatch("ok", false);
   for (let i = 0; i < 3; i++) app.dispatch("right", false); // Play → ⏩ → Audio → Subtitles
@@ -114,7 +114,7 @@ describe("player: the subtitle picked for a title comes back", () => {
   it("a pick is remembered, shown again on the next open, and reported with its server index", async () => {
     let p = await open();
     const rows = sheet(p.app, p.root);
-    expect(rows.map((r) => r.querySelector(".sr-label")!.textContent)).toEqual(["Off", "English", "Deutsch", "Search online…"]);
+    expect(rows.map((r) => r.querySelector(".sr-label")!.textContent)).toEqual(["Off", "English", "Deutsch", "Timing", "Search online…"]);
     // the sheet opens on the track shown (English, picked by Settings): one down is Deutsch
     p.app.dispatch("down", false);
     p.app.dispatch("ok", false); // Deutsch
@@ -129,6 +129,62 @@ describe("player: the subtitle picked for a title comes back", () => {
     expect(p.tracks.map((t) => t.mode)).toEqual(["disabled", "hidden"]);
     expect(p.reports[0].SubtitleStreamIndex).toBe(3); // the start report says so too
     p.app.pop();
+  });
+
+  it("Timing: shifts the subtitle on screen at once, per track, and comes back with the title", async () => {
+    let p = await open();
+    const video = p.root.querySelector("video") as HTMLVideoElement;
+    video.currentTime = 10;
+    p.tracks[0].cues = [{ startTime: 5, endTime: 9.95, text: "before" }, { startTime: 10.05, endTime: 12, text: "next" }];
+    p.tracks[0].activeCues = [];
+    const cue = () => (p.root.querySelector(".sub-cues")!.textContent ?? "").trim();
+    const rows = sheet(p.app, p.root);
+    expect(rows[3].textContent).toContain("In sync");
+    p.app.dispatch("down", false); p.app.dispatch("down", false); // English → Deutsch → Timing
+    p.app.dispatch("ok", false);
+    const panel = () => p.root.querySelector(".pp-layer.in .timing-panel, .timing-panel") as HTMLElement | null;
+    expect(panel()).not.toBeNull();
+    expect(p.root.querySelector(".player")!.classList.contains("timing-on")).toBe(true);
+    p.app.dispatch("right", false);
+    expect(panel()!.textContent).toContain("+0.1 s");
+    expect(cue()).toBe("before"); // later: the one just over is due again
+    p.app.dispatch("left", false); p.app.dispatch("left", false);
+    expect(panel()!.textContent).toContain("−0.1 s");
+    expect(cue()).toBe("next"); // earlier: the next one already
+    p.app.dispatch("back", false); // to the sheet, on the Timing row
+    await wait(200); // (the panels before it have faded out)
+    expect(p.root.querySelector(".player")!.classList.contains("timing-on")).toBe(false);
+    expect(p.root.querySelector(".track-panel .sheet-row.focused")!.textContent).toContain("−0.1 s");
+    p.app.dispatch("up", false);
+    p.app.dispatch("ok", false); // Deutsch: its own offset, none
+    await wait(200);
+    p.app.dispatch("ok", false); // (the controls are still up, on the Subtitles chip)
+    expect(p.root.querySelectorAll(".tp-col:last-child .sheet-row")[3].textContent).toContain("In sync");
+    p.app.dispatch("up", false);
+    p.app.dispatch("ok", false); // English again
+    expect(savedChoice(item.key, "src-1")?.choice).toMatchObject({ id: "0", offsets: [{ id: "0", language: "eng", ms: -100 }] });
+    p.app.pop();
+    p = await open();
+    expect(sheet(p.app, p.root)[3].textContent).toContain("−0.1 s");
+    p.app.pop();
+  });
+
+  it("Timing: a change is saved when the player closes, Reset forgets it, OK leaves", async () => {
+    let p = await open();
+    sheet(p.app, p.root);
+    p.app.dispatch("down", false); p.app.dispatch("down", false); p.app.dispatch("ok", false);
+    p.app.dispatch("right", false);
+    p.app.dispatch("ok", false); // done
+    expect(p.root.querySelector(".player")!.classList.contains("timing-on")).toBe(false);
+    p.app.pop(); // at once: before the delayed save
+    expect(savedChoice(item.key, "src-1")?.choice.offsets?.[0].ms).toBe(100);
+    p = await open();
+    sheet(p.app, p.root);
+    p.app.dispatch("down", false); p.app.dispatch("down", false); p.app.dispatch("ok", false);
+    p.app.dispatch("down", false); p.app.dispatch("ok", false); // Reset
+    expect(p.root.querySelector(".timing-panel")!.textContent).toContain("In sync");
+    p.app.pop();
+    expect(savedChoice(item.key, "src-1")?.choice.offsets).toBeUndefined();
   });
 
   it("\"Off\" is a choice too: it beats Settings that would show one", async () => {

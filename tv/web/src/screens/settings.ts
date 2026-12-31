@@ -11,6 +11,9 @@
  * Subtitles, Display, Sound (the navigation chime, navSound.ts), Advanced and About — each with
  * the preferences the web app can honour (prefs.ts; the rows it omits: settingsParity.test.ts).
  */
+import { ageLabel, DEFAULT_KIDS_AGE, KIDS_AGES, KIDS_COPY, type KidsFilter } from "../kids";
+import { changeKidsPin, kidsActive, kidsConfig, kidsSettingsOpen, openKidsSettings, setKidsFilter, setUpKids } from "../kidsState";
+import { kidsGateFor, kidsPinScreen, switchKids, turnOffKids } from "./kids";
 import { VERSION, type App, type Screen } from "../app";
 import { addRow, genreKey, moveRow, REQUEST_ROWS, resolveRows, rowInfo, toggleRow, type RowContext, type RowSetting } from "../homeRows";
 import { fetchGenres, fetchLibraries, homeRows, knownLibraries, sourcesFor, type HomeSource } from "../homeLoad";
@@ -59,10 +62,11 @@ import { isMobile } from "../mobile/kit";
 import { allowedKind, siteConfig } from "../siteConfig";
 import { settingsBack, settingsLayout, touchMove, type SettingsView } from "../mobile/settingsNav";
 
-export type Section = "servers" | "home" | "playback" | "audio" | "subtitles" | "display" | "sound" | "advanced" | "about";
+export type Section = "servers" | "home" | "kids" | "playback" | "audio" | "subtitles" | "display" | "sound" | "advanced" | "about";
 export const SECTIONS: Array<[Section, string, string]> = [
   ["servers", "Servers", "Sign in once — both libraries merge into one Home."],
   ["home", "Home screen", "Choose which rows appear on Home, and in what order."],
+  ["kids", KIDS_COPY.NAME, KIDS_COPY.SECTION],
   ["playback", "Playback", "Quality, direct play and what happens between episodes."],
   ["audio", "Audio", "Which audio track plays first."],
   ["subtitles", "Subtitles", "When subtitles appear and how they look."],
@@ -72,9 +76,11 @@ export const SECTIONS: Array<[Section, string, string]> = [
   ["about", "About", "Version and licences."],
 ];
 const KINDS: ServerKind[] = ["plex", "jellyfin", "emby"];
-const NAV_TOP = 306;
-const NAV_PITCH = 76;
+const NAV_TOP = 284;
+const NAV_PITCH = 72;
 
+/** Kids' filter before it is turned on. */
+let kidsDraft: KidsFilter = { maxAge: DEFAULT_KIDS_AGE, showUnrated: false };
 let updateState: UpdateState = { kind: "idle" };
 
 interface Page { el: HTMLElement; viewport: HTMLElement; scroller: HTMLElement; scroll: number }
@@ -84,6 +90,8 @@ export const ARM_MS = 3000;
 
 /** [serverTab]: Settings → Servers opens on that server's tab (Home's "sign in again" banner). */
 export function settingsScreen(app: App, initial?: string, serverTab?: ServerKind): Screen {
+  const gate = kidsGateFor(app, () => settingsScreen(app, initial, serverTab));
+  if (gate) return gate;
   let section: Section = (SECTIONS.filter((s) => s[0] === initial)[0] ?? SECTIONS[0])[0];
   let tab: ServerKind = serverTab ?? (app.demo ? "plex" : app.store.servers()[0]?.kind) ?? siteConfig().kinds[0];
   let sheet: Sheet | null = null;
@@ -175,7 +183,7 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
   function paintNav(): void {
     const i = SECTIONS.findIndex((s) => s[0] === section);
     navItems.forEach((s, item) => item.classList.toggle("selected", s === section));
-    bar.style.transform = `translate3d(0, ${NAV_TOP + NAV_PITCH * i + 18}px, 0)`;
+    bar.style.transform = `translate3d(0, ${NAV_TOP + NAV_PITCH * i + 16}px, 0)`;
   }
 
   // ── pages: title + list; a new section cross-fades in with a 24 px slide ─────────────────
@@ -193,6 +201,7 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
     else {
       pel.appendChild(viewport);
       if (section === "servers") serversPane(scroller);
+      else if (section === "kids") kidsPane(scroller);
       else if (section === "about") aboutPane(scroller);
       else catalog(scroller, CATALOG[section] ?? []);
     }
@@ -497,7 +506,7 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
 
   /** Requests: the Seerr / Jellyseerr / Overseerr server, or "Not connected" (src/requests/connect.ts). */
   function requestsRow(): HTMLElement {
-    const hub = requestsHub(app), c = hub.connection;
+    const hub = requestsHub(app), c = hub.stored;
     const r = glass("requests", "srv-requests");
     r.append(rowText(REQUESTS_TITLE, c ? connectedLine(c) : REQUESTS_ROW_HINT), valuePill(!c ? "Connect" : hub.signedOut ? REQUESTS_SIGNED_OUT : "Connected", true, true, !c));
     handlers.set(r, () => openRequestsConnect({
@@ -735,6 +744,41 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
     if (old) Array.prototype.forEach.call(old.querySelectorAll(".home-row[data-key]"), (n: HTMLElement) => { out[n.getAttribute("data-key") ?? ""] = n.offsetTop; });
     return out;
   }
+  // ── Kids (kidsState.ts; every change asks for the PIN once it is set up) ─────────────────
+  function kidsPane(body: HTMLElement): void {
+    const cfg = kidsConfig();
+    const f = cfg ? cfg.filter : kidsDraft;
+    const row = (id: string, title: string, sub: string | null, end: HTMLElement | null, run: () => void): void => {
+      const r = glass(id);
+      append(r, rowText(title, sub), end);
+      handlers.set(r, run);
+      body.appendChild(r);
+    };
+    const again = (id: string) => { if (section === "kids") render(0, id, true); };
+    /** [run] at once before Kids is set up or while the PIN given earlier counts, else after the PIN. */
+    const guarded = (run: () => void): void => {
+      if (!kidsConfig() || kidsSettingsOpen()) { run(); return; }
+      app.push(kidsPinScreen(app, { choose: false, onPin: () => { openKidsSettings(); app.pop(); run(); } }));
+    };
+    const set = (next: KidsFilter, id: string): void => { if (kidsConfig()) setKidsFilter(next); else kidsDraft = next; again(id); };
+    row("kids:on", KIDS_COPY.TOGGLE, KIDS_COPY.TOGGLE_SUMMARY, toggle(!!cfg), () => {
+      if (kidsConfig()) { guarded(() => { turnOffKids(app); again("kids:on"); }); return; }
+      app.push(kidsPinScreen(app, { choose: true, onPin: async (pin) => { await setUpKids(kidsDraft, pin); if (alive) app.pop(); } }));
+    });
+    row("kids:age", KIDS_COPY.AGE, KIDS_COPY.AGE_SUMMARY, valuePill(ageLabel(f.maxAge)), () => guarded(() => {
+      sheet = optionSheet(el, KIDS_COPY.AGE, KIDS_COPY.AGE_SUMMARY, KIDS_AGES.map((a) => ({ id: String(a), label: ageLabel(a) })), [String(f.maxAge)],
+        (id) => set({ ...f, maxAge: Number(id) }, "kids:age"), back("kids:age"));
+    }));
+    row("kids:unrated", KIDS_COPY.UNRATED, KIDS_COPY.UNRATED_SUMMARY, toggle(f.showUnrated), () => guarded(() => set({ ...f, showUnrated: !f.showUnrated }, "kids:unrated")));
+    if (cfg) {
+      row("kids:pin", KIDS_COPY.CHANGE_PIN, null, valuePill("Change"), () => guarded(() => {
+        app.push(kidsPinScreen(app, { choose: true, onPin: async (pin) => { await changeKidsPin(pin); if (alive) app.pop(); } }));
+      }));
+      if (!kidsActive()) row("kids:switch", KIDS_COPY.SWITCH, KIDS_COPY.SWITCH_SUMMARY, null, () => switchKids(app, true));
+    }
+    body.appendChild(h("div", { class: "kids-honest", text: KIDS_COPY.HONEST }));
+  }
+
   // ── About ───────────────────────────────────────────────────────────────────────────────
   function aboutPane(body: HTMLElement): void {
     const up = glass("about:update");
@@ -844,6 +888,7 @@ export function settingsScreen(app: App, initial?: string, serverTab?: ServerKin
 
   const routed: Screen = {
     el,
+    kidsGuarded: true,
     enter() {
       if (!focus.element) {
         const it = navItemOf(section);

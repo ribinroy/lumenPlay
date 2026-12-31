@@ -1,5 +1,10 @@
 package com.ribin.lumenplay.ui.phone
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.key
+import com.ribin.lumenplay.LumenPlayApp
+import com.ribin.lumenplay.ui.kids.KidsPinTouch
+import com.ribin.lumenplay.core.kids.KidsCopy
 import com.ribin.lumenplay.core.jellyfin.QuickConnectApproval
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -256,6 +261,8 @@ internal fun PhoneRequestSheet(req: SheetRequest?, onClose: (SheetRequest?) -> U
     if (req != null) last = req
     val r = last
     @Suppress("NAME_SHADOWING") val onClose: () -> Unit = { closeOne(r) }
+    val latest by rememberUpdatedState(req)
+    val graph = (LocalContext.current.applicationContext as LumenPlayApp).graph
     val title = when (r) {
         is SheetRequest.Options -> r.title
         is SheetRequest.Info -> r.title
@@ -265,6 +272,7 @@ internal fun PhoneRequestSheet(req: SheetRequest?, onClose: (SheetRequest?) -> U
         SheetRequest.Licences -> "Open-source licences"
         // the weather row is TV-only (PhoneSettingsRules.HIDDEN_ITEMS): never asked for here
         SheetRequest.WeatherLocation, null -> ""
+        is SheetRequest.KidsPin -> KidsCopy.NAME
     }
     PhoneSheet(req != null, title, onClose) {
         when (r) {
@@ -293,6 +301,7 @@ internal fun PhoneRequestSheet(req: SheetRequest?, onClose: (SheetRequest?) -> U
             )
             is SheetRequest.ApproveQuickConnect -> ApproveQuickConnectBody(r, onClose)
             SheetRequest.Licences -> PhoneLicences(onClose)
+            is SheetRequest.KidsPin -> if (req != null) key(r) { KidsPinTouch(graph, r.choose, onCancel = onClose) { r.onPin(it); if (r === latest) onClose() } }
             SheetRequest.WeatherLocation, null -> Unit
         }
     }

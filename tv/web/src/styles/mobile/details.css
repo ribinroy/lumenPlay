@@ -130,3 +130,4 @@ html.m .person b { margin-top: 6px; max-width: 84px; font-size: 13px; }
 html.m .person small { max-width: 84px; font-size: 11px; }
 html.m:not(.m-kbd) .person.focused .face { transform: none; }
 html.m:not(.m-kbd) .person.focused .face::after { opacity: 0; }
+html.m .det-ep-none { margin: 14px var(--m-gutter) 10px; font-size: 14px; }

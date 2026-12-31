@@ -61,7 +61,7 @@ html.m-tablet .player .ib.big .ib-glyph { left: 25px; top: 25px; width: 38px; he
 /* while the finger scrubs, the preview takes the space above the bar */
 html.m .player.mp-scrubbing .osd-transport { opacity: 0; }
 
-/* bottom row: Audio · Subtitles · Sleep chips (tablets: the tech line on the right) */
+/* bottom row: Audio · Subtitles · Sleep · Speed chips */
 html.m .osd-chips { position: absolute; left: var(--m-gutter); right: var(--m-gutter); bottom: calc(var(--m-safe-b) + 10px); height: 44px; }
 html.m .osd-chips > * + * { margin-left: 8px; }
 html.m .player .pchip { flex: 0 1 auto; min-width: 0; height: 40px; padding: 0 14px 0 12px; border-radius: 20px; box-shadow: inset 0 0 0 1px var(--c-card-focus); background: rgba(20, 25, 36, .55); }
@@ -71,11 +71,17 @@ html.m .player .pc-tag { margin-left: 6px; font-size: 12px; }
 html.m .player .pchip:active { transform: scale(.95); }
 html.m-phone.m-portrait .player .pc-tag { display: none; }
 html.m-phone.m-portrait .player .pc-label { max-width: 76px; }
-html.m .osd-right { position: absolute; right: var(--m-gutter); bottom: calc(var(--m-safe-b) + 10px); height: 44px; align-items: center; }
-html.m-phone .osd-right { display: none; }
-html.m .osd-tech { height: 44px; font-size: 13px; }
+/* four chips across an upright phone: tighter, Sleep by its moon alone until it is set, and only the track names shorten */
+html.m-phone.m-portrait .player .pchip[data-slot="sleep"]:not(.accent) .pc-label { display: none; }
+html.m-phone.m-portrait .osd-chips > * + * { margin-left: 6px; }
+html.m-phone.m-portrait .player .pchip { padding: 0 10px; }
+html.m-phone.m-portrait .player .pc-label { margin-left: 6px; }
+html.m-phone.m-portrait .player .pchip[data-slot="sleep"], html.m-phone.m-portrait .player .pchip[data-slot="speed"] { flex-shrink: 0; }
+html.m-phone.m-portrait .player .pchip[data-slot="subs"] { flex-shrink: .2; min-width: 72px; }
+/* the tech line: top right, under the clock / the round buttons */
+html.m .osd-tech { right: var(--m-gutter); top: calc(var(--m-safe-t) + 54px); height: 20px; font-size: 13px; }
+html.m-phone .osd-tech.has-stats { display: none; } /* the playback info has that space, and names the method itself */
 html.m .osd-tech-mark { width: 13px; height: 13px; margin-right: 8px; }
-html.m-tablet .osd-chips { right: calc(var(--m-gutter) + 330px); }
 
 /* scrubber between the times: 44 px tall to touch, a 4 px line, the knob always shown */
 html.m .player .scrub { left: calc(var(--m-gutter) + 66px); right: calc(var(--m-gutter) + 66px); top: auto; bottom: calc(var(--m-safe-b) + 56px); width: auto; height: 44px; touch-action: none; }
@@ -125,7 +131,7 @@ html.m .un-pos:active .un-card { transform: scale(.97); }
 /* ── subtitles drawn by the app, the notice toast, messages ── */
 html.m .player .sub-cues { left: var(--m-gutter); right: var(--m-gutter); bottom: calc(var(--m-safe-b) + 14px); width: auto; }
 html.m .player.osd-on .sub-cues { transform: translateY(-104px); }
-html.m .p-notice { left: 0; right: 0; top: calc(var(--m-safe-t) + 64px); width: auto; padding: 0 var(--m-gutter); }
+html.m .p-notice { left: 0; right: 0; top: calc(var(--m-safe-t) + 82px); width: auto; padding: 0 var(--m-gutter); }
 html.m .p-notice span { max-width: 100%; padding: 9px 16px; border-radius: 18px; font-size: 14px; white-space: normal; box-shadow: inset 0 0 0 1px var(--c-card-focus); }
 html.m .p-error { left: 50%; width: 340px; margin-left: -170px; padding: 18px 14px; border-radius: 22px; }
 html.m .pe-title { font-size: 17px; }
@@ -162,12 +168,20 @@ html.m .player .sr-glyph svg { width: 20px; height: 20px; }
 html.m .player .sr-label { font-size: 16px; }
 html.m .player .sr-tag { font-size: 13px; }
 html.m:not(.m-kbd) .player .sheet-row.focused { background: transparent; color: var(--c-button); }
+html.m:not(.m-kbd) .player .sheet-row.focused .sr-tag { color: rgba(174, 182, 196, .95); }
 html.m:not(.m-kbd) .player .sheet-row.focused .sr-check { background: var(--accent); color: var(--on-light); }
 html.m .player .sheet-row:active, html.m .player .os-row:active { background: var(--c-card-focus); }
 /* Find subtitles: the results scroll by touch (keyboards: revealInScrollers keeps the row in view) */
 html.m .player .os-panel { display: flex; flex-direction: column; }
 html.m .player .os-head { flex: none; padding: 0 12px; margin-bottom: 8px; }
-html.m .player .os-langs { min-width: 0; margin-left: 12px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+html.m .player .os-head .tp-label { padding-left: 0; margin-bottom: 0; white-space: nowrap; }
+html.m .player .os-source { margin: 0 10px; font-size: 12px; }
+html.m .player .os-chip { height: 44px; padding: 0 12px 0 16px; border-radius: 22px; box-shadow: inset 0 0 0 1px rgba(var(--c-text-rgb), .10); }
+html.m .player .os-chip-label { font-size: 14px; }
+html.m .player .os-chip-glyph { width: 16px; height: 16px; margin-left: 6px; }
+html.m:not(.m-kbd) .player .os-chip.focused { background: var(--c-fill); box-shadow: inset 0 0 0 1px rgba(var(--c-text-rgb), .10); color: var(--c-button); }
+html.m .player .os-chip:active { background: var(--c-card-focus); }
+html.m .player .ol-list { flex: 1 1 auto; height: auto; min-height: 0; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 html.m .player .os-error { padding: 0 12px 8px; font-size: 13px; }
 html.m .player .os-msg { padding: 4px 12px 12px; font-size: 14px; line-height: 20px; }
 html.m .player .os-loading { padding: 8px 12px 12px; font-size: 14px; }

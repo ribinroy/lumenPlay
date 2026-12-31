@@ -7,6 +7,7 @@
  */
 import { BROWSER_BUILD } from "../buildTarget";
 import { CleartextBlocked, normalizeUrl, textStatus, type TextStatus } from "../http";
+import { isKidsBlocked } from "../kidsGate";
 import type { MediaItem } from "../model";
 import { initialized, parseDetails, parseInfo, parseMessage, parseQuotas, parseRequests, parseTitles, parseUser, parseUsers } from "./parser";
 import {
@@ -22,7 +23,7 @@ export class RequestError extends Error {
   }
   get signedOut(): boolean { return this.message === SIGNED_OUT; }
 }
-export const errorOf = (e: unknown): string => (e instanceof RequestError ? e.message : UNREACHABLE);
+export const errorOf = (e: unknown): string => (e instanceof RequestError || isKidsBlocked(e) ? (e as Error).message : UNREACHABLE);
 
 export const NOT_ONE = "There is no Seerr, Jellyseerr or Overseerr at this address.";
 export const WRONG_KEY = "The request server doesn't accept this API key.";

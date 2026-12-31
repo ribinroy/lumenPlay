@@ -39,6 +39,11 @@ class UpNextController<T : Any> {
         dismissed = false
     }
 
+    /** The same title's card point moved (another playback speed): dismissal and the countdown stay. */
+    fun retrigger(triggerAtMs: Long) {
+        this.triggerAtMs = triggerAtMs
+    }
+
     fun dismiss() {
         dismissed = true
     }

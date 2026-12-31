@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.settings
 
+import com.ribin.lumenplay.ui.kids.KidsSection
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
@@ -176,8 +177,8 @@ private fun Modifier.settingsBackground() = this.drawWithCache {
 
 // ------------------------------------------------------------------------------ nav
 
-private val NAV_TOP = 153.dp
-private val NAV_PITCH = 38.dp
+private val NAV_TOP = 142.dp
+private val NAV_PITCH = 36.dp
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -191,10 +192,10 @@ private fun SettingsNav(
     val density = LocalDensity.current
     val idx = sections.indexOf(selected)
     // 3 dp accent bar slides between items with springLift (motion §10); layer-only
-    val barY = animateFloatAsState(with(density) { (NAV_TOP + NAV_PITCH * idx + 9.dp).toPx() }, Motion.springLift(), label = "bar")
+    val barY = animateFloatAsState(with(density) { (NAV_TOP + NAV_PITCH * idx + 8.dp).toPx() }, Motion.springLift(), label = "bar")
     Box(Modifier.fillMaxHeight().width(232.dp)) {
         Txt("Settings", LumenType.style(26.sp, FontWeight.ExtraBold, LumenColors.Text, letterSpacing = (-0.3).sp), Modifier.offset(36.dp, 78.dp))
-        Txt("LumenPlay preferences", SK.Lead, Modifier.offset(36.dp, 114.dp))
+        Txt("LumenPlay preferences", SK.Lead, Modifier.offset(36.dp, 112.dp))
         Box(
             Modifier.offset(24.dp, 0.dp).size(3.dp, 16.dp)
                 .graphicsLayer { translationY = barY.value }
@@ -237,7 +238,7 @@ private fun NavItem(section: SettingsSection, selected: Boolean, req: FocusReque
             }
             .focusable()
             .fillMaxWidth()
-            .height(34.dp)
+            .height(32.dp)
             .graphicsLayer { val s = fx.scale.value; scaleX = s; scaleY = s }
             .drawBehind {
                 val r = fx.ring.value
@@ -274,6 +275,12 @@ private fun DrawScope.drawSectionIcon(s: SettingsSection, c: Color) {
             drawCircle(c, 0.8f * u, Offset(4.5f * u, 4.75f * u)); drawCircle(c, 0.8f * u, Offset(4.5f * u, 11.25f * u))
         }
         SettingsSection.HOME -> { rr(2f, 2f, 12f, 3f, 1f); rr(2f, 6.5f, 12f, 3f, 1f); rr(2f, 11f, 12f, 3f, 1f) }
+        // a face
+        SettingsSection.KIDS -> {
+            drawCircle(c, 6.5f * u, Offset(8f * u, 8f * u), style = st)
+            drawCircle(c, 0.9f * u, Offset(5.8f * u, 6.6f * u)); drawCircle(c, 0.9f * u, Offset(10.2f * u, 6.6f * u))
+            drawArc(c, 25f, 130f, false, Offset(4.8f * u, 4.8f * u), Size(6.4f * u, 6.4f * u), style = st)
+        }
         SettingsSection.PLAYBACK -> {
             rr(1.5f, 2.5f, 13f, 11f)
             drawPath(Path().apply { moveTo(6.5f * u, 5.5f * u); lineTo(6.5f * u, 10.5f * u); lineTo(10.5f * u, 8f * u); close() }, c)
@@ -364,6 +371,7 @@ private fun ContentPane(
                             when (section) {
                                 SettingsSection.SERVERS -> ServersSection(vm, openSheet, onOpenRequests)
                                 SettingsSection.HOME -> HomeRowsSection(vm, openSheet)
+                                SettingsSection.KIDS -> KidsSection(vm, openSheet)
                                 SettingsSection.ABOUT -> AboutSection(vm, openSheet)
                                 else -> PrefsSection(section, vm, openSheet)
                             }

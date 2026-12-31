@@ -15,6 +15,14 @@ import { detailsScreen } from "../src/screens/details";
 import { searchScreen } from "../src/screens/search";
 import { settingsScreen } from "../src/screens/settings";
 import { requestsScreen } from "../src/screens/requests";
+import { requestTitleScreen } from "../src/screens/requestTitle";
+import * as homeCache from "../src/homeCache";
+import { homeScreen } from "../src/screens/home";
+import { installKids, switchKids } from "../src/screens/kids";
+import { KIDS_COPY } from "../src/kids";
+import { KidsGate } from "../src/kidsGate";
+import { KIDS_KEY, lockKidsSettings, memoryKids, openKidsSettings, setUpKids, useKids } from "../src/kidsState";
+import { installRouter } from "../src/router";
 import { menuOptions } from "../src/ui/cardMenu";
 
 interface Call { url: string; method: string; headers: Record<string, string>; body: unknown; redirect?: string }
@@ -215,6 +223,12 @@ describe("screens (demo)", () => {
   });
 });
 
+/** Types "ha" on Search's keyboard. */
+function typeHa(app: App, root: HTMLElement): void {
+  for (const k of ["h", "a"]) app.click(Array.from(root.querySelectorAll<HTMLElement>(".skey")).filter((x) => x.textContent === k)[0]);
+  expect(root.querySelector(".squery-text")!.textContent).toBe("ha");
+}
+
 describe("no request server", () => {
   beforeEach(() => history.replaceState(null, "", "/?demo&requests=0"));
   afterEach(() => history.replaceState(null, "", "/?demo"));
@@ -223,11 +237,9 @@ describe("no request server", () => {
     document.body.appendChild(root);
     const a = new App(root);
     a.reset(searchScreen(a));
-    const input = root.querySelector("input");
-    if (input) { input.value = "ha"; input.dispatchEvent(new Event("input", { bubbles: true })); }
-    else for (const k of ["h", "a"]) a.click(Array.from(root.querySelectorAll<HTMLElement>(".key")).filter((x) => x.textContent!.toLowerCase() === k)[0]);
+    typeHa(a, root);
     await wait(900);
-    expect(root.textContent).toContain("Movies");
+    expect(root.querySelectorAll(".srow").length).toBeGreaterThan(0); // (the library was searched)
     expect(root.textContent).not.toContain("Not in your library");
     a.reset(settingsScreen(a, "home"));
     await wait(100);
@@ -246,6 +258,167 @@ describe("routes", () => {
     expect(parseRoute("#/request/tv/x")).toBeNull();
     expect(tabTitle("requests")).toBe("My requests — LumenPlay");
     expect(tabTitle("request/movie/603", "Night Signal")).toBe("Night Signal — LumenPlay");
+  });
+});
+
+describe("Kids", () => {
+  const FILTER = { maxAge: 17, showUnrated: true }; // the loosest: ratings alone would let most of it through
+  const spies = (["search", "trending", "details", "mine", "quotas", "request", "cancel", "refreshed"] as const);
+  let sent: string[] = [];
+  let app: App;
+  let root: HTMLElement;
+  const key = (k: string) => app.dispatch(k as Parameters<App["dispatch"]>[0], false);
+  const demoItem = () => new DemoRequests().trending().then((l) => l[0]);
+  const text = () => root.textContent ?? "";
+  async function kids(on: boolean): Promise<void> {
+    if (on) { await setUpKids(FILTER, "1234"); lockKidsSettings(); switchKids(app, true); } else switchKids(app, false);
+  }
+
+  beforeEach(() => {
+    useKids(memoryKids());
+    root = document.createElement("div");
+    document.body.appendChild(root);
+    app = new App(root);
+    installKids(app);
+    app.reset(homeScreen(app));
+    sent = [];
+    for (const m of spies) {
+      const was = DemoRequests.prototype[m] as (...a: unknown[]) => unknown;
+      vi.spyOn(DemoRequests.prototype, m).mockImplementation(function (this: DemoRequests, ...a: unknown[]) { sent.push(m); return was.apply(this, a) as never; });
+    }
+  });
+  afterEach(() => { vi.restoreAllMocks(); useKids(null); root.remove(); location.hash = ""; });
+
+  it("the hub: no server, no call goes out; Settings keeps the connection; leaving brings it back", async () => {
+    const hub = requestsHub(app);
+    const title = await hub.details({ tv: false, tmdbId: 995001 });
+    await kids(true);
+    sent = [];
+    expect([hub.connected, hub.connection, hub.name]).toEqual([false, null, ""]);
+    for (const call of [() => hub.search("ha"), () => hub.trending(), () => hub.mineRow(), () => hub.details(title.ref), () => hub.mine(), () => hub.quotas(),
+      () => hub.request(title, [], false), () => hub.cancel(104)]) await expect(call()).rejects.toMatchObject({ kidsBlocked: true });
+    await hub.refresh();
+    expect(sent).toEqual([]);
+    expect(hub.stored).not.toBeNull();
+    await kids(false);
+    expect(hub.connected).toBe(true);
+    expect((await hub.mine()).length).toBe(4);
+  });
+  it("a Kids setup that can't be read counts as Kids", async () => {
+    const kv = memoryKids();
+    kv.setItem(KIDS_KEY, "{nope");
+    useKids(kv);
+    expect(requestsHub(app).connected).toBe(false);
+    await expect(requestsHub(app).cancel(104)).rejects.toMatchObject({ kidsBlocked: true });
+    expect(sent).toEqual([]);
+  });
+  it("an answer that arrives in Kids is dropped", async () => {
+    const answer = requestsHub(app).search("ha");
+    await kids(true);
+    await expect(answer).rejects.toMatchObject({ kidsBlocked: true });
+  });
+  it("Search: no row, nothing asked", async () => {
+    const searchHa = async () => {
+      app.reset(searchScreen(app));
+      typeHa(app, root);
+      await wait(1200);
+    };
+    await kids(true);
+    sent = [];
+    await searchHa();
+    expect(text()).toContain("Hana Rowe"); // (the library was searched)
+    expect(text()).not.toContain("Not in your library");
+    expect(text()).not.toContain("Glass Harbor");
+    expect(sent).toEqual([]);
+    await kids(false); // the same search outside Kids has it
+    await searchHa();
+    expect(text()).toContain("Not in your library");
+    expect(sent).toContain("search");
+  });
+  it("Home: no Trending / My requests, not from saved rows either, and nothing asked", async () => {
+    app.store.setSettings({ ...app.store.settings(), homeRows: [{ key: K.REQUESTS_TRENDING, enabled: true }, { key: K.REQUESTS_MINE, enabled: true }, { key: K.MOVIES, enabled: true }] });
+    app.reset(homeScreen(app));
+    await wait(700);
+    expect(text()).toContain("Trending");
+    // the rows a Home saved before Kids, offered to Kids' own Home
+    const item = { ...(await demoItem()), rating: "G" };
+    const read = vi.spyOn(homeCache, "readHomeCache").mockReturnValue([{ id: K.REQUESTS_TRENDING, title: "Trending", items: [item] }]);
+    await kids(true);
+    sent = [];
+    for (let i = 0; i < 8; i++) { await wait(100); expect(text()).not.toContain("Trending"); expect(text()).not.toContain("My requests"); }
+    expect(text()).toContain("Movies");
+    expect(sent).toEqual([]);
+    read.mockRestore();
+    await kids(false);
+    await wait(700);
+    expect(text()).toContain("Trending");
+    app.store.setSettings({ ...app.store.settings(), homeRows: undefined });
+  });
+  it("a title's page and My requests say they aren't available, however they are opened", async () => {
+    const item = await demoItem();
+    await kids(true);
+    sent = [];
+    for (const make of [() => detailsScreen(app, item), () => requestTitleScreen(app, item), () => requestsScreen(app)]) {
+      app.push(make());
+      await wait(300);
+      expect(app.top!.el.textContent).toContain(KIDS_COPY.BLOCKED);
+      expect(app.top!.el.textContent).not.toContain(item.title);
+      key("back");
+    }
+    expect(sent).toEqual([]);
+  });
+  it("links and typed addresses", async () => {
+    await kids(true);
+    sent = [];
+    const stop = installRouter(app, undefined, { deepLink: true });
+    for (const url of ["#/requests", "#/request/movie/995001", "#/request/tv/995002"]) {
+      history.pushState(null, "", url);
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+      window.dispatchEvent(new PopStateEvent("popstate", { state: null }));
+      await wait(300);
+      expect(app.stackView().some((s) => s.el.querySelector(".det-actions, .req-list"))).toBe(false);
+      expect(text()).not.toContain("Paper Tiger");
+      expect(text()).toContain(KIDS_COPY.BLOCKED);
+      app.pop();
+    }
+    expect(sent).toEqual([]);
+    if (typeof stop === "function") (stop as () => void)();
+  });
+  it("pages already open go when Kids starts; a press on one of them sends nothing", async () => {
+    const page = detailsScreen(app, await demoItem());
+    app.push(page);
+    app.push(requestsScreen(app));
+    await wait(400);
+    await kids(true);
+    sent = [];
+    expect(app.depth).toBe(1);
+    page.action("ok", false);
+    await wait(100);
+    expect(sent).toEqual([]);
+    key("back");
+    expect(text()).not.toContain("Paper Tiger");
+  });
+  it("Settings behind the PIN keeps the connection, without a way to the pages or the rows", async () => {
+    await kids(true);
+    openKidsSettings();
+    app.push(settingsScreen(app, "servers"));
+    await wait(100);
+    const row = root.querySelector<HTMLElement>('[data-row="requests"]')!;
+    expect(row.textContent).toContain("Movie Night as Alex");
+    app.click(row);
+    await wait(50);
+    const sheet = root.querySelector(".sheet-panel")!.textContent!;
+    expect(sheet).toContain("Disconnect");
+    expect(sheet).not.toContain("My requests");
+    key("back");
+    app.replaceTop(settingsScreen(app, "home"));
+    await wait(100);
+    expect(text()).toContain("Collections");
+    expect(text()).not.toContain("My requests");
+  });
+  it("its titles pass no filter, whatever their rating", async () => {
+    const g = new KidsGate(FILTER), item = await demoItem();
+    for (const rating of ["G", undefined]) { expect(g.allows({ ...item, rating })).toBe(false); expect(g.title({ ...item, rating })).toBeNull(); }
   });
 });
 

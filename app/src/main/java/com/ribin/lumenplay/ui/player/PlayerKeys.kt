@@ -1,5 +1,6 @@
 package com.ribin.lumenplay.ui.player
 
+import com.ribin.lumenplay.core.playback.PlaybackSpeed
 import com.ribin.lumenplay.core.player.PlayerUi
 import com.ribin.lumenplay.core.player.PlayerPhase
 import android.os.SystemClock
@@ -8,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.withFrameNanos
 import com.ribin.lumenplay.core.playback.SeekRamp
 import com.ribin.lumenplay.core.playback.SubtitleTrack
+import com.ribin.lumenplay.core.playback.TimingHold
 import com.ribin.lumenplay.ui.components.NavInput
 import com.ribin.lumenplay.ui.components.isSelectKey
 import kotlinx.coroutines.CoroutineScope
@@ -41,6 +43,7 @@ internal class KeyHandler(
     private val audioList: LazyListState,
     private val subList: LazyListState,
     private val searchList: LazyListState,
+    private val languageList: LazyListState,
 ) {
     // (read at each key: the handler outlives recompositions)
     private val ui get() = uiNow()
@@ -50,6 +53,10 @@ internal class KeyHandler(
     private val upNextVisible get() = ui.phase == PlayerPhase.PLAYING && ui.upNext != null
 
     fun handle(e: KeyEvent): Boolean {
+        speedStep(e)?.let { dir ->
+            if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0 && ui.phase == PlayerPhase.PLAYING) vm.stepSpeed(dir)
+            return true
+        }
         val code = keyboardAlias(e) ?: e.keyCode
         // any key but a seek key ends a rapid-tap streak (a Left / Right that moves along the
         // controls row ends it too: the next seek needs Up first)
@@ -100,12 +107,21 @@ internal class KeyHandler(
             PlayerPhase.ERROR, PlayerPhase.ENDED -> return true
             else -> Unit
         }
+        osd.languageRow?.let { r -> languageKey(code, r); return true }
         osd.searchRow?.let { r -> searchKey(code, r); return true }
+        osd.timingRow?.let { r -> timingKey(code, r, e); return true }
         osd.panel?.let { col -> panelKey(code, col); return true }
         osd.sleepRow?.let { r ->
             when (code) {
                 KeyEvent.KEYCODE_DPAD_UP -> if (r > 0) { osd.sleepRow = r - 1; chime() }
                 KeyEvent.KEYCODE_DPAD_DOWN -> if (r < SLEEP_OPTIONS.lastIndex) { osd.sleepRow = r + 1; chime() }
+            }
+            return true
+        }
+        osd.speedRow?.let { r ->
+            when (code) {
+                KeyEvent.KEYCODE_DPAD_UP -> if (r > 0) { osd.speedRow = r - 1; chime() }
+                KeyEvent.KEYCODE_DPAD_DOWN -> if (r < PlaybackSpeed.OPTIONS.lastIndex) { osd.speedRow = r + 1; chime() }
             }
             return true
         }
@@ -141,7 +157,7 @@ internal class KeyHandler(
                 KeyEvent.KEYCODE_DPAD_UP -> hide()
             }
             else -> {
-                val row = listOfNotNull(Slot.SLEEP, Slot.BACK, Slot.PLAY, Slot.FWD, Slot.AUDIO.takeIf { ui.audioTracks.isNotEmpty() }, Slot.SUBS)
+                val row = listOfNotNull(Slot.SLEEP, Slot.SPEED.takeIf { ui.speedOffered }, Slot.BACK, Slot.PLAY, Slot.FWD, Slot.AUDIO.takeIf { ui.audioTracks.isNotEmpty() }, Slot.SUBS)
                 val i = row.indexOf(osd.slot).coerceAtLeast(0)
                 when (code) {
                     KeyEvent.KEYCODE_DPAD_LEFT -> if (i > 0) move(row[i - 1])
@@ -195,7 +211,7 @@ internal class KeyHandler(
 
     private fun pressedTarget(): Slot? = when {
         ui.phase != PlayerPhase.PLAYING -> Slot.PLAY
-        osd.panel != null || osd.sleepRow != null || osd.searchRow != null -> Slot.PLAY
+        osd.panel != null || osd.sleepRow != null || osd.speedRow != null || osd.searchRow != null || osd.timingRow != null -> Slot.PLAY
         osd.visible -> osd.slot
         else -> null
     }
@@ -311,11 +327,18 @@ internal class KeyHandler(
             PlayerPhase.LOADING -> return
             PlayerPhase.PLAYING -> Unit
         }
+        osd.languageRow?.let { r -> languageSelect(r); return }
         osd.searchRow?.let { r -> searchSelect(r); return }
+        osd.timingRow?.let { r -> if (r == TimingKeys.RESET) vm.setSubtitleOffset(0) else { osd.timingRow = null; osd.show(Slot.SUBS) }; return }
         osd.panel?.let { col -> panelSelect(col); return }
         osd.sleepRow?.let { r ->
             vm.setSleep(SLEEP_OPTIONS[r])
             scope.launch { delay(320); osd.sleepRow = null; osd.touch() }
+            return
+        }
+        osd.speedRow?.let { r ->
+            vm.setSpeed(PlaybackSpeed.OPTIONS[r])
+            scope.launch { delay(320); osd.speedRow = null; osd.touch() }
             return
         }
         osd.shelf?.let { i ->
@@ -341,6 +364,7 @@ internal class KeyHandler(
             Slot.AUDIO -> openPanel(0)
             Slot.SUBS -> openPanel(1)
             Slot.SLEEP -> { osd.sleepRow = SLEEP_OPTIONS.indexOf(ui.sleep).coerceAtLeast(0); chime() }
+            Slot.SPEED -> if (!vm.speedRefused()) { osd.speedRow = PlaybackSpeed.OPTIONS.indexOf(ui.speed).coerceAtLeast(0); chime() }
             Slot.PLAY -> toggle()
             Slot.BACK, Slot.FWD -> {
                 val sec = if (osd.slot == Slot.FWD) vm.settings.playback.seekForwardSec else -vm.settings.playback.seekBackSec
@@ -352,9 +376,18 @@ internal class KeyHandler(
         }
     }
 
+    /** A hardware keyboard's < / >: -1 / +1 (null = another key). */
+    private fun speedStep(e: KeyEvent): Int? = when {
+        osd.searchRow != null || !e.isShiftPressed || e.isCtrlPressed || e.isMetaPressed || e.isAltPressed -> null
+        e.keyCode == KeyEvent.KEYCODE_COMMA -> -1
+        e.keyCode == KeyEvent.KEYCODE_PERIOD -> 1
+        else -> null
+    }
+
     /**
      * A hardware keyboard's player shortcuts, as the web app's (tv/web platform.ts playerKeyAction):
-     * Space / K play / pause, J / L back / forward a step (hold: glide), Shift+N the next episode.
+     * Space / K play / pause, J / L back / forward a step (hold: glide), Shift+N the next episode,
+     * < / > (Shift+, / Shift+.) playback speed down / up ([speedStep]).
      * Not while typing in the subtitle search, nor with Ctrl / Meta / Alt.
      */
     private fun keyboardAlias(e: KeyEvent): Int? {
@@ -371,9 +404,12 @@ internal class KeyHandler(
     fun back() {
         when {
             ui.phase == PlayerPhase.ASK_RESUME || ui.phase == PlayerPhase.ERROR || ui.phase == PlayerPhase.ENDED -> exit()
+            osd.languageRow != null -> { osd.languageRow = null; osd.searchRow = LANGUAGE_CONTROL }
             osd.searchRow != null -> closeSearch()
+            osd.timingRow != null -> closeTiming()
             osd.panel != null -> { osd.panel = null; osd.touch() }
             osd.sleepRow != null -> { osd.sleepRow = null; osd.touch() }
+            osd.speedRow != null -> { osd.speedRow = null; osd.touch() }
             osd.shelf != null -> closeShelf()
             osd.scrubMs != null -> { stopMotor(); osd.commitJob?.cancel(); osd.scrubMs = null; osd.clearPreview(); osd.touch() }
             // Back cancels Up Next first (even with the controls up): no auto-play into the next episode
@@ -385,10 +421,11 @@ internal class KeyHandler(
 
     // ── track sheet ───────────────────────────────────────────────────────────────────
 
-    /** Subtitles: "Off", the tracks, then "Search online…". */
-    private fun rows(col: Int) = if (col == 0) ui.audioTracks.size else ui.subtitleTracks.size + 2
+    /** Subtitles: "Off", the tracks, "Timing" (with a subtitle on), then "Search online…". */
+    private fun rows(col: Int) = if (col == 0) ui.audioTracks.size else searchOnlineRow + 1
 
-    private val searchOnlineRow get() = ui.subtitleTracks.size + 1
+    private val timingSheetRow get() = if (ui.subtitleTrack != null) ui.subtitleTracks.size + 1 else -1
+    private val searchOnlineRow get() = ui.subtitleTracks.size + 1 + (if (timingSheetRow > 0) 1 else 0)
 
     private fun selectedRow(col: Int) =
         if (col == 0) ui.audioTracks.indexOfFirst { it.id == ui.audio?.id }.coerceAtLeast(0)
@@ -427,6 +464,9 @@ internal class KeyHandler(
             scope.launch { searchList.scrollToItem(0) }
             chime()
             return
+        } else if (osd.panelRow == timingSheetRow) {
+            openTiming()
+            return
         } else {
             val t: SubtitleTrack? = if (osd.panelRow == 0) null else ui.subtitleTracks.getOrNull(osd.panelRow - 1)
             vm.selectSubtitle(t)
@@ -435,23 +475,86 @@ internal class KeyHandler(
         scope.launch { delay(320); osd.panel = null; osd.touch() }
     }
 
+    // ── subtitle timing (SubtitleTimingPanel.kt) ──────────────────────────────────────
+
+    private val timingHold = TimingHold()
+
+    private fun openTiming() {
+        if (timingRow(ui)?.enabled != true) return
+        osd.panel = null
+        osd.visible = false // its control takes the controls' place, the subtitle just above
+        osd.timingRow = TimingKeys.STEPPER
+        chime()
+    }
+
+    private fun timingKey(code: Int, r: Int, e: KeyEvent) {
+        if (r == TimingKeys.STEPPER) TimingKeys.shifted(code, e.repeatCount > 0, e.eventTime, ui.subtitleOffsetMs, timingHold)?.let(vm::setSubtitleOffset)
+        val to = TimingKeys.move(code, r)
+        if (to != r) { osd.timingRow = to; chime() }
+    }
+
+    /** Back from Timing: to the track sheet, on its row. */
+    private fun closeTiming() {
+        osd.timingRow = null
+        osd.show(Slot.SUBS)
+        osd.panel = 1
+        osd.panelRow = timingSheetRow.coerceAtLeast(0)
+        scroll(1, osd.panelRow, animate = false)
+    }
+
     // ── subtitle search sheet ─────────────────────────────────────────────────────────
 
     private fun searchKey(code: Int, r: Int) {
         val n = ui.subSearch?.results?.size ?: 0
         when (code) {
-            KeyEvent.KEYCODE_DPAD_UP -> if (r > 0) { osd.searchRow = r - 1; chime(); scrollSearch(r - 1) }
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (r < n - 1) { osd.searchRow = r + 1; chime(); scrollSearch(r + 1) }
+            KeyEvent.KEYCODE_DPAD_UP -> if (r > LANGUAGE_CONTROL) {
+                osd.searchRow = r - 1
+                if (ui.subSearch?.loading != true) chime() // (while searching the focus is on the control already)
+                scrollSearch((r - 1).coerceAtLeast(0))
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (r == LANGUAGE_CONTROL) { osd.searchRow = 0; if (ui.subSearch?.loading != true) chime() } else if (r < n - 1) { osd.searchRow = r + 1; chime(); scrollSearch(r + 1) }
         }
     }
 
     private fun searchSelect(r: Int) {
         val s = ui.subSearch ?: return
         when {
-            s.loading -> Unit
+            s.loading || r == LANGUAGE_CONTROL -> if (s.downloading == null) openLanguages(s.choice.selectedRow)
             s.results.isEmpty() -> vm.openSubtitleSearch()
             else -> s.results.getOrNull(r)?.let(vm::downloadSubtitle)
         }
+    }
+
+    // the search's language list: a pick searches again at once, Back returns to the search
+
+    private fun openLanguages(row: Int) {
+        osd.languageRow = row
+        scope.launch { languageList.scrollToItem((row - LANGUAGE_ROWS + 1).coerceAtLeast(0)) }
+        chime()
+    }
+
+    private fun languageKey(code: Int, r: Int) {
+        val to = when (code) {
+            KeyEvent.KEYCODE_DPAD_UP -> r - 1
+            KeyEvent.KEYCODE_DPAD_DOWN -> r + 1
+            else -> return
+        }
+        if (to < 0 || to > (ui.subSearch?.choice?.choices?.size ?: 0)) return
+        osd.languageRow = to
+        chime()
+        scope.launch {
+            val first = languageList.firstVisibleItemIndex
+            if (to < first) languageList.animateScrollToItem(to)
+            else if (to >= first + LANGUAGE_ROWS) languageList.animateScrollToItem(to - LANGUAGE_ROWS + 1)
+        }
+    }
+
+    private fun languageSelect(r: Int) {
+        val choice = ui.subSearch?.choice ?: return
+        osd.languageRow = null
+        osd.searchRow = 0
+        scope.launch { searchList.scrollToItem(0) }
+        vm.searchSubtitlesIn(choice.at(r))
     }
 
     /** Back from the search: to the track sheet, on "Search online…". */

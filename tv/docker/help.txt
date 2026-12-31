@@ -29,7 +29,8 @@ Good to know
   - Served over plain http on your own network, it can reach http:// servers (an https site
     can't, because browsers block mixed content).
   - Subtitle search (Player → Subtitles → Search online…) goes through your Plex / Jellyfin / Emby
-    server; Jellyfin and Emby need their OpenSubtitles plugin for it.
+    server; Jellyfin and Emby need their OpenSubtitles plugin for it. It searches your preferred
+    subtitle languages; the language button on the search sheet tries another one for that title.
   - Update: docker pull ghcr.io/ribinroy/lumenplay-web:latest, then recreate the container
     (compose: docker compose pull && docker compose up -d; Portainer: Pull and redeploy).
   - Tags: :latest and :X.Y.Z for every release (amd64 + arm64).

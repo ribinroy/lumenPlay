@@ -1,5 +1,7 @@
 package com.ribin.lumenplay.data
 
+import com.ribin.lumenplay.core.kids.KidsBlockedException
+import com.ribin.lumenplay.core.store.KidsState
 import com.ribin.lumenplay.core.library.LibrarySource
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.library.RequestRowSource
@@ -35,8 +37,13 @@ import java.util.concurrent.ConcurrentHashMap
  * The connected request server (Seerr / Jellyseerr / Overseerr) for the whole app: the active
  * profile's connection, its calls, and the feed screens reload from after a request or cancel.
  * Without one, [connected] is false and nothing about requests shows outside Settings.
+ *
+ * THE Kids choke point for requests: while Kids is watching — and until its setup was read from
+ * disk — this answers as if no server were connected ([connected], [connection], [name]) and
+ * every call fails before anything is sent ([ask]). Only Settings (behind the PIN) still sees and
+ * changes the connection: [stored], [connect], [disconnect].
  */
-class RequestsHub(private val store: RequestStore, private val scope: CoroutineScope) : RequestRowSource {
+class RequestsHub(private val store: RequestStore, private val scope: CoroutineScope, private val kids: StateFlow<KidsState?>) : RequestRowSource {
     /** null = not read from disk yet. */
     private class Loaded(val backend: RequestBackend?)
 
@@ -44,8 +51,13 @@ class RequestsHub(private val store: RequestStore, private val scope: CoroutineS
     private val loaded: StateFlow<Loaded?> = combine(store.connection, demo) { c, d -> d ?: Loaded(c?.let { RequestClient(it) }) }
         .stateIn(scope, SharingStarted.Eagerly, null)
 
-    val connection: StateFlow<RequestConnection?> =
+    /** The connection as saved, in Kids too: for Settings only. */
+    val stored: StateFlow<RequestConnection?> =
         loaded.map { it?.backend?.connection }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** The connection screens may use (null in Kids). */
+    val connection: StateFlow<RequestConnection?> =
+        combine(loaded, kids) { l, k -> if (access(k) == RequestAccess.OPEN) l?.backend?.connection else null }.stateIn(scope, SharingStarted.Eagerly, null)
 
     private val _signedOut = MutableStateFlow(false)
     /** The server refused our sign-in: Settings asks to connect again. */
@@ -55,20 +67,24 @@ class RequestsHub(private val store: RequestStore, private val scope: CoroutineS
     /** A request was made or cancelled. */
     val changes: SharedFlow<Unit> = _changes.asSharedFlow()
 
-    private val backend: RequestBackend? get() = loaded.value?.backend
+    private val open: Boolean get() = access(kids.value) == RequestAccess.OPEN
+    private val backend: RequestBackend? get() = if (open) loaded.value?.backend else null
     override val connected: Boolean get() = backend != null
     override val name: String? get() = backend?.connection?.info?.name
 
-    /** Waits until the stored connection was read (Home's first load must know whether there is one). */
-    suspend fun awaitLoaded() { loaded.filterNotNull().first() }
+    /** Waits until the Kids setup and the stored connection were read (Home's first load must know whether there is one). */
+    suspend fun awaitLoaded() { kids.filterNotNull().first(); loaded.filterNotNull().first() }
 
     /** Debug demo mode: [backend] instead of the stored connection, nothing is written. */
     fun useDemo(backend: RequestBackend?) { demo.value = Loaded(backend) }
 
     private suspend fun <T> ask(call: suspend (RequestBackend) -> Result<T>): Result<T> {
         awaitLoaded()
+        if (!open) return Result.failure(KidsBlockedException())
         val b = backend ?: return Result.failure(RequestException(0, "No request server is connected."))
-        return call(b).also { r ->
+        val answer = call(b)
+        if (!open) return Result.failure(KidsBlockedException()) // Kids began meanwhile: nothing of it is shown
+        return answer.also { r ->
             if (b !== backend) return@also // disconnected or replaced meanwhile
             if (r.isSuccess) _signedOut.value = false
             else if ((r.exceptionOrNull() as? RequestException)?.signedOut == true) _signedOut.value = true
@@ -105,13 +121,13 @@ class RequestsHub(private val store: RequestStore, private val scope: CoroutineS
     /** Permissions and the server's switches as they are now (they may have changed since sign-in). */
     suspend fun refresh() {
         val fresh = ask { it.refreshed() }.getOrNull() ?: return
-        if (demo.value == null && fresh != connection.value && fresh.info.url == connection.value?.info?.url && fresh.user.id == connection.value?.user?.id) store.save(fresh)
+        if (demo.value == null && fresh != stored.value && fresh.info.url == stored.value?.info?.url && fresh.user.id == stored.value?.user?.id) store.save(fresh)
     }
 
     suspend fun connect(c: RequestConnection) {
         _signedOut.value = false
         if (demo.value != null) return
-        val old = backend
+        val old = loaded.value?.backend
         store.save(c)
         loaded.first { it?.backend?.connection == c }
         if (old != null) scope.launch { old.signOut() }
@@ -121,11 +137,19 @@ class RequestsHub(private val store: RequestStore, private val scope: CoroutineS
     fun connectLater(c: RequestConnection) { scope.launch { connect(c) } }
 
     suspend fun disconnect() {
-        val old = backend ?: return
+        val old = loaded.value?.backend ?: return
         _signedOut.value = false
         if (demo.value != null) { demo.value = Loaded(null); return }
         store.clear()
         scope.launch { old.signOut() }
+    }
+
+    /** "Forgot PIN?": every profile's request server is signed out, like the media servers. */
+    suspend fun forgetAll(profiles: Collection<String>) {
+        val old = loaded.value?.backend
+        _signedOut.value = false
+        store.clearAll(profiles)
+        if (demo.value != null) demo.value = Loaded(null) else if (old != null) scope.launch { old.signOut() }
     }
 
     /** The user's own copies of a request title, on the servers in [sources]; null = none has it. */
@@ -135,9 +159,15 @@ class RequestsHub(private val store: RequestStore, private val scope: CoroutineS
     }
 
     companion object {
-        fun errorText(e: Throwable?): String = (e as? RequestException)?.message ?: RequestRules.UNREACHABLE
+        fun errorText(e: Throwable?): String = (e as? RequestException)?.message ?: (e as? KidsBlockedException)?.message ?: RequestRules.UNREACHABLE
+
+        /** May request pages show for the Kids setup [k] (null = not read yet: treated as on, nothing shows)? */
+        fun access(k: KidsState?): RequestAccess = if (k == null) RequestAccess.WAIT else if (k.active) RequestAccess.BLOCKED else RequestAccess.OPEN
     }
 }
+
+/** What a request page does ([RequestsHub.access]). */
+enum class RequestAccess { OPEN, BLOCKED, WAIT }
 
 private fun <T> CoroutineScope.launchResult(block: suspend () -> Result<T>) = kotlinx.coroutines.CompletableDeferred<Result<T>>().also { d ->
     launch { d.complete(runCatching { block() }.getOrElse { Result.failure(it) }) }

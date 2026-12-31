@@ -24,6 +24,8 @@ import { glassRow, pillButton, sideSheet, type Sheet } from "../ui/sheet";
 import { stageH, stageW } from "../ui/stage";
 import { horizontal, wheelMove } from "../ui/wheel";
 import { demoUsers, detailsScreen, meta, titleBlock } from "./details";
+import { kidsActive } from "../kidsState";
+import { kidsBlockedScreen } from "./kids";
 import { requestsScreen } from "./requests";
 import { openTab } from "./tabs";
 
@@ -42,6 +44,7 @@ export function requestPlaceholder(ref: RequestRef): MediaItem {
 }
 
 export function requestTitleScreen(app: App, opened: MediaItem, cardScale = 1): Screen {
+  if (kidsActive()) return kidsBlockedScreen(app);
   const hub = requestsHub(app);
   const ref = refOf(opened) as RequestRef;
   let item = opened;

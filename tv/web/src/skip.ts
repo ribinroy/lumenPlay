@@ -4,6 +4,7 @@
  * PlexPlayback.markers, JellyfinPlayback.segments / embyMarkers, the next-episode lookups) and of
  * PlayerViewModel.tickUpNext's countdown. Pure: unit-tested.
  */
+import { mediaMs } from "./playbackSpeed";
 import type { MediaItem } from "./model";
 import { num } from "./chapters";
 import { getBool, getNum, getStr, P } from "./prefs";
@@ -120,9 +121,9 @@ export function activeSkip(markers: Marker[], posMs: number, p: SkipPrefs, hasUp
   return mode === "off" ? null : { marker: m, auto: mode === "auto" };
 }
 
-/** The button stays up for the first [BUTTON_WINDOW_MS] of the marker on its own. */
-export function buttonVisible(prompt: SkipPrompt, posMs: number): boolean {
-  return !prompt.auto && posMs - prompt.marker.startMs < BUTTON_WINDOW_MS;
+/** The button stays up for the first [BUTTON_WINDOW_MS] (on the clock, at [speed]) of the marker on its own. */
+export function buttonVisible(prompt: SkipPrompt, posMs: number, speed = 1): boolean {
+  return !prompt.auto && posMs - prompt.marker.startMs < mediaMs(BUTTON_WINDOW_MS, speed);
 }
 
 /** Where a skip lands: the marker's end (credits past the end → the end). */
@@ -134,11 +135,12 @@ export function skipTarget(m: Marker, durationMs?: number): number {
 
 /**
  * When the Up Next card appears: at the start of end credits if the server marks them, else
- * [countdownSec] + 20 s before the end (at least 30 s), never in the first half.
+ * [countdownSec] + 20 s before the end (at least 30 s), never in the first half. Those seconds
+ * are the clock's: at a playback [speed] other than 1× the card's point moves with it.
  */
-export function upNextAt(durationMs: number, markers: Marker[], countdownSec: number): number {
+export function upNextAt(durationMs: number, markers: Marker[], countdownSec: number, speed = 1): number {
   const credits = markers.filter((m) => m.kind === "credits" && runsToEnd(m, durationMs)).sort(byStart)[0];
-  const fallback = durationMs - Math.max(30_000, (countdownSec + 20) * 1000);
+  const fallback = durationMs - mediaMs(Math.max(30_000, (countdownSec + 20) * 1000), speed);
   const at = credits ? credits.startMs : fallback;
   return Math.max(durationMs / 2, Math.min(Math.max(0, durationMs - 1000), at));
 }

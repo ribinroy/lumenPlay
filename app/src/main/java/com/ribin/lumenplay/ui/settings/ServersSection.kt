@@ -102,7 +102,7 @@ private fun ServerTab(kind: ServerKind, selected: Boolean, status: Status, sub: 
 /** Requests: the Seerr / Jellyseerr / Overseerr server, or "Not connected". */
 @Composable
 private fun RequestsRow(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit, onOpenRequests: () -> Unit) {
-    val c by vm.graph.requests.connection.collectAsState()
+    val c by vm.graph.requests.stored.collectAsState()
     val out by vm.graph.requests.signedOut.collectAsState()
     val connect = remember(openSheet, onOpenRequests) { RequestsConnect(vm.graph, openSheet, onOpenRequests, vm::disconnectRequests) }
     GlassRow(

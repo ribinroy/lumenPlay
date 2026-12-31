@@ -1,0 +1,772 @@
+{
+  "topic": "missing-episodes",
+  "reference": "core/src/main/java/com/ribin/lumenplay/core/library/MissingEpisodes.kt (select, row, air) + MissingEpisodesLoader.Seasons.tabs",
+  "about": "Details' episodes the server knows but has no file for. `select`: candidates of the season that no server has (season + number; a present file spanning episode..episodeEnd covers all of them; a candidate spanning several goes only when all are present; one per number, first server's), in episode order. `row`: the real episodes in their own order with each missing one before the first later (or unnumbered) episode of its season. `air`: what a premiere date means at nowMs for a viewer offsetMin ahead of UTC: midnight UTC or local midnight = a bare calendar date (today still upcoming), any other time = a moment (upcoming until passed); no / unreadable / year < 1900 = unknown, not upcoming. `tabs`: season tabs with the entirely missing seasons added in series order; none of those is ever 'unwatched'.",
+  "select": [
+    {
+      "name": "what the server has isn't missing",
+      "season": 1,
+      "candidates": [
+        {
+          "server": "jellyfin:j",
+          "ref": "a",
+          "season": 1,
+          "episode": 3
+        },
+        {
+          "server": "jellyfin:j",
+          "ref": "b",
+          "season": 1,
+          "episode": 2
+        }
+      ],
+      "present": [
+        {
+          "server": "jellyfin:j",
+          "ref": "e1",
+          "type": "episode",
+          "season": 1,
+          "episode": 1
+        },
+        {
+          "server": "jellyfin:j",
+          "ref": "e2",
+          "type": "episode",
+          "season": 1,
+          "episode": 2
+        }
+      ],
+      "expect": [
+        "a"
+      ]
+    },
+    {
+      "name": "on another server = not missing",
+      "season": 1,
+      "candidates": [
+        {
+          "server": "jellyfin:j",
+          "ref": "a",
+          "season": 1,
+          "episode": 3
+        },
+        {
+          "server": "jellyfin:j",
+          "ref": "b",
+          "season": 1,
+          "episode": 4
+        }
+      ],
+      "present": [
+        {
+          "server": "jellyfin:j",
+          "ref": "e1",
+          "type": "episode",
+          "season": 1,
+          "episode": 1
+        },
+        {
+          "server": "plex:p",
+          "ref": "p3",
+          "type": "episode",
+          "season": 1,
+          "episode": 3
+        }
+      ],
+      "expect": [
+        "b"
+      ]
+    },
+    {
+      "name": "a multi-episode file covers its range",
+      "season": 1,
+      "candidates": [
+        {
+          "server": "jellyfin:j",
+          "ref": "a",
+          "season": 1,
+          "episode": 2
+        },
+        {
+          "server": "jellyfin:j",
+          "ref": "b",
+          "season": 1,
+          "episode": 3
+        },
+        {
+          "server": "jellyfin:j",
+          "ref": "c",
+          "season": 1,
+          "episode": 4
+        }
+      ],
+      "present": [
+        {
+          "server": "jellyfin:j",
+          "ref": "e1",
+          "type": "episode",
+          "season": 1,
+          "episode": 1,
+          "episodeEnd": 3
+        }
+      ],
+      "expect": [
+        "c"
+      ]
+    },
+    {
+      "name": "an entry spanning several is missing until all are there",
+      "season": 1,
+      "candidates": [
+        {
+          "server": "jellyfin:j",
+          "ref": "a",
+          "season": 1,
+          "episode": 1,
+          "end": 2
+        },
+        {
+          "server": "jellyfin:j",
+          "ref": "b",
+          "season": 1,
+          "episode": 3,
+          "end": 4
+        }
+      ],
+      "present": [
+        {
+          "server": "jellyfin:j",
+          "ref": "e1",
+          "type": "episode",
+          "season": 1,
+          "episode": 1
+        },
+        {
+          "server": "jellyfin:j",
+          "ref": "e2",
+          "type": "episode",
+          "season": 1,
+          "episode": 2
+        },
+        {
+          "server": "jellyfin:j",
+          "ref": "e3",
+          "type": "episode",
+          "season": 1,
+          "episode": 3
+        }
+      ],
+      "expect": [
+        "b"
+      ]
+    },
+    {
+      "name": "an end before the start is ignored",
+      "season": 1,
+      "candidates": [
+        {
+          "server": "jellyfin:j",
+          "ref": "a",
+          "season": 1,
+          "episode": 2
+        }
+      ],
+      "present": [
+        {
+          "server": "jellyfin:j",
+          "ref": "e5",
+          "type": "episode",
+          "season": 1,
+          "episode": 5,
+          "episodeEnd": 2
+        }
+      ],
+      "expect": [
+        "a"
+      ]
+    },
+    {
+      "name": "specials match season 0 only",
+      "season": 0,
+      "candidates": [
+        {
+          "server": "jellyfin:j",
+          "ref": "s1",
+          "season": 0,
+          "episode": 1
+        },
+        {
+          "server": "jellyfin:j",
+          "ref": "s2",
+          "season": 0,
+          "episode": 2
+        }
+      ],
+      "present": [
+        {
+          "server": "jellyfin:j",
+          "ref": "e1",
+          "type": "episode",
+          "season": 1,
+          "episode": 1
+        },
+        {
+          "server": "jellyfin:j",
+          "ref": "x2",
+          "type": "episode",
+          "season": 0,
+          "episode": 2
+        }
+      ],
+      "expect": [
+        "s1"
+      ]
+    },
+    {
+      "name": "other seasons' entries stay out (a special listed inside season 1)",
+      "season": 1,
+      "candidates": [
+        {
+          "server": "jellyfin:j",
+          "ref": "s1",
+          "season": 0,
+          "episode": 1
+        },
+        {
+          "server": "jellyfin:j",
+          "ref": "a",
+          "season": 1,
+          "episode": 2
+        },
+        {
+          "server": "jellyfin:j",
+          "ref": "z",
+          "season": 2,
+          "episode": 1
+        }
+      ],
+      "present": [],
+      "expect": [
+        "a"
+      ]
+    },
+    {
+      "name": "the same episode missing on two servers is one card; episode order",
+      "season": 1,
+      "candidates": [
+        {
+          "server": "jellyfin:j",
+          "ref": "b",
+          "season": 1,
+          "episode": 9
+        },
+        {
+          "server": "jellyfin:j",
+          "ref": "a",
+          "season": 1,
+          "episode": 7
+        },
+        {
+          "server": "emby:e",
+          "ref": "k",
+          "season": 1,
+          "episode": 7
+        }
+      ],
+      "present": [],
+      "expect": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "name": "an unnumbered real episode covers nothing",
+      "season": 1,
+      "candidates": [
+        {
+          "server": "jellyfin:j",
+          "ref": "a",
+          "season": 1,
+          "episode": 1
+        }
+      ],
+      "present": [
+        {
+          "server": "jellyfin:j",
+          "ref": "u",
+          "type": "episode",
+          "season": 1,
+          "episode": null
+        }
+      ],
+      "expect": [
+        "a"
+      ]
+    },
+    {
+      "name": "a season isn't an episode",
+      "season": 1,
+      "candidates": [
+        {
+          "server": "jellyfin:j",
+          "ref": "a",
+          "season": 1,
+          "episode": 1
+        }
+      ],
+      "present": [
+        {
+          "server": "jellyfin:j",
+          "ref": "s",
+          "type": "season",
+          "season": 1,
+          "episode": 1
+        }
+      ],
+      "expect": [
+        "a"
+      ]
+    }
+  ],
+  "row": [
+    {
+      "name": "between, before and after the real ones",
+      "real": [
+        {
+          "server": "jellyfin:j",
+          "ref": "e2",
+          "type": "episode",
+          "season": 1,
+          "episode": 2
+        },
+        {
+          "server": "jellyfin:j",
+          "ref": "e4",
+          "type": "episode",
+          "season": 1,
+          "episode": 4
+        }
+      ],
+      "missing": [
+        {
+          "server": "jellyfin:j",
+          "ref": "m5",
+          "season": 1,
+          "episode": 5
+        },
+        {
+          "server": "jellyfin:j",
+          "ref": "m1",
+          "season": 1,
+          "episode": 1
+        },
+        {
+          "server": "jellyfin:j",
+          "ref": "m3",
+          "season": 1,
+          "episode": 3
+        }
+      ],
+      "expect": [
+        "m1",
+        "e2",
+        "m3",
+        "e4",
+        "m5"
+      ]
+    },
+    {
+      "name": "after a multi-episode file",
+      "real": [
+        {
+          "server": "jellyfin:j",
+          "ref": "e1",
+          "type": "episode",
+          "season": 1,
+          "episode": 1,
+          "episodeEnd": 2
+        },
+        {
+          "server": "jellyfin:j",
+          "ref": "e4",
+          "type": "episode",
+          "season": 1,
+          "episode": 4
+        }
+      ],
+      "missing": [
+        {
+          "server": "jellyfin:j",
+          "ref": "m3",
+          "season": 1,
+          "episode": 3
+        }
+      ],
+      "expect": [
+        "e1",
+        "m3",
+        "e4"
+      ]
+    },
+    {
+      "name": "before unnumbered episodes",
+      "real": [
+        {
+          "server": "jellyfin:j",
+          "ref": "e1",
+          "type": "episode",
+          "season": 1,
+          "episode": 1
+        },
+        {
+          "server": "jellyfin:j",
+          "ref": "u",
+          "type": "episode",
+          "season": 1,
+          "episode": null
+        }
+      ],
+      "missing": [
+        {
+          "server": "jellyfin:j",
+          "ref": "m2",
+          "season": 1,
+          "episode": 2
+        }
+      ],
+      "expect": [
+        "e1",
+        "m2",
+        "u"
+      ]
+    },
+    {
+      "name": "a special inside the season doesn't count",
+      "real": [
+        {
+          "server": "jellyfin:j",
+          "ref": "x9",
+          "type": "episode",
+          "season": 0,
+          "episode": 9
+        },
+        {
+          "server": "jellyfin:j",
+          "ref": "e1",
+          "type": "episode",
+          "season": 1,
+          "episode": 1
+        }
+      ],
+      "missing": [
+        {
+          "server": "jellyfin:j",
+          "ref": "m2",
+          "season": 1,
+          "episode": 2
+        }
+      ],
+      "expect": [
+        "x9",
+        "e1",
+        "m2"
+      ]
+    },
+    {
+      "name": "only missing ones",
+      "real": [],
+      "missing": [
+        {
+          "server": "jellyfin:j",
+          "ref": "m2",
+          "season": 1,
+          "episode": 2
+        },
+        {
+          "server": "jellyfin:j",
+          "ref": "m1",
+          "season": 1,
+          "episode": 1
+        }
+      ],
+      "expect": [
+        "m1",
+        "m2"
+      ]
+    },
+    {
+      "name": "nothing missing",
+      "real": [
+        {
+          "server": "jellyfin:j",
+          "ref": "e1",
+          "type": "episode",
+          "season": 1,
+          "episode": 1
+        }
+      ],
+      "missing": [],
+      "expect": [
+        "e1"
+      ]
+    }
+  ],
+  "air": [
+    {
+      "name": "aired",
+      "premiere": "2027-01-03T00:00:00.0000000Z",
+      "nowMs": 1799582400000,
+      "offsetMin": 0,
+      "expect": {
+        "upcoming": false,
+        "date": "2027-01-03",
+        "today": false
+      }
+    },
+    {
+      "name": "upcoming",
+      "premiere": "2027-01-14T00:00:00.0000000Z",
+      "nowMs": 1799582400000,
+      "offsetMin": 0,
+      "expect": {
+        "upcoming": true,
+        "date": "2027-01-14",
+        "today": false
+      }
+    },
+    {
+      "name": "a bare date today is upcoming",
+      "premiere": "2027-01-10T00:00:00.0000000Z",
+      "nowMs": 1799582400000,
+      "offsetMin": 0,
+      "expect": {
+        "upcoming": true,
+        "date": "2027-01-10",
+        "today": true
+      }
+    },
+    {
+      "name": "yesterday isn't",
+      "premiere": "2027-01-09T00:00:00Z",
+      "nowMs": 1799582400000,
+      "offsetMin": 0,
+      "expect": {
+        "upcoming": false,
+        "date": "2027-01-09",
+        "today": false
+      }
+    },
+    {
+      "name": "a bare date keeps its day west of UTC",
+      "premiere": "2027-01-14T00:00:00Z",
+      "nowMs": 1799582400000,
+      "offsetMin": -480,
+      "expect": {
+        "upcoming": true,
+        "date": "2027-01-14",
+        "today": false
+      }
+    },
+    {
+      "name": "'today' is the viewer's (UTC already tomorrow)",
+      "premiere": "2027-01-10T00:00:00Z",
+      "nowMs": 1799636400000,
+      "offsetMin": -480,
+      "expect": {
+        "upcoming": true,
+        "date": "2027-01-10",
+        "today": true
+      }
+    },
+    {
+      "name": "'today' is the viewer's (UTC still yesterday)",
+      "premiere": "2027-01-10T00:00:00Z",
+      "nowMs": 1799611200000,
+      "offsetMin": 600,
+      "expect": {
+        "upcoming": false,
+        "date": "2027-01-10",
+        "today": false
+      }
+    },
+    {
+      "name": "the viewer's own midnight is a bare date too",
+      "premiere": "2027-01-09T23:00:00Z",
+      "nowMs": 1799582400000,
+      "offsetMin": 60,
+      "expect": {
+        "upcoming": true,
+        "date": "2027-01-10",
+        "today": true
+      }
+    },
+    {
+      "name": "a time today that has passed",
+      "premiere": "2027-01-10T09:30:00Z",
+      "nowMs": 1799582400000,
+      "offsetMin": 0,
+      "expect": {
+        "upcoming": false,
+        "date": "2027-01-10",
+        "today": true
+      }
+    },
+    {
+      "name": "a time today still to come",
+      "premiere": "2027-01-10T20:00:00Z",
+      "nowMs": 1799582400000,
+      "offsetMin": 0,
+      "expect": {
+        "upcoming": true,
+        "date": "2027-01-10",
+        "today": true
+      }
+    },
+    {
+      "name": "a time falls on the viewer's day",
+      "premiere": "2027-01-14T02:00:00Z",
+      "nowMs": 1799582400000,
+      "offsetMin": -300,
+      "expect": {
+        "upcoming": true,
+        "date": "2027-01-13",
+        "today": false
+      }
+    },
+    {
+      "name": "an offset in the date",
+      "premiere": "2027-01-14T21:00:00-05:00",
+      "nowMs": 1799582400000,
+      "offsetMin": 0,
+      "expect": {
+        "upcoming": true,
+        "date": "2027-01-15",
+        "today": false
+      }
+    },
+    {
+      "name": "a date only",
+      "premiere": "2027-02-01",
+      "nowMs": 1799582400000,
+      "offsetMin": 0,
+      "expect": {
+        "upcoming": true,
+        "date": "2027-02-01",
+        "today": false
+      }
+    },
+    {
+      "name": "no zone = UTC",
+      "premiere": "2027-01-14T18:00:00",
+      "nowMs": 1799582400000,
+      "offsetMin": 0,
+      "expect": {
+        "upcoming": true,
+        "date": "2027-01-14",
+        "today": false
+      }
+    },
+    {
+      "name": "no date",
+      "premiere": null,
+      "nowMs": 1799582400000,
+      "offsetMin": 0,
+      "expect": {
+        "upcoming": false,
+        "date": null,
+        "today": false
+      }
+    },
+    {
+      "name": "the server's empty date",
+      "premiere": "0001-01-01T00:00:00.0000000Z",
+      "nowMs": 1799582400000,
+      "offsetMin": 0,
+      "expect": {
+        "upcoming": false,
+        "date": null,
+        "today": false
+      }
+    },
+    {
+      "name": "not a date",
+      "premiere": "soon",
+      "nowMs": 1799582400000,
+      "offsetMin": 0,
+      "expect": {
+        "upcoming": false,
+        "date": null,
+        "today": false
+      }
+    },
+    {
+      "name": "an impossible date",
+      "premiere": "2027-02-30T00:00:00Z",
+      "nowMs": 1799582400000,
+      "offsetMin": 0,
+      "expect": {
+        "upcoming": false,
+        "date": null,
+        "today": false
+      }
+    }
+  ],
+  "tabs": [
+    {
+      "name": "missing seasons join in series order, before Specials",
+      "tabs": [
+        1,
+        2,
+        0
+      ],
+      "missing": [
+        4,
+        3
+      ],
+      "expect": [
+        "Season 1",
+        "Season 2",
+        "Season 3",
+        "Season 4",
+        "Specials"
+      ]
+    },
+    {
+      "name": "a season that is there stays the real one",
+      "tabs": [
+        1,
+        2
+      ],
+      "missing": [
+        2
+      ],
+      "expect": [
+        "Season 1",
+        "Season 2"
+      ]
+    },
+    {
+      "name": "missing Specials",
+      "tabs": [
+        1
+      ],
+      "missing": [
+        0
+      ],
+      "expect": [
+        "Season 1",
+        "Specials"
+      ]
+    },
+    {
+      "name": "nothing missing",
+      "tabs": [
+        1
+      ],
+      "missing": [],
+      "expect": [
+        "Season 1"
+      ]
+    }
+  ]
+}

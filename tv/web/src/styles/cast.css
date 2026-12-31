@@ -34,7 +34,7 @@ html.m .cast-toast { bottom: calc(var(--m-bottom) + 88px); }
   align-items: center; justify-content: center;
   border-radius: 50%; background: rgba(20, 25, 36, .55); box-shadow: inset 0 0 0 1.5px var(--c-edge); color: #fff; cursor: pointer; transition: transform .15s var(--ease); }
 .player.has-cast .mp-cast { display: flex; }
-.player.has-cast .osd-time { right: 156px; }
+.player.has-cast .osd-time, .player.has-cast .osd-tech { right: 156px; }
 .mp-cast svg { width: 32px; height: 32px; }
 .mp-cast.on { color: var(--c-accent); }
 .mp-cast:active { transform: scale(.9); }
@@ -42,6 +42,7 @@ html.m .cast-toast { bottom: calc(var(--m-bottom) + 88px); }
 html.m .mp-cast { top: calc(var(--m-safe-t) + 8px); right: calc(var(--m-gutter) + 48px); width: 44px; height: 44px; box-shadow: inset 0 0 0 1px var(--c-edge); }
 html.m .mp-cast svg { width: 22px; height: 22px; }
 html.m .player.has-cast .osd-time { right: calc(var(--m-gutter) + 100px); }
+html.m .player.has-cast .osd-tech { right: var(--m-gutter); }
 
 /* Details' Cast button while connected: the accent mark */
 .det-actions .lumen-btn.on[data-role="cast"] .btn-icon { color: var(--c-accent); }

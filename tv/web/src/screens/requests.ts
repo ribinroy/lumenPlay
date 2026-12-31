@@ -20,12 +20,15 @@ import { stageH } from "../ui/stage";
 import { wheelMove } from "../ui/wheel";
 import { cardScale } from "./cards";
 import { demoUsers, detailsScreen } from "./details";
+import { kidsActive } from "../kidsState";
+import { kidsBlockedScreen } from "./kids";
 import { stateTone } from "./requestTitle";
 import { openTab } from "./tabs";
 
 const LIST_TOP = 268;
 
 export function requestsScreen(app: App): Screen {
+  if (kidsActive()) return kidsBlockedScreen(app);
   const hub = requestsHub(app);
   const ambient = new Ambient(DEFAULT_AMBIENT);
   const sub = h("div", { class: "req-sub", text: hub.name ? `On ${hub.name}` : "" });

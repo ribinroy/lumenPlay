@@ -3,7 +3,9 @@
  * :core by core SharedSpecCasesTest — Android is the reference) replayed against the web port.
  * A case failing here is a web bug; a case failing on Android is a wrong case.
  */
+import { clampOffset, findOffset, HOLD_DELAY_MS, HOLD_EVERY_MS, holdStepMs, MAX_OFFSET_MS, offsetDirection, offsetLabel, STEP_MS as TIMING_STEP_MS, timingBlocked, TIMING_TEXT, TimingHold, withOffset, type SubtitleOffset } from "../src/subtitleTiming";
 import { addRecent, decodeRecent, RECENT_COPY, removeRecent } from "../src/recentServers";
+import { searchLanguages } from "../src/searchLanguages";
 import {
   distinctResults, parsePlexSubtitleSearch, parseRemoteSubtitles, plexSearchLanguages, rankRemoteSubtitles, remoteSearchLanguages, searchVia,
   subtitleSearchText, type OnlineSubtitle,
@@ -17,8 +19,10 @@ import { CACHE_SIZE, END_FADE_MS, END_POLL_MS, FADE_IN_MS, FADE_OUT_MS, FADE_PLA
 import { LibraryPager, listStream } from "../src/browse";
 import { dedupe, mergeByRelease, mergeContinue, mergeInOrder, mergeRecent, mergeUpNext, ROW_LIMIT } from "../src/library";
 import { rowSubtitle, type MediaInfo, type MediaItem, type MediaType, type ServerKind } from "../src/model";
-import { finished, pickVersion, plexState, resumable, seekStepMs, seekSpeed, sleepExpired, sleepVolume, startDecision, stopState, tapStepMs, TapStreak, versionScore } from "../src/policies";
+import { finished, pickVersion, plexState, resumable, seekStepMs, seekSpeed, sleepEndLeft, sleepExpired, sleepVolume, startDecision, stopState, tapStepMs, TapStreak, versionScore } from "../src/policies";
 import type { ResumeMode } from "../src/prefs";
+import { carrySpeed, mediaMs, SPEEDS, speedLabel, speedRowLabel, speedStep, wallMs } from "../src/playbackSpeed";
+import { buttonVisible, upNextAt } from "../src/skip";
 import { externalIds, jellyfinProviderIds, plexGuidIds } from "../src/providerIds";
 import { collectionNameKey, idsMatch, mergeTitles, nameKey, normalizeTitle, sameEpisodes, sameName, sameShows, sameTitle, sameWithinServer, titleYearKey } from "../src/titleIdentity";
 import { fitLogo, jellyfinLogo, pickLogo, plexLogo } from "../src/titleLogo";
@@ -34,7 +38,8 @@ import { CHECK_TIMEOUT_MS, failed, HOME_CALL_TIMEOUT_MS, isServerOffline, offlin
 import { HttpError, isPrivateHost, NetworkError } from "../src/http";
 import { classify, forceSignedOut, isSignedOut, observe, RECHECK_EVERY_MS, RECHECK_TIMEOUT_MS, resetAuth, signedIn } from "../src/serverAuth";
 import { shelfNextSeasonNeed, shelfOrder, shelfSeasonLabels, shelfSeasonStart, SHELF_MAX_CARDS } from "../src/episodeShelf";
-import { initialTab, playTarget, seasonTabs, showTabs } from "../src/seasonTabs";
+import { airOf, episodeCells, selectMissing, withMissingSeasons, type MissingEpisode } from "../src/missingEpisodes";
+import { initialTab, playTarget, seasonLabel, seasonTabs, showTabs } from "../src/seasonTabs";
 import { buildSimilar, SIMILAR_LIMIT } from "../src/similar";
 import { FavoritesBook, failureMessage, plexRatingKey, targets } from "../src/favorites";
 import { AHEAD, IDLE_MS, loadDone, nextRow, TV_VISIBLE, type WindowRow } from "../src/homeLoadWindow";
@@ -46,7 +51,7 @@ type J = any;
 
 const DIR = join(process.cwd(), "..", "..", "spec", "cases");
 const load = (topic: string): J => JSON.parse(readFileSync(join(DIR, `${topic}.json`), "utf8"));
-const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "requests", "resume", "season-tabs", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "version-ranking", "weather"];
+const TOPICS = ["cast-stream", "cleartext-hosts", "delete", "episode-shelf", "favorites", "home-load-window", "home-rows", "kids", "missing-episodes", "playback-speed", "progress-sync", "provider-ids", "quick-connect-approve", "recent-servers", "requests", "resume", "season-tabs", "seek-ramp", "server-auth", "server-marks", "server-offline", "similar", "sleep-timer", "subtitle-search", "subtitle-timing", "tap-seek", "theme-music", "title-identity", "title-logo", "title-meta", "title-normalisation", "tracks", "version-ranking", "weather"];
 /**
  * Topics whose cases may not have landed yet (Android writes them first): replayed once the file
  * is there. `LP_SPEC_<TOPIC>=<path>` replays a copy from elsewhere meanwhile (e.g. one taken from
@@ -72,6 +77,7 @@ function item(o: J): MediaItem {
   if (o.seriesTitle != null) it.seriesTitle = o.seriesTitle;
   if (o.season != null) it.season = o.season;
   if (o.episode != null) it.episode = o.episode;
+  if (o.episodeEnd != null) it.episodeEnd = o.episodeEnd;
   if (o.durationMs != null) it.durationMs = o.durationMs;
   if (o.seriesRef != null) it.seriesId = o.seriesRef;
   if (o.seasonRef != null) it.seasonId = o.seasonRef;
@@ -326,10 +332,50 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     });
   });
 
+  describe("missing-episodes", () => {
+    const c = load("missing-episodes");
+    const missing = (a: J[]): MissingEpisode[] => a.map((o) => {
+      const [kind, serverId] = String(o.server).split(":") as [ServerKind, string];
+      return { key: `missing:${o.server}:${o.ref}`, kind, serverId, id: o.ref, title: o.ref, season: o.season, episode: o.episode, episodeEnd: o.end };
+    });
+    const tab = (n: number) => ({ id: `s${n}`, number: n, label: seasonLabel(n), unwatched: true });
+    for (const k of c.select) it(`select: ${k.name}`, () => expect(selectMissing(missing(k.candidates), items(k.present), k.season).map((m) => m.id)).toEqual(k.expect));
+    for (const k of c.row) it(`row: ${k.name}`, () => expect(episodeCells(items(k.real), missing(k.missing)).map((x) => (x.missing ?? x.real).id)).toEqual(k.expect));
+    for (const k of c.air) it(`air: ${k.name}`, () => expect(airOf(k.premiere, k.nowMs, () => k.offsetMin)).toEqual(k.expect));
+    for (const k of c.tabs) it(`tabs: ${k.name}`, () => {
+      const out = withMissingSeasons(k.tabs.map(tab), k.missing.map(tab));
+      expect(out.map((t) => t.label)).toEqual(k.expect);
+      expect(out.filter((t) => t.unwatched).map((t) => t.number)).toEqual(out.map((t) => t.number).filter((n) => k.tabs.indexOf(n) >= 0));
+    });
+  });
+
   describe("seek-ramp", () => {
     const c = load("seek-ramp");
     for (const k of c.step) it(`step ${k.baseMs} held ${k.heldMs} of ${k.durationMs}`, () => expect(seekStepMs(k.baseMs, k.heldMs, k.durationMs)).toBe(k.expect));
     for (const k of c.speed) it(`speed ${k.baseMs} held ${k.heldMs} of ${k.durationMs}`, () => expect(Math.round(seekSpeed(k.baseMs, k.heldMs, k.durationMs) * 1000)).toBe(k.expectMsPerSec));
+  });
+
+  describe("subtitle-timing", () => {
+    const c = load("subtitle-timing");
+    it("constants", () => expect({ stepMs: TIMING_STEP_MS, maxMs: MAX_OFFSET_MS, holdEveryMs: HOLD_EVERY_MS, holdDelayMs: HOLD_DELAY_MS }).toEqual(c.constants));
+    it("text", () => expect({ row: TIMING_TEXT.row, title: TIMING_TEXT.title, reset: TIMING_TEXT.reset }).toEqual(c.text));
+    for (const k of c.label) it(`label ${k.ms}`, () => { expect(offsetLabel(k.ms)).toBe(k.expect); expect(offsetDirection(k.ms)).toBe(k.direction); });
+    for (const k of c.clamp) it(`clamp ${k.ms}`, () => expect(clampOffset(k.ms)).toBe(k.expect));
+    for (const k of c.holdStep) it(`hold step ${k.nth}`, () => expect(holdStepMs(k.nth)).toBe(k.expect));
+    for (const k of c.hold) it(`hold: ${k.name}`, () => {
+      const hold = new TimingHold();
+      expect(k.keys.map((p: [boolean, number]) => hold.step(p[0], p[1]))).toEqual(k.expect);
+    });
+    for (const k of c.blocked) it(`blocked: ${k.name}`, () => expect(timingBlocked(k.burned, k.codec, k.supported)).toBe(k.expect));
+    for (const k of c.offsets) it(`offsets: ${k.name}`, () => {
+      const tracks = (l: J[]) => l.map((o) => ({ id: o.id, language: o.language, title: o.title, isForced: !!o.forced, isHearingImpaired: !!o.sdh }));
+      const now = tracks(k.tracks);
+      let all: SubtitleOffset[] = [];
+      for (const [i, ms] of k.set as [number, number][]) all = withOffset(all, now[i], ms, now);
+      const back = JSON.parse(JSON.stringify(all)) as SubtitleOffset[]; // through storage
+      const later = k.later ? tracks(k.later) : now;
+      expect(later.map((t) => findOffset(back, t, later))).toEqual(k.expect);
+    });
   });
 
   describe("tap-seek", () => {
@@ -371,6 +417,21 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     for (const k of c.expired) it(`expired ${k.atEnd} ${k.remainingMs}`, () => expect(sleepExpired(k.atEnd, k.remainingMs)).toBe(k.expect));
   });
 
+  describe("playback-speed", () => {
+    const c = load("playback-speed");
+    it("options", () => expect(SPEEDS).toEqual(c.options.map((k: J) => k.speed)));
+    for (const k of c.options) it(`label ${k.speed}`, () => expect([speedLabel(k.speed), speedRowLabel(k.speed)]).toEqual([k.label, k.row]));
+    for (const k of c.step) it(`step ${k.from} ${k.dir}`, () => expect(speedStep(k.from, k.dir)).toBe(k.expect));
+    for (const k of c.wall) it(`wall ${k.mediaMs} ${k.speed}`, () => expect(wallMs(k.mediaMs, k.speed)).toBe(k.expect));
+    for (const k of c.media) it(`media ${k.wallMs} ${k.speed}`, () => expect(mediaMs(k.wallMs, k.speed)).toBe(k.expect));
+    for (const k of c.carry) it(`carry: ${k.name}`, () => expect(carrySpeed(k.speed, k.current ? item(k.current) : null, item(k.next))).toBe(k.expect));
+    for (const k of c.skipWindow) it(`skipWindow ${k.sinceStartMs} ${k.speed}`, () =>
+      expect(buttonVisible({ marker: { kind: "intro", startMs: 60_000, endMs: 200_000 }, auto: false }, 60_000 + k.sinceStartMs, k.speed)).toBe(k.expect));
+    for (const k of c.upNextAt) it(`upNextAt: ${k.name}`, () =>
+      expect(upNextAt(k.durationMs, k.creditsMs != null ? [{ kind: "credits", startMs: k.creditsMs, endMs: k.durationMs, final: true }] : [], k.countdownSec, k.speed)).toBe(k.expect));
+    for (const k of c.sleepAtEnd) it(`sleepAtEnd ${k.positionMs} ${k.speed}`, () => expect(sleepEndLeft(k.positionMs, k.durationMs, k.speed)).toBe(k.expect));
+  });
+
   describe("cleartext-hosts", () => {
     const c = load("cleartext-hosts");
     for (const k of c.isPrivate) it(`isPrivate ${k.name}`, () => expect(isPrivateHost(k.host)).toBe(k.expect));
@@ -385,6 +446,14 @@ describe("shared spec cases (spec/cases, Android is the reference)", () => {
     });
     for (const k of c.languages) it(`languages: ${k.name}`, () => {
       expect(k.server === "plex" ? plexSearchLanguages(k.input) : remoteSearchLanguages(k.input)).toEqual(k.expect);
+    });
+    for (const k of c.searchLanguages) it(`searchLanguages: ${k.name}`, () => {
+      const got = searchLanguages(k.preferred, k.audio, k.subtitles, k.device, k.chosen);
+      expect(got.searched).toEqual(k.searched);
+      expect(got.choices.slice(0, k.first.length)).toEqual(k.first);
+      expect(new Set(got.choices).size).toBe(k.count);
+      expect(got.choices).toHaveLength(k.count);
+      expect(got.selectedRow).toBe(k.row);
     });
     for (const k of c.text) it(`text: ${k.name}`, () => {
       const got = k.what === "nothingFound" ? subtitleSearchText.nothingFound(k.kind, k.server, k.languages)

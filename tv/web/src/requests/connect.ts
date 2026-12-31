@@ -112,9 +112,9 @@ export function openRequestsConnect(o: ConnectHost): void {
     });
   }
 
-  const c = hub.connection;
+  const c = hub.stored;
   if (!c) { address(); return; }
-  const opts: SheetOption[] = [{ id: "mine", label: "My requests", sub: "What you asked for, and where it stands." }];
+  const opts: SheetOption[] = hub.connected ? [{ id: "mine", label: "My requests", sub: "What you asked for, and where it stands." }] : []; // (not in Kids)
   if (hub.signedOut) opts.push({ id: "again", label: "Sign in again", sub: c.info.url });
   opts.push({ id: "other", label: "Connect another server" }, { id: "forget", label: "Disconnect", sub: "Your requests stay on the server." });
   options(REQUESTS_TITLE, connectedLine(c), opts, (id) => {

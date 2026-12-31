@@ -8,6 +8,7 @@ import com.ribin.lumenplay.core.playback.SleepOption
 import com.ribin.lumenplay.core.playback.SubtitleTrack
 import com.ribin.lumenplay.core.playback.TechLine
 import com.ribin.lumenplay.core.subtitles.OnlineSubtitle
+import com.ribin.lumenplay.core.subtitles.SearchLanguages
 
 enum class PlayerPhase { LOADING, ASK_RESUME, PLAYING, ERROR, ENDED }
 
@@ -27,10 +28,9 @@ data class SubtitleSearchUi(
     val downloadError: String? = null,
     /** Result being downloaded ([OnlineSubtitle.key]; its row shows progress, other picks wait). */
     val downloading: String? = null,
-) {
-    /** The sheet's header line: "English · Jellyfin". */
-    val header: String get() = if (source.isEmpty()) languages else "$languages · $source"
-}
+    /** The sheet's language control: what is searched and the list to pick another from. */
+    val choice: SearchLanguages = SearchLanguages(emptyList()),
+)
 
 data class PlayerUi(
     val phase: PlayerPhase = PlayerPhase.LOADING,
@@ -42,6 +42,10 @@ data class PlayerUi(
     val subtitleTracks: List<SubtitleTrack> = emptyList(),
     val audio: AudioTrack? = null,
     val subtitleTrack: SubtitleTrack? = null,
+    /** The subtitle shown is shifted by this much (ms, + = later). */
+    val subtitleOffsetMs: Int = 0,
+    /** The open stream carries the subtitle in the picture (burned in by the server). */
+    val subtitleBurned: Boolean = false,
     val chapters: List<Chapter> = emptyList(),
     val durationMs: Long = 0L,
     val resumeAskMs: Long? = null,
@@ -65,6 +69,11 @@ data class PlayerUi(
     val sleepLeftMs: Long? = null,
     /** The sleep timer ran out: playback paused, the screen goes back to Home. */
     val sleepExpired: Boolean = false,
+    /** Playback speed now (OSD → Speed); [speedOffered] false = no such control (trailers). */
+    val speed: Float = 1f,
+    val speedOffered: Boolean = true,
+    /** Why the speed can't change with the audio playing (null = it can). */
+    val speedBlocked: String? = null,
     /** Open "Search online" subtitle sheet (null = closed). */
     val subSearch: SubtitleSearchUi? = null,
     /** Who "Search online…" asks: the playing version's server ("Plex", "Jellyfin", "Emby"). */

@@ -171,6 +171,8 @@ data class MediaItem(
     val seriesId: String? = null,
     val seasonNumber: Int? = null,
     val episodeNumber: Int? = null,
+    /** A file holding several episodes: the last one's number (Jellyfin / Emby `IndexNumberEnd`). */
+    val episodeNumberEnd: Int? = null,
     /** Season id (episodes only): Plex parentRatingKey / Jellyfin SeasonId. */
     val seasonId: String? = null,
     val genres: List<String> = emptyList(),

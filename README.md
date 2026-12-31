@@ -49,6 +49,8 @@ web app does and its known gaps.
 - Separate rows for **Continue Watching** (movies in progress), **Up Next** (one card per show: the episode in
   progress, else the next one), Recently Added, Movies, Shows, per-library and genre rows,
   plus opt-in **Collections**, Plex **Watchlist** and Jellyfin **Favourites** — choose and order them in Settings.
+- **Missing and upcoming episodes** on a show's page (Jellyfin / Emby): greyed out among the real ones, "Not on your server"
+  or "Airs 14 Jan"; never played, counted or marked. Settings → Display → Show missing episodes.
 - A details block that follows focus, ambient colour from the focused poster, 1.1× focus zoom, skeleton loaders while content arrives.
 - **Screensaver** with slow Ken-Burns backdrops from your library.
 
@@ -62,12 +64,19 @@ web app does and its known gaps.
 **Player** (AndroidX Media3)
 - Direct play / direct stream / transcode, HDR, audio passthrough, audio & subtitle track picker, subtitle styling.
 - **Seek previews** (Plex / Emby BIF, Jellyfin trickplay), skip intro / credits / recap, Up Next countdown with the next episode **pre-buffered**.
+- Playback speed from 0.75× to 2× with the pitch kept; it stays for the next episode of the show.
 - Sleep timer, night mode, automatic reconnect after a network hiccup.
+- **Subtitle timing**: shift a subtitle that doesn't line up, earlier or later in 0.1 s steps (Player →
+  Subtitles → Timing); remembered per title and per subtitle track.
 - **Online subtitles**: search from the player and add them without leaving it — your own server
   finds and keeps them (Plex's on-demand subtitles; Jellyfin / Emby with their OpenSubtitles plugin).
+  Nothing in your language? Pick another one on the search sheet, just for this title.
 
 **Everything else**
 - **Voice search** from the remote's mic key, "Who's watching?" profiles (Plex Home / Jellyfin users), theme music on Details.
+- **Kids profile**: Settings → Kids adds "Kids" to "Who's watching?". It shows only titles up to the
+  age rating you choose (titles without a rating stay hidden unless you allow them), and leaving it
+  needs a 4-digit PIN. Requests are off in Kids. It is a filter inside LumenPlay, not a lock on your server or on other apps.
 - ~60 settings mirroring what Plex and Jellyfin offer, in Lumen's UI; a **Lightweight mode** for low-power devices.
 - Works hand in hand with LumenTV: LumenTV picks up the servers you signed in to here, and its Continue Watching cards open straight into LumenPlay.
 
@@ -136,7 +145,8 @@ it was built by this repo's release workflow. See [RELEASING.md](RELEASING.md#ve
   certificate for your TV); step-by-step there.
 - **Browser**: just open [ribinroy.github.io/lumenPlay](https://ribinroy.github.io/lumenPlay/).
   Keyboard in the player: **Space** / **K** play / pause, **← / →** or **J / L** back / forward
-  (hold to glide), **M** mute, **F** full screen, **Shift+N** next episode, **Esc** back.
+  (hold to glide), **M** mute, **F** full screen, **Shift+N** next episode,
+  **<** / **>** slower / faster, **Esc** back.
   ↑ / ↓ move into the controls; there ← / → walk them.
 - **Home server**: `docker run -d -p 8095:80 ghcr.io/ribinroy/lumenplay-web:latest` (or the
   compose file in Portainer) → open `http://<server-ip>:8095`; works with `http://` servers on
@@ -217,7 +227,8 @@ Good to know
   - Served over plain http on your own network, it can reach http:// servers (an https site
     can't, because browsers block mixed content).
   - Subtitle search (Player → Subtitles → Search online…) goes through your Plex / Jellyfin / Emby
-    server; Jellyfin and Emby need their OpenSubtitles plugin for it.
+    server; Jellyfin and Emby need their OpenSubtitles plugin for it. It searches your preferred
+    subtitle languages; the language button on the search sheet tries another one for that title.
   - Update: docker pull ghcr.io/ribinroy/lumenplay-web:latest, then recreate the container
     (compose: docker compose pull && docker compose up -d; Portainer: Pull and redeploy).
   - Tags: :latest and :X.Y.Z for every release (amd64 + arm64).
@@ -253,6 +264,8 @@ home; that server decides what happens next (approval, quotas, downloads). Conne
   forward `/lumenplay/seerr/api/v1/` to `http://<seerr>:5055/api/v1/` and enter `https://<your-address>/lumenplay/seerr`.
   The public copy on GitHub Pages can't use requests. Whoever can open LumenPlay there can then also reach that
   server's API (it still asks for a sign-in): keep it in mind if the address is open to the internet.
+- **Kids** has no requests: no search row, Home rows or request pages, and nothing is sent. The connection stays in Settings
+  (behind the PIN) and works again when you leave Kids.
 - With "CSRF protection" on, the server refuses requests from other apps, LumenPlay's too.
 - Not tested yet against a real server: built from Seerr's API description and source (v3.5.2) and checked with a fake one.
 
