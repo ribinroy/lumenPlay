@@ -185,7 +185,7 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
         composable(SETTINGS_SECTION, arguments = listOf(navArgument("section") { type = NavType.StringType })) { entry ->
             val id = entry.arguments?.getString("section")
             val section = SettingsSection.entries.firstOrNull { it.id == id } ?: SettingsSection.SERVERS
-            PhoneSettingsSection(viewModel(), section, onAddServer = { nav.navigate(Routes.ONBOARDING) { launchSingleTop = true } })
+            PhoneSettingsSection(viewModel(), section, onAddServer = { nav.navigate(Routes.ONBOARDING) { launchSingleTop = true } }, onOpenRequests = actions.openRequests)
         }
         composable(
             Routes.DETAILS,
@@ -210,6 +210,10 @@ private fun PhoneNav(graph: AppGraph, configured: Boolean, serverKeys: Set<Strin
         ) {
             PhoneCollection(viewModel(), onOpen = openDetails, onPlay = play)
         }
+        composable(Routes.REQUEST_TITLE, arguments = NavArgs.requestTitle) {
+            PhoneRequestTitle(viewModel(), onOpenOwned = { TitleIndex.put(it); nav.openDetailsPage(it) }, onOpenRequests = actions.openRequests)
+        }
+        composable(Routes.REQUESTS) { PhoneRequests(viewModel(), onOpen = openDetails) }
         composable(
             Routes.PLAYER,
             arguments = NavArgs.player,

@@ -75,6 +75,13 @@ class RequestSpecTest {
         assertEquals(c.s("name"), c["expect"]!!.jsonArray.map { it.jsonPrimitive.content }, out.map { it.id })
     }
 
+    @Test fun pick() = each("pick") { c ->
+        fun ints(k: String) = c[k]!!.jsonArray.map { it.jsonPrimitive.int }
+        val out = RequestRules.pick(ints("picked").toSet(), ints("open"), c.i("season"))
+        assertEquals(c.s("name"), ints("expect"), out.sorted())
+        assertEquals(c.s("name"), c.s("label"), RequestRules.pickLabel(out, ints("open")))
+    }
+
     @Test fun texts() {
         cases["labels"]!!.jsonArray.forEach { assertEquals(it.jsonArray[1].jsonPrimitive.contentOrNull, RequestRules.label(state(it.jsonArray[0].jsonPrimitive.content)!!)) }
         cases["explain"]!!.jsonArray.forEach { assertEquals(it.jsonArray[1].jsonPrimitive.contentOrNull, RequestRules.explain(state(it.jsonArray[0].jsonPrimitive.content)!!)) }

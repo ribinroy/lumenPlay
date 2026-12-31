@@ -89,7 +89,16 @@ class DemoSpecExportTest {
                     append("      \"favorites\": ").append(list(favorites.map { q(it.id) })).append("\n    }")
                 }
             })
-            append("\n  ]\n}\n")
+            append("\n  ],\n  \"requests\": {\n    \"titles\": [\n")
+            append(DemoRequests.TITLES.joinToString(",\n") { t ->
+                "      {\"slug\": ${q(t.slug)}, \"id\": ${q(t.ref.id)}, \"title\": ${q(t.name)}, \"year\": ${t.year}, \"genres\": ${list(t.genres.map(::q))}, " +
+                    "\"overview\": ${q(t.overview)}, \"rating\": ${t.rating}, \"cert\": ${q(t.cert)}, \"minutes\": ${t.minutes}, \"seasons\": ${t.seasons}, \"available\": ${t.available}}"
+            })
+            append("\n    ],\n    \"made\": [\n")
+            append(DemoRequests.REQUESTS.joinToString(",\n") { m ->
+                "      {\"ref\": ${q(m.ref.id)}, \"id\": ${m.entry.id}, \"status\": ${m.entry.status}, \"is4k\": ${m.entry.is4k}, \"seasons\": ${m.entry.seasons}}"
+            })
+            append("\n    ]\n  }\n}\n")
         }
     }
 }

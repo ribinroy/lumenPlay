@@ -67,13 +67,15 @@ class AppGraph(context: Context) {
      * selected and its sign-in flow started (consumed by SettingsViewModel).
      */
     val signInRequest = MutableStateFlow<ServerKind?>(null)
-    val homeRepository = HomeRepository(health = serverHealth)
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** The connected request server (Seerr / Jellyseerr / Overseerr), if any. */
+    val requests = RequestsHub(AndroidStores.requests(app, profileId), appScope)
+    val homeRepository = HomeRepository(health = serverHealth, requests = requests)
     val homeCache = HomeCache(app)
 
     /** All user preferences (one DataStore, optimistic writes); Settings edits it. */
     val settingsStore = AndroidStores.settings(app)
-
-    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** Local resume memory written by LumenPlay's player (the servers get progress reports only with sync on). */
     val resume = ResumeStore(app, appScope)

@@ -333,7 +333,8 @@ fun BoxScope.FieldsSheet(
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val requesters = remember { fields.map { FocusRequester() } }
-    LaunchedEffect(Unit) { runCatching { requesters.first().requestFocus() } }
+    val send = remember { FocusRequester() } // no fields (a confirm): the buttons have focus
+    LaunchedEffect(Unit) { runCatching { (requesters.firstOrNull() ?: send).requestFocus() } }
     val submit: () -> Unit = {
         if (!busy) {
             busy = true; error = null
@@ -387,7 +388,7 @@ fun BoxScope.FieldsSheet(
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
         ) {
             PillButton("Cancel", onClick = onClose)
-            PillButton(if (busy) "Checking…" else submitLabel, primary = true, onClick = submit)
+            PillButton(if (busy) "Checking…" else submitLabel, Modifier.focusRequester(send), primary = true, onClick = submit)
         }
         Txt(hint, SK.Summary, Modifier.padding(top = 14.dp), maxLines = 4)
     }

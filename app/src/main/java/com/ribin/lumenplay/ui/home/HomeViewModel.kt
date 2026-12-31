@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.delay
+import com.ribin.lumenplay.core.library.HomeRowKeys
 import com.ribin.lumenplay.core.library.HomeRowKind
 import com.ribin.lumenplay.core.resume.HomeView
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -209,6 +210,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 load()
             }
         }
+        // a request server connected / disconnected, a title requested or a request cancelled
+        viewModelScope.launch {
+            graph.requests.awaitLoaded()
+            graph.requests.connection.map { it?.info?.url to it?.user?.id }.distinctUntilChanged().drop(1).collect { if (config.showsRequests()) load() }
+        }
+        viewModelScope.launch { graph.requests.changes.collect { if (config.showsRequests()) load() } }
         // Settings → Home (Up Next look-back / rewatching) changes what the servers return
         viewModelScope.launch {
             graph.settingsStore.state.map { it.home.nextUpMaxDays to it.home.nextUpRewatching }
@@ -245,6 +252,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         settled = false
         loadJob = viewModelScope.launch {
             _state.update { it.copy(loading = true) }
+            graph.requests.awaitLoaded() // is a request server connected? (its optional rows)
             val t0 = SystemClock.elapsedRealtime()
             val offAtStart = graph.serverHealth.offline.value
             // every server, offline ones included: this load is how one is found offline / back
@@ -285,6 +293,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    /** Home reloads for the request server only when it shows one of its (optional) rows. */
+    private fun HomeRowsConfig.showsRequests() = rows.any { it.enabled && HomeRowKeys.isRequests(it.key) }
 
     private fun tag(s: StoredServers) = s.homeCacheTag
 

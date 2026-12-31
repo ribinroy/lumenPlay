@@ -397,7 +397,7 @@ private suspend fun scrollToTop(scroll: ScrollState) {
  * last row's text (Cast's roles) sat on the edge and was cut (web details.ts: 152 / 48 px).
  */
 @OptIn(ExperimentalFoundationApi::class)
-private fun onlyIfNeeded(top: Float, bottom: Float) = object : BringIntoViewSpec {
+internal fun onlyIfNeeded(top: Float, bottom: Float) = object : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         val end = offset + size
         val lo = top.coerceAtMost(containerSize / 3f)
@@ -410,7 +410,7 @@ private fun onlyIfNeeded(top: Float, bottom: Float) = object : BringIntoViewSpec
     }
 }
 
-private val ScrimLeft = Brush.horizontalGradient(
+internal val ScrimLeft = Brush.horizontalGradient(
     0f to Color(0xF705070D), 0.32f to Color(0xE005070D), 0.56f to Color(0x6605070D), 0.74f to Color(0x0005070D),
 )
 /** Rows veil (web `.det-scrim-rows`): fully in after 300 dp of scroll. */
@@ -418,6 +418,6 @@ private val VeilRamp = 300.dp
 private val RowsVeil = Brush.verticalGradient(
     0f to Color(0xB805070D), 0.35f to Color(0xD905070D), 1f to Color(0xF205070D),
 )
-private val ScrimBottom = Brush.verticalGradient(
+internal val ScrimBottom = Brush.verticalGradient(
     0f to Color(0x8C05070D), 0.22f to Color(0x0005070D), 0.5f to Color(0x0005070D), 0.82f to Color(0xEB05070D), 1f to LumenColors.Bg,
 )

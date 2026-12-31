@@ -9,6 +9,7 @@ import com.ribin.lumenplay.core.library.Watchlist
 import com.ribin.lumenplay.core.library.WatchedEdit
 import com.ribin.lumenplay.core.model.MediaItem
 import com.ribin.lumenplay.core.model.MediaType
+import com.ribin.lumenplay.core.requests.fromRequests
 
 /**
  * Where a long-pressed card is:
@@ -52,14 +53,14 @@ data class MenuEntry(val id: MenuId, val label: String, val hint: String? = null
  *   episode cards included (that episode).
  *
  * On Home, collections and Watchlist titles that aren't on a server have nothing to play or
- * mark: they get "Open" only. [canWrite] = the item's server takes writes (`StoredServers.writable`).
+ * mark: they get "Open" only (titles from the request server everywhere). [canWrite] = the item's server takes writes (`StoredServers.writable`).
  */
 object CardMenuRules {
     fun entries(
         item: MediaItem, place: MenuPlace, canWrite: Boolean, canFix: Boolean = false, canDelete: Boolean = false,
         favorite: Boolean? = null,
     ): List<MenuEntry> {
-        if (place == MenuPlace.HOME && !onAServer(item)) return listOf(MenuEntry(MenuId.OPEN, "Open"))
+        if (item.fromRequests || place == MenuPlace.HOME && !onAServer(item)) return listOf(MenuEntry(MenuId.OPEN, "Open"))
         val resumable = HomeRowsBuilder.isInProgress(item)
         val playable = place == MenuPlace.HOME || item.type == MediaType.MOVIE || item.type == MediaType.EPISODE
         return buildList {
@@ -95,7 +96,7 @@ object CardMenuRules {
     /** A real title on a server (not a collection, not a Watchlist entry missing from the library). */
     /** A title that can play straight away: not a collection, not a Watchlist title in no library. */
     fun onAServer(item: MediaItem): Boolean =
-        item.type != MediaType.COLLECTION && item.server.id != Watchlist.SERVER.id
+        item.type != MediaType.COLLECTION && item.server.id != Watchlist.SERVER.id && !item.fromRequests
 
     private val MARKABLE = setOf(MediaType.MOVIE, MediaType.EPISODE, MediaType.SERIES)
 

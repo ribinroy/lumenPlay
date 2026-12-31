@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.ui.theme.LumenColors
+import com.ribin.lumenplay.core.requests.fromRequests
 import com.ribin.lumenplay.ui.theme.LumenType
 import com.ribin.lumenplay.ui.theme.Motion
 import kotlinx.coroutines.delay
@@ -89,8 +90,7 @@ fun BoxScope.CardMenu(title: MergedTitle, options: List<MenuOption>, onDismiss: 
             .padding(horizontal = 14.dp, vertical = 16.dp),
     ) {
         Row(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            SourceBadge(title.primary.server.kind, size = 18.dp)
-            Spacer(Modifier.width(9.dp))
+            if (!title.primary.fromRequests) { SourceBadge(title.primary.server.kind, size = 18.dp); Spacer(Modifier.width(9.dp)) }
             Column {
                 Txt(Format.cardTitle(title.primary), LumenType.style(15.sp, FontWeight.ExtraBold, Color.White))
                 Format.cardSub(title.primary, long = true)?.let { Txt(it, LumenType.style(11.sp, FontWeight.Medium, Color(0xFF9AA3B2))) }

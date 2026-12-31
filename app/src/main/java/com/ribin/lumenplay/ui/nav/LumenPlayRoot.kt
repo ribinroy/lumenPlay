@@ -58,6 +58,8 @@ import com.ribin.lumenplay.ui.components.ProvideSkeletonClock
 import com.ribin.lumenplay.ui.profiles.WhoIsWatching
 import com.ribin.lumenplay.ui.search.SearchScreen
 import com.ribin.lumenplay.ui.search.SearchViewModel
+import com.ribin.lumenplay.ui.requests.RequestTitleScreen
+import com.ribin.lumenplay.ui.requests.RequestsScreen
 import com.ribin.lumenplay.ui.search.VoiceSearch
 import com.ribin.lumenplay.ui.screensaver.ScreensaverHost
 import androidx.compose.ui.draw.drawWithContent
@@ -271,11 +273,24 @@ private fun AppNav(
                 CollectionScreen(vm, onOpenDetails = { openDetails(it.primary) })
             }
             composable(
+                Routes.REQUEST_TITLE,
+                arguments = NavArgs.requestTitle,
+                enterTransition = { fadeIn(tween(1)) },
+                exitTransition = { fadeOut(tween(Motion.T_DIM, easing = Motion.EaseIn)) },
+                popExitTransition = { fadeOut(tween(184)) },
+            ) { RequestTitleScreen(viewModel(), onOpenOwned = { TitleIndex.put(it); nav.openDetailsPage(it) }, onOpenRequests = actions.openRequests) }
+            composable(
+                Routes.REQUESTS,
+                enterTransition = { fadeIn(tween(Motion.T_DIM)) },
+                exitTransition = { fadeOut(tween(150)) },
+                popEnterTransition = { fadeIn(tween(184)) },
+            ) { RequestsScreen(viewModel(), onOpen = openDetails) }
+            composable(
                 Routes.SETTINGS,
                 // Settings enters from the right: cross-fade 200 ms + 24 dp slide
                 enterTransition = { fadeIn(tween(Motion.T_UI)) + slideInHorizontally(tween(Motion.T_UI)) { slidePx } },
                 popExitTransition = { fadeOut(tween(160)) + slideOutHorizontally(tween(160)) { slidePx } },
-            ) { SettingsScreen(onExit = { nav.popBackStack() }) }
+            ) { SettingsScreen(onExit = { nav.popBackStack() }, onOpenRequests = actions.openRequests) }
             composable(
                 Routes.PLAYER,
                 arguments = NavArgs.player,
@@ -320,4 +335,5 @@ private fun AppNav(
 /** Screens that show the app-wide status header (not Settings, not the player). */
 private val HEADER_ROUTES = setOf(
     Routes.HOME, Routes.MOVIES, Routes.SHOWS, Routes.FAVORITES, Routes.SEARCH, Routes.DETAILS, Routes.COLLECTION, Routes.PERSON, Routes.ONBOARDING,
+    Routes.REQUEST_TITLE, Routes.REQUESTS,
 )

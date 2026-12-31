@@ -27,6 +27,10 @@ object Routes {
     /** Every participating server's favorites, merged (the Movies / Shows grid). */
     const val FAVORITES = "favorites"
     const val SEARCH = "search"
+    /** A title the user's servers don't have, from the request server ([ARG_ID] = "movie:603" / "tv:1399"). */
+    const val REQUEST_TITLE = "request/{id}"
+    /** The user's own requests. */
+    const val REQUESTS = "requests"
 
     const val ARG_SERVER = "server"
     const val ARG_ID = "id"
@@ -35,6 +39,8 @@ object Routes {
     const val ARG_KIND = "kind"
     const val ARG_NAME = "name"
     const val ARG_ROLE = "role"
+
+    fun requestTitle(item: MediaItem) = "request/${Uri.encode(item.id)}"
 
     fun serverKey(server: Server) = server.key
 

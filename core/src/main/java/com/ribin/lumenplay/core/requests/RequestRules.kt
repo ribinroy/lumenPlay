@@ -102,6 +102,22 @@ object RequestRules {
         return if (title.ref.isTv) openSeasons(title, is4k).isNotEmpty() else open(title.stateOf(is4k))
     }
 
+    /** The season picker: [season] toggled in [picked] (null = "All seasons": every open one, or none). */
+    fun pick(picked: Set<Int>, open: List<Int>, season: Int?): Set<Int> = when {
+        season == null -> if (picked.containsAll(open)) emptySet() else open.toSet()
+        season !in open -> picked
+        season in picked -> picked - season
+        else -> picked + season
+    }
+
+    /** The picker's button. */
+    fun pickLabel(picked: Set<Int>, open: List<Int>): String = when {
+        picked.isEmpty() -> "Pick a season"
+        picked.size == open.size && open.size > 1 -> "Request all ${open.size} seasons"
+        picked.size == 1 -> "Request 1 season"
+        else -> "Request ${picked.size} seasons"
+    }
+
     /** The user's own request that they may take back. */
     fun cancellable(request: RequestEntry, user: RequestUser): Boolean =
         request.userId == user.id &&

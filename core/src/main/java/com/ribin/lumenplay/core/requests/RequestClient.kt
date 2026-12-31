@@ -223,8 +223,22 @@ class RequestSignIn(client: OkHttpClient = Http.client) {
     }
 }
 
+/** What LumenPlay asks a connected request server: [RequestClient], or the demo mode's made-up one. */
+interface RequestBackend {
+    val connection: RequestConnection
+    suspend fun search(query: String): Result<List<MediaItem>>
+    suspend fun trending(): Result<List<MediaItem>>
+    suspend fun details(ref: RequestRef): Result<RequestTitle>
+    suspend fun mine(): Result<List<MyRequest>>
+    suspend fun quotas(): Result<RequestQuotas>
+    suspend fun request(title: RequestTitle, seasons: List<Int>, is4k: Boolean): Result<Unit>
+    suspend fun cancel(requestId: Int): Result<Unit>
+    suspend fun refreshed(): Result<RequestConnection>
+    suspend fun signOut()
+}
+
 /** Calls to one connected request server. */
-class RequestClient(val connection: RequestConnection, client: OkHttpClient = Http.client) {
+class RequestClient(override val connection: RequestConnection, client: OkHttpClient = Http.client) : RequestBackend {
     private val http = RequestHttp(client)
     private val info get() = connection.info
     private val user get() = connection.user
@@ -240,23 +254,23 @@ class RequestClient(val connection: RequestConnection, client: OkHttpClient = Ht
         runCatching { parse(text) }.getOrElse { throw RequestException(0, "The request server sent an answer LumenPlay doesn't understand.") }
     }
 
-    suspend fun search(query: String): Result<List<MediaItem>> = runSuspendCatching {
+    override suspend fun search(query: String): Result<List<MediaItem>> = runSuspendCatching {
         // encoded in full: the server refuses reserved characters ("Mission: Impossible") as they are
         parsed(get("search") { addEncodedQueryParameter("query", encodeQuery(query.trim())); addQueryParameter("page", "1") }) { RequestParser.titles(it, info.seerr) }
     }
 
-    suspend fun trending(): Result<List<MediaItem>> = runSuspendCatching {
+    override suspend fun trending(): Result<List<MediaItem>> = runSuspendCatching {
         parsed(get("discover/trending") { addQueryParameter("page", "1") }) { RequestParser.titles(it, info.seerr) }
     }
 
-    suspend fun details(ref: RequestRef): Result<RequestTitle> = runSuspendCatching {
+    override suspend fun details(ref: RequestRef): Result<RequestTitle> = runSuspendCatching {
         parsed(get("${ref.apiType}/${ref.tmdbId}")) { RequestParser.details(it, ref, info) }.also { known[ref] = it.item }
     }
 
     /** The user's own requests, newest first, each with its title (looked up once per session). */
-    suspend fun mine(limit: Int = MINE_LIMIT): Result<List<MyRequest>> = runSuspendCatching {
+    override suspend fun mine(): Result<List<MyRequest>> = runSuspendCatching {
         val list = parsed(get("request") {
-            addQueryParameter("take", limit.toString()); addQueryParameter("skip", "0"); addQueryParameter("filter", "all")
+            addQueryParameter("take", MINE_LIMIT.toString()); addQueryParameter("skip", "0"); addQueryParameter("filter", "all")
             addQueryParameter("sort", "added"); addQueryParameter("requestedBy", user.id.toString())
         }) { RequestParser.requests(it) }
         coroutineScope {
@@ -270,13 +284,13 @@ class RequestClient(val connection: RequestConnection, client: OkHttpClient = Ht
         }
     }
 
-    suspend fun quotas(): Result<RequestQuotas> = runSuspendCatching { parsed(get("user/${user.id}/quota"), RequestParser::quotas) }
+    override suspend fun quotas(): Result<RequestQuotas> = runSuspendCatching { parsed(get("user/${user.id}/quota"), RequestParser::quotas) }
 
     /**
      * POST /request — a real action: the server may start a download. Sent once, never retried
      * (RequestHttp: writes use a one-shot body).
      */
-    suspend fun request(title: RequestTitle, seasons: List<Int>, is4k: Boolean): Result<Unit> = runSuspendCatching {
+    override suspend fun request(title: RequestTitle, seasons: List<Int>, is4k: Boolean): Result<Unit> = runSuspendCatching {
         val body = buildJsonObject {
             put("mediaType", title.ref.apiType)
             put("mediaId", title.ref.tmdbId)
@@ -291,21 +305,21 @@ class RequestClient(val connection: RequestConnection, client: OkHttpClient = Ht
     }
 
     /** DELETE /request/{id}. */
-    suspend fun cancel(requestId: Int): Result<Unit> = runSuspendCatching {
+    override suspend fun cancel(requestId: Int): Result<Unit> = runSuspendCatching {
         val r = RequestHttp.guarded { http.send(RequestHttp.url(info.url, "request/$requestId"), connection.auth, user.id, "DELETE") }.text
         // already gone = what the user wanted
         if (!r.isSuccessful && r.code != 404) throw RequestException(r.code, RequestRules.errorText(r.code, RequestParser.message(r.text)))
     }
 
     /** The account as it is now (permissions may have changed) and the server's switches. */
-    suspend fun refreshed(): Result<RequestConnection> = runSuspendCatching {
+    override suspend fun refreshed(): Result<RequestConnection> = runSuspendCatching {
         val now = RequestSignInInfo.read(http, info)
         val u = RequestParser.user(get("auth/me"))
         connection.copy(info = now, user = u)
     }
 
     /** Ends the session on the server too (an API key has none). */
-    suspend fun signOut() {
+    override suspend fun signOut() {
         if (connection.viaApiKey) return
         runSuspendCatching { http.send(RequestHttp.url(info.url, "auth/logout"), connection.auth, null, "POST") }
     }

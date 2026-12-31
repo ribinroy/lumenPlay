@@ -54,6 +54,7 @@ import com.ribin.lumenplay.core.library.CardStyle
 import com.ribin.lumenplay.core.library.MergedTitle
 import com.ribin.lumenplay.core.model.Artwork
 import com.ribin.lumenplay.core.model.MediaItem
+import com.ribin.lumenplay.core.requests.fromRequests
 import com.ribin.lumenplay.core.model.MediaType
 import com.ribin.lumenplay.ui.components.Format
 import com.ribin.lumenplay.ui.components.LocalArtwork
@@ -152,7 +153,7 @@ fun PhoneCard(
                 )
                 if (favorite) FavoriteBadge(size = 15.dp * scale)
             }
-            if (showBadge) SourceBadges(
+            if (showBadge && !item.fromRequests) SourceBadges(
                 item.server.kind, t.alsoOnKinds,
                 Modifier.align(Alignment.TopEnd).padding(8.dp * scale).graphicsLayer { alpha = 1f - rim }, size = 17.dp * scale,
             )

@@ -107,6 +107,7 @@ import com.ribin.lumenplay.ui.components.SkeletonFade
 import com.ribin.lumenplay.ui.components.SkeletonRail
 import com.ribin.lumenplay.ui.components.skeletonVisible
 import com.ribin.lumenplay.ui.components.RowHeading
+import com.ribin.lumenplay.core.requests.RequestRules
 import com.ribin.lumenplay.ui.components.TopNav
 import com.ribin.lumenplay.ui.components.Txt
 import com.ribin.lumenplay.ui.theme.Grid
@@ -176,7 +177,7 @@ fun SearchScreen(
     // ---- rows -----------------------------------------------------------------------
     val cardArt = LocalAppSettings.current.display.cardArt
     val titleStyle = if (cardArt == CardArt.LANDSCAPE) CardStyle.LANDSCAPE else CardStyle.PORTRAIT
-    val rows: List<ResultRow> = LocalServerMarks.current.let { named -> remember(ui.results, titleStyle, named) { buildRows(ui, titleStyle, named) } }
+    val rows: List<ResultRow> = LocalServerMarks.current.let { named -> remember(ui.results, ui.requests, ui.requestsQuery, titleStyle, named) { buildRows(ui, titleStyle, named) } }
 
     // ---- focus plumbing -----------------------------------------------------------------
     val navFocus = remember { FocusRequester() }
@@ -652,7 +653,7 @@ private fun Caret(blink: Boolean, modifier: Modifier) {
 /** A query is on its way. */
 private fun searchPending(ui: SearchUiState): Boolean {
     val q = ui.query.trim()
-    return q.length >= SearchViewModel.MIN_LEN && (ui.searching || ui.results.query != q)
+    return q.length >= SearchViewModel.MIN_LEN && (ui.searching || ui.results.query != q || ui.requestsSearching)
 }
 
 /** Two result rows (heading + cards) at the real rows' places while searching. */
@@ -701,6 +702,7 @@ private fun buildRows(ui: SearchUiState, titleStyle: CardStyle, named: Boolean =
         g.shows.takeIf { it.isNotEmpty() }?.let { TitlesRow(HomeRow("q:$q:shows", HomeRowKind.LIBRARY, "Shows", servers(it), titleStyle, it)) },
         g.episodes.takeIf { it.isNotEmpty() }?.let { TitlesRow(HomeRow("q:$q:episodes", HomeRowKind.LIBRARY, "Episodes", servers(it), CardStyle.LANDSCAPE, it)) },
         g.people.takeIf { it.isNotEmpty() }?.let { PeopleRow("q:$q:people", "People", ServerMarks.rowSubtitle(it.flatMap { p -> p.refs.map { r -> r.server.kind } }, named), it) },
+        ui.notOwned.takeIf { it.isNotEmpty() }?.let { TitlesRow(HomeRow("q:$q:requests", HomeRowKind.REQUESTS, RequestRules.NOT_IN_LIBRARY, "Can be requested", titleStyle, it)) },
     )
 }
 

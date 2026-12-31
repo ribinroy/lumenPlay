@@ -99,6 +99,23 @@ private fun ServerTab(kind: ServerKind, selected: Boolean, status: Status, sub: 
     }
 }
 
+/** Requests: the Seerr / Jellyseerr / Overseerr server, or "Not connected". */
+@Composable
+private fun RequestsRow(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit, onOpenRequests: () -> Unit) {
+    val c by vm.graph.requests.connection.collectAsState()
+    val out by vm.graph.requests.signedOut.collectAsState()
+    val connect = remember(openSheet, onOpenRequests) { RequestsConnect(vm.graph, openSheet, onOpenRequests, vm::disconnectRequests) }
+    GlassRow(
+        Modifier.focusKey(vm, SettingsSection.SERVERS, KEY_REQUESTS), minHeight = 46.dp,
+        onFocus = { if (it) vm.lastFocusedKey[SettingsSection.SERVERS] = KEY_REQUESTS }, onClick = connect::open,
+    ) {
+        RowText(RequestsConnect.TITLE, c?.let(RequestsConnect::connectedLine) ?: RequestsConnect.ROW_HINT)
+        ValuePill(if (c == null) "Connect" else if (out) RequestsConnect.SIGNED_OUT else "Connected", dim = c == null)
+    }
+}
+
+private const val KEY_REQUESTS = "requests"
+
 /**
  * Settings → Servers (mock/settings.png + settings-connected.png): a card per server with
  * the signed-in user, status, address, libraries and access (progress sync), plus
@@ -106,7 +123,7 @@ private fun ServerTab(kind: ServerKind, selected: Boolean, status: Status, sub: 
  * connection preferences.
  */
 @Composable
-fun ServersSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
+fun ServersSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit, onOpenRequests: () -> Unit = {}) {
     val servers by vm.servers.collectAsState()
     val health by vm.health.collectAsState()
     val settings = vm.settings.collectAsState()
@@ -252,6 +269,7 @@ fun ServersSection(vm: SettingsViewModel, openSheet: (SheetRequest) -> Unit) {
                 Txt("Sign-in tokens are encrypted on this device and only sent to your own servers and plex.tv.", SK.Summary, Modifier.padding(start = 8.dp))
             }
         }
+        item(key = "requests") { RequestsRow(vm, openSheet, onOpenRequests) }
         catalogItems(SettingsSection.SERVERS, SettingsCatalog.SERVERS, settings, vm, openSheet)
     }
 }
