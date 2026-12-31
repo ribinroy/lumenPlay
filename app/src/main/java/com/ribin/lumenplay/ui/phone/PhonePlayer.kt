@@ -462,11 +462,16 @@ fun PlayerChrome(
                     }
                 }
                 // clock · ends at (TV top right)
-                if (topEnd == null) ClockEndsAt(s.durationMs, position, Modifier.align(Alignment.TopEnd).padding(end = 20.dp, top = 22.dp), s.speed)
-                else Row(Modifier.align(Alignment.TopEnd).padding(end = 20.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    // a narrow screen: the Cast button alone (the clock would run into the title)
-                    if (with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } >= 700.dp) ClockEndsAt(s.durationMs, position, Modifier.padding(end = 12.dp), s.speed)
-                    topEnd()
+                val wide = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } >= 700.dp
+                Column(Modifier.align(Alignment.TopEnd).padding(end = 20.dp, top = if (topEnd == null) 22.dp else 12.dp), horizontalAlignment = Alignment.End) {
+                    if (topEnd == null) ClockEndsAt(s.durationMs, position, Modifier, s.speed)
+                    else Row(verticalAlignment = Alignment.CenterVertically) {
+                        // a narrow screen: the Cast button alone (the clock would run into the title)
+                        if (wide) ClockEndsAt(s.durationMs, position, Modifier.padding(end = 12.dp), s.speed)
+                        topEnd()
+                    }
+                    // the tech line under it (narrow: below the title too, where the playback info would be: that names the method itself)
+                    if (wide || s.stats == null) s.tech?.let { Box(Modifier.padding(top = if (wide || topEnd != null) 4.dp else 18.dp)) { Tech(it, s.kind) } }
                 }
                 // the transport in the middle of the picture on a phone (thumb reach), over a soft
                 // radial darkening so it reads on a bright frame (the video can't be blurred: it is
@@ -515,7 +520,6 @@ fun PlayerChrome(
                         OsdChip(Glyph.ZOOM, if (s.zoom) "Fill" else "Fit", null, accent = s.zoom) { onZoom(!s.zoom) }
                         // the episode shelf's handle (episodes only); swiping the panel up works too
                         if (shelf != null) OsdChip(Glyph.STACK, "Episodes", null, accent = shelfOpen) { if (shelfOpen) shelfOpen = false else openShelf() }
-                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { s.tech?.let { Tech(it, s.kind) } }
                     }
                     AnimatedVisibility(shelfOpen && shelf != null, enter = expandVertically(Motion.springSize()) + fadeIn(), exit = shrinkVertically(Motion.springSize()) + fadeOut()) {
                         if (shelf != null) PhoneShelfRow(shelf, position()) { i ->
@@ -609,7 +613,7 @@ private fun RoundIcon(g: Glyph, number: String?, big: Boolean, onClick: () -> Un
 /** "[server mark] Direct Play · 4K HEVC · HDR10" (the TV's tech line: the server only as its mark). */
 @Composable
 private fun Tech(t: TechLine, kind: ServerKind) {
-    val muted = LumenType.style(TvScale.sp(9.5f), FontWeight.SemiBold, Color(0xE6AEB6C4))
+    val muted = LumenType.style(TvScale.sp(9.5f), FontWeight.SemiBold, Color(0xE6AEB6C4), shadow = TextShadowSoft)
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (LocalServerMarks.current) { ServerMark(kind, size = 11.dp); Txt("  ", muted) }
         val methodColor = when (t.method) {

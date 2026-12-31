@@ -167,15 +167,18 @@ fun BoxScope.Osd(f: OsdFrame, shown: () -> Float, rise: () -> Float, slot: Slot?
     Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(170.dp).graphicsLayer { alpha = shown() }
         .background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color(0x8C000000))))
 
-    // title block (48, 28): no server label — the controls' tech line carries the server mark
+    // title block (48, 28): no server label — the tech line under the clock carries the server mark
     Column(Modifier.offset(x = 48.dp, y = 28.dp).width(560.dp).graphicsLayer { alpha = shown() }) {
         Txt(f.title, LumenType.style(22.sp, FontWeight.ExtraBold, Color.White, letterSpacing = (-0.2).sp, shadow = TitleShadow))
         f.subtitle?.let { Txt(it, LumenType.style(12.sp, FontWeight.SemiBold, Color(0xC7EEF1F6), shadow = TextShadowSoft), Modifier.padding(top = 3.dp)) }
         f.stats?.let { Txt(it, LumenType.style(9.5.sp, FontWeight.Medium, LumenTokens.Colors.Label, shadow = TextShadowSoft), Modifier.padding(top = 8.dp), maxLines = 2) }
     }
 
-    // clock · ends at (right 36, top 22, height 26)
-    ClockRow(f, Modifier.align(Alignment.TopEnd).padding(end = 36.dp, top = 22.dp).height(26.dp).graphicsLayer { alpha = shown() })
+    // clock · ends at (right 36, top 22, height 26), the tech line right under it
+    Column(Modifier.align(Alignment.TopEnd).padding(end = 36.dp, top = 22.dp).graphicsLayer { alpha = shown() }, horizontalAlignment = Alignment.End) {
+        ClockRow(f, Modifier.height(26.dp))
+        f.tech?.let { Tech(it, f.kind) }
+    }
 
     val bottom = Modifier.graphicsLayer { alpha = shown(); translationY = rise() * density }
     val scrubFocused = slot == Slot.SCRUB
@@ -194,7 +197,7 @@ fun BoxScope.Osd(f: OsdFrame, shown: () -> Float, rise: () -> Float, slot: Slot?
     Times(f, bottom)
 
 
-    // controls row: sleep + speed + tech | transport (always centred) | audio + subtitles — equal side
+    // controls row: sleep + speed | transport (always centred) | audio + subtitles — equal side
     // zones, so long chip labels shorten instead of running into the transport. The remote's
     // Left / Right walk them in this order (PlayerScreen, DemoTvPlayer: the row list).
     Row(
@@ -208,7 +211,6 @@ fun BoxScope.Osd(f: OsdFrame, shown: () -> Float, rise: () -> Float, slot: Slot?
                     Chip(PlayerGlyph.SPEED, PlaybackSpeed.label(it), null, slot == Slot.SPEED, pressed == Slot.SPEED, accent = it != PlaybackSpeed.NORMAL)
                 }
             }
-            f.tech?.let { Tech(it, f.kind, Modifier.weight(1f, fill = false)) }
         }
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundIcon(PlayerGlyph.SKIP_BACK, f.seekBackSec.toString(), big = false, focused = slot == Slot.BACK, pressed = pressed == Slot.BACK)
@@ -431,9 +433,9 @@ private fun RoundIcon(glyph: PlayerGlyph, number: String?, big: Boolean, focused
 
 /** "[server mark] Direct Play · 4K HEVC · HDR10": the server only as its mark (the top bar names it). */
 @Composable
-private fun Tech(t: TechLine, kind: ServerKind?, modifier: Modifier) {
-    val muted = LumenType.style(9.sp, FontWeight.SemiBold, Color(0xE6AEB6C4))
-    Row(modifier.height(30.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun Tech(t: TechLine, kind: ServerKind?) {
+    val muted = LumenType.style(9.sp, FontWeight.SemiBold, Color(0xE6AEB6C4), shadow = TextShadowSoft)
+    Row(Modifier.height(16.dp), verticalAlignment = Alignment.CenterVertically) {
         // one server connected: no mark / name at all (the source is evident)
         if (!LocalServerMarks.current) Unit
         else if (kind != null) { ServerMark(kind, size = 9.dp); Box(Modifier.width(6.dp)) }

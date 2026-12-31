@@ -75,11 +75,12 @@ export function playerOsd(item: MediaItem, seekBackS: number, seekFwdS: number) 
   const osd = h("div", { class: "osd" },
     h("div", { class: "osd-grad-top" }), h("div", { class: "osd-grad-bottom" }),
     h("div", { class: "osd-title" },
-      // no server label: the controls' tech line carries the server mark (Android PlayerOsd)
+      // no server label: the tech line under the clock carries the server mark (Android PlayerOsd)
       h("div", { class: "osd-name", text: item.type === "episode" ? item.seriesTitle ?? item.title : item.title }),
       subtitleLine ? h("div", { class: "osd-sub", text: subtitleLine }) : null,
       stats),
     h("div", { class: "osd-time" }, clock, ends),
+    tech,
     h("div", { class: "osd-bottom" },
       h("div", { class: "osd-panel" }),
       scrub,
@@ -92,11 +93,10 @@ export function playerOsd(item: MediaItem, seekBackS: number, seekFwdS: number) 
     if (mobile) {
       controls.append(
         h("div", { class: "osd-chips" }, audioChip.el, subsChip.el, sleepChip.el, speedChip.el),
-        h("div", { class: "osd-transport" }, back, playBtn, fwd),
-        h("div", { class: "osd-right" }, tech));
+        h("div", { class: "osd-transport" }, back, playBtn, fwd));
     } else {
       controls.append(
-        h("div", { class: "osd-left" }, sleepChip.el, speedChip.el, tech),
+        h("div", { class: "osd-left" }, sleepChip.el, speedChip.el),
         h("div", { class: "osd-transport" }, back, playBtn, fwd),
         h("div", { class: "osd-chips osd-chips-r" }, audioChip.el, subsChip.el, ...(fsBtn ? [fsBtn.el] : [])));
     }
@@ -159,6 +159,7 @@ export function playerOsd(item: MediaItem, seekBackS: number, seekFwdS: number) 
         ...video.map((x) => h("span", { text: ` · ${x}` })));
       // Settings → Playback info overlay (the title block)
       stats.textContent = statsLine ?? "";
+      tech.classList.toggle("has-stats", !!statsLine); // (phones: no room for both)
     },
   };
 }
