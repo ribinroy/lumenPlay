@@ -4,6 +4,7 @@ import "./styles/browse.css";
 import "./styles/settings.css";
 import "./styles/longpress.css";
 import "./styles/player-extras.css";
+import "./styles/player-timing.css";
 import "./styles/intro.css";
 import "./styles/skip.css";
 import "./styles/shelf.css";
