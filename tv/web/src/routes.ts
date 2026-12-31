@@ -8,6 +8,7 @@
  *   #/movie/<kind>/<id>            Details of a movie (also show · episode · season · title)
  *   #/collection/<kind>/<id>       a collection
  *   #/person/<kind>/<id>/<name>    a cast / crew member (the server's person id; the name finds them on the others)
+ *   #/request/<movie|tv>/<tmdb id> a title from the request server · #/requests  My requests
  *   #/play/<kind>/<id>             the player; opening it (reload, link) shows Details, never plays
  *
  * <kind> = plex · jellyfin · emby (one server per kind, store.ts); <id> = the server's item id.
@@ -15,11 +16,14 @@
  */
 import { inLibrary } from "./library";
 import type { MediaItem, ServerKind } from "./model";
+import { parseRef } from "./requests/rules";
 
 export type Route =
   | { name: "home" }
   | { name: "movies" | "shows" | "favorites" | "search" }
   | { name: "settings"; section?: string }
+  | { name: "request"; id: string }
+  | { name: "requests" }
   | { name: "title" | "collection" | "play"; type: string; kind: ServerKind; id: string }
   | { name: "person"; kind: ServerKind; id: string; person: string; role?: string };
 
@@ -34,6 +38,8 @@ export function parseRoute(hash: string): Route | null {
   const [head] = parts;
   if ((head === "movies" || head === "shows" || head === "favorites" || head === "search") && parts.length === 1) return { name: head };
   if (head === "settings" && parts.length <= 2) return parts[1] ? { name: "settings", section: parts[1] } : { name: "settings" };
+  if (head === "requests" && parts.length === 1) return { name: "requests" };
+  if (head === "request" && parts.length === 3 && parseRef(`${parts[1]}:${parts[2]}`)) return { name: "request", id: `${parts[1]}:${parts[2]}` };
   if (head === "person" && (parts.length === 4 || parts.length === 5) && KINDS.indexOf(parts[1] as ServerKind) >= 0 && parts[2] && parts[3]) {
     const role = parts[4] === "director" || parts[4] === "writer" ? parts[4] : undefined;
     return { name: "person", kind: parts[1] as ServerKind, id: parts[2], person: parts[3], role };
@@ -53,6 +59,8 @@ export function formatRoute(r: Route): string {
     case "home": return "";
     case "movies": case "shows": case "favorites": case "search": return r.name;
     case "settings": return r.section ? `settings/${enc(r.section)}` : "settings";
+    case "requests": return "requests";
+    case "request": return `request/${r.id.replace(":", "/")}`;
     case "play": return `play/${r.kind}/${enc(r.id)}`;
     case "collection": return `collection/${r.kind}/${enc(r.id)}`;
     case "person": return `person/${r.kind}/${enc(r.id)}/${enc(r.person)}` + (r.role && r.role !== "actor" ? `/${r.role}` : "");
@@ -104,8 +112,9 @@ export function tabTitle(route: string, name?: string): string {
       case "favorites": page = "Favorites"; break;
       case "search": page = "Search"; break;
       case "settings": page = "Settings"; break;
+      case "requests": page = "My requests"; break;
       case "person": page = r.person; break;
-      case "title": case "collection": case "play": page = name; break;
+      case "title": case "collection": case "play": case "request": page = name; break;
     }
   }
   page = page ? page.trim() : "";

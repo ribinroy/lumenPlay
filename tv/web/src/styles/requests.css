@@ -1,0 +1,32 @@
+/* Requests: a request title's page (screens/requestTitle.ts, on Details' classes) and "My requests"
+   (screens/requests.ts). Android ui/requests/ at dp × 2. */
+.req-states { margin-top: 20px; }
+.req-state { display: flex; align-items: center; font-size: 22px; line-height: 30px; font-weight: 600; color: var(--muted); }
+.req-state + .req-state { margin-top: 10px; }
+.req-state b { margin: 0 18px 0 16px; font-size: 24px; font-weight: 800; color: var(--text); white-space: nowrap; }
+.req-state.none { font-size: 24px; font-weight: 700; }
+.req-dot { flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--muted2); }
+.req-dot.on { background: var(--on); }
+.req-dot.wait { background: var(--wait); }
+.req-dot.danger { background: var(--danger); }
+.req-hint { margin: 22px 0 0 96px; font-size: 22px; font-weight: 600; color: var(--muted); }
+
+/* the season sheet: its buttons above the list */
+.req-seasons { margin-top: 20px; }
+.req-season-state { flex: none; margin-left: 20px; font-size: 22px; font-weight: 600; color: var(--muted); }
+.req-shut .row-text { opacity: .55; }
+
+/* "My requests" */
+.req-head { position: absolute; left: 96px; top: 132px; }
+.req-title { margin: 0; font-size: var(--t-hero-title-size); font-weight: 800; letter-spacing: var(--t-hero-title-ls); line-height: 1.15; color: #fff; }
+.req-sub { margin-top: 4px; font-size: var(--t-meta-size); font-weight: var(--t-meta-weight); color: var(--t-meta-color); }
+.req-empty { position: absolute; left: 96px; top: 300px; }
+.req-empty b { display: block; font-size: 32px; font-weight: 800; color: var(--text); }
+.req-empty span { display: block; margin-top: 12px; font-size: var(--t-meta-size); color: var(--t-meta-color); }
+.req-area { position: absolute; left: 72px; top: 268px; width: 1424px; bottom: 0; overflow: hidden; }
+.req-list { position: relative; padding: 8px 24px 80px; transition: transform .3s var(--spring-row-e); }
+.req-row { min-height: 128px; padding: 12px 28px 12px 16px; }
+.req-row + .req-row { margin-top: 16px; }
+.req-poster { flex: none; width: 68px; height: 102px; margin-right: 28px; border-radius: 12px; background: rgba(255, 255, 255, .06) center / cover no-repeat; }
+.req-pill { flex: none; display: flex; align-items: center; height: 48px; margin-left: 24px; padding: 0 22px; border-radius: 18px; background: rgba(255, 255, 255, .08); font-size: 23px; font-weight: 700; color: var(--text); }
+.req-pill span { margin-left: 14px; }

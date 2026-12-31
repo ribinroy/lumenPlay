@@ -4,6 +4,11 @@ export type ServerKind = "plex" | "jellyfin" | "emby";
 /** "collection" = a Plex collection / Jellyfin box set (Home's Collections row). */
 export type MediaType = "movie" | "episode" | "show" | "season" | "collection" | "other";
 
+/** The pseudo server of titles from a request server (Android Requests.SERVER; src/requests/). */
+export const REQUEST_SERVER = "requests";
+/** Where a request for a title stands (Android core RequestState). */
+export type RequestState = "NONE" | "REQUESTED" | "PROCESSING" | "PARTIAL" | "AVAILABLE" | "DECLINED" | "FAILED" | "BLOCKED";
+
 export interface MediaItem {
   /** "<kind>:<serverId>:<itemId>" — unique across servers. */
   key: string;
@@ -69,6 +74,8 @@ export interface MediaItem {
   providerIds: Record<string, string>;
   /** Plex: the agent GUID `plex://movie/…` / `plex://show/…` (maps a title to the plex.tv Watchlist). */
   plexGuid?: string;
+  /** Titles from the request server ([REQUEST_SERVER]) only: where a request for them stands. */
+  request?: RequestState;
   /** Jellyfin / Emby `UserData.IsFavorite` as the server sent it (favorites live in favorites.ts). */
   favorite?: boolean;
   /** Plex: Media/Part key for direct play. */

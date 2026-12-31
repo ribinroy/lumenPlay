@@ -107,6 +107,13 @@ generated artwork, so web and Android screenshots compare one to one.
   from every server that has the title, merged across servers, loaded after the page, hidden when
   empty; `src/similar.ts`). OK on a card opens it (Back returns to that card); the
   remote's Play key plays at once.
+- Requests (`src/requests/`, `screens/requestTitle.ts`, `screens/requests.ts`; Android `core/requests`): a Seerr /
+  Jellyseerr / Overseerr server, connected in Settings → Servers. Its titles are media items of a pseudo server
+  (`REQUEST_SERVER`), so cards and rows are the usual ones; `detailsScreen` sends them to the request page. The rules
+  and texts are shared with Android (spec/cases/requests.json). LG / Samsung sign in with the API key + a user (a
+  `file://` app can't keep the SameSite session cookie); browsers with an account, on LumenPlay's own address only (no
+  CORS), see the main README → Requests. Demo: `?demo&screen=requests`, `&title=tv:995002` for a title,
+  `&requests=0` for none connected. By hand: `python3 mock/video/demo-server/fake_seerr.py --port 5516`.
 - Player: the TV's own pipeline — `<video>` on LG, AVPlay on Samsung (the Tizen package loads
   `$WEBAPIS/webapis/webapis.js`; the page turns transparent over AVPlay's video plane) — HEVC /
   HDR / Dolby audio decoded by the TV. Direct play first; if the TV can't open the file, the
@@ -236,7 +243,7 @@ release notes: RELEASING.md → "Browser version"). Open it, connect your own se
   screens still show their TV layout inside the mobile frame (next steps).
 - **Real URLs and the browser's Back** (src/router.ts, src/routes.ts): every screen has a hash
   route — Home is the bare page, `#/movies`, `#/shows`, `#/search`, `#/settings/<section>`,
-  Details `#/movie|show|episode|season/<plex|jellyfin|emby>/<itemId>`, `#/collection/<kind>/<id>`,
+  Details `#/movie|show|episode|season/<plex|jellyfin|emby>/<itemId>`, `#/collection/<kind>/<id>`, `#/request/<movie|tv>/<tmdbId>`, `#/requests`,
   the player `#/play/<kind>/<id>` (opening that URL shows Details, it never plays). One history
   entry per screen on the stack, plus one while a sheet / menu / player panel is open, so browser
   and phone Back do exactly what the in-app Back does (close the sheet, then the screen); Back on

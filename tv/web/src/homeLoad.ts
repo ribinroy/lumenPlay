@@ -67,6 +67,9 @@ export interface LoadGate {
   cancelled?(): boolean;
 }
 
+/** Android RequestRowSource. */
+export interface RequestRows { name: string; trending(): Promise<MediaItem[]>; mineRow(): Promise<MediaItem[]> }
+
 export interface LoadOptions {
   nextUp: NextUpOptions; watchedAnywhere: boolean;
   /** rows in flight at once (without a [gate]) */
@@ -77,6 +80,8 @@ export interface LoadOptions {
   previous?: Row[];
   /** Rows still skeletons when the last load stopped (skeletons again). */
   unknown?: string[];
+  /** The connected request server (src/requests/hub.ts): its two rows. */
+  requests?: RequestRows;
 }
 
 /** A step of a lazy load: rows still skeletons, and whether the screen's rows are in. */
@@ -146,6 +151,9 @@ export async function loadHome(sources: HomeSource[], keys: string[], opts: Load
         // the servers the favorites come from
         return row(key, "Favorites", rowSubtitle(kindsOf(items), (await naming).named), items);
       }
+      // (the request server being down marks no media server as failed)
+      case K.REQUESTS_TRENDING: return opts.requests ? row(key, "Trending", `From ${opts.requests.name}`, (await opts.requests.trending()).slice(0, ROW_LIMIT)) : null;
+      case K.REQUESTS_MINE: return opts.requests ? row(key, "My requests", opts.requests.name, (await opts.requests.mineRow()).slice(0, ROW_LIMIT)) : null;
       case K.WATCHLIST: {
         const entries: WatchlistEntry[] = [];
         for (const list of await Promise.all(sources.map((s) => s.watchlist().catch(() => [])))) {

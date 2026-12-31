@@ -183,7 +183,7 @@ class RequestSignIn(client: OkHttpClient = Http.client) {
 
     private suspend fun session(info: RequestServerInfo, path: String, body: JsonObject): Result<RequestConnection> = runSuspendCatching {
         val r = RequestHttp.guarded { http.send(RequestHttp.url(info.url, path), null, null, "POST", body) }
-        if (!r.text.isSuccessful) throw RequestException(r.text.code, signInError(r.text.code, RequestParser.message(r.text.text)))
+        if (!r.text.isSuccessful) throw RequestException(r.text.code, signInError(r.text.code, RequestParser.message(r.text.text), local = path == "auth/local"))
         val cookie = r.cookie ?: throw RequestException(r.text.code, "The request server didn't start a session.")
         val auth = RequestAuth.Session(cookie)
         RequestConnection(info, RequestParser.user(http.ok(RequestHttp.url(info.url, "auth/me"), auth, null)), auth)
@@ -208,12 +208,13 @@ class RequestSignIn(client: OkHttpClient = Http.client) {
         const val WRONG_KEY = "The request server doesn't accept this API key."
 
         /** A refused sign-in in plain words. */
-        fun signInError(code: Int, message: String?): String {
+        fun signInError(code: Int, message: String?, local: Boolean = false): String {
             val m = message.orEmpty()
             return when {
                 "csrf" in m.lowercase() -> RequestRules.errorText(code, m)
                 m == "INVALID_CREDENTIALS" || code == 401 -> "Wrong username or password."
                 m == "CONNECTION_ERROR" || m == "INVALID_URL" -> "The request server can't reach its media server right now."
+                code == 403 && local -> "Wrong email or password." // (the server says no more than "Access denied.")
                 code == 403 -> "The request server doesn't let this account in. Its admin has to add you first."
                 m.contains("disabled", ignoreCase = true) -> "The request server has this way of signing in turned off."
                 m.isNotEmpty() && m.contains(' ') -> "The request server says: ${m.take(160)}"

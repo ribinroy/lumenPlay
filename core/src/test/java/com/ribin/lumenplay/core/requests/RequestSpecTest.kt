@@ -93,7 +93,7 @@ class RequestSpecTest {
             assertEquals(c.s("expect"), RequestRules.quotaLine(RequestQuota(q.i("limit"), q.i("days"), q.i("remaining")), c.b("tv")))
         }
         each("errors") { c -> assertEquals(c.s("expect"), RequestRules.errorText(c.i("code")!!, c.s("message"))) }
-        each("signInErrors") { c -> assertEquals(c.s("expect"), RequestSignIn.signInError(c.i("code")!!, c.s("message"))) }
+        each("signInErrors") { c -> assertEquals(c.s("expect"), RequestSignIn.signInError(c.i("code")!!, c.s("message"), c.b("local"))) }
         each("query") { c -> assertEquals(c.s("expect"), RequestClient.encodeQuery(c.s("text")!!)) }
         each("addresses") { c -> assertEquals(c.s("typed"), c["expect"]!!.jsonArray.map { it.jsonPrimitive.content }, RequestSignIn().candidates(c.s("typed")!!)) }
     }

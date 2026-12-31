@@ -56,7 +56,7 @@ data class RequestTitleUi(
             return "Your account on ${c.info.name} may not request ${if (t.ref.isTv) "shows" else "movies"}."
         }
         if (!offers(false) && !offers(true)) return null
-        return listOfNotNull("Requested as ${c.user.name} on ${c.info.name}", quotas?.let { RequestRules.quotaLine(if (t.ref.isTv) it.series else it.movies, t.ref.isTv) }).joinToString(" · ")
+        return listOfNotNull("Requests go to ${c.info.name} as ${c.user.name}", quotas?.let { RequestRules.quotaLine(if (t.ref.isTv) it.series else it.movies, t.ref.isTv) }).joinToString(" · ")
     }
 }
 

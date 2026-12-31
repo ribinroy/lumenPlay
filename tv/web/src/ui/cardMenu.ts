@@ -25,6 +25,7 @@ import { deletable } from "../deletePlan";
 import { canDeleteTitle, primeDeleteCaps } from "../mediaDelete";
 import { deleteSheet } from "./deleteSheet";
 import type { Sheet } from "./sheet";
+import { fromRequests } from "../requests/rules";
 import { h, serverGlyph } from "./dom";
 import { canFavorite, isFavorite } from "../favoritesStore";
 import { FAV_ADD, FAV_REMOVE, favoritable } from "../favorites";
@@ -60,7 +61,7 @@ export type MenuPlace = "home" | "grid" | "episodes";
  * mark: they get "Open" only.
  */
 export function menuOptions(item: MediaItem, place: MenuPlace, match = false, del = false, fav: boolean | null = null): MenuOption[] {
-  if (place === "home" && !onAServer(item)) return [{ id: "open", label: "Open", enabled: true }];
+  if ((place === "home" && !onAServer(item)) || fromRequests(item)) return [{ id: "open", label: "Open", enabled: true }];
   const resumable = isInProgress(item);
   const playable = place === "home" || item.type === "movie" || item.type === "episode";
   const out: MenuOption[] = [];
@@ -107,7 +108,7 @@ export function cardMenu(host: HTMLElement, item: MediaItem, options: MenuOption
   const rows: HTMLElement[] = [];
   const ids = new Map<HTMLElement, MenuId>();
   const head = h("div", { class: "cmenu-head" },
-    serverMarks() ? h("span", { class: "cmenu-badge" }, serverGlyph(item.kind, "cmenu-glyph")) : null,
+    serverMarks() && !fromRequests(item) ? h("span", { class: "cmenu-badge" }, serverGlyph(item.kind, "cmenu-glyph")) : null,
     h("div", { class: "cmenu-titles" },
       h("b", { text: cardTitle(item) }),
       sub(item, true) ? h("span", { text: sub(item, true) }) : null));

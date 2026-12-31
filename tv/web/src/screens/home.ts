@@ -27,7 +27,8 @@ import { onSignedOutChange, SIGNED_OUT_BODY, signedOutKinds, signedOutServers, s
 import { welcomeScreen } from "./onboarding";
 import { isMobile, whenNear } from "../mobile/kit";
 import { HOME_DWELL_MS, HOME_VOLUME } from "../themeMusic";
-import { applyHomeRows, enabledKeys, K } from "../homeRows";
+import { applyHomeRows, enabledKeys, K, REQUEST_ROWS } from "../homeRows";
+import { requestsHub } from "../requests/hub";
 import { sameHome } from "../homeDiff";
 import { demoReady, demoRowsParam, demoUsers } from "../demoHome";
 import { cardLook, spoilerArt } from "../prefs";
@@ -637,7 +638,8 @@ export function homeScreen(app: App): Screen {
     const tracked = trackFailures(sourcesFor(app, true));
     const sources = tracked.sources;
     const offAtStart = app.demo ? [] : app.store.servers().map(configKey).filter(isServerOffline);
-    const keys = enabledKeys(s.homeRows, { kinds: sources.map((x) => x.kind) });
+    const requests = requestsHub(app);
+    const keys = enabledKeys(s.homeRows, { kinds: sources.map((x) => x.kind) }).filter((k) => requests.connected || REQUEST_ROWS.indexOf(k) < 0);
     const tag = cacheTag(sources);
     // first load: the rows from the last visit (disk cache) show at once, then refresh in place
     if (!rows.length && !cacheTried && !app.demo) {
@@ -666,7 +668,7 @@ export function homeScreen(app: App): Screen {
     let next: Row[] = [];
     try {
       if (app.demo) await demoReady();
-      next = await loadHome(sources, keys, { ...loadOptions(s), gate, previous, unknown: pendingIds.slice() }, (step, done, info) => {
+      next = await loadHome(sources, keys, { ...loadOptions(s), requests: requests.connected ? requests : undefined, gate, previous, unknown: pendingIds.slice() }, (step, done, info) => {
         if (!alive || seq !== loadSeq) return;
         rawRows = step;
         if (info && info.settled) settled = true;
@@ -758,7 +760,8 @@ export function homeScreen(app: App): Screen {
 
   /** [rs] without what was deleted this session (Delete…), empty rows dropped. */
   function visibleRows(rs: Row[]): Row[] {
-    return rs.map((r) => { const it = hideDeleted(r.items); return it === r.items ? r : { ...r, items: it }; }).filter((r) => r.items.length > 0);
+    const requests = requestsHub(app).connected; // disconnected: its rows (the cache still has them) go
+    return rs.filter((r) => requests || REQUEST_ROWS.indexOf(r.id) < 0).map((r) => { const it = hideDeleted(r.items); return it === r.items ? r : { ...r, items: it }; }).filter((r) => r.items.length > 0);
   }
   /** Take deleted copies off the rows on screen now; focus stays in the same row. */
   function dropDeleted(): void {

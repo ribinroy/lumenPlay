@@ -33,6 +33,7 @@ import "../styles/mobile/player.css";
 import "../styles/mobile/shelf.css"; // the player's episode shelf
 import "../styles/mobile/identify.css";
 import "../styles/mobile/delete.css";
+import "../styles/mobile/requests.css";
 
 const html = document.documentElement;
 

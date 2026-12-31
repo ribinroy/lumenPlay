@@ -14,6 +14,9 @@ Settings (environment variables, read at every start; no rebuild)
   JELLYFIN_URL       one fixed Jellyfin server, e.g. http://192.168.0.20:8096: no server picker
                      and no typed address. With LUMENPLAY_SERVERS=jellyfin the app opens straight
                      on the Quick Connect code (empty = people choose a server)
+  SEERR_URL          your Seerr / Jellyseerr / Overseerr, e.g. http://192.168.0.20:5055, for
+                     Requests in a browser: reached through this site at /lumenplay/seerr, because
+                     it allows no other site (empty = off; use an IP address)
   example: docker run -d -p 8095:80 -e LUMENPLAY_SERVERS=jellyfin \
              -e JELLYFIN_URL=http://192.168.0.20:8096 ghcr.io/ribinroy/lumenplay-web:latest
 
@@ -21,8 +24,8 @@ Ports
   80 inside the container. Map any free port on the host, e.g. -p 8095:80.
 
 Good to know
-  - Static files only: each browser talks to your Plex / Jellyfin / Emby directly, and sign-ins
-    stay in that browser's storage. Nothing is stored in the container (no volume needed).
+  - Static files only (plus the way to SEERR_URL, if set): each browser talks to your Plex /
+    Jellyfin / Emby directly, and sign-ins stay in that browser's storage. Nothing is stored in the container (no volume needed).
   - Served over plain http on your own network, it can reach http:// servers (an https site
     can't, because browsers block mixed content).
   - Subtitle search (Player → Subtitles → Search online…) goes through your Plex / Jellyfin / Emby

@@ -45,6 +45,8 @@ import { personRef } from "../person";
 import { personScreen } from "./person";
 import { openPage, personPageKey } from "../pageChain";
 import { openTab } from "./tabs";
+import { requestTitleScreen } from "./requestTitle";
+import { fromRequests } from "../requests/rules";
 import { castConnect, castState, castTitle, onCastChange } from "../cast";
 import { castIcon } from "../ui/castUi";
 
@@ -55,6 +57,7 @@ const PORT_H = 250;    // "More like this": Home's poster card (125 dp) …
 const LAND_H = 228;    // … or its landscape card (114 dp) with Display → Card artwork
 
 export function detailsScreen(app: App, opened: MediaItem, cardScale = 1): Screen {
+  if (fromRequests(opened)) return requestTitleScreen(app, opened, cardScale); // a title from the request server
   // copies on a server found offline aren't offered (serverOffline.ts; the opened one stays if it's the only)
   const title = onlineItem(opened, offlineKinds()) ?? opened;
   const versions = title.versions && title.versions.length > 1 ? title.versions : [title];
@@ -729,7 +732,7 @@ function revealButton(label: string, icon: string, role: string): HTMLElement {
 const favLabel = (on: boolean): string => on ? "Favorited" : "Favorite";
 
 /** The title set like the mock's "DUNE / PART TWO": large, letter-spaced, the rest under it. */
-function titleBlock(item: MediaItem, copies: MediaItem[]): HTMLElement {
+export function titleBlock(item: MediaItem, copies: MediaItem[]): HTMLElement {
   let main = item.title, sub: string | null = null;
   if (item.type === "episode") { main = item.seriesTitle ?? item.title; sub = [episodeCode(item), item.title].filter(Boolean).join(" · "); }
   else { const i = item.title.indexOf(": "); if (i > 0) { main = item.title.slice(0, i); sub = item.title.slice(i + 2); } }
@@ -746,7 +749,7 @@ function titleBlock(item: MediaItem, copies: MediaItem[]): HTMLElement {
   return wrap;
 }
 
-function meta(item: MediaItem, kinds: MediaItem["kind"][]): HTMLElement {
+export function meta(item: MediaItem, kinds: MediaItem["kind"][]): HTMLElement {
   const parts = [item.year ? String(item.year) : null, runtime(item.durationMs), item.rating ?? null, scoreText(item.score), item.genres && item.genres.length ? item.genres.slice(0, 2).join(", ") : null]
     .filter((x): x is string => !!x);
   const row = h("div", { class: "det-meta" });

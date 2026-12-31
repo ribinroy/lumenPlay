@@ -52,6 +52,13 @@ web app does and its known gaps.
 - A details block that follows focus, ambient colour from the focused poster, 1.1× focus zoom, skeleton loaders while content arrives.
 - **Screensaver** with slow Ken-Burns backdrops from your library.
 
+**Requests** (optional, with your own Seerr, Jellyseerr or Overseerr)
+- Search shows titles you don't have in a **"Not in your library"** row; their page has the cast, where a request
+  stands, and **Request**: a movie in one press, a show by season, in 4K where the server and your account allow it.
+- **My requests** lists what you asked for, with its state, and cancels what is still waiting. Optional Home rows: Trending, My requests.
+- Connect it in Settings → Servers → Requests, with your Plex or Jellyfin account, an account of the server, or its API key
+  ([what works where](#requests)). Without one, nothing about requests is shown.
+
 **Player** (AndroidX Media3)
 - Direct play / direct stream / transcode, HDR, audio passthrough, audio & subtitle track picker, subtitle styling.
 - **Seek previews** (Plex / Emby BIF, Jellyfin trickplay), skip intro / credits / recap, Up Next countdown with the next episode **pre-buffered**.
@@ -195,6 +202,9 @@ Settings (environment variables, read at every start; no rebuild)
   JELLYFIN_URL       one fixed Jellyfin server, e.g. http://192.168.0.20:8096: no server picker
                      and no typed address. With LUMENPLAY_SERVERS=jellyfin the app opens straight
                      on the Quick Connect code (empty = people choose a server)
+  SEERR_URL          your Seerr / Jellyseerr / Overseerr, e.g. http://192.168.0.20:5055, for
+                     Requests in a browser: reached through this site at /lumenplay/seerr, because
+                     it allows no other site (empty = off; use an IP address)
   example: docker run -d -p 8095:80 -e LUMENPLAY_SERVERS=jellyfin \
              -e JELLYFIN_URL=http://192.168.0.20:8096 ghcr.io/ribinroy/lumenplay-web:latest
 
@@ -202,8 +212,8 @@ Ports
   80 inside the container. Map any free port on the host, e.g. -p 8095:80.
 
 Good to know
-  - Static files only: each browser talks to your Plex / Jellyfin / Emby directly, and sign-ins
-    stay in that browser's storage. Nothing is stored in the container (no volume needed).
+  - Static files only (plus the way to SEERR_URL, if set): each browser talks to your Plex /
+    Jellyfin / Emby directly, and sign-ins stay in that browser's storage. Nothing is stored in the container (no volume needed).
   - Served over plain http on your own network, it can reach http:// servers (an https site
     can't, because browsers block mixed content).
   - Subtitle search (Player → Subtitles → Search online…) goes through your Plex / Jellyfin / Emby
@@ -223,9 +233,33 @@ At every start the container also logs the settings in effect and where to open 
 (`docker logs lumenplay-web`). Sharing a domain with Jellyfin behind a Cloudflare tunnel or a
 reverse proxy: see [tv/README.md → Same domain as Jellyfin](tv/README.md#same-domain-as-jellyfin-cloudflare-tunnel).
 
+## Requests
+
+LumenPlay sends requests to a [Seerr](https://github.com/seerr-team/seerr), Jellyseerr or Overseerr you run at
+home; that server decides what happens next (approval, quotas, downloads). Connect it in Settings → Servers → Requests.
+
+| | Sign in with | Address |
+|---|---|---|
+| Android TV, phones, tablets | your Plex or Jellyfin account, username / email and password, or the API key | the server's own, e.g. `192.168.0.20:5055` |
+| LG / Samsung TV | the API key, then the user to request as | the server's own |
+| Browser | your Plex or Jellyfin account, username / email and password | **the same address as LumenPlay** (below) |
+
+- **The API key has admin rights**: whoever has the TV's app data could manage the request server, and requests skip
+  approval if you pick an admin as the user. Use an account wherever you can. LG and Samsung TVs can only use the key,
+  because their web apps can't keep the server's session cookie; some models may not let an app talk to the server at all
+  (LumenPlay says so when it can't connect).
+- **In a browser** the request server has to share LumenPlay's address: these servers send no CORS headers, so a
+  browser won't let another site use them. The Docker image does it with `SEERR_URL`; behind your own reverse proxy,
+  forward `/lumenplay/seerr/api/v1/` to `http://<seerr>:5055/api/v1/` and enter `https://<your-address>/lumenplay/seerr`.
+  The public copy on GitHub Pages can't use requests. Whoever can open LumenPlay there can then also reach that
+  server's API (it still asks for a sign-in): keep it in mind if the address is open to the internet.
+- With "CSRF protection" on, the server refuses requests from other apps, LumenPlay's too.
+- Not tested yet against a real server: built from Seerr's API description and source (v3.5.2) and checked with a fake one.
+
 ## Privacy & security
 
 - **No tracking, analytics, ads or crash reporting.** LumenPlay talks only to your own servers
+  (posters of titles you can request come from TMDB's image server, as in Seerr)
   and, for specific features: plex.tv (Plex sign-in, watchlist), GitHub (update check), and
   ipapi.co + Open-Meteo (the screensaver's weather; approximate location from your IP).
   Subtitle search is done by your own server.

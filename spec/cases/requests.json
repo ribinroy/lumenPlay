@@ -113,6 +113,7 @@
   ],
   "signInErrors": [
     {"code": 403, "message": "Access denied.", "expect": "The request server doesn't let this account in. Its admin has to add you first."},
+    {"code": 403, "message": "Access denied.", "local": true, "expect": "Wrong email or password."},
     {"code": 401, "message": "INVALID_CREDENTIALS", "expect": "Wrong username or password."},
     {"code": 500, "message": "CONNECTION_ERROR", "expect": "The request server can't reach its media server right now."},
     {"code": 500, "message": "Password sign-in is disabled.", "expect": "The request server has this way of signing in turned off."},

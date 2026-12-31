@@ -267,6 +267,13 @@ export function jsonStatus<T = unknown>(url: string, req: Req = {}): Promise<{ s
   });
 }
 
+export interface TextStatus { status: number; text: string; /** the URL that answered ("" where the browser doesn't say) */ url: string }
+
+/** [jsonStatus] for APIs whose error bodies matter (src/requests/): status + text, whatever the status. */
+export function textStatus(url: string, req: Req = {}): Promise<TextStatus> {
+  return timed(url, { ...req, headers: { Accept: "application/json", ...(req.headers ?? {}) } }, async (res) => ({ status: res.status, text: await cappedText(res), url: res.url || "" }));
+}
+
 /**
  * "192.168.0.20:8096" / "jf.example.com/" → "http://192.168.0.20:8096" / "https://jf.example.com".
  * Without a scheme: http on the home network ([isPrivateHost]), else https — plain http to a

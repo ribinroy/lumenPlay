@@ -62,7 +62,7 @@ describe("Search (demo): on-screen keyboard + results", () => {
     expect(root.querySelector(".squery-text")?.textContent).toBe("gl");
     await tick(600);
     const heads = Array.prototype.map.call(root.querySelectorAll(".srow .row-head b"), (b: Element) => b.textContent);
-    expect(heads).toEqual(["Movies", "Shows", "Episodes"]);
+    expect(heads).toEqual(["Movies", "Shows", "Episodes", "Not in your library"]);
     // ⌫ then "ma" → people; Right from the last column enters the results
     app.click(key("clear"));
     expect(root.querySelector(".squery-text")?.textContent).toBe("Search");

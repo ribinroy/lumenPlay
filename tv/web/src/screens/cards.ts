@@ -11,6 +11,7 @@ import { cardLook, spoilerArt } from "../prefs";
 import { serverMarks } from "../serverMarks";
 import { revealArt, h, serverGlyph } from "../ui/dom";
 import { favoriteBadge } from "../ui/favoriteUi";
+import { fromRequests } from "../requests/rules";
 import { cardTitle, sub } from "./titleText";
 
 // Card heights (px = dp × 2) and Display → Card size factors
@@ -42,7 +43,7 @@ export function card(item: MediaItem, row: string, land: boolean, w: number, hh:
   if (isNew(item)) c.appendChild(h("div", { class: "pc-new", text: "NEW" }));
   else if (cardLook().watchedBadges) { const b = watchedBadge(item); if (b) c.appendChild(b); }
   c.appendChild(h("div", { class: "pc-text" }, h("b", { text: cardTitle(item) }), sub(item, land) ? h("span", { text: sub(item, land) }) : null));
-  c.appendChild(sourceBadges(item.kind, item.alsoOn ?? []));
+  if (!fromRequests(item)) c.appendChild(sourceBadges(item.kind, item.alsoOn ?? []));
   favoriteBadge(c, item); // ♡ top-left, after the NEW tag / watched badge
   const p = progress(item);
   if (p > 0) c.appendChild(h("div", { class: "pc-clip" }, h("div", { class: "pc-bar" }, h("i", { style: `width:${(p * 100).toFixed(2)}%` }))));

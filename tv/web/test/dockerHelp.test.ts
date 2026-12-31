@@ -20,7 +20,7 @@ describe.skipIf(!present)("Docker help text", () => {
 
   it("names the settings the start-up script reads", () => {
     const script = read("tv", "docker", "40-lumenplay-config.sh");
-    for (const v of ["LUMENPLAY_SERVERS", "JELLYFIN_URL"]) {
+    for (const v of ["LUMENPLAY_SERVERS", "JELLYFIN_URL", "SEERR_URL"]) {
       expect(script).toContain(v);
       expect(help).toContain(v);
     }

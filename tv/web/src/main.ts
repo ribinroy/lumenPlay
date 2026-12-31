@@ -12,6 +12,7 @@ import "./styles/homeskel.css";
 import "./styles/person.css";
 import "./styles/identify.css";
 import "./styles/delete.css";
+import "./styles/requests.css";
 import "./styles/browser.css"; // browser build only (stubbed out of the TV builds)
 import { installMobile, mobileFit } from "./mobile/index";
 import { installPageFullscreen } from "./pageFullscreen";
@@ -25,6 +26,11 @@ import type { ServerKind } from "./model";
 import { actionOf, platform, playerKeyAction, registerMediaKeys, setDesktopKeys } from "./platform";
 import { homeScreen } from "./screens/home";
 import { openTab } from "./screens/tabs";
+import { cardScale } from "./screens/cards";
+import { detailsScreen } from "./screens/details";
+import { requestsScreen } from "./screens/requests";
+import { requestPlaceholder } from "./screens/requestTitle";
+import { parseRef } from "./requests/rules";
 import { settingsScreen } from "./screens/settings";
 import { applyLook } from "./ui/look";
 import { migrateHomeRows } from "./homeRows";
@@ -167,6 +173,11 @@ if (params.has("still")) document.documentElement.classList.add("still");
 app.reset(app.configured && params.get("screen") !== "welcome" ? homeScreen(app) : welcomeScreen(app));
 // demo previews: `?demo&screen=settings&section=home` opens Settings at a section (`&tab=jellyfin`: Servers on that tab)
 if (app.demo && params.get("screen") === "settings") app.push(settingsScreen(app, params.get("section") ?? undefined, (params.get("tab") as ServerKind | null) ?? undefined));
+// `?demo&screen=requests` opens My requests, `&title=tv:995002` a title of the demo's request server
+if (app.demo && params.get("screen") === "requests") {
+  const ref = parseRef(params.get("title") ?? "");
+  app.push(ref ? detailsScreen(app, requestPlaceholder(ref), cardScale(app)) : requestsScreen(app));
+}
 // `?demo&screen=favorites` opens the Favorites grid (the demo favorites; `&nofav`: none, the empty grid)
 if (app.demo && params.has("nofav")) demoClearFavorites();
 if (app.demo && params.get("screen") === "favorites") openTab(app, "favorites");

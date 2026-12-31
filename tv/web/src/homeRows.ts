@@ -11,7 +11,7 @@
  */
 import type { Library } from "./browse";
 import type { Row } from "./library";
-import { KIND_LABEL, type ServerKind } from "./model";
+import { KIND_LABEL, REQUEST_SERVER, type ServerKind } from "./model";
 import { getBool, P } from "./prefs";
 import type { Settings } from "./store";
 
@@ -21,6 +21,7 @@ export interface RowSetting { key: string; enabled: boolean }
 export const K = {
   CONTINUE: "continue_watching", UP_NEXT: "up_next", RECENT: "recently_added", MOVIES: "movies", SHOWS: "shows",
   COLLECTIONS: "collections", WATCHLIST: "watchlist", FAVOURITES: "favourites",
+  REQUESTS_TRENDING: "requests_trending", REQUESTS_MINE: "requests_mine",
 } as const;
 const LIB = "lib:";
 const GENRE = "genre:";
@@ -28,6 +29,9 @@ const GENRE = "genre:";
 export const BUILT_IN = [K.CONTINUE, K.UP_NEXT, K.RECENT, K.MOVIES, K.SHOWS] as string[];
 /** Off until the user adds them (Settings → Home screen). */
 export const OPTIONAL = [K.COLLECTIONS, K.WATCHLIST, K.FAVOURITES] as string[];
+
+/** Only with a request server connected (src/requests/); off until added. */
+export const REQUEST_ROWS = [K.REQUESTS_TRENDING, K.REQUESTS_MINE] as string[];
 
 export const libraryKey = (l: Pick<Library, "kind" | "serverId" | "id">): string => `${LIB}${l.kind}:${l.serverId}:${l.id}`;
 export const isLibraryKey = (k: string): boolean => k.indexOf(LIB) === 0;
@@ -74,7 +78,7 @@ export function migrateHomeRows(s: Settings): Settings {
 }
 
 /** What the rows can be built from: the shown servers' kinds and libraries (unknown yet = keep stored rows). */
-export interface RowContext { kinds?: ServerKind[]; libraries?: Library[] }
+export interface RowContext { kinds?: ServerKind[]; libraries?: Library[]; /** a request server is connected (undefined = not said: stored rows are kept) */ requests?: boolean }
 
 export const DEFAULT_ROWS: RowSetting[] = BUILT_IN.map((key) => ({ key, enabled: true }));
 
@@ -86,7 +90,7 @@ export const DEFAULT_ROWS: RowSetting[] = BUILT_IN.map((key) => ({ key, enabled:
  */
 export function resolveRows(saved: RowSetting[] | undefined, ctx: RowContext = {}): RowSetting[] {
   const libs = ctx.libraries ?? [];
-  const optional = ctx.kinds ? optionalFor(ctx.kinds) : OPTIONAL;
+  const optional = (ctx.kinds ? optionalFor(ctx.kinds) : OPTIONAL).concat(REQUEST_ROWS);
   const libKeys = libs.map(libraryKey);
   const known = (key: string) => BUILT_IN.indexOf(key) >= 0 || optional.indexOf(key) >= 0 || isGenreKey(key) && !!genreName(key) ||
     (libs.length ? libKeys.indexOf(key) >= 0 : isLibraryKey(key));
@@ -102,7 +106,8 @@ export function resolveRows(saved: RowSetting[] | undefined, ctx: RowContext = {
     out.forEach((o, j) => { if (prev.indexOf(o.key) >= 0) at = j + 1; });
     out.splice(at, 0, { ...d });
   });
-  const extra = (ctx.kinds ? optional : []).concat(libKeys);
+  // (the request rows are kept while disconnected, but only offered with a server: Settings hides them)
+  const extra = (ctx.kinds ? optional.filter((k) => ctx.requests || REQUEST_ROWS.indexOf(k) < 0) : []).concat(libKeys);
   for (const key of extra) if (!out.some((o) => o.key === key)) out.push({ key, enabled: false });
   return out;
 }
@@ -144,7 +149,7 @@ export interface RowInfo { title: string; source: string; marks: ServerKind[]; l
  * [favoritesOff]: servers whose "Use favorites" is off (Settings → Servers): the Favorites row lists
  * only the servers it reads (all of them when none has it on), as Android's SettingsViewModel.
  */
-export function rowInfo(key: string, kinds: ServerKind[], libraries: Library[] = [], favoritesOff: ServerKind[] = []): RowInfo {
+export function rowInfo(key: string, kinds: ServerKind[], libraries: Library[] = [], favoritesOff: ServerKind[] = [], requestServer = ""): RowInfo {
   const both = kinds.length > 2 ? "All servers" : kinds.length === 2 ? "Both servers" : kinds.length ? KIND_LABEL[kinds[0]] : "Your servers";
   const info = (title: string, source: string, marks: ServerKind[], landscape = false): RowInfo => ({ title, source, marks, landscape });
   switch (key) {
@@ -154,6 +159,8 @@ export function rowInfo(key: string, kinds: ServerKind[], libraries: Library[] =
     case K.MOVIES: return info("Movies", kinds.length > 1 ? "Merged" : "All movie libraries", kinds);
     case K.SHOWS: return info("Shows", kinds.length > 1 ? "Merged" : "All show libraries", kinds);
     case K.COLLECTIONS: return info("Collections", kinds.length > 1 ? "Collections · box sets" : "Collections", kinds);
+    case K.REQUESTS_TRENDING: return info("Trending", requestServer ? `From ${requestServer}` : "Request server", []);
+    case K.REQUESTS_MINE: return info("My requests", requestServer || "Request server", []);
     case K.WATCHLIST: return info("Watchlist", "Plex Watchlist", ["plex"]);
     case K.FAVOURITES: {
       // the servers whose "Use favorites" is on (Plex: its Watchlist)
@@ -181,7 +188,7 @@ export function applyHomeRows(rows: Row[], s: Settings): Row[] {
   const hidden = s.hidden ?? [];
   const visible = (kind: ServerKind, also?: ServerKind[]) => hidden.indexOf(kind) < 0 || (also ?? []).some((k) => hidden.indexOf(k) < 0);
   const fix = (r: Row): Row => {
-    let items = hidden.length ? r.items.filter((i) => visible(i.kind, i.alsoOn)) : r.items;
+    let items = hidden.length ? r.items.filter((i) => i.serverId === REQUEST_SERVER || visible(i.kind, i.alsoOn)) : r.items;
     if (hideWatched && r.id !== K.CONTINUE && r.id !== K.UP_NEXT) items = items.filter((i) => !i.played);
     return items === r.items ? r : { ...r, items };
   };
